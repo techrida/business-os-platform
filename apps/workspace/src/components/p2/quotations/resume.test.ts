@@ -13,33 +13,25 @@ const row = (id: string, over: Partial<QuotationListItem> = {}): QuotationListIt
   ({ id, number: `QT-${id}`, status: 'draft', canEdit: true, ...over }) as QuotationListItem;
 
 describe('quotationEntryFor', () => {
-  it('starts a new quotation when the opportunity has none', () => {
-    expect(quotationEntryFor([])).toEqual({ kind: 'new' });
+  const editable = (...ids: string[]) => ({
+    items: ids.slice(0, 2).map((id) => row(id)),
+    total: ids.length,
+  });
+
+  it('starts a new quotation when the caller may edit none of them', () => {
+    expect(quotationEntryFor(editable())).toEqual({ kind: 'new' });
   });
 
   it('resumes the one editable quotation instead of starting a second', () => {
-    expect(quotationEntryFor([row('a')])).toEqual({
+    expect(quotationEntryFor(editable('a'))).toEqual({
       kind: 'resume',
       quotationId: 'a',
       number: 'QT-a',
     });
   });
 
-  it('ignores quotations the caller may not edit (sent, approved, a colleague draft)', () => {
-    const items = [
-      row('sent', { status: 'sent', canEdit: false }),
-      row('theirs', { canEdit: false }),
-      row('mine', { status: 'returned' }),
-    ];
-    expect(quotationEntryFor(items)).toMatchObject({ kind: 'resume', quotationId: 'mine' });
-    expect(quotationEntryFor(items.slice(0, 2))).toEqual({ kind: 'new' });
-  });
-
-  it('asks the person to choose when several are editable', () => {
-    expect(quotationEntryFor([row('a'), row('b', { status: 'returned' })])).toEqual({
-      kind: 'choose',
-      count: 2,
-    });
+  it('asks the person to choose when several are editable, counting all of them', () => {
+    expect(quotationEntryFor(editable('a', 'b', 'c'))).toEqual({ kind: 'choose', count: 3 });
   });
 });
 

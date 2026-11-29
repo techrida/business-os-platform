@@ -13,7 +13,7 @@ import { defaultDates, emptyValues } from '@/components/p2/quote-builder/model';
 import { QuoteBuilder } from '@/components/p2/quote-builder/quote-builder';
 import * as api from '@/components/p2/quote-builder/api';
 import { describeQuoteFailure } from '@/components/p2/quote-builder/failure';
-import { listQuotations } from '@/components/p2/quotations/api';
+import { listEditableQuotations } from '@/components/p2/quotations/api';
 import {
   editQuotationHref,
   newQuotationHref,
@@ -81,7 +81,7 @@ export default async function NewQuotationPage({
   // A draft already saved for this opportunity is resumed, never duplicated: one editable quotation
   // opens in its editor, several go to the opportunity's list to choose. A list that does not load
   // does not block a new quotation (the person may simply have none to read).
-  const entry: QuotationEntry = await listQuotations(session, { opportunityId }).then(
+  const entry: QuotationEntry = await listEditableQuotations(session, opportunityId).then(
     quotationEntryFor,
     (): QuotationEntry => ({ kind: 'new' }),
   );

@@ -3,7 +3,6 @@ import type {
   LeadLostReason,
   LeadOwnerOption,
   OpportunityDto,
-  QuotationListItem,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
@@ -32,7 +31,11 @@ import {
   stagesBefore,
   type Move,
 } from '@/components/p2/crm/stages';
-import { listQuotations } from '@/components/p2/quotations/api';
+import {
+  getQuotationsSummary,
+  listEditableQuotations,
+  listQuotationsPage,
+} from '@/components/p2/quotations/api';
 import { startQuotationBlocker } from '@/components/p2/quotations/opportunity-gate';
 import {
   editQuotationHref,
@@ -162,7 +165,10 @@ function primaryOpportunityMove(
 }
 
 /** A quotation in one of these states was sent to the customer, so the deal reached Quotation Sent. */
-const SENT_STATUSES: ReadonlySet<string> = new Set(['sent', 'accepted', 'rejected', 'expired']);
+const SENT_STATUSES = ['sent', 'accepted', 'rejected', 'expired'] as const;
+
+/** The newest quotations the panel lists; the rest are one link away on the paged quotations list. */
+const QUOTATION_PANEL_ROWS = 20;
 
 /**
  * The stages this deal has actually reached. Stage history starts with R4a Q13 and is listed on its
@@ -174,7 +180,7 @@ const SENT_STATUSES: ReadonlySet<string> = new Set(['sent', 'accepted', 'rejecte
  */
 function opportunityTimeline(
   opp: Pick<OpportunityDto, 'stage' | 'heldFromStage' | 'stageHistory'>,
-  quotations: readonly Pick<QuotationListItem, 'status'>[],
+  quotationSent: boolean,
 ): TimelineStep[] {
   const held = opp.stage === 'on_hold';
   const heldAt = held ? (opp.heldFromStage ?? null) : null;
@@ -187,7 +193,7 @@ function opportunityTimeline(
   if (held) reached.add(opp.stage);
   else add(opp.stage);
   if (heldAt) add(heldAt);
-  if (opp.stage === 'won' || quotations.some((q) => SENT_STATUSES.has(q.status))) {
+  if (opp.stage === 'won' || quotationSent) {
     add('quotation_sent');
   }
   // A recorded move to or from a stage proves the deal stood there, even once its quotation is
@@ -427,12 +433,22 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const session = await requireStaffSession(`/opportunities/${id}`);
   const numberSystems = await getNumberSystems();
 
-  const [oppResult, activityResult, plannedResult, quotationsResult] = await Promise.allSettled([
+  const [
+    oppResult,
+    activityResult,
+    plannedResult,
+    quotationsResult,
+    editableResult,
+    summaryResult,
+  ] = await Promise.allSettled([
     getOpportunity(session, id),
     listActivities(session, { opportunityId: id, status: 'logged', limit: 100 }),
     // Planned follow-ups on the deal itself (migrated open tasks included).
     listActivities(session, { opportunityId: id, status: 'planned', limit: 100 }),
-    listQuotations(session, { opportunityId: id }),
+    listQuotationsPage(session, { opportunityId: id, limit: QUOTATION_PANEL_ROWS, offset: 0 }),
+    // Counted by the server, not read off the panel's page: neither depends on how many quotations there are.
+    listEditableQuotations(session, id),
+    getQuotationsSummary(session, { opportunityId: id }),
   ]);
 
   if (oppResult.status === 'rejected') {
@@ -479,7 +495,14 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const now = new Date();
   const quotationProblem =
     quotationsResult.status === 'rejected' ? failureOf(quotationsResult.reason) : null;
-  const quotations = quotationsResult.status === 'fulfilled' ? quotationsResult.value : [];
+  const quotations = quotationsResult.status === 'fulfilled' ? quotationsResult.value.items : [];
+  const quotationTotal =
+    quotationsResult.status === 'fulfilled' ? quotationsResult.value.total : quotations.length;
+  // Without the summary, the rows read are the best evidence there is.
+  const quotationSent =
+    summaryResult.status === 'fulfilled'
+      ? SENT_STATUSES.some((status) => summaryResult.value.byStatus[status] > 0)
+      : quotations.some((q) => (SENT_STATUSES as readonly string[]).includes(q.status));
   const quotesHref = opportunityQuotationsHref(opp.id);
   const open = opp.stage !== 'lost' && opp.stage !== 'won';
   const primaryMove = primaryOpportunityMove(opp, moves);
@@ -531,7 +554,10 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const reasonLabel = opp.lostReason?.label ?? opp.stageReason;
   // A list that did not load falls back to New:
   // the New page checks again before it shows the builder.
-  const entry: QuotationEntry = quotationEntryFor(quotations);
+  const entry: QuotationEntry =
+    editableResult.status === 'fulfilled'
+      ? quotationEntryFor(editableResult.value)
+      : { kind: 'new' };
   const quoteCtaVariant = primaryMove ? 'secondary' : 'primary';
 
   return (
@@ -655,7 +681,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       <Card as="aside" aria-label="Stage" className={styles.stageCard}>
         <StatusTimeline
           label="Opportunity stages"
-          steps={opportunityTimeline(opp, quotations)}
+          steps={opportunityTimeline(opp, quotationSent)}
           className={styles.pipeline ?? ''}
         />
         <div className={styles.stageControls}>
@@ -709,45 +735,53 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
             reloadHref={`/opportunities/${id}`}
           />
         ) : quotations.length ? (
-          <Table
-            caption="Opportunity quotations"
-            minWidth={500}
-            className={styles.quotesTable ?? ''}
-          >
-            <thead>
-              <tr>
-                <Th>Quotation</Th>
-                <Th>Status</Th>
-                <Th align="end">Total</Th>
-                <Th>Valid until</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {quotations.map((quote) => (
-                <tr
-                  key={quote.id}
-                  data-accepted={
-                    (quote.status === 'accepted' &&
-                      quote.currentVersionId === opp.wonQuotationVersionId) ||
-                    undefined
-                  }
-                >
-                  <Td nowrap>
-                    <Link href={`/quotations/${quote.id}`}>{quote.number}</Link>
-                  </Td>
-                  <Td nowrap>
-                    <QuotationStatusBadge status={quote.status} />
-                  </Td>
-                  <Td align="end" nowrap>
-                    {money(quote.total, quote.currency, numberSystems)}
-                  </Td>
-                  <Td nowrap>
-                    <time dateTime={quote.validUntil}>{when(quote.validUntil, 'date')}</time>
-                  </Td>
+          <>
+            <Table
+              caption="Opportunity quotations"
+              minWidth={500}
+              className={styles.quotesTable ?? ''}
+            >
+              <thead>
+                <tr>
+                  <Th>Quotation</Th>
+                  <Th>Status</Th>
+                  <Th align="end">Total</Th>
+                  <Th>Valid until</Th>
                 </tr>
-              ))}
-            </tbody>
-          </Table>
+              </thead>
+              <tbody>
+                {quotations.map((quote) => (
+                  <tr
+                    key={quote.id}
+                    data-accepted={
+                      (quote.status === 'accepted' &&
+                        quote.currentVersionId === opp.wonQuotationVersionId) ||
+                      undefined
+                    }
+                  >
+                    <Td nowrap>
+                      <Link href={`/quotations/${quote.id}`}>{quote.number}</Link>
+                    </Td>
+                    <Td nowrap>
+                      <QuotationStatusBadge status={quote.status} />
+                    </Td>
+                    <Td align="end" nowrap>
+                      {money(quote.total, quote.currency, numberSystems)}
+                    </Td>
+                    <Td nowrap>
+                      <time dateTime={quote.validUntil}>{when(quote.validUntil, 'date')}</time>
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+            {quotationTotal > quotations.length ? (
+              <p className={styles.quiet}>
+                The newest {quotations.length} of {quotationTotal}.{' '}
+                <Link href={quotesHref}>View all {quotationTotal} quotations</Link>
+              </p>
+            ) : null}
+          </>
         ) : (
           <p className={styles.quiet}>No quotations for this opportunity yet.</p>
         )}

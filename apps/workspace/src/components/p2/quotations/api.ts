@@ -78,6 +78,8 @@ export interface QuotationListFilter {
   q?: string | undefined;
   /** Only quotations with no confirmed or completed sales order: the ones the confirm dialog can still confirm. */
   withoutConfirmedOrder?: boolean | undefined;
+  /** Only quotations the caller may edit now (the rows whose `canEdit` would be true). */
+  editable?: boolean | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -123,6 +125,7 @@ function listPairs(filter: QuotationListFilter): [string, string][] {
     ...scopePairs(filter),
   ];
   if (filter.withoutConfirmedOrder) pairs.push(['withoutConfirmedOrder', 'true']);
+  if (filter.editable) pairs.push(['editable', 'true']);
   if (filter.limit !== undefined)
     pairs.push(['limit', String(Math.max(1, Math.floor(filter.limit)))]);
   if (filter.offset !== undefined) {
@@ -168,6 +171,17 @@ export async function listQuotationsPage(
     throw new ApiError(502, 'GET /v1/quotations returned no valid X-Total-Count', header);
   }
   return { items: data, total };
+}
+
+/**
+ * The quotations of one opportunity the caller may edit now, asked of the server (`editable=true`) so newer
+ * quotations it may not edit never push them off the page. Two rows and the count are all a resume decision needs.
+ */
+export function listEditableQuotations(
+  session: Session,
+  opportunityId: string,
+): Promise<{ items: QuotationListItem[]; total: number }> {
+  return listQuotationsPage(session, { opportunityId, editable: true, limit: 2, offset: 0 });
 }
 
 /**
