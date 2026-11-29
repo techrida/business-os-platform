@@ -105,7 +105,9 @@ describe('new quotation for an opportunity (demo feedback: the New URL made a se
 
   it("goes to the opportunity's list when several drafts could be meant", async () => {
     mocks.listEditableQuotations.mockResolvedValue({ items: [quote(Q1), quote(Q2)], total: 2 });
-    await expect(render()).rejects.toThrow(`NEXT_REDIRECT /quotations?opportunityId=${OPP}`);
+    await expect(render()).rejects.toThrow(
+      `NEXT_REDIRECT /quotations?opportunityId=${OPP}&status=draft&status=returned`,
+    );
     expect(mocks.builderProps).not.toHaveBeenCalled();
   });
 

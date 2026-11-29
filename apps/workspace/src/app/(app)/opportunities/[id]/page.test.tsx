@@ -261,7 +261,7 @@ describe('opportunity quotation actions (demo feedback: New quotation made four 
     serveQuotations([quote(Q1), quote(Q2)]);
     expect(headerLinks(await render())).toEqual([
       ['New quotation', `/quotations/new?opportunityId=${OPP}&another=1`],
-      ['Choose a draft (2)', `/quotations?opportunityId=${OPP}`],
+      ['Choose a draft (2)', `/quotations?opportunityId=${OPP}&status=draft&status=returned`],
     ]);
   });
 

@@ -40,6 +40,7 @@ import { startQuotationBlocker } from '@/components/p2/quotations/opportunity-ga
 import {
   editQuotationHref,
   newQuotationHref,
+  opportunityDraftsHref,
   opportunityQuotationsHref,
   quotationEntryFor,
   type QuotationEntry,
@@ -615,7 +616,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
                       New quotation
                     </LinkButton>
                   ) : null}
-                  <LinkButton href={quotesHref} variant={quoteCtaVariant}>
+                  <LinkButton href={opportunityDraftsHref(opp.id)} variant={quoteCtaVariant}>
                     Choose a draft ({entry.count})
                   </LinkButton>
                 </>

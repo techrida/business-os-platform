@@ -17,7 +17,7 @@ import { listEditableQuotations } from '@/components/p2/quotations/api';
 import {
   editQuotationHref,
   newQuotationHref,
-  opportunityQuotationsHref,
+  opportunityDraftsHref,
   quotationEntryFor,
   type QuotationEntry,
 } from '@/components/p2/quotations/resume';
@@ -87,7 +87,7 @@ export default async function NewQuotationPage({
   );
   if (!another) {
     if (entry.kind === 'resume') redirect(editQuotationHref(entry.quotationId));
-    if (entry.kind === 'choose') redirect(opportunityQuotationsHref(opportunityId));
+    if (entry.kind === 'choose') redirect(opportunityDraftsHref(opportunityId));
   }
 
   const mayAddContact = (await getPermissionCheck(session))('customer.write');
@@ -131,8 +131,8 @@ export default async function NewQuotationPage({
                     Edit {entry.number}
                   </LinkButton>
                 ) : (
-                  <LinkButton href={opportunityQuotationsHref(opportunityId)} variant="secondary">
-                    View its quotations
+                  <LinkButton href={opportunityDraftsHref(opportunityId)} variant="secondary">
+                    View its drafts
                   </LinkButton>
                 )
               }

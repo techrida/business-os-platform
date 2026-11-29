@@ -33,6 +33,14 @@ export const editQuotationHref = (quotationId: string): string =>
 export const opportunityQuotationsHref = (opportunityId: string): string =>
   `/quotations?${new URLSearchParams({ opportunityId }).toString()}`;
 
+/** The opportunity's Draft and Returned quotations: where a person chooses which draft to resume. */
+export const opportunityDraftsHref = (opportunityId: string): string =>
+  `/quotations?${new URLSearchParams([
+    ['opportunityId', opportunityId],
+    ['status', 'draft'],
+    ['status', 'returned'],
+  ]).toString()}`;
+
 /**
  * The new-quotation builder for an opportunity. `another` is the deliberate "start another one"
  * from the opportunity's list: without it, the page resumes an editable draft instead.

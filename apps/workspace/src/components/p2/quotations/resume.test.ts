@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   editQuotationHref,
   newQuotationHref,
+  opportunityDraftsHref,
   opportunityQuotationsHref,
   quotationEntryFor,
 } from './resume';
@@ -39,6 +40,9 @@ describe('quotation links', () => {
   it('builds the editor, the filtered list and the new-quotation URLs', () => {
     expect(editQuotationHref('a/b')).toBe('/quotations/a%2Fb/edit');
     expect(opportunityQuotationsHref(OPP)).toBe(`/quotations?opportunityId=${OPP}`);
+    expect(opportunityDraftsHref(OPP)).toBe(
+      `/quotations?opportunityId=${OPP}&status=draft&status=returned`,
+    );
     expect(newQuotationHref(OPP)).toBe(`/quotations/new?opportunityId=${OPP}`);
     expect(newQuotationHref(OPP, { another: true })).toBe(
       `/quotations/new?opportunityId=${OPP}&another=1`,
