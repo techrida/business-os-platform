@@ -31,7 +31,7 @@ import type { Session } from './session';
  * The U13 portal billing API is not built when this is written. The paths below are assumptions
  * that follow `/v1/portal/quotations`:
  *
- *   GET  /v1/portal/invoices                       -> PortalInvoiceListItem[]
+ *   GET  /v1/portal/invoices?kind=&q=&limit=&offset= -> PortalInvoiceListItem[] (one page) + X-Total-Count
  *   GET  /v1/portal/invoices/:id                   -> CustomerInvoiceView
  *   GET  /v1/portal/invoices/:id/settlement        -> InvoiceSettlement (derived from allocations)
  *   GET  /v1/portal/invoices/:id/document          -> SignedLinkDto (opened through openSignedFile)
@@ -62,6 +62,15 @@ async function call<T>(
   schema: z.ZodType<T>,
   init: RequestInit = { method: 'GET' },
 ): Promise<T> {
+  return (await callWithResponse(session, path, schema, init)).data;
+}
+
+async function callWithResponse<T>(
+  session: Pick<Session, 'accessToken'>,
+  path: string,
+  schema: z.ZodType<T>,
+  init: RequestInit = { method: 'GET' },
+): Promise<{ data: T; res: Response }> {
   const res = await apiFetch(session as Session, path, init);
   const body = await readBody(res);
   const label = `${init.method ?? 'GET'} ${path}`;
@@ -70,7 +79,7 @@ async function call<T>(
   if (!parsed.success) {
     throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
   }
-  return parsed.data;
+  return { data: parsed.data, res };
 }
 
 /**
@@ -91,11 +100,37 @@ export function getPortalSalesOrder(
   return call(session, `/v1/portal/sales-orders/${seg(id)}`, PortalSalesOrderSchema);
 }
 
-/** `GET /v1/portal/invoices`: the customer's issued invoices and notes only. */
-export function listPortalInvoices(
+export interface PortalInvoicePageQuery {
+  /** Document types; an empty list means every type. */
+  kind: readonly string[];
+  /** Searches the document number. */
+  q?: string | undefined;
+  limit: number;
+  offset: number;
+}
+
+/**
+ * One page of `GET /v1/portal/invoices`: the customer's issued invoices and notes only, filtered and paged by the
+ * API, with the number of all matches (`X-Total-Count`).
+ */
+export async function listPortalInvoicesPage(
   session: Pick<Session, 'accessToken'>,
-): Promise<PortalInvoiceListItem[]> {
-  return call(session, '/v1/portal/invoices', z.array(PortalInvoiceListItemSchema));
+  query: PortalInvoicePageQuery,
+): Promise<{ items: PortalInvoiceListItem[]; total: number }> {
+  const params = new URLSearchParams();
+  for (const kind of query.kind) params.append('kind', kind);
+  if (query.q !== undefined) params.set('q', query.q);
+  params.set('limit', String(query.limit));
+  params.set('offset', String(query.offset));
+  const path = `/v1/portal/invoices?${params.toString()}`;
+  const { data, res } = await callWithResponse(session, path, z.array(PortalInvoiceListItemSchema));
+  const header = res.headers.get('x-total-count');
+  const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;
+  // A missing count would render a wrong pager, so it fails like any other contract drift.
+  if (!Number.isSafeInteger(total)) {
+    throw new ApiError(502, 'GET /v1/portal/invoices returned no valid X-Total-Count', header);
+  }
+  return { items: data, total };
 }
 
 /**

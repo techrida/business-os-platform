@@ -60,6 +60,7 @@ import {
   type GeneratedPdfState,
 } from '../invoices/render/render-state';
 import { assertCustomerCaller, PortalCaller } from '../portal/portal.caller';
+import { exactMatch } from '../../platform/list';
 import { kathmanduDay, settlementRow } from '../receivables/receivables.rules';
 
 /** Injection token for a test clock; production falls back to the system time. */
@@ -68,6 +69,17 @@ export const PORTAL_BILLING_CLOCK = Symbol('PORTAL_BILLING_CLOCK');
 /** The kinds a customer sees. A proforma is not a tax document and is not in the contract views. */
 export const PORTAL_INVOICE_KINDS = ['tax_invoice', 'credit_note', 'debit_note'] as const;
 type PortalInvoiceKind = (typeof PORTAL_INVOICE_KINDS)[number];
+
+/** `GET /v1/portal/invoices` after parsing: the type filter, the number search and one page. */
+export interface PortalInvoiceListQuery {
+  kind?: PortalInvoiceKind[] | undefined;
+  q?: string | undefined;
+  limit: number;
+  offset: number;
+}
+
+/** Newest issue first; the id makes the order total, so offset paging never repeats or skips a row. */
+const LIST_ORDER = [desc(invoices.issueDate), desc(invoices.number), desc(invoices.id)];
 
 /** One fixed refusal for every hidden id on every route: the bodies are byte-identical. */
 const notFound = () => new NotFoundException('Invoice not found');
@@ -265,12 +277,36 @@ export class PortalBillingService {
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
-  /** The caller's issued invoices and notes, newest issue date first. */
-  async list(): Promise<PortalInvoiceListItem[]> {
+  /** One page of the caller's issued invoices and notes, newest issue date first, and the number of all matches. */
+  async list(
+    query: PortalInvoiceListQuery,
+  ): Promise<{ rows: PortalInvoiceListItem[]; total: number }> {
     const p = this.customer();
     const today = kathmanduDay(this.clock());
-    const rows = await this.balances(p);
-    return rows.map((r) =>
+    const filters = and(
+      query.kind?.length ? inArray(invoices.kind, query.kind) : undefined,
+      query.q === undefined ? undefined : exactMatch(query.q, [invoices.number]),
+    );
+    const total = await this.db.$count(invoices, visibleTo(p, filters));
+    // The page of ids first, so the balance view is joined for this page only, not for every invoice.
+    const page = await this.db
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(visibleTo(p, filters))
+      .orderBy(...LIST_ORDER)
+      .limit(query.limit)
+      .offset(query.offset);
+    const rows =
+      page.length === 0
+        ? []
+        : await this.balances(
+            p,
+            inArray(
+              invoices.id,
+              page.map((r) => r.id),
+            ),
+          );
+    const items = rows.map((r) =>
       PortalInvoiceListItemSchema.parse({
         id: r.invoiceId,
         kind: r.kind,
@@ -282,6 +318,7 @@ export class PortalBillingService {
         openAmount: toPortalSettlement(r, today).openAmount,
       }),
     );
+    return { rows: items, total };
   }
 
   /** One issued invoice as the customer sees it. 404 unless it is the caller's and visible. */
@@ -327,7 +364,7 @@ export class PortalBillingService {
   /** The derived money position of one issued invoice. 404 unless it is the caller's and visible. */
   async settlement(id: string): Promise<PortalSettlement> {
     const p = this.customer();
-    const [row] = await this.balances(p, id);
+    const [row] = await this.balances(p, eq(invoices.id, id));
     if (row === undefined) throw notFound();
     return toPortalSettlement(row, kathmanduDay(this.clock()));
   }
@@ -427,8 +464,8 @@ export class PortalBillingService {
     return { state, file };
   }
 
-  /** The caller's visible invoices (or the one `id`) with their open item balance, newest first. */
-  private async balances(p: Principal, id?: string): Promise<PortalBalanceRow[]> {
+  /** The caller's visible invoices matching `extra` with their open item balance, newest first. */
+  private async balances(p: Principal, extra: SQL): Promise<PortalBalanceRow[]> {
     // The net of allocations on the debit item whose credit item is a credit note (as ReceivablesService.statement).
     const credited = sql<string>`(
       SELECT COALESCE(sum(a."amount"), 0)::text
@@ -462,8 +499,8 @@ export class PortalBillingService {
           sql`${openItemBalances.sourceType} = ${invoices.kind}`,
         ),
       )
-      .where(visibleTo(p, id === undefined ? undefined : eq(invoices.id, id)))
-      .orderBy(desc(invoices.issueDate), desc(invoices.number));
+      .where(visibleTo(p, extra))
+      .orderBy(...LIST_ORDER);
     return rows.map((r) => ({
       invoiceId: r.invoiceId,
       kind: r.kind as PortalInvoiceKind,

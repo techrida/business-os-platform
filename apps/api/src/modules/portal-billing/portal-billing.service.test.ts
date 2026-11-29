@@ -133,7 +133,7 @@ describe('PortalBillingService caller check', () => {
       settings as never,
     );
     for (const call of [
-      () => service.list(),
+      () => service.list({ limit: 25, offset: 0 }),
       () => service.get(DOC_A),
       () => service.settlement(DOC_A),
       () => service.documentLink(DOC_A),
