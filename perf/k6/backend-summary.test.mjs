@@ -76,3 +76,40 @@ test('the sales gate accepts the original tags and fails only above each configu
   assert.equal(run(600).status, 0);
   assert.equal(run(601).status, 1);
 });
+
+test('the normal-load report lists every area flow from one mixed log', () => {
+  const tags = ['approve', 'create-lead', 'record-payment', 'approve-bill', 'open-inbox'];
+  const result = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('./backend-summary.mjs', import.meta.url)), 'normal'],
+    {
+      input: tags
+        .map((tag) =>
+          JSON.stringify({
+            req: { headers: { 'x-perf-flow': tag } },
+            res: { statusCode: 200 },
+            responseTime: 10,
+          }),
+        )
+        .join('\n'),
+      encoding: 'utf8',
+    },
+  );
+  const rows = new Map(
+    result.stdout
+      .trim()
+      .split('\n')
+      .slice(1)
+      .map((line) => line.split(', ')),
+  );
+  assert.equal(rows.size, 33);
+  for (const flow of [
+    'approve-step-1',
+    'create-lead',
+    'record-payment',
+    'approve-bill',
+    'open-inbox',
+  ])
+    assert.equal(rows.get(flow)[0], '1');
+  assert.equal(rows.get('sidebar-navigation')[0], '0');
+});

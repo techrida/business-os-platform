@@ -4,7 +4,7 @@ import { manifest, portalToken, request, staffToken } from './lib/staff.js';
 import { arrivals, command, summaryTrendStats } from './lib/workload.js';
 import { platformFlows } from './platform-flows.mjs';
 
-const paths = [
+export const paths = [
   'me',
   'settings/display',
   'notifications?limit=5',
