@@ -999,6 +999,7 @@ export class ApprovalsService {
       .from(approvalRequests)
       .innerJoin(approvalSteps, read.join)
       .innerJoin(read.rules, read.match)
+      .leftJoin(read.prior, read.priorOn)
       .where(read.where)
       .orderBy(asc(approvalRequests.submittedAt), asc(approvalRequests.id))
       .offset(query.offset ?? 0)
@@ -1034,6 +1035,7 @@ export class ApprovalsService {
       .from(approvalRequests)
       .innerJoin(approvalSteps, read.join)
       .innerJoin(read.rules, read.match)
+      .leftJoin(read.prior, read.priorOn)
       .where(read.where);
     return row!.count;
   }
@@ -1064,6 +1066,7 @@ export class ApprovalsService {
       .from(approvalRequests)
       .innerJoin(approvalSteps, read.join)
       .innerJoin(read.rules, read.match)
+      .leftJoin(read.prior, read.priorOn)
       .where(read.where)
       .groupBy(approvalRequests.documentType, approvalRequests.status, sql`3`);
     await this.refuseWithoutAssignment(scope, principal, read.generic, buckets.length);
@@ -1195,15 +1198,23 @@ export class ApprovalsService {
           (case when ${head} then rule."headRequestId"=${r.id}
             else rule.facts is not distinct from ${facts} end)
         and rule.sod is not distinct from ${sod}`;
+    // Earlier decisions by the actor or anyone they may represent, one row per request, joined on the request
+    // id. A per-row subquery on approval_steps let one bad plan probe the whole table for every inbox row.
+    const people = `{${[...new Set([actor, ...rules.flatMap((rule) => rule.identities)])].join(',')}}`;
+    const prior = sql`(select p.request_id, array_agg(p.seq) seqs, array_agg(p.decided_by) deciders,
+          array_agg(p.decided_on_behalf_of) principals
+        from ${approvalSteps} p where p.tenant_id=${scope.tenantId} and p.organization_id=${scope.organizationId}
+          and (p.decided_by = any(${people}::uuid[]) or p.decided_on_behalf_of = any(${people}::uuid[]))
+        group by p.request_id) as prior`;
+    const priorOn = sql`prior.request_id=${r.id}`;
     const eligible = sql`not (${actor}::uuid = any(${r.sodUserIds})) and exists (
         select 1 from unnest(rule.identities) as identity(id)
         where not (identity.id = any(${r.sodUserIds})) and
           (not rule.distinct_approvers or ${s.seq} = 1 or not exists (
-            select 1 from ${approvalSteps} prior where prior.tenant_id=${r.tenantId}
-              and prior.organization_id=${r.organizationId} and prior.request_id=${r.id}
-              and prior.seq<${s.seq} and (prior.decided_by in (${actor}::uuid,identity.id)
-                or prior.decided_on_behalf_of in (${actor}::uuid,identity.id)))))`;
-    return { join, rules: ruleTable, match, where: and(base, eligible), generic };
+            select 1 from unnest(prior.seqs, prior.deciders, prior.principals) as earlier(seq, decided_by, decided_on_behalf_of)
+            where earlier.seq<${s.seq} and (earlier.decided_by in (${actor}::uuid,identity.id)
+                or earlier.decided_on_behalf_of in (${actor}::uuid,identity.id)))))`;
+    return { join, rules: ruleTable, match, prior, priorOn, where: and(base, eligible), generic };
   }
 
   /**
