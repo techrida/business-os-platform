@@ -156,9 +156,10 @@ export async function submitMemo(page: Page): Promise<string> {
   const confirm = page
     .getByRole('dialog', { name: 'Submit for approval?' })
     .getByRole('button', { name: 'Submit for approval', exact: true });
-  await timeAction('submit-memo', confirm, async () => {
+  const submitted = page.getByText('Submitted for approval.', { exact: false });
+  await timeAction('submit-memo', confirm, submitted, async () => {
     await page.waitForURL(/[?&]submitted=pending\b/, { timeout: 30_000 });
-    await expect(page.getByText('Submitted for approval.', { exact: false })).toBeVisible();
+    await expect(submitted).toBeVisible();
   });
   const link = page.getByRole('link', { name: 'View the approval route and history' });
   const href = (await link.getAttribute('href')) ?? '';

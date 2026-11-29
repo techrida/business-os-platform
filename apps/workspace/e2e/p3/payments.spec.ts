@@ -126,13 +126,13 @@ test('the person who recorded a payment cannot verify it', async ({ browser, bas
       const confirm = page
         .getByRole('dialog')
         .getByRole('button', { name: 'Confirm', exact: true });
-      const opened = await timeAction('record-payment', confirm, async () => {
+      const awaiting = page.getByText('Awaiting verification', { exact: true });
+      const opened = await timeAction('record-payment', confirm, awaiting, async () => {
         const success = await page
           .waitForURL(/\/payments\/[0-9a-f-]{36}$/, { timeout: 10_000 })
           .then(() => true)
           .catch(() => false);
-        if (success)
-          await expect(page.getByText('Awaiting verification', { exact: true })).toBeVisible();
+        if (success) await expect(awaiting).toBeVisible();
         return success;
       });
       if (opened) break;

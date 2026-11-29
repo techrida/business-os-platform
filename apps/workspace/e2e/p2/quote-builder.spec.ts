@@ -39,10 +39,12 @@ test('save, reopen, edit, price and submit a quotation', async ({ browser, baseU
     await chooseOption(selectByLabel(add, 'Tax code'), { index: 0 });
     await add.getByRole('button', { name: 'Add line', exact: true }).click();
     await expect(lines.getByText('HRMS implementation')).toBeVisible();
-    await timeAction('save-quotation', save, async () => {
+    const saved = page.getByText('Draft saved.', { exact: true });
+    const heading = page.getByRole('heading', { level: 1, name: /^QT-/ });
+    await timeAction('save-quotation', save, [saved, heading], async () => {
       await expect(page).toHaveURL(/\/quotations\/[^/]+\/edit\?saved=1/);
-      await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
-      await expect(page.getByRole('heading', { level: 1, name: /^QT-/ })).toBeVisible();
+      await expect(saved).toBeVisible();
+      await expect(heading).toBeVisible();
     });
   });
 

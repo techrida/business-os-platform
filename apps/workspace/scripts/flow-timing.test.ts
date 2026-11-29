@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -44,9 +44,16 @@ function fakeButton() {
     }
     return Promise.resolve();
   });
+  const shown = { visible: false };
+  const result = {
+    isVisible: () => Promise.resolve(shown.visible),
+    toString: () => "getByText('Done')",
+  } as unknown as Locator;
   return {
     page,
     button: { click, page: () => page } as unknown as Locator,
+    result,
+    shown,
     click,
     advance: (ms: number) => {
       now += ms;
@@ -55,11 +62,14 @@ function fakeButton() {
 }
 
 describe('timeAction', () => {
-  it('excludes readiness and earlier in-flight responses, times to the result and deduplicates IDs', async () => {
-    const { page, button, click, advance } = fakeButton();
-    await timeAction('approve-step-1', button, () => {
+  it('excludes readiness and earlier in-flight responses, stops when the result shows and deduplicates IDs', async () => {
+    const { page, button, result, shown, click, advance } = fakeButton();
+    await timeAction('approve-step-1', button, result, async () => {
       advance(25);
-      return Promise.resolve();
+      shown.visible = true;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      // A late assertion pass (Playwright's retry backoff) must not move the stop.
+      advance(500);
     });
     expect(click.mock.calls).toEqual([[{ trial: true }], []]);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
@@ -73,16 +83,28 @@ describe('timeAction', () => {
   });
 
   it('records a failed assertion then rethrows, and allows a retry result of false', async () => {
-    const { page, button } = fakeButton();
+    const { page, button, result } = fakeButton();
     await expect(
-      timeAction('record-payment', button, () => Promise.reject(new Error('not visible'))),
+      timeAction('record-payment', button, result, () => Promise.reject(new Error('not visible'))),
     ).rejects.toThrow('not visible');
-    expect(await timeAction('record-payment', button, () => Promise.resolve(false))).toBe(false);
+    expect(await timeAction('record-payment', button, result, () => Promise.resolve(false))).toBe(
+      false,
+    );
     const rows = readFileSync(file, 'utf8')
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as { ok: boolean });
     expect(rows.map((row) => row.ok)).toEqual([false, false]);
     expect(page.listenerCount('response')).toBe(0);
+  });
+
+  it('refuses a result already visible before the click and records nothing', async () => {
+    const { button, result, shown, click } = fakeButton();
+    shown.visible = true;
+    await expect(
+      timeAction('submit-memo', button, result, () => Promise.resolve()),
+    ).rejects.toThrow('already visible before the click');
+    expect(click.mock.calls).toEqual([[{ trial: true }]]);
+    expect(existsSync(file)).toBe(false);
   });
 });

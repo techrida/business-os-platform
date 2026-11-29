@@ -74,8 +74,9 @@ async function raiseRequest(
   const confirm = page
     .getByRole('dialog', { name: 'Submit for approval?' })
     .getByRole('button', { name: 'Submit for approval', exact: true });
-  await timeAction('submit-purchase-request', confirm, async () => {
-    await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible();
+  const awaiting = page.getByText('Awaiting approval', { exact: true });
+  await timeAction('submit-purchase-request', confirm, awaiting, async () => {
+    await expect(awaiting).toBeVisible();
   });
   return { id, number: (await page.getByRole('heading', { level: 1 }).innerText()).trim() };
 }
@@ -258,12 +259,14 @@ test('qa fixtures: one connected Journey 11 (request, RFQ, order, serialized rec
       await chooseOption(selectByLabel(enterer, 'VAT'), { label: ZERO_RATED });
       await enterer.getByRole('combobox', { name: 'Expense account', exact: true }).click();
       await enterer.getByRole('option').first().click();
+      const matched = enterer.getByText('Matched', { exact: true }).first();
       await timeAction(
         'enter-vendor-bill',
         enterer.getByRole('button', { name: 'Create bill', exact: true }),
+        matched,
         async () => {
           await expect(enterer).toHaveURL(/\/payables\/bills\/[0-9a-f-]{36}(\?created=1)?$/);
-          await expect(enterer.getByText('Matched', { exact: true }).first()).toBeVisible();
+          await expect(matched).toBeVisible();
         },
       );
       ids['p4ExitBill'] = idFromUrl(enterer);
