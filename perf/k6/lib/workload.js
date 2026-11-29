@@ -15,7 +15,13 @@ export function arrivals(name, rate, vus) {
     exec: name,
   };
 }
+// A paced workload sets this to the person's pause before each action; arrival-rate scripts leave it off.
+let think = () => {};
+export function setThink(pause) {
+  think = pause;
+}
 export function command(token, flow, method, path, body, status = 201) {
+  think();
   const key = [exec.scenario.name, exec.scenario.iterationInTest, Date.now(), flow].join('-');
   return request(token, flow, method, path, body, status, key).json();
 }

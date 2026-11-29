@@ -33,8 +33,8 @@ export function setup() {
   return { accountant: staffToken('accountant'), finance: staffToken('finance') };
 }
 
-export function payment({ accountant, finance }) {
-  const index = exec.scenario.iterationInTest;
+export function payment({ accountant, finance, invoiceIndex }) {
+  const index = invoiceIndex ?? exec.scenario.iterationInTest;
   const invoiceId = manifest.ids.invoices[index];
   if (!check(invoiceId, { 'seeded invoice available': Boolean }))
     fail('Each payment iteration needs its own seeded invoice');
