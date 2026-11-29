@@ -35,7 +35,12 @@ import {
   ScanSweepProcessor,
   scanBackoffTotalMs,
 } from './scan.processor';
-import { DiskStorageAdapter, STAGING_ABANDONED_MS, type StorageAdapter } from './storage.adapter';
+import {
+  DiskStorageAdapter,
+  STAGING_ABANDONED_MS,
+  UPLOAD_MAX_MS,
+  type StorageAdapter,
+} from './storage.adapter';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -291,6 +296,21 @@ describe('R7: the sweeper', () => {
     await utimes(path, at, at);
     return path;
   }
+
+  it('keeps an expired reservation whose upload is still writing, and expires it once the upload stops', async () => {
+    const s = await seed('awaiting_content', { unvalidated: true });
+    const now = later();
+    // The PUT started near the 15-minute deadline and wrote its last chunk a minute before the sweep.
+    const part = await staged(s.versionId, new Date(now.getTime() - MINUTE));
+    await sweeperFor(new FakeQueue()).sweep(now);
+    expect((await row(s.versionId)).status).toBe('awaiting_content');
+
+    // No byte for longer than any upload may last: abandoned.
+    const stopped = new Date(now.getTime() - UPLOAD_MAX_MS - MINUTE);
+    await utimes(part, stopped, stopped);
+    await sweeperFor(new FakeQueue()).sweep(now);
+    expect((await row(s.versionId)).status).toBe('rejected');
+  });
 
   it('deletes staged bytes no upload can still own and keeps live ones', async () => {
     const now = later();

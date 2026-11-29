@@ -99,6 +99,7 @@ import {
   PayloadTooLargeError,
   STORAGE_ADAPTER,
   StoredFileNotFoundError,
+  UPLOAD_MAX_MS,
   type StorageAdapter,
 } from './storage.adapter';
 import { actorUuid, readTxContext } from './tx-context';
@@ -835,7 +836,10 @@ export class DocumentsService {
       }
       return found.version;
     };
+    // Reserved before the first read: from here until it is removed the staged file marks this PUT as live, so the
+    // expiry sweep leaves the version alone (lastStagedWrite) however close to its deadline the PUT started.
     const stageKey = `${who.scope.tenantId}/${versionId}/${randomUUID()}`;
+    await this.storage.reserveStaging(stageKey);
     let updated: VersionRow;
     let replayed = false;
     try {
@@ -859,8 +863,9 @@ export class DocumentsService {
       };
       // Step 2: stream to disk. Second cap: the bytes actually counted (a lying client, or chunked encoding).
       let written;
+      const deadline = AbortSignal.timeout(UPLOAD_MAX_MS);
       try {
-        written = await this.storage.writeStaging(stageKey, src, MAX_UPLOAD_BYTES);
+        written = await this.storage.writeStaging(stageKey, src, MAX_UPLOAD_BYTES, deadline);
       } catch (error) {
         if (error instanceof PayloadTooLargeError) {
           await this.reject(who, version, lockForReceive, {
@@ -869,6 +874,11 @@ export class DocumentsService {
             sha256: null,
           });
           throw new PayloadTooLargeException(`File is larger than ${MAX_UPLOAD_BYTES} bytes`);
+        }
+        if (deadline.aborted) {
+          throw new BadRequestException(
+            `The upload did not finish within ${UPLOAD_MAX_MS / 60_000} minutes, the longest one upload may take. Retry this upload.`,
+          );
         }
         this.logger.warn(`upload of version ${versionId} did not finish: ${describe(error)}`);
         throw new BadRequestException('The upload was interrupted. Retry this upload.');

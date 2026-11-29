@@ -30,7 +30,12 @@ import {
   type ScanJobData,
 } from './documents.ports';
 import { GENERATED_ENGINE, markVersionClean, stillQuarantined } from './mark-version-clean';
-import { STAGING_ABANDONED_MS, STORAGE_ADAPTER, type StorageAdapter } from './storage.adapter';
+import {
+  STAGING_ABANDONED_MS,
+  STORAGE_ADAPTER,
+  UPLOAD_MAX_MS,
+  type StorageAdapter,
+} from './storage.adapter';
 
 /**
  * How a scan job is queued: 7 tries, waiting 30 s, 60 s, 120 s ... 960 s between them (BullMQ's exponential
@@ -371,6 +376,9 @@ export interface SweepResult {
 
 type VersionRow = typeof documentVersions.$inferSelect;
 
+/** Rolls back an expiry claim on a version whose upload is still streaming. */
+class UploadStillActive extends Error {}
+
 /**
  * Every 10 minutes it re-queues, so no file stays stuck:
  *  - versions `quarantined` for over 15 minutes with no live scan job;
@@ -481,6 +489,12 @@ export class ScanSweepProcessor extends WorkerHost {
             .where(where)
             .returning({ id: documentVersions.id });
           if (claimed.length === 0) return;
+          // Checked under the claim's row lock, after a PUT reserves its staged file and before it reads the row: a
+          // PUT still streaming keeps its reservation (the rollback undoes the claim).
+          const lastWrite = await this.storage.lastStagedWrite(v.tenantId, v.id);
+          if (lastWrite !== null && lastWrite.getTime() > now.getTime() - UPLOAD_MAX_MS) {
+            throw new UploadStillActive();
+          }
           await this.storage.removeQuarantine(v.storageKey);
           await tx
             .update(documentVersions)
@@ -488,7 +502,7 @@ export class ScanSweepProcessor extends WorkerHost {
             .where(scoped(scope).where(documentVersions, eq(documentVersions.id, v.id)));
         });
       } catch (error) {
-        failures.push(`${v.id}: ${String(error)}`);
+        if (!(error instanceof UploadStillActive)) failures.push(`${v.id}: ${String(error)}`);
       }
     }
     this.logger.log(

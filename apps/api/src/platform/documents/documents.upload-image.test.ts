@@ -113,6 +113,7 @@ function pipeline(actor: { kind: string; id: string } = user) {
     transaction: (fn: (t: DbTransaction) => Promise<unknown>) => fn(tx as unknown as DbTransaction),
   };
   const storage = {
+    reserveStaging: vi.fn(),
     writeStaging: vi.fn(async (key: string, src: Readable) => {
       const chunks: Buffer[] = [];
       for await (const chunk of src) chunks.push(chunk as Buffer);

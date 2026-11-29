@@ -1,11 +1,11 @@
 // Where uploaded bytes live: FILES_ROOT/{quarantine,clean}/<tenantId>/<versionId> on the files volume. An upload in
 // progress streams into FILES_ROOT/staging/<tenantId>/<versionId>/<uuid> first, so bytes no row records never sit
-// under a version key, and a staged file a crash left behind can be found and deleted.
+// under a version key, and a staged file's age tells a live upload from an abandoned one.
 // Serves NFR Security (an unscanned file sits in a folder nothing serves from) and Reliability (a file is
 // moved into clean/ with one atomic rename, so a reader never sees a half-written clean file).
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, rename, rm, rmdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -15,8 +15,14 @@ export const STORAGE_ADAPTER = Symbol('STORAGE_ADAPTER');
 /** How much of the file's start is kept for the type check (CSV rule: no NUL byte in the first 64 KB). */
 export const HEAD_BYTES = 64 * 1024;
 
+/**
+ * The longest one upload PUT may stream. The receive aborts a PUT at this age (Node's own request timeout, 5 minutes by
+ * default, usually ends it sooner), so a staged file last written longer ago than this belongs to no live upload.
+ */
+export const UPLOAD_MAX_MS = 10 * 60_000;
+
 /** Staged files this much older than any live upload can be are left by a crash, and are deleted. */
-export const STAGING_ABANDONED_MS = 30 * 60_000;
+export const STAGING_ABANDONED_MS = 3 * UPLOAD_MAX_MS;
 
 /** The stream carried more bytes than the cap. Thrown while streaming, so the rest is never written. */
 export class PayloadTooLargeError extends Error {
@@ -34,17 +40,25 @@ export class StoredFileNotFoundError extends Error {
 }
 
 export interface StorageAdapter {
-  /** Streams `src` into staging/<stageKey>, counting bytes and hashing as it goes. Throws PayloadTooLargeError over the cap. */
+  /** Creates the empty staged file before anything is read, so the upload counts as live from its start. */
+  reserveStaging(stageKey: string): Promise<void>;
+  /**
+   * Streams `src` into staging/<stageKey>, counting bytes and hashing as it goes. Throws PayloadTooLargeError over the
+   * cap, and the signal's reason when it aborts.
+   */
   writeStaging(
     stageKey: string,
     src: Readable,
     maxBytes: number,
+    signal?: AbortSignal,
   ): Promise<{ bytes: number; sha256: Buffer; head: Buffer }>;
   stagingPath(stageKey: string): string;
   /** Moves staging/<stageKey> to quarantine/<versionKey>, one rename on the same volume. */
   commitStaging(stageKey: string, versionKey: string): Promise<void>;
   /** Deletes a staged file, whole or partial; fine when it is gone. */
   removeStaging(stageKey: string): Promise<void>;
+  /** When an upload of this version last wrote a staged byte, or null when none is staged. */
+  lastStagedWrite(tenantId: string, versionId: string): Promise<Date | null>;
   /** Deletes staged files last written before `before`, and the empty folders they leave. Answers how many. */
   removeStagedBefore(before: Date): Promise<number>;
   /** Moves quarantine/<key> to clean/<key>. Safe to repeat (a retried job finds it already moved). */
@@ -61,6 +75,7 @@ export interface StorageAdapter {
 const UUID = '[0-9a-f]{8}-[0-9a-f-]{27}';
 const KEY = new RegExp(`^${UUID}/${UUID}$`, 'i');
 const STAGE_KEY = new RegExp(`^${UUID}/${UUID}/${UUID}$`, 'i');
+const UUID_ONLY = new RegExp(`^${UUID}$`, 'i');
 
 function safeKey(key: string, shape = KEY): string {
   if (!shape.test(key)) throw new Error('invalid storage key');
@@ -82,10 +97,17 @@ export class DiskStorageAdapter implements StorageAdapter {
     return join(this.root, 'staging', safeKey(stageKey, STAGE_KEY));
   }
 
+  async reserveStaging(stageKey: string): Promise<void> {
+    const path = this.stagingPath(stageKey);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(`${path}.part`, '', { mode: 0o640 });
+  }
+
   async writeStaging(
     stageKey: string,
     src: Readable,
     maxBytes: number,
+    signal?: AbortSignal,
   ): Promise<{ bytes: number; sha256: Buffer; head: Buffer }> {
     const finalPath = this.stagingPath(stageKey);
     // Written under a temporary name and renamed at the end, so stagingPath() only ever exists whole.
@@ -115,7 +137,12 @@ export class DiskStorageAdapter implements StorageAdapter {
     });
 
     try {
-      await pipeline(src, counter, createWriteStream(partPath, { flags: 'w', mode: 0o640 }));
+      await pipeline(
+        src,
+        counter,
+        createWriteStream(partPath, { flags: 'w', mode: 0o640 }),
+        signal === undefined ? {} : { signal },
+      );
       await rename(partPath, finalPath);
     } catch (error) {
       await rm(partPath, { force: true });
@@ -134,6 +161,21 @@ export class DiskStorageAdapter implements StorageAdapter {
     const path = this.stagingPath(stageKey);
     await rm(path, { force: true });
     await rm(`${path}.part`, { force: true });
+  }
+
+  async lastStagedWrite(tenantId: string, versionId: string): Promise<Date | null> {
+    const dir = join(
+      this.root,
+      'staging',
+      safeKey(tenantId, UUID_ONLY),
+      safeKey(versionId, UUID_ONLY),
+    );
+    let latest: Date | null = null;
+    for (const name of await namesIn(dir)) {
+      const at = await mtimeOf(join(dir, name));
+      if (at !== null && (latest === null || at > latest)) latest = at;
+    }
+    return latest;
   }
 
   async removeStagedBefore(before: Date): Promise<number> {

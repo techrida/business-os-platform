@@ -138,7 +138,7 @@ function setup(
   };
   const service = new DocumentsService(
     db as unknown as Db,
-    {} as StorageAdapter,
+    { reserveStaging: vi.fn(), removeStaging: vi.fn() } as unknown as StorageAdapter,
     {} as SignedLinks,
     { add: vi.fn() } as unknown as Queue,
     authz,

@@ -12,7 +12,7 @@ import http, { type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 
 import {
   DocumentVersionDtoSchema,
@@ -418,6 +418,33 @@ describe('PUT .../content (raw streamed upload)', () => {
     await sweeper.sweep(new Date(Date.now() + 16 * 60_000));
     expect(added).toContainEqual({ name: 'docs.scan', data: scanJob(c.versionId) });
     expect(await processor.scanVersion(scanJob(c.versionId), true)).toBe('clean');
+  });
+
+  it('finishes an upload that was still streaming when its reservation reached the expiry sweep', async () => {
+    const c = await create();
+    const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    try {
+      // Reserved 16 minutes ago: past the sweep's 15 minutes.
+      await admin.query(`BEGIN; SET LOCAL session_replication_role = replica;
+        UPDATE app.document_versions SET updated_at = now() - interval '16 minutes' WHERE id = '${c.versionId}';
+        COMMIT`);
+    } finally {
+      await admin.end();
+    }
+    const body = new PassThrough();
+    const receiving = service.receiveContent(c.versionId, body, PDF().length, {
+      documentId: c.documentId,
+      who: { scope: current.scope, actor: current.actor },
+    });
+    body.write(PDF().subarray(0, 10));
+    await vi.waitFor(() => expect(body.readableLength).toBe(0));
+
+    const sweepQueue = { getJobs: () => Promise.resolve([]), add: vi.fn() };
+    await new ScanSweepProcessor(db, sweepQueue as unknown as Queue, storage).sweep();
+    expect((await row(c.versionId)).status).toBe('awaiting_content');
+
+    body.end(PDF().subarray(10));
+    await expect(receiving).resolves.toMatchObject({ id: c.versionId, status: 'quarantined' });
   });
 
   it('answers 413 for Content-Length 25 MiB + 1 byte, and keeps the version open for a valid upload', async () => {

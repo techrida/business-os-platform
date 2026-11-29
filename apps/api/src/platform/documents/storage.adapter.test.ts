@@ -82,18 +82,43 @@ describe('DiskStorageAdapter', () => {
     });
   });
 
+  it('stops a stream when its signal aborts and removes the partial file', async () => {
+    const stage = stageOf(newKey());
+    const src = new Readable({ read() {} });
+    src.push(Buffer.from('a first chunk'));
+    const stop = new AbortController();
+    const writing = storage.writeStaging(stage, src, MAX, stop.signal);
+    stop.abort();
+    await expect(writing).rejects.toThrow();
+    await expect(stat(`${storage.stagingPath(stage)}.part`)).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  });
+
+  it("reports when a version's upload last wrote a staged byte, null when none is staged", async () => {
+    const [tenant = '', version = ''] = newKey().split('/');
+    expect(await storage.lastStagedWrite(tenant, version)).toBeNull();
+    const stage = `${tenant}/${version}/${randomUUID()}`;
+    await storage.reserveStaging(stage);
+    const at = new Date('2026-01-01T10:00:00Z');
+    await utimes(`${storage.stagingPath(stage)}.part`, at, at);
+    expect(await storage.lastStagedWrite(tenant, version)).toEqual(at);
+    await storage.removeStaging(stage);
+    expect(await storage.lastStagedWrite(tenant, version)).toBeNull();
+  });
+
   it('removes only staged files last written before the cutoff, and their emptied folders', async () => {
     const old = stageOf(newKey());
     const live = stageOf(newKey());
     await storage.writeStaging(old, Readable.from([Buffer.from('crashed')]), MAX);
-    await storage.writeStaging(live, Readable.from([Buffer.from('fresh')]), MAX);
+    await storage.reserveStaging(live);
     const long = new Date('2026-01-01T10:00:00Z');
     await utimes(storage.stagingPath(old), long, long);
     const cutoff = new Date('2026-01-01T11:00:00Z');
 
     expect(await storage.removeStagedBefore(cutoff)).toBe(1);
     await expect(stat(storage.stagingPath(old))).rejects.toMatchObject({ code: 'ENOENT' });
-    expect((await stat(storage.stagingPath(live))).isFile()).toBe(true);
+    expect((await stat(`${storage.stagingPath(live)}.part`)).isFile()).toBe(true);
 
     // The emptied folder goes once it, too, is older than the cutoff.
     const folder = join(storage.stagingPath(old), '..');
