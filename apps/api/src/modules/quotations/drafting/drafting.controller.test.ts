@@ -114,6 +114,7 @@ describe('DraftingController', () => {
     await expect(controller.list({}, res as never)).resolves.toEqual([{ id: ID }]);
     expect(service.list).toHaveBeenLastCalledWith({
       withoutConfirmedOrder: false,
+      editable: false,
       limit: 25,
       offset: 0,
     });
@@ -136,6 +137,7 @@ describe('DraftingController', () => {
       opportunityId: OPP,
       q: 'acme',
       withoutConfirmedOrder: false,
+      editable: false,
       limit: 10,
       offset: 20,
     });
@@ -144,6 +146,7 @@ describe('DraftingController', () => {
       status: ['returned'],
       q: undefined,
       withoutConfirmedOrder: false,
+      editable: false,
       limit: 25,
       offset: 0,
     });
@@ -151,6 +154,7 @@ describe('DraftingController', () => {
     expect(service.list).toHaveBeenLastCalledWith({
       status: ['accepted'],
       withoutConfirmedOrder: true,
+      editable: false,
       limit: 25,
       offset: 0,
     });

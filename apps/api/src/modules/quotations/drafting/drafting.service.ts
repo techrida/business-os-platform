@@ -17,6 +17,7 @@ import {
   type CreateQuotationBody,
   type DocumentVersionStatus,
   isQuotationEditable,
+  QUOTATION_REVISION_RULES,
   type ListQuotationsQuery,
   type Permission,
   type QuotationAmount,
@@ -464,6 +465,13 @@ export class DraftingService {
       status?.length ? inArray(quotationVersions.status, status) : undefined,
       this.sharedFilters(query),
       query.withoutConfirmedOrder ? notExists(this.confirmedSalesOrder()) : undefined,
+      // The SQL form of capabilitiesOf().canEdit: an editable status and `quotation.draft` on the record.
+      query.editable
+        ? and(
+            inArray(quotationVersions.status, [...QUOTATION_REVISION_RULES.editableStatuses]),
+            scopeWhereFor(principal, quotations, 'quotation.draft'),
+          )
+        : undefined,
     );
     return withTx(
       this.db,

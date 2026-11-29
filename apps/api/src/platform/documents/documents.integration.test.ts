@@ -12,7 +12,7 @@ import http, { type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 
 import {
   DocumentVersionDtoSchema,
@@ -420,6 +420,33 @@ describe('PUT .../content (raw streamed upload)', () => {
     expect(await processor.scanVersion(scanJob(c.versionId), true)).toBe('clean');
   });
 
+  it('finishes an upload that was still streaming when its reservation reached the expiry sweep', async () => {
+    const c = await create();
+    const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    try {
+      // Reserved 16 minutes ago: past the sweep's 15 minutes.
+      await admin.query(`BEGIN; SET LOCAL session_replication_role = replica;
+        UPDATE app.document_versions SET updated_at = now() - interval '16 minutes' WHERE id = '${c.versionId}';
+        COMMIT`);
+    } finally {
+      await admin.end();
+    }
+    const body = new PassThrough();
+    const receiving = service.receiveContent(c.versionId, body, PDF().length, {
+      documentId: c.documentId,
+      who: { scope: current.scope, actor: current.actor },
+    });
+    body.write(PDF().subarray(0, 10));
+    await vi.waitFor(() => expect(body.readableLength).toBe(0));
+
+    const sweepQueue = { getJobs: () => Promise.resolve([]), add: vi.fn() };
+    await new ScanSweepProcessor(db, sweepQueue as unknown as Queue, storage).sweep();
+    expect((await row(c.versionId)).status).toBe('awaiting_content');
+
+    body.end(PDF().subarray(10));
+    await expect(receiving).resolves.toMatchObject({ id: c.versionId, status: 'quarantined' });
+  });
+
   it('answers 413 for Content-Length 25 MiB + 1 byte, and keeps the version open for a valid upload', async () => {
     const c = await create();
     const res = await put(
@@ -567,22 +594,43 @@ describe('PUT .../content (raw streamed upload)', () => {
     expect((await row(c.versionId)).status).toBe('awaiting_content');
   });
 
-  it('answers 400 when Content-Length differs from the declared size, 409 on a second upload', async () => {
+  it('answers 400 when Content-Length differs from the declared size, 409 when a second upload sends other bytes', async () => {
     const c = await create({ sizeBytes: 999 });
     expect((await put(c.uploadPath, PDF(), 'application/pdf')).status).toBe(400);
     const ok = await create({ sizeBytes: PDF().length });
     expect((await put(ok.uploadPath, PDF(), 'application/pdf')).status).toBe(200);
-    expect((await put(ok.uploadPath, PDF(), 'application/pdf')).status).toBe(409);
+    const other = Buffer.from(PDF());
+    other[other.length - 2] = 0x78;
+    expect((await put(ok.uploadPath, other, 'application/pdf')).status).toBe(409);
+    expect((await row(ok.versionId)).sha256).toEqual(createHash('sha256').update(PDF()).digest());
   });
 
-  it('lets exactly one of two simultaneous uploads of the same version through', async () => {
+  it('confirms an identical replay after a lost response without storing, scanning or changing the version again', async () => {
+    const c = await cleanVersion();
+    const before = await row(c.versionId);
+    queue.add.mockClear();
+    const replay = await put(c.uploadPath, c.bytes, 'application/pdf');
+    expect(replay.status, JSON.stringify(replay.body)).toBe(200);
+    expect(DocumentVersionDtoSchema.parse(replay.body)).toMatchObject({
+      id: c.versionId,
+      status: 'clean',
+      sha256: createHash('sha256').update(c.bytes).digest('hex'),
+    });
+    expect(await row(c.versionId)).toEqual(before);
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(existsSync(join(storageRoot, 'clean', before.storage_key))).toBe(true);
+    expect(existsSync(storage.quarantinePath(before.storage_key))).toBe(false);
+  });
+
+  it('answers both of two simultaneous identical uploads of one version, storing and scanning once', async () => {
     const c = await create();
     const results = await Promise.all([
       put(c.uploadPath, PDF(), 'application/pdf'),
       put(c.uploadPath, PDF(), 'application/pdf'),
     ]);
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
     expect(queue.add).toHaveBeenCalledTimes(1);
+    expect((await row(c.versionId)).status).toBe('quarantined');
   });
 
   it('answers 404 for another document id, and 400 for a malformed id', async () => {

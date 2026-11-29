@@ -8,6 +8,7 @@ import {
   getEvidence,
   getQuotation,
   getQuotationsSummary,
+  listEditableQuotations,
   listQuotations,
   listQuotationsPage,
 } from './api';
@@ -201,6 +202,15 @@ describe('listQuotationsPage', () => {
   it('keeps the upstream status for a refusal', async () => {
     fetchMock.mockResolvedValue(reply(403, { error: { code: 'forbidden' } }));
     await expect(listQuotationsPage(session, WINDOW)).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe('listEditableQuotations', () => {
+  it("asks the server for the opportunity's editable quotations, two rows and their count", async () => {
+    fetchMock.mockResolvedValue(reply(200, [listItem], { 'x-total-count': '3' }));
+    const result = await listEditableQuotations(session, ID_B);
+    expect(result).toMatchObject({ total: 3, items: [{ id: listItem.id }] });
+    expect(calledUrl().search).toBe(`?opportunityId=${ID_B}&editable=true&limit=2&offset=0`);
   });
 });
 

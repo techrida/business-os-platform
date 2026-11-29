@@ -620,7 +620,8 @@ export const MAX_QUOTATION_ROWS = 200;
  * searches the number, customer name and owner name. `opportunityId` limits the list to one opportunity's
  * quotations. `withoutConfirmedOrder=true` keeps only quotations with no confirmed or completed sales
  * order: the ones the confirm dialog can still turn into an order (acceptance leaves a draft order, which
- * confirm takes over). Every filter narrows what the caller may read, never widens it. One page: `limit`
+ * confirm takes over). `editable=true` keeps only the rows whose `canEdit` is true, so a screen can find the
+ * caller's draft however many other quotations are newer. Every filter narrows what the caller may read, never widens it. One page: `limit`
  * defaults to DEFAULT_ROWS and is at most MAX_QUOTATION_ROWS. The body is a bare array and
  * `X-Total-Count` carries the number of all matches.
  */
@@ -630,6 +631,10 @@ export const ListQuotationsQuerySchema = z.strictObject({
   opportunityId: z.guid().optional(),
   q: searchParam,
   withoutConfirmedOrder: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  editable: z
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),

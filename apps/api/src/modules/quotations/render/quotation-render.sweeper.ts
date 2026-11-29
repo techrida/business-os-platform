@@ -30,7 +30,6 @@ import {
   customerContacts,
   customers,
   documents,
-  documentVersions,
   organizations,
   paymentTerms,
   quotationLines,
@@ -46,7 +45,7 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
-import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 
 import type { AuditRecordInput } from '../../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
@@ -77,6 +76,7 @@ import {
 } from './issuer';
 import { renderQuotationHtml } from './quotation-html';
 import { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
+import { filledVersion } from '../../invoices/render/render-failures';
 import { RenderOneJobSchema } from './render-nudge';
 import { MAX_RENDER_ATTEMPTS, nextRetryPauseMs, RENDER_GIVEN_UP_ACTION } from './render-retry';
 
@@ -168,7 +168,8 @@ export interface RenderStore {
     now: Date,
   ): Promise<{ attempts: number; quotationId: string } | undefined>;
   orphans(cutoff: Date, limit: number): Promise<OrphanDocument[]>;
-  removeOrphan(tx: DbTransaction, o: OrphanDocument, now: Date): Promise<void>;
+  /** Soft-removes the orphan if it is still live and still has no bytes; false when there was nothing to remove. */
+  removeOrphan(tx: DbTransaction, o: OrphanDocument, now: Date): Promise<boolean>;
 }
 
 export type RunInTx = <T>(
@@ -424,10 +425,10 @@ export class QuotationRenderSweeper {
     for (const o of orphans) {
       try {
         const scope: TxScope = { tenantId: o.tenantId, organizationId: o.organizationId };
-        await this.runTx(scope, systemActor(QUOTATION_RENDER_JOB_PREFIX), (tx) =>
+        const done = await this.runTx(scope, systemActor(QUOTATION_RENDER_JOB_PREFIX), (tx) =>
           this.store.removeOrphan(tx, o, now),
         );
-        removed += 1;
+        if (done) removed += 1;
       } catch (error) {
         this.logger.error(
           `quotation render: could not remove an orphan document: document=${o.documentId} kind=${failureKind(error)}`,
@@ -728,19 +729,13 @@ export function drizzleRenderStore(db: Db): RenderStore {
           documentId: documents.id,
         })
         .from(documents)
-        .innerJoin(
-          documentVersions,
-          and(
-            eq(documentVersions.tenantId, documents.tenantId),
-            eq(documentVersions.documentId, documents.id),
-          ),
-        )
         .where(
           and(
             eq(documents.ownerType, QUOTATION_OWNER_TYPE),
             isNull(documents.removedAt),
             lt(documents.createdAt, cutoff),
-            eq(documentVersions.status, 'awaiting_content'),
+            // Still awaiting its bytes, or refused (the scan sweep rejects an upload left empty after 15 minutes).
+            notExists(filledVersion(db, documents.tenantId, documents.id)),
           ),
         )
         .orderBy(asc(documents.createdAt))
@@ -749,8 +744,8 @@ export function drizzleRenderStore(db: Db): RenderStore {
 
     async removeOrphan(tx, o, now) {
       // Soft remove, like DocumentsService.remove (which refuses here: the version is approved). Rows are kept
-      // for the audit trail, and there are no bytes to delete: the version never left awaiting_content.
-      await tx
+      // for the audit trail, and there are no bytes to delete: the version is awaiting_content or rejected.
+      const removed = await tx
         .update(documents)
         .set({ removedAt: now, updatedAt: now })
         .where(
@@ -758,9 +753,14 @@ export function drizzleRenderStore(db: Db): RenderStore {
             eq(documents.tenantId, o.tenantId),
             eq(documents.organizationId, o.organizationId),
             eq(documents.id, o.documentId),
+            eq(documents.ownerType, QUOTATION_OWNER_TYPE),
             isNull(documents.removedAt),
+            // Re-checked here: the bytes may have landed between the listing and this update.
+            notExists(filledVersion(tx, documents.tenantId, documents.id)),
           ),
-        );
+        )
+        .returning({ id: documents.id });
+      return removed.length > 0;
     },
   };
 }

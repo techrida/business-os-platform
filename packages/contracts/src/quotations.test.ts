@@ -732,6 +732,7 @@ describe('ListQuotationsQuerySchema', () => {
   it('defaults to one page of DEFAULT_ROWS, caps at MAX_QUOTATION_ROWS, and takes filters, a search and a page', () => {
     expect(ListQuotationsQuerySchema.parse({})).toEqual({
       withoutConfirmedOrder: false,
+      editable: false,
       limit: DEFAULT_ROWS,
       offset: 0,
     });
@@ -758,9 +759,16 @@ describe('ListQuotationsQuerySchema', () => {
       opportunityId,
       q: 'acme',
       withoutConfirmedOrder: false,
+      editable: false,
       limit: 10,
       offset: 30,
     });
+  });
+
+  it('takes editable=true, and refuses any other value', () => {
+    expect(ListQuotationsQuerySchema.parse({ editable: 'true' }).editable).toBe(true);
+    expect(ListQuotationsQuerySchema.parse({ editable: 'false' }).editable).toBe(false);
+    expect(ListQuotationsQuerySchema.safeParse({ editable: 'yes' }).success).toBe(false);
   });
 
   it('takes a repeated status and customer, drops duplicates and blank values', () => {

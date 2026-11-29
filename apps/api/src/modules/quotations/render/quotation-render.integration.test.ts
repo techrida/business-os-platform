@@ -736,4 +736,23 @@ describe('orphan generated documents', () => {
     expect(await removedAt(oldOwner.versionId, oldDoc)).not.toBeNull();
     expect(await removedAt(youngOwner.versionId, youngDoc)).toBeNull();
   });
+
+  it('soft-removes an old orphan whose upload the scan sweep already rejected', async () => {
+    const scope = await newScope();
+    const owner = await seedVersion(scope, { renderState: 'pending', idleMs: 0 });
+    const doc = await createOrphan(scope, owner.versionId, ORPHAN_AFTER_MS + 5 * 60_000);
+    // What the scan sweep does to an upload that never got its bytes: awaiting_content -> quarantined -> rejected.
+    await withTx(db, scope, seedActor(), async (tx) => {
+      for (const status of ['quarantined', 'rejected']) {
+        await tx.execute(
+          sql`UPDATE app.document_versions SET status = ${status} WHERE document_id = ${doc}::uuid`,
+        );
+      }
+    });
+
+    await sweeper.sweep();
+
+    const [removed] = (await documentRows(owner.versionId)).filter((d) => d.document_id === doc);
+    expect(removed?.removed_at).not.toBeNull();
+  });
 });

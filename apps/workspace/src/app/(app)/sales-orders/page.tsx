@@ -6,7 +6,7 @@ import Link from 'next/link';
 import type { NumberSystems } from '@bos/locale';
 
 import { listCustomers } from '@/components/p2/customers/api';
-import { listQuotations } from '@/components/p2/quotations/api';
+import { listQuotationsPage } from '@/components/p2/quotations/api';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
@@ -33,7 +33,8 @@ import {
 import { PagedFooter } from '@/components/p3/list-view';
 import layout from '@/components/p3/list.module.css';
 
-import { ConfirmOrderDialog, type ConfirmOption } from './_components/confirm-order-dialog';
+import { ConfirmOrderDialog } from './_components/confirm-order-dialog';
+import { CONFIRMABLE, toConfirmOption } from './_lib/confirm-options';
 import local from './_components/sales-orders.module.css';
 import { SalesOrderFilters } from './sales-order-filters';
 import {
@@ -47,6 +48,8 @@ export const dynamic = 'force-dynamic';
 
 /** How many customers the filter offers. A longer list needs a search box, which is not built yet. */
 const CUSTOMER_OPTIONS = 100;
+/** Accepted quotations listed in the confirm picker before it searches the server instead. */
+const CONFIRM_OPTIONS = 50;
 
 function OrderRow({
   item,
@@ -140,14 +143,13 @@ export default async function SalesOrdersPage({
       (result) => result,
       () => null,
     ),
+    // The newest page of them; past it the picker searches the server (accepted-quotations/route.ts).
     canConfirm
-      ? listQuotations(session, { status: 'accepted', withoutConfirmedOrder: true }).then(
-          (items): ConfirmOption[] =>
-            items.map((q) => ({
-              versionId: q.currentVersionId,
-              number: q.number,
-              label: `${q.number} · ${q.customerName} · ${money(q.total, q.currency, numberSystems)}`,
-            })),
+      ? listQuotationsPage(session, { ...CONFIRMABLE, limit: CONFIRM_OPTIONS, offset: 0 }).then(
+          ({ items, total }) => ({
+            options: items.map((q) => toConfirmOption(q, numberSystems)),
+            cutOff: total > items.length,
+          }),
           () => null,
         )
       : Promise.resolve(undefined),
@@ -194,7 +196,8 @@ export default async function SalesOrdersPage({
         actions={
           accepted !== undefined ? (
             <ConfirmOrderDialog
-              options={accepted}
+              options={accepted?.options ?? null}
+              optionsCutOff={accepted?.cutOff ?? false}
               idempotencyKey={randomUUID()}
               reloadHref={here}
             />

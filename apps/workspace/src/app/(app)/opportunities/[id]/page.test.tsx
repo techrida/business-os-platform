@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { CreditHoldDtoSchema, type OpportunityDto, type QuotationListItem } from '@bos/contracts';
+import {
+  CreditHoldDtoSchema,
+  QUOTATION_STATUSES,
+  type OpportunityDto,
+  type QuotationListItem,
+} from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +24,9 @@ const mocks = vi.hoisted(() => ({
   listOpportunityOwners: vi.fn(),
   listOpportunityFollowUpAssignees: vi.fn(),
   getCustomer: vi.fn(),
-  listQuotations: vi.fn(),
+  listQuotationsPage: vi.fn(),
+  listEditableQuotations: vi.fn(),
+  getQuotationsSummary: vi.fn(),
   listOpportunityLostReasonChoices: vi.fn(),
   userNames: vi.fn(),
   getMeOrNull: vi.fn(),
@@ -51,7 +58,24 @@ vi.mock('@/components/p2/crm/crm-api', () => ({
   getCreditHold: mocks.getCreditHold,
 }));
 vi.mock('@/components/p2/customers/api', () => ({ getCustomer: mocks.getCustomer }));
-vi.mock('@/components/p2/quotations/api', () => ({ listQuotations: mocks.listQuotations }));
+vi.mock('@/components/p2/quotations/api', () => ({
+  listQuotationsPage: mocks.listQuotationsPage,
+  listEditableQuotations: mocks.listEditableQuotations,
+  getQuotationsSummary: mocks.getQuotationsSummary,
+}));
+
+/** The API's three answers about the opportunity's quotations, as they would be for these rows. */
+function serveQuotations(rows: QuotationListItem[]): void {
+  const editable = rows.filter((q) => q.canEdit);
+  mocks.listQuotationsPage.mockResolvedValue({ items: rows, total: rows.length });
+  mocks.listEditableQuotations.mockResolvedValue({
+    items: editable.slice(0, 2),
+    total: editable.length,
+  });
+  const byStatus = Object.fromEntries(QUOTATION_STATUSES.map((st) => [st, 0]));
+  for (const q of rows) byStatus[q.status] = (byStatus[q.status] ?? 0) + 1;
+  mocks.getQuotationsSummary.mockResolvedValue({ total: rows.length, byStatus });
+}
 vi.mock('@/lib/business-labels', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   userNames: mocks.userNames,
@@ -164,7 +188,10 @@ beforeEach(() => {
   mocks.listOpportunityOwners.mockReset().mockResolvedValue([]);
   mocks.listOpportunityFollowUpAssignees.mockReset().mockResolvedValue([]);
   mocks.getCustomer.mockReset().mockResolvedValue(null);
-  mocks.listQuotations.mockReset().mockResolvedValue([]);
+  mocks.listQuotationsPage.mockReset();
+  mocks.listEditableQuotations.mockReset();
+  mocks.getQuotationsSummary.mockReset();
+  serveQuotations([]);
   mocks.listOpportunityLostReasonChoices.mockReset().mockResolvedValue([]);
   mocks.userNames.mockReset().mockResolvedValue(new Map());
   mocks.getMeOrNull.mockReset().mockResolvedValue(null);
@@ -186,13 +213,34 @@ const liveGrants = (...permissions: string[]) => ({
 });
 
 describe('opportunity quotation actions (demo feedback: New quotation made four quotations)', () => {
-  it("asks the API only for this opportunity's quotations", async () => {
+  it("asks the API only for this opportunity's quotations: one page, the editable ones and the counts", async () => {
     await render();
-    expect(mocks.listQuotations).toHaveBeenCalledWith(expect.anything(), { opportunityId: OPP });
+    expect(mocks.listQuotationsPage).toHaveBeenCalledWith(expect.anything(), {
+      opportunityId: OPP,
+      limit: 20,
+      offset: 0,
+    });
+    expect(mocks.listEditableQuotations).toHaveBeenCalledWith(expect.anything(), OPP);
+    expect(mocks.getQuotationsSummary).toHaveBeenCalledWith(expect.anything(), {
+      opportunityId: OPP,
+    });
+  });
+
+  it('resumes the draft the server counts, and links the rest, when the panel shows only the newest page', async () => {
+    // 250 quotations: the page holds the newest 20, none of them editable; the server still finds the old draft.
+    mocks.listQuotationsPage.mockResolvedValue({
+      items: Array.from({ length: 20 }, () => quote(Q2, { status: 'sent', canEdit: false })),
+      total: 250,
+    });
+    mocks.listEditableQuotations.mockResolvedValue({ items: [quote(Q1)], total: 1 });
+    const html = await render();
+    expect(headerLinks(html)).toContainEqual(['Edit quotation', `/quotations/${Q1}/edit`]);
+    expect(parse(html).body.textContent).toContain('The newest 20 of 250.');
+    expect(html).toContain(`href="/quotations?opportunityId=${OPP}">View all 250 quotations</a>`);
   });
 
   it('offers New quotation when there is no draft to resume', async () => {
-    mocks.listQuotations.mockResolvedValue([quote(Q1, { status: 'sent', canEdit: false })]);
+    serveQuotations([quote(Q1, { status: 'sent', canEdit: false })]);
     expect(headerLinks(await render())).toEqual([
       ['View quotations', `/quotations?opportunityId=${OPP}`],
       ['New quotation', `/quotations/new?opportunityId=${OPP}`],
@@ -200,7 +248,7 @@ describe('opportunity quotation actions (demo feedback: New quotation made four 
   });
 
   it('offers Edit quotation, and no New quotation, when one draft can be resumed', async () => {
-    mocks.listQuotations.mockResolvedValue([quote(Q1, { status: 'returned' })]);
+    serveQuotations([quote(Q1, { status: 'returned' })]);
     const html = await render();
     expect(headerLinks(html)).toEqual([
       ['View quotations', `/quotations?opportunityId=${OPP}`],
@@ -210,15 +258,21 @@ describe('opportunity quotation actions (demo feedback: New quotation made four 
   });
 
   it('sends the person to the list to choose when several drafts can be edited', async () => {
-    mocks.listQuotations.mockResolvedValue([quote(Q1), quote(Q2)]);
+    serveQuotations([quote(Q1), quote(Q2)]);
     expect(headerLinks(await render())).toEqual([
       ['New quotation', `/quotations/new?opportunityId=${OPP}&another=1`],
-      ['Choose a draft (2)', `/quotations?opportunityId=${OPP}`],
+      ['Choose a draft (2)', `/quotations?opportunityId=${OPP}&status=draft&status=returned`],
     ]);
   });
 
   it('falls back to New quotation when the list does not load', async () => {
-    mocks.listQuotations.mockRejectedValue(new ApiError(500, 'down'));
+    for (const read of [
+      mocks.listQuotationsPage,
+      mocks.listEditableQuotations,
+      mocks.getQuotationsSummary,
+    ]) {
+      read.mockRejectedValue(new ApiError(500, 'down'));
+    }
     expect(headerLinks(await render())).toContainEqual([
       'New quotation',
       `/quotations/new?opportunityId=${OPP}`,
@@ -228,7 +282,7 @@ describe('opportunity quotation actions (demo feedback: New quotation made four 
   it('shows only View quotations when the server says the caller may not quote on this deal (FX-Q2)', async () => {
     // A colleague who only holds a follow-up on the deal: they hold quotation.draft, but not the reach.
     mocks.getOpportunity.mockResolvedValue(opportunity('qualified', { canDraftQuotation: false }));
-    mocks.listQuotations.mockResolvedValue([quote(Q1)]);
+    serveQuotations([quote(Q1)]);
     expect(headerLinks(await render())).toEqual([
       ['View quotations', `/quotations?opportunityId=${OPP}`],
     ]);
@@ -268,7 +322,7 @@ describe('opportunity quotation actions (demo feedback: New quotation made four 
   it('offers no New quotation on a won opportunity, but still resumes a draft', async () => {
     mocks.getOpportunity.mockResolvedValue(opportunity('won'));
     expect(headerLinks(await render()).map(([label]) => label)).toEqual(['View quotations']);
-    mocks.listQuotations.mockResolvedValue([quote(Q1)]);
+    serveQuotations([quote(Q1)]);
     expect(headerLinks(await render()).map(([label]) => label)).toEqual([
       'View quotations',
       'Edit quotation',
@@ -280,7 +334,7 @@ describe('opportunity quotation actions (demo feedback: New quotation made four 
       ...opportunity('won'),
       wonQuotationVersionId: Q1,
     });
-    mocks.listQuotations.mockResolvedValue([
+    serveQuotations([
       quote(Q1, { currentVersionId: Q1, status: 'accepted', canEdit: false }),
       quote(Q2, { currentVersionId: Q2, status: 'sent', canEdit: false }),
     ]);
@@ -650,7 +704,7 @@ describe('opportunity stage action buttons, timeline and read-only hygiene', () 
     }
     // A sent quotation still proves Quotation Sent; Negotiation stays unknown.
     mocks.getOpportunity.mockResolvedValue(opportunity('on_hold', { heldFromStage: null }));
-    mocks.listQuotations.mockResolvedValue([quote(Q1, { status: 'sent', canEdit: false })]);
+    serveQuotations([quote(Q1, { status: 'sent', canEdit: false })]);
     expect((await timeline()).slice(3, 5)).toEqual([
       'done: Quotation SentReached',
       'muted: NegotiationNot recorded',
@@ -682,7 +736,7 @@ describe('opportunity stage action buttons, timeline and read-only hygiene', () 
 
   it('counts a sent quotation, not a draft, as reaching Quotation Sent on a lost deal', async () => {
     mocks.getOpportunity.mockResolvedValue(opportunity('lost', { stageReason: 'Price' }));
-    mocks.listQuotations.mockResolvedValue([quote(Q1, { status: 'sent', canEdit: false })]);
+    serveQuotations([quote(Q1, { status: 'sent', canEdit: false })]);
     expect(await timeline()).toEqual([
       'done: QualifiedReached',
       'muted: Requirement ReceivedNot recorded',
@@ -692,7 +746,7 @@ describe('opportunity stage action buttons, timeline and read-only hygiene', () 
       'upcoming: WonNot yet',
       'error: LostCurrent',
     ]);
-    mocks.listQuotations.mockResolvedValue([quote(Q1, { status: 'draft' })]);
+    serveQuotations([quote(Q1, { status: 'draft' })]);
     expect((await timeline())[3]).toBe('upcoming: Quotation SentNot yet');
   });
 
@@ -712,7 +766,7 @@ describe('opportunity stage action buttons, timeline and read-only hygiene', () 
         ],
       }),
     );
-    mocks.listQuotations.mockResolvedValue([quote(Q1, { status: 'cancelled', canEdit: false })]);
+    serveQuotations([quote(Q1, { status: 'cancelled', canEdit: false })]);
     expect((await timeline())[3]).toBe('done: Quotation SentReached');
     // Without that history the cancelled quotation proves nothing, as before.
     mocks.getOpportunity.mockResolvedValue(opportunity('lost', { stageReason: 'Price' }));
@@ -723,7 +777,7 @@ describe('opportunity stage action buttons, timeline and read-only hygiene', () 
     mocks.getOpportunity.mockResolvedValue(
       opportunity('qualified', { allowedMoves: [], canEdit: false }),
     );
-    mocks.listQuotations.mockResolvedValue([quote(Q1)]);
+    serveQuotations([quote(Q1)]);
     mocks.listActivities.mockImplementation((_s: unknown, opts: { status?: string }) =>
       Promise.resolve(
         opts.status === 'planned'

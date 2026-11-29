@@ -33,7 +33,7 @@
 // own file is enough (an `own` bill enterer uploads their own invoice), and the usual check still runs otherwise.
 // An owner type that spans several record kinds names the grant per record instead (`uploadGrants`, round 5 P2:
 // evidence on a sales order, a bill or an RFQ), so one kind's grant never reaches another kind's record.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
 import {
@@ -99,6 +99,7 @@ import {
   PayloadTooLargeError,
   STORAGE_ADAPTER,
   StoredFileNotFoundError,
+  UPLOAD_MAX_MS,
   type StorageAdapter,
 } from './storage.adapter';
 import { actorUuid, readTxContext } from './tx-context';
@@ -826,30 +827,45 @@ export class DocumentsService {
           found.version.documentId,
         );
       }
-      if (found.version.status !== 'awaiting_content') {
-        throw new ConflictException('Content was already received for this version');
+      // A received version stays readable here so an identical replay can be confirmed; nothing else gets past.
+      if (found.version.status !== 'awaiting_content' && !holdsReceivedBytes(found.version)) {
+        throw alreadyReceived();
       }
       if (contentLength !== found.version.sizeBytes) {
         throw new BadRequestException('Content-Length must equal the sizeBytes declared at create');
       }
       return found.version;
     };
-    const version = await withTx(
-      this.db,
-      who.scope,
-      who.actor,
-      (tx) => authorize(tx, false),
-      READ_ONLY,
-    );
-    const stageKey = `${who.scope.tenantId}/${randomUUID()}`;
-    // Each PUT validates its own bytes. Only the winner may rename them to the immutable version key.
-    const lockForReceive = (tx: DbTransaction) => authorize(tx, true);
+    // Reserved before the first read: from here until it is removed the staged file marks this PUT as live, so the
+    // expiry sweep leaves the version alone (lastStagedWrite) however close to its deadline the PUT started.
+    const stageKey = `${who.scope.tenantId}/${versionId}/${randomUUID()}`;
+    await this.storage.reserveStaging(stageKey);
     let updated: VersionRow;
+    let replayed = false;
     try {
+      const version = await withTx(
+        this.db,
+        who.scope,
+        who.actor,
+        (tx) => authorize(tx, false),
+        READ_ONLY,
+      );
+      // The first PUT stored the bytes but its answer was lost: the same bytes again confirm it, other bytes are a 409.
+      if (version.status !== 'awaiting_content') {
+        return await this.confirmReplay(version, src, contentLength);
+      }
+      // Each PUT validates its own bytes. Only the winner may rename them to the immutable version key.
+      // Every write path but the commit below goes through this, so nothing rejects or replaces a received version.
+      const lockForReceive = async (tx: DbTransaction) => {
+        const locked = await authorize(tx, true);
+        if (locked.status !== 'awaiting_content') throw alreadyReceived();
+        return locked;
+      };
       // Step 2: stream to disk. Second cap: the bytes actually counted (a lying client, or chunked encoding).
       let written;
+      const deadline = AbortSignal.timeout(UPLOAD_MAX_MS);
       try {
-        written = await this.storage.writeQuarantine(stageKey, src, MAX_UPLOAD_BYTES);
+        written = await this.storage.writeStaging(stageKey, src, MAX_UPLOAD_BYTES, deadline);
       } catch (error) {
         if (error instanceof PayloadTooLargeError) {
           await this.reject(who, version, lockForReceive, {
@@ -858,6 +874,11 @@ export class DocumentsService {
             sha256: null,
           });
           throw new PayloadTooLargeException(`File is larger than ${MAX_UPLOAD_BYTES} bytes`);
+        }
+        if (deadline.aborted) {
+          throw new BadRequestException(
+            `The upload did not finish within ${UPLOAD_MAX_MS / 60_000} minutes, the longest one upload may take. Retry this upload.`,
+          );
         }
         this.logger.warn(`upload of version ${versionId} did not finish: ${describe(error)}`);
         throw new BadRequestException('The upload was interrupted. Retry this upload.');
@@ -868,9 +889,9 @@ export class DocumentsService {
         );
       }
 
-      // Step 3: the type check, on the quarantined file.
+      // Step 3: the type check, on the staged file.
       const verdict = await checkType(
-        this.storage.quarantinePath(stageKey),
+        this.storage.stagingPath(stageKey),
         written.head,
         version.declaredMime,
       );
@@ -887,7 +908,13 @@ export class DocumentsService {
 
       // Step 4: record what was received. Status stays `quarantined` until the scan says otherwise.
       updated = await withTx(this.db, who.scope, who.actor, async (tx) => {
-        await lockForReceive(tx);
+        const locked = await authorize(tx, true);
+        if (locked.status !== 'awaiting_content') {
+          // A simultaneous PUT of the same bytes committed first: this one confirms it and stores nothing.
+          if (!sameBytes(locked, written)) throw alreadyReceived();
+          replayed = true;
+          return locked;
+        }
         const [saved] = await tx
           .update(documentVersions)
           .set({
@@ -908,19 +935,14 @@ export class DocumentsService {
           )
           .returning();
         if (saved === undefined) throw new NotFoundException('Version not found');
-        await this.storage.commitQuarantine(stageKey, version.storageKey);
+        await this.storage.commitStaging(stageKey, version.storageKey);
         return saved;
       });
-    } catch (error) {
-      try {
-        await this.storage.removeQuarantine(stageKey);
-      } catch (cleanupError) {
-        this.logger.warn(
-          `could not remove staged bytes for version ${versionId}: ${describe(cleanupError)}`,
-        );
-      }
-      throw error;
+    } finally {
+      // Gone already after a commit; otherwise these bytes belong to no version.
+      await this.removeStaged(versionId, stageKey);
     }
+    if (replayed) return toVersionDto(updated);
 
     // Step 5 for a generated file (D28): no scan. Promote, then mark clean.
     if (flags.skipScan) return this.finishGenerated(who, updated);
@@ -961,6 +983,43 @@ export class DocumentsService {
       throw new ScanQueueDeferredError(toVersionDto(updated));
     }
     return toVersionDto(updated);
+  }
+
+  private async removeStaged(versionId: string, stageKey: string): Promise<void> {
+    try {
+      await this.storage.removeStaging(stageKey);
+    } catch (error) {
+      this.logger.warn(
+        `could not remove staged bytes for version ${versionId}: ${describe(error)}`,
+      );
+    }
+  }
+
+  /**
+   * A PUT to a version that already holds its bytes. Only the digest is taken (nothing is stored), and the version is
+   * answered as it stands when the bytes are the same: it is not replaced, queued again or given another verdict.
+   */
+  private async confirmReplay(
+    version: VersionRow,
+    src: Readable,
+    contentLength: number,
+  ): Promise<DocumentVersionDto> {
+    let replay;
+    try {
+      replay = await digestOf(src, MAX_UPLOAD_BYTES);
+    } catch (error) {
+      // More bytes than any upload may hold cannot be the stored ones.
+      if (error instanceof PayloadTooLargeError) throw alreadyReceived();
+      this.logger.warn(`replay of version ${version.id} did not finish: ${describe(error)}`);
+      throw new BadRequestException('The upload was interrupted. Retry this upload.');
+    }
+    if (replay.bytes !== contentLength) {
+      throw new BadRequestException(
+        'The body length did not match Content-Length. Retry this upload.',
+      );
+    }
+    if (!sameBytes(version, replay)) throw alreadyReceived();
+    return toVersionDto(version);
   }
 
   /**
@@ -1781,6 +1840,33 @@ export class DocumentsService {
     });
     await this.storage.removeQuarantine(version.storageKey);
   }
+}
+
+const alreadyReceived = () =>
+  new ConflictException('Content was already received for this version');
+
+/** Past the type check with its digest recorded: what a lost-answer replay can be compared with. */
+const holdsReceivedBytes = (v: VersionRow): boolean =>
+  v.sha256 !== null && v.status !== 'awaiting_content' && v.status !== 'rejected';
+
+const sameBytes = (v: VersionRow, got: { bytes: number; sha256: Buffer }): boolean =>
+  v.sha256 !== null &&
+  holdsReceivedBytes(v) &&
+  v.sizeBytes === got.bytes &&
+  v.sha256.equals(got.sha256);
+
+async function digestOf(
+  src: Readable,
+  maxBytes: number,
+): Promise<{ bytes: number; sha256: Buffer }> {
+  const hash = createHash('sha256');
+  let bytes = 0;
+  for await (const chunk of src as AsyncIterable<Buffer>) {
+    bytes += chunk.length;
+    if (bytes > maxBytes) throw new PayloadTooLargeError(maxBytes);
+    hash.update(chunk);
+  }
+  return { bytes, sha256: hash.digest() };
 }
 
 const isCounterpartyKind = (kind: string): kind is CounterpartyKind =>

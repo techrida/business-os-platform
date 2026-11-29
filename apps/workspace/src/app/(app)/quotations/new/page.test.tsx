@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   requireStaffSession: vi.fn(),
   getOpportunity: vi.fn(),
   getCustomer: vi.fn(),
-  listQuotations: vi.fn(),
+  listEditableQuotations: vi.fn(),
   builderProps: vi.fn(),
   // The display-settings read behind the real `loadEnabledCurrencies`.
   call: vi.fn(),
@@ -32,7 +32,9 @@ vi.mock('@/components/p2/quote-builder/api', () => ({
   getOpportunity: mocks.getOpportunity,
   getCustomer: mocks.getCustomer,
 }));
-vi.mock('@/components/p2/quotations/api', () => ({ listQuotations: mocks.listQuotations }));
+vi.mock('@/components/p2/quotations/api', () => ({
+  listEditableQuotations: mocks.listEditableQuotations,
+}));
 vi.mock('@/lib/api-procurement', () => ({ call: mocks.call }));
 const lookups = vi.hoisted(() => ({
   loadLookups: vi.fn(),
@@ -75,7 +77,7 @@ beforeEach(() => {
     currency: 'NPR',
   });
   mocks.getCustomer.mockReset().mockResolvedValue(null);
-  mocks.listQuotations.mockReset().mockResolvedValue([]);
+  mocks.listEditableQuotations.mockReset().mockResolvedValue({ items: [], total: 0 });
   mocks.builderProps.mockReset();
   lookups.loadLookups
     .mockReset()
@@ -86,27 +88,31 @@ beforeEach(() => {
 
 describe('new quotation for an opportunity (demo feedback: the New URL made a second record)', () => {
   it('shows the builder when the opportunity has no draft to resume', async () => {
-    mocks.listQuotations.mockResolvedValue([quote(Q1, { status: 'sent', canEdit: false })]);
     const html = await render();
-    expect(mocks.listQuotations).toHaveBeenCalledWith(expect.anything(), { opportunityId: OPP });
+    expect(mocks.listEditableQuotations).toHaveBeenCalledWith(expect.anything(), OPP);
     expect(mocks.builderProps).toHaveBeenCalledTimes(1);
     expect(html).not.toContain('already has a draft');
   });
 
   it('opens the one editable draft in its editor instead of a second quotation', async () => {
-    mocks.listQuotations.mockResolvedValue([quote(Q1, { status: 'returned' })]);
+    mocks.listEditableQuotations.mockResolvedValue({
+      items: [quote(Q1, { status: 'returned' })],
+      total: 1,
+    });
     await expect(render()).rejects.toThrow(`NEXT_REDIRECT /quotations/${Q1}/edit`);
     expect(mocks.builderProps).not.toHaveBeenCalled();
   });
 
   it("goes to the opportunity's list when several drafts could be meant", async () => {
-    mocks.listQuotations.mockResolvedValue([quote(Q1), quote(Q2)]);
-    await expect(render()).rejects.toThrow(`NEXT_REDIRECT /quotations?opportunityId=${OPP}`);
+    mocks.listEditableQuotations.mockResolvedValue({ items: [quote(Q1), quote(Q2)], total: 2 });
+    await expect(render()).rejects.toThrow(
+      `NEXT_REDIRECT /quotations?opportunityId=${OPP}&status=draft&status=returned`,
+    );
     expect(mocks.builderProps).not.toHaveBeenCalled();
   });
 
   it('starts another quotation on purpose with another=1, and says a draft exists', async () => {
-    mocks.listQuotations.mockResolvedValue([quote(Q1)]);
+    mocks.listEditableQuotations.mockResolvedValue({ items: [quote(Q1)], total: 1 });
     const html = await render({ another: '1' });
     expect(mocks.redirect).not.toHaveBeenCalled();
     expect(mocks.builderProps).toHaveBeenCalledTimes(1);
@@ -115,7 +121,7 @@ describe('new quotation for an opportunity (demo feedback: the New URL made a se
   });
 
   it('does not block a new quotation when the list cannot be read', async () => {
-    mocks.listQuotations.mockRejectedValue(new ApiError(403, 'no'));
+    mocks.listEditableQuotations.mockRejectedValue(new ApiError(403, 'no'));
     await render();
     expect(mocks.builderProps).toHaveBeenCalledTimes(1);
   });

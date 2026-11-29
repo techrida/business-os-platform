@@ -260,11 +260,20 @@ describe('generated documents', () => {
       expect.anything(),
     );
 
-    // A repeat is refused and writes nothing more: the status moved on, so there is no second audit.
-    await expect(service.receiveGenerated(created, file, who)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    // A repeat of the same bytes is confirmed and writes nothing more: no second audit.
+    await expect(service.receiveGenerated(created, file, who)).resolves.toMatchObject({
+      id: created.versionId,
+      status: 'clean',
+    });
     expect(scannedEvents()).toHaveLength(1);
+    // Other bytes are refused.
+    await expect(
+      service.receiveGenerated(
+        created,
+        { ...file, bytes: Buffer.from(file.bytes).fill(0x20, 20, 30) },
+        who,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('a generated file of the wrong type is still rejected by the type check, not promoted', async () => {
@@ -287,7 +296,7 @@ describe('generated documents', () => {
   it('a generated file whose write fails goes back to awaiting_content, never left quarantined without bytes (EF3)', async () => {
     const file = pdf();
     const { created, who } = await generate(randomUUID(), file);
-    vi.spyOn(storage, 'writeQuarantine').mockRejectedValueOnce(new Error('EIO'));
+    vi.spyOn(storage, 'writeStaging').mockRejectedValueOnce(new Error('EIO'));
 
     await expect(service.receiveGenerated(created, file, who)).rejects.toMatchObject({
       status: 400,
