@@ -65,11 +65,13 @@ async function issueInvoice(page: Page, id: string): Promise<void> {
   }).toPass({ timeout: 60_000 });
   await issue.click();
   const dialog = page.getByRole('dialog', { name: /^Issue / });
+  const issued = dialog.getByText(/issued as INV-/i);
   await timeAction(
     'issue-invoice',
     dialog.getByRole('button', { name: /^Issue tax invoice$/i }),
+    issued,
     async () => {
-      await expect(dialog.getByText(/issued as INV-/i)).toBeVisible();
+      await expect(issued).toBeVisible();
     },
   );
   await dialog.getByRole('button', { name: 'Done', exact: true }).click();
@@ -92,13 +94,14 @@ async function recordPayment(page: Page): Promise<string> {
   for (let attempt = 0; attempt < 12; attempt += 1) {
     await page.getByRole('button', { name: 'Record payment', exact: true }).click();
     const confirm = page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true });
-    const opened = await timeAction('record-payment', confirm, async () => {
+    const awaiting = page.getByText('Awaiting verification', { exact: true });
+    const opened = await timeAction('record-payment', confirm, awaiting, async () => {
       const success = await page
         .waitForURL(/\/payments\/[0-9a-f-]{36}$/, { timeout: 10_000 })
         .then(() => true)
         .catch(() => false);
       if (success || /\/payments\/[0-9a-f-]{36}$/.test(page.url())) {
-        await expect(page.getByText('Awaiting verification', { exact: true })).toBeVisible();
+        await expect(awaiting).toBeVisible();
         return true;
       }
       return false;

@@ -76,8 +76,9 @@ test('procurement raises a PR, its department head alone approves, then three ve
         const confirm = page
           .getByRole('dialog', { name: 'Submit for approval?' })
           .getByRole('button', { name: 'Submit for approval', exact: true });
-        await timeAction('submit-purchase-request', confirm, async () => {
-          await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible();
+        const awaiting = page.getByText('Awaiting approval', { exact: true });
+        await timeAction('submit-purchase-request', confirm, awaiting, async () => {
+          await expect(awaiting).toBeVisible();
         });
         // The region also lists who acted, so the route's one step is counted by its routing reason.
         await expect(

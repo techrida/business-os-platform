@@ -89,9 +89,10 @@ async function buildQuotation(page: Page, opportunityId: string, submit: boolean
   await expect(page.getByRole('table', { name: 'Quotation lines' })).toContainText(
     'QA fixture implementation',
   );
-  await timeAction('save-quotation', save, async () => {
+  const heading = page.getByRole('heading', { level: 1, name: /^QT-/ });
+  await timeAction('save-quotation', save, heading, async () => {
     await expect(page).toHaveURL(/\/quotations\/[^/]+\/edit\?saved=1/);
-    await expect(page.getByRole('heading', { level: 1, name: /^QT-/ })).toBeVisible();
+    await expect(heading).toBeVisible();
   });
   const id = idFromUrl(page);
   if (!submit) return id;

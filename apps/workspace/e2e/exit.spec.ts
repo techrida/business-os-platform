@@ -56,11 +56,12 @@ async function approve(page: Page, comment: string, timeStepOne = false): Promis
   const dialog = page.getByRole('dialog', { name: 'Approve request' });
   await dialog.getByPlaceholder('Anything the requester should know').fill(comment);
   const confirm = dialog.getByRole('button', { name: 'Approve', exact: true });
+  const recorded = page.getByText('Your approval was recorded.');
   const decided = async () => {
     await page.waitForURL(/\/inbox\?decided=approve/, { timeout: 30_000 });
-    await expect(page.getByText('Your approval was recorded.')).toBeVisible();
+    await expect(recorded).toBeVisible();
   };
-  if (timeStepOne) await timeAction('approve-step-1', confirm, decided);
+  if (timeStepOne) await timeAction('approve-step-1', confirm, recorded, decided);
   else {
     await confirm.click();
     await decided();
