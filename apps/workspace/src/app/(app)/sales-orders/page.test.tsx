@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   requireStaffSession: vi.fn(),
   listSalesOrdersPage: vi.fn(),
   getSalesOrdersSummary: vi.fn(),
-  listQuotations: vi.fn(),
+  listQuotationsPage: vi.fn(),
   listCustomers: vi.fn(),
   getGrants: vi.fn(),
 }));
@@ -36,7 +36,9 @@ vi.mock('@/lib/api-billing', async (importOriginal) => ({
   listSalesOrdersPage: mocks.listSalesOrdersPage,
   getSalesOrdersSummary: mocks.getSalesOrdersSummary,
 }));
-vi.mock('@/components/p2/quotations/api', () => ({ listQuotations: mocks.listQuotations }));
+vi.mock('@/components/p2/quotations/api', () => ({
+  listQuotationsPage: mocks.listQuotationsPage,
+}));
 vi.mock('@/components/p2/customers/api', () => ({ listCustomers: mocks.listCustomers }));
 vi.mock('@/lib/grants', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/grants')>()),
@@ -79,7 +81,7 @@ beforeEach(() => {
   });
   mocks.listSalesOrdersPage.mockResolvedValue(page());
   mocks.getSalesOrdersSummary.mockResolvedValue(SUMMARY);
-  mocks.listQuotations.mockResolvedValue([QUOTATION]);
+  mocks.listQuotationsPage.mockResolvedValue({ items: [QUOTATION], total: 1 });
   mocks.listCustomers.mockResolvedValue({
     items: [{ id: IDS.customer, legalName: 'Himal Traders Pvt. Ltd.' }],
     total: null,
@@ -247,31 +249,33 @@ describe('sales orders list', () => {
 
   it('offers Confirm from quotation only to a role that may confirm', async () => {
     expect(await render()).toContain('Confirm from quotation');
-    expect(mocks.listQuotations).toHaveBeenCalledWith(expect.anything(), {
+    expect(mocks.listQuotationsPage).toHaveBeenCalledWith(expect.anything(), {
       status: 'accepted',
       withoutConfirmedOrder: true,
+      limit: 50,
+      offset: 0,
     });
 
-    mocks.listQuotations.mockClear();
+    mocks.listQuotationsPage.mockClear();
     mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['management'] });
     const html = await render();
     expect(html).not.toContain('Confirm from quotation');
-    expect(mocks.listQuotations).not.toHaveBeenCalled();
+    expect(mocks.listQuotationsPage).not.toHaveBeenCalled();
     expect(html).toContain('SO-2083/84-00001');
   });
 
-  it('puts the accepted quotations in the confirm dialog and sends the current version id', async () => {
+  it('puts the accepted quotations in the confirm dialog and posts the chosen version id', async () => {
     const html = await render();
-    expect(html).toContain(`<option value="${IDS.version}"`);
-    expect(html).toContain('QT-2082-0042');
+    expect(html).toContain('name="quotationVersionId"');
+    expect(html).toContain('role="combobox"');
     expect(html).toContain('name="evidenceDocumentIds"');
     expect(html).toContain('name="idempotencyKey"');
   });
 
   it('says so in the dialog when there is nothing to confirm, or the quotations did not load', async () => {
-    mocks.listQuotations.mockResolvedValue([]);
+    mocks.listQuotationsPage.mockResolvedValue({ items: [], total: 0 });
     expect(await render()).toContain('No accepted quotations are waiting');
-    mocks.listQuotations.mockRejectedValue(new ApiError(500, 'x'));
+    mocks.listQuotationsPage.mockRejectedValue(new ApiError(500, 'x'));
     const html = await render();
     expect(html).toContain('The accepted quotations did not load');
     expect(html).not.toContain('name="quotationVersionId"');
