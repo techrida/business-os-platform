@@ -52,6 +52,7 @@ let me = '';
 let grants = new Map<Permission, Scope>(PERMISSIONS.map((p) => [p, 'all']));
 let tokenRoles: RoleKey[] = [];
 const statements: string[] = [];
+const statementParams: unknown[][] = [];
 
 const audit = { record: vi.fn(() => Promise.resolve(undefined)) };
 const notify = {
@@ -100,8 +101,24 @@ const submit = () =>
 /** Runs `fn` and returns the SQL of every statement the counted service's database saw meanwhile. */
 async function capture(fn: () => Promise<unknown>): Promise<string[]> {
   statements.length = 0;
+  statementParams.length = 0;
   await fn();
   return [...statements];
+}
+
+interface PlanNode {
+  'Relation Name'?: string;
+  'Parent Relationship'?: string;
+  Plans?: PlanNode[];
+}
+
+/** Tables read inside a subplan: those reads run once per outer row. */
+function subPlanRelations(node: PlanNode, inSubPlan: boolean): string[] {
+  const here = inSubPlan || node['Parent Relationship'] === 'SubPlan';
+  return [
+    ...(here && node['Relation Name'] ? [node['Relation Name']] : []),
+    ...(node.Plans ?? []).flatMap((child) => subPlanRelations(child, here)),
+  ];
 }
 
 /** The part of a statement after its first ` where `: what filters the rows. */
@@ -114,7 +131,12 @@ beforeAll(async () => {
   db = drizzle({ client: appPool });
   countingDb = drizzle({
     client: appPool,
-    logger: { logQuery: (query: string) => void statements.push(query) },
+    logger: {
+      logQuery: (query: string, params: unknown[]) => {
+        statements.push(query);
+        statementParams.push(params);
+      },
+    },
   });
 
   const t = await createTenantWithEntity(ownerPool);
@@ -177,6 +199,43 @@ describe('inbox count on pending requests of four workflow versions', () => {
     expect(count).toBe(SPECS.length * REQUESTS_PER_VERSION);
     const page = await counted.inboxPage({});
     expect(page.total).toBe(count);
+  });
+
+  it('checks earlier decisions without a per-row read of approval_steps, even with index scans off', async () => {
+    // A request at its second step: the distinct-approver rule must look at who decided step 1.
+    const { requestId } = await submit();
+    asAccountant();
+    await writer.act(requestId, { action: 'approve', expectedVersion: 1 }, randomUUID());
+    me = U.fin;
+    tokenRoles = ['finance'];
+    grants = new Map<Permission, Scope>([['approvals.requests.act', 'all']]);
+    const reads: Record<string, () => Promise<unknown>> = {
+      count: () => counted.inboxCount(),
+      list: () => counted.inboxPage({ limit: 25 }),
+      summary: () => counted.inboxSummary(),
+    };
+    for (const [name, read] of Object.entries(reads)) {
+      const sent = await capture(read);
+      const at = sent.findIndex((s) => s.includes('jsonb_to_recordset'));
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      const client = await appPool.connect();
+      try {
+        await client.query('BEGIN');
+        // The settings that turned the founder's count at 2,500 waiting into an 18.8 s plan.
+        await client.query('SET LOCAL enable_indexscan = off');
+        await client.query('SET LOCAL enable_bitmapscan = off');
+        const { rows } = await client.query<{ 'QUERY PLAN': [{ Plan: PlanNode }] }>(
+          `EXPLAIN (FORMAT JSON) ${sent[at]}`,
+          statementParams[at],
+        );
+        const perRow = subPlanRelations(rows[0]!['QUERY PLAN'][0].Plan, false);
+        expect(perRow, name).not.toContain('approval_steps');
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    }
+    expect(await counted.inboxCount()).toEqual({ count: 1 });
   });
 
   it('sends at most 8 statements and never selects the snapshot', async () => {
