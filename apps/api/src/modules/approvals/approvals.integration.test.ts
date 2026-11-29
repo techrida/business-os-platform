@@ -2541,6 +2541,32 @@ describe('inbox count: the badge equals the list total for every kind of approve
     ).toBe(1);
   });
 
+  it('leaves out a purchase request whose stored separation-of-duties array starts at index 0', async () => {
+    // Postgres keeps array bounds: '[0:0]={x}' is not equal to the one-based '{x}' the routing plan is matched
+    // against, so the head's rule never matched this row. List, count and summary must all keep it out.
+    grants = new Map();
+    me = prHead;
+    const before = await countAndTotal();
+    const summed = async () =>
+      (await service.inboxSummary()).reduce((sum, bucket) => sum + bucket.count, 0);
+    const summaryBefore = await summed();
+    const title = `ZEROBASE${randomUUID().slice(0, 8)}`;
+    const { requestId } = await submit({
+      title,
+      documentType: 'purchase_request',
+      facts: { departmentId: prDepartmentId },
+    });
+    await withTx(db, scope, systemActor('inbox-count-seed'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.approval_requests SET sod_user_ids = ${`[0:0]={${U.requester}}`}::uuid[] WHERE id = ${requestId}`,
+      ),
+    );
+    me = prHead;
+    expect(await countAndTotal()).toBe(before);
+    expect(await service.inboxPage({ q: title })).toEqual({ items: [], total: 0 });
+    expect(await summed()).toBe(summaryBefore);
+  });
+
   it('counts a quotation step for a Sales user named outside the step’s role', async () => {
     roles.sales = [salesUser];
     try {

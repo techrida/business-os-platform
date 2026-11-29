@@ -1148,7 +1148,12 @@ export class ApprovalsService {
     const data = await this.loadDirectoryFor(this.db, scope, [...specs.values()], users);
     const views = new Map([...specs].map(([id, spec]) => [id, directoryViewOf(data, spec, users)]));
     const now = this.clock();
-    const rules: { key: unknown[]; identities: string[]; distinct_approvers: boolean }[] = [];
+    const rules: {
+      key: unknown[];
+      sod: string[] | null;
+      identities: string[];
+      distinct_approvers: boolean;
+    }[] = [];
     let priorSeq = 0;
     for (const key of keys) {
       const documentType = key.document;
@@ -1198,8 +1203,8 @@ export class ApprovalsService {
           key.team,
           key.headRequestId ? null : key.facts,
           key.headRequestId,
-          key.sod,
         ],
+        sod: key.sod,
         identities: [...identities],
         distinct_approvers: spec.distinctApprovers,
       });
@@ -1207,14 +1212,15 @@ export class ApprovalsService {
     }
     const actor = principal.userId;
     const ruleTable = sql`jsonb_to_recordset(${JSON.stringify(rules)}::jsonb)
-        as rule(key jsonb, identities uuid[], distinct_approvers boolean)`;
+        as rule(key jsonb, sod uuid[], identities uuid[], distinct_approvers boolean)`;
     // Each rule's key, built in SQL: one jsonb equality, where nulls match like `is not distinct from`. Eight separate
     // column matches multiplied down to an estimate of 1 row (2,500 actual), and at random_page_cost 1.1 the nested
-    // loops chosen for that estimate re-read approval_steps for every request.
+    // loops chosen for that estimate re-read approval_steps for every request. The separation-of-duties array stays a
+    // typed uuid[] comparison: jsonb drops array bounds, and a stored '[0:0]={x}' must not match the one-based '{x}'.
     const match = sql`rule.key = jsonb_build_array(${r.workflowVersionId}, ${r.documentType}, ${s.seq},
         ${s.kind}, ${s.roleKey}, ${s.userId}, ${s.groupId},
         case when ${head} then null else nullif(${r.facts}->'assignedApprover','null'::jsonb) end,
-        case when ${head} then ${r.id} end, ${sod})`;
+        case when ${head} then ${r.id} end) and rule.sod is not distinct from ${sod}`;
     // Earlier decisions by the actor or anyone they may represent, one row per request, joined on the request
     // id. A per-row subquery on approval_steps let one bad plan probe the whole table for every inbox row.
     // The check below reads only steps before a distinct-approver rule's own step, so later ones are left out.
