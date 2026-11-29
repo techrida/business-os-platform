@@ -618,15 +618,21 @@ export const MAX_QUOTATION_ROWS = 200;
  * `GET /v1/quotations` query (strict: an unknown key is a 400). `status` and `customerId` repeat
  * (`?status=draft&status=sent`) and match any of the values; `status` is the current version's. `q`
  * searches the number, customer name and owner name. `opportunityId` limits the list to one opportunity's
- * quotations. Every filter narrows what the caller may read, never widens it. One page: `limit` defaults to
- * DEFAULT_ROWS and is at most MAX_QUOTATION_ROWS. The body is a bare array and `X-Total-Count` carries the
- * number of all matches.
+ * quotations. `withoutConfirmedOrder=true` keeps only quotations with no confirmed or completed sales
+ * order: the ones the confirm dialog can still turn into an order (acceptance leaves a draft order, which
+ * confirm takes over). Every filter narrows what the caller may read, never widens it. One page: `limit`
+ * defaults to DEFAULT_ROWS and is at most MAX_QUOTATION_ROWS. The body is a bare array and
+ * `X-Total-Count` carries the number of all matches.
  */
 export const ListQuotationsQuerySchema = z.strictObject({
   status: multi(QuotationStatusSchema),
   customerId: multi(z.guid()),
   opportunityId: z.guid().optional(),
   q: searchParam,
+  withoutConfirmedOrder: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
   ...limitOffset({ max: MAX_QUOTATION_ROWS }),
 });
 export type ListQuotationsQuery = z.infer<typeof ListQuotationsQuerySchema>;

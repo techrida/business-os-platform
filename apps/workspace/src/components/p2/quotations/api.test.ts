@@ -107,6 +107,13 @@ describe('listQuotations', () => {
     expect(calledUrl().searchParams.get('status')).toBe('sent');
     expect(calledUrl().searchParams.has('opportunityId')).toBe(false);
     expect(calledUrl().searchParams.get('limit')).toBe('200');
+    expect(calledUrl().searchParams.has('withoutConfirmedOrder')).toBe(false);
+  });
+
+  it('asks only for quotations without a confirmed order when the picker says so', async () => {
+    fetchMock.mockResolvedValue(reply(200, []));
+    await listQuotations(session, { status: 'accepted', withoutConfirmedOrder: true });
+    expect(calledUrl().searchParams.get('withoutConfirmedOrder')).toBe('true');
   });
 
   it('passes the opportunity filter, alone or with a status', async () => {

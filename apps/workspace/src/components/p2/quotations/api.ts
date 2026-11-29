@@ -76,6 +76,8 @@ export interface QuotationListFilter {
   customerId?: Many<string> | undefined;
   opportunityId?: string | undefined;
   q?: string | undefined;
+  /** Only quotations with no confirmed or completed sales order: the ones the confirm dialog can still confirm. */
+  withoutConfirmedOrder?: boolean | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -120,6 +122,7 @@ function listPairs(filter: QuotationListFilter): [string, string][] {
     ),
     ...scopePairs(filter),
   ];
+  if (filter.withoutConfirmedOrder) pairs.push(['withoutConfirmedOrder', 'true']);
   if (filter.limit !== undefined)
     pairs.push(['limit', String(Math.max(1, Math.floor(filter.limit)))]);
   if (filter.offset !== undefined) {

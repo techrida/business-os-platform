@@ -141,7 +141,7 @@ export default async function SalesOrdersPage({
       () => null,
     ),
     canConfirm
-      ? listQuotations(session, { status: 'accepted' }).then(
+      ? listQuotations(session, { status: 'accepted', withoutConfirmedOrder: true }).then(
           (items): ConfirmOption[] =>
             items.map((q) => ({
               versionId: q.currentVersionId,

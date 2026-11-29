@@ -113,6 +113,7 @@ describe('DraftingController', () => {
     service.list.mockResolvedValue({ rows: [{ id: ID }], total: 41 });
     await expect(controller.list({}, res as never)).resolves.toEqual([{ id: ID }]);
     expect(service.list).toHaveBeenLastCalledWith({
+      withoutConfirmedOrder: false,
       limit: 25,
       offset: 0,
     });
@@ -134,6 +135,7 @@ describe('DraftingController', () => {
       customerId: [ID],
       opportunityId: OPP,
       q: 'acme',
+      withoutConfirmedOrder: false,
       limit: 10,
       offset: 20,
     });
@@ -141,6 +143,14 @@ describe('DraftingController', () => {
     expect(service.list).toHaveBeenLastCalledWith({
       status: ['returned'],
       q: undefined,
+      withoutConfirmedOrder: false,
+      limit: 25,
+      offset: 0,
+    });
+    await controller.list({ status: 'accepted', withoutConfirmedOrder: 'true' }, res as never);
+    expect(service.list).toHaveBeenLastCalledWith({
+      status: ['accepted'],
+      withoutConfirmedOrder: true,
       limit: 25,
       offset: 0,
     });
@@ -158,6 +168,7 @@ describe('DraftingController', () => {
       { sort: 'total' },
       { limit: '0' },
       { limit: '201' },
+      { withoutConfirmedOrder: 'yes' },
       { offset: '-1' },
     ]) {
       await expect(controller.list(query, res as never), JSON.stringify(query)).rejects.toThrow(
