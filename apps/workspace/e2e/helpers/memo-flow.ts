@@ -91,15 +91,15 @@ export async function createDraftMemo(
     const option = page
       .getByRole('option')
       .filter({ has: page.getByText(new RegExp(`^${name}(?: \\(.+\\))?$`)) });
-    // A fresh memo form can re-render once its saved draft and rule load, clearing what was typed or closing the list.
-    // Type again until the list offers the person.
+    // A fresh memo form can re-render once its saved draft and rule load, clearing what was typed or replacing the
+    // open list. Each action gets a short timeout so a replaced element fails the attempt instead of waiting forever;
+    // type and pick again until the box holds the person.
     await expect(async () => {
-      await box.click();
-      await box.fill(signers[i]!);
-      await expect(option).toBeEnabled({ timeout: 3_000 });
-    }).toPass({ timeout: 15_000 });
-    await option.click();
-    await expect(box).toHaveValue(signers[i]!);
+      await box.click({ timeout: 3_000 });
+      await box.fill(signers[i]!, { timeout: 3_000 });
+      await option.click({ timeout: 3_000 });
+      await expect(box).toHaveValue(signers[i]!, { timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
     if (i === 0 && !approver) {
       // A typed label alone cannot submit a signer. Check the real form field, then verify
       // "Approved by" does not offer this recommender: the approver rule lists only eligible people.
