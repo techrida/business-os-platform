@@ -47,7 +47,7 @@ import {
   type RawParams,
 } from '@/lib/list-params';
 
-import { QuotationFilters } from './quotation-filters';
+import { QuotationFilters } from '../quotation-filters';
 
 export const metadata: Metadata = { title: 'Quotations · Business OS' };
 export const dynamic = 'force-dynamic';

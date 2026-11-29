@@ -87,7 +87,7 @@ function staffWithRole(role: keyof typeof DEFAULT_ROLE_PERMISSIONS): Principal {
 }
 
 // The tenancy interceptor answers a denied @Can with the same 403 body as every other route. The workspace hides
-// Retry from the same readers (quotations/[id]/pdf-retry.test.tsx).
+// Retry from the same readers (quotations/[id]/(detail)/pdf-retry.test.tsx).
 describe('POST /v1/quotations/:id/versions/:vid/document/retry: who is refused', () => {
   it('refuses a reader who may not send (management) and allows sales', () => {
     const action = Reflect.getMetadata(
