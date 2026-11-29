@@ -5,6 +5,10 @@ import { matchBackend, parseApiLog, parseTimings, readOptional } from './flow-ba
 import { percentile } from '../../perf/k6/percentile.cjs';
 export { percentile };
 
+/** Below 20 samples nearest-rank p95 is the slowest sample, so one noisy runner moment would decide a gated flow. */
+export const MIN_SAMPLES = 20;
+const tooFew = (n) => `not enough samples (${n} of ${MIN_SAMPLES})`;
+
 const shown = (value) => (value === undefined ? 'n/a' : Number(value.toFixed(2)));
 const stats = (values) => [50, 95, 99].map((p) => shown(percentile(values, p)));
 function verdict(values, limit) {
@@ -37,10 +41,13 @@ function evaluate(samples, apiLog, limits) {
           ? 'over gate (' + limit.page.gate + ' ms)'
           : 'above the good line (' + limit.page.good + ' ms): Kuu decides whether to optimise';
     }
-    const backendGrade = verdict(backend, limit.backend);
+    let backendGrade = verdict(backend, limit.backend);
+    const gated = limit.source === 'browser';
+    if (gated && page.length < MIN_SAMPLES) pageGrade = tooFew(page.length);
+    if (gated && backend.length < MIN_SAMPLES) backendGrade = tooFew(backend.length);
     poor ||=
-      limit.source === 'browser' &&
-      (!page.length ||
+      gated &&
+      (page.length < MIN_SAMPLES ||
         backend.length !== page.length ||
         pageP95 > limit.page.gate ||
         pageGrade === 'poor' ||
