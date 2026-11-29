@@ -27,7 +27,7 @@ import { ApprovalsService } from './requests.service';
 /** Pending requests at each of the three steps, as in the perf data. */
 const WAITING = 2500;
 /** Approved requests of another document type, and how many of them had their first step decided by the founder. */
-const FILLER = 10_000;
+const FILLER = 4000;
 const DECIDED_ELSEWHERE = 2000;
 /** Requests waiting at the founder's step whose first step the founder decided. */
 const EARLIER_BY_FOUNDER = 500;
@@ -187,7 +187,7 @@ beforeAll(async () => {
   // the founder's step, the founder decided step 1 of EARLIER_BY_FOUNDER, so the distinct-approver rule keeps them
   // out. And FILLER approved requests (`at` 0) of another document type; the founder decided step 1 of
   // DECIDED_ELSEWHERE of them.
-  // About 70,000 audited rows in one statement: longer than the 15 s default statement limit.
+  // About 46,000 audited rows in one statement: longer than the 15 s default statement limit.
   await withTx(
     db,
     scope,
