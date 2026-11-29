@@ -338,9 +338,9 @@ describe('DocumentsService.create for a portal customer', () => {
 });
 
 describe('DocumentsService.receiveContent for a portal customer', () => {
-  /** A version that already took its bytes: getting past the gate shows up as a 409, not a 403. */
+  /** A version that already took other bytes: getting past the gate shows up as a 409, not a 403. */
   const received = {
-    version: { id: randomUUID(), status: 'quarantined', sizeBytes: 4 },
+    version: { id: randomUUID(), status: 'quarantined', sizeBytes: 4, sha256: Buffer.alloc(32) },
     ownerType: OWNER_TYPE,
     ownerId: OWNER_ID,
   };

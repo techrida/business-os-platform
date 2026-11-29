@@ -567,22 +567,43 @@ describe('PUT .../content (raw streamed upload)', () => {
     expect((await row(c.versionId)).status).toBe('awaiting_content');
   });
 
-  it('answers 400 when Content-Length differs from the declared size, 409 on a second upload', async () => {
+  it('answers 400 when Content-Length differs from the declared size, 409 when a second upload sends other bytes', async () => {
     const c = await create({ sizeBytes: 999 });
     expect((await put(c.uploadPath, PDF(), 'application/pdf')).status).toBe(400);
     const ok = await create({ sizeBytes: PDF().length });
     expect((await put(ok.uploadPath, PDF(), 'application/pdf')).status).toBe(200);
-    expect((await put(ok.uploadPath, PDF(), 'application/pdf')).status).toBe(409);
+    const other = Buffer.from(PDF());
+    other[other.length - 2] = 0x78;
+    expect((await put(ok.uploadPath, other, 'application/pdf')).status).toBe(409);
+    expect((await row(ok.versionId)).sha256).toEqual(createHash('sha256').update(PDF()).digest());
   });
 
-  it('lets exactly one of two simultaneous uploads of the same version through', async () => {
+  it('confirms an identical replay after a lost response without storing, scanning or changing the version again', async () => {
+    const c = await cleanVersion();
+    const before = await row(c.versionId);
+    queue.add.mockClear();
+    const replay = await put(c.uploadPath, c.bytes, 'application/pdf');
+    expect(replay.status, JSON.stringify(replay.body)).toBe(200);
+    expect(DocumentVersionDtoSchema.parse(replay.body)).toMatchObject({
+      id: c.versionId,
+      status: 'clean',
+      sha256: createHash('sha256').update(c.bytes).digest('hex'),
+    });
+    expect(await row(c.versionId)).toEqual(before);
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(existsSync(join(storageRoot, 'clean', before.storage_key))).toBe(true);
+    expect(existsSync(storage.quarantinePath(before.storage_key))).toBe(false);
+  });
+
+  it('answers both of two simultaneous identical uploads of one version, storing and scanning once', async () => {
     const c = await create();
     const results = await Promise.all([
       put(c.uploadPath, PDF(), 'application/pdf'),
       put(c.uploadPath, PDF(), 'application/pdf'),
     ]);
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
     expect(queue.add).toHaveBeenCalledTimes(1);
+    expect((await row(c.versionId)).status).toBe('quarantined');
   });
 
   it('answers 404 for another document id, and 400 for a malformed id', async () => {

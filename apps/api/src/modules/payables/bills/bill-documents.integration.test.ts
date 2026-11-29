@@ -252,7 +252,7 @@ it('refuses a different owner type or a vendor owner without an active account',
   }
 });
 
-it('preserves kernel type and size limits and queues one scan when two uploads race', async () => {
+it('preserves kernel type and size limits and queues one scan when two identical uploads race', async () => {
   await expect(
     service.create({ ...file, vendorPartyId: vendorId, declaredMime: 'application/x-executable' }),
   ).rejects.toMatchObject({ status: 415 });
@@ -270,10 +270,8 @@ it('preserves kernel type and size limits and queues one scan when two uploads r
       service.receive(created.documentId, created.versionId, Readable.from(bytes), bytes.length),
     ),
   );
-  expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-  expect(results.find((result) => result.status === 'rejected')).toMatchObject({
-    reason: { status: 409 },
-  });
+  // The later one confirms the bytes the first stored, as a lost-answer retry would.
+  expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
   expect(scan.add).toHaveBeenCalledTimes(1);
 });
 
