@@ -85,17 +85,21 @@ export async function createDraftMemo(
         );
       if (prefilled) continue;
     }
-    await box.click();
-    await box.fill(signers[i]!);
     // Match the option's own name line, whole. A prefix match also picks "Dev Management Two" when
     // "Dev Management" is asked for. The line is the person's name, or "Name (title)" when two people share a name.
     const name = signers[i]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const option = page
       .getByRole('option')
       .filter({ has: page.getByText(new RegExp(`^${name}(?: \\(.+\\))?$`)) });
-    await expect(option).toBeEnabled();
-    await option.click();
-    await expect(box).toHaveValue(signers[i]!);
+    // A fresh memo form can re-render once its saved draft and rule load, clearing what was typed or replacing the
+    // open list. Each action gets a short timeout so a replaced element fails the attempt instead of waiting forever;
+    // type and pick again until the box holds the person.
+    await expect(async () => {
+      await box.click({ timeout: 3_000 });
+      await box.fill(signers[i]!, { timeout: 3_000 });
+      await option.click({ timeout: 3_000 });
+      await expect(box).toHaveValue(signers[i]!, { timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
     if (i === 0 && !approver) {
       // A typed label alone cannot submit a signer. Check the real form field, then verify
       // "Approved by" does not offer this recommender: the approver rule lists only eligible people.

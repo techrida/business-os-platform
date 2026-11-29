@@ -390,7 +390,8 @@ jobs:
         run: node .github/qa/approve-timing.mjs .dev/qa-approve-timings.jsonl >> "$GITHUB_STEP_SUMMARY"
 
       - uses: ./.github/actions/qa-timings
-        if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-')
+        # Every pull request keeps its samples, so a unit can read its own timings; only release pull requests are gated.
+        if: github.event_name == 'pull_request'
         with:
           lane: ${{ matrix.mode }}-${{ matrix.id }}
 
@@ -425,15 +426,24 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && needs.fixtures.result == 'success' || github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && needs.workspace.result == 'success'
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && needs.fixtures.result == 'success' || github.event_name == 'pull_request' && needs.workspace.result == 'success'
         with:
           persist-credentials: false
 
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && needs.workspace.result == 'success'
+        if: github.event_name == 'pull_request' && needs.workspace.result == 'success'
         with:
           pattern: qa-timings-*
           path: ${{ runner.temp }}/timings
+
+      # Report only: unit pull requests see their timings, and the speed checks stay on release pull requests.
+      - name: Report combined page and API timings
+        if: github.event_name == 'pull_request' && !(github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-')) && needs.workspace.result == 'success'
+        run: |
+          cd "$RUNNER_TEMP/timings"
+          cat */page.jsonl > pages.jsonl
+          cat */api.jsonl > api.jsonl
+          node "$GITHUB_WORKSPACE/.github/qa/flow-summary.mjs" pages.jsonl api.jsonl >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate combined page and API timings
         if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && needs.workspace.result == 'success'

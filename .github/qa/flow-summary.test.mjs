@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { summarize, percentile } from './flow-summary.mjs';
+import { MIN_SAMPLES, summarize, percentile } from './flow-summary.mjs';
 import { parseTimings, parseApiLog } from './flow-backend.mjs';
 
 const limits = {
@@ -106,28 +106,64 @@ test('CLI reads the paired files and still exits successfully when the limits ar
       JSON.stringify({ name: 'issue-invoice', pageMs: 10, ok: true, requestIds: ['missing'] }),
     );
     assert.equal(gate().status, 1);
+    // `count` samples of `pageMs` page time and `backendMs` backend time, the last one `slowestMs` slow on both.
+    const writeSamples = (count, pageMs, backendMs, slowestMs = pageMs) => {
+      const ids = Array.from({ length: count }, (_, i) => `r-${i}`);
+      writeFileSync(
+        timing,
+        ids
+          .map((id, i) =>
+            JSON.stringify({
+              name: 'issue-invoice',
+              pageMs: i === count - 1 ? slowestMs : pageMs,
+              ok: true,
+              requestIds: [id],
+            }),
+          )
+          .join('\n'),
+      );
+      writeFileSync(
+        log,
+        ids
+          .map((id, i) =>
+            JSON.stringify({
+              msg: 'request completed',
+              req: { id, method: 'POST', url: '/v1/invoices/a/issue' },
+              responseTime: i === count - 1 && slowestMs !== pageMs ? slowestMs : backendMs,
+            }),
+          )
+          .join('\n'),
+      );
+    };
     for (const [pageMs, backendMs, expected, grade] of [
       [400, 50, 0, 'good'],
       [500, 80, 0, 'above the good line (400 ms): Kuu decides whether to optimise'],
       [501, 50, 1, 'over gate (500 ms)'],
       [1000.01, 50, 1, 'poor'],
     ]) {
-      writeFileSync(
-        timing,
-        JSON.stringify({ name: 'issue-invoice', pageMs, ok: true, requestIds: ['r'] }),
-      );
-      writeFileSync(
-        log,
-        JSON.stringify({
-          msg: 'request completed',
-          req: { id: 'r', method: 'POST', url: '/v1/invoices/a/issue' },
-          responseTime: backendMs,
-        }),
-      );
+      writeSamples(MIN_SAMPLES, pageMs, backendMs);
       const result = gate();
       assert.equal(result.status, expected);
       assert.ok(result.stdout.includes(`400 / 1000 | ${grade} |`));
     }
+
+    // 19 fast samples: the gate neither passes nor grades the flow.
+    writeSamples(MIN_SAMPLES - 1, 100, 20);
+    let result = gate();
+    assert.equal(result.status, 1);
+    assert.ok(result.stdout.includes('400 / 1000 | not enough samples (19 of 20) |'));
+    assert.ok(result.stdout.includes('50 / 80 | not enough samples (19 of 20) |'));
+    // 19 samples with one slow one: still "not enough samples", never "poor".
+    writeSamples(MIN_SAMPLES - 1, 100, 20, 2000);
+    result = gate();
+    assert.equal(result.status, 1);
+    assert.ok(!result.stdout.includes('| poor |'));
+    assert.ok(result.stdout.includes('400 / 1000 | not enough samples (19 of 20) |'));
+    // 20 samples with one slow one: p95 is the 19th sample, so the slow moment alone does not decide the flow.
+    writeSamples(MIN_SAMPLES, 100, 20, 2000);
+    result = gate();
+    assert.equal(result.status, 0);
+    assert.ok(result.stdout.includes('400 / 1000 | good |'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

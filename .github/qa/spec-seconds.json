@@ -29,5 +29,9 @@
   "e2e/p4/vat-register.spec.ts": 63,
   "e2e/p4/vendor-portal-mobile.spec.ts": 4,
   "e2e/p4/vendors.spec.ts": 58,
-  "e2e/personas.spec.ts": 23
+  "e2e/personas.spec.ts": 23,
+  "e2e/timing/memo-approve.spec.ts": 200,
+  "e2e/timing/record-payment.spec.ts": 160,
+  "e2e/timing/save-quotation.spec.ts": 100,
+  "e2e/timing/submit-purchase-request.spec.ts": 120
 }
