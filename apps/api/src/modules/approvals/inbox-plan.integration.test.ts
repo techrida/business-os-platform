@@ -267,6 +267,8 @@ describe('inbox plan at the production planner settings', () => {
         for (const [setting, value] of productionPlanner) {
           await client.query(`SELECT set_config($1, $2, true)`, [setting, value]);
         }
+        // A parallel scan shared by leader and workers reports workers+1 loops for one pass, which would read as a rescan.
+        await client.query(`SELECT set_config('max_parallel_workers_per_gather', '0', true)`);
         const { rows } = await client.query<{ 'QUERY PLAN': [{ Plan: PlanNode }] }>(
           `EXPLAIN (ANALYZE, FORMAT JSON) ${sent!.query}`,
           sent!.params,
