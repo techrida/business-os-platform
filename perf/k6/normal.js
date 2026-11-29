@@ -6,6 +6,7 @@ import exec from 'k6/execution';
 import { fail, sleep } from 'k6';
 import { portalSession, request, staffSession } from './lib/staff.js';
 import { sessionTokens } from './lib/session-tokens.mjs';
+import { normalScenarios } from './lib/normal-scenarios.mjs';
 import { setThink, summaryTrendStats } from './lib/workload.js';
 import { setup as salesSetup, quotation, billing } from './sales.js';
 import { approve } from './approvals.js';
@@ -13,15 +14,9 @@ import { payment } from './money.js';
 import { procurement } from './procurement.js';
 import { setup as platformSetup, paths, portal, settings, verification } from './platform.js';
 
-const staff = Number(__ENV.K6_STAFF || 25);
-const duration = __ENV.K6_PERF_DURATION || '20m';
-if (!(staff > 0 && staff <= 50)) throw new Error('Set K6_STAFF between 1 and 50');
-
 export const options = {
   summaryTrendStats,
-  scenarios: {
-    staff: { executor: 'constant-vus', vus: staff, duration, gracefulStop: '300s', exec: 'work' },
-  },
+  scenarios: normalScenarios(Number(__ENV.K6_STAFF || 25), __ENV.K6_PERF_DURATION || '20m'),
   thresholds: { checks: ['rate>0.99'] },
 };
 
@@ -105,7 +100,6 @@ const chains = {
   procurement: (d) => procurement(d.procurementSessions),
   verification: (d) => verification(d),
   portal: (d) => portal({ ...d, customer: d.portalCustomer }),
-  settings: (d) => settings(d),
 };
 const weights = {
   page: 250,
@@ -123,8 +117,6 @@ const weights = {
   receivables: 30,
   portal: 30,
 };
-// One administrator edits the tenant-wide settings; overlapping editors would only time revision conflicts.
-const adminWeights = { ...weights, settings: 120 };
 function pick(table) {
   const total = Object.values(table).reduce((a, b) => a + b, 0);
   let r = Math.random() * total;
@@ -140,7 +132,7 @@ const procurementRoles = [
   'management',
 ];
 let sessions, procurementSessions;
-export function work(setupData) {
+function withTokens(setupData) {
   if (!sessions) {
     sessions = { ...setupData.sessions };
     sleep(Math.random() * 20);
@@ -152,9 +144,17 @@ export function work(setupData) {
   sessionTokens(procurementSessions, renew, margin);
   const data = { ...setupData, procurementSessions };
   for (const [role, key] of Object.entries(roleKeys)) data[key] = tokens[role];
-  const task = pick(exec.vu.idInTest === 1 ? adminWeights : weights);
+  return data;
+}
+export function work(setupData) {
+  const data = withTokens(setupData);
+  const task = pick(weights);
   if (reads[task]) {
     pause();
     reads[task](data);
   } else chains[task](data);
+}
+// The one administrator: overlapping editors of the tenant-wide settings would only time revision conflicts.
+export function administer(setupData) {
+  settings(withTokens(setupData));
 }
