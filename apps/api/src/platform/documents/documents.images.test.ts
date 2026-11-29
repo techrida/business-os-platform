@@ -878,15 +878,16 @@ describe('DocumentsService.createAndReceiveScanned', () => {
     });
     const db = { transaction: (fn: (t: DbTransaction) => Promise<unknown>) => fn(tx) };
     const storage = {
-      writeQuarantine: vi.fn(async (key: string, src: Readable) => {
+      writeStaging: vi.fn(async (key: string, src: Readable) => {
         const chunks: Buffer[] = [];
         for await (const chunk of src) chunks.push(chunk as Buffer);
         const bytes = Buffer.concat(chunks);
         writeFileSync(join(dir, key.replaceAll('/', '_')), bytes);
         return { bytes: bytes.length, sha256: Buffer.alloc(32), head: bytes.subarray(0, 4100) };
       }),
-      commitQuarantine: vi.fn(),
-      quarantinePath: (key: string) => join(dir, key.replaceAll('/', '_')),
+      commitStaging: vi.fn(),
+      removeStaging: vi.fn(),
+      stagingPath: (key: string) => join(dir, key.replaceAll('/', '_')),
       promote: vi.fn(),
       removeQuarantine: vi.fn(),
     };
@@ -940,7 +941,7 @@ describe('DocumentsService.createAndReceiveScanned', () => {
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(p.inserted).toHaveLength(0);
-    expect(p.storage.writeQuarantine).not.toHaveBeenCalled();
+    expect(p.storage.writeStaging).not.toHaveBeenCalled();
     expect(p.queue.add).not.toHaveBeenCalled();
   });
 });

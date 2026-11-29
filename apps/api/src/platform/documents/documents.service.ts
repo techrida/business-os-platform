@@ -835,31 +835,32 @@ export class DocumentsService {
       }
       return found.version;
     };
-    const version = await withTx(
-      this.db,
-      who.scope,
-      who.actor,
-      (tx) => authorize(tx, false),
-      READ_ONLY,
-    );
-    // The first PUT stored the bytes but its answer was lost: the same bytes again confirm it, other bytes are a 409.
-    if (version.status !== 'awaiting_content')
-      return this.confirmReplay(version, src, contentLength);
-    const stageKey = `${who.scope.tenantId}/${randomUUID()}`;
-    // Each PUT validates its own bytes. Only the winner may rename them to the immutable version key.
-    // Every write path but the commit below goes through this, so nothing rejects or replaces a received version.
-    const lockForReceive = async (tx: DbTransaction) => {
-      const locked = await authorize(tx, true);
-      if (locked.status !== 'awaiting_content') throw alreadyReceived();
-      return locked;
-    };
+    const stageKey = `${who.scope.tenantId}/${versionId}/${randomUUID()}`;
     let updated: VersionRow;
     let replayed = false;
     try {
+      const version = await withTx(
+        this.db,
+        who.scope,
+        who.actor,
+        (tx) => authorize(tx, false),
+        READ_ONLY,
+      );
+      // The first PUT stored the bytes but its answer was lost: the same bytes again confirm it, other bytes are a 409.
+      if (version.status !== 'awaiting_content') {
+        return await this.confirmReplay(version, src, contentLength);
+      }
+      // Each PUT validates its own bytes. Only the winner may rename them to the immutable version key.
+      // Every write path but the commit below goes through this, so nothing rejects or replaces a received version.
+      const lockForReceive = async (tx: DbTransaction) => {
+        const locked = await authorize(tx, true);
+        if (locked.status !== 'awaiting_content') throw alreadyReceived();
+        return locked;
+      };
       // Step 2: stream to disk. Second cap: the bytes actually counted (a lying client, or chunked encoding).
       let written;
       try {
-        written = await this.storage.writeQuarantine(stageKey, src, MAX_UPLOAD_BYTES);
+        written = await this.storage.writeStaging(stageKey, src, MAX_UPLOAD_BYTES);
       } catch (error) {
         if (error instanceof PayloadTooLargeError) {
           await this.reject(who, version, lockForReceive, {
@@ -878,9 +879,9 @@ export class DocumentsService {
         );
       }
 
-      // Step 3: the type check, on the quarantined file.
+      // Step 3: the type check, on the staged file.
       const verdict = await checkType(
-        this.storage.quarantinePath(stageKey),
+        this.storage.stagingPath(stageKey),
         written.head,
         version.declaredMime,
       );
@@ -924,17 +925,14 @@ export class DocumentsService {
           )
           .returning();
         if (saved === undefined) throw new NotFoundException('Version not found');
-        await this.storage.commitQuarantine(stageKey, version.storageKey);
+        await this.storage.commitStaging(stageKey, version.storageKey);
         return saved;
       });
-    } catch (error) {
+    } finally {
+      // Gone already after a commit; otherwise these bytes belong to no version.
       await this.removeStaged(versionId, stageKey);
-      throw error;
     }
-    if (replayed) {
-      await this.removeStaged(versionId, stageKey);
-      return toVersionDto(updated);
-    }
+    if (replayed) return toVersionDto(updated);
 
     // Step 5 for a generated file (D28): no scan. Promote, then mark clean.
     if (flags.skipScan) return this.finishGenerated(who, updated);
@@ -979,7 +977,7 @@ export class DocumentsService {
 
   private async removeStaged(versionId: string, stageKey: string): Promise<void> {
     try {
-      await this.storage.removeQuarantine(stageKey);
+      await this.storage.removeStaging(stageKey);
     } catch (error) {
       this.logger.warn(
         `could not remove staged bytes for version ${versionId}: ${describe(error)}`,

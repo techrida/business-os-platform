@@ -30,7 +30,7 @@ import {
   type ScanJobData,
 } from './documents.ports';
 import { GENERATED_ENGINE, markVersionClean, stillQuarantined } from './mark-version-clean';
-import { STORAGE_ADAPTER, type StorageAdapter } from './storage.adapter';
+import { STAGING_ABANDONED_MS, STORAGE_ADAPTER, type StorageAdapter } from './storage.adapter';
 
 /**
  * How a scan job is queued: 7 tries, waiting 30 s, 60 s, 120 s ... 960 s between them (BullMQ's exponential
@@ -400,6 +400,7 @@ export class ScanSweepProcessor extends WorkerHost {
 
   /** One pass. `now` is a parameter so tests need no waiting. */
   async sweep(now: Date = new Date()): Promise<SweepResult> {
+    await this.removeAbandonedStaging(now);
     const cutoff = new Date(now.getTime() - SWEEP_STALE_MS);
     const incomplete = await this.list(
       and(
@@ -497,6 +498,18 @@ export class ScanSweepProcessor extends WorkerHost {
     // it as stale, so failing the job here is for visibility, not for recovery.
     if (failures.length > 0) throw new Error(`scan sweep: ${failures.join('; ')}`);
     return result;
+  }
+
+  /** Staged bytes no live upload can still own: a crash mid-stream, or between staging and the commit's rename. */
+  private async removeAbandonedStaging(now: Date): Promise<void> {
+    try {
+      const removed = await this.storage.removeStagedBefore(
+        new Date(now.getTime() - STAGING_ABANDONED_MS),
+      );
+      if (removed > 0) this.logger.log(`scan sweep: removed ${removed} abandoned staged uploads`);
+    } catch (error) {
+      this.logger.error(`scan sweep: could not clean staged uploads: ${String(error)}`);
+    }
   }
 
   /** Oldest first, only versions whose document is not removed. */

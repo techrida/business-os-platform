@@ -296,7 +296,7 @@ describe('generated documents', () => {
   it('a generated file whose write fails goes back to awaiting_content, never left quarantined without bytes (EF3)', async () => {
     const file = pdf();
     const { created, who } = await generate(randomUUID(), file);
-    vi.spyOn(storage, 'writeQuarantine').mockRejectedValueOnce(new Error('EIO'));
+    vi.spyOn(storage, 'writeStaging').mockRejectedValueOnce(new Error('EIO'));
 
     await expect(service.receiveGenerated(created, file, who)).rejects.toMatchObject({
       status: 400,

@@ -10,7 +10,7 @@ import 'reflect-metadata';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -35,7 +35,7 @@ import {
   ScanSweepProcessor,
   scanBackoffTotalMs,
 } from './scan.processor';
-import { DiskStorageAdapter, type StorageAdapter } from './storage.adapter';
+import { DiskStorageAdapter, STAGING_ABANDONED_MS, type StorageAdapter } from './storage.adapter';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -186,11 +186,13 @@ async function seed(
     }
   });
   if (opts.bytes !== null) {
-    await storage.writeQuarantine(
-      storageKey,
+    const stageKey = `${storageKey}/${randomUUID()}`;
+    await storage.writeStaging(
+      stageKey,
       Readable.from([opts.bytes ?? Buffer.from('%PDF-1.4 harmless')]),
       1_000_000,
     );
+    await storage.commitStaging(stageKey, storageKey);
   }
   return { documentId, versionId, storageKey, job: { versionId, ...scope } };
 }
@@ -278,6 +280,29 @@ describe('R7: the sweeper', () => {
       attempts: SCAN_JOB_OPTIONS.attempts,
       backoff: SCAN_JOB_OPTIONS.backoff,
     });
+  });
+
+  /** Writes a staged upload file of `versionId` straight to disk, last written at `at`. */
+  async function staged(versionId: string, at: Date, name = `${randomUUID()}.part`) {
+    const dir = join(storageRoot, 'staging', scope.tenantId, versionId);
+    await mkdir(dir, { recursive: true });
+    const path = join(dir, name);
+    await writeFile(path, 'partial bytes');
+    await utimes(path, at, at);
+    return path;
+  }
+
+  it('deletes staged bytes no upload can still own and keeps live ones', async () => {
+    const now = later();
+    const abandoned = await staged(
+      randomUUID(),
+      new Date(now.getTime() - STAGING_ABANDONED_MS - MINUTE),
+      randomUUID(),
+    );
+    const live = await staged(randomUUID(), new Date(now.getTime() - MINUTE));
+    await sweeperFor(new FakeQueue()).sweep(now);
+    expect(existsSync(abandoned)).toBe(false);
+    expect(existsSync(live)).toBe(true);
   });
 
   it.each(['awaiting_content', 'quarantined'] as const)(
