@@ -4,8 +4,9 @@ import { expect, it } from 'vitest';
 
 // Walk resolved calls from each controller so a new lock in a service helper is covered too. A call through an
 // interface member (a document owner policy, an injected port) is followed into every in-repo class or object literal
-// that implements it. Calls the checker cannot resolve to a declaration (a function value passed around untyped) are
-// still not followed, so this catches the common shapes, not every path.
+// that implements it, and a call through a named function type (an injected loader such as QuotationHeadLoader) into
+// every function declared to return that type and every variable typed with it. A function value whose type is
+// written inline, or inferred, is still not followed, so this covers the common shapes, not every path.
 it('GET handlers only open unlocked transactions outside the first-use lost-reason bootstrap', () => {
   const configPath = resolve(import.meta.dirname, '../../../tsconfig.json');
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
@@ -29,7 +30,17 @@ it('GET handlers only open unlocked transactions outside the first-use lost-reas
   const inRepo = (node: ts.Node) => node.getSourceFile().fileName.startsWith(sourceRoot);
   const repoFiles = program.getSourceFiles().filter((s) => inRepo(s) && !s.isDeclarationFile);
 
-  // interface symbol -> member name -> the functions that implement it.
+  /** The type alias a reference names, or undefined. */
+  const aliasOf = (ref: ts.TypeReferenceNode): ts.Symbol | undefined => {
+    const symbol = checker.getSymbolAtLocation(ref.typeName);
+    const target =
+      symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    return target && target.flags & ts.SymbolFlags.TypeAlias ? target : undefined;
+  };
+  // The member name that stands for "calling a value of this function type alias".
+  const CALL = '()';
+
+  // interface (or function type alias) symbol -> member name -> the functions that implement it.
   let implementations: Map<ts.Symbol, Map<string, ts.Node[]>> | undefined;
   function implementationIndex(): Map<ts.Symbol, Map<string, ts.Node[]>> {
     if (implementations) return implementations;
@@ -68,6 +79,16 @@ it('GET handlers only open unlocked transactions outside the first-use lost-reas
           }
         } else if (ts.isObjectLiteralExpression(node)) {
           membersOf(node.properties, checker.getContextualType(node)?.getSymbol());
+        } else if (ts.isFunctionLike(node) && node.type && ts.isTypeReferenceNode(node.type)) {
+          // A factory of a named function type: its body holds (or returns) the implementation.
+          add(aliasOf(node.type), CALL, node);
+        } else if (
+          ts.isVariableDeclaration(node) &&
+          node.type &&
+          ts.isTypeReferenceNode(node.type) &&
+          node.initializer
+        ) {
+          add(aliasOf(node.type), CALL, node.initializer);
         }
       });
     }
@@ -92,6 +113,10 @@ it('GET handlers only open unlocked transactions outside the first-use lost-reas
 
   /** Every in-repo implementation of a bodyless interface member (`policy.resource`, `canAttach?: (...) => ...`). */
   function implementationsOf(fn: ts.Node): ts.Node[] {
+    if (ts.isFunctionTypeNode(fn) && ts.isTypeAliasDeclaration(fn.parent)) {
+      const alias = checker.getSymbolAtLocation(fn.parent.name);
+      return alias ? (implementationIndex().get(alias)?.get(CALL) ?? []) : [];
+    }
     const member = ts.isMethodSignature(fn)
       ? fn
       : ts.isPropertySignature(fn.parent)
