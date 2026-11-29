@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  MAX_QUOTATION_ROWS,
   QUOTATION_STATUSES,
   type QuotationDetail,
   QuotationDetailSchema,
@@ -128,10 +129,10 @@ function listPairs(filter: QuotationListFilter): [string, string][] {
 }
 
 /**
- * `GET /v1/quotations`: a bare array of list rows. For callers that want every row of a narrow filter
- * (a picker, one opportunity's quotations): no `limit` is sent unless the caller gives one, and the API
- * then returns every match. The list screen uses `listQuotationsPage`. The API still limits the rows to
- * what the caller may read.
+ * `GET /v1/quotations`: a bare array of list rows. For callers that want the rows of a narrow filter
+ * (a picker, one opportunity's quotations): the newest MAX_QUOTATION_ROWS unless the caller gives a
+ * `limit`, since the API sends one page. The list screen uses `listQuotationsPage`. The API still limits
+ * the rows to what the caller may read.
  */
 export function listQuotations(
   session: Session,
@@ -139,12 +140,12 @@ export function listQuotations(
 ): Promise<QuotationListItem[]> {
   return get(
     session,
-    `/v1/quotations${queryOf(listPairs(filter))}`,
+    `/v1/quotations${queryOf(listPairs({ limit: MAX_QUOTATION_ROWS, ...filter }))}`,
     z.array(QuotationListItemSchema),
   );
 }
 
-/** A page's window is always explicit: the API returns every match when `limit` is absent. */
+/** A page's window is always explicit, so the page and the pager agree on its size. */
 export type QuotationPageFilter = QuotationListFilter & { limit: number; offset: number };
 
 /** One page of `GET /v1/quotations` with the number of all matches (the `X-Total-Count` header). */

@@ -134,10 +134,12 @@ beforeEach(() => {
 describe('reads', () => {
   it('lists sales orders with the filters the contract allows and drops everything else', async () => {
     await listSalesOrders(session, { status: 'confirmed', customerId: CUSTOMER });
-    expect(lastCall()[1]).toBe(`/v1/sales-orders?status=confirmed&customerId=${CUSTOMER}`);
+    expect(lastCall()[1]).toBe(
+      `/v1/sales-orders?status=confirmed&customerId=${CUSTOMER}&limit=100`,
+    );
 
     await listSalesOrders(session, { status: 'bogus' as never, customerId: 'not-a-guid' });
-    expect(lastCall()[1]).toBe('/v1/sales-orders');
+    expect(lastCall()[1]).toBe('/v1/sales-orders?limit=100');
   });
 
   it('pages sales orders: repeated filters, search and paging in the query, the total from the header', async () => {

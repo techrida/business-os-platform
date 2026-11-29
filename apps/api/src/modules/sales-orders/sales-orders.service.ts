@@ -108,7 +108,7 @@ export const SALES_ORDERS_CLOCK = Symbol('SALES_ORDERS_CLOCK');
 const SO_SERIES = 'SO';
 const AUDIT_ENTITY = 'sales_orders';
 
-/** The list without `limit` returns every match (the quotation page and the confirm dialog never page). */
+/** The list without `limit` returns every match; the HTTP route always sends one (limitOffset). */
 const NO_LIMIT = 2_147_483_647;
 
 /** What `q` searches: the order number, the customer's name and the source quotation's number. */
@@ -200,8 +200,7 @@ export class SalesOrdersService {
 
   /**
    * `GET /v1/sales-orders`: one page of the acting entity's orders, newest first (id breaks ties), and the number
-   * of all matches. No `limit` returns every match: the quotation page and the confirm dialog ask for a few rows
-   * and never page.
+   * of all matches. No `limit` returns every match; the HTTP route always sends one page.
    */
   async list(filter: SalesOrderListFilter): Promise<{ rows: SalesOrderListItem[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();

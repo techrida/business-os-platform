@@ -13,7 +13,7 @@ import {
   InvoiceKindSchema,
   InvoiceStatusSchema,
   IssueInvoiceBodySchema,
-  MAX_ROWS,
+  limitOffset,
   multi,
   ReopenInvoiceBodySchema,
   SalesVatRegisterQuerySchema,
@@ -69,15 +69,15 @@ const rangeIssue = { message: 'issuedFrom must not be after issuedTo', path: ['i
 
 /**
  * `GET /v1/invoices`. `kind`, `status`, `settlement` and `customerId` may repeat; an unknown value or key or a
- * repeated `q` is a 400. `settlement` is the derived paid/overdue state. No `limit` means every match.
+ * repeated `q` is a 400. `settlement` is the derived paid/overdue state. One page: `limit` defaults to
+ * DEFAULT_ROWS and is at most MAX_ROWS.
  */
 export const ListInvoicesQuerySchema = z
   .strictObject({
     ...filters,
     status: multi(InvoiceStatusSchema),
     settlement: multi(SettlementStatusSchema),
-    limit: z.coerce.number().int().min(1).max(MAX_ROWS).optional(),
-    offset: z.coerce.number().int().min(0).default(0),
+    ...limitOffset(),
   })
   .refine(rangeOrdered, rangeIssue);
 
