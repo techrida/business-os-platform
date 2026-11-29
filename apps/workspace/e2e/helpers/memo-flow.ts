@@ -85,15 +85,19 @@ export async function createDraftMemo(
         );
       if (prefilled) continue;
     }
-    await box.click();
-    await box.fill(signers[i]!);
     // Match the option's own name line, whole. A prefix match also picks "Dev Management Two" when
     // "Dev Management" is asked for. The line is the person's name, or "Name (title)" when two people share a name.
     const name = signers[i]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const option = page
       .getByRole('option')
       .filter({ has: page.getByText(new RegExp(`^${name}(?: \\(.+\\))?$`)) });
-    await expect(option).toBeEnabled();
+    // A fresh memo form can re-render once its saved draft and rule load, clearing what was typed or closing the list.
+    // Type again until the list offers the person.
+    await expect(async () => {
+      await box.click();
+      await box.fill(signers[i]!);
+      await expect(option).toBeEnabled({ timeout: 3_000 });
+    }).toPass({ timeout: 15_000 });
     await option.click();
     await expect(box).toHaveValue(signers[i]!);
     if (i === 0 && !approver) {
