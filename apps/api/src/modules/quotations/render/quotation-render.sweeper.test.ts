@@ -191,7 +191,7 @@ function setup(
     orphans: vi.fn(() => Promise.resolve(opts.orphans ?? [])),
     removeOrphan: vi.fn((_tx: DbTransaction, o: OrphanDocument) => {
       calls.push(`orphan:${o.documentId}`);
-      return Promise.resolve();
+      return Promise.resolve(true);
     }),
   };
   const txs: { scope: TxScope; actor: Actor }[] = [];
