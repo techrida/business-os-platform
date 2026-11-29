@@ -1040,8 +1040,11 @@ describe('BFF contract P3: billing, receivables and portal clients against the r
 
   it('14. the portal reads the issued advance: list, detail, settlement and document link', async () => {
     const customer = await portalSession();
-    const list = await seen(() => bff.portalBilling.listPortalInvoices(customer), { list: true });
-    expect(list.map((i) => i.id)).toEqual([p3.advanceId]);
+    const list = await seen(
+      () => bff.portalBilling.listPortalInvoicesPage(customer, { kind: [], limit: 100, offset: 0 }),
+      { list: true },
+    );
+    expect(list.items.map((i) => i.id)).toEqual([p3.advanceId]);
 
     const view = await seen(() => bff.portalBilling.getPortalInvoice(customer, p3.advanceId));
     expect(view.totals.total).toBe(ADVANCE_TOTAL);
@@ -1332,9 +1335,13 @@ describe('BFF contract P3: billing, receivables and portal clients against the r
     );
     expect(refused).toBeInstanceOf(bff.PortalApiError);
     expect((refused as InstanceType<typeof bff.PortalApiError>).status).toBe(404);
-    const listed = await bff.portalBilling.listPortalInvoices(customer);
-    expect(listed.map((i) => i.id)).not.toContain(p3.debitNoteId);
-    expect(listed.map((i) => i.id)).toContain(p3.creditNoteId);
+    const listed = await bff.portalBilling.listPortalInvoicesPage(customer, {
+      kind: [],
+      limit: 100,
+      offset: 0,
+    });
+    expect(listed.items.map((i) => i.id)).not.toContain(p3.debitNoteId);
+    expect(listed.items.map((i) => i.id)).toContain(p3.creditNoteId);
   }, 90_000);
 
   it('19. receivables: aging, statement (all, then open only in NPR) and the customer advance', async () => {

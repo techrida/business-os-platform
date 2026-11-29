@@ -68,8 +68,8 @@ describe('SalesOrdersController', () => {
     });
     expect(res.setHeader).toHaveBeenCalledWith('X-Total-Count', '12');
     await list({});
-    // No limit stays no limit: the confirm dialog and the quotation page read every match.
-    expect(service.list).toHaveBeenLastCalledWith({ offset: 0 });
+    // No limit is one page of 25, never every match.
+    expect(service.list).toHaveBeenLastCalledWith({ limit: 25, offset: 0 });
   });
 
   it('accepts repeated status and customerId, dedupes them, and treats a one-character q as no search', async () => {
@@ -78,6 +78,7 @@ describe('SalesOrdersController', () => {
     expect(service.list).toHaveBeenCalledWith({
       status: ['draft', 'confirmed'],
       customerId: [VID],
+      limit: 25,
       offset: 0,
     });
   });

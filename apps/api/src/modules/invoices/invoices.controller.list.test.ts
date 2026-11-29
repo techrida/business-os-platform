@@ -29,7 +29,7 @@ function setup() {
 }
 
 describe('GET /v1/invoices query', () => {
-  it('reads repeated filters as arrays, dedupes them and keeps no limit as no limit', async () => {
+  it('reads repeated filters as arrays, dedupes them and sends one page of 25 by default', async () => {
     const { drafting, list } = setup();
     await list({
       kind: ['tax_invoice', 'proforma', 'proforma'],
@@ -48,6 +48,7 @@ describe('GET /v1/invoices query', () => {
       issuedFrom: '2026-11-01',
       issuedTo: '2026-11-30',
       q: 'acme',
+      limit: 25,
       offset: 0,
     });
   });
@@ -74,7 +75,7 @@ describe('GET /v1/invoices query', () => {
   it('treats a one-character q as no search', async () => {
     const { drafting, list } = setup();
     await list({ q: 'a' });
-    expect(drafting.list).toHaveBeenCalledWith({ offset: 0 });
+    expect(drafting.list).toHaveBeenCalledWith({ limit: 25, offset: 0 });
   });
 
   it.each([

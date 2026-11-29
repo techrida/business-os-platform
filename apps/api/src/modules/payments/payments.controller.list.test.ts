@@ -25,13 +25,14 @@ function setup() {
 }
 
 describe('GET /v1/payments query', () => {
-  it('reads repeated status and method as arrays, dedupes them and keeps no limit as no limit', async () => {
+  it('reads repeated status and method as arrays, dedupes them and sends one page of 25 by default', async () => {
     const { payments, list } = setup();
     await list({ status: ['submitted', 'verified', 'verified'], method: 'cash', q: ' rcpt ' });
     expect(payments.list).toHaveBeenCalledWith(SCOPE, {
       status: ['submitted', 'verified'],
       method: ['cash'],
       q: 'rcpt',
+      limit: 25,
       offset: 0,
     });
   });

@@ -163,10 +163,19 @@ export function verification({ sales, caseId }) {
   fail('Timed out waiting for clean scan');
 }
 export function portal({ customer, vendor }) {
-  const invoices = get(customer, 'portal-invoices', 'portal/invoices');
+  // The portal page reads one page of 25 and the number of all matches.
+  const invoices = request(
+    customer,
+    'portal-invoices',
+    'GET',
+    '/v1/portal/invoices?limit=25&offset=0',
+    null,
+    200,
+  );
+  const seeded = manifest.ids.invoices.length / manifest.customerIds.length;
   check(invoices, {
-    'customer sees seeded invoices': (rows) =>
-      rows.length > 0 && rows.length === manifest.ids.invoices.length / manifest.customerIds.length,
+    'customer sees seeded invoices': (res) =>
+      Number(res.headers['X-Total-Count']) === seeded && res.json().length === Math.min(25, seeded),
   });
   const rfq = get(vendor, 'prepare-rfq', 'portal/vendor/rfqs')[0];
   if (!check(rfq, { 'invited RFQ exists': Boolean })) fail('Missing open vendor RFQ');

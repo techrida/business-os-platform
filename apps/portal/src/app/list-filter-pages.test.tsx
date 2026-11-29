@@ -14,7 +14,7 @@ import { session } from '@/lib/billing-test-support';
 const m = vi.hoisted(() => ({
   getSession: vi.fn(),
   getVendorOnboarding: vi.fn(),
-  listPortalInvoices: vi.fn(),
+  listPortalInvoicesPage: vi.fn(),
   listPortalPayments: vi.fn(),
   listVendorPurchaseOrders: vi.fn(),
   listVendorRfqs: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/lib/session', () => ({ getSession: m.getSession }));
 vi.mock('@/lib/api.billing', () => ({
-  listPortalInvoices: m.listPortalInvoices,
+  listPortalInvoicesPage: m.listPortalInvoicesPage,
   listPortalPayments: m.listPortalPayments,
 }));
 vi.mock('@/lib/api.vendor', () => ({
@@ -95,6 +95,24 @@ function expectFilterChrome(markup: string, label: string) {
   expect(markup).toContain('aria-live="polite"');
 }
 
+type InvoiceRow = ReturnType<typeof sampleListItem>;
+type InvoiceQuery = { kind: readonly string[]; q?: string; limit: number; offset: number };
+
+/** Answers like the API: the type and number filters over every row, then one page, with the total. */
+function serveInvoices(all: readonly InvoiceRow[]) {
+  m.listPortalInvoicesPage.mockImplementation((_session: unknown, query: InvoiceQuery) => {
+    const matches = all.filter(
+      (row) =>
+        (query.kind.length === 0 || query.kind.includes(row.kind)) &&
+        (query.q === undefined || row.number.toLowerCase().includes(query.q.toLowerCase())),
+    );
+    return Promise.resolve({
+      items: matches.slice(query.offset, query.offset + query.limit),
+      total: matches.length,
+    });
+  });
+}
+
 describe('portal invoices list filters', () => {
   const rows = [
     sampleListItem({ id: '1f8fad5b-d9cb-469f-a165-70867728950e', number: 'INV-001' }),
@@ -109,14 +127,17 @@ describe('portal invoices list filters', () => {
       number: 'DN-003',
     }),
   ];
-  beforeEach(() => m.listPortalInvoices.mockResolvedValue(rows));
+  beforeEach(() => serveInvoices(rows));
 
   it('shows every row and the toolbar when nothing is selected', async () => {
     const markup = await html(InvoicesPage);
     expectFilterChrome(markup, 'Search invoices');
     expect(count(markup)).toBe('3 invoices');
     for (const n of ['INV-001', 'CN-002', 'DN-003']) expect(markup).toContain(n);
-    expect(m.listPortalInvoices).toHaveBeenCalledWith(expect.objectContaining({ id: session.id }));
+    expect(m.listPortalInvoicesPage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: session.id }),
+      { kind: [], q: undefined, limit: 25, offset: 0 },
+    );
   });
 
   it('keeps only the selected types when the param repeats, and submits them without JavaScript', async () => {
@@ -148,10 +169,68 @@ describe('portal invoices list filters', () => {
   });
 
   it('keeps the original empty state, without a toolbar, when the customer has no invoices', async () => {
-    m.listPortalInvoices.mockResolvedValue([]);
+    serveInvoices([]);
     const markup = await html(InvoicesPage, { q: 'abc' });
     expect(text(markup)).toContain('No invoices yet');
     expect(markup).not.toContain('role="search"');
+  });
+});
+
+describe('portal invoices paging', () => {
+  const many = Array.from({ length: 60 }, (_, i) =>
+    sampleListItem({
+      id: `${String(i).padStart(8, '0')}-d9cb-469f-a165-70867728950e`,
+      number: `INV-${String(i + 1).padStart(3, '0')}`,
+    }),
+  );
+  beforeEach(() => serveInvoices(many));
+
+  it('shows one page of 25 with the total and a pager, and asks the API for that page only', async () => {
+    const markup = await html(InvoicesPage);
+    expect(count(markup)).toBe('Showing 25 of 60 invoices');
+    expect(markup).toContain('INV-025');
+    expect(markup).not.toContain('INV-026');
+    expect(text(markup)).toContain('Showing 1–25 of 60');
+    expect(markup).toContain('href="/invoices?page=2"');
+    expect(m.listPortalInvoicesPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('pages through the filtered rows, keeping the filters in the page links', async () => {
+    const markup = await html(InvoicesPage, { page: '2', q: 'inv', kind: 'tax_invoice' });
+    expect(m.listPortalInvoicesPage).toHaveBeenLastCalledWith(expect.anything(), {
+      kind: ['tax_invoice'],
+      q: 'inv',
+      limit: 25,
+      offset: 25,
+    });
+    expect(markup).toContain('INV-026');
+    expect(markup).toContain('INV-050');
+    expect(markup).not.toContain('INV-025');
+    expect(markup).toContain('href="/invoices?q=inv&amp;kind=tax_invoice"');
+    expect(markup).toContain('href="/invoices?page=3&amp;q=inv&amp;kind=tax_invoice"');
+  });
+
+  it('shows the last, short page with Next disabled', async () => {
+    const markup = await html(InvoicesPage, { page: '3' });
+    expect(text(markup)).toContain('Showing 51–60 of 60');
+    expect(markup).toContain('INV-060');
+    expect(markup).not.toContain('href="/invoices?page=4"');
+    expect(markup).not.toMatch(/<a[^>]*>Next<\/a>/);
+  });
+
+  it('moves a stale page past the end to the last page', async () => {
+    const markup = await html(InvoicesPage, { page: '9' });
+    expect(text(markup)).toContain('Showing 51–60 of 60');
+    expect(m.listPortalInvoicesPage).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ offset: 50 }),
+    );
+  });
+
+  it('has no pager when every match fits on one page', async () => {
+    const markup = await html(InvoicesPage, { q: 'INV-00' });
+    expect(count(markup)).toBe('9 invoices');
+    expect(markup).not.toContain('aria-label="Invoice pages"');
   });
 });
 

@@ -97,8 +97,8 @@ describe('listQuotations', () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.customerName).toBe('Big Kahuna Burger Ltd.');
     expect(calledUrl().pathname).toBe('/v1/quotations');
-    // Callers of this helper want every row, so it sends no limit and the API returns every match.
-    expect(calledUrl().search).toBe('');
+    // The API sends one page, so this helper asks for the largest one its narrow-filter callers need.
+    expect(calledUrl().search).toBe('?limit=200');
   });
 
   it('passes the status filter in the query string', async () => {
@@ -106,7 +106,14 @@ describe('listQuotations', () => {
     await listQuotations(session, { status: 'sent' });
     expect(calledUrl().searchParams.get('status')).toBe('sent');
     expect(calledUrl().searchParams.has('opportunityId')).toBe(false);
-    expect(calledUrl().searchParams.has('limit')).toBe(false);
+    expect(calledUrl().searchParams.get('limit')).toBe('200');
+    expect(calledUrl().searchParams.has('withoutConfirmedOrder')).toBe(false);
+  });
+
+  it('asks only for quotations without a confirmed order when the picker says so', async () => {
+    fetchMock.mockResolvedValue(reply(200, []));
+    await listQuotations(session, { status: 'accepted', withoutConfirmedOrder: true });
+    expect(calledUrl().searchParams.get('withoutConfirmedOrder')).toBe('true');
   });
 
   it('passes the opportunity filter, alone or with a status', async () => {

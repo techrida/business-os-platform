@@ -11,7 +11,7 @@ import {
   getPortalInvoice,
   getPortalInvoiceLink,
   getPortalInvoiceSettlement,
-  listPortalInvoices,
+  listPortalInvoicesPage,
   listPortalPayments,
   submitPortalPayment,
   uploadPaymentProof,
@@ -50,13 +50,41 @@ async function statusOf(p: Promise<unknown>): Promise<number | undefined> {
 }
 
 describe('invoice reads', () => {
-  it('lists the issued invoices from /v1/portal/invoices with the bearer token', async () => {
-    fetchMock.mockResolvedValue(json([sampleListItem()]));
-    expect(await listPortalInvoices(session)).toEqual([sampleListItem()]);
+  const PAGE = { kind: [], limit: 25, offset: 0 };
+  const counted = (body: unknown, total: string) => {
+    const res = json(body);
+    res.headers.set('x-total-count', total);
+    return res;
+  };
+
+  it('lists one page of the issued invoices from /v1/portal/invoices with the bearer token', async () => {
+    fetchMock.mockResolvedValue(counted([sampleListItem()], '61'));
+    expect(await listPortalInvoicesPage(session, PAGE)).toEqual({
+      items: [sampleListItem()],
+      total: 61,
+    });
     const { url, headers, init } = callOf(fetchMock);
-    expect(url).toBe('http://api:3001/v1/portal/invoices');
+    expect(url).toBe('http://api:3001/v1/portal/invoices?limit=25&offset=0');
     expect(headers.get('authorization')).toBe(`Bearer ${session.accessToken}`);
     expect(init.cache).toBe('no-store');
+  });
+
+  it('sends the type filter, the search and the window to the API', async () => {
+    fetchMock.mockResolvedValue(counted([], '0'));
+    await listPortalInvoicesPage(session, {
+      kind: ['credit_note', 'debit_note'],
+      q: 'CN 1',
+      limit: 25,
+      offset: 50,
+    });
+    expect(callOf(fetchMock).url).toBe(
+      'http://api:3001/v1/portal/invoices?kind=credit_note&kind=debit_note&q=CN+1&limit=25&offset=50',
+    );
+  });
+
+  it('fails as a contract drift when the total is missing', async () => {
+    fetchMock.mockResolvedValue(json([sampleListItem()]));
+    expect(await statusOf(listPortalInvoicesPage(session, PAGE))).toBe(502);
   });
 
   it('reads one invoice and its settlement, encoding the id as one path segment', async () => {
@@ -110,8 +138,8 @@ describe('invoice reads', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(502);
     expect((err as ApiError).message).not.toContain('amountNpr');
-    fetchMock.mockResolvedValueOnce(json([{ ...sampleListItem(), status: 'draft' }]));
-    expect(await statusOf(listPortalInvoices(session))).toBe(502);
+    fetchMock.mockResolvedValueOnce(counted([{ ...sampleListItem(), status: 'draft' }], '1'));
+    expect(await statusOf(listPortalInvoicesPage(session, PAGE))).toBe(502);
   });
 
   it('asks for the invoice PDF link at /document', async () => {

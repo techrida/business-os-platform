@@ -11,6 +11,7 @@ import {
   type DraftFromScheduleBody,
   INVOICE_KINDS,
   INVOICE_STATUSES,
+  MAX_ROWS,
   type InvoiceDetail,
   InvoiceDetailSchema,
   type InvoiceKind,
@@ -159,6 +160,7 @@ export interface SalesOrderFilter {
   customerId?: string | undefined;
 }
 
+/** The newest MAX_ROWS orders of a narrow filter (one quotation version's orders): the API sends one page. */
 export function listSalesOrders(
   session: Session,
   filter: SalesOrderFilter = {},
@@ -167,6 +169,7 @@ export function listSalesOrders(
     ['status', oneOf(SALES_ORDER_STATUSES, filter.status)],
     ['quotationVersionId', guidOrUndefined(filter.quotationVersionId)],
     ['customerId', guidOrUndefined(filter.customerId)],
+    ['limit', String(MAX_ROWS)],
   ]);
   return get(session, `/v1/sales-orders${query}`, z.array(SalesOrderListItemSchema));
 }

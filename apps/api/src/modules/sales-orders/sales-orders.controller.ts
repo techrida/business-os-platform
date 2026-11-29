@@ -4,7 +4,7 @@
 import {
   ConfirmSalesOrderBodySchema,
   MarkBillableBodySchema,
-  MAX_ROWS,
+  limitOffset,
   multi,
   ReleaseDeliveryBodySchema,
   searchParam,
@@ -34,15 +34,14 @@ import { type SalesOrdersSummary, SalesOrdersService } from './sales-orders.serv
 
 /**
  * `GET /v1/sales-orders`. `status` and `customerId` may repeat; an unknown value, an unknown key or a repeated `q`
- * is a 400. No `limit` means every match (the confirm dialog and the quotation page rely on it).
+ * is a 400. One page: `limit` defaults to DEFAULT_ROWS and is at most MAX_ROWS.
  */
 export const ListSalesOrdersQuerySchema = z.strictObject({
   status: multi(SalesOrderStatusSchema),
   customerId: multi(z.guid()),
   quotationVersionId: z.guid().optional(),
   q: searchParam,
-  limit: z.coerce.number().int().min(1).max(MAX_ROWS).optional(),
-  offset: z.coerce.number().int().min(0).default(0),
+  ...limitOffset(),
 });
 
 /** `GET /v1/sales-orders/summary`: the counts ignore `status`, so the cards can show every status. */
