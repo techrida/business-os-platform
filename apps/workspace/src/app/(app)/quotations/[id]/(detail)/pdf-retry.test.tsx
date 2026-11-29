@@ -1,7 +1,7 @@
 // The quotation detail page offers Retry on a failed PDF only to a viewer who may send: the API's retry route requires
 // `quotation.send`, so a reader without it (management reads every quotation but sends none) would only meet a 403.
 // The page is rendered for real; only its data sources and the PDF viewer (which draws in the browser) are faked.
-// Run with: pnpm --filter @bos/workspace exec vitest run 'src/app/(app)/quotations/[id]/pdf-retry.test.tsx'
+// Run with: pnpm --filter @bos/workspace exec vitest run 'src/app/(app)/quotations/[id]/(detail)/pdf-retry.test.tsx'
 import { QuotationDetailSchema, type QuotationDetail } from '@bos/contracts';
 import type { ComponentProps, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
