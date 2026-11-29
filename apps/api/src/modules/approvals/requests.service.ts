@@ -1097,7 +1097,13 @@ export class ApprovalsService {
     const generic = can(principal, 'approvals.requests.act').allowed;
     const r = approvalRequests,
       s = approvalSteps;
-    const join = and(eq(s.requestId, r.id), eq(s.seq, r.currentSeq))!;
+    // Tenant and organization lead the step lookup to the (tenant_id, request_id, seq) unique index.
+    const join = and(
+      eq(s.tenantId, r.tenantId),
+      eq(s.organizationId, r.organizationId),
+      eq(s.requestId, r.id),
+      eq(s.seq, r.currentSeq),
+    )!;
     const base = and(
       eq(r.tenantId, scope.tenantId),
       eq(r.organizationId, scope.organizationId),
@@ -1142,7 +1148,8 @@ export class ApprovalsService {
     const data = await this.loadDirectoryFor(this.db, scope, [...specs.values()], users);
     const views = new Map([...specs].map(([id, spec]) => [id, directoryViewOf(data, spec, users)]));
     const now = this.clock();
-    const rules = [];
+    const rules: { key: unknown[]; identities: string[]; distinct_approvers: boolean }[] = [];
+    let priorSeq = 0;
     for (const key of keys) {
       const documentType = key.document;
       const step = {
@@ -1179,32 +1186,43 @@ export class ApprovalsService {
         identities.add(identity);
         if (!who.onBehalfOf || who.assigned) break;
       }
-      if (identities.size)
-        rules.push({
-          ...key,
-          facts: key.headRequestId ? null : key.facts,
-          identities: [...identities],
-          distinct_approvers: spec.distinctApprovers,
-        });
+      if (!identities.size) continue;
+      rules.push({
+        key: [
+          key.version,
+          key.document,
+          key.seq,
+          key.kind,
+          key.role,
+          key.target,
+          key.team,
+          key.headRequestId ? null : key.facts,
+          key.headRequestId,
+          key.sod,
+        ],
+        identities: [...identities],
+        distinct_approvers: spec.distinctApprovers,
+      });
+      if (spec.distinctApprovers) priorSeq = Math.max(priorSeq, key.seq);
     }
     const actor = principal.userId;
     const ruleTable = sql`jsonb_to_recordset(${JSON.stringify(rules)}::jsonb)
-        as rule(version uuid, document text, seq int, kind text, role text, target uuid, team uuid,
-          "headRequestId" uuid, facts jsonb, sod uuid[], identities uuid[], distinct_approvers boolean)`;
-    const match = sql`rule.version=${r.workflowVersionId} and rule.document=${r.documentType}
-        and rule.seq=${s.seq} and rule.kind=${s.kind}
-        and rule.role is not distinct from ${s.roleKey} and rule.target is not distinct from ${s.userId}
-        and rule.team is not distinct from ${s.groupId} and
-          (case when ${head} then rule."headRequestId"=${r.id}
-            else rule.facts is not distinct from ${facts} end)
-        and rule.sod is not distinct from ${sod}`;
+        as rule(key jsonb, identities uuid[], distinct_approvers boolean)`;
+    // Each rule's key, built in SQL: one jsonb equality, where nulls match like `is not distinct from`. Eight separate
+    // column matches multiplied down to an estimate of 1 row (2,500 actual), and at random_page_cost 1.1 the nested
+    // loops chosen for that estimate re-read approval_steps for every request.
+    const match = sql`rule.key = jsonb_build_array(${r.workflowVersionId}, ${r.documentType}, ${s.seq},
+        ${s.kind}, ${s.roleKey}, ${s.userId}, ${s.groupId},
+        case when ${head} then null else nullif(${r.facts}->'assignedApprover','null'::jsonb) end,
+        case when ${head} then ${r.id} end, ${sod})`;
     // Earlier decisions by the actor or anyone they may represent, one row per request, joined on the request
     // id. A per-row subquery on approval_steps let one bad plan probe the whole table for every inbox row.
+    // The check below reads only steps before a distinct-approver rule's own step, so later ones are left out.
     const people = `{${[...new Set([actor, ...rules.flatMap((rule) => rule.identities)])].join(',')}}`;
     const prior = sql`(select p.request_id, array_agg(p.seq) seqs, array_agg(p.decided_by) deciders,
           array_agg(p.decided_on_behalf_of) principals
         from ${approvalSteps} p where p.tenant_id=${scope.tenantId} and p.organization_id=${scope.organizationId}
-          and (p.decided_by = any(${people}::uuid[]) or p.decided_on_behalf_of = any(${people}::uuid[]))
+          and p.seq < ${priorSeq} and (p.decided_by = any(${people}::uuid[]) or p.decided_on_behalf_of = any(${people}::uuid[]))
         group by p.request_id) as prior`;
     const priorOn = sql`prior.request_id=${r.id}`;
     const eligible = sql`not (${actor}::uuid = any(${r.sodUserIds})) and exists (
