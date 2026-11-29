@@ -40,6 +40,8 @@ const groups = {
     'submit-memo',
   ],
 };
+// The paced staff workload exercises every flow above.
+groups.normal = Object.values(groups).flat();
 
 // P-10 baseline logs can still carry the original tags.
 const aliases = new Map([
