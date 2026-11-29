@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -82,19 +82,26 @@ function safeKey(key: string, shape = KEY): string {
   return key;
 }
 
+// A second guard on top of the key shape: the resolved path must stay inside its area folder.
+function inside(area: string, key: string): string {
+  const path = resolve(area, key);
+  if (!path.startsWith(area + sep)) throw new Error('invalid storage key');
+  return path;
+}
+
 export class DiskStorageAdapter implements StorageAdapter {
   constructor(private readonly root: string) {}
 
   quarantinePath(key: string): string {
-    return join(this.root, 'quarantine', safeKey(key));
+    return inside(resolve(this.root, 'quarantine'), safeKey(key));
   }
 
   private cleanPath(key: string): string {
-    return join(this.root, 'clean', safeKey(key));
+    return inside(resolve(this.root, 'clean'), safeKey(key));
   }
 
   stagingPath(stageKey: string): string {
-    return join(this.root, 'staging', safeKey(stageKey, STAGE_KEY));
+    return inside(resolve(this.root, 'staging'), safeKey(stageKey, STAGE_KEY));
   }
 
   async reserveStaging(stageKey: string): Promise<void> {
