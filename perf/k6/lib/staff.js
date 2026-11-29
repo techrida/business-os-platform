@@ -81,7 +81,12 @@ export function staffSession(role) {
 }
 
 export function portalToken(role) {
-  const { token } = credentialSession(role);
+  return portalSession(role).token;
+}
+
+export function portalSession(role) {
+  const session = credentialSession(role);
+  const { token } = session;
   const me = request(token, 'setup-me', 'GET', '/v1/me', null, 200).json();
   const customer = role === 'customer_user';
   const expected = customer
@@ -95,7 +100,7 @@ export function portalToken(role) {
     !me.roles.includes(role)
   )
     fail('Unexpected perf portal identity');
-  return token;
+  return session;
 }
 
 export function request(token, flow, method, path, body, status, key, mime = 'application/json') {

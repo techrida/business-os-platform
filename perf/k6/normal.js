@@ -4,7 +4,8 @@
 // whose command() calls pause first, so a purchase request moves through approval at human speed.
 import exec from 'k6/execution';
 import { fail, sleep } from 'k6';
-import { request, staffSession } from './lib/staff.js';
+import { portalSession, request, staffSession } from './lib/staff.js';
+import { sessionTokens } from './lib/session-tokens.mjs';
 import { setThink, summaryTrendStats } from './lib/workload.js';
 import { setup as salesSetup, quotation, billing } from './sales.js';
 import { approve } from './approvals.js';
@@ -14,9 +15,7 @@ import { setup as platformSetup, paths, portal, settings, verification } from '.
 
 const staff = Number(__ENV.K6_STAFF || 25);
 const duration = __ENV.K6_PERF_DURATION || '20m';
-const minutes = Number(/^(\d+)m$/.exec(duration)?.[1]);
-if (!(staff > 0 && staff <= 50 && minutes > 0))
-  throw new Error('Set K6_STAFF and K6_PERF_DURATION in minutes');
+if (!(staff > 0 && staff <= 50)) throw new Error('Set K6_STAFF between 1 and 50');
 
 export const options = {
   summaryTrendStats,
@@ -32,27 +31,27 @@ const get = (token, flow, path) => request(token, flow, 'GET', '/v1/' + path, nu
 // Payments settle seeded unpaid invoices. Each person owns 100 of the second half of the list.
 const invoiceBase = 5000;
 
+// Data keys for each role's token. Every person renews its own copies shortly before they expire.
+const roleKeys = {
+  sales: 'sales',
+  accountant: 'accountant',
+  finance: 'finance',
+  founder: 'founder',
+  management: 'management',
+  procurement: 'procurement',
+  warehouse: 'warehouse',
+  customer_user: 'portalCustomer',
+  vendor_user: 'vendor',
+};
+const renew = (role) => (role.endsWith('_user') ? portalSession(role) : staffSession(role));
+
 export function setup() {
-  // The roles' tokens are fetched once and shared, like the area scripts. Check they outlast the run.
-  const longest = staffSession('sales');
-  if (longest.expiresAt < Date.now() + (minutes + 10) * 60000)
-    fail('Tokens expire before the run ends');
-  const procurementRoles = [
-    'procurement',
-    'warehouse',
-    'founder',
-    'accountant',
-    'finance',
-    'management',
-  ];
   // Both setups return `customer`: the sales customer ID and the portal customer's token.
   const { customer: portalCustomer, ...platform } = platformSetup();
-  return {
-    ...platform,
-    ...salesSetup(),
-    portalCustomer,
-    sessions: Object.fromEntries(procurementRoles.map((role) => [role, staffSession(role)])),
-  };
+  const sessions = Object.fromEntries(Object.keys(roleKeys).map((role) => [role, renew(role)]));
+  if (Object.values(sessions).some((s) => s.expiresAt < Date.now() + 5 * 60000))
+    fail('Token lifetime too short to renew');
+  return { ...platform, ...salesSetup(), portalCustomer, sessions };
 }
 
 // Tasks per person, weighted by how often staff do them. Read tasks are one action each.
@@ -103,7 +102,7 @@ const chains = {
     if (paid >= 100) return;
     payment({ ...d, invoiceIndex: invoiceBase + (exec.vu.idInTest - 1) * 100 + paid++ });
   },
-  procurement: (d) => procurement(d.sessions),
+  procurement: (d) => procurement(d.procurementSessions),
   verification: (d) => verification(d),
   portal: (d) => portal({ ...d, customer: d.portalCustomer }),
   settings: (d) => settings(d),
@@ -132,12 +131,27 @@ function pick(table) {
   for (const [name, weight] of Object.entries(table)) if ((r -= weight) < 0) return name;
   return 'page';
 }
-let started = false;
-export function work(data) {
-  if (!started) {
-    started = true;
+const procurementRoles = [
+  'procurement',
+  'warehouse',
+  'founder',
+  'accountant',
+  'finance',
+  'management',
+];
+let sessions, procurementSessions;
+export function work(setupData) {
+  if (!sessions) {
+    sessions = { ...setupData.sessions };
     sleep(Math.random() * 20);
   }
+  // Tokens live 15 minutes; renew with 7 left so a task of up to 17 paced steps never outlives one.
+  const margin = Date.now() + 6 * 60000;
+  const tokens = sessionTokens(sessions, renew, margin);
+  procurementSessions ??= Object.fromEntries(procurementRoles.map((r) => [r, sessions[r]]));
+  sessionTokens(procurementSessions, renew, margin);
+  const data = { ...setupData, procurementSessions };
+  for (const [role, key] of Object.entries(roleKeys)) data[key] = tokens[role];
   const task = pick(exec.vu.idInTest === 1 ? adminWeights : weights);
   if (reads[task]) {
     pause();
