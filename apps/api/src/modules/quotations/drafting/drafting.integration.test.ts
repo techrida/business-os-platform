@@ -21,6 +21,7 @@ import {
   type Permission,
   type RoleKey,
   type Scope,
+  MAX_QUOTATION_ROWS,
 } from '@bos/contracts';
 import Decimal from 'decimal.js';
 import {
@@ -1180,6 +1181,31 @@ describe('demo feedback guards', () => {
       expect(seen.every((q) => !q.canEdit)).toBe(true);
     });
   });
+
+  it("editable=true finds the caller's draft behind more than a page of newer drafts it may not edit", async () => {
+    const second = await seedSecondOpportunity();
+    const mine = await service.create(goldenCreateBody(f, { opportunityId: second }), 'mine-old');
+    const otherUserId = await seedOtherStaffUser(db, f);
+    await asLeadCreator(otherUserId, second, async () => {
+      for (let i = 0; i <= MAX_QUOTATION_ROWS; i++) {
+        await service.create(goldenCreateBody(f, { opportunityId: second }), `theirs-${i}`);
+      }
+    });
+    // Reads every quotation, drafts only its own: the colleague's drafts are listed, never editable.
+    await asCaller(
+      { grants: new Map([...grantsOf('sales'), ['quotation.read', 'all']]) },
+      async () => {
+        const page = await service.list({ opportunityId: second, limit: MAX_QUOTATION_ROWS });
+        expect(page.total).toBe(MAX_QUOTATION_ROWS + 2);
+        expect(page.rows.map((q) => q.id)).not.toContain(mine.id);
+        expect(page.rows.some((q) => q.canEdit)).toBe(false);
+
+        const editable = await service.list({ opportunityId: second, editable: true, limit: 2 });
+        expect(editable.total).toBe(1);
+        expect(editable.rows).toMatchObject([{ id: mine.id, canEdit: true }]);
+      },
+    );
+  }, 120_000);
 
   it('answers detail capabilities with the same rules as edit and revise', async () => {
     const created = await service.create(goldenCreateBody(f), 'caps-1');
