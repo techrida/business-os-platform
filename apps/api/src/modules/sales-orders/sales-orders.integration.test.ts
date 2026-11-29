@@ -711,6 +711,24 @@ describe('SalesOrdersService.confirmFromQuotation', () => {
     expect(parsed(again).evidence).toEqual([{ documentId: doc, kind: 'signed_quote' }]);
   });
 
+  it('offers the confirm picker only quotations without a confirmed order, the draft one from acceptance included', async () => {
+    const waiting = await acceptedQuotation();
+    const confirmed = await acceptedQuotation();
+    await confirm(confirmed);
+    expect(await orderStatuses(waiting.id)).toEqual(['draft']);
+    const ids = async (withoutConfirmedOrder: boolean) =>
+      (
+        await asAccountant(() =>
+          drafting.list({ status: ['accepted'], withoutConfirmedOrder, limit: 200, offset: 0 }),
+        )
+      ).rows.map((r) => r.id);
+
+    const picker = await ids(true);
+    expect(picker).toContain(waiting.id);
+    expect(picker).not.toContain(confirmed.id);
+    expect(await ids(false)).toEqual(expect.arrayContaining([waiting.id, confirmed.id]));
+  });
+
   it('refuses an evidence file the scan found infected with 409 document_infected and leaves the order a draft (TR-Q12e)', async () => {
     const q = await acceptedQuotation();
     expect(
