@@ -103,16 +103,31 @@ class FakeProdZitadel implements ProdApi {
   private mutate(): void {
     this.mutations += 1;
   }
-  preexisting(orgId: string, username: string, extra: Partial<UserInfo> = {}): string {
+  /**
+   * A user from before this run, reported as ListUsers does: an active human with its login name as email unless
+   * `extra` says otherwise. `missing` drops fields ZITADEL might not report.
+   */
+  preexisting(
+    orgId: string,
+    username: string,
+    extra: Partial<UserInfo> = {},
+    missing: readonly ('kind' | 'state' | 'email')[] = [],
+  ): string {
     const id = this.id('user');
-    this.users.set(id, {
+    const user: FakeUser = {
       id,
       preferredLoginName: username,
       hasSecret: false,
+      kind: 'human',
+      state: 'USER_STATE_ACTIVE',
+      email: username,
       ...extra,
       orgId,
       username,
-    });
+    };
+    if (user.kind === 'machine' && !('email' in extra)) delete user.email;
+    for (const field of missing) delete user[field];
+    this.users.set(id, user);
     return id;
   }
   private copyInstancePolicy(): FakeOrgPolicy {
@@ -392,7 +407,7 @@ class MemFiles implements DevFiles {
 function setup(files: DevFiles = new MemFiles()) {
   const api = new FakeProdZitadel();
   api.preexisting(STAFF, ADMIN_USERNAME);
-  api.preexisting(STAFF, BOOTSTRAP_SA_USER);
+  api.preexisting(STAFF, BOOTSTRAP_SA_USER, { kind: 'machine' });
   api.pats.set(api.userIdOf(BOOTSTRAP_SA_USER), [{ id: 'sa-pat-1' }]);
   const store = new FakeProdStore();
   const logs: string[] = [];
@@ -631,7 +646,7 @@ describe('runProdBootstrap', () => {
     [
       'someone else by email',
       { kind: 'human' as const, email: 'other@techrida.com' },
-      /different email/,
+      /different or no email/,
     ],
   ])(
     'refuses an existing first admin that is %s, before any write',
@@ -643,6 +658,40 @@ describe('runProdBootstrap', () => {
       expect(api.members.has(`${STAFF}:${adminId}`)).toBe(false);
       expect(api.iamMembers.has(adminId)).toBe(false);
       expect(await files.read(API_ENV_FILE)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['kind', /unknown kind/],
+    ['state', /unknown state/],
+    ['email', /different or no email/],
+  ] as const)(
+    'refuses an existing first admin whose %s ZITADEL did not report, before any write',
+    async (field, message) => {
+      const { api, deps } = setup();
+      const adminId = api.preexisting(STAFF, ADMIN_EMAIL, {}, [field]);
+      await expect(
+        runProdBootstrap({ ...deps, firstAdmin: { ...deps.firstAdmin!, password: '' } }),
+      ).rejects.toThrow(message);
+      expect(api.mutations).toBe(0);
+      expect(api.iamMembers.has(adminId)).toBe(false);
+    },
+  );
+
+  it.each([
+    ['a human user', { kind: 'human' as const }, []],
+    ['of no reported kind', {}, ['kind'] as const],
+  ])(
+    'refuses an existing provisioner that is %s, and grants, issues or writes nothing',
+    async (_label, extra, missing) => {
+      const { api, files, deps } = setup();
+      const id = api.preexisting(STAFF, PROVISIONER_USER, extra, missing);
+      await files.write(API_ENV_FILE, 'ZITADEL_PROVISIONER_TOKEN=old-token\n');
+      await expect(runProdBootstrap(deps)).rejects.toThrow(/not a machine user/);
+      expect(api.mutations).toBe(0);
+      expect(api.members.has(`${STAFF}:${id}`)).toBe(false);
+      expect(api.pats.has(id)).toBe(false);
+      expect(await files.read(API_ENV_FILE)).toBe('ZITADEL_PROVISIONER_TOKEN=old-token\n');
     },
   );
 
@@ -867,6 +916,33 @@ describe('finalizeProdBootstrap', () => {
     expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
     expect(removed).toEqual([]);
   });
+
+  it.each([
+    ['a machine user', { kind: 'machine' as const }, /not a human user/],
+    ['of no reported kind', { kind: undefined }, /not a human user/],
+    ['in no reported state', { state: undefined }, /unknown state, not active/],
+  ])(
+    'refuses when the first admin is now %s, and retires nothing',
+    async (_label, override, message) => {
+      const { api, removed, deps } = await finalizeDeps();
+      const findUser = api.findUser.bind(api);
+      api.findUser = async (orgId, username) => {
+        const user = await findUser(orgId, username);
+        if (!user || username !== ADMIN_EMAIL) return user;
+        const changed: UserInfo = { ...user };
+        for (const [key, value] of Object.entries(override)) {
+          if (value === undefined) delete changed[key as 'kind' | 'state'];
+          else Object.assign(changed, { [key]: value });
+        }
+        return changed;
+      };
+      const before = api.mutations;
+      await expect(finalizeProdBootstrap(deps)).rejects.toThrow(message);
+      expect(api.mutations).toBe(before);
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    },
+  );
 
   it('refuses without the first admin email (BOS_FIRST_ADMIN_EMAIL unset at finalize)', async () => {
     const { removed, deps } = await finalizeDeps();
