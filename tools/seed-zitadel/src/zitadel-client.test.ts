@@ -1,3 +1,6 @@
+import { createServer, type IncomingHttpHeaders } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,6 +10,7 @@ import {
   ZitadelClient,
   ZitadelError,
   createFetchTransport,
+  createInternalHttpTransport,
   type Transport,
 } from './zitadel-client.js';
 
@@ -338,6 +342,8 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
     expect(calls.map((c) => c.method)).toEqual(['GET', 'POST']);
     expect(calls.every((c) => c.headers?.['x-zitadel-orgid'] === 'cust-org')).toBe(true);
     expect(calls[1]?.body).toEqual({
+      hidePasswordReset: false,
+      ignoreUnknownUsernames: false,
       allowUsernamePassword: true,
       allowExternalIdp: true,
       passwordCheckLifetime: '864000s',
@@ -356,11 +362,33 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
     );
     expect(calls.map((c) => c.method)).toEqual(['GET', 'PUT']);
     expect(calls[1]?.body).toEqual({
+      hidePasswordReset: false,
+      ignoreUnknownUsernames: false,
       allowUsernamePassword: true,
       allowExternalIdp: true,
       passwordCheckLifetime: '864000s',
       ...PORTAL_LOGIN_POLICY,
     });
+  });
+
+  it('keeps the private-reset settings ensureStaffLoginPolicy set when it pins MFA', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.orgLoginPolicy]: custom({
+        forceMfa: false,
+        hidePasswordReset: false,
+        ignoreUnknownUsernames: true,
+      }),
+    });
+    expect(await client(transport).ensureOrgLoginPolicy('staff-org', PORTAL_LOGIN_POLICY)).toBe(
+      true,
+    );
+    expect(calls[1]?.body).toEqual(
+      expect.objectContaining({
+        hidePasswordReset: false,
+        ignoreUnknownUsernames: true,
+        forceMfa: true,
+      }),
+    );
   });
 
   it('sends nothing but the read when a custom policy already matches', async () => {
@@ -987,5 +1015,119 @@ describe('createFetchTransport', () => {
     const headers = seen?.init.headers as Record<string, string>;
     expect(headers['connect-protocol-version']).toBe('1');
     expect(headers['authorization']).toBe('Bearer SECRET-PAT');
+  });
+});
+
+describe('createInternalHttpTransport (internal address, public Host header)', () => {
+  interface Seen {
+    method: string | undefined;
+    url: string | undefined;
+    headers: IncomingHttpHeaders;
+    body: string;
+  }
+  const withServer = async (
+    status: number,
+    reply: string,
+    run: (url: string, seen: Seen[]) => Promise<void>,
+  ): Promise<void> => {
+    const seen: Seen[] = [];
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
+      req.on('end', () => {
+        seen.push({ method: req.method, url: req.url, headers: req.headers, body });
+        res.writeHead(status, { 'content-type': 'application/json' }).end(reply);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      await run(`http://127.0.0.1:${port}`, seen);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  };
+
+  it('sends the public Host, X-Forwarded-Proto https and the bearer PAT on the wire', async () => {
+    await withServer(200, '{"ok":true}', async (url, seen) => {
+      const transport = createInternalHttpTransport(url, 'pat-value', 'auth.bos.techrida.com');
+      await expect(
+        transport.post('/x/y', { a: 1 }, { 'x-zitadel-orgid': 'org-1' }),
+      ).resolves.toEqual({
+        ok: true,
+      });
+      await transport.get('/g');
+      await transport.del?.('/d');
+      expect(seen.map((s) => `${s.method} ${s.url}`)).toEqual(['POST /x/y', 'GET /g', 'DELETE /d']);
+      for (const s of seen) {
+        expect(s.headers.host).toBe('auth.bos.techrida.com');
+        expect(s.headers['x-forwarded-proto']).toBe('https');
+        expect(s.headers.authorization).toBe('Bearer pat-value');
+      }
+      expect(seen[0]?.headers['x-zitadel-orgid']).toBe('org-1');
+      expect(seen[0]?.body).toBe('{"a":1}');
+      expect(seen[1]?.body).toBe('');
+    });
+  });
+
+  it('turns a non-2xx answer into a ZitadelError without the PAT', async () => {
+    await withServer(403, '{"code":"permission_denied","message":"nope"}', async (url) => {
+      const transport = createInternalHttpTransport(url, 'pat-value', 'auth.bos.techrida.com');
+      const error: unknown = await transport.post('/p', {}).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ZitadelError);
+      expect((error as ZitadelError).status).toBe(403);
+      expect((error as ZitadelError).detail).toBe('permission_denied nope');
+      expect(String(error)).not.toContain('pat-value');
+    });
+  });
+
+  it('removePat sends DELETE to the PAT path with the org header', async () => {
+    await withServer(200, '{}', async (url, seen) => {
+      const client = new ZitadelClient({
+        transport: createInternalHttpTransport(url, 'pat-value', 'auth.bos.techrida.com'),
+        baseUrl: 'https://auth.bos.techrida.com',
+      });
+      await client.removePat('user-1', 'tok-2', 'org-3');
+      expect(seen[0]?.method).toBe('DELETE');
+      expect(seen[0]?.url).toBe(ENDPOINTS.pat('user-1', 'tok-2'));
+      expect(seen[0]?.headers['x-zitadel-orgid']).toBe('org-3');
+    });
+  });
+});
+
+describe('findUser', () => {
+  it('reports the kind, state and email ListUsers returns', async () => {
+    const { transport } = recording({
+      [ENDPOINTS.listUsers]: {
+        result: [
+          {
+            userId: 'u1',
+            preferredLoginName: 'kuu@techrida.com',
+            state: 'USER_STATE_INACTIVE',
+            human: { email: { email: 'Kuu@Techrida.com' } },
+          },
+        ],
+      },
+    });
+    expect(await client(transport).findUser('staff-org', 'kuu@techrida.com')).toEqual({
+      id: 'u1',
+      preferredLoginName: 'kuu@techrida.com',
+      hasSecret: false,
+      kind: 'human',
+      state: 'USER_STATE_INACTIVE',
+      email: 'Kuu@Techrida.com',
+    });
+  });
+
+  it('marks a machine user and leaves out what ListUsers did not send', async () => {
+    const { transport } = recording({
+      [ENDPOINTS.listUsers]: { result: [{ userId: 'm1', machine: { hasSecret: true } }] },
+    });
+    expect(await client(transport).findUser('staff-org', 'bos-provisioner')).toEqual({
+      id: 'm1',
+      preferredLoginName: '',
+      hasSecret: true,
+      kind: 'machine',
+    });
   });
 });

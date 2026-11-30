@@ -15,6 +15,7 @@ import {
   createStaffUser,
   createTenantWithEntity,
 } from '../../../packages/db/src/testing/fixtures.js';
+import { PgProdStore } from './bootstrap-prod.js';
 import { EXTRA_VENDORS } from './personas.js';
 import {
   DEV_CUSTOMER_NAME_NORM,
@@ -771,6 +772,78 @@ describe('a vendor made by hand and the seeded PANs on Postgres (R6Q11b)', () =>
       );
       await handMadeVendor(scope, vendor.pan);
       expect(await seed(scope, personas)).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe('the production bootstrap dev-data check on Postgres', () => {
+  // A database of its own: the tests above leave dev parties behind in the shared one.
+  let freshDb: TestDatabase;
+  let freshOwner: Pool;
+  let store: PgProdStore;
+  beforeAll(async () => {
+    freshDb = await createTestDatabase();
+    freshOwner = new Pool({ connectionString: freshDb.ownerUrl, max: 2 });
+    store = PgProdStore.fromUrl(freshDb.ownerUrl);
+  }, SETUP_TIMEOUT);
+  afterAll(async () => {
+    await freshOwner?.end();
+    await freshDb?.drop();
+  }, 60_000);
+
+  it(
+    'finds nothing after the production kernel seed, then names dev users and dev parties',
+    async () => {
+      expect(await store.findDevResidue()).toEqual({ devUserEmails: [], devPartyCodes: [] });
+
+      // The production path: kernel rows without personas create no dev people or parties.
+      const tenant = await createTenantWithEntity(freshOwner);
+      const scope = { ...tenant, correlationId: `pg-test-${randomUUID()}` };
+      const client = await freshOwner.connect();
+      try {
+        expect(await seedKernelRows(client, scope)).toBeGreaterThan(0);
+      } finally {
+        client.release();
+      }
+      expect(await store.findDevResidue()).toEqual({ devUserEmails: [], devPartyCodes: [] });
+
+      await createParty(freshOwner, {
+        tenantId: tenant.tenantId,
+        kind: 'vendor',
+        code: 'VEND-DEV',
+      });
+      await createParty(freshOwner, {
+        tenantId: tenant.tenantId,
+        kind: 'customer',
+        code: 'CUST-US-DEV',
+      });
+      const { userId } = await createStaffUser(freshOwner, {
+        tenantId: tenant.tenantId,
+        organizationId: tenant.organizationId,
+        idpOrgId: tenant.idpOrgId,
+      });
+      const tx = await freshOwner.connect();
+      try {
+        await tx.query('BEGIN');
+        await tx.query(
+          `SELECT set_config('bos.tenant_id', $1, true), set_config('bos.organization_id', $2, true),
+                  set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'system:pg-test', true),
+                  set_config('bos.correlation_id', $3, true), set_config('bos.ip', '', true),
+                  set_config('bos.user_agent', '', true)`,
+          [tenant.tenantId, tenant.organizationId, `pg-test:${randomUUID()}`],
+        );
+        await tx.query(`UPDATE app.users SET email = 'founder@dev.bos.test' WHERE id = $1`, [
+          userId,
+        ]);
+        await tx.query('COMMIT');
+      } finally {
+        tx.release();
+      }
+      expect(await store.findDevResidue()).toEqual({
+        devUserEmails: ['founder@dev.bos.test'],
+        devPartyCodes: ['CUST-US-DEV', 'VEND-DEV'],
+      });
     },
     TEST_TIMEOUT,
   );

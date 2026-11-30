@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+# Create or complete a production .env for compose.yaml + compose.prod.yaml, with fresh random secrets.
+#   - Every secret is generated here; none is ever printed (only key names are).
+#   - Re-running is safe: a key that already has a value is kept as it is. Only missing or empty keys are filled,
+#     so flags only matter for keys the file does not have yet.
+#   - The file is mode 0600 after every run, written through a temp file in the same directory.
+#   - The runtime directory (edge CA + bootstrap outputs) is created as the caller, mode 0700, and stored as an
+#     absolute path, so compose resolves it the same from any working directory. It defaults to a directory outside
+#     the checkout (so never in a Docker build context); once the .env names one, re-runs reuse it from anywhere.
+#   - Operator text that may hold `$`, spaces or quotes (SMTP_URL, MAIL_FROM, CADDY_TRUSTED_PROXIES, the paths and
+#     the admin username) is written single-quoted, which compose reads literally: a `$` in an SMTP password is never
+#     interpolated. A value with a single quote, a newline, a carriage return or a trailing backslash is refused.
+#   - The runtime directory is refused inside this repository checkout, where a `COPY . .` build or a `git add`
+#     could pick up its secrets.
+# Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE.
+#
+# Usage (repo root):
+#   bash infra/scripts/make-prod-env.sh --smtp-url 'smtps://user:pass@smtp.example.com:465' [--out .env] ...
+# Flags (defaults in brackets):
+#   --out <path> [.env]                    --entry-host <host> [bos.techrida.com]
+#   --auth-host <host> [auth.bos.techrida.com]      --app-host <host> [app.bos.techrida.com]
+#   --api-host <host> [api.bos.techrida.com]        --portal-host <host> [portal.bos.techrida.com]
+#   --mail-host <host> [mail.bos.techrida.com]      --bind-addr <addr> [127.0.0.1]
+#   --https-port <port> [8443]             --trusted-proxies <cidrs> ['127.0.0.1/8 ::1/128']
+#   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]
+#   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
+#   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
+#   --smtp-url <url> [empty: compose refuses to start until it is set]
+#   --mail-from <addr> ['Business OS <no-reply@bos.techrida.com>']
+#   --admin-username <name> [bootstrap-admin@bos.techrida.com]
+set -euo pipefail
+umask 077
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+
+out=.env
+entry_host=bos.techrida.com
+auth_host=auth.bos.techrida.com
+app_host=app.bos.techrida.com
+api_host=api.bos.techrida.com
+portal_host=portal.bos.techrida.com
+mail_host=mail.bos.techrida.com
+bind_addr=127.0.0.1
+https_port=8443
+trusted_proxies='127.0.0.1/8 ::1/128'
+runtime_dir=
+pat_expiration=
+login_pat_expiration=
+smtp_url=
+mail_from='Business OS <no-reply@bos.techrida.com>'
+admin_username=bootstrap-admin@bos.techrida.com
+
+die() {
+  echo "make-prod-env: $*" >&2
+  exit 2
+}
+
+while [ $# -gt 0 ]; do
+  flag=$1
+  [ $# -ge 2 ] || die "missing value for $flag"
+  # The value itself is never echoed: it may be a password inside a URL.
+  [[ $2 != *$'\n'* && $2 != *$'\r'* ]] || die "the value of $flag contains a newline"
+  case $flag in
+    --out) out=$2 ;;
+    --entry-host) entry_host=$2 ;;
+    --auth-host) auth_host=$2 ;;
+    --app-host) app_host=$2 ;;
+    --api-host) api_host=$2 ;;
+    --portal-host) portal_host=$2 ;;
+    --mail-host) mail_host=$2 ;;
+    --bind-addr) bind_addr=$2 ;;
+    --https-port) https_port=$2 ;;
+    --trusted-proxies) trusted_proxies=$2 ;;
+    --runtime-dir) runtime_dir=$2 ;;
+    --pat-expiration) pat_expiration=$2 ;;
+    --login-pat-expiration) login_pat_expiration=$2 ;;
+    --smtp-url) smtp_url=$2 ;;
+    --mail-from) mail_from=$2 ;;
+    --admin-username) admin_username=$2 ;;
+    *) die "unknown flag $flag" ;;
+  esac
+  shift 2
+done
+
+command -v openssl >/dev/null || die "openssl is required"
+[[ $https_port =~ ^[0-9]+$ ]] || die "--https-port must be a number"
+# Written unquoted, so limited to the characters a host name or an address needs (brackets for [::1]).
+for pair in "--entry-host:$entry_host" "--auth-host:$auth_host" "--app-host:$app_host" \
+  "--api-host:$api_host" "--portal-host:$portal_host" "--mail-host:$mail_host" "--bind-addr:$bind_addr"; do
+  [[ ${pair#*:} =~ ^[][A-Za-z0-9.:-]+$ ]] || die "${pair%%:*} must be a host name or an IP address"
+done
+
+# GNU date first, then BSD date.
+days_from_now() {
+  date -u -d "+$1 days" +%Y-%m-%dT00:00:00Z 2>/dev/null || date -u -v+"$1"d +%Y-%m-%dT00:00:00Z
+}
+rfc3339() { [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; }
+[ -n "$pat_expiration" ] || pat_expiration=$(days_from_now 30)
+rfc3339 "$pat_expiration" || die "--pat-expiration must be RFC 3339 UTC, e.g. 2027-01-01T00:00:00Z"
+[ -n "$login_pat_expiration" ] || login_pat_expiration=$(days_from_now 365)
+rfc3339 "$login_pat_expiration" ||
+  die "--login-pat-expiration must be RFC 3339 UTC, e.g. 2028-01-01T00:00:00Z"
+
+hex() { openssl rand -hex "$1"; }
+b64() { openssl rand -base64 32; }
+
+# Existing values, keyed by name. Read line by line and split on the first `=` only (base64 ends in `=`); the
+# file is never sourced.
+declare -A have=()
+existing=()
+if [ -f "$out" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    existing+=("$line")
+    if [[ $line =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      have[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+    fi
+  done <"$out"
+fi
+
+# The runtime directory: an existing .env decides, so a re-run from another directory never makes a second one.
+unquote() {
+  local v=$1
+  if [[ $v =~ ^\'(.*)\'$ || $v =~ ^\"(.*)\"$ ]]; then v=${BASH_REMATCH[1]}; fi
+  printf '%s' "$v"
+}
+# An unquoted or double-quoted SMTP_URL with a `$` is interpolated by compose: its password would silently change.
+smtp_existing=${have[SMTP_URL]:-}
+if [ -n "$smtp_existing" ] && [[ ! $smtp_existing =~ ^\'.*\'$ ]] && [[ $smtp_existing == *'$'* ]]; then
+  die "SMTP_URL in $out holds a \$ outside single quotes, which compose would interpolate;" \
+    "wrap the value in single quotes (SMTP_URL='...') and run again"
+fi
+
+existing_runtime=$(unquote "${have[BOS_RUNTIME_DIR]:-}")
+if [ -n "$existing_runtime" ]; then
+  [[ $existing_runtime == /* ]] || die "BOS_RUNTIME_DIR in $out must be an absolute path"
+  if [ -n "$runtime_dir" ] && [ "$(cd "$runtime_dir" 2>/dev/null && pwd -P)" != "$existing_runtime" ]; then
+    die "--runtime-dir differs from BOS_RUNTIME_DIR in $out; edit $out (and move the directory) to change it"
+  fi
+  runtime_dir=$existing_runtime
+elif [ -z "$runtime_dir" ]; then
+  runtime_dir="${XDG_STATE_HOME:-${HOME:?set HOME or pass --runtime-dir}/.local/state}/bos/runtime"
+fi
+# The physical path, even before the directory exists: one component at a time, following each existing directory
+# (and its symlinks) with `pwd -P`, so a `..` after a part that does not exist yet resolves the way mkdir -p will.
+physical_path() {
+  local path=$1 resolved=/ part
+  local -a parts
+  [[ $path == /* ]] || path="$PWD/$path"
+  IFS=/ read -ra parts <<<"$path"
+  for part in "${parts[@]}"; do
+    case $part in
+      '' | .) ;;
+      ..) resolved=$(dirname "$resolved") ;;
+      *)
+        resolved="${resolved%/}/$part"
+        [ ! -d "$resolved" ] || resolved=$(cd "$resolved" && pwd -P)
+        ;;
+    esac
+  done
+  printf '%s' "$resolved"
+}
+refuse_in_checkout() {
+  if [ "$1" = "$repo_root" ] || [[ $1 == "$repo_root"/* ]]; then
+    die "BOS_RUNTIME_DIR $1 is inside the repository checkout $repo_root, where a Docker build (COPY . .)" \
+      "or git add could pick up its secrets; move BOS_RUNTIME_DIR outside the checkout (or pass --runtime-dir" \
+      "with a directory outside it)"
+  fi
+}
+refuse_in_checkout "$(physical_path "$runtime_dir")"
+mkdir -p "$runtime_dir"
+chmod 700 "$runtime_dir"
+runtime_dir=$(cd "$runtime_dir" && pwd -P)
+
+# Keys in the order a fresh file lists them. A value is generated only when the key is missing or empty.
+declare -A want=()
+order=()
+set_key() {
+  order+=("$1")
+  want[$1]=$2
+}
+# A single-quoted dotenv value is literal for compose: no `$` interpolation, no escapes. Empty stays empty.
+# Single quotes are refused here, in the main shell (a `die` inside `$(...)` would only end the subshell), and so is
+# a trailing backslash, which compose reads as escaping the closing quote.
+for pair in "--trusted-proxies:$trusted_proxies" "--runtime-dir:$runtime_dir" "--smtp-url:$smtp_url" \
+  "--mail-from:$mail_from" "--admin-username:$admin_username"; do
+  [[ ${pair#*:} != *"'"* ]] || die "${pair%%:*} must not contain a single quote"
+  [[ ${pair#*:} != *'\' ]] || die "${pair%%:*} must not end in a backslash"
+done
+literal() { [ -z "$1" ] || printf "'%s'" "$1"; }
+
+set_key ENTRY_HOST "$entry_host"
+set_key AUTH_HOST "$auth_host"
+set_key APP_HOST "$app_host"
+set_key API_HOST "$api_host"
+set_key PORTAL_HOST "$portal_host"
+set_key MAIL_HOST "$mail_host"
+set_key CADDY_TLS internal
+set_key BIND_ADDR "$bind_addr"
+set_key CADDY_HTTPS_PORT "$https_port"
+set_key CADDY_TRUSTED_PROXIES "$(literal "$trusted_proxies")"
+set_key BOS_RUNTIME_DIR "$(literal "$runtime_dir")"
+set_key BOS_CA_CERT_PATH "$(literal "$runtime_dir/caddy-root.crt")"
+set_key BOS_ZITADEL_ENV_DIR "$(literal "$runtime_dir")"
+set_key SMTP_URL "$(literal "$smtp_url")"
+set_key MAIL_FROM "$(literal "$mail_from")"
+set_key ZITADEL_ADMIN_USERNAME "$(literal "$admin_username")"
+set_key ZITADEL_PAT_EXPIRATION "$pat_expiration"
+set_key ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION "$login_pat_expiration"
+set_key SESSION_ENC_KEY_ID k1
+set_key PORTAL_SESSION_ENC_KEY_ID p1
+
+# Secrets: a generator per key, run only when the key needs a value. Hex wherever the value sits in a URL.
+# ZITADEL_MASTERKEY must be exactly 32 characters (hex 16).
+secret_keys=(
+  POSTGRES_PASSWORD BOS_DB_OWNER_PASSWORD BOS_DB_APP_PASSWORD ZITADEL_DB_PASSWORD
+  PGBACKREST_REPO1_CIPHER_PASS RESTIC_PASSWORD VALKEY_PASSWORD ZITADEL_MASTERKEY
+  ZITADEL_ADMIN_PASSWORD ZITADEL_LOGIN_COOKIE_SECRET DOCS_LINK_SECRET FIELD_ENC_KEYS
+  SESSION_ENC_KEY PORTAL_SESSION_ENC_KEY POSTAL_WEBHOOK_SECRET
+)
+generate() {
+  case $1 in
+    POSTGRES_PASSWORD | BOS_DB_OWNER_PASSWORD | BOS_DB_APP_PASSWORD | ZITADEL_DB_PASSWORD | ZITADEL_MASTERKEY)
+      hex 16 ;;
+    PGBACKREST_REPO1_CIPHER_PASS | RESTIC_PASSWORD | VALKEY_PASSWORD | ZITADEL_LOGIN_COOKIE_SECRET | DOCS_LINK_SECRET | POSTAL_WEBHOOK_SECRET)
+      hex 32 ;;
+    ZITADEL_ADMIN_PASSWORD) printf 'Bos-%s-Aa1#' "$(hex 8)" ;;
+    FIELD_ENC_KEYS) printf 'k1:%s' "$(b64)" ;;
+    SESSION_ENC_KEY | PORTAL_SESSION_ENC_KEY) b64 ;;
+    *) die "no generator for $1" ;;
+  esac
+}
+
+added=()
+value_for() {
+  local key=$1
+  if [ -n "${have[$key]:-}" ]; then
+    printf '%s' "${have[$key]}"
+    return
+  fi
+  if [ -n "${want[$key]+set}" ]; then
+    printf '%s' "${want[$key]}"
+  else
+    generate "$key"
+  fi
+}
+
+declare -A final=()
+for key in "${order[@]}" "${secret_keys[@]}"; do
+  value=$(value_for "$key")
+  final[$key]=$value
+  # SMTP_URL may stay empty (no default); it is still listed so the operator sees it.
+  if [ -z "${have[$key]:-}" ] && [ -n "$value" ]; then added+=("$key"); fi
+done
+
+dir=$(dirname "$out")
+mkdir -p "$dir"
+tmp=$(mktemp "$dir/.env.make-prod.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+chmod 600 "$tmp"
+{
+  declare -A written=()
+  if [ ${#existing[@]} -gt 0 ]; then
+    # Keep every line of the old file in place; fill the empty managed keys where they stand.
+    for line in "${existing[@]}"; do
+      if [[ $line =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]] && [ -n "${final[${BASH_REMATCH[1]}]+set}" ]; then
+        key=${BASH_REMATCH[1]}
+        if [ -z "${written[$key]:-}" ]; then
+          printf '%s=%s\n' "$key" "${final[$key]}"
+          written[$key]=1
+        fi
+        continue
+      fi
+      printf '%s\n' "$line"
+    done
+  else
+    echo '# Business OS production environment, made by infra/scripts/make-prod-env.sh. Mode 0600; never commit it.'
+    echo '# Back up ZITADEL_MASTERKEY, PGBACKREST_REPO1_CIPHER_PASS and RESTIC_PASSWORD with it: no backup restores without them.'
+  fi
+  for key in "${order[@]}" "${secret_keys[@]}"; do
+    [ -n "${written[$key]:-}" ] && continue
+    printf '%s=%s\n' "$key" "${final[$key]}"
+  done
+} >"$tmp"
+mv -f "$tmp" "$out"
+trap - EXIT
+chmod 600 "$out"
+
+if [ ${#added[@]} -eq 0 ]; then
+  echo "make-prod-env: $out already complete, nothing added"
+else
+  echo "make-prod-env: $out: set ${added[*]}"
+fi
+[ -n "${final[SMTP_URL]}" ] ||
+  echo "make-prod-env: SMTP_URL is empty; compose.prod.yaml refuses to start until it is set (--smtp-url)" >&2
+[ -f "$runtime_dir/caddy-root.crt" ] ||
+  echo "make-prod-env: put the edge CA at $runtime_dir/caddy-root.crt before starting the app profile" >&2

@@ -1,0 +1,899 @@
+// Production bootstrap of ZITADEL and the kernel rows (compose.prod.yaml service `bootstrap-prod`).
+//
+// The dev seed (index.ts) creates personas with known passwords, dev orgs, dev parties and k6 machine users. None
+// of that may reach production, so this is a separate entry point that creates only what a real instance needs:
+// the project and roles, the login and token policies, the workspace and portal apps, the provisioner, the
+// webhook, the first real admin and the tenancy rows of the staff org.
+//
+// Same rules as the dev seed: look up first, create only what is missing, record every mutation in `changes`,
+// and never print a password, secret, PAT or token. It refuses to touch a local or plain-http target, or an
+// instance or database that already holds dev data, before its first write.
+import { readFile, rm } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+
+import pg from 'pg';
+
+import {
+  ACCESS_TOKEN_LIFETIME,
+  API_ENV_FILE,
+  BOOTSTRAP_SA_USER,
+  DEFAULT_ADMIN_USERNAME,
+  FOUNDER_ORG_ROLE,
+  LOADTEST_APPROVER_USER,
+  LOADTEST_USER,
+  PORTAL_APP_NAME,
+  PORTAL_ENV_FILE,
+  PROVISIONER_IAM_ROLES,
+  PROVISIONER_PAT_LIFETIME_MS,
+  PROVISIONER_ROLES,
+  PROVISIONER_USER,
+  PgTenancyStore,
+  SEED_ENTITY,
+  STAFF_IDP_ORG_NAME,
+  WEBHOOK_TARGET_NAME,
+  type EntitySeed,
+  type PgConnect,
+  type SeedApi,
+  type TenancySeed,
+  type TenancyStore,
+} from './index.js';
+import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
+import {
+  APP_NAME,
+  EXTRA_VENDORS,
+  ORG_NAMES,
+  PERSONAS,
+  PROJECT_NAME,
+  PROJECT_ROLES,
+  personaUsername,
+} from './personas.js';
+import {
+  FORCE_MFA_POLICY,
+  ZitadelClient,
+  ZitadelError,
+  createInternalHttpTransport,
+  type AppInfo,
+  type OrgLoginPolicyPatch,
+  type UserInfo,
+  type ZitadelPatRevokeApi,
+} from './zitadel-client.js';
+
+/** The production webhook goes to the api container, never to a host-run dev API. */
+export const PROD_WEBHOOK_URL = 'http://api:3001/v1/hooks/zitadel';
+/** The project role of the first real admin. */
+export const FIRST_ADMIN_ROLE = 'founder';
+/**
+ * The first real admin's instance role. Finalize retires the first-instance admin and deactivates the IAM_OWNER
+ * bootstrap account, so without this nobody active could manage the instance afterwards.
+ */
+export const FIRST_ADMIN_IAM_ROLE = 'IAM_OWNER';
+const ACTIVE_STATE = 'USER_STATE_ACTIVE';
+/**
+ * The staff org's own login policy. ensureStaffLoginPolicy gives the staff org a custom policy, and a custom org
+ * policy no longer follows the instance one, so forceMfa is pinned on it directly.
+ */
+export const STAFF_LOGIN_POLICY: Readonly<OrgLoginPolicyPatch> = {
+  allowRegister: false,
+  forceMfa: true,
+  forceMfaLocalOnly: false,
+  mfaInitSkipLifetime: '0s',
+};
+/** Party codes only the dev seed creates (SEED_PARTIES and EXTRA_VENDORS). */
+export const DEV_PARTY_CODES = [
+  'CUST-DEV',
+  'VEND-DEV',
+  'CUST-US-DEV',
+  'VEND-IN-DEV',
+  'VEND-DEV2',
+  'VEND-DEVKYC',
+] as const;
+const DEV_EMAIL_DOMAIN = '@dev.bos.test';
+
+/** Every ZITADEL call the production bootstrap makes. */
+export type ProdApi = Pick<
+  SeedApi,
+  | 'getDefaultOrgId'
+  | 'findOrgByName'
+  | 'findProject'
+  | 'createProject'
+  | 'enableRoleAssertion'
+  | 'enableAuthorizationRequired'
+  | 'listProjectRoles'
+  | 'addProjectRole'
+  | 'findOidcApp'
+  | 'createOidcApp'
+  | 'setOidcAppRedirects'
+  | 'findUser'
+  | 'createHumanUser'
+  | 'createMachineUser'
+  | 'findAuthorization'
+  | 'createAuthorization'
+  | 'updateAuthorization'
+  | 'listOrgMemberRoles'
+  | 'addOrgMember'
+  | 'listIamMemberRoles'
+  | 'addIamMember'
+  | 'ensureInstancePasswordReset'
+  | 'ensureStaffLoginPolicy'
+  | 'ensureOrgLoginPolicy'
+  | 'addSecondFactor'
+  | 'updateLoginPolicy'
+  | 'updateOidcSettings'
+  | 'addPat'
+  | 'listPats'
+  | 'listTargets'
+  | 'createTarget'
+  | 'setUserEventExecution'
+  | 'deactivateUser'
+> &
+  ZitadelPatRevokeApi;
+
+/** What is left of the dev seed in Postgres, if anything. */
+export interface DevResidue {
+  devUserEmails: string[];
+  devPartyCodes: string[];
+}
+
+export interface ProdStore extends TenancyStore {
+  findDevResidue(): Promise<DevResidue>;
+}
+
+export interface FirstAdminInput {
+  email: string;
+  givenName: string;
+  familyName: string;
+  /** Needed only when the user does not exist yet; an existing user's password is never changed. */
+  password?: string;
+}
+
+export interface ProdBootstrapDeps {
+  api: ProdApi;
+  files: DevFiles;
+  store: ProdStore;
+  log: (line: string) => void;
+  issuer: string;
+  workspaceUrl: string;
+  portalUrl: string;
+  /** The Host header sent to the internal ZITADEL address; must be the issuer's host. */
+  hostHeader?: string;
+  webhookUrl?: string;
+  firstAdmin?: FirstAdminInput;
+  entity?: EntitySeed;
+  now?: () => Date;
+}
+
+export interface ProdBootstrapResult {
+  staffOrgId: string;
+  firstAdminUserId: string | undefined;
+  /** The login name finalize looks the first admin up by, to check that it is still active. */
+  firstAdminEmail: string | undefined;
+  changes: string[];
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------------------------------------- guards
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0']);
+
+function isLocalHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return (
+    LOCAL_HOSTS.has(h) || h.endsWith('.localhost') || h.endsWith('.local') || h.startsWith('127.')
+  );
+}
+
+/**
+ * Refuses anything that is not an https URL on a real host. There is no override: a local target is the dev
+ * seed's job, and this tool must never be pointed at a developer stack by a copied .env (or the reverse).
+ */
+export function assertProdTarget(target: {
+  issuer: string;
+  workspaceUrl: string;
+  portalUrl: string;
+  hostHeader?: string | undefined;
+}): void {
+  const hostOf = (label: string, value: string): string => {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      throw new Error(`bootstrap-prod refused: ${label} is not a URL`);
+    }
+    if (url.protocol !== 'https:') {
+      throw new Error(`bootstrap-prod refused: ${label} must use https, not ${url.protocol}`);
+    }
+    if (isLocalHost(url.hostname)) {
+      throw new Error(
+        `bootstrap-prod refused: ${label} host ${url.hostname} is local. Use the dev seed (pnpm seed) for local stacks.`,
+      );
+    }
+    return url.hostname.toLowerCase();
+  };
+  const issuerHost = hostOf('OIDC_ISSUER', target.issuer);
+  hostOf('WORKSPACE_PUBLIC_URL', target.workspaceUrl);
+  hostOf('PORTAL_PUBLIC_URL', target.portalUrl);
+  if (target.hostHeader !== undefined && target.hostHeader.toLowerCase() !== issuerHost) {
+    throw new Error(
+      `bootstrap-prod refused: ZITADEL_HOST_HEADER ${target.hostHeader} is not the issuer host ${issuerHost}`,
+    );
+  }
+}
+
+/** Throws when the instance holds any dev org, dev persona or k6 machine user. */
+export async function assertNoDevPersonasInZitadel(
+  api: Pick<ProdApi, 'findOrgByName' | 'findUser'>,
+  staffOrgId: string,
+): Promise<void> {
+  const found: string[] = [];
+  for (const name of [
+    ORG_NAMES.customer,
+    ORG_NAMES.vendor,
+    ...EXTRA_VENDORS.map((v) => v.orgName),
+  ]) {
+    if (await api.findOrgByName(name)) found.push(`org "${name}"`);
+  }
+  const usernames = [
+    ...PERSONAS.map((p) => personaUsername(p.key)),
+    LOADTEST_USER,
+    LOADTEST_APPROVER_USER,
+  ];
+  for (const username of usernames) {
+    if (await api.findUser(staffOrgId, username)) found.push(`user ${username}`);
+  }
+  if (found.length > 0) {
+    throw new Error(
+      `bootstrap-prod refused: this ZITADEL instance holds dev seed data (${found.join(', ')}). ` +
+        'A production instance must never have run the dev seed. Start from a fresh instance.',
+    );
+  }
+}
+
+/** Throws when Postgres holds any dev persona user or dev party. */
+export async function assertNoDevPersonasInDb(
+  store: Pick<ProdStore, 'findDevResidue'>,
+): Promise<void> {
+  const { devUserEmails, devPartyCodes } = await store.findDevResidue();
+  if (devUserEmails.length > 0 || devPartyCodes.length > 0) {
+    const parts = [
+      ...(devUserEmails.length > 0 ? [`users ${devUserEmails.join(', ')}`] : []),
+      ...(devPartyCodes.length > 0 ? [`parties ${devPartyCodes.join(', ')}`] : []),
+    ];
+    throw new Error(
+      `bootstrap-prod refused: the database holds dev seed data (${parts.join('; ')}). ` +
+        'Start from a fresh database.',
+    );
+  }
+}
+
+/** ZITADEL's default password policy: 8+ characters with upper and lower case, a digit and a symbol. */
+export function passwordProblem(password: string): string | undefined {
+  if (password.length < 8) return 'shorter than 8 characters';
+  if (!/[A-Z]/.test(password)) return 'no upper-case letter';
+  if (!/[a-z]/.test(password)) return 'no lower-case letter';
+  if (!/[0-9]/.test(password)) return 'no digit';
+  if (!/[^A-Za-z0-9]/.test(password)) return 'no symbol';
+  return undefined;
+}
+
+function assertFirstAdminEmail(email: string): void {
+  const at = email.lastIndexOf('@');
+  const domain = at > 0 ? email.slice(at + 1).toLowerCase() : '';
+  if (!domain || /\s/.test(email)) {
+    throw new Error('bootstrap-prod refused: the first admin email is not an email address');
+  }
+  if (email.toLowerCase().endsWith(DEV_EMAIL_DOMAIN) || isLocalHost(domain)) {
+    throw new Error(
+      `bootstrap-prod refused: the first admin email uses the dev or local domain ${domain}`,
+    );
+  }
+}
+
+/**
+ * An existing user under the first admin's email becomes ORG_OWNER and IAM_OWNER, so it must be that person:
+ * a human, active, with the same email.
+ */
+function assertExistingAdminUsable(user: UserInfo, email: string): void {
+  // Each check needs positive evidence: a field ZITADEL did not report fails it.
+  if (user.kind !== 'human') {
+    throw new Error(
+      `bootstrap-prod refused: the existing user ${email} is ${user.kind === 'machine' ? 'a machine user' : 'of an unknown kind'}, not a person`,
+    );
+  }
+  if (user.state !== ACTIVE_STATE) {
+    throw new Error(
+      `bootstrap-prod refused: the existing user ${email} is ${user.state ?? 'in an unknown state'}, not active. ` +
+        'Reactivate it in the ZITADEL console or pick another first admin.',
+    );
+  }
+  if (user.email?.toLowerCase() !== email.toLowerCase()) {
+    throw new Error(
+      `bootstrap-prod refused: the existing user ${email} has a different or no email address on its profile`,
+    );
+  }
+}
+
+/** Roles a member holds beyond the allowed ones. */
+const extraRoles = (have: readonly string[] | undefined, allowed: readonly string[]): string[] =>
+  (have ?? []).filter((role) => !allowed.includes(role));
+
+// ---------------------------------------------------------------------------------------------- bootstrap
+
+const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((x) => b.includes(x));
+
+export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBootstrapResult> {
+  const { api, files, store, log } = deps;
+  const now = deps.now ?? (() => new Date());
+  const correlationId = randomUUID();
+  const changes: string[] = [];
+  const warnings: string[] = [];
+  const changed = (what: string): void => {
+    changes.push(what);
+    log(`  + ${what}`);
+  };
+  const warn = (what: string): void => {
+    warnings.push(what);
+    log(`  ! ${what}`);
+  };
+
+  // --- Guards, all before the first write. ---
+  assertProdTarget(deps);
+  const firstAdmin = deps.firstAdmin;
+  if (firstAdmin) assertFirstAdminEmail(firstAdmin.email);
+  const staffOrgId = await api.getDefaultOrgId();
+  await assertNoDevPersonasInZitadel(api, staffOrgId);
+  await assertNoDevPersonasInDb(store);
+  const existingAdmin = firstAdmin ? await api.findUser(staffOrgId, firstAdmin.email) : undefined;
+  if (firstAdmin && existingAdmin) assertExistingAdminUsable(existingAdmin, firstAdmin.email);
+  if (firstAdmin && !existingAdmin) {
+    if (!firstAdmin.password) {
+      throw new Error(
+        `bootstrap-prod refused: first admin ${firstAdmin.email} does not exist yet and no password was given ` +
+          '(BOS_FIRST_ADMIN_PASSWORD or --admin-password).',
+      );
+    }
+    const problem = passwordProblem(firstAdmin.password);
+    if (problem) throw new Error(`bootstrap-prod refused: the first admin password has ${problem}`);
+    if (!firstAdmin.givenName || !firstAdmin.familyName) {
+      throw new Error(
+        'bootstrap-prod refused: the first admin needs a given name and a family name',
+      );
+    }
+  }
+  // The provisioner's PAT goes into every api and worker container: refuse to issue or reuse it while the account
+  // holds more than it needs (IAM_OWNER, ORG_OWNER, ...).
+  const existingProvisioner = await api.findUser(staffOrgId, PROVISIONER_USER);
+  if (existingProvisioner && existingProvisioner.kind !== 'machine') {
+    throw new Error(
+      `bootstrap-prod refused: the existing ${PROVISIONER_USER} is not a machine user, so it is granted no roles ` +
+        'and its token is neither issued nor reused. Remove or rename that user in the ZITADEL console.',
+    );
+  }
+  const provisionerOrgRoles = existingProvisioner
+    ? await api.listOrgMemberRoles(staffOrgId, existingProvisioner.id)
+    : undefined;
+  const provisionerIamRoles = existingProvisioner
+    ? await api.listIamMemberRoles(existingProvisioner.id)
+    : undefined;
+  const overprivileged = [
+    ...extraRoles(provisionerOrgRoles, PROVISIONER_ROLES).map((r) => `${r} on the staff org`),
+    ...extraRoles(provisionerIamRoles, PROVISIONER_IAM_ROLES).map((r) => `${r} on the instance`),
+  ];
+  if (overprivileged.length > 0) {
+    throw new Error(
+      `bootstrap-prod refused: ${PROVISIONER_USER} holds ${overprivileged.join(', ')}, more than it needs, so its ` +
+        'token is neither issued nor reused. Remove those roles in the ZITADEL console, then run bootstrap-prod again.',
+    );
+  }
+
+  // --- Project, roles, role assertion, authorization required. ---
+  const project = await api.findProject(staffOrgId, PROJECT_NAME);
+  let projectId: string;
+  if (!project) {
+    projectId = await api.createProject(staffOrgId, PROJECT_NAME);
+    changed(`created project "${PROJECT_NAME}"`);
+  } else {
+    projectId = project.id;
+    if (!project.projectRoleAssertion) {
+      await api.enableRoleAssertion(projectId);
+      changed('enabled "assert roles on authentication"');
+    }
+    if (!project.authorizationRequired) {
+      await api.enableAuthorizationRequired(projectId);
+      changed('enabled "check for authorization on authentication"');
+    }
+  }
+  const haveRoles = new Set(await api.listProjectRoles(projectId));
+  for (const role of PROJECT_ROLES) {
+    if (!haveRoles.has(role)) {
+      await api.addProjectRole(projectId, role, role);
+      changed(`added project role ${role}`);
+    }
+  }
+
+  // --- Login and token policies. forceMfa is safe from the start: no user has signed in yet, and Login V2
+  // walks the first admin through TOTP enrollment on the first sign-in. The instance gets TOTP and forceMfa
+  // first: a custom staff policy created after that copies both, including the factor list it cannot update. ---
+  if (await api.ensureInstancePasswordReset()) {
+    changed('configured the instance login policy for private password reset');
+  }
+  if (await api.addSecondFactor('SECOND_FACTOR_TYPE_OTP')) {
+    changed('allowed TOTP as a second factor in the login policy');
+  }
+  if (await api.updateLoginPolicy(FORCE_MFA_POLICY)) {
+    changed('login policy: forceMfa on, MFA setup not skippable');
+  }
+  if (await api.ensureStaffLoginPolicy(staffOrgId)) {
+    changed('configured staff login policy for invitations and private password reset');
+  }
+  if (await api.ensureOrgLoginPolicy(staffOrgId, STAFF_LOGIN_POLICY)) {
+    changed('staff login policy: forceMfa on, MFA setup not skippable, no self-registration');
+  }
+  if (await api.updateOidcSettings({ accessTokenLifetime: ACCESS_TOKEN_LIFETIME })) {
+    changed(`set OIDC access-token lifetime to ${ACCESS_TOKEN_LIFETIME}`);
+  }
+
+  // --- The workspace and portal OIDC apps (public PKCE clients, JWT access tokens). ---
+  const ensureApp = async (name: string, origin: string): Promise<AppInfo> => {
+    const redirectUri = `${origin}/auth/callback`;
+    const postLogoutUri = `${origin}/`;
+    const app = await api.findOidcApp(projectId, name);
+    if (!app) {
+      const created = await api.createOidcApp(projectId, {
+        name,
+        redirectUris: [redirectUri],
+        postLogoutRedirectUris: [postLogoutUri],
+      });
+      changed(`created OIDC app "${name}"`);
+      return created;
+    }
+    if (app.accessTokenType !== 'OIDC_TOKEN_TYPE_JWT') {
+      throw new Error(
+        `OIDC app "${name}" exists with access token type ${app.accessTokenType}, expected JWT. ` +
+          'Switch it in the console (Token Settings), then run bootstrap-prod again.',
+      );
+    }
+    if (
+      !app.redirectUris.includes(redirectUri) ||
+      !app.postLogoutRedirectUris.includes(postLogoutUri)
+    ) {
+      // Add, never replace: another origin an operator added stays allowed.
+      await api.setOidcAppRedirects(projectId, app.id, {
+        redirectUris: app.redirectUris.includes(redirectUri)
+          ? app.redirectUris
+          : [...app.redirectUris, redirectUri],
+        postLogoutRedirectUris: app.postLogoutRedirectUris.includes(postLogoutUri)
+          ? app.postLogoutRedirectUris
+          : [...app.postLogoutRedirectUris, postLogoutUri],
+      });
+      changed(`added ${origin} to the redirect URIs of OIDC app "${name}"`);
+    }
+    return app;
+  };
+  const workspaceApp = await ensureApp(APP_NAME, deps.workspaceUrl.replace(/\/+$/, ''));
+  const portalApp = await ensureApp(PORTAL_APP_NAME, deps.portalUrl.replace(/\/+$/, ''));
+
+  const ensureAuthorization = async (userId: string, roleKeys: string[], label: string) => {
+    const existing = await api.findAuthorization(userId, projectId);
+    if (!existing) {
+      await api.createAuthorization(userId, projectId, staffOrgId, roleKeys);
+      changed(`granted ${label} role ${roleKeys.join(',')}`);
+    } else if (!sameSet(existing.roleKeys, roleKeys)) {
+      await api.updateAuthorization(existing.id, roleKeys);
+      changed(`set ${label} roles to ${roleKeys.join(',')}`);
+    }
+  };
+
+  // --- The provisioner: org user manager on staff, IAM_ORG_MANAGER on the instance, never IAM_OWNER. ---
+  let provisioner = existingProvisioner;
+  if (!provisioner) {
+    provisioner = await api.createMachineUser({
+      orgId: staffOrgId,
+      username: PROVISIONER_USER,
+      name: 'Business OS provisioner',
+      description:
+        'Invites staff users and grants portal access. Org user manager on the staff org.',
+    });
+    changed(`created machine user ${PROVISIONER_USER}`);
+  }
+  const memberRoles = provisionerOrgRoles;
+  if (memberRoles === undefined) {
+    await api.addOrgMember(staffOrgId, provisioner.id, [...PROVISIONER_ROLES]);
+    changed(`made ${PROVISIONER_USER} ${PROVISIONER_ROLES.join(' + ')} on the staff org`);
+  } else {
+    const missing = PROVISIONER_ROLES.filter((r) => !memberRoles.includes(r));
+    if (missing.length > 0) {
+      warn(
+        `${PROVISIONER_USER} is a staff org member without ${missing.join(', ')}. Add the role in the ZITADEL ` +
+          'console (Organization > Members), then run bootstrap-prod again.',
+      );
+    }
+  }
+  const iamRoles = provisionerIamRoles;
+  if (iamRoles === undefined) {
+    await api.addIamMember(provisioner.id, [...PROVISIONER_IAM_ROLES]);
+    changed(`made ${PROVISIONER_USER} ${PROVISIONER_IAM_ROLES.join(' + ')} on the instance`);
+  } else {
+    const missing = PROVISIONER_IAM_ROLES.filter((r) => !iamRoles.includes(r));
+    if (missing.length > 0) {
+      warn(
+        `${PROVISIONER_USER} is an instance member without ${missing.join(', ')}. Add the role in the ZITADEL ` +
+          'console (Instance > Members), then run bootstrap-prod again.',
+      );
+    }
+  }
+  // ZITADEL shows a PAT once: reuse the stored one while ZITADEL still lists a PAT for the provisioner.
+  const oldApiEnv = parseEnv(await files.read(API_ENV_FILE));
+  let provisionerToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
+  const provisionerPats = await api.listPats(provisioner.id, staffOrgId);
+  if (!provisionerToken || provisionerPats.length === 0) {
+    const expiry = new Date(now().getTime() + PROVISIONER_PAT_LIFETIME_MS).toISOString();
+    provisionerToken = (await api.addPat(provisioner.id, expiry, staffOrgId)).token;
+    changed(`issued a PAT for ${PROVISIONER_USER} (expires ${expiry.slice(0, 10)})`);
+  }
+
+  // --- Actions v2: user events to the API. Not fatal: the 10-minute reconcile covers a missing webhook. ---
+  const webhookUrl = deps.webhookUrl ?? PROD_WEBHOOK_URL;
+  let signingKey = oldApiEnv['ZITADEL_ACTIONS_SIGNING_KEY'];
+  try {
+    let target = (await api.listTargets()).find((t) => t.name === WEBHOOK_TARGET_NAME);
+    if (!target) {
+      const created = await api.createTarget({
+        name: WEBHOOK_TARGET_NAME,
+        endpoint: webhookUrl,
+        timeout: '10s',
+        restAsync: {},
+      });
+      target = { id: created.id, name: WEBHOOK_TARGET_NAME, endpoint: webhookUrl };
+      signingKey = created.signingKey;
+      changed(`created Actions target ${WEBHOOK_TARGET_NAME} -> ${webhookUrl}`);
+    } else {
+      if (!signingKey) {
+        warn(
+          `Actions target ${WEBHOOK_TARGET_NAME} exists but ${API_ENV_FILE} has no ZITADEL_ACTIONS_SIGNING_KEY, ` +
+            'so the API rejects every webhook. Delete the target in the ZITADEL console (Actions > Targets), ' +
+            'then run bootstrap-prod again.',
+        );
+      }
+      if (target.endpoint !== webhookUrl) {
+        warn(
+          `Actions target ${WEBHOOK_TARGET_NAME} points at ${target.endpoint}, not ${webhookUrl}. Delete the ` +
+            'target in the ZITADEL console, then run bootstrap-prod again.',
+        );
+      }
+    }
+    const condition = await api.setUserEventExecution(target.id);
+    log(`Actions execution condition accepted: ${JSON.stringify(condition)}`);
+  } catch (error) {
+    warn(
+      `Actions webhook not set up (${error instanceof Error ? error.message : String(error)}). ` +
+        'User changes reach app.users through the 10-minute reconcile instead.',
+    );
+  }
+
+  // --- The first real admin: founder in the project, ORG_OWNER on the staff org, IAM_OWNER on the instance. ---
+  let firstAdminUserId: string | undefined;
+  if (!firstAdmin) {
+    warn(
+      'no first admin given (BOS_FIRST_ADMIN_EMAIL, _GIVEN_NAME, _FAMILY_NAME, _PASSWORD). Nobody but the ' +
+        'first-instance admin can sign in, so finalize is refused until one exists.',
+    );
+  } else {
+    let user = existingAdmin;
+    if (!user) {
+      user = await api.createHumanUser({
+        orgId: staffOrgId,
+        username: firstAdmin.email,
+        email: firstAdmin.email,
+        givenName: firstAdmin.givenName,
+        familyName: firstAdmin.familyName,
+        // Checked above: a missing user always comes with a valid password.
+        password: firstAdmin.password ?? '',
+      });
+      changed(`created first admin ${firstAdmin.email}`);
+    }
+    firstAdminUserId = user.id;
+    await ensureAuthorization(user.id, [FIRST_ADMIN_ROLE], `first admin ${firstAdmin.email}`);
+    const roles = await api.listOrgMemberRoles(staffOrgId, user.id);
+    if (roles === undefined) {
+      await api.addOrgMember(staffOrgId, user.id, [FOUNDER_ORG_ROLE]);
+      changed(`made first admin ${firstAdmin.email} ${FOUNDER_ORG_ROLE} on the staff org`);
+    } else if (!roles.includes(FOUNDER_ORG_ROLE)) {
+      warn(
+        `first admin ${firstAdmin.email} is a staff org member without ${FOUNDER_ORG_ROLE}. Add it in the ` +
+          'ZITADEL console (Organization > Members), then run bootstrap-prod again.',
+      );
+    }
+    const iamRoles = await api.listIamMemberRoles(user.id);
+    if (iamRoles === undefined) {
+      await api.addIamMember(user.id, [FIRST_ADMIN_IAM_ROLE]);
+      changed(`made first admin ${firstAdmin.email} ${FIRST_ADMIN_IAM_ROLE} on the instance`);
+    } else if (!iamRoles.includes(FIRST_ADMIN_IAM_ROLE)) {
+      warn(
+        `first admin ${firstAdmin.email} is an instance member without ${FIRST_ADMIN_IAM_ROLE}. Add it in the ` +
+          'ZITADEL console (Instance > Members), then run bootstrap-prod again.',
+      );
+    }
+  }
+
+  // --- Runtime env files (mode 0600). The token file first: it is the one ZITADEL cannot show again. ---
+  const apiEnv: Record<string, string> = { ZITADEL_PROVISIONER_TOKEN: provisionerToken };
+  if (signingKey) apiEnv['ZITADEL_ACTIONS_SIGNING_KEY'] = signingKey;
+  if (await files.write(API_ENV_FILE, renderEnv(apiEnv))) changed(`wrote ${API_ENV_FILE}`);
+  const zitadelEnv = {
+    OIDC_ISSUER: deps.issuer,
+    OIDC_AUDIENCE: projectId,
+    OIDC_CLIENT_ID: workspaceApp.clientId,
+    // The two apps only: production has no load-test or perf clients.
+    OIDC_ALLOWED_AZP: [workspaceApp.clientId, portalApp.clientId].join(','),
+    ZITADEL_STAFF_ORG_ID: staffOrgId,
+  };
+  if (await files.write('zitadel.env', renderEnv(zitadelEnv))) changed('wrote zitadel.env');
+  if (await files.write(PORTAL_ENV_FILE, renderEnv({ OIDC_CLIENT_ID: portalApp.clientId }))) {
+    changed(`wrote ${PORTAL_ENV_FILE}`);
+  }
+
+  // --- Postgres: the entity and the staff IdP org, then the kernel rows. No dev parties, no dev people. ---
+  const tenancy: TenancySeed = {
+    entity: deps.entity ?? SEED_ENTITY,
+    idpOrgs: [{ zitadelOrgId: staffOrgId, kind: 'staff', name: STAFF_IDP_ORG_NAME, party: null }],
+  };
+  const dbChanges = await store.upsertTenancy(tenancy, correlationId);
+  if (dbChanges > 0) changed(`upserted ${dbChanges} tenancy row(s) (entity, staff idp_org)`);
+  const kernelChanges = await store.seedKernel(staffOrgId, correlationId);
+  if (kernelChanges > 0)
+    changed(`seeded ${kernelChanges} kernel row(s) (grants, workflows, INR peg)`);
+
+  return { staffOrgId, firstAdminUserId, firstAdminEmail: firstAdmin?.email, changes, warnings };
+}
+
+// ---------------------------------------------------------------------------------------------- finalize
+
+export interface ProdFinalizeDeps {
+  api: Pick<
+    ProdApi,
+    | 'findUser'
+    | 'deactivateUser'
+    | 'listOrgMemberRoles'
+    | 'listIamMemberRoles'
+    | 'listPats'
+    | 'removePat'
+  >;
+  /** The bootstrap run that preceded this finalize, in the same process. */
+  bootstrap: ProdBootstrapResult;
+  /** Login name of the first-instance human admin (ZITADEL_ADMIN_USERNAME). */
+  adminUsername: string;
+  patFile: string;
+  removeFile: (path: string) => Promise<void>;
+  log: (line: string) => void;
+}
+
+/**
+ * The last production step: retire the first-instance human admin (a shared password from .env), deactivate the
+ * IAM_OWNER bootstrap service account, revoke its tokens where ZITADEL still lets it, and delete admin.pat.
+ * Refuses while the bootstrap has warnings (each one needs the bootstrap token to fix), and unless the first real
+ * admin is active and holds ORG_OWNER on the staff org and IAM_OWNER on the instance, so someone can still manage
+ * both afterwards.
+ */
+export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
+  const { api, bootstrap, adminUsername, patFile, removeFile, log } = deps;
+  const { staffOrgId, firstAdminUserId, firstAdminEmail } = bootstrap;
+  if (bootstrap.warnings.length > 0) {
+    throw new Error(
+      `--finalize refused: ${bootstrap.warnings.length} manual step(s) above still need the bootstrap token. ` +
+        'Do them, run bootstrap-prod again, then finalize.',
+    );
+  }
+  if (!firstAdminUserId || !firstAdminEmail) {
+    throw new Error(
+      '--finalize refused: no first admin exists to take over from the bootstrap accounts ' +
+        '(keep BOS_FIRST_ADMIN_EMAIL set for --finalize).',
+    );
+  }
+  const firstAdminUser = await api.findUser(staffOrgId, firstAdminEmail);
+  if (!firstAdminUser || firstAdminUser.id !== firstAdminUserId) {
+    throw new Error(`--finalize refused: the first admin ${firstAdminEmail} was not found again.`);
+  }
+  if (firstAdminUser.kind !== 'human') {
+    throw new Error(`--finalize refused: the first admin ${firstAdminEmail} is not a human user.`);
+  }
+  if (firstAdminUser.state !== ACTIVE_STATE) {
+    throw new Error(
+      `--finalize refused: the first admin ${firstAdminEmail} is ${firstAdminUser.state ?? 'in an unknown state'}, not active.`,
+    );
+  }
+  const ownerRoles = await api.listOrgMemberRoles(staffOrgId, firstAdminUserId);
+  if (!ownerRoles?.includes(FOUNDER_ORG_ROLE)) {
+    throw new Error(
+      `--finalize refused: the first admin is not ${FOUNDER_ORG_ROLE} on the staff org.`,
+    );
+  }
+  const instanceRoles = await api.listIamMemberRoles(firstAdminUserId);
+  if (!instanceRoles?.includes(FIRST_ADMIN_IAM_ROLE)) {
+    throw new Error(
+      `--finalize refused: the first admin is not ${FIRST_ADMIN_IAM_ROLE} on the instance.`,
+    );
+  }
+  const account = await api.findUser(staffOrgId, BOOTSTRAP_SA_USER);
+  if (!account) {
+    // Deleting the token file without finding the account could leave a live IAM_OWNER token behind.
+    throw new Error(
+      `--finalize refused: ${BOOTSTRAP_SA_USER} was not found in the staff org, so its token file is kept.`,
+    );
+  }
+  const done: string[] = [];
+
+  if (adminUsername !== BOOTSTRAP_SA_USER) {
+    const admin = await api.findUser(staffOrgId, adminUsername);
+    if (!admin) {
+      log(`finalize: first-instance admin ${adminUsername} not found; nothing to retire`);
+    } else if (admin.id === account.id || admin.id === firstAdminUserId) {
+      throw new Error(
+        `--finalize refused: ZITADEL_ADMIN_USERNAME ${adminUsername} resolves to the bootstrap account or the first admin.`,
+      );
+    } else if (await api.deactivateUser(admin.id)) {
+      done.push(`retired first-instance admin ${adminUsername} (deactivated)`);
+    } else {
+      log(`finalize: first-instance admin ${adminUsername} was already deactivated`);
+    }
+  }
+
+  // List the tokens while the account can still authenticate; deactivating it ends that.
+  const pats = await api.listPats(account.id, staffOrgId);
+  if (await api.deactivateUser(account.id)) {
+    done.push(`deactivated ${BOOTSTRAP_SA_USER}`);
+  } else {
+    log(`finalize: ${BOOTSTRAP_SA_USER} was already deactivated`);
+  }
+  // Best effort: the token that would authorise the revocation is the one just disabled, so 401/403 is expected.
+  // A deactivated account's tokens no longer authenticate either way.
+  for (const pat of pats) {
+    try {
+      await api.removePat(account.id, pat.id, staffOrgId);
+      done.push(`revoked a PAT of ${BOOTSTRAP_SA_USER} (id ${pat.id})`);
+    } catch (error) {
+      const status = error instanceof ZitadelError ? error.status : undefined;
+      log(
+        status === 401 || status === 403
+          ? `finalize: PAT ${pat.id} not revoked (answered ${status} after deactivation; it no longer authenticates)`
+          : `finalize: PAT ${pat.id} not revoked (${error instanceof Error ? error.message : String(error)})`,
+      );
+    }
+  }
+  await removeFile(patFile);
+  done.push(`deleted ${patFile}`);
+  return done;
+}
+
+// ---------------------------------------------------------------------------------------------- Postgres
+
+/** The kernel store plus the dev-residue check, on the owner role (it sees every tenant's rows). */
+export class PgProdStore extends PgTenancyStore implements ProdStore {
+  constructor(private readonly open: PgConnect) {
+    super(open);
+  }
+
+  static override fromUrl(connectionString: string): PgProdStore {
+    return new PgProdStore(async () => {
+      const client = new pg.Client({ connectionString });
+      await client.connect();
+      return { client, close: () => client.end() };
+    });
+  }
+
+  async findDevResidue(): Promise<DevResidue> {
+    const { client, close } = await this.open();
+    try {
+      const users = await client.query<{ email: string }>(
+        'SELECT email FROM app.users WHERE email LIKE $1 ORDER BY email LIMIT 20',
+        [`%${DEV_EMAIL_DOMAIN}`],
+      );
+      const parties = await client.query<{ code: string }>(
+        'SELECT DISTINCT code FROM app.parties WHERE code = ANY($1::text[]) ORDER BY code',
+        [[...DEV_PARTY_CODES]],
+      );
+      return {
+        devUserEmails: users.rows.map((r) => r.email),
+        devPartyCodes: parties.rows.map((r) => r.code),
+      };
+    } finally {
+      await close();
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------- entry point
+
+/** `--name value` or `--name=value`. */
+function argValue(argv: readonly string[], name: string): string | undefined {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] as string;
+    if (arg === name) return argv[i + 1];
+    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
+  }
+  return undefined;
+}
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable ${name}`);
+  return value;
+}
+
+export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
+  const env = process.env;
+  const issuer = requiredEnv('OIDC_ISSUER').replace(/\/+$/, '');
+  const workspaceUrl = requiredEnv('WORKSPACE_PUBLIC_URL').replace(/\/+$/, '');
+  const portalUrl = requiredEnv('PORTAL_PUBLIC_URL').replace(/\/+$/, '');
+  const hostHeader = env['ZITADEL_HOST_HEADER'] || new URL(issuer).hostname;
+  // First, before any file or network access.
+  assertProdTarget({ issuer, workspaceUrl, portalUrl, hostHeader });
+
+  const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
+  const firstAdmin: FirstAdminInput | undefined = email
+    ? {
+        email,
+        givenName: argValue(argv, '--admin-given-name') ?? env['BOS_FIRST_ADMIN_GIVEN_NAME'] ?? '',
+        familyName:
+          argValue(argv, '--admin-family-name') ?? env['BOS_FIRST_ADMIN_FAMILY_NAME'] ?? '',
+        password: argValue(argv, '--admin-password') ?? env['BOS_FIRST_ADMIN_PASSWORD'] ?? '',
+      }
+    : undefined;
+  const patFile = env['ZITADEL_ADMIN_PAT_FILE'] ?? '/zitadel/admin/admin.pat';
+  const pat = (await readFile(patFile, 'utf8')).trim();
+  if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
+
+  const internalUrl = env['ZITADEL_INTERNAL_URL'] ?? 'http://zitadel-api:8080';
+  const api = new ZitadelClient({
+    transport: createInternalHttpTransport(internalUrl, pat, hostHeader),
+    baseUrl: issuer,
+  });
+  const log = (line: string): void => console.log(line);
+  const result = await runProdBootstrap({
+    api,
+    files: new DevDir(requiredEnv('BOS_RUNTIME_DIR')),
+    store: PgProdStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
+    log,
+    issuer,
+    workspaceUrl,
+    portalUrl,
+    hostHeader,
+    webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
+    ...(firstAdmin ? { firstAdmin } : {}),
+    entity: {
+      code: env['BOS_ENTITY_CODE'] || SEED_ENTITY.code,
+      name: env['BOS_ENTITY_NAME'] || SEED_ENTITY.name,
+      legalName: env['BOS_ENTITY_LEGAL_NAME'] || SEED_ENTITY.legalName,
+    },
+  });
+  console.log(
+    result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
+  );
+  if (result.warnings.length > 0) {
+    console.warn(`ATTENTION: ${result.warnings.length} manual step(s) needed:`);
+    for (const line of result.warnings) console.warn(`  ! ${line}`);
+  }
+  if (argv.includes('--finalize')) {
+    for (const line of await finalizeProdBootstrap({
+      api,
+      bootstrap: result,
+      adminUsername: env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,
+      patFile,
+      removeFile: (path) => rm(path, { force: true }),
+      log,
+    })) {
+      console.log(`finalize: ${line}`);
+    }
+  }
+}
+
+const entry = process.argv[1];
+if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
+  main().catch((error: unknown) => {
+    console.error(
+      `bootstrap-prod failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exitCode = 1;
+  });
+}

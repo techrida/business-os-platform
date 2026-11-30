@@ -62,8 +62,9 @@ name: bos
 x-ca-mount: &ca-mount
   # Caddy's local root CA, exported by infra/scripts/export-dev-ca.sh. Node trusts it through NODE_EXTRA_CA_CERTS.
   # create_host_path false: a missing file is an error, not a silently created directory.
+  # BOS_CA_CERT_PATH moves it out of .dev (infra/scripts/make-prod-env.sh points it at the runtime directory).
   type: bind
-  source: ../../.dev/caddy-root.crt
+  source: ${BOS_CA_CERT_PATH:-../../.dev/caddy-root.crt}
   target: /certs/caddy-root.crt
   read_only: true
   bind:
@@ -93,7 +94,8 @@ volumes:
   clamav-db: {}
   # login-client.pat: written by zitadel-api, read by zitadel-login. admin.pat is NOT here (see zitadel-admin).
   zitadel-bootstrap: {}
-  # admin.pat (the bootstrap service account's token, IAM_OWNER). Mounted in zitadel-api and seed-zitadel only.
+  # admin.pat (the bootstrap service account's token, IAM_OWNER). Mounted in zitadel-api, seed-zitadel and (prod)
+  # bootstrap-prod only.
   zitadel-admin: {}
   caddy-data: {}
   caddy-config: {}
@@ -319,6 +321,8 @@ services:
 
   zitadel-login:
     profiles: [core]
+    # A local name, so the image a build produces can be tagged and moved to a server like bos/api.
+    image: bos/zitadel-login:${BOS_IMAGE_TAG:-dev}
     build:
       context: ../..
       dockerfile: infra/login/Dockerfile
@@ -368,6 +372,10 @@ services:
       MAIL_HOST: ${MAIL_HOST:-mail.localhost}
       PORTAL_HOST: ${PORTAL_HOST:-portal.localhost}
       CADDY_TLS: ${CADDY_TLS:-internal}
+      # The bare entry host (production: the name the host edge proxy forwards) and the proxies whose
+      # X-Forwarded-* headers Caddy trusts. Defaults: a local name and loopback only.
+      ENTRY_HOST: ${ENTRY_HOST:-bos.localhost}
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/8 ::1/128}
       # Defaults suit the `app` profile; compose.dev.yaml points them at host-run dev servers instead.
       WORKSPACE_UPSTREAM: ${WORKSPACE_UPSTREAM:-workspace:3000}
       API_UPSTREAM: ${API_UPSTREAM:-api:3001}
@@ -396,6 +404,7 @@ services:
           - ${API_HOST:-api.localhost}
           - ${MAIL_HOST:-mail.localhost}
           - ${PORTAL_HOST:-portal.localhost}
+          - ${ENTRY_HOST:-bos.localhost}
     deploy:
       resources:
         limits:
@@ -496,9 +505,9 @@ services:
     # and ZITADEL_ACTIONS_SIGNING_KEY) are the seed output. The token file goes to api and worker only: the web apps
     # never see it. The root .env is deliberately not passed in: it holds host-side values (127.0.0.1 URLs).
     env_file:
-      - path: ../../.dev/zitadel.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
-      - path: ../../.dev/zitadel-api.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-api.env
         required: false
     volumes:
       - *ca-mount
@@ -555,9 +564,9 @@ services:
       # The worker renders approved quotations to PDF through Gotenberg (internal network, never published).
       GOTENBERG_URL: http://gotenberg:3000
     env_file:
-      - path: ../../.dev/zitadel.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
-      - path: ../../.dev/zitadel-api.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-api.env
         required: false
     volumes:
       - *ca-mount
@@ -609,7 +618,7 @@ services:
       BOS_PRIVACY_URL: ${BOS_PRIVACY_URL:-}
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
     env_file:
-      - path: ../../.dev/zitadel.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
     volumes:
       - *ca-mount
@@ -663,9 +672,9 @@ services:
     # it wins, carries the portal's own OIDC_CLIENT_ID. Until the seed writes it, the portal would see the
     # workspace's client id, so the seed must create the portal client before anyone signs in here.
     env_file:
-      - path: ../../.dev/zitadel.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
-      - path: ../../.dev/zitadel-portal.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-portal.env
         required: false
     volumes:
       - *ca-mount
