@@ -17,6 +17,7 @@ import {
   type CreateQuotationBody,
   type DocumentVersionStatus,
   isQuotationEditable,
+  QUOTATION_REVISION_RULES,
   type ListQuotationsQuery,
   type Permission,
   type QuotationAmount,
@@ -45,6 +46,7 @@ import {
   quotationStatusHistory,
   quotationTaxSummary,
   quotationVersions,
+  salesOrders,
   scoped,
   users,
 } from '@bos/db';
@@ -57,7 +59,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, notExists, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService, scopeWhereFor } from '../../../platform/authz/authz.service';
@@ -462,6 +464,14 @@ export class DraftingService {
       scopeWhereFor(principal, quotations, 'quotation.read'),
       status?.length ? inArray(quotationVersions.status, status) : undefined,
       this.sharedFilters(query),
+      query.withoutConfirmedOrder ? notExists(this.confirmedSalesOrder()) : undefined,
+      // The SQL form of capabilitiesOf().canEdit: an editable status and `quotation.draft` on the record.
+      query.editable
+        ? and(
+            inArray(quotationVersions.status, [...QUOTATION_REVISION_RULES.editableStatuses]),
+            scopeWhereFor(principal, quotations, 'quotation.draft'),
+          )
+        : undefined,
     );
     return withTx(
       this.db,
@@ -581,6 +591,21 @@ export class DraftingService {
   }
 
   /** The customer and opportunity filters of `list` and `summary`; `status` is not one of them. */
+  /** The quotation's confirmed or completed sales order. A draft one (made at acceptance) can still be confirmed. */
+  private confirmedSalesOrder() {
+    return this.db
+      .select({ one: sql`1` })
+      .from(salesOrders)
+      .where(
+        and(
+          eq(salesOrders.tenantId, quotations.tenantId),
+          eq(salesOrders.organizationId, quotations.organizationId),
+          eq(salesOrders.quotationId, quotations.id),
+          inArray(salesOrders.status, ['confirmed', 'completed']),
+        ),
+      );
+  }
+
   private sharedFilters(query: {
     customerId?: string[] | undefined;
     opportunityId?: string | undefined;

@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { PERMISSIONS, type Permission, type RoleKey, type Scope } from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -51,6 +52,7 @@ let me = '';
 let grants = new Map<Permission, Scope>(PERMISSIONS.map((p) => [p, 'all']));
 let tokenRoles: RoleKey[] = [];
 const statements: string[] = [];
+const statementParams: unknown[][] = [];
 
 const audit = { record: vi.fn(() => Promise.resolve(undefined)) };
 const notify = {
@@ -99,8 +101,24 @@ const submit = () =>
 /** Runs `fn` and returns the SQL of every statement the counted service's database saw meanwhile. */
 async function capture(fn: () => Promise<unknown>): Promise<string[]> {
   statements.length = 0;
+  statementParams.length = 0;
   await fn();
   return [...statements];
+}
+
+interface PlanNode {
+  'Relation Name'?: string;
+  'Parent Relationship'?: string;
+  Plans?: PlanNode[];
+}
+
+/** Tables read inside a subplan: those reads run once per outer row. */
+function subPlanRelations(node: PlanNode, inSubPlan: boolean): string[] {
+  const here = inSubPlan || node['Parent Relationship'] === 'SubPlan';
+  return [
+    ...(here && node['Relation Name'] ? [node['Relation Name']] : []),
+    ...(node.Plans ?? []).flatMap((child) => subPlanRelations(child, here)),
+  ];
 }
 
 /** The part of a statement after its first ` where `: what filters the rows. */
@@ -113,7 +131,12 @@ beforeAll(async () => {
   db = drizzle({ client: appPool });
   countingDb = drizzle({
     client: appPool,
-    logger: { logQuery: (query: string) => void statements.push(query) },
+    logger: {
+      logQuery: (query: string, params: unknown[]) => {
+        statements.push(query);
+        statementParams.push(params);
+      },
+    },
   });
 
   const t = await createTenantWithEntity(ownerPool);
@@ -178,6 +201,43 @@ describe('inbox count on pending requests of four workflow versions', () => {
     expect(page.total).toBe(count);
   });
 
+  it('checks earlier decisions without a per-row read of approval_steps, even with index scans off', async () => {
+    // A request at its second step: the distinct-approver rule must look at who decided step 1.
+    const { requestId } = await submit();
+    asAccountant();
+    await writer.act(requestId, { action: 'approve', expectedVersion: 1 }, randomUUID());
+    me = U.fin;
+    tokenRoles = ['finance'];
+    grants = new Map<Permission, Scope>([['approvals.requests.act', 'all']]);
+    const reads: Record<string, () => Promise<unknown>> = {
+      count: () => counted.inboxCount(),
+      list: () => counted.inboxPage({ limit: 25 }),
+      summary: () => counted.inboxSummary(),
+    };
+    for (const [name, read] of Object.entries(reads)) {
+      const sent = await capture(read);
+      const at = sent.findIndex((s) => s.includes('jsonb_to_recordset'));
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      const client = await appPool.connect();
+      try {
+        await client.query('BEGIN');
+        // The settings that turned the founder's count at 2,500 waiting into an 18.8 s plan.
+        await client.query('SET LOCAL enable_indexscan = off');
+        await client.query('SET LOCAL enable_bitmapscan = off');
+        const { rows } = await client.query<{ 'QUERY PLAN': [{ Plan: PlanNode }] }>(
+          `EXPLAIN (FORMAT JSON) ${sent[at]}`,
+          statementParams[at],
+        );
+        const perRow = subPlanRelations(rows[0]!['QUERY PLAN'][0].Plan, false);
+        expect(perRow, name).not.toContain('approval_steps');
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    }
+    expect(await counted.inboxCount()).toEqual({ count: 1 });
+  });
+
   it('sends at most 8 statements and never selects the snapshot', async () => {
     asAccountant();
     // A service of its own: its frozen specs are not in memory yet, the worst case of a first poll.
@@ -236,6 +296,40 @@ describe('inbox count on pending requests of four workflow versions', () => {
       expect(s).not.toContain('"result"');
     }
   });
+  it('returns one SQL page at 2,500 waiting, with matching count and age buckets', async () => {
+    asAccountant();
+    const extra = 2500 - requestIds.length;
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(sql`
+      with added as (
+        insert into app.approval_requests
+        select (jsonb_populate_record(r,jsonb_build_object(
+          'id',gen_random_uuid(),'document_id',gen_random_uuid(),
+          'submitted_at',${clock().toISOString()}::timestamptz - interval '2 days'
+        ))).* from app.approval_requests r cross join generate_series(1,${extra}::int)
+        where r.id=${requestIds[0]}
+        returning id
+      )
+      insert into app.approval_steps
+      select (jsonb_populate_record(s,jsonb_build_object('id',gen_random_uuid(),'request_id',added.id))).*
+      from app.approval_steps s cross join added where s.request_id=${requestIds[0]} and s.seq=1
+    `),
+    );
+    const sent = await capture(async () => {
+      const page = await counted.inboxPage({ limit: 10, offset: 20 });
+      expect(page.items).toHaveLength(10);
+      expect(page.total).toBe(2500);
+    });
+    expect(sent.length).toBeLessThanOrEqual(6);
+    expect(sent.some((query) => query.includes('limit') && query.includes('offset'))).toBe(true);
+    expect(await counted.inboxCount()).toEqual({ count: 2500 });
+    expect(await counted.inboxSummary()).toEqual(
+      expect.arrayContaining([
+        { documentType: 'test_memo', state: 'pending', age: 'under_week', count: extra },
+        { documentType: 'test_memo', state: 'pending', age: 'under_day', count: requestIds.length },
+      ]),
+    );
+  }, 30000);
 });
 
 describe('directoryViewOf: the active-user set stays the answer one spec alone would get', () => {

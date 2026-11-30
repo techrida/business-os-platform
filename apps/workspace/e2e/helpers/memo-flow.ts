@@ -1,5 +1,6 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
+import { timeAction } from './flow-timing';
 import { persona } from './personas';
 import { chooseOption, hasSelection, selectByLabel } from './select';
 import { signInOnZitadel } from './zitadel-login';
@@ -84,17 +85,21 @@ export async function createDraftMemo(
         );
       if (prefilled) continue;
     }
-    await box.click();
-    await box.fill(signers[i]!);
     // Match the option's own name line, whole. A prefix match also picks "Dev Management Two" when
     // "Dev Management" is asked for. The line is the person's name, or "Name (title)" when two people share a name.
     const name = signers[i]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const option = page
       .getByRole('option')
       .filter({ has: page.getByText(new RegExp(`^${name}(?: \\(.+\\))?$`)) });
-    await expect(option).toBeEnabled();
-    await option.click();
-    await expect(box).toHaveValue(signers[i]!);
+    // A fresh memo form can re-render once its saved draft and rule load, clearing what was typed or replacing the
+    // open list. Each action gets a short timeout so a replaced element fails the attempt instead of waiting forever;
+    // type and pick again until the box holds the person.
+    await expect(async () => {
+      await box.click({ timeout: 3_000 });
+      await box.fill(signers[i]!, { timeout: 3_000 });
+      await option.click({ timeout: 3_000 });
+      await expect(box).toHaveValue(signers[i]!, { timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
     if (i === 0 && !approver) {
       // A typed label alone cannot submit a signer. Check the real form field, then verify
       // "Approved by" does not offer this recommender: the approver rule lists only eligible people.
@@ -152,12 +157,14 @@ export async function submitMemo(page: Page): Promise<string> {
   const submit = page.getByRole('button', { name: 'Submit for approval', exact: true });
   await expect(submit).toBeEnabled({ timeout: 30_000 });
   await submit.click();
-  await page
+  const confirm = page
     .getByRole('dialog', { name: 'Submit for approval?' })
-    .getByRole('button', { name: 'Submit for approval', exact: true })
-    .click();
-  await page.waitForURL(/[?&]submitted=pending\b/, { timeout: 30_000 });
-  await expect(page.getByText('Submitted for approval.', { exact: false })).toBeVisible();
+    .getByRole('button', { name: 'Submit for approval', exact: true });
+  const submitted = page.getByText('Submitted for approval.', { exact: false });
+  await timeAction('submit-memo', confirm, submitted, async () => {
+    await page.waitForURL(/[?&]submitted=pending\b/, { timeout: 30_000 });
+    await expect(submitted).toBeVisible();
+  });
   const link = page.getByRole('link', { name: 'View the approval route and history' });
   const href = (await link.getAttribute('href')) ?? '';
   const requestId = /\/inbox\/([0-9a-f-]{36})$/.exec(href)?.[1];

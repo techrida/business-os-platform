@@ -285,7 +285,10 @@ export type PortalSettlement = Pick<
 
 /** apps/portal/src/lib/api.billing.ts: the customer's invoices, settlement, payments and proof upload. */
 export interface PortalBillingClient {
-  listPortalInvoices(s: S): Promise<PortalInvoiceListItem[]>;
+  listPortalInvoicesPage(
+    s: S,
+    query: { kind: string[]; q?: string; limit: number; offset: number },
+  ): Promise<{ items: PortalInvoiceListItem[]; total: number }>;
   getPortalInvoice(s: S, id: string): Promise<CustomerInvoiceView>;
   getPortalInvoiceSettlement(s: S, id: string): Promise<PortalSettlement>;
   getPortalInvoiceLink(s: S, id: string): Promise<SignedLinkDto>;

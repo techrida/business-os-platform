@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { PersonNameSchema, RoutePlanSchema } from './approvals.js';
 import { RoleKeySchema } from './authz.js';
 import { DocumentVersionStatusSchema } from './documents.js';
-import { multi, searchParam } from './list-query.js';
+import { limitOffset, multi, searchParam } from './list-query.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema, RateString } from './money.js';
 import { decimalPattern, PERCENT_LIMITS, QUANTITY_LIMITS } from './number-limits.js';
 import { richTextSchema } from './rich-text.js';
@@ -611,22 +611,34 @@ export const QuotationListItemSchema = QuotationDtoSchema.extend({
 });
 export type QuotationListItem = z.infer<typeof QuotationListItemSchema>;
 
+/** The most rows one `GET /v1/quotations` returns; the pickers ask for this many. */
+export const MAX_QUOTATION_ROWS = 200;
+
 /**
  * `GET /v1/quotations` query (strict: an unknown key is a 400). `status` and `customerId` repeat
  * (`?status=draft&status=sent`) and match any of the values; `status` is the current version's. `q`
  * searches the number, customer name and owner name. `opportunityId` limits the list to one opportunity's
- * quotations. Every filter narrows what the caller may read, never widens it. Without `limit` every match
- * is returned (at most 200 when given). The body is a bare array and `X-Total-Count` carries the number of
- * all matches.
+ * quotations. `withoutConfirmedOrder=true` keeps only quotations with no confirmed or completed sales
+ * order: the ones the confirm dialog can still turn into an order (acceptance leaves a draft order, which
+ * confirm takes over). `editable=true` keeps only the rows whose `canEdit` is true, so a screen can find the
+ * caller's draft however many other quotations are newer. Every filter narrows what the caller may read, never widens it. One page: `limit`
+ * defaults to DEFAULT_ROWS and is at most MAX_QUOTATION_ROWS. The body is a bare array and
+ * `X-Total-Count` carries the number of all matches.
  */
 export const ListQuotationsQuerySchema = z.strictObject({
   status: multi(QuotationStatusSchema),
   customerId: multi(z.guid()),
   opportunityId: z.guid().optional(),
   q: searchParam,
-  // No `limit` means every match (the pickers never page); a paged caller sends limit and offset.
-  limit: z.coerce.number().int().min(1).max(200).optional(),
-  offset: z.coerce.number().int().min(0).default(0),
+  withoutConfirmedOrder: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  editable: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  ...limitOffset({ max: MAX_QUOTATION_ROWS }),
 });
 export type ListQuotationsQuery = z.infer<typeof ListQuotationsQuerySchema>;
 

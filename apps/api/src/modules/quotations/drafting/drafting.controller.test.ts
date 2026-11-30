@@ -107,12 +107,17 @@ describe('DraftingController', () => {
     expect(() => controller.create(undefined, null)).toThrow(/Idempotency-Key/);
   });
 
-  it('lists without a limit by default, or with the parsed filters, and reports the total in X-Total-Count', async () => {
+  it('lists one page of 25 by default, or with the parsed filters, and reports the total in X-Total-Count', async () => {
     const { service, controller } = await setup();
     const res = { setHeader: vi.fn() };
     service.list.mockResolvedValue({ rows: [{ id: ID }], total: 41 });
     await expect(controller.list({}, res as never)).resolves.toEqual([{ id: ID }]);
-    expect(service.list).toHaveBeenLastCalledWith({ offset: 0 });
+    expect(service.list).toHaveBeenLastCalledWith({
+      withoutConfirmedOrder: false,
+      editable: false,
+      limit: 25,
+      offset: 0,
+    });
     expect(res.setHeader).toHaveBeenLastCalledWith('X-Total-Count', '41');
 
     await controller.list(
@@ -131,6 +136,8 @@ describe('DraftingController', () => {
       customerId: [ID],
       opportunityId: OPP,
       q: 'acme',
+      withoutConfirmedOrder: false,
+      editable: false,
       limit: 10,
       offset: 20,
     });
@@ -138,6 +145,17 @@ describe('DraftingController', () => {
     expect(service.list).toHaveBeenLastCalledWith({
       status: ['returned'],
       q: undefined,
+      withoutConfirmedOrder: false,
+      editable: false,
+      limit: 25,
+      offset: 0,
+    });
+    await controller.list({ status: 'accepted', withoutConfirmedOrder: 'true' }, res as never);
+    expect(service.list).toHaveBeenLastCalledWith({
+      status: ['accepted'],
+      withoutConfirmedOrder: true,
+      editable: false,
+      limit: 25,
       offset: 0,
     });
   });
@@ -154,6 +172,7 @@ describe('DraftingController', () => {
       { sort: 'total' },
       { limit: '0' },
       { limit: '201' },
+      { withoutConfirmedOrder: 'yes' },
       { offset: '-1' },
     ]) {
       await expect(controller.list(query, res as never), JSON.stringify(query)).rejects.toThrow(

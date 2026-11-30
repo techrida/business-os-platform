@@ -4,7 +4,7 @@
 // Every command needs an Idempotency-Key. Allocating is U8's (POST /v1/payments/:id/allocations); this unit only
 // reads allocations. Withdraw has no staff route: the customer withdraws through the portal (U13).
 import {
-  MAX_ROWS,
+  limitOffset,
   multi,
   searchParam,
   type AllocationDto,
@@ -45,14 +45,13 @@ import {
 
 /**
  * `GET /v1/payments`. `status` and `method` may repeat; an unknown value or key or a repeated `q` is a 400.
- * No `limit` means every match.
+ * One page: `limit` defaults to DEFAULT_ROWS and is at most MAX_ROWS.
  */
 export const ListPaymentsQuerySchema = z.strictObject({
   status: multi(PaymentStatusSchema),
   method: multi(PaymentMethodSchema),
   q: searchParam,
-  limit: z.coerce.number().int().min(1).max(MAX_ROWS).optional(),
-  offset: z.coerce.number().int().min(0).default(0),
+  ...limitOffset(),
 });
 
 /** `GET /v1/payments/summary`: the counts ignore `status`, so the cards can show every status. */

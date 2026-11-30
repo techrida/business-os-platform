@@ -1,6 +1,6 @@
-// DiskStorageAdapter on a real temp dir: hashing, the byte cap, promote, and the path guard.
+// DiskStorageAdapter on a real temp dir: hashing, the byte cap, staging, promote, and the path guard.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -27,6 +27,14 @@ afterAll(async () => {
 });
 
 const newKey = () => `${randomUUID()}/${randomUUID()}`;
+const stageOf = (key: string) => `${key}/${randomUUID()}`;
+
+/** Stores `bytes` at quarantine/<key> the way an upload does: staged, then committed. */
+async function stored(key: string, bytes: Buffer): Promise<void> {
+  const stage = stageOf(key);
+  await storage.writeStaging(stage, Readable.from([bytes]), MAX);
+  await storage.commitStaging(stage, key);
+}
 /** `count` bytes of one value, in 1 MiB chunks, without ever holding the whole thing. */
 function repeat(count: number, value = 1): Readable {
   return Readable.from(
@@ -42,31 +50,81 @@ function repeat(count: number, value = 1): Readable {
 }
 
 describe('DiskStorageAdapter', () => {
-  it('stores the bytes, and the returned SHA-256, byte count and head match', async () => {
+  it('stages the bytes outside quarantine, and the returned SHA-256, byte count and head match', async () => {
     const data = randomBytes(300 * 1024);
     const key = newKey();
-    const written = await storage.writeQuarantine(
-      key,
+    const stage = stageOf(key);
+    const written = await storage.writeStaging(
+      stage,
       Readable.from([data.subarray(0, 100_000), data.subarray(100_000)]),
       MAX,
     );
     expect(written.bytes).toBe(data.length);
     expect(written.sha256.toString('hex')).toBe(createHash('sha256').update(data).digest('hex'));
     expect(written.head.equals(data.subarray(0, HEAD_BYTES))).toBe(true);
+    expect(storage.stagingPath(stage).startsWith(join(root, 'staging'))).toBe(true);
+    await expect(stat(storage.quarantinePath(key))).rejects.toMatchObject({ code: 'ENOENT' });
+    await storage.commitStaging(stage, key);
     expect((await readFile(storage.quarantinePath(key))).equals(data)).toBe(true);
+    await expect(stat(storage.stagingPath(stage))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('accepts exactly 25 MiB and refuses 25 MiB + 1 byte, leaving no file behind', async () => {
-    const okKey = newKey();
-    expect((await storage.writeQuarantine(okKey, repeat(MAX), MAX)).bytes).toBe(MAX);
+    expect((await storage.writeStaging(stageOf(newKey()), repeat(MAX), MAX)).bytes).toBe(MAX);
 
-    const badKey = newKey();
-    await expect(storage.writeQuarantine(badKey, repeat(MAX + 1), MAX)).rejects.toBeInstanceOf(
+    const bad = stageOf(newKey());
+    await expect(storage.writeStaging(bad, repeat(MAX + 1), MAX)).rejects.toBeInstanceOf(
       PayloadTooLargeError,
     );
-    await expect(stat(storage.quarantinePath(badKey))).rejects.toMatchObject({ code: 'ENOENT' });
-    const left = await readdir(join(root, 'quarantine', badKey.split('/')[0] ?? ''));
-    expect(left.filter((f) => f.startsWith(badKey.split('/')[1] ?? '#'))).toEqual([]); // no .part either
+    await expect(stat(storage.stagingPath(bad))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(`${storage.stagingPath(bad)}.part`)).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  });
+
+  it('stops a stream when its signal aborts and removes the partial file', async () => {
+    const stage = stageOf(newKey());
+    const src = new Readable({ read() {} });
+    src.push(Buffer.from('a first chunk'));
+    const stop = new AbortController();
+    const writing = storage.writeStaging(stage, src, MAX, stop.signal);
+    stop.abort();
+    await expect(writing).rejects.toThrow();
+    await expect(stat(`${storage.stagingPath(stage)}.part`)).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  });
+
+  it("reports when a version's upload last wrote a staged byte, null when none is staged", async () => {
+    const [tenant = '', version = ''] = newKey().split('/');
+    expect(await storage.lastStagedWrite(tenant, version)).toBeNull();
+    const stage = `${tenant}/${version}/${randomUUID()}`;
+    await storage.reserveStaging(stage);
+    const at = new Date('2026-01-01T10:00:00Z');
+    await utimes(`${storage.stagingPath(stage)}.part`, at, at);
+    expect(await storage.lastStagedWrite(tenant, version)).toEqual(at);
+    await storage.removeStaging(stage);
+    expect(await storage.lastStagedWrite(tenant, version)).toBeNull();
+  });
+
+  it('removes only staged files last written before the cutoff, and their emptied folders', async () => {
+    const old = stageOf(newKey());
+    const live = stageOf(newKey());
+    await storage.writeStaging(old, Readable.from([Buffer.from('crashed')]), MAX);
+    await storage.reserveStaging(live);
+    const long = new Date('2026-01-01T10:00:00Z');
+    await utimes(storage.stagingPath(old), long, long);
+    const cutoff = new Date('2026-01-01T11:00:00Z');
+
+    expect(await storage.removeStagedBefore(cutoff)).toBe(1);
+    await expect(stat(storage.stagingPath(old))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await stat(`${storage.stagingPath(live)}.part`)).isFile()).toBe(true);
+
+    // The emptied folder goes once it, too, is older than the cutoff.
+    const folder = join(storage.stagingPath(old), '..');
+    await utimes(folder, long, long);
+    await storage.removeStagedBefore(cutoff);
+    await expect(stat(folder)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('removes the partial file when the source stream breaks', async () => {
@@ -77,13 +135,17 @@ describe('DiskStorageAdapter', () => {
         this.destroy(new Error('connection reset'));
       },
     });
-    await expect(storage.writeQuarantine(key, src, MAX)).rejects.toThrow('connection reset');
+    const stage = stageOf(key);
+    await expect(storage.writeStaging(stage, src, MAX)).rejects.toThrow('connection reset');
+    await expect(stat(`${storage.stagingPath(stage)}.part`)).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
     await expect(stat(storage.quarantinePath(key))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('promote moves quarantine to clean; openClean reads it; promote can be repeated', async () => {
     const key = newKey();
-    await storage.writeQuarantine(key, Readable.from([Buffer.from('hello')]), MAX);
+    await stored(key, Buffer.from('hello'));
     await storage.promote(key);
     await expect(stat(storage.quarantinePath(key))).rejects.toMatchObject({ code: 'ENOENT' });
     const chunks: Buffer[] = [];
@@ -95,13 +157,13 @@ describe('DiskStorageAdapter', () => {
   it('promote fails when the file is in neither folder; openClean says not found for quarantined files', async () => {
     await expect(storage.promote(newKey())).rejects.toMatchObject({ code: 'ENOENT' });
     const key = newKey();
-    await storage.writeQuarantine(key, Readable.from([Buffer.from('x')]), MAX);
+    await stored(key, Buffer.from('x'));
     await expect(storage.openClean(key)).rejects.toBeInstanceOf(StoredFileNotFoundError); // not clean yet
   });
 
   it('removeQuarantine deletes, and is fine on a missing file', async () => {
     const key = newKey();
-    await storage.writeQuarantine(key, Readable.from([Buffer.from('x')]), MAX);
+    await stored(key, Buffer.from('x'));
     await storage.removeQuarantine(key);
     await storage.removeQuarantine(key);
     await expect(stat(storage.quarantinePath(key))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -109,7 +171,7 @@ describe('DiskStorageAdapter', () => {
 
   it('removeClean deletes a promoted file, and is fine on a missing file', async () => {
     const key = newKey();
-    await storage.writeQuarantine(key, Readable.from([Buffer.from('x')]), MAX);
+    await stored(key, Buffer.from('x'));
     await storage.promote(key);
     await storage.removeClean(key);
     await storage.removeClean(key);
@@ -125,6 +187,9 @@ describe('DiskStorageAdapter', () => {
       `${randomUUID()}/${randomUUID()}/extra`,
     ]) {
       expect(() => storage.quarantinePath(key)).toThrow('invalid storage key');
+    }
+    for (const key of [`${randomUUID()}/${randomUUID()}`, `${randomUUID()}/../${randomUUID()}`]) {
+      expect(() => storage.stagingPath(key)).toThrow('invalid storage key');
     }
   });
 });

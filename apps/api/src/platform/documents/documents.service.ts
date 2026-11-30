@@ -13,7 +13,7 @@
 //   create()          -> awaiting_content   a row exists, no bytes yet
 //   receiveContent()  -> quarantined        bytes on disk under quarantine/, type checked, docs.scan queued
 //                     -> rejected           wrong type or too big (file deleted)
-//                     -> quarantined, no sha256   the write failed (interrupted, wrong length): stays so, never reopened
+//                     -> awaiting_content   interrupted upload, safe to retry
 //   scan processor    -> clean | infected | scan_failed
 //
 // Generated files (a quotation PDF a job rendered) take the same road under the system actor, minus the scan
@@ -33,7 +33,7 @@
 // own file is enough (an `own` bill enterer uploads their own invoice), and the usual check still runs otherwise.
 // An owner type that spans several record kinds names the grant per record instead (`uploadGrants`, round 5 P2:
 // evidence on a sales order, a bill or an RFQ), so one kind's grant never reaches another kind's record.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
 import {
@@ -69,7 +69,7 @@ import { z } from 'zod';
 
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { readDefaultEntityProfile } from '../settings/company-branding';
-import { withTx, requestTx, type Actor, type TxScope } from '../db/tx';
+import { READ_ONLY, withTx, requestTx, type Actor, type TxScope } from '../db/tx';
 import type { Principal, ResourceRef } from '../authz/can';
 import {
   queueCallWithin,
@@ -99,6 +99,7 @@ import {
   PayloadTooLargeError,
   STORAGE_ADAPTER,
   StoredFileNotFoundError,
+  UPLOAD_MAX_MS,
   type StorageAdapter,
 } from './storage.adapter';
 import { actorUuid, readTxContext } from './tx-context';
@@ -800,10 +801,8 @@ export class DocumentsService {
     }
     const s = scoped(who.scope);
 
-    // Step 1, one short transaction: check, then claim the version. The row lock makes the claim atomic, so
-    // two uploads of the same version cannot both pass: the second sees `quarantined` and gets 409.
-    const row = await withTx(this.db, who.scope, who.actor, async (tx) => {
-      let found = await this.loadVersion(tx, who.scope, versionId, opts.documentId);
+    const authorize = async (tx: DbTransaction, lock: boolean) => {
+      const found = await this.loadVersion(tx, who.scope, versionId, opts.documentId, lock);
       if (who.actor.kind === 'system') {
         // A generated file: the owner's system policy decides, never the request principal (there is none).
         await this.assertSystemOwner(who.scope, found.ownerType, found.ownerId, who.actor, tx);
@@ -828,81 +827,122 @@ export class DocumentsService {
           found.version.documentId,
         );
       }
-      found = await this.loadVersion(tx, who.scope, versionId, opts.documentId, true);
-      if (found.version.status !== 'awaiting_content') {
-        throw new ConflictException('Content was already received for this version');
+      // A received version stays readable here so an identical replay can be confirmed; nothing else gets past.
+      if (found.version.status !== 'awaiting_content' && !holdsReceivedBytes(found.version)) {
+        throw alreadyReceived();
       }
       if (contentLength !== found.version.sizeBytes) {
         throw new BadRequestException('Content-Length must equal the sizeBytes declared at create');
       }
-      await tx
-        .update(documentVersions)
-        // A retry starts from nothing recorded: a validation marker is only ever written by this upload's own step 4.
-        .set({ status: 'quarantined', detectedMime: null, updatedAt: new Date() })
-        .where(s.where(documentVersions, eq(documentVersions.id, versionId)));
-      return found;
-    });
-    const { version } = row;
-
-    // Step 2: stream to disk. Second cap: the bytes actually counted (a lying client, or chunked encoding).
-    let written;
+      return found.version;
+    };
+    // Reserved before the first read: from here until it is removed the staged file marks this PUT as live, so the
+    // expiry sweep leaves the version alone (lastStagedWrite) however close to its deadline the PUT started.
+    const stageKey = `${who.scope.tenantId}/${versionId}/${randomUUID()}`;
+    await this.storage.reserveStaging(stageKey);
+    let updated: VersionRow;
+    let replayed = false;
     try {
-      written = await this.storage.writeQuarantine(version.storageKey, src, MAX_UPLOAD_BYTES);
-    } catch (error) {
-      if (error instanceof PayloadTooLargeError) {
-        await this.reject(who, version, { reason: 'too_large', detectedMime: null, sha256: null });
-        throw new PayloadTooLargeException(`File is larger than ${MAX_UPLOAD_BYTES} bytes`);
+      const version = await withTx(
+        this.db,
+        who.scope,
+        who.actor,
+        (tx) => authorize(tx, false),
+        READ_ONLY,
+      );
+      // The first PUT stored the bytes but its answer was lost: the same bytes again confirm it, other bytes are a 409.
+      if (version.status !== 'awaiting_content') {
+        return await this.confirmReplay(version, src, contentLength);
       }
-      await this.failedWrite(who, version, flags);
-      this.logger.warn(`upload of version ${versionId} did not finish: ${describe(error)}`);
-      throw new BadRequestException(
-        'The upload was interrupted. Start a new upload; this version cannot take the content again.',
-      );
-    }
-    if (written.bytes !== contentLength) {
-      await this.failedWrite(who, version, flags);
-      throw new BadRequestException(
-        'The body length did not match Content-Length. Start a new upload; this version cannot take the content again.',
-      );
-    }
+      // Each PUT validates its own bytes. Only the winner may rename them to the immutable version key.
+      // Every write path but the commit below goes through this, so nothing rejects or replaces a received version.
+      const lockForReceive = async (tx: DbTransaction) => {
+        const locked = await authorize(tx, true);
+        if (locked.status !== 'awaiting_content') throw alreadyReceived();
+        return locked;
+      };
+      // Step 2: stream to disk. Second cap: the bytes actually counted (a lying client, or chunked encoding).
+      let written;
+      const deadline = AbortSignal.timeout(UPLOAD_MAX_MS);
+      try {
+        written = await this.storage.writeStaging(stageKey, src, MAX_UPLOAD_BYTES, deadline);
+      } catch (error) {
+        if (error instanceof PayloadTooLargeError) {
+          await this.reject(who, version, lockForReceive, {
+            reason: 'too_large',
+            detectedMime: null,
+            sha256: null,
+          });
+          throw new PayloadTooLargeException(`File is larger than ${MAX_UPLOAD_BYTES} bytes`);
+        }
+        if (deadline.aborted) {
+          throw new BadRequestException(
+            `The upload did not finish within ${UPLOAD_MAX_MS / 60_000} minutes, the longest one upload may take. Retry this upload.`,
+          );
+        }
+        this.logger.warn(`upload of version ${versionId} did not finish: ${describe(error)}`);
+        throw new BadRequestException('The upload was interrupted. Retry this upload.');
+      }
+      if (written.bytes !== contentLength) {
+        throw new BadRequestException(
+          'The body length did not match Content-Length. Retry this upload.',
+        );
+      }
 
-    // Step 3: the type check, on the quarantined file.
-    const verdict = await checkType(
-      this.storage.quarantinePath(version.storageKey),
-      written.head,
-      version.declaredMime,
-    );
-    if (!verdict.ok) {
-      await this.reject(who, version, {
-        reason: verdict.reason,
-        detectedMime: verdict.detectedMime,
-        sha256: written.sha256,
-      });
-      throw new UnsupportedMediaTypeException(
-        `The file content does not match its declared type: ${verdict.reason}`,
+      // Step 3: the type check, on the staged file.
+      const verdict = await checkType(
+        this.storage.stagingPath(stageKey),
+        written.head,
+        version.declaredMime,
       );
-    }
-
-    // Step 4: record what was received. Status stays `quarantined` until the scan says otherwise.
-    const updated = await withTx(this.db, who.scope, who.actor, async (tx) => {
-      const [saved] = await tx
-        .update(documentVersions)
-        .set({
-          sha256: written.sha256,
-          sizeBytes: written.bytes,
+      if (!verdict.ok) {
+        await this.reject(who, version, lockForReceive, {
+          reason: verdict.reason,
           detectedMime: verdict.detectedMime,
-          updatedAt: new Date(),
-        })
-        .where(
-          s.where(
-            documentVersions,
-            and(eq(documentVersions.id, versionId), eq(documentVersions.status, 'quarantined')),
-          ),
-        )
-        .returning();
-      if (saved === undefined) throw new NotFoundException('Version not found');
-      return saved;
-    });
+          sha256: written.sha256,
+        });
+        throw new UnsupportedMediaTypeException(
+          `The file content does not match its declared type: ${verdict.reason}`,
+        );
+      }
+
+      // Step 4: record what was received. Status stays `quarantined` until the scan says otherwise.
+      updated = await withTx(this.db, who.scope, who.actor, async (tx) => {
+        const locked = await authorize(tx, true);
+        if (locked.status !== 'awaiting_content') {
+          // A simultaneous PUT of the same bytes committed first: this one confirms it and stores nothing.
+          if (!sameBytes(locked, written)) throw alreadyReceived();
+          replayed = true;
+          return locked;
+        }
+        const [saved] = await tx
+          .update(documentVersions)
+          .set({
+            status: 'quarantined',
+            sha256: written.sha256,
+            sizeBytes: written.bytes,
+            detectedMime: verdict.detectedMime,
+            updatedAt: new Date(),
+          })
+          .where(
+            s.where(
+              documentVersions,
+              and(
+                eq(documentVersions.id, versionId),
+                eq(documentVersions.status, 'awaiting_content'),
+              ),
+            ),
+          )
+          .returning();
+        if (saved === undefined) throw new NotFoundException('Version not found');
+        await this.storage.commitStaging(stageKey, version.storageKey);
+        return saved;
+      });
+    } finally {
+      // Gone already after a commit; otherwise these bytes belong to no version.
+      await this.removeStaged(versionId, stageKey);
+    }
+    if (replayed) return toVersionDto(updated);
 
     // Step 5 for a generated file (D28): no scan. Promote, then mark clean.
     if (flags.skipScan) return this.finishGenerated(who, updated);
@@ -943,6 +983,43 @@ export class DocumentsService {
       throw new ScanQueueDeferredError(toVersionDto(updated));
     }
     return toVersionDto(updated);
+  }
+
+  private async removeStaged(versionId: string, stageKey: string): Promise<void> {
+    try {
+      await this.storage.removeStaging(stageKey);
+    } catch (error) {
+      this.logger.warn(
+        `could not remove staged bytes for version ${versionId}: ${describe(error)}`,
+      );
+    }
+  }
+
+  /**
+   * A PUT to a version that already holds its bytes. Only the digest is taken (nothing is stored), and the version is
+   * answered as it stands when the bytes are the same: it is not replaced, queued again or given another verdict.
+   */
+  private async confirmReplay(
+    version: VersionRow,
+    src: Readable,
+    contentLength: number,
+  ): Promise<DocumentVersionDto> {
+    let replay;
+    try {
+      replay = await digestOf(src, MAX_UPLOAD_BYTES);
+    } catch (error) {
+      // More bytes than any upload may hold cannot be the stored ones.
+      if (error instanceof PayloadTooLargeError) throw alreadyReceived();
+      this.logger.warn(`replay of version ${version.id} did not finish: ${describe(error)}`);
+      throw new BadRequestException('The upload was interrupted. Retry this upload.');
+    }
+    if (replay.bytes !== contentLength) {
+      throw new BadRequestException(
+        'The body length did not match Content-Length. Retry this upload.',
+      );
+    }
+    if (!sameBytes(version, replay)) throw alreadyReceived();
+    return toVersionDto(version);
   }
 
   /**
@@ -1731,10 +1808,16 @@ export class DocumentsService {
   private async reject(
     who: { scope: TxScope; actor: Actor },
     version: VersionRow,
+    lockForReceive: (tx: DbTransaction) => Promise<VersionRow>,
     d: { reason: string; detectedMime: string | null; sha256: Buffer | null },
   ): Promise<void> {
     const s = scoped(who.scope);
     await withTx(this.db, who.scope, who.actor, async (tx) => {
+      await lockForReceive(tx);
+      await tx
+        .update(documentVersions)
+        .set({ status: 'quarantined' })
+        .where(s.where(documentVersions, eq(documentVersions.id, version.id)));
       await tx
         .update(documentVersions)
         .set({
@@ -1757,46 +1840,33 @@ export class DocumentsService {
     });
     await this.storage.removeQuarantine(version.storageKey);
   }
+}
 
-  /**
-   * A failed write (an interrupted stream or a body that did not match Content-Length) keeps its version
-   * `quarantined` with no sha256: it is never put back to `awaiting_content` (round 5, EF3), so a second PUT is a 409
-   * and the retry is a new version. Only the partial bytes go. The scan sweeper skips a version without a recorded
-   * sha256, so nothing scans or serves it; the uploader removes the document or supersedes it with a new version.
-   * Best effort: a leftover partial file is harmless, and the failure the caller reports is the upload's own.
-   */
-  private async failedWrite(
-    who: { scope: TxScope; actor: Actor },
-    version: VersionRow,
-    flags: { skipScan: boolean },
-  ): Promise<void> {
-    // A generated file has no person to start a new upload: it goes back to `awaiting_content`, as before, so the render
-    // job's own cleanup (discard the unfilled document, render again) still finds it. A quarantined version with no
-    // sha256 would count as filled for good.
-    if (flags.skipScan) {
-      await this.reopen(who, version);
-      return;
-    }
-    try {
-      await this.storage.removeQuarantine(version.storageKey);
-    } catch (error) {
-      this.logger.warn(
-        `partial bytes of version ${version.id} could not be removed: ${describe(error)}`,
-      );
-    }
-  }
+const alreadyReceived = () =>
+  new ConflictException('Content was already received for this version');
 
-  /** Puts a half-received generated version back to awaiting_content (no bytes kept), so the job can write it again. */
-  private async reopen(who: { scope: TxScope; actor: Actor }, version: VersionRow): Promise<void> {
-    const s = scoped(who.scope);
-    await this.storage.removeQuarantine(version.storageKey);
-    await withTx(this.db, who.scope, who.actor, async (tx) => {
-      await tx
-        .update(documentVersions)
-        .set({ status: 'awaiting_content', updatedAt: new Date() })
-        .where(s.where(documentVersions, eq(documentVersions.id, version.id)));
-    });
+/** Past the type check with its digest recorded: what a lost-answer replay can be compared with. */
+const holdsReceivedBytes = (v: VersionRow): boolean =>
+  v.sha256 !== null && v.status !== 'awaiting_content' && v.status !== 'rejected';
+
+const sameBytes = (v: VersionRow, got: { bytes: number; sha256: Buffer }): boolean =>
+  v.sha256 !== null &&
+  holdsReceivedBytes(v) &&
+  v.sizeBytes === got.bytes &&
+  v.sha256.equals(got.sha256);
+
+async function digestOf(
+  src: Readable,
+  maxBytes: number,
+): Promise<{ bytes: number; sha256: Buffer }> {
+  const hash = createHash('sha256');
+  let bytes = 0;
+  for await (const chunk of src as AsyncIterable<Buffer>) {
+    bytes += chunk.length;
+    if (bytes > maxBytes) throw new PayloadTooLargeError(maxBytes);
+    hash.update(chunk);
   }
+  return { bytes, sha256: hash.digest() };
 }
 
 const isCounterpartyKind = (kind: string): kind is CounterpartyKind =>

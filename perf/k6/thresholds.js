@@ -33,9 +33,6 @@ export const NFR = {
   authOverheadP99Ms: numberFromEnv('K6_READ_P99_MS', 800),
   writeP95Ms: numberFromEnv('K6_WRITE_P95_MS', 500),
   failedRate: numberFromEnv('K6_FAILED_RATE', 0.01),
-  // P1 (approvals.js): the real approve action and the route preview.
-  approveP95Ms: numberFromEnv('K6_APPROVE_P95_MS', 300),
-  previewP95Ms: numberFromEnv('K6_PREVIEW_P95_MS', 200),
   // Database reads (db-reads.js), ADR 0011: reads p95 under 300 ms and p99 under 800 ms.
   dbReadP95Ms: numberFromEnv('K6_DB_READ_P95_MS', 300),
   dbReadP99Ms: numberFromEnv('K6_DB_READ_P99_MS', 800),
@@ -63,30 +60,8 @@ export function buildThresholds() {
 }
 
 /**
- * P1 gates for `pnpm perf:approvals`, selected by the `name` tag that approvals.js puts on every
- * measured request. A threshold can only fail the run if some request carries its tag, and a typo
- * in a tag would leave an empty metric whose p(95) is 0 and passes forever. So each name also has
- * a `count>0` threshold: no samples means a failed gate, not a green one.
- *
- * abortOnFail stays off (k6's default) so the run finishes and the summary prints. k6 still exits
- * with code 99 when any threshold is crossed.
- */
-export function buildApprovalsThresholds() {
-  return {
-    'http_req_duration{name:approve}': [`p(95)<${NFR.approveP95Ms}`],
-    'http_req_duration{name:preview}': [`p(95)<${NFR.previewP95Ms}`],
-    'http_req_duration{name:write}': [`p(95)<${NFR.writeP95Ms}`],
-    'http_reqs{name:approve}': ['count>0'],
-    'http_reqs{name:preview}': ['count>0'],
-    'http_reqs{name:write}': ['count>0'],
-    http_req_failed: [`rate<${NFR.failedRate}`],
-    checks: ['rate>0.99'],
-  };
-}
-
-/**
  * Gates for `pnpm perf:db-reads`, selected by the `name` tag db-reads.js puts on each read (DB_READ_NAMES). As in
- * buildApprovalsThresholds, each name also has a `count>0` threshold so a mistyped tag fails the gate instead of
+ * flowThresholds, each name also has a `count>0` threshold so a mistyped tag fails the gate instead of
  * leaving an empty metric that passes.
  */
 export function buildDbReadsThresholds() {
@@ -100,5 +75,19 @@ export function buildDbReadsThresholds() {
   }
   thresholds.http_req_failed = [`rate<${NFR.failedRate}`];
   thresholds.checks = ['rate>0.99'];
+  return thresholds;
+}
+
+// k6 reads the same limits file locally and from the read-only Compose mount.
+export function flowThresholds(flows, overrides = {}) {
+  const limits = JSON.parse(open('../../.github/qa/flow-limits.json'));
+  const thresholds = {};
+  for (const flow of flows) {
+    const limit = overrides[flow]
+      ? numberFromEnv(overrides[flow], limits[flow].backend.poor)
+      : limits[flow].backend.poor;
+    thresholds['http_req_duration{flow:' + flow + '}'] = ['p(95)<=' + limit];
+    thresholds['http_reqs{flow:' + flow + '}'] = ['count>0'];
+  }
   return thresholds;
 }

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  MAX_QUOTATION_ROWS,
   QUOTATION_STATUSES,
   type QuotationDetail,
   QuotationDetailSchema,
@@ -75,6 +76,10 @@ export interface QuotationListFilter {
   customerId?: Many<string> | undefined;
   opportunityId?: string | undefined;
   q?: string | undefined;
+  /** Only quotations with no confirmed or completed sales order: the ones the confirm dialog can still confirm. */
+  withoutConfirmedOrder?: boolean | undefined;
+  /** Only quotations the caller may edit now (the rows whose `canEdit` would be true). */
+  editable?: boolean | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -119,6 +124,8 @@ function listPairs(filter: QuotationListFilter): [string, string][] {
     ),
     ...scopePairs(filter),
   ];
+  if (filter.withoutConfirmedOrder) pairs.push(['withoutConfirmedOrder', 'true']);
+  if (filter.editable) pairs.push(['editable', 'true']);
   if (filter.limit !== undefined)
     pairs.push(['limit', String(Math.max(1, Math.floor(filter.limit)))]);
   if (filter.offset !== undefined) {
@@ -128,10 +135,10 @@ function listPairs(filter: QuotationListFilter): [string, string][] {
 }
 
 /**
- * `GET /v1/quotations`: a bare array of list rows. For callers that want every row of a narrow filter
- * (a picker, one opportunity's quotations): no `limit` is sent unless the caller gives one, and the API
- * then returns every match. The list screen uses `listQuotationsPage`. The API still limits the rows to
- * what the caller may read.
+ * `GET /v1/quotations`: a bare array of list rows. For callers that want the rows of a narrow filter
+ * (a picker, one opportunity's quotations): the newest MAX_QUOTATION_ROWS unless the caller gives a
+ * `limit`, since the API sends one page. The list screen uses `listQuotationsPage`. The API still limits
+ * the rows to what the caller may read.
  */
 export function listQuotations(
   session: Session,
@@ -139,12 +146,12 @@ export function listQuotations(
 ): Promise<QuotationListItem[]> {
   return get(
     session,
-    `/v1/quotations${queryOf(listPairs(filter))}`,
+    `/v1/quotations${queryOf(listPairs({ limit: MAX_QUOTATION_ROWS, ...filter }))}`,
     z.array(QuotationListItemSchema),
   );
 }
 
-/** A page's window is always explicit: the API returns every match when `limit` is absent. */
+/** A page's window is always explicit, so the page and the pager agree on its size. */
 export type QuotationPageFilter = QuotationListFilter & { limit: number; offset: number };
 
 /** One page of `GET /v1/quotations` with the number of all matches (the `X-Total-Count` header). */
@@ -164,6 +171,17 @@ export async function listQuotationsPage(
     throw new ApiError(502, 'GET /v1/quotations returned no valid X-Total-Count', header);
   }
   return { items: data, total };
+}
+
+/**
+ * The quotations of one opportunity the caller may edit now, asked of the server (`editable=true`) so newer
+ * quotations it may not edit never push them off the page. Two rows and the count are all a resume decision needs.
+ */
+export function listEditableQuotations(
+  session: Session,
+  opportunityId: string,
+): Promise<{ items: QuotationListItem[]; total: number }> {
+  return listQuotationsPage(session, { opportunityId, editable: true, limit: 2, offset: 0 });
 }
 
 /**

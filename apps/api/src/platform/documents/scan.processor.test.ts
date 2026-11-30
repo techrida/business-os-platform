@@ -10,7 +10,7 @@ import 'reflect-metadata';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -35,7 +35,12 @@ import {
   ScanSweepProcessor,
   scanBackoffTotalMs,
 } from './scan.processor';
-import { DiskStorageAdapter, type StorageAdapter } from './storage.adapter';
+import {
+  DiskStorageAdapter,
+  STAGING_ABANDONED_MS,
+  UPLOAD_MAX_MS,
+  type StorageAdapter,
+} from './storage.adapter';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -134,7 +139,7 @@ interface Seeded {
 
 /** A document with one version in `status`; with `bytes` the file is also written to quarantine/. */
 async function seed(
-  status: 'quarantined' | 'scan_failed' = 'quarantined',
+  status: 'awaiting_content' | 'quarantined' | 'scan_failed' = 'quarantined',
   opts: {
     bytes?: Buffer | null;
     scanEngine?: string | null;
@@ -163,10 +168,11 @@ async function seed(
       storageKey,
       status: 'awaiting_content',
     });
-    await tx
-      .update(documentVersions)
-      .set({ status: 'quarantined' })
-      .where(eq(documentVersions.id, versionId));
+    if (status !== 'awaiting_content')
+      await tx
+        .update(documentVersions)
+        .set({ status: 'quarantined' })
+        .where(eq(documentVersions.id, versionId));
     // The receive records both in one UPDATE after its checks: that is what marks the bytes as validated.
     if (opts.unvalidated !== true) {
       await tx
@@ -185,11 +191,13 @@ async function seed(
     }
   });
   if (opts.bytes !== null) {
-    await storage.writeQuarantine(
-      storageKey,
+    const stageKey = `${storageKey}/${randomUUID()}`;
+    await storage.writeStaging(
+      stageKey,
       Readable.from([opts.bytes ?? Buffer.from('%PDF-1.4 harmless')]),
       1_000_000,
     );
+    await storage.commitStaging(stageKey, storageKey);
   }
   return { documentId, versionId, storageKey, job: { versionId, ...scope } };
 }
@@ -213,7 +221,8 @@ async function row(versionId: string) {
 const bullJob = (data: ScanJobData, attemptsMade: number, attempts: number) =>
   ({ name: DOCS_SCAN_JOB, data, attemptsMade, opts: { attempts } }) as unknown as Job<ScanJobData>;
 
-const sweeperFor = (queue: FakeQueue) => new ScanSweepProcessor(db, queue as unknown as Queue);
+const sweeperFor = (queue: FakeQueue) =>
+  new ScanSweepProcessor(db, queue as unknown as Queue, storage);
 
 // ------------------------------------------------------------------------------------------- R7
 
@@ -278,19 +287,60 @@ describe('R7: the sweeper', () => {
     });
   });
 
-  it('neither scans nor re-queues a quarantined version whose upload never recorded its validation', async () => {
-    const s = await seed('quarantined', { unvalidated: true });
-    const queue = new FakeQueue();
-    await sweeperFor(queue).sweep(later());
-    expect(queue.added(s.versionId)).toHaveLength(0);
-    // A scan job that arrives anyway (an old one) does not publish the bytes either.
-    expect(
-      await processorFor({
-        scan: () => Promise.resolve({ verdict: 'clean', ms: 1 }),
-      } as unknown as ClamdClient).scanVersion(s.job, true),
-    ).toBe('skipped');
-    expect((await row(s.versionId)).status).toBe('quarantined');
+  /** Writes a staged upload file of `versionId` straight to disk, last written at `at`. */
+  async function staged(versionId: string, at: Date, name = `${randomUUID()}.part`) {
+    const dir = join(storageRoot, 'staging', scope.tenantId, versionId);
+    await mkdir(dir, { recursive: true });
+    const path = join(dir, name);
+    await writeFile(path, 'partial bytes');
+    await utimes(path, at, at);
+    return path;
+  }
+
+  it('keeps an expired reservation whose upload is still writing, and expires it once the upload stops', async () => {
+    const s = await seed('awaiting_content', { unvalidated: true });
+    const now = later();
+    // The PUT started near the 15-minute deadline and wrote its last chunk a minute before the sweep.
+    const part = await staged(s.versionId, new Date(now.getTime() - MINUTE));
+    await sweeperFor(new FakeQueue()).sweep(now);
+    expect((await row(s.versionId)).status).toBe('awaiting_content');
+
+    // No byte for longer than any upload may last: abandoned.
+    const stopped = new Date(now.getTime() - UPLOAD_MAX_MS - MINUTE);
+    await utimes(part, stopped, stopped);
+    await sweeperFor(new FakeQueue()).sweep(now);
+    expect((await row(s.versionId)).status).toBe('rejected');
   });
+
+  it('deletes staged bytes no upload can still own and keeps live ones', async () => {
+    const now = later();
+    const abandoned = await staged(
+      randomUUID(),
+      new Date(now.getTime() - STAGING_ABANDONED_MS - MINUTE),
+      randomUUID(),
+    );
+    const live = await staged(randomUUID(), new Date(now.getTime() - MINUTE));
+    await sweeperFor(new FakeQueue()).sweep(now);
+    expect(existsSync(abandoned)).toBe(false);
+    expect(existsSync(live)).toBe(true);
+  });
+
+  it.each(['awaiting_content', 'quarantined'] as const)(
+    'rejects an expired %s upload without scanning unvalidated bytes',
+    async (status) => {
+      const s = await seed(status, { unvalidated: true });
+      const queue = new FakeQueue();
+      await sweeperFor(queue).sweep(later());
+      expect(queue.added(s.versionId)).toHaveLength(0);
+      // A scan job that arrives anyway (an old one) does not publish the bytes either.
+      expect(
+        await processorFor({
+          scan: () => Promise.resolve({ verdict: 'clean', ms: 1 }),
+        } as unknown as ClamdClient).scanVersion(s.job, true),
+      ).toBe('skipped');
+      expect((await row(s.versionId)).status).toBe('rejected');
+    },
+  );
 
   it('fails closed: an upload that never recorded its validation is never scanned, published or served, however old', async () => {
     const s = await seed('quarantined', { unvalidated: true });
@@ -303,9 +353,9 @@ describe('R7: the sweeper', () => {
       await processorFor({ scan: never } as unknown as ClamdClient).scanVersion(s.job, true),
     ).toBe('skipped');
     expect(never).not.toHaveBeenCalled();
-    // Still quarantined, with no verdict, and the document never points at it.
+    // Rejected, with no verdict, and the document never points at it.
     expect(await row(s.versionId)).toMatchObject({
-      status: 'quarantined',
+      status: 'rejected',
       scan_engine: null,
       current_version_id: null,
     });

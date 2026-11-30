@@ -437,6 +437,70 @@ describe('portal invoice reads over HTTP on a real database', () => {
     expect(noPdf.status, noPdf.text).toBe(409);
   });
 
+  it('pages the list on the server: a bounded page, every row exactly once, filters before paging, scope kept', async () => {
+    const w = await seedWorld();
+    const own: string[] = [];
+    for (let i = 0; i < 20; i++) own.push(await seedInvoice(w, w.entityA, w.partyP, 'issued'));
+    const credits: string[] = [];
+    for (let i = 0; i < 6; i++)
+      credits.push(await seedInvoice(w, w.entityA, w.partyP, 'issued', 'credit_note', own[i]));
+    for (let i = 0; i < 4; i++)
+      own.push(await seedInvoice(w, w.entityA, w.partyP, 'issued', 'debit_note', own[10 + i]));
+    own.push(...credits);
+    const hidden = [
+      await seedInvoice(w, w.entityA, w.partyQ, 'issued'),
+      await seedInvoice(w, w.entityB, w.partyP, 'issued'),
+      await seedInvoice(w, w.entityA, w.partyP, 'draft'),
+    ];
+    current = customerOf(w, w.partyP);
+    const page = async (query: string) => {
+      const res = await get(`/v1/portal/invoices?${query}`);
+      expect(res.status, res.text).toBe(200);
+      const ids = z
+        .array(PortalInvoiceListItemSchema)
+        .parse(res.body)
+        .map((i) => i.id);
+      return { ids, total: Number(res.headers['x-total-count']) };
+    };
+
+    // No limit is one page of 25, not every row; the total counts every visible match.
+    const first = await page('');
+    expect(first.ids).toHaveLength(25);
+    expect(first.total).toBe(30);
+
+    // Walking the pages returns every visible row exactly once and nothing hidden.
+    const walked: string[] = [];
+    for (let offset = 0; offset < 30; offset += 7) {
+      const p = await page(`limit=7&offset=${offset}`);
+      expect(p.total).toBe(30);
+      walked.push(...p.ids);
+    }
+    expect(walked).toHaveLength(30);
+    expect(new Set(walked)).toEqual(new Set(own));
+    expect(walked.some((id) => hidden.includes(id))).toBe(false);
+    expect((await page('limit=7&offset=30')).ids).toEqual([]);
+
+    // The type filter and the number search narrow before the page is cut.
+    const firstCredits = await page('kind=credit_note&limit=4');
+    const restCredits = await page('kind=credit_note&limit=4&offset=4');
+    expect(firstCredits.total).toBe(6);
+    expect(firstCredits.ids).toHaveLength(4);
+    expect([...firstCredits.ids, ...restCredits.ids].sort()).toEqual([...credits].sort());
+    expect((await page('q=cn-2083&limit=4')).total).toBe(6);
+    expect((await page('kind=debit_note&kind=credit_note')).total).toBe(10);
+
+    // The hard maximum and the strict query.
+    for (const bad of ['limit=101', 'limit=0', 'offset=-1', 'kind=proforma', 'status=issued']) {
+      const res = await get(`/v1/portal/invoices?${bad}`);
+      expect(res.status, `${bad}: ${res.text}`).toBe(400);
+    }
+    expect((await page('limit=100')).ids).toHaveLength(30);
+
+    // Another customer of the same entity sees only its own row, however it pages.
+    current = customerOf(w, w.partyQ);
+    expect(await page('limit=100')).toEqual({ ids: [hidden[0]], total: 1 });
+  });
+
   it('shows only the default entity: acting at another entity lists nothing and answers the same 404', async () => {
     const w = await seedWorld();
     await seedInvoice(w, w.entityA, w.partyP, 'issued');

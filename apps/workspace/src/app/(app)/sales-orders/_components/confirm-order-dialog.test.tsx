@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest';
 
-import { choose, click, mountForm } from '@/test/form-interactions';
+import { choose, click, fill, mountForm } from '@/test/form-interactions';
 
 import { confirmRefusalText } from '../_lib/confirm-refusal';
 import type { ActionState } from '../_lib/state';
@@ -437,5 +437,53 @@ it('says the file was not filed when the order was already confirmed, never "Ord
   );
   expect(mocks.success).not.toHaveBeenCalled();
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await mounted.unmount();
+});
+
+it('finds an accepted quotation past the first page by asking the server, and confirms that version', async () => {
+  // 250 are waiting: the page lists the newest 50, so the 201st is only reachable through the search.
+  const page = Array.from({ length: 50 }, (_, i) => ({
+    versionId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    number: `QT-${i}`,
+    label: `QT-${i} · Newer customer`,
+  }));
+  const far = {
+    versionId: '66666666-6666-4666-8666-666666666666',
+    number: 'QT-201',
+    label: 'QT-201 · Far customer',
+  };
+  const search = vi.fn((_text: string, _signal: AbortSignal) => Promise.resolve([far]));
+  mocks.confirmOrderAction.mockResolvedValue({ key: KEY, error: 'Refused.' });
+  const mounted = await mountForm(
+    <ConfirmOrderDialog
+      options={page}
+      optionsCutOff
+      search={search}
+      idempotencyKey={KEY}
+      reloadHref="/sales-orders"
+    />,
+  );
+  await click(mounted.container.querySelector('button'));
+  const box = document.querySelector<HTMLInputElement>('[role="dialog"] input[role="combobox"]')!;
+  await fill(box, 'QT-201');
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
+  expect(search).toHaveBeenCalledWith('QT-201', expect.any(AbortSignal));
+  const options = [...document.querySelectorAll('[role="option"]')];
+  expect(options.map((o) => o.textContent?.trim())).toEqual([far.label]);
+  await click(options[0] ?? null);
+  const posted = () =>
+    document.querySelector<HTMLInputElement>('[role="dialog"] input[name="quotationVersionId"]')
+      ?.value;
+  expect(posted()).toBe(far.versionId);
+
+  const form = document.querySelector('[role="dialog"] form');
+  await act(() => Promise.resolve((form as HTMLFormElement | null)?.requestSubmit()));
+  for (let i = 0; i < 4; i += 1) await act(() => Promise.resolve());
+  const sent = mocks.confirmOrderAction.mock.calls[0]?.[1] as FormData;
+  expect(sent.get('quotationVersionId')).toBe(far.versionId);
+
+  // Editing the text after a pick means that quotation is no longer the one named.
+  await fill(box, 'QT-20');
+  expect(posted()).toBe('');
   await mounted.unmount();
 });

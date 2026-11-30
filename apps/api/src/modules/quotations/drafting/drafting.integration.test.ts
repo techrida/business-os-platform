@@ -21,6 +21,7 @@ import {
   type Permission,
   type RoleKey,
   type Scope,
+  MAX_QUOTATION_ROWS,
 } from '@bos/contracts';
 import Decimal from 'decimal.js';
 import {
@@ -1181,6 +1182,31 @@ describe('demo feedback guards', () => {
     });
   });
 
+  it("editable=true finds the caller's draft behind more than a page of newer drafts it may not edit", async () => {
+    const second = await seedSecondOpportunity();
+    const mine = await service.create(goldenCreateBody(f, { opportunityId: second }), 'mine-old');
+    const otherUserId = await seedOtherStaffUser(db, f);
+    await asLeadCreator(otherUserId, second, async () => {
+      for (let i = 0; i <= MAX_QUOTATION_ROWS; i++) {
+        await service.create(goldenCreateBody(f, { opportunityId: second }), `theirs-${i}`);
+      }
+    });
+    // Reads every quotation, drafts only its own: the colleague's drafts are listed, never editable.
+    await asCaller(
+      { grants: new Map([...grantsOf('sales'), ['quotation.read', 'all']]) },
+      async () => {
+        const page = await service.list({ opportunityId: second, limit: MAX_QUOTATION_ROWS });
+        expect(page.total).toBe(MAX_QUOTATION_ROWS + 2);
+        expect(page.rows.map((q) => q.id)).not.toContain(mine.id);
+        expect(page.rows.some((q) => q.canEdit)).toBe(false);
+
+        const editable = await service.list({ opportunityId: second, editable: true, limit: 2 });
+        expect(editable.total).toBe(1);
+        expect(editable.rows).toMatchObject([{ id: mine.id, canEdit: true }]);
+      },
+    );
+  }, 120_000);
+
   it('answers detail capabilities with the same rules as edit and revise', async () => {
     const created = await service.create(goldenCreateBody(f), 'caps-1');
     expect((await service.detail(created.id)).capabilities).toEqual({
@@ -1965,6 +1991,7 @@ describe('saved reach on quotations (U20a phase 2)', () => {
     id: string;
     versionId: string;
     departmentId: string;
+    opportunityId: string;
   }> {
     const colleague = await seedOtherStaffUser(db, f);
     const { departmentId } = await createDepartment(appPool, scopeA);
@@ -1999,10 +2026,21 @@ describe('saved reach on quotations (U20a phase 2)', () => {
       .from(quotations)
       .where(eq(quotations.id, created.id));
     expect(row!.departmentId).toBe(departmentId);
-    return { id: created.id, versionId: created.currentVersionId, departmentId };
+    return {
+      id: created.id,
+      versionId: created.currentVersionId,
+      departmentId,
+      opportunityId: opportunity!.id,
+    };
   }
 
   const ids = async () => (await listRows()).map((q) => q.id);
+  /** editable=true answers exactly the rows the unfiltered list marks canEdit, under the current grants. */
+  const expectEditableMatchesCanEdit = async (opportunityId: string) => {
+    const editable = await listRows({ opportunityId, editable: true });
+    const marked = (await listRows({ opportunityId })).filter((q) => q.canEdit);
+    expect(editable.map((q) => q.id)).toEqual(marked.map((q) => q.id));
+  };
   const edit = async (q: { id: string; versionId: string }) =>
     service.updateDraft(q.id, q.versionId, {
       expectedVersion: await rowVersionOf(q.id, q.versionId),
@@ -2022,6 +2060,7 @@ describe('saved reach on quotations (U20a phase 2)', () => {
     expect(await ids()).toContain(theirs.id);
     expect((await service.detail(theirs.id)).capabilities.canEdit).toBe(false);
     expect(await statusOf(edit(theirs))).toBe(403);
+    await expectEditableMatchesCanEdit(theirs.opportunityId);
 
     // Department drafting too: the capability and the command both pass on the stored department.
     current.grants = new Map([
@@ -2031,6 +2070,7 @@ describe('saved reach on quotations (U20a phase 2)', () => {
     ]);
     expect((await service.detail(theirs.id)).capabilities.canEdit).toBe(true);
     await expect(edit(theirs)).resolves.toMatchObject({ version: expect.any(Number) as number });
+    await expectEditableMatchesCanEdit(theirs.opportunityId);
 
     // Another department reaches nothing of it.
     current.departmentId = (await createDepartment(appPool, scopeA)).departmentId;
@@ -2040,6 +2080,9 @@ describe('saved reach on quotations (U20a phase 2)', () => {
     // Founder-style `all` reads it whatever the department.
     current.grants = grantsOf('founder');
     expect(await ids()).toContain(theirs.id);
+    await expectEditableMatchesCanEdit(theirs.opportunityId);
+    current.grants = grantsOf('management');
+    await expectEditableMatchesCanEdit(theirs.opportunityId);
   });
 
   it('assigned reads only the quotation the caller holds a live follow-up on, read only', async () => {

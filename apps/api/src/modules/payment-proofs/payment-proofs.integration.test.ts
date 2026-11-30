@@ -384,7 +384,7 @@ describe('PUT /v1/portal/payment-proofs/:docId/versions/:verId/content', () => {
     expect(queue.add).not.toHaveBeenCalled();
   });
 
-  it('refuses a second PUT of the same version with 409 and queues one scan', async () => {
+  it('answers both of two simultaneous identical PUTs of one version and queues one scan', async () => {
     const w = await newWorld();
     const bytes = PDF();
     const created = await createAs(w.me, declare(bytes));
@@ -394,10 +394,14 @@ describe('PUT /v1/portal/payment-proofs/:docId/versions/:verId/content', () => {
       putAs(w.me, created.documentId, created.versionId, bytes),
     ]);
 
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    const [lost] = results.filter((r) => r.status === 'rejected');
-    expect(lost?.reason).toMatchObject({ status: 409 });
+    // The later one confirms the bytes the first stored (a lost-answer retry looks the same).
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
     expect(queue.add).toHaveBeenCalledTimes(1);
+    const other = Buffer.from(bytes);
+    other[other.length - 2] = 0x78;
+    await expect(putAs(w.me, created.documentId, created.versionId, other)).rejects.toMatchObject({
+      status: 409,
+    });
   });
 });
 

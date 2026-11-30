@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { DEFAULT_ROWS } from './list-query.js';
+
 import {
   CreateQuotationBodySchema,
   AcceptanceDtoSchema,
@@ -20,6 +22,7 @@ import {
   QuotationDetailSchema,
   QuotationLineInputSchema,
   ListQuotationsQuerySchema,
+  MAX_QUOTATION_ROWS,
   QuotationSummaryQuerySchema,
   QuotationSummarySchema,
   QuotationListItemSchema,
@@ -726,10 +729,19 @@ describe('QuotationListItemSchema', () => {
 });
 
 describe('ListQuotationsQuerySchema', () => {
-  it('has no default limit (every match), and takes filters, a search and a page', () => {
-    const none = ListQuotationsQuerySchema.parse({});
-    expect(none).toEqual({ offset: 0 });
-    expect(none.limit).toBeUndefined();
+  it('defaults to one page of DEFAULT_ROWS, caps at MAX_QUOTATION_ROWS, and takes filters, a search and a page', () => {
+    expect(ListQuotationsQuerySchema.parse({})).toEqual({
+      withoutConfirmedOrder: false,
+      editable: false,
+      limit: DEFAULT_ROWS,
+      offset: 0,
+    });
+    expect(ListQuotationsQuerySchema.parse({ limit: String(MAX_QUOTATION_ROWS) }).limit).toBe(
+      MAX_QUOTATION_ROWS,
+    );
+    expect(() =>
+      ListQuotationsQuerySchema.parse({ limit: String(MAX_QUOTATION_ROWS + 1) }),
+    ).toThrow();
     const opportunityId = id();
     const customerId = id();
     expect(
@@ -746,9 +758,17 @@ describe('ListQuotationsQuerySchema', () => {
       customerId: [customerId],
       opportunityId,
       q: 'acme',
+      withoutConfirmedOrder: false,
+      editable: false,
       limit: 10,
       offset: 30,
     });
+  });
+
+  it('takes editable=true, and refuses any other value', () => {
+    expect(ListQuotationsQuerySchema.parse({ editable: 'true' }).editable).toBe(true);
+    expect(ListQuotationsQuerySchema.parse({ editable: 'false' }).editable).toBe(false);
+    expect(ListQuotationsQuerySchema.safeParse({ editable: 'yes' }).success).toBe(false);
   });
 
   it('takes a repeated status and customer, drops duplicates and blank values', () => {
