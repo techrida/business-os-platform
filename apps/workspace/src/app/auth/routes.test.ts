@@ -283,7 +283,7 @@ describe('GET /auth/login', () => {
 
     const from = (ip: string) =>
       loginGET(
-        new Request(`${ORIGIN}/auth/login`, { headers: { 'x-forwarded-for': `${ip}, 10.0.0.2` } }),
+        new Request(`${ORIGIN}/auth/login`, { headers: { 'x-forwarded-for': `10.0.0.2, ${ip}` } }),
       );
 
     it('answers the 21st login from one IP in a minute with 429 and Retry-After, before any OIDC state or cookie', async () => {
@@ -310,7 +310,7 @@ describe('GET /auth/login', () => {
 
       const res = await loginGET(
         new Request(`${ORIGIN}/auth/login`, {
-          headers: { 'x-forwarded-for': '203.0.113.7, 10.0.0.2', 'x-real-ip': '203.0.113.7' },
+          headers: { 'x-forwarded-for': '10.0.0.2, 203.0.113.7', 'x-real-ip': '203.0.113.7' },
         }),
       );
 
