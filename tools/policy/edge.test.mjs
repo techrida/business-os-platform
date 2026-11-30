@@ -1,7 +1,8 @@
 // Run: node --test tools/policy/edge.test.mjs
 // U1-02 edge and environment hardening: HSTS, API allow-list mount, SMTP guard, production start command, blank secrets.
+// PROD-U1: site hostnames, entry-host redirect, client IP trust, and the root CA export script.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { constants, accessSync, existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
@@ -98,4 +99,128 @@ test('the workspace and portal sites set X-Request-Id, so the browser cannot cho
       );
     }
   }
+});
+
+/**
+ * Caddyfile blocks as a tree, read line by line: a line ending in `{` opens a block labelled by the
+ * rest of the line, a line that is only `}` closes it. Comments are dropped. Placeholders such as
+ * `{$APP_HOST:app.localhost}` or `{uri}` never end a line, so they are never mistaken for braces.
+ */
+function parseCaddyfile(text) {
+  const root = { label: '', lines: [], children: [] };
+  const stack = [root];
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/^\s*#.*$/, '').trim();
+    if (line === '') continue;
+    const top = stack.at(-1);
+    if (line === '}') {
+      stack.pop();
+      continue;
+    }
+    if (line.endsWith('{')) {
+      const block = { label: line.slice(0, -1).trim(), lines: [], children: [] };
+      top.children.push(block);
+      stack.push(block);
+      continue;
+    }
+    top.lines.push(line);
+  }
+  assert.equal(stack.length, 1, 'balanced braces');
+  return root.children;
+}
+
+/** Every line inside a block, nested blocks included. */
+const allLines = (block) => [...block.lines, ...block.children.flatMap(allLines)];
+/** Every nested block whose label matches. */
+const findBlocks = (block, re) =>
+  block.children.flatMap((c) => [...(re.test(c.label) ? [c] : []), ...findBlocks(c, re)]);
+
+const blocks = parseCaddyfile(caddyfile);
+const siteBlocks = blocks.filter((b) => b.label !== '' && !b.label.startsWith('('));
+
+test('the Caddyfile parses into the global options, the snippets and the six sites', () => {
+  assert.equal(blocks[0].label, '', 'global options block comes first');
+  assert.deepEqual(
+    siteBlocks.map((b) => b.label),
+    [
+      '{$ENTRY_HOST:bos.localhost}',
+      '{$AUTH_HOST:auth.localhost}',
+      '{$APP_HOST:app.localhost}',
+      '{$PORTAL_HOST:portal.localhost}',
+      '{$API_HOST:api.localhost}',
+      '{$MAIL_HOST:mail.localhost}',
+    ],
+  );
+});
+
+test('no site answers for a bare registrable domain such as techrida.com', () => {
+  for (const { label } of siteBlocks) {
+    for (const address of label.split(/[\s,]+/).filter(Boolean)) {
+      const envDefault = address.match(/^\{\$[A-Z_]+:([^}]+)\}$/);
+      assert.ok(envDefault, `${address} is an env var with a default`);
+      const host = envDefault[1];
+      assert.match(host, /^[a-z0-9-]+\.localhost$/, `${address} defaults to a *.localhost name`);
+      assert.notEqual(host, 'techrida.com');
+      const labels = host.split('.');
+      assert.ok(
+        labels.length !== 2 || labels[1] === 'localhost',
+        `${address} is not a bare two-label domain`,
+      );
+    }
+  }
+  assert.doesNotMatch(caddyfile, /^\s*(https?:\/\/)?techrida\.com\b/m);
+});
+
+test('the entry host imports site_tls and redirects with 308 to the workspace host', () => {
+  const entry = siteBlocks.find((b) => b.label === '{$ENTRY_HOST:bos.localhost}');
+  assert.ok(entry, 'ENTRY_HOST site');
+  assert.ok(entry.lines.includes('import site_tls'));
+  assert.ok(entry.lines.includes('redir https://{$APP_HOST:app.localhost}{uri} 308'));
+  assert.deepEqual(entry.children, []);
+  assert.equal(entry.lines.length, 2);
+});
+
+test('the global servers block trusts only CADDY_TRUSTED_PROXIES, strictly', () => {
+  const [servers] = findBlocks(blocks[0], /^servers$/);
+  assert.ok(servers, 'servers block');
+  assert.deepEqual(servers.lines, [
+    'trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/8 ::1/128}',
+    'trusted_proxies_strict',
+  ]);
+});
+
+test('every reverse_proxy sends X-Forwarded-For as {client_ip}', () => {
+  const XFF = 'header_up X-Forwarded-For {client_ip}';
+  const normalizing = new Set(
+    blocks
+      .filter((b) => b.label.startsWith('(') && b.lines.includes(XFF))
+      .map((b) => b.label.slice(1, -1)),
+  );
+  assert.ok(normalizing.has('node_upstream'), 'node_upstream');
+  assert.ok(normalizing.has('node_upstream_anonymous'), 'node_upstream_anonymous');
+
+  const proxies = siteBlocks.flatMap((b) => findBlocks(b, /^reverse_proxy /));
+  assert.equal(proxies.length, 10, 'reverse_proxy blocks with a body');
+  const bare = siteBlocks.flatMap(allLines).filter((l) => l.startsWith('reverse_proxy '));
+  assert.deepEqual(bare, [], 'no reverse_proxy without a body');
+  for (const proxy of proxies) {
+    const direct = proxy.lines.includes(XFF);
+    const imported = proxy.lines.some((l) => normalizing.has(l.replace(/^import /, '')));
+    assert.ok(direct || imported, `${proxy.label} normalizes X-Forwarded-For`);
+  }
+});
+
+test('export-ca.sh copies the Caddy root CA for any compose project', () => {
+  const url = new URL('../../infra/scripts/export-ca.sh', import.meta.url);
+  assert.ok(existsSync(url));
+  accessSync(url, constants.X_OK);
+  const script = readFileSync(url, 'utf8');
+  assert.match(script, /--project \| --out\)/);
+  assert.match(script, /project="\$\{COMPOSE_PROJECT_NAME:-bos\}"/);
+  assert.match(script, /\.dev\/caddy-root\.crt/);
+  assert.match(script, /label=com\.docker\.compose\.project=\$\{project\}/);
+  assert.match(script, /label=com\.docker\.compose\.service=caddy/);
+  assert.match(script, /src="\/data\/caddy\/pki\/authorities\/local\/root\.crt"/);
+  assert.match(script, /^chmod 644 "\$out"$/m);
+  assert.doesNotMatch(script, /\.key\b/, 'never touches a private key');
 });
