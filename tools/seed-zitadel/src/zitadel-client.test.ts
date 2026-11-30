@@ -342,6 +342,8 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
     expect(calls.map((c) => c.method)).toEqual(['GET', 'POST']);
     expect(calls.every((c) => c.headers?.['x-zitadel-orgid'] === 'cust-org')).toBe(true);
     expect(calls[1]?.body).toEqual({
+      hidePasswordReset: false,
+      ignoreUnknownUsernames: false,
       allowUsernamePassword: true,
       allowExternalIdp: true,
       passwordCheckLifetime: '864000s',
@@ -360,11 +362,33 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
     );
     expect(calls.map((c) => c.method)).toEqual(['GET', 'PUT']);
     expect(calls[1]?.body).toEqual({
+      hidePasswordReset: false,
+      ignoreUnknownUsernames: false,
       allowUsernamePassword: true,
       allowExternalIdp: true,
       passwordCheckLifetime: '864000s',
       ...PORTAL_LOGIN_POLICY,
     });
+  });
+
+  it('keeps the private-reset settings ensureStaffLoginPolicy set when it pins MFA', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.orgLoginPolicy]: custom({
+        forceMfa: false,
+        hidePasswordReset: false,
+        ignoreUnknownUsernames: true,
+      }),
+    });
+    expect(await client(transport).ensureOrgLoginPolicy('staff-org', PORTAL_LOGIN_POLICY)).toBe(
+      true,
+    );
+    expect(calls[1]?.body).toEqual(
+      expect.objectContaining({
+        hidePasswordReset: false,
+        ignoreUnknownUsernames: true,
+        forceMfa: true,
+      }),
+    );
   });
 
   it('sends nothing but the read when a custom policy already matches', async () => {
@@ -1067,6 +1091,43 @@ describe('createInternalHttpTransport (internal address, public Host header)', (
       expect(seen[0]?.method).toBe('DELETE');
       expect(seen[0]?.url).toBe(ENDPOINTS.pat('user-1', 'tok-2'));
       expect(seen[0]?.headers['x-zitadel-orgid']).toBe('org-3');
+    });
+  });
+});
+
+describe('findUser', () => {
+  it('reports the kind, state and email ListUsers returns', async () => {
+    const { transport } = recording({
+      [ENDPOINTS.listUsers]: {
+        result: [
+          {
+            userId: 'u1',
+            preferredLoginName: 'kuu@techrida.com',
+            state: 'USER_STATE_INACTIVE',
+            human: { email: { email: 'Kuu@Techrida.com' } },
+          },
+        ],
+      },
+    });
+    expect(await client(transport).findUser('staff-org', 'kuu@techrida.com')).toEqual({
+      id: 'u1',
+      preferredLoginName: 'kuu@techrida.com',
+      hasSecret: false,
+      kind: 'human',
+      state: 'USER_STATE_INACTIVE',
+      email: 'Kuu@Techrida.com',
+    });
+  });
+
+  it('marks a machine user and leaves out what ListUsers did not send', async () => {
+    const { transport } = recording({
+      [ENDPOINTS.listUsers]: { result: [{ userId: 'm1', machine: { hasSecret: true } }] },
+    });
+    expect(await client(transport).findUser('staff-org', 'bos-provisioner')).toEqual({
+      id: 'm1',
+      preferredLoginName: '',
+      hasSecret: true,
+      kind: 'machine',
     });
   });
 });

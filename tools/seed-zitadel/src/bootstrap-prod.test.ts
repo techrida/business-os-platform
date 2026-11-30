@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   DEV_PARTY_CODES,
+  FIRST_ADMIN_IAM_ROLE,
   FIRST_ADMIN_ROLE,
   PROD_WEBHOOK_URL,
+  STAFF_LOGIN_POLICY,
   assertProdTarget,
   finalizeProdBootstrap,
   passwordProblem,
@@ -24,6 +26,8 @@ import {
   LOADTEST_USER,
   PORTAL_APP_NAME,
   PORTAL_ENV_FILE,
+  PROVISIONER_IAM_ROLES,
+  PROVISIONER_ROLES,
   PROVISIONER_USER,
   type TenancySeed,
 } from './index.js';
@@ -41,6 +45,7 @@ import {
   type MachineSpec,
   type OidcAppSpec,
   type OidcSettings,
+  type OrgLoginPolicyPatch,
   type PatInfo,
   type ProjectInfo,
   type SecondFactorType,
@@ -54,6 +59,16 @@ const STAFF = 'staff-org';
 const ADMIN_USERNAME = 'bootstrap-admin@bos.techrida.com';
 const ADMIN_PASSWORD = 'Strong-Passw0rd!';
 const ADMIN_EMAIL = 'kuu@techrida.com';
+
+/** An org's own login policy. A custom one is a copy of the instance policy taken when it was created. */
+interface FakeOrgPolicy {
+  forceMfa: boolean;
+  allowRegister: boolean;
+  mfaInitSkipLifetime: string | undefined;
+  privateReset: boolean;
+  secondFactors: string[];
+}
+type FakeUser = UserInfo & { orgId: string; username: string };
 
 /** In-memory ZITADEL: every write counts as a mutation, so a second run can prove it wrote nothing. */
 class FakeProdZitadel implements ProdApi {
@@ -70,14 +85,15 @@ class FakeProdZitadel implements ProdApi {
   readonly apps = new Map<string, AppInfo>();
   loginPolicy: LoginPolicy = { forceMfa: false };
   oidc: OidcSettings = { accessTokenLifetime: '43200s' };
-  private readonly secondFactors = new Set<string>();
+  readonly secondFactors = new Set<string>();
+  /** Custom org login policies; an org without one inherits the instance policy. */
+  readonly orgPolicies = new Map<string, FakeOrgPolicy>();
   private readonly orgs = new Map<string, string>();
-  private readonly users = new Map<string, UserInfo & { orgId: string; username: string }>();
+  private readonly users = new Map<string, FakeUser>();
   private readonly auths = new Map<string, AuthorizationInfo>();
   private readonly roles = new Set<string>();
   private project: (ProjectInfo & { owner: string }) | undefined;
   private passwordReset = false;
-  private readonly staffPolicy = new Set<string>();
   private seq = 0;
 
   private id(prefix: string): string {
@@ -87,10 +103,26 @@ class FakeProdZitadel implements ProdApi {
   private mutate(): void {
     this.mutations += 1;
   }
-  preexisting(orgId: string, username: string): string {
+  preexisting(orgId: string, username: string, extra: Partial<UserInfo> = {}): string {
     const id = this.id('user');
-    this.users.set(id, { id, preferredLoginName: username, hasSecret: false, orgId, username });
+    this.users.set(id, {
+      id,
+      preferredLoginName: username,
+      hasSecret: false,
+      ...extra,
+      orgId,
+      username,
+    });
     return id;
+  }
+  private copyInstancePolicy(): FakeOrgPolicy {
+    return {
+      forceMfa: this.loginPolicy['forceMfa'] === true,
+      allowRegister: false,
+      mfaInitSkipLifetime: this.loginPolicy['mfaInitSkipLifetime'],
+      privateReset: false,
+      secondFactors: [...this.secondFactors],
+    };
   }
   preexistingOrg(name: string): void {
     this.orgs.set(name, this.id('org'));
@@ -162,17 +194,23 @@ class FakeProdZitadel implements ProdApi {
     return Promise.resolve();
   }
   findUser(orgId: string, username: string): Promise<UserInfo | undefined> {
+    const user = [...this.users.values()].find((u) => u.orgId === orgId && u.username === username);
+    if (!user) return Promise.resolve(undefined);
+    // Like ListUsers: the state follows deactivation.
     return Promise.resolve(
-      [...this.users.values()].find((u) => u.orgId === orgId && u.username === username),
+      this.deactivated.has(user.id) ? { ...user, state: 'USER_STATE_INACTIVE' } : { ...user },
     );
   }
   createHumanUser(spec: HumanSpec): Promise<UserInfo> {
     this.mutate();
     const id = this.id('user');
-    const user = {
+    const user: FakeUser = {
       id,
       preferredLoginName: spec.username,
       hasSecret: false,
+      kind: 'human',
+      state: 'USER_STATE_ACTIVE',
+      email: spec.email,
       orgId: spec.orgId,
       username: spec.username,
     };
@@ -183,10 +221,12 @@ class FakeProdZitadel implements ProdApi {
   createMachineUser(spec: MachineSpec): Promise<UserInfo> {
     this.mutate();
     const id = this.id('user');
-    const user = {
+    const user: FakeUser = {
       id,
       preferredLoginName: spec.username,
       hasSecret: false,
+      kind: 'machine',
+      state: 'USER_STATE_ACTIVE',
       orgId: spec.orgId,
       username: spec.username,
     };
@@ -229,9 +269,29 @@ class FakeProdZitadel implements ProdApi {
     return Promise.resolve(true);
   }
   ensureStaffLoginPolicy(orgId: string): Promise<boolean> {
-    if (this.staffPolicy.has(orgId)) return Promise.resolve(false);
+    const policy = this.orgPolicies.get(orgId);
+    if (policy?.privateReset) return Promise.resolve(false);
     this.mutate();
-    this.staffPolicy.add(orgId);
+    this.orgPolicies.set(orgId, { ...(policy ?? this.copyInstancePolicy()), privateReset: true });
+    return Promise.resolve(true);
+  }
+  ensureOrgLoginPolicy(orgId: string, patch: Readonly<OrgLoginPolicyPatch>): Promise<boolean> {
+    const policy = this.orgPolicies.get(orgId);
+    if (
+      policy &&
+      policy.forceMfa === patch.forceMfa &&
+      policy.allowRegister === patch.allowRegister &&
+      policy.mfaInitSkipLifetime === patch.mfaInitSkipLifetime
+    ) {
+      return Promise.resolve(false);
+    }
+    this.mutate();
+    this.orgPolicies.set(orgId, {
+      ...(policy ?? this.copyInstancePolicy()),
+      forceMfa: patch.forceMfa,
+      allowRegister: patch.allowRegister,
+      mfaInitSkipLifetime: patch.mfaInitSkipLifetime,
+    });
     return Promise.resolve(true);
   }
   addSecondFactor(type: SecondFactorType): Promise<boolean> {
@@ -493,6 +553,7 @@ describe('runProdBootstrap', () => {
     const adminId = api.userIdOf(ADMIN_EMAIL);
     expect(first.firstAdminUserId).toBe(adminId);
     expect(api.members.get(`${STAFF}:${adminId}`)).toEqual([FOUNDER_ORG_ROLE]);
+    expect(api.iamMembers.get(adminId)).toEqual([FIRST_ADMIN_IAM_ROLE]);
     expect(await api.findAuthorization(adminId)).toEqual(
       expect.objectContaining({ roleKeys: [FIRST_ADMIN_ROLE] }),
     );
@@ -518,6 +579,125 @@ describe('runProdBootstrap', () => {
     expect(api.mutations).toBe(mutationsAfterFirst);
     expect(api.pats.get(provisionerId)).toHaveLength(1);
   });
+
+  it('pins forceMfa on the staff org policy, which keeps TOTP and private password reset', async () => {
+    const { api, deps } = setup();
+    const pinned: [string, OrgLoginPolicyPatch][] = [];
+    const ensureOrgLoginPolicy = api.ensureOrgLoginPolicy.bind(api);
+    api.ensureOrgLoginPolicy = (orgId, patch) => {
+      pinned.push([orgId, { ...patch }]);
+      return ensureOrgLoginPolicy(orgId, patch);
+    };
+    await runProdBootstrap(deps);
+    expect(pinned).toEqual([[STAFF, STAFF_LOGIN_POLICY]]);
+    expect(STAFF_LOGIN_POLICY).toEqual(
+      expect.objectContaining({ allowRegister: false, forceMfa: true, mfaInitSkipLifetime: '0s' }),
+    );
+    // A custom org policy keeps its own factor list, so it must have been copied after TOTP was allowed.
+    expect(api.orgPolicies.get(STAFF)).toEqual({
+      forceMfa: true,
+      allowRegister: false,
+      mfaInitSkipLifetime: '0s',
+      privateReset: true,
+      secondFactors: ['SECOND_FACTOR_TYPE_OTP'],
+    });
+  });
+
+  it('turns forceMfa on for a staff org policy that was made custom before it', async () => {
+    const { api, deps } = setup();
+    api.orgPolicies.set(STAFF, {
+      forceMfa: false,
+      allowRegister: false,
+      mfaInitSkipLifetime: undefined,
+      privateReset: true,
+      secondFactors: ['SECOND_FACTOR_TYPE_OTP'],
+    });
+    const result = await runProdBootstrap(deps);
+    expect(api.orgPolicies.get(STAFF)?.forceMfa).toBe(true);
+    expect(api.orgPolicies.get(STAFF)?.mfaInitSkipLifetime).toBe('0s');
+    expect(result.changes).toContain(
+      'staff login policy: forceMfa on, MFA setup not skippable, no self-registration',
+    );
+  });
+
+  it.each([
+    ['a machine user', { kind: 'machine' as const }, /machine user/],
+    [
+      'deactivated',
+      { kind: 'human' as const, state: 'USER_STATE_INACTIVE' },
+      /USER_STATE_INACTIVE/,
+    ],
+    ['locked', { state: 'USER_STATE_LOCKED' }, /not active/],
+    [
+      'someone else by email',
+      { kind: 'human' as const, email: 'other@techrida.com' },
+      /different email/,
+    ],
+  ])(
+    'refuses an existing first admin that is %s, before any write',
+    async (_label, extra, message) => {
+      const { api, files, deps } = setup();
+      const adminId = api.preexisting(STAFF, ADMIN_EMAIL, extra);
+      await expect(runProdBootstrap(deps)).rejects.toThrow(message);
+      expect(api.mutations).toBe(0);
+      expect(api.members.has(`${STAFF}:${adminId}`)).toBe(false);
+      expect(api.iamMembers.has(adminId)).toBe(false);
+      expect(await files.read(API_ENV_FILE)).toBeUndefined();
+    },
+  );
+
+  it('accepts an existing first admin whose profile email differs only in case', async () => {
+    const { api, deps } = setup();
+    const adminId = api.preexisting(STAFF, ADMIN_EMAIL, {
+      kind: 'human',
+      state: 'USER_STATE_ACTIVE',
+      email: ADMIN_EMAIL.toUpperCase(),
+    });
+    const result = await runProdBootstrap({
+      ...deps,
+      firstAdmin: { ...deps.firstAdmin!, password: '' },
+    });
+    expect(result.firstAdminUserId).toBe(adminId);
+    expect(api.iamMembers.get(adminId)).toEqual([FIRST_ADMIN_IAM_ROLE]);
+  });
+
+  it('warns, without re-adding, when the first admin is an instance member without IAM_OWNER', async () => {
+    const { api, deps } = setup();
+    const adminId = api.preexisting(STAFF, ADMIN_EMAIL, { kind: 'human' });
+    api.iamMembers.set(adminId, ['IAM_USER_MANAGER']);
+    const result = await runProdBootstrap({
+      ...deps,
+      firstAdmin: { ...deps.firstAdmin!, password: '' },
+    });
+    expect(api.iamMembers.get(adminId)).toEqual(['IAM_USER_MANAGER']);
+    expect(result.warnings.join('\n')).toMatch(/instance member without IAM_OWNER/);
+  });
+
+  it.each([
+    ['IAM_OWNER on the instance', 'iam', 'IAM_OWNER'],
+    ['ORG_OWNER on the staff org', 'org', 'ORG_OWNER'],
+  ])(
+    'refuses a provisioner that holds %s, and issues or writes no PAT',
+    async (label, where, role) => {
+      const { api, files, deps } = setup();
+      const id = api.preexisting(STAFF, PROVISIONER_USER, { kind: 'machine' });
+      api.members.set(
+        `${STAFF}:${id}`,
+        where === 'org' ? [...PROVISIONER_ROLES, role] : [...PROVISIONER_ROLES],
+      );
+      api.iamMembers.set(
+        id,
+        where === 'iam' ? [...PROVISIONER_IAM_ROLES, role] : [...PROVISIONER_IAM_ROLES],
+      );
+      // A token from an earlier run must not be reused either.
+      await files.write(API_ENV_FILE, 'ZITADEL_PROVISIONER_TOKEN=old-token\n');
+      api.pats.set(id, [{ id: 'old-pat' }]);
+      await expect(runProdBootstrap(deps)).rejects.toThrow(label);
+      expect(api.mutations).toBe(0);
+      expect(api.pats.get(id)).toEqual([{ id: 'old-pat' }]);
+      expect(await files.read(API_ENV_FILE)).toBe('ZITADEL_PROVISIONER_TOKEN=old-token\n');
+    },
+  );
 
   it('does not change the password of a first admin that already exists', async () => {
     const { api, deps } = setup();
@@ -667,6 +847,35 @@ describe('finalizeProdBootstrap', () => {
     const { api, removed, deps } = await finalizeDeps();
     api.members.set(`${STAFF}:${api.userIdOf(ADMIN_EMAIL)}`, ['ORG_USER_MANAGER']);
     await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/not ORG_OWNER/);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses when the first admin is not IAM_OWNER on the instance', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.iamMembers.set(api.userIdOf(ADMIN_EMAIL), ['IAM_USER_MANAGER']);
+    const before = api.mutations;
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/not IAM_OWNER on the instance/);
+    expect(api.mutations).toBe(before);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses when the first admin was deactivated since the bootstrap', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.deactivated.add(api.userIdOf(ADMIN_EMAIL));
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/USER_STATE_INACTIVE, not active/);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses without the first admin email (BOS_FIRST_ADMIN_EMAIL unset at finalize)', async () => {
+    const { removed, deps } = await finalizeDeps();
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        bootstrap: { ...deps.bootstrap, firstAdminUserId: undefined, firstAdminEmail: undefined },
+      }),
+    ).rejects.toThrow(/BOS_FIRST_ADMIN_EMAIL/);
     expect(removed).toEqual([]);
   });
 
