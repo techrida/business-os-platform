@@ -60,7 +60,6 @@ fi
 mkdir -p "$(dirname "$out")"
 tmp="$(mktemp "$(dirname "$out")/.caddy-root.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
-rm -f "$out" # never leave an old certificate behind if the copy fails
 
 # Caddy writes the root CA when it loads its first "tls internal" site, so allow a short wait.
 copied=""
