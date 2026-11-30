@@ -5,8 +5,10 @@
 # upload scan needs. Without it, uploads stay unscanned.
 #
 # Make the .env with `bash infra/scripts/make-prod-env.sh --smtp-url <url>` (fresh secrets, mode 0600, idempotent).
-# It sets BOS_RUNTIME_DIR, BOS_CA_CERT_PATH and BOS_ZITADEL_ENV_DIR to one absolute runtime directory, so nothing in
-# production reads the developer directory: the CA file and the seed outputs live there.
+# It sets BOS_RUNTIME_DIR, BOS_CA_CERT_PATH and BOS_ZITADEL_ENV_DIR to one absolute runtime directory outside the
+# checkout (default ~/.local/state/bos/runtime), so nothing in production reads the developer directory: the CA file
+# and the seed outputs live there. compose.yaml falls back to BOS_RUNTIME_DIR for the seed outputs when
+# BOS_ZITADEL_ENV_DIR is unset.
 #
 # Edge: Caddy publishes HTTPS only, on BIND_ADDR:CADDY_HTTPS_PORT (default 127.0.0.1:8443). The host's own edge proxy
 # terminates the public TLS and forwards to it; CADDY_TLS=internal behind that edge, and CADDY_TRUSTED_PROXIES names
@@ -15,15 +17,22 @@
 # First start, in order (not yet run on a real server):
 #   1. core:      ... --profile core up -d --wait
 #   2. edge CA:   docker compose ... cp caddy:/data/caddy/pki/authorities/local/root.crt "$BOS_RUNTIME_DIR/caddy-root.crt"
+#                 then chmod 644 "$BOS_RUNTIME_DIR/caddy-root.crt": the app containers run as non-root users and must
+#                 be able to read it (docker compose cp keeps the container's mode, which may not allow that).
 #   3. migrate:   ... --profile app run --rm migrate
 #   4. bootstrap: ... --profile tools run --rm bootstrap-prod
 #      (set BOS_FIRST_ADMIN_EMAIL, _GIVEN_NAME, _FAMILY_NAME and _PASSWORD for the first run; the password is never
 #      overwritten later). It refuses a local issuer, http, and any dev persona, dev org or dev party, then creates
-#      the project, roles, apps, the provisioner, the webhook, the first admin (founder + ORG_OWNER, MFA forced) and
-#      the tenancy rows, and writes zitadel.env, zitadel-api.env and zitadel-portal.env into BOS_RUNTIME_DIR.
+#      the project, roles, apps, the provisioner, the webhook, the first admin (founder + ORG_OWNER on the staff org +
+#      IAM_OWNER on the instance, MFA forced on both the instance and the staff org) and the tenancy rows, and writes
+#      zitadel.env, zitadel-api.env and zitadel-portal.env into BOS_RUNTIME_DIR.
 #   5. app:       the full `up` command above
 #   6. finalize:  ... --profile tools run --rm bootstrap-prod node tools/seed-zitadel/dist/bootstrap-prod.js --finalize
-#      retires the first-instance human admin, deactivates bos-bootstrap-sa, revokes its PATs and deletes admin.pat.
+#      Keep BOS_FIRST_ADMIN_EMAIL set: finalize re-runs the bootstrap and refuses unless that admin is active and holds
+#      ORG_OWNER and IAM_OWNER (and while the bootstrap has warnings). It then deactivates the first-instance human
+#      admin (ZITADEL_ADMIN_USERNAME), deactivates bos-bootstrap-sa (which stops all its tokens from authenticating),
+#      tries to revoke that account's PATs (best effort: after the deactivation ZITADEL may refuse), and deletes
+#      admin.pat. The Login UI's own PAT (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs it.
 #   bootstrap-prod runs tools/seed-zitadel/dist from the repo mount: build it (with packages/contracts) first.
 #   It reaches ZITADEL on the internal network (http://zitadel-api:8080 with the public Host header), so the public
 #   auth host stays restricted to sign-in paths (infra/caddy/auth-restricted.caddy).
@@ -69,11 +78,12 @@ services:
       ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_TLS: ${ZITADEL_SMTP_TLS:-}
       ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_FROM: ${ZITADEL_SMTP_FROM:-}
       ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_FROMNAME: ${ZITADEL_SMTP_FROM_NAME:-}
-      # Prod must choose an expiry for the two bootstrap tokens (compose.yaml defaults to 2099 for dev). Required, so
-      # a prod start without it fails instead of minting tokens that never expire (CR-10). Format:
-      # ZITADEL_PAT_EXPIRATION=2027-01-01T00:00:00Z. It only applies when the first instance is created.
+      # Prod must choose an expiry for the two first-instance tokens (compose.yaml defaults to 2099 for dev). Required,
+      # so a prod start without them fails instead of minting tokens that never expire (CR-10). Both only apply when
+      # the first instance is created. Two dates, because the tokens live differently: the bootstrap service
+      # account's PAT is short (finalize retires it), while the Login UI keeps using its PAT for as long as it runs.
       ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: ${ZITADEL_PAT_EXPIRATION:?set ZITADEL_PAT_EXPIRATION in .env (RFC 3339, e.g. 2027-01-01T00:00:00Z; prod tokens must expire)}
-      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_PAT_EXPIRATION:?set ZITADEL_PAT_EXPIRATION in .env (RFC 3339, e.g. 2027-01-01T00:00:00Z; prod tokens must expire)}
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION:?set ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION in .env (RFC 3339, e.g. 2028-01-01T00:00:00Z; persistent Login UI token)}
   zitadel-login:
     <<: *restart
   api:
