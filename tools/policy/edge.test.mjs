@@ -4,12 +4,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  constants,
-  accessSync,
   chmodSync,
+  closeSync,
+  constants,
+  fstatSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -227,9 +229,14 @@ test('every reverse_proxy sends X-Forwarded-For as {client_ip}', () => {
 
 test('export-ca.sh copies the Caddy root CA for any compose project', () => {
   const url = new URL('../../infra/scripts/export-ca.sh', import.meta.url);
-  assert.ok(existsSync(url));
-  accessSync(url, constants.X_OK);
-  const script = readFileSync(url, 'utf8');
+  const fd = openSync(url, constants.O_RDONLY);
+  let script;
+  try {
+    assert.notEqual(fstatSync(fd).mode & 0o111, 0, 'export-ca.sh is executable');
+    script = readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
   assert.match(script, /--project \| --out\)/);
   assert.match(script, /project="\$\{COMPOSE_PROJECT_NAME:-bos\}"/);
   assert.match(script, /\.dev\/caddy-root\.crt/);
