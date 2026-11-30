@@ -269,6 +269,12 @@ export interface UserInfo {
   preferredLoginName: string;
   /** Machine users only. */
   hasSecret: boolean;
+  /** Set by findUser from ListUsers; absent where a caller built the record itself. */
+  kind?: 'human' | 'machine';
+  /** ZITADEL's user state, e.g. USER_STATE_ACTIVE. */
+  state?: string;
+  /** Human users only: the email on the profile. */
+  email?: string;
 }
 export interface GrantInfo {
   grantedOrgId: string;
@@ -573,6 +579,8 @@ const UserList = z.object({
       z.object({
         userId: Str.min(1),
         preferredLoginName: Str.default(''),
+        state: Str.optional(),
+        human: z.object({ email: z.object({ email: Str.optional() }).optional() }).optional(),
         machine: z.object({ hasSecret: z.boolean().default(false) }).optional(),
       }),
     )
@@ -951,13 +959,17 @@ export class ZitadelClient
       'ListUsers',
     );
     const user = res.result[0];
-    return (
-      user && {
-        id: user.userId,
-        preferredLoginName: user.preferredLoginName,
-        hasSecret: user.machine?.hasSecret ?? false,
-      }
-    );
+    if (!user) return undefined;
+    const kind = user.human ? 'human' : user.machine ? 'machine' : undefined;
+    const email = user.human?.email?.email;
+    return {
+      id: user.userId,
+      preferredLoginName: user.preferredLoginName,
+      hasSecret: user.machine?.hasSecret ?? false,
+      ...(kind ? { kind } : {}),
+      ...(user.state ? { state: user.state } : {}),
+      ...(email ? { email } : {}),
+    };
   }
 
   async createHumanUser(spec: HumanSpec): Promise<UserInfo> {
@@ -1155,7 +1167,12 @@ export class ZitadelClient
     );
     if (!inherited && matches) return false;
 
-    const body: Record<string, unknown> = {};
+    // The write replaces the whole policy, so the reset and enumeration settings ride along too: dropping them
+    // would turn ignoreUnknownUsernames off on an org whose policy ensureStaffLoginPolicy already set.
+    const body: Record<string, unknown> = {
+      hidePasswordReset: policy.hidePasswordReset,
+      ignoreUnknownUsernames: policy.ignoreUnknownUsernames,
+    };
     for (const key of CARRY_OVER) if (policy[key] !== undefined) body[key] = policy[key];
     Object.assign(body, patch);
 

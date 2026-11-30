@@ -54,6 +54,8 @@ import {
   ZitadelError,
   createInternalHttpTransport,
   type AppInfo,
+  type OrgLoginPolicyPatch,
+  type UserInfo,
   type ZitadelPatRevokeApi,
 } from './zitadel-client.js';
 
@@ -61,6 +63,22 @@ import {
 export const PROD_WEBHOOK_URL = 'http://api:3001/v1/hooks/zitadel';
 /** The project role of the first real admin. */
 export const FIRST_ADMIN_ROLE = 'founder';
+/**
+ * The first real admin's instance role. Finalize retires the first-instance admin and deactivates the IAM_OWNER
+ * bootstrap account, so without this nobody active could manage the instance afterwards.
+ */
+export const FIRST_ADMIN_IAM_ROLE = 'IAM_OWNER';
+const ACTIVE_STATE = 'USER_STATE_ACTIVE';
+/**
+ * The staff org's own login policy. ensureStaffLoginPolicy gives the staff org a custom policy, and a custom org
+ * policy no longer follows the instance one, so forceMfa is pinned on it directly.
+ */
+export const STAFF_LOGIN_POLICY: Readonly<OrgLoginPolicyPatch> = {
+  allowRegister: false,
+  forceMfa: true,
+  forceMfaLocalOnly: false,
+  mfaInitSkipLifetime: '0s',
+};
 /** Party codes only the dev seed creates (SEED_PARTIES and EXTRA_VENDORS). */
 export const DEV_PARTY_CODES = [
   'CUST-DEV',
@@ -98,6 +116,7 @@ export type ProdApi = Pick<
   | 'addIamMember'
   | 'ensureInstancePasswordReset'
   | 'ensureStaffLoginPolicy'
+  | 'ensureOrgLoginPolicy'
   | 'addSecondFactor'
   | 'updateLoginPolicy'
   | 'updateOidcSettings'
@@ -147,6 +166,8 @@ export interface ProdBootstrapDeps {
 export interface ProdBootstrapResult {
   staffOrgId: string;
   firstAdminUserId: string | undefined;
+  /** The login name finalize looks the first admin up by, to check that it is still active. */
+  firstAdminEmail: string | undefined;
   changes: string[];
   warnings: string[];
 }
@@ -268,6 +289,33 @@ function assertFirstAdminEmail(email: string): void {
   }
 }
 
+/**
+ * An existing user under the first admin's email becomes ORG_OWNER and IAM_OWNER, so it must be that person:
+ * a human, active, with the same email.
+ */
+function assertExistingAdminUsable(user: UserInfo, email: string): void {
+  if (user.kind === 'machine') {
+    throw new Error(
+      `bootstrap-prod refused: the existing user ${email} is a machine user, not a person`,
+    );
+  }
+  if (user.state !== undefined && user.state !== ACTIVE_STATE) {
+    throw new Error(
+      `bootstrap-prod refused: the existing user ${email} is ${user.state}, not active. Reactivate it in the ` +
+        'ZITADEL console or pick another first admin.',
+    );
+  }
+  if (user.email !== undefined && user.email.toLowerCase() !== email.toLowerCase()) {
+    throw new Error(
+      `bootstrap-prod refused: the existing user ${email} has a different email address on its profile`,
+    );
+  }
+}
+
+/** Roles a member holds beyond the allowed ones. */
+const extraRoles = (have: readonly string[] | undefined, allowed: readonly string[]): string[] =>
+  (have ?? []).filter((role) => !allowed.includes(role));
+
 // ---------------------------------------------------------------------------------------------- bootstrap
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
@@ -296,6 +344,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   await assertNoDevPersonasInZitadel(api, staffOrgId);
   await assertNoDevPersonasInDb(store);
   const existingAdmin = firstAdmin ? await api.findUser(staffOrgId, firstAdmin.email) : undefined;
+  if (firstAdmin && existingAdmin) assertExistingAdminUsable(existingAdmin, firstAdmin.email);
   if (firstAdmin && !existingAdmin) {
     if (!firstAdmin.password) {
       throw new Error(
@@ -310,6 +359,25 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
         'bootstrap-prod refused: the first admin needs a given name and a family name',
       );
     }
+  }
+  // The provisioner's PAT goes into every api and worker container: refuse to issue or reuse it while the account
+  // holds more than it needs (IAM_OWNER, ORG_OWNER, ...).
+  const existingProvisioner = await api.findUser(staffOrgId, PROVISIONER_USER);
+  const provisionerOrgRoles = existingProvisioner
+    ? await api.listOrgMemberRoles(staffOrgId, existingProvisioner.id)
+    : undefined;
+  const provisionerIamRoles = existingProvisioner
+    ? await api.listIamMemberRoles(existingProvisioner.id)
+    : undefined;
+  const overprivileged = [
+    ...extraRoles(provisionerOrgRoles, PROVISIONER_ROLES).map((r) => `${r} on the staff org`),
+    ...extraRoles(provisionerIamRoles, PROVISIONER_IAM_ROLES).map((r) => `${r} on the instance`),
+  ];
+  if (overprivileged.length > 0) {
+    throw new Error(
+      `bootstrap-prod refused: ${PROVISIONER_USER} holds ${overprivileged.join(', ')}, more than it needs, so its ` +
+        'token is neither issued nor reused. Remove those roles in the ZITADEL console, then run bootstrap-prod again.',
+    );
   }
 
   // --- Project, roles, role assertion, authorization required. ---
@@ -338,18 +406,22 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   }
 
   // --- Login and token policies. forceMfa is safe from the start: no user has signed in yet, and Login V2
-  // walks the first admin through TOTP enrollment on the first sign-in. ---
+  // walks the first admin through TOTP enrollment on the first sign-in. The instance gets TOTP and forceMfa
+  // first: a custom staff policy created after that copies both, including the factor list it cannot update. ---
   if (await api.ensureInstancePasswordReset()) {
     changed('configured the instance login policy for private password reset');
-  }
-  if (await api.ensureStaffLoginPolicy(staffOrgId)) {
-    changed('configured staff login policy for invitations and private password reset');
   }
   if (await api.addSecondFactor('SECOND_FACTOR_TYPE_OTP')) {
     changed('allowed TOTP as a second factor in the login policy');
   }
   if (await api.updateLoginPolicy(FORCE_MFA_POLICY)) {
     changed('login policy: forceMfa on, MFA setup not skippable');
+  }
+  if (await api.ensureStaffLoginPolicy(staffOrgId)) {
+    changed('configured staff login policy for invitations and private password reset');
+  }
+  if (await api.ensureOrgLoginPolicy(staffOrgId, STAFF_LOGIN_POLICY)) {
+    changed('staff login policy: forceMfa on, MFA setup not skippable, no self-registration');
   }
   if (await api.updateOidcSettings({ accessTokenLifetime: ACCESS_TOKEN_LIFETIME })) {
     changed(`set OIDC access-token lifetime to ${ACCESS_TOKEN_LIFETIME}`);
@@ -407,7 +479,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   };
 
   // --- The provisioner: org user manager on staff, IAM_ORG_MANAGER on the instance, never IAM_OWNER. ---
-  let provisioner = await api.findUser(staffOrgId, PROVISIONER_USER);
+  let provisioner = existingProvisioner;
   if (!provisioner) {
     provisioner = await api.createMachineUser({
       orgId: staffOrgId,
@@ -418,7 +490,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     });
     changed(`created machine user ${PROVISIONER_USER}`);
   }
-  const memberRoles = await api.listOrgMemberRoles(staffOrgId, provisioner.id);
+  const memberRoles = provisionerOrgRoles;
   if (memberRoles === undefined) {
     await api.addOrgMember(staffOrgId, provisioner.id, [...PROVISIONER_ROLES]);
     changed(`made ${PROVISIONER_USER} ${PROVISIONER_ROLES.join(' + ')} on the staff org`);
@@ -431,7 +503,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       );
     }
   }
-  const iamRoles = await api.listIamMemberRoles(provisioner.id);
+  const iamRoles = provisionerIamRoles;
   if (iamRoles === undefined) {
     await api.addIamMember(provisioner.id, [...PROVISIONER_IAM_ROLES]);
     changed(`made ${PROVISIONER_USER} ${PROVISIONER_IAM_ROLES.join(' + ')} on the instance`);
@@ -493,7 +565,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     );
   }
 
-  // --- The first real admin: founder in the project, ORG_OWNER on the staff org. ---
+  // --- The first real admin: founder in the project, ORG_OWNER on the staff org, IAM_OWNER on the instance. ---
   let firstAdminUserId: string | undefined;
   if (!firstAdmin) {
     warn(
@@ -526,6 +598,16 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
           'ZITADEL console (Organization > Members), then run bootstrap-prod again.',
       );
     }
+    const iamRoles = await api.listIamMemberRoles(user.id);
+    if (iamRoles === undefined) {
+      await api.addIamMember(user.id, [FIRST_ADMIN_IAM_ROLE]);
+      changed(`made first admin ${firstAdmin.email} ${FIRST_ADMIN_IAM_ROLE} on the instance`);
+    } else if (!iamRoles.includes(FIRST_ADMIN_IAM_ROLE)) {
+      warn(
+        `first admin ${firstAdmin.email} is an instance member without ${FIRST_ADMIN_IAM_ROLE}. Add it in the ` +
+          'ZITADEL console (Instance > Members), then run bootstrap-prod again.',
+      );
+    }
   }
 
   // --- Runtime env files (mode 0600). The token file first: it is the one ZITADEL cannot show again. ---
@@ -556,7 +638,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   if (kernelChanges > 0)
     changed(`seeded ${kernelChanges} kernel row(s) (grants, workflows, INR peg)`);
 
-  return { staffOrgId, firstAdminUserId, changes, warnings };
+  return { staffOrgId, firstAdminUserId, firstAdminEmail: firstAdmin?.email, changes, warnings };
 }
 
 // ---------------------------------------------------------------------------------------------- finalize
@@ -564,7 +646,12 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
 export interface ProdFinalizeDeps {
   api: Pick<
     ProdApi,
-    'findUser' | 'deactivateUser' | 'listOrgMemberRoles' | 'listPats' | 'removePat'
+    | 'findUser'
+    | 'deactivateUser'
+    | 'listOrgMemberRoles'
+    | 'listIamMemberRoles'
+    | 'listPats'
+    | 'removePat'
   >;
   /** The bootstrap run that preceded this finalize, in the same process. */
   bootstrap: ProdBootstrapResult;
@@ -578,26 +665,44 @@ export interface ProdFinalizeDeps {
 /**
  * The last production step: retire the first-instance human admin (a shared password from .env), deactivate the
  * IAM_OWNER bootstrap service account, revoke its tokens where ZITADEL still lets it, and delete admin.pat.
- * Refuses while the bootstrap has warnings: each one needs the bootstrap token to fix.
+ * Refuses while the bootstrap has warnings (each one needs the bootstrap token to fix), and unless the first real
+ * admin is active and holds ORG_OWNER on the staff org and IAM_OWNER on the instance, so someone can still manage
+ * both afterwards.
  */
 export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
   const { api, bootstrap, adminUsername, patFile, removeFile, log } = deps;
-  const { staffOrgId, firstAdminUserId } = bootstrap;
+  const { staffOrgId, firstAdminUserId, firstAdminEmail } = bootstrap;
   if (bootstrap.warnings.length > 0) {
     throw new Error(
       `--finalize refused: ${bootstrap.warnings.length} manual step(s) above still need the bootstrap token. ` +
         'Do them, run bootstrap-prod again, then finalize.',
     );
   }
-  if (!firstAdminUserId) {
+  if (!firstAdminUserId || !firstAdminEmail) {
     throw new Error(
-      '--finalize refused: no first admin exists to take over from the bootstrap accounts.',
+      '--finalize refused: no first admin exists to take over from the bootstrap accounts ' +
+        '(keep BOS_FIRST_ADMIN_EMAIL set for --finalize).',
+    );
+  }
+  const firstAdminUser = await api.findUser(staffOrgId, firstAdminEmail);
+  if (!firstAdminUser || firstAdminUser.id !== firstAdminUserId) {
+    throw new Error(`--finalize refused: the first admin ${firstAdminEmail} was not found again.`);
+  }
+  if (firstAdminUser.state !== undefined && firstAdminUser.state !== ACTIVE_STATE) {
+    throw new Error(
+      `--finalize refused: the first admin ${firstAdminEmail} is ${firstAdminUser.state}, not active.`,
     );
   }
   const ownerRoles = await api.listOrgMemberRoles(staffOrgId, firstAdminUserId);
   if (!ownerRoles?.includes(FOUNDER_ORG_ROLE)) {
     throw new Error(
       `--finalize refused: the first admin is not ${FOUNDER_ORG_ROLE} on the staff org.`,
+    );
+  }
+  const instanceRoles = await api.listIamMemberRoles(firstAdminUserId);
+  if (!instanceRoles?.includes(FIRST_ADMIN_IAM_ROLE)) {
+    throw new Error(
+      `--finalize refused: the first admin is not ${FIRST_ADMIN_IAM_ROLE} on the instance.`,
     );
   }
   const account = await api.findUser(staffOrgId, BOOTSTRAP_SA_USER);
