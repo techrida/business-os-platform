@@ -9,7 +9,9 @@
 #     the checkout (so never in a Docker build context); once the .env names one, re-runs reuse it from anywhere.
 #   - Operator text that may hold `$`, spaces or quotes (SMTP_URL, MAIL_FROM, CADDY_TRUSTED_PROXIES, the paths and
 #     the admin username) is written single-quoted, which compose reads literally: a `$` in an SMTP password is never
-#     interpolated. A value with a single quote, a newline or a carriage return is refused.
+#     interpolated. A value with a single quote, a newline, a carriage return or a trailing backslash is refused.
+#   - The runtime directory is refused inside this repository checkout, where a `COPY . .` build or a `git add`
+#     could pick up its secrets.
 # Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE.
 #
 # Usage (repo root):
@@ -28,6 +30,8 @@
 #   --admin-username <name> [bootstrap-admin@bos.techrida.com]
 set -euo pipefail
 umask 077
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 
 out=.env
 entry_host=bos.techrida.com
@@ -119,6 +123,13 @@ unquote() {
   if [[ $v =~ ^\'(.*)\'$ || $v =~ ^\"(.*)\"$ ]]; then v=${BASH_REMATCH[1]}; fi
   printf '%s' "$v"
 }
+# An unquoted or double-quoted SMTP_URL with a `$` is interpolated by compose: its password would silently change.
+smtp_existing=${have[SMTP_URL]:-}
+if [ -n "$smtp_existing" ] && [[ ! $smtp_existing =~ ^\'.*\'$ ]] && [[ $smtp_existing == *'$'* ]]; then
+  die "SMTP_URL in $out holds a \$ outside single quotes, which compose would interpolate;" \
+    "wrap the value in single quotes (SMTP_URL='...') and run again"
+fi
+
 existing_runtime=$(unquote "${have[BOS_RUNTIME_DIR]:-}")
 if [ -n "$existing_runtime" ]; then
   [[ $existing_runtime == /* ]] || die "BOS_RUNTIME_DIR in $out must be an absolute path"
@@ -129,6 +140,33 @@ if [ -n "$existing_runtime" ]; then
 elif [ -z "$runtime_dir" ]; then
   runtime_dir="${XDG_STATE_HOME:-${HOME:?set HOME or pass --runtime-dir}/.local/state}/bos/runtime"
 fi
+# The physical path, even before the directory exists: one component at a time, following each existing directory
+# (and its symlinks) with `pwd -P`, so a `..` after a part that does not exist yet resolves the way mkdir -p will.
+physical_path() {
+  local path=$1 resolved=/ part
+  local -a parts
+  [[ $path == /* ]] || path="$PWD/$path"
+  IFS=/ read -ra parts <<<"$path"
+  for part in "${parts[@]}"; do
+    case $part in
+      '' | .) ;;
+      ..) resolved=$(dirname "$resolved") ;;
+      *)
+        resolved="${resolved%/}/$part"
+        [ ! -d "$resolved" ] || resolved=$(cd "$resolved" && pwd -P)
+        ;;
+    esac
+  done
+  printf '%s' "$resolved"
+}
+refuse_in_checkout() {
+  if [ "$1" = "$repo_root" ] || [[ $1 == "$repo_root"/* ]]; then
+    die "BOS_RUNTIME_DIR $1 is inside the repository checkout $repo_root, where a Docker build (COPY . .)" \
+      "or git add could pick up its secrets; move BOS_RUNTIME_DIR outside the checkout (or pass --runtime-dir" \
+      "with a directory outside it)"
+  fi
+}
+refuse_in_checkout "$(physical_path "$runtime_dir")"
 mkdir -p "$runtime_dir"
 chmod 700 "$runtime_dir"
 runtime_dir=$(cd "$runtime_dir" && pwd -P)
@@ -141,10 +179,12 @@ set_key() {
   want[$1]=$2
 }
 # A single-quoted dotenv value is literal for compose: no `$` interpolation, no escapes. Empty stays empty.
-# Single quotes are refused here, in the main shell (a `die` inside `$(...)` would only end the subshell).
+# Single quotes are refused here, in the main shell (a `die` inside `$(...)` would only end the subshell), and so is
+# a trailing backslash, which compose reads as escaping the closing quote.
 for pair in "--trusted-proxies:$trusted_proxies" "--runtime-dir:$runtime_dir" "--smtp-url:$smtp_url" \
   "--mail-from:$mail_from" "--admin-username:$admin_username"; do
   [[ ${pair#*:} != *"'"* ]] || die "${pair%%:*} must not contain a single quote"
+  [[ ${pair#*:} != *'\' ]] || die "${pair%%:*} must not end in a backslash"
 done
 literal() { [ -z "$1" ] || printf "'%s'" "$1"; }
 
