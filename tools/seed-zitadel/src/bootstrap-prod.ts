@@ -294,20 +294,21 @@ function assertFirstAdminEmail(email: string): void {
  * a human, active, with the same email.
  */
 function assertExistingAdminUsable(user: UserInfo, email: string): void {
-  if (user.kind === 'machine') {
+  // Each check needs positive evidence: a field ZITADEL did not report fails it.
+  if (user.kind !== 'human') {
     throw new Error(
-      `bootstrap-prod refused: the existing user ${email} is a machine user, not a person`,
+      `bootstrap-prod refused: the existing user ${email} is ${user.kind === 'machine' ? 'a machine user' : 'of an unknown kind'}, not a person`,
     );
   }
-  if (user.state !== undefined && user.state !== ACTIVE_STATE) {
+  if (user.state !== ACTIVE_STATE) {
     throw new Error(
-      `bootstrap-prod refused: the existing user ${email} is ${user.state}, not active. Reactivate it in the ` +
-        'ZITADEL console or pick another first admin.',
+      `bootstrap-prod refused: the existing user ${email} is ${user.state ?? 'in an unknown state'}, not active. ` +
+        'Reactivate it in the ZITADEL console or pick another first admin.',
     );
   }
-  if (user.email !== undefined && user.email.toLowerCase() !== email.toLowerCase()) {
+  if (user.email?.toLowerCase() !== email.toLowerCase()) {
     throw new Error(
-      `bootstrap-prod refused: the existing user ${email} has a different email address on its profile`,
+      `bootstrap-prod refused: the existing user ${email} has a different or no email address on its profile`,
     );
   }
 }
@@ -363,6 +364,12 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   // The provisioner's PAT goes into every api and worker container: refuse to issue or reuse it while the account
   // holds more than it needs (IAM_OWNER, ORG_OWNER, ...).
   const existingProvisioner = await api.findUser(staffOrgId, PROVISIONER_USER);
+  if (existingProvisioner && existingProvisioner.kind !== 'machine') {
+    throw new Error(
+      `bootstrap-prod refused: the existing ${PROVISIONER_USER} is not a machine user, so it is granted no roles ` +
+        'and its token is neither issued nor reused. Remove or rename that user in the ZITADEL console.',
+    );
+  }
   const provisionerOrgRoles = existingProvisioner
     ? await api.listOrgMemberRoles(staffOrgId, existingProvisioner.id)
     : undefined;
@@ -688,9 +695,12 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
   if (!firstAdminUser || firstAdminUser.id !== firstAdminUserId) {
     throw new Error(`--finalize refused: the first admin ${firstAdminEmail} was not found again.`);
   }
-  if (firstAdminUser.state !== undefined && firstAdminUser.state !== ACTIVE_STATE) {
+  if (firstAdminUser.kind !== 'human') {
+    throw new Error(`--finalize refused: the first admin ${firstAdminEmail} is not a human user.`);
+  }
+  if (firstAdminUser.state !== ACTIVE_STATE) {
     throw new Error(
-      `--finalize refused: the first admin ${firstAdminEmail} is ${firstAdminUser.state}, not active.`,
+      `--finalize refused: the first admin ${firstAdminEmail} is ${firstAdminUser.state ?? 'in an unknown state'}, not active.`,
     );
   }
   const ownerRoles = await api.listOrgMemberRoles(staffOrgId, firstAdminUserId);
