@@ -283,7 +283,7 @@ test('workspace and portal cannot see the provisioner token or signing key', () 
   assert.ok(envFiles(service(base, 'portal')).includes('zitadel.env'));
 });
 
-test('the admin token volume is mounted in zitadel-api and seed-zitadel only', () => {
+test('the admin token volume is mounted in zitadel-api, seed-zitadel and bootstrap-prod only', () => {
   assert.ok(
     'zitadel-admin' in (base.volumes ?? {}),
     'compose.yaml declares no zitadel-admin volume',
@@ -294,7 +294,36 @@ test('the admin token volume is mounted in zitadel-api and seed-zitadel only', (
       if (mounts(svc).some((m) => m.source === 'zitadel-admin')) holders.push(`${file}:${name}`);
     }
   }
-  assert.deepEqual(holders.sort(), ['compose.yaml:seed-zitadel', 'compose.yaml:zitadel-api']);
+  assert.deepEqual(holders.sort(), [
+    'compose.prod.yaml:bootstrap-prod',
+    'compose.yaml:seed-zitadel',
+    'compose.yaml:zitadel-api',
+  ]);
+});
+
+test('bootstrap-prod reads admin.pat but not the login client token, and never mounts .dev', () => {
+  const prod = overlays['compose.prod.yaml'];
+  const svc = service(prod, 'bootstrap-prod');
+  const adminMount = mounts(svc).find((m) => m.source === 'zitadel-admin');
+  assert.ok(adminMount, 'bootstrap-prod does not mount zitadel-admin');
+  assert.equal(svc.environment.ZITADEL_ADMIN_PAT_FILE, `${adminMount.target}/admin.pat`);
+  assert.equal(
+    mounts(svc).some((m) => m.source === 'zitadel-bootstrap'),
+    false,
+    'bootstrap-prod has no reason to read the login client token',
+  );
+  for (const v of svc.volumes ?? []) {
+    assert.doesNotMatch(
+      typeof v === 'string' ? v : String(v.source),
+      /\.dev\b/,
+      `mounts ${JSON.stringify(v)}`,
+    );
+  }
+  // The repository root is mounted for dist/ only, read-only.
+  assert.ok(
+    (svc.volumes ?? []).includes('../..:/repo:ro'),
+    'bootstrap-prod mounts the repo read-only',
+  );
 });
 
 test('admin.pat lives in the admin volume; the login client token stays in the bootstrap volume', () => {
@@ -385,9 +414,11 @@ test('no service other than api and worker gets the token or key by environment 
           `${file}: ${name} sets ${key}`,
         );
       }
-      // seed-zitadel writes .dev; nobody else mounts the directory or the repo root (which contains it).
+      // seed-zitadel writes .dev; nobody else mounts the directory or the repo root (which contains it), except
+      // bootstrap-prod, which runs dist/ from a read-only repo mount (checked in its own test above).
       if (name === 'seed-zitadel') continue;
       for (const m of mounts(svc)) {
+        if (name === 'bootstrap-prod' && m.source === '../..' && m.target === '/repo') continue;
         assert.doesNotMatch(
           String(m.source),
           /(^|\/)\.dev$|^\.\.\/\.\.\/?$|^\.\.\/\.\.$/,
