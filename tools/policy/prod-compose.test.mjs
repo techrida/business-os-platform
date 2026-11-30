@@ -510,6 +510,75 @@ test('make-prod-env.sh keeps the runtime dir out of the checkout and reuses the 
   }
 });
 
+test('make-prod-env.sh refuses a runtime dir inside the repository checkout and creates nothing', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  // A name no checkout has, so the test proves the script did not create it.
+  const inRepo = join(repo, `.make-prod-env-test-runtime-${process.pid}`);
+  try {
+    const fromFlag = join(dir, 'flag.env');
+    const flag = spawnScript(['--out', fromFlag, '--runtime-dir', inRepo], { dir });
+    assert.equal(flag.status, 2, '--runtime-dir inside the checkout was accepted');
+    assert.match(flag.stderr, /inside the repository checkout/);
+    assert.match(flag.stderr, /move BOS_RUNTIME_DIR outside the checkout/);
+    assert.equal(existsSync(fromFlag), false);
+
+    const fromEnv = join(dir, 'existing.env');
+    const before = `BOS_RUNTIME_DIR='${inRepo}'\n`;
+    writeFileSync(fromEnv, before, { mode: 0o600 });
+    const existing = spawnScript(['--out', fromEnv], { dir });
+    assert.equal(existing.status, 2, 'BOS_RUNTIME_DIR inside the checkout was accepted');
+    assert.match(existing.stderr, /inside the repository checkout/);
+    assert.equal(readWithMode(fromEnv).text, before);
+
+    // A `..` through a part that does not exist yet still lands in the checkout: refused too.
+    // String concatenation, not join(), which would fold the `..` away before the script sees it.
+    const sneaky = `${dir}/missing${'/..'.repeat(dir.split('/').length + 1)}${inRepo}`;
+    const escape = spawnScript(['--out', join(dir, 'sneaky.env'), '--runtime-dir', sneaky], {
+      dir,
+    });
+    assert.equal(escape.status, 2, 'a .. path into the checkout was accepted');
+    assert.equal(existsSync(inRepo), false, 'a runtime dir appeared in the checkout');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(inRepo, { recursive: true, force: true });
+  }
+});
+
+test('make-prod-env.sh refuses an existing unquoted SMTP_URL with a $ without printing it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    for (const [i, line] of [
+      `SMTP_URL=${SMTP_WITH_DOLLAR}`,
+      `SMTP_URL="${SMTP_WITH_DOLLAR}"`,
+    ].entries()) {
+      const out = join(dir, `smtp-${i}.env`);
+      writeFileSync(out, `${line}\n`, { mode: 0o600 });
+      const result = spawnScript(['--out', out, '--runtime-dir', join(dir, 'runtime')], { dir });
+      assert.equal(result.status, 2, `${line} was accepted`);
+      assert.match(result.stderr, /wrap the value in single quotes/);
+      assert.equal(
+        `${result.stdout}${result.stderr}`.includes('p$HOME_ss'),
+        false,
+        'the value was echoed',
+      );
+      assert.equal(readWithMode(out).text, `${line}\n`);
+    }
+    // Single-quoted, or without a `$`, it is kept as it is.
+    for (const line of [
+      `SMTP_URL='${SMTP_WITH_DOLLAR}'`,
+      'SMTP_URL=smtps://u:p@smtp.example.com:465',
+    ]) {
+      const out = join(dir, 'kept.env');
+      writeFileSync(out, `${line}\n`, { mode: 0o600 });
+      runScript(['--out', out, '--runtime-dir', join(dir, 'runtime')], { dir });
+      assert.ok(readWithMode(out).text.split('\n').includes(line), `${line} was not kept`);
+      rmSync(out);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('make-prod-env.sh writes operator values literally and refuses newlines and single quotes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
   try {
@@ -526,6 +595,8 @@ test('make-prod-env.sh writes operator values literally and refuses newlines and
       ['--mail-from', 'Ops\r<ops@example.com>', /newline/],
       ['--smtp-url', "smtps://user:it's@smtp.example.com:465", /single quote/],
       ['--auth-host', 'auth.example.com x', /host name/],
+      ['--smtp-url', 'smtps://user:pass\\@smtp.example.com:465\\', /backslash/],
+      ['--mail-from', 'Ops <ops@example.com>\\', /backslash/],
     ];
     for (const [i, [flag, value, message]] of refused.entries()) {
       const fresh = join(dir, `refused-${i}.env`);
