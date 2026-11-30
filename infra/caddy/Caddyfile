@@ -1,6 +1,19 @@
 # Business OS edge proxy. Hostnames, TLS mode and upstreams come from the environment (see compose.yaml).
 # Dev: *.localhost with Caddy's own CA (`tls internal`). Browsers send *.localhost to 127.0.0.1 by themselves.
 
+# Client IP trust. Caddy believes X-Forwarded-For only from a peer inside CADDY_TRUSTED_PROXIES (a space-separated
+# list of CIDRs; default loopback only, so a bare deployment trusts nobody outside the container). Set it to the
+# address of a load balancer or tunnel that sits in front of this Caddy. trusted_proxies_strict reads the header
+# right to left and stops at the first address that is not a trusted proxy, so a visitor cannot pick their own IP by
+# sending a made-up leftmost entry. The result is {client_ip}, which every reverse_proxy below sends upstream as the
+# whole X-Forwarded-For: the apps behind (Express `trust proxy = 1`, the Next.js clientIp()) see exactly one address.
+{
+	servers {
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/8 ::1/128}
+		trusted_proxies_strict
+	}
+}
+
 (site_tls) {
 	tls {$CADDY_TLS:internal}
 	# Browsers that have seen the site once refuse plain HTTP to it (and its subdomains) for a year.
@@ -19,6 +32,7 @@
 #     the connection opened, so writes rely on keepalive staying below the upstream's idle timeout.
 # Keep keepalive below the upstream's idle timeout if that is ever raised.
 (node_upstream) {
+	header_up X-Forwarded-For {client_ip}
 	lb_retries 1
 	lb_try_duration 3s
 	transport http {
@@ -34,6 +48,7 @@
 # (infra/compose/compose.yaml) does not contain. Adding it means building a custom image; until then the 5-minute
 # public cache on the logo and the proxy timeout are the limits.
 (node_upstream_anonymous) {
+	header_up X-Forwarded-For {client_ip}
 	lb_retries 1
 	lb_try_duration 3s
 	transport http {
@@ -41,6 +56,12 @@
 		dial_timeout 3s
 		response_header_timeout 8s
 	}
+}
+
+# Entry host: the one address people are given. It only forwards to the workspace, so no app is served on two names.
+{$ENTRY_HOST:bos.localhost} {
+	import site_tls
+	redir https://{$APP_HOST:app.localhost}{uri} 308
 }
 
 # ZITADEL: API (gRPC, Connect, OIDC) on h2c plus the Login V2 UI, same routing as ZITADEL's official compose.
@@ -66,12 +87,14 @@
 	# convenience alias: /api/<path> reaches the API as /<path>
 	handle_path /api/* {
 		reverse_proxy h2c://zitadel-api:8080 {
+			header_up X-Forwarded-For {client_ip}
 			flush_interval -1
 		}
 	}
 
 	handle {
 		reverse_proxy h2c://zitadel-api:8080 {
+			header_up X-Forwarded-For {client_ip}
 			flush_interval -1
 		}
 	}
@@ -154,5 +177,7 @@
 # Mailpit web UI (dev only: in prod there is no mailpit container, so this host answers 502)
 {$MAIL_HOST:mail.localhost} {
 	import site_tls
-	reverse_proxy {$MAIL_UPSTREAM:mailpit:8025}
+	reverse_proxy {$MAIL_UPSTREAM:mailpit:8025} {
+		header_up X-Forwarded-For {client_ip}
+	}
 }

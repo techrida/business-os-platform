@@ -3,8 +3,9 @@ import 'reflect-metadata';
 import type { Server } from 'node:http';
 
 import { ErrorBodySchema } from '@bos/contracts';
-import { Body, Controller, type INestApplication, Post } from '@nestjs/common';
+import { Body, Controller, Get, type INestApplication, Post, Req } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { Request } from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -15,6 +16,11 @@ class EchoController {
   @Post()
   echo(@Body() body: { text?: string }): { length: number } {
     return { length: body.text?.length ?? 0 };
+  }
+
+  @Get('ip')
+  ip(@Req() req: Request): { ip: string | undefined } {
+    return { ip: req.ip };
   }
 }
 
@@ -86,5 +92,30 @@ describe('configureApp', () => {
       .send({ text: 'x' })
       .expect(201);
     expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  describe('trust proxy = 1 (one Caddy hop that sends X-Forwarded-For as {client_ip})', () => {
+    it('takes the visitor IP Caddy forwards', async () => {
+      const res = await request(await start())
+        .get('/echo/ip')
+        .set('x-forwarded-for', '203.0.113.7')
+        .expect(200);
+      expect(res.body).toEqual({ ip: '203.0.113.7' });
+    });
+
+    it('ignores a spoofed leftmost entry and takes the rightmost one', async () => {
+      const res = await request(await start())
+        .get('/echo/ip')
+        .set('x-forwarded-for', '198.51.100.99, 203.0.113.7')
+        .expect(200);
+      expect(res.body).toEqual({ ip: '203.0.113.7' });
+    });
+
+    it('falls back to the direct peer when there is no X-Forwarded-For', async () => {
+      const res = await request(await start())
+        .get('/echo/ip')
+        .expect(200);
+      expect(['127.0.0.1', '::ffff:127.0.0.1', '::1']).toContain((res.body as { ip: string }).ip);
+    });
   });
 });

@@ -82,6 +82,22 @@ describe('checkLoginRateLimit', () => {
     });
   });
 
+  it('counts two visitors behind the edge separately, even when both send the same spoofed leftmost entry', async () => {
+    const visitorA = { 'x-forwarded-for': '198.51.100.99, 203.0.113.7' };
+    const visitorB = { 'x-forwarded-for': '198.51.100.99, 203.0.113.8' };
+    for (let i = 0; i < LOGIN_RATE_LIMIT; i++) {
+      expect(await checkLoginRateLimit(req(visitorA))).toEqual({ allowed: true });
+    }
+    expect(await checkLoginRateLimit(req(visitorA))).toMatchObject({ allowed: false });
+    for (let i = 0; i < LOGIN_RATE_LIMIT; i++) {
+      expect(await checkLoginRateLimit(req(visitorB))).toEqual({ allowed: true });
+    }
+    expect(await checkLoginRateLimit(req(visitorB))).toMatchObject({ allowed: false });
+    expect(await redis.get('pt:rl:login:203.0.113.7')).toBe(String(LOGIN_RATE_LIMIT + 1));
+    expect(await redis.get('pt:rl:login:203.0.113.8')).toBe(String(LOGIN_RATE_LIMIT + 1));
+    expect(await redis.exists('pt:rl:login:198.51.100.99')).toBe(0);
+  });
+
   it('resets after the window', async () => {
     for (let i = 0; i <= LOGIN_RATE_LIMIT; i++) await checkLoginRateLimit(req(ip));
     expect(await checkLoginRateLimit(req(ip))).toMatchObject({ allowed: false });
@@ -110,10 +126,16 @@ describe('checkLoginRateLimit', () => {
 describe('clientIp', () => {
   it.each([
     [{ 'x-forwarded-for': '203.0.113.7' }, '203.0.113.7'],
-    [{ 'x-forwarded-for': ' 203.0.113.7 , 10.0.0.1' }, '203.0.113.7'],
+    [{ 'x-forwarded-for': '198.51.100.99, 203.0.113.7' }, '203.0.113.7'],
+    [{ 'x-forwarded-for': '1.2.3.4, 5.6.7.8, 203.0.113.7' }, '203.0.113.7'],
+    [{ 'x-forwarded-for': ' 10.0.0.1 , 203.0.113.7 ' }, '203.0.113.7'],
     [{ 'x-forwarded-for': '2001:db8::1' }, '2001:db8::1'],
     [{ 'x-real-ip': '198.51.100.1' }, '198.51.100.1'],
     [{ 'x-forwarded-for': 'garbage', 'x-real-ip': '198.51.100.1' }, '198.51.100.1'],
+    // A garbage rightmost entry never promotes a visitor-chosen leftmost one.
+    [{ 'x-forwarded-for': '198.51.100.99, garbage' }, 'unknown'],
+    [{ 'x-forwarded-for': '198.51.100.99, ' }, 'unknown'],
+    [{ 'x-forwarded-for': '198.51.100.99, garbage', 'x-real-ip': '203.0.113.9' }, '203.0.113.9'],
     [{ 'x-forwarded-for': 'a'.repeat(500) }, 'unknown'],
     [{ 'x-forwarded-for': '1.2.3.4:5/../x' }, 'unknown'],
     [{}, 'unknown'],
