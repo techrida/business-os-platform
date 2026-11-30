@@ -2,8 +2,23 @@
 // U1-02 edge and environment hardening: HSTS, API allow-list mount, SMTP guard, production start command, blank secrets.
 // PROD-U1: site hostnames, entry-host redirect, client IP trust, and the root CA export script.
 import assert from 'node:assert/strict';
-import { constants, accessSync, existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  constants,
+  accessSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const caddyfile = read('infra/caddy/Caddyfile');
@@ -223,4 +238,54 @@ test('export-ca.sh copies the Caddy root CA for any compose project', () => {
   assert.match(script, /src="\/data\/caddy\/pki\/authorities\/local\/root\.crt"/);
   assert.match(script, /^chmod 644 "\$out"$/m);
   assert.doesNotMatch(script, /\.key\b/, 'never touches a private key');
+});
+
+// Runs the real script with fake docker, sleep and openssl on PATH. `docker cp` writes `copy` to the
+// destination, or fails when `copy` is null.
+const runExportCa = (copy) => {
+  const dir = mkdtempSync(join(tmpdir(), 'export-ca-'));
+  const bin = join(dir, 'bin');
+  const out = join(dir, 'out', 'caddy-root.crt');
+  const stub = (name, body) => {
+    writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  mkdirSync(bin);
+  mkdirSync(join(dir, 'out'));
+  stub(
+    'docker',
+    copy === null
+      ? 'if [[ "$1" == ps ]]; then echo cid; exit 0; fi; exit 1'
+      : `if [[ "$1" == ps ]]; then echo cid; exit 0; fi; printf '%s' '${copy}' > "$3"`,
+  );
+  stub('sleep', 'exit 0');
+  stub('openssl', 'exit 0');
+  writeFileSync(out, 'OLD-CERT');
+  const script = fileURLToPath(new URL('../../infra/scripts/export-ca.sh', import.meta.url));
+  const res = spawnSync('bash', [script, '--project', 'p', '--out', out], {
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    encoding: 'utf8',
+  });
+  const result = {
+    status: res.status,
+    cert: readFileSync(out, 'utf8'),
+    leftovers: readdirSync(join(dir, 'out')).filter((f) => f !== 'caddy-root.crt'),
+  };
+  rmSync(dir, { recursive: true, force: true });
+  return result;
+};
+
+test('export-ca.sh keeps the existing certificate when the copy fails', () => {
+  const r = runExportCa(null);
+  assert.equal(r.status, 1);
+  assert.equal(r.cert, 'OLD-CERT');
+  assert.deepEqual(r.leftovers, [], 'the temp file is removed');
+});
+
+test('export-ca.sh replaces the certificate only after a non-empty copy', () => {
+  assert.equal(runExportCa('').cert, 'OLD-CERT', 'an empty copy never replaces it');
+  const r = runExportCa('NEW-CERT');
+  assert.equal(r.status, 0);
+  assert.equal(r.cert, 'NEW-CERT');
+  assert.deepEqual(r.leftovers, []);
 });
