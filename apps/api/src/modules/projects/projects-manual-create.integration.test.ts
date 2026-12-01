@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_PM_STATES,
   ProjectDtoSchema,
   type CreateManualProjectBody,
 } from '@bos/contracts';
@@ -115,6 +116,16 @@ describe('P1 createManual', () => {
     });
     expect(dto.team.map((m) => m.userId)).toEqual([f.users.pm]);
     expect(dto.closure).toHaveLength(5);
+    const states = await ownerPool.query(
+      'SELECT name, "group", color, is_default FROM app.pm_states WHERE project_id = $1 ORDER BY sequence',
+      [dto.id],
+    );
+    expect(states.rows).toEqual(
+      DEFAULT_PM_STATES.map((state, index) => ({
+        ...state,
+        is_default: index === 0,
+      })),
+    );
     expect((await f.readProject(dto.id)).manualReason).toBe(body.reason);
     const created = (await auditOf(dto.id)).find((a) => a.action === 'project.created');
     expect(created?.meta).toEqual({ reason: body.reason, source: 'manual' });
