@@ -7,9 +7,10 @@
 #   - The runtime directory (edge CA + bootstrap outputs) is created as the caller, mode 0700, and stored as an
 #     absolute path, so compose resolves it the same from any working directory. It defaults to a directory outside
 #     the checkout (so never in a Docker build context); once the .env names one, re-runs reuse it from anywhere.
-#   - Operator text that may hold `$`, spaces or quotes (SMTP_URL, MAIL_FROM, CADDY_TRUSTED_PROXIES, the paths and
-#     the admin username) is written single-quoted, which compose reads literally: a `$` in an SMTP password is never
-#     interpolated. A value with a single quote, a newline, a carriage return or a trailing backslash is refused.
+#   - Operator text that may hold `$`, spaces or quotes (SMTP_URL, MAIL_FROM, CADDY_TRUSTED_PROXIES, the paths, the
+#     admin username and the ZITADEL_SMTP_* text) is written single-quoted, which compose reads literally: a `$` in an
+#     SMTP password is never interpolated. A value with a single quote, a newline, a carriage return or a trailing
+#     backslash is refused, and so is an existing SMTP_URL or ZITADEL_SMTP_PASSWORD with a `$` outside single quotes.
 #   - The runtime directory is refused inside this repository checkout, where a `COPY . .` build or a `git add`
 #     could pick up its secrets. Run from an unpacked release bundle (scripts/make-prod-env.sh), it is refused
 #     inside the bundle instead, which the next release replaces.
@@ -313,12 +314,14 @@ if [ -z "$smtp_url_file" ] && [ -z "$(unquote "${have[SMTP_URL]:-}")" ] && [ -t 
 fi
 
 # The runtime directory: an existing .env decides, so a re-run from another directory never makes a second one.
-# An unquoted or double-quoted SMTP_URL with a `$` is interpolated by compose: its password would silently change.
-smtp_existing=${have[SMTP_URL]:-}
-if [ -n "$smtp_existing" ] && [[ ! $smtp_existing =~ ^\'.*\'$ ]] && [[ $smtp_existing == *'$'* ]]; then
-  die "SMTP_URL in $out holds a \$ outside single quotes, which compose would interpolate;" \
-    "wrap the value in single quotes (SMTP_URL='...') and run again"
-fi
+# An unquoted or double-quoted password with a `$` is interpolated by compose: it would silently change.
+for key in SMTP_URL ZITADEL_SMTP_PASSWORD; do
+  smtp_existing=${have[$key]:-}
+  if [ -n "$smtp_existing" ] && [[ ! $smtp_existing =~ ^\'.*\'$ ]] && [[ $smtp_existing == *'$'* ]]; then
+    die "$key in $out holds a \$ outside single quotes, which compose would interpolate;" \
+      "wrap the value in single quotes ($key='...') and run again"
+  fi
+done
 
 existing_runtime=$(unquote "${have[BOS_RUNTIME_DIR]:-}")
 if [ -n "$existing_runtime" ]; then
