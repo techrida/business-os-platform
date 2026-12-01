@@ -877,7 +877,8 @@ export interface ProdFinalizeDeps {
  * `--api-recreated`, only when STATE_FILE's record of the last mint matches the saved id and value, and never in the
  * run that minted the saved one. Before the first change it signs in with the
  * saved provisioner PAT value and refuses unless that is the provisioner: afterwards no PAT could be minted again.
- * It signs in with it once more after revoking the others, and keeps the service account and admin.pat if that fails.
+ * It signs in with it once more after revoking the others, once ZITADEL no longer lists them, and keeps the service
+ * account and admin.pat if either does not happen.
  * Just before deleting admin.pat it sets STATE_FINALIZED in STATE_FILE, so a later run without admin.pat is a no-op.
  */
 export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
@@ -1095,7 +1096,24 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
   if (oldPats.length > 0) {
     done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
     // The last moment a broken provisioner token can still be repaired: once the account below is deactivated and
-    // admin.pat deleted, nothing can mint another.
+    // admin.pat deleted, nothing can mint another. The re-check proves little until ZITADEL shows the revocation, so
+    // it waits for the list (a projection that can lag) to drop the revoked ids first.
+    const revokedIds = new Set(oldPats.map((pat) => pat.id));
+    const listDeadline = Date.now() + (deps.retireWaitMs ?? 10_000);
+    let stillListed: number;
+    for (;;) {
+      const listed = await api.listAllPats(bootstrap.provisionerUserId, staffOrgId);
+      stillListed = listed.filter((pat) => revokedIds.has(pat.id)).length;
+      if (stillListed === 0 || Date.now() >= listDeadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (stillListed > 0) {
+      throw new Error(
+        `--finalize refused: ZITADEL still lists ${stillListed} revoked PAT(s) of ${PROVISIONER_USER}, so the saved ` +
+          `one cannot be shown to work without them yet. Done so far: ${done.join('; ')}. ${BOOTSTRAP_SA_USER} and ` +
+          'admin.pat are kept. Run finalize again with --api-recreated.',
+      );
+    }
     const afterProblem = await provisionerTokenProblem(
       deps.whoAmIWithToken,
       savedToken ?? '',
