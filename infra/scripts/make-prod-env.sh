@@ -3,7 +3,7 @@
 #   - Every secret is generated here; none is ever printed (only key names are).
 #   - Re-running is safe: a key that already has a value is kept as it is. Only missing or empty keys are filled,
 #     so flags only matter for keys the file does not have yet.
-#   - The file is mode 0600 after every run, written through a temp file in the same directory.
+#   - The file is mode 0600 after every run, written through a temp file in the same directory and synced.
 #   - The runtime directory (edge CA + bootstrap outputs) is created as the caller, mode 0700, and stored as an
 #     absolute path, so compose resolves it the same from any working directory. It defaults to a directory outside
 #     the checkout (so never in a Docker build context); once the .env names one, re-runs reuse it from anywhere.
@@ -485,7 +485,12 @@ chmod 600 "$tmp"
     printf '%s=%s\n' "$key" "${final[$key]}"
   done
 } >"$tmp"
+# The new file is on disk before it replaces the old one, and the rename is on disk before the run reports success:
+# a power cut leaves the old .env or the whole new one, never an empty file. `sync FILE` needs GNU coreutils 8.24 or
+# later (it fsyncs a directory too); any other sync falls back to flushing everything.
+sync -- "$tmp" 2>/dev/null || sync
 mv -f "$tmp" "$out"
+sync -- "$dir" 2>/dev/null || sync
 trap - EXIT
 chmod 600 "$out"
 
