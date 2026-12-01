@@ -267,6 +267,30 @@ describe('Bulk approval', () => {
     expect(rows[1]?.textContent).toContain('Changed since you opened it, reload');
   });
 });
+describe('Pending count', () => {
+  it('drops each completed decision from the pending count', async () => {
+    actions.decideEntriesAction.mockResolvedValue({
+      result: {
+        results: [
+          { approvalRequestId: 'approval-1', outcome: 'done' },
+          { approvalRequestId: 'approval-2', outcome: 'stale' },
+        ],
+      },
+    });
+    mounted = await mountForm(
+      <Approvals
+        rows={[row, { ...row, requestId: 'approval-2', version: 9, person: 'Bina' }]}
+        total={2}
+        canDecide
+      />,
+    );
+    expect(mounted.container.textContent).toContain('2 pending time entries');
+    await click(mounted.container.querySelector('[aria-label="Select all requests"]'));
+    await click(button('Approve'));
+    expect(mounted.container.textContent).toContain('1 pending time entry');
+  });
+});
+
 describe('Returned entries', () => {
   it('shows the approver reason alongside the returned status', async () => {
     mounted = await mountForm(
