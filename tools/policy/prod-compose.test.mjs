@@ -849,21 +849,26 @@ test('make-prod-env.sh refuses --smtp-url: the password would sit in argv and th
   }
 });
 
-test('make-prod-env.sh refuses --flag=value spellings and stray arguments without echoing a value', () => {
+test('make-prod-env.sh refuses --flag=value spellings and stray or unknown arguments without echoing them', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
   try {
+    // Only the script's own flag names are ever shown: an unknown flag-shaped argument may be a password.
     const cases = [
       [['--smtp-url=smtps://user:SECRETPW@h:465'], /--smtp-url-file/],
       [
         ['--smtp-url=smtps://user:SECRETPW@h:465', '--mail-from', 'x@example.com'],
         /--smtp-url-file/,
       ],
-      [['--bogus=SECRETPW'], /--bogus/],
-      [['--bogus=SECRETPW', '--mail-from', 'x@example.com'], /--bogus/],
+      [['--bogus=SECRETPW'], /unexpected argument/],
+      [['--bogus=SECRETPW', '--mail-from', 'x@example.com'], /unexpected argument/],
       [['--mail-from=SECRETPW'], /--mail-from/],
       [['--smtp-url-file=/tmp/SECRETPW'], /--smtp-url-file/],
       [['smtps://user:SECRETPW@h:465'], /unexpected argument/],
-      [['--bogus', 'SECRETPW\nx'], /--bogus/],
+      [['--bogus', 'SECRETPW\nx'], /unexpected argument/],
+      [['--SECRETPW-Pass123'], /unexpected argument/],
+      [['--mail-from', 'x@example.com', '--SECRETPW-Pass123'], /unexpected argument/],
+      [['--SECRETPW-Pass123', 'value'], /unexpected argument/],
+      [['-SECRETPW'], /unexpected argument/],
     ];
     for (const [i, [args, message]] of cases.entries()) {
       const out = join(dir, `eq-${i}.env`);
