@@ -116,12 +116,30 @@ describe('routing (D-P5-11)', () => {
   });
 
   it('escalates stage 2 to operations_head when the department head is the Project Manager', async () => {
-    const p = await newProject(h, { pm: h.U.headPm, members: [h.U.empB], status: 'active' });
-    const { requestId } = await submittedEntry(h, h.U.empB, 'operations_officer', p);
+    const emp = await h.newStaff('operations_officer', h.dept.b);
+    const p = await newProject(h, { pm: h.U.headPm, members: [emp], status: 'active' });
+    await rateFor(h, emp, '2026-01-01', '800');
+    const { id, requestId } = await submittedEntry(h, emp, 'operations_officer', p);
     expect(await stepsOf(h, requestId)).toEqual([
       { kind: 'department_head', roleKey: null, userId: h.U.headPm },
       { kind: 'fact_user', roleKey: 'operations_head', userId: null },
     ]);
+
+    await act(h, h.U.headPm, 'pmo', requestId, 'approve');
+    expect(await entryRow(h, id)).toMatchObject({
+      status: 'line_manager_approved',
+      lineManagerApprovedBy: h.U.headPm,
+      approvedBy: null,
+    });
+
+    await act(h, h.U.ops, 'operations_head', requestId, 'approve');
+    const approved = await entryRow(h, id);
+    expect(approved).toMatchObject({
+      status: 'approved',
+      lineManagerApprovedBy: h.U.headPm,
+      approvedBy: h.U.ops,
+    });
+    expect(approved.approvedBy).not.toBe(approved.lineManagerApprovedBy);
   });
 
   it('escalates stage 2 to operations_head when the submitter is the Project Manager', async () => {
