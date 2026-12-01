@@ -274,6 +274,15 @@ test('RELEASE.md requires the Compose version bos-dc.sh checks for, 2.24.4', () 
   assert.match(req, /!override/);
 });
 
+// bootstrap-prod and restore-drill are in the tools profile; a pull without it leaves the old release's images.
+test('the upgrade pulls the tools profile too, as first install does', () => {
+  const pull = section('Upgrade').match(/^\s*\$DC ([^\n]*) pull$/m);
+  assert.ok(pull, 'the upgrade pulls');
+  for (const p of ['core', 'app', 'files', 'tools']) {
+    assert.match(pull[1], new RegExp(`--profile ${p}\\b`), `the upgrade pulls --profile ${p}`);
+  }
+});
+
 // A command whose `\` continuations were lost reads as one line with wide gaps; pasted into a shell it still runs,
 // so only the layout shows the damage.
 test('no command in a fenced sh block has a run of 4+ spaces, and the make-prod-env.sh command continues with \\', () => {
