@@ -21,20 +21,25 @@ import { fileURLToPath } from 'node:url';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'bos-dc.sh');
 
-function run(version, { status = 0 } = {}) {
+function run(
+  version,
+  { status = 0, envText = '', args = ['--profile', 'core', 'ps'], profiles } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'bos-dc-'));
   try {
     const bin = join(dir, 'bin');
     const log = join(dir, 'docker.log');
+    const versionLog = join(dir, 'version.log');
     mkdirSync(bin);
     writeFileSync(
       join(bin, 'docker'),
       `#!/usr/bin/env bash
 if [ "$*" = 'compose version --short' ]; then
+  echo queried >>'${versionLog}'
   printf '%s' "$FAKE_COMPOSE_VERSION"
   exit "$FAKE_COMPOSE_VERSION_STATUS"
 fi
-echo "$*" >>'${log}'
+printf '%s | mode=%s profiles=%s\n' "$*" "\${DOCUMENTS_SCAN_MODE-unset}" "\${COMPOSE_PROFILES-unset}" >>'${log}'
 `,
       { mode: 0o755 },
     );
@@ -45,11 +50,12 @@ echo "$*" >>'${log}'
     mkdirSync(join(dir, 'compose'));
     writeFileSync(join(dir, 'compose', 'compose.release.yaml'), 'services: {}\n');
     const envFile = join(dir, 'bos.env');
-    writeFileSync(envFile, 'ENTRY_HOST=bos.example.invalid\n', { mode: 0o600 });
-    const r = spawnSync('bash', [copy, '--profile', 'core', 'ps'], {
+    writeFileSync(envFile, 'ENTRY_HOST=bos.example.invalid\n' + envText, { mode: 0o600 });
+    const r = spawnSync('bash', [copy, ...args], {
       cwd: dir,
       env: {
-        ...process.env,
+        HOME: process.env.HOME,
+        ...(profiles === undefined ? {} : { COMPOSE_PROFILES: profiles }),
         PATH: `${bin}:${process.env.PATH}`,
         BOS_ENV_FILE: envFile,
         FAKE_COMPOSE_VERSION: version,
@@ -57,7 +63,11 @@ echo "$*" >>'${log}'
       },
       encoding: 'utf8',
     });
-    return { ...r, calls: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [] };
+    return {
+      ...r,
+      calls: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [],
+      versionQueried: existsSync(versionLog),
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -87,7 +97,7 @@ test('bos-dc.sh runs on Docker Compose 2.24.4 and newer, with or without a v pre
     const r = run(`${v}\n`);
     assert.equal(r.status, 0, `${v}: ${r.stderr}`);
     assert.equal(r.calls.length, 1, v);
-    assert.match(r.calls[0], / --profile core ps$/, v);
+    assert.match(r.calls[0], / --profile core ps \|/, v);
   }
 });
 
@@ -102,5 +112,76 @@ test('bos-dc.sh refuses a Compose version it cannot read, or a failing version c
     assert.equal(r.status, 2, `${JSON.stringify(v)}: ${r.stderr}`);
     assert.match(r.stderr, /docker compose version/, JSON.stringify(v));
     assert.deepEqual(r.calls, [], `${JSON.stringify(v)}: compose never runs`);
+  }
+});
+
+test('off strips both files profile argument forms and the inherited profiles, and exports off', () => {
+  const r = run('2.40.3', {
+    envText: 'BOS_CLAMAV=off\n',
+    args: ['--profile', 'core', '--profile', 'files', '--profile=files', '--profile=app', 'up'],
+    profiles: 'core,files,obs,files',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.calls.length, 1);
+  assert.match(r.calls[0], / --profile core --profile=app up \| mode=off profiles=core,obs$/);
+});
+
+test('unset or on retains all profiles and exports clamav, even with an explicit matching mode', () => {
+  for (const envText of ['', 'BOS_CLAMAV=on\nDOCUMENTS_SCAN_MODE=clamav\n']) {
+    const r = run('2.40.3', {
+      envText,
+      args: ['--profile', 'files', '--profile=files', 'ps'],
+      profiles: 'core,files',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.calls.length, 1);
+    assert.match(
+      r.calls[0],
+      / --profile files --profile=files ps \| mode=clamav profiles=core,files$/,
+    );
+  }
+});
+
+test('invalid BOS_CLAMAV and mismatched explicit scan modes refuse before compose runs', () => {
+  for (const [envText, message] of [
+    ['BOS_CLAMAV=bad\n', /BOS_CLAMAV/],
+    ['BOS_CLAMAV=\n', /BOS_CLAMAV/],
+    ['BOS_CLAMAV=off\nDOCUMENTS_SCAN_MODE=clamav\n', /DOCUMENTS_SCAN_MODE/],
+    ['DOCUMENTS_SCAN_MODE=off\n', /DOCUMENTS_SCAN_MODE/],
+  ]) {
+    const r = run('2.40.3', { envText });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, message);
+    assert.deepEqual(r.calls, []);
+    assert.equal(r.versionQueried, false);
+  }
+});
+
+test('last quoted CRLF assignment wins; env-file profiles are filtered and explicit service targets survive', () => {
+  const envText =
+    'BOS_CLAMAV=on\r\nexport BOS_CLAMAV="off" # operator choice\r\n' +
+    "DOCUMENTS_SCAN_MODE='off'\r\nCOMPOSE_PROFILES='files,core'\r\n";
+  for (const args of [
+    ['stop', 'clamav'],
+    ['rm', '-f', 'clamav'],
+  ]) {
+    const r = run('2.40.3', { envText, args });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.calls.length, 1);
+    assert.ok(r.calls[0].endsWith(` ${args.join(' ')} | mode=off profiles=core`));
+  }
+});
+
+test('off refuses wildcard profiles that would otherwise enable files', () => {
+  for (const options of [
+    { args: ['--profile', '*', 'ps'] },
+    { args: ['--profile=*', 'ps'] },
+    { profiles: '*' },
+  ]) {
+    const r = run('2.40.3', { envText: 'BOS_CLAMAV=off\n', ...options });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /wildcard profiles/);
+    assert.equal(r.versionQueried, false);
+    assert.deepEqual(r.calls, []);
   }
 });
