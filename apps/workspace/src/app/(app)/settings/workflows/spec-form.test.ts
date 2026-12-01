@@ -466,3 +466,43 @@ describe('the tax invoice route (U23-Q4, F1-Q30)', () => {
     expect(emptyRule([], 0).fact).toBeUndefined();
   });
 });
+
+describe('a fact_user step (the timesheet Project Manager stage)', () => {
+  const spec = WorkflowSpecSchema.parse({
+    documentType: 'timesheet_entry',
+    steps: [
+      {
+        id: 'line_manager',
+        kind: 'department_head',
+        fallbackRoles: ['operations_head', 'management'],
+        reason: 'Line manager',
+      },
+      {
+        id: 'project_manager',
+        kind: 'fact_user',
+        fact: 'projectManagerUserId',
+        fallbackRoles: ['operations_head', 'management'],
+        reason: 'Project Manager',
+      },
+    ],
+    rules: [],
+    distinctApprovers: true,
+  });
+
+  it('stays in the JSON editor, since the form cannot hold a fact or a fallback list', () => {
+    const converted = specToForm(spec);
+    expect(converted.ok).toBe(false);
+    if (converted.ok) return;
+    expect(converted.reasons).toHaveLength(2);
+    expect(converted.reasons[1]).toContain('project_manager');
+  });
+
+  it('names the fact and the fallback order in the summary', () => {
+    expect(describeStepTarget(spec.steps[1]!)).toBe(
+      'Person named by projectManagerUserId (falls back to operations_head, then management)',
+    );
+    expect(describeStepTarget(spec.steps[0]!)).toBe(
+      'department head (falls back to operations_head, then management)',
+    );
+  });
+});
