@@ -7,12 +7,42 @@ import { z } from 'zod';
 import { CurrencySchema, DecimalString } from '../money.js';
 import { P5ExpectedVersionSchema, p5Date, p5DateTime, p5Id } from './common.js';
 import { MilestoneStatusSchema } from './milestones.js';
+import type { ProjectStatus } from './projects.js';
 import { UatObservationInputSchema, UatSessionStatusSchema, UatSeveritySchema } from './uat.js';
 
-/** The high-level status a customer sees (US-218). Draft projects are not shown at all. */
+/** The high-level status a customer sees (US-218). Draft and cancelled projects are not shown at all. */
 export const PORTAL_PROJECT_STATUSES = ['planned', 'in_progress', 'on_hold', 'completed'] as const;
 export const PortalProjectStatusSchema = z.enum(PORTAL_PROJECT_STATUSES);
 export type PortalProjectStatus = z.infer<typeof PortalProjectStatusSchema>;
+
+/**
+ * What the customer sees for each staff status, or null where the project is kept out of the portal. The Record type
+ * makes the mapping exhaustive: a new staff status fails to compile until it is mapped here.
+ * - Awaiting Customer and UAT show as in progress: to the customer the work is still under way.
+ * - Draft is internal planning and is not shown.
+ * - Cancelled is not shown: the portal status list cannot express it and the portal DTO stays unchanged, so a
+ *   cancelled project drops out of the customer's list rather than appearing under a misleading status.
+ */
+export const PORTAL_STATUS_BY_PROJECT_STATUS: Readonly<
+  Record<ProjectStatus, PortalProjectStatus | null>
+> = {
+  draft: null,
+  planned: 'planned',
+  active: 'in_progress',
+  on_hold: 'on_hold',
+  awaiting_customer: 'in_progress',
+  uat: 'in_progress',
+  completed: 'completed',
+  cancelled: null,
+};
+
+/**
+ * The portal status of a project, or null when the project must not be listed in the portal at all (Draft, Cancelled).
+ * Callers drop a project whose status maps to null.
+ */
+export function portalProjectStatusOf(status: ProjectStatus): PortalProjectStatus | null {
+  return PORTAL_STATUS_BY_PROJECT_STATUS[status];
+}
 
 export const PortalProjectSummarySchema = z.strictObject({
   id: p5Id,
