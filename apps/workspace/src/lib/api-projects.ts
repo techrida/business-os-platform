@@ -11,12 +11,13 @@ import {
   HandoverDtoSchema,
   HandoverStatusSchema,
   HoldProjectBodySchema,
+  ListProjectsQuerySchema,
   MarkProjectPlannedBodySchema,
   MAX_ROWS,
   MoveProjectToUatBodySchema,
   ProjectBudgetDtoSchema,
   ProjectDtoSchema,
-  ProjectStatusSchema,
+  ProjectListResponseSchema,
   ReassignProjectManagerBodySchema,
   RequestProjectCancellationBodySchema,
   ResumeFromCustomerBodySchema,
@@ -86,23 +87,17 @@ export const HandoverListQuerySchema = z.strictObject({
   ...pagination,
 });
 
-export const ProjectListQuerySchema = z.strictObject({
-  status: ProjectStatusSchema.optional(),
-  projectManagerUserId: p5Id.optional(),
-  customerPartyId: p5Id.optional(),
-  q: z.string().optional(),
-  ...pagination,
-});
+export const ProjectListQuerySchema = ListProjectsQuerySchema;
 
 export type HandoverListQuery = z.input<typeof HandoverListQuerySchema>;
-export type ProjectListQuery = z.input<typeof ProjectListQuerySchema>;
+export type ProjectListQuery = z.input<typeof ListProjectsQuerySchema>;
 
 async function listPage<T>(
   session: Session,
   path: string,
   query: unknown,
   querySchema: z.ZodType,
-  schema: z.ZodType<T>,
+  listSchema: z.ZodType<T[]>,
 ): Promise<{ items: T[]; total: number }> {
   const parsed = querySchema.safeParse(query);
   if (!parsed.success) throw new ApiError(400, 'Invalid list query.', parsed.error.issues);
@@ -110,10 +105,14 @@ async function listPage<T>(
   for (const [name, value] of Object.entries(parsed.data as Record<string, unknown>)) {
     if (typeof value === 'string') params.set(name, value);
     else if (typeof value === 'number') params.set(name, String(value));
+    else if (Array.isArray(value)) {
+      const items = value.filter((item): item is string => typeof item === 'string');
+      if (items.length > 0) params.set(name, items.join(','));
+    }
   }
   const search = params.toString();
   const res = await apiFetch(session, search ? `${path}?${search}` : path, { method: 'GET' });
-  const items = await parse(res, path, z.array(schema));
+  const items = await parse(res, path, listSchema);
   const header = res.headers.get('x-total-count');
   const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;
   if (!Number.isSafeInteger(total))
@@ -122,11 +121,23 @@ async function listPage<T>(
 }
 
 export function listHandovers(session: Session, query: HandoverListQuery = {}) {
-  return listPage(session, '/v1/handovers', query, HandoverListQuerySchema, HandoverDtoSchema);
+  return listPage(
+    session,
+    '/v1/handovers',
+    query,
+    HandoverListQuerySchema,
+    z.array(HandoverDtoSchema),
+  );
 }
 
 export function listProjects(session: Session, query: ProjectListQuery = {}) {
-  return listPage(session, '/v1/projects', query, ProjectListQuerySchema, ProjectDtoSchema);
+  return listPage(
+    session,
+    '/v1/projects',
+    query,
+    ListProjectsQuerySchema,
+    ProjectListResponseSchema,
+  );
 }
 
 export function createHandover(session: Session, body: unknown) {

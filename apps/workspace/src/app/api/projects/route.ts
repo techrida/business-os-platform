@@ -13,10 +13,14 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request): Promise<Response> {
   const session = await routeSession();
   if (session instanceof Response) return session;
+  const sp = new URL(req.url).searchParams;
+  const statuses = sp.getAll('status');
+  const query = {
+    ...Object.fromEntries(sp),
+    ...(statuses.length > 1 ? { status: statuses } : {}),
+  };
   try {
-    return jsonResponse(
-      await listProjects(session, Object.fromEntries(new URL(req.url).searchParams)),
-    );
+    return jsonResponse(await listProjects(session, query));
   } catch (err) {
     return errorResponse(err);
   }

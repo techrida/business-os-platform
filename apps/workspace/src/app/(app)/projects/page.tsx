@@ -1,5 +1,5 @@
 import { money } from '@/lib/kernel-format';
-import { PROJECT_STATUSES, type ProjectStatus } from '@bos/contracts';
+import { PROJECT_STATUSES } from '@bos/contracts';
 import Link from 'next/link';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
@@ -29,7 +29,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const [result, people, customers, grants] = await Promise.all([
     listProjects(session, {
       ...(q ? { q } : {}),
-      ...(single.status ? { status: single.status as ProjectStatus } : {}),
+      ...(single.status ? { status: single.status } : {}),
       ...(single.projectManagerUserId ? { projectManagerUserId: single.projectManagerUserId } : {}),
       ...(single.customerPartyId ? { customerPartyId: single.customerPartyId } : {}),
       limit: rows,
