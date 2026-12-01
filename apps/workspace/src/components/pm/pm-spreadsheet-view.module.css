@@ -1,0 +1,60 @@
+.sheet,
+.scroll {
+  min-width: 0;
+  max-width: 100%;
+}
+.scroll {
+  overflow-x: auto;
+}
+.scroll code {
+  white-space: nowrap;
+  font-size: var(--font-size-caption);
+}
+.sort,
+.title,
+.people {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.sort,
+.people,
+.chips {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing-content-gap) / 2);
+}
+.sort {
+  white-space: nowrap;
+}
+.title {
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+  font-weight: var(--font-weight-medium);
+}
+.title:hover,
+.people:hover {
+  text-decoration: underline;
+}
+.people,
+.chips {
+  flex-wrap: wrap;
+}
+.people {
+  min-width: 150px;
+  white-space: nowrap;
+}
+.estimate {
+  width: 6rem;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  padding: calc(var(--spacing-content-gap) / 2);
+  border: var(--border-width-thin) solid var(--input-border);
+  border-radius: var(--radius-md);
+  color: var(--input-text);
+  background: var(--input-bg);
+}

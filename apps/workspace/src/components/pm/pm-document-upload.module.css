@@ -1,0 +1,39 @@
+.upload,
+.files {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+.files {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.drop {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border: var(--border-width-thin) dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-section);
+  cursor: pointer;
+  font: inherit;
+}
+.drop[data-dragging='true'],
+.drop:hover {
+  background: var(--interactive-hover);
+}
+.drop:focus-visible {
+  outline: var(--border-width-medium) solid var(--focus-ring);
+}
+.drop[aria-disabled='true'] {
+  cursor: default;
+  color: var(--text-disabled);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-content-gap);
+}
+.filename {
+  overflow-wrap: anywhere;
+}
