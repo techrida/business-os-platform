@@ -3,6 +3,7 @@
 // to another Project Manager (D-P5-15).
 import { z } from 'zod';
 
+import { limitOffset, multi, MAX_SEARCH_LENGTH } from '../list-query.js';
 import { CurrencySchema, DecimalString } from '../money.js';
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5Date, p5DateTime, p5Id } from './common.js';
 
@@ -179,6 +180,30 @@ export const ProjectDtoSchema = z.strictObject({
   updatedAt: p5DateTime,
 });
 export type ProjectDto = z.infer<typeof ProjectDtoSchema>;
+
+/** GET /v1/projects. Status accepts a single, repeated, or comma-separated list. */
+export const ListProjectsQuerySchema = z.strictObject({
+  status: z
+    .preprocess(
+      (value) =>
+        Array.isArray(value)
+          ? value.flatMap((part: unknown) => (typeof part === 'string' ? part.split(',') : [part]))
+          : typeof value === 'string'
+            ? value.split(',')
+            : value,
+      multi(ProjectStatusSchema),
+    )
+    .optional(),
+  projectManagerUserId: p5Id.optional(),
+  customerPartyId: p5Id.optional(),
+  q: z.string().trim().max(MAX_SEARCH_LENGTH).optional(),
+  ...limitOffset(),
+});
+export type ListProjectsQuery = z.infer<typeof ListProjectsQuerySchema>;
+
+/** Bare response array; X-Total-Count carries the total number of visible matches. */
+export const ProjectListResponseSchema = z.array(ProjectDtoSchema);
+export type ProjectListResponse = z.infer<typeof ProjectListResponseSchema>;
 
 /**
  * D-P5-01 fallback: Founder, Management or PMO create a project by hand when no accepted handover exists. The reason

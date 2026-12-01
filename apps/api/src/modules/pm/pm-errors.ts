@@ -1,7 +1,6 @@
 // The error bodies every PM route answers with, in one place. ErrorBodyFilter passes only allow-listed codes: a 403
 // always reaches the client as `forbidden`, with its `reason` only when contracts ERROR_REASONS lists it. `pm_only`
-// and `not_assignee` are not listed yet, so the filter drops them for now (a service test reads them with
-// getResponse()); they are set as `reason` already so the client sees them as soon as the contracts add the two values.
+// and `not_assignee` are allow-listed PM refusal reasons.
 // A 422 keeps its details only under `unprocessable`, so the PM rule code rides in `details.rule` next to the field.
 import {
   ConflictException,
