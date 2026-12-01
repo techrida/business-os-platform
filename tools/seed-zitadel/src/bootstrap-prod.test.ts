@@ -31,7 +31,7 @@ import {
   PROVISIONER_USER,
   type TenancySeed,
 } from './index.js';
-import { DevDir, parseEnv, type DevFiles } from './outputs.js';
+import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
 import { APP_NAME, EXTRA_VENDORS, ORG_NAMES, PROJECT_ROLES, personaUsername } from './personas.js';
 import {
   ZitadelError,
@@ -107,14 +107,14 @@ class FakeProdZitadel implements ProdApi {
     this.mutations += 1;
   }
   /**
-   * A user from before this run, reported as ListUsers does: an active human with its login name as email unless
-   * `extra` says otherwise. `missing` drops fields ZITADEL might not report.
+   * A user from before this run, reported as ListUsers does: an active human with its login name as a verified
+   * email unless `extra` says otherwise. `missing` drops fields ZITADEL might not report.
    */
   preexisting(
     orgId: string,
     username: string,
     extra: Partial<UserInfo> = {},
-    missing: readonly ('kind' | 'state' | 'email')[] = [],
+    missing: readonly ('kind' | 'state' | 'email' | 'emailVerified')[] = [],
   ): string {
     const id = this.id('user');
     const user: FakeUser = {
@@ -124,11 +124,15 @@ class FakeProdZitadel implements ProdApi {
       kind: 'human',
       state: 'USER_STATE_ACTIVE',
       email: username,
+      emailVerified: true,
       ...extra,
       orgId,
       username,
     };
-    if (user.kind === 'machine' && !('email' in extra)) delete user.email;
+    if (user.kind === 'machine' && !('email' in extra)) {
+      delete user.email;
+      delete user.emailVerified;
+    }
     for (const field of missing) delete user[field];
     this.users.set(id, user);
     return id;
@@ -711,6 +715,39 @@ describe('runProdBootstrap', () => {
       expect(await files.read(API_ENV_FILE)).toBe('ZITADEL_PROVISIONER_TOKEN=old-token\n');
     },
   );
+
+  it.each([
+    ['reported unverified', { emailVerified: false }, []],
+    ['of no reported verification', {}, ['emailVerified'] as const],
+  ])(
+    'refuses an existing first admin whose email is %s, before any write',
+    async (_label, extra, missing) => {
+      const { api, files, deps } = setup();
+      const adminId = api.preexisting(STAFF, ADMIN_EMAIL, extra, missing);
+      await expect(
+        runProdBootstrap({ ...deps, firstAdmin: { ...deps.firstAdmin!, password: '' } }),
+      ).rejects.toThrow(/email is not verified/);
+      expect(api.mutations).toBe(0);
+      expect(api.iamMembers.has(adminId)).toBe(false);
+      expect(await files.read(API_ENV_FILE)).toBeUndefined();
+    },
+  );
+
+  it('accepts its own unverified first admin on re-runs by the recorded id, and only by it', async () => {
+    const { api, files, deps } = setup();
+    // Like a ZITADEL that does not report the created admin's email as verified.
+    await runProdBootstrap(deps);
+    const adminId = api.userIdOf(ADMIN_EMAIL);
+    expect(parseEnv(await files.read(STATE_FILE))['FIRST_ADMIN_USER_ID']).toBe(adminId);
+    const second = await runProdBootstrap(deps);
+    expect(second.firstAdminUserId).toBe(adminId);
+    expect(second.changes).toEqual([]);
+
+    const state = parseEnv(await files.read(STATE_FILE));
+    delete state['FIRST_ADMIN_USER_ID'];
+    await files.write(STATE_FILE, renderEnv(state));
+    await expect(runProdBootstrap(deps)).rejects.toThrow(/email is not verified/);
+  });
 
   it('accepts an existing first admin whose profile email differs only in case', async () => {
     const { api, deps } = setup();

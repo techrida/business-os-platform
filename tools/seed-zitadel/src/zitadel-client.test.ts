@@ -1119,6 +1119,33 @@ describe('findUser', () => {
     });
   });
 
+  it('reports a verified email only when ListUsers says so', async () => {
+    const listed = (email: object) =>
+      recording({
+        [ENDPOINTS.listUsers]: { result: [{ userId: 'u1', human: { email } }] },
+      });
+    const verified = listed({ email: 'kuu@techrida.com', isVerified: true });
+    expect(
+      (await client(verified.transport).findUser('staff-org', 'kuu@techrida.com'))?.emailVerified,
+    ).toBe(true);
+    const unverified = listed({ email: 'kuu@techrida.com' });
+    expect(
+      await client(unverified.transport).findUser('staff-org', 'kuu@techrida.com'),
+    ).not.toHaveProperty('emailVerified');
+  });
+
+  it('looks a user up by id with inUserIdsQuery', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listUsers]: {
+        result: [{ userId: 'u7', state: 'USER_STATE_INACTIVE', human: {} }],
+      },
+    });
+    expect(await client(transport).findUserById('u7')).toEqual(
+      expect.objectContaining({ id: 'u7', kind: 'human', state: 'USER_STATE_INACTIVE' }),
+    );
+    expect(calls[0]?.body).toEqual({ queries: [{ inUserIdsQuery: { userIds: ['u7'] } }] });
+  });
+
   it('marks a machine user and leaves out what ListUsers did not send', async () => {
     const { transport } = recording({
       [ENDPOINTS.listUsers]: { result: [{ userId: 'm1', machine: { hasSecret: true } }] },
