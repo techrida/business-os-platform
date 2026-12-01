@@ -17,15 +17,18 @@ import {
   LEVEL_RULE_AREAS,
   type LevelRuleArea,
   type ManagerAssignmentRule,
+  P5_FOUNDER_THRESHOLD_NPR,
+  P5_MANAGEMENT_THRESHOLD_NPR,
   type Permission,
   type RoleKey,
   SOD_PERMISSIONS,
   type StaffAssignmentRule,
+  type WorkflowSpec,
 } from '@bos/contracts';
 
 export type RoleCatalogueEntry = Omit<AccessRoleInfo, 'peopleCount'>;
 
-/** All thirteen fixed roles in display order (Founder first, staff roles, then portal roles). */
+/** All fourteen fixed roles in display order (Founder first, staff roles, then portal roles). */
 export const ACCESS_ROLE_CATALOGUE: readonly RoleCatalogueEntry[] = [
   {
     key: 'founder',
@@ -109,7 +112,16 @@ export const ACCESS_ROLE_CATALOGUE: readonly RoleCatalogueEntry[] = [
   {
     key: 'customer_user',
     label: 'Customer portal user',
-    description: 'External customer contact viewing quotations and invoices in the portal.',
+    description:
+      'External customer contact viewing quotations, invoices, and projects, and raising change requests in the portal.',
+    kind: 'portal',
+    locked: false,
+  },
+  {
+    key: 'customer_admin',
+    label: 'Customer portal admin',
+    description:
+      "External customer administrator who manages their company's portal users, approves change requests, and signs off acceptance testing.",
     kind: 'portal',
     locked: false,
   },
@@ -557,7 +569,87 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'portal.payment.submit',
       'portal.vendor.read',
       'portal.vendor.submit',
+      'portal.project.read',
+      'portal.project.comment',
+      'portal.document.upload',
+      'portal.change_request.submit',
+      'portal.change_request.approve',
+      'portal.uat.sign_off',
+      'portal.users.manage',
     ],
+  },
+  // P5 projects and delivery (US-204 to US-219). No Settings > Access area of their own yet, so no level switch.
+  {
+    key: 'handovers',
+    label: 'Handovers',
+    permissions: [
+      'project.handover.read',
+      'project.handover.write',
+      'project.handover.submit',
+      'project.handover.decide',
+    ],
+  },
+  {
+    key: 'projects',
+    label: 'Projects',
+    permissions: [
+      'project.read',
+      'project.create',
+      'project.write',
+      'project.activate',
+      'project.hold',
+      'project.reassign_pm',
+      'project.milestone.write',
+      'project.close',
+      'project.cost.read',
+    ],
+  },
+  {
+    key: 'project_budgets',
+    label: 'Project budgets',
+    permissions: ['project.budget.read', 'project.budget.write', 'project.budget.submit'],
+  },
+  {
+    key: 'work_items',
+    label: 'Project work',
+    permissions: [
+      'pm.work_item.read',
+      'pm.work_item.write',
+      'pm.work_item.assign',
+      'pm.work_item.progress',
+      'pm.state.write',
+      'pm.label.write',
+      'pm.cycle.write',
+      'pm.view.write',
+    ],
+  },
+  {
+    key: 'timesheets',
+    label: 'Timesheets and cost rates',
+    permissions: [
+      'timesheet.read',
+      'timesheet.write',
+      'timesheet.submit',
+      'timesheet.cost.read',
+      'cost_rate.read',
+      'cost_rate.write',
+    ],
+  },
+  {
+    key: 'change_requests',
+    label: 'Change requests',
+    permissions: [
+      'change_request.read',
+      'change_request.create',
+      'change_request.assess',
+      'change_request.submit',
+      'change_request.apply',
+    ],
+  },
+  {
+    key: 'uat',
+    label: 'Acceptance testing',
+    permissions: ['uat.read', 'uat.write', 'uat.submit', 'uat.waiver.request'],
   },
 ];
 
@@ -587,7 +679,7 @@ function perm(
   };
 }
 
-/** Catalogue entry for every one of the 73 permissions in PERMISSIONS. */
+/** Catalogue entry for every one of the 126 permissions in PERMISSIONS (80 before P5, 46 added by P5). */
 export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   // Leads
   perm('crm.lead.read', 'See leads', 'record', RECORD_CRM_READ, []),
@@ -882,6 +974,168 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   perm('portal.payment.submit', 'Submit payment proof in portal', 'portal', [], PORTAL_ONLY),
   perm('portal.vendor.read', 'View purchase orders and bills in portal', 'portal', [], PORTAL_ONLY),
   perm('portal.vendor.submit', 'Submit bills in portal', 'portal', [], PORTAL_ONLY),
+  perm('portal.project.read', 'View company projects in portal', 'portal', [], PORTAL_ONLY),
+  perm('portal.project.comment', 'Comment on projects in portal', 'portal', [], PORTAL_ONLY),
+  perm('portal.document.upload', 'Upload project files in portal', 'portal', [], PORTAL_ONLY),
+  perm(
+    'portal.change_request.submit',
+    'Submit change requests in portal',
+    'portal',
+    [],
+    PORTAL_ONLY,
+  ),
+  perm(
+    'portal.change_request.approve',
+    'Approve change requests in portal',
+    'portal',
+    [],
+    PORTAL_ONLY,
+    'Agrees for the customer to a change in what the project delivers, its price, or its dates.',
+  ),
+  perm(
+    'portal.uat.sign_off',
+    'Sign off acceptance testing in portal',
+    'portal',
+    [],
+    PORTAL_ONLY,
+    'Accepts delivered work on behalf of the customer, which can make a milestone ready to invoice.',
+  ),
+  perm(
+    'portal.users.manage',
+    "Manage their company's portal users",
+    'portal',
+    [],
+    PORTAL_ONLY,
+    'Invites and removes people from the same customer company only.',
+  ),
+  // Handovers
+  perm('project.handover.read', 'See handovers', 'record', RECORD_NO_DEPT, []),
+  perm('project.handover.write', 'Prepare handovers', 'record', RECORD_NO_DEPT, []),
+  perm('project.handover.submit', 'Submit handovers to delivery', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'project.handover.decide',
+    'Accept or return handovers',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Accepting a handover creates the draft project.',
+  ),
+  // Projects
+  perm('project.read', 'See projects', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'project.create',
+    'Create projects without a handover',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Starts a project by hand when no accepted handover exists. Every use is recorded.',
+  ),
+  perm('project.write', 'Plan and edit projects', 'record', RECORD_NO_DEPT, []),
+  perm('project.activate', 'Start planned projects', 'record', RECORD_NO_DEPT, []),
+  perm('project.hold', 'Put projects on hold and resume them', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'project.reassign_pm',
+    'Change the project manager',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Hands a project to another project manager.',
+  ),
+  perm('project.milestone.write', 'Edit milestones and deliverables', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'project.close',
+    'Complete projects',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Only possible once every closure checklist item is done or waived.',
+  ),
+  perm(
+    'project.cost.read',
+    'See project cost and margin',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Reveals internal labour cost, budget cost, and profit margins on projects.',
+  ),
+  // Project budgets
+  perm('project.budget.read', 'See project budgets', 'record', RECORD_NO_DEPT, []),
+  perm('project.budget.write', 'Draft project budgets', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'project.budget.submit',
+    'Submit project budgets for approval',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+  ),
+  // Project work
+  perm('pm.work_item.read', 'See project tasks', 'record', RECORD_NO_DEPT, []),
+  perm('pm.work_item.write', 'Create and edit project tasks', 'record', RECORD_NO_DEPT, []),
+  perm('pm.work_item.assign', 'Assign project tasks', 'record', RECORD_NO_DEPT, []),
+  perm('pm.work_item.progress', 'Update progress on tasks', 'record', RECORD_NO_DEPT, []),
+  perm('pm.state.write', 'Edit task statuses', 'record', RECORD_NO_DEPT, []),
+  perm('pm.label.write', 'Edit task labels', 'record', RECORD_NO_DEPT, []),
+  perm('pm.cycle.write', 'Plan cycles', 'record', RECORD_NO_DEPT, []),
+  perm('pm.view.write', 'Save shared task views', 'record', RECORD_NO_DEPT, []),
+  // Timesheets and cost rates
+  perm('timesheet.read', 'See timesheets', 'record', RECORD_DEPT, []),
+  perm('timesheet.write', 'Record time', 'record', RECORD_NO_DEPT, []),
+  perm('timesheet.submit', 'Submit time for approval', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'timesheet.cost.read',
+    'See the cost of recorded time',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Reveals the hourly cost of each person on their recorded time.',
+  ),
+  perm(
+    'cost_rate.read',
+    'See employee cost rates',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Reveals what each person costs the company per hour and per day.',
+  ),
+  perm(
+    'cost_rate.write',
+    'Set employee cost rates',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Changes the cost used for project budgets and profit from the chosen date.',
+  ),
+  // Change requests
+  perm('change_request.read', 'See change requests', 'record', RECORD_NO_DEPT, []),
+  perm('change_request.create', 'Raise change requests', 'record', RECORD_NO_DEPT, []),
+  perm('change_request.assess', 'Assess change request impact', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'change_request.submit',
+    'Submit change requests for approval',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+  ),
+  perm(
+    'change_request.apply',
+    'Apply approved changes to sales orders',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Changes the sales order lines and totals of an approved change request.',
+  ),
+  // Acceptance testing
+  perm('uat.read', 'See acceptance testing', 'record', RECORD_NO_DEPT, []),
+  perm('uat.write', 'Prepare acceptance testing', 'record', RECORD_NO_DEPT, []),
+  perm('uat.submit', 'Send acceptance testing to the customer', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'uat.waiver.request',
+    'Ask to waive critical acceptance findings',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'An approved waiver lets the project close and the milestone be invoiced.',
+  ),
 ];
 
 export const PERMISSION_BY_KEY: ReadonlyMap<Permission, AccessPermissionInfo> = new Map(
@@ -1017,3 +1271,191 @@ export function isScopeAllowedForRole(
   const allowed = roleInfo.kind === 'portal' ? permInfo.scopesFor.portal : permInfo.scopesFor.staff;
   return allowed.includes(scope);
 }
+
+// --- P5 approval workflows (US-208, US-211, US-214, US-215; D-P5-09, D-P5-11, D-P5-12; AD8) ---
+//
+// The specs migration 0224 seeds, one workflow per document type with `key === documentType` (as 0181 does for
+// po_vendor_change). The NPR bands are rules inside each spec, not separate workflows. When the Founder raised the
+// request and it is above NPR 1,000,000, a second Management approval replaces the Founder (AD8, the P4 pattern of
+// PR_COMMITMENT_WORKFLOW_SPEC), so the Founder never approves their own request and the request never deadlocks;
+// `distinctApprovers` keeps the two Management steps on two different people. Callers pass `amountNpr` as an
+// unsigned NPR magnitude (a change request descope passes its magnitude; see changeRequestApprovalFacts) and
+// `requesterIsFounder`. Seed 0224 must copy these word for word; a parity test should pin them, as 0181's does.
+
+export const PROJECT_BUDGET_DOCUMENT_TYPE = 'project_budget';
+export const CHANGE_REQUEST_DOCUMENT_TYPE = 'change_request';
+export const UAT_WAIVER_DOCUMENT_TYPE = 'uat_waiver';
+export const TIMESHEET_ENTRY_DOCUMENT_TYPE = 'timesheet_entry';
+
+const MANAGEMENT_ABOVE = P5_MANAGEMENT_THRESHOLD_NPR;
+const FOUNDER_ABOVE = P5_FOUNDER_THRESHOLD_NPR;
+
+/** The AD8 pair above NPR 1,000,000: the Founder approves, unless the Founder raised it; then a second Management. */
+function founderOrSecondManagement(
+  noun: string,
+  subject: string,
+  raised: string,
+): WorkflowSpec['rules'] {
+  return [
+    {
+      id: 'founder',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: FOUNDER_ABOVE },
+          { field: 'requesterIsFounder', op: 'eq', value: false },
+        ],
+      },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: `Founder approval because the ${noun} exceeds NPR 1,000,000.00`,
+      },
+      position: 'end',
+      reason: `${subject} of NPR {amountNpr} is above NPR 1,000,000.00`,
+    },
+    {
+      id: 'management_second',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: FOUNDER_ABOVE },
+          { field: 'requesterIsFounder', op: 'eq', value: true },
+        ],
+      },
+      add: {
+        id: 'management_second',
+        kind: 'role',
+        role: 'management',
+        reason: `A second Management approval replaces the Founder, who ${raised} (AD8)`,
+      },
+      position: 'end',
+      reason: `The Founder ${raised}, of NPR {amountNpr}, above NPR 1,000,000.00`,
+    },
+  ];
+}
+
+/**
+ * D-P5-09: Management approves every project budget and budget revision; the Founder too above NPR 1,000,000
+ * equivalent. Facts: ProjectBudgetApprovalFacts (`amountNpr` is the version's NPR total).
+ */
+export const PROJECT_BUDGET_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: PROJECT_BUDGET_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management approves every project budget and budget revision',
+    },
+  ],
+  rules: founderOrSecondManagement('project budget', 'Project budget', 'raised this budget'),
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/**
+ * US-214, D-P5-08: the internal commercial approval of a change request, before the customer's decision. Base route
+ * Finance (it changes the sales order and the payment schedule); Management above NPR 100,000; the Founder above NPR
+ * 1,000,000. The band is on the MAGNITUDE of the NPR equivalent, so a descope routes like an addition
+ * (carry-forward 2). Facts: ChangeRequestApprovalFacts.
+ */
+export const CHANGE_REQUEST_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: CHANGE_REQUEST_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Base route: Finance checks the commercial impact of the change request',
+    },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: { field: 'amountNpr', op: 'gt', value: MANAGEMENT_ABOVE },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason: 'Management approval because the change request exceeds NPR 100,000.00',
+      },
+      position: 'end',
+      reason: 'Change request of NPR {amountNpr} is above NPR 100,000.00',
+    },
+    ...founderOrSecondManagement('change request', 'Change request', 'raised this change request'),
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'management' } },
+};
+
+/**
+ * D-P5-12: waiving open critical UAT observations. Management approves; the Founder too above NPR 1,000,000 of
+ * billing unblocked. An approved waiver unblocks both closure and billing. Facts: UatWaiverApprovalFacts.
+ */
+export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: UAT_WAIVER_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management decides whether open critical findings may be waived',
+    },
+  ],
+  rules: founderOrSecondManagement(
+    'billing it unblocks',
+    'Billing unblocked',
+    'asked for this waiver',
+  ),
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/**
+ * D-P5-11, stage 1 only: the head of the employee's department (the line manager), falling back to the Operations
+ * Head when there is no head or the head is the employee. NOT READY FOR 0224: stage 2 is the project's Project
+ * Manager, a person who differs per request, and StepKindSchema has no step kind that resolves a user from a fact
+ * (department_head does this for `departmentId` only). It needs a `project_manager` step kind that reads
+ * `projectManagerUserId` from the facts, with fallback `operations_head` when it collides with stage 1 or the
+ * requester; and, like purchase-request heads, an act path for an approver without approvals.requests.act.
+ */
+export const TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1: WorkflowSpec = {
+  documentType: TIMESHEET_ENTRY_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'department_head',
+      fallbackRole: 'operations_head',
+      reason: "Base route: the employee's line manager checks the time",
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
+};
+
+/** One workflow 0224 seeds per entity: definition key and name, and the v1 spec it publishes. */
+export interface P5WorkflowSeed {
+  key: string;
+  name: string;
+  spec: WorkflowSpec;
+}
+
+/** The P5 workflows ready to seed, in order. The timesheet workflow waits for the stage-2 step kind (see above). */
+export const P5_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
+  { key: PROJECT_BUDGET_DOCUMENT_TYPE, name: 'Project budget', spec: PROJECT_BUDGET_WORKFLOW_SPEC },
+  { key: CHANGE_REQUEST_DOCUMENT_TYPE, name: 'Change request', spec: CHANGE_REQUEST_WORKFLOW_SPEC },
+  {
+    key: UAT_WAIVER_DOCUMENT_TYPE,
+    name: 'Acceptance testing waiver',
+    spec: UAT_WAIVER_WORKFLOW_SPEC,
+  },
+];
+
+/** P5 workflows that cannot be seeded yet, and why. */
+export const P5_WORKFLOWS_PENDING: readonly { key: string; blockedBy: string }[] = [
+  {
+    key: TIMESHEET_ENTRY_DOCUMENT_TYPE,
+    blockedBy: 'stage 2 needs a step kind that resolves the Project Manager from the request facts',
+  },
+];

@@ -76,5 +76,8 @@ export * from './schema/payables.js';
 export * from './schema/cost-centers.js';
 export * from './schema/company-accounts.js';
 export * from './schema/access-settings.js';
+// P5 projects and delivery (0224) and project management work (0225).
+export * from './schema/projects.js';
+export * from './schema/pm.js';
 
 export * from './schema/verification-review.js';

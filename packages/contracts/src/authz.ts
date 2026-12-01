@@ -106,6 +106,70 @@ export const PERMISSIONS = [
   // Vendor portal: a vendor user reads their own company's orders and bills and submits to the inbox.
   'portal.vendor.read',
   'portal.vendor.submit',
+  // P5 projects and delivery (US-204 to US-219), kept in one block. Approving a budget, a change request, a UAT
+  // waiver or a timesheet is the workflow's job (approvals.requests.act), so none of these approves.
+  // Handover from Sales to delivery (US-204, US-205, D-P5-15).
+  'project.handover.read',
+  'project.handover.write',
+  'project.handover.submit',
+  // Accept or return a handover (the Project Manager); a return needs a reason.
+  'project.handover.decide',
+  // Projects (US-206, US-207, D-P5-01, D-P5-02, D-P5-10, D-P5-15). `project.create` is the audited manual fallback;
+  // the usual Draft comes from an accepted handover.
+  'project.read',
+  'project.create',
+  'project.write',
+  'project.activate',
+  'project.hold',
+  'project.reassign_pm',
+  // See a project's internal cost, budget margin and labour cost. Without it the API omits those fields.
+  'project.cost.read',
+  // Budgets: baseline and revisions (US-208, D-P5-09).
+  'project.budget.read',
+  'project.budget.write',
+  'project.budget.submit',
+  // Milestones and deliverables (D-P5-06), and completing a project through its closure checklist (US-216).
+  'project.milestone.write',
+  'project.close',
+  // Project management work (US-209, D-P5-04, D-P5-14): work items, states, labels, cycles and saved views.
+  'pm.work_item.read',
+  'pm.work_item.write',
+  // Only the Project Manager assigns; an assignee updates progress and comments on their own items.
+  'pm.work_item.assign',
+  'pm.work_item.progress',
+  'pm.state.write',
+  'pm.label.write',
+  'pm.cycle.write',
+  'pm.view.write',
+  // Timesheets (US-210, US-211, D-P5-03, D-P5-11) and effective-dated cost rates (D-P5-07).
+  'timesheet.read',
+  'timesheet.write',
+  'timesheet.submit',
+  // See the frozen cost on a timesheet entry. Without it the API omits the cost fields.
+  'timesheet.cost.read',
+  'cost_rate.read',
+  'cost_rate.write',
+  // Change requests (US-212 to US-214, D-P5-08). `change_request.apply` makes the controlled sales-order amendment
+  // after the request is approved.
+  'change_request.read',
+  'change_request.create',
+  'change_request.assess',
+  'change_request.submit',
+  'change_request.apply',
+  // User acceptance testing (US-215, D-P5-12).
+  'uat.read',
+  'uat.write',
+  'uat.submit',
+  'uat.waiver.request',
+  // Customer portal (US-217 to US-219, D-P5-13): a customer user reads their own company's projects and works on them.
+  'portal.project.read',
+  'portal.project.comment',
+  'portal.document.upload',
+  'portal.change_request.submit',
+  // Customer admin only by default: approve a change request, sign off UAT, and manage the company's portal users.
+  'portal.change_request.approve',
+  'portal.uat.sign_off',
+  'portal.users.manage',
 ] as const;
 export const PermissionSchema = z.enum(PERMISSIONS);
 export type Permission = z.infer<typeof PermissionSchema>;
@@ -131,6 +195,9 @@ export const ROLE_KEYS = [
   // P4 roles (Kuu D03). `receiver` is dropped: receipts go to `warehouse`. PMO stays the `pmo` key.
   'warehouse',
   'operations_officer',
+  // P5 (D-P5-13): the customer's own administrator. Manages their company's portal users (through ZITADEL),
+  // approves change requests and signs off UAT. `customer_user` views, uploads and submits change requests.
+  'customer_admin',
 ] as const;
 export const RoleKeySchema = z.enum(ROLE_KEYS);
 export type RoleKey = z.infer<typeof RoleKeySchema>;
@@ -335,6 +402,122 @@ const p4VendorUserGrants: RoleGrants = {
   'portal.vendor.submit': 'customer_org',
 };
 
+// P5 grants (US-204 to US-219), kept apart from the earlier blocks so a parallel edit merges cleanly. Approving a
+// budget, a change request, a UAT waiver or a timesheet stays with the workflow (approvals.requests.act).
+
+/**
+ * Every internal user works on projects as a team member: they read the projects they belong to, read and update
+ * the work items given to them, and record and submit their own time (US-209, US-210). `own` on a project is a
+ * project they manage or are on the team of; on a work item, one assigned to them.
+ */
+const projectMemberGrants: RoleGrants = {
+  'project.read': 'own',
+  'pm.work_item.read': 'own',
+  'pm.work_item.progress': 'own',
+  'timesheet.read': 'own',
+  'timesheet.write': 'own',
+  'timesheet.submit': 'own',
+};
+
+/**
+ * What a Project Manager does on a project (US-205, US-207 to US-209, US-213, US-215, US-216, D-P5-10). PMO and the
+ * Operations Head hold it at `all`; the API also checks that the caller is the project's Project Manager where the
+ * story says so (only the PM assigns, accepts a handover, activates).
+ */
+const projectManagerGrants: RoleGrants = {
+  'project.handover.read': 'all',
+  'project.handover.decide': 'all',
+  'project.read': 'all',
+  'project.write': 'all',
+  'project.activate': 'all',
+  'project.hold': 'all',
+  'project.budget.read': 'all',
+  'project.budget.write': 'all',
+  'project.budget.submit': 'all',
+  'project.milestone.write': 'all',
+  'project.close': 'all',
+  'pm.work_item.read': 'all',
+  'pm.work_item.write': 'all',
+  'pm.work_item.assign': 'all',
+  'pm.work_item.progress': 'all',
+  'pm.state.write': 'all',
+  'pm.label.write': 'all',
+  'pm.cycle.write': 'all',
+  'pm.view.write': 'all',
+  'change_request.read': 'all',
+  'change_request.create': 'all',
+  'change_request.assess': 'all',
+  'change_request.submit': 'all',
+  'uat.read': 'all',
+  'uat.write': 'all',
+  'uat.submit': 'all',
+  'uat.waiver.request': 'all',
+};
+
+/** Sales prepares the handover of its own deals (US-204). PMO holds the same at `all`. */
+const handoverPreparerGrants: RoleGrants = {
+  'project.handover.read': 'own',
+  'project.handover.write': 'own',
+  'project.handover.submit': 'own',
+};
+
+/**
+ * Founder, Management and PMO create a project by hand (D-P5-01, audited) and hand it to another Project Manager
+ * (D-P5-15). The Founder holds both through PERMISSIONS.
+ */
+const projectAdminGrants: RoleGrants = {
+  'project.create': 'all',
+  'project.reassign_pm': 'all',
+};
+
+/** Read every project, its budgets, change requests and UAT (Management, Finance, Accountant). */
+const projectReadAllGrants: RoleGrants = {
+  'project.handover.read': 'all',
+  'project.read': 'all',
+  'project.budget.read': 'all',
+  'pm.work_item.read': 'all',
+  'change_request.read': 'all',
+  'uat.read': 'all',
+};
+
+/**
+ * Labour cost (D-P5-07): Finance and Management manage the effective-dated rate cards and see the frozen cost on
+ * timesheets and the project's cost and margin. Every timesheet is readable to them.
+ */
+const projectCostGrants: RoleGrants = {
+  'project.cost.read': 'all',
+  'timesheet.read': 'all',
+  'timesheet.cost.read': 'all',
+  'cost_rate.read': 'all',
+  'cost_rate.write': 'all',
+};
+
+/** The Accountant and Finance make the controlled sales-order amendment of an approved change request (D-P5-08). */
+const changeRequestApplyGrants: RoleGrants = { 'change_request.apply': 'all' };
+
+/** Customer portal users read their company's projects, comment, upload, and submit change requests (D-P5-13). */
+const portalProjectUserGrants: RoleGrants = {
+  'portal.project.read': 'customer_org',
+  'portal.project.comment': 'customer_org',
+  'portal.document.upload': 'customer_org',
+  'portal.change_request.submit': 'customer_org',
+};
+
+/** The customer admin also approves change requests, signs off UAT and manages its company's users (D-P5-13). */
+const portalProjectAdminGrants: RoleGrants = {
+  'portal.change_request.approve': 'customer_org',
+  'portal.uat.sign_off': 'customer_org',
+  'portal.users.manage': 'customer_org',
+};
+
+/** What every customer portal user holds before P5 (quotations, invoices, payment proofs). */
+const customerPortalBaseGrants: RoleGrants = {
+  'portal.quotation.read': 'customer_org',
+  'portal.quotation.respond': 'customer_org',
+  'portal.invoice.read': 'customer_org',
+  'portal.payment.submit': 'customer_org',
+};
+
 /**
  * What each role may do before an admin edits `app.role_permissions`. The seed copies this into
  * the table, so the table (not this constant) is the live truth at runtime.
@@ -354,6 +537,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...creditOverrideGrants,
     ...customerOwnerGrants,
     ...deliveryReleaseGrants,
+    ...projectMemberGrants,
+    ...projectReadAllGrants,
+    ...projectCostGrants,
+    ...projectAdminGrants,
   },
   finance: {
     ...ownProfileGrants,
@@ -374,6 +561,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...leadReopenGrants,
     ...settingsFinanceGrants,
     ...settingsFxRateGrants,
+    ...projectMemberGrants,
+    ...projectReadAllGrants,
+    ...projectCostGrants,
+    ...changeRequestApplyGrants,
   },
   accountant: {
     ...ownProfileGrants,
@@ -389,6 +580,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...salesVatRegisterGrants,
     ...leadReopenGrants,
     ...settingsFinanceGrants,
+    ...projectMemberGrants,
+    ...projectReadAllGrants,
+    ...changeRequestApplyGrants,
   },
   sales: {
     ...staffBaseGrants,
@@ -410,6 +604,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...salesCostReadGrants,
     'sales_order.read': 'own',
     'verification.read': 'own',
+    ...projectMemberGrants,
+    ...handoverPreparerGrants,
   },
   // Marketing starts and works its own leads (create, read, qualify, hand off) and nothing else in sales: no
   // opportunity or quotation grant. Its customer read reaches only customers it owns (D55-6). Migration 0083
@@ -420,14 +616,16 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'crm.lead.write': 'own',
     ...leadReopenGrants,
     'customer.read': 'own',
+    ...projectMemberGrants,
   },
   // Portal users see and answer only quotations naming their own party (`customer_org`). Staff roles
   // get no portal grant; founder holds every permission at `all` by construction.
-  customer_user: {
-    'portal.quotation.read': 'customer_org',
-    'portal.quotation.respond': 'customer_org',
-    'portal.invoice.read': 'customer_org',
-    'portal.payment.submit': 'customer_org',
+  customer_user: { ...customerPortalBaseGrants, ...portalProjectUserGrants },
+  // D-P5-13: everything a customer user holds, plus approving change requests, signing off UAT and managing users.
+  customer_admin: {
+    ...customerPortalBaseGrants,
+    ...portalProjectUserGrants,
+    ...portalProjectAdminGrants,
   },
   vendor_user: p4VendorUserGrants,
   pmo: {
@@ -438,12 +636,28 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...salesCostReadGrants,
     ...leadReopenGrants,
     'verification.review': 'all',
+    ...projectMemberGrants,
+    ...projectManagerGrants,
+    // US-204: PMO prepares handovers too, for every deal.
+    'project.handover.write': 'all',
+    'project.handover.submit': 'all',
+    ...projectAdminGrants,
+    'project.cost.read': 'all',
+    // Stage 2 of a timesheet is the Project Manager (D-P5-11), so PMO reads every timesheet.
+    'timesheet.read': 'all',
   },
   // D50: Operations does not work leads, so no lead or opportunity read.
-  operations_head: { ...staffBaseGrants, ...salesRecordsReadAllGrants },
-  procurement: { ...staffBaseGrants, ...p4ProcurementGrants },
-  warehouse: { ...staffBaseGrants, ...p4WarehouseGrants },
-  operations_officer: { ...staffBaseGrants, ...prRequesterGrants },
+  // D-P5-11: the Operations Head takes a timesheet step when the line manager and the Project Manager collide.
+  operations_head: {
+    ...staffBaseGrants,
+    ...salesRecordsReadAllGrants,
+    ...projectMemberGrants,
+    ...projectManagerGrants,
+    'timesheet.read': 'all',
+  },
+  procurement: { ...staffBaseGrants, ...p4ProcurementGrants, ...projectMemberGrants },
+  warehouse: { ...staffBaseGrants, ...p4WarehouseGrants, ...projectMemberGrants },
+  operations_officer: { ...staffBaseGrants, ...prRequesterGrants, ...projectMemberGrants },
 };
 
 /** Permissions where the actor must not be someone who prepared the document (separation of duties). */

@@ -94,7 +94,7 @@ describe('P3 permissions', () => {
 
   it.each(PORTAL_PERMISSIONS)('gives no staff role the portal permission %s', (permission) => {
     for (const [role, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
-      if (role !== 'founder' && role !== 'customer_user') {
+      if (role !== 'founder' && role !== 'customer_user' && role !== 'customer_admin') {
         expect(grants[permission], role).toBeUndefined();
       }
     }
@@ -102,7 +102,17 @@ describe('P3 permissions', () => {
 
   it('gives sales, vendor and the warehouse-side roles none of the P3 permissions (deny by default)', () => {
     for (const role of ROLE_KEYS) {
-      if (['founder', 'management', 'finance', 'accountant', 'customer_user'].includes(role))
+      // P5 (D-P5-13): the customer admin holds every customer_user grant.
+      if (
+        [
+          'founder',
+          'management',
+          'finance',
+          'accountant',
+          'customer_user',
+          'customer_admin',
+        ].includes(role)
+      )
         continue;
       for (const p of P3_PERMISSIONS) {
         // D23: Sales reads the sales orders that come from its own quotations.

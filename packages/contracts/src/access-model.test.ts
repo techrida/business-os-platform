@@ -44,7 +44,7 @@ import {
   SCOPES,
 } from './authz.js';
 
-const PORTAL_ROLES: readonly RoleKey[] = ['customer_user', 'vendor_user'];
+const PORTAL_ROLES: readonly RoleKey[] = ['customer_user', 'customer_admin', 'vendor_user'];
 
 /**
  * What a member of `role` at `level` gets for `permission` from the defaults: the wider of the base grant and the
@@ -208,6 +208,7 @@ describe('target lead access (D50)', () => {
       'warehouse',
       'operations_officer',
       'customer_user',
+      'customer_admin',
       'vendor_user',
     ] as const) {
       expect(TARGET_LEAD_ACCESS[role].head).toMatchObject({

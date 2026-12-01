@@ -16,8 +16,11 @@ import type pg from 'pg';
 
 import { EXTRA_VENDORS, PERSONAS, personaUsername, type ExtraVendorSpec } from './personas.js';
 import {
+  CHANGE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PROJECT_BUDGET_WORKFLOW_SPEC,
+  UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
@@ -26,10 +29,13 @@ import {
   VENDOR_BILL_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
-// The P4 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
+// The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
 export {
+  CHANGE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PROJECT_BUDGET_WORKFLOW_SPEC,
+  UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
@@ -1154,6 +1160,9 @@ export async function seedKernelRows(
   const vendorBillSpec = WorkflowSpecSchema.parse(VENDOR_BILL_WORKFLOW_SPEC);
   const matchExceptionSpec = WorkflowSpecSchema.parse(MATCH_EXCEPTION_WORKFLOW_SPEC);
   const paymentRequestSpec = WorkflowSpecSchema.parse(PAYMENT_REQUEST_WORKFLOW_SPEC);
+  const projectBudgetSpec = WorkflowSpecSchema.parse(PROJECT_BUDGET_WORKFLOW_SPEC);
+  const changeRequestSpec = WorkflowSpecSchema.parse(CHANGE_REQUEST_WORKFLOW_SPEC);
+  const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   // A missing persona fails here, before BEGIN, like a bad spec.
   if (personas && personas.length > 0) devPeople(personas);
   await client.query('BEGIN');
@@ -1272,6 +1281,27 @@ export async function seedKernelRows(
       name: 'Memo approver',
       documentType: MEMO_APPROVER_DOCUMENT_TYPE,
       spec: memoApproverSpec,
+    });
+    // P5 (D-P5-08, D-P5-09, D-P5-12): Management on budgets and UAT waivers, Finance on change requests, with the
+    // Founder above NPR 1,000,000 unless the Founder raised it (AD8). Migration 0224 adds the same v1 to entities
+    // that existed before it. The timesheet workflow waits for its stage-2 step kind (P5_WORKFLOWS_PENDING).
+    changed += await seedWorkflow(client, scope, {
+      key: 'project_budget',
+      name: 'Project budget',
+      documentType: 'project_budget',
+      spec: projectBudgetSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'change_request',
+      name: 'Change request',
+      documentType: 'change_request',
+      spec: changeRequestSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'uat_waiver',
+      name: 'Acceptance testing waiver',
+      documentType: 'uat_waiver',
+      spec: uatWaiverSpec,
     });
     // After the payment terms (the vendor account points at NET30).
     if (personas && personas.length > 0) {

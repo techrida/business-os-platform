@@ -1,0 +1,85 @@
+// Migration 0224 (packages/db/migrations/0224_p5_projects_core.sql) writes, for databases that existed before it,
+// what this tool seeds for new ones: the P5 role grants and v1 of the project_budget, change_request and uat_waiver
+// workflows. The SQL cannot import anything, so it holds literal copies. This test is the drift alarm between them:
+//   * the grant rows are exactly DEFAULT_ROLE_PERMISSIONS's P5 permissions (every role), plus every grant of
+//     customer_admin (its pre-P5 portal ones too, since a tenant with rows reads no code default for a role
+//     without rows);
+//   * the workflow specs are exactly this tool's copies (which apps/api's workflow-seed-parity test pins to the
+//     API's P5_WORKFLOW_SEEDS), with the same keys and names as the seed.
+import { readFileSync } from 'node:fs';
+
+import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, WorkflowSpecSchema } from '@bos/contracts';
+import { describe, expect, it } from 'vitest';
+
+import {
+  CHANGE_REQUEST_WORKFLOW_SPEC,
+  PROJECT_BUDGET_WORKFLOW_SPEC,
+  UAT_WAIVER_WORKFLOW_SPEC,
+} from './workflow-specs.js';
+
+const SQL = readFileSync(
+  new URL('../../../packages/db/migrations/0224_p5_projects_core.sql', import.meta.url),
+  'utf8',
+);
+
+/** The first P5 permission; every permission after it in PERMISSIONS is P5 too. */
+const FIRST_P5_PERMISSION = 'project.handover.read';
+
+function sqlGrants(): string[] {
+  const block =
+    /INSERT INTO app\.role_permissions[\s\S]*?FROM \(VALUES\n([\s\S]*?)\n\s*\) AS grants/.exec(SQL);
+  if (!block) throw new Error('no grant VALUES block in 0224');
+  return (block[1] ?? '').split('\n').map((line) => {
+    const m = /^\s*\('(\w+)', '([\w.]+)', '(\w+)'\),?$/.exec(line);
+    if (!m) throw new Error(`unparsed grant row: ${line}`);
+    return `${m[1] ?? ''}:${m[2] ?? ''}:${m[3] ?? ''}`;
+  });
+}
+
+function sqlWorkflows(): { ord: number; key: string; name: string; spec: unknown }[] {
+  return [...SQL.matchAll(/\((\d+), '(\w+)', '([^']+)', '(\{[\s\S]*?\n\})'::jsonb\)/g)].map(
+    (m) => ({
+      ord: Number(m[1]),
+      key: m[2] ?? '',
+      name: m[3] ?? '',
+      spec: JSON.parse((m[4] ?? '').replaceAll("''", "'")) as unknown,
+    }),
+  );
+}
+
+describe('migration 0224 against the seed', () => {
+  it('grants exactly the P5 permissions of DEFAULT_ROLE_PERMISSIONS and all of customer_admin', () => {
+    const start = PERMISSIONS.indexOf(FIRST_P5_PERMISSION);
+    expect(start).toBeGreaterThan(0);
+    const p5 = new Set<string>(PERMISSIONS.slice(start));
+    const expected: string[] = [];
+    for (const [role, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+      for (const [permission, scope] of Object.entries(grants as Record<string, string>)) {
+        if (p5.has(permission) || role === 'customer_admin') {
+          expected.push(`${role}:${permission}:${scope}`);
+        }
+      }
+    }
+    const rows = sqlGrants();
+    expect(new Set(rows).size).toBe(rows.length);
+    expect([...rows].sort()).toEqual(expected.sort());
+  });
+
+  it('seeds the same three workflow specs, keys and names as the seed', () => {
+    expect(sqlWorkflows()).toEqual([
+      { ord: 1, key: 'project_budget', name: 'Project budget', spec: PROJECT_BUDGET_WORKFLOW_SPEC },
+      { ord: 2, key: 'change_request', name: 'Change request', spec: CHANGE_REQUEST_WORKFLOW_SPEC },
+      {
+        ord: 3,
+        key: 'uat_waiver',
+        name: 'Acceptance testing waiver',
+        spec: UAT_WAIVER_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of sqlWorkflows()) {
+      // The seed stores the parsed (defaulted) form; the migration stores the literal. They must be the same JSON.
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
