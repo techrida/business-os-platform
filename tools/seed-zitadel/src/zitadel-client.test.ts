@@ -1243,6 +1243,45 @@ describe('complete inventories (every page, or refuse)', () => {
       headers: { 'x-zitadel-orgid': 'org1' },
     });
   });
+
+  const pats = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `t${from + i}` }));
+  /** Page one: 100 items and a total of 101. Page two: whatever `second` answers. */
+  const twoPages = (path: string, first: unknown[], second: unknown) =>
+    recording({
+      [path]: (call: { body: unknown }) =>
+        offsetOf(call) === 0 ? { details: { totalResult: '101' }, result: first } : second,
+    }).transport;
+
+  it('refuses a list whose later page drops or changes the total an earlier page reported', async () => {
+    for (const second of [{}, { result: [] }, { details: { totalResult: '100' }, result: [] }]) {
+      await expect(
+        client(twoPages(ENDPOINTS.listIamMembers, members(0, 100), second)).listIamMembers(),
+      ).rejects.toThrow(/incomplete/);
+      await expect(
+        client(twoPages(ENDPOINTS.searchPats('u1'), pats(0, 100), second)).listAllPats('u1'),
+      ).rejects.toThrow(/incomplete/);
+    }
+  });
+
+  it('refuses a list in which the same item appears twice to make up the total', async () => {
+    await expect(
+      client(
+        twoPages(ENDPOINTS.listIamMembers, members(0, 100), {
+          details: { totalResult: '101' },
+          result: [{ userId: 'u0', roles: ['IAM_OWNER'] }],
+        }),
+      ).listIamMembers(),
+    ).rejects.toThrow(/duplicate/);
+    await expect(
+      client(
+        twoPages(ENDPOINTS.searchPats('u1'), pats(0, 100), {
+          details: { totalResult: '101' },
+          result: [{ id: 't0' }],
+        }),
+      ).listAllPats('u1'),
+    ).rejects.toThrow(/duplicate/);
+  });
 });
 
 describe('findUser', () => {
