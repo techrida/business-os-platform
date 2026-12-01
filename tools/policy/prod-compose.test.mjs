@@ -185,6 +185,10 @@ function parseYaml(source) {
 
 // ---------------------------------------------------------------- helpers
 
+/** Whether `docker compose` runs here; renders are skipped without it. */
+const hasDockerComposeEarly = () =>
+  spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
+
 const raw = (name) => readFileSync(new URL(name, composeDir), 'utf8');
 const base = parseYaml(raw('compose.yaml'));
 const prodText = raw('compose.prod.yaml');
@@ -944,6 +948,98 @@ test('prod lets ZITADEL reach only api in 172.16.0.0/12: every other container a
     );
   }
 });
+
+// ---------------------------------------------------------------- prod without dev content
+
+/** Bind-mount sources and env_file paths of a rendered or parsed service, as strings. */
+const hostPaths = (service) => [
+  ...(service.volumes ?? [])
+    .map((v) => (typeof v === 'string' ? v.split(':')[0] : v.type === 'bind' ? v.source : ''))
+    .filter(Boolean),
+  ...(service.env_file ?? []).map((e) => (typeof e === 'string' ? e : e.path)),
+].map(String);
+
+test('base + prod define no dev-only tool, and bootstrap-prod runs its own image without the repo mounted', () => {
+  // seed-zitadel (dev personas, .dev mount) and k6 (.dev, perf) live in compose.dev.yaml only.
+  for (const name of ['seed-zitadel', 'k6', 'mailpit']) {
+    assert.equal(name in (base.services ?? {}), false, `compose.yaml defines ${name}`);
+    assert.equal(name in (prod.services ?? {}), false, `compose.prod.yaml defines ${name}`);
+  }
+  const dev = parseYaml(raw('compose.dev.yaml'));
+  for (const name of ['seed-zitadel', 'k6']) {
+    assert.deepEqual(dev.services?.[name]?.profiles, ['tools'], `compose.dev.yaml ${name}`);
+  }
+  const s = svc(prod, 'bootstrap-prod');
+  assert.match(String(s.image), /^bos\/seed-zitadel:\$\{BOS_IMAGE_TAG:-dev\}$/);
+  assert.equal(s.pull_policy, 'never');
+  assert.equal(s.build?.context, '../..');
+  assert.equal(s.build?.dockerfile, 'tools/seed-zitadel/Dockerfile');
+  assert.equal(s.command, undefined, 'bootstrap-prod relies on the image CMD');
+  assert.equal(s.working_dir, undefined);
+  assert.match(prodText, /run --rm bootstrap-prod node dist\/bootstrap-prod\.js --finalize/);
+  assert.match(String(svc(base, 'zitadel-login').image), /^bos\/zitadel-login:\$\{BOS_IMAGE_TAG:-dev\}$/);
+  // The app services read the seed outputs from the runtime dir in prod, never from a .dev fallback.
+  for (const name of ['api', 'worker', 'workspace', 'portal']) {
+    const files = svc(prod, name).env_file ?? [];
+    assert.ok(files.length > 0, `${name} has no prod env_file override`);
+    for (const path of hostPaths(svc(prod, name))) {
+      assert.doesNotMatch(path, /\.dev\b/, `${name} reads ${path}`);
+    }
+    for (const e of files) assert.match(e.path, /\$\{BOS_RUNTIME_DIR:\?/, `${name} ${e.path}`);
+  }
+});
+
+for (const withEdge of [false, true]) {
+  test(
+    `base + prod${withEdge ? ' + edge' : ''} with the tools profile renders no .dev, repo-root or perf mount`,
+    { skip: hasDockerComposeEarly() ? false : 'docker compose is not installed' },
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'bos-prod-render-'));
+      try {
+        const out = join(dir, '.env');
+        runScript(['--out', out, '--smtp-url', SMTP_WITH_DOLLAR], { dir });
+        const files = ['compose.yaml', 'compose.prod.yaml', ...(withEdge ? ['compose.edge.yaml'] : [])];
+        const result = spawnSync(
+          'docker',
+          [
+            'compose',
+            '--env-file',
+            out,
+            ...files.flatMap((f) => ['-f', join(repo, 'infra/compose', f)]),
+            ...['core', 'app', 'files', 'tools'].flatMap((p) => ['--profile', p]),
+            'config',
+            '--format',
+            'json',
+          ],
+          { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME } },
+        );
+        // The rendered config holds every secret: never put it in a message.
+        assert.equal(result.status, 0, 'docker compose config failed');
+        const services = JSON.parse(result.stdout).services;
+        for (const name of ['mailpit', 'seed-zitadel', 'k6']) {
+          assert.equal(name in services, false, `${name} is in the prod config`);
+        }
+        const repoRoot = repo.replace(/\/$/, '');
+        for (const [name, service] of Object.entries(services)) {
+          for (const path of hostPaths(service)) {
+            assert.doesNotMatch(path, /(^|\/)\.dev(\/|$)/, `${name} uses ${path}`);
+            assert.notEqual(path.replace(/\/$/, ''), repoRoot, `${name} mounts the repo root`);
+            assert.doesNotMatch(path, /^.*\/perf(\/|$)/, `${name} mounts ${path}`);
+          }
+          assert.equal(
+            'BOS_DEV_PERSONAS_FILE' in (service.environment ?? {}),
+            false,
+            `${name} gets dev personas`,
+          );
+        }
+        assert.match(services['bootstrap-prod'].image, /^bos\/seed-zitadel:/);
+        assert.match(services['zitadel-login'].image, /^bos\/zitadel-login:/);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+}
 
 // ---------------------------------------------------------------- crestiaOS edge overlay
 
