@@ -254,7 +254,7 @@ export function ImageUpload({
         refuse(UPLOAD_FAILED);
         return;
       }
-      toast.success('Picture uploaded', { description: 'It appears once its virus scan is done.' });
+      toast.success('Picture uploaded', { description: 'It appears once it is ready.' });
       watchScan(documentId);
       onChangeRef.current(documentId);
     } finally {

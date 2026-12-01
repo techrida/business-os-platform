@@ -211,7 +211,7 @@ export interface ScanLabel {
 export function scanLabel(status: string): ScanLabel {
   switch (status) {
     case 'clean':
-      return { text: 'Scan passed', tone: 'good' };
+      return { text: 'Checks passed', tone: 'good' };
     case 'quarantined':
       return { text: 'Scanning', tone: 'wait' };
     case 'awaiting_content':
@@ -294,7 +294,7 @@ const AUDIT_EVENT_LABELS: Record<string, string> = {
   'approvals.block': 'Approval blocked',
   'documents.insert': 'Attachment added',
   'document_versions.insert': 'Attachment version added',
-  'document.scanned': 'Attachment scanned',
+  'document.scanned': 'Attachment checked',
   'document.removed': 'Attachment removed',
 };
 
