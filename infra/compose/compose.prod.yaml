@@ -16,6 +16,12 @@
 # terminates the public TLS and forwards to it; CADDY_TLS=internal behind that edge, and CADDY_TRUSTED_PROXIES names
 # the proxies whose X-Forwarded-* headers count. Nothing else is published.
 #
+# crestiaOS edge: when the host's edge Caddy runs on the external Docker network `edge` (172.30.0.0/24, edge proxy at
+# 172.30.0.2), add infra/compose/compose.edge.yaml as a third file. caddy then publishes no host port, joins that
+# network as bos-caddy, and trusts only 172.30.0.2/32:
+#   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.prod.yaml -f infra/compose/compose.edge.yaml --profile core --profile app --profile files up -d --wait
+# Use the same three -f files for every command below (run, cp, down) on such a host.
+#
 # Networks: prod pins the edge subnet (see `networks:` below), because the host edge reaches Caddy through the
 # published port and Caddy sees the edge network's bridge gateway (172.30.10.1) as the peer, never 127.0.0.1. So
 # CADDY_TRUSTED_PROXIES defaults to 172.30.10.1/32 here (make-prod-env.sh writes the same); with loopback the edge's
