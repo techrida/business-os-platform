@@ -176,7 +176,7 @@ async function call<T>(
       if (Array.isArray(expectedPortalRecord)) {
         expect(res.body).toEqual(
           expect.arrayContaining(
-            expectedPortalRecord.map((entry) => expect.objectContaining(entry)),
+            expectedPortalRecord.map((entry): unknown => expect.objectContaining(entry)),
           ),
         );
       } else {
@@ -227,9 +227,10 @@ async function deliveryState() {
     tables.map(
       async (table) =>
         (
-          await world.pool.query('SELECT * FROM app.' + table + ' WHERE tenant_id=$1 ORDER BY id', [
-            scope.tenantId,
-          ])
+          await world.pool.query<Record<string, unknown>>(
+            'SELECT * FROM app.' + table + ' WHERE tenant_id=$1 ORDER BY id',
+            [scope.tenantId],
+          )
         ).rows,
     ),
   );
@@ -554,7 +555,7 @@ describe('P5 projects and delivery lifecycle', () => {
     expect(item.assigneeUserIds).toEqual([people.employee!.userId]);
     const storedAssignees = async () =>
       (
-        await world.pool.query(
+        await world.pool.query<{ user_id: string }>(
           'SELECT user_id FROM app.pm_work_item_assignees WHERE work_item_id=$1 ORDER BY user_id',
           [item.id],
         )
@@ -593,9 +594,10 @@ describe('P5 projects and delivery lifecycle', () => {
     };
     const storedPosition = async () =>
       (
-        await world.pool.query('SELECT state_id,sort_order FROM app.pm_work_items WHERE id=$1', [
-          item.id,
-        ])
+        await world.pool.query<{ state_id: string; sort_order: number }>(
+          'SELECT state_id,sort_order FROM app.pm_work_items WHERE id=$1',
+          [item.id],
+        )
       ).rows;
     expect(await post(path + '/' + item.id + '/move', 'employee', move, 403)).toMatchObject({
       error: { code: 'forbidden' },
@@ -1053,7 +1055,7 @@ describe('P5 projects and delivery lifecycle', () => {
             id: milestone.id,
             deliverables: expect.arrayContaining([
               expect.objectContaining({ title: 'Website preview' }),
-            ]),
+            ]) as unknown,
           },
         ],
       },
@@ -1061,7 +1063,7 @@ describe('P5 projects and delivery lifecycle', () => {
       { path: portal() + '/documents', expected: [{ documentId: sharedDoc }] },
       {
         path: portal() + '/documents/' + sharedDoc + '/link',
-        expected: { url: expect.any(String), expiresAt: expect.any(String) },
+        expected: { url: expect.any(String) as unknown, expiresAt: expect.any(String) as unknown },
       },
       { path: portal() + '/change-requests', expected: [{ id: cr.id }] },
       { path: portal() + '/change-requests/' + cr.id, expected: { id: cr.id } },
