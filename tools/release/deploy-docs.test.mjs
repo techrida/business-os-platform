@@ -245,24 +245,26 @@ test('the upgrade dumps stop the app writers, run under set -e and umask 077, an
   // pg_dump writes a temp file; only a dump that pg_restore can list gets the final name.
   const dumpLine = up.slice(dumpAt).split('\n')[0];
   assert.doesNotMatch(dumpLine, /> "\/var\/backups\/bos\/pre-v1\.2\.3-\$db\.dump"$/);
-  const listAt = up.indexOf('pg_restore --list', dumpAt);
+  // --list reads only the table of contents; a dump cut short in a data block still lists. Read it all.
+  const listAt = up.indexOf('pg_restore -f /dev/null', dumpAt);
   const mvAt = up.indexOf('mv ', dumpAt);
-  assert.ok(listAt > dumpAt, 'the dump is checked with pg_restore --list');
+  assert.ok(listAt > dumpAt, 'the whole dump is read back with pg_restore -f /dev/null');
   assert.ok(mvAt > listAt, 'the checked dump is then renamed to its final name');
 });
 
-test('the rollback reads both dumps back with pg_restore --list before the first dropdb, and stops on any error', () => {
+test('the rollback reads both whole dumps back with pg_restore -f /dev/null before the first dropdb, and stops on any error', () => {
   const rb = section('Rollback');
   const dropAt = rb.indexOf('dropdb');
   assert.ok(dropAt >= 0, 'the rollback drops the databases');
   const before = rb.slice(0, dropAt);
   assert.match(
     before,
-    /for db in bos zitadel; do\n[^\n]*pg_restore --list[^\n]*\n\s*done\n/,
-    'both dumps are listed, in a loop that ends before the first dropdb',
+    /for db in bos zitadel; do\n[^\n]*pg_restore -f \/dev\/null[^\n]*\n\s*done\n/,
+    'both dumps are read in full, in a loop that ends before the first dropdb',
   );
+  assert.doesNotMatch(rb, /pg_restore --list/, '--list reads only the table of contents');
   assert.match(before, /^\s*set -e$/m, 'the rollback runs under set -e');
-  const restore = rb.slice(dropAt).match(/^[^\n]*pg_restore (?!--list)[^\n]*$/m);
+  const restore = rb.slice(dropAt).match(/^[^\n]*pg_restore (?!-f \/dev\/null)[^\n]*$/m);
   assert.ok(restore, 'the rollback restores with pg_restore');
   assert.match(restore[0], /--exit-on-error/, 'pg_restore stops at its first error');
 });
@@ -315,11 +317,17 @@ test('the secrets restore puts the env file back before any $DC, pulls before th
   const pullAt = restore.search(/^\s*\$DC [^\n]* pull$/m);
   const patAt = restore.indexOf('run --rm');
   assert.ok(pullAt >= 0 && patAt > pullAt, 'the images are pulled before the PAT goes back');
-  assert.match(
-    restore,
-    /up -d --wait postgres$/m,
-    'postgres starts alone for the database restore',
-  );
+  // A pgBackRest backup is physical: it is restored into the stopped, empty data volume, and postgres starts after.
+  const physicalAt = restore.search(/pgBackRest/);
+  const startAt = restore.search(/up -d --wait postgres$/m);
+  assert.ok(physicalAt >= 0, 'the restore names the pgBackRest backup');
+  assert.ok(startAt >= 0, 'postgres starts alone for a logical restore');
+  const physical = restore.slice(physicalAt, restore.indexOf('\n', physicalAt));
+  assert.match(physical, /stopped|before postgres starts/i, 'the physical restore runs with postgres stopped');
+  assert.ok(restore.lastIndexOf('logical', startAt) > physicalAt, 'starting postgres first is only for logical dumps');
+  // A fresh staging directory: the cleanup must not delete what the operator already had in a fixed path.
+  assert.match(restore, /mktemp -d/);
+  assert.doesNotMatch(restore, /rm -rf \/root\/bos-restore\b/);
 });
 
 // make-prod-env.sh refuses an env file with no ZITADEL SMTP host and sender, and an instance installed before it
@@ -345,7 +353,10 @@ test('the secrets archive carries login-client.pat, and RELEASE.md says how to p
   const restoreAt = notes.search(/^#+ Restor[^\n]*secrets/m);
   assert.ok(restoreAt >= 0, 'RELEASE.md has a section on restoring the secrets archive');
   const restore = notes.slice(restoreAt);
-  assert.match(restore, /bos_zitadel-bootstrap/, 'the restore writes into the bootstrap volume');
+  // The compose volume key, so Compose resolves it in the active project (a COMPOSE_PROJECT_NAME override included).
+  const run = restore.match(/^[^\n]*\$DC [^\n]* run [^\n]*$/m);
+  assert.ok(run, 'the restore writes the PAT with $DC run');
+  assert.match(run[0], / -v zitadel-bootstrap:\/restore /, 'it mounts the compose volume key');
   // infra/login/Dockerfile runs the login as uid 1001; infra/scripts/move-admin-pat.sh gives it the file, 0600.
   assert.match(restore, /chown 1001:1001 \/[^\s]*login-client\.pat/);
   assert.match(restore, /chmod 0600 \/[^\s]*login-client\.pat/);
