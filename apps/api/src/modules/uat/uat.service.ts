@@ -316,7 +316,15 @@ export class UatService {
       ? await tx
           .select({ title: projectMilestones.title })
           .from(projectMilestones)
-          .where(scoped(scope).where(projectMilestones, eq(projectMilestones.id, s.milestoneId)))
+          .where(
+            scoped(scope).where(
+              projectMilestones,
+              and(
+                eq(projectMilestones.id, s.milestoneId),
+                eq(projectMilestones.customerVisible, true),
+              ),
+            ),
+          )
       : [];
     return {
       id: s.id,
@@ -383,7 +391,7 @@ export class UatService {
         !(await hasCritical(tx, scope, project.id))
       ) {
         for (const accepted of await acceptedSessions(tx, scope, project.id))
-          await triggerUatBilling(this.sales, tx, scope, actor, project, accepted);
+          await triggerUatBilling(this.sales, tx, scope, actor, project, accepted, {});
       }
       return dto(tx, scope, s);
     });

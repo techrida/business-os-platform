@@ -1,5 +1,5 @@
 import { billingScheduleLines as lines, projectMilestones as milestones, scoped } from '@bos/db';
-import { and, eq, inArray, ne, sql, sum } from 'drizzle-orm';
+import { and, eq, inArray, lte, ne, sql, sum } from 'drizzle-orm';
 import type { Actor, DbTransaction as Tx, TxScope } from '../../platform/db/tx';
 import type { ProjectRow } from '../projects/project-lock';
 import type { SalesOrdersService } from '../sales-orders/sales-orders.service';
@@ -51,6 +51,7 @@ export async function plannedUatLines(
   scope: TxScope,
   project: ProjectRow,
   session: Session,
+  acceptedBy?: Date,
 ) {
   if (!project.salesOrderId) return [];
   return linkedLines(tx, scope, project.salesOrderId)
@@ -62,6 +63,7 @@ export async function plannedUatLines(
           eq(lines.status, 'planned'),
           eq(lines.trigger, 'uat'),
           session.milestoneId ? eq(milestones.id, session.milestoneId) : undefined,
+          acceptedBy ? lte(milestones.createdAt, acceptedBy) : undefined,
         ),
       ),
     )
@@ -78,18 +80,27 @@ export async function triggerUatBilling(
   actor: Actor,
   project: ProjectRow,
   session: Session,
-  waiver?: { milestoneId: string | null; approvalRequestId: string },
+  deferred?: { waiver?: { milestoneId: string | null; approvalRequestId: string } },
 ) {
   if (!project.salesOrderId) return;
-  const candidates = await plannedUatLines(tx, scope, project, session);
+  const waiver = deferred?.waiver;
+  const candidates = await plannedUatLines(
+    tx,
+    scope,
+    project,
+    session,
+    deferred ? (session.signedOffAt ?? undefined) : undefined,
+  );
   const evidenceDocumentIds = session.signedDocumentId ? [session.signedDocumentId] : [];
   for (const { milestoneId, seq } of candidates) {
     const input =
       waiver && (waiver.milestoneId === null || waiver.milestoneId === milestoneId)
         ? { trigger: 'waiver_approved' as const, waiverApprovalRequestId: waiver.approvalRequestId }
         : { trigger: 'uat_sign_off' as const, waiverApprovalRequestId: null };
-    if (input.trigger === 'uat_sign_off' && !evidenceDocumentIds.length)
+    if (input.trigger === 'uat_sign_off' && !evidenceDocumentIds.length) {
+      if (deferred) continue;
       throw signOffEvidenceRequired();
+    }
     const idempotencyKey =
       input.trigger === 'waiver_approved'
         ? `uat-waiver:${session.id}:${milestoneId}:${input.waiverApprovalRequestId}`
