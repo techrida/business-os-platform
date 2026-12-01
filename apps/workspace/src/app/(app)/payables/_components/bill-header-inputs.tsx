@@ -269,7 +269,7 @@ export function BillHeaderInputs({
       ) : null}
       {documentId ? (
         <p role="status" className={styles.note}>
-          The invoice must scan clean before the bill can be submitted for approval.
+          The invoice file must pass its checks before the bill can be submitted for approval.
         </p>
       ) : null}
     </>
