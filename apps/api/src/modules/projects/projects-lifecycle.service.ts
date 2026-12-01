@@ -1,0 +1,897 @@
+// ProjectsLifecycleService (P5-U3, US-206/207/216, D-P5-01/02/10/15): THE ONLY writer of a project's lifecycle
+// columns: status, planned_start/planned_end, plan_version, baseline_budget_approved_at, held_at/hold_reason,
+// completed_at, cancelled_*, project_manager_user_id, and the state of its closure checklist rows. Other modules
+// never update app.projects; they call the in-tx methods below.
+// Serves the NFRs:
+// - "every change is audited": each write records before/after (and the reason) in the same transaction;
+// - "lock order" (P7): every transaction locks the project FOR NO KEY UPDATE first (lockProject) and runs with the
+//   lazy audit lock; the HTTP methods retry the whole transaction on a deadlock (withProjectTx);
+// - "the database is the backstop": the API pre-checks with clear codes, and the projects_guard / checklist
+//   triggers refuse the same moves, mapped to the same codes (pg-errors.ts);
+// - "deny by default": every read is scoped to the caller's entity; a project the caller cannot read is a 404.
+// X2: while a project_cancellation request of the project is pending (or blocked), every other status move is
+// refused 409 cancellation_pending, so an approval cannot land on a project that moved on meanwhile.
+import {
+  CLOSURE_CHECKLIST_ITEMS,
+  DEFAULT_PM_STATES,
+  canMoveProject,
+  closureComplete,
+  type ClosureChecklistEntry,
+  type ClosureChecklistItem,
+  type Permission,
+  type ProjectDto,
+  type ProjectStatus,
+} from '@bos/contracts';
+import {
+  approvalRequests,
+  pmStates,
+  projectClosureChecklists,
+  projectTeamMembers,
+  projects,
+  scoped,
+} from '@bos/db';
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Optional,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+
+import { AuditService } from '../../platform/audit/audit.service';
+import { can } from '../../platform/authz/can';
+import { type Principal } from '../../platform/authz/principal';
+import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
+import { updateVersioned } from '../../platform/db/idempotency';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { NotifyService } from '../../platform/notify/notify.service';
+import { NumberingService } from '../../platform/settings/numbering.service';
+import {
+  PROJECT_CANCELLATION_DOCUMENT_TYPE,
+  UAT_WAIVER_DOCUMENT_TYPE,
+} from '../access-settings/access-catalogue';
+import { lockProject, projectNotFound, withProjectTx, type ProjectRow } from './project-lock';
+import { ProjectsCaller } from './projects.caller';
+
+/** Injection token for a test clock; production falls back to the system time. */
+export const PROJECTS_CLOCK = Symbol('PROJECTS_CLOCK');
+
+/** The approval document type that cancels a project (0226), re-exported for the projects module's callers. */
+export { PROJECT_CANCELLATION_DOCUMENT_TYPE };
+
+/** The numbering series of projects: PRJ-2083/84-00001. */
+export const PROJECT_SERIES = 'PRJ';
+/** The team role of the project's manager (H8). */
+export const PROJECT_MANAGER_TEAM_ROLE = 'Project Manager';
+const AUDIT_ENTITY = 'projects';
+
+const conflict = (code: string, message: string) => new ConflictException({ code, message });
+const unprocessable = (code: string, message: string) =>
+  new UnprocessableEntityException({ code, message });
+const forbidden = (reason: string) =>
+  new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason });
+const staleVersion = () =>
+  new ConflictException('This record was changed by someone else; reload it and try again');
+
+/** created_by and the like are uuid FKs to app.users; a system or seed actor is recorded as NULL. */
+const userIdOf = (actor: Actor): string | null => (actor.kind === 'user' ? actor.id : null);
+
+/** Staff only: the project routes carry internal figures; the customer reads through the portal. */
+function assertStaff(p: Principal): void {
+  if (p.orgKind !== 'staff') throw forbidden('no_permission');
+}
+
+/** Route-level check: the grant alone. */
+function assertGrant(p: Principal, action: Permission): void {
+  const d = can(p, action);
+  if (!d.allowed) throw forbidden(d.reason);
+}
+
+/** The project as a record: its manager is the `own` owner. */
+const refOf = (row: ProjectRow) => ({
+  tenantId: row.tenantId,
+  organizationId: row.organizationId,
+  ownerUserId: row.projectManagerUserId,
+});
+
+/** A project the caller cannot read is a 404; one they read but may not change is a 403. */
+function assertOnProject(p: Principal, action: Permission, row: ProjectRow): void {
+  if (!can(p, 'project.read', refOf(row)).allowed) throw projectNotFound();
+  const d = can(p, action, refOf(row));
+  if (!d.allowed) throw forbidden(d.reason);
+}
+
+/** What an audit row keeps of the project: the lifecycle columns this service owns. */
+function snapshot(row: ProjectRow): Record<string, unknown> {
+  return {
+    status: row.status,
+    plannedStart: row.plannedStart,
+    plannedEnd: row.plannedEnd,
+    planVersion: row.planVersion,
+    baselineBudgetApprovedAt: row.baselineBudgetApprovedAt,
+    heldAt: row.heldAt,
+    holdReason: row.holdReason,
+    completedAt: row.completedAt,
+    cancelledAt: row.cancelledAt,
+    cancelReason: row.cancelReason,
+    cancelApprovalRequestId: row.cancelApprovalRequestId,
+    projectManagerUserId: row.projectManagerUserId,
+    version: row.version,
+  };
+}
+
+/** A column the database never leaves null (a CHECK holds it) but Drizzle types as nullable. */
+function present<T>(value: T | null, what: string): T {
+  if (value === null) throw new Error(`project ${what} is null`);
+  return value;
+}
+
+type ProjectSet = Partial<typeof projects.$inferInsert>;
+
+/** One status move of the HTTP surface. */
+interface MoveSpec {
+  /** The statuses this verb moves from (resume is only from on_hold, even though awaiting_customer -> active exists). */
+  from: readonly ProjectStatus[];
+  to: ProjectStatus;
+  permission: Permission;
+  /** Only the project's PM may make the move (403 not_project_manager). */
+  pmOnly?: boolean;
+  action: string;
+  reason?: string;
+  set?: (now: Date) => ProjectSet;
+}
+
+/** The input of createProjectRows: a Draft project from an accepted handover or the manual fallback (D-P5-01). */
+export interface CreateProjectRowsInput {
+  name: string;
+  type: (typeof projects.$inferInsert)['type'];
+  origin: 'handover' | 'manual';
+  customerPartyId: string;
+  customerContactId?: string | null;
+  salesOrderId?: string | null;
+  quotationId?: string | null;
+  handoverId?: string | null;
+  /** Required (non-blank) when origin is manual; null for a handover project. */
+  manualReason?: string | null;
+  projectManagerUserId: string;
+  departmentId?: string | null;
+  scope?: string;
+  currency?: (typeof projects.$inferInsert)['currency'];
+  fxRate?: string;
+  contractValue?: string;
+  contractValueNpr?: string;
+}
+
+@Injectable()
+export class ProjectsLifecycleService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly audit: AuditService,
+    private readonly numbering: NumberingService,
+    private readonly caller: ProjectsCaller,
+    @Optional() @Inject(NotifyService) private readonly notify: NotifyService | undefined,
+    @Optional()
+    @Inject(PROJECTS_CLOCK)
+    private readonly clock: () => Date = () => new Date(),
+  ) {}
+
+  // ------------------------------------------------------------------------------------------- HTTP-facing
+
+  /** Draft -> Planned. */
+  markPlanned(projectId: string, body: { expectedVersion: number }): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['draft'],
+      to: 'planned',
+      permission: 'project.write',
+      action: 'project.planned',
+    });
+  }
+
+  /** Planned -> Active (D-P5-10): the project's PM only, after Management approved the baseline budget. */
+  activate(projectId: string, body: { expectedVersion: number }): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['planned'],
+      to: 'active',
+      permission: 'project.activate',
+      pmOnly: true,
+      action: 'project.activated',
+    });
+  }
+
+  /** Planned or Active -> On Hold, with a reason. */
+  hold(projectId: string, body: { expectedVersion: number; reason: string }): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['planned', 'active'],
+      to: 'on_hold',
+      permission: 'project.hold',
+      action: 'project.held',
+      reason: body.reason,
+      set: (now) => ({ heldAt: now, holdReason: body.reason }),
+    });
+  }
+
+  /** On Hold -> Active. Needs the approved baseline like every move into Active. */
+  resume(projectId: string, body: { expectedVersion: number }): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['on_hold'],
+      to: 'active',
+      permission: 'project.hold',
+      action: 'project.resumed',
+      set: () => ({ heldAt: null, holdReason: null }),
+    });
+  }
+
+  /** Active -> Awaiting Customer, with a reason (kept in the audit row). */
+  awaitCustomer(
+    projectId: string,
+    body: { expectedVersion: number; reason: string },
+  ): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['active'],
+      to: 'awaiting_customer',
+      permission: 'project.hold',
+      action: 'project.awaiting_customer',
+      reason: body.reason,
+    });
+  }
+
+  /** Awaiting Customer -> Active. */
+  resumeFromCustomer(projectId: string, body: { expectedVersion: number }): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['awaiting_customer'],
+      to: 'active',
+      permission: 'project.hold',
+      action: 'project.resumed_from_customer',
+    });
+  }
+
+  /** Active -> UAT. */
+  moveToUat(projectId: string, body: { expectedVersion: number }): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['active'],
+      to: 'uat',
+      permission: 'project.write',
+      action: 'project.uat_started',
+    });
+  }
+
+  /** UAT -> Active, with a reason (P4). */
+  revertFromUat(
+    projectId: string,
+    body: { expectedVersion: number; reason: string },
+  ): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['uat'],
+      to: 'active',
+      permission: 'project.write',
+      action: 'project.uat_reverted',
+      reason: body.reason,
+    });
+  }
+
+  /**
+   * UAT -> Completed (D-P5-02): refused 409 closure_incomplete until every closure item is done or waived. An open
+   * critical UAT observation is refused by projects_guard, mapped to 409 uat_blocker_open.
+   */
+  complete(projectId: string, body: { expectedVersion: number }): Promise<ProjectDto> {
+    return this.move(projectId, body.expectedVersion, {
+      from: ['uat'],
+      to: 'completed',
+      permission: 'project.close',
+      action: 'project.completed',
+      set: (now) => ({ completedAt: now }),
+    });
+  }
+
+  /**
+   * One closure item open -> done (US-216), by the project's PM or a holder of `project.close`. The closure rows
+   * carry no version of their own in the DTO, so `expectedVersion` is the project's, and the project's version moves.
+   */
+  async completeClosureItem(
+    projectId: string,
+    body: { expectedVersion: number; item: ClosureChecklistItem; note?: string | undefined },
+  ): Promise<ProjectDto> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    const now = this.clock();
+    return withProjectTx(this.db, scope, actor, async (tx) => {
+      const row = await lockProject(tx, scope, projectId);
+      if (!can(p, 'project.read', refOf(row)).allowed) throw projectNotFound();
+      if (row.projectManagerUserId !== p.userId) {
+        const d = can(p, 'project.close', refOf(row));
+        if (!d.allowed) throw forbidden(d.reason);
+      }
+      if (row.version !== body.expectedVersion) throw staleVersion();
+      this.assertOpenForClosure(row);
+      const items = await this.closureItemUpdate(tx, scope, row.id, body.item, {
+        state: 'done',
+        note: body.note ?? null,
+        completedAt: now,
+        completedBy: userIdOf(actor),
+      });
+      const updated = await updateVersioned(tx, projects, row.id, row.version, { updatedAt: now });
+      await this.audit.record(tx, {
+        action: 'project.closure_item_done',
+        entityType: AUDIT_ENTITY,
+        entityId: row.id,
+        before: { item: body.item, state: 'open' },
+        after: { item: body.item, state: items.state, note: items.note },
+      });
+      return this.dto(tx, scope, updated);
+    });
+  }
+
+  /** D-P5-15: PMO or Management hand the project to another PM, with a reason. The new PM joins the team. */
+  async reassignProjectManager(
+    projectId: string,
+    body: { expectedVersion: number; projectManagerUserId: string; reason: string },
+  ): Promise<ProjectDto> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    assertGrant(p, 'project.reassign_pm');
+    const now = this.clock();
+    return withProjectTx(this.db, scope, actor, async (tx) => {
+      const row = await lockProject(tx, scope, projectId);
+      assertOnProject(p, 'project.reassign_pm', row);
+      if (row.version !== body.expectedVersion) throw staleVersion();
+      if (row.status === 'completed' || row.status === 'cancelled') {
+        throw conflict('invalid_transition', `A ${row.status} project keeps its Project Manager`);
+      }
+      if (row.projectManagerUserId === body.projectManagerUserId) {
+        throw conflict('project_manager_unchanged', 'This person already manages the project');
+      }
+      await this.assertActiveMember(tx, scope, body.projectManagerUserId);
+      const updated = await updateVersioned(tx, projects, row.id, row.version, {
+        projectManagerUserId: body.projectManagerUserId,
+        updatedAt: now,
+      });
+      await tx
+        .insert(projectTeamMembers)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          projectId: row.id,
+          userId: body.projectManagerUserId,
+          projectRole: PROJECT_MANAGER_TEAM_ROLE,
+        })
+        .onConflictDoNothing();
+      await this.audit.record(tx, {
+        action: 'project.pm_reassigned',
+        entityType: AUDIT_ENTITY,
+        entityId: row.id,
+        before: snapshot(row),
+        after: snapshot(updated),
+        meta: { reason: body.reason },
+      });
+      await this.notify?.notifyUser(tx, {
+        userId: body.projectManagerUserId,
+        title: `You now manage ${row.code}`,
+        body: `${row.name} was handed to you: ${body.reason}`,
+        link: `/projects/${row.id}`,
+        dedupeKey: `project.pm_reassigned:${row.id}:${updated.version}`,
+      });
+      return this.dto(tx, scope, updated);
+    });
+  }
+
+  /** The project as staff read it: team and closure checklist, no cost fields. */
+  async get(projectId: string): Promise<ProjectDto> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    assertGrant(p, 'project.read');
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const rows = await tx
+          .select()
+          .from(projects)
+          .where(scoped(scope).where(projects, eq(projects.id, projectId)));
+        const row = rows[0];
+        if (row === undefined || !can(p, 'project.read', refOf(row)).allowed) {
+          throw projectNotFound();
+        }
+        return this.dto(tx, scope, row);
+      },
+      READ_ONLY,
+    );
+  }
+
+  // ---------------------------------------------------------------------------------- in-tx (other modules)
+  // X5: these run in the CALLER's transaction. Each locks the project FOR NO KEY UPDATE itself first, but it cannot
+  // retry: the caller should lock the project (lockProject) before its own first audited write, run with
+  // `{ audit: 'lazy' }` where it can, and owns the retry of the whole transaction on 40P01 (and the mapping of the
+  // projects constraints, mapProjectDbError, including those deferred to its COMMIT). An approval subject runs inside
+  // ApprovalsService.act, which already holds the tenant audit lock and does not retry on 40P01: there the project
+  // lock is taken after the audit lock, the opposite of withProjectTx's order, so a deadlock with a concurrent
+  // project write is possible and ends as a 40P01 the approver retries by hand.
+
+  /** Active -> UAT for the UAT module (U6). */
+  async transitionToUat(
+    tx: DbTransaction,
+    scope: TxScope,
+    _actor: Actor,
+    input: { projectId: string },
+  ): Promise<ProjectRow> {
+    const row = await lockProject(tx, scope, input.projectId);
+    return this.applyMove(tx, scope, row, row.version, {
+      from: ['active'],
+      to: 'uat',
+      action: 'project.uat_started',
+    });
+  }
+
+  /** UAT -> Active for the UAT module (U6), with a reason. */
+  async revertFromUatToActive(
+    tx: DbTransaction,
+    scope: TxScope,
+    _actor: Actor,
+    input: { projectId: string; reason: string },
+  ): Promise<ProjectRow> {
+    const row = await lockProject(tx, scope, input.projectId);
+    return this.applyMove(tx, scope, row, row.version, {
+      from: ['uat'],
+      to: 'active',
+      action: 'project.uat_reverted',
+      reason: input.reason,
+    });
+  }
+
+  /** plan_version + 1 when an approved change request changes the plan (U6). Not a status move. */
+  async bumpPlanVersion(
+    tx: DbTransaction,
+    scope: TxScope,
+    _actor: Actor,
+    input: { projectId: string; reason: string; changeRequestId?: string | undefined },
+  ): Promise<ProjectRow> {
+    const row = await lockProject(tx, scope, input.projectId);
+    if (row.status === 'completed' || row.status === 'cancelled') {
+      throw conflict('invalid_transition', `The plan of a ${row.status} project cannot change`);
+    }
+    const updated = await updateVersioned(tx, projects, row.id, row.version, {
+      planVersion: row.planVersion + 1,
+      updatedAt: this.clock(),
+    });
+    await this.audit.record(tx, {
+      action: 'project.plan_version_bumped',
+      entityType: AUDIT_ENTITY,
+      entityId: row.id,
+      before: snapshot(row),
+      after: snapshot(updated),
+      meta: { reason: input.reason, changeRequestId: input.changeRequestId ?? null },
+    });
+    return updated;
+  }
+
+  /**
+   * The UAT sign-off item open -> waived on an approved uat_waiver request (D-P5-12, the U6 path). The database
+   * re-checks at commit that the request is an approved waiver of this project (project_closure_checklists_waiver).
+   */
+  async markClosureItemWaived(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: { projectId: string; waiverApprovalRequestId: string },
+  ): Promise<ProjectRow> {
+    const row = await lockProject(tx, scope, input.projectId);
+    this.assertOpenForClosure(row);
+    const approved = await tx
+      .select({ id: approvalRequests.id })
+      .from(approvalRequests)
+      .where(
+        scoped(scope).where(
+          approvalRequests,
+          and(
+            eq(approvalRequests.id, input.waiverApprovalRequestId),
+            eq(approvalRequests.documentType, UAT_WAIVER_DOCUMENT_TYPE),
+            eq(approvalRequests.status, 'approved'),
+          ),
+        ),
+      );
+    if (approved.length === 0) {
+      throw unprocessable(
+        'waiver_not_approved',
+        'The waiver request is not an approved UAT waiver',
+      );
+    }
+    const now = this.clock();
+    await this.closureItemUpdate(tx, scope, row.id, 'uat_signed_off', {
+      state: 'waived',
+      waiverApprovalRequestId: input.waiverApprovalRequestId,
+      completedAt: now,
+      completedBy: userIdOf(actor),
+    });
+    const updated = await updateVersioned(tx, projects, row.id, row.version, { updatedAt: now });
+    await this.audit.record(tx, {
+      action: 'project.closure_item_waived',
+      entityType: AUDIT_ENTITY,
+      entityId: row.id,
+      before: { item: 'uat_signed_off', state: 'open' },
+      after: {
+        item: 'uat_signed_off',
+        state: 'waived',
+        waiverApprovalRequestId: input.waiverApprovalRequestId,
+      },
+    });
+    return updated;
+  }
+
+  /**
+   * Stamps baseline_budget_approved_at when Management approved the baseline budget (the budget subject calls it in
+   * act()'s transaction). Kept at the first approval: a later stamp is a no-op.
+   */
+  async recordBaselineApproved(
+    tx: DbTransaction,
+    scope: TxScope,
+    input: { projectId: string; at: Date },
+  ): Promise<ProjectRow> {
+    const row = await lockProject(tx, scope, input.projectId);
+    if (row.baselineBudgetApprovedAt !== null) return row;
+    const updated = await updateVersioned(tx, projects, row.id, row.version, {
+      baselineBudgetApprovedAt: input.at,
+      updatedAt: this.clock(),
+    });
+    await this.audit.record(tx, {
+      action: 'project.baseline_approved',
+      entityType: AUDIT_ENTITY,
+      entityId: row.id,
+      before: snapshot(row),
+      after: snapshot(updated),
+    });
+    return updated;
+  }
+
+  /**
+   * Cancels the project on an approved project_cancellation request (the cancellation subject's onDecided). Clears
+   * held_at and hold_reason in the same UPDATE when the project was on hold (X1, projects_hold_check). Refuses a
+   * project that cannot move to Cancelled (completed, cancelled, uat) with 409 invalid_transition. No X2 check: the
+   * request deciding here is the pending one.
+   */
+  async cancelFromApproval(
+    tx: DbTransaction,
+    scope: TxScope,
+    _actor: Actor,
+    input: { projectId: string; approvalRequestId: string; reason: string },
+  ): Promise<ProjectRow> {
+    const row = await lockProject(tx, scope, input.projectId);
+    return this.applyMove(tx, scope, row, row.version, {
+      from: ['draft', 'planned', 'active', 'on_hold', 'awaiting_customer'],
+      to: 'cancelled',
+      action: 'project.cancelled',
+      reason: input.reason,
+      meta: { approvalRequestId: input.approvalRequestId },
+      skipPendingCancellation: true,
+      set: (now) => ({
+        cancelledAt: now,
+        cancelReason: input.reason,
+        cancelApprovalRequestId: input.approvalRequestId,
+        heldAt: null,
+        holdReason: null,
+      }),
+    });
+  }
+
+  /**
+   * A Draft project with its PM's team row ('Project Manager'), the five closure rows (open) and the default PM
+   * states (DEFAULT_PM_STATES, the first one the default), for the handover accept and the manual create.
+   * The PRJ number is issued FIRST, not last: projects.code is NOT NULL and every child row references the project,
+   * so the number must exist before the first insert. The series row lock is then held for the rest of this short
+   * transaction (a few inserts on rows nobody else can see yet), and a rollback returns the number, so no gap.
+   */
+  async createProjectRows(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: CreateProjectRowsInput,
+  ): Promise<ProjectRow> {
+    const now = this.clock();
+    const { number } = await this.numbering.issue(tx, PROJECT_SERIES, now);
+    const inserted = await tx
+      .insert(projects)
+      .values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        code: number,
+        name: input.name,
+        origin: input.origin,
+        type: input.type,
+        customerPartyId: input.customerPartyId,
+        customerContactId: input.customerContactId ?? null,
+        salesOrderId: input.salesOrderId ?? null,
+        quotationId: input.quotationId ?? null,
+        handoverId: input.handoverId ?? null,
+        manualReason: input.manualReason ?? null,
+        projectManagerUserId: input.projectManagerUserId,
+        departmentId: input.departmentId ?? null,
+        scope: input.scope ?? '',
+        ...(input.currency === undefined ? {} : { currency: input.currency }),
+        ...(input.fxRate === undefined ? {} : { fxRate: input.fxRate }),
+        ...(input.contractValue === undefined ? {} : { contractValue: input.contractValue }),
+        ...(input.contractValueNpr === undefined
+          ? {}
+          : { contractValueNpr: input.contractValueNpr }),
+        createdBy: userIdOf(actor),
+      })
+      .returning();
+    const row = present(inserted[0] ?? null, 'insert');
+    const keys = {
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      projectId: row.id,
+    };
+    await tx.insert(projectTeamMembers).values({
+      ...keys,
+      userId: input.projectManagerUserId,
+      projectRole: PROJECT_MANAGER_TEAM_ROLE,
+    });
+    await tx
+      .insert(projectClosureChecklists)
+      .values(CLOSURE_CHECKLIST_ITEMS.map((item) => ({ ...keys, item, state: 'open' as const })));
+    await tx.insert(pmStates).values(
+      DEFAULT_PM_STATES.map((s, i) => ({
+        ...keys,
+        name: s.name,
+        group: s.group,
+        color: s.color,
+        sequence: (i + 1) * 65535,
+        isDefault: i === 0,
+      })),
+    );
+    await this.audit.record(tx, {
+      action: 'project.created',
+      entityType: AUDIT_ENTITY,
+      entityId: row.id,
+      after: {
+        code: row.code,
+        name: row.name,
+        origin: row.origin,
+        projectManagerUserId: row.projectManagerUserId,
+        salesOrderId: row.salesOrderId,
+        handoverId: row.handoverId,
+      },
+      meta: input.manualReason ? { reason: input.manualReason } : null,
+    });
+    return row;
+  }
+
+  // ------------------------------------------------------------------------------------------- internals
+
+  /** An HTTP status move: staff, grant, lock, record checks, then applyMove; answers the DTO. */
+  private async move(
+    projectId: string,
+    expectedVersion: number,
+    spec: MoveSpec,
+  ): Promise<ProjectDto> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    assertGrant(p, spec.permission);
+    return withProjectTx(this.db, scope, actor, async (tx) => {
+      const row = await lockProject(tx, scope, projectId);
+      assertOnProject(p, spec.permission, row);
+      if (spec.pmOnly === true && row.projectManagerUserId !== p.userId) {
+        throw new ForbiddenException({
+          code: 'not_project_manager',
+          message: "Only the project's Project Manager can do this",
+          reason: 'not_project_manager',
+        });
+      }
+      const updated = await this.applyMove(tx, scope, row, expectedVersion, spec);
+      return this.dto(tx, scope, updated);
+    });
+  }
+
+  /**
+   * The checks and the write of one status move on a locked row: version, X2, the move table, the baseline for a
+   * move into Active, the closure checklist for Completed; then the versioned UPDATE and its audit row.
+   */
+  private async applyMove(
+    tx: DbTransaction,
+    scope: TxScope,
+    row: ProjectRow,
+    expectedVersion: number,
+    spec: {
+      from: readonly ProjectStatus[];
+      to: ProjectStatus;
+      action: string;
+      reason?: string | undefined;
+      meta?: Record<string, unknown>;
+      skipPendingCancellation?: boolean;
+      set?: ((now: Date) => ProjectSet) | undefined;
+    },
+  ): Promise<ProjectRow> {
+    if (row.version !== expectedVersion) throw staleVersion();
+    if (spec.skipPendingCancellation !== true)
+      await this.assertNoPendingCancellation(tx, scope, row.id);
+    if (!spec.from.includes(row.status) || !canMoveProject(row.status, spec.to)) {
+      throw conflict(
+        'invalid_transition',
+        `The project cannot move from ${row.status} to ${spec.to} this way`,
+      );
+    }
+    if (spec.to === 'active' && row.baselineBudgetApprovedAt === null) {
+      throw conflict(
+        'project_budget_not_approved',
+        'Management has not approved the baseline budget yet',
+      );
+    }
+    if (spec.to === 'completed' && !closureComplete(await this.closure(tx, scope, row.id))) {
+      throw conflict(
+        'closure_incomplete',
+        'Every closure checklist item must be done or waived first',
+      );
+    }
+    const now = this.clock();
+    const updated = await updateVersioned(tx, projects, row.id, row.version, {
+      status: spec.to,
+      updatedAt: now,
+      ...(spec.set?.(now) ?? {}),
+    });
+    await this.audit.record(tx, {
+      action: spec.action,
+      entityType: AUDIT_ENTITY,
+      entityId: row.id,
+      before: snapshot(row),
+      after: snapshot(updated),
+      meta: { ...(spec.reason === undefined ? {} : { reason: spec.reason }), ...spec.meta },
+    });
+    return updated;
+  }
+
+  /** X2: a pending (or blocked) project_cancellation request of the project freezes every other status move. */
+  private async assertNoPendingCancellation(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectId: string,
+  ): Promise<void> {
+    const pending = await tx
+      .select({ id: approvalRequests.id })
+      .from(approvalRequests)
+      .where(
+        scoped(scope).where(
+          approvalRequests,
+          and(
+            eq(approvalRequests.documentType, PROJECT_CANCELLATION_DOCUMENT_TYPE),
+            eq(approvalRequests.documentId, projectId),
+            inArray(approvalRequests.status, ['pending', 'blocked']),
+          ),
+        ),
+      )
+      .limit(1);
+    if (pending.length > 0) {
+      throw conflict(
+        'cancellation_pending',
+        'A cancellation request for this project is waiting for a decision',
+      );
+    }
+  }
+
+  /** The closure checklist changes until the project completes; a cancelled project's checklist is closed too. */
+  private assertOpenForClosure(row: ProjectRow): void {
+    if (row.status === 'completed') {
+      throw conflict(
+        'project_completed',
+        'The project is completed and its checklist cannot change',
+      );
+    }
+    if (row.status === 'cancelled') {
+      throw conflict(
+        'invalid_transition',
+        'The project is cancelled and its checklist cannot change',
+      );
+    }
+  }
+
+  /** open -> done | waived on one closure row; 409 closure_item_not_open when it is not open. */
+  private async closureItemUpdate(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectId: string,
+    item: ClosureChecklistItem,
+    set: Partial<typeof projectClosureChecklists.$inferInsert>,
+  ): Promise<typeof projectClosureChecklists.$inferSelect> {
+    const t = projectClosureChecklists;
+    const rows = await tx
+      .update(t)
+      .set({ ...set, version: sql`${t.version} + 1`, updatedAt: this.clock() })
+      .where(
+        scoped(scope).where(
+          t,
+          and(eq(t.projectId, projectId), eq(t.item, item), eq(t.state, 'open')),
+        ),
+      )
+      .returning();
+    const row = rows[0];
+    if (row === undefined) {
+      throw conflict('closure_item_not_open', `The closure item ${item} is not open`);
+    }
+    return row;
+  }
+
+  /** The person must be an active staff member of this entity to manage its project. */
+  private async assertActiveMember(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+  ): Promise<void> {
+    const rows = await tx.execute<{ ok: number }>(
+      sql`SELECT 1 AS ok FROM app.user_entities ue
+            JOIN app.users u ON u.tenant_id = ue.tenant_id AND u.id = ue.user_id
+           WHERE ue.tenant_id = ${scope.tenantId} AND ue.organization_id = ${scope.organizationId}
+             AND ue.user_id = ${userId} AND u.status = 'active'`,
+    );
+    if (rows.rows.length === 0) {
+      throw unprocessable(
+        'invalid_project_manager',
+        'The Project Manager must be an active staff member of this entity',
+      );
+    }
+  }
+
+  private async closure(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectId: string,
+  ): Promise<ClosureChecklistEntry[]> {
+    const t = projectClosureChecklists;
+    const rows = await tx
+      .select()
+      .from(t)
+      .where(scoped(scope).where(t, eq(t.projectId, projectId)));
+    const order = (item: string) => CLOSURE_CHECKLIST_ITEMS.findIndex((i) => i === item);
+    return rows
+      .sort((a, b) => order(a.item) - order(b.item))
+      .map((r) => ({
+        item: r.item,
+        state: r.state,
+        waiverApprovalRequestId: r.waiverApprovalRequestId,
+        note: r.note,
+        completedAt: r.completedAt?.toISOString() ?? null,
+        completedByUserId: r.completedBy,
+      }));
+  }
+
+  private async dto(tx: DbTransaction, scope: TxScope, row: ProjectRow): Promise<ProjectDto> {
+    const team = await tx
+      .select()
+      .from(projectTeamMembers)
+      .where(scoped(scope).where(projectTeamMembers, eq(projectTeamMembers.projectId, row.id)))
+      .orderBy(asc(projectTeamMembers.joinedOn), asc(projectTeamMembers.createdAt));
+    return {
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      status: row.status,
+      origin: row.origin,
+      type: row.type,
+      customerPartyId: present(row.customerPartyId, 'customer'),
+      customerContactId: row.customerContactId,
+      salesOrderId: row.salesOrderId,
+      quotationId: row.quotationId,
+      handoverId: row.handoverId,
+      projectManagerUserId: row.projectManagerUserId,
+      departmentId: row.departmentId,
+      scope: row.scope,
+      plannedStart: row.plannedStart,
+      plannedEnd: row.plannedEnd,
+      contractValue: row.contractValue,
+      currency: row.currency,
+      contractValueNpr: row.contractValueNpr,
+      baselineBudgetApprovedAt: row.baselineBudgetApprovedAt?.toISOString() ?? null,
+      planVersion: row.planVersion,
+      cancelledAt: row.cancelledAt?.toISOString() ?? null,
+      cancelReason: row.cancelReason,
+      team: team.map((m) => ({
+        userId: m.userId,
+        projectRole: m.projectRole,
+        joinedOn: m.joinedOn,
+      })),
+      closure: await this.closure(tx, scope, row.id),
+      version: row.version,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+}
