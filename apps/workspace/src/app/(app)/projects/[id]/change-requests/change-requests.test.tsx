@@ -461,4 +461,24 @@ describe('Change request detail', () => {
     await render(await DetailPage({ params, searchParams }));
     expect(document.body.textContent).toContain('1,500,000.00');
   });
+  it('words each approver decision instead of the API verb', async () => {
+    setupDetail('submitted');
+    mocks.detail.mockResolvedValue({
+      ...filled('1000'),
+      id: crId,
+      projectId,
+      approvalRequestId: 'approval',
+    });
+    mocks.approval.mockResolvedValue({
+      steps: [],
+      people: [{ userId: 'boss', name: 'Dev Management' }],
+      actions: [
+        { action: 'return', actorUserId: 'boss', createdAt: '2026-12-01T05:00:00Z', comment: null },
+      ],
+    });
+    await render(await DetailPage({ params, searchParams }));
+    const history = document.body.textContent ?? '';
+    expect(history).toContain('Returned');
+    expect(history).not.toMatch(/· return ·/);
+  });
 });
