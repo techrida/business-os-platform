@@ -159,3 +159,33 @@ test('repo: backup.sh still uses the root .env and compose.dev.yaml', () => {
       'core',
     ]);
 });
+
+// The runtime dir holds the provisioner PAT and bootstrap-prod.state: a runbook that does not back it up cannot
+// restore a working install, so the drill fails on it like it does on ZITADEL_MASTERKEY and .env.
+test('restore-drill.sh fails a runbook whose "What to back up" section lacks BOS_RUNTIME_DIR', () => {
+  const drill = path.join(repo, 'infra', 'backup', 'restore-drill.sh');
+  const runbook = (items) => {
+    const p = path.join(root, 'runbook.md');
+    fs.writeFileSync(
+      p,
+      `# Restore\n\n## What to back up\n\n${items.map((i) => `- ${i}`).join('\n')}\n\n## Other\n\nBOS_RUNTIME_DIR\n`,
+    );
+    return p;
+  };
+  const bad = run(drill, [], { RESTORE_RUNBOOK: runbook(['ZITADEL_MASTERKEY', '.env']) });
+  assert.notEqual(bad.status, 0);
+  assert.equal(bad.stdout.trim().split('\n').at(-1), '{"result":"fail","step":"runbook-check"}');
+  assert.match(bad.stderr, /BOS_RUNTIME_DIR/);
+  assert.equal(bad.calls.length, 0);
+
+  const good = run(drill, [], {
+    RESTORE_RUNBOOK: runbook([
+      'ZITADEL_MASTERKEY',
+      '.env',
+      'BOS_RUNTIME_DIR (the runtime directory)',
+    ]),
+  });
+  assert.equal(good.status, 0, good.stderr);
+  assert.ok(good.stdout.trim().split('\n').at(-1).startsWith('{"result":"pass"'));
+  assert.ok(good.calls.every((a) => a.includes('infra/compose/compose.dev.yaml')));
+});
