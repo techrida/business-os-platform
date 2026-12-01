@@ -465,6 +465,13 @@ const runScript = (args, opts) => {
 
 const SMTP_WITH_DOLLAR = 'smtps://user:p$HOME_ss@smtp.example.com:465';
 
+/** `--smtp-url-file <temp file>` for a URL: the script refuses the URL on the command line (argv, shell history). */
+const smtpFileArgs = (dir, url) => {
+  const path = mkdtempSync(join(dir, 'smtp-'));
+  writeFileSync(join(path, 'url'), `${url}\n`, { mode: 0o600 });
+  return ['--smtp-url-file', join(path, 'url')];
+};
+
 test('make-prod-env.sh writes a complete 0600 .env without printing a secret, and keeps values on re-run', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
   try {
@@ -474,8 +481,7 @@ test('make-prod-env.sh writes a complete 0600 .env without printing a secret, an
       out,
       '--runtime-dir',
       join(dir, 'runtime'),
-      '--smtp-url',
-      'smtps://u:p@smtp.example.com:465',
+      ...smtpFileArgs(dir, 'smtps://u:p@smtp.example.com:465'),
     ];
     const output = runScript(args, { dir });
     const first = readWithMode(out);
@@ -637,24 +643,26 @@ test('make-prod-env.sh writes operator values literally and refuses newlines and
   const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
   try {
     const out = join(dir, '.env');
-    runScript(['--out', out, '--smtp-url', SMTP_WITH_DOLLAR], { dir });
+    runScript(['--out', out, ...smtpFileArgs(dir, SMTP_WITH_DOLLAR)], { dir });
     const { text } = readWithMode(out);
     assert.ok(
       text.split('\n').includes(`SMTP_URL='${SMTP_WITH_DOLLAR}'`),
       'SMTP_URL is not written literally',
     );
 
+    // An SMTP URL comes from a file (one line); the other values from their flags.
     const refused = [
-      ['--smtp-url', 'smtps://user:pa\nss@smtp.example.com:465', /newline/],
+      ['--smtp-url-file', 'smtps://user:pa\nss@smtp.example.com:465', /newline/],
       ['--mail-from', 'Ops\r<ops@example.com>', /newline/],
-      ['--smtp-url', "smtps://user:it's@smtp.example.com:465", /single quote/],
+      ['--smtp-url-file', "smtps://user:it's@smtp.example.com:465", /single quote/],
       ['--auth-host', 'auth.example.com x', /host name/],
-      ['--smtp-url', 'smtps://user:pass\\@smtp.example.com:465\\', /backslash/],
+      ['--smtp-url-file', 'smtps://user:pass\\@smtp.example.com:465\\', /backslash/],
       ['--mail-from', 'Ops <ops@example.com>\\', /backslash/],
     ];
     for (const [i, [flag, value, message]] of refused.entries()) {
       const fresh = join(dir, `refused-${i}.env`);
-      const result = spawnScript(['--out', fresh, flag, value], { dir });
+      const args = flag === '--smtp-url-file' ? smtpFileArgs(dir, value) : [flag, value];
+      const result = spawnScript(['--out', fresh, ...args], { dir });
       assert.equal(result.status, 2, `${flag} was accepted`);
       assert.match(result.stderr, message);
       assert.equal(result.stderr.includes(value), false, `${flag} value was echoed`);
@@ -724,7 +732,7 @@ test('make-prod-env.sh refuses hosts outside bos.techrida.com unless --allow-any
   }
 });
 
-test('make-prod-env.sh reads SMTP_URL from a file or stdin, and warns that --smtp-url leaves it in argv', () => {
+test('make-prod-env.sh reads SMTP_URL from a file or stdin', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
   try {
     const urlFile = join(dir, 'smtp-url');
@@ -766,14 +774,6 @@ test('make-prod-env.sh reads SMTP_URL from a file or stdin, and warns that --smt
       { dir },
     );
     assert.equal(missing.status, 2);
-
-    // --smtp-url still works (existing callers), with a warning that the password is in argv.
-    const argvRun = spawnScript(
-      ['--out', join(dir, 'argv.env'), '--smtp-url', 'smtps://u:p@smtp.example.com:465'],
-      { dir },
-    );
-    assert.equal(argvRun.status, 0);
-    assert.match(argvRun.stderr, /--smtp-url-file/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -797,6 +797,28 @@ test("make-prod-env.sh treats an existing SMTP_URL='' as unset: it warns, and a 
       'smtps://u:p@smtp.example.com:465',
       "an empty SMTP_URL='' was kept instead of filled",
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('make-prod-env.sh refuses --smtp-url: the password would sit in argv and the shell history', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const value = 'smtps://argvuser:argvsecret@smtp.example.com:465';
+    const out = join(dir, 'argv.env');
+    const runtime = join(dir, 'runtime');
+    const result = spawnScript(['--out', out, '--runtime-dir', runtime, '--smtp-url', value], {
+      dir,
+    });
+    assert.equal(result.status, 2, '--smtp-url was accepted');
+    assert.match(result.stderr, /--smtp-url-file/);
+    assert.match(result.stderr, /prompt/);
+    for (const part of [value, 'argvsecret']) {
+      assert.equal(`${result.stdout}${result.stderr}`.includes(part), false, 'the value was echoed');
+    }
+    assert.equal(existsSync(out), false, 'a file was written');
+    assert.equal(existsSync(runtime), false, 'a runtime dir was created');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -997,7 +1019,7 @@ for (const withEdge of [false, true]) {
       const dir = mkdtempSync(join(tmpdir(), 'bos-prod-render-'));
       try {
         const out = join(dir, '.env');
-        runScript(['--out', out, '--smtp-url', SMTP_WITH_DOLLAR], { dir });
+        runScript(['--out', out, ...smtpFileArgs(dir, SMTP_WITH_DOLLAR)], { dir });
         const files = ['compose.yaml', 'compose.prod.yaml', ...(withEdge ? ['compose.edge.yaml'] : [])];
         const result = spawnSync(
           'docker',
@@ -1082,7 +1104,7 @@ test(
     const dir = mkdtempSync(join(tmpdir(), 'bos-prod-render-'));
     try {
       const out = join(dir, '.env');
-      runScript(['--out', out, '--smtp-url', SMTP_WITH_DOLLAR], { dir });
+      runScript(['--out', out, ...smtpFileArgs(dir, SMTP_WITH_DOLLAR)], { dir });
       // Only BOS_RUNTIME_DIR: the env files must still come from it, not from .dev.
       rewrite(out, readWithMode(out).text.replace(/^BOS_ZITADEL_ENV_DIR=.*\n/m, ''), 0o600);
       const runtime = parseEnv(readWithMode(out).text).BOS_RUNTIME_DIR;
@@ -1157,7 +1179,7 @@ test(
     const dir = mkdtempSync(join(tmpdir(), 'bos-prod-render-'));
     try {
       const out = join(dir, '.env');
-      runScript(['--out', out, '--smtp-url', SMTP_WITH_DOLLAR], { dir });
+      runScript(['--out', out, ...smtpFileArgs(dir, SMTP_WITH_DOLLAR)], { dir });
       const result = spawnSync(
         'docker',
         [
