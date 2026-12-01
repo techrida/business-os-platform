@@ -1913,6 +1913,23 @@ describe('main after a finalize', () => {
     expect(await files.read('bootstrap-prod.lock')).toBe('other run');
   });
 
+  it('holds the lock while reading state and releases it after success', async () => {
+    const { runtime } = await withoutAdminPat(renderEnv({ FINALIZED_AT: NOW.toISOString() }));
+    const read = DevDir.prototype.read;
+    let owner: string | undefined;
+    vi.spyOn(DevDir.prototype, 'read').mockImplementation(async function (this: DevDir, name) {
+      if (name === STATE_FILE) owner = await read.call(this, 'bootstrap-prod.lock');
+      return read.call(this, name);
+    });
+    await expect(main(['--finalize'])).resolves.toBeUndefined();
+    expect(owner).toBeDefined();
+    const metadata = JSON.parse(owner ?? '{}') as { pid: number; hostname: string; time: string };
+    expect(metadata.pid).toBe(process.pid);
+    expect(metadata.hostname).toBeTruthy();
+    expect(new Date(metadata.time).toISOString()).toBe(metadata.time);
+    expect(await new DevDir(runtime).read('bootstrap-prod.lock')).toBeUndefined();
+  });
+
   it('says "already finalized" and succeeds, touching nothing, when the state file records the finalize', async () => {
     const state = renderEnv({
       FIRST_INSTANCE_ADMIN_USER_ID: 'user-1',
