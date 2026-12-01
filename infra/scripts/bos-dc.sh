@@ -36,10 +36,12 @@ mode=$(stat -L -c %a "$BOS_ENV_FILE")
 
 min=2.24.4
 version=$(docker compose version --short) || die "\`docker compose version --short\` failed: Docker Compose $min or later is required"
-[[ $version =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+) ]] ||
+# A prerelease (-rc.1) comes before its release; build metadata (+ds1-0ubuntu1) does not change the version.
+[[ $version =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.+-]*)?$ ]] ||
   die "cannot read the Compose version from \`docker compose version --short\` (\"$version\"): Docker Compose $min or later is required"
 IFS=. read -r min_major min_minor min_patch <<<"$min"
 found=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]}))
+[[ -z ${BASH_REMATCH[4]} ]] || found=$((found - 1))
 ((found >= min_major * 1000000 + min_minor * 1000 + min_patch)) ||
   die "Docker Compose $version is too old: the release overlays use the !override and !reset YAML tags, which need Docker Compose $min or later"
 
