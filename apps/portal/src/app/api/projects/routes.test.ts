@@ -9,6 +9,7 @@ import { GET as comments, POST as comment } from './[id]/comments/route';
 import { GET as download } from './[id]/documents/[documentId]/download/route';
 import { GET as preview } from './[id]/documents/[documentId]/preview/route';
 import { POST as upload } from './[id]/files/[ownerType]/[ownerId]/route';
+import { POST as observe } from './[id]/uat/[sessionId]/observations/route';
 import { POST as signOff } from './[id]/uat/[sessionId]/sign-off/route';
 
 vi.mock('server-only', () => ({}));
@@ -111,6 +112,26 @@ describe('customer project routes', () => {
       error: 'This request is too long. Shorten the text and try again.',
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('answers a new observation with the session as the API now stores it', async () => {
+    const stored = {
+      id: IDEM,
+      title: 'Checkout review',
+      status: 'sent_to_customer',
+      version: 9,
+      sentAt: null,
+      milestoneTitle: null,
+      testCases: [],
+      observations: [{ id: ID, description: 'Clipped total', severity: 'major', status: 'open' }],
+    };
+    fetchMock.mockResolvedValueOnce(json(stored.observations[0])).mockResolvedValueOnce(json(stored));
+    const body = { severity: 'major', testCaseId: null, description: 'Clipped total' };
+    const response = await observe(mutation(body, { 'idempotency-key': IDEM }), ctx);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(stored);
+    expect(callOf(fetchMock).url).toMatch(new RegExp(`/uat/${IDEM}$`));
+    expect(callOf(fetchMock).init.method ?? 'GET').toBe('GET');
   });
 
   it.each([400, 409, 422])('returns the sign-off refusal on %i', async (status) => {
