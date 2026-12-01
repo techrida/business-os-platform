@@ -3,11 +3,16 @@
 // it runs in the caller's `tx` (no withTx) and never retries; a deadlock (40P01) is the caller's to retry with the
 // whole transaction.
 // Serves the NFRs:
-// - "no double effects": withIdempotency on command `sales_order.cr_amendment` with the change request id as the key.
-//   Keys are stored per (tenant, entity, ACTOR, command, key): the same CR applied by two different actors would run
-//   twice, so the caller applies a CR as one stable actor (the approval's system actor);
-// - "lock order": the sales order, then its planned schedule lines (LedgerService.lockForMoneyCommand), as markBillable
-//   and InvoiceDraftingService.draftFromSchedule take them;
+// - "no double effects", per (order, change request) and whatever the actor: the order row is locked FIRST, then this
+//   order's `sales_order.cr_amended` audit rows are searched for the change request id (audit.read_events, in the same
+//   tx, so a row written earlier in this tx counts too). A match with the same request hash answers the stored result
+//   (`replayed: true`); another body is 422. The order lock makes the check race-free: a second application waits on
+//   it and then finds the first one's audit row. (withIdempotency is not used: its key includes the actor id.)
+//   The caller opens its transaction with the default withTx (tenant audit-chain lock first): with `audit: 'lazy'`
+//   this function takes the order row before the chain lock, the reverse of a default-mode writer;
+// - "lock order": the sales order, then its CURRENT planned schedule lines, read after the order lock
+//   (LedgerService.lockForMoneyCommand), as markBillable and InvoiceDraftingService.draftFromSchedule take them. Every
+//   writer of an order's schedule lines holds the order lock, so no planned line appears or moves after the read;
 // - "amounts are exact": the order's tax bucket VAT is recomputed on the new bucket base with money-rules'
 //   `computeTaxBuckets` (VAT once per tax code, C-2; the calculator priceDocument / priceInvoice use; priceSlice only
 //   slices stored buckets and has no base -> VAT step), so the stored bucket VAT stays "rate x base" and the order keeps
@@ -32,24 +37,27 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 
 import type { DbTransaction } from '../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
+import { updateVersioned } from '../../platform/db/idempotency';
 import type { Actor, TxScope } from '../../platform/db/tx';
+import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { loadTaxCodePeriods } from '../quotations/pricing/tax-codes.resolver';
 import type { DeliveryBillingDeps } from './delivery-billing';
 
-/** The idempotency command name; the key is the change request id. */
-export const CR_AMENDMENT_COMMAND = 'sales_order.cr_amendment';
-const AUDIT_ACTION = 'sales_order.cr_amended';
+/** The audit action every application writes; its meta {changeRequestId, requestHash, result} is the replay record. */
+export const CR_AMENDED_ACTION = 'sales_order.cr_amended';
+const AUDIT_ACTION = CR_AMENDED_ACTION;
 const AUDIT_ENTITY = 'sales_orders';
+/** audit.read_events answers at most this many events per call. */
+const AUDIT_PAGE = 500;
 
 export type CrDescopeMode = 'reduce_planned_lines' | 'credit_note';
 
 export interface ChangeRequestAmendmentInput {
   salesOrderId: string;
-  /** The approved change request: the idempotency key and the audit meta. */
+  /** The approved change request: the replay key (per order) and the audit meta. */
   changeRequestId: string;
   /** Signed, PRE-VAT, in the order's currency, at most 2 decimals, not zero. */
   priceDelta: string;
@@ -69,7 +77,7 @@ export type ChangeRequestAmendmentResult = (
   | { mode: 'credit_note_required' }
 ) & {
   salesOrderId: string;
-  /** True when the CR was applied before (same body): nothing was written this time. */
+  /** True when the CR was applied to this order before (same body, any actor): nothing was written this time. */
   replayed: boolean;
 };
 
@@ -131,8 +139,10 @@ function parseInput(input: ChangeRequestAmendmentInput): ChangeRequestAmendmentI
  * - otherwise nothing on the order changes and Finance is asked for a credit note -> `credit_note_required`.
  * 400 for a malformed input; 404 for an order outside the entity; 409 `sales_order_not_open` for an order that is not
  * confirmed; 422 `tax_code_required` when the order has several tax codes and none is named, `invalid_tax_code` when
- * the named one is not the order's; 422 when the CR id was used with another body. The order version is bumped when
- * the order changed; every mode writes one `sales_order.cr_amended` audit row with meta {changeRequestId, mode}.
+ * the named one is not the order's; 422 `change_request_reused` when the CR id was applied to this order with another
+ * body. The order version is bumped when the order changed; every mode writes one `sales_order.cr_amended` audit row
+ * with meta {changeRequestId, mode, requestHash, result}. A replay (same order and CR id, any actor) answers the
+ * stored result with `replayed: true`, before the status check, so it still answers after the order closed.
  */
 export async function applyChangeRequestAmendment(
   deps: CrAmendmentDeps,
@@ -142,12 +152,66 @@ export async function applyChangeRequestAmendment(
   raw: ChangeRequestAmendmentInput,
 ): Promise<ChangeRequestAmendmentResult> {
   const input = parseInput(raw);
-  const done = await withIdempotency<StoredResult>(
-    tx,
-    { command: CR_AMENDMENT_COMMAND, key: input.changeRequestId, body: input },
-    async () => ({ status: 200, response: await amend(deps, tx, scope, actor, input) }),
-  );
-  return { ...done.response, replayed: done.replayed };
+  const requestHash = canonicalSha256(input).toString('hex');
+  const locked = await deps.ledger.lockForMoneyCommand(tx, scope, [
+    { rank: 'sales_order', ids: [input.salesOrderId], table: salesOrders },
+  ]);
+  if ((locked.sales_order ?? []).length === 0) throw notFound();
+  const prior = await priorApplication(tx, scope, input.salesOrderId, input.changeRequestId);
+  if (prior !== null) {
+    if (prior.requestHash !== requestHash) {
+      throw unprocessable(
+        'change_request_reused',
+        'This change request was already applied to this sales order with a different amount or label',
+      );
+    }
+    return { ...prior.result, replayed: true };
+  }
+  return { ...(await amend(deps, tx, scope, actor, input, requestHash)), replayed: false };
+}
+
+/**
+ * The earlier application of `changeRequestId` to this order, from the meta of its `sales_order.cr_amended` audit
+ * row, or null. bos_app reads the audit trail only through audit.read_events (forward pages by id, filtered by
+ * entity), so the pages are walked here and the action and change request matched in code, as
+ * ProjectsLifecycleService.planRevisionOf does. The caller holds the order lock, so no application can commit between
+ * this read and its own write.
+ */
+async function priorApplication(
+  tx: DbTransaction,
+  scope: TxScope,
+  orderId: string,
+  changeRequestId: string,
+): Promise<{ requestHash: string; result: StoredResult } | null> {
+  let cursor: string | null = null;
+  for (;;) {
+    const page: { rows: { id: string; action: string; meta: unknown }[] } = await tx.execute<{
+      id: string;
+      action: string;
+      meta: unknown;
+    }>(sql`SELECT id::text AS id, action, meta
+             FROM audit.read_events(${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
+                  ${AUDIT_ENTITY}::text, ${orderId}::text, NULL::timestamptz, NULL::timestamptz,
+                  ${cursor}::bigint, ${AUDIT_PAGE}::integer)`);
+    for (const event of page.rows) {
+      if (event.action !== AUDIT_ACTION) continue;
+      const meta = event.meta as {
+        changeRequestId?: unknown;
+        requestHash?: unknown;
+        result?: StoredResult;
+      } | null;
+      if (
+        meta?.changeRequestId === changeRequestId &&
+        typeof meta.requestHash === 'string' &&
+        meta.result !== undefined
+      ) {
+        return { requestHash: meta.requestHash, result: meta.result };
+      }
+    }
+    const last = page.rows.at(-1);
+    if (page.rows.length < AUDIT_PAGE || last === undefined) return null;
+    cursor = last.id;
+  }
 }
 
 /** The bucket's VAT on `base`, rounded once per tax code (money-rules' computeTaxBuckets). */
@@ -161,14 +225,11 @@ async function amend(
   scope: TxScope,
   actor: Actor,
   input: ChangeRequestAmendmentInput,
+  requestHash: string,
 ): Promise<StoredResult> {
+  // The order row is locked by the caller; its planned lines are read now, under that lock, then locked.
   const orderId = input.salesOrderId;
-  const [peek] = await tx
-    .select({ id: salesOrders.id })
-    .from(salesOrders)
-    .where(scoped(scope).where(salesOrders, eq(salesOrders.id, orderId)));
-  if (peek === undefined) throw notFound();
-  const peekPlanned = await tx
+  const planned = await tx
     .select({ id: billingScheduleLines.id })
     .from(billingScheduleLines)
     .where(
@@ -180,13 +241,19 @@ async function amend(
         ),
       ),
     );
-  const lockedIds = new Set(peekPlanned.map((l) => l.id));
-  await deps.ledger.lockForMoneyCommand(tx, scope, [
-    { rank: 'sales_order', ids: [orderId], table: salesOrders },
-    ...(lockedIds.size === 0
+  const lockedIds = new Set(
+    planned.length === 0
       ? []
-      : [{ rank: 'schedule_line' as const, ids: [...lockedIds], table: billingScheduleLines }]),
-  ]);
+      : ((
+          await deps.ledger.lockForMoneyCommand(tx, scope, [
+            {
+              rank: 'schedule_line',
+              ids: planned.map((l) => l.id),
+              table: billingScheduleLines,
+            },
+          ])
+        ).schedule_line ?? []),
+  );
   const [order] = await tx
     .select()
     .from(salesOrders)
@@ -220,7 +287,18 @@ async function amend(
       scoped(scope).where(billingScheduleLines, eq(billingScheduleLines.salesOrderId, orderId)),
     )
     .orderBy(asc(billingScheduleLines.seq));
-  const ctx: AmendContext = { deps, tx, scope, actor, input, order, row, taxCode, lines };
+  const ctx: AmendContext = {
+    deps,
+    tx,
+    scope,
+    actor,
+    input,
+    requestHash,
+    order,
+    row,
+    taxCode,
+    lines,
+  };
 
   const delta = new Dec(input.priceDelta);
   if (delta.gt(0)) return increase(ctx, delta);
@@ -237,6 +315,8 @@ interface AmendContext {
   scope: TxScope;
   actor: Actor;
   input: ChangeRequestAmendmentInput;
+  /** Hex sha256 of the parsed input's canonical JSON, kept in the audit meta to tell a replay from a reuse. */
+  requestHash: string;
   order: OrderRow;
   row: TaxRow;
   taxCode: TaxCode;
@@ -340,18 +420,19 @@ async function increase(ctx: AmendContext, delta: Dec): Promise<StoredResult> {
     amountNpr: money(nprOf(order, inclusive)),
     status: 'planned',
   });
-  await audit(ctx, 'appended', {
-    totals,
-    newBase,
-    newTax,
-    extra: { salesOrderLineNo: lineNo, scheduleLineSeq: seq, amount: money(inclusive) },
-  });
-  return {
+  const result: StoredResult = {
     mode: 'appended',
     salesOrderId: order.id,
     scheduleLineSeq: seq,
     salesOrderLineNo: lineNo,
   };
+  await audit(ctx, result, {
+    totals,
+    newBase,
+    newTax,
+    extra: { salesOrderLineNo: lineNo, scheduleLineSeq: seq, amount: money(inclusive) },
+  });
+  return result;
 }
 
 /**
@@ -412,17 +493,19 @@ async function reducePlannedLines(
     touchedSeqs.push(line.seq);
     if (rest.isZero()) cancelledSeqs.push(line.seq);
   }
-  await audit(ctx, 'reduced_planned_lines', {
+  const result: StoredResult = { mode: 'reduced_planned_lines', salesOrderId: order.id, touchedSeqs };
+  await audit(ctx, result, {
     totals,
     newBase,
     newTax,
     extra: { touchedSeqs, cancelledSeqs, reduction: money(reduction) },
   });
-  return { mode: 'reduced_planned_lines', salesOrderId: order.id, touchedSeqs };
+  return result;
 }
 
 async function askForCreditNote(ctx: AmendContext): Promise<StoredResult> {
   const { order, input, deps, tx } = ctx;
+  const result: StoredResult = { mode: 'credit_note_required', salesOrderId: order.id };
   await deps.audit.record(tx, {
     action: AUDIT_ACTION,
     entityType: AUDIT_ENTITY,
@@ -435,6 +518,8 @@ async function askForCreditNote(ctx: AmendContext): Promise<StoredResult> {
       priceDelta: input.priceDelta,
       priceDeltaNpr: input.priceDeltaNpr,
       descopeMode: input.descopeMode ?? 'reduce_planned_lines',
+      requestHash: ctx.requestHash,
+      result,
     },
   });
   if (deps.notify !== undefined) {
@@ -445,12 +530,12 @@ async function askForCreditNote(ctx: AmendContext): Promise<StoredResult> {
       dedupeKey: `sales_order.cr_credit_note:${input.changeRequestId}`,
     });
   }
-  return { mode: 'credit_note_required', salesOrderId: order.id };
+  return result;
 }
 
 async function audit(
   ctx: AmendContext,
-  mode: 'appended' | 'reduced_planned_lines',
+  result: StoredResult,
   change: {
     totals: ReturnType<typeof movedTotals>;
     newBase: Dec;
@@ -487,9 +572,11 @@ async function audit(
     },
     meta: {
       changeRequestId: input.changeRequestId,
-      mode,
+      mode: result.mode,
       priceDelta: input.priceDelta,
       priceDeltaNpr: input.priceDeltaNpr,
+      requestHash: ctx.requestHash,
+      result,
     },
   });
 }
