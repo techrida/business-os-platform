@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /** Every fsync (by the path its handle was opened with) and rename, in call order. Passthrough otherwise. */
 const fsEvents = vi.hoisted(() => [] as string[]);
+/** fsync of a handle opened with this path fails with this errno code. */
+const syncFailures = vi.hoisted(() => new Map<string, string>());
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return {
@@ -14,6 +16,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       const handle = await actual.open(...args);
       const sync = handle.sync.bind(handle);
       handle.sync = async () => {
+        const code = syncFailures.get(String(args[0]));
+        if (code) throw Object.assign(new Error(`${code}: fsync failed`), { code });
         await sync();
         fsEvents.push(`sync ${String(args[0])}`);
       };
@@ -89,6 +93,7 @@ describe('token inspection (R7)', () => {
 describe('DevDir', () => {
   let dir: string | undefined;
   afterEach(async () => {
+    syncFailures.clear();
     if (dir) await rm(dir, { recursive: true, force: true });
     dir = undefined;
   });
@@ -132,5 +137,21 @@ describe('DevDir', () => {
     if (process.platform !== 'win32') expected.push(`sync ${dir}`);
     expect(fsEvents).toEqual(expected);
     expect(await readFile(target, 'utf8')).toBe('A=1\n');
+  });
+
+  // Docker Desktop bind mounts can refuse to fsync a directory. By then the rename has happened and the new file is
+  // whole, so only the fsync of the data before it decides whether the write succeeded.
+  it('still reports a write when the directory fsync after the rename fails, but not when the file fsync does', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-dev-'));
+    const files = new DevDir(dir);
+    syncFailures.set(dir, 'EIO');
+    expect(await files.write('zitadel-api.env', 'A=1\n')).toBe(true);
+    expect(await readFile(join(dir, 'zitadel-api.env'), 'utf8')).toBe('A=1\n');
+
+    syncFailures.clear();
+    syncFailures.set(join(dir, `.zitadel-api.env.${process.pid}.tmp`), 'EIO');
+    await expect(files.write('zitadel-api.env', 'A=2\n')).rejects.toThrow(/EIO/);
+    expect(await readFile(join(dir, 'zitadel-api.env'), 'utf8')).toBe('A=1\n');
+    expect(await readdir(dir)).toEqual(['zitadel-api.env']);
   });
 });
