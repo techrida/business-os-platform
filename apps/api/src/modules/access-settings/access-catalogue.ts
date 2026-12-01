@@ -1393,7 +1393,9 @@ export const CHANGE_REQUEST_WORKFLOW_SPEC: WorkflowSpec = {
 
 /**
  * D-P5-12: waiving open critical UAT observations. Management approves; the Founder too above NPR 1,000,000 of
- * billing unblocked. An approved waiver unblocks both closure and billing. Facts: UatWaiverApprovalFacts.
+ * project contract value (the billing it unblocks when the project has no contract value). The rule labels below
+ * still say "billing" because the seeded workflow in migration 0224 carries the same text. An approved waiver
+ * unblocks both closure and billing. Facts: UatWaiverApprovalFacts.
  */
 export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
   documentType: UAT_WAIVER_DOCUMENT_TYPE,

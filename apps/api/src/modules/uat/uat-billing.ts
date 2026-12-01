@@ -1,3 +1,4 @@
+import { compareDecimal } from '@bos/contracts';
 import { billingScheduleLines as lines, projectMilestones as milestones, scoped } from '@bos/db';
 import { and, eq, inArray, lte, ne, sql, sum } from 'drizzle-orm';
 import type { Actor, DbTransaction as Tx, TxScope } from '../../platform/db/tx';
@@ -22,7 +23,9 @@ function linkedLines(tx: Tx, scope: TxScope, orderId: string) {
     );
 }
 export async function waiverAmount(tx: Tx, scope: TxScope, project: ProjectRow, session: Session) {
-  if (!project.salesOrderId) return project.contractValueNpr;
+  // D-P5-12 uses contract value. For projects without one, fall back to unblocked billing.
+  if (compareDecimal(project.contractValueNpr, '0') > 0 || !project.salesOrderId)
+    return project.contractValueNpr;
   if (session.milestoneId) {
     const [line] = await linkedLines(tx, scope, project.salesOrderId).where(
       scoped(scope).where(

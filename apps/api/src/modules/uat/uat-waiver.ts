@@ -62,8 +62,6 @@ export async function submitWaiver(
     .limit(1);
   if (pending.length)
     throw conflict('waiver_already_pending', 'An observation already has a pending waiver');
-  // The waiver facts use billing unblocked by approval (0224 and the access catalogue),
-  // superseding the D-P5-12 plan to always use total contract_value_npr.
   const amountNpr = await waiverAmount(tx, scope, project, session);
   const criticalCount = observationIds.length;
   const [waiver] = await tx
