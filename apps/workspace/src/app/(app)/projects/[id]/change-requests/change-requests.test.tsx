@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   scope: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
+  upload: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('./actions', () => ({ writeChangeRequest: mocks.save }));
@@ -45,7 +46,12 @@ vi.mock('@/lib/api-pm', () => ({
 vi.mock('@/lib/api-kernel', () => ({ getApprovalRequest: vi.fn() }));
 vi.mock('@/lib/api-billing', () => ({ getSalesOrder: vi.fn() }));
 vi.mock('@/components/p2/quotations/api', () => ({ listQuotations: vi.fn() }));
-vi.mock('@/components/pm/pm-document-upload', () => ({ PmDocumentUpload: () => null }));
+vi.mock('@/components/pm/pm-document-upload', () => ({
+  PmDocumentUpload: (props: { onUploadingChange?: (uploading: boolean) => void }) => {
+    mocks.upload(props);
+    return null;
+  },
+}));
 
 const cr = {
   id: 'cr',
@@ -364,6 +370,32 @@ describe('Create request retry key', () => {
     expect(mocks.save).toHaveBeenCalledTimes(4);
     expect(mocks.save.mock.calls[3]?.[4]).toMatch(/^[0-9a-f-]{36}$/i);
     expect(mocks.save.mock.calls[3]?.[4]).not.toBe(reopened);
+  });
+});
+
+describe('Change request attachments', () => {
+  it('keeps Create request disabled while an attachment uploads', async () => {
+    await render(<CreateDialog projectId={projectId} canUpload />);
+    await click(button('New change request'));
+    await fill(field('Title')!, 'Extra reports');
+    for (const label of ['Description', 'Reason']) {
+      const textarea = field(label)!;
+      await act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+          textarea,
+          'Customer asked',
+        );
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        return Promise.resolve();
+      });
+    }
+    expect(button('Create request').disabled).toBe(false);
+    const props = () =>
+      mocks.upload.mock.lastCall?.[0] as { onUploadingChange?: (uploading: boolean) => void };
+    await act(() => Promise.resolve(props().onUploadingChange?.(true)));
+    expect(button('Create request').disabled).toBe(true);
+    await act(() => Promise.resolve(props().onUploadingChange?.(false)));
+    expect(button('Create request').disabled).toBe(false);
   });
 });
 
