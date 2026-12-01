@@ -104,6 +104,8 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
     Then delete the `BOS_FIRST_ADMIN_PASSWORD` line from the env file, if you used it.
 
+    A bootstrap-prod run holds `bootstrap-prod.lock` in the runtime directory and removes it when it ends; a second run refuses while it is there. If a run was killed and left it behind, delete `/var/lib/bos/runtime/bootstrap-prod.lock` only after `docker ps` shows no running bootstrap-prod container.
+
 13. Back up the runtime directory, the env file and the login client's PAT together, then copy the archive off this host. They hold `ZITADEL_MASTERKEY`, the backup passphrases and the provisioner PAT; no backup restores without them. `login-client.pat` lives only in the `bos_zitadel-bootstrap` Docker volume, and zitadel-api writes it only when it first creates the instance, so the archive carries a copy under `zitadel-bootstrap/`. Never write the archive into the bundle, which the next release replaces:
 
     ```sh
@@ -116,7 +118,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
       mkdir "$stage/zitadel-bootstrap"
       $DC --profile core exec -T zitadel-login cat /zitadel/bootstrap/login-client.pat > "$stage/zitadel-bootstrap/login-client.pat"
       test -s "$stage/zitadel-bootstrap/login-client.pat"
-      tar -czf "/var/backups/bos/bos-secrets-$(date +%F).tar.gz" -C / etc/bos/bos.env var/lib/bos/runtime -C "$stage" zitadel-bootstrap
+      tar -czf "/var/backups/bos/bos-secrets-$(date +%F).tar.gz" --exclude=var/lib/bos/runtime/bootstrap-prod.lock -C / etc/bos/bos.env var/lib/bos/runtime -C "$stage" zitadel-bootstrap
     )
     ```
 
@@ -191,7 +193,7 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
      set -e
      umask 077
      install -d -m 700 /var/backups/bos
-     $DC --profile core --profile app --profile files stop api worker workspace portal zitadel-login zitadel-api
+     $DC --profile core --profile app --profile files stop api worker workspace portal zitadel-login zitadel-api backup-scheduler
      for db in bos zitadel; do
        dump="/var/backups/bos/pre-{{tag}}-$db.dump"
        $DC --profile core exec -T -u postgres postgres pg_dump -Fc --create -d "$db" > "$dump.tmp"
