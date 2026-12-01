@@ -36,6 +36,16 @@ async function capabilities(session: Session) {
   };
 }
 
+/** Discussion has its own permission; a customer who may read the project but not comment still sees it. */
+async function discussion(session: Session, id: string) {
+  try {
+    return await listPortalProjectComments(session, id);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return [];
+    throw error;
+  }
+}
+
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
@@ -49,7 +59,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       getPortalProject(session, id),
       listPortalProjectMilestones(session, id),
       listPortalProjectDocuments(session, id),
-      listPortalProjectComments(session, id),
+      discussion(session, id),
       listPortalChangeRequests(session, id),
       listPortalUatSessions(session, id),
       getPortalDisplay(session),
