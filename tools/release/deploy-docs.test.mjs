@@ -265,3 +265,23 @@ test('the rollback reads both dumps back with pg_restore --list before the first
   assert.ok(restore, 'the rollback restores with pg_restore');
   assert.match(restore[0], /--exit-on-error/, 'pg_restore stops at its first error');
 });
+
+// zitadel-api writes login-client.pat into the bos_zitadel-bootstrap volume only when it first creates the
+// instance, so a host rebuilt from backups never gets it again unless the archive carries it.
+test('the secrets archive carries login-client.pat, and RELEASE.md says how to put it back for zitadel-login', () => {
+  const install = section('First install');
+  const tar = install.match(/^[^\n]*tar -czf [^\n]*bos-secrets[^\n]*$/m);
+  assert.ok(tar, 'first install archives the secrets');
+  assert.match(tar[0], /zitadel-bootstrap/, 'the archive includes the bootstrap volume copy');
+  const before = install.slice(0, install.indexOf(tar[0]));
+  assert.match(before, /zitadel-login cat \/zitadel\/bootstrap\/login-client\.pat/);
+
+  const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
+  const restoreAt = notes.search(/^#+ Restor[^\n]*secrets/m);
+  assert.ok(restoreAt >= 0, 'RELEASE.md has a section on restoring the secrets archive');
+  const restore = notes.slice(restoreAt);
+  assert.match(restore, /bos_zitadel-bootstrap/, 'the restore writes into the bootstrap volume');
+  // infra/login/Dockerfile runs the login as uid 1001; infra/scripts/move-admin-pat.sh gives it the file, 0600.
+  assert.match(restore, /chown 1001:1001 \/[^\s]*login-client\.pat/);
+  assert.match(restore, /chmod 0600 \/[^\s]*login-client\.pat/);
+});
