@@ -87,7 +87,8 @@ before(() => {
   fs.mkdirSync(fakeBin);
   fs.writeFileSync(
     path.join(fakeBin, 'docker'),
-    '#!/usr/bin/env bash\nn=$(ls "$FAKE_DOCKER_CALLS" | wc -l)\nprintf "%s\\0" "$@" > "$FAKE_DOCKER_CALLS/$n"\n',
+    // bos-dc.sh asks for the Compose version first; that query is answered and not recorded.
+    '#!/usr/bin/env bash\nif [ "$*" = "compose version --short" ]; then echo 2.24.4; exit 0; fi\nn=$(ls "$FAKE_DOCKER_CALLS" | wc -l)\nprintf "%s\\0" "$@" > "$FAKE_DOCKER_CALLS/$n"\n',
   );
   fs.chmodSync(path.join(fakeBin, 'docker'), 0o755);
 });
