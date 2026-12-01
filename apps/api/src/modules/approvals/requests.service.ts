@@ -858,8 +858,11 @@ export class ApprovalsService {
         // Same transaction, like onDecided: a subject that cannot record the step rolls the decision back.
         await this.subjectOf(request.documentType).onStepDecided?.(tx, request.documentId, {
           seq: active.seq,
-          stepKey: placeSteps(spec, request.facts as Record<string, unknown>)[active.seq - 1]!.spec
-            .id,
+          // A legacy explicit route (stored before the routing marker) is read through a frozen spec that may
+          // place fewer steps than it stored: its steps past the plan are named like an explicit route's.
+          stepKey:
+            placeSteps(spec, request.facts as Record<string, unknown>)[active.seq - 1]?.spec.id ??
+            `selected-${active.seq}`,
           deciderUserId: userId,
           decidedAt: now,
         });
@@ -1153,10 +1156,12 @@ export class ApprovalsService {
         ? undefined
         : exactMatch(query.q, [r.title, r.documentNumber, s.reason]),
     );
-    // A head without a generic grant must still match today's routing plan, and a fallbackRoles step is
-    // found in the spec through the request's facts. Only these steps need the full routing facts and
-    // separation-of-duties inputs in the key; a purchase request's department_head step is one of them.
-    const head = generic ? sql`false` : sql`(${s.kind} in ('department_head','fact_user'))`;
+    // A head without a generic grant must still match today's routing plan: a purchase request's head, and a
+    // fallbackRoles department_head step, which must still head the request's department. Only these steps
+    // need the full routing facts and separation-of-duties inputs in the key. A fact_user row is keyed by its
+    // stored target like a user or role step (fallbackRolesAssignment reads no facts for it), and the SQL
+    // below checks separation of duties and earlier deciders per request, as for those.
+    const head = generic ? sql`false` : sql`(${s.kind} = 'department_head')`;
     const facts = sql<Record<
       string,
       unknown
@@ -1717,7 +1722,8 @@ export class ApprovalsService {
    * Manager) is decided without approvals.requests.act by whoever it resolved to, as a purchase request's department
    * head decides theirs (prHeadAssignment): the resolved person or their delegate, or, for a step that fell back, a
    * holder of that fallback role (by the token, as act() checks) or their delegate. A step without fallbackRoles grants
-   * nothing here, so every existing workflow keeps its rules.
+   * nothing here, so every existing workflow keeps its rules. A fact_user row's roles are read without the facts
+   * (factUserFallbackRoles), so the inbox keys it without the request; only a department_head row reads the facts.
    * The stored row is the router's answer (submit, act and reroute keep it current, decisions counted), so it is not
    * planned again, except that a resolved department head must still head the request's department: a designation
    * changed while the request is open moves the step at reroute, and until then the old head may not act.
@@ -1740,7 +1746,10 @@ export class ApprovalsService {
       return false;
     }
     const facts = request.facts as Record<string, unknown>;
-    const fallbackRoles = placeSteps(spec, facts)[step.seq - 1]?.spec.fallbackRoles;
+    const fallbackRoles =
+      step.kind === 'fact_user'
+        ? factUserFallbackRoles(spec)
+        : placeSteps(spec, facts)[step.seq - 1]?.spec.fallbackRoles;
     if (fallbackRoles === undefined) return false;
     const dir = this.directory(data, now, request.documentType);
     if (step.userId === null) {
@@ -2165,8 +2174,13 @@ export class ApprovalsService {
     // No named user: leave the set out (undefined). An empty set would mean "nobody is active", which would
     // silently block a user step the caller did not list (the SLA tick reads an explicit route through the
     // frozen spec, which names no one); the router only consults the set for user and department-head steps.
-    const activeUserIds =
-      named.length === 0 ? undefined : new Set(await this.activeUserIds(q, scope, named));
+    // A spec with fact_user steps always gets the set, empty or not: its person comes from the request
+    // (factUserIds, which lists only uuid-shaped values), and a fact that names no user must escalate, not
+    // pass as an unrestricted user id.
+    const restricted = named.length > 0 || all.some((s) => s.kind === 'fact_user');
+    const activeUserIds = !restricted
+      ? undefined
+      : new Set(named.length === 0 ? [] : await this.activeUserIds(q, scope, named));
     return {
       roleMembers,
       groups,
@@ -2459,7 +2473,8 @@ export function directoryViewOf(
   if (steps.some((s) => s.kind === 'department_head')) {
     for (const head of data.departmentHeads?.values() ?? []) asked.add(head);
   }
-  if (asked.size === 0) {
+  // A fact_user spec stays restricted even with nobody asked, as loadDirectoryFor leaves it.
+  if (asked.size === 0 && !steps.some((s) => s.kind === 'fact_user')) {
     const { activeUserIds: _unrestricted, ...rest } = data;
     return rest;
   }
@@ -2589,15 +2604,44 @@ function resolvedKind(kind: StepKind): boolean {
 }
 
 /**
- * The users the fact_user steps of `spec` name in `facts`, for the directory's active-user check: a stored
- * user step names its user, but a fact_user step's person is known only from the request.
+ * The fallback roles any fact_user step of `spec` (base or rule-added) may resolve to, or undefined when it has
+ * none. Read without the request's facts, so the inbox can key fact_user rows by their stored target: a stored
+ * fact_user row is always the router's answer for one of these steps (each has fallbackRoles, the schema
+ * requires it), so its role, when it fell back, is in this union.
+ */
+function factUserFallbackRoles(spec: WorkflowSpec): readonly RoleKey[] | undefined {
+  const roles = [...spec.steps, ...spec.rules.map((r) => r.add)].flatMap((s) =>
+    s.kind === 'fact_user' ? (s.fallbackRoles ?? []) : [],
+  );
+  return roles.length === 0 ? undefined : [...new Set(roles)];
+}
+
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The users the fact_user steps placed for `facts` name, for the directory's active-user check: a stored user
+ * step names its user, but a fact_user step's person is known only from the request. Only uuid-shaped values
+ * are asked about; any other value ("8.00") is no user, so it stays out of the active set and the step
+ * escalates (loadDirectoryFor always restricts a spec with fact_user steps). A rule that did not fire names
+ * nobody. When the rules cannot be evaluated, nobody: routing then reports the condition error itself.
  */
 function factUserIds(spec: WorkflowSpec, facts: unknown): string[] {
   if (facts === null || typeof facts !== 'object') return [];
-  const named = new Map<string, unknown>(Object.entries(facts));
-  return [...spec.steps, ...spec.rules.map((r) => r.add)].flatMap((s) => {
-    const value = s.kind === 'fact_user' && s.fact !== undefined ? named.get(s.fact) : undefined;
-    return typeof value === 'string' && value !== '' ? [value] : [];
+  const own = facts as Record<string, unknown>;
+  let placed: ReturnType<typeof placeSteps>;
+  try {
+    placed = placeSteps(spec, own);
+  } catch {
+    return [];
+  }
+  return placed.flatMap(({ spec: s }) => {
+    const value =
+      s.kind === 'fact_user' &&
+      s.fact !== undefined &&
+      Object.prototype.hasOwnProperty.call(own, s.fact)
+        ? own[s.fact]
+        : undefined;
+    return typeof value === 'string' && UUID_TEXT.test(value) ? [value] : [];
   });
 }
 

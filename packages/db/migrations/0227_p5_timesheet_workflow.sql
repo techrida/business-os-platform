@@ -4,7 +4,8 @@
 --     timesheet workflow's projectManagerUserId), falling back through an ordered list of roles. Like a
 --     department_head step, the router resolves it when it plans, and the stored step keeps exactly one of user_id
 --     (the person) and role_key (the fallback role), never a group. Both approval_steps_kind_check and
---     approval_steps_target_check change, NOT VALID then VALIDATE (the pattern of 0030).
+--     approval_steps_target_check change, NOT VALID then VALIDATE (the pattern of 0030). A partial index,
+--     approval_steps_fact_user_idx, finds the fact_user steps that named a user.
 --   * employee_cost_rates gains the billable rates, billable_hourly_rate and billable_daily_rate: what an hour (or a
 --     day) of the person is billed at, NULL when no billable rate is set, never negative.
 --   * timesheet_entries gains frozen_billable_rate and computed_billable_amount, set together and only on an
@@ -57,6 +58,13 @@ ALTER TABLE "app"."approval_steps" ADD CONSTRAINT "approval_steps_target_check" 
 ) NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "app"."approval_steps" VALIDATE CONSTRAINT "approval_steps_target_check";
+--> statement-breakpoint
+
+-- The approval duty check (apps/api ApprovalsService.hasFactUserDuty): has any fact_user step of this entity named
+-- this user? Runs on every inbox list and count of a caller without approvals.requests.act, so it reads this small
+-- partial index rather than the entity's whole step history.
+CREATE INDEX "approval_steps_fact_user_idx" ON "app"."approval_steps" ("tenant_id", "organization_id", "user_id")
+	WHERE "kind" = 'fact_user';
 --> statement-breakpoint
 
 -- Billable rates (D-P5-07): NULL means no billable rate is set for the period of the row.

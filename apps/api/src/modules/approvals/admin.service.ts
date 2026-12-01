@@ -38,6 +38,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withTx, type Actor, type TxOptions, type TxScope } from '../../platform/db/tx';
 import { departmentNames, roleLine } from '../../platform/users/person-role';
 import { SettingsService } from '../../platform/settings/settings.service';
+import { TIMESHEET_ENTRY_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import { APPROVALS_CLOCK, ApprovalsAudit, ApprovalsCaller, type Clock } from './ports';
 import { activeEntityStaff, pgCode } from './requests.service';
 
@@ -778,7 +779,35 @@ function parseSpec(input: unknown): WorkflowSpec {
     );
   }
   assertMemoApproverShape(parsed.data);
+  assertTimesheetEntryShape(parsed.data);
   return parsed.data;
+}
+
+/**
+ * The timesheet entry workflow (D-P5-11) is the line manager, then the Project Manager, two different people, and
+ * the timesheet module records each stage by those step ids (onStepDecided). So it has exactly the steps
+ * `line_manager` (department_head) and `project_manager` (fact_user on projectManagerUserId), in that order, each
+ * with fallback roles, distinctApprovers on and no rules. Reasons, fallback roles and the SLA stay editable.
+ */
+function assertTimesheetEntryShape(spec: WorkflowSpec): void {
+  if (spec.documentType !== TIMESHEET_ENTRY_DOCUMENT_TYPE) return;
+  const [line, pm] = spec.steps;
+  if (
+    spec.steps.length !== 2 ||
+    spec.rules.length !== 0 ||
+    !spec.distinctApprovers ||
+    line?.id !== 'line_manager' ||
+    line.kind !== 'department_head' ||
+    !line.fallbackRoles?.length ||
+    pm?.id !== 'project_manager' ||
+    pm.kind !== 'fact_user' ||
+    pm.fact !== 'projectManagerUserId' ||
+    !pm.fallbackRoles?.length
+  ) {
+    throw new BadRequestException(
+      'The timesheet entry workflow has exactly two steps, line_manager (department_head) then project_manager (fact_user on projectManagerUserId), each with fallbackRoles, distinctApprovers on and no rules.',
+    );
+  }
 }
 
 /**

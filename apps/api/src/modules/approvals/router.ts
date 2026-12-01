@@ -26,6 +26,8 @@ export interface ApproverDirectory {
   groupIdOf?(key: string): string | undefined;
   /** The active head of a department of this entity, if it has one (department_head steps). */
   departmentHead?(departmentId: string): string | undefined;
+  /** The step's own approvers without delegates (minus SoD), for the fallbackRoles distinct check. */
+  direct?(step: StepSpec): string[];
 }
 
 /** Who decided the step at `seq`: the decider and, for a delegate, the approver they acted for. */
@@ -102,6 +104,10 @@ export function route(
   const sod = new Set(sodUserIds);
   const decided = new Set(decisions.map((d) => d.seq));
   const steps: RoutePlan['steps'] = [];
+  /** Per planned step, the people it can consume (see principalsFor); read by the fallbackRoles steps only. */
+  const principals: string[][] = [];
+  /** fallbackRoles steps that have people, but none of their own beside the open steps before them. */
+  const crowded = new Set<number>();
   for (const [i, p] of placed.entries()) {
     const earlier = new Set(
       spec.distinctApprovers
@@ -110,16 +116,22 @@ export function route(
     );
     // A department_head or fact_user step is planned as the user or role step it resolves to; the plan
     // keeps the kind and carries the resolved person (userId) or fallback role (roleKey).
-    const target =
-      p.spec.fallbackRoles === undefined
-        ? resolveTarget(p.spec, facts, dir, sod)
-        : escalatingTarget(p.spec, p.spec.fallbackRoles, facts, dir, sod, {
-            earlier,
-            planned: steps,
-            decided,
-            distinct: spec.distinctApprovers,
-          });
+    let target: StepSpec;
+    if (p.spec.fallbackRoles === undefined) {
+      target = resolveTarget(p.spec, facts, dir, sod);
+    } else {
+      const open = steps.filter((s) => !decided.has(s.seq));
+      const escalated = escalatingTarget(p.spec, p.spec.fallbackRoles, facts, dir, sod, {
+        earlier,
+        open,
+        openPrincipals: open.map((s) => principals[s.seq - 1]!),
+        distinct: spec.distinctApprovers,
+      });
+      target = escalated.target;
+      if (!escalated.fits) crowded.add(i + 1);
+    }
     const eligibleUserIds = eligibleFor(target, dir, sod, earlier);
+    principals.push(principalsFor(target, dir, sod, earlier));
     const groupId = target.group === undefined ? undefined : dir.groupIdOf?.(target.group);
     steps.push({
       seq: i + 1,
@@ -129,7 +141,9 @@ export function route(
       ...(target.kind === 'user' && target.user !== undefined ? { userId: target.user } : {}),
       reason: p.reason,
       eligibleUserIds,
-      blocked: eligibleUserIds.length === 0,
+      // A fallbackRoles step whose people are all needed by the open steps before it (an approver and their
+      // delegate count as one person) is blocked like the AD8 check below would block it.
+      blocked: eligibleUserIds.length === 0 || crowded.has(i + 1),
     });
   }
 
@@ -139,10 +153,14 @@ export function route(
   }
   const first = steps.find((s) => s.blocked);
   if (first !== undefined) {
+    const why =
+      first.eligibleUserIds.length > 0 && crowded.has(first.seq)
+        ? "has no eligible approver distinct from the other steps' approvers"
+        : 'has no eligible approver after separation of duties';
     return {
       steps,
       blocked: true,
-      blockReason: `Step ${first.seq} (${describe(placed[first.seq - 1]!.spec)}) has no eligible approver after separation of duties`,
+      blockReason: `Step ${first.seq} (${describe(placed[first.seq - 1]!.spec)}) ${why}`,
     };
   }
   if (spec.distinctApprovers) {
@@ -308,7 +326,9 @@ export function resolveTarget(
  *   open steps planned so far.
  * Otherwise the first fallback role with someone outside SoD and the earlier deciders who, under
  * distinctApprovers, gives this step its own person alongside the open steps planned so far (AD8). When
- * no role qualifies, the last one, so the plan blocks exactly as an empty role step does.
+ * no role qualifies, the last one, with `fits` false so route blocks the step.
+ * "Its own person" counts an approver and their active delegate as one: whoever acts for an approver
+ * takes that approver's turn (act refuses a later step to both), so the two cannot fill two steps.
  */
 function escalatingTarget(
   step: StepSpec,
@@ -318,37 +338,59 @@ function escalatingTarget(
   sod: ReadonlySet<string>,
   ctx: {
     earlier: ReadonlySet<string>;
-    planned: readonly RoutePlan['steps'][number][];
-    decided: ReadonlySet<number>;
+    /** The steps planned so far and not decided: a decided step's deciders are already in `earlier`. */
+    open: readonly RoutePlan['steps'][number][];
+    /** principalsFor each of `open`, in the same order. */
+    openPrincipals: readonly string[][];
     distinct: boolean;
   },
-): StepSpec {
+): { target: StepSpec; fits: boolean } {
   const base = { id: step.id, reason: step.reason };
-  // Decided steps are left out, as in route's final check: their deciders are already in `earlier`.
-  const open = ctx.planned.filter((s) => !ctx.decided.has(s.seq));
+  const others = ctx.openPrincipals.map((eligibleUserIds) => ({ eligibleUserIds }));
   // Only whether this step gets its own person: a step planned so far that has nobody blocks the plan
   // by itself, and must not push this one off its person too.
   const fits = (target: StepSpec): boolean => {
-    const step = { eligibleUserIds: eligibleFor(target, dir, sod, ctx.earlier) };
+    const step = { eligibleUserIds: principalsFor(target, dir, sod, ctx.earlier) };
     return (
-      step.eligibleUserIds.length > 0 &&
-      (!ctx.distinct || !unassignable([...open, step]).includes(step))
+      eligibleFor(target, dir, sod, ctx.earlier).length > 0 &&
+      (!ctx.distinct ||
+        (step.eligibleUserIds.length > 0 && !unassignable([...others, step]).includes(step)))
     );
   };
   if (step.kind === 'department_head') {
     const head = departmentHeadOf(facts, dir);
-    if (head !== undefined && !sod.has(head)) return { ...base, kind: 'user', user: head };
+    if (head !== undefined && !sod.has(head)) {
+      return { target: { ...base, kind: 'user', user: head }, fits: true };
+    }
   } else {
     const named = step.fact === undefined ? undefined : ownString(facts, step.fact);
     if (named !== undefined && !sod.has(named)) {
       const user: StepSpec = { ...base, kind: 'user', user: named };
       const collides =
-        ctx.distinct && (ctx.earlier.has(named) || ctx.planned.some((s) => s.userId === named));
-      if (!collides && fits(user)) return user;
+        ctx.distinct && (ctx.earlier.has(named) || ctx.open.some((s) => s.userId === named));
+      if (!collides && fits(user)) return { target: user, fits: true };
     }
   }
   const roles = fallbackRoles.map((role): StepSpec => ({ ...base, kind: 'role', role }));
-  return roles.find(fits) ?? roles[roles.length - 1]!;
+  const found = roles.find(fits);
+  return found === undefined
+    ? { target: roles[roles.length - 1]!, fits: false }
+    : { target: found, fits: true };
+}
+
+/**
+ * The people a step can use up under distinctApprovers: its own approvers outside SoD and the earlier
+ * deciders, without delegates (a delegate acts for one of them). Falls back to eligibleFor for a directory
+ * that cannot tell the two apart.
+ */
+function principalsFor(
+  target: StepSpec,
+  dir: ApproverDirectory,
+  sod: ReadonlySet<string>,
+  earlier: ReadonlySet<string>,
+): string[] {
+  if (dir.direct === undefined) return eligibleFor(target, dir, sod, earlier);
+  return [...new Set(dir.direct(target))].filter((id) => !sod.has(id) && !earlier.has(id));
 }
 
 /** Who may approve `target`: its eligible people (delegates included) minus SoD and earlier deciders. */
