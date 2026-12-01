@@ -1,7 +1,8 @@
 // The database backstops of the projects module, answered as the same HTTP errors the API pre-checks give
 // (P5-U3 DESIGN section 4 and X4). The service checks first with clear codes; when a concurrent writer gets past a
-// pre-check, the trigger or constraint refuses the write and this mapping turns its check_violation (23514) or
-// unique_violation (23505) into the same code. An error this file does not know is rethrown unchanged.
+// pre-check, the trigger or constraint refuses the write and this mapping turns its check_violation (23514),
+// unique_violation (23505) or foreign_key_violation (23503) into the same code. An error this file does not know is
+// rethrown unchanged.
 import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
 
 /** The pg error behind `error` (drizzle may wrap it as `cause`): its SQLSTATE and, when named, the constraint. */
@@ -148,6 +149,32 @@ const CHECK_VIOLATIONS: Readonly<Record<string, Mapped>> = {
     code: 'uat_blocker_open',
     message: 'A critical UAT observation is still open',
   },
+  // The deferred waiver trigger (0224): the request is not an approved uat_waiver of an approved waiver of this
+  // project bound to it. Same answer as markClosureItemWaived's pre-check.
+  project_closure_checklists_waiver_approval_check: {
+    status: 422,
+    code: 'waiver_not_approved',
+    message: 'The waiver request is not an approved UAT waiver',
+  },
+};
+
+/** foreign_key_violation (23503) constraint -> the API's answer: createManual's customer and contact pre-checks. */
+const FOREIGN_KEY_VIOLATIONS: Readonly<Record<string, Mapped>> = {
+  projects_customer_fk: {
+    status: 422,
+    code: 'invalid_customer',
+    message: 'The customer does not exist',
+  },
+  projects_customer_party_fk: {
+    status: 422,
+    code: 'invalid_customer',
+    message: 'The customer does not exist',
+  },
+  projects_customer_contact_fk: {
+    status: 422,
+    code: 'invalid_contact',
+    message: 'The contact is not one of this customer',
+  },
 };
 
 /** unique_violation (23505) constraint -> the API's answer (X4). */
@@ -171,7 +198,13 @@ const UNIQUE_VIOLATIONS: Readonly<Record<string, Mapped>> = {
 export function mapProjectDbError(err: unknown): never {
   const pg = projectPgError(err);
   const table =
-    pg?.code === '23514' ? CHECK_VIOLATIONS : pg?.code === '23505' ? UNIQUE_VIOLATIONS : undefined;
+    pg?.code === '23514'
+      ? CHECK_VIOLATIONS
+      : pg?.code === '23505'
+        ? UNIQUE_VIOLATIONS
+        : pg?.code === '23503'
+          ? FOREIGN_KEY_VIOLATIONS
+          : undefined;
   const mapped =
     table !== undefined && pg?.constraint !== undefined ? table[pg.constraint] : undefined;
   if (mapped === undefined) throw err;

@@ -28,12 +28,15 @@ import {
 } from '@bos/contracts';
 import {
   approvalRequests,
+  customerContacts,
+  customers,
   pmStates,
   projectClosureChecklists,
   projectTeamMembers,
   projects,
   salesOrders,
   scoped,
+  uatWaivers,
 } from '@bos/db';
 import {
   ConflictException,
@@ -88,6 +91,12 @@ const unprocessable = (code: string, message: string) =>
   new UnprocessableEntityException({ code, message });
 const forbidden = (reason: string) =>
   new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason });
+const notProjectManager = () =>
+  new ForbiddenException({
+    code: 'not_project_manager',
+    message: "Only the project's Project Manager can do this",
+    reason: 'not_project_manager',
+  });
 const staleVersion = () =>
   new ConflictException('This record was changed by someone else; reload it and try again');
 
@@ -338,8 +347,9 @@ export class ProjectsLifecycleService {
   }
 
   /**
-   * One closure item open -> done (US-216), by the project's PM or a holder of `project.close`. The closure rows
-   * carry no version of their own in the DTO, so `expectedVersion` is the project's, and the project's version moves.
+   * One closure item open -> done (US-216), by the project's assigned PM only (P6): anyone else who reads the
+   * project, even with `project.close`, is refused 403 not_project_manager. The closure rows carry no version of their
+   * own in the DTO, so `expectedVersion` is the project's, and the project's version moves.
    */
   async completeClosureItem(
     projectId: string,
@@ -351,10 +361,7 @@ export class ProjectsLifecycleService {
     return withProjectTx(this.db, scope, actor, async (tx) => {
       const row = await lockProject(tx, scope, projectId);
       if (!can(p, 'project.read', refOf(row)).allowed) throw projectNotFound();
-      if (row.projectManagerUserId !== p.userId) {
-        const d = can(p, 'project.close', refOf(row));
-        if (!d.allowed) throw forbidden(d.reason);
-      }
+      if (row.projectManagerUserId !== p.userId) throw notProjectManager();
       if (row.version !== body.expectedVersion) throw staleVersion();
       this.assertOpenForClosure(row);
       const items = await this.closureItemUpdate(tx, scope, row.id, body.item, {
@@ -505,9 +512,11 @@ export class ProjectsLifecycleService {
    * with a reason (422 reason_required when blank), audited as project.created with the reason and source 'manual'.
    * A sales order, when named, must be a confirmed order of the same customer (422 sales_order_not_confirmed /
    * sales_order_customer_mismatch; the composite FK would otherwise fail as an unmapped error); its quotation is
-   * linked too. The Project Manager must be an active staff member (422 invalid_project_manager). Idempotent on the
-   * key (command project.create_manual); every check runs inside withIdempotency so a replay answers the stored
-   * project. No project row exists yet to lock first: the new rows are invisible to every other transaction.
+   * linked too. The customer must exist (422 invalid_customer) and the contact, when named, must be one of its
+   * contacts (422 invalid_contact). The Project Manager must be an active staff member (422
+   * invalid_project_manager). Idempotent on the key (command project.create_manual); every check runs inside
+   * withIdempotency so a replay answers the stored project. No project row exists yet to lock first: the new rows are
+   * invisible to every other transaction.
    */
   async createManual(body: CreateManualProjectBody, idempotencyKey: string): Promise<ProjectDto> {
     const { scope, actor, principal: p } = this.caller.current();
@@ -547,6 +556,12 @@ export class ProjectsLifecycleService {
             }
             quotationId = order.quotationId;
           }
+          await this.assertCustomerAndContact(
+            tx,
+            scope,
+            body.customerPartyId,
+            body.customerContactId ?? null,
+          );
           await this.assertActiveMember(tx, scope, body.projectManagerUserId);
           const row = await this.createProjectRows(tx, scope, actor, {
             name: body.name,
@@ -651,7 +666,10 @@ export class ProjectsLifecycleService {
       entityId: row.id,
       before: snapshot(row),
       after: snapshot(updated),
-      meta: { reason: input.reason, changeRequestId: input.changeRequestId ?? null },
+      meta: {
+        reason: input.reason,
+        changeRequestId: input.changeRequestId?.toLowerCase() ?? null,
+      },
     });
     return updated;
   }
@@ -675,8 +693,10 @@ export class ProjectsLifecycleService {
     actor: Actor,
     input: CrPlanAndBudgetRevisionInput,
   ): Promise<CrPlanAndBudgetRevisionResult> {
+    // A UUID in any case names the same change request: stored and matched lower-case.
+    const changeRequestId = input.changeRequestId.toLowerCase();
     const row = await lockProject(tx, scope, input.projectId);
-    const earlier = await this.planRevisionOf(tx, scope, row.id, input.changeRequestId);
+    const earlier = await this.planRevisionOf(tx, scope, row.id, changeRequestId);
     if (earlier !== null) return earlier;
     if (row.status === 'completed' || row.status === 'cancelled') {
       throw conflict('invalid_transition', `The plan of a ${row.status} project cannot change`);
@@ -691,7 +711,7 @@ export class ProjectsLifecycleService {
     let updated = await this.bumpPlanVersion(tx, scope, actor, {
       projectId: row.id,
       reason: input.reason,
-      changeRequestId: input.changeRequestId,
+      changeRequestId,
     });
     const delta = input.plannedEndDeltaDays ?? 0;
     if (delta !== 0 && updated.plannedEnd !== null) {
@@ -739,14 +759,16 @@ export class ProjectsLifecycleService {
       entityId: row.id,
       before: snapshot(row),
       after: snapshot(updated),
-      meta: { changeRequestId: input.changeRequestId, reason: input.reason, result },
+      meta: { changeRequestId, reason: input.reason, result },
     });
     return result;
   }
 
   /**
-   * The UAT sign-off item open -> waived on an approved uat_waiver request (D-P5-12, the U6 path). The database
-   * re-checks at commit that the request is an approved waiver of this project (project_closure_checklists_waiver).
+   * The UAT sign-off item open -> waived on an approved uat_waiver request (D-P5-12, the U6 path). The pre-check is
+   * the database's own predicate (project_closure_checklists_waiver, re-checked at commit): an approved uat_waiver
+   * request whose document is an approved waiver of THIS project bound to that request. Anything else is 422
+   * waiver_not_approved, and the commit-time refusal maps to the same code (pg-errors.ts).
    */
   async markClosureItemWaived(
     tx: DbTransaction,
@@ -759,6 +781,14 @@ export class ProjectsLifecycleService {
     const approved = await tx
       .select({ id: approvalRequests.id })
       .from(approvalRequests)
+      .innerJoin(
+        uatWaivers,
+        and(
+          eq(uatWaivers.tenantId, approvalRequests.tenantId),
+          eq(uatWaivers.organizationId, approvalRequests.organizationId),
+          eq(uatWaivers.id, approvalRequests.documentId),
+        ),
+      )
       .where(
         scoped(scope).where(
           approvalRequests,
@@ -766,6 +796,9 @@ export class ProjectsLifecycleService {
             eq(approvalRequests.id, input.waiverApprovalRequestId),
             eq(approvalRequests.documentType, UAT_WAIVER_DOCUMENT_TYPE),
             eq(approvalRequests.status, 'approved'),
+            eq(uatWaivers.projectId, row.id),
+            eq(uatWaivers.status, 'approved'),
+            eq(uatWaivers.approvalRequestId, approvalRequests.id),
           ),
         ),
       );
@@ -958,11 +991,7 @@ export class ProjectsLifecycleService {
       const row = await lockProject(tx, scope, projectId);
       assertOnProject(p, spec.permission, row);
       if (spec.pmOnly === true && row.projectManagerUserId !== p.userId) {
-        throw new ForbiddenException({
-          code: 'not_project_manager',
-          message: "Only the project's Project Manager can do this",
-          reason: 'not_project_manager',
-        });
+        throw notProjectManager();
       }
       const updated = await this.applyMove(tx, scope, row, expectedVersion, spec);
       return this.dto(tx, scope, updated);
@@ -1082,13 +1111,51 @@ export class ProjectsLifecycleService {
           changeRequestId?: unknown;
           result?: CrPlanAndBudgetRevisionResult;
         } | null;
-        if (meta?.changeRequestId === changeRequestId && meta.result !== undefined) {
+        if (
+          typeof meta?.changeRequestId === 'string' &&
+          meta.changeRequestId.toLowerCase() === changeRequestId.toLowerCase() &&
+          meta.result !== undefined
+        ) {
           return meta.result;
         }
       }
       const last = page.rows.at(-1);
       if (page.rows.length < AUDIT_PAGE || last === undefined) return null;
       cursor = last.id;
+    }
+  }
+
+  /**
+   * The customer is a customer of the tenant (422 invalid_customer) and the contact, when named, is one of that
+   * customer's (422 invalid_contact): the projects_customer_fk / projects_customer_contact_fk pre-check, so a bad id
+   * is a clear refusal rather than a foreign-key failure. Customers and their contacts are tenant-level rows.
+   */
+  private async assertCustomerAndContact(
+    tx: DbTransaction,
+    scope: TxScope,
+    customerPartyId: string,
+    customerContactId: string | null,
+  ): Promise<void> {
+    const [customer] = await tx
+      .select({ id: customers.id })
+      .from(customers)
+      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)));
+    if (customer === undefined) {
+      throw unprocessable('invalid_customer', 'The customer does not exist');
+    }
+    if (customerContactId === null) return;
+    const [contact] = await tx
+      .select({ id: customerContacts.id })
+      .from(customerContacts)
+      .where(
+        and(
+          eq(customerContacts.tenantId, scope.tenantId),
+          eq(customerContacts.customerId, customerPartyId),
+          eq(customerContacts.id, customerContactId),
+        ),
+      );
+    if (contact === undefined) {
+      throw unprocessable('invalid_contact', 'The contact is not one of this customer');
     }
   }
 
