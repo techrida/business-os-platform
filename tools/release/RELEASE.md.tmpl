@@ -119,28 +119,40 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
       set -eo pipefail
       umask 077
       install -d -m 700 /var/backups/bos
-      stage=$(mktemp -d /var/backups/bos/.secrets.XXXXXXXX)
+      test "$(stat -f -c %T /dev/shm)" = tmpfs
+      stage=$(mktemp -d -p /dev/shm bos-secrets.XXXXXXXX)
       trap 'rm -rf "$stage"' EXIT
+      cipher=$(mktemp -d /var/backups/bos/.encrypted.XXXXXXXX)
+      trap 'rm -rf "$stage" "$cipher"' EXIT
       mkdir "$stage/zitadel-bootstrap"
       $DC --profile core exec -T zitadel-login cat /zitadel/bootstrap/login-client.pat > "$stage/zitadel-bootstrap/login-client.pat"
       test -s "$stage/zitadel-bootstrap/login-client.pat"
       tar -czf - --exclude=var/lib/bos/runtime/bootstrap-prod.lock -C / etc/bos/bos.env var/lib/bos/runtime -C "$stage" zitadel-bootstrap | \
-        gpg --symmetric --cipher-algo AES256 --output "$stage/archive.gpg"
-      ln "$stage/archive.gpg" "/var/backups/bos/bos-secrets-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
+        gpg --symmetric --cipher-algo AES256 --output "$cipher/archive.gpg"
+      ln "$cipher/archive.gpg" "/var/backups/bos/bos-secrets-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
     )
     ```
 
-14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Set `RESTORE_RUNBOOK` to the restore runbook to check it too:
+14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Upload a non-empty canary through the app and wait for its clean scan first. Pause writes throughout the paired drill. Set `RESTORE_RUNBOOK` to check the runbook too. The file check needs jq:
 
     ```sh
-    bash backup/restore-drill.sh
+    (
+      set -eo pipefail
+      bash backup/restore-drill.sh
+      $DC --profile core exec -T backup-scheduler bash /opt/backup/files-backup.sh backup
+      snapshot=$($DC --profile core exec -T backup-scheduler restic snapshots --host bos-files --tag bos-files --latest 1 --json | jq -er '.[0].id')
+      $DC --profile core exec -T backup-scheduler restic ls --json "$snapshot" | jq -es 'any(.[]; .type == "file" and .size > 0)'
+      echo "Files snapshot: $snapshot"
+    )
     ```
+
+Record the snapshot ID with the pgBackRest backup label and database recovery point before resuming writes. The scheduler runs both backups at startup and daily.
 
 ### Restoring the secrets archive
 
 Same-host rebuild only. Use stopped services, empty recovery volumes for the data to be restored, and intact backup repositories. Preserve existing data volumes separately. From the unpacked bundle, export `BOS_ENV_FILE` and set `DC` as above. Set `ARCHIVE` to the encrypted secrets archive. Complete steps 1–3 in this single subshell before starting core:
 
-1. Decrypt the env file, runtime directory and login PAT into private staging. Restore the env file and runtime directory into empty destination paths. Omit the archived public CA so the app mount requires a fresh export.
+1. Decrypt the env file, runtime directory and login PAT into private staging. Restore the env file and runtime directory into empty destination paths. The restored env file and runtime credentials must persist here so the services can read them after restart. Omit the archived public CA so the app mount requires a fresh export.
 2. Pull every image through the wrapper.
 3. Restore the login PAT as uid 1001. The subshell cleans up the decrypted staging directory on exit, including on failure.
 
@@ -149,7 +161,8 @@ Same-host rebuild only. Use stopped services, empty recovery volumes for the dat
      set -eo pipefail
      umask 077
      install -d -m 0700 /etc/bos /var/lib/bos /var/lib/bos/runtime
-     restore=$(mktemp -d /var/lib/bos/.restore.XXXXXXXX)
+     test "$(stat -f -c %T /dev/shm)" = tmpfs
+     restore=$(mktemp -d -p /dev/shm bos-restore.XXXXXXXX)
      trap 'rm -rf "$restore"' EXIT
      gpg --decrypt "${ARCHIVE:?set encrypted archive path}" | tar -xzf - -C "$restore"
      cp -a "$restore/etc/bos/bos.env" /etc/bos/bos.env
@@ -238,6 +251,8 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
      set -e
      umask 077
      install -d -m 700 /var/backups/bos
+     exec 9>/var/backups/bos/.upgrade.lock
+     flock -xn 9 || { echo "Another upgrade holds the dump lock" >&2; exit 1; }
      for db in bos zitadel; do
        dump="/var/backups/bos/pre-{{tag}}-$db.dump"
        [ ! -e "$dump" ] || { echo "$dump exists; keep it, it is the pre-upgrade copy" >&2; exit 1; }
@@ -245,9 +260,12 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
      $DC --profile core --profile app --profile files stop api worker workspace portal zitadel-login zitadel-api backup-scheduler
      for db in bos zitadel; do
        dump="/var/backups/bos/pre-{{tag}}-$db.dump"
-       $DC --profile core exec -T -u postgres postgres pg_dump -Fc --create -d "$db" > "$dump.tmp"
-       $DC --profile core exec -T -u postgres postgres pg_restore -f /dev/null < "$dump.tmp"
-       mv "$dump.tmp" "$dump"
+       tmp=$(mktemp "$dump.XXXXXXXX")
+       trap 'rm -f "$tmp"' EXIT
+       $DC --profile core exec -T -u postgres postgres pg_dump -Fc --create -d "$db" > "$tmp"
+       $DC --profile core exec -T -u postgres postgres pg_restore -f /dev/null < "$tmp"
+       ln "$tmp" "$dump"
+       rm "$tmp"
      done
    )
    ```

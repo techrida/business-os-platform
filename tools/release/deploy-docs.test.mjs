@@ -247,9 +247,9 @@ test('the upgrade dumps stop the app writers, run under set -e and umask 077, an
   assert.doesNotMatch(dumpLine, /> "\/var\/backups\/bos\/pre-v1\.2\.3-\$db\.dump"$/);
   // --list reads only the table of contents; a dump cut short in a data block still lists. Read it all.
   const listAt = up.indexOf('pg_restore -f /dev/null', dumpAt);
-  const mvAt = up.indexOf('mv ', dumpAt);
+  const publishAt = up.indexOf('ln ', dumpAt);
   assert.ok(listAt > dumpAt, 'the whole dump is read back with pg_restore -f /dev/null');
-  assert.ok(mvAt > listAt, 'the checked dump is then renamed to its final name');
+  assert.ok(publishAt > listAt, 'the checked dump is then renamed to its final name');
 });
 
 test('the rollback reads both whole dumps back with pg_restore -f /dev/null before the first dropdb, and stops on any error', () => {

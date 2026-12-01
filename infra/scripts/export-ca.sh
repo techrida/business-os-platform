@@ -27,7 +27,7 @@ die_usage() {
   exit 2
 }
 
-project="${COMPOSE_PROJECT_NAME:-bos}"
+project=
 out=
 src="/data/caddy/pki/authorities/local/root.crt"
 
@@ -51,11 +51,16 @@ while (($# > 0)); do
 done
 [[ -n "$out" ]] || die_usage "--out is required"
 
-cid="$(docker ps -q \
-  --filter "label=com.docker.compose.project=${project}" \
-  --filter "label=com.docker.compose.service=caddy" | head -n 1)"
+if [[ -n "${BOS_ENV_FILE:-}" && -z "$project" ]]; then
+  cid="$("$(dirname "${BASH_SOURCE[0]}")/bos-dc.sh" --profile core ps -q caddy)"
+else
+  [[ -n "$project" ]] || project="${COMPOSE_PROJECT_NAME:-bos}"
+  cid="$(docker ps -q \
+    --filter "label=com.docker.compose.project=${project}" \
+    --filter "label=com.docker.compose.service=caddy" | head -n 1)"
+fi
 if [[ -z "$cid" ]]; then
-  echo "export-ca: the caddy container of project '${project}' is not running. Start the stack first." >&2
+  echo "export-ca: the caddy container of the selected compose project is not running. Start the stack first." >&2
   exit 1
 fi
 

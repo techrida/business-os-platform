@@ -25,7 +25,7 @@
 #
 #   service         profile   limit     notes
 #   postgres        core      1024 MiB  shared_buffers=256MB, max_connections=100
-#   backup-scheduler core       64 MiB  sleeps; pgbackrest runs for a few minutes a day
+#   backup-scheduler core       96 MiB  pgBackRest and restic run sequentially
 #   valkey          core       256 MiB  maxmemory 192mb, noeviction (BullMQ needs it)
 #   valkey-oidc     core        64 MiB  maxmemory 32mb, volatile-ttl, no persistence (OIDC login state)
 #   zitadel-api     core       960 MiB  measure with `docker stats` after seed + k6, then tighten
@@ -90,6 +90,7 @@ volumes:
   valkey-data: {}
   # Uploaded documents (api writes, worker reads and moves them). Back it up with restic (ADR 0022), not pgBackRest.
   files: {}
+  files-restic-repo: {}
   # ClamAV signatures (~300 MB). Kept in a volume so a restart does not download them again.
   clamav-db: {}
   # login-client.pat: written by zitadel-api, read by zitadel-login. admin.pat is NOT here (see zitadel-admin).
@@ -180,11 +181,24 @@ services:
     image: bos/postgres:16
     entrypoint: ['/bin/bash']
     command: ['/opt/backup/backup-scheduler.sh']
-    user: postgres
+    # The files step reads private API uploads. The DB step drops to postgres with gosu.
+    user: root
     environment:
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/repo}
+      GOMAXPROCS: '1'
+      GOMEMLIMIT: 55MiB
+      RESTIC_PACK_SIZE: '4'
       BOS_BACKUP_IN_CONTAINER: '1'
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
     volumes:
+      - files-restic-repo:/repo
+      - type: volume
+        source: files
+        target: /data
+        read_only: true
+        volume:
+          nocopy: true
       - pgdata:/var/lib/postgresql/data:ro
       - pgsocket:/var/run/postgresql
       - pgbackrest-repo:/var/lib/pgbackrest
@@ -207,7 +221,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 64M
+          memory: 96M
 
   valkey:
     profiles: [core]

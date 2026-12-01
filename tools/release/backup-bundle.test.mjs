@@ -240,6 +240,7 @@ test('scheduler runs the files backup in the same slot after a failed DB backup'
   const dir = path.join(root, 'scheduler');
   copyReal('infra/backup/backup-scheduler.sh', dir, 'scheduler.sh');
   put(dir, 'pg_isready', '#!/bin/sh\nexit 0\n', 0o755);
+  put(dir, 'gosu', '#!/bin/sh\nshift\nexec "$@"\n', 0o755);
   put(dir, 'backup.sh', 'exit 1\n');
   put(dir, 'files-backup.sh', 'echo "files:$1"\n');
   put(dir, 'sleep', '#!/bin/sh\nkill -TERM "$PPID"\n', 0o755);

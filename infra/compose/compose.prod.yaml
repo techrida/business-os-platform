@@ -116,13 +116,13 @@
 #
 #   service          profile  limit     source     notes
 #   postgres         core      768 MiB  prod       shared_buffers=256MB, effective_cache_size=512MB, work_mem=4MB
-#   backup-scheduler core       64 MiB  base       sleeps; pgbackrest runs for a few minutes a day
+#   backup-scheduler core       96 MiB  base       pgBackRest and restic run sequentially
 #   valkey           core      256 MiB  base       maxmemory 192mb (noeviction), so 64 MiB headroom
 #   valkey-oidc      core       64 MiB  base       maxmemory 32mb
 #   zitadel-api      core      512 MiB  prod       base 960 MiB was a first guess; measure with `docker stats`
 #   zitadel-login    core      256 MiB  prod       Next.js Login V2 UI
 #   caddy            core       96 MiB  prod
-#   core total                2016 MiB
+#   core total                2048 MiB
 #   clamav           files    1792 MiB  base       do not go lower: signature load OOMs. clamd.conf sets
 #                                                  ConcurrentDatabaseReload no, so a reload does not double it
 #   files total               1792 MiB
@@ -135,7 +135,7 @@
 #                                                  is OOM-killed
 #   app total                 1792 MiB
 #   ---------------------------------------------------------------
-#   core + files + app        5600 MiB  = 5.47 GiB <= 5632 MiB (32 MiB spare)
+#   core + files + app        5632 MiB  = 5.5 GiB
 #   migrate          app       256 MiB  base       one-shot, outside the sum
 
 x-restart: &restart
