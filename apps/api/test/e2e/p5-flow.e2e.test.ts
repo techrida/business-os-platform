@@ -665,4 +665,101 @@ describe('P5 projects and delivery lifecycle', () => {
     expect(drafted.rows).toEqual([{ status: 'drafted', invoice_id: invoice.invoice.id }]);
   });
 
+  it('6-7. UAT stale decision and missing evidence are refused; Critical blocks completion and billing until waived', async () => {
+    project = await readProject();
+    project = await post<ProjectDto>(P() + '/uat', 'pm', { expectedVersion: project.version });
+    const uatMilestone = await post<MilestoneDto>(PM() + '/milestones', 'pm', {
+      title: 'Final acceptance',
+      customerVisible: true,
+      salesOrderScheduleLineSeq: 3,
+    });
+    const session = await post<UatSessionDto>('/v1/uat-sessions', 'pm', {
+      projectId: project.id,
+      milestoneId: uatMilestone.id,
+      title: 'Acceptance testing',
+      testCases: [{ title: 'Verify reporting' }],
+    });
+    await post('/v1/uat-sessions/' + session.id + '/send', 'pm', {
+      expectedVersion: session.version,
+    });
+    const path = portal() + '/uat/' + session.id;
+    uat = await get<PortalUatSession>(path, 'admin');
+    const stale = uat.version;
+    const observed = await post<{ id: string }>(path + '/observations', 'user', {
+      severity: 'critical',
+      description: 'Critical reporting issue',
+    });
+    uat = await get<PortalUatSession>(path, 'admin');
+    expect(uat.version).toBe(stale + 1);
+    await post(
+      path + '/sign-off',
+      'admin',
+      { expectedVersion: stale, decision: 'accept_with_observations' },
+      409,
+    );
+    await post(
+      path + '/sign-off',
+      'admin',
+      { expectedVersion: uat.version, decision: 'accept_with_observations' },
+      422,
+    );
+    const signed = await upload(
+      portal() + '/files/uat_package/' + session.id,
+      'admin',
+      'UAT signed acceptance.pdf',
+    );
+    uat = await post<PortalUatSession>(path + '/sign-off', 'admin', {
+      expectedVersion: uat.version,
+      decision: 'accept_with_observations',
+      signedDocumentId: signed,
+    });
+    expect(uat.status).toBe('accepted_with_observations');
+    const line = (
+      await world.pool.query<{ id: string; status: string }>(
+        'SELECT id,status FROM app.billing_schedule_lines WHERE sales_order_id=$1 AND seq=3',
+        [so],
+      )
+    ).rows[0]!;
+    expect(line.status).toBe('planned');
+    await post('/v1/invoices/from-schedule', 'finance', { scheduleLineId: line.id }, 409);
+    for (const item of CLOSURE_CHECKLIST_ITEMS) {
+      project = await readProject();
+      await post(
+        P() + '/closure-items',
+        'pm',
+        { expectedVersion: project.version, item },
+        item === 'uat_signed_off' ? 409 : 201,
+      );
+    }
+    project = await readProject();
+    await post(P() + '/complete', 'pm', { expectedVersion: project.version }, 409);
+    const waiver = await post<{ approvalRequestId: string; amountNpr: string }>(
+      '/v1/uat-sessions/' + session.id + '/waivers',
+      'pm',
+      {
+        expectedVersion: uat.version,
+        observationIds: [observed.id],
+        reason: 'Customer accepted a documented workaround',
+      },
+    );
+    expect(Number(waiver.amountNpr)).toBeGreaterThan(1000000);
+    expect((await approve(waiver.approvalRequestId, 'management')).status).toBe('pending');
+    expect((await approve(waiver.approvalRequestId, 'founder')).status).toBe('approved');
+    project = await readProject();
+    expect(project.closure.every((c) => c.state === 'done' || c.state === 'waived')).toBe(true);
+    expect(project.closure.find((c) => c.item === 'uat_signed_off')).toMatchObject({
+      state: 'waived',
+      waiverApprovalRequestId: waiver.approvalRequestId,
+    });
+    project = await post<ProjectDto>(P() + '/complete', 'pm', { expectedVersion: project.version });
+    expect(project.status).toBe('completed');
+    expect(
+      (
+        await world.pool.query('SELECT status FROM app.billing_schedule_lines WHERE id=$1', [
+          line.id,
+        ])
+      ).rows,
+    ).toEqual([{ status: 'billable' }]);
+  });
+
 });
