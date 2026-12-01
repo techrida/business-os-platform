@@ -1471,6 +1471,28 @@ describe('finalizeProdBootstrap', () => {
     expect(removed).toEqual([]);
   });
 
+  it('keeps the service account and admin.pat while a revoked provisioner PAT is still listed', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    // A list that lags the revocation: the re-check could still pass on a token that is about to stop working.
+    const listAllPats = api.listAllPats.bind(api);
+    api.listAllPats = async (userId) => [
+      ...(await listAllPats(userId)),
+      ...(userId === provisionerId && api.removedPats.includes('old-pat-1')
+        ? [{ id: 'old-pat-1' }]
+        : []),
+    ];
+    const error = await finalizeProdBootstrap(deps).then(
+      () => '',
+      (e: Error) => e.message,
+    );
+    expect(error).toMatch(/still lists/);
+    expect(error).toMatch(/admin\.pat (is|are) kept/);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
   it.each([
     ['the state file records the kept PAT', false],
     ['the state file records no mint', true],
