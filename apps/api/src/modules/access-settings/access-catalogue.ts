@@ -1274,13 +1274,15 @@ export function isScopeAllowedForRole(
 
 // --- P5 approval workflows (US-208, US-211, US-214, US-215; D-P5-09, D-P5-11, D-P5-12; AD8) ---
 //
-// The specs migration 0224 seeds, one workflow per document type with `key === documentType` (as 0181 does for
-// po_vendor_change). The NPR bands are rules inside each spec, not separate workflows. When the Founder raised the
-// request and it is above NPR 1,000,000, a second Management approval replaces the Founder (AD8, the P4 pattern of
-// PR_COMMITMENT_WORKFLOW_SPEC), so the Founder never approves their own request and the request never deadlocks;
-// `distinctApprovers` keeps the two Management steps on two different people. Callers pass `amountNpr` as an
-// unsigned NPR magnitude (a change request descope passes its magnitude; see changeRequestApprovalFacts) and
-// `requesterIsFounder`. Seed 0224 must copy these word for word; a parity test should pin them, as 0181's does.
+// The specs migrations 0224 and 0227 (timesheet_entry) seed, one workflow per document type with
+// `key === documentType` (as 0181 does for po_vendor_change). The NPR bands are rules inside each spec, not separate
+// workflows. When the Founder raised the request and it is above NPR 1,000,000, a second Management approval
+// replaces the Founder (AD8, the P4 pattern of PR_COMMITMENT_WORKFLOW_SPEC), so the Founder never approves their own
+// request and the request never deadlocks; `distinctApprovers` keeps the two Management steps on two different
+// people. Callers pass `amountNpr` as an unsigned NPR magnitude (a change request descope passes its magnitude; see
+// changeRequestApprovalFacts) and `requesterIsFounder`. The migrations and tools/seed-zitadel copy these word for word: the procurement
+// workflow-seed-parity test pins the seed's copies to P5_WORKFLOW_SEEDS, and the seed's p5-migration-parity test pins
+// 0224's and 0227's copies to the seed's.
 
 export const PROJECT_BUDGET_DOCUMENT_TYPE = 'project_budget';
 export const CHANGE_REQUEST_DOCUMENT_TYPE = 'change_request';
@@ -1412,21 +1414,26 @@ export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
 };
 
 /**
- * D-P5-11, stage 1 only: the head of the employee's department (the line manager), falling back to the Operations
- * Head when there is no head or the head is the employee. NOT READY FOR 0224: stage 2 is the project's Project
- * Manager, a person who differs per request, and StepKindSchema has no step kind that resolves a user from a fact
- * (department_head does this for `departmentId` only). It needs a `project_manager` step kind that reads
- * `projectManagerUserId` from the facts, with fallback `operations_head` when it collides with stage 1 or the
- * requester; and, like purchase-request heads, an act path for an approver without approvals.requests.act.
+ * D-P5-11: per entry, the line manager (the head of the employee's department, from the `departmentId` fact) and
+ * then the project's Project Manager (the `projectManagerUserId` fact), two different people, neither the employee.
+ * A stage whose person is missing, is the employee, or (for the Project Manager) already approved stage 1 falls back
+ * to the Operations Head, then Management. Facts: TimesheetApprovalFacts. Seeded by migration 0227, not 0224.
  */
-export const TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1: WorkflowSpec = {
+export const TIMESHEET_ENTRY_WORKFLOW_SPEC: WorkflowSpec = {
   documentType: TIMESHEET_ENTRY_DOCUMENT_TYPE,
   steps: [
     {
       id: 'line_manager',
       kind: 'department_head',
-      fallbackRole: 'operations_head',
-      reason: "Base route: the employee's line manager checks the time",
+      fallbackRoles: ['operations_head', 'management'],
+      reason: "Line manager approval: the head of the employee's department",
+    },
+    {
+      id: 'project_manager',
+      kind: 'fact_user',
+      fact: 'projectManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Project Manager approval of time logged on the project',
     },
   ],
   rules: [],
@@ -1434,14 +1441,17 @@ export const TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1: WorkflowSpec = {
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
 };
 
-/** One workflow 0224 seeds per entity: definition key and name, and the v1 spec it publishes. */
+/** One P5 workflow a migration seeds per entity: definition key and name, and the v1 spec it publishes. */
 export interface P5WorkflowSeed {
   key: string;
   name: string;
   spec: WorkflowSpec;
 }
 
-/** The P5 workflows ready to seed, in order. The timesheet workflow waits for the stage-2 step kind (see above). */
+/**
+ * The P5 workflows, in order: 0224 seeds the first three, 0227 the timesheet one, for entities that existed before;
+ * tools/seed-zitadel seeds all four for new ones (its parity tests pin the copies to these).
+ */
 export const P5_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
   { key: PROJECT_BUDGET_DOCUMENT_TYPE, name: 'Project budget', spec: PROJECT_BUDGET_WORKFLOW_SPEC },
   { key: CHANGE_REQUEST_DOCUMENT_TYPE, name: 'Change request', spec: CHANGE_REQUEST_WORKFLOW_SPEC },
@@ -1450,12 +1460,12 @@ export const P5_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
     name: 'Acceptance testing waiver',
     spec: UAT_WAIVER_WORKFLOW_SPEC,
   },
-];
-
-/** P5 workflows that cannot be seeded yet, and why. */
-export const P5_WORKFLOWS_PENDING: readonly { key: string; blockedBy: string }[] = [
   {
     key: TIMESHEET_ENTRY_DOCUMENT_TYPE,
-    blockedBy: 'stage 2 needs a step kind that resolves the Project Manager from the request facts',
+    name: 'Timesheet entry',
+    spec: TIMESHEET_ENTRY_WORKFLOW_SPEC,
   },
 ];
+
+/** P5 workflows that cannot be seeded yet, and why. None since 0227. */
+export const P5_WORKFLOWS_PENDING: readonly { key: string; blockedBy: string }[] = [];
