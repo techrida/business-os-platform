@@ -19,7 +19,9 @@ import {
   WorkflowSpecSchema,
   type ClosureChecklistEntry,
   type ClosureChecklistItem,
+  type CreateManualProjectBody,
   type Permission,
+  type ProjectBudgetDraft,
   type ProjectDto,
   type ProjectStatus,
   type RequestProjectCancellationBody,
@@ -30,6 +32,7 @@ import {
   projectClosureChecklists,
   projectTeamMembers,
   projects,
+  salesOrders,
   scoped,
 } from '@bos/db';
 import {
@@ -56,6 +59,7 @@ import {
   UAT_WAIVER_DOCUMENT_TYPE,
 } from '../access-settings/access-catalogue';
 import { ApprovalsService } from '../approvals/requests.service';
+import { createBudgetDraft, submitBudgetForApproval } from './budget-writes';
 import { lockProject, projectNotFound, withProjectTx, type ProjectRow } from './project-lock';
 import { ProjectsCaller } from './projects.caller';
 
@@ -141,6 +145,40 @@ function present<T>(value: T | null, what: string): T {
 }
 
 type ProjectSet = Partial<typeof projects.$inferInsert>;
+
+/** The audit action that records an approved change request's plan and budget revision (and its result). */
+const PLAN_REVISED = 'project.plan_revised';
+/** audit.read_events answers at most this many events per call. */
+const AUDIT_PAGE = 500;
+
+/** A 'YYYY-MM-DD' date moved by whole days (calendar arithmetic in UTC, so no daylight-saving drift). */
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The input of applyApprovedCrPlanAndBudgetRevision (U6's change-request approval). */
+export interface CrPlanAndBudgetRevisionInput {
+  projectId: string;
+  changeRequestId: string;
+  /** Why the plan changes (kept in the audit rows and as the budget revision's reason). */
+  reason: string;
+  /** Who submits the budget revision for approval (requester, and in separation of duties). */
+  submittedByUserId: string;
+  /** Moves planned_end by this many days (negative: earlier). Ignored while the project has no planned end. */
+  plannedEndDeltaDays?: number | undefined;
+  /** The revised budget: made as the next revision draft and submitted for Management approval (X6). */
+  budget?: ProjectBudgetDraft | undefined;
+}
+
+/** What applyApprovedCrPlanAndBudgetRevision did; a repeat for the same change request answers the first result. */
+export interface CrPlanAndBudgetRevisionResult {
+  planVersion: number;
+  plannedEnd: string | null;
+  budgetId: string | null;
+  approvalRequestId: string | null;
+}
 
 /** One status move of the HTTP surface. */
 interface MoveSpec {
@@ -462,6 +500,72 @@ export class ProjectsLifecycleService {
     });
   }
 
+  /**
+   * A Draft project without a handover (P1, D-P5-01): staff holding `project.create` (Founder, Management, PMO) only,
+   * with a reason (422 reason_required when blank), audited as project.created with the reason and source 'manual'.
+   * A sales order, when named, must be a confirmed order of the same customer (422 sales_order_not_confirmed /
+   * sales_order_customer_mismatch; the composite FK would otherwise fail as an unmapped error); its quotation is
+   * linked too. The Project Manager must be an active staff member (422 invalid_project_manager). Idempotent on the
+   * key (command project.create_manual); every check runs inside withIdempotency so a replay answers the stored
+   * project. No project row exists yet to lock first: the new rows are invisible to every other transaction.
+   */
+  async createManual(body: CreateManualProjectBody, idempotencyKey: string): Promise<ProjectDto> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    assertGrant(p, 'project.create');
+    return withProjectTx(this.db, scope, actor, async (tx) => {
+      const result = await withIdempotency(
+        tx,
+        { command: 'project.create_manual', key: idempotencyKey, body },
+        async () => {
+          const reason = (body.reason as string | undefined)?.trim() ?? '';
+          if (reason.length === 0) {
+            throw unprocessable('reason_required', 'A project made by hand needs a reason');
+          }
+          let quotationId: string | null = null;
+          const salesOrderId = body.salesOrderId ?? null;
+          if (salesOrderId !== null) {
+            const [order] = await tx
+              .select({
+                status: salesOrders.status,
+                customerPartyId: salesOrders.customerPartyId,
+                quotationId: salesOrders.quotationId,
+              })
+              .from(salesOrders)
+              .where(scoped(scope).where(salesOrders, eq(salesOrders.id, salesOrderId)));
+            if (order === undefined || order.status !== 'confirmed') {
+              throw unprocessable(
+                'sales_order_not_confirmed',
+                'A project can only follow a confirmed sales order',
+              );
+            }
+            if (order.customerPartyId !== body.customerPartyId) {
+              throw unprocessable(
+                'sales_order_customer_mismatch',
+                'The sales order belongs to another customer',
+              );
+            }
+            quotationId = order.quotationId;
+          }
+          await this.assertActiveMember(tx, scope, body.projectManagerUserId);
+          const row = await this.createProjectRows(tx, scope, actor, {
+            name: body.name,
+            type: body.type,
+            origin: 'manual',
+            customerPartyId: body.customerPartyId,
+            customerContactId: body.customerContactId ?? null,
+            salesOrderId,
+            quotationId,
+            manualReason: reason,
+            projectManagerUserId: body.projectManagerUserId,
+          });
+          return { status: 201, response: await this.dto(tx, scope, row) };
+        },
+      );
+      return result.response;
+    });
+  }
+
   /** The project as staff read it: team and closure checklist, no cost fields. */
   async get(projectId: string): Promise<ProjectDto> {
     const { scope, actor, principal: p } = this.caller.current();
@@ -553,6 +657,94 @@ export class ProjectsLifecycleService {
   }
 
   /**
+   * The plan and budget effect of an approved change request (U6, B6), in the CR approval's transaction (X5): locks
+   * the project FOR NO KEY UPDATE before any write, bumps plan_version (bumpPlanVersion), moves planned_end by
+   * `plannedEndDeltaDays` when given (a project without a planned end keeps none; an end before the planned start is
+   * 422 invalid_plan_dates), and with a `budget` makes the next revision draft and SUBMITS it to the project_budget
+   * workflow (X6: never approves it; Management decides it like any revision). 409 invalid_transition on a completed
+   * or cancelled project; the budget writes' own refusals (budget_baseline_not_approved, no_eligible_approver ...)
+   * pass through, and 503 approvals_unavailable when a budget is given without the approvals engine.
+   * Idempotent on changeRequestId: the result is stored in the meta of the `project.plan_revised` audit row (the
+   * audit trail is permanent and not per actor, unlike idempotency_keys); a repeat for the same change request
+   * finds that row (after the project lock, so a concurrent repeat waits and then sees it) and answers the stored
+   * result with no second bump or revision, even once the project has completed.
+   */
+  async applyApprovedCrPlanAndBudgetRevision(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: CrPlanAndBudgetRevisionInput,
+  ): Promise<CrPlanAndBudgetRevisionResult> {
+    const row = await lockProject(tx, scope, input.projectId);
+    const earlier = await this.planRevisionOf(tx, scope, row.id, input.changeRequestId);
+    if (earlier !== null) return earlier;
+    if (row.status === 'completed' || row.status === 'cancelled') {
+      throw conflict('invalid_transition', `The plan of a ${row.status} project cannot change`);
+    }
+    const approvals = this.approvals;
+    if (input.budget !== undefined && approvals === undefined) {
+      throw new ServiceUnavailableException({
+        code: 'approvals_unavailable',
+        message: 'Budget revisions cannot be submitted right now',
+      });
+    }
+    let updated = await this.bumpPlanVersion(tx, scope, actor, {
+      projectId: row.id,
+      reason: input.reason,
+      changeRequestId: input.changeRequestId,
+    });
+    const delta = input.plannedEndDeltaDays ?? 0;
+    if (delta !== 0 && updated.plannedEnd !== null) {
+      const plannedEnd = addDays(updated.plannedEnd, delta);
+      if (updated.plannedStart !== null && plannedEnd < updated.plannedStart) {
+        throw unprocessable(
+          'invalid_plan_dates',
+          'The planned end would fall before the planned start',
+        );
+      }
+      updated = await updateVersioned(tx, projects, updated.id, updated.version, {
+        plannedEnd,
+        updatedAt: this.clock(),
+      });
+    }
+    let budgetId: string | null = null;
+    let approvalRequestId: string | null = null;
+    if (input.budget !== undefined && approvals !== undefined) {
+      const deps = { audit: this.audit, now: this.clock() };
+      const draft = await createBudgetDraft(tx, scope, actor, deps, {
+        projectId: row.id,
+        kind: 'revision',
+        budget: input.budget,
+        reason: input.reason,
+      });
+      const submitted = await submitBudgetForApproval(
+        tx,
+        scope,
+        actor,
+        { ...deps, approvals },
+        { budgetId: draft.budget.id, submittedByUserId: input.submittedByUserId },
+      );
+      budgetId = submitted.id;
+      approvalRequestId = submitted.approvalRequestId;
+    }
+    const result: CrPlanAndBudgetRevisionResult = {
+      planVersion: updated.planVersion,
+      plannedEnd: updated.plannedEnd,
+      budgetId,
+      approvalRequestId,
+    };
+    await this.audit.record(tx, {
+      action: PLAN_REVISED,
+      entityType: AUDIT_ENTITY,
+      entityId: row.id,
+      before: snapshot(row),
+      after: snapshot(updated),
+      meta: { changeRequestId: input.changeRequestId, reason: input.reason, result },
+    });
+    return result;
+  }
+
+  /**
    * The UAT sign-off item open -> waived on an approved uat_waiver request (D-P5-12, the U6 path). The database
    * re-checks at commit that the request is an approved waiver of this project (project_closure_checklists_waiver).
    */
@@ -634,7 +826,7 @@ export class ProjectsLifecycleService {
    * Cancels the project on an approved project_cancellation request (the cancellation subject's onDecided). Clears
    * held_at and hold_reason in the same UPDATE when the project was on hold (X1, projects_hold_check). Refuses a
    * project that cannot move to Cancelled (completed, cancelled, uat) with 409 invalid_transition. No X2 check: the
-   * request deciding here is the pending one.
+   * request deciding here is the pending one. X7: the project's PM gets a bell notice in the same transaction.
    */
   async cancelFromApproval(
     tx: DbTransaction,
@@ -643,7 +835,7 @@ export class ProjectsLifecycleService {
     input: { projectId: string; approvalRequestId: string; reason: string },
   ): Promise<ProjectRow> {
     const row = await lockProject(tx, scope, input.projectId);
-    return this.applyMove(tx, scope, row, row.version, {
+    const cancelled = await this.applyMove(tx, scope, row, row.version, {
       from: CANCELLABLE,
       to: 'cancelled',
       action: 'project.cancelled',
@@ -658,6 +850,14 @@ export class ProjectsLifecycleService {
         holdReason: null,
       }),
     });
+    await this.notify?.notifyUser(tx, {
+      userId: cancelled.projectManagerUserId,
+      title: `${cancelled.code} was cancelled`,
+      body: `Management approved cancelling ${cancelled.name}: ${input.reason}`,
+      link: `/projects/${cancelled.id}`,
+      dedupeKey: `project.cancelled:${cancelled.id}`,
+    });
+    return cancelled;
   }
 
   /**
@@ -738,7 +938,7 @@ export class ProjectsLifecycleService {
         salesOrderId: row.salesOrderId,
         handoverId: row.handoverId,
       },
-      meta: input.manualReason ? { reason: input.manualReason } : null,
+      meta: input.manualReason ? { reason: input.manualReason, source: input.origin } : null,
     });
     return row;
   }
@@ -851,6 +1051,44 @@ export class ProjectsLifecycleService {
         'cancellation_pending',
         'A cancellation request for this project is waiting for a decision',
       );
+    }
+  }
+
+  /**
+   * The stored result of an earlier revision for this change request, from the meta of its project.plan_revised
+   * audit row, or null. bos_app reads the audit trail only through audit.read_events (forward pages by id, filtered
+   * by entity), so the pages are walked here and the action and change request matched in code. Runs in the
+   * caller's transaction, so it also sees a revision made earlier in the same transaction.
+   */
+  private async planRevisionOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectId: string,
+    changeRequestId: string,
+  ): Promise<CrPlanAndBudgetRevisionResult | null> {
+    let cursor: string | null = null;
+    for (;;) {
+      const page: { rows: { id: string; action: string; meta: unknown }[] } = await tx.execute<{
+        id: string;
+        action: string;
+        meta: unknown;
+      }>(sql`SELECT id::text AS id, action, meta
+               FROM audit.read_events(${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
+                    ${AUDIT_ENTITY}::text, ${projectId}::text, NULL::timestamptz, NULL::timestamptz,
+                    ${cursor}::bigint, ${AUDIT_PAGE}::integer)`);
+      for (const event of page.rows) {
+        if (event.action !== PLAN_REVISED) continue;
+        const meta = event.meta as {
+          changeRequestId?: unknown;
+          result?: CrPlanAndBudgetRevisionResult;
+        } | null;
+        if (meta?.changeRequestId === changeRequestId && meta.result !== undefined) {
+          return meta.result;
+        }
+      }
+      const last = page.rows.at(-1);
+      if (page.rows.length < AUDIT_PAGE || last === undefined) return null;
+      cursor = last.id;
     }
   }
 
