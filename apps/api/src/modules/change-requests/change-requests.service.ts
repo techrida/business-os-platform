@@ -252,7 +252,22 @@ export class ChangeRequestsService {
       if (cr.status !== 'submitted' && cr.status !== 'assessing')
         throw transition('Change request cannot be assessed in this status');
       assertVersion(cr, body.expectedVersion);
-      const { expectedVersion: _version, revisedQuotationId, ...assessment } = body;
+      if ('internalCostImpactNpr' in body || 'marginImpactPct' in body) {
+        const access = can(p, 'project.cost.read');
+        if (!access.allowed)
+          throw new ForbiddenException({
+            code: 'forbidden',
+            message: 'Editing internal cost or margin requires project.cost.read',
+            reason: access.reason,
+          });
+      }
+      const {
+        expectedVersion: _version,
+        revisedQuotationId,
+        internalCostImpactNpr,
+        marginImpactPct,
+        ...assessment
+      } = body;
       if (revisedQuotationId) {
         const [q] = await tx
           .select({ customer: quotations.customerPartyId })
@@ -264,12 +279,14 @@ export class ChangeRequestsService {
             'Quotation must belong to the project customer',
           );
       }
-      if (body.marginImpactPct !== null && !/^-?\d{1,5}(\.\d{1,4})?$/.test(body.marginImpactPct))
+      if (marginImpactPct != null && !/^-?\d{1,5}(\.\d{1,4})?$/.test(marginImpactPct))
         throw invalid('invalid_margin_impact', 'Invalid margin impact percentage');
       const updated = await change(tx, this.audit, cr, 'assessed', {
         ...assessment,
         status: 'assessing',
-        revisedQuotationId: revisedQuotationId ?? null,
+        ...(revisedQuotationId !== undefined && { revisedQuotationId }),
+        ...(internalCostImpactNpr !== undefined && { internalCostImpactNpr }),
+        ...(marginImpactPct !== undefined && { marginImpactPct }),
         fxRate: fx(body, project),
         requiresSignedAddendum:
           body.nprEquivalent !== null && requiresSignedAddendum(body.nprEquivalent),

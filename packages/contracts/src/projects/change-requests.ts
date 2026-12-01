@@ -75,7 +75,7 @@ export const CreateChangeRequestBodySchema = z.strictObject({
 export type CreateChangeRequestBody = z.infer<typeof CreateChangeRequestBodySchema>;
 
 /**
- * The Project Manager's impact assessment (US-213): every field is mandatory before commercial approval. A priced
+ * The Project Manager's impact assessment (US-213): omitted cost fields and quotation links keep their stored values. A priced
  * request carries its signed amount and NPR equivalent; a non-priced one carries none.
  */
 export const ChangeRequestAssessmentSchema = z
@@ -91,8 +91,8 @@ export const ChangeRequestAssessmentSchema = z
     amount: DecimalString.nullable(),
     nprEquivalent: DecimalString.nullable(),
     /** Internal: never sent to the portal. */
-    internalCostImpactNpr: DecimalString.nullable(),
-    marginImpactPct: z.string().nullable(),
+    internalCostImpactNpr: DecimalString.nullable().optional(),
+    marginImpactPct: z.string().nullable().optional(),
     /** A revised quotation or addendum this request links to, when one is needed (US-213). */
     revisedQuotationId: p5Id.nullable().optional(),
   })
@@ -215,6 +215,7 @@ export const ChangeRequestDtoSchema = z.strictObject({
   nprEquivalent: DecimalString.nullable(),
   requiresSignedAddendum: z.boolean(),
   signedAddendumDocumentId: p5Id.nullable(),
+  revisedQuotationId: p5Id.nullable(),
   scopeImpact: z.string().nullable(),
   effortHours: z.string().nullable(),
   timelineImpactDays: z.number().int().nullable(),
