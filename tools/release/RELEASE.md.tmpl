@@ -6,7 +6,7 @@
 
 ## Requirements
 
-Docker Compose v2.24.0 or later. `compose/compose.release.yaml` uses the `!reset` YAML tag to drop each image's `build:` section, and older Compose versions cannot read it.
+Docker Compose v2.24.4 or later (`docker compose version --short`; `scripts/bos-dc.sh` refuses anything older). `compose/compose.prod.yaml` uses the `!override` YAML tag to replace each app's `env_file` list, and `compose/compose.release.yaml` uses `!reset` to drop each image's `build:` section; older Compose versions cannot read them.
 
 The host runs the crestiaOS edge: the external Docker network `edge` exists (`compose/compose.edge.yaml`).
 
