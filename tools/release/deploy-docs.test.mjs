@@ -323,8 +323,15 @@ test('the secrets restore puts the env file back before any $DC, pulls before th
   assert.ok(physicalAt >= 0, 'the restore names the pgBackRest backup');
   assert.ok(startAt >= 0, 'postgres starts alone for a logical restore');
   const physical = restore.slice(physicalAt, restore.indexOf('\n', physicalAt));
-  assert.match(physical, /stopped|before postgres starts/i, 'the physical restore runs with postgres stopped');
-  assert.ok(restore.lastIndexOf('logical', startAt) > physicalAt, 'starting postgres first is only for logical dumps');
+  assert.match(
+    physical,
+    /stopped|before postgres starts/i,
+    'the physical restore runs with postgres stopped',
+  );
+  assert.ok(
+    restore.lastIndexOf('logical', startAt) > physicalAt,
+    'starting postgres first is only for logical dumps',
+  );
   // A fresh staging directory: the cleanup must not delete what the operator already had in a fixed path.
   assert.match(restore, /mktemp -d/);
   assert.doesNotMatch(restore, /rm -rf \/root\/bos-restore\b/);
