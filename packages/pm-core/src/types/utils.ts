@@ -16,11 +16,14 @@ export type CompleteOrEmpty<T> = T | Record<string, never>;
  * `SingleOrArray<boolean>` takes `[true, false]`, while `SingleOrArray<true>` takes only `true[]`.
  * `null` and `undefined` are only ever scalars.
  *
- * `All` is internal: it keeps the whole `T` while the conditional distributes over `T`. Callers never
- * pass it. Keep the top level a single conditional on `T`: a top-level union instead makes calls
- * such as `createConditionNode({ value: ['1', '2'] })` infer the literal union rather than `string`,
- * and the list then splits into `'1'[] | '2'[]` (the codec and operations tests catch this).
+ * Keep the top level a single conditional on `T`: a top-level union instead makes calls such as
+ * `createConditionNode({ value: ['1', '2'] })` infer the literal union rather than `string`, and the
+ * list then splits into `'1'[] | '2'[]` (the codec and operations tests catch this).
  */
-export type SingleOrArray<T, All = T> = T extends null | undefined
+export type SingleOrArray<T> = DistributedSingleOrArray<T>;
+
+// `All` keeps the whole `T` while the conditional distributes over `T`. It stays private so callers
+// cannot widen the boolean list with a second argument.
+type DistributedSingleOrArray<T, All = T> = T extends null | undefined
   ? T
   : T | T[] | (T extends boolean ? Extract<All, boolean>[] : never);
