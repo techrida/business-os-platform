@@ -38,8 +38,8 @@ export const ProjectTypeSchema = z.enum(PROJECT_TYPES);
 export type ProjectType = z.infer<typeof ProjectTypeSchema>;
 
 /**
- * D-P5-02: the five closure checklist items. Completion is refused until every item is done or waived through an
- * approved waiver (US-216).
+ * D-P5-02: the five closure checklist items. Completion is refused until every item is done, or (the UAT sign-off
+ * only, WAIVABLE_CLOSURE_ITEMS) waived through an approved waiver (US-216).
  */
 export const CLOSURE_CHECKLIST_ITEMS = [
   'deliverables_accepted',
@@ -50,6 +50,15 @@ export const CLOSURE_CHECKLIST_ITEMS = [
 ] as const;
 export const ClosureChecklistItemSchema = z.enum(CLOSURE_CHECKLIST_ITEMS);
 export type ClosureChecklistItem = z.infer<typeof ClosureChecklistItemSchema>;
+
+/**
+ * The closure items an approved waiver may stand in for. D-P5-12 provides one waiver, the `uat_waiver` of open critical
+ * UAT findings, so only the UAT sign-off item can be waived; the database refuses any other
+ * (project_closure_checklists_waivable_check).
+ */
+export const WAIVABLE_CLOSURE_ITEMS = [
+  'uat_signed_off',
+] as const satisfies readonly ClosureChecklistItem[];
 
 export const CLOSURE_ITEM_STATES = ['open', 'done', 'waived'] as const;
 export const ClosureItemStateSchema = z.enum(CLOSURE_ITEM_STATES);
@@ -78,6 +87,13 @@ export const ClosureChecklistSchema = z
     (entries) =>
       entries.every((e) => (e.state === 'waived') === (e.waiverApprovalRequestId !== null)),
     'A waived item names its approved waiver, and only a waived item does',
+  )
+  .refine(
+    (entries) =>
+      entries.every(
+        (e) => e.state !== 'waived' || WAIVABLE_CLOSURE_ITEMS.some((item) => item === e.item),
+      ),
+    'Only the UAT sign-off item can be waived (D-P5-12); the others are done',
   );
 export type ClosureChecklist = z.infer<typeof ClosureChecklistSchema>;
 

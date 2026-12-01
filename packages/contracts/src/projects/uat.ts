@@ -70,7 +70,7 @@ export type UatObservationDto = z.infer<typeof UatObservationDtoSchema>;
 /**
  * Whether any critical observation still blocks closure and billing: one that is open, or marked waived without
  * naming the approval of its waiver. The database lets an observation be waived only by an approved waiver of its
- * session (uat_observations_waiver), so a waived row read from it always names one.
+ * session that lists it (uat_observations_waiver), so a waived row read from it always names one.
  */
 export function hasBlockingObservation(
   observations: readonly Pick<
@@ -105,10 +105,17 @@ export const UatSignOffBodySchema = z
   });
 export type UatSignOffBody = z.infer<typeof UatSignOffBodySchema>;
 
-/** Ask to waive open critical observations (D-P5-12). */
+/**
+ * Ask to waive open critical observations (D-P5-12). The waiver records exactly these observations
+ * (uat_waiver_observations, frozen once its approval is requested), and only they can be waived by it.
+ */
 export const RequestUatWaiverBodySchema = z.strictObject({
   expectedVersion: P5ExpectedVersionSchema,
-  observationIds: z.array(p5Id).min(1).max(100),
+  observationIds: z
+    .array(p5Id)
+    .min(1)
+    .max(100)
+    .refine((ids) => new Set(ids).size === ids.length, 'List each observation once'),
   reason: P5ReasonSchema,
 });
 export type RequestUatWaiverBody = z.infer<typeof RequestUatWaiverBodySchema>;

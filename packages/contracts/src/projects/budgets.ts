@@ -127,24 +127,35 @@ export const SubmitProjectBudgetBodySchema = z.strictObject({
   expectedVersion: P5ExpectedVersionSchema,
 });
 
-export const ProjectBudgetDtoSchema = z.strictObject({
-  id: p5Id,
-  projectId: p5Id,
-  kind: BudgetKindSchema,
-  /** 0 for the baseline, 1.. for revisions. */
-  revisionNo: z.number().int().min(0),
-  status: BudgetStatusSchema,
-  currency: CurrencySchema,
-  lines: z.array(ProjectBudgetLineSchema),
-  total: DecimalString,
-  totalNpr: DecimalString,
-  /** Variance against the approved baseline, in NPR (US-208). Null for the baseline itself. */
-  varianceNpr: DecimalString.nullable(),
-  approvalRequestId: p5Id.nullable(),
-  approvedAt: p5DateTime.nullable(),
-  reason: z.string().nullable(),
-  version: z.number().int().min(1),
-});
+export const ProjectBudgetDtoSchema = z
+  .strictObject({
+    id: p5Id,
+    projectId: p5Id,
+    kind: BudgetKindSchema,
+    /** 0 for the baseline, 1.. for revisions. */
+    revisionNo: z.number().int().min(0),
+    status: BudgetStatusSchema,
+    currency: CurrencySchema,
+    lines: z.array(ProjectBudgetLineSchema),
+    total: DecimalString,
+    totalNpr: DecimalString,
+    /** Variance against the approved baseline, in NPR (US-208). Null for the baseline itself. */
+    varianceNpr: DecimalString.nullable(),
+    approvalRequestId: p5Id.nullable(),
+    approvedAt: p5DateTime.nullable(),
+    reason: z.string().nullable(),
+    version: z.number().int().min(1),
+  })
+  .refine(
+    (b) =>
+      (b.status !== 'approved' && b.status !== 'superseded') ||
+      (b.approvalRequestId !== null && b.approvedAt !== null),
+    {
+      path: ['approvalRequestId'],
+      message:
+        'An approved or superseded version names its approved project_budget request (D-P5-09, US-208)',
+    },
+  );
 export type ProjectBudgetDto = z.infer<typeof ProjectBudgetDtoSchema>;
 
 /** The `project_budget` workflow's facts (D-P5-09). `amountNpr` is the version's NPR total. */
