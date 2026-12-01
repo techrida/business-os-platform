@@ -206,4 +206,28 @@ describe('P5 projects and delivery lifecycle', () => {
     expect(states.filter(r=>r.is_default)).toHaveLength(1);
   });
 
+  it('2. PM plans, obtains Management and Founder approval, and activates', async () => {
+    project = await call<ProjectDto>('patch',P()+'/plan','pm',{
+      expectedVersion:project.version, scope:'Deliver website',plannedStart:day,plannedEnd:'2027-01-31',
+      team:[...project.team,{userId:people.employee!.userId,projectRole:'Engineer',joinedOn:day}],
+    });
+    milestone = await post<MilestoneDto>(PM()+'/milestones','pm',{
+      title:'Customer preview',customerVisible:true,salesOrderScheduleLineSeq:2,deliverables:[{title:'Website preview'}],
+    });
+    budget = await post<ProjectBudgetDto>(P()+'/budgets','pm',{
+      kind:'baseline',budget:{currency:'NPR',total:budgetTotal,totalNpr:budgetTotal,lines:[{category:'labour',description:'Implementation',amount:budgetTotal,nprEquivalent:budgetTotal}]},
+    });
+    budget = await post<ProjectBudgetDto>('/v1/project-budgets/'+budget.id+'/submit','pm',{expectedVersion:budget.version});
+    const approvalId = budget.approvalRequestId!;
+    await approve(approvalId,'pm',403);
+    expect((await approve(approvalId,'management')).status).toBe('pending');
+    expect((await approve(approvalId,'founder')).status).toBe('approved');
+    budget = await get<ProjectBudgetDto>('/v1/project-budgets/'+budget.id,'pm');
+    expect(budget).toMatchObject({status:'approved',revisionNo:0,total:budgetTotal});
+    project = await readProject();
+    project = await post<ProjectDto>(P()+'/plan','pm',{expectedVersion:project.version});
+    expect(project.status).toBe('planned');
+    project = await post<ProjectDto>(P()+'/activate','pm',{expectedVersion:project.version});
+    expect(project.status).toBe('active');
+  });
 });
