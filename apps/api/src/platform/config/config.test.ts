@@ -328,6 +328,14 @@ describe('P1 kernel settings', () => {
         pemOf('RSA PUBLIC KEY', Buffer.concat([pkcs1, trailing])),
       ],
       ['bare base64 SPKI with trailing bytes', Buffer.concat([spki, trailing]).toString('base64')],
+      [
+        'bare base64 of a PKCS#1 private key',
+        privateKey.export({ type: 'pkcs1', format: 'der' }).toString('base64'),
+      ],
+      [
+        'bare base64 PKCS#1 with trailing bytes',
+        Buffer.concat([pkcs1, trailing]).toString('base64'),
+      ],
     ])('refuses %s, without echoing it', (_label, value) => {
       const list = problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: value }));
       expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
@@ -341,6 +349,8 @@ describe('P1 kernel settings', () => {
       ['a PKCS#1 PEM', pemOf('RSA PUBLIC KEY', pkcs1)],
       ['bare base64 SPKI', spki.toString('base64')],
       ['a DKIM p= record', `v=DKIM1; k=rsa; p=${spki.toString('base64')};`],
+      ['bare base64 PKCS#1', pkcs1.toString('base64')],
+      ['a DKIM p= record holding PKCS#1', `v=DKIM1; k=rsa; p=${pkcs1.toString('base64')};`],
     ])('still accepts %s', (_label, value) => {
       expect(loaded(value)).toBeDefined();
     });
