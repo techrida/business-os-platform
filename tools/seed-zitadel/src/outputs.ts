@@ -51,7 +51,7 @@ export class DevDir implements DevFiles {
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     // Temp file plus rename: a crash mid-write leaves the old file whole, and some of these files hold
     // secrets ZITADEL shows only once. The fsyncs make that hold for a power loss too: the data reaches disk
-    // before the rename can expose it, and the rename itself only once the directory is synced.
+    // before the rename can expose it, and the rename itself once the directory is synced, where it can be.
     const temp = join(this.dir, `.${name}.${process.pid}.tmp`);
     try {
       const handle = await open(temp, 'w', 0o600);
@@ -71,17 +71,20 @@ export class DevDir implements DevFiles {
     return true;
   }
 
+  /**
+   * Best effort. Windows cannot open or fsync a directory, and Docker Desktop bind mounts can refuse it too. The
+   * rename has already happened and the file it exposed is complete, so a failure here must not report the write
+   * as failed: the caller would then treat a token that is on disk as lost.
+   */
   private async syncDir(): Promise<void> {
     let handle: FileHandle | undefined;
     try {
       handle = await open(this.dir, 'r');
       await handle.sync();
-    } catch (error) {
-      // Windows cannot open or fsync a directory; Linux, where the runtime dir lives, can.
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== 'EISDIR' && code !== 'EINVAL') throw error;
+    } catch {
+      // Best effort, see above.
     } finally {
-      await handle?.close();
+      await handle?.close().catch(() => undefined);
     }
   }
 
