@@ -20,6 +20,7 @@ import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import { LedgerError } from '../../modules/ledger/ledger.service';
+import { notAssignee, pmOnly } from '../../modules/pm/pm-errors';
 import { StepUpRequiredException } from '../auth/step-up';
 import { ErrorBodyFilter, codeForStatus } from './error-body.filter';
 import { runWithRequestStore } from './request-context';
@@ -64,8 +65,11 @@ function filter(
 }
 
 describe('ErrorBodyFilter', () => {
-  it.each(['pm_only', 'not_assignee'])('preserves the PM reason %s on a 403', (reason) => {
-    const out = filter(new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason }));
+  it.each([
+    ['pm_only', pmOnly],
+    ['not_assignee', notAssignee],
+  ] as const)('preserves the PM reason %s on a 403', (reason, exception) => {
+    const out = filter(exception());
     expect(out.status).toBe(403);
     expect(ErrorBodySchema.parse(out.body).error.reason).toBe(reason);
   });
