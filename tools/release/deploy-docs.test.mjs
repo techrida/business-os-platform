@@ -274,6 +274,25 @@ test('RELEASE.md requires the Compose version bos-dc.sh checks for, 2.24.4', () 
   assert.match(req, /!override/);
 });
 
+// A command whose `\` continuations were lost reads as one line with wide gaps; pasted into a shell it still runs,
+// so only the layout shows the damage.
+test('no command in a fenced sh block has a run of 4+ spaces, and the make-prod-env.sh command continues with \\', () => {
+  const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
+  const blocks = [...notes.matchAll(/^[ \t]*```sh\n([\s\S]*?)^[ \t]*```$/gm)].map((m) => m[1]);
+  assert.ok(blocks.length > 0, 'RELEASE.md has fenced sh blocks');
+  for (const line of blocks.flatMap((b) => b.split('\n'))) {
+    assert.doesNotMatch(line.trimStart(), / {4,}/, `a run of spaces mid-command: ${line}`);
+  }
+  const block = blocks.find((b) => b.includes('scripts/make-prod-env.sh --out'));
+  assert.ok(block, 'first install runs make-prod-env.sh');
+  const lines = block.trimEnd().split('\n');
+  const first = lines.findIndex((l) => l.includes('scripts/make-prod-env.sh --out'));
+  const command = lines.slice(first);
+  assert.ok(command.length > 1, 'the make-prod-env.sh command spans several lines');
+  for (const l of command.slice(0, -1)) assert.match(l, / \\$/, `continued with \\: ${l}`);
+  assert.doesNotMatch(command.at(-1), /\\$/);
+});
+
 // make-prod-env.sh refuses an env file with no ZITADEL SMTP host and sender, and an instance installed before it
 // asked for them has none.
 test('upgrade step 1 says an older instance re-runs make-prod-env.sh with --no-zitadel-smtp or its SMTP values', () => {
