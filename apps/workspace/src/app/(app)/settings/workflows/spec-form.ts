@@ -125,6 +125,10 @@ export function emptySpecForm(
 }
 
 function stepToForm(step: StepSpec): StepForm | string {
+  // The form has no fields for a person named by a request fact or for an ordered fallback list.
+  if (step.kind === 'fact_user' || step.fallbackRoles !== undefined) {
+    return `step "${step.id}" routes through a request fact or a fallback list, which only the JSON can edit`;
+  }
   // A step that carries a field for another kind would lose it in the form.
   const stray: string[] = NAMED_KINDS.filter((k) => k !== step.kind && step[k] !== undefined);
   if (step.kind !== 'department_head' && step.fallbackRole !== undefined) {
@@ -293,8 +297,13 @@ export function describeStepTarget(
   people: Record<string, string> = {},
   groups: Record<string, string> = {},
 ): string {
-  if (step.kind === 'department_head') {
-    return `department head (falls back to ${step.fallbackRole ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE})`;
+  const fallback =
+    step.fallbackRoles?.join(', then ') ??
+    step.fallbackRole ??
+    DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE;
+  if (step.kind === 'department_head') return `department head (falls back to ${fallback})`;
+  if (step.kind === 'fact_user') {
+    return `Person named by ${step.fact ?? '(missing)'} (falls back to ${fallback})`;
   }
   if (step.kind === 'user') return `Person: ${people[step.user ?? ''] ?? 'Name unavailable'}`;
   if (step.kind === 'group') return `Group: ${groups[step.group ?? ''] ?? 'Name unavailable'}`;
