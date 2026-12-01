@@ -45,7 +45,12 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
       }
     }),
   ]);
-  const showApprovals = inbox.ok && inbox.data !== null;
+  // The inbox answers an empty list rather than 403 to some non-approvers (Sales), so an empty inbox shows the tab
+  // only to a holder of the approval grant. A Project Manager without it still sees the entries waiting on them.
+  const showApprovals =
+    inbox.ok &&
+    inbox.data !== null &&
+    (inbox.data.items.length > 0 || hasGrant(grants, 'approvals.requests.act'));
   const approvals = showApprovals && query.tab === 'approvals';
   const today = todayInKathmandu();
   const defaults = week(today);
