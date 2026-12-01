@@ -19,7 +19,7 @@
  * (Users, Departments, Access, Approval workflows) live under Settings (settings-nav.ts).
  */
 
-export type Phase = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'later';
+export type Phase = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'later';
 
 /** Icons the sidebar can show. The drawings live in components/ui/icon.tsx. */
 export type NavIconName =
@@ -74,7 +74,7 @@ export interface NavGroup {
 }
 
 /** Internal phases whose items may be built and linked. Never shown to users. */
-export const SHIPPED_PHASES: readonly Phase[] = ['P0', 'P1', 'P2', 'P3', 'P4'];
+export const SHIPPED_PHASES: readonly Phase[] = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'];
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -280,6 +280,32 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: 'file-text',
         phase: 'P4',
         permission: 'payables.vat_register.read',
+      },
+    ],
+  },
+  {
+    label: 'Delivery',
+    items: [
+      {
+        label: 'Handovers',
+        href: '/handovers',
+        icon: 'list-checks',
+        phase: 'P5',
+        permission: 'project.handover.read',
+      },
+      {
+        label: 'Projects',
+        href: '/projects',
+        icon: 'briefcase',
+        phase: 'P5',
+        permission: 'project.read',
+      },
+      {
+        label: 'Timesheets',
+        href: '/timesheets',
+        icon: 'layers',
+        phase: 'P5',
+        permission: 'timesheet.read',
       },
     ],
   },
