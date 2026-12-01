@@ -72,6 +72,8 @@ const ROLE_ORG_KIND: Readonly<Record<RoleKey, OrgKind>> = {
   sales: 'staff',
   marketing: 'staff',
   customer_user: 'customer',
+  // D-P5-13: the customer's own administrator is a customer-org role like customer_user.
+  customer_admin: 'customer',
   vendor_user: 'vendor',
   pmo: 'staff',
   operations_head: 'staff',
