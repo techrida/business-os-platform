@@ -498,6 +498,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
         name,
         redirectUris: [redirectUri],
         postLogoutRedirectUris: [postLogoutUri],
+        developmentMode: false,
       });
       changed(`created OIDC app "${name}"`);
       return created;
@@ -509,19 +510,20 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       );
     }
     if (
-      !app.redirectUris.includes(redirectUri) ||
-      !app.postLogoutRedirectUris.includes(postLogoutUri)
+      !sameSet(app.redirectUris, [redirectUri]) ||
+      !sameSet(app.postLogoutRedirectUris, [postLogoutUri]) ||
+      app.developmentMode === true
     ) {
-      // Add, never replace: another origin an operator added stays allowed.
+      // Replace, never add: only the approved production origin may receive codes, without development mode's
+      // looser redirect checks.
       await api.setOidcAppRedirects(projectId, app.id, {
-        redirectUris: app.redirectUris.includes(redirectUri)
-          ? app.redirectUris
-          : [...app.redirectUris, redirectUri],
-        postLogoutRedirectUris: app.postLogoutRedirectUris.includes(postLogoutUri)
-          ? app.postLogoutRedirectUris
-          : [...app.postLogoutRedirectUris, postLogoutUri],
+        redirectUris: [redirectUri],
+        postLogoutRedirectUris: [postLogoutUri],
+        developmentMode: false,
       });
-      changed(`added ${origin} to the redirect URIs of OIDC app "${name}"`);
+      changed(
+        `set OIDC app "${name}" to the redirect URIs of ${origin} only, development mode off`,
+      );
     }
     return app;
   };

@@ -263,6 +263,8 @@ export interface AppInfo {
   /** Allowed callback URIs as ZITADEL stores them (an empty list is omitted in its JSON). */
   redirectUris: string[];
   postLogoutRedirectUris: string[];
+  /** True only when ZITADEL reports development mode on (proto3 JSON omits false). */
+  developmentMode?: boolean;
 }
 export interface UserInfo {
   id: string;
@@ -290,6 +292,8 @@ export interface OidcAppSpec {
   name: string;
   redirectUris: string[];
   postLogoutRedirectUris: string[];
+  /** Defaults to true (the dev seed); the production bootstrap passes false. */
+  developmentMode?: boolean;
 }
 export interface HumanSpec {
   orgId: string;
@@ -330,11 +334,14 @@ export interface ZitadelApi {
 
   findOidcApp(projectId: string, name: string): Promise<AppInfo | undefined>;
   createOidcApp(projectId: string, spec: OidcAppSpec): Promise<AppInfo>;
-  /** Replaces the app's redirect and post-logout lists; send the full wanted lists, not a delta. */
+  /**
+   * Replaces the app's redirect and post-logout lists; send the full wanted lists, not a delta. Development mode
+   * changes only when `developmentMode` is given.
+   */
   setOidcAppRedirects(
     projectId: string,
     appId: string,
-    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris'>,
+    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris' | 'developmentMode'>,
   ): Promise<void>;
 
   findUser(orgId: string, username: string): Promise<UserInfo | undefined>;
@@ -571,6 +578,8 @@ const AppList = z.object({
             accessTokenType: Str.default('OIDC_TOKEN_TYPE_BEARER'),
             redirectUris: z.array(Str).default([]),
             postLogoutRedirectUris: z.array(Str).default([]),
+            // Verified at tag v4.20.1 (proto/zitadel/application/v2/oidc.proto): OIDCConfiguration.development_mode.
+            developmentMode: z.boolean().default(false),
           })
           .optional(),
       }),
@@ -922,6 +931,7 @@ export class ZitadelClient
       accessTokenType: app.oidcConfiguration.accessTokenType,
       redirectUris: app.oidcConfiguration.redirectUris,
       postLogoutRedirectUris: app.oidcConfiguration.postLogoutRedirectUris,
+      ...(app.oidcConfiguration.developmentMode ? { developmentMode: true } : {}),
     };
   }
 
@@ -941,8 +951,8 @@ export class ZitadelClient
           // NONE = public client without a secret; PKCE protects the code exchange.
           authMethodType: 'OIDC_AUTH_METHOD_TYPE_NONE',
           version: 'OIDC_VERSION_1_0',
-          // Allows http/localhost-style redirect URIs. Harmless for https://app.localhost.
-          developmentMode: true,
+          // Allows http/localhost-style redirect URIs. Harmless for https://app.localhost; production turns it off.
+          developmentMode: spec.developmentMode ?? true,
           // JWT, so the API can verify the access token offline with the JWKS.
           accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
           // Without these the role and resourceowner claims are only in userinfo, not in the token.
@@ -959,21 +969,25 @@ export class ZitadelClient
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
       redirectUris: spec.redirectUris,
       postLogoutRedirectUris: spec.postLogoutRedirectUris,
+      ...(spec.developmentMode === false ? {} : { developmentMode: true }),
     };
   }
 
   async setOidcAppRedirects(
     projectId: string,
     appId: string,
-    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris'>,
+    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris' | 'developmentMode'>,
   ): Promise<void> {
-    // Only the two URI lists: every other OIDC setting is left out, so ZITADEL keeps it as it is.
+    // Only the two URI lists (and development mode when given): every other OIDC setting is left out, so ZITADEL
+    // keeps it as it is. Verified at tag v4.20.1: UpdateOIDCApplicationConfigurationRequest.development_mode is
+    // optional.
     await this.transport.post(ENDPOINTS.updateApp, {
       applicationId: appId,
       projectId,
       oidcConfiguration: {
         redirectUris: uris.redirectUris,
         postLogoutRedirectUris: uris.postLogoutRedirectUris,
+        ...(uris.developmentMode === undefined ? {} : { developmentMode: uris.developmentMode }),
       },
     });
   }

@@ -902,14 +902,13 @@ describe('runProdBootstrap', () => {
     expect(run.changes.join('\n')).toMatch(/OIDC app "Business OS portal"/);
   });
 
-  it('adds a missing redirect URI without removing the ones already there', async () => {
+  it('replaces a redirect URI that is not the approved one', async () => {
     const { api, deps } = setup();
     await runProdBootstrap(deps);
     const app = api.apps.get(APP_NAME)!;
     app.redirectUris = ['https://other.example.com/auth/callback'];
     await runProdBootstrap(deps);
     expect(api.apps.get(APP_NAME)?.redirectUris).toEqual([
-      'https://other.example.com/auth/callback',
       'https://app.bos.techrida.com/auth/callback',
     ]);
   });
