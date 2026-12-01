@@ -164,6 +164,13 @@ describe('customer project detail route', () => {
     await expect(detail()).rejects.toThrow('not found');
   });
 
+  it('keeps the project readable when only its discussion is refused', async () => {
+    m.listPortalProjectComments.mockRejectedValue(new ApiError(403, 'Forbidden'));
+    const view = await detail();
+    expect(view.props.project).toEqual(project);
+    expect(view.props.comments).toEqual([]);
+  });
+
   it('retains the detail URL for both missing and expired sessions', async () => {
     const to = `redirect /auth/login?returnTo=%2Fprojects%2F${project.id}`;
     m.getSession.mockResolvedValueOnce(null);
