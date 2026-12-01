@@ -1448,6 +1448,26 @@ describe('finalizeProdBootstrap', () => {
     ]);
   });
 
+  it('keeps admin.pat if the saved token changes just before service account deactivation', async () => {
+    const { api, files, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat' }]);
+    const listPats = api.listPats.bind(api);
+    vi.spyOn(api, 'listPats').mockImplementation(async (userId, orgId) => {
+      if (userId === api.userIdOf(BOOTSTRAP_SA_USER)) {
+        const saved = parseEnv(await files.read(API_ENV_FILE));
+        await files.write(API_ENV_FILE, renderEnv({ ...saved, ZITADEL_PROVISIONER_TOKEN: 'changed' }));
+      }
+      return listPats(userId, orgId);
+    });
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(
+      /saved provisioner PAT.*changed.*Done so far:.*retired first-instance admin.*revoked 1 old PAT.*admin\.pat.*kept/i,
+    );
+    expect(api.removedPats).toEqual(['old-pat']);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
   it('keeps the service account and admin.pat when the saved provisioner PAT fails its re-check after the revocation', async () => {
     const { api, removed, deps } = await finalizeDeps();
     const provisionerId = api.userIdOf(PROVISIONER_USER);
