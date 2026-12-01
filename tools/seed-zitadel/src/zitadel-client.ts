@@ -275,6 +275,8 @@ export interface UserInfo {
   state?: string;
   /** Human users only: the email on the profile. */
   email?: string;
+  /** Human users only: true only when ZITADEL reports that email verified. */
+  emailVerified?: boolean;
 }
 export interface GrantInfo {
   grantedOrgId: string;
@@ -586,7 +588,14 @@ const UserList = z.object({
         userId: Str.min(1),
         preferredLoginName: Str.default(''),
         state: Str.optional(),
-        human: z.object({ email: z.object({ email: Str.optional() }).optional() }).optional(),
+        // Verified at tag v4.20.1 (proto/zitadel/user/v2/email.proto): HumanEmail { email, is_verified }.
+        human: z
+          .object({
+            email: z
+              .object({ email: Str.optional(), isVerified: z.boolean().default(false) })
+              .optional(),
+          })
+          .optional(),
         machine: z.object({ hasSecret: z.boolean().default(false) }).optional(),
       }),
     )
@@ -605,6 +614,7 @@ function toUserInfo(
     ...(kind ? { kind } : {}),
     ...(user.state ? { state: user.state } : {}),
     ...(email ? { email } : {}),
+    ...(user.human?.email?.isVerified ? { emailVerified: true } : {}),
   };
 }
 const AddSecretResponse = z.object({ clientSecret: Str.min(1) });

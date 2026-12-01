@@ -77,6 +77,7 @@ const INACTIVE_STATE = 'USER_STATE_INACTIVE';
  */
 export const STATE_FILE = 'bootstrap-prod.state';
 const STATE_FIRST_INSTANCE_ADMIN = 'FIRST_INSTANCE_ADMIN_USER_ID';
+const STATE_FIRST_ADMIN = 'FIRST_ADMIN_USER_ID';
 /**
  * The staff org's own login policy. ensureStaffLoginPolicy gives the staff org a custom policy, and a custom org
  * policy no longer follows the instance one, so forceMfa is pinned on it directly.
@@ -304,9 +305,14 @@ function assertFirstAdminEmail(email: string): void {
 
 /**
  * An existing user under the first admin's email becomes ORG_OWNER and IAM_OWNER, so it must be that person:
- * a human, active, with the same email.
+ * a human, active, with the same email, and either that email verified or the account the one bootstrap-prod
+ * itself created (its id recorded in STATE_FILE). Anyone can put an unverified address on a profile.
  */
-function assertExistingAdminUsable(user: UserInfo, email: string): void {
+function assertExistingAdminUsable(
+  user: UserInfo,
+  email: string,
+  recordedId: string | undefined,
+): void {
   // Each check needs positive evidence: a field ZITADEL did not report fails it.
   if (user.kind !== 'human') {
     throw new Error(
@@ -322,6 +328,12 @@ function assertExistingAdminUsable(user: UserInfo, email: string): void {
   if (user.email?.toLowerCase() !== email.toLowerCase()) {
     throw new Error(
       `bootstrap-prod refused: the existing user ${email} has a different or no email address on its profile`,
+    );
+  }
+  if (user.emailVerified !== true && user.id !== recordedId) {
+    throw new Error(
+      `bootstrap-prod refused: the existing user ${email} was not created by bootstrap-prod and its email is not ` +
+        'verified, so it is not made IAM_OWNER. Verify the email in the ZITADEL console or pick another first admin.',
     );
   }
 }
@@ -366,8 +378,11 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   const staffOrgId = await api.getDefaultOrgId();
   await assertNoDevPersonasInZitadel(api, staffOrgId);
   await assertNoDevPersonasInDb(store);
+  const state = parseEnv(await files.read(STATE_FILE));
   const existingAdmin = firstAdmin ? await api.findUser(staffOrgId, firstAdmin.email) : undefined;
-  if (firstAdmin && existingAdmin) assertExistingAdminUsable(existingAdmin, firstAdmin.email);
+  if (firstAdmin && existingAdmin) {
+    assertExistingAdminUsable(existingAdmin, firstAdmin.email, state[STATE_FIRST_ADMIN]);
+  }
   if (firstAdmin && !existingAdmin) {
     if (!firstAdmin.password) {
       throw new Error(
@@ -411,7 +426,6 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
 
   // --- The first-instance admin, recorded by id the first time it is seen: finalize retires that account, whatever
   // it is called by then. ---
-  const state = parseEnv(await files.read(STATE_FILE));
   let firstInstanceAdminUserId = state[STATE_FIRST_INSTANCE_ADMIN];
   const instanceAdminName = deps.firstInstanceAdminUsername;
   if (!firstInstanceAdminUserId && instanceAdminName && instanceAdminName !== BOOTSTRAP_SA_USER) {
@@ -632,6 +646,8 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
         password: firstAdmin.password ?? '',
       });
       changed(`created first admin ${firstAdmin.email}`);
+      // Recorded at once: on a re-run this id, not the email's verification, vouches for the account.
+      await mergeEnvFile(files, STATE_FILE, { [STATE_FIRST_ADMIN]: user.id });
     }
     firstAdminUserId = user.id;
     await ensureAuthorization(user.id, [FIRST_ADMIN_ROLE], `first admin ${firstAdmin.email}`);
