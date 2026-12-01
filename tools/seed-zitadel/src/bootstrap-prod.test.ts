@@ -838,6 +838,27 @@ describe('runProdBootstrap', () => {
     ]);
   });
 
+  it('keeps the webhook signing key on disk when a later step fails', async () => {
+    const { api, files, deps } = setup();
+    const addIamMember = api.addIamMember.bind(api);
+    api.addIamMember = (userId, roles) =>
+      roles.includes(FIRST_ADMIN_IAM_ROLE)
+        ? Promise.reject(new ZitadelError('/admin/v1/members', 503, 'unavailable'))
+        : addIamMember(userId, roles);
+    await expect(runProdBootstrap(deps)).rejects.toThrow(/503/);
+    expect(api.targets).toHaveLength(1);
+    expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_ACTIONS_SIGNING_KEY']).toBe(
+      `signing-secret-${api.targets[0]!.id}`,
+    );
+  });
+
+  it('keeps keys of zitadel-api.env it does not manage', async () => {
+    const { files, deps } = setup();
+    await files.write(API_ENV_FILE, 'OPERATOR_NOTE=keep\n');
+    await runProdBootstrap(deps);
+    expect(parseEnv(await files.read(API_ENV_FILE))['OPERATOR_NOTE']).toBe('keep');
+  });
+
   it('warns when no first admin is given', async () => {
     const { deps } = setup();
     const { firstAdmin: _drop, ...rest } = deps;
