@@ -213,7 +213,10 @@ export function affected(files, packages, { event = 'pull_request' } = {}) {
     'qa-portal': portal || api,
     'docs-only': false,
     reason: `changed: ${[...changedPackages].join(', ')}`,
-    packages: packages.map((p) => p.name).filter((n) => set.has(n)),
+    // apps/workspace/src/test/forms-no-validate.test.ts scans apps/portal/src/**/*.tsx.
+    packages: packages
+      .map((p) => p.name)
+      .filter((n) => set.has(n) || (portal && n === '@bos/workspace')),
   };
 }
 
