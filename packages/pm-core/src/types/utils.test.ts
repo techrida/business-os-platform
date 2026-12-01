@@ -2,6 +2,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { createConditionNode } from '../rich-filters/nodes.js';
+import { toFilterArray } from '../rich-filters/values.js';
 import type { TFilterValue } from './rich-filters.js';
 import type { SingleOrArray } from './utils.js';
 
@@ -14,6 +15,16 @@ describe('SingleOrArray', () => {
     expectTypeOf<SingleOrArray<boolean>>().toExtend<boolean | boolean[]>();
     const node = createConditionNode({ property: 'done', operator: 'in', value: [true, false] });
     expect([both, single, node.value]).toEqual([[true, false], false, [true, false]]);
+  });
+
+  it('keeps a list of one boolean literal to that literal', () => {
+    // @ts-expect-error `SingleOrArray<true>` takes only `true`.
+    const onlyTrue: SingleOrArray<true> = [false];
+    // @ts-expect-error `SingleOrArray<false>` takes only `false`.
+    const onlyFalse: SingleOrArray<false> = [true];
+    // @ts-expect-error The same holds through `toFilterArray`.
+    const viaValues = toFilterArray<true>([false]);
+    expect([onlyTrue, onlyFalse, viaValues]).toEqual([[false], [true], [false]]);
   });
 
   it('keeps nullable scalars and one item type per list', () => {
