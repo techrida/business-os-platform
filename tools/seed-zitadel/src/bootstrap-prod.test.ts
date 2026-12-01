@@ -1493,6 +1493,22 @@ describe('finalizeProdBootstrap', () => {
     expect(removed).toEqual([]);
   });
 
+  it('treats a 404 for an old provisioner PAT as already revoked, as on a finalize rerun after a lagging list', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    // The earlier run revoked it; ZITADEL's list still showed it, and the revoke now answers 404.
+    const removePat = api.removePat.bind(api);
+    api.removePat = async (userId, tokenId) => {
+      await removePat(userId, tokenId);
+      if (tokenId === 'old-pat-1') throw new ZitadelError('/pats', 404, 'not found');
+    };
+    const done = await finalizeProdBootstrap(deps);
+    expect(done).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(true);
+    expect(removed.length).toBeGreaterThan(0);
+  });
+
   it.each([
     ['the state file records the kept PAT', false],
     ['the state file records no mint', true],
