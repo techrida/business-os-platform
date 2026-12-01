@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Restore drill: proves that a backup can really be restored, and times it (the RTO evidence).
 #
-#   bash infra/backup/restore-drill.sh          (or: pnpm drill)
+#   bash infra/backup/restore-drill.sh          (or: pnpm drill; repository checkout)
+#   bash backup/restore-drill.sh                (unpacked release bundle, with BOS_ENV_FILE exported)
 #
 # Output: progress goes to stderr; stdout carries exactly one JSON line, the last line:
 #   {"result":"pass","rto_seconds":N}     exit code 0
 #   {"result":"fail","step":"<where>"}    exit code non-zero
 #
-# Needs the `core` stack running, seeded (`pnpm seed`, so app.organizations has rows), and a .env file.
+# Needs the `core` stack running and seeded, so app.organizations has rows: `pnpm seed` in dev, bootstrap-prod in
+# production (it upserts the entity). A repository checkout needs a .env file at its root. In a release bundle every
+# compose call goes through scripts/bos-dc.sh, which needs BOS_ENV_FILE (the production env file, outside the bundle).
 #
 # What the `restore-drill` service in infra/compose/compose.yaml must provide (it does today):
 #   - image bos/postgres:16 (has pgbackrest and postgres), entrypoint /bin/bash, user postgres
@@ -19,18 +22,34 @@
 # drill does not shorten the history of restore points).
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+# A repository checkout has this script at infra/backup/. An unpacked release bundle mirrors infra/ at its own root
+# (backup/, compose/, scripts/), the same test infra/scripts/make-prod-env.sh uses.
+if [[ "$(basename "$(dirname "$script_dir")")" == infra ]]; then
+  bundle=""
+  cd "$script_dir/../.."
+  stack_up='pnpm stack:up'
+else
+  bundle=$(dirname "$script_dir")
+  cd "$bundle"
+  stack_up="$bundle/scripts/bos-dc.sh --profile core up -d --wait"
+fi
 
 STEP="preflight"
 CLEAN_NEEDED=""
 
 log() { echo "[drill] $*" >&2; }
 
-# Run from the repo root. The compose project directory is infra/compose (the default), so .env is passed explicitly.
+# Repository: run from the repo root. The compose project directory is infra/compose (the default), so .env is passed
+# explicitly. Bundle: scripts/bos-dc.sh passes BOS_ENV_FILE and the bundle's compose files.
 compose() {
-  docker compose --env-file .env \
-    -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml \
-    --profile core --profile tools "$@"
+  if [[ -n "$bundle" ]]; then
+    bash "$bundle/scripts/bos-dc.sh" --profile core --profile tools "$@"
+  else
+    docker compose --env-file .env \
+      -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml \
+      --profile core --profile tools "$@"
+  fi
 }
 
 # Empties the drill volume. Runs as the postgres user inside the drill image, so ownership is never an issue.
@@ -57,7 +76,11 @@ trap on_exit EXIT
 trap 'exit 130' INT TERM
 
 command -v docker >/dev/null || { log "docker is not installed"; exit 1; }
-[[ -f .env ]] || { log ".env not found in $(pwd). Copy .env.example to .env first."; exit 1; }
+if [[ -n "$bundle" ]]; then
+  [[ -n "${BOS_ENV_FILE:-}" ]] || { log "BOS_ENV_FILE is not set. export BOS_ENV_FILE=<production env file> first (see RELEASE.md)."; exit 1; }
+else
+  [[ -f .env ]] || { log ".env not found in $(pwd). Copy .env.example to .env first."; exit 1; }
+fi
 
 # ---- 0. the runbook must list what a restore cannot recreate ------------------------------------------------------
 # A restore of the database alone cannot log anyone in without ZITADEL_MASTERKEY (it decrypts ZITADEL's data),
@@ -80,7 +103,7 @@ fi
 
 STEP="postgres-running"
 compose ps --status running --services | grep -qx postgres || {
-  log "the postgres service is not running. Start it with: pnpm stack:up"
+  log "the postgres service is not running. Start it with: $stack_up"
   exit 1
 }
 
@@ -104,7 +127,7 @@ compose exec -T -u postgres postgres psql -v ON_ERROR_STOP=1 -q -d bos \
 # also works on a stack that was never backed up.
 STEP="backup"
 log "taking an incremental backup"
-bash infra/backup/backup.sh incr >&2
+bash "$script_dir/backup.sh" incr >&2
 
 # ---- 3. make sure the newest WAL is in the repository --------------------------------------------------------------
 # `pgbackrest check` switches to a new WAL file and waits until it has been archived.
@@ -163,7 +186,7 @@ events=$(psql_q -d zitadel -v s=eventstore <<<"select count(*) from information_
 echo "[drill:check] zitadel eventstore tables: $events" >&2
 
 orgs=$(psql_q -d bos <<<"select count(*) from app.organizations")
-[ "$orgs" -gt 0 ] || { echo "CHECK FAILED: app.organizations is empty. Run pnpm seed before the drill." >&2; exit 1; }
+[ "$orgs" -gt 0 ] || { echo "CHECK FAILED: app.organizations is empty. Seed first (pnpm seed in dev, bootstrap-prod in production)." >&2; exit 1; }
 echo "[drill:check] app.organizations rows: $orgs" >&2
 
 pg_ctl -D "$PGDATA" -m fast -w stop >&2
