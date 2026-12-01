@@ -86,6 +86,33 @@ describe('customer project routes', () => {
     expect(callOf(fetchMock).headers.get('idempotency-key')).toBe(IDEM);
   });
 
+  it('refuses a JSON body over 16 KB before reading it all or calling the API', async () => {
+    const big = { body: 'x'.repeat(17 * 1024) };
+    const declared = await comment(mutation(big, { 'idempotency-key': IDEM }), ctx);
+    expect(declared.status).toBe(413);
+    const bytes = new TextEncoder().encode(JSON.stringify(big));
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let at = 0; at < bytes.length; at += 1024) controller.enqueue(bytes.slice(at, at + 1024));
+        controller.close();
+      },
+    });
+    const undeclared = await comment(
+      new Request(origin, {
+        method: 'POST',
+        body: stream,
+        headers: { origin, 'content-type': 'application/json', 'idempotency-key': IDEM },
+        duplex: 'half',
+      } as RequestInit),
+      ctx,
+    );
+    expect(undeclared.status).toBe(413);
+    expect(await undeclared.json()).toEqual({
+      error: 'This request is too long. Shorten the text and try again.',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([400, 409, 422])('returns the sign-off refusal on %i', async (status) => {
     const message = 'A signed document is required before accepting this package.';
     fetchMock.mockResolvedValueOnce(json({ error: { message } }, status));
