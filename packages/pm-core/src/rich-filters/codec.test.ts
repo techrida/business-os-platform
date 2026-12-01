@@ -369,7 +369,7 @@ describe('review regressions', () => {
       createConditionNode({ property: 'estimate', operator: 'in', value: [1, 2.5, -3] }),
       createConditionNode({ property: 'estimate', operator: 'exact', value: 5 }),
       createConditionNode({ property: 'estimate', operator: 'range', value: [1, 5] }),
-      createConditionNode({ property: 'done', operator: 'in', value: loose([true, false]) }),
+      createConditionNode({ property: 'done', operator: 'in', value: [true, false] }),
       createConditionNode({ property: 'done', operator: 'exact', value: false }),
       // Not exactly representable as numbers: kept as strings, every digit intact.
       createConditionNode({
@@ -402,5 +402,74 @@ describe('review regressions', () => {
     );
     expect(() => decodeFilterValue('in', '1,1')).not.toThrow();
     expect(() => toInternalFilter({ label_id__in: '1,1' })).toThrow(FilterCodecError);
+  });
+});
+
+describe('numeric decoding and allowed values', () => {
+  const decodedValue = (external: unknown, schema: TFilterSchema): unknown => {
+    const decoded = toInternalFilter(external, { schema });
+    return decoded && 'value' in decoded ? decoded.value : undefined;
+  };
+
+  it('decodes a number only when its exact value equals the text', () => {
+    const schema: TFilterSchema = {
+      n: { operators: ['exact', 'in', 'range'], valueKind: 'number' },
+    };
+    // Number('1000000000000000100') is exactly 1000000000000000128 but prints as ...100.
+    expect(decodedValue({ n__exact: '1000000000000000100' }, schema)).toBe('1000000000000000100');
+    // Exactly a double, but it prints as ...100, so a later encode would change it.
+    expect(decodedValue({ n__exact: '1000000000000000128' }, schema)).toBe('1000000000000000128');
+    expect(decodedValue({ n__exact: '1e23' }, schema)).toBe('1e23');
+    // 0.1 is not exactly a double.
+    expect(decodedValue({ n__exact: '0.1' }, schema)).toBe('0.1');
+    // One inexact item keeps the whole list as strings, so the list never mixes types.
+    expect(decodedValue({ n__in: '1,1000000000000000100' }, schema)).toEqual([
+      '1',
+      '1000000000000000100',
+    ]);
+    expect(decodedValue({ n__in: '1.5,2.5,-3,9007199254740991' }, schema)).toEqual([
+      1.5, 2.5, -3, 9007199254740991,
+    ]);
+    expect(decodedValue({ n__exact: '0.375' }, schema)).toBe(0.375);
+    for (const text of ['1000000000000000100', '9007199254740993', '0.1', '1e-400']) {
+      const value = decodedValue({ n__exact: text }, schema);
+      if (typeof value === 'number') {
+        expect(BigInt(Math.trunc(value)).toString(), text).toBe(text);
+      }
+    }
+  });
+
+  it('checks allowedValues of a number property in both directions', () => {
+    const schema: TFilterSchema = {
+      n: { operators: ['exact', 'in'], valueKind: 'number', allowedValues: ['1'] },
+    };
+    expect(() => toInternalFilter({ n__exact: '2' }, { schema })).toThrow(FilterCodecError);
+    expect(() => toInternalFilter({ n__in: '1,2' }, { schema })).toThrow(FilterCodecError);
+    expect(() =>
+      toExternalFilter(createConditionNode({ property: 'n', operator: 'exact', value: 2 }), {
+        schema,
+      }),
+    ).toThrow(FilterCodecError);
+    // The same number written differently is allowed.
+    expect(decodedValue({ n__exact: '1.0' }, schema)).toBe(1);
+    expect(decodedValue({ n__exact: '1' }, schema)).toBe(1);
+    expect(
+      toExternalFilter(createConditionNode({ property: 'n', operator: 'exact', value: 1 }), {
+        schema,
+      }),
+    ).toEqual({ n__exact: 1 });
+  });
+
+  it('checks allowedValues of a boolean property', () => {
+    const schema: TFilterSchema = {
+      done: { operators: ['exact'], valueKind: 'boolean', allowedValues: ['true'] },
+    };
+    expect(decodedValue({ done__exact: 'true' }, schema)).toBe(true);
+    expect(() => toInternalFilter({ done__exact: 'false' }, { schema })).toThrow(FilterCodecError);
+    expect(() =>
+      toExternalFilter(createConditionNode({ property: 'done', operator: 'exact', value: false }), {
+        schema,
+      }),
+    ).toThrow(FilterCodecError);
   });
 });
