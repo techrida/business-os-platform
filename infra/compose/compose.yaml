@@ -25,7 +25,7 @@
 #
 #   service         profile   limit     notes
 #   postgres        core      1024 MiB  shared_buffers=256MB, max_connections=100
-#   backup-scheduler core       96 MiB  pgBackRest and restic run sequentially
+#   backup-scheduler core       64 MiB  pgBackRest and restic run sequentially
 #   valkey          core       256 MiB  maxmemory 192mb, noeviction (BullMQ needs it)
 #   valkey-oidc     core        64 MiB  maxmemory 32mb, volatile-ttl, no persistence (OIDC login state)
 #   zitadel-api     core       960 MiB  measure with `docker stats` after seed + k6, then tighten
@@ -221,7 +221,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 96M
+          memory: 64M
 
   valkey:
     profiles: [core]

@@ -116,7 +116,7 @@
 #
 #   service          profile  limit     source     notes
 #   postgres         core      768 MiB  prod       shared_buffers=256MB, effective_cache_size=512MB, work_mem=4MB
-#   backup-scheduler core       96 MiB  base       pgBackRest and restic run sequentially
+#   backup-scheduler core       96 MiB  prod       pgBackRest and restic run sequentially
 #   valkey           core      256 MiB  base       maxmemory 192mb (noeviction), so 64 MiB headroom
 #   valkey-oidc      core       64 MiB  base       maxmemory 32mb
 #   zitadel-api      core      512 MiB  prod       base 960 MiB was a first guess; measure with `docker stats`
@@ -179,6 +179,10 @@ services:
           memory: 768M
   backup-scheduler:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 96M
   valkey:
     <<: *restart
   valkey-oidc:

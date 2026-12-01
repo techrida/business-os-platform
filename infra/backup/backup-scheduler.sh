@@ -37,7 +37,7 @@ run_backup() {
 }
 
 # The socket exists as soon as Postgres is up (compose also waits for the postgres healthcheck).
-until pg_isready -q -h /var/run/postgresql; do
+until pg_isready -q -U postgres -h /var/run/postgresql; do
   log "waiting for postgres"
   sleep 5
 done
