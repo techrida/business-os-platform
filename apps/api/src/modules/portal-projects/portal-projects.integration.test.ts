@@ -799,6 +799,8 @@ it('lists only the live clean package files of each UAT session and serves them 
   for (const doc of [scanned, unscanned])
     expect((await link(sibling, doc).expect(404)).text).toBe(hidden);
   await addPmDocumentVersion(f.db, f.scope, scanned, 'quarantined');
-  expect((await http(id, '/uat/' + session).expect(200)).body.documents).toEqual([expected[0]]);
+  expect(
+    PortalUatSessionSchema.parse((await http(id, '/uat/' + session).expect(200)).body).documents,
+  ).toEqual([expected[0]]);
   expect((await link(id, scanned).expect(404)).text).toBe(hidden);
 });
