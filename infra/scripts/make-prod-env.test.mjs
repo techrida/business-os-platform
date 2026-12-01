@@ -161,8 +161,9 @@ test('host and sender already in the .env satisfy the check on a re-run', () =>
 
 test('an existing ZITADEL SMTP password with a $ outside single quotes is refused without echoing it', () =>
   withDir((dir) => {
+    // A user too: a password alone is refused for that reason instead.
     const smtp =
-      "ZITADEL_SMTP_HOST='smtp.example.com:465'\nZITADEL_SMTP_FROM='login@example.com'\n";
+      "ZITADEL_SMTP_HOST='smtp.example.com:465'\nZITADEL_SMTP_FROM='login@example.com'\nZITADEL_SMTP_USER='mailer'\n";
     for (const line of ['ZITADEL_SMTP_PASSWORD=zs-p$ecret', 'ZITADEL_SMTP_PASSWORD="zs-p$ecret"']) {
       writeFileSync(join(dir, '.env'), `${smtp}${line}\n`, { mode: 0o600 });
       const r = run(dir, []);

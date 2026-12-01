@@ -53,6 +53,7 @@
 #   --zitadel-smtp-user <user> [none]
 #   --zitadel-smtp-password-file <path> [none]: the SMTP password from the first line of a file; `-` reads a piped
 #     stdin (not together with --smtp-url-file -). --zitadel-smtp-password <pw> is refused, as --smtp-url is.
+#     The user and the password come both or neither, counting values already in the .env; one alone is refused.
 #   --no-zitadel-smtp (no value): write the .env without a ZITADEL mail provider. ZITADEL then sends no invites or
 #     password resets until one is added in its console (Instance settings, Email Providers).
 #   --admin-username <name> [bootstrap-admin@bos.techrida.com]
@@ -322,6 +323,18 @@ for key in SMTP_URL ZITADEL_SMTP_PASSWORD; do
       "wrap the value in single quotes ($key='...') and run again"
   fi
 done
+
+# A user without a password, or the reverse, is a mail login that can never succeed, and like the provider it is
+# fixed once the first start creates the instance. An existing value wins over a flag, as when the file is written.
+smtp_user=$(unquote "${have[ZITADEL_SMTP_USER]:-}")
+smtp_user=${smtp_user:-$zitadel_smtp_user}
+smtp_password=$(unquote "${have[ZITADEL_SMTP_PASSWORD]:-}")
+smtp_password=${smtp_password:-$zitadel_smtp_password}
+if { [ -n "$smtp_user" ] && [ -z "$smtp_password" ]; } || { [ -z "$smtp_user" ] && [ -n "$smtp_password" ]; }; then
+  die "ZITADEL_SMTP_USER and ZITADEL_SMTP_PASSWORD must be given both or neither (a value already in $out counts):" \
+    "pass --zitadel-smtp-user together with --zitadel-smtp-password-file, or neither for a server without login"
+fi
+unset smtp_user smtp_password
 
 existing_runtime=$(unquote "${have[BOS_RUNTIME_DIR]:-}")
 if [ -n "$existing_runtime" ]; then
