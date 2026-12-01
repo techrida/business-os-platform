@@ -601,6 +601,8 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       });
       target = { id: created.id, name: WEBHOOK_TARGET_NAME, endpoint: webhookUrl };
       signingKey = created.signingKey;
+      // ZITADEL shows the key only in this answer: on disk before any later call can fail.
+      await mergeEnvFile(files, API_ENV_FILE, { ZITADEL_ACTIONS_SIGNING_KEY: signingKey });
       changed(`created Actions target ${WEBHOOK_TARGET_NAME} -> ${webhookUrl}`);
     } else {
       if (!signingKey) {
@@ -676,7 +678,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   // --- Runtime env files (mode 0600). The token file first: it is the one ZITADEL cannot show again. ---
   const apiEnv: Record<string, string> = { ZITADEL_PROVISIONER_TOKEN: provisionerToken };
   if (signingKey) apiEnv['ZITADEL_ACTIONS_SIGNING_KEY'] = signingKey;
-  if (await files.write(API_ENV_FILE, renderEnv(apiEnv))) changed(`wrote ${API_ENV_FILE}`);
+  if (await mergeEnvFile(files, API_ENV_FILE, apiEnv)) changed(`wrote ${API_ENV_FILE}`);
   const zitadelEnv = {
     OIDC_ISSUER: deps.issuer,
     OIDC_AUDIENCE: projectId,
