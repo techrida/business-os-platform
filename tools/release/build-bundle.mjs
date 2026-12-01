@@ -169,6 +169,27 @@ const overlay = lib.buildReleaseOverlay(model, digests, { registry, tag, commit 
 violations.push(...overlay.violations);
 fs.writeFileSync(path.join(stage, 'compose', 'compose.release.yaml'), overlay.text);
 
+// The model the bundle actually ships: the staged compose files with compose.release.yaml applied. Prove the
+// overlay works (every mapped service pinned to its digest, no build), then check the pins independently of the
+// image map. Env keys come from this model too, so keys only the overlay removes (BOS_IMAGE_TAG) drop out.
+let stagedModel = null;
+if (merged.model) {
+  const staged = composeConfig(path.join(stage, 'compose'), [
+    ...composeFiles,
+    'compose.release.yaml',
+  ]);
+  if (staged.error) violations.push(`staged bundle: ${staged.error}`);
+  else {
+    stagedModel = staged.model;
+    violations.push(
+      ...lib.verifyPinnedModel(stagedModel, lib.expectedPins(model, digests, registry)),
+      ...lib.stagedPinViolations(stagedModel, registry),
+    );
+  }
+}
+violations.push(...lib.devServiceViolations(stagedModel ?? model));
+violations.push(...lib.devReferenceViolations(model));
+
 const mounts = lib.collectMounts(model);
 violations.push(...lib.mountViolations(mounts));
 for (const rel of lib.copyList(mounts)) {
@@ -182,14 +203,14 @@ for (const rel of lib.copyList(mounts)) {
   }
   copyInto(src, path.join(stage, rel), rel);
 }
-violations.push(...lib.devServiceViolations(model));
 
 const envExampleText = readIf('.env.example');
 const makeProdEnvText = readIf('infra/scripts/make-prod-env.sh');
 if (envExampleText === null) violations.push('missing .env.example at the repo root');
 if (makeProdEnvText === null) violations.push('missing infra/scripts/make-prod-env.sh');
 const env = lib.buildEnvExample({
-  usage: lib.collectEnvUsage(model),
+  // If the staged config failed, that is already a violation; the source model still gives a useful env.example.
+  usage: lib.collectEnvUsage(stagedModel ?? model),
   exampleKeys: lib.parseEnvExample(envExampleText ?? ''),
   prodEnvKeys: lib.parseMakeProdEnvKeys(makeProdEnvText ?? ''),
   tag,
@@ -203,17 +224,24 @@ if (images.length) fs.writeFileSync(imagesPath, `${images.join('\n')}\n`);
 
 const migDir = 'packages/db/migrations';
 let migrations = [];
-try {
-  const list = prevTag
-    ? git('diff', '--name-only', '--diff-filter=A', `${prevTag}..HEAD`, '--', migDir)
-    : git('ls-tree', '-r', '--name-only', 'HEAD', '--', `${migDir}/`);
-  migrations = list
-    .split('\n')
-    .filter(Boolean)
-    .map((p) => path.posix.basename(p))
-    .sort();
-} catch {
-  // A bad --prev-tag is already reported above.
+{
+  // -z: NUL-separated, unquoted paths. --no-renames: a rename shows as D + A, and the D is a violation.
+  const gitArgs = prevTag
+    ? ['diff', '-z', '--no-renames', '--name-status', `${prevTag}..HEAD`, '--', migDir]
+    : ['ls-tree', '-z', '-r', '--name-only', 'HEAD', '--', `${migDir}/`];
+  const r = spawnSync('git', ['-C', repoRoot, ...gitArgs], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.error || r.status !== 0) {
+    // Never a silent "no migrations": the release notes would lie.
+    const why = r.error ? r.error.message : r.stderr.trim() || `exit ${r.status}`;
+    violations.push(`migrations: git ${gitArgs[0]} failed: ${why}`);
+  } else {
+    const result = lib.migrationChanges(r.stdout, prevTag);
+    migrations = result.migrations;
+    violations.push(...result.violations);
+  }
 }
 const envDiff = prevTag
   ? lib.diffKeys(
@@ -229,24 +257,20 @@ fs.writeFileSync(
   path.join(stage, 'RELEASE.md'),
   lib.renderTemplate(
     tmpl,
-    lib.releaseNotesVars({ tag, commit, date, images, prevTag, migrations, envDiff }),
+    lib.releaseNotesVars({
+      tag,
+      commit,
+      date,
+      images,
+      prevTag,
+      migrations,
+      envDiff,
+      manualSteps: readIf(`tools/release/manual-steps/${tag}.md`),
+    }),
   ),
 );
 
 violations.push(...lib.devContentViolations(walk(stage)));
-
-// Prove the overlay works: compose must see every mapped service pinned to its digest, with no build.
-if (merged.model) {
-  const staged = composeConfig(path.join(stage, 'compose'), [
-    ...composeFiles,
-    'compose.release.yaml',
-  ]);
-  if (staged.error) violations.push(`staged bundle: ${staged.error}`);
-  else
-    violations.push(
-      ...lib.verifyPinnedModel(staged.model, lib.expectedPins(model, digests, registry)),
-    );
-}
 
 // ---------------------------------------------------------------- result
 if (violations.length) {

@@ -145,6 +145,28 @@ export function expectedPins(model, digests, registry) {
   return out;
 }
 
+// Independent of IMAGE_MAP: in the staged model (compose.release.yaml applied) every prod-set service must run an
+// image pinned by digest and must not build. Every image this repository builds must also be run by at least one
+// prod-set service, else it is built and published for nothing.
+export function stagedPinViolations(stagedModel, registry) {
+  const out = [];
+  const prod = prodServiceNames(stagedModel);
+  for (const name of prod) {
+    const svc = stagedModel.services[name];
+    if (typeof svc.image !== 'string' || !svc.image.includes('@sha256:'))
+      out.push(
+        `staged bundle: service ${name} image "${svc.image ?? ''}" is not pinned by @sha256: digest`,
+      );
+    if (svc.build !== undefined) out.push(`staged bundle: service ${name} has build:`);
+  }
+  const used = new Set(prod.map((name) => imageRepo(stagedModel.services[name].image)));
+  for (const rel of releaseNames()) {
+    if (!used.has(`${registry}/bos-${rel}`))
+      out.push(`image ${rel} is built but no prod service uses it`);
+  }
+  return out;
+}
+
 // Check the model that compose produced from the staged bundle (with compose.release.yaml applied).
 export function verifyPinnedModel(model, pins) {
   const out = [];
@@ -219,7 +241,18 @@ export function collectMounts(model) {
       }
     }
   }
-  return out.map((m) => ({ ...m, ...classifyMountSource(m.source) }));
+  return out.map((m) => {
+    const c = classifyMountSource(m.source);
+    // Secret files are supplied at runtime and never shipped: one that would be copied is a violation, and it
+    // stays out of copyList so it never reaches the staging dir.
+    if (m.what === 'secret' && c.kind === 'copy')
+      return {
+        ...m,
+        kind: 'violation',
+        reason: `would be copied into the bundle (infra/${c.rel}); secret files are supplied at runtime, never shipped`,
+      };
+    return { ...m, ...c };
+  });
 }
 
 export function mountViolations(mounts) {
@@ -252,13 +285,44 @@ export function devContentViolations(relPaths) {
   return out;
 }
 
+// Dev-only services are left out of the prod set for the mount and env checks, but they must not ship at all:
+// any of them anywhere in the model is a violation. A mailpit image or name under another service name is too.
 export function devServiceViolations(model) {
   const out = [];
-  for (const name of prodServiceNames(model)) {
+  for (const name of Object.keys(model.services ?? {}).sort()) {
+    if (DEV_ONLY_SERVICES.includes(name)) {
+      out.push(`service ${name}: dev-only service must not be in the release compose model`);
+      continue;
+    }
     const image = model.services[name].image ?? '';
     if (/mailpit/i.test(name) || /mailpit/i.test(image))
       out.push(`service ${name}: mailpit is dev-only and must not be in the prod set`);
   }
+  return out;
+}
+
+// Text that points at dev-only things: mailpit, personas, or a `.dev` path segment (also `${X:-../../.dev}`).
+export const DEV_REF_RE = /mailpit|personas|(^|\/)\.dev(\/|$|\})/i;
+
+// Every string value of every prod-set service, with its key path, that refers to dev-only things.
+export function devReferenceViolations(model) {
+  const out = [];
+  const visit = (service, keyPath, value) => {
+    if (typeof value === 'string') {
+      if (DEV_REF_RE.test(value))
+        out.push(`service ${service}: ${keyPath} refers to dev-only content ("${value}")`);
+    } else if (Array.isArray(value)) {
+      // List-form environment (`- KEY=value`) is named by its key, like the map form.
+      value.forEach((v, i) => {
+        const envKey = keyPath === 'environment' && typeof v === 'string' && /^[^=]+=/.exec(v);
+        visit(service, envKey ? `environment.${envKey[0].slice(0, -1)}` : `${keyPath}[${i}]`, v);
+      });
+    } else if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value))
+        visit(service, keyPath ? `${keyPath}.${k}` : k, v);
+    }
+  };
+  for (const name of prodServiceNames(model)) visit(name, '', model.services[name]);
   return out;
 }
 
@@ -388,6 +452,10 @@ export function parseMakeProdEnvKeys(text) {
   return keys;
 }
 
+// Prose form of DEV_REF_RE: `.dev` as a word or path segment, not inside a host name (app.dev.example.com) or
+// a longer name (.devcontainer).
+const DEV_COMMENT_RE = /mailpit|personas|(^|[^\w.])\.dev(?![\w.-]*\w)/i;
+
 // env.example text for the bundle. Never contains a value.
 export function buildEnvExample({ usage, exampleKeys, prodEnvKeys, tag }) {
   const violations = [];
@@ -408,7 +476,11 @@ export function buildEnvExample({ usage, exampleKeys, prodEnvKeys, tag }) {
   for (const key of all) {
     const u = usage.get(key);
     const doc = exampleKeys.get(key);
-    let comments = doc?.comments?.length ? doc.comments : null;
+    // A copied comment that talks about dev-only things (mailpit, personas, .dev) is replaced by a generated one.
+    let comments =
+      doc?.comments?.length && !doc.comments.some((c) => DEV_COMMENT_RE.test(c))
+        ? doc.comments
+        : null;
     if (!comments) {
       const where = [];
       if (u) where.push(`Used by ${[...u.users].sort().join(', ')}.`);
@@ -438,6 +510,29 @@ export function diffKeys(prev, cur) {
   };
 }
 
+// Migrations since prevTag from `git diff -z --no-renames --name-status`, or all of them on a first release from
+// `git ls-tree -z -r --name-only`. Only *.sql files count (meta/_journal.json and snapshots do not). Migrations
+// only go forward, so any change to an existing .sql file (modified, deleted, type change) is a violation.
+export function migrationChanges(gitOutput, prevTag) {
+  const fields = gitOutput.split('\0').filter(Boolean);
+  const migrations = [];
+  const violations = [];
+  if (!prevTag) {
+    for (const p of fields) if (p.endsWith('.sql')) migrations.push(path.posix.basename(p));
+  } else {
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const [status, p] = [fields[i], fields[i + 1]];
+      if (!p.endsWith('.sql')) continue;
+      if (status === 'A') migrations.push(path.posix.basename(p));
+      else
+        violations.push(
+          `migration ${p}: status ${status} since ${prevTag}; released migrations must never change, add a new one`,
+        );
+    }
+  }
+  return { migrations: migrations.sort(), violations };
+}
+
 // {{name}} substitution. A placeholder without a value is an error, so the template and code stay in step.
 export function renderTemplate(tmpl, vars) {
   return tmpl.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, k) => {
@@ -446,7 +541,16 @@ export function renderTemplate(tmpl, vars) {
   });
 }
 
-export function releaseNotesVars({ tag, commit, date, images, prevTag, migrations, envDiff }) {
+export function releaseNotesVars({
+  tag,
+  commit,
+  date,
+  images,
+  prevTag,
+  migrations,
+  envDiff,
+  manualSteps,
+}) {
   const first = !prevTag;
   const bullets = (xs) => xs.map((x) => `- \`${x}\``).join('\n');
   let migrationText;
@@ -476,6 +580,11 @@ export function releaseNotesVars({ tag, commit, date, images, prevTag, migration
     images: images.map((i) => `- \`${i}\``).join('\n'),
     migrations: migrationText,
     env_changes: envText,
+    // tools/release/manual-steps/<tag>.md when the release lead wrote one.
+    manual_steps:
+      typeof manualSteps === 'string' && manualSteps.trim() !== ''
+        ? manualSteps.trim()
+        : `No release-specific manual steps were recorded for ${tag}.`,
   };
 }
 
