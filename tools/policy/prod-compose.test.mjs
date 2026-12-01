@@ -824,6 +824,45 @@ test('make-prod-env.sh refuses --smtp-url: the password would sit in argv and th
   }
 });
 
+/** util-linux `script` gives the child a pseudo-terminal, so a TTY-only branch can run in a test. */
+const hasScript = spawnSync('script', ['--version'], { encoding: 'utf8' }).status === 0;
+
+test(
+  'make-prod-env.sh refuses --smtp-url-file - on a terminal, where typing would echo the URL',
+  { skip: hasScript ? false : 'util-linux script is not installed' },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+    try {
+      const out = join(dir, 'tty.env');
+      const command = [
+        'bash',
+        join(repo, 'infra/scripts/make-prod-env.sh'),
+        '--out',
+        out,
+        '--runtime-dir',
+        join(dir, 'runtime'),
+        '--smtp-url-file',
+        '-',
+      ]
+        .map((a) => `'${a.replaceAll("'", "'\\''")}'`)
+        .join(' ');
+      // -e: script exits with the child's status. The typed line would arrive only if the script read it.
+      const result = spawnSync('script', ['-qec', command, '/dev/null'], {
+        cwd: repo,
+        env: scriptEnv(dir),
+        encoding: 'utf8',
+        input: 'smtps://ttyuser:ttysecret@smtp.example.com:465\n',
+        timeout: 20_000,
+      });
+      assert.notEqual(result.status, 0, '--smtp-url-file - on a terminal was accepted');
+      assert.match(result.stdout, /hidden prompt/);
+      assert.equal(existsSync(out), false, 'a file was written');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
 // ---------------------------------------------------------------- pinned networks
 
 /** An IPv4 address as a 32-bit unsigned number, and back. */
