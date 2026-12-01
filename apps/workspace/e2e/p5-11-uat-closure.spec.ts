@@ -116,6 +116,19 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     await expect(admin.getByText('With notes', { exact: true })).toBeVisible();
     await page.goto(url + '/closure');
     const complete = page.getByRole('button', { name: 'Complete Project' });
+    for (const label of [
+      'Deliverables accepted',
+      'Billing reconciled',
+      'Support handover completed',
+      'Profitability reviewed',
+    ]) {
+      const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label }) });
+      await row.getByRole('button', { name: 'Mark done: ' + label }).click();
+      await dialog.getByRole('button', { name: 'Mark done' }).click();
+      await expect(row.getByText('Done', { exact: true })).toBeVisible();
+    }
+    const uatRow = page.getByRole('row').filter({ hasText: 'UAT signed off' });
+    await expect(uatRow.getByText('Open', { exact: true })).toBeVisible();
     await expect(complete).toBeDisabled();
     await captureBoth(page, '13-closure-blocked');
     await page.goto(url + '/uat');
@@ -128,13 +141,7 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     contexts.push(management.context);
     await approveInboxRequest(management.page, title, 'Workaround accepted');
     await page.goto(url + '/closure');
-    await expect(page.getByText('Waived', { exact: true })).toBeVisible();
-    const remaining = page.getByRole('button', { name: /^Mark done:/ });
-    for (let i = 0; i < 4; i++) {
-      await remaining.first().click();
-      await dialog.getByRole('button', { name: 'Mark done' }).click();
-      await expect(dialog).toBeHidden();
-    }
+    await expect(uatRow.getByText('Waived', { exact: true })).toBeVisible();
     await expect(complete).toBeEnabled();
     await complete.click();
     await dialog.getByRole('button', { name: 'Complete Project' }).click();
