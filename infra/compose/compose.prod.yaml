@@ -365,6 +365,9 @@ services:
       WORKSPACE_UPSTREAM: workspace:3000
       API_UPSTREAM: api:3001
       PORTAL_UPSTREAM: portal:3000
+      # No mailpit in prod: mail-disabled.caddy answers 404 on the mail host before this upstream is reached, so it
+      # is never dialled. A loopback discard port, so even without that snippet nothing outside Caddy is contacted.
+      MAIL_UPSTREAM: 127.0.0.1:9
       # Behind the host edge: Caddy's own CA (the edge trusts it), the edge as the only trusted proxy, and the bare
       # entry host it forwards. The edge's connections arrive from the pinned edge gateway (see the header).
       CADDY_TLS: ${CADDY_TLS:-internal}
