@@ -115,3 +115,25 @@ test(
     }
   },
 );
+
+test('first-boot psql receives no role password on argv', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-init-argv-'));
+  try {
+    writeFileSync(join(dir, 'psql'), '#!/bin/sh\nprintf "%s\\n" "$@"\ncat >/dev/null\n', {
+      mode: 0o755,
+    });
+    const env = { PATH: `${dir}:${process.env.PATH}`, POSTGRES_USER: 'postgres' };
+    for (const key of ['ZITADEL_DB_PASSWORD', 'BOS_DB_OWNER_PASSWORD', 'BOS_DB_APP_PASSWORD']) {
+      env[key] = `sentinel-${key}`;
+    }
+    const result = spawnSync('bash', [join(repo, 'infra/postgres/init-dbs.sh')], {
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /--dbname/);
+    assert.doesNotMatch(result.stdout, /sentinel-/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

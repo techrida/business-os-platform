@@ -222,3 +222,15 @@ test('bundle: files-backup.sh reads RESTIC_PASSWORD from BOS_ENV_FILE and keeps 
   assert.ok(values.includes(sentinel), 'docker got RESTIC_PASSWORD from BOS_ENV_FILE, unquoted');
   assert.ok(!values.includes('ARGV'), 'the password is never on docker argv');
 });
+
+test('bundle: files restore mounts uploads writable and verifies the snapshot', () => {
+  copyReal('infra/backup/files-backup.sh', bundle, 'backup/files-backup.sh');
+  const r = run(path.join(bundle, 'backup', 'files-backup.sh'), ['restore'], {
+    BOS_ENV_FILE: envPath,
+    RESTIC_PASSWORD: 'synthetic',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const call = r.calls.find((args) => args.includes('bos_files:/data:rw'));
+  assert.ok(call, 'mount the destination writable');
+  assert.match(call.at(-1), /restic restore latest:\/data .*--verify/);
+});

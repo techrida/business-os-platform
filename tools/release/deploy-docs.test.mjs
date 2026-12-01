@@ -412,3 +412,17 @@ test('the secrets archive carries login-client.pat, and RELEASE.md says how to p
   assert.match(restore, /chown 1001:1001 \/[^\s]*login-client\.pat/);
   assert.match(restore, /chmod 0600 \/[^\s]*login-client\.pat/);
 });
+
+function freshHostRestore() {
+  return section('First install').split('### Restoring the secrets archive')[1];
+}
+
+test('fresh host renews edge trust before starting the app', () => {
+  const restore = freshHostRestore();
+  assert.match(restore, /\$DC --profile core up -d --wait\n[^]*scripts\/export-ca.sh --out \/var\/lib\/bos\/runtime\/caddy-root.crt[^]*reload[^]*\$DC --profile core --profile app --profile files up -d --wait/);
+});
+
+test('fresh host restores the off-host upload repository before starting the app', () => {
+  const restore = freshHostRestore();
+  assert.match(restore, /off-host[^]*bos_files-restic-repo[^]*bash backup\/files-backup.sh restore\b[^]*\$DC --profile core --profile app --profile files up -d --wait/);
+});
