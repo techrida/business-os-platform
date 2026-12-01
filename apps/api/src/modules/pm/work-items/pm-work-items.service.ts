@@ -129,11 +129,26 @@ const ENTITIES: Readonly<Record<string, string>> = {
  * editor's own output, and the text only feeds search, so a stray `<` in odd markup costs a search hit at most.
  */
 export function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, ' ')
+  return withoutTags(html)
     .replace(/&(?:nbsp|amp|lt|gt|quot|#39);/g, (entity) => ENTITIES[entity] ?? entity)
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Each `<` up to the next `>` becomes a space; a `<` with no `>` after it stays text. Same result as
+ * `replace(/<[^>]*>/g, ' ')`, but one pass: that regex rescans the rest of the string from every unclosed `<`.
+ */
+function withoutTags(html: string): string {
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const open = html.indexOf('<', from);
+    const close = open === -1 ? -1 : html.indexOf('>', open + 1);
+    if (close === -1) return out + html.slice(from);
+    out += `${html.slice(from, open)} `;
+    from = close + 1;
+  }
 }
 
 function unique(ids: readonly string[]): string[] {
