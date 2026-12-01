@@ -240,7 +240,9 @@ describe('0053 profile.avatar.write, applied late on a database that already ran
   it('gives own to marketing and the other staff roles, and all to founder and the user manager', async () => {
     // On this path 0088 has already given marketing its own picture, so 0053's NOT EXISTS skips that role. 0104
     // (credit.override) has also given management its first row here, so management is a staff role with rows when
-    // 0053 runs and gets its own picture too, as the code defaults give it.
+    // 0053 runs and gets its own picture too, as the code defaults give it. 0224 (the P5 grants) gives pmo,
+    // operations_head, operations_officer, procurement and warehouse their first rows the same way, so they get
+    // their own picture too; 0224's customer_admin is a portal role, not one 0053 names, and gets nothing.
     const grants = await avatarGrants(ahead, aheadTenant);
     expect(Object.fromEntries(Object.entries(grants).map(([role, g]) => [role, g.scope]))).toEqual({
       founder: 'all',
@@ -249,12 +251,18 @@ describe('0053 profile.avatar.write, applied late on a database that already ran
       finance: 'own',
       management: 'own',
       marketing: 'own',
+      operations_head: 'own',
+      operations_officer: 'own',
+      pmo: 'own',
+      procurement: 'own',
       sales: 'own',
+      warehouse: 'own',
     });
   });
 
   it('marks every new row seeded, the same end state as the journal-order path', async () => {
-    // Plus management (see above): on the journal-order path 0053 ran before 0104 gave management a row.
+    // Plus management and the 0224 staff roles (see above): on the journal-order path 0053 ran before 0104 and 0224
+    // gave those roles rows.
     expect(await avatarGrants(ahead, aheadTenant)).toEqual({
       founder: { scope: 'all', seeded: true },
       user_admin: { scope: 'all', seeded: true },
@@ -262,7 +270,12 @@ describe('0053 profile.avatar.write, applied late on a database that already ran
       finance: { scope: 'own', seeded: true },
       management: { scope: 'own', seeded: true },
       marketing: { scope: 'own', seeded: true },
+      operations_head: { scope: 'own', seeded: true },
+      operations_officer: { scope: 'own', seeded: true },
+      pmo: { scope: 'own', seeded: true },
+      procurement: { scope: 'own', seeded: true },
       sales: { scope: 'own', seeded: true },
+      warehouse: { scope: 'own', seeded: true },
     });
   });
 

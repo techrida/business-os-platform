@@ -702,9 +702,22 @@ describe('0013 data move on a database that already has rows (K1-U1b)', () => {
   });
 
   it('dedupes the re-keyed tenant tables, keeping the staff org rows', async () => {
+    // 0224's P5 grants (every role's, 201 rows, pinned to the code defaults by
+    // tools/seed-zitadel/src/p5-migration-parity.test.ts) are counted here and left out of the list below.
+    const p5Rows = `EXISTS (
+      SELECT 1 FROM audit.audit_events e
+       WHERE e.tenant_id = rp.tenant_id AND e.actor_id = 'system:migration-0224'
+         AND e.action = 'role_permissions.insert'
+         AND e.after ->> 'role_key' = rp.role_key AND e.after ->> 'permission' = rp.permission)`;
+    const p5 = await pool.query<{ n: string }>(
+      `SELECT count(*) AS n FROM app.role_permissions rp WHERE rp.tenant_id = $1 AND ${p5Rows}`,
+      [tenantId],
+    );
+    expect(Number(p5.rows[0]?.n)).toBe(201);
     const rp = await pool.query(
-      `SELECT role_key, permission, scope FROM app.role_permissions
-        WHERE tenant_id = $1 AND role_key <> 'marketing' ORDER BY role_key, permission`,
+      `SELECT role_key, permission, scope FROM app.role_permissions rp
+        WHERE tenant_id = $1 AND role_key <> 'marketing' AND NOT ${p5Rows}
+        ORDER BY role_key, permission`,
       [tenantId],
     );
     // 0120 and 0121 add the settings and reopen rows to a tenant that stores grants; the credit.override rows are
@@ -744,8 +757,8 @@ describe('0013 data move on a database that already has rows (K1-U1b)', () => {
       tenantId,
     ]);
     // 5 after the 0013 dedupe, plus one when 0053 grants profile.avatar.write to the finance role in the seeded
-    // tenant, plus one when 0083 gives the tenant its Marketing rows, plus one when 0088 widens the access model, plus one each when 0120 and 0121 seed the settings and reopen rows, plus one when 0127 seeds the workflow publish rows, plus one when 0128 seeds the email delivery rows. plus one when 0104 adds credit.override, plus one when 0150 adds the customer terms permissions, plus one when 0155 adds sales_order.delivery_release, plus one when 0175 adds vat.sales.read, plus one when 0178 adds the Accountant's quotation.record_acceptance.
-    expect(av.rows).toEqual([{ version: '17' }]);
+    // tenant, plus one when 0083 gives the tenant its Marketing rows, plus one when 0088 widens the access model, plus one each when 0120 and 0121 seed the settings and reopen rows, plus one when 0127 seeds the workflow publish rows, plus one when 0128 seeds the email delivery rows. plus one when 0104 adds credit.override, plus one when 0150 adds the customer terms permissions, plus one when 0155 adds sales_order.delivery_release, plus one when 0175 adds vat.sales.read, plus one when 0178 adds the Accountant's quotation.record_acceptance, plus one when 0224 adds the P5 grants.
+    expect(av.rows).toEqual([{ version: '18' }]);
     const ur = await pool.query(
       'SELECT user_id, role_key FROM app.user_roles WHERE tenant_id = $1 ORDER BY role_key',
       [tenantId],
