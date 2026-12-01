@@ -762,6 +762,21 @@ describe('route: fact_user steps and ordered fallbackRoles (D-P5-11)', () => {
     ).toEqual(['1 department_head H [H]', '2 fact_user operations_head [ops-1]']);
   });
 
+  it('resolves an uppercase uuid fact to the same user as the lowercase one', () => {
+    // The directory holds ids as Postgres returns them, lowercase; a fact may carry the same uuid in capitals.
+    const head = '11111111-1111-4111-8111-111111111111';
+    const pm = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const d = buildDirectory(
+      { ...staff(head), activeUserIds: new Set([head, pm]) },
+      { now: NOW, documentType: 'timesheet_entry' },
+    );
+    for (const fact of [pm, pm.toUpperCase()]) {
+      expect(
+        lines(route(timesheet, { departmentId: 'dept-1', projectManagerUserId: fact }, d, ['S'])),
+      ).toEqual([`1 department_head ${head} [${head}]`, `2 fact_user ${pm} [${pm}]`]);
+    }
+  });
+
   it('skips an empty fallback role, and blocks on the last one when it cannot be distinct', () => {
     expect(plan('S', 'S', 'S', [])).toEqual([
       '1 department_head management [mgmt-1]',

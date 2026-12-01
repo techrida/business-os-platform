@@ -480,6 +480,208 @@ describe('fact_user steps: duty and SLA', () => {
   });
 });
 
+describe('the inbox keys an escalated fact_user step without the request', () => {
+  // Every escalated stage 2 of this workflow is (version, seq 2, fact_user, operations_head, no user): one inbox
+  // key across requests, with no separation-of-duties list. The per-request SQL must still apply both rules.
+  const ESCALATED = [2, 'fact_user', null, 'operations_head', 'active'];
+  const stage2 = async (requestId: string) => (await targets(requestId))[1];
+  const secondOpsHead = async () => {
+    const { userId } = await createStaffUser(ownerPool, {
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      idpOrgId: staffIdpOrgId,
+      roleKeys: ['operations_head'],
+    });
+    roles.operations_head = [U.ops, userId];
+    return userId;
+  };
+  const submitAs = (requester: string, pm: string) =>
+    withTx(db, scope, systemActor('test'), (tx) =>
+      service.submit(tx, {
+        documentType: DOCUMENT_TYPE,
+        documentId: randomUUID(),
+        documentNumber: `TS-${randomUUID().slice(0, 8)}`,
+        title: 'Eight hours on the rollout',
+        snapshot: { hours: '8.00' },
+        facts: { departmentId, projectManagerUserId: pm },
+        requesterUserId: requester,
+        sodUserIds: [requester],
+      }),
+    );
+  /** The inbox of `userId` without approvals.requests.act: its request ids, and the count beside them. */
+  const inboxOf = async (userId: string) => {
+    me = userId;
+    grants = staffBase;
+    const page = await service.inboxPage({});
+    const ids = page.items.map((i) => i.requestId);
+    expect(page.total).toBe(ids.length);
+    expect((await service.inboxCount()).count).toBe(ids.length);
+    return ids;
+  };
+
+  it('keeps stage 2 from the Operations Head who decided stage 1, on that request only', async () => {
+    const opsB = await secondOpsHead();
+    // No head, and the submitter is the PM: both stages escalate to operations_head.
+    await setHead(null);
+    try {
+      const byOps = (await submit(U.submitter)).requestId;
+      const byOpsB = (await submit(U.submitter)).requestId;
+      expect(await targets(byOps)).toEqual([
+        [1, 'department_head', null, 'operations_head', 'active'],
+        [2, 'fact_user', null, 'operations_head', 'waiting'],
+      ]);
+      await approve(U.ops, byOps, 1);
+      await approve(opsB, byOpsB, 1);
+      expect(await stage2(byOps)).toEqual(ESCALATED);
+      expect(await stage2(byOpsB)).toEqual(ESCALATED);
+
+      const opsInbox = await inboxOf(U.ops);
+      expect(opsInbox).not.toContain(byOps);
+      expect(opsInbox).toContain(byOpsB);
+      const opsBInbox = await inboxOf(opsB);
+      expect(opsBInbox).toContain(byOps);
+      expect(opsBInbox).not.toContain(byOpsB);
+    } finally {
+      await setHead(U.head);
+    }
+  });
+
+  it('keeps a request from the Operations Head who submitted it, but not one that shares its key', async () => {
+    const opsB = await secondOpsHead();
+    // opsB submits and is named PM (both in SoD), so stage 2 escalates; the other request escalates too.
+    const own = (await submitAs(opsB, opsB)).requestId;
+    const other = (await submitAs(U.submitter, U.submitter)).requestId;
+    await approve(U.head, own, 1);
+    await approve(U.head, other, 1);
+    expect(await stage2(own)).toEqual(ESCALATED);
+    expect(await stage2(other)).toEqual(ESCALATED);
+
+    const opsBInbox = await inboxOf(opsB);
+    expect(opsBInbox).not.toContain(own);
+    expect(opsBInbox).toContain(other);
+    const opsInbox = await inboxOf(U.ops);
+    expect(opsInbox).toContain(own);
+    expect(opsInbox).toContain(other);
+  });
+});
+
+describe('fact_user steps a rule adds', () => {
+  // A role step, and a rule that adds a reviewer named in the facts when the day is longer than ten hours.
+  const RULED = 'fact_user_rule_test';
+  const submitRuled = (facts: Record<string, unknown>) =>
+    withTx(db, scope, systemActor('test'), (tx) =>
+      service.submit(tx, {
+        documentType: RULED,
+        documentId: randomUUID(),
+        documentNumber: `FR-${randomUUID().slice(0, 8)}`,
+        title: 'A reviewed day',
+        snapshot: {},
+        facts,
+        requesterUserId: U.submitter,
+        sodUserIds: [U.submitter],
+      }),
+    );
+  /** Runs `work` and returns it with every id the directory asked activeUserIds about meanwhile. */
+  const asked = async <T>(work: () => Promise<T>): Promise<{ result: T; ids: string[] }> => {
+    const spy = vi.spyOn(service, 'activeUserIds');
+    try {
+      const result = await work();
+      return { result, ids: spy.mock.calls.flatMap(([, , ids]) => [...ids]) };
+    } finally {
+      spy.mockRestore();
+    }
+  };
+  const previewOf = (facts: Record<string, unknown>) =>
+    service
+      .preview(scope, RULED, facts, [U.submitter])
+      .then((p) => p.steps.map((s) => [s.seq, s.userId ?? s.roleKey]));
+
+  beforeAll(async () => {
+    me = U.founder;
+    const admin = new ApprovalsAdminService(db, audit, caller, () => now);
+    await admin.createWorkflow({
+      key: RULED,
+      name: 'Rule-added reviewer',
+      spec: {
+        documentType: RULED,
+        steps: [{ id: 'manager', kind: 'role', role: 'management', reason: 'Management' }],
+        rules: [
+          {
+            id: 'long_day',
+            when: { field: 'hours', op: 'gt', value: 10 },
+            add: {
+              id: 'reviewer',
+              kind: 'fact_user',
+              fact: 'reviewerUserId',
+              fallbackRoles: ['operations_head'],
+              reason: 'Reviewer',
+            },
+            position: 'end',
+            reason: 'More than ten hours',
+          },
+        ],
+      },
+    });
+    me = U.mgmt;
+    await admin.publish(RULED, 1, SKIP_LIVE_PUBLISHER_CHECK);
+    service.registerSubject({ documentType: RULED, onDecided, onStepDecided });
+  });
+
+  it('asks about nobody for a rule that did not fire, in preview and submit', async () => {
+    const facts = { hours: '8', reviewerUserId: U.pm };
+    const preview = await asked(() => previewOf(facts));
+    expect(preview.result).toEqual([[1, 'management']]);
+    expect(preview.ids).not.toContain(U.pm);
+    const submitted = await asked(() => submitRuled(facts));
+    expect(await targets(submitted.result.requestId)).toEqual([
+      [1, 'role', null, 'management', 'active'],
+    ]);
+    expect(submitted.ids).not.toContain(U.pm);
+  });
+
+  it.each([
+    ['lowercase', (id: string) => id],
+    ['uppercase', (id: string) => id.toUpperCase()],
+  ])('asks about the %s reviewer a fired rule names, and routes to them', async (_label, cased) => {
+    const facts = { hours: '12', reviewerUserId: cased(U.pm) };
+    const preview = await asked(() => previewOf(facts));
+    expect(preview.result).toEqual([
+      [1, 'management'],
+      [2, U.pm],
+    ]);
+    expect(preview.ids).toContain(U.pm);
+    const submitted = await asked(() => submitRuled(facts));
+    expect(await targets(submitted.result.requestId)).toEqual([
+      [1, 'role', null, 'management', 'active'],
+      [2, 'fact_user', U.pm, null, 'waiting'],
+    ]);
+    expect(submitted.ids).toContain(U.pm);
+  });
+
+  it('escalates a fired rule whose reviewer fact is no uuid, without asking about it', async () => {
+    const facts = { hours: '12', reviewerUserId: '8.00' };
+    const preview = await asked(() => previewOf(facts));
+    expect(preview.result).toEqual([
+      [1, 'management'],
+      [2, 'operations_head'],
+    ]);
+    expect(preview.ids).not.toContain('8.00');
+    const submitted = await asked(() => submitRuled(facts));
+    expect(await targets(submitted.result.requestId)).toEqual([
+      [1, 'role', null, 'management', 'active'],
+      [2, 'fact_user', null, 'operations_head', 'waiting'],
+    ]);
+    expect(submitted.ids).not.toContain('8.00');
+  });
+
+  it('refuses a condition fact that is no number with 400, in preview and submit', async () => {
+    const facts = { hours: 'a long day', reviewerUserId: U.pm };
+    const refused = { status: 400, message: expect.stringContaining('hours') as unknown };
+    await expect(previewOf(facts)).rejects.toMatchObject(refused);
+    await expect(submitRuled(facts)).rejects.toMatchObject(refused);
+  });
+});
+
 describe('fallbackRoles routing against today’s directory', () => {
   it('keeps the PM on step 2 at reroute when they became head after the Operations Head decided step 1', async () => {
     const pm = await freshStaff();

@@ -570,15 +570,16 @@ describe('labour rollup (US-211)', () => {
     h.as(pm, 'operations_officer');
     const pmView = await h.entries.rollup(p);
     expect(ProjectLabourRollupDtoSchema.parse(pmView)).toEqual(pmView);
+    // No unpriced hours either: they would tell whose rate card has no billable rate.
     expect(pmView).toEqual({
       projectId: p,
       approvedHours: '2.00',
       billableHours: '2.00',
       nonBillableHours: '0.00',
-      unpricedBillableHours: '0.00',
       pendingHours: '3.00',
       budget: {},
     });
+    expect(pmView).not.toHaveProperty('unpricedBillableHours');
 
     // Neither the PM nor a cost reader: an employee on the team, and one off it.
     for (const user of [emp, h.U.emp2]) {

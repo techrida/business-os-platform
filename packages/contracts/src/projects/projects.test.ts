@@ -709,9 +709,10 @@ describe('timesheets and cost rates (D-P5-03, D-P5-07, D-P5-11)', () => {
     expect(schema.safeParse({ ...rollup, currencies: [{ ...npr, currency: 'EUR' }] }).success).toBe(
       false,
     );
-    // Unpriced hours are not optional: a rollup that leaves them out would read as zero.
+    // The total unpriced hours are cost-gated like `currencies`, so a rollup without them parses; but a currency
+    // row always carries its own, since leaving them out there would read as zero.
     const { unpricedBillableHours: _, ...withoutUnpriced } = rollup;
-    expect(schema.safeParse(withoutUnpriced).success).toBe(false);
+    expect(schema.safeParse(withoutUnpriced).success).toBe(true);
     const { unpricedBillableHours: __, ...nprWithoutUnpriced } = npr;
     expect(schema.safeParse({ ...rollup, currencies: [nprWithoutUnpriced] }).success).toBe(false);
   });
