@@ -796,4 +796,99 @@ describe('P5 projects and delivery lifecycle', () => {
     }
   });
 
+  it('9. Company admin invites and manages colleagues; regular user lacks management and comment grants are enforced', async () => {
+    const fake = new FakePortalZitadel();
+    for (const [key, login] of Object.entries(portalLogins)) {
+      const row = (
+        await world.pool.query<{ email: string; display_name: string }>(
+          'SELECT email,display_name FROM app.users WHERE id=$1',
+          [login.userId],
+        )
+      ).rows[0]!;
+      fake.users.set(login.sub, {
+        id: login.sub,
+        orgId: login.zitadelOrgId,
+        email: row.email,
+        displayName: row.display_name,
+        status: 'active',
+        createdAt: null,
+      });
+      fake.grants.set(login.sub, [key === 'user' ? 'customer_user' : 'customer_admin']);
+    }
+    const idp = t.app.get(ZitadelAdminClient);
+    const spies = [
+      vi.spyOn(idp, 'getUser').mockImplementation(fake.getUser.bind(fake)),
+      vi.spyOn(idp, 'listGrants').mockImplementation(fake.listGrants.bind(fake)),
+      vi
+        .spyOn(idp, 'ensureOrgLoginPolicy')
+        .mockImplementation(fake.ensureOrgLoginPolicy.bind(fake)),
+      vi.spyOn(idp, 'ensureProjectGrant').mockImplementation(fake.ensureProjectGrant.bind(fake)),
+      vi.spyOn(idp, 'findHumanByUsername').mockImplementation(fake.findHumanByUsername.bind(fake)),
+      vi.spyOn(idp, 'createHuman').mockImplementation(fake.createHuman.bind(fake)),
+      vi
+        .spyOn(idp, 'setGrants')
+        .mockImplementation((id, org, roles) => fake.setGrants(id, org, [...roles])),
+      vi.spyOn(idp, 'sendInviteCode').mockImplementation(fake.sendInviteCode.bind(fake)),
+      vi.spyOn(idp, 'deactivateUser').mockImplementation(fake.deactivateUser.bind(fake)),
+      vi.spyOn(idp, 'reactivateUser').mockImplementation(fake.reactivateUser.bind(fake)),
+    ];
+    const path = '/v1/portal/users';
+    const input = {
+      givenName: 'Delivery',
+      familyName: 'Colleague',
+      email: 'invite-' + tag + '@example.test',
+      role: 'customer_user',
+    };
+    try {
+      await call('get', path, 'user', undefined, 403);
+      await post(path, 'user', input, 403);
+      const colleague = await post<PortalCompanyUser>(path, 'admin', input);
+      expect(colleague).toMatchObject({
+        status: 'invited',
+        role: 'customer_user',
+        email: input.email,
+      });
+      expect(fake.invites).toHaveLength(1);
+      // The invitee accepts their invitation at the external IdP before their status can change.
+      const remote = fake.users.get(fake.invites[0]!)!;
+      remote.status = 'active';
+      await call('patch', path + '/' + colleague.id, 'user', { status: 'disabled' }, 403);
+      expect(
+        await call('patch', path + '/' + colleague.id, 'admin', { status: 'disabled' }),
+      ).toMatchObject({ status: 'disabled' });
+      expect(
+        await call('patch', path + '/' + colleague.id, 'admin', { status: 'active' }),
+      ).toMatchObject({ status: 'active' });
+      expect(await get<PortalCompanyUser[]>(path, 'admin')).toContainEqual(
+        expect.objectContaining({ id: colleague.id, status: 'active' }),
+      );
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+    const removed = await tx(async (db) => {
+      const result = await db.execute<{ id: string; scope: string; seeded: boolean }>(
+        sql`DELETE FROM app.role_permissions WHERE tenant_id=${scope.tenantId} AND role_key='customer_user' AND permission='portal.project.comment' RETURNING id,scope,seeded`,
+      );
+      await db.execute(
+        sql`UPDATE app.authz_versions SET version=version+1 WHERE tenant_id=${scope.tenantId}`,
+      );
+      return result.rows[0]!;
+    });
+    try {
+      await get(portal(), 'user');
+      expect(
+        await post(portal() + '/comments', 'user', { body: 'Only project read granted' }, 403),
+      ).toMatchObject({ error: { code: 'forbidden' } });
+    } finally {
+      await tx(async (db) => {
+        await db.execute(
+          sql`INSERT INTO app.role_permissions(id,tenant_id,role_key,permission,scope,seeded) VALUES (${removed.id},${scope.tenantId},'customer_user','portal.project.comment',${removed.scope},${removed.seeded})`,
+        );
+        await db.execute(
+          sql`UPDATE app.authz_versions SET version=version+1 WHERE tenant_id=${scope.tenantId}`,
+        );
+      });
+    }
+  });
+
 });
