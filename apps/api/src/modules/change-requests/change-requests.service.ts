@@ -6,6 +6,7 @@ import {
   type ChangeRequestDto,
   type CreateChangeRequestBody,
   type Permission,
+  type PortalChangeRequest,
   type ProjectBudgetDraft,
 } from '@bos/contracts';
 import {
@@ -58,6 +59,7 @@ import {
   transition,
   type Cr,
 } from './change-request-state';
+import { portalChangeRequest } from './portal-change-request';
 
 type Submit = { expectedVersion: number; signedAddendumDocumentId?: string | null | undefined };
 type Apply = {
@@ -172,6 +174,18 @@ export class ChangeRequestsService {
       return fn(tx, scope, actor, p, project, cr);
     });
   }
+  async submitChangeRequest(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: Extract<Raised, { origin: 'staff' }>,
+  ): Promise<ChangeRequestDto>;
+  async submitChangeRequest(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: Extract<Raised, { origin: 'portal' }>,
+  ): Promise<PortalChangeRequest>;
   async submitChangeRequest(tx: DbTransaction, scope: TxScope, _actor: Actor, input: Raised) {
     const project = await lockProject(tx, scope, input.projectId);
     if (
@@ -210,7 +224,8 @@ export class ChangeRequestsService {
         ...notice(cr, 'submitted'),
         userId: project.projectManagerUserId,
       });
-    return input.origin === 'portal' ? withoutCost(dto(cr)) : dto(cr);
+    const request = dto(cr);
+    return input.origin === 'portal' ? portalChangeRequest(request) : request;
   }
   async create(body: CreateChangeRequestBody, key: string) {
     const { scope, actor, principal: p } = this.staff();
@@ -403,7 +418,7 @@ export class ChangeRequestsService {
     const message = notice(updated, 'customer ' + status);
     await this.notify.notifyUser(tx, { ...message, userId: project.projectManagerUserId });
     if (approved) await this.notify.notifyRole(tx, 'finance', message);
-    return withoutCost(dto(updated));
+    return portalChangeRequest(dto(updated));
   }
   private async revisedBudget(
     tx: DbTransaction,
