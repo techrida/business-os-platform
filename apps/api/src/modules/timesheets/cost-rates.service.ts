@@ -11,15 +11,24 @@
 // The audit events name dates only: rates are redacted from the trail by column (cost-redaction.ts) and are left out
 // of the explicit before/after payloads here for the same reason.
 import {
+  type CostRatePersonDto,
   type EmployeeCostRateDto,
   type EmployeeCostRateInput,
   type Permission,
   type UpdateWorkdaySettingsBody,
   type WorkdaySettingsDto,
 } from '@bos/contracts';
-import { employeeCostRates, projectSettings, scoped, userEntities } from '@bos/db';
+import {
+  departments,
+  employeeCostRates,
+  idpOrgs,
+  projectSettings,
+  scoped,
+  userEntities,
+  users,
+} from '@bos/db';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { can } from '../../platform/authz/can';
@@ -27,6 +36,7 @@ import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import type { TxScope } from '../../platform/db/tx';
+import { personLabel } from '../../platform/users/person-names';
 import { kathmanduDay } from '../invoices/invoice-support';
 import { TimesheetsCaller } from './timesheets.caller';
 import {
@@ -82,6 +92,50 @@ export class CostRatesService {
   ) {}
 
   // ------------------------------------------------------------------------------------------- rate cards
+
+  /** Active staff of the acting entity, with only the labels the rate picker needs. */
+  async listPeople(): Promise<CostRatePersonDto[]> {
+    const { scope, principal } = this.caller.current();
+    assertGranted(principal, 'cost_rate.read');
+    const rows = await this.db
+      .select({
+        userId: users.id,
+        displayName: users.displayName,
+        jobTitle: userEntities.jobTitle,
+        department: departments.name,
+      })
+      .from(userEntities)
+      .innerJoin(
+        users,
+        and(eq(users.tenantId, userEntities.tenantId), eq(users.id, userEntities.userId)),
+      )
+      .innerJoin(idpOrgs, and(eq(idpOrgs.tenantId, users.tenantId), eq(idpOrgs.id, users.idpOrgId)))
+      .leftJoin(
+        departments,
+        and(
+          eq(departments.tenantId, userEntities.tenantId),
+          eq(departments.organizationId, userEntities.organizationId),
+          eq(departments.id, userEntities.departmentId),
+        ),
+      )
+      .where(
+        and(
+          scoped(scope).where(userEntities),
+          eq(users.status, 'active'),
+          eq(idpOrgs.kind, 'staff'),
+          // As in the memo directory, machine identities have no human email in the mirror.
+          isNotNull(users.email),
+          ne(users.email, ''),
+        ),
+      );
+    return rows
+      .map((row) => ({
+        userId: row.userId,
+        displayName: personLabel(row.displayName),
+        role: [row.jobTitle?.trim(), row.department?.trim()].filter(Boolean).join(' · ') || null,
+      }))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }
 
   /** One person's rate card in the acting entity, oldest first. 403 without cost_rate.read. */
   async list(userId: string): Promise<EmployeeCostRateDto[]> {
