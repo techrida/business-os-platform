@@ -421,7 +421,12 @@ services:
       BOS_ENTITY_NAME: ${BOS_ENTITY_NAME:-Techrida}
       BOS_ENTITY_LEGAL_NAME: ${BOS_ENTITY_LEGAL_NAME:-Techrida Pvt. Ltd.}
     volumes:
-      - ${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}:/runtime:rw
+      # Long syntax: the release builder reads this file with --no-interpolate, and older compose versions split a
+      # short-syntax volume on the colons inside ${VAR:?message}.
+      - type: bind
+        source: ${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}
+        target: /runtime
+        read_only: false
       # rw so that --finalize can delete admin.pat.
       - zitadel-admin:/zitadel/admin:rw
     # backend only: zitadel-api and postgres are both there, and the public auth host is never needed.
