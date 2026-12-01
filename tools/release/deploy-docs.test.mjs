@@ -429,7 +429,7 @@ test('fresh host restores the off-host upload repository before starting the app
   const restore = freshHostRestore();
   assert.match(
     restore,
-    /off-host[^]*bos_files-restic-repo[^]*\$DC [^\n]*run --rm --no-deps --entrypoint true api[^]*bash backup\/files-backup.sh restore\b[^]*\$DC --profile core --profile app --profile files up -d --wait/,
+    /bos_files-restic-repo[^]*off-host[^]*\$DC [^\n]*run --rm --no-deps --entrypoint true api[^]*bash backup\/files-backup.sh restore\b[^]*\$DC --profile core --profile app --profile files up -d --wait/,
   );
 });
 
