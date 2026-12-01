@@ -697,6 +697,46 @@ async function racedAfterCommit(
   return outcome;
 }
 
+/** Waits until the backend `pid` is blocked on a lock; fails if `pending` settles first or nothing waits in 10s. */
+async function untilWaiting(pid: number, pending: Promise<unknown>): Promise<void> {
+  let settled = false;
+  void pending.then(() => {
+    settled = true;
+  });
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const { rows } = await admin.query<{ wait_event_type: string | null }>(
+      'SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1',
+      [pid],
+    );
+    if (rows[0]?.wait_event_type === 'Lock') return;
+    if (settled) throw new Error(`the statement did not wait: ${String(await pending)}`);
+    if (Date.now() > deadline)
+      throw new Error('the statement neither waited on a lock nor finished');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/** Moves a new project to Active with an approved baseline and marks every closure item but `uat_signed_off` done. */
+async function activeProjectReadyToClose(scope: Scope, projectId: string): Promise<void> {
+  await approvedBaseline(scope, projectId);
+  await exec(scope, `UPDATE app.projects SET status = 'planned' WHERE id = $1`, [projectId]);
+  await exec(
+    scope,
+    `UPDATE app.projects SET status = 'active', baseline_budget_approved_at = now() WHERE id = $1`,
+    [projectId],
+  );
+  for (const item of projects.PROJECT_CLOSURE_ITEMS.filter((i) => i !== 'uat_signed_off')) {
+    await exec(
+      scope,
+      `INSERT INTO app.project_closure_checklists
+         (tenant_id, organization_id, project_id, item, state, completed_at)
+       VALUES ($1, $2, $3, $4, 'done', now())`,
+      [scope.tenantId, scope.organizationId, projectId, item],
+    );
+  }
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   admin = new Pool({ connectionString: testDb.adminUrl, max: 2 });
@@ -1302,7 +1342,8 @@ describe('waivers rest on an approved decision (D-P5-12)', () => {
   });
 
   it('waives a closure item only by the approved uat_waiver request of an approved waiver of its project', async () => {
-    const { scope, sessionId, projectId, session, waiver, request, approvedWaiver } = await setup();
+    const { scope, sessionId, projectId, session, observation, waiver, request, approvedWaiver } =
+      await setup();
     const waiveItem = (requestId: string) =>
       exec(
         scope,
@@ -1314,6 +1355,12 @@ describe('waivers rest on an approved decision (D-P5-12)', () => {
     const other = await newProject(scope);
     const otherApproved = await approvedWaiver(other.projectId, await session(other.projectId));
     const pendingWaiver = await waiver(projectId, sessionId);
+    // No critical observation of the project may stay open for the item (W3): only the request is under test here.
+    await exec(
+      scope,
+      `UPDATE app.uat_observations SET status = 'fixed' WHERE uat_session_id = $1 AND status = 'open'`,
+      [sessionId],
+    );
     const refused = CHECK('project_closure_checklists_waiver_approval_check');
     for (const requestId of [
       await request('uat_waiver', pendingWaiver, 'pending'),
@@ -1322,9 +1369,218 @@ describe('waivers rest on an approved decision (D-P5-12)', () => {
     ]) {
       await expect(waiveItem(requestId)).rejects.toMatchObject(refused);
     }
-    const { requestId } = await approvedWaiver(projectId, sessionId);
+    const covered = await observation(sessionId);
+    const { waiverId, requestId } = await approvedWaiver(projectId, sessionId, [covered]);
+    await exec(
+      scope,
+      `UPDATE app.uat_observations SET status = 'waived', waiver_id = $2 WHERE id = $1`,
+      [covered, waiverId],
+    );
     await expect(waiveItem(requestId)).resolves.toBe('');
   });
+
+  it('serialises membership writers of one waiver on its row, so a submission does not deadlock with them (W1)', async () => {
+    const { scope, sessionId, projectId, observation, request, ADD_MEMBER } = await setup();
+    const first = await observation(sessionId);
+    const second = await observation(sessionId);
+    const waiverId = await exec(
+      scope,
+      `INSERT INTO app.uat_waivers (tenant_id, organization_id, project_id, uat_session_id, reason, amount_npr,
+         critical_count, requested_by)
+       VALUES ($1, $2, $3, $4, 'Go live with a workaround', 50000, 1, $5) RETURNING id`,
+      [scope.tenantId, scope.organizationId, projectId, sessionId, await staffUser(scope)],
+    );
+    const requestId = await request('uat_waiver', waiverId, 'pending');
+    const submitter = await openTx(scope);
+    const adder = await openTx(scope);
+    try {
+      // The submitter adds its member (holding the waiver row and its tenant's audit lock) ...
+      await submitter.c.query(ADD_MEMBER, [
+        scope.tenantId,
+        scope.organizationId,
+        sessionId,
+        waiverId,
+        first,
+      ]);
+      // ... another transaction adds a member of the same waiver and waits ...
+      const added = adder.c
+        .query(ADD_MEMBER, [scope.tenantId, scope.organizationId, sessionId, waiverId, second])
+        .then(
+          () => 'done',
+          (error: unknown) => error,
+        );
+      await untilWaiting(adder.pid, added);
+      // ... and the submitter names the request and commits. Under FOR SHARE both held the waiver: the submitter
+      // waited for the adder's share lock and the adder for the submitter's audit lock, so Postgres aborted one (40P01).
+      const submitted = await submitter.c
+        .query('UPDATE app.uat_waivers SET approval_request_id = $2 WHERE id = $1', [
+          waiverId,
+          requestId,
+        ])
+        .then(() => submitter.c.query('COMMIT'))
+        .then(
+          () => 'done',
+          (error: unknown) => error,
+        );
+      expect(submitted).toBe('done');
+      expect(await added).toMatchObject(CHECK('uat_waiver_observations_frozen_check'));
+    } finally {
+      submitter.c.release(true);
+      adder.c.release(true);
+    }
+    const { rows } = await admin.query<{ observation_id: string; approval_request_id: string }>(
+      `SELECT m.observation_id, w.approval_request_id FROM app.uat_waiver_observations m
+         JOIN app.uat_waivers w ON w.id = m.waiver_id WHERE m.waiver_id = $1`,
+      [waiverId],
+    );
+    expect(rows).toEqual([{ observation_id: first, approval_request_id: requestId }]);
+  });
+
+  it('submits a waiver only with exactly critical_count observations, and freezes the count from then on (W2)', async () => {
+    const { scope, sessionId, projectId, observation, waiver, request } = await setup();
+    const waiverId = await waiver(projectId, sessionId, [await observation(sessionId)]);
+    const requestId = await request('uat_waiver', waiverId, 'pending');
+    const submit = () =>
+      exec(scope, 'UPDATE app.uat_waivers SET approval_request_id = $2 WHERE id = $1', [
+        waiverId,
+        requestId,
+      ]);
+    // One observation listed, two counted: refused when submitted, not only later at approval.
+    await exec(scope, 'UPDATE app.uat_waivers SET critical_count = 2 WHERE id = $1', [waiverId]);
+    await expect(submit()).rejects.toMatchObject(CHECK('uat_waivers_observations_check'));
+    await exec(scope, 'UPDATE app.uat_waivers SET critical_count = 1 WHERE id = $1', [waiverId]);
+    await submit();
+    // Submitted: the count is frozen with the list it describes.
+    await expect(
+      exec(scope, 'UPDATE app.uat_waivers SET critical_count = 2 WHERE id = $1', [waiverId]),
+    ).rejects.toMatchObject(CHECK('uat_waivers_immutable_check'));
+  });
+
+  it('completes a project only when no critical observation is open, a partial waiver not enough (W3)', async () => {
+    const { scope, sessionId, projectId, session, observation, approvedWaiver } = await setup();
+    await activeProjectReadyToClose(scope, projectId);
+    const a = await observation(sessionId);
+    const b = await observation(sessionId);
+    const { waiverId, requestId } = await approvedWaiver(projectId, sessionId, [a]);
+    await exec(
+      scope,
+      `UPDATE app.uat_observations SET status = 'waived', waiver_id = $2 WHERE id = $1`,
+      [a, waiverId],
+    );
+    const signOff = (state: 'done' | 'waived') =>
+      exec(
+        scope,
+        `INSERT INTO app.project_closure_checklists
+           (tenant_id, organization_id, project_id, item, state, waiver_approval_request_id, completed_at)
+         VALUES ($1, $2, $3, 'uat_signed_off', $4, $5, now())`,
+        [
+          scope.tenantId,
+          scope.organizationId,
+          projectId,
+          state,
+          state === 'waived' ? requestId : null,
+        ],
+      );
+    const blocked = CHECK('project_closure_checklists_uat_blocker_check');
+    // B is still open: the approved waiver of A alone signs off nothing.
+    await expect(signOff('waived')).rejects.toMatchObject(blocked);
+    await expect(signOff('done')).rejects.toMatchObject(blocked);
+    // B fixed, the item is waived; B then reopens before the completion.
+    const setB = (status: string) =>
+      exec(scope, 'UPDATE app.uat_observations SET status = $2 WHERE id = $1', [b, status]);
+    await setB('fixed');
+    await signOff('waived');
+    await setB('open');
+    const complete = () =>
+      exec(
+        scope,
+        `UPDATE app.projects SET status = 'completed', completed_at = now() WHERE id = $1`,
+        [projectId],
+      );
+    await expect(complete()).rejects.toMatchObject(CHECK('projects_uat_blocker_check'));
+    // An open critical observation of another session of the project blocks too.
+    await setB('fixed');
+    const other = await observation(await session(projectId));
+    await expect(complete()).rejects.toMatchObject(CHECK('projects_uat_blocker_check'));
+    await exec(scope, `UPDATE app.uat_observations SET status = 'closed' WHERE id = $1`, [other]);
+    await complete();
+    // Completed: no blocker can be raised or reopened in it.
+    const after = CHECK('uat_observations_completed_check');
+    await expect(setB('open')).rejects.toMatchObject(after);
+    await expect(observation(sessionId)).rejects.toMatchObject(after);
+  });
+
+  it('keeps a session in its project and an observation in its session (W3)', async () => {
+    const { scope, sessionId, session, observation } = await setup();
+    const other = await newProject(scope);
+    const otherSession = await session(other.projectId);
+    const observationId = await observation(sessionId);
+    await expect(
+      exec(scope, 'UPDATE app.uat_sessions SET project_id = $2 WHERE id = $1', [
+        sessionId,
+        other.projectId,
+      ]),
+    ).rejects.toMatchObject(CHECK('uat_sessions_project_immutable_check'));
+    await expect(
+      exec(scope, 'UPDATE app.uat_observations SET uat_session_id = $2 WHERE id = $1', [
+        observationId,
+        otherSession,
+      ]),
+    ).rejects.toMatchObject(CHECK('uat_observations_session_immutable_check'));
+  });
+
+  for (const first of ['completion', 'reopen'] as const) {
+    it(`serialises a reopened blocker and a concurrent completion on the project row, ${first} first (W3)`, async () => {
+      const { scope, sessionId, projectId, observation } = await setup();
+      await activeProjectReadyToClose(scope, projectId);
+      const b = await observation(sessionId);
+      await exec(scope, `UPDATE app.uat_observations SET status = 'fixed' WHERE id = $1`, [b]);
+      await exec(
+        scope,
+        `INSERT INTO app.project_closure_checklists
+           (tenant_id, organization_id, project_id, item, state, completed_at)
+         VALUES ($1, $2, $3, 'uat_signed_off', 'done', now())`,
+        [scope.tenantId, scope.organizationId, projectId],
+      );
+      const complete = [
+        `UPDATE app.projects SET status = 'completed', completed_at = now() WHERE id = $1`,
+        [projectId],
+      ] as const;
+      const reopen = [
+        `UPDATE app.uat_observations SET status = 'open' WHERE id = $1`,
+        [b],
+      ] as const;
+      const [held, raced] = first === 'completion' ? [complete, reopen] : [reopen, complete];
+      const holder = await openTx(scope);
+      const waiter = await openTx(scope);
+      try {
+        await holder.c.query(held[0], [...held[1]]);
+        // The waiter waits for the holder (on the project row; before W3 only on the tenant audit lock, after which it
+        // went through), then fails.
+        const outcome = await racedAfterCommit(holder.c, waiter, raced[0], [...raced[1]]);
+        expect(outcome).toMatchObject(
+          CHECK(
+            first === 'completion'
+              ? 'uat_observations_completed_check'
+              : 'projects_uat_blocker_check',
+          ),
+        );
+      } finally {
+        holder.c.release(true);
+        waiter.c.release(true);
+      }
+      const { rows } = await admin.query<{ status: string; observation: string }>(
+        `SELECT p.status, o.status AS observation FROM app.projects p, app.uat_observations o
+          WHERE p.id = $1 AND o.id = $2`,
+        [projectId, b],
+      );
+      expect(rows).toEqual([
+        first === 'completion'
+          ? { status: 'completed', observation: 'fixed' }
+          : { status: 'active', observation: 'open' },
+      ]);
+    });
+  }
 });
 
 describe('budgets (carry-forward 7 and 8)', () => {
