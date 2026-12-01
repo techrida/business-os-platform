@@ -128,25 +128,46 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
 ### Restoring the secrets archive
 
-Not yet run on a real server. On a host that has neither `/etc/bos/bos.env` nor `/var/lib/bos/runtime`, after first install step 3's pull and before core starts: zitadel-login cannot reach ZITADEL without `login-client.pat`, and a restored instance never writes it again. The file goes back into the `bos_zitadel-bootstrap` volume owned by the login image's user (uid 1001), mode 0600: zitadel-login does not run as root, so it must own the file it reads. Replace `<archive>` with the archive's path:
+Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` nor `/var/lib/bos/runtime`, from the unpacked bundle (first install step 1), in this order. Nothing in core may start before step 4: zitadel-api on an empty `zitadel` database creates a new instance.
 
-```sh
-(
-  set -e
-  umask 077
-  restore=$(mktemp -d)
-  trap 'rm -rf "$restore"' EXIT
-  tar -xzf <archive> -C "$restore"
-  install -d -m 700 /etc/bos /var/lib/bos
-  cp -a "$restore/etc/bos/bos.env" /etc/bos/bos.env
-  cp -a "$restore/var/lib/bos/runtime" /var/lib/bos/runtime
-  $DC --profile core run --rm --no-deps -T --user 0 --entrypoint sh -v bos_zitadel-bootstrap:/restore zitadel-login \
-    -c 'umask 077 && cat > /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat && chmod 0600 /restore/login-client.pat' \
-    < "$restore/zitadel-bootstrap/login-client.pat"
-)
-```
+1. Put the env file and the runtime directory back. `scripts/bos-dc.sh` needs the env file, so no `$DC` runs before this. Replace `<archive>` with the archive's path; `/root/bos-restore` keeps the PAT for step 3:
 
-Then restore the databases from the backups and start core as in first install step 3.
+   ```sh
+   (
+     set -e
+     umask 077
+     install -d -m 700 /root/bos-restore /etc/bos /var/lib/bos
+     tar -xzf <archive> -C /root/bos-restore
+     cp -a /root/bos-restore/etc/bos/bos.env /etc/bos/bos.env
+     cp -a /root/bos-restore/var/lib/bos/runtime /var/lib/bos/runtime
+   )
+   ```
+
+2. Pull every image:
+
+   ```sh
+   $DC --profile core --profile app --profile files --profile tools pull
+   ```
+
+3. Put `login-client.pat` back into the `bos_zitadel-bootstrap` volume. zitadel-login cannot reach ZITADEL without it, and a restored instance never writes it again. It belongs to the login image's user (uid 1001), mode 0600: zitadel-login does not run as root, so it must own the file it reads:
+
+   ```sh
+   (
+     set -e
+     $DC --profile core run --rm --no-deps -T --user 0 --entrypoint sh -v bos_zitadel-bootstrap:/restore zitadel-login \
+       -c 'umask 077 && cat > /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat && chmod 0600 /restore/login-client.pat' \
+       < /root/bos-restore/zitadel-bootstrap/login-client.pat
+     rm -rf /root/bos-restore
+   )
+   ```
+
+4. Start postgres alone and restore both databases from the backups (the restore runbook) before anything else in core starts:
+
+   ```sh
+   $DC --profile core up -d --wait postgres
+   ```
+
+5. Then start core, and the rest, as in first install steps 3 and 7.
 
 ## Upgrade
 
