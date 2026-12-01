@@ -361,34 +361,81 @@ async function seedRequest(
   });
 }
 
-/**
- * A project of `scope` with a draft UAT session and a pending waiver on it (no request named yet, so the deferred
- * observation-count trigger stays quiet), and an APPROVED uat_waiver request whose document is that waiver.
- */
-async function seedProjectWaiver(
-  scope: TxScope = scopeA,
-): Promise<{ projectId: string; requestId: string }> {
-  const { projectId, waiverId } = await withTx(db, scope, systemActor('test'), async (tx) => {
-    const { rows: project } = await tx.execute<{ id: string }>(
+/** A manual project of `scope` for the fixture customer, optionally delivering `salesOrderId`. */
+async function seedProject(scope: TxScope = scopeA, salesOrderId: string | null = null) {
+  const [row] = await withTx(db, scope, systemActor('test'), async (tx) => {
+    const { rows } = await tx.execute<{ id: string }>(
       sql`INSERT INTO app.projects (tenant_id, organization_id, code, name, origin, type, customer_party_id,
-            project_manager_user_id, manual_reason)
+            project_manager_user_id, manual_reason, sales_order_id)
           VALUES (${scope.tenantId}, ${scope.organizationId}, ${`PRJ-${randomUUID().slice(0, 8)}`}, 'Rollout',
-                  'manual', 'software', ${f.customerPartyId}, ${f.ownerUserId}, 'No handover yet')
+                  'manual', 'software', ${f.customerPartyId}, ${f.ownerUserId}, 'No handover yet',
+                  ${salesOrderId}::uuid)
           RETURNING id`,
     );
+    return rows;
+  });
+  return row!.id;
+}
+
+/**
+ * A milestone of `projectId`: a billing one naming schedule line `seq` of `salesOrderId` (the project's own order),
+ * or an internal one when `salesOrderId` is null.
+ */
+async function seedMilestone(
+  projectId: string,
+  salesOrderId: string | null,
+  seq: number | null,
+  scope: TxScope = scopeA,
+): Promise<string> {
+  return withTx(db, scope, systemActor('test'), async (tx) => {
+    const { rows } = await tx.execute<{ id: string }>(
+      sql`INSERT INTO app.project_milestones (tenant_id, organization_id, project_id, seq, title, sales_order_id,
+            sales_order_schedule_line_seq, billing_status)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${projectId},
+                  (SELECT coalesce(max(seq), 0) + 1 FROM app.project_milestones WHERE project_id = ${projectId}),
+                  'Go live', ${salesOrderId}::uuid, ${seq}::integer,
+                  ${salesOrderId === null ? 'not_billing' : 'pending'})
+          RETURNING id`,
+    );
+    return rows[0]!.id;
+  });
+}
+
+/** The project delivering `orderId` and its billing milestone on schedule line `seq` (what the caller passes). */
+async function seedBillingMilestone(
+  orderId: string,
+  seq = 2,
+): Promise<{ projectId: string; milestoneId: string }> {
+  const projectId = await seedProject(scopeA, orderId);
+  const milestoneId = await seedMilestone(projectId, orderId, seq);
+  return { projectId, milestoneId };
+}
+
+/**
+ * A draft UAT session (of `link.milestoneId` when given) of `link.projectId` (a new project when absent) with a
+ * pending waiver on it (no request named yet, so the deferred observation-count trigger stays quiet), and an
+ * APPROVED uat_waiver request whose document is that waiver.
+ */
+async function seedProjectWaiver(
+  link: { projectId: string; milestoneId?: string | null } | null = null,
+  scope: TxScope = scopeA,
+): Promise<{ projectId: string; requestId: string }> {
+  const projectId = link?.projectId ?? (await seedProject(scope));
+  const milestoneId = link?.milestoneId ?? null;
+  const waiverId = await withTx(db, scope, systemActor('test'), async (tx) => {
     const { rows: session } = await tx.execute<{ id: string }>(
-      sql`INSERT INTO app.uat_sessions (tenant_id, organization_id, project_id, title)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${project[0]!.id}, 'UAT round 1')
+      sql`INSERT INTO app.uat_sessions (tenant_id, organization_id, project_id, milestone_id, title)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${projectId}, ${milestoneId}::uuid, 'UAT round 1')
           RETURNING id`,
     );
     const { rows: waiver } = await tx.execute<{ id: string }>(
       sql`INSERT INTO app.uat_waivers (tenant_id, organization_id, project_id, uat_session_id, reason, amount_npr,
             critical_count, requested_by)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${project[0]!.id}, ${session[0]!.id},
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${projectId}, ${session[0]!.id},
                   'Go live with the known defect', 0, 1, ${f.ownerUserId})
           RETURNING id`,
     );
-    return { projectId: project[0]!.id, waiverId: waiver[0]!.id };
+    return waiver[0]!.id;
   });
   const requestId = await seedRequest('uat_waiver', 'approved', scope, waiverId);
   return { projectId, requestId };
@@ -410,6 +457,7 @@ const auditRows = async (orderId: string) =>
     )
   ).rows;
 
+/** A body for `salesOrderId`; its project and milestone ids are random unless overridden (see seedBillingMilestone). */
 const input = (
   salesOrderId: string,
   overrides: Partial<MarkBillableFromDelivery> = {},
@@ -434,10 +482,11 @@ const markFromDelivery = (body: MarkBillableFromDelivery, actor: Actor = SYSTEM,
 describe('SalesOrdersService.markBillableFromDelivery', () => {
   it('marks a planned line billable with the first evidence id, bumps the order version, audits and notifies Finance', async () => {
     const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
     const before = await orderRow(orderId);
     const docA = await seedDocument(scopeA, 'clean');
     const docB = await seedDocument();
-    const body = input(orderId, { evidenceDocumentIds: [docA, docB] });
+    const body = input(orderId, { ...link, evidenceDocumentIds: [docA, docB] });
 
     const result = await markFromDelivery(body);
     expect(result).toEqual({
@@ -489,13 +538,50 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
 
   it('records a staff actor as the one who marked the line', async () => {
     const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
     const doc = await seedDocument();
-    await markFromDelivery(input(orderId, { evidenceDocumentIds: [doc] }), staffActor());
+    await markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: [doc] }), staffActor());
     expect((await lineBySeq(orderId, 2)).billableMarkedBy).toBe(f.ownerUserId);
+  });
+
+  it('refuses a milestone that is not this project’s billing milestone on this line (422) and changes nothing', async () => {
+    const orderId = await confirmedOrderId();
+    const ours = await seedBillingMilestone(orderId);
+    const ourOtherLine = await seedMilestone(ours.projectId, orderId, 3);
+    const ourInternal = await seedMilestone(ours.projectId, null, null);
+    const otherProject = await seedProject();
+    const theirMilestone = await seedMilestone(otherProject, null, null);
+    const doc = await seedDocument();
+    const before = await orderRow(orderId);
+    const cases: Partial<MarkBillableFromDelivery>[] = [
+      // A milestone of another project, claimed for ours.
+      { projectId: ours.projectId, milestoneId: theirMilestone },
+      // Our milestone, claimed by another project.
+      { projectId: otherProject, milestoneId: ours.milestoneId },
+      // Our milestone of another schedule line, and an internal one.
+      { projectId: ours.projectId, milestoneId: ourOtherLine },
+      { projectId: ours.projectId, milestoneId: ourInternal },
+      // An unknown milestone, and an unknown project.
+      { projectId: ours.projectId, milestoneId: randomUUID() },
+      { projectId: randomUUID(), milestoneId: ours.milestoneId },
+    ];
+    for (const ids of cases) {
+      expect(
+        await statusOf(markFromDelivery(input(orderId, { ...ids, evidenceDocumentIds: [doc] }))),
+      ).toEqual({ status: 422, code: 'milestone_not_linked' });
+    }
+    expect(await lineBySeq(orderId, 2)).toMatchObject({
+      status: 'planned',
+      billableMarkedAt: null,
+    });
+    expect((await orderRow(orderId)).version).toBe(before.version);
+    expect(await auditRows(orderId)).toHaveLength(0);
+    expect(deliveryNotices()).toHaveLength(0);
   });
 
   it('refuses evidence that is missing, removed, of another entity or infected (422) and changes nothing', async () => {
     const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
     const removed = await seedDocument();
     await withTx(db, scopeA, systemActor('test'), (tx) =>
       tx.update(documents).set({ removedAt: NOW }).where(eq(documents.id, removed)),
@@ -509,10 +595,31 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
     const good = await seedDocument();
     for (const bad of cases) {
       expect(
-        await statusOf(markFromDelivery(input(orderId, { evidenceDocumentIds: [good, bad] }))),
+        await statusOf(
+          markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: [good, bad] })),
+        ),
       ).toEqual({ status: 422, code: 'invalid_evidence_document' });
     }
     expect((await lineBySeq(orderId, 2)).status).toBe('planned');
+    expect((await orderRow(orderId)).version).toBe(1);
+    expect(await auditRows(orderId)).toHaveLength(0);
+    expect(deliveryNotices()).toHaveLength(0);
+  });
+
+  it('refuses an infected document named by an upper-case id (422) and changes nothing', async () => {
+    const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
+    const infected = (await seedDocument(scopeA, 'infected')).toUpperCase();
+    const good = await seedDocument(scopeA, 'clean');
+    for (const ids of [[infected], [good.toUpperCase(), infected], [infected, infected]]) {
+      expect(
+        await statusOf(markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: ids }))),
+      ).toEqual({ status: 422, code: 'invalid_evidence_document' });
+    }
+    expect(await lineBySeq(orderId, 2)).toMatchObject({
+      status: 'planned',
+      billableEvidenceDocumentId: null,
+    });
     expect((await orderRow(orderId)).version).toBe(1);
     expect(await auditRows(orderId)).toHaveLength(0);
     expect(deliveryNotices()).toHaveLength(0);
@@ -558,8 +665,9 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
 
   it('replays the same key and body without a second bump, audit row or notice', async () => {
     const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
     const doc = await seedDocument();
-    const body = input(orderId, { evidenceDocumentIds: [doc] });
+    const body = input(orderId, { ...link, evidenceDocumentIds: [doc] });
     const first = await markFromDelivery(body);
     const again = await markFromDelivery(body);
     expect(first.replayed).toBe(false);
@@ -569,12 +677,57 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
     expect(deliveryNotices()).toHaveLength(1);
   });
 
+  it('replays the key under another actor (and its upper-case form) with the first result, once', async () => {
+    const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
+    const doc = await seedDocument();
+    const body = input(orderId, {
+      ...link,
+      evidenceDocumentIds: [doc],
+      idempotencyKey: randomUUID(),
+    });
+    const first = await markFromDelivery(body, SYSTEM);
+    expect(first.replayed).toBe(false);
+    expect(await markFromDelivery(body, staffActor())).toEqual({ ...first, replayed: true });
+    expect(
+      await markFromDelivery(
+        {
+          ...body,
+          salesOrderId: orderId.toUpperCase(),
+          evidenceDocumentIds: [doc.toUpperCase()],
+          idempotencyKey: body.idempotencyKey.toUpperCase(),
+        },
+        systemActor('p5-delivery-other'),
+      ),
+    ).toEqual({ ...first, replayed: true });
+    expect((await orderRow(orderId)).version).toBe(2);
+    expect(await auditRows(orderId)).toHaveLength(1);
+    expect(deliveryNotices()).toHaveLength(1);
+    expect(await lineBySeq(orderId, 2)).toMatchObject({
+      status: 'billable',
+      billableMarkedBy: null,
+    });
+
+    // The same key with another body is refused, whoever sends it.
+    const other = await seedDocument();
+    expect(
+      await statusOf(
+        markFromDelivery(
+          { ...body, evidenceDocumentIds: [other] },
+          systemActor('p5-delivery-third'),
+        ),
+      ),
+    ).toEqual({ status: 422, code: 'idempotency_key_reused' });
+    expect((await orderRow(orderId)).version).toBe(2);
+  });
+
   it('refuses a line already billable under another key (409 schedule_line_not_planned)', async () => {
     const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
     const doc = await seedDocument();
-    await markFromDelivery(input(orderId, { evidenceDocumentIds: [doc] }));
+    await markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: [doc] }));
     expect(
-      await statusOf(markFromDelivery(input(orderId, { evidenceDocumentIds: [doc] }))),
+      await statusOf(markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: [doc] }))),
     ).toEqual({ status: 409, code: 'schedule_line_not_planned' });
     // The advance line (seq 1) is billable from the confirm already.
     expect(
@@ -587,6 +740,7 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
 
   it('takes the waiver trigger only with an APPROVED uat_waiver request of this entity, with no evidence', async () => {
     const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
     const refused = [
       await seedRequest('uat_waiver', 'pending'),
       await seedRequest('change_request', 'approved'),
@@ -597,16 +751,20 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
       expect(
         await statusOf(
           markFromDelivery(
-            input(orderId, { trigger: 'waiver_approved', waiverApprovalRequestId: requestId }),
+            input(orderId, {
+              ...link,
+              trigger: 'waiver_approved',
+              waiverApprovalRequestId: requestId,
+            }),
           ),
         ),
       ).toEqual({ status: 422, code: 'waiver_not_approved' });
     }
     expect((await lineBySeq(orderId, 2)).status).toBe('planned');
 
-    const { projectId, requestId: approved } = await seedProjectWaiver();
+    const { requestId: approved } = await seedProjectWaiver(link);
     const body = input(orderId, {
-      projectId,
+      ...link,
       trigger: 'waiver_approved',
       waiverApprovalRequestId: approved,
     });
@@ -621,23 +779,41 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
     });
   });
 
-  it('refuses an approved waiver of another project (422 waiver_not_approved) and changes nothing', async () => {
+  it('refuses an approved waiver of another project or of another milestone (422) and changes nothing', async () => {
     const orderId = await confirmedOrderId();
-    const ours = await seedProjectWaiver();
+    const ours = await seedBillingMilestone(orderId);
     const theirs = await seedProjectWaiver();
+    const ourOtherMilestone = await seedMilestone(ours.projectId, null, null);
+    const ourOtherMilestoneWaiver = await seedProjectWaiver({
+      projectId: ours.projectId,
+      milestoneId: ourOtherMilestone,
+    });
     const before = await orderRow(orderId);
+    const waiverBody = (overrides: Partial<MarkBillableFromDelivery>) =>
+      input(orderId, { ...ours, trigger: 'waiver_approved', ...overrides });
+    // Our project and milestone, with their waiver.
+    expect(
+      await statusOf(markFromDelivery(waiverBody({ waiverApprovalRequestId: theirs.requestId }))),
+    ).toEqual({ status: 422, code: 'waiver_not_approved' });
+    // Their project and waiver, pointed at our milestone and line.
     expect(
       await statusOf(
         markFromDelivery(
-          input(orderId, {
-            projectId: ours.projectId,
-            trigger: 'waiver_approved',
-            waiverApprovalRequestId: theirs.requestId,
-          }),
+          waiverBody({ projectId: theirs.projectId, waiverApprovalRequestId: theirs.requestId }),
+        ),
+      ),
+    ).toEqual({ status: 422, code: 'milestone_not_linked' });
+    // A waiver of our project, but from the UAT of another milestone.
+    expect(
+      await statusOf(
+        markFromDelivery(
+          waiverBody({ waiverApprovalRequestId: ourOtherMilestoneWaiver.requestId }),
         ),
       ),
     ).toEqual({ status: 422, code: 'waiver_not_approved' });
     expect(await lineBySeq(orderId, 2)).toMatchObject({ status: 'planned' });
     expect((await orderRow(orderId)).version).toBe(before.version);
+    expect(await auditRows(orderId)).toHaveLength(0);
+    expect(deliveryNotices()).toHaveLength(0);
   });
 });

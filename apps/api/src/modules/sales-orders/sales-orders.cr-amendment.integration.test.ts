@@ -342,20 +342,54 @@ const amendment = (
 const amend = (body: ChangeRequestAmendmentInput) =>
   withTx(db, scopeA, SYSTEM, (tx) => service.applyChangeRequestAmendment(tx, scopeA, SYSTEM, body));
 
+/** The project delivering `orderId` (made once per order) and a billing milestone on its schedule line `seq`. */
+async function billingMilestone(
+  orderId: string,
+  seq: number,
+): Promise<{ projectId: string; milestoneId: string }> {
+  return withTx(db, scopeA, systemActor('test'), async (tx) => {
+    const { rows: existing } = await tx.execute<{ id: string }>(
+      sql`SELECT id FROM app.projects WHERE sales_order_id = ${orderId}`,
+    );
+    const projectId =
+      existing[0]?.id ??
+      (
+        await tx.execute<{ id: string }>(
+          sql`INSERT INTO app.projects (tenant_id, organization_id, code, name, origin, type, customer_party_id,
+                project_manager_user_id, manual_reason, sales_order_id)
+              SELECT tenant_id, organization_id, ${`PRJ-${randomUUID().slice(0, 8)}`}, 'Rollout', 'manual',
+                     'software', customer_party_id, created_by, 'No handover yet', id
+                FROM app.sales_orders WHERE id = ${orderId}
+              RETURNING id`,
+        )
+      ).rows[0]!.id;
+    const { rows } = await tx.execute<{ id: string }>(
+      sql`INSERT INTO app.project_milestones (tenant_id, organization_id, project_id, seq, title, sales_order_id,
+            sales_order_schedule_line_seq, billing_status)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${projectId},
+                  (SELECT coalesce(max(seq), 0) + 1 FROM app.project_milestones WHERE project_id = ${projectId}),
+                  'Go live', ${orderId}, ${seq}, 'pending')
+          RETURNING id`,
+    );
+    return { projectId, milestoneId: rows[0]!.id };
+  });
+}
+
 /** A planned line made billable through the P5 delivery seam (a clean sign-off document as evidence). */
 async function markBillable(orderId: string, seq: number): Promise<void> {
+  const { projectId, milestoneId } = await billingMilestone(orderId, seq);
   const [doc] = await withTx(db, scopeA, systemActor('test'), (tx) =>
     tx
       .insert(documents)
-      .values({ ...scopeA, ownerType: 'project_milestone', ownerId: randomUUID() })
+      .values({ ...scopeA, ownerType: 'project_milestone', ownerId: milestoneId })
       .returning({ id: documents.id }),
   );
   await withTx(db, scopeA, SYSTEM, (tx) =>
     service.markBillableFromDelivery(tx, scopeA, SYSTEM, {
       salesOrderId: orderId,
       scheduleLineSeq: seq,
-      projectId: randomUUID(),
-      milestoneId: randomUUID(),
+      projectId,
+      milestoneId,
       trigger: 'milestone_sign_off',
       evidenceDocumentIds: [doc!.id],
       waiverApprovalRequestId: null,
