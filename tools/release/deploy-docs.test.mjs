@@ -274,6 +274,15 @@ test('RELEASE.md requires the Compose version bos-dc.sh checks for, 2.24.4', () 
   assert.match(req, /!override/);
 });
 
+// make-prod-env.sh refuses an env file with no ZITADEL SMTP host and sender, and an instance installed before it
+// asked for them has none.
+test('upgrade step 1 says an older instance re-runs make-prod-env.sh with --no-zitadel-smtp or its SMTP values', () => {
+  const up = section('Upgrade');
+  const step1 = up.slice(up.indexOf('\n1. '), up.indexOf('\n2. '));
+  assert.match(step1, /--no-zitadel-smtp/);
+  assert.match(step1, /--zitadel-smtp-host/);
+});
+
 // zitadel-api writes login-client.pat into the bos_zitadel-bootstrap volume only when it first creates the
 // instance, so a host rebuilt from backups never gets it again unless the archive carries it.
 test('the secrets archive carries login-client.pat, and RELEASE.md says how to put it back for zitadel-login', () => {
