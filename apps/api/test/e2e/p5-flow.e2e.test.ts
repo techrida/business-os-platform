@@ -762,4 +762,38 @@ describe('P5 projects and delivery lifecycle', () => {
     ).toEqual([{ status: 'billable' }]);
   });
 
+  it('8. Portal views hide internal data and another customer cannot read the project', async () => {
+    const paths = [
+      '/v1/portal/projects',
+      portal(),
+      portal() + '/milestones',
+      portal() + '/comments',
+      portal() + '/documents',
+      portal() + '/documents/' + sharedDoc + '/link',
+      portal() + '/change-requests',
+      portal() + '/change-requests/' + cr.id,
+      portal() + '/uat',
+      portal() + '/uat/' + uat.id,
+    ];
+    const internalKeys =
+      /"(?:cost_delta|costDelta|effort_hours_delta|effortHoursDelta|margin_impact_percent|marginImpactPercent|internal_approval_request_id|internalApprovalRequestId|internalCostImpactNpr|marginImpactPct|effortHours|budgetImpact|scopeImpact|approvalRequestId|workItems|work_items|costRates|cost_rates|frozenCostRate|computedCost|budget|budgets|budgetCostNpr|margin)"\s*:/i;
+    for (const path of paths) {
+      const own = JSON.stringify(await get(path, 'admin'));
+      for (const secret of [
+        itemName,
+        internalComment,
+        costDelta,
+        hourlyRate,
+        budgetTotal,
+        '1098888.88',
+      ])
+        expect(own).not.toContain(secret);
+      expect(own).not.toMatch(internalKeys);
+      if (path === '/v1/portal/projects') {
+        expect(own).toContain(project.id);
+        expect(JSON.stringify(await get(path, 'other'))).not.toContain(project.id);
+      } else await call('get', path, 'other', undefined, 404);
+    }
+  });
+
 });
