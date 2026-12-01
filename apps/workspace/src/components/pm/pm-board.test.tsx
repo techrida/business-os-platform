@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { click, fill, mountForm } from '@/test/form-interactions';
 import { PmBoardClient } from './pm-board-client';
+import { PmGanttView } from './pm-gantt-view';
 import {
   PM_ONLY_ASSIGN_REASON,
   parsePmFilterSearchParams,
@@ -233,6 +234,100 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it('loads priority groups and keeps saved target-date order when switching to Kanban', async () => {
+  const data = board();
+  data.workItems[1] = { ...data.workItems[1]!, priority: 'high', targetDate: '2026-12-15' };
+  data.workItems[2] = { ...data.workItems[2]!, priority: 'low', targetDate: '2026-12-01' };
+  data.views.push({
+    id: 'deadlines',
+    projectId,
+    name: 'Upcoming deadlines',
+    ownerUserId: 'owner',
+    shared: false,
+    version: 1,
+    filters: {},
+    displayFilters: {
+      layout: 'list',
+      groupBy: 'priority',
+      orderBy: 'target_date',
+      showSubItems: true,
+    },
+  });
+  await mount(data);
+  await click(button('Saved views'));
+  const view = [...document.querySelectorAll('[role="option"]')].find(
+    (option) => option.textContent?.trim() === 'Upcoming deadlines',
+  );
+  await click(view ?? null);
+  for (const [heading, name] of [
+    ['High', 'Check draft'],
+    ['Low', 'Publish notes'],
+  ] as const) {
+    const group = button(new RegExp('^' + heading + '\\s*1$')).closest('section')!;
+    expect(button(name, group)).toBeTruthy();
+  }
+  await click(button('Kanban', document.querySelector('[aria-label="Layout"]')!));
+  const titles = document.querySelectorAll('section[aria-label="Review"] article > button');
+  expect(Array.from(titles, (title) => title.textContent)).toEqual([
+    'Publish notes',
+    'Check draft',
+  ]);
+
+  const source = adapter.sources.get(button('Write outline').closest('article')!)!();
+  const dropOnColumn = async (name: string) => {
+    const column = document.querySelector<HTMLElement>(`section[aria-label="${name}"]`)!;
+    const target = adapter.targets.get(column)!({ input: { clientX: 0, clientY: 0 } });
+    await act(() => {
+      for (const drop of adapter.monitors)
+        drop({
+          source: { data: source },
+          location: { current: { dropTargets: [{ data: target }] } },
+        });
+      return Promise.resolve();
+    });
+  };
+  await dropOnColumn('To do');
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ ...data.workItems[0], stateId: reviewId, version: 8 }),
+  );
+  await dropOnColumn('Review');
+  expect(fetchMock.mock.calls[0]?.[0]).toBe(workPath + '/draft/move');
+  expect(button('Write outline').closest('section')?.getAttribute('aria-label')).toBe('Review');
+});
+
+it('renders the final calendar day at every timeline zoom', async () => {
+  const data = board();
+  mounted = await mountForm(
+    <PmGanttView
+      projectCode={data.project.code}
+      states={data.states}
+      items={[{ ...data.workItems[0]!, targetDate: '9999-12-31' }]}
+      milestones={[]}
+      team={data.team}
+      capabilities={data.capabilities}
+      initialAnchorDate="9996-01-01"
+      onSelectItem={vi.fn()}
+      onUpdateItemDates={vi.fn()}
+    />,
+  );
+  const pane = document.querySelector<HTMLElement>('[aria-label="Timeline dates"]')!;
+  for (const [zoom, lastTick] of [
+    ['Week', 'Dec 31'],
+    ['Month', 'Dec 26'],
+    ['Quarter', 'Dec 9999'],
+  ] as const) {
+    await click(button(zoom));
+    const width = parseFloat((pane.firstElementChild as HTMLElement).style.width);
+    act(() => {
+      pane.scrollLeft = width - 1;
+      pane.dispatchEvent(new Event('scroll'));
+    });
+    expect(pane.textContent).toContain(lastTick);
+    expect(button(/Write outline/).textContent).toContain('Due 9999-12-31');
+  }
+});
+
 it('switches among five layouts and renders the work item in each', async () => {
   await mount();
   const layouts = [
@@ -371,6 +466,24 @@ it('writes a selected filter to the URL immediately and fetches the same filter 
   });
 });
 
+it.each([
+  ['a rebalanced version', 9, 80, 220],
+  ['a colliding order', 8, 1, 1 + Number.EPSILON],
+] as const)('refreshes sibling items after a move with %s', async (_, version, first, last) => {
+  const data = board();
+  data.workItems[1]!.sortOrder = first;
+  data.workItems[2]!.sortOrder = last;
+  await mount(data);
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 150, version }),
+  );
+  await dropOutlineBeforePublish();
+  expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET'])).toEqual([
+    [workPath + '/draft/move', 'POST'],
+    [workPath, 'GET'],
+  ]);
+});
+
 it('replaces a conflicting move with the latest work items', async () => {
   const data = board();
   await mount(data);
@@ -476,4 +589,99 @@ it('requires confirmation to delete your comment and leaves another author’s c
   expect(init?.method).toBe('DELETE');
   expect(drawer.textContent).not.toContain('Review on Tuesday');
   expect(drawer.textContent).toContain('Check the dates');
+});
+
+it.each([
+  { manager: true, assigned: false, progress: true, editable: true },
+  { manager: false, assigned: true, progress: false, editable: false },
+])(
+  'gates drawer progress for manager=$manager, assigned=$assigned, grant=$progress',
+  async ({ manager, assigned, progress, editable }) => {
+    const data = board(manager);
+    data.capabilities.canWriteWorkItems = false;
+    data.capabilities.canProgressWorkItems = progress;
+    data.workItems[0]!.assigneeUserIds = assigned ? [data.capabilities.currentUserId] : [];
+    await mount(data);
+    const drawer = await openDrawer();
+    expect(button('To do', drawer).disabled).toBe(!editable);
+    expect(drawer.textContent?.includes('Save description')).toBe(editable);
+    expect(drawer.textContent?.includes('Add comment')).toBe(editable);
+  },
+);
+
+it('keeps the original edit version and unsaved title until a drawer conflict is resolved', async () => {
+  const data = board();
+  const original = data.workItems[0]!;
+  await mount(data);
+  const drawer = await openDrawer();
+  const title = drawer.querySelector<HTMLInputElement>('[aria-label="Work item title"]')!;
+  await fill(title, 'Unsaved title');
+
+  const assigned = { ...original, assigneeUserIds: [], version: original.version + 1 };
+  fetchMock.mockResolvedValueOnce(Response.json(assigned));
+  await click(drawer.querySelector('[aria-label="Remove Rina"]'));
+  fetchMock.mockClear();
+
+  const latest = { ...assigned, name: 'Latest title', version: assigned.version + 1 };
+  fetchMock.mockResolvedValueOnce(Response.json({ message: 'Version conflict' }, { status: 409 }));
+  fetchMock.mockResolvedValueOnce(Response.json([latest]));
+  await click(button('Save changes', drawer));
+
+  expect(jsonBody(fetchMock.mock.calls[0]![1])).toEqual({
+    name: 'Unsaved title',
+    expectedVersion: original.version,
+  });
+  expect(fetchMock.mock.calls[1]?.[0]).toBe(workPath);
+  expect(title.value).toBe('Unsaved title');
+  expect(drawer.querySelector('[role="alert"]')?.textContent).toContain(
+    'This work item was updated elsewhere. Review the latest values, or discard your unsaved edits.',
+  );
+  await click(button('Discard unsaved edits', drawer));
+  expect(title.value).toBe('Latest title');
+  expect(drawer.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('keeps the description edit version and retries against the latest version only after confirmation', async () => {
+  const data = board();
+  const original = data.workItems[0]!;
+  await mount(data);
+  const drawer = await openDrawer();
+  const editor = drawer.querySelector<HTMLElement>(
+    '[contenteditable="true"][aria-label="Description"]',
+  )!;
+  await act(async () => {
+    editor.querySelector('p')!.textContent = 'Description draft';
+    await Promise.resolve();
+  });
+
+  const assigned = { ...original, assigneeUserIds: [], version: original.version + 1 };
+  fetchMock.mockResolvedValueOnce(Response.json(assigned));
+  await click(drawer.querySelector('[aria-label="Remove Rina"]'));
+  fetchMock.mockClear();
+  const latest = {
+    ...assigned,
+    descriptionHtml: '<p>Server revision</p>',
+    version: assigned.version + 1,
+  };
+  fetchMock.mockResolvedValueOnce(Response.json({ message: 'Version conflict' }, { status: 409 }));
+  fetchMock.mockResolvedValueOnce(Response.json([latest]));
+  await click(button('Save description', drawer));
+
+  const descriptionHtml = '<p>Description draft</p>';
+  expect(jsonBody(fetchMock.mock.calls[0]![1])).toEqual({
+    descriptionHtml,
+    expectedVersion: original.version,
+  });
+  expect(editor.textContent).toBe('Description draft');
+  expect(button('Save description', drawer).disabled).toBe(true);
+  await click(button('Keep edits against latest version', drawer));
+  fetchMock.mockClear();
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ ...latest, descriptionHtml, version: latest.version + 1 }),
+  );
+  await click(button('Save description', drawer));
+  expect(jsonBody(fetchMock.mock.calls[0]![1])).toEqual({
+    descriptionHtml,
+    expectedVersion: latest.version,
+  });
 });

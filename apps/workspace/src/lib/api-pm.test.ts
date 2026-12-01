@@ -192,12 +192,15 @@ const document = {
   versions: [version],
 };
 
-it('validates the complete document shape and hydrates shared rows independently', async () => {
+it('validates the complete document shape', async () => {
   reply(document);
   expect(await pm.getPmDocument(session, id)).toEqual(document);
   expect(apiFetch).toHaveBeenCalledWith(session, '/v1/documents/' + id, undefined);
   reply({ ...document, versions: [{ ...version, unexpected: true }] });
   await expect(pm.getPmDocument(session, id)).rejects.toMatchObject({ status: 502 });
+});
+
+it.each([403, 404])('hydrates clean files alongside a document returning %i', async (status) => {
   const shared = {
     id,
     projectId: id,
@@ -207,8 +210,8 @@ it('validates the complete document shape and hydrates shared rows independently
     sharedByUserId: id,
     createdAt: date,
   };
-  reply(document);
-  vi.mocked(apiFetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+  reply({ ...document, versions: [{ ...version, status: 'clean' }] });
+  vi.mocked(apiFetch).mockResolvedValueOnce(new Response(null, { status }));
   expect(
     await pm.hydrateSharedDocuments(session, [shared, { ...shared, documentId: other }]),
   ).toEqual([
@@ -219,7 +222,7 @@ it('validates the complete document shape and hydrates shared rows independently
         versionId: other,
         filename: 'plan.pdf',
         sizeBytes: 3,
-        status: 'quarantined',
+        status: 'clean',
         mimeType: 'application/pdf',
         declaredMime: 'application/pdf',
       },

@@ -230,6 +230,7 @@ it('polls the latest version and refuses a document from another project', async
     .mockResolvedValueOnce(document)
     .mockResolvedValueOnce({ ...document, ownerId: workItemId });
   const response = await statusRoute.GET(request('GET'), params);
+  expect(routeSession).toHaveBeenCalledWith({ slide: false });
   expect(await response.json()).toEqual({
     documentId: workItemId,
     versionId: projectId,
@@ -269,6 +270,7 @@ it('requires a PM document owner in this project before deleting', async () => {
   expect((await statusRoute.DELETE(request('DELETE'), params)).status).toBe(404);
   expect(removeDocument).not.toHaveBeenCalled();
   expect((await statusRoute.DELETE(request('DELETE'), params)).status).toBe(204);
+  expect(routeSession).toHaveBeenLastCalledWith({ slide: true });
   expect(removeDocument).toHaveBeenCalledWith(session, workItemId);
 });
 it('checks work-item document project reach before status or removal', async () => {

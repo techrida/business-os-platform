@@ -62,3 +62,15 @@ it('keeps native title attributes off project management controls', () => {
   }
   expect(violations).toEqual([]);
 });
+
+it('keeps internal decision, phase and story tags out of project management screens', () => {
+  const internalTag = /\bD15\b|\bD-P5-\d+\b|\bP5-U\d+\b|\bUS-2\d\d\b|\bPhase\s+5\b/i;
+  const screens = [...sources(components), ...sources(join(src, 'app/(app)/projects'))].filter(
+    (path) => path.endsWith('.tsx'),
+  );
+  expect(
+    screens
+      .filter((path) => internalTag.test(readFileSync(path, 'utf8')))
+      .map((path) => relative(src, path)),
+  ).toEqual([]);
+});
