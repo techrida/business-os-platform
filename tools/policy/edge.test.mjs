@@ -296,3 +296,23 @@ test('export-ca.sh replaces the certificate only after a non-empty copy', () => 
   assert.equal(r.cert, 'NEW-CERT');
   assert.deepEqual(r.leftovers, []);
 });
+
+test('prod answers 404 on the mail host (no mailpit there) while dev keeps proxying to mailpit', () => {
+  const mail = siteBlocks.find((b) => b.label === '{$MAIL_HOST:mail.localhost}');
+  assert.ok(mail, 'MAIL_HOST site');
+  // The prod-only import comes before the proxy, so its 404 wins; dev mounts nothing and keeps the proxy.
+  const importAt = mail.lines.indexOf('import /etc/caddy/mail.d/*');
+  assert.ok(importAt >= 0, 'the mail site imports /etc/caddy/mail.d/*');
+  assert.equal(findBlocks(mail, /^reverse_proxy \{\$MAIL_UPSTREAM:mailpit:8025\}$/).length, 1);
+
+  assert.match(
+    prod,
+    /source: \.\.\/caddy\/mail-disabled\.caddy\s+target: \/etc\/caddy\/mail\.d\/disabled\.caddy\s+read_only: true/,
+  );
+  const disabled = read('infra/caddy/mail-disabled.caddy');
+  const lines = disabled
+    .split('\n')
+    .map((l) => l.replace(/#.*$/, '').trim())
+    .filter(Boolean);
+  assert.deepEqual(lines, ['respond 404']);
+});
