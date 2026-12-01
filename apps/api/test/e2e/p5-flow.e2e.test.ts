@@ -399,6 +399,18 @@ describe('P5 projects and delivery lifecycle', () => {
       422,
     );
     await post(path, 'outsider', { name: 'Unassigned work' }, 403);
+    // Operations Head holds both grants tenant-wide, but is not this project's PM.
+    expect(
+      (
+        await world.pool.query(
+          "SELECT permission FROM app.role_permissions WHERE tenant_id=$1 AND role_key='operations_head' AND permission IN ('pm.work_item.write','pm.work_item.assign') ORDER BY permission",
+          [scope.tenantId],
+        )
+      ).rows,
+    ).toEqual([{ permission: 'pm.work_item.assign' }, { permission: 'pm.work_item.write' }]);
+    expect(await post(path, 'escalation', { name: 'Not the project PM' }, 403)).toMatchObject({
+      error: { code: 'forbidden', reason: 'pm_only' },
+    });
     await post(
       path + '/' + item.id + '/assign',
       'outsider',
@@ -412,6 +424,30 @@ describe('P5 projects and delivery lifecycle', () => {
       200,
     );
     expect(item.assigneeUserIds).toEqual([people.employee!.userId]);
+    const storedAssignees = async () =>
+      (
+        await world.pool.query(
+          'SELECT user_id FROM app.pm_work_item_assignees WHERE work_item_id=$1 ORDER BY user_id',
+          [item.id],
+        )
+      ).rows;
+    expect(await storedAssignees()).toEqual([{ user_id: people.employee!.userId }]);
+    expect(
+      await post(
+        path + '/' + item.id + '/assign',
+        'escalation',
+        {
+          expectedVersion: item.version,
+          assigneeUserIds: [people.pm!.userId],
+        },
+        403,
+      ),
+    ).toMatchObject({ error: { code: 'forbidden', reason: 'pm_only' } });
+    expect(await storedAssignees()).toEqual([{ user_id: people.employee!.userId }]);
+    expect(await get<PmWorkItemDto>(path + '/' + item.id, 'pm')).toMatchObject({
+      version: item.version,
+      assigneeUserIds: item.assigneeUserIds,
+    });
     const states = await get<PmStateDto[]>(PM() + '/states', 'employee');
     const started = states.find((s) => s.group === 'started')!;
     item = await post<PmWorkItemDto>(
