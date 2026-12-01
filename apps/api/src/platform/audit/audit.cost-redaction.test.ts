@@ -169,3 +169,112 @@ describe('GET /v1/audit cost figures (D29)', () => {
     expect(JSON.stringify((await controller.list({})).items)).not.toContain('720.00');
   });
 });
+
+// P5 labour cost (D-P5-07): rate cards need cost_rate.read, timesheet costs need timesheet.cost.read, each on its own.
+describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
+  const rateBefore = {
+    id: id(90),
+    user_id: id(91),
+    effective_from: '2026-11-01',
+    hourly_rate: '1250.00',
+    daily_rate: '10000.00',
+    cost_rate: '1250.00',
+    currency: 'NPR',
+  };
+  const rateAfter = { ...rateBefore, hourly_rate: '1300.00', daily_rate: '10400.00' };
+  const entryAfter = {
+    id: id(92),
+    project_id: id(93),
+    work_date: '2026-11-20',
+    hours: '8.00',
+    billable: true,
+    status: 'approved',
+    frozen_cost_rate: '1300.00',
+    frozen_hourly_rate: '1300.00',
+    computed_cost: '10400.00',
+  };
+  const timesheetRequest = {
+    id: id(94),
+    document_type: 'timesheet_entry',
+    status: 'pending',
+    snapshot: { hours: '8.00', computedCost: '10400.00', frozenCostRate: '1300.00' },
+  };
+
+  function p5Page() {
+    seq = 0;
+    return [
+      event('employee_cost_rates', rateBefore, rateAfter),
+      event('timesheet_entries', null, entryAfter),
+      event('approval_requests', null, timesheetRequest),
+      event('quotation_lines', lineBefore, lineAfter),
+    ];
+  }
+
+  beforeEach(() => {
+    fakeAudit.list.mockResolvedValue(p5Page());
+  });
+
+  it('removes rate and cost keys, and withholds the canonical text, for a reader with neither grant', async () => {
+    principal = staff(['audit.read', 'quotation.cost.read']);
+    const { items } = await controller.list({});
+    const [rate, entry, request, line] = items;
+
+    for (const key of ['hourly_rate', 'daily_rate', 'cost_rate']) {
+      expect(rate!.before).not.toHaveProperty(key);
+      expect(rate!.after).not.toHaveProperty(key);
+    }
+    expect(rate!.after).toMatchObject({ effective_from: '2026-11-01', currency: 'NPR' });
+    expect(rate!.canonical).toEqual({ before: null, after: null, meta: null });
+
+    for (const key of ['frozen_cost_rate', 'frozen_hourly_rate', 'computed_cost']) {
+      expect(entry!.after).not.toHaveProperty(key);
+    }
+    expect(entry!.after).toMatchObject({ hours: '8.00', status: 'approved' });
+    expect(entry!.canonical.after).toBeNull();
+
+    expect((request!.after as typeof timesheetRequest).snapshot).toEqual({ hours: '8.00' });
+
+    // The quotation grant still reveals the quotation figures.
+    expect(line).toEqual(p5Page()[3]);
+    for (const figure of ['1250.00', '1300.00', '10000.00', '10400.00']) {
+      expect(JSON.stringify(items)).not.toContain(figure);
+    }
+  });
+
+  it('serves the rate card with cost_rate.read but still hides timesheet costs', async () => {
+    principal = staff(['audit.read', 'cost_rate.read']);
+    const [rate, entry, request] = (await controller.list({})).items;
+    expect(rate).toEqual(p5Page()[0]);
+    expect(entry!.after).not.toHaveProperty('computed_cost');
+    expect((request!.after as typeof timesheetRequest).snapshot).not.toHaveProperty('computedCost');
+  });
+
+  it('serves timesheet costs with timesheet.cost.read but still hides the rate card', async () => {
+    principal = staff(['audit.read', 'timesheet.cost.read']);
+    const [rate, entry, request, line] = (await controller.list({})).items;
+    expect(entry).toEqual(p5Page()[1]);
+    expect(request).toEqual(p5Page()[2]);
+    expect(rate!.after).not.toHaveProperty('hourly_rate');
+    expect(line!.after).not.toHaveProperty('unit_cost');
+  });
+
+  it('serves every figure to a reader holding all three grants', async () => {
+    principal = staff([
+      'audit.read',
+      'quotation.cost.read',
+      'cost_rate.read',
+      'timesheet.cost.read',
+    ]);
+    expect((await controller.list({})).items).toEqual(p5Page());
+  });
+
+  it('removes labour cost for a portal caller even if a role row grants the keys', async () => {
+    principal = staff(['audit.read', 'cost_rate.read', 'timesheet.cost.read'], {
+      orgKind: 'customer',
+      partyId: id(20),
+    });
+    const text = JSON.stringify((await controller.list({})).items);
+    expect(text).not.toContain('1300.00');
+    expect(text).not.toContain('10400.00');
+  });
+});

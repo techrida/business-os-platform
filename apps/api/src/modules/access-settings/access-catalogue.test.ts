@@ -1,5 +1,5 @@
 // Pure unit tests for the Access Settings catalogue and plain-language summaries:
-// covers all 73 PERMISSIONS, all 13 ROLE_KEYS, all 9 areas, scope filtering rules (R2, R3),
+// covers all 126 PERMISSIONS, all 14 ROLE_KEYS, all 9 areas, scope filtering rules (R2, R3),
 // default-grant validity, and Spec section 9 plain-language vocabulary rules.
 import {
   ACCESS_SETTING_AREA_KEYS,
@@ -8,6 +8,8 @@ import {
   LEVEL_RULE_AREAS,
   PERMISSIONS,
   ROLE_KEYS,
+  WorkflowWriteSpecSchema,
+  changeRequestApprovalFacts,
   type AccessAssignmentRule,
   type AccessGrantRow,
   type AccessLevelRule,
@@ -22,8 +24,14 @@ import {
   ACCESS_PERMISSION_CATALOGUE,
   ACCESS_PERMISSION_GROUPS,
   ACCESS_ROLE_CATALOGUE,
+  CHANGE_REQUEST_WORKFLOW_SPEC,
   DEFAULT_LEVEL_RULES,
+  P5_WORKFLOW_SEEDS,
+  P5_WORKFLOWS_PENDING,
   PERMISSION_BY_KEY,
+  PROJECT_BUDGET_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1,
+  UAT_WAIVER_WORKFLOW_SPEC,
   defaultScopeFor,
   impliedLevelRows,
   isScopeAllowedForRole,
@@ -323,5 +331,190 @@ describe('access-summaries', () => {
     for (const sentence of Object.values(summaries)) {
       expect(sentence).not.toMatch(FORBIDDEN_WORDS);
     }
+  });
+});
+
+// P5 (US-204 to US-219): the 46 permissions, the customer admin role, and the approval workflows 0224 seeds.
+const P5_PERMISSIONS = PERMISSIONS.slice(PERMISSIONS.indexOf('project.handover.read'));
+
+describe('P5 access catalogue', () => {
+  it('adds exactly 46 permissions, each catalogued and grouped once', () => {
+    expect(P5_PERMISSIONS).toHaveLength(46);
+    expect(PERMISSIONS).toHaveLength(80 + 46);
+    for (const permission of P5_PERMISSIONS) {
+      expect(PERMISSION_BY_KEY.has(permission), permission).toBe(true);
+      expect(
+        ACCESS_PERMISSION_GROUPS.filter((g) => g.permissions.includes(permission)),
+        permission,
+      ).toHaveLength(1);
+    }
+  });
+
+  it('lists the customer admin as a portal role, unlocked', () => {
+    const entry = ACCESS_ROLE_CATALOGUE.find((r) => r.key === 'customer_admin');
+    expect(entry).toMatchObject({ kind: 'portal', locked: false });
+  });
+
+  it('gives the customer admin everything a customer user holds, plus the three admin portal actions', () => {
+    const user = DEFAULT_ROLE_PERMISSIONS.customer_user;
+    const admin = DEFAULT_ROLE_PERMISSIONS.customer_admin;
+    expect(admin).toMatchObject(user);
+    const extra = Object.keys(admin).filter((p) => !(p in user));
+    expect(extra.sort()).toEqual([
+      'portal.change_request.approve',
+      'portal.uat.sign_off',
+      'portal.users.manage',
+    ]);
+    expect(new Set(Object.values(admin))).toEqual(new Set(['customer_org']));
+  });
+
+  it('keeps every portal P5 permission on portal roles only, and every staff one off them', () => {
+    for (const permission of P5_PERMISSIONS) {
+      const info = PERMISSION_BY_KEY.get(permission)!;
+      const portal = permission.startsWith('portal.');
+      expect(info.kind === 'portal', permission).toBe(portal);
+      for (const role of ['customer_user', 'customer_admin', 'vendor_user'] as const) {
+        if (!portal) expect(DEFAULT_ROLE_PERMISSIONS[role][permission], role).toBeUndefined();
+      }
+    }
+  });
+
+  it('never lets a portal user act on internal project work, cost or rates', () => {
+    for (const role of ['customer_user', 'customer_admin'] as const) {
+      const keys = Object.keys(DEFAULT_ROLE_PERMISSIONS[role]);
+      expect(
+        keys.filter((p) => !p.startsWith('portal.')),
+        role,
+      ).toEqual([]);
+    }
+  });
+
+  it('keeps cost rates and labour cost with Finance, Management and the Founder', () => {
+    for (const permission of [
+      'cost_rate.read',
+      'cost_rate.write',
+      'timesheet.cost.read',
+    ] as const) {
+      const holders = ROLE_KEYS.filter(
+        (r) => DEFAULT_ROLE_PERMISSIONS[r][permission] !== undefined,
+      );
+      expect(holders.sort(), permission).toEqual(['finance', 'founder', 'management']);
+    }
+  });
+
+  it('lets PMO and the Operations Head read and decide every handover, and PMO prepare every one', () => {
+    for (const role of ['pmo', 'operations_head'] as const) {
+      expect(DEFAULT_ROLE_PERMISSIONS[role]['project.handover.read'], role).toBe('all');
+      expect(DEFAULT_ROLE_PERMISSIONS[role]['project.handover.decide'], role).toBe('all');
+      expect(DEFAULT_ROLE_PERMISSIONS[role]['project.read'], role).toBe('all');
+    }
+    expect(DEFAULT_ROLE_PERMISSIONS.pmo['project.handover.write']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.pmo['project.handover.submit']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.sales['project.handover.submit']).toBe('own');
+  });
+
+  it('never narrows a project read below what the role already reads everywhere', () => {
+    for (const role of ['management', 'finance', 'accountant', 'pmo', 'operations_head'] as const) {
+      expect(DEFAULT_ROLE_PERMISSIONS[role]['project.read'], role).toBe('all');
+      expect(DEFAULT_ROLE_PERMISSIONS[role]['pm.work_item.read'], role).toBe('all');
+    }
+  });
+
+  it('lets every staff role record and submit its own time, and no portal role', () => {
+    for (const role of ROLE_KEYS) {
+      const kind = ACCESS_ROLE_CATALOGUE.find((r) => r.key === role)!.kind;
+      const scope = DEFAULT_ROLE_PERMISSIONS[role]['timesheet.write'];
+      if (kind === 'portal') expect(scope, role).toBeUndefined();
+      else expect(scope, role).toBeDefined();
+    }
+  });
+});
+
+describe('P5 approval workflows (0224 seeds)', () => {
+  it('parses every seeded spec, and the pending timesheet stage, under the workflow write schema', () => {
+    for (const seed of P5_WORKFLOW_SEEDS) {
+      expect(seed.key).toBe(seed.spec.documentType);
+      const parsed = WorkflowWriteSpecSchema.safeParse(seed.spec);
+      expect(parsed.success, `${seed.key}: ${JSON.stringify(parsed.error?.issues)}`).toBe(true);
+    }
+    expect(WorkflowWriteSpecSchema.safeParse(TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1).success).toBe(
+      true,
+    );
+    expect(P5_WORKFLOW_SEEDS.map((s) => s.key)).toEqual([
+      'project_budget',
+      'change_request',
+      'uat_waiver',
+    ]);
+    expect(P5_WORKFLOWS_PENDING.map((p) => p.key)).toEqual(['timesheet_entry']);
+  });
+
+  it('keeps one person per step and a base step in every spec', () => {
+    for (const { spec } of P5_WORKFLOW_SEEDS) {
+      expect(spec.distinctApprovers, spec.documentType).toBe(true);
+      expect(spec.steps.length, spec.documentType).toBeGreaterThan(0);
+    }
+  });
+
+  // AD8: above NPR 1,000,000 the Founder approves, unless the Founder raised it: then a second Management approval.
+  it.each([PROJECT_BUDGET_WORKFLOW_SPEC, CHANGE_REQUEST_WORKFLOW_SPEC, UAT_WAIVER_WORKFLOW_SPEC])(
+    'splits the Founder band on who raised the request in $documentType (AD8)',
+    (spec) => {
+      const founder = spec.rules.find((r) => r.id === 'founder')!;
+      const second = spec.rules.find((r) => r.id === 'management_second')!;
+      expect(founder.add).toMatchObject({ kind: 'role', role: 'founder' });
+      expect(second.add).toMatchObject({ kind: 'role', role: 'management' });
+      expect(founder.when).toEqual({
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: false },
+        ],
+      });
+      expect(second.when).toEqual({
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: true },
+        ],
+      });
+      // No step of the spec ever names the Founder unconditionally.
+      expect(spec.steps.some((s) => s.role === 'founder')).toBe(false);
+    },
+  );
+
+  it('routes budgets and waivers to Management at every amount (D-P5-09, D-P5-12)', () => {
+    for (const spec of [PROJECT_BUDGET_WORKFLOW_SPEC, UAT_WAIVER_WORKFLOW_SPEC]) {
+      expect(spec.steps).toEqual([expect.objectContaining({ kind: 'role', role: 'management' })]);
+    }
+  });
+
+  it('adds Management to a change request above NPR 100,000', () => {
+    const management = CHANGE_REQUEST_WORKFLOW_SPEC.rules.find((r) => r.id === 'management')!;
+    expect(management.when).toEqual({ field: 'amountNpr', op: 'gt', value: '100000.00' });
+  });
+
+  it('routes a descope on its magnitude, so a negative change request reaches Management and the Founder', () => {
+    const facts = (npr: string) =>
+      changeRequestApprovalFacts({
+        nprEquivalent: npr,
+        requesterIsFounder: false,
+        projectId: '00000000-0000-4000-8000-000000000001',
+      });
+    expect(facts('-150000.00')).toMatchObject({ amountNpr: '150000.00', direction: 'descope' });
+    expect(facts('-1000000.01')).toMatchObject({
+      amountNpr: '1000000.01',
+      requiresSignedAddendum: true,
+    });
+    expect(facts('-100000.00')).toMatchObject({
+      amountNpr: '100000.00',
+      requiresSignedAddendum: false,
+    });
+    // The amount the spec compares is never signed, so the write schema's unsigned threshold applies to it.
+    expect(facts('-2500000.00').amountNpr.startsWith('-')).toBe(false);
+  });
+
+  it('routes timesheet stage 1 to the department head, falling back to the Operations Head (D-P5-11)', () => {
+    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1.steps).toEqual([
+      expect.objectContaining({ kind: 'department_head', fallbackRole: 'operations_head' }),
+    ]);
+    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1.distinctApprovers).toBe(true);
   });
 });
