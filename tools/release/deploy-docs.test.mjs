@@ -302,6 +302,26 @@ test('no command in a fenced sh block has a run of 4+ spaces, and the make-prod-
   assert.doesNotMatch(command.at(-1), /\\$/);
 });
 
+// bos-dc.sh refuses a missing env file, and zitadel-api on an empty database would create a new instance.
+test('the secrets restore puts the env file back before any $DC, pulls before the PAT, and starts only postgres', () => {
+  const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
+  const start = notes.search(/^#+ Restor[^\n]*secrets/m);
+  assert.ok(start >= 0, 'RELEASE.md has a section on restoring the secrets archive');
+  const end = notes.indexOf('\n## ', start);
+  const restore = notes.slice(start, end < 0 ? undefined : end);
+  const envAt = restore.search(/^\s*cp [^\n]*bos\.env/m);
+  const dcAt = restore.search(/^\s*\$DC /m);
+  assert.ok(envAt >= 0 && dcAt > envAt, 'the env file is back before the first $DC');
+  const pullAt = restore.search(/^\s*\$DC [^\n]* pull$/m);
+  const patAt = restore.indexOf('run --rm');
+  assert.ok(pullAt >= 0 && patAt > pullAt, 'the images are pulled before the PAT goes back');
+  assert.match(
+    restore,
+    /up -d --wait postgres$/m,
+    'postgres starts alone for the database restore',
+  );
+});
+
 // make-prod-env.sh refuses an env file with no ZITADEL SMTP host and sender, and an instance installed before it
 // asked for them has none.
 test('upgrade step 1 says an older instance re-runs make-prod-env.sh with --no-zitadel-smtp or its SMTP values', () => {
