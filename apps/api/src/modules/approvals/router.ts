@@ -363,7 +363,9 @@ function escalatingTarget(
       return { target: { ...base, kind: 'user', user: head }, fits: true };
     }
   } else {
-    const named = step.fact === undefined ? undefined : ownString(facts, step.fact);
+    const fact = step.fact === undefined ? undefined : ownString(facts, step.fact);
+    // A uuid names the same user in any case, and the directory holds ids lowercase, as Postgres returns them.
+    const named = fact !== undefined && UUID_TEXT.test(fact) ? fact.toLowerCase() : fact;
     if (named !== undefined && !sod.has(named)) {
       const user: StepSpec = { ...base, kind: 'user', user: named };
       const collides =
@@ -413,6 +415,9 @@ function departmentHeadOf(
   const departmentId = ownString(facts, 'departmentId');
   return departmentId === undefined ? undefined : dir.departmentHead?.(departmentId);
 }
+
+/** A uuid in text, in either case: a fact_user fact names a user only in this shape. */
+export const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** `facts[key]` when it is the request's own non-empty string (never an inherited `constructor`). */
 function ownString(facts: Record<string, unknown>, key: string): string | undefined {

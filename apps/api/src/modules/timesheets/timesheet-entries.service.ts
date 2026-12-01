@@ -6,8 +6,8 @@
 //   TimesheetApprovalFactsSchema), and a resubmission after a return gets a fresh one with the line manager's stage
 //   cleared;
 // - "cost is need-to-know": the frozen cost and billable figures appear only for timesheet.cost.read, the labour
-//   cost and billable amount of the rollup only for project.cost.read, its budget only for a project.budget.read
-//   that reaches the project, and no individual rate ever appears here;
+//   cost, billable amount and unpriced billable hours of the rollup only for project.cost.read, its budget only for
+//   a project.budget.read that reaches the project, and no individual rate ever appears here;
 // - "a decision needs what the inbox needs": a bulk decision on a step that needs a recent sign-in (needsStepUp, K7)
 //   asks the caller's proof first, per item, as the approvals controller does;
 // - "no lost updates": every write runs in withIdempotency and checks expectedVersion on a locked row.
@@ -570,8 +570,9 @@ export class TimesheetEntriesService {
 
   /**
    * The project's hours by approval state; for project.cost.read also the frozen labour cost and billable amount
-   * per currency; for a project.budget.read that reaches the project the approved budget total. The project's Project
-   * Manager without project.cost.read gets hours (and the budget if their grant reaches it); anyone else 403 (404 for
+   * per currency and the unpriced billable hours; for a project.budget.read that reaches the project the approved
+   * budget total. The project's Project Manager without project.cost.read gets hours (and the budget if their grant
+   * reaches it), but not the unpriced hours: those tell whose rate card has no billable rate. Anyone else 403 (404 for
    * a project outside the entity). No rate is ever returned. One statement, so every figure is from one snapshot:
    * an approval committing meanwhile is in all of them or in none.
    */
@@ -640,10 +641,10 @@ export class TimesheetEntriesService {
       approvedHours: row.approved,
       billableHours: row.billable,
       nonBillableHours: row.non_billable,
-      unpricedBillableHours: row.unpriced_billable,
       pendingHours: row.pending,
       ...(costRead
         ? {
+            unpricedBillableHours: row.unpriced_billable,
             currencies: row.currencies.map((c) => ({
               ...c,
               currency: c.currency as Currency,

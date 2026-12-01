@@ -80,6 +80,7 @@ import {
   delegationActive,
   placeSteps,
   route,
+  UUID_TEXT,
   type BuiltDirectory,
   type DirectoryData,
   type StepDecision,
@@ -2616,14 +2617,12 @@ function factUserFallbackRoles(spec: WorkflowSpec): readonly RoleKey[] | undefin
   return roles.length === 0 ? undefined : [...new Set(roles)];
 }
 
-const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * The users the fact_user steps placed for `facts` name, for the directory's active-user check: a stored user
  * step names its user, but a fact_user step's person is known only from the request. Only uuid-shaped values
- * are asked about; any other value ("8.00") is no user, so it stays out of the active set and the step
- * escalates (loadDirectoryFor always restricts a spec with fact_user steps). A rule that did not fire names
- * nobody. When the rules cannot be evaluated, nobody: routing then reports the condition error itself.
+ * are asked about, lowercased as the router reads them; any other value ("8.00") is no user, so it stays out of
+ * the active set and the step escalates (loadDirectoryFor always restricts a spec with fact_user steps). A rule
+ * that did not fire names nobody. When the rules cannot be evaluated, nobody: routing then reports the condition error itself.
  */
 function factUserIds(spec: WorkflowSpec, facts: unknown): string[] {
   if (facts === null || typeof facts !== 'object') return [];
@@ -2641,7 +2640,7 @@ function factUserIds(spec: WorkflowSpec, facts: unknown): string[] {
       Object.prototype.hasOwnProperty.call(own, s.fact)
         ? own[s.fact]
         : undefined;
-    return typeof value === 'string' && UUID_TEXT.test(value) ? [value] : [];
+    return typeof value === 'string' && UUID_TEXT.test(value) ? [value.toLowerCase()] : [];
   });
 }
 

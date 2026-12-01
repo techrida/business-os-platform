@@ -302,7 +302,10 @@ export const ProjectLabourRollupDtoSchema = z.strictObject({
   approvedHours: DecimalString,
   billableHours: DecimalString,
   nonBillableHours: DecimalString,
-  unpricedBillableHours: DecimalString,
+  /**
+   * Present only with `project.cost.read`, like `currencies`: it tells whose rate card row has no billable rate.
+   */
+  unpricedBillableHours: DecimalString.optional(),
   pendingHours: DecimalString,
   /** Present only with `project.cost.read`. One row per currency the frozen rates are in. */
   currencies: z
