@@ -43,7 +43,7 @@ $DC rm -f clamav
 $DC --profile core --profile app --profile files up -d --wait --force-recreate api worker
 ```
 
-Versions stuck quarantined after a successful upload are finished by the worker's 10-minute sweep.
+Versions stuck quarantined after a successful upload are finished by the worker's sweep, which runs every 10 minutes and picks up a version once it is 15 minutes old, so within about 25 minutes.
 
 To switch back on, set `BOS_CLAMAV=on` (remove or update any explicit `DOCUMENTS_SCAN_MODE`), then start the scanner and wait for it to be healthy before recreating the API and worker:
 
