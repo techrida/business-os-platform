@@ -200,7 +200,7 @@ export function Logger({
                 open={open.isOpen('item')}
                 onOpenChange={(value) => open.setOpen('item', value)}
                 placeholder="None"
-                emptyText="No work items available"
+                emptyText="No work items on this project"
                 searchIcon
                 disabled={busy || !projectId}
               />
