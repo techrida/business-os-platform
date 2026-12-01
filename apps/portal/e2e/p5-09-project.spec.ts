@@ -21,6 +21,7 @@ test.describe('Customer project', () => {
     await expect(
       page.getByRole('contentinfo').getByRole('link', { name: /Source code.*AGPL/ }),
     ).toBeVisible();
+    await expect(main.locator('header').getByText('In progress', { exact: true })).toBeVisible();
     const hidden = /Internal delivery task|cost rate|budget|margin|cost delta|effort hours/i;
     await expect(main.getByRole('heading', { name: 'Delivery acceptance' })).toBeVisible();
     for (const width of [1280, 390]) {

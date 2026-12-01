@@ -69,6 +69,10 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     const reviewer = await customer(states[1]!);
     await admin.setViewportSize({ width: 390, height: 844 });
     const record = admin.getByRole('button', { name: 'Record UAT decision' });
+    await expect(admin.getByRole('tabpanel')).toContainText(title);
+    await expect(admin.getByRole('main')).not.toContainText(
+      /Internal delivery task|cost rate|budget|margin|cost delta|effort hours/i,
+    );
     await record.scrollIntoViewIfNeeded();
     await expect(record).toBeInViewport();
     await fits(admin);
