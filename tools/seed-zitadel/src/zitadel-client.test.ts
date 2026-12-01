@@ -1264,6 +1264,26 @@ describe('complete inventories (every page, or refuse)', () => {
     }
   });
 
+  it('accepts a complete list whose last page omits the total an earlier page reported, and an empty list', async () => {
+    const lastMember = { result: [{ userId: 'u100', roles: ['IAM_OWNER'] }] };
+    expect(
+      await client(
+        twoPages(ENDPOINTS.listIamMembers, members(0, 100), lastMember),
+      ).listIamMembers(),
+    ).toHaveLength(101);
+    const all = await client(
+      twoPages(ENDPOINTS.searchPats('u1'), pats(0, 100), { result: [{ id: 't100' }] }),
+    ).listAllPats('u1');
+    expect(all.map((p) => p.id)).toContain('t100');
+    expect(all).toHaveLength(101);
+    for (const totalResult of ['0', 0]) {
+      const empty = recording({
+        [ENDPOINTS.listIamMembers]: { details: { totalResult }, result: [] },
+      });
+      expect(await client(empty.transport).listIamMembers()).toEqual([]);
+    }
+  });
+
   it('refuses a list in which the same item appears twice to make up the total', async () => {
     await expect(
       client(
