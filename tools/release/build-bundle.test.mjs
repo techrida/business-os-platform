@@ -42,21 +42,18 @@ services:
       LOG_LEVEL: \${LOG_LEVEL:-info}
     volumes: [*ca]
     env_file:
-      - path: \${BOS_RUNTIME_DIR:-../../.dev}/zitadel.env
+      - path: \${BOS_RUNTIME_DIR:?set it}/zitadel.env
         required: false
   workspace: { image: 'bos/workspace:\${BOS_IMAGE_TAG:-dev}' }
   portal: { image: 'bos/portal:\${BOS_IMAGE_TAG:-dev}' }
   zitadel-login:
     image: bos/zitadel-login:\${BOS_IMAGE_TAG:-dev}
     build: { context: ../.., dockerfile: infra/login/Dockerfile }
+  bootstrap:
+    image: bos/seed-zitadel:\${BOS_IMAGE_TAG:-dev}
   caddy:
-    image: caddy:2
+    image: caddy:2@sha256:${hex('9')}
     volumes: [../caddy/Caddyfile:/etc/caddy/Caddyfile:ro, ./local.conf:/etc/local.conf:ro]
-  k6:
-    image: grafana/k6
-    profiles: [tools]
-    volumes: [../../perf:/perf:ro]
-    environment: { K: '\${K6_ONLY}' }
 volumes:
   pgdata: {}
 `;
@@ -139,6 +136,7 @@ before(() => {
   write('.env.example', ENV_EXAMPLE);
   write('infra/scripts/make-prod-env.sh', MAKE_PROD_ENV);
   write('packages/db/migrations/0000_a.sql', 'select 1;\n');
+  write('packages/db/migrations/meta/_journal.json', '{"entries":[]}\n');
   write('perf/k6/x.js', '');
   git('init', '-q', '-b', 'main');
   git('add', '-A');
@@ -200,47 +198,68 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
 
   const stage = path.join(out, 'bos-release-v0.1.0');
   const overlay = fs.readFileSync(path.join(stage, 'compose/compose.release.yaml'), 'utf8');
-  for (const svc of ['postgres', 'backup-scheduler', 'api', 'workspace', 'portal', 'zitadel-login'])
+  for (const svc of [
+    'postgres',
+    'backup-scheduler',
+    'api',
+    'workspace',
+    'portal',
+    'zitadel-login',
+    'bootstrap',
+  ])
     assert.match(overlay, new RegExp(`^  ${svc}:$`, 'm'));
-  assert.doesNotMatch(overlay, /caddy|k6/);
+  assert.doesNotMatch(overlay, /caddy/);
 
   const env = fs.readFileSync(path.join(stage, 'env.example'), 'utf8');
   for (const line of env.split('\n'))
     if (line && !line.startsWith('#')) assert.match(line, /^[A-Z_][A-Z0-9_]*=$/);
   assert.match(env, /^ENTRY_HOST=$/m);
-  assert.doesNotMatch(env, /K6_ONLY/);
+  // Env keys come from the staged model: the overlay pins every BOS_IMAGE_TAG user, so the key drops out.
+  assert.doesNotMatch(env, /BOS_IMAGE_TAG/);
 
   const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
   assert.match(notes, /^# Business OS v0\.1\.0$/m);
-  assert.match(notes, /First release: all migrations\.\n\n- `0000_a\.sql`/);
+  assert.match(notes, /First release: all migrations\.\n\n- `0000_a\.sql`\n\n/);
+  assert.doesNotMatch(notes, /_journal/);
   assert.match(notes, /First release: see env\.example/);
+  assert.match(notes, /Docker Compose v2\.24\.0 or later/);
+  assert.match(notes, /No release-specific manual steps were recorded for v0\.1\.0\./);
+  assert.doesNotMatch(notes, /TODO/);
   assert.match(notes, /set each `ghcr\.io\/techrida\/bos-\*` package public/);
   assert.match(notes, /Migrations only go forward/);
   assert.doesNotMatch(notes, /\{\{/);
 });
 
 test('two builds of the same commit are byte-identical, whatever the umask', () => {
-  const a = run('--tag', 'v0.1.0', '--digests', digestsPath, '--out', outDir('det-a'));
-  assert.equal(a.code, 0, a.stderr);
-  const b = spawnSync(
-    'sh',
-    [
-      '-c',
-      'umask 077; exec "$0" "$@"',
+  // No shell: a preloaded data: module sets the umask inside the builder's own process (git, tar and gzip
+  // inherit it).
+  const build = (umask, name) =>
+    spawnSync(
       process.execPath,
-      CLI,
-      '--repo-root',
-      repo,
-      '--tag',
-      'v0.1.0',
-      '--digests',
-      digestsPath,
-      '--out',
-      outDir('det-b'),
-    ],
-    { encoding: 'utf8' },
-  );
+      [
+        '--import',
+        `data:text/javascript,process.umask(${umask})`,
+        CLI,
+        '--repo-root',
+        repo,
+        '--tag',
+        'v0.1.0',
+        '--digests',
+        digestsPath,
+        '--out',
+        outDir(name),
+      ],
+      { encoding: 'utf8' },
+    );
+  const a = build('0o022', 'det-a');
+  assert.equal(a.status, 0, a.stderr);
+  const b = build('0o077', 'det-b');
   assert.equal(b.status, 0, b.stderr);
+  // Each umask really applied: the staging dir the builder created carries it.
+  const stageMode = (name) =>
+    fs.statSync(path.join(outDir(name), 'bos-release-v0.1.0')).mode & 0o777;
+  assert.equal(stageMode('det-a'), 0o755);
+  assert.equal(stageMode('det-b'), 0o700);
   assert.equal(
     fs.readFileSync(path.join(outDir('det-a'), 'SHA256SUMS'), 'utf8'),
     fs.readFileSync(path.join(outDir('det-b'), 'SHA256SUMS'), 'utf8'),
@@ -250,6 +269,9 @@ test('two builds of the same commit are byte-identical, whatever the umask', () 
 test('second release lists only new migrations and env key changes since --prev-tag', () => {
   write('packages/db/migrations/0001_b.sql', 'select 2;\n');
   write('.env.example', `${ENV_EXAMPLE}# A new key.\nNEW_KEY=\n`);
+  // Only .sql files count: a journal change is neither listed nor a violation.
+  write('packages/db/migrations/meta/_journal.json', '{"entries":[1]}\n');
+  write('tools/release/manual-steps/v0.2.0.md', '- Rotate the webhook secret before deploying.\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'second');
   try {
@@ -270,6 +292,54 @@ test('second release lists only new migrations and env key changes since --prev-
     assert.match(notes, /- `0001_b\.sql`/);
     assert.doesNotMatch(notes, /0000_a\.sql/);
     assert.match(notes, /Added:\n\n- `NEW_KEY`/);
+    assert.doesNotMatch(notes, /_journal/);
+    assert.match(notes, /## Manual steps\n\n- Rotate the webhook secret before deploying\.\n/);
+    assert.doesNotMatch(notes, /No release-specific manual steps/);
+    assert.match(notes, /set each `ghcr\.io\/techrida\/bos-\*` package public/);
+  } finally {
+    git('reset', '-q', '--hard', 'v0.1.0');
+  }
+});
+
+test('a changed or deleted released migration fails the build', () => {
+  write('packages/db/migrations/0000_a.sql', 'select 1; -- edited\n');
+  write('packages/db/migrations/0001_b.sql', 'select 2;\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'edit a released migration');
+  try {
+    const r = run(
+      '--tag',
+      'v0.2.0',
+      '--digests',
+      digestsPath,
+      '--out',
+      outDir('out-mig'),
+      '--prev-tag',
+      'v0.1.0',
+    );
+    assert.equal(r.code, 1);
+    assert.match(
+      r.stderr,
+      /migration packages\/db\/migrations\/0000_a\.sql: status M since v0\.1\.0/,
+    );
+    assert.doesNotMatch(r.stderr, /0001_b\.sql/);
+    git('rm', '-q', 'packages/db/migrations/0000_a.sql');
+    git('commit', '-q', '-m', 'delete it');
+    const d = run(
+      '--tag',
+      'v0.2.0',
+      '--digests',
+      digestsPath,
+      '--out',
+      outDir('out-mig'),
+      '--prev-tag',
+      'v0.1.0',
+    );
+    assert.equal(d.code, 1);
+    assert.match(
+      d.stderr,
+      /migration packages\/db\/migrations\/0000_a\.sql: status D since v0\.1\.0/,
+    );
   } finally {
     git('reset', '-q', '--hard', 'v0.1.0');
   }
@@ -285,8 +355,19 @@ test('validation failure: every violation printed, staging kept, no tar.gz or SH
   reports:
     image: acme/reports
     build: { context: ../reports }
+  legacy:
+    image: '\${REG:-bos}/api:1'
+    environment: { MAIL_UPSTREAM: 'mailpit:8025', SEED: '\${SEED_DIR:-../../.dev}/x.json' }
+    secrets: [db_pw, runtime_pw]
+  k6:
+    image: grafana/k6@sha256:${hex('7')}
+    profiles: [tools]
+secrets:
+  db_pw: { file: ../secrets/db_pw.txt }
+  runtime_pw: { file: '\${BOS_RUNTIME_DIR:?set it}/runtime_pw' }
 `,
   );
+  write('infra/secrets/db_pw.txt', 'not-a-real-secret\n');
   const bad = path.join(root, 'bad-digests.json');
   fs.writeFileSync(bad, JSON.stringify({ ...DIGESTS, api: 'sha256:short' }));
   try {
@@ -299,14 +380,26 @@ test('validation failure: every violation printed, staging kept, no tar.gz or SH
       /env key NOT_DOCUMENTED is interpolated by service bootstrap-prod/,
       /service reports: has build: but image "acme\/reports" has no image mapping/,
       /--prev-tag v9\.9\.9: no such tag/,
+      // A git error while listing migrations is a violation, never a silent "none".
+      /migrations: git diff failed: /,
+      /service k6: dev-only service must not be in the release compose model/,
+      /service legacy: environment\.MAIL_UPSTREAM refers to dev-only content/,
+      /service legacy: environment\.SEED refers to dev-only content/,
+      /staged bundle: service legacy image "\$\{REG:-bos\}\/api:1" is not pinned by @sha256: digest/,
+      /staged bundle: service reports image "acme\/reports" is not pinned/,
+      /staged bundle: service reports has build:/,
+      /service legacy: secret "\.\.\/secrets\/db_pw\.txt" would be copied into the bundle/,
     ]) {
       assert.match(r.stderr, re);
     }
+    assert.doesNotMatch(r.stderr, /runtime_pw/);
+    assert.ok(!fs.existsSync(path.join(out, 'bos-release-v0.3.0', 'secrets')));
     assert.ok(fs.existsSync(path.join(out, 'bos-release-v0.3.0', 'env.example')));
     assert.ok(!fs.existsSync(path.join(out, 'bos-release-v0.3.0.tar.gz')));
     assert.ok(!fs.existsSync(path.join(out, 'SHA256SUMS')));
   } finally {
     write('infra/compose/compose.prod.yaml', COMPOSE_PROD);
+    fs.rmSync(path.join(repo, 'infra/secrets'), { recursive: true, force: true });
   }
 });
 

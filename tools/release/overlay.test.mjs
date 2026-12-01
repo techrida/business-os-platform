@@ -6,6 +6,7 @@ import {
   imagesList,
   isValidTag,
   prodServiceNames,
+  stagedPinViolations,
   validateDigests,
   verifyPinnedModel,
   expectedPins,
@@ -137,6 +138,43 @@ test('verifyPinnedModel flags a staged model that kept build or pull_policy neve
   assert.equal(v.length, 2);
   assert.match(v.join('\n'), /api pull_policy is "never"/);
   assert.match(v.join('\n'), /postgres still has build/);
+});
+
+test('staged pin check: every prod-set image pinned by digest, no build, every built image used', () => {
+  const REG = 'ghcr.io/techrida';
+  const ref = (n) => `${REG}/bos-${n}@${DIGESTS[n]}`;
+  const staged = {
+    services: {
+      api: { image: ref('api') },
+      workspace: { image: ref('workspace') },
+      portal: { image: ref('portal') },
+      postgres: { image: ref('postgres') },
+      'zitadel-login': { image: ref('zitadel-login') },
+      'bootstrap-prod': { image: ref('seed-zitadel') },
+      caddy: { image: `caddy:2.11-alpine@sha256:${hex('9')}` },
+      // Dev-only services are banned elsewhere; they are not part of this check.
+      k6: { image: 'grafana/k6' },
+    },
+  };
+  assert.deepEqual(stagedPinViolations(staged, REG), []);
+
+  // Not derived from the image map: an interpolated registry with no digest and no build is still caught.
+  staged.services.legacy = { image: '${REG:-bos}/api:1' };
+  staged.services.reports = { image: 'acme/reports:1', build: { context: '.' } };
+  staged.services['bootstrap-prod'] = { image: `node:24@sha256:${hex('8')}` };
+  assert.deepEqual(stagedPinViolations(staged, REG), [
+    'staged bundle: service legacy image "${REG:-bos}/api:1" is not pinned by @sha256: digest',
+    'staged bundle: service reports image "acme/reports:1" is not pinned by @sha256: digest',
+    'staged bundle: service reports has build:',
+    'image seed-zitadel is built but no prod service uses it',
+  ]);
+
+  // Only a dev-only service runs the image: it is still unused by the prod set.
+  staged.services['seed-zitadel'] = { image: ref('seed-zitadel') };
+  assert.match(
+    stagedPinViolations(staged, REG).join('\n'),
+    /image seed-zitadel is built but no prod service uses it/,
+  );
 });
 
 test('tag validation', () => {

@@ -5,6 +5,7 @@ import {
   collectMounts,
   copyList,
   devContentViolations,
+  devReferenceViolations,
   devServiceViolations,
   mountViolations,
 } from './lib.mjs';
@@ -119,17 +120,64 @@ test('dev content is rejected: dev compose, personas, .dev, test dirs and files,
   assert.equal(devContentViolations(Object.keys(cases)).length, Object.keys(cases).length);
 });
 
-test('a mailpit service in the prod set is a violation, by name or image', () => {
+test('dev-only services anywhere in the model, and mailpit by name or image, are violations', () => {
   assert.deepEqual(devServiceViolations({ services: { api: { image: 'bos/api' } } }), []);
   const v = devServiceViolations({
     services: {
+      api: { image: 'bos/api' },
       mail: { image: 'axllent/mailpit:v1' },
       'mailpit-relay': { image: 'busybox' },
       mailpit: { image: 'axllent/mailpit' },
+      'seed-zitadel': { image: 'node:24' },
+      k6: { image: 'grafana/k6', profiles: ['tools'] },
     },
   });
-  // `mailpit` itself is in the dev-only list and so outside the prod set; the other two are caught.
-  assert.equal(v.length, 2);
-  assert.match(v.join('\n'), /service mail:/);
-  assert.match(v.join('\n'), /service mailpit-relay:/);
+  // The dev-only services are outside the prod set for mount and env checks, but they must not ship.
+  assert.deepEqual(v, [
+    'service k6: dev-only service must not be in the release compose model',
+    'service mail: mailpit is dev-only and must not be in the prod set',
+    'service mailpit: dev-only service must not be in the release compose model',
+    'service mailpit-relay: mailpit is dev-only and must not be in the prod set',
+    'service seed-zitadel: dev-only service must not be in the release compose model',
+  ]);
+});
+
+test('string values of prod-set services that point at mailpit, personas or .dev are violations', () => {
+  const v = devReferenceViolations({
+    services: {
+      caddy: { environment: ['SITE=app.dev.example.com', 'MAIL_UPSTREAM=mailpit:8025'] },
+      api: {
+        env_file: [{ path: '${BOS_RUNTIME_DIR:-../../.dev}/zitadel.env', required: false }],
+        volumes: [
+          { type: 'bind', source: '${CA:-../../.dev/ca.crt}', target: '/ca' },
+          { type: 'bind', source: '../.devcontainer/x', target: '/y' },
+        ],
+        environment: { PERSONAS: '/repo/seed/personas.json', DIR: '.dev' },
+      },
+      // Dev-only: banned as a whole by devServiceViolations, not scanned here.
+      'seed-zitadel': { environment: { F: '/repo/.dev/personas.json' } },
+    },
+  });
+  assert.deepEqual(
+    v.map((s) => s.replace(/ refers to.*/, '')),
+    [
+      'service api: env_file[0].path',
+      'service api: volumes[0].source',
+      'service api: environment.PERSONAS',
+      'service api: environment.DIR',
+      'service caddy: environment.MAIL_UPSTREAM',
+    ],
+  );
+});
+
+test('a secret file that would be copied is a violation and is never copied; a runtime secret passes', () => {
+  const mounts = collectMounts({
+    secrets: { db_pw: { file: '../secrets/db_pw.txt' }, rt: { file: '${BOS_RUNTIME_DIR:?x}/pw' } },
+    services: { api: { secrets: ['db_pw', { source: 'rt' }] } },
+  });
+  assert.deepEqual(mountViolations(mounts), [
+    'service api: secret "../secrets/db_pw.txt" would be copied into the bundle (infra/secrets/db_pw.txt); secret files are supplied at runtime, never shipped',
+  ]);
+  assert.deepEqual(copyList(mounts), []);
+  assert.equal(mounts.filter((m) => m.kind === 'runtime').length, 1);
 });

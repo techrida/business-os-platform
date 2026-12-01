@@ -5,9 +5,11 @@ import {
   collectEnvUsage,
   diffKeys,
   envKeySet,
+  migrationChanges,
   parseEnvExample,
   parseInterpolations,
   parseMakeProdEnvKeys,
+  releaseNotesVars,
   renderTemplate,
 } from './lib.mjs';
 
@@ -138,6 +140,107 @@ test('env.example output: no values, one marker per key, reused comments, never 
   assert.match(lines[lines.indexOf('UNDOCUMENTED_KEY=') - 2], /Used by service api/);
   assert.ok(!keys.includes('K6_ONLY_KEY'));
   for (const key of keys) assert.equal(lines.filter((l) => l === `${key}=`).length, 1, key);
+});
+
+test('a copied comment that mentions mailpit, personas or .dev is replaced by a generated one', () => {
+  const example = `# Dev SMTP goes to mailpit on 1025.
+SMTP_URL=
+# Seed users from .dev/personas.json.
+SEED_FILE=
+# Defaults to ../../.dev when unset.
+RUNTIME_DIR=
+# Personas for local logins.
+LOGIN_HINT=
+# Public host, for example app.dev.example.com.
+APP_HOST=
+# Mounted from .devcontainer in VS Code.
+EDITOR_DIR=
+`;
+  const m = {
+    services: {
+      api: {
+        environment: Object.fromEntries(
+          ['SMTP_URL', 'SEED_FILE', 'RUNTIME_DIR', 'LOGIN_HINT', 'APP_HOST', 'EDITOR_DIR'].map(
+            (k) => [k, `\${${k}}`],
+          ),
+        ),
+      },
+    },
+  };
+  const { text, violations } = buildEnvExample({
+    usage: collectEnvUsage(m),
+    exampleKeys: parseEnvExample(example),
+    prodEnvKeys: new Set(),
+    tag: 'v1.0.0',
+  });
+  assert.deepEqual(violations, []);
+  const lines = text.split('\n');
+  const commentOf = (key) => lines[lines.indexOf(`${key}=`) - 2];
+  for (const key of ['SMTP_URL', 'SEED_FILE', 'RUNTIME_DIR', 'LOGIN_HINT'])
+    assert.equal(commentOf(key), '# Used by service api.', key);
+  assert.equal(commentOf('APP_HOST'), '# Public host, for example app.dev.example.com.');
+  assert.equal(commentOf('EDITOR_DIR'), '# Mounted from .devcontainer in VS Code.');
+  assert.doesNotMatch(text, /mailpit|personas|\.dev\//i);
+});
+
+test('migrations: only added .sql files are listed; any other change to a .sql file is a violation', () => {
+  const diff = [
+    'A',
+    'packages/db/migrations/0002_c.sql',
+    'M',
+    'packages/db/migrations/meta/_journal.json',
+    'A',
+    'packages/db/migrations/meta/0002_snapshot.json',
+    'M',
+    'packages/db/migrations/0000_a.sql',
+    'D',
+    'packages/db/migrations/0001_b.sql',
+    'A',
+    'packages/db/migrations/0001_b2.sql',
+    '',
+  ].join('\0');
+  assert.deepEqual(migrationChanges(diff, 'v0.5.0'), {
+    migrations: ['0001_b2.sql', '0002_c.sql'],
+    violations: [
+      'migration packages/db/migrations/0000_a.sql: status M since v0.5.0; released migrations must never change, add a new one',
+      'migration packages/db/migrations/0001_b.sql: status D since v0.5.0; released migrations must never change, add a new one',
+    ],
+  });
+  assert.deepEqual(migrationChanges('', 'v0.5.0'), { migrations: [], violations: [] });
+  const tree = [
+    'packages/db/migrations/0001_b.sql',
+    'packages/db/migrations/0000_a.sql',
+    'packages/db/migrations/meta/_journal.json',
+    '',
+  ].join('\0');
+  assert.deepEqual(migrationChanges(tree, null), {
+    migrations: ['0000_a.sql', '0001_b.sql'],
+    violations: [],
+  });
+});
+
+test('release notes: manual steps file when present, otherwise an explicit "none recorded" line', () => {
+  const base = {
+    tag: 'v0.5.2',
+    commit: 'abc',
+    date: '2026-12-01',
+    images: [],
+    prevTag: null,
+    migrations: [],
+    envDiff: null,
+  };
+  assert.equal(
+    releaseNotesVars(base).manual_steps,
+    'No release-specific manual steps were recorded for v0.5.2.',
+  );
+  assert.equal(
+    releaseNotesVars({ ...base, manualSteps: '  \n' }).manual_steps,
+    'No release-specific manual steps were recorded for v0.5.2.',
+  );
+  assert.equal(
+    releaseNotesVars({ ...base, manualSteps: '- Run the backfill.\n' }).manual_steps,
+    '- Run the backfill.',
+  );
 });
 
 test('parseMakeProdEnvKeys reads set_key calls and the secret_keys array', () => {
