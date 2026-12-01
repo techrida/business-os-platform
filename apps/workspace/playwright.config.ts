@@ -108,6 +108,7 @@ export default defineConfig({
         'p2/*.spec.ts',
         'p3/*.spec.ts',
         'p4/*.spec.ts',
+        'p5-*.spec.ts',
         // Repeated timed actions for the release speed gate; they sort after every other dev spec, so run last in a shard.
         'timing/*.spec.ts',
       ],
