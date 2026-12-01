@@ -1286,6 +1286,43 @@ describe('finalizeProdBootstrap', () => {
     expect(removed).toEqual([]);
   });
 
+  it('revokes every provisioner PAT except the saved one, before deactivating the service account', async () => {
+    const { api, files, logs, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    const savedId = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN_ID'];
+    api.pats.set(provisionerId, [
+      ...(api.pats.get(provisionerId) ?? []),
+      { id: 'old-pat-1' },
+      { id: 'old-pat-2' },
+    ]);
+    const saDeactivatedAt: number[] = [];
+    const deactivateUser = api.deactivateUser.bind(api);
+    api.deactivateUser = (userId) => {
+      if (userId === api.userIdOf(BOOTSTRAP_SA_USER)) saDeactivatedAt.push(api.removedPats.length);
+      return deactivateUser(userId);
+    };
+    const done = await finalizeProdBootstrap(deps);
+    expect(api.pats.get(provisionerId)?.map((p) => p.id)).toEqual([savedId]);
+    expect(saDeactivatedAt).toEqual([2]);
+    expect(done).toContain(`revoked 2 old PAT(s) of ${PROVISIONER_USER}`);
+    expect(logs.join('\n')).not.toContain('pat-token-secret');
+  });
+
+  it('refuses, revoking nothing, when the saved provisioner PAT id is unknown', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        bootstrap: { ...deps.bootstrap, provisionerTokenId: undefined },
+      }),
+    ).rejects.toThrow(/ZITADEL_PROVISIONER_TOKEN_ID/);
+    expect(api.removedPats).toEqual([]);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
   it('has a role list that still contains the founder role', () => {
     expect(PROJECT_ROLES).toContain(FIRST_ADMIN_ROLE);
   });
