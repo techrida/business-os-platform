@@ -23,10 +23,14 @@
 #   4. bootstrap: ... --profile tools run --rm bootstrap-prod
 #      (set BOS_FIRST_ADMIN_EMAIL, _GIVEN_NAME, _FAMILY_NAME and _PASSWORD for the first run; the password is never
 #      overwritten later). It refuses a local issuer, http, and any dev persona, dev org or dev party, then creates
-#      the project, roles, apps, the provisioner, the webhook, the first admin (founder + ORG_OWNER on the staff org +
-#      IAM_OWNER on the instance, MFA forced on both the instance and the staff org) and the tenancy rows, and writes
-#      zitadel.env, zitadel-api.env and zitadel-portal.env into BOS_RUNTIME_DIR.
-#   5. app:       the full `up` command above
+#      the project, roles, apps, the provisioner, the webhook (only once api is up, see step 5), the first admin
+#      (founder + ORG_OWNER on the staff org + IAM_OWNER on the instance, MFA forced on both the instance and the
+#      staff org) and the tenancy rows, and writes zitadel.env, zitadel-api.env and zitadel-portal.env into
+#      BOS_RUNTIME_DIR.
+#   5. app:       the full `up` command above. bootstrap-prod registers the Actions webhook
+#      (http://api:3001/v1/hooks/zitadel) only once api resolves in Docker DNS, so after app is up: re-run step 4,
+#      then recreate api and worker (`... up -d --force-recreate api worker`) so they read the new
+#      ZITADEL_ACTIONS_SIGNING_KEY from zitadel-api.env.
 #   6. finalize:  ... --profile tools run --rm bootstrap-prod node tools/seed-zitadel/dist/bootstrap-prod.js --finalize
 #      Keep BOS_FIRST_ADMIN_EMAIL set: finalize re-runs the bootstrap and refuses unless that admin is active and holds
 #      ORG_OWNER and IAM_OWNER (and while the bootstrap has warnings). It then deactivates the first-instance human
@@ -45,7 +49,9 @@
 #
 # Images: compose.yaml names the app images with a fixed :dev tag. Prod takes the tag from BOS_IMAGE_TAG (default
 # dev), the same way zitadel-login already does, so a release can pin one built tag for migrate, api, worker,
-# workspace, portal and zitadel-login together.
+# workspace, portal and zitadel-login together. Those six set pull_policy: never: the images are built locally, so a
+# mistyped BOS_IMAGE_TAG never pulls an untrusted bos/* image from Docker Hub. The five without a build section fail
+# at start; zitadel-login has one in compose.yaml, so pass --no-build to make a missing tag fail there too.
 #
 # Memory profile: ThinkPad X250 (7.4 GiB RAM). Leave about 1.5 GiB for the OS and the host edge, so the limits of
 # everything that keeps running in core + files + app must sum to <= 5.5 GiB (5632 MiB). Units are MiB. One-shot
@@ -65,14 +71,15 @@
 #                                                  ConcurrentDatabaseReload no, so a reload does not double it
 #   files total               1792 MiB
 #   api              app       384 MiB  prod
-#   worker           app       384 MiB  prod
+#   worker           app       448 MiB  prod       idle 97.6 MiB in the bos-prod-smoke run; about 4.5x headroom
+#                                                  for BullMQ jobs
 #   workspace        app       320 MiB  prod       Next.js
 #   portal           app       256 MiB  prod       Next.js
 #   gotenberg        app       384 MiB  prod       headless Chromium; raise (and lower something else) if a render
 #                                                  is OOM-killed
-#   app total                 1728 MiB
+#   app total                 1792 MiB
 #   ---------------------------------------------------------------
-#   core + files + app        5536 MiB  = 5.41 GiB <= 5632 MiB (96 MiB spare)
+#   core + files + app        5600 MiB  = 5.47 GiB <= 5632 MiB (32 MiB spare)
 #   migrate          app       256 MiB  base       one-shot, outside the sum
 
 x-restart: &restart
@@ -124,17 +131,25 @@ services:
       # account's PAT is short (finalize retires it), while the Login UI keeps using its PAT for as long as it runs.
       ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: ${ZITADEL_PAT_EXPIRATION:?set ZITADEL_PAT_EXPIRATION in .env (RFC 3339, e.g. 2027-01-01T00:00:00Z; prod tokens must expire)}
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION:?set ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION in .env (RFC 3339, e.g. 2028-01-01T00:00:00Z; persistent Login UI token)}
+      # Outbound HTTP denylist (Actions targets and webhooks). ZITADEL v4 also blocks 172.16.0.0/12 by default, which
+      # holds Docker's default backend subnet, so bootstrap-prod's target http://api:3001/v1/hooks/zitadel fails with
+      # Errors.Target.DeniedURL. This list drops only 172.16/12: loopback, link-local (cloud metadata), IPv6 private,
+      # 10/8 and 192.168/16 stay denied.
+      ZITADEL_HTTPCLIENT_DENYLIST: ${ZITADEL_HTTPCLIENT_DENYLIST:-127.0.0.0/8,::1/128,10.0.0.0/8,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10}
   zitadel-login:
     <<: *restart
+    pull_policy: never
     deploy:
       resources:
         limits:
           memory: 256M
   migrate:
     image: bos/api:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
   api:
     <<: *restart
     image: bos/api:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
     deploy:
       resources:
         limits:
@@ -151,10 +166,11 @@ services:
   worker:
     <<: *restart
     image: bos/api:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
     deploy:
       resources:
         limits:
-          memory: 384M
+          memory: 448M
     environment:
       SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
@@ -170,6 +186,7 @@ services:
   portal:
     <<: *restart
     image: bos/portal:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
     deploy:
       resources:
         limits:
@@ -183,6 +200,7 @@ services:
   workspace:
     <<: *restart
     image: bos/workspace:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
     deploy:
       resources:
         limits:
