@@ -7,10 +7,14 @@
 # Make the .env with `bash infra/scripts/make-prod-env.sh --smtp-url-file <path>` (fresh secrets, mode 0600,
 # idempotent). The file holds the SMTP URL on its first line (`-` reads stdin; on a terminal with no SMTP flag the
 # script prompts without echoing), so the SMTP password never sits in the shell history or the process list.
+# Run it as root on install day with --runtime-dir /var/lib/bos/runtime and the --zitadel-smtp-* flags: ZITADEL
+# takes its mail provider only when the first start creates the instance (zitadel-api below), and admin.pat's 30 days
+# count from the run, not from the first start. The script prints the runtime dir and the admin.pat expiry date.
 # It sets BOS_RUNTIME_DIR, BOS_CA_CERT_PATH and BOS_ZITADEL_ENV_DIR to one absolute runtime directory outside the
-# checkout (default ~/.local/state/bos/runtime), so nothing in production reads the developer directory: the CA file
-# and the seed outputs live there. This file replaces compose.yaml's env_file lists (!override) and CA mounts, so no
-# prod path falls back to ../../.dev: BOS_ZITADEL_ENV_DIR if set, else BOS_RUNTIME_DIR, which is required.
+# checkout (default ~/.local/state/bos/runtime, with a warning), so nothing in production reads the developer
+# directory: the CA file and the seed outputs live there. This file replaces compose.yaml's env_file lists
+# (!override) and CA mounts, so no prod path falls back to ../../.dev: BOS_ZITADEL_ENV_DIR if set, else
+# BOS_RUNTIME_DIR, which is required.
 # No dev content is needed: base + prod (+ edge) render and start without a .dev folder, without compose.dev.yaml,
 # mailpit or the dev seed (seed-zitadel and k6 live in compose.dev.yaml only).
 #
