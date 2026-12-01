@@ -7,8 +7,9 @@ import type {
   PortalSharedDocument,
 } from '@bos/contracts';
 import Link from 'next/link';
-import { useState } from 'react';
+import { use, useState } from 'react';
 
+import { Alert } from '@/components/portal/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -26,6 +27,11 @@ interface Group {
   milestones: PortalProjectMilestone[];
   documents: PortalSharedDocument[];
   filesUnavailable: boolean;
+}
+export interface Delivery {
+  groups: Group[];
+  /** A project list or milestone read failed, so some projects may be missing. */
+  incomplete: boolean;
 }
 interface Access {
   canSignOff: boolean;
@@ -195,5 +201,20 @@ export function DeliveryMilestones({ groups, ...access }: Access & { groups: Gro
       ))}
       <PortalToastRegion toasts={toasts} onDismiss={dismissToast} />
     </section>
+  );
+}
+
+/** Reads the streamed delivery data so the payment schedule never waits for project lookups. */
+export function DeliverySection({ delivery, ...access }: Access & { delivery: Promise<Delivery> }) {
+  const { groups, incomplete } = use(delivery);
+  return (
+    <>
+      {incomplete && (
+        <Alert tone="warning" role="status">
+          Some project milestones could not be loaded. Refresh the page to try again.
+        </Alert>
+      )}
+      {groups.length > 0 && <DeliveryMilestones groups={groups} {...access} />}
+    </>
   );
 }

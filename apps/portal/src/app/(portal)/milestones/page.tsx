@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
 
-import { Alert } from '@/components/portal/alert';
 import styles from '@/components/portal/page.module.css';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ApiError, getMe } from '@/lib/api';
@@ -13,7 +13,7 @@ import { listPortalSalesOrders } from '@/lib/api.billing';
 import { getPortalDisplay } from '@/lib/portal-display';
 import { getSession, type Session } from '@/lib/session';
 
-import { DeliveryMilestones } from './_components/delivery-milestones';
+import { DeliverySection, type Delivery } from './_components/delivery-milestones';
 import deliveryStyles from './_components/delivery-milestones.module.css';
 import { OrderList } from './_components/order-list';
 
@@ -22,18 +22,21 @@ const LOGIN = '/auth/login?returnTo=%2Fmilestones';
 
 const FAILED = Symbol('failed');
 
-/** A read that may fail on its own. 401 still ends the page; 403 means "nothing to show". */
+/** A delivery read that may fail on its own; 403 means "nothing to show". Never throws. */
 async function attempt<T>(load: Promise<T>, forbidden: T): Promise<T | typeof FAILED> {
   try {
     return await load;
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) throw error;
     if (error instanceof ApiError && error.status === 403) return forbidden;
     return FAILED;
   }
 }
 
-async function deliveryGroups(session: Session) {
+/**
+ * Streams after the payment schedule. It never rejects: a signed-out session is caught by the
+ * awaited reads in the page, so here any failure only marks the section incomplete.
+ */
+async function deliveryGroups(session: Session): Promise<Delivery> {
   const projects = await attempt(listPortalProjects(session), []);
   if (projects === FAILED) return { groups: [], incomplete: true };
   const loaded = await Promise.all(
@@ -58,11 +61,14 @@ async function deliveryGroups(session: Session) {
 export default async function MilestonesPage() {
   const session = await getSession();
   if (!session) redirect(LOGIN);
-  const [items, display, delivery, me] = await Promise.all([
+  const delivery = deliveryGroups(session);
+  const [items, display, me] = await Promise.all([
     listPortalSalesOrders(session),
     getPortalDisplay(session),
-    deliveryGroups(session),
-    attempt(getMe(session), null).then((value) => (value === FAILED ? null : value)),
+    getMe(session).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) throw error;
+      return null;
+    }),
   ]).catch((error: unknown) => {
     if (error instanceof ApiError && error.status === 401) redirect(LOGIN);
     if (error instanceof ApiError && error.status === 403) redirect('/no-access');
@@ -74,14 +80,15 @@ export default async function MilestonesPage() {
       <header className={styles.head}>
         <h1 className={styles.title}>Your milestones</h1>
       </header>
-      {delivery.incomplete && (
-        <Alert tone="warning" role="status">
-          Some project milestones could not be loaded. Refresh the page to try again.
-        </Alert>
-      )}
-      {delivery.groups.length > 0 && (
-        <DeliveryMilestones
-          groups={delivery.groups}
+      <Suspense
+        fallback={
+          <p className={styles.lede} role="status">
+            Loading project milestones…
+          </p>
+        }
+      >
+        <DeliverySection
+          delivery={delivery}
           display={display}
           canSignOff={
             me?.permissions?.some((grant) => grant.permission === 'portal.uat.sign_off') ??
@@ -91,7 +98,7 @@ export default async function MilestonesPage() {
             me?.permissions?.some((grant) => grant.permission === 'portal.document.upload') ?? true
           }
         />
-      )}
+      </Suspense>
       <section className={deliveryStyles.section}>
         <h2>Payment schedule milestones</h2>
         <p className={styles.lede}>
