@@ -6,6 +6,7 @@ import {
   billingScheduleLines,
   projectMilestones,
   projects,
+  salesOrders,
   uatWaivers,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -291,6 +292,57 @@ it.each(['reject', 'return'] as const)(
     expect(await milestone(s.milestoneId)).toMatchObject({ billingStatus: 'billable' });
   },
 );
+it.each([
+  { value: '1200000.00', advance: '1000000.00', roles: ['management', 'founder'] },
+  { value: '800000.00', advance: '600000.00', roles: ['management'] },
+])(
+  'routes a waiver on the NPR $value contract with NPR 200000 unblocked',
+  async ({ value, advance, roles }) => {
+    const s = await sent();
+    const orderId = (await milestone(s.milestoneId))!.salesOrderId!;
+    await f.systemTx(async (tx) => {
+      await tx
+        .update(projects)
+        .set({ contractValue: value, contractValueNpr: value })
+        .where(eq(projects.id, s.projectId));
+      await tx
+        .update(salesOrders)
+        .set({
+          subtotal: value,
+          taxableAmount: value,
+          taxAmount: '0',
+          total: value,
+          amountNpr: value,
+        })
+        .where(eq(salesOrders.id, orderId));
+      for (const [seq, amount] of [
+        [1, advance],
+        [2, '200000.00'],
+      ] as const)
+        await tx
+          .update(billingScheduleLines)
+          .set({ amount, amountNpr: amount })
+          .where(
+            and(eq(billingScheduleLines.salesOrderId, orderId), eq(billingScheduleLines.seq, seq)),
+          );
+    });
+    const session = await decide(s, 'accept_with_observations', [obs()]);
+    const waiver = await request(s, [session.observations[0]!.id]);
+    expect(waiver.amountNpr).toBe(value);
+    f.as('management');
+    const detail = await f.approvals.get(waiver.approvalRequestId);
+    expect(detail.steps.map((step) => step.roleKey)).toEqual(roles);
+  },
+);
+it('routes a manual project without a contract or billing to Management', async () => {
+  const s = await sent(false);
+  const session = await decide(s, 'accept_with_observations', [obs()]);
+  const waiver = await request(s, [session.observations[0]!.id]);
+  expect(waiver.amountNpr).toBe('0.00');
+  f.as('management');
+  const detail = await f.approvals.get(waiver.approvalRequestId);
+  expect(detail.steps.map((step) => step.roleKey)).toEqual(['management']);
+});
 it.each(['pmo', 'founder'] as const)(
   'routes a high value waiver requested by %s',
   async (person) => {
