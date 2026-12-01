@@ -178,10 +178,13 @@ const base = parseYaml(raw('compose.yaml'));
 const prodText = raw('compose.prod.yaml');
 const prod = parseYaml(prodText);
 
-/** A compose.yaml service with its compose.prod.yaml override on top, for the fields this test reads. */
+/**
+ * A compose.yaml service with its compose.prod.yaml override on top, for the fields this test reads. Compose unions
+ * `profiles` across files; the other fields here are replaced by the override.
+ */
 function mergeService(b, p) {
   return {
-    profiles: p.profiles ?? b.profiles ?? [],
+    profiles: [...new Set([...(b.profiles ?? []), ...(p.profiles ?? [])])],
     image: p.image ?? b.image,
     memory: p.deploy?.resources?.limits?.memory ?? b.deploy?.resources?.limits?.memory,
     command: p.command ?? b.command,
@@ -268,6 +271,15 @@ test('a service without profiles counts as running and can break the budget', ()
   const total = totalMib(over, names);
   assert.equal(total, 6112);
   assert.ok(total > BUDGET_MIB, 'the unprofiled service pushes the sum over the budget');
+});
+
+test('a prod profiles override unions with the base profiles, as compose merges them', () => {
+  const svc = mergeService(
+    { profiles: ['app'], deploy: { resources: { limits: { memory: '256M' } } } },
+    { profiles: ['tools'] },
+  );
+  assert.deepEqual(svc.profiles, ['app', 'tools']);
+  assert.deepEqual(runningNames({ helper: svc }), ['helper'], 'app + tools still runs in prod');
 });
 
 test('every running prod service has an explicit memory limit', () => {
@@ -392,6 +404,23 @@ test('prod never pulls the locally built bos/* images', () => {
 
 // ---------------------------------------------------------------- ZITADEL outbound denylist
 
+/** The ZITADEL v4.20.1 default HTTP client denylist without 172.16.0.0/12 (the Docker backend range). */
+const ZITADEL_DENYLIST_WITHOUT_DOCKER = [
+  'localhost',
+  '0.0.0.0/8',
+  '10.0.0.0/8',
+  '100.64.0.0/10',
+  '127.0.0.0/8',
+  '169.254.0.0/16',
+  '192.168.0.0/16',
+  '198.18.0.0/15',
+  '::/128',
+  '::1/128',
+  '::ffff:0:0/96',
+  'fc00::/7',
+  'fe80::/10',
+];
+
 test('zitadel-api sets an outbound denylist that allows only the Docker backend range', () => {
   const value = String(
     prod.services?.['zitadel-api']?.environment?.ZITADEL_HTTPCLIENT_DENYLIST ?? '',
@@ -399,16 +428,11 @@ test('zitadel-api sets an outbound denylist that allows only the Docker backend 
   const m = /^\$\{ZITADEL_HTTPCLIENT_DENYLIST:-([^}]+)\}$/.exec(value);
   assert.ok(m, `zitadel-api ZITADEL_HTTPCLIENT_DENYLIST is ${JSON.stringify(value)}`);
   const ranges = m[1].split(',');
-  for (const range of [
-    '127.0.0.0/8',
-    '::1/128',
-    '10.0.0.0/8',
-    '192.168.0.0/16',
-    '169.254.0.0/16',
-    'fc00::/7',
-    'fe80::/10',
-  ]) {
-    assert.ok(ranges.includes(range), `the denylist must keep ${range}`);
-  }
+  assert.deepEqual(
+    [...new Set(ranges)].sort(),
+    [...ZITADEL_DENYLIST_WITHOUT_DOCKER].sort(),
+    'the denylist must be the v4.20.1 default minus 172.16.0.0/12',
+  );
+  assert.equal(ranges.length, ZITADEL_DENYLIST_WITHOUT_DOCKER.length, 'no duplicate entries');
   assert.ok(!ranges.includes('172.16.0.0/12'), 'the denylist must allow the Docker backend range');
 });
