@@ -208,10 +208,13 @@ export const PortalUatSignOffBodySchema = z
     observations: z.array(UatObservationInputSchema).max(200).default([]),
     signedDocumentId: p5Id.nullable().optional(),
   })
-  .refine((b) => (b.decision === 'accept') === (b.observations.length === 0), {
+  .refine((b) => b.decision !== 'accept' || !b.observations.length, {
     path: ['observations'],
-    message:
-      'Accept carries no observations; accept with observations or reject needs at least one',
+    message: 'Accept carries no new observations',
+  })
+  .refine((b) => b.decision !== 'reject' || !!b.comment?.trim() || b.observations.length > 0, {
+    path: ['comment'],
+    message: 'Explain the rejection or add an observation',
   });
 
 // --- Portal user management by the customer admin (US-217, D-P5-13) ---

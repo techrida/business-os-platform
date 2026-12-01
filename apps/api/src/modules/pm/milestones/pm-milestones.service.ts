@@ -455,7 +455,7 @@ export class PmMilestonesService {
       throw unprocessable(
         'signoffDocumentId',
         'sign_off_document_not_clean',
-        'The signed document was removed, or its newest version has not passed the virus scan.',
+        'The newest version of the signed document is unavailable.',
       );
     }
 

@@ -17,7 +17,7 @@ import {
   users,
   scoped,
 } from '@bos/db';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { DbTransaction as Tx, TxScope } from '../../platform/db/tx';
 
 export async function summaries(tx: Tx, scope: TxScope, partyId: string, id?: string) {
@@ -193,7 +193,16 @@ export async function sharedDocuments(tx: Tx, scope: TxScope, projectId: string,
     .innerJoin(
       documentVersions,
       and(
-        eq(documentVersions.id, documents.currentVersionId),
+        eq(
+          documentVersions.id,
+          tx
+            .select({ id: documentVersions.id })
+            .from(documentVersions)
+            .where(eq(documentVersions.documentId, documents.id))
+            .orderBy(desc(documentVersions.version))
+            .limit(1),
+        ),
+        eq(documentVersions.status, 'clean'),
         eq(documentVersions.documentId, documents.id),
       ),
     )

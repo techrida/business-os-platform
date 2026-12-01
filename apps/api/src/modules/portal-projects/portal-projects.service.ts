@@ -1,8 +1,13 @@
+import type { Readable } from 'node:stream';
+import { DocumentsService } from '../../platform/documents/documents.service';
 // Customer project reads and actions (US-218/219). The authenticated party owns the parent
 // before any child lookup. Writes hold its NO KEY UPDATE lock through the domain change and audit.
 import * as contracts from '@bos/contracts';
 import {
   documents,
+  documentVersions,
+  idpOrgs,
+  users,
   projectChangeRequests as cr,
   projects,
   projectPortalComments,
@@ -17,7 +22,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { z } from 'zod';
 import { DB, type Db } from '../../platform/db/db.module';
 import { withTx, READ_ONLY, type DbTransaction as Tx, type TxScope } from '../../platform/db/tx';
@@ -97,6 +102,33 @@ async function ownFile(tx: Tx, scope: TxScope, projectId: string, id: string, us
 }
 type Customer = ReturnType<ProjectsCaller['current']> & { partyId: string };
 
+type ProjectAction<T> = (tx: Tx, who: Customer, p: ProjectRow) => Promise<T>;
+
+async function customerEvidence(tx: Tx, who: Customer, ids: (string | null | undefined)[]) {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id).map((id) => id.toLowerCase()))];
+  if (!wanted.length) return;
+  const found = await tx
+    .select({ id: documents.id })
+    .from(documents)
+    .innerJoin(
+      users,
+      and(eq(users.id, documents.createdBy), eq(users.tenantId, documents.tenantId)),
+    )
+    .innerJoin(idpOrgs, and(eq(idpOrgs.id, users.idpOrgId), eq(idpOrgs.tenantId, users.tenantId)))
+    .where(
+      scoped(who.scope).where(
+        documents,
+        and(
+          inArray(documents.id, wanted),
+          isNull(documents.removedAt),
+          eq(idpOrgs.kind, 'customer'),
+          eq(idpOrgs.partyId, who.partyId),
+        ),
+      ),
+    );
+  if (found.length !== wanted.length) throw hidden();
+}
+
 @Injectable()
 export class PortalProjectsService {
   constructor(
@@ -108,6 +140,7 @@ export class PortalProjectsService {
     private readonly files: ProjectSharedDocumentsService,
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
+    private readonly uploads: DocumentsService,
   ) {}
 
   private customer(): Customer {
@@ -119,32 +152,53 @@ export class PortalProjectsService {
     const { scope, actor, partyId } = this.customer();
     return withTx(this.db, scope, actor, (tx) => summaries(tx, scope, partyId), READ_ONLY);
   }
-  private project<T>(
-    id: string,
-    write: boolean,
-    fn: (tx: Tx, who: Customer, p: ProjectRow) => Promise<T>,
-  ) {
+  private projectQuery(tx: Tx, who: Customer, id: string) {
+    return tx
+      .select()
+      .from(projects)
+      .where(
+        scoped(who.scope).where(
+          projects,
+          and(eq(projects.id, id), eq(projects.customerPartyId, who.partyId)),
+        ),
+      );
+  }
+  private readProject<T>(id: string, fn: ProjectAction<T>) {
     const who = this.customer();
-    const operation = async (tx: Tx) => {
-      const rows = await tx
-        .select()
-        .from(projects)
-        .where(
-          scoped(who.scope).where(
-            projects,
-            and(eq(projects.id, id), eq(projects.customerPartyId, who.partyId)),
-          ),
-        )
-        .for(write ? 'no key update' : 'share');
-      const project = one(rows);
+    return withTx(
+      this.db,
+      who.scope,
+      who.actor,
+      async (tx) => {
+        const project = one(await this.projectQuery(tx, who, id));
+        if (!contracts.portalProjectStatusOf(project.status)) throw hidden();
+        return fn(tx, who, project);
+      },
+      READ_ONLY,
+    );
+  }
+  private writeProject<T>(id: string, fn: ProjectAction<T>) {
+    const who = this.customer();
+    return withProjectTx(this.db, who.scope, who.actor, async (tx) => {
+      const project = one(await this.projectQuery(tx, who, id).for('no key update'));
       if (!contracts.portalProjectStatusOf(project.status)) throw hidden();
-      if (write) assertProjectEditable(project);
       try {
         return await fn(tx, who, project);
       } catch (error) {
         if (error instanceof NotFoundException) throw hidden();
         if (error instanceof UnprocessableEntityException) {
           const detail = error.getResponse();
+          if (
+            typeof detail === 'object' &&
+            'details' in detail &&
+            detail.details &&
+            typeof detail.details === 'object' &&
+            'rule' in detail.details &&
+            ['sign_off_document_not_clean', 'sign_off_document_not_in_project'].includes(
+              String(detail.details.rule),
+            )
+          )
+            throw hidden();
           if (
             typeof detail === 'object' &&
             'code' in detail &&
@@ -155,24 +209,93 @@ export class PortalProjectsService {
         }
         throw error;
       }
-    };
-    return write
-      ? withProjectTx(this.db, who.scope, who.actor, operation)
-      : withTx(this.db, who.scope, who.actor, operation, READ_ONLY);
+    });
   }
   get(id: string) {
-    return this.project(id, false, async (tx, w, p) =>
+    return this.readProject(id, async (tx, w, p) =>
       one(await summaries(tx, w.scope, w.partyId, p.id)),
     );
   }
   milestones(id: string) {
-    return this.project(id, false, (tx, w, p) => milestones(tx, w.scope, p.id));
+    return this.readProject(id, (tx, w, p) => milestones(tx, w.scope, p.id));
   }
   comments(id: string) {
-    return this.project(id, false, (tx, w, p) => comments(tx, w.scope, p.id));
+    return this.readProject(id, (tx, w, p) => comments(tx, w.scope, p.id));
   }
   documents(id: string) {
-    return this.project(id, false, (tx, w, p) => sharedDocuments(tx, w.scope, p.id));
+    return this.readProject(id, (tx, w, p) => sharedDocuments(tx, w.scope, p.id));
+  }
+  private async checkUploadOwner(
+    tx: Tx,
+    w: Customer,
+    p: ProjectRow,
+    type: string,
+    ownerId: string,
+  ) {
+    assertProjectEditable(p);
+    switch (type) {
+      case 'project_shared_document':
+        if (ownerId.toLowerCase() !== p.id) throw hidden();
+        break;
+      case 'uat_package':
+        if (one(await sessions(tx, w.scope, p.id, ownerId)).status !== 'sent_to_customer')
+          throw hidden();
+        break;
+      case 'change_request':
+        one(await requests(tx, w.scope, p.id, ownerId));
+        break;
+      default:
+        throw hidden();
+    }
+  }
+  createUpload(
+    id: string,
+    ownerType: string,
+    ownerId: string,
+    file: Pick<contracts.CreateDocumentBody, 'filename' | 'declaredMime' | 'sizeBytes'>,
+  ) {
+    return this.writeProject(id, async (tx, w, p) => {
+      await this.checkUploadOwner(tx, w, p, ownerType, ownerId);
+      const created = await this.uploads.create(tx, { ...file, ownerType, ownerId });
+      return {
+        ...created,
+        uploadPath: `/v1/portal/projects/${p.id}/files/${ownerType}/${ownerId}/${created.documentId}/versions/${created.versionId}/content`,
+      };
+    });
+  }
+  async receiveUpload(
+    id: string,
+    ownerType: string,
+    ownerId: string,
+    documentId: string,
+    versionId: string,
+    src: Readable,
+    length: number,
+  ) {
+    const who = await this.readProject(id, async (tx, w, p) => {
+      await this.checkUploadOwner(tx, w, p, ownerType, ownerId);
+      one(
+        await tx
+          .select({ id: documents.id })
+          .from(documents)
+          .innerJoin(documentVersions, eq(documentVersions.documentId, documents.id))
+          .where(
+            scoped(w.scope).where(
+              documents,
+              and(
+                eq(documents.id, documentId),
+                eq(documents.ownerType, ownerType),
+                eq(documents.ownerId, ownerId),
+                eq(documentVersions.id, versionId),
+                eq(documentVersions.uploadedBy, w.principal.userId),
+                isNull(documents.removedAt),
+              ),
+            ),
+          ),
+      );
+      return w;
+    });
+    return this.uploads.receiveContent(versionId, src, length, { documentId, who });
   }
   async link(id: string, documentId: string) {
     const { scope, partyId } = this.customer();
@@ -204,52 +327,44 @@ export class PortalProjectsService {
     }
   }
   requests(id: string) {
-    return this.project(id, false, async (tx, w, p) =>
+    return this.readProject(id, async (tx, w, p) =>
       (await requests(tx, w.scope, p.id)).map((row) => portalChangeRequest(dto(row))),
     );
   }
   request(id: string, crId: string) {
-    return this.project(id, false, async (tx, w, p) =>
+    return this.readProject(id, async (tx, w, p) =>
       portalChangeRequest(dto(one(await requests(tx, w.scope, p.id, crId)))),
     );
   }
   sessions(id: string) {
-    return this.project(id, false, async (tx, w, p) =>
+    return this.readProject(id, async (tx, w, p) =>
       Promise.all((await sessions(tx, w.scope, p.id)).map((s) => portalUatSession(tx, w.scope, s))),
     );
   }
   session(id: string, sessionId: string) {
-    return this.project(id, false, async (tx, w, p) =>
+    return this.readProject(id, async (tx, w, p) =>
       portalUatSession(tx, w.scope, one(await sessions(tx, w.scope, p.id, sessionId))),
     );
   }
 
   signMilestone(id: string, milestoneId: string, body: contracts.PortalMilestoneSignOffBody) {
-    return this.project(id, true, async (tx, w, p) => {
-      one(await milestones(tx, w.scope, p.id, milestoneId));
-      const [published] = await tx
-        .select({ id: projectSharedDocuments.id })
-        .from(projectSharedDocuments)
-        .where(
-          scoped(w.scope).where(
-            projectSharedDocuments,
-            and(
-              eq(projectSharedDocuments.projectId, p.id),
-              eq(projectSharedDocuments.documentId, body.signoffDocumentId),
-            ),
-          ),
-        );
-      if (published) {
-        if ((await checkProjectDocument(tx, w.scope, p.id, body.signoffDocumentId)) !== 'ok')
-          throw hidden();
-      } else {
-        await ownFile(tx, w.scope, p.id, body.signoffDocumentId, w.principal.userId);
-      }
+    return this.writeProject(id, async (tx, w, p) => {
+      const before = one(await milestones(tx, w.scope, p.id, milestoneId));
+      await customerEvidence(tx, w, [body.signoffDocumentId]);
       await this.delivery.recordMilestoneCustomerSignoff(tx, w.scope, {
         milestoneId,
         signoffDocumentId: body.signoffDocumentId,
         actorUserId: w.principal.userId,
       });
+      if (before.status !== 'accepted')
+        await this.inform(
+          tx,
+          p,
+          milestoneId,
+          'project_milestones',
+          'portal.milestone.signed',
+          'Customer signed off a milestone',
+        );
       return one(await milestones(tx, w.scope, p.id, milestoneId));
     });
   }
@@ -275,15 +390,15 @@ export class PortalProjectsService {
     body: z.infer<typeof contracts.CreatePortalProjectCommentBodySchema>,
     key: string,
   ) {
-    return this.project(
+    return this.writeProject(
       id,
-      true,
       async (tx, w, p) =>
         (
           await withIdempotency(
             tx,
             { command: 'portal.project.comment', key, body: { projectId: p.id, ...body } },
             async () => {
+              assertProjectEditable(p);
               const row = one(
                 await tx
                   .insert(projectPortalComments)
@@ -311,15 +426,15 @@ export class PortalProjectsService {
     );
   }
   share(id: string, body: z.infer<typeof contracts.SharePortalDocumentBodySchema>, key: string) {
-    return this.project(
+    return this.writeProject(
       id,
-      true,
       async (tx, w, p) =>
         (
           await withIdempotency(
             tx,
             { command: 'portal.project.share', key, body: { projectId: p.id, ...body } },
             async () => {
+              assertProjectEditable(p);
               await ownFile(tx, w.scope, p.id, body.documentId, w.principal.userId);
               if (body.changeRequestId)
                 one(await requests(tx, w.scope, p.id, body.changeRequestId));
@@ -368,24 +483,27 @@ export class PortalProjectsService {
     body: z.infer<typeof contracts.SubmitPortalChangeRequestBodySchema>,
     key: string,
   ) {
-    return this.project(
+    return this.writeProject(
       id,
-      true,
       async (tx, w, p) =>
         (
           await withIdempotency(
             tx,
             { command: 'portal.change_request.submit', key, body: { projectId: p.id, ...body } },
-            async () => ({
-              status: 201,
-              response: await this.changes.submitChangeRequest(tx, w.scope, w.actor, {
-                ...body,
-                origin: 'portal',
-                projectId: p.id,
-                customerPartyId: w.partyId,
-                requestedByUserId: w.principal.userId,
-              }),
-            }),
+            async () => {
+              assertProjectEditable(p);
+              await customerEvidence(tx, w, body.documentIds);
+              return {
+                status: 201,
+                response: await this.changes.submitChangeRequest(tx, w.scope, w.actor, {
+                  ...body,
+                  origin: 'portal',
+                  projectId: p.id,
+                  customerPartyId: w.partyId,
+                  requestedByUserId: w.principal.userId,
+                }),
+              };
+            },
           )
         ).response,
     );
@@ -395,8 +513,10 @@ export class PortalProjectsService {
     crId: string,
     body: z.infer<typeof contracts.DecidePortalChangeRequestBodySchema>,
   ) {
-    return this.project(id, true, async (tx, w, p) => {
+    return this.writeProject(id, async (tx, w, p) => {
       one(await requests(tx, w.scope, p.id, crId));
+      assertProjectEditable(p);
+      await customerEvidence(tx, w, [body.signedAddendumDocumentId]);
       return this.changes.recordCustomerCrDecision(tx, w.scope, w.actor, {
         ...body,
         changeRequestId: crId,
@@ -406,22 +526,32 @@ export class PortalProjectsService {
     });
   }
   observe(id: string, sessionId: string, body: contracts.UatObservationInput, key: string) {
-    return this.project(id, true, async (tx, w, p) => {
+    return this.writeProject(id, async (tx, w, p) => {
       one(await sessions(tx, w.scope, p.id, sessionId));
       return (
         await withIdempotency(
           tx,
           { command: 'portal.uat.observe', key, body: { projectId: p.id, sessionId, ...body } },
-          async () => ({
-            status: 201,
-            response: contracts.PortalUatSessionSchema.shape.observations.element.parse(
+          async () => {
+            assertProjectEditable(p);
+            await customerEvidence(tx, w, body.documentIds);
+            const response = contracts.PortalUatSessionSchema.shape.observations.element.parse(
               await this.acceptance.addUatObservation(tx, w.scope, w.actor, {
                 ...body,
                 sessionId,
                 customerPartyId: w.partyId,
               }),
-            ),
-          }),
+            );
+            await this.inform(
+              tx,
+              p,
+              response.id,
+              'uat_observations',
+              'portal.uat.observed',
+              'Customer logged a UAT observation',
+            );
+            return { status: 201, response };
+          },
         )
       ).response;
     });
@@ -431,13 +561,27 @@ export class PortalProjectsService {
     sessionId: string,
     body: z.infer<typeof contracts.PortalUatSignOffBodySchema>,
   ) {
-    return this.project(id, true, async (tx, w, p) => {
+    return this.writeProject(id, async (tx, w, p) => {
       one(await sessions(tx, w.scope, p.id, sessionId));
-      return this.acceptance.recordCustomerUatDecision(tx, w.scope, w.actor, {
+      assertProjectEditable(p);
+      await customerEvidence(tx, w, [
+        body.signedDocumentId,
+        ...body.observations.flatMap((o) => o.documentIds),
+      ]);
+      const signed = await this.acceptance.recordCustomerUatDecision(tx, w.scope, w.actor, {
         ...body,
         sessionId,
         customerPartyId: w.partyId,
       });
+      await this.inform(
+        tx,
+        p,
+        sessionId,
+        'uat_sessions',
+        'portal.uat.signed',
+        'Customer recorded a UAT decision',
+      );
+      return signed;
     });
   }
 }

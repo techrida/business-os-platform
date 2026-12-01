@@ -1,6 +1,23 @@
 // Exercise the mounted portal module against migrated Postgres. Substitute the request identity and
 // external transports, keeping the permission decision, queries, domain services and transactions real.
 import 'reflect-metadata';
+import { z } from 'zod';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { NextFunction, Request, Response } from 'express';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../platform/tenancy/request-context';
+import { AuthzService } from '../../platform/authz/authz.service';
+import { DocumentsModule } from '../../platform/documents/documents.module';
+import { DiskStorageAdapter } from '../../platform/documents/storage.adapter';
+import { SettingsService } from '../../platform/settings/settings.service';
+import { SalesOrdersService } from '../sales-orders/sales-orders.service';
+import { PmCaller } from '../pm/pm.caller';
+import { LedgerService } from '../ledger/ledger.service';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import {
@@ -35,7 +52,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, it, expect } from 'vitest';
+import { afterAll, beforeAll, it, expect, vi } from 'vitest';
 import { configureApp } from '../../app.setup';
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { can } from '../../platform/authz/can';
@@ -65,6 +82,8 @@ import { UatService } from '../uat/uat.service';
 import { PortalProjectsModule } from './portal-projects.module';
 
 let database: TestDatabase, owner: Pool, pool: Pool, f: ProjectsFixture, app: INestApplication;
+let storageRoot: string, orderId: string;
+let staff = false;
 let projectId: string,
   party: string,
   foreign: string,
@@ -81,6 +100,7 @@ const mid = randomUUID(),
 let role: 'customer_admin' | 'customer_user' = 'customer_admin';
 function identity() {
   const base = f.caller.current();
+  if (staff) return base;
   return {
     ...base,
     principal: {
@@ -105,7 +125,12 @@ beforeAll(async () => {
   owner = new Pool({ connectionString: database.ownerUrl });
   pool = new Pool({ connectionString: database.appUrl });
   f = await createProjectsFixture({ db: drizzle({ client: pool }), ownerPool: owner });
-  const project = await f.seedProject('active');
+  const order = await f.seedConfirmedSalesOrder();
+  orderId = order.salesOrderId;
+  const project = await f.seedProject('active', {
+    salesOrderId: orderId,
+    customerPartyId: order.customerPartyId,
+  });
   projectId = project.projectId;
   party = project.customerPartyId;
   const org = await owner.query<{ id: string }>('select id from app.idp_orgs where party_id=$1', [
@@ -131,7 +156,16 @@ beforeAll(async () => {
     const scoped = { ...f.scope, projectId };
     await tx.update(documents).set({ createdBy: customerUserId }).where(eq(documents.id, file));
     await tx.insert(projectMilestones).values([
-      { ...scoped, id: mid, seq: 1, title: 'Delivery', customerVisible: true },
+      {
+        ...scoped,
+        id: mid,
+        seq: 1,
+        title: 'Delivery',
+        customerVisible: true,
+        salesOrderId: orderId,
+        salesOrderScheduleLineSeq: 2,
+        billingStatus: 'pending',
+      },
       { ...scoped, seq: 2, title: 'Private milestone' },
     ]);
     await tx.insert(uatSessions).values([
@@ -207,27 +241,47 @@ beforeAll(async () => {
     f.lifecycle,
     {} as never,
   );
-  const acceptance = new UatService(f.db, f.caller, f.lifecycle, {} as never, f.approvals);
+  const sales = new SalesOrdersService(
+    f.db,
+    new SettingsService(f.db),
+    f.numbering,
+    f.audit,
+    new LedgerService(),
+    f.caller,
+  );
+  const acceptance = new UatService(f.db, f.caller, f.lifecycle, sales, f.approvals);
+  storageRoot = await mkdtemp(join(tmpdir(), 'portal-project-'));
   const docs = new DocumentsService(
     f.db,
-    {} as never,
+    new DiskStorageAdapter(storageRoot),
     new SignedLinks(randomUUID(), { claim: () => Promise.resolve(true) }),
-    {} as never,
-    {} as never,
+    { add: vi.fn().mockResolvedValue({}) } as never,
+    new AuthzService(f.db, {} as never),
     f.audit,
   );
   new PmSharedDocumentsModule(f.db, docs).onModuleInit();
+  new UatModule(f.db, docs, f.approvals, f.lifecycle, sales, f.audit).onModuleInit();
+  new ChangeRequestsModule(f.db, docs, f.approvals, f.audit, notice).onModuleInit();
   const deps = new Map<unknown, unknown>([
     [DB, f.db],
+    [DocumentsService, docs],
     [AuditService, f.audit],
-    [NotifyService, notice],
+    [NotifyService, new NotifyService(f.db, {} as never, {} as never, {} as never)],
     [ChangeRequestsService, changes],
     [UatService, acceptance],
-    [PmMilestonesService, new PmMilestonesService(f.db, {} as never)],
-    [ProjectSharedDocumentsService, new ProjectSharedDocumentsService(f.db, {} as never, docs)],
+    [
+      PmMilestonesService,
+      new PmMilestonesService(f.db, new PmCaller(), {
+        async markBillableFromDelivery(tx, input, id, scope) {
+          await sales.markBillableFromDelivery(tx, scope, { kind: 'user', id }, input);
+        },
+      }),
+    ],
+    [ProjectSharedDocumentsService, new ProjectSharedDocumentsService(f.db, new PmCaller(), docs)],
   ]);
   const builder = Test.createTestingModule({ imports: [PortalProjectsModule] });
   for (const mod of [
+    DocumentsModule,
     AuditModule,
     NotifyModule,
     ChangeRequestsModule,
@@ -241,6 +295,23 @@ beforeAll(async () => {
     .useMocker((token) => deps.get(token))
     .compile();
   app = nest.createNestApplication();
+  app.use((_req: Request, _res: Response, next: NextFunction) =>
+    runWithRequestStore('portal-test', () => {
+      const p = identity().principal;
+      bindIdentity({
+        ...f.scope,
+        orgKind: p.orgKind,
+        partyId: p.partyId,
+        idpOrgId: p.idpOrgId,
+        userId: p.zitadelUserId,
+        roles: [...p.roles],
+        departmentId: p.departmentId,
+        tokenExp: Date.now() / 1000 + 60,
+      });
+      bindPrincipal(p);
+      next();
+    }),
+  );
   configureApp(app);
   app.useGlobalFilters(new ErrorBodyFilter());
   const reflector = app.get(Reflector);
@@ -254,6 +325,7 @@ afterAll(async () => {
   await app?.close();
   await Promise.all([owner?.end(), pool?.end()]);
   await database?.drop();
+  if (storageRoot) await rm(storageRoot, { recursive: true, force: true });
 });
 function http(id: string, path = '', body?: object, key = randomUUID()) {
   const client = request(app.getHttpServer() as Server),
@@ -351,6 +423,119 @@ it('publishes a customer comment and replays the creation exactly once', async (
   expect((await http(projectId, '/comments', body, key)).body).toEqual(created.body);
   expect((await http(projectId, '/comments')).body).toEqual([created.body]);
 });
+async function assertInformed(id: string, action: string) {
+  expect(
+    (
+      await owner.query('select id from app.notifications where user_id=$1 and dedupe_key=$2', [
+        f.users.pm,
+        action + ':' + id,
+      ])
+    ).rows,
+  ).toHaveLength(1);
+  expect(
+    (
+      await owner.query('select id from audit.audit_events where entity_id=$1 and action=$2', [
+        id,
+        action,
+      ])
+    ).rows,
+  ).toHaveLength(1);
+}
+it('uploads bytes through the portal for each supported owner', async () => {
+  const bytes = Buffer.from('%PDF-1.4\nportal file\n%%EOF');
+  const meta = {
+    filename: 'delivery.pdf',
+    declaredMime: 'application/pdf',
+    sizeBytes: bytes.length,
+  };
+  for (const [type, id] of [
+    ['project_shared_document', projectId],
+    ['uat_package', sid],
+    ['change_request', crId],
+  ]) {
+    const path = '/files/' + type + '/' + id;
+    await http(foreign, path, meta).expect(404);
+    const created = await http(projectId, path, meta).expect(201);
+    const { uploadPath } = z.object({ uploadPath: z.string() }).parse(created.body);
+    const put = (url: string) =>
+      request(app.getHttpServer() as Server)
+        .put(url)
+        .set('Content-Type', 'application/pdf')
+        .send(bytes);
+    await put(uploadPath.replace('/projects/' + projectId, '/projects/' + foreign)).expect(404);
+    f.as('founder');
+    staff = true;
+    try {
+      await http(projectId, path, meta).expect(403);
+      await put(uploadPath).expect(403);
+    } finally {
+      staff = false;
+      f.as('pm');
+    }
+    expect((await put(uploadPath).expect(200)).body).toMatchObject({ status: 'quarantined' });
+  }
+});
+it('hides staff evidence and unknown evidence across all customer actions', async () => {
+  const staffFile = (
+    await seedPmDocument(f.db, f.scope, {
+      ownerType: 'project_shared_document',
+      ownerId: projectId,
+    })
+  ).documentId;
+  await f.systemTx((tx) =>
+    tx.update(documents).set({ createdBy: f.users.pm }).where(eq(documents.id, staffFile)),
+  );
+  const hidden = (await http(randomUUID()).expect(404)).text;
+  for (const documentId of [staffFile, randomUUID()]) {
+    const obs = { description: 'Should not persist', severity: 'minor', documentIds: [documentId] };
+    for (const [path, body] of [
+      [
+        '/change-requests',
+        { title: 'Request', description: 'Request', reason: 'Needed', documentIds: [documentId] },
+      ],
+      [
+        '/change-requests/' + crId + '/decision',
+        { decision: 'approve', expectedVersion: 1, signedAddendumDocumentId: documentId },
+      ],
+      ['/milestones/' + mid + '/sign-off', { signoffDocumentId: documentId }],
+      ['/uat/' + sid + '/observations', obs],
+      [
+        '/uat/' + sid + '/sign-off',
+        { decision: 'accept', expectedVersion: 1, signedDocumentId: documentId },
+      ],
+      [
+        '/uat/' + sid + '/sign-off',
+        { decision: 'accept_with_observations', expectedVersion: 1, observations: [obs] },
+      ],
+    ] as [string, object][])
+      expect((await http(projectId, path, body).expect(404)).text).toBe(hidden);
+  }
+  expect((await http(projectId, '/uat/' + sid)).body).toMatchObject({
+    observations: [],
+    version: 1,
+  });
+});
+it('hides the PM evidence refusal when the latest file version is unavailable', async () => {
+  const bad = (
+    await seedPmDocument(
+      f.db,
+      f.scope,
+      { ownerType: 'project_shared_document', ownerId: projectId },
+      'infected',
+    )
+  ).documentId;
+  await f.systemTx((tx) =>
+    tx.update(documents).set({ createdBy: customerUserId }).where(eq(documents.id, bad)),
+  );
+  const hidden = await http(randomUUID()).expect(404);
+  expect(
+    (
+      await http(projectId, '/milestones/' + mid + '/sign-off', { signoffDocumentId: bad }).expect(
+        404,
+      )
+    ).text,
+  ).toBe(hidden.text);
+});
 it('allows a regular customer to add an observation once', async () => {
   const id = randomUUID(),
     body = { description: 'Colour mismatch', severity: 'minor' },
@@ -366,11 +551,16 @@ it('allows a regular customer to add an observation once', async () => {
       sentBy: f.users.pm,
     }),
   );
+  await http(projectId, '/uat/' + id + '/sign-off', {
+    decision: 'accept_with_observations',
+    expectedVersion: 1,
+  }).expect(422);
   role = 'customer_user';
   try {
     const path = '/uat/' + id + '/observations',
       created = await http(projectId, path, body, key).expect(201);
     expect((await http(projectId, path, body, key)).body).toEqual(created.body);
+    await assertInformed(z.object({ id: z.guid() }).parse(created.body).id, 'portal.uat.observed');
     expect((await http(projectId, '/uat/' + id)).body).toMatchObject({
       version: 2,
       observations: [created.body],
@@ -378,6 +568,12 @@ it('allows a regular customer to add an observation once', async () => {
   } finally {
     role = 'customer_admin';
   }
+  const signed = await http(projectId, '/uat/' + id + '/sign-off', {
+    expectedVersion: 2,
+    decision: 'accept_with_observations',
+  }).expect(201);
+  expect(signed.body).toMatchObject({ status: 'accepted_with_observations' });
+  await assertInformed(id, 'portal.uat.signed');
 });
 it('submits and decides through the CR domain and enforces both sign-off permissions', async () => {
   const created = await http(projectId, '/change-requests', {
@@ -420,6 +616,12 @@ it('signs a visible milestone with an uploaded file and counts only visible mile
   expect(PortalProjectMilestoneSchema.parse(result.body).status).toBe('accepted');
   const project = PortalProjectSummarySchema.parse((await http(projectId).expect(200)).body);
   expect(project.progressPct).toBe(100);
+  await assertInformed(mid, 'portal.milestone.signed');
+  const line = await owner.query(
+    'select status,billable_evidence_document_id from app.billing_schedule_lines where sales_order_id=$1 and seq=2',
+    [orderId],
+  );
+  expect(line.rows).toEqual([{ status: 'billable', billable_evidence_document_id: file }]);
 });
 it('shares once, audits and notifies the PM, and refuses an unusable download', async () => {
   const path = '/documents/' + file + '/link',
@@ -430,25 +632,64 @@ it('shares once, audits and notifies the PM, and refuses an unusable download', 
   const share = PortalSharedDocumentSchema.parse(response.body);
   expect((await http(projectId, '/documents', body, key)).body).toEqual(share);
   await http(projectId, '/documents', body).expect(409);
-  expect(f.notify.notifyUser).toHaveBeenCalledWith(
-    expect.anything(),
-    expect.objectContaining({
-      userId: f.users.pm,
-      dedupeKey: 'portal.document.shared:' + share.id,
-    }),
-  );
-  const events = await owner.query(
-    'select action from audit.audit_events where entity_id=$1 and action=$2',
-    [share.id, 'portal.document.shared'],
-  );
-  expect(events.rows).toHaveLength(1);
+  await assertInformed(share.id, 'portal.document.shared');
   await http(projectId, path).expect(200);
   expect((await http(projectId, '/documents')).body).toEqual([share]);
   for (const status of ['quarantined', 'infected'] as const) {
     await addPmDocumentVersion(f.db, f.scope, file, status);
+    expect((await http(projectId, '/documents').expect(200)).body).toEqual([]);
     expect((await http(projectId, path).expect(404)).text).toBe(hidden);
   }
   await removePmDocument(f.db, f.scope, file);
   expect((await http(projectId, '/documents')).body).toEqual([]);
   expect((await http(projectId, path).expect(404)).text).toBe(hidden);
+});
+
+it('replays comments, shares and milestone acceptance after the project completes', async () => {
+  const { projectId: id } = await f.seedProject('active', { customerPartyId: party });
+  const { documentId } = await seedPmDocument(f.db, f.scope, {
+    ownerType: 'project_shared_document',
+    ownerId: id,
+  });
+  const milestone = randomUUID();
+  await f.systemTx(async (tx) => {
+    await tx
+      .update(documents)
+      .set({ createdBy: customerUserId })
+      .where(eq(documents.id, documentId));
+    await tx.insert(projectMilestones).values({
+      ...f.scope,
+      projectId: id,
+      id: milestone,
+      seq: 1,
+      title: 'Delivery',
+      customerVisible: true,
+    });
+  });
+  const commentKey = randomUUID(),
+    shareKey = randomUUID();
+  const comment = () => http(id, '/comments', { body: 'Received' }, commentKey);
+  const share = () => http(id, '/documents', { documentId, kind: 'other' }, shareKey);
+  const sign = () =>
+    http(id, '/milestones/' + milestone + '/sign-off', { signoffDocumentId: documentId });
+  const firstComment = await comment().expect(201),
+    firstShare = await share().expect(201),
+    firstSign = await sign().expect(201);
+  f.as('pm');
+  const version = async () => (await f.readProject(id)).version;
+  await f.lifecycle.moveToUat(id, { expectedVersion: await version() });
+  for (const item of [
+    'deliverables_accepted',
+    'uat_signed_off',
+    'billing_complete',
+    'support_handover',
+    'profitability_reviewed',
+  ] as const)
+    await f.lifecycle.completeClosureItem(id, { expectedVersion: await version(), item });
+  await f.lifecycle.complete(id, { expectedVersion: await version() });
+  expect((await comment().expect(201)).body).toEqual(firstComment.body);
+  expect((await share().expect(201)).body).toEqual(firstShare.body);
+  expect((await sign().expect(201)).body).toEqual(firstSign.body);
+  await assertInformed(milestone, 'portal.milestone.signed');
+  await http(id, '/comments', { body: 'Late' }).expect(422);
 });

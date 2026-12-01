@@ -275,6 +275,15 @@ export class UatService {
         'open_observations',
         'Resolve outstanding observations or accept with observations',
       );
+    if (
+      input.decision === 'accept_with_observations' &&
+      !input.observations.length &&
+      !(await observationDtos(tx, scope, session.id)).length
+    )
+      throw invalid(
+        'missing_observations',
+        'Add an observation before accepting with observations',
+      );
     for (const o of input.observations) await insertObservation(tx, scope, session, actor.id, o);
     if (input.signedDocumentId)
       await evidence(tx, scope, project.id, session.id, [input.signedDocumentId], 'sign_off');

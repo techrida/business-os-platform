@@ -1,3 +1,4 @@
+import { DocumentsModule } from '../../platform/documents/documents.module';
 // Customer project routes reuse the owning modules for transitions, signed links and audit.
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -9,7 +10,14 @@ import { ProjectsCaller } from '../projects/projects.caller';
 import { PortalProjectsController } from './portal-projects.controller';
 import { PortalProjectsService } from './portal-projects.service';
 @Module({
-  imports: [AuditModule, NotifyModule, ChangeRequestsModule, PmMilestonesModule, UatModule],
+  imports: [
+    DocumentsModule,
+    AuditModule,
+    NotifyModule,
+    ChangeRequestsModule,
+    PmMilestonesModule,
+    UatModule,
+  ],
   controllers: [PortalProjectsController],
   providers: [ProjectsCaller, PortalProjectsService],
 })

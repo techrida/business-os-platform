@@ -1,5 +1,8 @@
+import type { Request } from 'express';
+import { parseContentLength } from '../../platform/documents/documents.controller';
 // Customer project HTTP boundary. The guard checks the route permission before the service checks project ownership.
 import {
+  CreateDocumentBodySchema,
   PortalMilestoneSignOffBodySchema,
   CreatePortalProjectCommentBodySchema,
   SharePortalDocumentBodySchema,
@@ -8,11 +11,28 @@ import {
   UatObservationInputSchema,
   PortalUatSignOffBodySchema,
 } from '@bos/contracts';
-import { Controller, Get, Post, Param, Body, Headers, ParseUUIDPipe } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Req,
+  UnsupportedMediaTypeException,
+  Param,
+  Body,
+  Headers,
+  ParseUUIDPipe,
+} from '@nestjs/common';
 import { Can } from '../../platform/authz/decorators';
 import { parseOr400 } from '../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../customers/customers.types';
 import { PortalProjectsService } from './portal-projects.service';
+
+const FileBody = CreateDocumentBodySchema.pick({
+  filename: true,
+  declaredMime: true,
+  sizeBytes: true,
+}).strict();
 
 @Controller('v1/portal/projects')
 export class PortalProjectsController {
@@ -67,6 +87,30 @@ export class PortalProjectsController {
   @Can('portal.project.read')
   documents(@Param('id', ParseUUIDPipe) id: string) {
     return this.projects.documents(id);
+  }
+  @Post(':id/files/:ownerType/:ownerId')
+  @Can('portal.document.upload')
+  createUpload(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('ownerType') ownerType: string,
+    @Param('ownerId', ParseUUIDPipe) ownerId: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.createUpload(id, ownerType, ownerId, parseOr400(FileBody, body));
+  }
+  @Put(':id/files/:ownerType/:ownerId/:docId/versions/:verId/content')
+  @Can('portal.document.upload')
+  upload(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('ownerType') ownerType: string,
+    @Param('ownerId', ParseUUIDPipe) ownerId: string,
+    @Param('docId', ParseUUIDPipe) docId: string,
+    @Param('verId', ParseUUIDPipe) verId: string,
+    @Req() req: Request,
+  ) {
+    const length = parseContentLength(req.headers['content-length']);
+    if (req.readableEnded) throw new UnsupportedMediaTypeException('Send raw file content');
+    return this.projects.receiveUpload(id, ownerType, ownerId, docId, verId, req, length);
   }
   @Post(':id/documents')
   @Can('portal.document.upload')
