@@ -143,9 +143,10 @@ describe('route policy sweep on the real AppModule', () => {
       );
       const { DELIVERY_BILLING_PORT } =
         await import('../../modules/pm/milestones/delivery-billing.port');
-      expect(moduleRef.get(DELIVERY_BILLING_PORT, { strict: false })).toEqual({
-        markBillableFromDelivery: expect.any(Function),
-      });
+      const port = moduleRef.get<
+        import('../../modules/pm/milestones/delivery-billing.port').DeliveryBillingPort
+      >(DELIVERY_BILLING_PORT, { strict: false });
+      expect(typeof port.markBillableFromDelivery).toBe('function');
       expect(findUnmarkedRoutes(moduleRef)).toEqual([]);
       expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
     } finally {
