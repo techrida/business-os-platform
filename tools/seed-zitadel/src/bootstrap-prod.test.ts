@@ -302,6 +302,9 @@ class FakeProdZitadel implements ProdApi {
     this.members.set(`${orgId}:${userId}`, roles);
     return Promise.resolve();
   }
+  listIamMembers(): Promise<{ userId: string; roles: string[] }[]> {
+    return Promise.resolve([...this.iamMembers].map(([userId, roles]) => ({ userId, roles })));
+  }
   listIamMemberRoles(userId: string): Promise<string[] | undefined> {
     return Promise.resolve(this.iamMembers.get(userId));
   }
@@ -1218,6 +1221,43 @@ describe('finalizeProdBootstrap', () => {
     const whoAmI = api.whoAmI.bind(api);
     api.whoAmI = async () => ({ ...(await whoAmI()), ...extra, orgId });
     await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/admin\.pat authenticates as/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('with --admin-already-retired, refuses while another active human still holds IAM_OWNER', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.remove(api.userIdOf(ADMIN_USERNAME));
+    const rogue = api.preexisting(STAFF, 'someone@techrida.com');
+    api.iamMembers.set(rogue, ['IAM_OWNER']);
+    await expect(finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true })).rejects.toThrow(
+      /still hold IAM_OWNER/,
+    );
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('with --admin-already-retired, ignores machine and deactivated IAM_OWNERs and the recorded first admin', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.remove(api.userIdOf(ADMIN_USERNAME));
+    const retired = api.preexisting(STAFF, 'retired@techrida.com');
+    api.iamMembers.set(retired, ['IAM_OWNER']);
+    api.deactivated.add(retired);
+    api.iamMembers.set(api.userIdOf(BOOTSTRAP_SA_USER), ['IAM_OWNER']);
+    await finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true });
+    expect(removed).toEqual(['/zitadel/admin/admin.pat']);
+  });
+
+  it('with --admin-already-retired, refuses when the first admin was not recorded as bootstrap-made', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.remove(api.userIdOf(ADMIN_USERNAME));
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        adminAlreadyRetired: true,
+        bootstrap: { ...deps.bootstrap, recordedFirstAdminUserId: undefined },
+      }),
+    ).rejects.toThrow(/still hold IAM_OWNER/);
     expect(api.deactivated.size).toBe(0);
     expect(removed).toEqual([]);
   });

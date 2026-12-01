@@ -1168,6 +1168,23 @@ describe('whoAmI', () => {
   });
 });
 
+describe('listIamMembers', () => {
+  it('lists every instance member with its roles (admin v1 ListIAMMembers)', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listIamMembers]: {
+        result: [{ userId: 'u1', roles: ['IAM_OWNER'] }, { userId: 'u2' }],
+      },
+    });
+    const c = client(transport) as unknown as Record<string, () => Promise<unknown>>;
+    expect(c['listIamMembers']).toBeTypeOf('function');
+    expect(await c['listIamMembers']!.call(c)).toEqual([
+      { userId: 'u1', roles: ['IAM_OWNER'] },
+      { userId: 'u2', roles: [] },
+    ]);
+    expect(calls[0]).toMatchObject({ method: 'POST', path: ENDPOINTS.listIamMembers });
+  });
+});
+
 describe('findUser', () => {
   it('reports the kind, state and email ListUsers returns', async () => {
     const { transport } = recording({
