@@ -13,7 +13,8 @@
 //   the schema only checked that they add up;
 // - a version is created as a draft (revision 0 = the one baseline; revisions 1..n need an approved baseline and a
 //   reason), edited only as a draft, submitted to the `project_budget` workflow, and decided there: approved
-//   (superseding the version in force first, in the same transaction), returned (back to draft) or rejected.
+//   (superseding the version in force first, in the same transaction), returned (back to draft) or rejected (a line
+//   edit reopens it as a draft, as its revision number is never reused).
 import {
   ProjectBudgetApprovalFactsSchema,
   WorkflowSpecSchema,
@@ -23,7 +24,7 @@ import {
 } from '@bos/contracts';
 import { projectBudgetLines, projectBudgets, scoped } from '@bos/db';
 import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../../platform/audit/audit.service';
 import type { DbTransaction } from '../../platform/db/db.module';
@@ -356,8 +357,10 @@ export async function createBudgetDraft(
 }
 
 /**
- * Replaces the lines (and currency) of a draft version and re-prices it. 409 budget_not_editable unless the version
- * is a draft; 409 on a stale `expectedVersion`.
+ * Replaces the lines (and currency) of a draft version and re-prices it. A rejected version is first reopened as a
+ * draft in the same transaction (audited project_budget.reopened): its revision number stays taken for good, so
+ * without this a rejected baseline could never be redone. 409 budget_not_editable for a pending, approved or
+ * superseded version; 409 on a stale `expectedVersion`.
  */
 export async function replaceBudgetLines(
   tx: DbTransaction,
@@ -366,14 +369,40 @@ export async function replaceBudgetLines(
   deps: BudgetWriteDeps,
   input: { budgetId: string; budget: ProjectBudgetDraft; expectedVersion?: number | undefined },
 ): Promise<{ budget: BudgetRow; lines: BudgetLineRow[] }> {
-  const { project, budget } = await lockBudget(tx, scope, input.budgetId);
-  if (budget.status !== 'draft') {
-    throw conflict('budget_not_editable', `A ${budget.status} budget cannot change`);
+  const locked = await lockBudget(tx, scope, input.budgetId);
+  const { project } = locked;
+  if (locked.budget.status !== 'draft' && locked.budget.status !== 'rejected') {
+    throw conflict('budget_not_editable', `A ${locked.budget.status} budget cannot change`);
   }
-  if (input.expectedVersion !== undefined && input.expectedVersion !== budget.version) {
+  if (input.expectedVersion !== undefined && input.expectedVersion !== locked.budget.version) {
     throw staleVersion();
   }
   assertProjectOpen(project);
+  if (locked.budget.status === 'rejected') {
+    const [later] = await tx
+      .select({ revisionNo: projectBudgets.revisionNo })
+      .from(projectBudgets)
+      .where(
+        scoped(scope).where(
+          projectBudgets,
+          and(
+            eq(projectBudgets.projectId, project.id),
+            gt(projectBudgets.revisionNo, locked.budget.revisionNo),
+          ),
+        ),
+      )
+      .limit(1);
+    if (later) {
+      throw conflict(
+        'budget_out_of_date',
+        `Revision ${later.revisionNo} came after this one; start a new revision instead`,
+      );
+    }
+  }
+  const budget =
+    locked.budget.status === 'rejected'
+      ? await reopenRejectedBudget(tx, scope, deps, locked.budget)
+      : locked.budget;
   const before = await budgetLinesOf(tx, scope, budget.id);
   const priced = priceBudget(input.budget, budgetRateOf(project, input.budget.currency));
   await tx
@@ -400,6 +429,40 @@ export async function replaceBudgetLines(
     after: { ...budgetSnapshot(updated), lines: lines.map(lineSnapshot) },
   });
   return { budget: updated, lines };
+}
+
+/**
+ * A rejected version back to a draft, cleared of its submission and decision (project_budgets_submitted_check and
+ * project_budgets_rejected_check): editable and submitted afresh, under a new approval request. The rejected request
+ * stays as the record of that decision. The caller holds the budget lock.
+ */
+async function reopenRejectedBudget(
+  tx: DbTransaction,
+  scope: TxScope,
+  deps: BudgetWriteDeps,
+  budget: BudgetRow,
+): Promise<BudgetRow> {
+  const reopened = await updateBudget(
+    tx,
+    scope,
+    budget,
+    {
+      status: 'draft',
+      rejectedAt: null,
+      submittedAt: null,
+      submittedBy: null,
+      approvalRequestId: null,
+    },
+    deps.now,
+  );
+  await deps.audit.record(tx, {
+    action: 'project_budget.reopened',
+    entityType: BUDGET_AUDIT_ENTITY,
+    entityId: budget.id,
+    before: budgetSnapshot(budget),
+    after: budgetSnapshot(reopened),
+  });
+  return reopened;
 }
 
 /** The approvals engine as the budget writes use it. */
@@ -507,7 +570,8 @@ export async function submitBudgetForApproval(
  *   project_budgets_one_approved_per_project holds at every statement; an approved baseline stamps the project's
  *   baseline_budget_approved_at through the lifecycle service. A version in force that is not older is refused 409
  *   budget_out_of_date (the database only supersedes by a later revision);
- * - returned: back to draft (editable, submitted afresh); rejected: rejected for good.
+ * - returned: back to draft (editable, submitted afresh); rejected: rejected until a line edit reopens it
+ *   (replaceBudgetLines).
  * 409 budget_not_pending when the version is not waiting for a decision.
  */
 export async function applyBudgetDecision(

@@ -83,6 +83,61 @@ const CHECK_VIOLATIONS: Readonly<Record<string, Mapped>> = {
     code: 'budget_not_editable',
     message: 'The lines of a submitted or approved budget cannot change',
   },
+  // A version superseded by one that is not a later, approved revision: another writer moved the budget first.
+  project_budgets_supersede_check: {
+    status: 409,
+    code: 'budget_out_of_date',
+    message: 'A later revision of this budget is already in force',
+  },
+  project_budgets_replacement_check: {
+    status: 409,
+    code: 'budget_out_of_date',
+    message: 'A later revision of this budget is already in force',
+  },
+  // An approved version whose approval request is not the approved project_budget request for it, at its total.
+  project_budgets_approval_check: {
+    status: 409,
+    code: 'budget_approval_mismatch',
+    message: 'The budget does not match the request that approved it',
+  },
+  project_budgets_approval_amount_check: {
+    status: 409,
+    code: 'budget_approval_mismatch',
+    message: 'The budget does not match the request that approved it',
+  },
+  project_budget_lines_sum_check: {
+    status: 422,
+    code: 'budget_lines_mismatch',
+    message: 'The budget lines do not add up to its totals',
+  },
+  project_budget_lines_npr_check: {
+    status: 422,
+    code: 'budget_lines_mismatch',
+    message: 'The budget lines do not add up to its totals',
+  },
+  // The budget of a line was deleted under the write: answered as a conflict, not a plain 404.
+  project_budget_lines_budget_missing_check: {
+    status: 409,
+    code: 'budget_not_found',
+    message: 'The budget of these lines no longer exists',
+  },
+  // An approved cancellation, budget or UAT waiver request never changes (approval_requests_p5_decision_guard,
+  // widened to cancellations in 0226).
+  approval_requests_project_cancellation_immutable_check: {
+    status: 409,
+    code: 'approval_decided',
+    message: 'The approval request is already decided',
+  },
+  approval_requests_project_budget_immutable_check: {
+    status: 409,
+    code: 'approval_decided',
+    message: 'The approval request is already decided',
+  },
+  approval_requests_uat_waiver_immutable_check: {
+    status: 409,
+    code: 'approval_decided',
+    message: 'The approval request is already decided',
+  },
   project_closure_checklists_completed_check: {
     status: 409,
     code: 'project_completed',
