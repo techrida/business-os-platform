@@ -189,6 +189,17 @@ describe('parsing', () => {
     expect(normalizeCalendarDate('9999-12-31T23:59:59.999999')).toBe('9999-12-31');
   });
 
+  it('trims a long run of zeros in a fraction in linear time', () => {
+    const zeros = '0'.repeat(100_000);
+    const start = performance.now();
+    expect(parseTimestamp(`2024-01-01T10:00:00.5${zeros}`)?.fractionDigits).toBe('5');
+    expect(parseTimestamp(`2024-01-01T10:00:00.${zeros}`)?.fractionDigits).toBe('');
+    // Zeros followed by a non-zero digit: a /0+$/ trim retries from every zero.
+    expect(parseTimestamp(`2024-01-01T10:00:00.${zeros}1`)?.fractionDigits).toBe(`${zeros}1`);
+    expect(parseTimestamp(`2024-01-01T10:00:00.${zeros}1Z`)?.fractionDigits).toBe(`${zeros}1`);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
   it('uses the written date for offset timestamps by default and the UTC date on request', () => {
     expect(normalizeCalendarDate('2024-03-10T23:30:00-05:00')).toBe('2024-03-10');
     expect(normalizeCalendarDate('2024-03-10T23:30:00-05:00', { offsetMode: 'utc' })).toBe(
