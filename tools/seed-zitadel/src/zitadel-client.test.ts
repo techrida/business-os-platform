@@ -1141,6 +1141,33 @@ describe('createInternalHttpTransport (internal address, public Host header)', (
   });
 });
 
+describe('whoAmI', () => {
+  it("reads the token's own user, kind and org from auth v1 GetMyUser", async () => {
+    const { transport, calls } = recording({
+      '/auth/v1/users/me': {
+        user: {
+          id: 'sa1',
+          state: 'USER_STATE_ACTIVE',
+          preferredLoginName: 'bos-bootstrap-sa',
+          details: { resourceOwner: 'staff-org' },
+          machine: { name: 'bootstrap' },
+        },
+      },
+    });
+    const c = client(transport) as unknown as Record<string, () => Promise<unknown>>;
+    expect(c['whoAmI']).toBeTypeOf('function');
+    expect(await c['whoAmI']!.call(c)).toEqual({
+      id: 'sa1',
+      preferredLoginName: 'bos-bootstrap-sa',
+      hasSecret: false,
+      kind: 'machine',
+      state: 'USER_STATE_ACTIVE',
+      orgId: 'staff-org',
+    });
+    expect(calls[0]).toMatchObject({ method: 'GET', path: '/auth/v1/users/me' });
+  });
+});
+
 describe('findUser', () => {
   it('reports the kind, state and email ListUsers returns', async () => {
     const { transport } = recording({

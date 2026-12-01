@@ -81,6 +81,8 @@ class FakeProdZitadel implements ProdApi {
   /** Users whose deactivation ZITADEL accepts but never shows (state stays active). */
   readonly stuckActive = new Set<string>();
   readonly removedPats: string[] = [];
+  /** The user admin.pat authenticates as. */
+  patOwner: string | undefined;
   /** HTTP status removePat fails with, to mimic a deactivated caller. */
   removePatStatus: number | undefined;
   readonly members = new Map<string, string[]>();
@@ -237,6 +239,11 @@ class FakeProdZitadel implements ProdApi {
   findUser(orgId: string, username: string): Promise<UserInfo | undefined> {
     const user = [...this.users.values()].find((u) => u.orgId === orgId && u.username === username);
     return Promise.resolve(user && this.reported(user));
+  }
+  whoAmI(): Promise<UserInfo & { orgId: string }> {
+    const user = this.patOwner === undefined ? undefined : this.users.get(this.patOwner);
+    if (!user) return Promise.reject(new ZitadelError('/auth/v1/users/me', 401, 'unauthenticated'));
+    return Promise.resolve({ ...this.reported(user), orgId: user.orgId });
   }
   findUserById(userId: string): Promise<UserInfo | undefined> {
     const user = this.users.get(userId);
@@ -435,6 +442,7 @@ function setup(files: DevFiles = new MemFiles()) {
   api.preexisting(STAFF, ADMIN_USERNAME);
   api.preexisting(STAFF, BOOTSTRAP_SA_USER, { kind: 'machine' });
   api.pats.set(api.userIdOf(BOOTSTRAP_SA_USER), [{ id: 'sa-pat-1' }]);
+  api.patOwner = api.userIdOf(BOOTSTRAP_SA_USER);
   const store = new FakeProdStore();
   const logs: string[] = [];
   const deps: ProdBootstrapDeps = {
@@ -1186,6 +1194,30 @@ describe('finalizeProdBootstrap', () => {
         bootstrap: { ...deps.bootstrap, firstInstanceAdminUserId: undefined },
       }),
     ).rejects.toThrow(/--admin-already-retired/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses when the service account name now belongs to another account than the one admin.pat is', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const realSa = api.userIdOf(BOOTSTRAP_SA_USER);
+    api.rename(realSa, 'bos-bootstrap-sa-renamed');
+    const impostor = api.preexisting(STAFF, BOOTSTRAP_SA_USER, { kind: 'machine' });
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/admin\.pat authenticates as/);
+    expect(api.deactivated.has(impostor)).toBe(false);
+    expect(api.deactivated.has(realSa)).toBe(false);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it.each([
+    ['a human user', { kind: 'human' as const }, STAFF],
+    ['a machine user of another org', {}, 'other-org'],
+  ])('refuses when admin.pat authenticates as %s', async (_label, extra, orgId) => {
+    const { api, removed, deps } = await finalizeDeps();
+    const whoAmI = api.whoAmI.bind(api);
+    api.whoAmI = async () => ({ ...(await whoAmI()), ...extra, orgId });
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/admin\.pat authenticates as/);
     expect(api.deactivated.size).toBe(0);
     expect(removed).toEqual([]);
   });
