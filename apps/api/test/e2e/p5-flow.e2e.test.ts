@@ -623,4 +623,46 @@ describe('P5 projects and delivery lifecycle', () => {
     ]);
   });
 
+  it('5. Customer uploads milestone evidence and signs off; Finance drafts the schedule invoice', async () => {
+    sharedDoc = await upload(
+      portal() + '/files/project_shared_document/' + project.id,
+      'admin',
+      'Milestone acceptance.pdf',
+    );
+    await post(portal() + '/documents', 'admin', {
+      documentId: sharedDoc,
+      kind: 'acceptance_evidence',
+    });
+    await post(portal() + '/comments', 'user', { body: 'Preview reviewed by the customer' });
+    expect(await get(portal() + '/comments', 'admin')).toContainEqual(
+      expect.objectContaining({ body: 'Preview reviewed by the customer' }),
+    );
+    const signed = await post<MilestoneDto>(
+      portal() + '/milestones/' + milestone.id + '/sign-off',
+      'admin',
+      { signoffDocumentId: sharedDoc },
+    );
+    expect(signed.status).toBe('accepted');
+    const line = (
+      await world.pool.query<{ id: string; status: string; billable_evidence_document_id: string }>(
+        'SELECT id,status,billable_evidence_document_id FROM app.billing_schedule_lines WHERE sales_order_id=$1 AND seq=2',
+        [so],
+      )
+    ).rows[0]!;
+    expect(line).toMatchObject({ status: 'billable', billable_evidence_document_id: sharedDoc });
+    const invoice = await post<InvoiceDetail>('/v1/invoices/from-schedule', 'finance', {
+      scheduleLineId: line.id,
+    });
+    expect(invoice.invoice).toMatchObject({
+      status: 'draft',
+      totals: { total: '226000.00' },
+      scheduleLineId: line.id,
+    });
+    const drafted = await world.pool.query(
+      'SELECT status,invoice_id FROM app.billing_schedule_lines WHERE id=$1',
+      [line.id],
+    );
+    expect(drafted.rows).toEqual([{ status: 'drafted', invoice_id: invoice.invoice.id }]);
+  });
+
 });
