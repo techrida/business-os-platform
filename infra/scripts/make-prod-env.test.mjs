@@ -182,3 +182,16 @@ test('a runtime dir outside any home directory is printed without the warning', 
     assert.ok(r.output.includes(`BOS_RUNTIME_DIR is ${realpathSync(outside)}`), r.output);
     assert.doesNotMatch(r.output, /under a home directory/);
   }));
+
+test('make-prod-env.sh prints the admin.pat expiry date and says to make the .env on install day', () =>
+  withDir((dir) => {
+    seedSmtp(dir);
+    const r = run(dir, ['--pat-expiration', '2027-03-04T00:00:00Z']);
+    assert.equal(r.status, 0, r.output);
+    assert.match(r.output, /admin\.pat .*2027-03-04T00:00:00Z/);
+    assert.match(r.output, /install day/);
+    assert.match(r.output, /bootstrap and finalize must finish before 2027-03-04T00:00:00Z/);
+    // A re-run reports the date already in the .env, not a fresh default.
+    const again = run(dir, []);
+    assert.match(again.output, /finish before 2027-03-04T00:00:00Z/);
+  }));
