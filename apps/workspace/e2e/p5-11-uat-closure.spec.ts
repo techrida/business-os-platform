@@ -60,6 +60,16 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     await dialog.getByLabel('Package title').fill(title);
     await pickFromCombobox(page, 'Milestone', title, title);
     await dialog.getByLabel('Test case 1 title').fill('Check customer report');
+    const packageFile = 'customer-test-plan.pdf';
+    const attachments = dialog.getByRole('region', { name: 'Documents' });
+    await attachments.locator('input[type=file]').setInputFiles({
+      name: packageFile,
+      mimeType: 'application/pdf',
+      buffer: minimalPdf('Customer acceptance test plan'),
+    });
+    const uploaded = attachments.getByRole('listitem').filter({ hasText: packageFile });
+    await expect(uploaded).toContainText('Checks passed', { timeout: 30_000 });
+    await captureBoth(page, '21-uat-package-attached');
     await dialog.getByRole('button', { name: 'Create draft' }).click();
     await page.getByRole('button', { name: 'Send to customer' }).click();
     await dialog.getByRole('button', { name: 'Send to customer' }).click();
@@ -77,6 +87,21 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     await expect(record).toBeInViewport();
     await fits(admin);
     await captureBoth(admin, '20-uat-package');
+    const packageRow = admin
+      .getByRole('tabpanel')
+      .getByRole('listitem')
+      .filter({ hasText: packageFile });
+    await expect(packageRow.getByText(packageFile, { exact: true })).toBeVisible();
+    await captureBoth(admin, '22-uat-package-files');
+    await packageRow.getByRole('button', { name: 'Preview' }).click();
+    const preview = admin.getByRole('dialog', { name: packageFile });
+    await expect(preview.getByRole('heading', { name: packageFile })).toBeVisible();
+    await expect(
+      preview.getByRole('document', { name: 'Preview of ' + packageFile }),
+    ).toHaveAttribute('aria-busy', 'false');
+    await captureBoth(admin, '23-uat-package-preview');
+    await preview.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(preview).toBeHidden();
     const decision = admin.getByRole('dialog');
     await admin.getByRole('button', { name: 'Record UAT decision' }).click();
     await reviewer.getByRole('button', { name: 'Add observation' }).click();
