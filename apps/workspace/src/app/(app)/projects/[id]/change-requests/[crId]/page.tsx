@@ -25,6 +25,12 @@ import styles from '../_components/change-requests.module.css';
 
 export const dynamic = 'force-dynamic';
 
+const decisionLabels: Record<string, string> = {
+  approve: 'Approved',
+  reject: 'Rejected',
+  return: 'Returned',
+};
+
 /** A document this reader may not open, or one that is gone, shows as unavailable instead of failing the page. */
 function unlessHidden<T>(read: Promise<T>): Promise<T | null> {
   return read.catch((error: unknown) => {
@@ -324,8 +330,8 @@ export default async function ChangeRequestPage({
                 .filter((a) => ['approve', 'reject', 'return'].includes(a.action))
                 .map((a, index) => (
                   <li key={index}>
-                    <strong>{people.get(a.actorUserId) ?? 'Approver'}</strong> · {a.action} ·{' '}
-                    {dateLabel(a.createdAt)}
+                    <strong>{people.get(a.actorUserId) ?? 'Approver'}</strong> ·{' '}
+                    {decisionLabels[a.action]} · {dateLabel(a.createdAt)}
                     {a.comment && <p>{a.comment}</p>}
                   </li>
                 ))}
