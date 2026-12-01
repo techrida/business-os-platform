@@ -641,12 +641,13 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   // saved with it) with a known expiry more than PROVISIONER_PAT_RENEW_MS away: a restored older zitadel-api.env can
   // hold a token revoked since, and an unknown expiry could be a token about to lapse in the running api. The value
   // itself must also authenticate as the provisioner: a listed id next to a wrong value would be reused for good.
+  // Next to other PATs it must also be the mint STATE_FILE records, or finalize could not tell which of two live
+  // PATs the value is (and refuses): then a fresh one is minted and recorded instead.
   const oldApiEnv = parseEnv(await files.read(API_ENV_FILE));
   const savedToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
   const savedTokenId = oldApiEnv['ZITADEL_PROVISIONER_TOKEN_ID'];
-  const savedPat = savedTokenId
-    ? (await api.listAllPats(provisioner.id, staffOrgId)).find((p) => p.id === savedTokenId)
-    : undefined;
+  const provisionerPats = savedTokenId ? await api.listAllPats(provisioner.id, staffOrgId) : [];
+  const savedPat = provisionerPats.find((p) => p.id === savedTokenId);
   const savedExpiry = savedPat?.expirationDate ?? oldApiEnv['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
   let provisionerToken: string;
   let provisionerTokenId: string | undefined;
@@ -659,7 +660,19 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       ? await provisionerTokenProblem(deps.whoAmIWithToken, savedToken, provisioner.id, staffOrgId)
       : undefined;
   if (tokenProblem) log(`  saved ${PROVISIONER_USER} PAT not reused: ${tokenProblem}`);
-  if (savedToken && listedAndFresh && !tokenProblem) {
+  const tiedToItsId =
+    provisionerPats.length === 1 ||
+    (savedToken !== undefined &&
+      state[STATE_PROVISIONER_TOKEN_ID] === savedTokenId &&
+      state[STATE_PROVISIONER_TOKEN_SHA256] === sha256Hex(savedToken));
+  const reusable = savedToken && listedAndFresh && !tokenProblem;
+  if (reusable && !tiedToItsId) {
+    log(
+      `  saved ${PROVISIONER_USER} PAT not reused: ${PROVISIONER_USER} has other PATs, and ${STATE_FILE} does not ` +
+        'record the saved one as the last mint',
+    );
+  }
+  if (reusable && tiedToItsId) {
     provisionerToken = savedToken;
     provisionerTokenId = savedTokenId;
   } else {

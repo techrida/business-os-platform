@@ -932,12 +932,17 @@ describe('runProdBootstrap', () => {
       };
       await forget(record());
       const provisionerId = api.userIdOf(PROVISIONER_USER);
-      api.pats.set(provisionerId, [{ id: 'pat-held-by-api' }, ...(api.pats.get(provisionerId) ?? [])]);
+      api.pats.set(provisionerId, [
+        { id: 'pat-held-by-api' },
+        ...(api.pats.get(provisionerId) ?? []),
+      ]);
       const before = parseEnv(await files.read(API_ENV_FILE));
       const run = await runProdBootstrap(deps);
       expect(run.provisionerTokenMinted).toBe(true);
       const after = parseEnv(await files.read(API_ENV_FILE));
-      expect(after['ZITADEL_PROVISIONER_TOKEN_ID']).not.toBe(before['ZITADEL_PROVISIONER_TOKEN_ID']);
+      expect(after['ZITADEL_PROVISIONER_TOKEN_ID']).not.toBe(
+        before['ZITADEL_PROVISIONER_TOKEN_ID'],
+      );
       expect(parseEnv(await files.read(STATE_FILE))).toMatchObject({
         PROVISIONER_TOKEN_ID: after['ZITADEL_PROVISIONER_TOKEN_ID'],
         PROVISIONER_TOKEN_SHA256: sha256(after['ZITADEL_PROVISIONER_TOKEN'] ?? ''),
