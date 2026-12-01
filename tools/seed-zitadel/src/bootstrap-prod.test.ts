@@ -1450,6 +1450,8 @@ describe('finalizeProdBootstrap', () => {
     ) =>
       finalizeProdBootstrap({
         api,
+        files,
+        whoAmIWithToken: (token: string) => api.whoAmIWithToken(token),
         bootstrap,
         adminUsername: ADMIN_USERNAME,
         apiRecreated,
@@ -1513,6 +1515,8 @@ describe('finalizeProdBootstrap', () => {
       const finalize = (apiRecreated: boolean) =>
         finalizeProdBootstrap({
           api: ctx.api,
+          files: ctx.files,
+          whoAmIWithToken: (token: string) => ctx.api.whoAmIWithToken(token),
           bootstrap: second,
           adminUsername: ADMIN_USERNAME,
           apiRecreated,

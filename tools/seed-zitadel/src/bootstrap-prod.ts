@@ -162,10 +162,18 @@ export interface FirstAdminInput {
   password?: string;
 }
 
+/**
+ * GET /auth/v1/users/me sent with `token` in place of admin.pat, through a client that differs from the main one
+ * in the token only (same internal address and Host header).
+ */
+export type WhoAmIWithToken = (token: string) => Promise<UserInfo & { orgId: string }>;
+
 export interface ProdBootstrapDeps {
   api: ProdApi;
   files: DevFiles;
   store: ProdStore;
+  /** Proves the saved provisioner PAT value works before it is reused. */
+  whoAmIWithToken: WhoAmIWithToken;
   log: (line: string) => void;
   issuer: string;
   workspaceUrl: string;
@@ -367,6 +375,31 @@ async function mergeEnvFile(
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((x) => b.includes(x));
+
+/**
+ * Why `token` does not authenticate as the provisioner machine user of the staff org, or undefined when it does.
+ * The listed PAT id says nothing about the value next to it in zitadel-api.env (a manual repair or a restored file
+ * can pair a right id with a wrong value), so only a call made with the value itself counts. Never names the value.
+ */
+async function provisionerTokenProblem(
+  whoAmIWithToken: WhoAmIWithToken,
+  token: string,
+  provisionerUserId: string,
+  staffOrgId: string,
+): Promise<string | undefined> {
+  let me: UserInfo & { orgId: string };
+  try {
+    me = await whoAmIWithToken(token);
+  } catch (error) {
+    return error instanceof ZitadelError
+      ? `ZITADEL answered ${error.status} to it`
+      : `checking it failed (${error instanceof Error ? error.message : String(error)})`;
+  }
+  if (me.id !== provisionerUserId || me.orgId !== staffOrgId || me.kind !== 'machine') {
+    return `it authenticates as ${me.preferredLoginName || me.id} (${me.kind ?? 'unknown kind'}, org ${me.orgId}), not ${PROVISIONER_USER}`;
+  }
+  return undefined;
+}
 
 export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBootstrapResult> {
   const { api, files, store, log } = deps;
@@ -593,7 +626,8 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   }
   // ZITADEL shows a PAT once, so the saved one is reused, but only while ZITADEL still lists that very token (the id
   // saved with it) with a known expiry more than PROVISIONER_PAT_RENEW_MS away: a restored older zitadel-api.env can
-  // hold a token revoked since, and an unknown expiry could be a token about to lapse in the running api.
+  // hold a token revoked since, and an unknown expiry could be a token about to lapse in the running api. The value
+  // itself must also authenticate as the provisioner: a listed id next to a wrong value would be reused for good.
   const oldApiEnv = parseEnv(await files.read(API_ENV_FILE));
   const savedToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
   const savedTokenId = oldApiEnv['ZITADEL_PROVISIONER_TOKEN_ID'];
@@ -605,7 +639,14 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   let provisionerTokenId: string | undefined;
   let provisionerTokenMinted = false;
   const expiresAt = savedExpiry === undefined ? Number.NaN : Date.parse(savedExpiry);
-  if (savedToken && savedPat && expiresAt > now().getTime() + PROVISIONER_PAT_RENEW_MS) {
+  const listedAndFresh =
+    savedPat !== undefined && expiresAt > now().getTime() + PROVISIONER_PAT_RENEW_MS;
+  const tokenProblem =
+    savedToken && listedAndFresh
+      ? await provisionerTokenProblem(deps.whoAmIWithToken, savedToken, provisioner.id, staffOrgId)
+      : undefined;
+  if (tokenProblem) log(`  saved ${PROVISIONER_USER} PAT not reused: ${tokenProblem}`);
+  if (savedToken && listedAndFresh && !tokenProblem) {
     provisionerToken = savedToken;
     provisionerTokenId = savedTokenId;
   } else {
@@ -770,6 +811,10 @@ export interface ProdFinalizeDeps {
     | 'listIamMembers'
     | 'listAllPats'
   >;
+  /** The runtime dir: the saved provisioner PAT in API_ENV_FILE. */
+  files: DevFiles;
+  /** Proves the saved provisioner PAT value works before anything that only the bootstrap token could undo. */
+  whoAmIWithToken: WhoAmIWithToken;
   /** The bootstrap run that preceded this finalize, in the same process. */
   bootstrap: ProdBootstrapResult;
   /** Login name of the first-instance human admin (ZITADEL_ADMIN_USERNAME). */
@@ -799,7 +844,8 @@ export interface ProdFinalizeDeps {
  * both afterwards. The first-instance admin is retired by the id bootstrap recorded in STATE_FILE, and the service
  * account is touched only once ZITADEL reports that admin inactive: without a recorded id, or when that id is gone,
  * it refuses unless `--admin-already-retired` is given. It revokes the provisioner's other PATs only with
- * `--api-recreated`, and never in the run that minted the saved one.
+ * `--api-recreated`, and never in the run that minted the saved one. Before the first change it signs in with the
+ * saved provisioner PAT value and refuses unless that is the provisioner: afterwards no PAT could be minted again.
  */
 export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
   const { api, bootstrap, adminUsername, patFile, removeFile, log } = deps;
@@ -877,6 +923,25 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
     throw new Error(
       `--finalize refused: the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN_ID in ${API_ENV_FILE}) is not among ` +
         `the PATs ZITADEL lists for ${PROVISIONER_USER}, so none of them is revoked.`,
+    );
+  }
+  // After finalize nothing can mint a provisioner PAT again, so the value api and worker load must be proven to work
+  // as the provisioner now, not inferred from its id.
+  const savedToken = parseEnv(await deps.files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+  const tokenProblem = savedToken
+    ? await provisionerTokenProblem(
+        deps.whoAmIWithToken,
+        savedToken,
+        bootstrap.provisionerUserId,
+        staffOrgId,
+      )
+    : `${API_ENV_FILE} holds none`;
+  if (tokenProblem) {
+    throw new Error(
+      `--finalize refused: the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN in ${API_ENV_FILE}) does not ` +
+        `authenticate as ${PROVISIONER_USER}: ${tokenProblem}. Nothing was retired or revoked, and admin.pat is kept. ` +
+        'Run bootstrap-prod again (it mints a new PAT), recreate api and worker, then run finalize again with ' +
+        '--api-recreated.',
     );
   }
   // Finalize cannot see which PAT the running api and worker hold (a mint by an older release, a restored state file
@@ -1105,10 +1170,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
 
   const internalUrl = env['ZITADEL_INTERNAL_URL'] ?? 'http://zitadel-api:8080';
-  const api = new ZitadelClient({
-    transport: createInternalHttpTransport(internalUrl, pat, hostHeader),
-    baseUrl: issuer,
-  });
+  const clientFor = (token: string): ZitadelClient =>
+    new ZitadelClient({
+      transport: createInternalHttpTransport(internalUrl, token, hostHeader),
+      baseUrl: issuer,
+    });
+  const api = clientFor(pat);
+  const whoAmIWithToken: WhoAmIWithToken = (token) => clientFor(token).whoAmI();
   const log = (line: string): void => console.log(line);
   const adminUsername = env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME;
   const files = new DevDir(requiredEnv('BOS_RUNTIME_DIR'));
@@ -1116,6 +1184,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     api,
     files,
     store: PgProdStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
+    whoAmIWithToken,
     log,
     issuer,
     workspaceUrl,
@@ -1140,6 +1209,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   if (argv.includes('--finalize')) {
     for (const line of await finalizeProdBootstrap({
       api,
+      files,
+      whoAmIWithToken,
       bootstrap: result,
       adminUsername,
       adminAlreadyRetired: argv.includes('--admin-already-retired'),
