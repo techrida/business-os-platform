@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { signInAs, type Signed } from './helpers/memo-flow';
-import { projectId, capture, fits } from './helpers/p5-project';
+import { projectId, capture, captureBoth, fits } from './helpers/p5-project';
 import { fillDateField } from './helpers/date-fields';
 import { approveInboxRequest, pickFromCombobox } from './helpers/fixture-flow';
 import { chooseOption, selectByLabel } from './helpers/select';
@@ -43,12 +43,15 @@ test('the PM plans the team and billing milestone, obtains budget approval and a
     await chooseOption(selectByLabel(page, /Billing schedule line/), { label: /Schedule line #2/ });
     await page.getByRole('button', { name: 'Create milestone' }).click();
     await expect(page.getByText('Schedule line #2', { exact: true })).toBeVisible();
+    await captureBoth(page, '18-billing-milestone');
     await page.goto(url + '/budget');
     await page.getByLabel('Description', { exact: true }).fill('Implementation labour');
     await page.getByLabel('Amount', { exact: true }).fill('1000');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await page.getByRole('button', { name: 'Submit for approval', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await captureBoth(page, '19-budget-approval');
     management = await signInAs(browser, baseURL!, 'management');
     await approveInboxRequest(management.page, name, 'Baseline approved');
     await page.goto(url);

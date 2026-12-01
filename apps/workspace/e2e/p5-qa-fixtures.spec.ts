@@ -6,6 +6,7 @@ import { timeAction } from './helpers/flow-timing';
 import { approveInboxRequest, idFromUrl } from './helpers/fixture-flow';
 import { ensureLeadOwner } from './helpers/lead-owner';
 import { signInAs, type Signed } from './helpers/memo-flow';
+import { captureBoth } from './helpers/p5-project';
 import { handOver } from './helpers/p5-handover';
 import { minimalPdf } from './helpers/pdf-fixture';
 import { chooseOption, selectByName, selectByLabel } from './helpers/select';
@@ -204,7 +205,17 @@ test('sales creates a confirmed order for Dev Customer Co with a 60/20/20 schedu
     const schedule = accountant.getByRole('table', { name: 'Billing schedule' });
     await expect(schedule.getByText(/^60(?:\.0+)?%$/)).toHaveCount(1);
     await expect(schedule.getByText(/^20(?:\.0+)?%$/)).toHaveCount(2);
-    const project = await handOver(sales, await as('founder'), orderId);
+    await captureBoth(accountant, '17-confirmed-order');
+    const pm = await as('founder');
+    const project = await handOver(sales, pm, orderId);
+    await pm.goto('/projects/' + project.projectId + '/board');
+    const title = 'Internal delivery task ' + project.projectId;
+    await pm.getByRole('button', { name: 'New work item' }).click();
+    const item = pm.getByRole('dialog', { name: 'New work item' });
+    await item.getByLabel('Title', { exact: true }).fill(title);
+    await item.getByRole('button', { name: 'Create work item' }).click();
+    await expect(item).toBeHidden();
+    await expect(pm.getByRole('button', { name: title, exact: true })).toBeVisible();
     const path = resolve(process.env.BOS_E2E_P5_FIXTURE_IDS ?? '../../.dev/p5-fixture-ids.json');
     await mkdir(dirname(path), { recursive: true });
     await writeFile(

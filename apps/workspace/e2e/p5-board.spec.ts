@@ -15,12 +15,7 @@ test('a Kanban drag persists in the new state and all five layouts open', async 
   const { page, context } = await signInAs(browser, baseURL!, 'founder');
   try {
     await page.goto('/projects/' + id + '/board');
-    const title = 'Internal delivery task ' + id + ' ' + Date.now();
-    await page.getByRole('button', { name: 'New work item' }).click();
-    const dialog = page.getByRole('dialog', { name: 'New work item' });
-    await dialog.getByLabel('Title', { exact: true }).fill(title);
-    await dialog.getByRole('button', { name: 'Create work item' }).click();
-    await expect(dialog).toBeHidden();
+    const title = 'Internal delivery task ' + id;
     const layouts = page.getByRole('group', { name: 'Layout' });
     async function show(label: string) {
       const button = layouts.getByRole('button', { name: label, exact: true });

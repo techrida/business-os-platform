@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
+import { captureBoth } from './p5-project';
 import { idFromUrl, pickFromCombobox } from './fixture-flow';
 
 /** Sales uses the commercial evidence that Accounting attached when confirming the order. */
@@ -38,6 +39,7 @@ export async function handOver(sales: Page, pm: Page, orderId: string) {
   await expect(dialog).toBeHidden();
   await sales.reload();
   await expect(sales.getByText(reason, { exact: true })).toBeVisible();
+  await captureBoth(sales, '16-handover-returned');
   await sales
     .getByLabel('Customer access', { exact: true })
     .fill('Sales will arrange customer access.');
