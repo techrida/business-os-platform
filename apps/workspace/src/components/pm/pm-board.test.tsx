@@ -1,0 +1,479 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { click, fill, mountForm } from '@/test/form-interactions';
+import { PmBoardClient } from './pm-board-client';
+import {
+  PM_ONLY_ASSIGN_REASON,
+  parsePmFilterSearchParams,
+  serializePmFilters,
+} from './pm-view-model';
+import type { PmBoardInitialData, PmWorkItemDto } from './pm-types';
+
+type DragData = Record<string | symbol, unknown>;
+type DropEvent = {
+  source: { data: DragData };
+  location: { current: { dropTargets: { data: DragData }[] } };
+};
+
+// JSDOM has no native drag session. Keep the real card data, hitbox, drop handler and request.
+const adapter = vi.hoisted(() => ({
+  sources: new Map<HTMLElement, () => DragData>(),
+  targets: new Map<
+    HTMLElement,
+    (args: { input: { clientX: number; clientY: number } }) => DragData
+  >(),
+  monitors: new Set<(event: DropEvent) => void>(),
+}));
+vi.mock('@atlaskit/pragmatic-drag-and-drop/element/adapter', () => ({
+  draggable({ element, getInitialData }: { element: HTMLElement; getInitialData: () => DragData }) {
+    adapter.sources.set(element, getInitialData);
+    return () => adapter.sources.delete(element);
+  },
+  dropTargetForElements({
+    element,
+    getData,
+  }: {
+    element: HTMLElement;
+    getData: (args: { input: { clientX: number; clientY: number } }) => DragData;
+  }) {
+    adapter.targets.set(element, getData);
+    return () => adapter.targets.delete(element);
+  },
+  monitorForElements({ onDrop }: { onDrop: (event: DropEvent) => void }) {
+    adapter.monitors.add(onDrop);
+    return () => adapter.monitors.delete(onDrop);
+  },
+}));
+
+const projectId = '00000000-0000-4000-8000-000000000001';
+const todoId = '00000000-0000-4000-8000-000000000002';
+const reviewId = '00000000-0000-4000-8000-000000000003';
+const timestamp = '2026-11-30T09:00:00Z';
+const team = [
+  { userId: 'owner', displayName: 'Rina', jobTitle: null, department: null, projectRole: 'Lead' },
+  { userId: 'staff', displayName: 'Mira', jobTitle: null, department: null, projectRole: 'Editor' },
+];
+
+function item(
+  id: string,
+  name: string,
+  sequenceId: number,
+  sortOrder: number,
+  stateId: string,
+): PmWorkItemDto {
+  return {
+    id,
+    name,
+    sequenceId,
+    sortOrder,
+    stateId,
+    projectId,
+    descriptionHtml: '',
+    priority: 'none',
+    startDate: null,
+    targetDate: null,
+    parentId: null,
+    milestoneId: null,
+    cycleId: null,
+    estimateHours: null,
+    assigneeUserIds: ['owner'],
+    labelIds: [],
+    completedAt: null,
+    version: 7,
+    updatedAt: timestamp,
+  };
+}
+
+function board(
+  manager = true,
+  status: 'active' | 'completed' | 'cancelled' = 'active',
+): PmBoardInitialData {
+  return {
+    project: {
+      id: projectId,
+      name: 'Launch',
+      code: 'PRJ',
+      status,
+      origin: 'manual',
+      type: 'software',
+      customerPartyId: 'customer',
+      customerContactId: null,
+      salesOrderId: null,
+      quotationId: null,
+      handoverId: null,
+      projectManagerUserId: 'owner',
+      departmentId: null,
+      scope: '',
+      plannedStart: null,
+      plannedEnd: null,
+      contractValue: '0',
+      currency: 'NPR',
+      contractValueNpr: '0',
+      baselineBudgetApprovedAt: null,
+      planVersion: 1,
+      cancelledAt: null,
+      cancelReason: null,
+      team: team.map(({ userId, projectRole }) => ({
+        userId,
+        projectRole,
+        joinedOn: '2026-11-01',
+      })),
+      closure: [],
+      version: 1,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+    workItems: [
+      item('draft', 'Write outline', 1, 40, todoId),
+      item('first', 'Check draft', 2, 80, reviewId),
+      item('last', 'Publish notes', 3, 220, reviewId),
+    ],
+    states: [
+      {
+        id: todoId,
+        name: 'To do',
+        group: 'unstarted',
+        sequence: 1,
+        isDefault: true,
+        projectId,
+        color: '#334455',
+      },
+      {
+        id: reviewId,
+        name: 'Review',
+        group: 'started',
+        sequence: 2,
+        isDefault: false,
+        projectId,
+        color: '#667788',
+      },
+    ],
+    labels: [],
+    cycles: [],
+    milestones: [],
+    views: [],
+    team,
+    billingSchedule: null,
+    sharedDocuments: [],
+    portalComments: [],
+    capabilities: {
+      currentUserId: manager ? 'owner' : 'staff',
+      isProjectManager: manager,
+      projectEditable: status === 'active',
+      canWriteWorkItems: manager,
+      canProgressWorkItems: true,
+      canAssignWorkItems: true,
+      canWriteViews: true,
+      canWriteMilestones: manager,
+      canWriteCycles: manager,
+      canUploadDocuments: true,
+    },
+  };
+}
+
+let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
+const fetchMock = vi.fn<typeof fetch>();
+const workPath = `/api/pm/projects/${projectId}/work-items`;
+
+function requestUrl(input: Parameters<typeof fetch>[0]) {
+  return typeof input === 'string' ? input : 'url' in input ? input.url : input.href;
+}
+
+function jsonBody(init: RequestInit | undefined): unknown {
+  if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
+  return JSON.parse(init.body);
+}
+
+async function mount(data = board()) {
+  fetchMock.mockImplementation((input) => {
+    const url = requestUrl(input);
+    if (url.endsWith('/comments')) return Promise.resolve(Response.json([]));
+    if (url.startsWith(workPath + '?') || url === workPath)
+      return Promise.resolve(Response.json(data.workItems));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  mounted = await mountForm(<PmBoardClient initialData={data} initialQuery="" />);
+}
+
+function button(text: string | RegExp, root: ParentNode = document): HTMLButtonElement {
+  const found = [...root.querySelectorAll('button')].find((element) => {
+    const label = element.textContent?.trim() ?? '';
+    return typeof text === 'string' ? label === text : text.test(label);
+  });
+  if (!found) throw new Error('Missing button: ' + String(text));
+  return found;
+}
+
+async function openDrawer() {
+  await click(button('Write outline'));
+  const drawer = document.querySelector<HTMLElement>('[role="dialog"]');
+  if (!drawer) throw new Error('Work item drawer did not open');
+  return drawer;
+}
+
+function checkPost(action: string, payload: unknown) {
+  const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(writes).toHaveLength(1);
+  const [path, init] = writes[0]!;
+  expect(path).toBe(`${workPath}/draft/${action}`);
+  expect(jsonBody(init)).toEqual(payload);
+}
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  history.replaceState(null, '', `/projects/${projectId}/board`);
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = undefined;
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it('switches among five layouts and renders the work item in each', async () => {
+  await mount();
+  const layouts = [
+    ['List', 'section:has(h3 button[aria-expanded])'],
+    ['Spreadsheet', 'table'],
+    ['Calendar', '[aria-label="Unscheduled"]'],
+    ['Timeline', 'section[aria-label="Timeline"]'],
+    ['Kanban', '[aria-label="Kanban board"]'],
+  ] as const;
+  for (const [label, selector] of layouts) {
+    const control = button(label, document.querySelector('[aria-label="Layout"]')!);
+    await click(control);
+    expect(control.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector(selector)?.textContent).toContain('Write outline');
+  }
+});
+
+async function dropOutlineBeforePublish() {
+  const sourceCard = button('Write outline').closest('article')!;
+  const targetCard = button('Publish notes').closest('article')!;
+  vi.spyOn(targetCard, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 100, 80));
+  const source = adapter.sources.get(sourceCard)!();
+  const target = adapter.targets.get(targetCard)!({ input: { clientX: 50, clientY: 101 } });
+  await act(() => {
+    for (const drop of [...adapter.monitors])
+      drop({
+        source: { data: source },
+        location: { current: { dropTargets: [{ data: target }] } },
+      });
+    return Promise.resolve();
+  });
+}
+
+it('posts the midpoint and current version when a card drops between two items in another column', async () => {
+  const data = board();
+  await mount(data);
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 150, version: 8 }),
+  );
+  await dropOutlineBeforePublish();
+  checkPost('move', { expectedVersion: 7, stateId: reviewId, sortOrder: 150 });
+  expect(document.querySelector('section[aria-label="Review"]')?.textContent).toContain(
+    'Write outline',
+  );
+});
+
+it('explains the disabled assignee picker on keyboard focus for a non-manager and prevents assignment', async () => {
+  await mount(board(false));
+  const drawer = await openDrawer();
+  const picker = drawer.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  expect(picker.disabled).toBe(true);
+  const trigger = picker.closest<HTMLElement>('[tabindex="0"]')!;
+  await act(() => Promise.resolve(trigger.focus()));
+  expect(document.activeElement).toBe(trigger);
+  const tooltip = document.getElementById(trigger.getAttribute('aria-describedby') ?? '');
+  expect(tooltip?.getAttribute('role')).toBe('tooltip');
+  expect(tooltip?.textContent).toBe(PM_ONLY_ASSIGN_REASON);
+  await click(picker);
+  expect(picker.getAttribute('aria-expanded')).not.toBe('true');
+  expect(fetchMock.mock.calls.some(([url]) => requestUrl(url).endsWith('/assign'))).toBe(false);
+});
+
+it('offers only the remaining project team and posts the new assignee list', async () => {
+  const data = board();
+  await mount(data);
+  const drawer = await openDrawer();
+  const picker = drawer.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  expect(picker.disabled).toBe(false);
+  await click(picker);
+  const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+  expect(options.map((entry) => entry.textContent?.trim())).toEqual(['Mira']);
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ ...data.workItems[0], assigneeUserIds: ['owner', 'staff'], version: 8 }),
+  );
+  await click(options[0]!);
+  checkPost('assign', { expectedVersion: 7, assigneeUserIds: ['owner', 'staff'] });
+});
+
+it.each(['completed', 'cancelled'] as const)(
+  'disables work item writes on a %s project',
+  async (status) => {
+    await mount(board(true, status));
+    expect(document.body.textContent).toMatch(new RegExp(`${status}.*read.only`, 'i'));
+    const create = button(/new work item/i);
+    expect(create.disabled || create.getAttribute('aria-disabled') === 'true').toBe(true);
+    await click(create);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('article[data-draggable="true"]')).toBeNull();
+    const drawer = await openDrawer();
+    expect(drawer.querySelector<HTMLInputElement>('input[role="combobox"]')?.disabled).toBe(true);
+    expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
+      true,
+    );
+  },
+);
+
+it('merges cycle and milestone shorthand into the serialized API filters', () => {
+  const existingCycle = '10000000-0000-4000-8000-000000000001';
+  const cycle = '10000000-0000-4000-8000-000000000002';
+  const milestone = '20000000-0000-4000-8000-000000000001';
+  const params = new URLSearchParams(
+    `?cycle=${existingCycle}&cycle=+${cycle}+&cycle=&milestone=${milestone}&milestone=${milestone}`,
+  );
+  params.set('filters', JSON.stringify({ cycle_id__in: existingCycle }));
+
+  const state = parsePmFilterSearchParams(params);
+  expect(state.filters).toEqual({ cycle: [existingCycle, cycle], milestone: [milestone] });
+  expect(JSON.parse(serializePmFilters(state)!)).toEqual({
+    and: [{ cycle_id__in: `${existingCycle},${cycle}` }, { module_id__in: milestone }],
+  });
+});
+
+it('writes a selected filter to the URL immediately and fetches the same filter without Apply', async () => {
+  await mount();
+  const filters = document.querySelector('section[aria-label="Board views and filters"]')!;
+  expect(
+    [...filters.querySelectorAll('button')].some((entry) => entry.textContent?.trim() === 'Apply'),
+  ).toBe(false);
+  await click(button('Priority', filters));
+  const high = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (entry) => entry.textContent?.trim() === 'High',
+  );
+  await click(high ?? null);
+  const params = new URLSearchParams(location.search);
+  expect(parsePmFilterSearchParams(params).filters.priority).toEqual(['high']);
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url]) =>
+            new URL(requestUrl(url), location.origin).searchParams.get('filters') ===
+            params.get('filters'),
+        ),
+      ).toBe(true),
+    );
+  });
+});
+
+it('replaces a conflicting move with the latest work items', async () => {
+  const data = board();
+  await mount(data);
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ error: { message: 'Version conflict' } }, { status: 409 }),
+  );
+  fetchMock.mockResolvedValueOnce(
+    Response.json([{ ...data.workItems[0], name: 'Revised outline', version: 8 }]),
+  );
+  await dropOutlineBeforePublish();
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([workPath + '/draft/move', workPath]);
+  expect(document.querySelector('section[aria-label="To do"]')?.textContent).toContain(
+    'Revised outline',
+  );
+  expect(document.querySelector('section[aria-label="Review"]')?.textContent).not.toContain(
+    'Write outline',
+  );
+});
+
+it('shows fuzzy matches immediately as the user types', async () => {
+  await mount();
+  await fill(document.querySelector('input[aria-label="Search work items"]'), 'wrt');
+  expect(new URLSearchParams(location.search).get('q')).toBe('wrt');
+  expect(
+    [...document.querySelectorAll('article button')].map((entry) => entry.textContent),
+  ).toContain('Write outline');
+  expect(document.querySelector('[aria-label="Kanban board"]')?.textContent).not.toContain(
+    'Publish notes',
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('requires a title and creates the item in the project default state', async () => {
+  const data = board();
+  data.states.reverse();
+  await mount(data);
+  await click(button(/new work item/i));
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const title = dialog.querySelector<HTMLInputElement>('input[name="name"]')!;
+  const submit = button('Create work item', dialog);
+  await click(submit);
+  expect(title.validity.valueMissing).toBe(true);
+  expect(fetchMock).not.toHaveBeenCalled();
+  await fill(title, 'Schedule rollout');
+  fetchMock.mockResolvedValueOnce(
+    Response.json(item('created', 'Schedule rollout', 4, 60, todoId)),
+  );
+  await click(submit);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchMock.mock.calls[0]!;
+  expect(url).toBe(workPath);
+  expect(init?.method).toBe('POST');
+  expect(jsonBody(init)).toMatchObject({
+    name: 'Schedule rollout',
+    stateId: todoId,
+    priority: 'none',
+  });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(
+    button('Schedule rollout', document.querySelector('section[aria-label="To do"]')!),
+  ).toBeTruthy();
+});
+
+it('requires confirmation to delete your comment and leaves another author’s comment in place', async () => {
+  await mount();
+  const comments = [
+    {
+      id: 'mine',
+      workItemId: 'draft',
+      authorUserId: 'owner',
+      commentHtml: '<p>Review on Tuesday</p>',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+    {
+      id: 'theirs',
+      workItemId: 'draft',
+      authorUserId: 'staff',
+      commentHtml: '<p>Check the dates</p>',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+  ];
+  fetchMock.mockResolvedValueOnce(Response.json(comments));
+  const drawer = await openDrawer();
+  const rows = [...drawer.querySelectorAll('article')];
+  expect(rows).toHaveLength(2);
+  const mine = rows.find((row) => row.textContent?.includes('Review on Tuesday'))!;
+  const theirs = rows.find((row) => row.textContent?.includes('Check the dates'))!;
+  expect(mine.textContent).toContain('Rina');
+  expect(theirs.textContent).toContain('Mira');
+  expect(theirs.querySelector('button')).toBeNull();
+  await click(button('Delete comment', mine));
+  const confirm = [
+    ...document.querySelectorAll<HTMLElement>('[role="dialog"],[role="alertdialog"]'),
+  ].find((dialog) => dialog !== drawer)!;
+  expect(confirm.textContent).toContain('Delete comment?');
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([workPath + '/draft/comments']);
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await click(button('Delete comment', confirm));
+  const [url, init] = fetchMock.mock.calls[1]!;
+  expect(url).toBe(workPath + '/draft/comments/mine');
+  expect(init?.method).toBe('DELETE');
+  expect(drawer.textContent).not.toContain('Review on Tuesday');
+  expect(drawer.textContent).toContain('Check the dates');
+});
