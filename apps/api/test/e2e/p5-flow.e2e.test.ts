@@ -891,4 +891,12 @@ describe('P5 projects and delivery lifecycle', () => {
     }
   });
 
+  it('10. Audit chain verifies after the lifecycle', async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    const chain = ChainVerifyDtoSchema.parse(
+      await get('/v1/audit/verify?month=' + month, 'finance'),
+    );
+    expect(chain).toMatchObject({ tenantId: scope.tenantId, month, ok: true, firstBadSeq: null });
+    expect(chain.rows).toBeGreaterThan(0);
+  });
 });
