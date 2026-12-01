@@ -1,8 +1,9 @@
 // Milestones and their deliverables (US-207, US-218, D-P5-06), and the customer sign-off P5-U7's portal records.
 // Every write locks the project row first (0224's lock order) through withPmTx; reads run READ_ONLY. A milestone is
-// internal until someone shows it (`customerVisible` defaults to false in the contract), and only a customer
-// sign-off makes it `accepted`: staff edits cannot, and cannot change it afterwards, because acceptance is what the
-// schedule line's invoice rests on.
+// internal until someone shows it (`customerVisible` defaults to false in the contract). A milestone that takes a
+// customer sign-off, or bills a schedule line (which always takes one), becomes `accepted` only by that sign-off,
+// because acceptance is what the line's invoice rests on; staff may accept only one that takes neither. Nobody
+// changes an accepted milestone.
 import {
   type CreateMilestoneBody,
   type DeliverableDto,
@@ -10,15 +11,9 @@ import {
   type MilestoneDto,
   type UpdateMilestoneBody,
 } from '@bos/contracts';
-import {
-  billingScheduleLines,
-  documents,
-  projectDeliverables,
-  projectMilestones,
-  scoped,
-} from '@bos/db';
+import { billingScheduleLines, projectDeliverables, projectMilestones, scoped } from '@bos/db';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../platform/db/db.module';
 import { type DbTransaction, READ_ONLY, type TxScope, withTx } from '../../../platform/db/tx';
@@ -27,6 +22,7 @@ import { notFound, staleVersion, unprocessable } from '../pm-errors';
 import { withPmTx } from '../pm-tx';
 import { PmCaller } from '../pm.caller';
 import { DELIVERY_BILLING_PORT, type DeliveryBillingPort } from './delivery-billing.port';
+import { checkProjectDocument } from './project-document.check';
 
 type MilestoneRow = typeof projectMilestones.$inferSelect;
 type DeliverableRow = typeof projectDeliverables.$inferSelect;
@@ -35,7 +31,7 @@ const SCHEDULE_LINE_UNIQUE = 'project_milestones_tenant_org_schedule_line_unique
 
 export interface MilestoneSignoff {
   milestoneId: string;
-  /** The signed acceptance evidence: a document of this tenant and entity that passed the virus scan. */
+  /** The signed acceptance evidence: a file of the milestone's project or its work items, newest version clean. */
   signoffDocumentId: string;
   /** `app.users.id` of whoever signed (the portal customer user). */
   actorUserId: string;
@@ -226,6 +222,14 @@ export class PmMilestonesService {
 
         const lineSeq = body.salesOrderScheduleLineSeq ?? null;
         let salesOrderId: string | null = null;
+        if (lineSeq !== null && !body.requiresCustomerSignOff) {
+          // Only a customer sign-off marks the line billable, so a billing milestone without one could never bill.
+          throw unprocessable(
+            'requiresCustomerSignOff',
+            'billing_needs_customer_sign_off',
+            'A milestone that bills a schedule line needs the customer to sign it off.',
+          );
+        }
         if (lineSeq !== null) {
           if (project.salesOrderId === null) {
             throw unprocessable(
@@ -342,11 +346,23 @@ export class PmMilestonesService {
           'The customer accepted this milestone; it can no longer be changed.',
         );
       }
-      if (body.status === 'accepted') {
+      // Staff may accept only a milestone that asks no customer sign-off and bills nothing; anything else is
+      // accepted by the customer's signed evidence, which is what an invoice rests on.
+      const needsSignOff =
+        current.requiresCustomerSignOff || current.salesOrderScheduleLineSeq !== null;
+      if (body.status === 'accepted' && needsSignOff) {
         throw unprocessable(
           'status',
           'accepted_only_by_sign_off',
           'A milestone becomes accepted only when the customer signs it off.',
+        );
+      }
+      // A cancelled milestone is reopened first; accepting it straight away would skip the delivery it never had.
+      if (body.status === 'accepted' && current.status === 'cancelled') {
+        throw unprocessable(
+          'status',
+          'milestone_cancelled',
+          'This milestone was cancelled; reopen it before accepting it.',
         );
       }
       if (current.version !== body.expectedVersion) throw staleVersion('milestone');
@@ -374,7 +390,14 @@ export class PmMilestonesService {
    * has already checked that the customer may sign this project off). Idempotent: the same document again returns
    * the accepted milestone without a second billing call. A billing milestone with no DeliveryBillingPort bound
    * throws before anything is written, so the caller's transaction rolls back rather than accept a milestone whose
-   * line was never marked billable.
+   * line was never marked billable. The evidence must be a file of this project (or one of its work items) whose
+   * newest version is clean.
+   *
+   * Caller contract. This locks the project row, then the milestone (0224's parent-first order), and the port then
+   * writes the sales order side in the same transaction. So the caller must either call it before the
+   * transaction's first audited write, or lock this milestone's project itself first; and it must retry the WHOLE
+   * transaction on a deadlock (40P01, as withPmTx does), never just this call: after 40P01 the transaction is dead.
+   * Rolling the transaction back undoes the acceptance and the billable mark together.
    */
   async recordMilestoneCustomerSignoff(
     tx: DbTransaction,
@@ -419,24 +442,20 @@ export class PmMilestonesService {
       );
     }
 
-    const [document] = await tx
-      .select({ id: documents.id })
-      .from(documents)
-      .where(
-        scoped(scope).where(
-          documents,
-          and(
-            eq(documents.id, input.signoffDocumentId),
-            isNull(documents.removedAt),
-            isNotNull(documents.currentVersionId),
-          ),
-        ),
+    // Before the port: a refused document must leave both the milestone and the schedule line untouched.
+    const evidence = await checkProjectDocument(tx, scope, project.id, input.signoffDocumentId);
+    if (evidence === 'not_in_project') {
+      throw unprocessable(
+        'signoffDocumentId',
+        'sign_off_document_not_in_project',
+        'The signed document is not a file of this project or one of its work items.',
       );
-    if (document === undefined) {
+    }
+    if (evidence === 'not_clean') {
       throw unprocessable(
         'signoffDocumentId',
         'sign_off_document_not_clean',
-        'The signed document is missing, removed or has not passed the virus scan.',
+        'The signed document was removed, or its newest version has not passed the virus scan.',
       );
     }
 

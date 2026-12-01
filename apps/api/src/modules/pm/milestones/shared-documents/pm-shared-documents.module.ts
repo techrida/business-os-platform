@@ -10,6 +10,7 @@ import { DocumentsService } from '../../../../platform/documents/documents.servi
 import { PmCaller } from '../../pm.caller';
 import {
   drizzleProjectOwnerLoader,
+  drizzleTeamLookup,
   drizzleWorkItemOwnerLoader,
   PmWorkItemOwnerPolicy,
   ProjectSharedDocumentOwnerPolicy,
@@ -32,7 +33,10 @@ export class PmSharedDocumentsModule implements OnModuleInit {
   /** Once, when the module starts: the registry refuses a second registration of the same owner type. */
   onModuleInit(): void {
     this.documents.registerOwner(
-      new ProjectSharedDocumentOwnerPolicy(drizzleProjectOwnerLoader(this.db)),
+      new ProjectSharedDocumentOwnerPolicy(
+        drizzleProjectOwnerLoader(this.db),
+        drizzleTeamLookup(this.db),
+      ),
     );
     this.documents.registerOwner(new PmWorkItemOwnerPolicy(drizzleWorkItemOwnerLoader(this.db)));
   }

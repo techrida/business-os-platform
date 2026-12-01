@@ -4,13 +4,13 @@
 // may be published, so a document id from elsewhere in the entity (another customer's invoice, a vendor's bank
 // evidence, another project's file) can never reach this customer through the portal.
 import { PortalSharedDocumentKindSchema, type SignedLinkDto } from '@bos/contracts';
-import { documents, pmWorkItems, projects, projectSharedDocuments, scoped } from '@bos/db';
+import { documents, projects, projectSharedDocuments, scoped } from '@bos/db';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { DB, type Db } from '../../../../platform/db/db.module';
-import { type DbTransaction, READ_ONLY, type TxScope, withTx } from '../../../../platform/db/tx';
+import { READ_ONLY, type TxScope, withTx } from '../../../../platform/db/tx';
 import { DocumentsService } from '../../../../platform/documents/documents.service';
 import {
   assertProjectEditable,
@@ -21,10 +21,7 @@ import {
 import { notFound, unprocessable } from '../../pm-errors';
 import { withPmTx } from '../../pm-tx';
 import { PmCaller } from '../../pm.caller';
-import {
-  PM_WORK_ITEM_OWNER_TYPE,
-  PROJECT_SHARED_DOCUMENT_OWNER_TYPE,
-} from './pm-document-owner.policies';
+import { checkProjectDocument } from '../project-document.check';
 
 const Id = z.guid();
 
@@ -75,22 +72,6 @@ function notInProject() {
     'document_not_in_project',
     'Only a file uploaded to this project or one of its work items can be shared.',
   );
-}
-
-/** Whether the document's owner is this project or one of its work items. */
-async function ownedByProject(
-  tx: DbTransaction,
-  scope: TxScope,
-  projectId: string,
-  owner: { ownerType: string; ownerId: string },
-): Promise<boolean> {
-  if (owner.ownerType === PROJECT_SHARED_DOCUMENT_OWNER_TYPE) return owner.ownerId === projectId;
-  if (owner.ownerType !== PM_WORK_ITEM_OWNER_TYPE) return false;
-  const [item] = await tx
-    .select({ projectId: pmWorkItems.projectId })
-    .from(pmWorkItems)
-    .where(scoped(scope).where(pmWorkItems, eq(pmWorkItems.id, owner.ownerId)));
-  return item?.projectId === projectId;
 }
 
 @Injectable()
@@ -147,24 +128,13 @@ export class ProjectSharedDocumentsService {
       });
       assertProjectEditable(project);
 
-      const [document] = await tx
-        .select({
-          ownerType: documents.ownerType,
-          ownerId: documents.ownerId,
-          currentVersionId: documents.currentVersionId,
-          removedAt: documents.removedAt,
-        })
-        .from(documents)
-        .where(scoped(scope).where(documents, eq(documents.id, body.documentId)));
-      // A document outside the entity is answered like a foreign one: whether it exists is not this caller's to learn.
-      if (document === undefined || !(await ownedByProject(tx, scope, projectId, document))) {
-        throw notInProject();
-      }
-      if (document.removedAt !== null || document.currentVersionId === null) {
+      const check = await checkProjectDocument(tx, scope, project.id, body.documentId);
+      if (check === 'not_in_project') throw notInProject();
+      if (check === 'not_clean') {
         throw unprocessable(
           'documentId',
           'document_not_clean',
-          'This file was removed or has not passed the virus scan yet.',
+          'This file was removed, or its newest version has not passed the virus scan.',
         );
       }
 

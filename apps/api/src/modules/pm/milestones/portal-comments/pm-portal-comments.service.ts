@@ -1,15 +1,21 @@
 // The staff side of the project thread shared with the customer (project_portal_comments, US-218). Internal notes
 // never live here: whatever staff write is shown to the customer. Anyone who reaches the project with
 // `project.read` may read and write it (reads 404 and writes 403 outside reach); each person deletes only their own
-// staff comment, softly, so the thread's history stays in the table. Comments stay open on a completed project:
-// the customer may still ask something after delivery.
+// staff comment, softly, so the thread's history stays in the table. A completed or cancelled project is closed like
+// every other PM write (422 `project_read_only`, after reach so an outsider still gets 403): its thread can be read,
+// not added to or pruned.
 import { projectPortalComments, scoped } from '@bos/db';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../../platform/db/db.module';
 import { READ_ONLY, withTx } from '../../../../platform/db/tx';
-import { assertProjectReach, loadProject, lockProject } from '../../pm-access';
+import {
+  assertProjectEditable,
+  assertProjectReach,
+  loadProject,
+  lockProject,
+} from '../../pm-access';
 import { notFound } from '../../pm-errors';
 import { withPmTx } from '../../pm-tx';
 import { PmCaller } from '../../pm.caller';
@@ -84,6 +90,7 @@ export class PmPortalCommentsService {
       await assertProjectReach(tx, scope, principal, 'project.read', project, {
         onDeny: 'forbidden',
       });
+      assertProjectEditable(project);
       const [row] = await tx
         .insert(projectPortalComments)
         .values({
@@ -109,6 +116,7 @@ export class PmPortalCommentsService {
       await assertProjectReach(tx, scope, principal, 'project.read', project, {
         onDeny: 'forbidden',
       });
+      assertProjectEditable(project);
       const where = scoped(scope).where(
         projectPortalComments,
         and(

@@ -6,17 +6,28 @@
 //   read with `pm.work_item.read`, on the work item's project. The work item is read here directly, not through the
 //   work-items module, so the two modules stay independent.
 // Both refuse new files on a completed or cancelled project (canAttach), and neither takes generated files.
-// The ResourceRef is the project's: `ownerUserId` is its Project Manager. A ref cannot name the team, so a caller
-// whose grant is `own` reaches these files on the generic documents routes only as the PM; team members go through
-// the PM routes, which check project reach themselves.
+//
+// A ResourceRef cannot name a team or an assignee list, and `own` is decided on `ownerUserId` alone. So the ref is
+// built for the caller (read from the request, as DocumentsService reads it): `ownerUserId` is the caller when the
+// PM rules give them this record, else the project's PM. A grant at `all` passes either way; a narrower grant passes
+// exactly when the PM rules say so:
+// - project files: the PM and the team read; only the PM (or an `all` grant) uploads.
+// - work item files: the PM and the item's assignees read and upload; another team member does neither (the item read
+//   rule: a narrower grant sees only the items assigned to the caller). Assignees are team members by foreign key.
+// Uploads go through `uploadGrants`, because DocumentsService also lets an upload grant read (assertReader's
+// fallback): the upload ref must never be wider than the read ref.
 import type { Permission } from '@bos/contracts';
-import { pmWorkItems, projects, scoped } from '@bos/db';
-import { eq } from 'drizzle-orm';
+import { pmWorkItemAssignees, pmWorkItems, projects, projectTeamMembers, scoped } from '@bos/db';
+import { and, eq } from 'drizzle-orm';
 
 import type { ResourceRef } from '../../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../../platform/db/db.module';
 import type { TxScope } from '../../../../platform/db/tx';
-import type { DocumentOwnerPolicy } from '../../../../platform/documents/documents.ports';
+import type {
+  DocumentOwnerPolicy,
+  UploadGrant,
+} from '../../../../platform/documents/documents.ports';
+import { currentPrincipal } from '../../../../platform/tenancy/request-context';
 import { PM_READ_ONLY_PROJECT_STATUSES } from '../../pm-access';
 
 export const PROJECT_SHARED_DOCUMENT_OWNER_TYPE = 'project_shared_document';
@@ -29,6 +40,8 @@ export interface PmOwnerProjectHead {
   projectManagerUserId: string;
   customerPartyId: string | null;
   status: string;
+  /** The work item's assignees; empty for a project owner. */
+  assigneeUserIds: readonly string[];
 }
 
 /**
@@ -41,11 +54,18 @@ export type PmOwnerHeadLoader = (
   tx?: DbTransaction,
 ) => Promise<PmOwnerProjectHead | undefined>;
 
-export function projectRef(head: PmOwnerProjectHead): ResourceRef {
+/** Whether `userId` has a row in the project's team. */
+export type PmTeamLookup = (scope: TxScope, projectId: string, userId: string) => Promise<boolean>;
+
+/** The project's ref, counted as `ownerUserId`'s own (the PM's unless the caller was given it). */
+export function projectRef(
+  head: PmOwnerProjectHead,
+  ownerUserId: string = head.projectManagerUserId,
+): ResourceRef {
   return {
     tenantId: head.tenantId,
     organizationId: head.organizationId,
-    ownerUserId: head.projectManagerUserId,
+    ownerUserId,
     customerPartyId: head.customerPartyId,
     sodUserIds: [],
   };
@@ -63,11 +83,33 @@ abstract class PmOwnerPolicy implements DocumentOwnerPolicy {
   abstract readonly uploadPermission: Permission;
   abstract readonly readPermission: Permission;
 
-  constructor(private readonly load: PmOwnerHeadLoader) {}
+  constructor(protected readonly load: PmOwnerHeadLoader) {}
+
+  /** Whether the PM rules let `userId` read this record's files. */
+  protected abstract readsAsOwn(
+    scope: TxScope,
+    head: PmOwnerProjectHead,
+    userId: string,
+  ): Promise<boolean>;
+
+  /** Whether the PM rules let `userId` add files to this record. */
+  protected abstract uploadsAsOwn(head: PmOwnerProjectHead, userId: string): boolean;
 
   async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
     const head = await this.load(scope, ownerId);
-    return head === undefined ? null : projectRef(head);
+    if (head === undefined) return null;
+    // No principal outside a request (the system path asks too): the PM's ref, which only an `all` grant passes.
+    const caller = currentPrincipal()?.userId;
+    const reads = caller !== undefined && (await this.readsAsOwn(scope, head, caller));
+    return projectRef(head, reads ? caller : undefined);
+  }
+
+  async uploadGrants(scope: TxScope, ownerId: string): Promise<readonly UploadGrant[] | null> {
+    const head = await this.load(scope, ownerId);
+    if (head === undefined) return null;
+    const caller = currentPrincipal()?.userId;
+    const uploads = caller !== undefined && this.uploadsAsOwn(head, caller);
+    return [{ action: this.uploadPermission, ref: projectRef(head, uploads ? caller : undefined) }];
   }
 
   async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
@@ -84,12 +126,46 @@ export class ProjectSharedDocumentOwnerPolicy extends PmOwnerPolicy {
   readonly ownerType = PROJECT_SHARED_DOCUMENT_OWNER_TYPE;
   readonly uploadPermission: Permission = 'project.milestone.write';
   readonly readPermission: Permission = 'project.read';
+
+  constructor(
+    load: PmOwnerHeadLoader,
+    private readonly onTeam: PmTeamLookup,
+  ) {
+    super(load);
+  }
+
+  protected async readsAsOwn(
+    scope: TxScope,
+    head: PmOwnerProjectHead,
+    userId: string,
+  ): Promise<boolean> {
+    return (
+      userId === head.projectManagerUserId || (await this.onTeam(scope, head.projectId, userId))
+    );
+  }
+
+  /** What goes to the customer is the PM's call; team members read it. */
+  protected uploadsAsOwn(head: PmOwnerProjectHead, userId: string): boolean {
+    return userId === head.projectManagerUserId;
+  }
 }
 
 export class PmWorkItemOwnerPolicy extends PmOwnerPolicy {
   readonly ownerType = PM_WORK_ITEM_OWNER_TYPE;
   readonly uploadPermission: Permission = 'pm.work_item.progress';
   readonly readPermission: Permission = 'pm.work_item.read';
+
+  protected readsAsOwn(
+    _scope: TxScope,
+    head: PmOwnerProjectHead,
+    userId: string,
+  ): Promise<boolean> {
+    return Promise.resolve(this.uploadsAsOwn(head, userId));
+  }
+
+  protected uploadsAsOwn(head: PmOwnerProjectHead, userId: string): boolean {
+    return userId === head.projectManagerUserId || head.assigneeUserIds.includes(userId);
+  }
 }
 
 async function projectHead(
@@ -97,7 +173,7 @@ async function projectHead(
   scope: TxScope,
   projectId: string,
   lock: boolean,
-): Promise<PmOwnerProjectHead | undefined> {
+): Promise<Omit<PmOwnerProjectHead, 'assigneeUserIds'> | undefined> {
   const query = reader
     .select({
       tenantId: projects.tenantId,
@@ -116,10 +192,13 @@ async function projectHead(
 
 /** The owner id is the project id, in this tenant and acting entity. */
 export function drizzleProjectOwnerLoader(db: Db): PmOwnerHeadLoader {
-  return (scope, projectId, tx) => projectHead(tx ?? db, scope, projectId, tx !== undefined);
+  return async (scope, projectId, tx) => {
+    const head = await projectHead(tx ?? db, scope, projectId, tx !== undefined);
+    return head === undefined ? undefined : { ...head, assigneeUserIds: [] };
+  };
 }
 
-/** The owner id is a work item id; its project in this tenant and acting entity. */
+/** The owner id is a work item id; its project in this tenant and acting entity, and its assignees. */
 export function drizzleWorkItemOwnerLoader(db: Db): PmOwnerHeadLoader {
   return async (scope, workItemId, tx) => {
     const reader = tx ?? db;
@@ -129,6 +208,31 @@ export function drizzleWorkItemOwnerLoader(db: Db): PmOwnerHeadLoader {
       .where(scoped(scope).where(pmWorkItems, eq(pmWorkItems.id, workItemId)))
       .limit(1);
     if (item === undefined) return undefined;
-    return projectHead(reader, scope, item.projectId, tx !== undefined);
+    const head = await projectHead(reader, scope, item.projectId, tx !== undefined);
+    if (head === undefined) return undefined;
+    const assignees = await reader
+      .select({ userId: pmWorkItemAssignees.userId })
+      .from(pmWorkItemAssignees)
+      .where(
+        scoped(scope).where(pmWorkItemAssignees, eq(pmWorkItemAssignees.workItemId, workItemId)),
+      );
+    return { ...head, assigneeUserIds: assignees.map((a) => a.userId) };
+  };
+}
+
+/** A row in project_team_members of that project, in this tenant and acting entity. */
+export function drizzleTeamLookup(db: Db): PmTeamLookup {
+  return async (scope, projectId, userId) => {
+    const rows = await db
+      .select({ id: projectTeamMembers.id })
+      .from(projectTeamMembers)
+      .where(
+        scoped(scope).where(
+          projectTeamMembers,
+          and(eq(projectTeamMembers.projectId, projectId), eq(projectTeamMembers.userId, userId)),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   };
 }
