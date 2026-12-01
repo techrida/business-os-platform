@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { signInAs } from './helpers/memo-flow';
-import { projectId, capture } from './helpers/p5-project';
+import { projectId, captureBoth, fits } from './helpers/p5-project';
 import { minimalPdf } from './helpers/pdf-fixture';
 import { approveInboxRequest, pickFromCombobox } from './helpers/fixture-flow';
 import { chooseOption, selectByLabel } from './helpers/select';
@@ -65,6 +65,12 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
 
     const admin = await customer(states[0]!);
     const reviewer = await customer(states[1]!);
+    await admin.setViewportSize({ width: 390, height: 844 });
+    const record = admin.getByRole('button', { name: 'Record UAT decision' });
+    await record.scrollIntoViewIfNeeded();
+    await expect(record).toBeInViewport();
+    await fits(admin);
+    await captureBoth(admin, '20-uat-package');
     const decision = admin.getByRole('dialog');
     await admin.getByRole('button', { name: 'Record UAT decision' }).click();
     await reviewer.getByRole('button', { name: 'Add observation' }).click();
@@ -90,14 +96,12 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     await save.click();
     expect((await unsigned).status()).toBe(422);
     await expect(decision.getByRole('alert')).toContainText(/evidence|signed/i);
-    await capture(admin, '12-uat-billing-refusal');
-    await decision
-      .getByLabel(/UAT sign-off document/)
-      .setInputFiles({
-        name: 'signed-uat.pdf',
-        mimeType: 'application/pdf',
-        buffer: minimalPdf('Signed acceptance with observations'),
-      });
+    await captureBoth(admin, '12-uat-billing-refusal');
+    await decision.getByLabel(/UAT sign-off document/).setInputFiles({
+      name: 'signed-uat.pdf',
+      mimeType: 'application/pdf',
+      buffer: minimalPdf('Signed acceptance with observations'),
+    });
     await expect(decision.getByRole('list', { name: 'Uploaded files' })).toContainText(
       'signed-uat.pdf',
     );
@@ -107,7 +111,7 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     await page.goto(url + '/closure');
     const complete = page.getByRole('button', { name: 'Complete Project' });
     await expect(complete).toBeDisabled();
-    await capture(page, '13-closure-blocked');
+    await captureBoth(page, '13-closure-blocked');
     await page.goto(url + '/uat');
     await page.getByRole('button', { name: 'Request Management waiver' }).click();
     await dialog.getByRole('checkbox', { name: 'Monthly report needs reconciliation' }).check();
@@ -131,7 +135,7 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     await expect(dialog).toBeHidden();
     await page.reload();
     await expect(page.getByText('Completed', { exact: true }).first()).toBeVisible();
-    await capture(page, '14-project-completed');
+    await captureBoth(page, '14-project-completed');
   } finally {
     await Promise.all(contexts.map((c) => c.close()));
   }
