@@ -91,6 +91,7 @@ const button = (label: string) =>
 it.each([null, NOW])('gates activation when approval is %s', async (approved) => {
   mounted = await mountForm(
     <Lifecycle
+      isAssignedPm
       project={{ ...project, status: 'planned', baselineBudgetApprovedAt: approved }}
       people={[]}
       permissions={{ write: true, activate: true, hold: true, reassign: false, close: false }}
@@ -105,6 +106,17 @@ it.each([null, NOW])('gates activation when approval is %s', async (approved) =>
       BASELINE_REQUIRED,
     );
   } else expect(activate?.disabled).toBe(false);
+});
+it('hides activation from staff who are not the assigned PM', async () => {
+  mounted = await mountForm(
+    <Lifecycle
+      project={{ ...project, status: 'planned', baselineBudgetApprovedAt: NOW }}
+      people={[]}
+      isAssignedPm={false}
+      permissions={{ write: true, activate: true, hold: true, reassign: false, close: false }}
+    />,
+  );
+  expect(button('Activate Project')).toBeUndefined();
 });
 it.each(['founder', 'management', 'pmo', 'sales', 'project_manager'])(
   'gates manual creation for %s',
@@ -156,7 +168,7 @@ it('handles the unavailable project list without showing fake zero results', asy
   vi.mocked(listProjects).mockRejectedValueOnce({ status: 404 });
   mounted = await mountForm(await ProjectsPage({ searchParams: Promise.resolve({}) }));
   expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain(
-    'Projects list endpoint is not yet available.',
+    'Projects cannot be listed here yet. Open a project from its handover.',
   );
   expect(mounted.container.querySelector('table')).toBeNull();
   expect(mounted.container.textContent).not.toContain('No projects found');

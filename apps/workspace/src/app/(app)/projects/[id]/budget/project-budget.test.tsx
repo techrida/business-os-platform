@@ -63,7 +63,13 @@ const draft: ProjectBudgetDto = {
 describe('Project budget', () => {
   it('shows the immutable baseline and revision history with signed variance', async () => {
     view = await mountForm(
-      <ProjectBudget projectId={baseline.projectId} budgets={[baseline, draft]} canWrite canSubmit />,
+      <ProjectBudget
+        projectId={baseline.projectId}
+        projectCurrency={baseline.currency}
+        budgets={[baseline, draft]}
+        canWrite
+        canSubmit
+      />,
     );
     const card = [...view.container.querySelectorAll('section')].find((section) =>
       section.textContent?.includes('Baseline budget · v1.0'),
@@ -89,7 +95,15 @@ describe('Project budget', () => {
       .fn<typeof fetch>()
       .mockResolvedValue(Response.json({ ...baseline, status: 'draft', version: 1 }));
     vi.stubGlobal('fetch', fetchMock);
-    view = await mountForm(<ProjectBudget projectId={baseline.projectId} budgets={[]} canWrite canSubmit />);
+    view = await mountForm(
+      <ProjectBudget
+        projectId={baseline.projectId}
+        projectCurrency={baseline.currency}
+        budgets={[]}
+        canWrite
+        canSubmit
+      />,
+    );
     await click(
       [...view.container.querySelectorAll('button')].find(
         (button) => button.textContent === 'Add line',
@@ -108,10 +122,34 @@ describe('Project budget', () => {
     const body = CreateProjectBudgetBodySchema.parse(payload);
     expect(body.budget.total).toBe('0.30');
     expect(body.budget.totalNpr).toBe('0.30');
-    expect(body.budget.lines.map((line) => line.nprEquivalent)).toEqual([
-      '0.1',
-      '0.2',
-    ]);
+    expect(body.budget.lines.map((line) => line.nprEquivalent)).toEqual(['0.1', '0.2']);
+  });
+
+  it('blocks submission while the saved draft has unsaved edits', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    view = await mountForm(
+      <ProjectBudget
+        projectId={baseline.projectId}
+        projectCurrency={baseline.currency}
+        budgets={[baseline, draft]}
+        canWrite
+        canSubmit
+      />,
+    );
+    const approval = () =>
+      [...view.container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Submit for approval',
+      )!;
+    expect(approval().disabled).toBe(false);
+    await fill(view.container.querySelector('fieldset input:not([inputmode])'), 'Changed delivery');
+    expect(approval().disabled).toBe(true);
+    expect(approval().parentElement?.tabIndex).toBe(0);
+    await click(approval());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    await fill(view.container.querySelector('fieldset input:not([inputmode])'), 'Delivery');
+    expect(approval().disabled).toBe(false);
   });
 
   it('confirms submission with the approval band, version and fresh idempotency key', async () => {
@@ -122,6 +160,7 @@ describe('Project budget', () => {
     view = await mountForm(
       <ProjectBudget
         projectId={baseline.projectId}
+        projectCurrency={baseline.currency}
         budgets={[baseline, draft]}
         canWrite={false}
         canSubmit
@@ -139,14 +178,17 @@ describe('Project budget', () => {
         (button) => button.textContent === 'Submit for approval',
       ) ?? null,
     );
-    expect(fetchMock).toHaveBeenCalledWith(`/api/projects/${baseline.projectId}/budgets/${draft.id}/submit`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/projects/${baseline.projectId}/budgets/${draft.id}/submit`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
+        },
+        body: JSON.stringify({ expectedVersion: 1 }),
       },
-      body: JSON.stringify({ expectedVersion: 1 }),
-    });
+    );
     expect(view.container.textContent).not.toContain('Submit for approval');
   });
 });

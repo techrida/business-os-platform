@@ -29,7 +29,7 @@ const record: HandoverDto = {
   projectId: null,
   version: 3,
 };
-const fetchMock = vi.fn();
+const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   fetchMock.mockReset();
@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const mount = (handover = record) =>
+const mount = (handover = record, isProposedPm = true) =>
   mountForm(
     <HandoverDetail
       handover={handover}
@@ -58,6 +58,7 @@ const mount = (handover = record) =>
       canUploadEvidence
       canSubmit
       canDecide
+      isProposedPm={isProposedPm}
       canReassign
     />,
   );
@@ -107,6 +108,38 @@ it('requires a nonblank return reason and sends the decision with an idempotency
         reason: 'Clarify payment terms',
       }),
     });
+  } finally {
+    await mounted.unmount();
+  }
+});
+it('hides decisions from staff who are not the proposed PM', async () => {
+  const mounted = await mount(record, false);
+  try {
+    expect(button('Accept Handover')).toBeNull();
+    expect(button('Return Handover')).toBeNull();
+  } finally {
+    await mounted.unmount();
+  }
+});
+it('reuses the decision key for a retry and renews it after closing', async () => {
+  const mounted = await mount();
+  try {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(Response.json({ error: { message: 'Try again' } }, { status: 503 })),
+    );
+    await click(button('Accept Handover'));
+    const confirm = () => button('Accept handover', document.querySelector('[role="dialog"]')!);
+    await click(confirm());
+    await click(confirm());
+    const key = (index: number) =>
+      new Headers(fetchMock.mock.calls[index]?.[1]?.headers).get('Idempotency-Key');
+    expect(key(0)).toBeTruthy();
+    expect(key(1)).toBe(key(0));
+    await click(button('Cancel', document.querySelector('[role="dialog"]')!));
+    await click(button('Accept Handover'));
+    await click(confirm());
+    expect(key(2)).toBeTruthy();
+    expect(key(2)).not.toBe(key(0));
   } finally {
     await mounted.unmount();
   }

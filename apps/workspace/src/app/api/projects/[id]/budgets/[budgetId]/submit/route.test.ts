@@ -81,13 +81,26 @@ describe('POST [id]/budgets/[budgetId]/submit', () => {
     expect((await POST(request('https://other.test'), ctx)).status).toBe(403);
     expect(getSession).not.toHaveBeenCalled();
     expect((await POST(request('https://app.test', '{'), ctx)).status).toBe(400);
+    fetchMock.mockResolvedValueOnce(Response.json(result));
     expect((await POST(request('https://app.test', JSON.stringify(body), ''), ctx)).status).toBe(
       400,
     );
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns 404 for a budget belonging to a different project without submitting', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...result, projectId: KEY }));
+    const response = await POST(request(), ctx);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      error: { message: 'Budget not found for this project.' },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]).toBe(`/v1/project-budgets/${ID}`);
   });
 
   it('forwards the authenticated command, returning the parsed result without caching', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(result));
     fetchMock.mockResolvedValueOnce(Response.json(result, { status: 201 }));
     const response = await POST(request(), ctx);
     expect(response.status).toBe(200);
