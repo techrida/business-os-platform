@@ -115,6 +115,8 @@ function parseYaml(source) {
       anchor = a[1];
       body = a[2];
     }
+    // Compose merge tags (!reset, !override) only change how compose merges files; read the value under them.
+    body = body.replace(/^!(?:reset|override)(?:\s+|$)/, '');
     let result;
     if (body === '' && lines[pos]?.text.startsWith('[') && lines[pos].indent > parentIndent) {
       result = flowList();
@@ -943,6 +945,37 @@ test('prod lets ZITADEL reach only api in 172.16.0.0/12: every other container a
   }
 });
 
+// ---------------------------------------------------------------- crestiaOS edge overlay
+
+const edgePath = join(repo, 'infra/compose/compose.edge.yaml');
+
+test('compose.edge.yaml puts caddy behind the external crestiaOS edge: no host ports, one trusted proxy', () => {
+  assert.ok(existsSync(edgePath), 'infra/compose/compose.edge.yaml is missing');
+  const edgeDoc = parseYaml(readFileSync(edgePath, 'utf8'));
+  const caddy = svc(edgeDoc, 'caddy');
+  assert.deepEqual(caddy.ports, [], 'caddy must publish no host port behind the external edge');
+  assert.match(readFileSync(edgePath, 'utf8'), /^ {4}ports: !reset \[\]$/m, 'ports must be reset');
+  assert.equal(caddy.environment?.CADDY_TRUSTED_PROXIES, '172.30.0.2/32');
+  assert.equal(caddy.environment?.CADDY_TLS, 'internal');
+  const [key, attach] =
+    Object.entries(caddy.networks ?? {}).find(
+      ([k]) => edgeDoc.networks?.[k]?.external === 'true' && edgeDoc.networks?.[k]?.name === 'edge',
+    ) ?? [];
+  assert.ok(key, 'caddy joins the external network named edge');
+  assert.notEqual(key, 'edge', 'the external network needs its own key, not the project edge');
+  assert.ok(attach?.aliases?.includes('bos-caddy'), 'alias bos-caddy');
+  // The project's own edge network keeps compose's <project>_edge name, so it never clashes with the external one.
+  for (const doc of [base, prod, edgeDoc]) {
+    assert.equal(doc.networks?.edge?.name, undefined, 'the project edge network must not be named');
+  }
+  // The pinned project subnets stay clear of the crestiaOS edge subnet 172.30.0.0/24.
+  for (const name of ['edge', 'backend']) {
+    const { start } = pinnedNetwork(name);
+    assert.notEqual(intToIpv4(start).split('.').slice(0, 3).join('.'), '172.30.0', name);
+  }
+  assert.match(prodText, /-f infra\/compose\/compose\.prod\.yaml -f infra\/compose\/compose\.edge\.yaml/);
+});
+
 const hasDockerCompose =
   spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 
@@ -1015,6 +1048,54 @@ test(
           `${name} SMTP_URL was not passed through literally`,
         );
       }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'base + prod + edge renders caddy with no host ports, the edge proxy trusted, and the bos-caddy alias',
+  { skip: hasDockerCompose ? false : 'docker compose is not installed' },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bos-prod-render-'));
+    try {
+      const out = join(dir, '.env');
+      runScript(['--out', out, '--smtp-url', SMTP_WITH_DOLLAR], { dir });
+      const result = spawnSync(
+        'docker',
+        [
+          'compose',
+          '--env-file',
+          out,
+          '-f',
+          join(repo, 'infra/compose/compose.yaml'),
+          '-f',
+          join(repo, 'infra/compose/compose.prod.yaml'),
+          '-f',
+          edgePath,
+          '--profile',
+          'core',
+          'config',
+          '--format',
+          'json',
+        ],
+        { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME } },
+      );
+      // The rendered config holds every secret: never put it in a message.
+      assert.equal(result.status, 0, 'docker compose config failed');
+      const config = JSON.parse(result.stdout);
+      const caddy = config.services.caddy;
+      assert.deepEqual(caddy.ports ?? [], [], 'caddy publishes a host port');
+      assert.equal(caddy.environment.CADDY_TRUSTED_PROXIES, '172.30.0.2/32');
+      assert.equal(caddy.environment.CADDY_TLS, 'internal');
+      const external = Object.entries(config.networks).find(
+        ([, n]) => n.external === true && n.name === 'edge',
+      );
+      assert.ok(external, 'an external network named edge');
+      assert.ok(caddy.networks[external[0]]?.aliases?.includes('bos-caddy'));
+      assert.ok('edge' in caddy.networks, 'caddy stays on the project edge network');
+      assert.notEqual(config.networks.edge.name, 'edge', 'the project edge network is not named edge');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
