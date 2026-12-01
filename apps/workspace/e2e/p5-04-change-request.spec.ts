@@ -76,6 +76,10 @@ test('a priced customer change requires signed evidence, internal and customer a
     await expect(dialog).toBeHidden();
     for (const key of ['finance', 'management'])
       await approveInboxRequest(await as(key), title, 'Approved additional site');
+    await pm.reload();
+    await expect(pm.getByText('Customer approval', { exact: true }).first()).toBeVisible();
+    await expect(pm.getByRole('button', { name: 'Apply', exact: true })).toBeHidden();
+    await expect(pm.getByRole('heading', { name: 'Applied changes' })).toBeHidden();
     await page.reload();
     await changes.click();
     await page
