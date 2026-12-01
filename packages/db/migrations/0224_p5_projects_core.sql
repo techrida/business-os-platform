@@ -851,10 +851,15 @@ CREATE TABLE "app"."project_shared_documents" (
 --   waiver membership INSERT/DELETE               | its membership row (DELETE), waiver row NO KEY UPDATE, audit lock
 --   deferred commit checks (waivers, approvals)   | the rows they read, FOR SHARE, after every statement's locks
 --
--- A child row is always taken before its parent and a parent never waits on its children (the completion and the
--- waiver submission read them without locks), so no cycle forms among these statements. A caller whose transaction
--- made an audited write before one of these already holds the audit lock and would take the parent after it, the
--- reverse order: it should lock the parent row (SELECT ... FOR NO KEY UPDATE) before its first audited write.
+-- A parent never waits on its children (the completion and the waiver submission read them without locks), and
+-- single-row writers each take one child, then its parent. The triggers cannot order everything, though: Postgres
+-- locks an UPDATE/DELETE target row before its BEFORE trigger runs, so a statement that writes several children of
+-- one parent holds the parent after its first row and then waits for its next row, while a concurrent writer can
+-- hold that next row and wait for the parent. Likewise a caller whose transaction made an audited write first holds
+-- the audit lock before the parent. Those orderings deadlock; Postgres aborts one transaction and nothing invalid
+-- commits (every rule here is still checked). Callers prevent them with one rule: lock the parent row (SELECT ...
+-- FOR NO KEY UPDATE on the project, budget or waiver) before the transaction's first write to its children or its
+-- first audited write, and retry a transaction that fails with 40P01.
 -- ---------------------------------------------------------------------------------------------------------------
 
 -- projects: a project starts as a Draft (D-P5-01); then the lifecycle moves of PROJECT_STATUS_TRANSITIONS only
