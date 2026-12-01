@@ -3,16 +3,22 @@
 // it runs in the caller's `tx` (no withTx) and never retries; a deadlock (40P01) is the caller's to retry with the
 // whole transaction.
 // Serves the NFRs:
-// - "no double effects", per (order, change request) and whatever the actor: the order row is locked FIRST, then this
-//   order's `sales_order.cr_amended` audit rows are searched for the change request id (audit.read_events, in the same
-//   tx, so a row written earlier in this tx counts too). A match with the same request hash answers the stored result
-//   (`replayed: true`); another body is 422. The order lock makes the check race-free: a second application waits on
-//   it and then finds the first one's audit row. (withIdempotency is not used: its key includes the actor id.)
-//   The caller opens its transaction with the default withTx (tenant audit-chain lock first): with `audit: 'lazy'`
-//   this function takes the order row before the chain lock, the reverse of a default-mode writer;
-// - "lock order": the sales order, then its CURRENT planned schedule lines, read after the order lock
-//   (LedgerService.lockForMoneyCommand), as markBillable and InvoiceDraftingService.draftFromSchedule take them. Every
-//   writer of an order's schedule lines holds the order lock, so no planned line appears or moves after the read;
+// - "no double effects", per CHANGE REQUEST and whatever the actor: the ids are lowercased at entry (the audit lookup
+//   compares text), the order row is locked FIRST, then the change request's advisory lock is taken and its one
+//   `change_request.sales_order_amended` audit row (entity 'change_request', id = the CR id) is looked up with one
+//   indexed audit.read_events call, in the same tx (a row written earlier in this tx counts too). Found for the same
+//   order with the same request hash: the stored result (`replayed: true`); found for another order or with another
+//   body: 422 `change_request_reused`, so a CR amends one order once. The advisory lock makes the check race-free
+//   across orders: a second application of the CR waits on it, then reads (a new statement, READ COMMITTED) the first
+//   one's committed row. (withIdempotency is not used: its key includes the actor id.) The per-order
+//   `sales_order.cr_amended` row stays as the business record; it is no longer read here.
+//   Pre-existing data: none (this code never ran outside tests), so older rows have no compatibility path.
+// - "lock order": the sales order, then the CR advisory lock `cr_amendment:<tenant>:<cr id>` (nothing else takes it),
+//   then the order's CURRENT planned schedule lines, read after the order lock (LedgerService.lockForMoneyCommand), as
+//   markBillable and InvoiceDraftingService.draftFromSchedule take them. Every writer of an order's schedule lines
+//   holds the order lock, so no planned line appears or moves after the read. The tenant audit-chain lock comes first
+//   under the default withTx (chain, order, CR) and at the first audited write under `audit: 'lazy'` (order, CR,
+//   chain): one CR applied concurrently by transactions of both modes can deadlock (40P01), the caller's to retry;
 // - "amounts are exact": the order's tax bucket VAT is recomputed on the new bucket base with money-rules'
 //   `computeTaxBuckets` (VAT once per tax code, C-2; the calculator priceDocument / priceInvoice use; priceSlice only
 //   slices stored buckets and has no base -> VAT step), so the stored bucket VAT stays "rate x base" and the order keeps
@@ -46,18 +52,21 @@ import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { loadTaxCodePeriods } from '../quotations/pricing/tax-codes.resolver';
 import type { DeliveryBillingDeps } from './delivery-billing';
 
-/** The audit action every application writes; its meta {changeRequestId, requestHash, result} is the replay record. */
+/** The per-order audit action every application writes (the business record, meta {changeRequestId, mode, ...}). */
 export const CR_AMENDED_ACTION = 'sales_order.cr_amended';
 const AUDIT_ACTION = CR_AMENDED_ACTION;
 const AUDIT_ENTITY = 'sales_orders';
-/** audit.read_events answers at most this many events per call. */
-const AUDIT_PAGE = 500;
+/** The CR-scoped audit row every application writes once: meta {salesOrderId, requestHash, result}, the replay record. */
+export const CR_APPLIED_ACTION = 'change_request.sales_order_amended';
+const CR_AUDIT_ENTITY = 'change_request';
+/** One page of the CR's audit rows: only this function writes them, one per CR. */
+const CR_AUDIT_PAGE = 50;
 
 export type CrDescopeMode = 'reduce_planned_lines' | 'credit_note';
 
 export interface ChangeRequestAmendmentInput {
   salesOrderId: string;
-  /** The approved change request: the replay key (per order) and the audit meta. */
+  /** The approved change request: the replay key (one order per CR) and the audit meta. */
   changeRequestId: string;
   /** Signed, PRE-VAT, in the order's currency, at most 2 decimals, not zero. */
   priceDelta: string;
@@ -126,7 +135,14 @@ function parseInput(input: ChangeRequestAmendmentInput): ChangeRequestAmendmentI
   ) {
     throw invalid('descopeMode: reduce_planned_lines or credit_note');
   }
-  return { ...input, label };
+  // Canonical ids: the replay lookup and the request hash compare text, so one id in two cases must be one id.
+  return {
+    ...input,
+    salesOrderId: input.salesOrderId.toLowerCase(),
+    changeRequestId: input.changeRequestId.toLowerCase(),
+    ...(input.taxCodeId !== undefined ? { taxCodeId: input.taxCodeId.toLowerCase() } : {}),
+    label,
+  };
 }
 
 /**
@@ -139,10 +155,12 @@ function parseInput(input: ChangeRequestAmendmentInput): ChangeRequestAmendmentI
  * - otherwise nothing on the order changes and Finance is asked for a credit note -> `credit_note_required`.
  * 400 for a malformed input; 404 for an order outside the entity; 409 `sales_order_not_open` for an order that is not
  * confirmed; 422 `tax_code_required` when the order has several tax codes and none is named, `invalid_tax_code` when
- * the named one is not the order's; 422 `change_request_reused` when the CR id was applied to this order with another
- * body. The order version is bumped when the order changed; every mode writes one `sales_order.cr_amended` audit row
- * with meta {changeRequestId, mode, requestHash, result}. A replay (same order and CR id, any actor) answers the
- * stored result with `replayed: true`, before the status check, so it still answers after the order closed.
+ * the named one is not the order's; 422 `change_request_reused` when the CR id was applied before to another order, or
+ * to this order with another body. The order version is bumped when the order changed; every mode writes one
+ * `sales_order.cr_amended` audit row (meta {changeRequestId, mode, requestHash, result}) plus one
+ * `change_request.sales_order_amended` row on the CR (meta {salesOrderId, requestHash, result}). A replay (same CR,
+ * order and body, ids in any case, any actor) answers the stored result with `replayed: true`, before the status
+ * check, so it still answers after the order closed.
  */
 export async function applyChangeRequestAmendment(
   deps: CrAmendmentDeps,
@@ -151,67 +169,76 @@ export async function applyChangeRequestAmendment(
   actor: Actor,
   raw: ChangeRequestAmendmentInput,
 ): Promise<ChangeRequestAmendmentResult> {
-  const input = parseInput(raw);
-  const requestHash = canonicalSha256(input).toString('hex');
+  const parsed = parseInput(raw);
+  const requestHash = canonicalSha256(parsed).toString('hex');
   const locked = await deps.ledger.lockForMoneyCommand(tx, scope, [
-    { rank: 'sales_order', ids: [input.salesOrderId], table: salesOrders },
+    { rank: 'sales_order', ids: [parsed.salesOrderId], table: salesOrders },
   ]);
-  if ((locked.sales_order ?? []).length === 0) throw notFound();
-  const prior = await priorApplication(tx, scope, input.salesOrderId, input.changeRequestId);
+  const orderId = (locked.sales_order ?? [])[0];
+  if (orderId === undefined) throw notFound();
+  const input: ChangeRequestAmendmentInput = { ...parsed, salesOrderId: orderId };
+  // Its own statement, before the lookup: under READ COMMITTED the lookup then sees a committed earlier application.
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`cr_amendment:${scope.tenantId}:${input.changeRequestId}`}::text, 0))`,
+  );
+  const prior = await priorApplication(tx, scope, input.changeRequestId);
   if (prior !== null) {
-    if (prior.requestHash !== requestHash) {
+    if (prior.salesOrderId !== orderId || prior.requestHash !== requestHash) {
       throw unprocessable(
         'change_request_reused',
-        'This change request was already applied to this sales order with a different amount or label',
+        'This change request was already applied, to another sales order or with a different amount or label',
       );
     }
     return { ...prior.result, replayed: true };
   }
-  return { ...(await amend(deps, tx, scope, actor, input, requestHash)), replayed: false };
+  const result = await amend(deps, tx, scope, actor, input, requestHash);
+  await deps.audit.record(tx, {
+    action: CR_APPLIED_ACTION,
+    entityType: CR_AUDIT_ENTITY,
+    entityId: input.changeRequestId,
+    before: null,
+    after: null,
+    meta: { salesOrderId: orderId, requestHash, result },
+  });
+  return { ...result, replayed: false };
 }
 
 /**
- * The earlier application of `changeRequestId` to this order, from the meta of its `sales_order.cr_amended` audit
- * row, or null. bos_app reads the audit trail only through audit.read_events (forward pages by id, filtered by
- * entity), so the pages are walked here and the action and change request matched in code, as
- * ProjectsLifecycleService.planRevisionOf does. The caller holds the order lock, so no application can commit between
- * this read and its own write.
+ * The earlier application of `changeRequestId`, from the meta of its `change_request.sales_order_amended` audit row,
+ * or null: one indexed audit.read_events page on the CR entity (bos_app reads the trail only through it). The caller
+ * holds the CR advisory lock, so no application of this CR can commit between this read and its own write.
  */
 async function priorApplication(
   tx: DbTransaction,
   scope: TxScope,
-  orderId: string,
   changeRequestId: string,
-): Promise<{ requestHash: string; result: StoredResult } | null> {
-  let cursor: string | null = null;
-  for (;;) {
-    const page: { rows: { id: string; action: string; meta: unknown }[] } = await tx.execute<{
-      id: string;
-      action: string;
-      meta: unknown;
-    }>(sql`SELECT id::text AS id, action, meta
-             FROM audit.read_events(${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
-                  ${AUDIT_ENTITY}::text, ${orderId}::text, NULL::timestamptz, NULL::timestamptz,
-                  ${cursor}::bigint, ${AUDIT_PAGE}::integer)`);
-    for (const event of page.rows) {
-      if (event.action !== AUDIT_ACTION) continue;
-      const meta = event.meta as {
-        changeRequestId?: unknown;
-        requestHash?: unknown;
-        result?: StoredResult;
-      } | null;
-      if (
-        meta?.changeRequestId === changeRequestId &&
-        typeof meta.requestHash === 'string' &&
-        meta.result !== undefined
-      ) {
-        return { requestHash: meta.requestHash, result: meta.result };
-      }
+): Promise<{ salesOrderId: string; requestHash: string; result: StoredResult } | null> {
+  const { rows } = await tx.execute<{ action: string; meta: unknown }>(
+    sql`SELECT action, meta
+          FROM audit.read_events(${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
+               ${CR_AUDIT_ENTITY}::text, ${changeRequestId}::text, NULL::timestamptz, NULL::timestamptz,
+               NULL::bigint, ${CR_AUDIT_PAGE}::integer)`,
+  );
+  for (const event of rows) {
+    if (event.action !== CR_APPLIED_ACTION) continue;
+    const meta = event.meta as {
+      salesOrderId?: unknown;
+      requestHash?: unknown;
+      result?: StoredResult;
+    } | null;
+    if (
+      typeof meta?.salesOrderId === 'string' &&
+      typeof meta.requestHash === 'string' &&
+      meta.result !== undefined
+    ) {
+      return {
+        salesOrderId: meta.salesOrderId,
+        requestHash: meta.requestHash,
+        result: meta.result,
+      };
     }
-    const last = page.rows.at(-1);
-    if (page.rows.length < AUDIT_PAGE || last === undefined) return null;
-    cursor = last.id;
   }
+  return null;
 }
 
 /** The bucket's VAT on `base`, rounded once per tax code (money-rules' computeTaxBuckets). */
@@ -493,7 +520,11 @@ async function reducePlannedLines(
     touchedSeqs.push(line.seq);
     if (rest.isZero()) cancelledSeqs.push(line.seq);
   }
-  const result: StoredResult = { mode: 'reduced_planned_lines', salesOrderId: order.id, touchedSeqs };
+  const result: StoredResult = {
+    mode: 'reduced_planned_lines',
+    salesOrderId: order.id,
+    touchedSeqs,
+  };
   await audit(ctx, result, {
     totals,
     newBase,
