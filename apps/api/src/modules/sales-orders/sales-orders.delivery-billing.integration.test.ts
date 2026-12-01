@@ -721,6 +721,120 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
     expect((await orderRow(orderId)).version).toBe(2);
   });
 
+  /** Two confirmed orders, each with its own billing milestone and clean evidence, and one body per order. */
+  async function twoOrdersOneKey(key: string) {
+    const bodies: MarkBillableFromDelivery[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const orderId = await confirmedOrderId();
+      const link = await seedBillingMilestone(orderId);
+      const doc = await seedDocument(scopeA, 'clean');
+      bodies.push(input(orderId, { ...link, evidenceDocumentIds: [doc], idempotencyKey: key }));
+    }
+    return bodies as [MarkBillableFromDelivery, MarkBillableFromDelivery];
+  }
+
+  /** The order of `body` was left as confirmed left it: line planned, version 1, no audit row. */
+  async function expectUntouched(body: MarkBillableFromDelivery) {
+    expect(await lineBySeq(body.salesOrderId, 2)).toMatchObject({
+      status: 'planned',
+      billableMarkedAt: null,
+    });
+    expect((await orderRow(body.salesOrderId)).version).toBe(1);
+    expect(await auditRows(body.salesOrderId)).toHaveLength(0);
+  }
+
+  it('refuses the same key from the same actor on another order (422) and leaves that order alone', async () => {
+    const [onA, onB] = await twoOrdersOneKey(`deliv-${randomUUID()}`);
+    expect((await markFromDelivery(onA, SYSTEM)).replayed).toBe(false);
+    expect(await statusOf(markFromDelivery(onB, SYSTEM))).toEqual({
+      status: 422,
+      code: 'idempotency_key_reused',
+    });
+    await expectUntouched(onB);
+    expect(deliveryNotices()).toHaveLength(1);
+  });
+
+  it('refuses the same key from another actor on another order (422) and leaves that order alone', async () => {
+    const [onA, onB] = await twoOrdersOneKey(randomUUID());
+    expect((await markFromDelivery(onA, SYSTEM)).replayed).toBe(false);
+    expect(
+      await statusOf(
+        markFromDelivery(
+          { ...onB, idempotencyKey: onB.idempotencyKey.toUpperCase() },
+          staffActor(),
+        ),
+      ),
+    ).toEqual({ status: 422, code: 'idempotency_key_reused' });
+    await expectUntouched(onB);
+    expect(deliveryNotices()).toHaveLength(1);
+  });
+
+  it('applies exactly one of two concurrent calls with one key on two orders', async () => {
+    const key = `deliv-${randomUUID()}`;
+    const bodies = await twoOrdersOneKey(key);
+    const actors = [SYSTEM, staffActor()];
+    // Hold the key lock so both calls are in flight at once. 'lazy' keeps withTx from taking the tenant audit-chain
+    // lock first, which would serialise the two calls before they reach the key lock.
+    const holder = await ownerPool.connect();
+    let calls: Promise<PromiseSettledResult<unknown>[]> | undefined;
+    let waiting = 0;
+    try {
+      await holder.query('BEGIN');
+      await holder.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('delivery_billing:' || $1::uuid::text || ':' || $2::text, 0))`,
+        [scopeA.tenantId, key],
+      );
+      let settled = false;
+      calls = Promise.allSettled(
+        bodies.map((body, i) =>
+          withTx(
+            db,
+            scopeA,
+            actors[i]!,
+            (tx) => service.markBillableFromDelivery(tx, scopeA, actors[i]!, body),
+            { audit: 'lazy' },
+          ),
+        ),
+      ).then((results) => {
+        settled = true;
+        return results;
+      });
+      // Wait for a signal, not a clock: both calls blocked on the key lock, or both finished (the old code).
+      while (waiting < 2 && !settled) {
+        const { rows } = await appPool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND query LIKE '%delivery_billing:%'`,
+        );
+        waiting = rows[0]!.n;
+        if (waiting < 2) await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      await holder.query('COMMIT');
+      holder.release();
+    }
+    const results = await calls;
+    expect(waiting, 'both calls should wait on the key lock').toBe(2);
+    const applied = results.filter((r) => r.status === 'fulfilled');
+    const refused = results.filter((r) => r.status === 'rejected');
+    expect(applied).toHaveLength(1);
+    expect((applied[0] as PromiseFulfilledResult<{ replayed: boolean }>).value.replayed).toBe(
+      false,
+    );
+    expect(refused).toHaveLength(1);
+    const reason = (refused[0] as PromiseRejectedResult).reason as HttpException;
+    expect(reason).toBeInstanceOf(HttpException);
+    expect({
+      status: reason.getStatus(),
+      code: (reason.getResponse() as { code?: unknown }).code,
+    }).toEqual({ status: 422, code: 'idempotency_key_reused' });
+    const versions = await Promise.all(
+      bodies.map(async (b) => (await orderRow(b.salesOrderId)).version),
+    );
+    expect(versions.sort()).toEqual([1, 2]);
+    expect(deliveryNotices()).toHaveLength(1);
+  });
+
   it('refuses a line already billable under another key (409 schedule_line_not_planned)', async () => {
     const orderId = await confirmedOrderId();
     const link = await seedBillingMilestone(orderId);
