@@ -30,6 +30,7 @@ import {
   P5_WORKFLOWS_PENDING,
   PERMISSION_BY_KEY,
   PROJECT_BUDGET_WORKFLOW_SPEC,
+  PROJECT_CANCELLATION_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1,
   UAT_WAIVER_WORKFLOW_SPEC,
   defaultScopeFor,
@@ -444,6 +445,7 @@ describe('P5 approval workflows (0224 seeds)', () => {
       'project_budget',
       'change_request',
       'uat_waiver',
+      'project_cancellation',
     ]);
     expect(P5_WORKFLOWS_PENDING.map((p) => p.key)).toEqual(['timesheet_entry']);
   });
@@ -484,6 +486,23 @@ describe('P5 approval workflows (0224 seeds)', () => {
     for (const spec of [PROJECT_BUDGET_WORKFLOW_SPEC, UAT_WAIVER_WORKFLOW_SPEC]) {
       expect(spec.steps).toEqual([expect.objectContaining({ kind: 'role', role: 'management' })]);
     }
+  });
+
+  it('routes every project cancellation to Management alone, with no amount rules (0226)', () => {
+    expect(PROJECT_CANCELLATION_WORKFLOW_SPEC).toEqual({
+      documentType: 'project_cancellation',
+      steps: [
+        {
+          id: 'management',
+          kind: 'role',
+          role: 'management',
+          reason: 'Base route: Management approves every project cancellation',
+        },
+      ],
+      rules: [],
+      distinctApprovers: true,
+      sla: PROJECT_BUDGET_WORKFLOW_SPEC.sla,
+    });
   });
 
   it('adds Management to a change request above NPR 100,000', () => {
