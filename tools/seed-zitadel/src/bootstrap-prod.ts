@@ -861,7 +861,8 @@ export interface ProdFinalizeDeps {
  * both afterwards. The first-instance admin is retired by the id bootstrap recorded in STATE_FILE, and the service
  * account is touched only once ZITADEL reports that admin inactive: without a recorded id, or when that id is gone,
  * it refuses unless `--admin-already-retired` is given. It revokes the provisioner's other PATs only with
- * `--api-recreated`, and never in the run that minted the saved one. Before the first change it signs in with the
+ * `--api-recreated`, only when STATE_FILE's record of the last mint matches the saved id and value, and never in the
+ * run that minted the saved one. Before the first change it signs in with the
  * saved provisioner PAT value and refuses unless that is the provisioner: afterwards no PAT could be minted again.
  * Just before deleting admin.pat it sets STATE_FINALIZED in STATE_FILE, so a later run without admin.pat is a no-op.
  */
@@ -962,9 +963,29 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
         '--api-recreated.',
     );
   }
+  const oldPats = provisionerPats.filter((pat) => pat.id !== keepTokenId);
+  // The check above proves the saved value is a live provisioner PAT, not that it is the one kept by id: with two
+  // live PATs (an earlier mint's value next to a newer id), revoking the others could revoke the saved value itself.
+  // Only the record of the mint ties the two together.
+  const state = parseEnv(await deps.files.read(STATE_FILE));
+  const mintedId = state[STATE_PROVISIONER_TOKEN_ID];
+  const mintedSha = state[STATE_PROVISIONER_TOKEN_SHA256];
+  const savedMatchesRecord =
+    savedToken !== undefined && mintedId === keepTokenId && mintedSha === sha256Hex(savedToken);
+  if (oldPats.length > 0 && !savedMatchesRecord) {
+    throw new Error(
+      `--finalize refused: ${PROVISIONER_USER} has ${oldPats.length} PAT(s) besides the one saved in ` +
+        `${API_ENV_FILE}, and ` +
+        (mintedId || mintedSha
+          ? `the saved id and value are not the PAT bootstrap-prod last minted (recorded in ${STATE_FILE})`
+          : `${STATE_FILE} records no mint to show the saved value is the PAT with the saved id`) +
+        ', so revoking the others could revoke the saved one. Run bootstrap-prod again (it mints and records a new ' +
+        'PAT), recreate api and worker (`... up -d --force-recreate api worker`), then run finalize again with ' +
+        '--api-recreated. Nothing was retired or revoked, and admin.pat is kept.',
+    );
+  }
   // Finalize cannot see which PAT the running api and worker hold (a mint by an older release, a restored state file
   // or overlapping runs leave no reliable record here), so revoking any other one needs the operator's word.
-  const oldPats = provisionerPats.filter((pat) => pat.id !== keepTokenId);
   if (oldPats.length > 0 && !deps.apiRecreated) {
     throw new Error(
       `--finalize refused: ${PROVISIONER_USER} has ${oldPats.length} PAT(s) besides the one saved in ` +

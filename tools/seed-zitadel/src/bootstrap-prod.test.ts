@@ -1581,10 +1581,16 @@ describe('finalizeProdBootstrap', () => {
       const ctx = setup();
       const first = await runProdBootstrap(ctx.deps);
       expect(first.provisionerTokenMinted).toBe(true);
+      const {
+        PROVISIONER_TOKEN_ID: _id,
+        PROVISIONER_TOKEN_SHA256: _sha,
+        ...unrecorded
+      } = parseEnv(await ctx.files.read(STATE_FILE));
+      await ctx.files.write(STATE_FILE, renderEnv(unrecorded));
       const provisionerId = ctx.api.userIdOf(PROVISIONER_USER);
       ctx.api.pats.set(provisionerId, [...extraPats, ...(ctx.api.pats.get(provisionerId) ?? [])]);
-      const second = await runProdBootstrap(ctx.deps);
-      expect(second.provisionerTokenMinted).toBe(false);
+      // A later run by a release that recorded no mint: it reused the saved PAT.
+      const second = { ...first, provisionerTokenMinted: false };
       const removed: string[] = [];
       const finalize = (apiRecreated: boolean) =>
         finalizeProdBootstrap({
@@ -1618,9 +1624,17 @@ describe('finalizeProdBootstrap', () => {
       expect(removed).toEqual([]);
     });
 
-    it('revokes it with --api-recreated, and needs no flag when there is nothing to revoke', async () => {
+    it('refuses it even with --api-recreated until bootstrap records a fresh mint, and needs neither when there is nothing to revoke', async () => {
       const held = await afterUnrecordedMint([{ id: 'pat-held-by-api' }]);
-      expect(await held.finalize(true)).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
+      const refusal = await held.finalize(true).then(
+        () => '',
+        (error: Error) => error.message,
+      );
+      expect(refusal).toMatch(/records no mint/);
+      expect(refusal).toMatch(/Run bootstrap-prod again \(it mints and records a new PAT\)/);
+      expect(held.api.removedPats).toEqual([]);
+      expect(held.api.deactivated.size).toBe(0);
+      expect(held.removed).toEqual([]);
       const alone = await afterUnrecordedMint([]);
       expect(await alone.finalize(false)).not.toContainEqual(
         expect.stringMatching(/revoked .* old PAT/),
