@@ -192,6 +192,8 @@ export interface ProdBootstrapResult {
   provisionerUserId: string;
   /** The id of the provisioner PAT in zitadel-api.env, the one the running api and worker use. */
   provisionerTokenId: string | undefined;
+  /** True when this run issued the provisioner PAT, which api and worker do not hold until they are recreated. */
+  provisionerTokenMinted: boolean;
   changes: string[];
   warnings: string[];
 }
@@ -601,6 +603,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   const savedExpiry = savedPat?.expirationDate ?? oldApiEnv['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
   let provisionerToken: string;
   let provisionerTokenId: string | undefined;
+  let provisionerTokenMinted = false;
   const expiresAt = savedExpiry === undefined ? Number.NaN : Date.parse(savedExpiry);
   if (savedToken && savedPat && expiresAt > now().getTime() + PROVISIONER_PAT_RENEW_MS) {
     provisionerToken = savedToken;
@@ -610,6 +613,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     const pat = await api.addPat(provisioner.id, expiry, staffOrgId);
     provisionerToken = pat.token;
     provisionerTokenId = pat.tokenId;
+    provisionerTokenMinted = true;
     await mergeEnvFile(files, API_ENV_FILE, {
       ZITADEL_PROVISIONER_TOKEN: pat.token,
       ZITADEL_PROVISIONER_TOKEN_ID: pat.tokenId,
@@ -744,6 +748,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     recordedFirstAdminUserId,
     provisionerUserId: provisioner.id,
     provisionerTokenId,
+    provisionerTokenMinted,
     changes,
     warnings,
   };
@@ -798,6 +803,14 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
         'Do them, run bootstrap-prod again, then finalize.',
     );
   }
+  if (bootstrap.provisionerTokenMinted) {
+    // Finalize revokes every other provisioner PAT, including the one api and worker still hold.
+    throw new Error(
+      `--finalize refused: this run issued a new PAT for ${PROVISIONER_USER} into ${API_ENV_FILE}, which api and worker ` +
+        'do not use yet: recreate api and worker (`... up -d --force-recreate api worker`), then run ' +
+        'finalize again. Nothing was retired or revoked.',
+    );
+  }
   if (!firstAdminUserId || !firstAdminEmail) {
     throw new Error(
       '--finalize refused: no first admin exists to take over from the bootstrap accounts ' +
@@ -850,6 +863,13 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
     throw new Error(
       `--finalize refused: the id of the provisioner PAT in use (ZITADEL_PROVISIONER_TOKEN_ID in ${API_ENV_FILE}) ` +
         "is unknown, so the provisioner's older PATs cannot be told apart from it and none is revoked.",
+    );
+  }
+  const provisionerPats = await api.listPats(bootstrap.provisionerUserId, staffOrgId);
+  if (!provisionerPats.some((pat) => pat.id === keepTokenId)) {
+    throw new Error(
+      `--finalize refused: the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN_ID in ${API_ENV_FILE}) is not among ` +
+        `the PATs ZITADEL lists for ${PROVISIONER_USER}, so none of them is revoked.`,
     );
   }
   const done: string[] = [];
@@ -916,9 +936,7 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
 
   // Older provisioner PATs (earlier mints, a restored backup's) stop working here, not at mint time, so a running api
   // keeps its token until it is recreated with the saved one. Needs the bootstrap token, so before deactivating it.
-  const oldPats = (await api.listPats(bootstrap.provisionerUserId, staffOrgId)).filter(
-    (pat) => pat.id !== keepTokenId,
-  );
+  const oldPats = provisionerPats.filter((pat) => pat.id !== keepTokenId);
   for (const pat of oldPats) await api.removePat(bootstrap.provisionerUserId, pat.id, staffOrgId);
   if (oldPats.length > 0) done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
 
