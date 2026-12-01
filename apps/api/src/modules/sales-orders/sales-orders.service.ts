@@ -100,6 +100,11 @@ import { LedgerService } from '../ledger/ledger.service';
 import { creditPosition, overrideCovers } from '../opportunities/credit-hold';
 import { missingEvidence } from '../quotations/outcome/evidence-policy';
 import { readEvidenceState } from '../quotations/outcome/evidence-state';
+import {
+  applyChangeRequestAmendment,
+  type ChangeRequestAmendmentInput,
+  type ChangeRequestAmendmentResult,
+} from './cr-amendment';
 import { markBillableFromDelivery, type MarkBillableFromDeliveryResult } from './delivery-billing';
 import { insertDraftOrder, liveOrderOf, planDraftOrder } from './draft-order';
 import { SalesOrdersCaller } from './sales-orders.caller';
@@ -216,6 +221,26 @@ export class SalesOrdersService {
     input: MarkBillableFromDelivery,
   ): Promise<MarkBillableFromDeliveryResult> {
     return markBillableFromDelivery(
+      { ledger: this.ledger, audit: this.audit, notify: this.notify, clock: this.clock },
+      tx,
+      scope,
+      actor,
+      input,
+    );
+  }
+
+  /**
+   * P5 change-request amendment (S2): applies an approved CR's PRE-VAT price delta to a confirmed order, in the
+   * CALLER's transaction (no withTx, no retry; see cr-amendment.ts for the modes and error codes). Idempotent on the
+   * change request id, per actor: apply a CR as one stable actor. Any actor, a system one included.
+   */
+  async applyChangeRequestAmendment(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: ChangeRequestAmendmentInput,
+  ): Promise<ChangeRequestAmendmentResult> {
+    return applyChangeRequestAmendment(
       { ledger: this.ledger, audit: this.audit, notify: this.notify, clock: this.clock },
       tx,
       scope,
