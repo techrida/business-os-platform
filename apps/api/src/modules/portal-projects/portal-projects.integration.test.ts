@@ -655,7 +655,7 @@ it('shares once, audits and notifies the PM, and refuses an unusable download', 
   expect((await http(projectId, path).expect(404)).text).toBe(hidden);
 });
 
-it('replays comments, shares and milestone acceptance after the project completes', async () => {
+it('replays comments, shares, milestone acceptance, change requests and observations after completion', async () => {
   const { projectId: id } = await f.seedProject('active', { customerPartyId: party });
   const { documentId } = await seedPmDocument(f.db, f.scope, {
     ownerType: 'project_shared_document',
@@ -676,6 +676,36 @@ it('replays comments, shares and milestone acceptance after the project complete
       customerVisible: true,
     });
   });
+  const sessionId = randomUUID();
+  await f.systemTx((tx) =>
+    tx.insert(uatSessions).values({
+      ...f.scope,
+      projectId: id,
+      id: sessionId,
+      title: 'Customer review',
+      status: 'sent_to_customer',
+      sentAt: new Date(),
+      sentBy: f.users.pm,
+    }),
+  );
+  const changeKey = randomUUID(),
+    observationKey = randomUUID();
+  const change = () =>
+    http(
+      id,
+      '/change-requests',
+      { title: 'Extra work', description: 'More', reason: 'Needed' },
+      changeKey,
+    );
+  const observe = () =>
+    http(
+      id,
+      '/uat/' + sessionId + '/observations',
+      { description: 'Review', severity: 'minor' },
+      observationKey,
+    );
+  const firstChange = await change().expect(201),
+    firstObservation = await observe().expect(201);
   const commentKey = randomUUID(),
     shareKey = randomUUID();
   const comment = () => http(id, '/comments', { body: 'Received' }, commentKey);
@@ -697,6 +727,29 @@ it('replays comments, shares and milestone acceptance after the project complete
   ] as const)
     await f.lifecycle.completeClosureItem(id, { expectedVersion: await version(), item });
   await f.lifecycle.complete(id, { expectedVersion: await version() });
+  const completed = await f.readProject(id);
+  expect(completed.status).toBe('completed');
+  expect((await change().expect(firstChange.status)).body).toEqual(firstChange.body);
+  expect((await observe().expect(firstObservation.status)).body).toEqual(firstObservation.body);
+  const changes = await owner.query(
+    'SELECT id, version FROM app.project_change_requests WHERE project_id=$1',
+    [id],
+  );
+  const observations = await owner.query(
+    'SELECT id FROM app.uat_observations WHERE uat_session_id=$1',
+    [sessionId],
+  );
+  const session = await owner.query('SELECT version FROM app.uat_sessions WHERE id=$1', [
+    sessionId,
+  ]);
+  expect(changes.rows).toEqual([
+    { id: PortalChangeRequestSchema.parse(firstChange.body).id, version: 1 },
+  ]);
+  expect(observations.rows).toEqual([
+    { id: z.object({ id: z.guid() }).parse(firstObservation.body).id },
+  ]);
+  expect(session.rows).toEqual([{ version: 2 }]);
+  expect(await version()).toBe(completed.version);
   expect((await comment().expect(201)).body).toEqual(firstComment.body);
   expect((await share().expect(201)).body).toEqual(firstShare.body);
   expect((await sign().expect(201)).body).toEqual(firstSign.body);
