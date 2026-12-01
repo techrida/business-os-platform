@@ -106,15 +106,24 @@ x-prod-ca-mount: &prod-ca-mount
   bind:
     create_host_path: false
 
-# Pinned subnets (prod only). If you change one, change it consistently: the subnet and gateway here, caddy's
-# CADDY_TRUSTED_PROXIES default below (edge gateway /32) and make-prod-env.sh's --trusted-proxies default.
-# tools/policy/prod-compose.test.mjs derives the expected values from the subnets and checks them.
+# Pinned subnets (prod only). If you change one, change it consistently: the subnet, gateway and ip_range here, api's
+# two ipv4_address values, caddy's CADDY_TRUSTED_PROXIES default (edge gateway /32), make-prod-env.sh's
+# --trusted-proxies default, and zitadel-api's ZITADEL_HTTPCLIENT_DENYLIST default (regenerate its 172.* part, see
+# the comment there). tools/policy/prod-compose.test.mjs derives the expected values from the subnets and checks them.
+# Dynamic addresses come from ip_range (the top half) only, so no other container can take api's fixed .10 first.
 networks:
   edge:
     ipam:
       config:
         - subnet: 172.30.10.0/24
           gateway: 172.30.10.1
+          ip_range: 172.30.10.128/25
+  backend:
+    ipam:
+      config:
+        - subnet: 172.30.20.0/24
+          gateway: 172.30.20.1
+          ip_range: 172.30.20.128/25
 
 services:
   postgres:
@@ -152,13 +161,21 @@ services:
       # account's PAT is short (finalize retires it), while the Login UI keeps using its PAT for as long as it runs.
       ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: ${ZITADEL_PAT_EXPIRATION:?set ZITADEL_PAT_EXPIRATION in .env (RFC 3339, e.g. 2027-01-01T00:00:00Z; prod tokens must expire)}
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION:?set ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION in .env (RFC 3339, e.g. 2028-01-01T00:00:00Z; persistent Login UI token)}
-      # Outbound HTTP denylist (Actions targets and webhooks). ZITADEL v4 also blocks 172.16.0.0/12 by default, which
-      # holds Docker's default backend subnet, so bootstrap-prod's target http://api:3001/v1/hooks/zitadel fails with
-      # Errors.Target.DeniedURL. This list is the v4.20.1 `start` default (cmd/defaults.yaml) minus 172.16.0.0/12 only:
-      # the other 12 entries stay denied, including localhost, 0.0.0.0/8, 100.64.0.0/10 (CGNAT, Tailscale),
-      # 198.18.0.0/15 and ::/128. Never add an IPv4-mapped prefix such as ::ffff:0:0/96 (only the `mirror` command's
-      # defaults have it): Go's IPNet.Contains matches every IPv4 address against it, which denies api again.
-      ZITADEL_HTTPCLIENT_DENYLIST: ${ZITADEL_HTTPCLIENT_DENYLIST:-localhost,0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,192.168.0.0/16,198.18.0.0/15,::/128,::1/128,fc00::/7,fe80::/10}
+      # Outbound HTTP denylist (Actions targets and webhooks). ZITADEL v4 blocks 172.16.0.0/12 by default, which holds
+      # the pinned Docker networks, so bootstrap-prod's target http://api:3001/v1/hooks/zitadel would fail with
+      # Errors.Target.DeniedURL. This list is the v4.20.1 `start` default (cmd/defaults.yaml) with 172.16.0.0/12
+      # narrowed to everything except api's two fixed addresses, 172.30.10.10 (edge) and 172.30.20.10 (backend): Docker
+      # DNS may answer `api` with either, since zitadel-api shares both networks with it. Every other container, both
+      # bridge gateways (172.30.10.1, 172.30.20.1, i.e. the host) and the rest of 172.16.0.0/12 stay denied, so a
+      # webhook or Action target can reach api and nothing else there. The other 12 entries stay denied, including
+      # localhost, 0.0.0.0/8, 100.64.0.0/10 (CGNAT, Tailscale), 198.18.0.0/15 and ::/128. Never add an IPv4-mapped
+      # prefix such as ::ffff:0:0/96 (only the `mirror` command's defaults have it): Go's IPNet.Contains matches every
+      # IPv4 address against it, which denies api again. Regenerate the 172.* part when api's addresses change:
+      #   python3 -c 'import ipaddress as i; n=[i.ip_network("172.16.0.0/12")]
+      #   for a in ["172.30.10.10","172.30.20.10"]:
+      #     e=i.ip_network(a+"/32"); n=[s for m in n for s in (m.address_exclude(e) if e.subnet_of(m) else [m])]
+      #   print(",".join(map(str, sorted(n))))'
+      ZITADEL_HTTPCLIENT_DENYLIST: ${ZITADEL_HTTPCLIENT_DENYLIST:-localhost,0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,192.168.0.0/16,198.18.0.0/15,::/128,::1/128,fc00::/7,fe80::/10,172.16.0.0/13,172.24.0.0/14,172.28.0.0/15,172.30.0.0/21,172.30.8.0/23,172.30.10.0/29,172.30.10.8/31,172.30.10.11/32,172.30.10.12/30,172.30.10.16/28,172.30.10.32/27,172.30.10.64/26,172.30.10.128/25,172.30.11.0/24,172.30.12.0/22,172.30.16.0/22,172.30.20.0/29,172.30.20.8/31,172.30.20.11/32,172.30.20.12/30,172.30.20.16/28,172.30.20.32/27,172.30.20.64/26,172.30.20.128/25,172.30.21.0/24,172.30.22.0/23,172.30.24.0/21,172.30.32.0/19,172.30.64.0/18,172.30.128.0/17,172.31.0.0/16}
   zitadel-login:
     <<: *restart
     pull_policy: never
@@ -188,6 +205,13 @@ services:
       # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
       ZITADEL_API_URL: http://zitadel-api:8080
       ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
+    # Fixed addresses, the only ones in 172.16.0.0/12 that zitadel-api's outbound denylist allows (its webhook
+    # target is http://api:3001). Below each network's ip_range, so no dynamic address collides with them.
+    networks:
+      edge:
+        ipv4_address: 172.30.10.10
+      backend:
+        ipv4_address: 172.30.20.10
     volumes:
       - *prod-ca-mount
   worker:

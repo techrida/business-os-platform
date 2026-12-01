@@ -427,12 +427,14 @@ test('zitadel-api sets an outbound denylist that allows only the Docker backend 
   const m = /^\$\{ZITADEL_HTTPCLIENT_DENYLIST:-([^}]+)\}$/.exec(value);
   assert.ok(m, `zitadel-api ZITADEL_HTTPCLIENT_DENYLIST is ${JSON.stringify(value)}`);
   const ranges = m[1].split(',');
+  // 172.16.0.0/12 is narrowed to everything but api's fixed addresses (prod-compose.test.mjs checks that part).
+  const nonDocker = ranges.filter((r) => !r.startsWith('172.'));
   assert.deepEqual(
-    [...new Set(ranges)].sort(),
+    [...new Set(nonDocker)].sort(),
     [...ZITADEL_DENYLIST_WITHOUT_DOCKER].sort(),
-    'the denylist must be the v4.20.1 default minus 172.16.0.0/12',
+    'outside 172.16.0.0/12 the denylist must be the v4.20.1 default',
   );
-  assert.equal(ranges.length, ZITADEL_DENYLIST_WITHOUT_DOCKER.length, 'no duplicate entries');
+  assert.equal(nonDocker.length, ZITADEL_DENYLIST_WITHOUT_DOCKER.length, 'no duplicate entries');
   assert.ok(!ranges.includes('172.16.0.0/12'), 'the denylist must allow the Docker backend range');
   for (const range of ranges) {
     assert.ok(
