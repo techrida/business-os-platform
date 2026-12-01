@@ -11,7 +11,7 @@
 import { readFile, rm } from 'node:fs/promises';
 import { text } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import pg from 'pg';
 
@@ -80,6 +80,14 @@ const INACTIVE_STATE = 'USER_STATE_INACTIVE';
 export const STATE_FILE = 'bootstrap-prod.state';
 const STATE_FIRST_INSTANCE_ADMIN = 'FIRST_INSTANCE_ADMIN_USER_ID';
 const STATE_FIRST_ADMIN = 'FIRST_ADMIN_USER_ID';
+/**
+ * The id and the sha256 (hex) of the provisioner PAT bootstrap-prod last minted, never its value. They tie the value
+ * saved in zitadel-api.env to the id next to it: both authenticate as the provisioner whenever it holds two live
+ * PATs, and finalize keeps the one by id and revokes the rest.
+ */
+const STATE_PROVISIONER_TOKEN_ID = 'PROVISIONER_TOKEN_ID';
+const STATE_PROVISIONER_TOKEN_SHA256 = 'PROVISIONER_TOKEN_SHA256';
+const sha256Hex = (value: string): string => createHash('sha256').update(value).digest('hex');
 /**
  * Set when finalize has retired the bootstrap accounts, just before it deletes admin.pat. A later run that finds
  * admin.pat gone and this set has nothing left to do; gone without it, something else removed the file.
@@ -664,6 +672,10 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       ZITADEL_PROVISIONER_TOKEN: pat.token,
       ZITADEL_PROVISIONER_TOKEN_ID: pat.tokenId,
       ZITADEL_PROVISIONER_TOKEN_EXPIRES: expiry,
+    });
+    await mergeEnvFile(files, STATE_FILE, {
+      [STATE_PROVISIONER_TOKEN_ID]: pat.tokenId,
+      [STATE_PROVISIONER_TOKEN_SHA256]: sha256Hex(pat.token),
     });
     changed(`issued a PAT for ${PROVISIONER_USER} (expires ${expiry.slice(0, 10)})`);
   }
