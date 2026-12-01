@@ -1,0 +1,342 @@
+# Release pipeline for the Business OS monorepo.
+#
+# What it does: builds the six production images (api, workspace, portal, postgres, zitadel-login, seed-zitadel) for
+# linux/amd64 with provenance and SBOM attestations, pushes them to GHCR, then builds the deploy bundle
+# (tools/release/build-bundle.mjs) that pins every image by digest, and publishes it as a GitHub release.
+#
+# Triggers:
+#   - push of a tag v0.5.<n> (the glob also matches v0.5.1-rc and similar; job `verify` refuses anything that is
+#     not exactly ^v0\.5\.[0-9]+$, and any tag whose commit is not on main).
+#   - workflow_dispatch: a dry run. Images are built but not pushed, nothing is published, and the bundle is
+#     uploaded as a workflow artifact `bos-release-<tag>-dry-run`. The optional input `version` is used as the
+#     bundle tag only when it is a valid v0.5.<n>; anything else (including the default) becomes v0.0.0, so a
+#     dry run can never be mistaken for a real version.
+#
+# Outputs of a tag run:
+#   - ghcr.io/techrida/bos-<name>:<tag> and :sha-<short sha> for each image.
+#   - GitHub release <tag> with bos-release-<tag>.tar.gz, images.txt and SHA256SUMS; the notes are the bundle's
+#     RELEASE.md. `gh release create` fails if the release already exists, so a tag cannot be released twice.
+#
+# One-time manual step: GHCR creates each package as PRIVATE on its first push. After the first release, set
+# every bos-* package in the techrida organisation to public (or confirm the organisation allows public
+# packages), otherwise hosts without GHCR credentials cannot pull the images.
+#
+# crestiaOS deploys by tag. The bundle is meant to be fetched by tag, and its images pulled by the pinned digests.
+#
+# Every third-party action is pinned to a full commit SHA (the comment beside it names the release), as in ci.yml.
+# No `${{ }}` expression is interpolated into a shell script; values reach `run:` through `env:` only.
+name: release
+
+on:
+  push:
+    tags: ['v0.5.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Bundle tag for the dry run. Only a valid v0.5.<n> is used; anything else becomes v0.0.0.'
+        required: false
+        default: 'v0.0.0'
+        type: string
+
+# Read-only by default. Each job widens this only as far as it needs.
+permissions:
+  contents: read
+
+# Never cancel a release half way (images pushed, release not created). A second run for the same ref waits.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Image names are ghcr.io/techrida/bos-<name>; the bundle builder pins the same names.
+  IMAGE_PREFIX: ghcr.io/techrida/bos-
+
+jobs:
+  # Decides what is being released and refuses a bad tag before any image is built.
+  verify:
+    name: verify (tag, main, release tools)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+      prev_tag: ${{ steps.meta.outputs.prev_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All history and tags: the main-ancestry check and the previous-tag lookup need them.
+          fetch-depth: 0
+          # No later step pushes, so the token is not left in .git/config.
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Work out tag, commit and previous release
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          release_re='^v0\.5\.[0-9]+$'
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            if [ "$REF_TYPE" != "tag" ]; then
+              echo "::error::release runs on tag pushes only (got $REF_TYPE $REF_NAME)"
+              exit 1
+            fi
+            tag="$REF_NAME"
+            if ! [[ "$tag" =~ $release_re ]]; then
+              echo "::error::tag '$tag' is not a release tag (must match $release_re)"
+              exit 1
+            fi
+            # The repo is public, so this fetch needs no token. A tag on a commit that never reached main
+            # (an unmerged branch, a fork) must not become a release.
+            git fetch --no-tags origin main
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::tagged commit $GITHUB_SHA is not on main"
+              exit 1
+            fi
+            dry_run=false
+          else
+            # Dry run: only a valid release-shaped version is used, anything else becomes v0.0.0.
+            if [[ "$INPUT_VERSION" =~ $release_re ]]; then
+              tag="$INPUT_VERSION"
+            else
+              echo "dry run: input version '$INPUT_VERSION' is not v0.5.<n>; using v0.0.0"
+              tag="v0.0.0"
+            fi
+            dry_run=true
+          fi
+
+          # Previous release: the highest plain vX.Y.Z tag that sorts strictly before this one (version sort).
+          # Other tags (phase/*, p3-done, v0.5.1-rc) are ignored.
+          prev_tag="$(
+            { git tag --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
+              | { cat; echo "$tag"; } \
+              | sort -V -u \
+              | awk -v cur="$tag" '$0 == cur { print prev; exit } { prev = $0 }'
+          )"
+          prev_tag="${prev_tag:-none}"
+
+          {
+            echo "tag=$tag"
+            echo "short_sha=${GITHUB_SHA::7}"
+            echo "dry_run=$dry_run"
+            echo "prev_tag=$prev_tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "tag=$tag short_sha=${GITHUB_SHA::7} dry_run=$dry_run prev_tag=$prev_tag"
+
+      # The bundle builder's own tests: built-in Node modules only, so no install is needed.
+      - name: Release tool unit tests
+        run: node --test "tools/release/*.test.mjs"
+
+  # One leg per image. Each leg records its digest in an artifact for the bundle job.
+  build:
+    name: build (${{ matrix.name }})
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # packages: write is static per job, so it is granted on dry runs too; a dry run never logs in or pushes.
+    # Provenance and SBOM are BuildKit attestations stored in the image index, so no id-token or attestations
+    # permission is needed.
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      # One failed image fails the release; the other legs need not burn runner time.
+      fail-fast: true
+      matrix:
+        # Context and Dockerfile match ci.yml's docker job. `ci_scope` is that job's gha cache scope.
+        include:
+          - name: api
+            context: .
+            file: apps/api/Dockerfile
+            ci_scope: api
+          - name: workspace
+            context: .
+            file: apps/workspace/Dockerfile
+            ci_scope: workspace
+          - name: portal
+            context: .
+            file: apps/portal/Dockerfile
+            ci_scope: portal
+          - name: postgres
+            context: infra/postgres
+            file: infra/postgres/Dockerfile
+            ci_scope: postgres
+          # Default target is the runtime image (the `test` target is ci.yml's concern).
+          - name: zitadel-login
+            context: .
+            file: infra/login/Dockerfile
+            ci_scope: login
+          # bootstrap-prod runs this image (tools/seed-zitadel/dist), so production needs no repo checkout. The
+          # Dockerfile comes from the PROD-FIX change; until it exists this leg fails, which is intended.
+          - name: seed-zitadel
+            context: tools/seed-zitadel
+            file: tools/seed-zitadel/Dockerfile
+            ci_scope: seed-zitadel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Plain docker login instead of another third-party action. Tag runs only.
+      - name: Log in to GHCR
+        if: ${{ needs.verify.outputs.dry_run != 'true' }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Cache: read ci.yml's per-image scopes (written by CI runs on main), never write. A cache written from a tag
+      # ref is visible only to that same tag, so writing it would only spend the repo's cache quota and evict
+      # CI's entries. postgres has no CI scope; the lookup misses and the small image builds cold.
+      #
+      # Dry run: not pushed. The image is exported as an OCI tarball instead, which yields a real index digest
+      # without a registry; the tarball is deleted right after.
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          provenance: true
+          sbom: true
+          push: ${{ needs.verify.outputs.dry_run != 'true' }}
+          outputs: ${{ needs.verify.outputs.dry_run == 'true' && format('type=oci,dest={0}/image-{1}.tar', runner.temp, matrix.name) || '' }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}${{ matrix.name }}:${{ needs.verify.outputs.tag }}
+            ${{ env.IMAGE_PREFIX }}${{ matrix.name }}:sha-${{ needs.verify.outputs.short_sha }}
+          # The source label links the GHCR package to this repository.
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.verify.outputs.tag }}
+          cache-from: type=gha,scope=${{ matrix.ci_scope }}
+
+      # `digest` is the digest of the pushed image index, which holds the amd64 image and its provenance and SBOM
+      # attestation manifests. That is what the bundle pins, so a pull by digest gets the attested image.
+      - name: Record digest
+        env:
+          NAME: ${{ matrix.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          DRY_RUN: ${{ needs.verify.outputs.dry_run }}
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/image-$NAME.tar"
+          if [ -z "$DIGEST" ]; then
+            if [ "$DRY_RUN" != "true" ]; then
+              echo "::error::build of $NAME returned no digest"
+              exit 1
+            fi
+            # Deterministic stand-in so the dry-run bundle can still be built and validated.
+            DIGEST="sha256:$(printf 'dry-run:%s:%s' "$NAME" "$GITHUB_SHA" | sha256sum | cut -d' ' -f1)"
+            echo "::warning::dry run: $NAME has no digest; the dry-run bundle carries the FAKE digest $DIGEST"
+          elif [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::dry run: $NAME digest $DIGEST is from a local OCI export; it was never pushed and cannot be pulled"
+          fi
+          if ! [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::$NAME digest '$DIGEST' is not sha256:<64 hex>"
+            exit 1
+          fi
+          printf '%s\n' "$DIGEST" > "digest-$NAME.txt"
+          echo "$NAME $DIGEST"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.name }}
+          path: digest-${{ matrix.name }}.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  # Builds the deploy bundle from the six digests, then publishes it (tag run) or uploads it (dry run).
+  bundle:
+    name: bundle (build, publish)
+    needs: [verify, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # contents: write creates the GitHub release. Downloading this run's artifacts needs no token scope.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Tags and history: the builder diffs against --prev-tag.
+          fetch-depth: 0
+          # gh authenticates with GH_TOKEN, not git, so the token is not left in .git/config.
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+
+      # An explicit image list: a missing digest file fails here instead of producing a short digests.json.
+      - name: Assemble digests.json
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/digests"
+          json='{}'
+          for name in api workspace portal postgres zitadel-login seed-zitadel; do
+            digest="$(tr -d '[:space:]' < "$dir/digest-$name.txt")"
+            json="$(jq -c --arg k "$name" --arg v "$digest" '. + {($k): $v}' <<< "$json")"
+          done
+          jq . <<< "$json" | tee "$RUNNER_TEMP/digests.json"
+
+      - name: Build the bundle
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          PREV_TAG: ${{ needs.verify.outputs.prev_tag }}
+        run: |
+          node tools/release/build-bundle.mjs \
+            --tag "$TAG" \
+            --digests "$RUNNER_TEMP/digests.json" \
+            --out out \
+            --prev-tag "$PREV_TAG"
+          ls -l out
+
+      - name: Upload dry-run bundle
+        if: ${{ needs.verify.outputs.dry_run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bos-release-${{ needs.verify.outputs.tag }}-dry-run
+          path: |
+            out/bos-release-${{ needs.verify.outputs.tag }}.tar.gz
+            out/images.txt
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+      # --verify-tag: the tag must already exist on GitHub. gh fails if the release exists, so nothing is replaced.
+      - name: Publish GitHub release
+        if: ${{ needs.verify.outputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="out/bos-release-$TAG/RELEASE.md"
+          test -s "$notes" || { echo "::error::release notes $notes are missing or empty"; exit 1; }
+          gh release create "$TAG" \
+            "out/bos-release-$TAG.tar.gz" \
+            out/images.txt \
+            out/SHA256SUMS \
+            --title "$TAG" \
+            --notes-file "$notes" \
+            --verify-tag
