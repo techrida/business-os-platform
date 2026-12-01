@@ -81,11 +81,18 @@ die() {
   exit 2
 }
 
-# No message ever prints an argument as given: any of them may hold a password. A flag is named by the part before
-# `=` only, and only when it looks like a flag; anything else is "an unexpected argument".
+# No message ever prints an argument as given: any of them may hold a password, even a flag-shaped one such as a
+# stray `--Secret-Pass123`. A flag is named by the part before `=` only, and only when that is one of this script's
+# own flags; anything else is "an unexpected argument".
 flag_name() {
-  local name=${1%%=*}
-  if [[ $name =~ ^--?[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then printf '%s' "$name"; else printf 'an unexpected argument'; fi
+  case ${1%%=*} in
+    --out | --entry-host | --auth-host | --app-host | --api-host | --portal-host | --mail-host | --bind-addr | \
+      --https-port | --trusted-proxies | --runtime-dir | --pat-expiration | --login-pat-expiration | \
+      --smtp-url | --smtp-url-file | --mail-from | --admin-username | --allow-any-host)
+      printf '%s' "${1%%=*}"
+      ;;
+    *) printf 'an unexpected argument' ;;
+  esac
 }
 
 while [ $# -gt 0 ]; do
@@ -98,6 +105,8 @@ while [ $# -gt 0 ]; do
       "Use --smtp-url-file <path>, or run on a terminal without an SMTP flag for a hidden prompt." \
       "Remove the command from your shell history and rotate the SMTP password if it was a real one."
   fi
+  [ "$name" != 'an unexpected argument' ] ||
+    die "an unexpected argument (not shown: it may hold a secret); the flags are listed at the top of this script"
   # Flags take their value as the next argument; --flag=value is refused without echoing the value.
   [[ $flag != *=* ]] || die "$name: pass the value as the next argument (--flag value), not as $name=..."
   if [ "$flag" = --allow-any-host ]; then
@@ -105,7 +114,6 @@ while [ $# -gt 0 ]; do
     shift
     continue
   fi
-  [ "$name" = "$flag" ] || die "unexpected argument (not shown: it may hold a secret); flags start with --"
   [ $# -ge 2 ] || die "missing value for $name"
   # The value itself is never echoed: it may be a password inside a URL.
   [[ $2 != *$'\n'* && $2 != *$'\r'* ]] || die "the value of $name contains a newline"
