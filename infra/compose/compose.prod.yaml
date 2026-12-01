@@ -78,7 +78,8 @@
 #      authenticating), tries to revoke that account's PATs (best effort: after the deactivation ZITADEL may refuse),
 #      and deletes admin.pat. The Login UI's own PAT (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs
 #      it.
-#      The bootstrap re-mints the provisioner PAT whenever fewer than 30 days remain on it. api and worker must run
+#      The bootstrap re-mints the provisioner PAT whenever fewer than 30 days remain on it, and when the saved one is
+#      not the mint recorded in bootstrap-prod.state and not the provisioner's only PAT. api and worker must run
 #      with the saved token before finalize revokes the others: after any bootstrap run that re-minted it, recreate
 #      them first (`... up -d --force-recreate api worker`), then finalize with `--api-recreated`. Finalize cannot see
 #      which token they hold, so it revokes the provisioner's other PATs only with that flag, and never in the run

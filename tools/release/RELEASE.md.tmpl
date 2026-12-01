@@ -96,7 +96,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
 11. Receive the invite email: invite a staff user from the workspace and confirm the email arrives. Record it.
 
-12. Finalize. Keep `BOS_FIRST_ADMIN_EMAIL` in the env file. If any bootstrap run since step 9 re-minted the provisioner PAT, repeat step 9 first:
+12. Finalize. Keep `BOS_FIRST_ADMIN_EMAIL` in the env file. If any bootstrap run since step 9 re-minted the provisioner PAT (it does when fewer than 30 days remain on it, or when the saved one is not the mint it recorded and not the provisioner's only PAT; the run's output says so), repeat step 9 first:
 
     ```sh
     $DC --profile core --profile tools run --rm bootstrap-prod node dist/bootstrap-prod.js --finalize --api-recreated
