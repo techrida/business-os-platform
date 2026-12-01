@@ -837,6 +837,39 @@ test('make-prod-env.sh refuses --smtp-url: the password would sit in argv and th
   }
 });
 
+test('make-prod-env.sh refuses --flag=value spellings and stray arguments without echoing a value', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const cases = [
+      [['--smtp-url=smtps://user:SECRETPW@h:465'], /--smtp-url-file/],
+      [['--smtp-url=smtps://user:SECRETPW@h:465', '--mail-from', 'x@example.com'], /--smtp-url-file/],
+      [['--bogus=SECRETPW'], /--bogus/],
+      [['--bogus=SECRETPW', '--mail-from', 'x@example.com'], /--bogus/],
+      [['--mail-from=SECRETPW'], /--mail-from/],
+      [['--smtp-url-file=/tmp/SECRETPW'], /--smtp-url-file/],
+      [['smtps://user:SECRETPW@h:465'], /unexpected argument/],
+      [['--bogus', 'SECRETPW\nx'], /--bogus/],
+    ];
+    for (const [i, [args, message]] of cases.entries()) {
+      const out = join(dir, `eq-${i}.env`);
+      const result = spawnScript(['--out', out, '--runtime-dir', join(dir, `rt-${i}`), ...args], {
+        dir,
+      });
+      const label = JSON.stringify(args).replaceAll('SECRETPW', '***');
+      assert.equal(result.status, 2, `${label} was accepted`);
+      assert.match(result.stderr, message, label);
+      assert.equal(
+        `${result.stdout}${result.stderr}`.includes('SECRETPW'),
+        false,
+        `${label}: the value was echoed`,
+      );
+      assert.equal(existsSync(out), false, `${label}: a file was written`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 /** util-linux `script` gives the child a pseudo-terminal, so a TTY-only branch can run in a test. */
 const hasScript = spawnSync('script', ['--version'], { encoding: 'utf8' }).status === 0;
 
