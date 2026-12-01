@@ -117,6 +117,21 @@ class FakeStore extends PortalAccessStore {
   audit: string[] = [];
   answers = new Map<string, PortalAccessDto>();
 
+  mutate<T>(_tenantId: string, fn: () => Promise<T>): Promise<T> {
+    return fn();
+  }
+
+  replay(
+    _scope: TxScope,
+    _actor: Actor,
+    _customerId: string,
+    _contactId: string,
+    key: string,
+  ): Promise<{ status: number; response: PortalAccessDto } | null> {
+    const response = this.answers.get(key);
+    return Promise.resolve(response ? { status: 201, response } : null);
+  }
+
   loadTarget(tenantId: string, customerId: string): Promise<PortalTarget | null> {
     if (tenantId !== TENANT || customerId !== CUSTOMER) return Promise.resolve(null);
     const org = this.idpOrgs.find((o) => o.partyId === CUSTOMER && o.tenantId === TENANT);
@@ -175,7 +190,7 @@ class FakeStore extends PortalAccessStore {
       idpOrgId: i.idpOrgId,
       roles: [],
     };
-    user.roles = ['customer_user'];
+    user.roles = ['customer_admin'];
     this.users.set(i.zitadelUserId, user);
     this.audit.push(...i.steps.map((s) => s.action), 'portal_access.granted');
     const response: PortalAccessDto = {
@@ -354,7 +369,7 @@ describe('first grant', () => {
       displayName: 'Ana Maria Bista',
       orgId: 'z-org-1',
     });
-    expect(zitadel.grants.get('z-user-1')).toEqual(['customer_user']);
+    expect(zitadel.grants.get('z-user-1')).toEqual(['customer_admin']);
     expect(store.idpOrgs).toEqual([
       {
         idpOrgId: 'idp-1',
@@ -367,7 +382,7 @@ describe('first grant', () => {
     expect(store.users.get('z-user-1')).toEqual({
       userId: 'user-1',
       idpOrgId: 'idp-1',
-      roles: ['customer_user'],
+      roles: ['customer_admin'],
     });
     expect(result.status).toBe(201);
     expect(result.response).toMatchObject({
@@ -417,6 +432,14 @@ describe('first grant', () => {
 });
 
 describe('retries', () => {
+  it('returns the stored response without calling ZITADEL on replay', async () => {
+    const first = await grant();
+    zitadel.calls = [];
+    const replay = await grant();
+    expect(replay).toEqual(first);
+    expect(zitadel.calls).toEqual([]);
+  });
+
   it('a second grant with a new key reuses the org and the user and sends no second invite', async () => {
     await grant('key-1');
     zitadel.calls = [];

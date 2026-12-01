@@ -1073,6 +1073,7 @@ describe('portal allowlists (US-217 to US-219, D-P5-13)', () => {
   });
 
   const portalCr = {
+    version: 1,
     id: id(1),
     number: 'CR-1',
     title: 'Two more sites',
@@ -1085,6 +1086,26 @@ describe('portal allowlists (US-217 to US-219, D-P5-13)', () => {
     requiresSignedAddendum: true,
     createdAt: now,
   };
+
+  it('requires a positive version on customer decisions', () => {
+    const session = {
+      id: id(2),
+      title: 'Review',
+      status: 'sent_to_customer',
+      milestoneTitle: null,
+      testCases: [],
+      observations: [],
+      sentAt: null,
+    };
+    for (const version of [undefined, 0, 1]) {
+      expect(portal.PortalChangeRequestSchema.safeParse({ ...portalCr, version }).success).toBe(
+        version === 1,
+      );
+      expect(portal.PortalUatSessionSchema.safeParse({ ...session, version }).success).toBe(
+        version === 1,
+      );
+    }
+  });
 
   it('refuses a portal change request that carries an internal field (no leak by spread)', () => {
     expect(portal.PortalChangeRequestSchema.safeParse(portalCr).success).toBe(true);

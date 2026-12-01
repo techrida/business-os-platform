@@ -11,7 +11,12 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { DEFAULT_ROLE_PERMISSIONS, type Permission, type Scope } from '@bos/contracts';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  PortalCompanyUserSchema,
+  type Permission,
+  type Scope,
+} from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -24,6 +29,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { configureApp } from '../../app.setup';
 import { AuditService } from '../../platform/audit/audit.service';
+import { CAN_KEY } from '../../platform/authz/decorators';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
@@ -32,11 +38,11 @@ import { IdpOrgResolver } from '../../platform/tenancy/idp-org-resolver';
 import { UserMirror } from '../../platform/users/user-mirror';
 import type { UsersSyncData } from '../../platform/users/users.constants';
 import { SqlUsersStore } from '../../platform/users/users.store';
-import type {
-  CreateHumanInput,
-  ZitadelAdminClient,
-  ZitadelUser,
-} from '../../platform/users/zitadel-admin.client';
+import type { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
+import { FakePortalZitadel } from './test/portal-company-users.fake';
+import { PortalCompanyUsersController } from './portal-company-users.controller';
+import { PortalCompanyUsersService } from './portal-company-users.service';
+import { PortalCompanyUsersStore } from './portal-company-users.store';
 import { PortalAccessController } from './portal-access.controller';
 import { PortalAccessService } from './portal-access.service';
 import { SqlPortalAccessStore } from './portal-access.store';
@@ -45,58 +51,6 @@ import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 const ADDRESS = { line: 'Durbar Marg 1', city: 'Kathmandu' };
-
-/** In-memory ZITADEL with the calls PortalAccessService makes. */
-class FakeZitadel {
-  calls: string[] = [];
-  orgs = new Map<string, string>();
-  users: ZitadelUser[] = [];
-  findOrganizationByName(name: string) {
-    this.calls.push('findOrganizationByName');
-    return Promise.resolve(this.orgs.get(name) ?? null);
-  }
-  createOrganization(name: string) {
-    this.calls.push('createOrganization');
-    const id = `z-org-${randomUUID()}`;
-    this.orgs.set(name, id);
-    return Promise.resolve(id);
-  }
-  ensureOrgLoginPolicy() {
-    this.calls.push('ensureOrgLoginPolicy');
-    return Promise.resolve('created' as const);
-  }
-  ensureProjectGrant() {
-    this.calls.push('ensureProjectGrant');
-    return Promise.resolve();
-  }
-  findHumanByUsername(orgId: string, username: string) {
-    this.calls.push('findHumanByUsername');
-    return Promise.resolve(
-      this.users.find((u) => u.orgId === orgId && u.email === username) ?? null,
-    );
-  }
-  createHuman(orgId: string, input: CreateHumanInput) {
-    this.calls.push('createHuman');
-    const id = `z-user-${randomUUID()}`;
-    this.users.push({
-      id,
-      orgId,
-      email: input.email,
-      displayName: input.givenName,
-      status: 'invited',
-      createdAt: null,
-    });
-    return Promise.resolve(id);
-  }
-  setGrants() {
-    this.calls.push('setGrants');
-    return Promise.resolve();
-  }
-  sendInviteCode() {
-    this.calls.push('sendInviteCode');
-    return Promise.resolve();
-  }
-}
 
 let testDb: TestDatabase;
 let ownerPool: Pool;
@@ -109,7 +63,8 @@ let scope2: { tenantId: string; organizationId: string };
 let staffIdpOrgId: string;
 let founder: string;
 let sales: string;
-const zitadel = new FakeZitadel();
+const zitadel = new FakePortalZitadel();
+let portalPrincipal: Principal | null = null;
 const queue = { add: vi.fn().mockResolvedValue({}) } as unknown as Queue<UsersSyncData>;
 
 const principalNow = (): Principal => ({
@@ -127,8 +82,12 @@ const principalNow = (): Principal => ({
 const caller = {
   current: () => ({
     scope,
-    actor: { kind: 'user' as const, id: founder, correlationId: 'test-corr' },
-    principal: principalNow(),
+    actor: {
+      kind: 'user' as const,
+      id: portalPrincipal?.userId ?? founder,
+      correlationId: 'test-corr',
+    },
+    principal: portalPrincipal ?? principalNow(),
   }),
 };
 
@@ -155,8 +114,18 @@ beforeAll(async () => {
   const store = new SqlPortalAccessStore(db, new SqlUsersStore(db), audit);
   const service = new PortalAccessService(store, zitadel as unknown as ZitadelAdminClient, caller);
   const moduleRef = await Test.createTestingModule({
-    controllers: [PortalAccessController],
-    providers: [{ provide: PortalAccessService, useValue: service }],
+    controllers: [PortalAccessController, PortalCompanyUsersController],
+    providers: [
+      { provide: PortalAccessService, useValue: service },
+      {
+        provide: PortalCompanyUsersService,
+        useValue: new PortalCompanyUsersService(
+          new PortalCompanyUsersStore(db, new SqlUsersStore(db), audit),
+          zitadel.asClient(),
+          caller,
+        ),
+      },
+    ],
   }).compile();
   app = moduleRef.createNestApplication({ rawBody: true, logger: false });
   configureApp(app);
@@ -228,7 +197,7 @@ async function rows<T>(query: string, values: unknown[]): Promise<T[]> {
 // ------------------------------------------------------------------------------------------------ tests
 
 describe('POST /v1/customers/:id/portal-access', () => {
-  it('writes the idp_orgs row and an invited customer_user, and the new user resolves as a customer principal', async () => {
+  it('writes the idp_orgs row and an invited customer_admin, and the new user resolves as a customer principal', async () => {
     const { customerId, contactId } = await newCustomer('approved');
     const res = await grant(customerId, contactId);
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -258,7 +227,11 @@ describe('POST /v1/customers/:id/portal-access', () => {
       'SELECT role_key FROM app.user_roles WHERE tenant_id = $1 AND user_id = $2',
       [scope.tenantId, body.userId],
     );
-    expect(roles.map((r) => r.role_key)).toEqual(['customer_user']);
+    expect(roles.map((r) => r.role_key)).toEqual(['customer_admin']);
+    expect(zitadel.projectGrants.at(-1)).toEqual({
+      orgId: org!.zitadel_org_id,
+      roles: ['customer_user', 'customer_admin'],
+    });
     const audit = await ownerPool.query<{ action: string }>(
       `SELECT action FROM audit.audit_events
         WHERE entity_type = 'customer' AND entity_id = $1 AND action LIKE 'portal_access.%' ORDER BY id`,
@@ -308,8 +281,13 @@ describe('POST /v1/customers/:id/portal-access', () => {
     const key = randomUUID();
     const first = await grant(customerId, contactId, key);
     expect(first.status).toBe(201);
+    zitadel.calls = [];
     const replay = await grant(customerId, contactId, key);
     expect(replay.body).toEqual(first.body);
+    expect(zitadel.calls).toEqual([]);
+    const other = await newCustomer('approved');
+    expect((await grant(other.customerId, other.contactId, key)).status).toBe(422);
+    expect(zitadel.calls).toEqual([]);
     zitadel.calls = [];
     const again = await grant(customerId, contactId);
     expect(again.status).toBe(201);
@@ -321,6 +299,35 @@ describe('POST /v1/customers/:id/portal-access', () => {
     expect(zitadel.calls).not.toContain('sendInviteCode');
     const orgs = await rows('SELECT 1 FROM app.idp_orgs WHERE party_id = $1', [customerId]);
     expect(orgs).toHaveLength(1);
+  });
+
+  it('re-grants an existing customer_user as customer_admin in the provider and SQL mirror', async () => {
+    const { customerId, contactId } = await newCustomer('approved');
+    const key = randomUUID();
+    const first = await grant(customerId, contactId, key);
+    expect(first.status).toBe(201);
+    const { userId } = first.body as { userId: string };
+    const [user] = await rows<{ zitadel_user_id: string }>(
+      'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+      [userId],
+    );
+    const zId = user!.zitadel_user_id;
+    // Represent a portal user from before K8 assigned the admin role.
+    zitadel.grants.set(zId, ['customer_user']);
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      new SqlUsersStore(db).replaceRoles(tx, scope, userId, ['customer_user']),
+    );
+    zitadel.calls = [];
+    expect((await grant(customerId, contactId, key)).body).toEqual(first.body);
+    expect(zitadel.calls).toEqual([]);
+    expect(zitadel.grants.get(zId)).toEqual(['customer_user']);
+    const again = await grant(customerId, contactId);
+    expect(again.status).toBe(201);
+    expect(again.body).toMatchObject({ userId, inviteSent: false });
+    expect(zitadel.grants.get(zId)).toEqual(['customer_admin']);
+    expect(await rows('SELECT role_key FROM app.user_roles WHERE user_id = $1', [userId])).toEqual([
+      { role_key: 'customer_admin' },
+    ]);
   });
 
   it('answers 409 kyb_not_verified for a submitted case and for no case, writing nothing', async () => {
@@ -391,5 +398,308 @@ describe('POST /v1/customers/:id/portal-access', () => {
   it('answers 404 for a customer of another tenant', async () => {
     const { customerId, contactId } = await newCustomer(null, scope2);
     expect((await grant(customerId, contactId)).status).toBe(404);
+  });
+});
+
+describe('customer company user management', () => {
+  const endpoint = '/v1/portal/users';
+  const inviteBody = {
+    givenName: 'Dev',
+    familyName: 'Sharma',
+    email: 'dev@acme.test',
+    role: 'customer_user',
+  };
+  const invite = (body = inviteBody, key = randomUUID()) =>
+    request(baseUrl).post(endpoint).set('Idempotency-Key', key).send(body);
+  const update = (id: string, body: object) =>
+    request(baseUrl).patch(`${endpoint}/${id}`).send(body);
+
+  async function adminCompany(): Promise<Principal> {
+    portalPrincipal = null;
+    const target = await newCustomer('approved');
+    const response = await grant(target.customerId, target.contactId);
+    expect(response.status).toBe(201);
+    const { userId, idpOrgId } = response.body as { userId: string; idpOrgId: string };
+    const [row] = await rows<{ zitadel_user_id: string }>(
+      'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+      [userId],
+    );
+    const z = zitadel.users.get(row!.zitadel_user_id)!;
+    z.status = 'active';
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${userId}`),
+    );
+    return {
+      ...principalNow(),
+      userId,
+      idpOrgId,
+      zitadelUserId: z.id,
+      partyId: target.customerId,
+      orgKind: 'customer',
+      roles: ['customer_admin'],
+      grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS.customer_admin)) as Map<
+        Permission,
+        Scope
+      >,
+    };
+  }
+
+  it('declares portal.users.manage for each HTTP route', () => {
+    for (const handler of ['list', 'invite', 'update'] as const) {
+      expect(Reflect.getMetadata(CAN_KEY, PortalCompanyUsersController.prototype[handler])).toBe(
+        'portal.users.manage',
+      );
+    }
+  });
+
+  it('denies a customer_user on every company user route', async () => {
+    portalPrincipal = await adminCompany();
+    portalPrincipal = {
+      ...portalPrincipal,
+      roles: ['customer_user'],
+      grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS.customer_user)) as Map<
+        Permission,
+        Scope
+      >,
+    };
+    expect((await request(baseUrl).get(endpoint)).status).toBe(403);
+    expect((await invite()).status).toBe(403);
+    expect((await update(portalPrincipal.userId, { status: 'disabled' })).status).toBe(403);
+    portalPrincipal = null;
+  });
+
+  it('invites and mirrors a colleague in its own company, replays without provider writes, and audits the customer actor', async () => {
+    const admin = await adminCompany();
+    portalPrincipal = admin;
+    const key = randomUUID();
+    const response = await invite(inviteBody, key);
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    expect(response.body).toMatchObject({
+      email: inviteBody.email,
+      displayName: 'Dev Sharma',
+      role: 'customer_user',
+      status: 'invited',
+    });
+    const user = response.body as { id: string };
+    const [mirror] = await rows<{ zitadel_user_id: string; idp_org_id: string; status: string }>(
+      'SELECT zitadel_user_id, idp_org_id, status FROM app.users WHERE id = $1',
+      [user.id],
+    );
+    expect(mirror).toMatchObject({ idp_org_id: admin.idpOrgId, status: 'invited' });
+    const orgId = zitadel.users.get(admin.zitadelUserId)!.orgId;
+    expect(zitadel.users.get(mirror!.zitadel_user_id)?.orgId).toBe(orgId);
+    expect(zitadel.setGrantsCalls.at(-1)).toEqual({
+      userId: mirror!.zitadel_user_id,
+      orgId,
+      roles: ['customer_user'],
+    });
+    expect(zitadel.invites.at(-1)).toBe(mirror!.zitadel_user_id);
+    expect(zitadel.projectGrants.at(-1)).toEqual({
+      orgId,
+      roles: ['customer_user', 'customer_admin'],
+    });
+    const count = zitadel.calls.length;
+    expect((await invite(inviteBody, key)).body).toEqual(response.body);
+    expect(zitadel.calls).toHaveLength(count);
+    expect((await invite({ ...inviteBody, email: 'other@acme.test' }, key)).status).toBe(422);
+    const events = await ownerPool.query<{ action: string }>(
+      'SELECT action FROM audit.audit_events WHERE actor_id = $1 AND entity_id = $2 ORDER BY id',
+      [admin.userId, admin.partyId],
+    );
+    expect(events.rows.map((r) => r.action)).toEqual(
+      expect.arrayContaining([
+        'portal.company_user.invite_requested',
+        'portal_access.login_policy_pinned',
+        'portal_access.project_granted',
+        'portal_access.zitadel_user_created',
+        'portal_access.role_granted',
+        'portal_access.invite_sent',
+      ]),
+    );
+    expect(
+      PortalCompanyUserSchema.array()
+        .parse((await request(baseUrl).get(endpoint)).body)
+        .map((u) => u.id)
+        .sort(),
+    ).toEqual([admin.userId, user.id].sort());
+
+    // Accept the invite before testing ZITADEL's active -> inactive transition.
+    zitadel.users.get(mirror!.zitadel_user_id)!.status = 'active';
+    const changed = await update(user.id, { role: 'customer_admin', status: 'disabled' });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    expect(changed.body).toMatchObject({ role: 'customer_admin', status: 'disabled' });
+    expect(zitadel.grants.get(mirror!.zitadel_user_id)).toEqual(['customer_admin']);
+    expect(zitadel.statusCalls.at(-1)).toBe(`deactivate:${mirror!.zitadel_user_id}`);
+    expect((await rows('SELECT status FROM app.users WHERE id = $1', [user.id]))[0]).toEqual({
+      status: 'inactive',
+    });
+    expect(
+      (await rows('SELECT role_key FROM app.user_roles WHERE user_id = $1', [user.id]))[0],
+    ).toEqual({ role_key: 'customer_admin' });
+    expect((await update(user.id, { status: 'active' })).body).toMatchObject({ status: 'active' });
+    expect(zitadel.statusCalls.at(-1)).toBe(`reactivate:${mirror!.zitadel_user_id}`);
+    portalPrincipal = null;
+  });
+
+  it('mirrors and audits a disable even when the requested role change fails', async () => {
+    const admin = await adminCompany();
+    portalPrincipal = admin;
+    const invited = await invite();
+    expect(invited.status).toBe(201);
+    const user = PortalCompanyUserSchema.parse(invited.body);
+    const [mirror] = await rows<{ zitadel_user_id: string }>(
+      'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+      [user.id],
+    );
+    const zId = mirror!.zitadel_user_id;
+    zitadel.users.get(zId)!.status = 'active';
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${user.id}`),
+    );
+    const spy = vi.spyOn(zitadel, 'setGrants').mockImplementationOnce(() => {
+      expect(zitadel.users.get(zId)?.status).toBe('inactive');
+      return Promise.reject(new Error('Role update failed'));
+    });
+    try {
+      expect((await update(user.id, { role: 'customer_admin', status: 'disabled' })).status).toBe(
+        500,
+      );
+      expect(zitadel.grants.get(zId)).toEqual(['customer_user']);
+      const list = PortalCompanyUserSchema.array().parse(
+        (await request(baseUrl).get(endpoint)).body,
+      );
+      expect(list.find((u) => u.id === user.id)).toMatchObject({
+        role: 'customer_user',
+        status: 'disabled',
+      });
+      const audit = await ownerPool.query<{ action: string }>(
+        'SELECT action FROM audit.audit_events WHERE actor_id = $1 AND entity_id = $2 ORDER BY id',
+        [admin.userId, admin.partyId],
+      );
+      expect(audit.rows.map((r) => r.action).slice(-2)).toEqual([
+        'portal.company_user.update_requested',
+        'portal.company_user.status_changed',
+      ]);
+    } finally {
+      spy.mockRestore();
+      portalPrincipal = null;
+    }
+  });
+
+  it('waits for a briefly held identity lease before inviting', async () => {
+    portalPrincipal = await adminCompany();
+    const usersStore = new SqlUsersStore(db);
+    const leaseId = randomUUID();
+    expect(await usersStore.claimFounderLease(scope.tenantId, leaseId, 300, 1000)).toBe(true);
+    const release = new Promise<void>((resolve, reject) => {
+      setTimeout(() => {
+        void usersStore.releaseFounderLease(scope.tenantId, leaseId).then(resolve, reject);
+      }, 200);
+    });
+    try {
+      const res = await invite();
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    } finally {
+      await release;
+      portalPrincipal = null;
+    }
+  });
+
+  it('serializes competing admin removals across the provider call and mirror', async () => {
+    const a = await adminCompany();
+    portalPrincipal = a;
+    const invited = await invite({ ...inviteBody, role: 'customer_admin' });
+    expect(invited.status).toBe(201);
+    const user = PortalCompanyUserSchema.parse(invited.body);
+    const [row] = await rows<{ zitadel_user_id: string }>(
+      'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+      [user.id],
+    );
+    const b = { ...a, userId: user.id, zitadelUserId: row!.zitadel_user_id };
+    zitadel.users.get(b.zitadelUserId)!.status = 'active';
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${b.userId}`),
+    );
+
+    // A separate identity operation already owns the tenant lease. The portal must refuse
+    // rather than mutate the provider behind that operation's back.
+    const usersStore = new SqlUsersStore(db);
+    const leaseId = randomUUID();
+    expect(await usersStore.claimFounderLease(scope.tenantId, leaseId, 300, 1000)).toBe(true);
+    try {
+      const count = zitadel.statusCalls.length;
+      expect((await update(b.userId, { status: 'disabled' })).status).toBe(409);
+      expect(zitadel.statusCalls).toHaveLength(count);
+    } finally {
+      await usersStore.releaseFounderLease(scope.tenantId, leaseId);
+    }
+
+    // Hold A's provider call before the mirror commits, then let B request the opposite removal.
+    let entered!: () => void;
+    let release!: () => void;
+    const insideProvider = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const pause = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const deactivate = zitadel.deactivateUser.bind(zitadel);
+    const spy = vi.spyOn(zitadel, 'deactivateUser').mockImplementationOnce(async (id) => {
+      entered();
+      await pause;
+      await deactivate(id);
+    });
+    const first = update(b.userId, { status: 'disabled' }).then((res) => res);
+    try {
+      await insideProvider;
+      portalPrincipal = b;
+      expect((await update(a.userId, { status: 'disabled' })).status).toBe(409);
+    } finally {
+      release();
+      await first;
+      spy.mockRestore();
+    }
+    expect((await first).status).toBe(200);
+    // B's stale principal must still not remove the company's only active admin.
+    expect((await update(a.userId, { status: 'disabled' })).status).toBe(409);
+    expect(zitadel.users.get(a.zitadelUserId)?.status).toBe('active');
+    expect(zitadel.users.get(b.zitadelUserId)?.status).toBe('inactive');
+    portalPrincipal = a;
+    const list = PortalCompanyUserSchema.array().parse((await request(baseUrl).get(endpoint)).body);
+    expect(
+      list.filter((u) => u.role === 'customer_admin' && u.status === 'active').map((u) => u.id),
+    ).toEqual([a.userId]);
+    portalPrincipal = null;
+  }, 15000);
+
+  it('hides other company and staff users, protects self, and refuses strict-body violations', async () => {
+    const a = await adminCompany();
+    const b = await adminCompany();
+    portalPrincipal = a;
+    const hidden = await update(randomUUID(), { role: 'customer_user' });
+    expect(hidden.status).toBe(404);
+    for (const id of [b.userId, founder]) {
+      const result = await update(id, { role: 'customer_user' });
+      expect(result.status).toBe(404);
+      expect((result.body as { error: { message: string } }).error.message).toBe(
+        (hidden.body as { error: { message: string } }).error.message,
+      );
+    }
+    expect(
+      PortalCompanyUserSchema.array()
+        .parse((await request(baseUrl).get(endpoint)).body)
+        .map((u) => u.id),
+    ).toEqual([a.userId]);
+    expect((await update(a.userId, { role: 'customer_user' })).status).toBe(409);
+    expect((await update(a.userId, { status: 'disabled' })).status).toBe(409);
+    // A second request can retain the principal built before the other administrator lost access.
+    portalPrincipal = { ...a, userId: randomUUID(), zitadelUserId: 'stale-admin' };
+    expect((await update(a.userId, { status: 'disabled' })).status).toBe(409);
+    expect((await update(a.userId, { role: 'customer_user' })).status).toBe(409);
+    portalPrincipal = a;
+    for (const extra of [{ role: 'founder' }, { orgId: b.idpOrgId }, { partyId: b.partyId }]) {
+      expect((await invite({ ...inviteBody, ...extra })).status).toBe(400);
+    }
+    portalPrincipal = null;
   });
 });

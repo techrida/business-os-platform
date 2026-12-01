@@ -1,3 +1,4 @@
+import { PortalUatSessionSchema } from '@bos/contracts';
 import type {
   CreateUatSessionBody,
   PortalUatSession,
@@ -274,6 +275,15 @@ export class UatService {
         'open_observations',
         'Resolve outstanding observations or accept with observations',
       );
+    if (
+      input.decision === 'accept_with_observations' &&
+      !input.observations.length &&
+      !(await observationDtos(tx, scope, session.id)).length
+    )
+      throw invalid(
+        'missing_observations',
+        'Add an observation before accepting with observations',
+      );
     for (const o of input.observations) await insertObservation(tx, scope, session, actor.id, o);
     if (input.signedDocumentId)
       await evidence(tx, scope, project.id, session.id, [input.signedDocumentId], 'sign_off');
@@ -311,35 +321,7 @@ export class UatService {
     } else if (!(await hasCritical(tx, scope, project.id))) {
       await triggerUatBilling(this.sales, tx, scope, actor, project, s);
     }
-    const sessionDto = await dto(tx, scope, s);
-    const [milestone] = s.milestoneId
-      ? await tx
-          .select({ title: projectMilestones.title })
-          .from(projectMilestones)
-          .where(
-            scoped(scope).where(
-              projectMilestones,
-              and(
-                eq(projectMilestones.id, s.milestoneId),
-                eq(projectMilestones.customerVisible, true),
-              ),
-            ),
-          )
-      : [];
-    return {
-      id: s.id,
-      title: s.title,
-      status: s.status,
-      milestoneTitle: milestone?.title ?? null,
-      testCases: sessionDto.testCases.map(({ id, title, steps, expectedResult }) => ({
-        id,
-        title,
-        steps,
-        expectedResult,
-      })),
-      observations: sessionDto.observations.map(portalObservation),
-      sentAt: sessionDto.sentAt,
-    };
+    return portalUatSession(tx, scope, s);
   }
   async addUatObservation(
     tx: Tx,
@@ -396,4 +378,42 @@ export class UatService {
       return dto(tx, scope, s);
     });
   }
+}
+
+/** The strict customer view shared by reads and sign-off. */
+export async function portalUatSession(
+  tx: Tx,
+  scope: TxScope,
+  s: Session,
+): Promise<PortalUatSession> {
+  const sessionDto = await dto(tx, scope, s);
+  const [milestone] = s.milestoneId
+    ? await tx
+        .select({ title: projectMilestones.title })
+        .from(projectMilestones)
+        .where(
+          scoped(scope).where(
+            projectMilestones,
+            and(
+              eq(projectMilestones.id, s.milestoneId),
+              eq(projectMilestones.customerVisible, true),
+            ),
+          ),
+        )
+    : [];
+  return PortalUatSessionSchema.parse({
+    version: s.version,
+    id: s.id,
+    title: s.title,
+    status: s.status,
+    milestoneTitle: milestone?.title ?? null,
+    testCases: sessionDto.testCases.map(({ id, title, steps, expectedResult }) => ({
+      id,
+      title,
+      steps,
+      expectedResult,
+    })),
+    observations: sessionDto.observations.map(portalObservation),
+    sentAt: sessionDto.sentAt,
+  });
 }
