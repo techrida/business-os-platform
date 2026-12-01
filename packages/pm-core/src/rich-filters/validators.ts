@@ -11,7 +11,7 @@
 // encoded form (exact decimal value for `number` properties); numeric bounds are compared as exact
 // decimals and timestamps to any fractional-second precision, so precision loss cannot hide an
 // inverted range. A numeric string whose decimal point position is not a safe integer is malformed.
-// `allowedValues` applies to every value kind, compared by the kind's canonical value (exact decimal
+// `allowedValues` applies to every value kind and to both `range` bounds, compared by the kind's canonical value (exact decimal
 // for `number`). `toExactNumber` converts only when the double's exact value and its printed form
 // both equal the input, and integers only within the safe-integer range.
 
@@ -375,7 +375,15 @@ const validateScalar = (
   schema: TFilterPropertySchema | undefined,
 ): TFilterValidationIssue[] => {
   const issues = validateScalarKind(value, path, schema);
-  if (issues.length > 0 || !schema?.allowedValues) return issues;
+  return issues.length > 0 ? issues : validateAllowed(value, path, schema);
+};
+
+const validateAllowed = (
+  value: unknown,
+  path: string,
+  schema: TFilterPropertySchema | undefined,
+): TFilterValidationIssue[] => {
+  if (!schema?.allowedValues) return [];
   const kind = schema.valueKind;
   const canonical = canonicalValue(value, kind);
   const allowed = schema.allowedValues.some(
@@ -429,7 +437,10 @@ const validateRange = (
   if (order > 0) {
     return [issue(path, 'inverted-range', 'Range start is after range end')];
   }
-  return [];
+  return [
+    ...validateAllowed(rawStart, join(path, 0), schema),
+    ...validateAllowed(rawEnd, join(path, 1), schema),
+  ];
 };
 
 /** Issues with a condition value for its operator; an empty value is an issue too. */
