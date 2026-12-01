@@ -370,7 +370,7 @@ export function ImageUpload({
           {scanning ? (
             <span className={styles.scanning}>
               <Icon name="shield-check" size={14} />
-              Scanning
+              Preparing
             </span>
           ) : null}
           {busy ? <span className="sr-only">Uploading</span> : null}
