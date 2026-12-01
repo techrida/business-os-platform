@@ -1,7 +1,7 @@
 // Company-user mutations share the existing tenant identity lease with identity sync and admin
 // operations. The lease serializes preflight, provider calls and the mirror across API instances
 // without holding a database connection or transaction during ZITADEL calls. A busy lease returns
-// 409; the mirror transaction fences out a holder that lost its lease. Unsettled Founder removals
+// 409 after the bounded wait; the mirror transaction fences out a holder that lost its lease. Unsettled Founder removals
 // must be handled by the identity reconciler (this path refuses them rather than clearing them).
 // The service rechecks the acting admin in both the mirror and ZITADEL under the lease, so any
 // permitted removal of another active admin leaves the acting admin active even if the mirror lags.
@@ -69,13 +69,8 @@ export class PortalCompanyUsersStore {
     caller: PortalAccessCallerInfo,
     fn: (session: CompanyUsersSession) => Promise<T>,
   ): Promise<T> {
-    return withFounderRemovalLease(
-      this.usersStore,
-      caller.scope.tenantId,
-      async () => fn(await this.company(caller)),
-      undefined,
-      undefined,
-      0, // Preserve the fail-fast contention behavior of company-user management.
+    return withFounderRemovalLease(this.usersStore, caller.scope.tenantId, async () =>
+      fn(await this.company(caller)),
     );
   }
 }

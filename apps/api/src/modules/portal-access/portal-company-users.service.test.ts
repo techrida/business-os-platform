@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
 import { PORTAL_LOGIN_POLICY } from '../../platform/users/zitadel-admin.client';
-import { FakePortalZitadel } from './portal-company-users.fake';
+import { FakePortalZitadel } from './test/portal-company-users.fake';
 import { PortalCompanyUsersService } from './portal-company-users.service';
 import {
   type CompanyUser,
@@ -94,8 +94,16 @@ beforeEach(() => {
     requested: vi.fn(() => Promise.resolve()),
     isMirrored: vi.fn((id: string) => Promise.resolve(records.some((r) => r.zitadelUserId === id))),
     finishInvite: vi.fn(() => Promise.resolve({ status: 201, response: { id: 'new' } })),
-    finishUpdate: vi.fn((_user: CompanyUser, role: PortalCompanyUser['role'], status: string) =>
-      Promise.resolve({ role, status }),
+    finishUpdate: vi.fn(
+      (user: CompanyUser, role: PortalCompanyUser['role'], status: CompanyUser['status']) => {
+        const dto = {
+          ...user.dto,
+          role,
+          status: status === 'inactive' ? ('disabled' as const) : status,
+        };
+        records = records.map((r) => (r.dto.id === user.dto.id ? { ...r, dto, status } : r));
+        return Promise.resolve(dto);
+      },
     ),
   };
   const store = {
@@ -176,6 +184,59 @@ describe('company user management', () => {
       'inactive',
       expect.any(Array),
     );
+  });
+
+  it('mirrors the role when a subsequent reactivation fails', async () => {
+    z.users.get(colleague.zitadelUserId)!.status = 'inactive';
+    records = [
+      admin,
+      { ...colleague, status: 'inactive', dto: { ...colleague.dto, status: 'disabled' } },
+    ];
+    const error = new Error('reactivate failed');
+    vi.spyOn(z, 'reactivateUser').mockRejectedValueOnce(error);
+
+    await expect(
+      service.update(colleague.dto.id, { role: 'customer_admin', status: 'active' }),
+    ).rejects.toBe(error);
+    expect(z.grants.get(colleague.zitadelUserId)).toEqual(['customer_admin']);
+    expect(z.users.get(colleague.zitadelUserId)?.status).toBe('inactive');
+    expect((await service.list()).find((u) => u.id === colleague.dto.id)).toMatchObject({
+      role: 'customer_admin',
+      status: 'disabled',
+    });
+    expect(session.finishUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ zitadelUserId: colleague.zitadelUserId }),
+      'customer_admin',
+      'inactive',
+      [
+        {
+          action: 'portal_access.role_granted',
+          meta: { zitadelUserId: colleague.zitadelUserId, roles: ['customer_admin'] },
+        },
+      ],
+    );
+  });
+
+  it('disables before changing role and mirrors the disable when the role call fails', async () => {
+    const error = new Error('role change failed');
+    vi.spyOn(z, 'setGrants').mockImplementationOnce(() => {
+      expect(z.users.get(colleague.zitadelUserId)?.status).toBe('inactive');
+      return Promise.reject(error);
+    });
+    await expect(
+      service.update(colleague.dto.id, { role: 'customer_admin', status: 'disabled' }),
+    ).rejects.toBe(error);
+    expect(z.grants.get(colleague.zitadelUserId)).toEqual(['customer_user']);
+    expect((await service.list()).find((u) => u.id === colleague.dto.id)).toMatchObject({
+      role: 'customer_user',
+      status: 'disabled',
+    });
+    expect(session.finishUpdate).toHaveBeenCalledWith(colleague, 'customer_user', 'inactive', [
+      {
+        action: 'portal.company_user.status_changed',
+        meta: { zitadelUserId: colleague.zitadelUserId, status: 'inactive' },
+      },
+    ]);
   });
 
   it('refuses self-disable and self-demotion', async () => {

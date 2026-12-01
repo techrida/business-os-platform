@@ -39,7 +39,7 @@ import { UserMirror } from '../../platform/users/user-mirror';
 import type { UsersSyncData } from '../../platform/users/users.constants';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import type { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
-import { FakePortalZitadel } from './portal-company-users.fake';
+import { FakePortalZitadel } from './test/portal-company-users.fake';
 import { PortalCompanyUsersController } from './portal-company-users.controller';
 import { PortalCompanyUsersService } from './portal-company-users.service';
 import { PortalCompanyUsersStore } from './portal-company-users.store';
@@ -281,8 +281,13 @@ describe('POST /v1/customers/:id/portal-access', () => {
     const key = randomUUID();
     const first = await grant(customerId, contactId, key);
     expect(first.status).toBe(201);
+    zitadel.calls = [];
     const replay = await grant(customerId, contactId, key);
     expect(replay.body).toEqual(first.body);
+    expect(zitadel.calls).toEqual([]);
+    const other = await newCustomer('approved');
+    expect((await grant(other.customerId, other.contactId, key)).status).toBe(422);
+    expect(zitadel.calls).toEqual([]);
     zitadel.calls = [];
     const again = await grant(customerId, contactId);
     expect(again.status).toBe(201);
@@ -294,6 +299,35 @@ describe('POST /v1/customers/:id/portal-access', () => {
     expect(zitadel.calls).not.toContain('sendInviteCode');
     const orgs = await rows('SELECT 1 FROM app.idp_orgs WHERE party_id = $1', [customerId]);
     expect(orgs).toHaveLength(1);
+  });
+
+  it('re-grants an existing customer_user as customer_admin in the provider and SQL mirror', async () => {
+    const { customerId, contactId } = await newCustomer('approved');
+    const key = randomUUID();
+    const first = await grant(customerId, contactId, key);
+    expect(first.status).toBe(201);
+    const { userId } = first.body as { userId: string };
+    const [user] = await rows<{ zitadel_user_id: string }>(
+      'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+      [userId],
+    );
+    const zId = user!.zitadel_user_id;
+    // Represent a portal user from before K8 assigned the admin role.
+    zitadel.grants.set(zId, ['customer_user']);
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      new SqlUsersStore(db).replaceRoles(tx, scope, userId, ['customer_user']),
+    );
+    zitadel.calls = [];
+    expect((await grant(customerId, contactId, key)).body).toEqual(first.body);
+    expect(zitadel.calls).toEqual([]);
+    expect(zitadel.grants.get(zId)).toEqual(['customer_user']);
+    const again = await grant(customerId, contactId);
+    expect(again.status).toBe(201);
+    expect(again.body).toMatchObject({ userId, inviteSent: false });
+    expect(zitadel.grants.get(zId)).toEqual(['customer_admin']);
+    expect(await rows('SELECT role_key FROM app.user_roles WHERE user_id = $1', [userId])).toEqual([
+      { role_key: 'customer_admin' },
+    ]);
   });
 
   it('answers 409 kyb_not_verified for a submitted case and for no case, writing nothing', async () => {
@@ -507,6 +541,70 @@ describe('customer company user management', () => {
     portalPrincipal = null;
   });
 
+  it('mirrors and audits a disable even when the requested role change fails', async () => {
+    const admin = await adminCompany();
+    portalPrincipal = admin;
+    const invited = await invite();
+    expect(invited.status).toBe(201);
+    const user = PortalCompanyUserSchema.parse(invited.body);
+    const [mirror] = await rows<{ zitadel_user_id: string }>(
+      'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+      [user.id],
+    );
+    const zId = mirror!.zitadel_user_id;
+    zitadel.users.get(zId)!.status = 'active';
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${user.id}`),
+    );
+    const spy = vi.spyOn(zitadel, 'setGrants').mockImplementationOnce(() => {
+      expect(zitadel.users.get(zId)?.status).toBe('inactive');
+      return Promise.reject(new Error('Role update failed'));
+    });
+    try {
+      expect((await update(user.id, { role: 'customer_admin', status: 'disabled' })).status).toBe(
+        500,
+      );
+      expect(zitadel.grants.get(zId)).toEqual(['customer_user']);
+      const list = PortalCompanyUserSchema.array().parse(
+        (await request(baseUrl).get(endpoint)).body,
+      );
+      expect(list.find((u) => u.id === user.id)).toMatchObject({
+        role: 'customer_user',
+        status: 'disabled',
+      });
+      const audit = await ownerPool.query<{ action: string }>(
+        'SELECT action FROM audit.audit_events WHERE actor_id = $1 AND entity_id = $2 ORDER BY id',
+        [admin.userId, admin.partyId],
+      );
+      expect(audit.rows.map((r) => r.action).slice(-2)).toEqual([
+        'portal.company_user.update_requested',
+        'portal.company_user.status_changed',
+      ]);
+    } finally {
+      spy.mockRestore();
+      portalPrincipal = null;
+    }
+  });
+
+  it('waits for a briefly held identity lease before inviting', async () => {
+    portalPrincipal = await adminCompany();
+    const usersStore = new SqlUsersStore(db);
+    const leaseId = randomUUID();
+    expect(await usersStore.claimFounderLease(scope.tenantId, leaseId, 300, 1000)).toBe(true);
+    const release = new Promise<void>((resolve, reject) => {
+      setTimeout(() => {
+        void usersStore.releaseFounderLease(scope.tenantId, leaseId).then(resolve, reject);
+      }, 200);
+    });
+    try {
+      const res = await invite();
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    } finally {
+      await release;
+      portalPrincipal = null;
+    }
+  });
+
   it('serializes competing admin removals across the provider call and mirror', async () => {
     const a = await adminCompany();
     portalPrincipal = a;
@@ -572,7 +670,7 @@ describe('customer company user management', () => {
       list.filter((u) => u.role === 'customer_admin' && u.status === 'active').map((u) => u.id),
     ).toEqual([a.userId]);
     portalPrincipal = null;
-  });
+  }, 15000);
 
   it('hides other company and staff users, protects self, and refuses strict-body violations', async () => {
     const a = await adminCompany();

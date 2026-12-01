@@ -1,3 +1,6 @@
+// PATCH applies a disable before any role change, and reactivates only after the requested role
+// change succeeds. If a later provider step fails, mirror and audit the completed steps before
+// rethrowing; rolling them back would require another fallible provider mutation.
 import {
   type CustomerPortalRoleKey,
   type InvitePortalCompanyUserBody,
@@ -163,22 +166,37 @@ export class PortalCompanyUsersService {
         }
         await company.requested('portal.company_user.update_requested', { userId: id, ...body });
         const steps: PortalAccessStep[] = [];
-        if (body.role) {
-          await this.zitadel.setGrants(user.zitadelUserId, company.org.zitadelOrgId, [role]);
-          steps.push({
-            action: 'portal_access.role_granted',
-            meta: { zitadelUserId: user.zitadelUserId, roles: [role] },
-          });
-        }
-        if (body.status && status !== remote.status) {
-          if (status === 'inactive') await this.zitadel.deactivateUser(user.zitadelUserId);
-          else await this.zitadel.reactivateUser(user.zitadelUserId);
-        }
-        if (body.status) {
+        let appliedRole: CustomerPortalRoleKey = remoteRoles.includes('customer_admin')
+          ? 'customer_admin'
+          : remoteRoles.includes('customer_user')
+            ? 'customer_user'
+            : user.dto.role;
+        let appliedStatus = remote.status;
+        const applyStatus = async () => {
+          if (status !== remote.status) {
+            if (status === 'inactive') await this.zitadel.deactivateUser(user.zitadelUserId);
+            else await this.zitadel.reactivateUser(user.zitadelUserId);
+          }
+          appliedStatus = status;
           steps.push({
             action: 'portal.company_user.status_changed',
             meta: { zitadelUserId: user.zitadelUserId, status },
           });
+        };
+        try {
+          if (body.status === 'disabled') await applyStatus();
+          if (body.role) {
+            await this.zitadel.setGrants(user.zitadelUserId, company.org.zitadelOrgId, [role]);
+            appliedRole = role;
+            steps.push({
+              action: 'portal_access.role_granted',
+              meta: { zitadelUserId: user.zitadelUserId, roles: [role] },
+            });
+          }
+          if (body.status === 'active') await applyStatus();
+        } catch (error) {
+          if (steps.length > 0) await company.finishUpdate(user, appliedRole, appliedStatus, steps);
+          throw error;
         }
         return company.finishUpdate(user, role, status, steps);
       }),

@@ -1,10 +1,10 @@
 import type { RoleKey } from '@bos/contracts';
 
-import { FakeZitadel } from '../../platform/users/users.fakes';
+import { FakeZitadel } from '../../../platform/users/users.fakes';
 import type {
   CreateHumanInput,
   OrgLoginPolicyPatch,
-} from '../../platform/users/zitadel-admin.client';
+} from '../../../platform/users/zitadel-admin.client';
 
 /** The shared fake plus the K8 provisioning calls. */
 export class FakePortalZitadel extends FakeZitadel {

@@ -7,19 +7,31 @@ import type { RoleKey } from '@bos/contracts';
 import {
   customerContacts,
   customers,
+  idempotencyKeys,
   idpOrgs,
   users,
   vendorContacts,
   vendors,
   verificationCases,
 } from '@bos/db';
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { canonicalSha256 } from '../../platform/hashing/canonical-json';
+import {
+  assertFounderLeaseHeld,
+  withFounderRemovalLease,
+} from '../../platform/users/identity-reconcile';
+import { lockAccessRevision } from '../access-settings/access-revision';
 import { UsersStore } from '../../platform/users/users.store';
 import { customerHasPortalUser } from './first-admin';
 import { PORTAL_ROLES, VENDOR_PORTAL_ROLES } from './portal-access.service';
@@ -57,6 +69,39 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
     private readonly audit: AuditService,
   ) {
     super();
+  }
+
+  async mutate<T>(tenantId: string, fn: () => Promise<T>): Promise<T> {
+    return withFounderRemovalLease(this.users, tenantId, fn);
+  }
+
+  async replay(
+    scope: TxScope,
+    actor: Actor,
+    customerId: string,
+    contactId: string,
+    key: string,
+  ): Promise<{ status: number; response: PortalAccessDto } | null> {
+    const [row] = await this.db
+      .select()
+      .from(idempotencyKeys)
+      .where(
+        and(
+          eq(idempotencyKeys.tenantId, scope.tenantId),
+          eq(idempotencyKeys.organizationId, scope.organizationId),
+          eq(idempotencyKeys.actorId, actor.id),
+          eq(idempotencyKeys.command, 'customer.portal_access.grant'),
+          eq(idempotencyKeys.key, key),
+        ),
+      );
+    if (!row) return null;
+    if (!row.requestHash.equals(canonicalSha256({ customerId, contactId }))) {
+      throw new UnprocessableEntityException(
+        'This Idempotency-Key was already used for a different request',
+      );
+    }
+    if (row.status === null) throw new ConflictException('The first request did not finish');
+    return { status: row.status, response: row.response as PortalAccessDto };
   }
 
   async loadTarget(
@@ -264,8 +309,10 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
     actor: Actor,
     i: FinishInput,
   ): Promise<{ status: number; response: PortalAccessDto; replayed: boolean }> {
-    return withTx(this.db, scope, actor, (tx) =>
-      withIdempotency<PortalAccessDto>(
+    return withTx(this.db, scope, actor, async (tx) => {
+      await lockAccessRevision(tx, scope.tenantId);
+      await assertFounderLeaseHeld(tx);
+      return withIdempotency<PortalAccessDto>(
         tx,
         {
           command: 'customer.portal_access.grant',
@@ -296,8 +343,8 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
           await this.granted(q, 'customer', i.customerId, i.contactId, i.idpOrgId, user);
           return { status: 201, response };
         },
-      ),
-    );
+      );
+    });
   }
 
   async finishVendor(

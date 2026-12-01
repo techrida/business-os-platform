@@ -52,6 +52,8 @@ export const ZITADEL_ENDPOINTS = {
   // VERIFIED path and body (seed createProjectGrant). UNVERIFIED: that a duplicate answers HTTP 409
   // (Connect maps already_exists to 409) and that the provisioner may grant the project.
   createProjectGrant: '/zitadel.project.v2.ProjectService/CreateProjectGrant',
+  // VERIFIED path and body (seed listProjectGrants).
+  listProjectGrants: '/zitadel.project.v2.ProjectService/ListProjectGrants',
   // VERIFIED path and body (seed updateProjectGrant).
   updateProjectGrant: '/zitadel.project.v2.ProjectService/UpdateProjectGrant',
   // VERIFIED path and bodies (seed ensureOrgLoginPolicyNoRegister, management v1 at v4.20.1): GET =
@@ -195,6 +197,16 @@ const AddOrgResponse = z.object({ organizationId: Str.min(1) });
 const EQ_QUERY = 'TEXT_QUERY_METHOD_EQUALS';
 const ProjectList = z.object({
   projects: z.array(z.object({ projectId: Str.min(1), name: Str })).default([]),
+});
+const ProjectGrantList = z.object({
+  projectGrants: z
+    .array(
+      z.object({
+        grantedOrganizationId: Str,
+        grantedRoleKeys: z.array(Str).default([]),
+      }),
+    )
+    .default([]),
 });
 // VERIFIED: id and roles[].key (seed). UNVERIFIED: which field names the grant's org.
 const AuthorizationList = z.object({
@@ -475,10 +487,21 @@ export class ZitadelAdminClient {
       await this.post(ZITADEL_ENDPOINTS.createProjectGrant, grant);
     } catch (error) {
       if (!(error instanceof ZitadelHttpError && error.status === 409)) throw error;
-      // D-P5-13: K8 previously granted only customer_user. The existing org must support both roles now.
-      if (roles.includes('customer_admin') && roles.includes('customer_user')) {
-        await this.post(ZITADEL_ENDPOINTS.updateProjectGrant, grant);
-      }
+      const existing = parse(
+        ProjectGrantList,
+        await this.post(ZITADEL_ENDPOINTS.listProjectGrants, {
+          filters: [{ inProjectIdsFilter: { ids: [grant.projectId] } }],
+        }),
+        'ListProjectGrants',
+      ).projectGrants.find((g) => g.grantedOrganizationId === zitadelOrgId);
+      // A duplicate alone does not prove what the grant contains. Refuse if it cannot be read.
+      if (!existing) throw error;
+      if (grant.roleKeys.every((role) => existing.grantedRoleKeys.includes(role))) return;
+      // Widen only: never revoke roles already allowed for the org.
+      await this.post(ZITADEL_ENDPOINTS.updateProjectGrant, {
+        ...grant,
+        roleKeys: [...new Set([...existing.grantedRoleKeys, ...grant.roleKeys])].sort(),
+      });
     }
   }
 

@@ -10,7 +10,8 @@
 //   of its existing contacts (the body names a contact id, never an email). Once the customer has a portal user,
 //   later grants need customer.write only.
 //
-// ZITADEL is external, so no transaction is held open across its calls. The order is:
+// ZITADEL is external, so no transaction is held open across its calls. K8 holds the shared tenant identity
+// lease throughout, checking for an idempotent reply before any provider calls. The order is:
 //   1. preflight read (party, contact, KYB case or vendor status, existing portal org) and a "requested" audit row;
 //   2. org: reuse idp_orgs, else find the ZITADEL org by its deterministic name, else create it; then link it
 //      in idp_orgs with the party's kind (its own transaction, insert-or-reuse);
@@ -324,63 +325,73 @@ export class PortalAccessService {
     const { scope, actor, principal } = this.caller.current();
     assertStaff(principal);
 
-    const target = await this.store.loadTarget(scope.tenantId, customerId, body.contactId);
-    if (!target) throw notFound('Customer');
-    assertAllowed(
-      can(principal, 'customer.write', customerRef(target.customer, principal)),
-      'Customer',
-    );
-    if (target.customer.mergedIntoId !== null) {
-      throw new ConflictException({
-        code: 'customer_merged',
-        message: 'This customer was merged into another; grant access on the surviving customer',
-      });
-    }
-    assertFirstAdminRule(firstAdminRule(target.customer, principal.userId, target.hasPortalUser));
-    if (!target.contact) throw contactNotOnCustomer();
-    if (target.kybStatus !== 'approved') {
-      throw new ConflictException({
-        code: 'kyb_not_verified',
-        message: 'Portal access needs an approved KYB verification case',
-      });
-    }
-    const email = target.contact.emailNorm;
-    if (email === null || email === '') throw emailMissing();
-    const { fullName } = target.contact;
-
-    await this.store.recordRequested(scope, actor, customerId, body.contactId);
-    return mapIdpErrors(async () => {
-      const done = await provisionPortalAdmin(
-        this.zitadel,
-        {
-          idpOrgByZitadelId: (z) => this.store.idpOrgByZitadelId(z),
-          isMirrored: (z) => this.store.isMirrored(z),
-          linkOrg: (s, a, i) => this.store.linkOrg(s, a, i),
-        },
-        {
-          scope,
-          actor,
-          partyId: customerId,
-          legalName: target.customer.legalName,
-          idpOrg: target.idpOrg,
-          fullName,
-          email,
-          roles: PORTAL_ROLES,
-        },
+    return this.store.mutate(scope.tenantId, async () => {
+      const target = await this.store.loadTarget(scope.tenantId, customerId, body.contactId);
+      if (!target) throw notFound('Customer');
+      assertAllowed(
+        can(principal, 'customer.write', customerRef(target.customer, principal)),
+        'Customer',
       );
-      // --- 4. Mirror and audit under the Idempotency-Key. ---
-      const finished = await this.store.finish(scope, actor, {
-        idempotencyKey,
+      const replay = await this.store.replay(
+        scope,
+        actor,
         customerId,
-        contactId: body.contactId,
-        idpOrgId: done.idpOrgId,
-        zitadelUserId: done.zitadelUserId,
-        email,
-        displayName: fullName,
-        inviteSent: done.inviteSent,
-        steps: done.steps,
+        body.contactId,
+        idempotencyKey,
+      );
+      if (replay) return replay;
+      if (target.customer.mergedIntoId !== null) {
+        throw new ConflictException({
+          code: 'customer_merged',
+          message: 'This customer was merged into another; grant access on the surviving customer',
+        });
+      }
+      assertFirstAdminRule(firstAdminRule(target.customer, principal.userId, target.hasPortalUser));
+      if (!target.contact) throw contactNotOnCustomer();
+      if (target.kybStatus !== 'approved') {
+        throw new ConflictException({
+          code: 'kyb_not_verified',
+          message: 'Portal access needs an approved KYB verification case',
+        });
+      }
+      const email = target.contact.emailNorm;
+      if (email === null || email === '') throw emailMissing();
+      const { fullName } = target.contact;
+
+      await this.store.recordRequested(scope, actor, customerId, body.contactId);
+      return mapIdpErrors(async () => {
+        const done = await provisionPortalAdmin(
+          this.zitadel,
+          {
+            idpOrgByZitadelId: (z) => this.store.idpOrgByZitadelId(z),
+            isMirrored: (z) => this.store.isMirrored(z),
+            linkOrg: (s, a, i) => this.store.linkOrg(s, a, i),
+          },
+          {
+            scope,
+            actor,
+            partyId: customerId,
+            legalName: target.customer.legalName,
+            idpOrg: target.idpOrg,
+            fullName,
+            email,
+            roles: PORTAL_ROLES,
+          },
+        );
+        // --- 4. Mirror and audit under the Idempotency-Key. ---
+        const finished = await this.store.finish(scope, actor, {
+          idempotencyKey,
+          customerId,
+          contactId: body.contactId,
+          idpOrgId: done.idpOrgId,
+          zitadelUserId: done.zitadelUserId,
+          email,
+          displayName: fullName,
+          inviteSent: done.inviteSent,
+          steps: done.steps,
+        });
+        return { status: finished.status, response: finished.response };
       });
-      return { status: finished.status, response: finished.response };
     });
   }
 }

@@ -117,6 +117,21 @@ class FakeStore extends PortalAccessStore {
   audit: string[] = [];
   answers = new Map<string, PortalAccessDto>();
 
+  mutate<T>(_tenantId: string, fn: () => Promise<T>): Promise<T> {
+    return fn();
+  }
+
+  replay(
+    _scope: TxScope,
+    _actor: Actor,
+    _customerId: string,
+    _contactId: string,
+    key: string,
+  ): Promise<{ status: number; response: PortalAccessDto } | null> {
+    const response = this.answers.get(key);
+    return Promise.resolve(response ? { status: 201, response } : null);
+  }
+
   loadTarget(tenantId: string, customerId: string): Promise<PortalTarget | null> {
     if (tenantId !== TENANT || customerId !== CUSTOMER) return Promise.resolve(null);
     const org = this.idpOrgs.find((o) => o.partyId === CUSTOMER && o.tenantId === TENANT);
@@ -417,6 +432,14 @@ describe('first grant', () => {
 });
 
 describe('retries', () => {
+  it('returns the stored response without calling ZITADEL on replay', async () => {
+    const first = await grant();
+    zitadel.calls = [];
+    const replay = await grant();
+    expect(replay).toEqual(first);
+    expect(zitadel.calls).toEqual([]);
+  });
+
   it('a second grant with a new key reuses the org and the user and sends no second invite', async () => {
     await grant('key-1');
     zitadel.calls = [];

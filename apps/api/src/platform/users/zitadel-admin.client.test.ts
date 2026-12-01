@@ -103,18 +103,42 @@ describe('ensureProjectGrant', () => {
     });
   });
 
-  it('treats "already exists" as done, so a retry does not fail', async () => {
+  it('leaves an existing grant alone when all requested roles are present', async () => {
     answers.push(
       { status: 200, body: { projects: [{ projectId: 'proj-1', name: 'business-os' }] } },
       { status: 409, body: { code: 'already_exists', message: 'Project grant already exists' } },
+      {
+        status: 200,
+        body: {
+          projectGrants: [
+            { grantedOrganizationId: 'o-other', grantedRoleKeys: ['customer_user'] },
+            { grantedOrganizationId: 'o-1', grantedRoleKeys: ['customer_admin', 'customer_user'] },
+          ],
+        },
+      },
     );
-    await expect(client().ensureProjectGrant('o-1', ['customer_user'])).resolves.toBeUndefined();
+    await expect(
+      client().ensureProjectGrant('o-1', ['customer_user', 'customer_admin']),
+    ).resolves.toBeUndefined();
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).toEqual({
+      path: ZITADEL_ENDPOINTS.listProjectGrants,
+      body: { filters: [{ inProjectIdsFilter: { ids: ['proj-1'] } }] },
+    });
   });
 
   it('widens an already-existing customer project grant to both portal roles', async () => {
     answers.push(
       { status: 200, body: { projects: [{ projectId: 'proj-1', name: 'business-os' }] } },
       { status: 409, body: { code: 'already_exists', message: 'Project grant already exists' } },
+      {
+        status: 200,
+        body: {
+          projectGrants: [
+            { grantedOrganizationId: 'o-1', grantedRoleKeys: ['customer_user', 'existing_role'] },
+          ],
+        },
+      },
       { status: 200, body: {} },
     );
     await client().ensureProjectGrant('o-1', ['customer_user', 'customer_admin']);
@@ -123,7 +147,7 @@ describe('ensureProjectGrant', () => {
       body: {
         projectId: 'proj-1',
         grantedOrganizationId: 'o-1',
-        roleKeys: ['customer_admin', 'customer_user'],
+        roleKeys: ['customer_admin', 'customer_user', 'existing_role'],
       },
     });
   });
