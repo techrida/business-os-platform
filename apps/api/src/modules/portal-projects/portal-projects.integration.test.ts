@@ -6,6 +6,9 @@ import type { Server } from 'node:http';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   PortalChangeRequestSchema,
+  PortalProjectMilestoneSchema,
+  PortalProjectSummarySchema,
+  PortalSharedDocumentSchema,
   PortalUatSessionSchema,
   type Permission,
   type AccessScope,
@@ -25,6 +28,7 @@ import {
   pmWorkItemComments,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { Module, type INestApplication } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
@@ -207,7 +211,7 @@ beforeAll(async () => {
   const docs = new DocumentsService(
     f.db,
     {} as never,
-    new SignedLinks(randomUUID(), { claim: async () => true }),
+    new SignedLinks(randomUUID(), { claim: () => Promise.resolve(true) }),
     {} as never,
     {} as never,
     f.audit,
@@ -239,9 +243,10 @@ beforeAll(async () => {
   app = nest.createNestApplication();
   configureApp(app);
   app.useGlobalFilters(new ErrorBodyFilter());
+  const reflector = app.get(Reflector);
   app.useGlobalGuards({
     canActivate: (ctx) =>
-      can(identity().principal, Reflect.getMetadata(CAN_KEY, ctx.getHandler())).allowed,
+      can(identity().principal, reflector.get<Permission>(CAN_KEY, ctx.getHandler())).allowed,
   });
   await app.init();
 }, 120000);
@@ -297,7 +302,9 @@ it('keeps child ids bound to the requested project even within one customer part
 });
 it('shows only customer fields across the portal reads', async () => {
   const list = await http('').expect(200);
-  const ids = list.body.map((p: { id: string }) => p.id);
+  const ids = PortalProjectSummarySchema.array()
+    .parse(list.body)
+    .map((project) => project.id);
   expect(ids).toContain(projectId);
   for (const id of [draft, cancelled, foreign]) expect(ids).not.toContain(id);
   for (const path of [
@@ -410,31 +417,33 @@ it('signs a visible milestone with an uploaded file and counts only visible mile
   const result = await http(projectId, '/milestones/' + mid + '/sign-off', {
     signoffDocumentId: file,
   }).expect(201);
-  expect(result.body.status).toBe('accepted');
-  expect((await http(projectId)).body.progressPct).toBe(100);
+  expect(PortalProjectMilestoneSchema.parse(result.body).status).toBe('accepted');
+  const project = PortalProjectSummarySchema.parse((await http(projectId).expect(200)).body);
+  expect(project.progressPct).toBe(100);
 });
 it('shares once, audits and notifies the PM, and refuses an unusable download', async () => {
   const path = '/documents/' + file + '/link',
     body = { documentId: file, kind: 'other' },
     key = randomUUID();
   const hidden = (await http(projectId, path).expect(404)).text;
-  const share = await http(projectId, '/documents', body, key).expect(201);
-  expect((await http(projectId, '/documents', body, key)).body).toEqual(share.body);
+  const response = await http(projectId, '/documents', body, key).expect(201);
+  const share = PortalSharedDocumentSchema.parse(response.body);
+  expect((await http(projectId, '/documents', body, key)).body).toEqual(share);
   await http(projectId, '/documents', body).expect(409);
   expect(f.notify.notifyUser).toHaveBeenCalledWith(
     expect.anything(),
     expect.objectContaining({
       userId: f.users.pm,
-      dedupeKey: 'portal.document.shared:' + share.body.id,
+      dedupeKey: 'portal.document.shared:' + share.id,
     }),
   );
   const events = await owner.query(
     'select action from audit.audit_events where entity_id=$1 and action=$2',
-    [share.body.id, 'portal.document.shared'],
+    [share.id, 'portal.document.shared'],
   );
   expect(events.rows).toHaveLength(1);
   await http(projectId, path).expect(200);
-  expect((await http(projectId, '/documents')).body).toEqual([share.body]);
+  expect((await http(projectId, '/documents')).body).toEqual([share]);
   for (const status of ['quarantined', 'infected'] as const) {
     await addPmDocumentVersion(f.db, f.scope, file, status);
     expect((await http(projectId, path).expect(404)).text).toBe(hidden);
