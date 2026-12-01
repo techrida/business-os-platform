@@ -1285,6 +1285,7 @@ export function isScopeAllowedForRole(
 export const PROJECT_BUDGET_DOCUMENT_TYPE = 'project_budget';
 export const CHANGE_REQUEST_DOCUMENT_TYPE = 'change_request';
 export const UAT_WAIVER_DOCUMENT_TYPE = 'uat_waiver';
+export const PROJECT_CANCELLATION_DOCUMENT_TYPE = 'project_cancellation';
 export const TIMESHEET_ENTRY_DOCUMENT_TYPE = 'timesheet_entry';
 
 const MANAGEMENT_ABOVE = P5_MANAGEMENT_THRESHOLD_NPR;
@@ -1412,6 +1413,26 @@ export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
 };
 
 /**
+ * P5-U3: cancelling a project (draft, planned, active, on hold or awaiting the customer). Management approves every
+ * cancellation, at any amount, so there are no rules; migration 0226 seeds it (not 0224). Facts: projectId,
+ * requesterIsFounder.
+ */
+export const PROJECT_CANCELLATION_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: PROJECT_CANCELLATION_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management approves every project cancellation',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/**
  * D-P5-11, stage 1 only: the head of the employee's department (the line manager), falling back to the Operations
  * Head when there is no head or the head is the employee. NOT READY FOR 0224: stage 2 is the project's Project
  * Manager, a person who differs per request, and StepKindSchema has no step kind that resolves a user from a fact
@@ -1434,7 +1455,7 @@ export const TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1: WorkflowSpec = {
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
 };
 
-/** One workflow 0224 seeds per entity: definition key and name, and the v1 spec it publishes. */
+/** One workflow 0224 (project_cancellation: 0226) seeds per entity: definition key and name, and the v1 spec it publishes. */
 export interface P5WorkflowSeed {
   key: string;
   name: string;
@@ -1449,6 +1470,11 @@ export const P5_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
     key: UAT_WAIVER_DOCUMENT_TYPE,
     name: 'Acceptance testing waiver',
     spec: UAT_WAIVER_WORKFLOW_SPEC,
+  },
+  {
+    key: PROJECT_CANCELLATION_DOCUMENT_TYPE,
+    name: 'Project cancellation',
+    spec: PROJECT_CANCELLATION_WORKFLOW_SPEC,
   },
 ];
 
