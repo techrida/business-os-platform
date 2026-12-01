@@ -347,6 +347,15 @@ test('api and worker reach ZITADEL internally with the public Host, and the publ
   );
 });
 
+test('prod api receives POSTAL_WEBHOOK_SECRET, so a signed Postal bounce is not refused with 401', () => {
+  // bounce.controller.ts fails closed without the secret; make-prod-env.sh generates it into the host .env.
+  assert.match(
+    String(svc(prod, 'api').environment?.POSTAL_WEBHOOK_SECRET ?? ''),
+    /^\$\{POSTAL_WEBHOOK_SECRET:\?[^}]+\}$/,
+  );
+  assert.ok(SECRET_KEYS.includes('POSTAL_WEBHOOK_SECRET'));
+});
+
 test('mailpit is not defined in compose.yaml or compose.prod.yaml', () => {
   assert.equal('mailpit' in (base.services ?? {}), false);
   assert.equal('mailpit' in (prod.services ?? {}), false);
