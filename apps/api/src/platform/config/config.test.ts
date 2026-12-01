@@ -883,3 +883,30 @@ describe('ZITADEL_API_URL over plain http in production (the PAT travels on ever
     ).toBe('http://auth.example.com');
   });
 });
+
+describe('DOCUMENTS_SCAN_MODE (whether uploads are virus-scanned)', () => {
+  const worker = { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL };
+
+  it('defaults to clamav in both processes, so an existing deployment keeps scanning', () => {
+    expect(loadAppConfig(base).DOCUMENTS_SCAN_MODE).toBe('clamav');
+    expect(loadAppConfig(prod).DOCUMENTS_SCAN_MODE).toBe('clamav');
+    expect(loadCoreConfig(worker, 'worker').DOCUMENTS_SCAN_MODE).toBe('clamav');
+  });
+
+  it.each(['clamav', 'off'] as const)('accepts %s in the api and the worker', (mode) => {
+    expect(loadAppConfig({ ...base, DOCUMENTS_SCAN_MODE: mode }).DOCUMENTS_SCAN_MODE).toBe(mode);
+    expect(
+      loadCoreConfig({ ...worker, DOCUMENTS_SCAN_MODE: mode }, 'worker').DOCUMENTS_SCAN_MODE,
+    ).toBe(mode);
+  });
+
+  it.each(['none', 'OFF', 'false', ''])('refuses %j at boot in the api and the worker', (mode) => {
+    for (const list of [
+      problems(() => loadAppConfig({ ...base, DOCUMENTS_SCAN_MODE: mode })),
+      problems(() => loadCoreConfig({ ...worker, DOCUMENTS_SCAN_MODE: mode }, 'worker')),
+    ]) {
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatch(/^DOCUMENTS_SCAN_MODE: /);
+    }
+  });
+});
