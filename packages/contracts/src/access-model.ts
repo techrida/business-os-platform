@@ -214,7 +214,11 @@ export const LEVEL_RULE_AREAS = [
 ] as const satisfies readonly LevelRuleArea[];
 
 /** Portal users hold no department membership, so no level grant applies to them. */
-const PORTAL_ROLE_KEYS: readonly RoleKey[] = ['customer_user', 'vendor_user'];
+export const PORTAL_ROLE_KEYS: readonly RoleKey[] = [
+  'customer_user',
+  'customer_admin',
+  'vendor_user',
+];
 
 /** The roles a level row may name: every role but the Founder (who reaches everything) and the portal roles. */
 const LEVEL_STAFF_ROLE_KEYS: readonly RoleKey[] = ROLE_KEYS.filter(
@@ -351,6 +355,7 @@ export const TARGET_LEAD_ACCESS: Readonly<Record<RoleKey, Record<AccessLevel, Ac
   warehouse: forEveryLevel(NO_ACCESS),
   operations_officer: forEveryLevel(NO_ACCESS),
   customer_user: forEveryLevel(NO_ACCESS),
+  customer_admin: forEveryLevel(NO_ACCESS),
   vendor_user: forEveryLevel(NO_ACCESS),
 };
 
