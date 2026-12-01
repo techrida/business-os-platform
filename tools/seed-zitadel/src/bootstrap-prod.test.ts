@@ -1354,6 +1354,45 @@ describe('finalizeProdBootstrap', () => {
     expect(removed).toEqual([]);
   });
 
+  it('with --admin-already-retired, scans the IAM_OWNERs even when the recorded admin is still there', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.iamMembers.set(api.userIdOf(ADMIN_USERNAME), ['IAM_OWNER']);
+    const rogue = api.preexisting(STAFF, 'someone@techrida.com');
+    api.iamMembers.set(rogue, ['IAM_OWNER']);
+    await expect(finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true })).rejects.toThrow(
+      /still hold IAM_OWNER/,
+    );
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+
+    api.iamMembers.delete(rogue);
+    await finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true });
+    expect(api.deactivated.has(api.userIdOf(ADMIN_USERNAME))).toBe(true);
+    expect(removed).toEqual(['/zitadel/admin/admin.pat']);
+  });
+
+  it.each([
+    ['is not found', () => Promise.resolve(undefined)],
+    [
+      'fails',
+      () => Promise.reject(new ZitadelError('/zitadel.user.v2.UserService/ListUsers', 503, 'x')),
+    ],
+  ])(
+    'with --admin-already-retired, refuses when the lookup of an IAM_OWNER %s',
+    async (_label, lookup) => {
+      const { api, removed, deps } = await finalizeDeps();
+      api.remove(api.userIdOf(ADMIN_USERNAME));
+      api.iamMembers.set('ghost-owner', ['IAM_OWNER']);
+      const findUserById = api.findUserById.bind(api);
+      api.findUserById = (userId) => (userId === 'ghost-owner' ? lookup() : findUserById(userId));
+      await expect(finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true })).rejects.toThrow(
+        /ghost-owner/,
+      );
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    },
+  );
+
   it('has a role list that still contains the founder role', () => {
     expect(PROJECT_ROLES).toContain(FIRST_ADMIN_ROLE);
   });
