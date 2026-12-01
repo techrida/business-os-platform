@@ -199,12 +199,16 @@ describe('P2 permissions', () => {
     });
   });
 
-  it('gives customer_user only portal grants, at its own company (P3 adds the invoice and payment ones)', () => {
+  it('gives customer_user only portal grants, at its own company (P3 adds the invoice and payment ones, P5 projects)', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.customer_user).toEqual({
       'portal.quotation.read': 'customer_org',
       'portal.quotation.respond': 'customer_org',
       'portal.invoice.read': 'customer_org',
       'portal.payment.submit': 'customer_org',
+      'portal.project.read': 'customer_org',
+      'portal.project.comment': 'customer_org',
+      'portal.document.upload': 'customer_org',
+      'portal.change_request.submit': 'customer_org',
     });
   });
 
@@ -214,7 +218,8 @@ describe('P2 permissions', () => {
       expect(PERMISSIONS.filter((p) => p === permission)).toHaveLength(1);
       expect(DEFAULT_ROLE_PERMISSIONS.founder[permission]).toBe('all');
       for (const [role, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
-        if (role !== 'founder' && role !== 'customer_user') {
+        // P5 (D-P5-13): the customer admin holds every customer_user grant.
+        if (role !== 'founder' && role !== 'customer_user' && role !== 'customer_admin') {
           expect(grants[permission], role).toBeUndefined();
         }
       }
