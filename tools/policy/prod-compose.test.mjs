@@ -649,6 +649,53 @@ test('make-prod-env.sh writes operator values literally and refuses newlines and
   }
 });
 
+// ---------------------------------------------------------------- pinned networks
+
+/** An IPv4 address as a 32-bit unsigned number, and back. */
+const ipv4ToInt = (ip) => {
+  const parts = ip.split('.').map(Number);
+  assert.equal(parts.length, 4, `${ip} is not an IPv4 address`);
+  return parts.reduce((n, p) => n * 256 + p, 0);
+};
+const intToIpv4 = (n) => [24, 16, 8, 0].map((s) => Math.floor(n / 2 ** s) % 256).join('.');
+
+/** The pinned subnet and gateway of a network in compose.prod.yaml; the gateway must be the first host. */
+function pinnedNetwork(name) {
+  const config = prod.networks?.[name]?.ipam?.config;
+  assert.ok(Array.isArray(config) && config.length === 1, `${name} has no pinned ipam config`);
+  const [address, bits] = String(config[0].subnet).split('/');
+  const size = 2 ** (32 - Number(bits));
+  const start = ipv4ToInt(address);
+  assert.equal(start % size, 0, `${name} subnet ${config[0].subnet} is not aligned`);
+  const gateway = intToIpv4(start + 1);
+  assert.equal(config[0].gateway, gateway, `${name} gateway must be the first host`);
+  return { subnet: config[0].subnet, start, size, gateway };
+}
+
+test('prod pins the edge network and trusts only its gateway (the host edge) as a proxy', () => {
+  const { gateway } = pinnedNetwork('edge');
+  const expected = `${gateway}/32`;
+  assert.equal(
+    svc(prod, 'caddy').environment?.CADDY_TRUSTED_PROXIES,
+    `\${CADDY_TRUSTED_PROXIES:-${expected}}`,
+    'prod CADDY_TRUSTED_PROXIES default',
+  );
+  // The base file stays unpinned, so dev and CI projects never collide on one subnet.
+  assert.equal(base.networks?.edge?.ipam, undefined, 'compose.yaml must not pin edge');
+  assert.equal(base.networks?.backend?.ipam, undefined, 'compose.yaml must not pin backend');
+
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const out = join(dir, '.env');
+    runScript(['--out', out, '--runtime-dir', join(dir, 'runtime')], { dir });
+    const written = parseEnv(readWithMode(out).text).CADDY_TRUSTED_PROXIES;
+    assert.equal(written, expected, 'make-prod-env.sh CADDY_TRUSTED_PROXIES');
+    assert.doesNotMatch(written, /^(127\.|::1)/, 'loopback only');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const hasDockerCompose =
   spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 
