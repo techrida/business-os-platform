@@ -73,6 +73,52 @@ describe('ZitadelClient request shapes', () => {
     });
   });
 
+  it('creates a production OIDC app with development mode off when asked', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.createApp]: { applicationId: 'a1', oidcConfiguration: { clientId: 'c1' } },
+    });
+    await client(transport).createOidcApp('p1', {
+      name: 'workspace',
+      redirectUris: ['https://app.bos.techrida.com/auth/callback'],
+      postLogoutRedirectUris: ['https://app.bos.techrida.com/'],
+      developmentMode: false,
+    });
+    expect(calls[0]?.body).toMatchObject({ oidcConfiguration: { developmentMode: false } });
+  });
+
+  it('reports development mode only when ListApplications says it is on', async () => {
+    const listed = (oidcConfiguration: object) =>
+      recording({
+        [ENDPOINTS.listApps]: {
+          applications: [{ applicationId: 'a2', name: 'portal', oidcConfiguration }],
+        },
+      });
+    const on = listed({ clientId: 'c2', developmentMode: true });
+    expect((await client(on.transport).findOidcApp('p1', 'portal'))?.developmentMode).toBe(true);
+    const off = listed({ clientId: 'c2' });
+    expect(await client(off.transport).findOidcApp('p1', 'portal')).not.toHaveProperty(
+      'developmentMode',
+    );
+  });
+
+  it('sends development mode with the redirect lists only when it is given', async () => {
+    const { transport, calls } = recording({});
+    await client(transport).setOidcAppRedirects('p1', 'a2', {
+      redirectUris: ['https://portal.bos.techrida.com/auth/callback'],
+      postLogoutRedirectUris: ['https://portal.bos.techrida.com/'],
+      developmentMode: false,
+    });
+    expect(calls[0]?.body).toEqual({
+      applicationId: 'a2',
+      projectId: 'p1',
+      oidcConfiguration: {
+        redirectUris: ['https://portal.bos.techrida.com/auth/callback'],
+        postLogoutRedirectUris: ['https://portal.bos.techrida.com/'],
+        developmentMode: false,
+      },
+    });
+  });
+
   it('reads an OIDC app with its redirect lists (absent lists mean empty)', async () => {
     const listed = (oidcConfiguration: object) => ({
       applications: [{ applicationId: 'a2', name: 'Business OS portal', oidcConfiguration }],

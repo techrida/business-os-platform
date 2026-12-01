@@ -211,6 +211,8 @@ class FakeProdZitadel implements ProdApi {
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
       redirectUris: [...spec.redirectUris],
       postLogoutRedirectUris: [...spec.postLogoutRedirectUris],
+      // Like the real client: development mode unless the spec turns it off.
+      ...(spec.developmentMode === false ? {} : { developmentMode: true }),
     };
     this.apps.set(spec.name, app);
     return Promise.resolve({ ...app });
@@ -218,13 +220,15 @@ class FakeProdZitadel implements ProdApi {
   setOidcAppRedirects(
     _p: string,
     appId: string,
-    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris'>,
+    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris' | 'developmentMode'>,
   ): Promise<void> {
     this.mutate();
     for (const app of this.apps.values()) {
       if (app.id !== appId) continue;
       app.redirectUris = [...uris.redirectUris];
       app.postLogoutRedirectUris = [...uris.postLogoutRedirectUris];
+      if (uris.developmentMode === false) delete app.developmentMode;
+      if (uris.developmentMode === true) app.developmentMode = true;
     }
     return Promise.resolve();
   }
@@ -868,6 +872,34 @@ describe('runProdBootstrap', () => {
     const saved = parseEnv(await files.read(API_ENV_FILE));
     expect(saved['ZITADEL_PROVISIONER_TOKEN']).toBe(`pat-token-secret-${pat?.id}`);
     expect(saved['ZITADEL_PROVISIONER_TOKEN_ID']).toBe(pat?.id);
+  });
+
+  it('creates the workspace and portal apps outside development mode', async () => {
+    const { api, deps } = setup();
+    await runProdBootstrap(deps);
+    expect(api.apps.get(APP_NAME)?.developmentMode).toBeUndefined();
+    expect(api.apps.get(PORTAL_APP_NAME)?.developmentMode).toBeUndefined();
+  });
+
+  it('pins an existing app to the approved production URIs and turns development mode off', async () => {
+    const { api, deps } = setup();
+    await runProdBootstrap(deps);
+    const app = api.apps.get(PORTAL_APP_NAME)!;
+    app.redirectUris = [
+      'https://portal.bos.techrida.com/auth/callback',
+      'https://evil.example.com/auth/callback',
+    ];
+    app.postLogoutRedirectUris = ['https://evil.example.com/'];
+    app.developmentMode = true;
+    const run = await runProdBootstrap(deps);
+    expect(api.apps.get(PORTAL_APP_NAME)?.redirectUris).toEqual([
+      'https://portal.bos.techrida.com/auth/callback',
+    ]);
+    expect(api.apps.get(PORTAL_APP_NAME)?.postLogoutRedirectUris).toEqual([
+      'https://portal.bos.techrida.com/',
+    ]);
+    expect(api.apps.get(PORTAL_APP_NAME)?.developmentMode).toBeUndefined();
+    expect(run.changes.join('\n')).toMatch(/OIDC app "Business OS portal"/);
   });
 
   it('adds a missing redirect URI without removing the ones already there', async () => {
