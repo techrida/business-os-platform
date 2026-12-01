@@ -1,6 +1,7 @@
 // Migration 0224 (packages/db/migrations/0224_p5_projects_core.sql) writes, for databases that existed before it,
 // what this tool seeds for new ones: the P5 role grants and v1 of the project_budget, change_request and uat_waiver
-// workflows; migration 0226 (0226_p5_project_lifecycle.sql) adds v1 of project_cancellation the same way. The SQL
+// workflows; migration 0226 (0226_p5_project_lifecycle.sql) adds v1 of project_cancellation the same way, and
+// migration 0227 (0227_p5_timesheet_workflow.sql) does the same for v1 of timesheet_entry. The SQL
 // cannot import anything, so it holds literal copies. This test is the drift alarm between them:
 //   * the grant rows are exactly DEFAULT_ROLE_PERMISSIONS's P5 permissions (every role), plus every grant of
 //     customer_admin (its pre-P5 portal ones too, since a tenant with rows reads no code default for a role
@@ -16,6 +17,7 @@ import {
   CHANGE_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
@@ -25,6 +27,10 @@ const SQL = readFileSync(
 );
 const SQL_LIFECYCLE = readFileSync(
   new URL('../../../packages/db/migrations/0226_p5_project_lifecycle.sql', import.meta.url),
+  'utf8',
+);
+const SQL_0227 = readFileSync(
+  new URL('../../../packages/db/migrations/0227_p5_timesheet_workflow.sql', import.meta.url),
   'utf8',
 );
 
@@ -102,6 +108,23 @@ describe('migration 0226 against the seed', () => {
       },
     ]);
     for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+describe('migration 0227 against the seed', () => {
+  it('seeds the same timesheet workflow spec, key and name in 0227 as the seed', () => {
+    expect(sqlWorkflows(SQL_0227)).toEqual([
+      {
+        ord: 1,
+        key: 'timesheet_entry',
+        name: 'Timesheet entry',
+        spec: TIMESHEET_ENTRY_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of sqlWorkflows(SQL_0227)) {
       expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
       expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
     }

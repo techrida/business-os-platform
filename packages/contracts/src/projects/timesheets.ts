@@ -7,6 +7,7 @@
 // Finance and Management manage; the rate in force is frozen onto the entry on the final approval.
 import { z } from 'zod';
 
+import { limitOffset, multi } from '../list-query.js';
 import { CurrencySchema, DecimalString, RateString } from '../money.js';
 import {
   decimalToHundredths,
@@ -123,14 +124,68 @@ export const BulkTimesheetDecisionBodySchema = z
   });
 export type BulkTimesheetDecisionBody = z.infer<typeof BulkTimesheetDecisionBodySchema>;
 
+/**
+ * One outcome per request. `stale`: the request changed since the caller saw it (another version, or already
+ * decided), reload it. `not_permitted`: the caller may not decide it now (not their step yet, not an approver, or
+ * separation of duties). `refused`: the caller may decide it, but the decision was refused for a business reason
+ * the caller can act on, said in `message` (for example no cost rate in force on the work date). `not_found`: no
+ * timesheet approval request with that id in the acting entity.
+ */
+export const BULK_TIMESHEET_DECISION_OUTCOMES = [
+  'done',
+  'stale',
+  'not_permitted',
+  'refused',
+  'not_found',
+] as const;
 export const BulkTimesheetDecisionResultSchema = z.strictObject({
   results: z.array(
     z.strictObject({
       approvalRequestId: p5Id,
-      outcome: z.enum(['done', 'stale', 'not_permitted', 'not_found']),
+      outcome: z.enum(BULK_TIMESHEET_DECISION_OUTCOMES),
+      /** Present with `refused`: why, in words the approver can show. */
+      message: z.string().max(500).optional(),
     }),
   ),
 });
+export type BulkTimesheetDecisionResult = z.infer<typeof BulkTimesheetDecisionResultSchema>;
+
+/**
+ * Query of `GET /v1/timesheets/entries`. `who: 'own'` (the default) lists the caller's entries; `all` needs
+ * `timesheet.read` at `all` scope and lists every entry of the entity the other filters match.
+ */
+export const ListTimesheetEntriesQuerySchema = z.strictObject({
+  who: z.enum(['own', 'all']).default('own'),
+  projectId: p5Id.optional(),
+  userId: p5Id.optional(),
+  status: multi(TimesheetStatusSchema),
+  from: p5Date.optional(),
+  to: p5Date.optional(),
+  ...limitOffset({ max: 200, fallback: 50 }),
+});
+export type ListTimesheetEntriesQuery = z.infer<typeof ListTimesheetEntriesQuerySchema>;
+
+/** Query of `DELETE /v1/timesheets/entries/:id`: the version the caller saw, optional. */
+export const DeleteTimesheetEntryQuerySchema = z.strictObject({
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+});
+
+/** The organisation's workday setting (D-P5-03). `version` is 0 while the default applies (no row yet). */
+export const WorkdaySettingsDtoSchema = z.strictObject({
+  workdayHours: z.string(),
+  version: z.number().int().min(0),
+});
+export type WorkdaySettingsDto = z.infer<typeof WorkdaySettingsDtoSchema>;
+
+/**
+ * Set the workday. Without `expectedVersion` the setting is created or overwritten; with it, 409 when stale. 0 is the
+ * version GET answers while the default applies: it saves only if nobody has saved the setting yet (409 otherwise).
+ */
+export const UpdateWorkdaySettingsBodySchema = z.strictObject({
+  workdayHours: WorkdayHoursSchema,
+  expectedVersion: z.number().int().min(0).optional(),
+});
+export type UpdateWorkdaySettingsBody = z.infer<typeof UpdateWorkdaySettingsBodySchema>;
 
 export const TimesheetEntryDtoSchema = z.strictObject({
   id: p5Id,
@@ -145,9 +200,21 @@ export const TimesheetEntryDtoSchema = z.strictObject({
   description: z.string(),
   status: TimesheetStatusSchema,
   approvalRequestId: p5Id.nullable(),
+  /**
+   * Frozen on the final approval (D-P5-07): the currency of the rate card row in force on the work date, which the
+   * cost and billable figures below are in. Present only for a caller holding `timesheet.cost.read`.
+   */
+  costCurrency: CurrencySchema.nullable().optional(),
   /** Frozen on the final approval (D-P5-07). Present only for a caller holding `timesheet.cost.read`. */
   frozenCostRate: RateString.nullable().optional(),
   computedCost: DecimalString.nullable().optional(),
+  /**
+   * Frozen on the final approval with the cost (0227): the rate card row's billable hourly rate, null when it has
+   * none, and round(hours * rate, 2) for a billable entry or 0 for a non-billable one. Present only for a caller
+   * holding `timesheet.cost.read`.
+   */
+  frozenBillableRate: RateString.nullable().optional(),
+  computedBillableAmount: DecimalString.nullable().optional(),
   version: z.number().int().min(1),
   updatedAt: p5DateTime,
 });
@@ -165,20 +232,41 @@ export type TimesheetApprovalFacts = z.infer<typeof TimesheetApprovalFactsSchema
 
 // --- Employee cost rates (D-P5-07) ---
 
-/** One rate card row: a person's cost from a date, until the next row's date. Rates are never negative. */
+/** A rate given and above zero; absent or null passes (the field is optional). */
+const aboveZeroWhenGiven = (rate: string | null | undefined) =>
+  rate === undefined || rate === null || Number(rate) > 0;
+
+/**
+ * One rate card row: a person's cost from a date, until the next row's date. The cost rates are above zero, as
+ * employee_cost_rates_rates_check requires (hourly_rate > 0, daily_rate null or > 0). The billable hourly rate may be
+ * zero (time billed at nothing), as employee_cost_rates_billable_rates_check allows; a billable day rate, when given,
+ * is above zero like the cost day rate.
+ */
 export const EmployeeCostRateInputSchema = z
   .strictObject({
     userId: p5Id,
     effectiveFrom: p5Date,
     currency: CurrencySchema,
     hourlyRate: RateString,
-    /** Optional; when absent the day rate is the hourly rate times the workday hours. */
+    /** This daily rate is informational because final approval freezes the hourly cost rate and multiplies it by entry hours after converting days to hours. */
     dailyRate: RateString.nullable().optional(),
+    /** The billable hourly rate is null or absent when no billable rate is set. */
+    billableHourlyRate: RateString.nullable().optional(),
+    /** This daily rate is informational because final approval freezes the billable hourly rate and multiplies it by entry hours after converting days to hours. */
+    billableDailyRate: RateString.nullable().optional(),
     note: z.string().max(500).optional(),
   })
   .refine((r) => Number(r.hourlyRate) > 0, {
     path: ['hourlyRate'],
     message: 'Enter a rate above zero',
+  })
+  .refine((r) => aboveZeroWhenGiven(r.dailyRate), {
+    path: ['dailyRate'],
+    message: 'Enter a day rate above zero, or leave it out',
+  })
+  .refine((r) => aboveZeroWhenGiven(r.billableDailyRate), {
+    path: ['billableDailyRate'],
+    message: 'Enter a billable day rate above zero, or leave it out',
   });
 export type EmployeeCostRateInput = z.infer<typeof EmployeeCostRateInputSchema>;
 
@@ -197,9 +285,51 @@ export const EmployeeCostRateDtoSchema = z.strictObject({
   currency: CurrencySchema,
   hourlyRate: RateString,
   dailyRate: RateString.nullable(),
+  billableHourlyRate: RateString.nullable(),
+  billableDailyRate: RateString.nullable(),
   version: z.number().int().min(1),
 });
 export type EmployeeCostRateDto = z.infer<typeof EmployeeCostRateDtoSchema>;
+
+/**
+ * A project's labour rollup (US-211, D-P5-07), read in one snapshot: hours by approval state and, for a caller
+ * holding `project.cost.read`, the approved labour cost and billable amount per currency. Pending hours are those
+ * submitted or approved by the line manager only. Unpriced billable hours are approved billable hours whose rate card
+ * row had no billable rate: they are in `billableHours` but earn nothing in any `billableAmount`, so a reader can
+ * tell missing revenue from zero revenue.
+ */
+export const ProjectLabourRollupDtoSchema = z.strictObject({
+  projectId: p5Id,
+  approvedHours: DecimalString,
+  billableHours: DecimalString,
+  nonBillableHours: DecimalString,
+  /**
+   * Present only with `project.cost.read`, like `currencies`: it tells whose rate card row has no billable rate.
+   */
+  unpricedBillableHours: DecimalString.optional(),
+  pendingHours: DecimalString,
+  /** Present only with `project.cost.read`. One row per currency the frozen rates are in. */
+  currencies: z
+    .array(
+      z.strictObject({
+        currency: CurrencySchema,
+        labourCost: DecimalString,
+        /** The priced billable entries only: the hours in `unpricedBillableHours` add nothing here. */
+        billableAmount: DecimalString,
+        unpricedBillableHours: DecimalString,
+      }),
+    )
+    .optional(),
+  /**
+   * The approved budget, for a caller whose `project.budget.read` reaches the project: `budgetTotal` null when none
+   * is approved. Empty for anyone else.
+   */
+  budget: z.strictObject({
+    budgetTotal: DecimalString.nullable().optional(),
+    budgetCurrency: CurrencySchema.optional(),
+  }),
+});
+export type ProjectLabourRollupDto = z.infer<typeof ProjectLabourRollupDtoSchema>;
 
 /**
  * The rate in force on `date`: the row with the latest `effectiveFrom` on or before it, unless ended before it.

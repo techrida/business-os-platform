@@ -128,13 +128,15 @@ export class ApprovalsSlaService {
           entityId: request.id,
           meta: { seq: step.seq },
         });
-        // An explicit-route request (internal memo) names its approver on the step row, not in the frozen spec:
-        // load that user too, so the reminder goes to the named person (and not to a user who left).
+        // An explicit-route request (internal memo) and a fact_user step name their approver on the step row, not in
+        // the frozen spec: load that user too, so the reminder goes to the named person (and not to a user who left).
         const data = await this.approvals.loadDirectory(
           tx,
           scope,
           spec,
-          step.kind === 'user' && step.userId !== null ? [step.userId] : [],
+          (step.kind === 'user' || step.kind === 'fact_user') && step.userId !== null
+            ? [step.userId]
+            : [],
         );
         // A step whose author named its approver reminds only them (and their delegates), as submit told them.
         const eligible =

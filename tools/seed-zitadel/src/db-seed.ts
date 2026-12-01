@@ -27,6 +27,7 @@ import {
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
@@ -43,6 +44,7 @@ export {
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC,
 };
 
@@ -1166,6 +1168,7 @@ export async function seedKernelRows(
   const changeRequestSpec = WorkflowSpecSchema.parse(CHANGE_REQUEST_WORKFLOW_SPEC);
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
+  const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC);
   // A missing persona fails here, before BEGIN, like a bad spec.
   if (personas && personas.length > 0) devPeople(personas);
   await client.query('BEGIN');
@@ -1287,7 +1290,8 @@ export async function seedKernelRows(
     });
     // P5 (D-P5-08, D-P5-09, D-P5-12): Management on budgets and UAT waivers, Finance on change requests, with the
     // Founder above NPR 1,000,000 unless the Founder raised it (AD8). Migration 0224 adds the same v1 to entities
-    // that existed before it. The timesheet workflow waits for its stage-2 step kind (P5_WORKFLOWS_PENDING).
+    // that existed before it. D-P5-11: timesheet entries go to the line manager, then the Project Manager
+    // (migration 0227 adds that v1 to entities that existed before it).
     changed += await seedWorkflow(client, scope, {
       key: 'project_budget',
       name: 'Project budget',
@@ -1313,6 +1317,13 @@ export async function seedKernelRows(
       name: 'Project cancellation',
       documentType: 'project_cancellation',
       spec: projectCancellationSpec,
+    });
+    // P5-U5: line manager, then Project Manager. Migration 0227 adds the same v1 to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'timesheet_entry',
+      name: 'Timesheet entry',
+      documentType: 'timesheet_entry',
+      spec: timesheetEntrySpec,
     });
     // After the payment terms (the vendor account points at NET30).
     if (personas && personas.length > 0) {

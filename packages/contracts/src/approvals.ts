@@ -43,8 +43,12 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
  * `department_head` (P4 K1, M8): the head of the department in the request's `departmentId` fact
  * approves. When there is no head, or the head is in the request's sodUserIds (the requester), the
  * step goes to `fallbackRole` instead (AD11). The router resolves this when it plans the step.
+ *
+ * `fact_user` (D-P5-11): the user named in the request fact `fact` (a timesheet's Project Manager) approves. When
+ * the fact names nobody, names an SoD person, or (under distinctApprovers) names the user an earlier step resolved to,
+ * the step goes to the first of its `fallbackRoles` that can still take it.
  */
-export const StepKindSchema = z.enum(['role', 'group', 'user', 'department_head']);
+export const StepKindSchema = z.enum(['role', 'group', 'user', 'department_head', 'fact_user']);
 export type StepKind = z.infer<typeof StepKindSchema>;
 
 /** The role a department-head step falls back to when it is not set (AD11). */
@@ -52,7 +56,8 @@ export const DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE = 'operations_head' as const;
 
 /**
  * One approval step. The field named by `kind` (role, group or user) must be present; a
- * department_head step names no target, only its `fallbackRole`.
+ * department_head step names no target, only its `fallbackRole` or `fallbackRoles`; a fact_user step
+ * names its `fact` and its `fallbackRoles`.
  */
 export const StepSpecSchema = z
   .object({
@@ -63,19 +68,55 @@ export const StepSpecSchema = z
     user: z.string().min(1).optional(),
     /** department_head only: who approves when the head cannot. Defaulted to operations_head below. */
     fallbackRole: RoleKeySchema.optional(),
+    /** fact_user only: the request fact that holds the approver's user id. */
+    fact: z.string().min(1).max(64).optional(),
+    /**
+     * department_head and fact_user: the roles tried in order when the person cannot take the step, the last one
+     * taken when none can (so the plan blocks as an empty role step does). Replaces `fallbackRole`.
+     */
+    fallbackRoles: z
+      .array(RoleKeySchema)
+      .min(1)
+      .max(4)
+      .refine((roles) => new Set(roles).size === roles.length, {
+        message: 'fallbackRoles must not repeat a role',
+      })
+      .optional(),
     /** Shown to the approver and kept in the audit trail: why this step exists. */
     reason: z.string().min(1).max(500),
   })
-  .refine((s) => s.kind === 'department_head' || s[s.kind] !== undefined, {
-    path: ['kind'],
-    message: 'the field named by kind (role, group or user) is required',
-  })
+  .refine(
+    (s) => s.kind === 'department_head' || s.kind === 'fact_user' || s[s.kind] !== undefined,
+    {
+      path: ['kind'],
+      message: 'the field named by kind (role, group or user) is required',
+    },
+  )
   .refine((s) => s.kind === 'department_head' || s.fallbackRole === undefined, {
     path: ['fallbackRole'],
     message: 'fallbackRole applies to department_head steps only',
   })
+  .refine((s) => (s.kind === 'fact_user') === (s.fact !== undefined), {
+    path: ['fact'],
+    message: 'fact is required on fact_user steps and applies to them only',
+  })
+  .refine(
+    (s) =>
+      s.kind === 'fact_user'
+        ? s.fallbackRoles !== undefined
+        : s.kind === 'department_head' || s.fallbackRoles === undefined,
+    {
+      path: ['fallbackRoles'],
+      message:
+        'fallbackRoles is required on fact_user steps and applies to department_head steps too',
+    },
+  )
+  .refine((s) => s.fallbackRole === undefined || s.fallbackRoles === undefined, {
+    path: ['fallbackRoles'],
+    message: 'give fallbackRole or fallbackRoles, not both',
+  })
   .transform((s) =>
-    s.kind === 'department_head' && s.fallbackRole === undefined
+    s.kind === 'department_head' && s.fallbackRole === undefined && s.fallbackRoles === undefined
       ? { ...s, fallbackRole: DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE }
       : s,
   );
