@@ -19,11 +19,17 @@ async function ownedDocument(session: Session, projectId: string, documentId: st
 }
 
 export function GET(req: Request, { params }: Params) {
-  return pmRoute(req, params, 200, async (session, { projectId, documentId }) => {
-    const file = latestPmFile(await ownedDocument(session, projectId, documentId));
-    if (!file) throw new RouteRejection('File not found.', 404);
-    return file;
-  });
+  return pmRoute(
+    req,
+    params,
+    200,
+    async (session, { projectId, documentId }) => {
+      const file = latestPmFile(await ownedDocument(session, projectId, documentId));
+      if (!file) throw new RouteRejection('File not found.', 404);
+      return file;
+    },
+    { slide: false },
+  );
 }
 
 export function DELETE(req: Request, { params }: Params) {

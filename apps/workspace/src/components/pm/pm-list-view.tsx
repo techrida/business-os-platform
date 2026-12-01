@@ -13,16 +13,19 @@ import type {
   PmCapabilities,
   PmCycleDto,
   PmDisplayProperties,
+  PmFilterState,
   PmLabelDto,
   PmStateDto,
   PmTeamMember,
   PmWorkItemDto,
 } from './pm-types';
 import {
+  canProgressWorkItem,
   formatWorkItemKey,
   PM_ONLY_CREATE_REASON,
   priorityLabel,
   priorityTone,
+  stateGroupLabel,
 } from './pm-view-model';
 import styles from './pm-list-view.module.css';
 
@@ -230,7 +233,66 @@ export function QuickAddRow({
   );
 }
 
+interface ListGroup {
+  id: string;
+  name: string;
+  items: readonly PmWorkItemDto[];
+  state?: PmStateDto;
+}
+
+function listGroups(
+  items: readonly PmWorkItemDto[],
+  data: ViewData,
+  groupBy: PmFilterState['groupBy'],
+): ListGroup[] {
+  if (groupBy === null) return [{ id: '', name: '', items }];
+  if (groupBy === 'state') {
+    return data.states.map((state) => ({
+      id: state.id,
+      name: state.name,
+      items: data.columns.get(state.id) ?? [],
+      state,
+    }));
+  }
+  const states = new Map(data.states.map((state) => [state.id, state.group]));
+  const groups = new Map<string, { id: string; name: string; items: PmWorkItemDto[] }>();
+  for (const item of items) {
+    function add(key: string, name: string) {
+      const id = groupBy + ':' + key;
+      const group = groups.get(id);
+      if (group) group.items.push(item);
+      else groups.set(id, { id, name, items: [item] });
+    }
+    switch (groupBy) {
+      case 'priority':
+        add(item.priority, priorityLabel(item.priority));
+        break;
+      case 'state_group': {
+        const group = states.get(item.stateId);
+        add(group ?? '', group ? stateGroupLabel(group) : 'Unknown state group');
+        break;
+      }
+      case 'cycle':
+        add(
+          item.cycleId ?? '',
+          item.cycleId ? (data.cycles.get(item.cycleId) ?? 'Unknown cycle') : 'No cycle',
+        );
+        break;
+      case 'assignees':
+        if (!item.assigneeUserIds.length) add('', 'Unassigned');
+        for (const id of item.assigneeUserIds) add(id, data.members.get(id) ?? 'Unknown member');
+        break;
+      case 'labels':
+        if (!item.labelIds.length) add('', 'No labels');
+        for (const id of item.labelIds) add(id, data.labels.get(id)?.name ?? 'Unknown label');
+        break;
+    }
+  }
+  return [...groups.values()];
+}
+
 interface ListProps extends GroupedViewProps {
+  groupBy?: PmFilterState['groupBy'];
   onMoveItem?: (
     item: PmWorkItemDto,
     targetStateId: string,
@@ -241,6 +303,11 @@ interface ListProps extends GroupedViewProps {
 
 export function PmListView(props: ListProps) {
   const data = useViewData(props);
+  const { groupBy = 'state' } = props;
+  const groups = useMemo(
+    () => listGroups(props.items, data, groupBy),
+    [props.items, data, groupBy],
+  );
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState(false);
   async function updateState(item: PmWorkItemDto, stateId: string) {
@@ -255,31 +322,32 @@ export function PmListView(props: ListProps) {
   return (
     <div className={styles.list}>
       {error && <span role="alert">Could not update the state. Try again.</span>}
-      {data.states.map((state) => {
-        const items = data.columns.get(state.id) ?? [];
-        const expanded = !collapsed.has(state.id);
+      {groups.map(({ id, name, state, items }) => {
+        const expanded = !collapsed.has(id);
         return (
-          <section key={state.id} className={styles.group}>
-            <h3>
-              <button
-                type="button"
-                className={styles.heading}
-                aria-expanded={expanded}
-                onClick={() =>
-                  setCollapsed((previous) => {
-                    const next = new Set(previous);
-                    if (next.has(state.id)) next.delete(state.id);
-                    else next.add(state.id);
-                    return next;
-                  })
-                }
-              >
-                <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16} />
-                <StateDot color={state.color} />
-                {state.name}
-                <Badge>{items.length}</Badge>
-              </button>
-            </h3>
+          <section key={id} className={styles.group}>
+            {groupBy !== null && (
+              <h3>
+                <button
+                  type="button"
+                  className={styles.heading}
+                  aria-expanded={expanded}
+                  onClick={() =>
+                    setCollapsed((previous) => {
+                      const next = new Set(previous);
+                      if (next.has(id)) next.delete(id);
+                      else next.add(id);
+                      return next;
+                    })
+                  }
+                >
+                  <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16} />
+                  {state && <StateDot color={state.color} />}
+                  {name}
+                  <Badge>{items.length}</Badge>
+                </button>
+              </h3>
+            )}
             {expanded && (
               <>
                 {items.map((item) => (
@@ -301,9 +369,7 @@ export function PmListView(props: ListProps) {
                     />
                     {props.displayProperties.state &&
                       props.onUpdateState &&
-                      props.capabilities.projectEditable &&
-                      (props.capabilities.canWriteWorkItems ||
-                        item.assigneeUserIds.includes(props.capabilities.currentUserId)) && (
+                      canProgressWorkItem(props.capabilities, item) && (
                         <Select
                           aria-label={`State for ${item.name}`}
                           value={item.stateId}
@@ -313,7 +379,7 @@ export function PmListView(props: ListProps) {
                       )}
                   </div>
                 ))}
-                <QuickAddRow {...props} state={state} />
+                {state && <QuickAddRow {...props} state={state} />}
               </>
             )}
           </section>

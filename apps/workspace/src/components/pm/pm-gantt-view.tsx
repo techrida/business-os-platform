@@ -5,6 +5,7 @@ import {
   addDays,
   calendarDateFromDayNumber,
   currentViewDataWithView,
+  daysInMonth,
   formatDayNumber,
   ganttViews,
   getAddBlockDates,
@@ -13,8 +14,8 @@ import {
   getItemPositionWidth,
   getPositionFromDate,
   getScrollWidth,
+  MAX_DAY_NUMBER,
   monthData,
-  startOfMonthOffset,
   toDayNumber,
   weekdayOfDayNumber,
   type ChartDataType,
@@ -52,23 +53,40 @@ interface GanttProps {
   ) => Promise<void> | void;
 }
 
-function chartTicks(chart: ChartDataType) {
+function chartTicks(chart: ChartDataType, left: number, width: number) {
   const ticks = [];
+  const start = toDayNumber(chart.data.startDate);
   const end = toDayNumber(chart.data.endDate);
-  for (let day = toDayNumber(chart.data.startDate); day <= end;) {
+  const dayWidth = chart.data.dayWidth;
+  const firstVisible = Math.min(end, start + Math.floor(Math.max(0, left) / dayWidth));
+  const lastVisible = Math.min(end, firstVisible + Math.ceil(width / dayWidth));
+  let first = firstVisible;
+  if (chart.key === 'quarter') first -= calendarDateFromDayNumber(first).day - 1;
+  if (chart.key === 'month') first -= weekdayOfDayNumber(first);
+  first = Math.max(start, first);
+  for (let day = first; day <= lastVisible;) {
     const parts = calendarDateFromDayNumber(day);
     const label = monthData(parts.month - 1).abbreviation;
-    const next =
+    const days =
       chart.key === 'quarter'
-        ? startOfMonthOffset(day, 1)
-        : addDays(day, chart.key === 'week' ? 1 : 7 - weekdayOfDayNumber(day));
-    const width = (Math.min(end + 1, next) - day) * chart.data.dayWidth;
+        ? daysInMonth(parts.year, parts.month) - parts.day + 1
+        : chart.key === 'week'
+          ? 1
+          : 7 - weekdayOfDayNumber(day);
+    const count = Math.min(days, end - day + 1);
     ticks.push(
-      <span key={day} style={{ width }}>
+      <span
+        key={day}
+        style={{
+          width: count * dayWidth,
+          marginLeft: day === first ? (day - start) * dayWidth : 0,
+        }}
+      >
         {chart.key === 'quarter' ? `${label} ${parts.year}` : `${label} ${parts.day}`}
       </span>,
     );
-    day = next;
+    if (days > MAX_DAY_NUMBER - day) break;
+    day += days;
   }
   return ticks;
 }
@@ -227,6 +245,7 @@ export function PmGanttView({
   const [zoom, setZoom] = useState<TGanttViews>('month');
   const [error, setError] = useState('');
   const scroll = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ left: 0, width: 0 });
   const editable = capabilities.projectEditable && capabilities.canWriteWorkItems;
   const chart = useMemo(() => {
     const seed = currentViewDataWithView(anchor, zoom)!;
@@ -243,14 +262,26 @@ export function PmGanttView({
     for (const milestone of milestones) include(milestone.dueDate);
     return { ...state, data: { ...state.data, startDate, endDate } };
   }, [anchor, zoom, today, items, milestones]);
-  const ticks = useMemo(() => chartTicks(chart), [chart]);
+  const ticks = useMemo(() => chartTicks(chart, viewport.left, viewport.width), [chart, viewport]);
   const width = getScrollWidth(chart.data.startDate, chart.data.endDate, chart.data.dayWidth);
   const anchorX = getPositionFromDate(chart, anchor, chart.data.dayWidth / 2);
+  const measure = useCallback(() => {
+    const pane = scroll.current;
+    if (pane) setViewport({ left: pane.scrollLeft, width: pane.clientWidth });
+  }, []);
   const center = useCallback(() => {
     const pane = scroll.current;
     if (pane) pane.scrollLeft = anchorX - pane.clientWidth / 2;
-  }, [anchorX]);
+    measure();
+  }, [anchorX, measure]);
   useLayoutEffect(center, [center]);
+  useLayoutEffect(() => {
+    const pane = scroll.current;
+    if (!pane || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [measure]);
   async function update(item: PmWorkItemDto, start: string | null, target: string | null) {
     if (!editable) return;
     setError('');
@@ -335,6 +366,7 @@ export function PmGanttView({
         <div
           className={styles.scroll}
           ref={scroll}
+          onScroll={measure}
           role="region"
           aria-label="Timeline dates"
           tabIndex={0}

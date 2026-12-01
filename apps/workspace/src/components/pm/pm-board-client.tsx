@@ -26,6 +26,7 @@ import { PmListView } from './pm-list-view';
 import { PmSpreadsheetView } from './pm-spreadsheet-view';
 import type { PmBoardInitialData, PmWorkItemDto } from './pm-types';
 import {
+  canProgressWorkItem,
   matchesSearchQuery,
   parsePmFilterSearchParams,
   PM_ONLY_CREATE_REASON,
@@ -149,10 +150,10 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
     [items, optimistic, filters, project.code],
   );
 
-  function changed(item: PmWorkItemDto) {
+  function changed(item: PmWorkItemDto, refreshSiblings = false) {
     setItems((current) => upsert(current, item));
     setDirectory((current) => upsert(current, item));
-    if (lastFilters.current || fetching.current) void refresh();
+    if (refreshSiblings || lastFilters.current || fetching.current) void refresh();
   }
   function recoverConflict() {
     void refresh();
@@ -167,12 +168,13 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
     preview: Partial<PmWorkItemDto>,
     save: () => Promise<PmWorkItemDto>,
     message: string,
+    onSaved: (item: PmWorkItemDto) => void = changed,
   ) {
     if (writing.current.has(item.id)) throw new Error('A change to this work item is being saved.');
     writing.current.add(item.id);
     setOptimistic((current) => ({ ...current, [item.id]: preview }));
     try {
-      changed(await save());
+      onSaved(await save());
       toast.success(message);
     } catch (error) {
       failed(error);
@@ -189,11 +191,8 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
   function update(item: PmWorkItemDto, patch: Partial<UpdatePmWorkItemBody>) {
     const stateOnly = Object.keys(patch).length === 1 && !!patch.stateId;
     if (
-      !capabilities.projectEditable ||
-      !(
-        capabilities.canWriteWorkItems ||
-        (stateOnly && item.assigneeUserIds.includes(capabilities.currentUserId))
-      )
+      !canProgressWorkItem(capabilities, item) ||
+      (!stateOnly && !capabilities.canWriteWorkItems)
     ) {
       throw new Error('This work item is read-only.');
     }
@@ -215,6 +214,13 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
       () =>
         moveWorkItem(project.id, item.id, { expectedVersion: item.version, stateId, sortOrder }),
       'Work item moved.',
+      (moved) => {
+        const collided = items.some(
+          (other) =>
+            other.id !== item.id && other.stateId === stateId && other.sortOrder === sortOrder,
+        );
+        changed(moved, moved.version > item.version + 1 || collided);
+      },
     );
   }
   async function quickAdd(stateId: string, name: string) {
@@ -310,11 +316,17 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
         </Alert>
       )}
       {filters.layout === 'kanban' && (
-        <PmKanbanView {...common} onMoveItem={move} onQuickAdd={quickAdd} />
+        <PmKanbanView
+          {...common}
+          orderBy={filters.orderBy}
+          onMoveItem={move}
+          onQuickAdd={quickAdd}
+        />
       )}
       {filters.layout === 'list' && (
         <PmListView
           {...common}
+          groupBy={filters.groupBy}
           onUpdateState={(item, stateId) => update(item, { stateId })}
           onQuickAdd={quickAdd}
         />

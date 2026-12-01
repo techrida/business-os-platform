@@ -19,6 +19,7 @@ import {
   type TWorkItemFilterProperty,
 } from '@bos/pm-core';
 import type {
+  PmCapabilities,
   PmDisplayProperties,
   PmFilterState,
   PmSavedViewDto,
@@ -27,6 +28,18 @@ import type {
   ProjectDto,
   PmWorkItemDto,
 } from './pm-types';
+
+export function canProgressWorkItem(
+  capabilities: PmCapabilities,
+  item: Pick<PmWorkItemDto, 'assigneeUserIds'>,
+): boolean {
+  if (!capabilities.projectEditable || !capabilities.canProgressWorkItems) return false;
+  return (
+    capabilities.canWriteWorkItems ||
+    capabilities.isProjectManager ||
+    item.assigneeUserIds.includes(capabilities.currentUserId)
+  );
+}
 
 export const DEFAULT_DISPLAY_PROPERTIES: PmDisplayProperties = {
   key: true,

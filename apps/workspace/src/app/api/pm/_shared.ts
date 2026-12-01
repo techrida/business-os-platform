@@ -9,7 +9,7 @@ import {
   jsonResponse,
   routeSession,
 } from '@/lib/bff';
-import type { Session } from '@/lib/session';
+import type { GetSessionOptions, Session } from '@/lib/session';
 
 export const isUuid = (value: string) => z.guid().safeParse(value).success;
 export const bad = (message: string, status = 400) => jsonResponse({ error: { message } }, status);
@@ -57,11 +57,12 @@ export async function pmRoute<P extends Record<string, string>>(
   params: Promise<P>,
   status: number,
   action: (session: Session, params: P) => Promise<unknown>,
+  options: GetSessionOptions = { slide: true },
 ): Promise<Response> {
   if (req.method !== 'GET' && !isSameOrigin(req)) return forbiddenOrigin();
   const ids = await params;
   if (!Object.values(ids).every(isUuid)) return bad('Invalid id.');
-  const session = await routeSession();
+  const session = await routeSession(options);
   if (session instanceof Response) return session;
   try {
     const result = await action(session, ids);

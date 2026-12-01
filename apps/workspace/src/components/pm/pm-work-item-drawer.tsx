@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -48,6 +49,7 @@ import type {
   PmWorkItemRelation,
 } from './pm-types';
 import {
+  canProgressWorkItem,
   formatWorkItemKey,
   PM_ONLY_ASSIGN_REASON,
   PM_ONLY_CREATE_REASON,
@@ -131,9 +133,8 @@ export function PmWorkItemDrawer({
   const projectId = project.id;
   const { currentUserId, projectEditable, isProjectManager } = capabilities;
   const canEditStructure = projectEditable && capabilities.canWriteWorkItems;
-  const canEditProgress =
-    projectEditable &&
-    (capabilities.canWriteWorkItems || item.assigneeUserIds.includes(currentUserId));
+  const canEditProgress = canProgressWorkItem(capabilities, item);
+  const canEditMetadata = canEditProgress && canEditStructure;
   const readonlyReason = !projectEditable
     ? (readonlyProjectReason(project.status) ?? 'This project is read-only.')
     : null;
@@ -152,8 +153,11 @@ export function PmWorkItemDrawer({
         ? 'You do not have permission to create work items.'
         : null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const [draft, setDraft] = useState<Omit<UpdatePmWorkItemBody, 'expectedVersion'>>({});
-  const [description, setDescription] = useState<string | null>(null);
+  const [draft, setDraft] = useState<UpdatePmWorkItemBody | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [description, setDescription] = useState<{ html: string; baseVersion: number } | null>(
+    null,
+  );
   const [childName, setChildName] = useState('');
   const [target, setTarget] = useState('');
   const [relationType, setRelationType] = useState<PmRelationType>('relates_to');
@@ -179,7 +183,8 @@ export function PmWorkItemDrawer({
     fields.startDate && fields.targetDate && fields.startDate > fields.targetDate
       ? 'Target date must be on or after start date.'
       : '';
-  const changeDraft = (patch: typeof draft) => setDraft((previous) => ({ ...previous, ...patch }));
+  const changeDraft = (patch: Omit<UpdatePmWorkItemBody, 'expectedVersion'>) =>
+    setDraft((previous) => ({ expectedVersion: item.version, ...previous, ...patch }));
   const teamName = (id: string) =>
     team.find((person) => person.userId === id)?.displayName ?? `Staff member · ${id.slice(-8)}`;
   const key = (entry: PmWorkItemDto) => formatWorkItemKey(project.code, entry.sequenceId);
@@ -217,7 +222,7 @@ export function PmWorkItemDrawer({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save changes.');
       if (error instanceof PmClientError && error.status === 409) {
-        setDraft({});
+        setConflict(true);
         onConflict();
       }
       return false;
@@ -289,7 +294,7 @@ export function PmWorkItemDrawer({
                   </Button>
                 </Drawer.Close>
               </div>
-              {canEditStructure ? (
+              {canEditMetadata ? (
                 <Input
                   className={styles.title}
                   aria-label="Work item title"
@@ -305,22 +310,58 @@ export function PmWorkItemDrawer({
               )}
             </header>
             <div className={styles.body}>
+              {conflict && (
+                <Alert
+                  tone="warning"
+                  role="alert"
+                  actions={
+                    <>
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        onClick={() => {
+                          setDraft(null);
+                          setDescription(null);
+                          setConflict(false);
+                        }}
+                      >
+                        Discard unsaved edits
+                      </Button>
+                      {(draft || description) && (
+                        <Button
+                          size="small"
+                          variant="secondary"
+                          onClick={() => {
+                            if (draft) setDraft({ ...draft, expectedVersion: item.version });
+                            if (description)
+                              setDescription({ ...description, baseVersion: item.version });
+                            setConflict(false);
+                          }}
+                        >
+                          Keep edits against latest version
+                        </Button>
+                      )}
+                    </>
+                  }
+                >
+                  This work item was updated elsewhere. Review the latest values, or discard your
+                  unsaved edits.
+                </Alert>
+              )}
               <form
                 noValidate
                 id={metadataForm}
                 className={styles.grid}
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (!canEditProgress || dateError || !fields.name?.trim()) return;
-                  const patch = canEditStructure ? draft : { stateId: fields.stateId };
+                  if (!draft || conflict || !canEditProgress || dateError || !fields.name?.trim())
+                    return;
+                  const patch = canEditStructure
+                    ? draft
+                    : { stateId: fields.stateId, expectedVersion: draft.expectedVersion };
                   void mutate(async () => {
-                    onItemChange(
-                      await updateWorkItem(projectId, item.id, {
-                        ...patch,
-                        expectedVersion: item.version,
-                      }),
-                    );
-                    setDraft({});
+                    onItemChange(await updateWorkItem(projectId, item.id, patch));
+                    setDraft(null);
                   }, 'Work item updated.');
                 }}
               >
@@ -343,7 +384,7 @@ export function PmWorkItemDrawer({
                         value,
                         label: priorityLabel(value),
                       }))}
-                      disabled={!canEditStructure || busy}
+                      disabled={!canEditMetadata || busy}
                       value={fields.priority}
                       onChange={(e) =>
                         changeDraft({
@@ -359,7 +400,7 @@ export function PmWorkItemDrawer({
                       {...control}
                       value={fields.startDate ?? ''}
                       max={fields.targetDate ?? undefined}
-                      disabled={!canEditStructure || busy}
+                      disabled={!canEditMetadata || busy}
                       popoverContainer={container ?? undefined}
                       onChange={(value) => changeDraft({ startDate: value || null })}
                     />
@@ -371,7 +412,7 @@ export function PmWorkItemDrawer({
                       {...control}
                       value={fields.targetDate ?? ''}
                       min={fields.startDate ?? undefined}
-                      disabled={!canEditStructure || busy}
+                      disabled={!canEditMetadata || busy}
                       popoverContainer={container ?? undefined}
                       onChange={(value) => changeDraft({ targetDate: value || null })}
                     />
@@ -386,7 +427,7 @@ export function PmWorkItemDrawer({
                       max="99999.99"
                       step="0.01"
                       value={fields.estimateHours ?? ''}
-                      disabled={!canEditStructure || busy}
+                      disabled={!canEditMetadata || busy}
                       onChange={(e) => changeDraft({ estimateHours: e.target.value || null })}
                     />
                   )}
@@ -396,7 +437,7 @@ export function PmWorkItemDrawer({
                     <Select
                       {...control}
                       value={fields.milestoneId ?? ''}
-                      disabled={!canEditStructure || busy}
+                      disabled={!canEditMetadata || busy}
                       options={[
                         { value: '', label: 'No milestone' },
                         ...milestones.map((m) => ({ value: m.id, label: m.title })),
@@ -410,7 +451,7 @@ export function PmWorkItemDrawer({
                     <Select
                       {...control}
                       value={fields.cycleId ?? ''}
-                      disabled={!canEditStructure || busy}
+                      disabled={!canEditMetadata || busy}
                       options={[
                         { value: '', label: 'No cycle' },
                         ...cycles.map((c) => ({ value: c.id, label: c.name })),
@@ -419,7 +460,7 @@ export function PmWorkItemDrawer({
                     />
                   )}
                 </Field>
-                <fieldset className={styles.labelField} disabled={!canEditStructure || busy}>
+                <fieldset className={styles.labelField} disabled={!canEditMetadata || busy}>
                   <legend>Labels</legend>
                   <MultiSelect
                     name="labels"
@@ -478,8 +519,13 @@ export function PmWorkItemDrawer({
                   <>
                     <RichTextEditor
                       label="Description"
-                      value={description ?? item.descriptionHtml}
-                      onChange={setDescription}
+                      value={description?.html ?? item.descriptionHtml}
+                      onChange={(html) =>
+                        setDescription((previous) => ({
+                          html,
+                          baseVersion: previous?.baseVersion ?? item.version,
+                        }))
+                      }
                       disabled={busy}
                       maxChars={200000}
                     />
@@ -487,15 +533,18 @@ export function PmWorkItemDrawer({
                       size="small"
                       variant="secondary"
                       disabled={
-                        busy || description === null || description === item.descriptionHtml
+                        busy ||
+                        conflict ||
+                        description === null ||
+                        description.html === item.descriptionHtml
                       }
                       onClick={() => {
                         if (description !== null)
                           void mutate(async () => {
                             onItemChange(
                               await updateWorkItem(projectId, item.id, {
-                                expectedVersion: item.version,
-                                descriptionHtml: description,
+                                expectedVersion: description.baseVersion,
+                                descriptionHtml: description.html,
                               }),
                             );
                             setDescription(null);
@@ -774,10 +823,7 @@ export function PmWorkItemDrawer({
                   form={metadataForm}
                   type="submit"
                   disabled={
-                    busy ||
-                    Boolean(dateError) ||
-                    !fields.name?.trim() ||
-                    Object.keys(draft).length === 0
+                    busy || Boolean(dateError) || !fields.name?.trim() || conflict || draft === null
                   }
                 >
                   Save changes

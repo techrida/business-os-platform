@@ -714,7 +714,8 @@ export async function hydrateSharedDocuments(
         const document = await getPmDocument(session, shared.documentId);
         return { ...shared, file: latestPmFile(document) };
       } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return { ...shared, file: null };
+        if (err instanceof ApiError && [403, 404].includes(err.status))
+          return { ...shared, file: null };
         throw err;
       }
     }),

@@ -21,12 +21,13 @@ import {
   useViewData,
   type GroupedViewProps,
 } from './pm-list-view';
-import type { PmWorkItemDto, PmStateDto } from './pm-types';
+import type { PmFilterState, PmWorkItemDto, PmStateDto } from './pm-types';
 import { computeKanbanDropOrder, formatWorkItemKey, sortWorkItems } from './pm-view-model';
 import styles from './pm-kanban-view.module.css';
 
 type Edge = 'top' | 'bottom' | null;
 interface KanbanProps extends GroupedViewProps {
+  orderBy?: PmFilterState['orderBy'];
   onMoveItem: (
     item: PmWorkItemDto,
     targetStateId: string,
@@ -41,20 +42,29 @@ export function resolveKanbanDrop(
   targetStateId: string,
   targetItemId: string | null,
   edge: Edge,
+  orderBy: PmFilterState['orderBy'] = 'sort_order',
 ) {
   const item = items.find((entry) => entry.id === sourceId);
   if (!item || !states.some((state) => state.id === targetStateId)) return undefined;
+  const manualOrder = orderBy === 'sort_order';
+  if (!manualOrder && item.stateId === targetStateId) return undefined;
   const column = sortWorkItems(
     items.filter((entry) => entry.stateId === targetStateId),
     'sort_order',
   );
-  const sortOrder = computeKanbanDropOrder(column, sourceId, targetItemId, edge);
+  const sortOrder = computeKanbanDropOrder(
+    column,
+    sourceId,
+    manualOrder ? targetItemId : null,
+    manualOrder ? edge : 'bottom',
+  );
   return sortOrder === undefined ? undefined : { item, targetStateId, sortOrder };
 }
 
 interface BoardContext {
   boardId: string;
   writable: boolean;
+  manualOrder: boolean;
   data: ReturnType<typeof useViewData>;
   props: KanbanProps;
   move: (sourceId: string, stateId: string, targetId: string | null, edge: Edge) => void;
@@ -63,11 +73,15 @@ interface BoardContext {
 function Card({ item, board }: { item: PmWorkItemDto; board: BoardContext }) {
   const ref = useRef<HTMLElement>(null);
   const [edge, setEdge] = useState<Edge>(null);
-  const { boardId, writable, props, data } = board;
+  const { boardId, writable, manualOrder, props, data } = board;
   useEffect(() => {
     const element = ref.current;
     if (!element || !writable) return;
-    const stopDrag = draggable({ element, getInitialData: () => ({ boardId, itemId: item.id }) });
+    const stopDrag = draggable({
+      element,
+      getInitialData: () => ({ boardId, itemId: item.id, stateId: item.stateId }),
+    });
+    if (!manualOrder) return stopDrag;
     const stopTarget = dropTargetForElements({
       element,
       canDrop: ({ source }) => source.data.boardId === boardId,
@@ -89,7 +103,7 @@ function Card({ item, board }: { item: PmWorkItemDto; board: BoardContext }) {
       stopTarget();
       stopDrag();
     };
-  }, [boardId, writable, item.id, item.stateId]);
+  }, [boardId, writable, manualOrder, item.id, item.stateId]);
   return (
     <article ref={ref} className={styles.card} data-edge={edge} data-draggable={writable}>
       {props.displayProperties.key && (
@@ -123,17 +137,18 @@ function Card({ item, board }: { item: PmWorkItemDto; board: BoardContext }) {
 
 function Column({ state, board }: { state: PmStateDto; board: BoardContext }) {
   const ref = useRef<HTMLElement>(null);
-  const { boardId, writable, data, props } = board;
+  const { boardId, writable, manualOrder, data, props } = board;
   useEffect(() => {
     const element = ref.current;
     if (!element || !writable) return;
     return dropTargetForElements({
       element,
-      canDrop: ({ source }) => source.data.boardId === boardId,
+      canDrop: ({ source }) =>
+        source.data.boardId === boardId && (manualOrder || source.data.stateId !== state.id),
       getData: () => ({ boardId, stateId: state.id }),
     });
-  }, [boardId, writable, state.id]);
-  const items = sortWorkItems(data.columns.get(state.id) ?? [], 'sort_order');
+  }, [boardId, writable, manualOrder, state.id]);
+  const items = data.columns.get(state.id) ?? [];
   return (
     <section ref={ref} className={styles.column} aria-label={state.name}>
       <h3 className={styles.heading}>
@@ -155,11 +170,11 @@ export function PmKanbanView(props: KanbanProps) {
   const data = useViewData(props);
   const writable = props.capabilities.projectEditable && props.capabilities.canWriteWorkItems;
   const [error, setError] = useState(false);
-  const { items, states, onMoveItem } = props;
+  const { items, states, onMoveItem, orderBy = 'sort_order' } = props;
   const move = useCallback(
     async (sourceId: string, stateId: string, targetId: string | null, edge: Edge) => {
       if (!writable) return;
-      const drop = resolveKanbanDrop(items, states, sourceId, stateId, targetId, edge);
+      const drop = resolveKanbanDrop(items, states, sourceId, stateId, targetId, edge, orderBy);
       if (!drop) return;
       setError(false);
       try {
@@ -168,7 +183,7 @@ export function PmKanbanView(props: KanbanProps) {
         setError(true);
       }
     },
-    [items, states, onMoveItem, writable],
+    [items, states, onMoveItem, writable, orderBy],
   );
   const hasStates = states.length > 0;
   useEffect(() => {
@@ -204,7 +219,7 @@ export function PmKanbanView(props: KanbanProps) {
     };
   }, [boardId, writable, hasStates, move]);
   if (!hasStates) return <EmptyState title="No project states" />;
-  const board = { boardId, writable, props, data, move };
+  const board = { boardId, writable, manualOrder: orderBy === 'sort_order', props, data, move };
   return (
     <>
       {error && <span role="alert">Could not move the item. Try again.</span>}

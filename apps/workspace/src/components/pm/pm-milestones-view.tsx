@@ -628,7 +628,7 @@ export function PmMilestonesView(props: Props) {
           {readOnly}
         </Alert>
       )}
-      <Panel title="Milestones & D15 billing schedule">
+      <Panel title="Milestones and billing schedule">
         {milestones.length === 0 && <EmptyState headingLevel={3} title="No milestones yet" />}
         {[...milestones]
           .sort((a, b) => a.seq - b.seq)

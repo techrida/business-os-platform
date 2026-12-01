@@ -25,7 +25,12 @@ import {
   type PmViewProps,
 } from './pm-list-view';
 import type { PmWorkItemDto } from './pm-types';
-import { formatWorkItemKey, priorityLabel, priorityTone } from './pm-view-model';
+import {
+  canProgressWorkItem,
+  formatWorkItemKey,
+  priorityLabel,
+  priorityTone,
+} from './pm-view-model';
 import styles from './pm-spreadsheet-view.module.css';
 
 interface SpreadsheetProps extends PmViewProps {
@@ -95,7 +100,10 @@ export function PmSpreadsheetView(props: SpreadsheetProps) {
   const rows = useMemo(() => [...items], [items]);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [error, setError] = useState('');
-  const writable = capabilities.projectEditable && capabilities.canWriteWorkItems;
+  const writable =
+    capabilities.projectEditable &&
+    capabilities.canProgressWorkItems &&
+    capabilities.canWriteWorkItems;
   const update = useCallback(
     async (item: PmWorkItemDto, patch: Partial<UpdatePmWorkItemBody>) => {
       setError('');
@@ -171,8 +179,7 @@ export function PmSpreadsheetView(props: SpreadsheetProps) {
         header: 'State',
         cell: ({ row, getValue }) => {
           const item = row.original;
-          return capabilities.projectEditable &&
-            (writable || item.assigneeUserIds.includes(capabilities.currentUserId)) ? (
+          return canProgressWorkItem(capabilities, item) ? (
             <Select
               aria-label={`State for ${item.name}`}
               options={states}
@@ -295,15 +302,7 @@ export function PmSpreadsheetView(props: SpreadsheetProps) {
         },
       ),
     ];
-  }, [
-    data,
-    projectCode,
-    capabilities.currentUserId,
-    capabilities.projectEditable,
-    writable,
-    onSelectItem,
-    update,
-  ]);
+  }, [data, projectCode, capabilities, writable, onSelectItem, update]);
   const table = useReactTable({
     data: rows,
     columns: columns as LegacyColumnDef<PmWorkItemDto>[],
