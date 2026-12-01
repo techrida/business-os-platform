@@ -291,6 +291,37 @@ describe('P1 kernel settings', () => {
     }
   });
 
+  it('refuses a private key pasted into POSTAL_WEBHOOK_PUBLIC_KEY, in any form, without echoing it', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pkcs8 = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const pkcs1 = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
+    const pkcs8Der = privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+    const pkcs1Der = privateKey.export({ type: 'pkcs1', format: 'der' }).toString('base64');
+    const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    for (const bad of [pkcs8, pkcs1, pkcs8Der, pkcs1Der, `${publicPem}\n${pkcs8}`]) {
+      const list = problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: bad }));
+      expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
+      for (const line of bad.split('\n').filter((l) => l.length > 20)) {
+        expect(list.join('\n')).not.toContain(line);
+      }
+    }
+  });
+
+  it('accepts only the PUBLIC KEY and RSA PUBLIC KEY PEM labels', () => {
+    const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const body = publicKey
+      .export({ type: 'spki', format: 'pem' })
+      .toString()
+      .replace(/-+[A-Z ]+-+/g, '')
+      .trim();
+    const relabelled = `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`;
+    expect(
+      problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: relabelled })).map(
+        (p) => p.split(':')[0],
+      ),
+    ).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
+  });
+
   it('treats blank DOCS_LINK_SECRET and ZITADEL_ACTIONS_SIGNING_KEY as unset, and still requires DOCS_LINK_SECRET in production', () => {
     for (const blank of ['', '   ']) {
       expect(loadAppConfig({ ...base, DOCS_LINK_SECRET: blank }).DOCS_LINK_SECRET).toBeUndefined();
