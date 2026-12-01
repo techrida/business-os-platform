@@ -163,11 +163,13 @@ it('shows all eight tabs with correct links', async () => {
     ['Milestones', `/projects/${ID}/milestones`],
     ['Cycles', `/projects/${ID}/cycles`],
     ['Budget', `/projects/${ID}/budget`],
+    ['Change Requests', `/projects/${ID}/change-requests`],
+    ['UAT', `/projects/${ID}/uat`],
     ['Closure', `/projects/${ID}/closure`],
   ]);
 });
 
-it.each(['board', 'milestones', 'cycles', 'budget', 'closure'])(
+it.each(['board', 'milestones', 'cycles', 'budget', 'change-requests', 'uat', 'closure'])(
   'selects the %s route in the shared project navigation',
   async (section) => {
     const href = `/projects/${ID}/${section}`;
