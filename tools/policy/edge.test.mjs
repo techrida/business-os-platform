@@ -323,9 +323,19 @@ test('the prod docs export the internal root CA with export-ca.sh to the path th
   assert.match(script, /^src="\/data\/caddy\/pki\/authorities\/local\/root\.crt"$/m);
   assert.match(read('infra/compose/compose.yaml'), /- caddy-data:\/data$/m);
   // One stable host path: the runtime dir file that x-prod-ca-mount mounts into api, worker, workspace and portal.
-  assert.match(prod, /source: \$\{BOS_RUNTIME_DIR:\?set BOS_RUNTIME_DIR in \.env\}\/caddy-root\.crt$/m);
-  assert.match(prod, /bash infra\/scripts\/export-ca\.sh --out "\$BOS_RUNTIME_DIR\/caddy-root\.crt"/);
-  assert.doesNotMatch(prod, /docker compose \.\.\. cp caddy:/, 'the old non-atomic docker compose cp step');
+  assert.match(
+    prod,
+    /source: \$\{BOS_RUNTIME_DIR:\?set BOS_RUNTIME_DIR in \.env\}\/caddy-root\.crt$/m,
+  );
+  assert.match(
+    prod,
+    /bash infra\/scripts\/export-ca\.sh --out "\$BOS_RUNTIME_DIR\/caddy-root\.crt"/,
+  );
+  assert.doesNotMatch(
+    prod,
+    /docker compose \.\.\. cp caddy:/,
+    'the old non-atomic docker compose cp step',
+  );
   // make-prod-env.sh points at the same command with the resolved runtime dir: infra/scripts/export-ca.sh in a
   // checkout (scripts/export-ca.sh from a release bundle, checked in prod-compose.test.mjs).
   const makeProdEnv = read('infra/scripts/make-prod-env.sh');

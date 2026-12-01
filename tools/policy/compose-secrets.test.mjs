@@ -235,7 +235,10 @@ test('the reader finds the services the rules below depend on', () => {
     assert.ok(base.services?.[name], `compose.yaml has no service ${name}`);
   }
   // The dev seed is defined in compose.dev.yaml only, so prod never carries it.
-  assert.ok(overlays['compose.dev.yaml'].services?.['seed-zitadel'], 'compose.dev.yaml has no seed-zitadel');
+  assert.ok(
+    overlays['compose.dev.yaml'].services?.['seed-zitadel'],
+    'compose.dev.yaml has no seed-zitadel',
+  );
 });
 
 // ---------------------------------------------------------------- the rules
