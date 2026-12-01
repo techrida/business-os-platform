@@ -1,3 +1,4 @@
+import { createPublicKey, type KeyObject } from 'node:crypto';
 import { inspect } from 'node:util';
 
 import { MAX_UPLOAD_BYTES } from '@bos/contracts';
@@ -265,6 +266,35 @@ function issuerProblem(issuer: string, nodeEnv: string): string | undefined {
   return undefined;
 }
 
+/**
+ * An RSA public key from a PEM (`PUBLIC KEY` or `RSA PUBLIC KEY`), from the base64 of its DER (SPKI or PKCS#1, as
+ * Postal shows it), or from a DKIM-style `v=DKIM1; ... p=<base64>;` record. Undefined for anything else; never throws.
+ */
+export function parseRsaPublicKey(raw: string): KeyObject | undefined {
+  const text = raw.trim();
+  const candidates: Array<() => KeyObject> = [];
+  if (text.includes('-----BEGIN')) {
+    candidates.push(() => createPublicKey(text));
+  } else {
+    const b64 = (/(?:^|;)\s*p=([^;]*)/.exec(text)?.[1] ?? text).replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return undefined;
+    const der = Buffer.from(b64, 'base64');
+    candidates.push(
+      () => createPublicKey({ key: der, format: 'der', type: 'spki' }),
+      () => createPublicKey({ key: der, format: 'der', type: 'pkcs1' }),
+    );
+  }
+  for (const build of candidates) {
+    try {
+      const key = build();
+      if (key.asymmetricKeyType === 'rsa') return key;
+    } catch {
+      // Not this encoding: try the next one.
+    }
+  }
+  return undefined;
+}
+
 /** An optional value where blank means unset, as compose writes `${VAR:-}` for an unset variable. */
 const blankAsUnset = z
   .string()
@@ -299,10 +329,19 @@ const apiShape = {
   DOCS_LINK_SECRET: blankAsUnset.pipe(z.string().min(32).optional()),
   // At least 32 characters when present (a short HMAC key is brute-forceable); blank still counts as unset.
   ZITADEL_ACTIONS_SIGNING_KEY: blankAsUnsetRaw.pipe(z.string().min(32).optional()),
-  // Shared secret for the Postal bounce webhook (HMAC-SHA256 of the raw body). Optional on purpose,
-  // like the ZITADEL key: with no secret the hook answers 401 to everyone (deny by default).
-  // Blank counts as unset so an empty `POSTAL_WEBHOOK_SECRET=` line (as in .env.example) does not block startup.
-  POSTAL_WEBHOOK_SECRET: blankAsUnsetRaw.pipe(z.string().min(32).optional()),
+  // The Postal server's public RSA key, which verifies its bounce webhook (Postal signs the raw body with its own
+  // signing key; see verifyPostalSignature). Optional on purpose, like the ZITADEL key: with no key the hook
+  // answers 401 to everyone (deny by default). Blank counts as unset. Accepts the one-line base64 Postal shows
+  // (the `p=` of its DKIM-style record), the whole `v=DKIM1; ... p=...;` record, or a PEM.
+  POSTAL_WEBHOOK_PUBLIC_KEY: blankAsUnset.pipe(
+    z
+      .string()
+      .refine(
+        (v) => parseRsaPublicKey(v) !== undefined,
+        'must be an RSA public key (PEM, or the base64 Postal shows)',
+      )
+      .optional(),
+  ),
   // Field-level encryption keyring (M20), see parseFieldKeyring for the format. Required in production;
   // blank counts as unset. Parsed into a FieldKeyring, so the raw string never stays on the config.
   FIELD_ENC_KEYS: blankAsUnset,
@@ -572,8 +611,8 @@ export abstract class AppConfig extends CoreConfig {
   /** API-only secrets: undefined outside production when unset (see CoreConfig's token). */
   abstract readonly DOCS_LINK_SECRET?: string | undefined;
   abstract readonly ZITADEL_ACTIONS_SIGNING_KEY?: string | undefined;
-  /** Postal bounce webhook secret; undefined means the webhook refuses every call. */
-  abstract readonly POSTAL_WEBHOOK_SECRET?: string | undefined;
+  /** The Postal server's public key, as configured (see parseRsaPublicKey); undefined means the webhook refuses every call. */
+  abstract readonly POSTAL_WEBHOOK_PUBLIC_KEY?: string | undefined;
   /**
    * The field-encryption keyring (FIELD_ENC_KEYS, FIELD_ENC_ACTIVE_KID and FIELD_ENC_FP_KID, parsed).
    * Always set in production; undefined outside production when unset, and CryptoModule then refuses
