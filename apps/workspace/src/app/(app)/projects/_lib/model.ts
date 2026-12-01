@@ -1,0 +1,43 @@
+import type { ProjectStatus, ProjectDto } from '@bos/contracts';
+
+export const STATUS_LABEL: Record<ProjectStatus, string> = {
+  draft: 'Draft',
+  planned: 'Planned',
+  active: 'Active',
+  on_hold: 'On Hold',
+  awaiting_customer: 'Awaiting Customer',
+  uat: 'UAT',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+export const STATUS_TONE = {
+  draft: 'neutral',
+  planned: 'info',
+  active: 'success',
+  on_hold: 'warning',
+  awaiting_customer: 'warning',
+  uat: 'info',
+  completed: 'success',
+  cancelled: 'error',
+} as const;
+export const label = (value: string) =>
+  value.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+export const canCreateProject = (roles: readonly string[], granted: boolean) =>
+  granted && roles.some((role) => ['founder', 'management', 'pmo'].includes(role));
+export const canEditPlan = (project: ProjectDto, granted: boolean) =>
+  granted && (project.status === 'draft' || project.status === 'planned');
+export async function projectCommand(
+  path: string,
+  method: 'POST' | 'PATCH',
+  body: unknown,
+  key?: string,
+): Promise<ProjectDto> {
+  const response = await fetch(path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data?.error?.message ?? 'The project could not be saved.');
+  return data;
+}
