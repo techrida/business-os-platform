@@ -18,7 +18,7 @@ vi.mock('@/components/ui/toast', () => ({
   toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }));
 const { Logger } = await import('./logger');
-const { EntriesTable } = await import('./my-time');
+const { EntriesTable, MyTime } = await import('./my-time');
 const { Approvals } = await import('./approvals');
 let mounted: Awaited<ReturnType<typeof mountForm>>;
 beforeEach(() => {
@@ -278,5 +278,56 @@ describe('Returned entries', () => {
     );
     expect(mounted.container.textContent).toContain('Returned');
     expect(mounted.container.textContent).toContain('Please include meeting notes');
+  });
+});
+
+describe('Logger draft preservation', () => {
+  it.each(['delete', 'submit'])('preserves unsaved form values after row %s', async (kind) => {
+    actions.deleteEntryAction.mockResolvedValue({ ok: true });
+    actions.submitEntriesAction.mockResolvedValue({ ok: true });
+    mounted = await mountForm(
+      <MyTime
+        today="2026-12-01"
+        settings={{ ok: true, data: { workdayHours: '7.5', version: 1 } }}
+        entries={{ ok: true, data: { rows: [entry], total: 1 } }}
+        projects={[]}
+        canWrite
+        canSubmit
+        canCost={false}
+        from="2026-12-01"
+        to="2026-12-01"
+        status=""
+        offset={0}
+      />,
+    );
+    const quantity = [...mounted.container.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Quantity',
+    )!;
+    await typeKeys(document.getElementById(quantity.htmlFor), '3.25');
+    const textarea = mounted.container.querySelector('textarea')!;
+    await act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        textarea,
+        'Unsaved work',
+      );
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      return Promise.resolve();
+    });
+    if (kind === 'delete') {
+      await click(button('Delete'));
+      await click(button('Delete entry'));
+      expect(actions.deleteEntryAction).toHaveBeenCalled();
+    } else {
+      await click(mounted.container.querySelector('[aria-label="Select entry Draft work"]'));
+      await click(button('Submit for approval'));
+      expect(actions.submitEntriesAction).toHaveBeenCalled();
+    }
+    expect(mounted.container.querySelector('textarea')?.value).toBe('Unsaved work');
+    const currentQuantity = [...mounted.container.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Quantity',
+    )!;
+    expect((document.getElementById(currentQuantity.htmlFor) as HTMLInputElement).value).toBe(
+      '3.25',
+    );
   });
 });
