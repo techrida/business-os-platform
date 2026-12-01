@@ -25,6 +25,7 @@ interface Group {
   project: PortalProjectSummary;
   milestones: PortalProjectMilestone[];
   documents: PortalSharedDocument[];
+  filesUnavailable: boolean;
 }
 interface Access {
   canSignOff: boolean;
@@ -147,7 +148,11 @@ function DeliveryProject({
           })}
         </ul>
       ) : (
-        <p className={styles.date}>No files shared yet.</p>
+        <p className={styles.date}>
+          {group.filesUnavailable
+            ? 'Shared files could not be loaded. Refresh the page to try again.'
+            : 'No files shared yet.'}
+        </p>
       )}
       {signing && (
         <MilestoneSignoffDialog
