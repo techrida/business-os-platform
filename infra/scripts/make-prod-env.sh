@@ -369,4 +369,5 @@ case $(unquote "${final[CADDY_TRUSTED_PROXIES]}") in
     ;;
 esac
 [ -f "$runtime_dir/caddy-root.crt" ] ||
-  echo "make-prod-env: put the edge CA at $runtime_dir/caddy-root.crt before starting the app profile" >&2
+  echo "make-prod-env: once core is up, export the edge CA before starting the app profile:" \
+    "bash infra/scripts/export-ca.sh --out $runtime_dir/caddy-root.crt" >&2

@@ -33,9 +33,14 @@
 #
 # First start, in order (not yet run on a real server):
 #   1. core:      ... --profile core up -d --wait
-#   2. edge CA:   docker compose ... cp caddy:/data/caddy/pki/authorities/local/root.crt "$BOS_RUNTIME_DIR/caddy-root.crt"
-#                 then chmod 644 "$BOS_RUNTIME_DIR/caddy-root.crt": the app containers run as non-root users and must
-#                 be able to read it (docker compose cp keeps the container's mode, which may not allow that).
+#   2. edge CA:   bash infra/scripts/export-ca.sh --out "$BOS_RUNTIME_DIR/caddy-root.crt"
+#                 (BOS_RUNTIME_DIR as written in .env; make-prod-env.sh prints this command with the path filled in).
+#                 It copies Caddy's internal root CA (/data/caddy/pki/authorities/local/root.crt in the caddy-data
+#                 volume) from the running caddy of project bos (compose.yaml `name:`; --project for another) and
+#                 writes it atomically with mode 0644, which the non-root app containers need. That one file is the
+#                 stable path: api, worker, workspace and portal mount it read-only (x-prod-ca-mount below), and the
+#                 host edge pins the same CA (mount a copy of it read-only there). Re-run after the caddy-data volume
+#                 is wiped: Caddy then makes a new CA.
 #   3. migrate:   ... --profile app run --rm migrate
 #   4. bootstrap: ... --profile tools run --rm bootstrap-prod
 #      (set BOS_FIRST_ADMIN_EMAIL, _GIVEN_NAME, _FAMILY_NAME and _PASSWORD for the first run; the password is never

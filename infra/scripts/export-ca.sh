@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copies Caddy's local root certificate (the public half of the `tls internal` CA) out of the running caddy
 # container of a compose project. Works for dev (project `bos`) and for a prod stack on its own project name.
+# Prod: bash infra/scripts/export-ca.sh --out "$BOS_RUNTIME_DIR/caddy-root.crt" (see compose.prod.yaml, step 2).
 # Node processes use the file through NODE_EXTRA_CA_CERTS; trust-dev-ca.ps1 imports it into Windows.
 # Safe to re-run. If the caddy-data volume is wiped, Caddy creates a NEW root CA: run this again and trust it again.
 set -euo pipefail
