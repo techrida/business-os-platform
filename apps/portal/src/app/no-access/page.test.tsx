@@ -1,4 +1,3 @@
-import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,7 +22,7 @@ const session = (orgKind: Session['orgKind']): Session => ({
   orgId: 'org-1',
   orgKind,
   partyId: '00000000-0000-4000-8000-0000000000aa',
-  roles: [],
+  roles: [orgKind === 'customer' ? 'customer_user' : 'vendor_user'],
   accessToken: 'access',
   accessExp: 1_900_000_000,
   createdAt: 1,
@@ -38,17 +37,28 @@ beforeEach(() => {
 // It used to redirect anyone with a session to `/`. For a vendor that looped (`/` sends vendors
 // on to /vendor), and for a customer whose landing page the API refused it bounced back here.
 describe('/no-access', () => {
-  it.each([
-    ['without a session', null],
-    ['for a signed-in customer', session('customer')],
-    ['for a signed-in vendor', session('vendor')],
-  ])('renders its notice with a sign-out form %s, and never redirects', async (_label, s) => {
-    m.getSession.mockResolvedValue(s);
-    // Promise.resolve: the page is synchronous now, but the test holds if it turns async again.
-    const html = renderToStaticMarkup((await Promise.resolve(NoAccessPage())) as ReactElement);
-    expect(m.redirect).not.toHaveBeenCalled();
-    expect(html).toContain('Your account is not set up yet');
-    expect(html).toContain('action="/auth/logout"');
-    expect(html).toContain('method="post"');
-  });
+  it.each([null, { ...session('customer'), partyId: null }])(
+    'shows the setup notice when the account has no company link',
+    async (account) => {
+      m.getSession.mockResolvedValue(account);
+      const html = renderToStaticMarkup(await NoAccessPage());
+      expect(html).toContain('Your account is not set up yet');
+      expect(html).toContain('not linked to a company record');
+      expect(html).toContain('action="/auth/logout"');
+      expect(m.redirect).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['customer', 'vendor'] as const)(
+    'shows a page-access notice for a linked %s',
+    async (kind) => {
+      m.getSession.mockResolvedValue(session(kind));
+      const html = renderToStaticMarkup(await NoAccessPage());
+      expect(html).toContain('You do not have access to this page');
+      expect(html).not.toContain('not linked to a company record');
+      expect(html).toContain('action="/auth/logout"');
+      expect(html).toContain('method="post"');
+      expect(m.redirect).not.toHaveBeenCalled();
+    },
+  );
 });
