@@ -1,0 +1,105 @@
+.list {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  min-width: 0;
+}
+.group {
+  min-width: 0;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-default);
+}
+.group h3 {
+  margin: 0;
+}
+.heading,
+.row,
+.details,
+.person,
+.form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing-content-gap) / 2);
+}
+.heading,
+.title {
+  font: inherit;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.heading {
+  border: 0;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-lg);
+  width: 100%;
+  text-align: start;
+  padding: var(--spacing-content-gap);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+.dot {
+  display: inline-block;
+  inline-size: 0.65em;
+  block-size: 0.65em;
+  flex: none;
+  border-radius: var(--radius-full);
+}
+.row {
+  padding: var(--spacing-content-gap);
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+}
+.row code,
+.details {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+.title {
+  flex: 1 1 12rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-weight: var(--font-weight-medium);
+}
+.title:hover {
+  text-decoration: underline;
+}
+.details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.details:empty {
+  display: none;
+}
+.person {
+  display: inline-flex;
+  flex-wrap: nowrap;
+}
+.add {
+  margin: calc(var(--spacing-content-gap) / 2);
+}
+.add[aria-disabled='true'] {
+  color: var(--text-disabled);
+  cursor: default;
+}
+.form {
+  padding: calc(var(--spacing-content-gap) / 2);
+}
+.form input {
+  flex: 1 1 9rem;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  border: var(--border-width-thin) solid var(--input-border);
+  border-radius: var(--radius-md);
+  padding: calc(var(--spacing-content-gap) / 2);
+  color: var(--input-text);
+  background: var(--input-bg);
+}
+@media (max-width: 36rem) {
+  .row .details {
+    flex-basis: 100%;
+  }
+}

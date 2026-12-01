@@ -1,0 +1,63 @@
+.view,
+.stack,
+.entry,
+.list,
+.progress {
+  display: grid;
+  min-width: 0;
+  gap: var(--spacing-content-gap);
+}
+.view {
+  gap: var(--spacing-section);
+}
+.entry {
+  align-items: start;
+  padding-block: var(--spacing-page);
+  border: 0;
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+}
+.heading,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-content-gap);
+}
+.heading {
+  justify-content: space-between;
+}
+.heading h3,
+.body,
+.list {
+  margin: 0;
+}
+.heading h3 {
+  font-size: var(--font-size-h3);
+}
+.body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.row time {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}
+.list {
+  list-style: none;
+  padding: 0;
+}
+.progress progress {
+  width: 100%;
+  accent-color: var(--progress-fill-bg);
+}
+.stack > button,
+.entry > a {
+  justify-self: start;
+}
+
+.mutedAction {
+  display: inline-flex;
+}
+.mutedAction button {
+  pointer-events: none;
+}
