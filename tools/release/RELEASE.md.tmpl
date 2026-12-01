@@ -10,6 +10,12 @@ Docker Compose v2.24.4 or later (`docker compose version --short`; `scripts/bos-
 
 The host runs the crestiaOS edge: the external Docker network `edge` exists (`compose/compose.edge.yaml`).
 
+For GitHub Container Registry (GHCR), set each `ghcr.io/techrida/bos-*` package public or give the host pull credentials for every image. Install GnuPG (`gpg`) and use an interactive root shell for secrets archive operations.
+
+## Known gaps
+
+v0.5.0 supports recovery on the same host only. Before storing real data, keep independent off-host copies of both repositories (`bos_pgbackrest-repo` and `bos_files-restic-repo`) and rehearse a physical restore with the encrypted secrets archive. The default repository volumes share the database host and disk. The scratch drill alone does not prove recovery after losing that disk.
+
 ## How to run compose
 
 Every command below runs from the unpacked bundle directory (`bos-release-{{tag}}`), in a root shell (`sudo -i`; plain `sudo` drops the exported variable). The production env file lives outside the bundle, owned by root, mode 0600:
@@ -106,19 +112,21 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
     A bootstrap-prod run holds `bootstrap-prod.lock` in the runtime directory and removes it when it ends; a second run refuses while it is there. If a run was killed and left it behind, delete `/var/lib/bos/runtime/bootstrap-prod.lock` only after `docker ps` shows no running bootstrap-prod container.
 
-13. Back up the runtime directory, the env file and the login client's PAT together, then copy the archive off this host. They hold `ZITADEL_MASTERKEY`, the backup passphrases and the provisioner PAT; no backup restores without them. `login-client.pat` lives only in the `bos_zitadel-bootstrap` Docker volume, and zitadel-api writes it only when it first creates the instance, so the archive carries a copy under `zitadel-bootstrap/`. Never write the archive into the bundle, which the next release replaces:
+13. Back up the runtime directory, the env file and the login client's PAT together, then copy the archive off this host. They hold `ZITADEL_MASTERKEY`, the backup passphrases and the provisioner PAT; no backup restores without them. `login-client.pat` lives only in the `bos_zitadel-bootstrap` Docker volume, and zitadel-api writes it only when it first creates the instance, so the archive carries a copy under `zitadel-bootstrap/`. Enter a separate archive passphrase at the GnuPG prompt and keep it in a separate password manager. Never write the archive into the bundle, which the next release replaces:
 
     ```sh
     (
-      set -e
+      set -eo pipefail
       umask 077
       install -d -m 700 /var/backups/bos
-      stage=$(mktemp -d)
+      stage=$(mktemp -d /var/backups/bos/.secrets.XXXXXXXX)
       trap 'rm -rf "$stage"' EXIT
       mkdir "$stage/zitadel-bootstrap"
       $DC --profile core exec -T zitadel-login cat /zitadel/bootstrap/login-client.pat > "$stage/zitadel-bootstrap/login-client.pat"
       test -s "$stage/zitadel-bootstrap/login-client.pat"
-      tar -czf "/var/backups/bos/bos-secrets-$(date +%F).tar.gz" --exclude=var/lib/bos/runtime/bootstrap-prod.lock -C / etc/bos/bos.env var/lib/bos/runtime -C "$stage" zitadel-bootstrap
+      tar -czf - --exclude=var/lib/bos/runtime/bootstrap-prod.lock -C / etc/bos/bos.env var/lib/bos/runtime -C "$stage" zitadel-bootstrap | \
+        gpg --symmetric --cipher-algo AES256 --output "$stage/archive.gpg"
+      ln "$stage/archive.gpg" "/var/backups/bos/bos-secrets-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
     )
     ```
 
@@ -130,43 +138,40 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
 ### Restoring the secrets archive
 
-Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` nor `/var/lib/bos/runtime`, from the unpacked bundle (first install step 1), in this order. Nothing in core may start before step 4: zitadel-api on an empty `zitadel` database creates a new instance.
+Same-host rebuild only. Use stopped services, empty recovery volumes for the data to be restored, and intact backup repositories. Preserve existing data volumes separately. From the unpacked bundle, export `BOS_ENV_FILE` and set `DC` as above. Set `ARCHIVE` to the encrypted secrets archive. Complete steps 1–3 in this single subshell before starting core:
 
-1. Put the env file and the runtime directory back. `scripts/bos-dc.sh` needs the env file, so no `$DC` runs before this. Replace `<archive>` with the archive's path. The archive is unpacked into a new, empty directory (`$restore`, 0700) that keeps the PAT for step 3: run steps 1 to 3 in the same shell:
+1. Decrypt the env file, runtime directory and login PAT into private staging. Restore the env file and runtime directory into empty destination paths. Omit the archived public CA so the app mount requires a fresh export.
+2. Pull every image through the wrapper.
+3. Restore the login PAT as uid 1001. The subshell cleans up the decrypted staging directory on exit, including on failure.
 
    ```sh
-   restore=$(mktemp -d)
    (
-     set -e
+     set -eo pipefail
      umask 077
-     install -d -m 700 /etc/bos /var/lib/bos
-     tar -xzf <archive> -C "$restore"
+     install -d -m 0700 /etc/bos /var/lib/bos /var/lib/bos/runtime
+     restore=$(mktemp -d /var/lib/bos/.restore.XXXXXXXX)
+     trap 'rm -rf "$restore"' EXIT
+     gpg --decrypt "${ARCHIVE:?set encrypted archive path}" | tar -xzf - -C "$restore"
      cp -a "$restore/etc/bos/bos.env" /etc/bos/bos.env
-     cp -a "$restore/var/lib/bos/runtime" /var/lib/bos/runtime
-   )
-   ```
-
-2. Pull every image:
-
-   ```sh
-   $DC --profile core --profile app --profile files --profile tools pull
-   ```
-
-3. Put `login-client.pat` back into the `zitadel-bootstrap` volume (`-v zitadel-bootstrap:` is the compose volume key, so Compose picks the volume of the active project). zitadel-login cannot reach ZITADEL without it, and a restored instance never writes it again. It belongs to the login image's user (uid 1001), mode 0600: zitadel-login does not run as root, so it must own the file it reads:
-
-   ```sh
-   (
-     set -e
+     rm -f "$restore/var/lib/bos/runtime/caddy-root.crt"
+     cp -a "$restore/var/lib/bos/runtime/." /var/lib/bos/runtime/
+     $DC --profile core --profile app --profile files --profile tools pull
      $DC --profile core run --rm --no-deps -T --user 0 --entrypoint sh -v zitadel-bootstrap:/restore zitadel-login \
        -c 'umask 077 && cat > /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat && chmod 0600 /restore/login-client.pat' \
        < "$restore/zitadel-bootstrap/login-client.pat"
-     rm -rf "$restore"
    )
    ```
 
 4. Restore both databases before anything else in core starts. Take one of the two paths:
-   - From the pgBackRest backup (physical, the one `backup/backup.sh` takes and the restore drill proves): do not start postgres first. Its first start fills `pgdata` with new, empty `bos` and `zitadel` databases, and zitadel-api on that empty `zitadel` creates a new instance. Restore the backup into the empty `pgdata` volume while postgres is stopped, as the restore runbook says. postgres then starts on the restored files, in step 5. Skip the commands below.
-   - From a logical dump instead (upgrade step 3's `pre-<tag>-*.dump`, copied to `/var/backups/bos/`): start postgres alone, read both dumps in full, then replace the empty databases its first start created with the dumps, as in "Rollback". Replace `<tag>` with the dumps' tag:
+   - From the pgBackRest backup (physical, the one `backup/backup.sh` takes and the restore drill proves): do not start postgres first. Its first start fills `pgdata` with new, empty `bos` and `zitadel` databases, and zitadel-api on that empty `zitadel` creates a new instance. Restore the backup into the empty `pgdata` volume while postgres is stopped. Use the preserved pgBackRest repository. This restores to the earliest consistent point of the latest backup and promotes it. For another recovery point, choose the corresponding backup and WAL target before proceeding:
+
+     ```sh
+     $DC --profile core run --rm --no-deps --user postgres --entrypoint pgbackrest postgres \
+       --stanza=bos --type=immediate --target-action=promote restore
+     ```
+
+     Continue at step 5 only after restore succeeds.
+   - Only if a prior upgrade produced both dumps (a first install has none), from a logical dump instead (upgrade step 3's `pre-<tag>-*.dump`, copied to `/var/backups/bos/`): start postgres alone, read both dumps in full, then replace the empty databases its first start created with the dumps, as in "Rollback". Replace `<tag>` with the dumps' tag:
 
      ```sh
      (
@@ -182,7 +187,7 @@ Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` 
      )
      ```
 
-5. Start core after the database restore. On a fresh host the bundled Caddy generates a new signing key. Replace the archived CA certificate with its new public root:
+5. Start core after the database restore. When its data volume is empty, the bundled Caddy generates a new signing key. Replace the archived CA certificate with its new public root:
 
    ```sh
    $DC --profile core up -d --wait
@@ -198,7 +203,7 @@ Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` 
 
    If the edge mounts the exported file directly, recreate the edge container with its own Compose configuration to pick up the atomically replaced file. Confirm the edge sees the exported certificate before proceeding.
 
-7. Restore the encrypted uploads repository from its off-host copy of `bos_files-restic-repo` into the volume of that name (or reconnect the configured restic repository). The secrets archive provides its passphrase. Use the latest snapshot only if it matches the database recovery point. For an earlier matching snapshot set `FILES_SNAPSHOT` to its ID. With the app stopped, restore the uploads into an empty volume and wait for verification to succeed:
+7. Use the intact encrypted uploads repository on the same host. If recovering its volume from an off-host copy, put that copy back in `bos_files-restic-repo` first. The secrets archive provides its passphrase. Use the latest snapshot only if it matches the database recovery point. For an earlier matching snapshot set `FILES_SNAPSHOT` to its ID. With the app stopped, restore the uploads into an empty volume and wait for verification to succeed:
 
    ```sh
    docker volume create bos_files
@@ -207,10 +212,11 @@ Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` 
 
    For a custom project, create its uploads volume in place of `bos_files` above and set `FILES_VOLUME` to the project's uploads volume and `RESTIC_REPO_VOLUME` to the recovered repository volume. If the source installation never had uploads and therefore has no snapshot, confirm that from the recovered database before continuing with an empty volume.
 
-8. Start the applications, including api and worker, after the edge reload and file recovery succeed:
+8. Start the application profile after the edge reload and file recovery succeed. Recreate api, worker, workspace and portal so their mounts and trust stores use the exported root:
 
    ```sh
    $DC --profile core --profile app --profile files up -d --wait
+   $DC --profile core --profile app --profile files up -d --wait --no-deps --force-recreate api worker workspace portal
    ```
 
 ## Upgrade
@@ -232,6 +238,10 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
      set -e
      umask 077
      install -d -m 700 /var/backups/bos
+     for db in bos zitadel; do
+       dump="/var/backups/bos/pre-{{tag}}-$db.dump"
+       [ ! -e "$dump" ] || { echo "$dump exists; keep it, it is the pre-upgrade copy" >&2; exit 1; }
+     done
      $DC --profile core --profile app --profile files stop api worker workspace portal zitadel-login zitadel-api backup-scheduler
      for db in bos zitadel; do
        dump="/var/backups/bos/pre-{{tag}}-$db.dump"
@@ -266,7 +276,7 @@ Pinned by digest in `compose/compose.release.yaml`.
 
 {{manual_steps}}
 
-Standing step, on the first release only: set each `ghcr.io/techrida/bos-*` package public.
+
 
 ## Rollback
 

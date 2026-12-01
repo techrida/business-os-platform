@@ -366,7 +366,7 @@ test('the secrets restore puts the env file back before any $DC, pulls before th
 // bootstrap-prod holds bootstrap-prod.lock in the runtime dir while it runs; a run killed mid-way leaves it behind.
 test('the secrets archive leaves out the bootstrap lock, and RELEASE.md says when a left-over lock may be deleted', () => {
   const install = section('First install');
-  const tar = install.match(/^[^\n]*tar -czf [^\n]*bos-secrets[^\n]*$/m);
+  const tar = install.match(/^[^\n]*tar -czf - [^\n]*zitadel-bootstrap[^\n]*$/m);
   assert.ok(tar, 'first install archives the secrets');
   assert.match(tar[0], /--exclude=var\/lib\/bos\/runtime\/bootstrap-prod\.lock/);
   const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
@@ -394,7 +394,7 @@ test('upgrade step 1 says an older instance re-runs make-prod-env.sh with --no-z
 // instance, so a host rebuilt from backups never gets it again unless the archive carries it.
 test('the secrets archive carries login-client.pat, and RELEASE.md says how to put it back for zitadel-login', () => {
   const install = section('First install');
-  const tar = install.match(/^[^\n]*tar -czf [^\n]*bos-secrets[^\n]*$/m);
+  const tar = install.match(/^[^\n]*tar -czf - [^\n]*zitadel-bootstrap[^\n]*$/m);
   assert.ok(tar, 'first install archives the secrets');
   assert.match(tar[0], /zitadel-bootstrap/, 'the archive includes the bootstrap volume copy');
   const before = install.slice(0, install.indexOf(tar[0]));
@@ -438,7 +438,10 @@ test('secrets are streamed into encryption and decrypted into a guarded recovery
   assert.match(install, /tar -czf - [^\n]*\|\s*\\?\s*gpg --symmetric --cipher-algo AES256/);
   assert.doesNotMatch(install, /tar -czf ["']?\/var\/backups\/bos/);
   assert.match(freshHostRestore(), /trap 'rm -rf "\$restore"' EXIT[^]*gpg --decrypt[^]*tar -xzf -/);
-  assert.match(freshHostRestore(), /cp -a "\$restore\/var\/lib\/bos\/runtime\/\." \/var\/lib\/bos\/runtime\//);
+  assert.match(
+    freshHostRestore(),
+    /cp -a "\$restore\/var\/lib\/bos\/runtime\/\." \/var\/lib\/bos\/runtime\//,
+  );
 });
 
 test('upgrade refuses existing dumps before writing', () => {
@@ -447,6 +450,9 @@ test('upgrade refuses existing dumps before writing', () => {
 
 test('requirements explain registry access and known gaps bound same-host recovery', () => {
   assert.match(section('Requirements'), /GHCR[^]*public[^]*credentials/i);
-  assert.match(section('Known gaps'), /same.host only[^]*off.host[^]*pgbackrest-repo[^]*files-restic-repo[^]*physical restore/i);
+  assert.match(
+    section('Known gaps'),
+    /same.host only[^]*off.host[^]*pgbackrest-repo[^]*files-restic-repo[^]*physical restore/i,
+  );
   assert.match(freshHostRestore(), /--entrypoint pgbackrest[^]*--stanza=bos[^]* restore/);
 });
