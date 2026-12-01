@@ -162,12 +162,22 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
     expect(projects.closureComplete(all)).toBe(true);
     expect(projects.ClosureChecklistSchema.safeParse(all).success).toBe(true);
 
-    const waived = all.map((e, i) => (i === 1 ? entry(e.item, 'waived') : e));
+    const waived = all.map((e) => (e.item === 'uat_signed_off' ? entry(e.item, 'waived') : e));
     expect(projects.closureComplete(waived)).toBe(true);
+    expect(projects.ClosureChecklistSchema.safeParse(waived).success).toBe(true);
 
     const open = all.map((e, i) => (i === 4 ? entry(e.item, 'open') : e));
     expect(projects.closureComplete(open)).toBe(false);
     expect(projects.closureComplete(all.slice(0, 4))).toBe(false);
+  });
+
+  it('counts a waived item only where a waiver is allowed, as ClosureChecklistSchema does (D-P5-12)', () => {
+    const all = projects.CLOSURE_CHECKLIST_ITEMS.map((i) => entry(i, 'done'));
+    const billingWaived = all.map((e) =>
+      e.item === 'billing_complete' ? entry(e.item, 'waived') : e,
+    );
+    expect(projects.ClosureChecklistSchema.safeParse(billingWaived).success).toBe(false);
+    expect(projects.closureComplete(billingWaived)).toBe(false);
   });
 
   it('refuses a waived item without its waiver, and a checklist out of order', () => {
@@ -705,6 +715,17 @@ describe('UAT (US-215, D-P5-12)', () => {
     expect(uat.RequestUatWaiverBodySchema.safeParse(body).success).toBe(true);
     expect(
       uat.RequestUatWaiverBodySchema.safeParse({ ...body, observationIds: [id(1), id(1)] }).success,
+    ).toBe(false);
+    // The same UUID in another letter case is the same observation (Postgres compares uuid values).
+    const lower = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    expect(
+      uat.RequestUatWaiverBodySchema.safeParse({ ...body, observationIds: [lower] }).success,
+    ).toBe(true);
+    expect(
+      uat.RequestUatWaiverBodySchema.safeParse({
+        ...body,
+        observationIds: [lower, lower.toUpperCase()],
+      }).success,
     ).toBe(false);
   });
 });
