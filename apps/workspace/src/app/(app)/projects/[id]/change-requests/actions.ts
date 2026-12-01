@@ -9,6 +9,7 @@ import {
   ErrorBodySchema,
   p5Id,
 } from '@bos/contracts';
+import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { ApiError } from '@/lib/api';
 import {
@@ -30,6 +31,7 @@ export async function writeChangeRequest(
   operation: Operation,
   id: string | null,
   body: unknown,
+  idempotencyKey?: string,
 ) {
   if (
     !p5Id.safeParse(projectId).success ||
@@ -48,7 +50,9 @@ export async function writeChangeRequest(
       const parsed = CreateChangeRequestBodySchema.safeParse(body);
       if (!parsed.success || parsed.data.projectId !== project.id)
         return { error: 'Check the required fields.' };
-      const saved = await createChangeRequest(session, parsed.data, crypto.randomUUID());
+      const key = z.uuid().safeParse(idempotencyKey);
+      if (!key.success) return { error: 'Invalid change request key.' };
+      const saved = await createChangeRequest(session, parsed.data, key.data);
       revalidatePath(path);
       return { id: saved.id };
     }

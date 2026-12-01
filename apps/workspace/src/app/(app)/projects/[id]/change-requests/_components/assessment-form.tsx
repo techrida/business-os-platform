@@ -5,7 +5,6 @@ import {
   CURRENCIES,
   DecimalString,
   requiresSignedAddendum,
-  type ChangeRequestDto,
   type Currency,
 } from '@bos/contracts';
 import { groupDigits } from '@bos/locale';
@@ -20,6 +19,7 @@ import { useNumberSystems } from '@/components/ui/number-system-context';
 import { Select } from '@/components/ui/select';
 import { toast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
+import type { VisibleChangeRequest } from '../types';
 import { writeChangeRequest } from '../actions';
 import styles from './change-requests.module.css';
 
@@ -62,17 +62,19 @@ function SignedAmount({
 export function AssessmentForm({
   request,
   canReadCost,
+  canReadBudget,
   quotations = [],
 }: {
-  request: ChangeRequestDto;
+  request: VisibleChangeRequest;
   canReadCost: boolean;
+  canReadBudget: boolean;
   quotations?: QuotationOption[];
 }) {
   const router = useRouter();
   const [scope, setScope] = useState(request.scopeImpact ?? '');
   const [effort, setEffort] = useState(request.effortHours ?? '');
   const [timeline, setTimeline] = useState(request.timelineImpactDays?.toString() ?? '');
-  const [budget, setBudget] = useState(request.budgetImpact ?? '');
+  const [budget, setBudget] = useState(canReadBudget ? (request.budgetImpact ?? '') : '');
   const [pricing, setPricing] = useState(request.pricing ?? '');
   const [currency, setCurrency] = useState(request.currency ?? '');
   const [amount, setAmount] = useState(request.amount ?? '');
@@ -117,6 +119,10 @@ export function AssessmentForm({
     }
   if (canReadCost && margin && !/^-?\d{1,5}(\.\d{1,4})?$/.test(margin))
     errors.marginImpactPct = 'Enter a percentage with up to four decimal places.';
+  const budgetHint = !canReadBudget
+    ? 'You cannot see the current budget impact; enter it again to save.'
+    : undefined;
+  if (budgetHint && !budget.trim()) errors.budgetImpact = budgetHint;
   const valid = parsed.success && !Object.keys(errors).length;
   async function save() {
     if (!valid || !parsed.success || busy) return;
@@ -180,7 +186,12 @@ export function AssessmentForm({
             />
           )}
         </Field>
-        <Field label="Budget impact" className={styles.wide!} error={errors.budgetImpact}>
+        <Field
+          label="Budget impact"
+          className={styles.wide!}
+          hint={budgetHint}
+          error={errors.budgetImpact}
+        >
           {(control) => (
             <Textarea
               {...control}

@@ -7,7 +7,6 @@ import {
   WithdrawChangeRequestBodySchema,
   requiresSignedAddendum,
   changeDirection,
-  type ChangeRequestDto,
 } from '@bos/contracts';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, type ReactNode } from 'react';
@@ -24,6 +23,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { sendFile } from '@/components/ui/send-file';
 import { useDocumentScan } from '@/components/ui/use-document-scan';
 import { guessMime, scanLabel } from '@/lib/kernel-ui';
+import type { VisibleChangeRequest } from '../types';
 import { writeChangeRequest } from '../actions';
 import styles from './change-requests.module.css';
 
@@ -35,6 +35,7 @@ function ActionDialog({
   children,
   onConfirm,
   destructive = false,
+  onOpen,
 }: {
   label: string;
   title?: string;
@@ -43,6 +44,7 @@ function ActionDialog({
   children: ReactNode;
   onConfirm: () => Promise<{ error?: string }>;
   destructive?: boolean;
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,7 +66,10 @@ function ActionDialog({
       title={title}
       tone={destructive ? 'destructive' : 'default'}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (next) onOpen?.();
+        setOpen(next);
+      }}
       locked={busy}
       closeOnOutsideClick={false}
       trigger={<Button variant={destructive ? 'secondary' : 'primary'}>{label}</Button>}
@@ -90,6 +95,7 @@ function ActionDialog({
 
 export function CreateDialog({ projectId, canUpload }: { projectId: string; canUpload: boolean }) {
   const router = useRouter();
+  const [idempotencyKey, setIdempotencyKey] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [reason, setReason] = useState('');
@@ -104,11 +110,18 @@ export function CreateDialog({ projectId, canUpload }: { projectId: string; canU
   return (
     <ActionDialog
       label="New change request"
+      onOpen={() => setIdempotencyKey(crypto.randomUUID())}
       confirm="Create request"
       valid={parsed.success && files.every((file) => file.status === 'clean')}
       onConfirm={async () => {
         if (!parsed.success) return { error: 'Complete the required fields.' };
-        const result = await writeChangeRequest(projectId, 'create', null, parsed.data);
+        const result = await writeChangeRequest(
+          projectId,
+          'create',
+          null,
+          parsed.data,
+          idempotencyKey,
+        );
         if (!result.error && result.id) {
           toast.success('Change request created.');
           setTitle('');
@@ -257,7 +270,7 @@ function AddendumUpload({
   );
 }
 
-export function SubmitDialog({ request }: { request: ChangeRequestDto }) {
+export function SubmitDialog({ request }: { request: VisibleChangeRequest }) {
   const router = useRouter();
   const [staged, setStaged] = useState<FileView | null>(null);
   const needs = request.nprEquivalent !== null && requiresSignedAddendum(request.nprEquivalent);
@@ -296,7 +309,7 @@ export function SubmitDialog({ request }: { request: ChangeRequestDto }) {
   );
 }
 
-export function WithdrawDialog({ request }: { request: ChangeRequestDto }) {
+export function WithdrawDialog({ request }: { request: VisibleChangeRequest }) {
   const router = useRouter();
   const [reason, setReason] = useState('');
   const parsed = WithdrawChangeRequestBodySchema.safeParse({
@@ -345,7 +358,7 @@ export function ApplyDialog({
   request,
   taxOptions = [],
 }: {
-  request: ChangeRequestDto;
+  request: VisibleChangeRequest;
   taxOptions?: { value: string; label: string }[];
 }) {
   const router = useRouter();

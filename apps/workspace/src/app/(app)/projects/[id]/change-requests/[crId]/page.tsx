@@ -93,8 +93,12 @@ export default async function ChangeRequestPage({
     );
   }
   const { project, request, documents, approval, quotes, access, comments, order } = loaded;
-  const { internalCostImpactNpr, marginImpactPct, ...publicRequest } = request;
-  const visibleRequest = access.canReadCost ? request : publicRequest;
+  const { budgetImpact, ...withoutBudget } = request;
+  const { internalCostImpactNpr, marginImpactPct, ...publicRequest } = withoutBudget;
+  const visibleRequest = {
+    ...(access.canReadCost ? withoutBudget : publicRequest),
+    ...(access.canReadBudget ? { budgetImpact } : {}),
+  };
   const editable = access.canAssess && ['submitted', 'assessing'].includes(request.status);
   const canWithdraw =
     access.canSubmit &&
@@ -217,6 +221,7 @@ export default async function ChangeRequestPage({
           key={request.version}
           request={visibleRequest}
           canReadCost={access.canReadCost}
+          canReadBudget={access.canReadBudget}
           quotations={quotes.map((quote) => ({ id: quote.id, label: quote.number }))}
         />
       ) : (
@@ -235,10 +240,12 @@ export default async function ChangeRequestPage({
               <dt>Timeline impact (days)</dt>
               <dd>{request.timelineImpactDays ?? '—'}</dd>
             </div>
-            <div className={styles.wide}>
-              <dt>Budget impact</dt>
-              <dd>{request.budgetImpact ?? '—'}</dd>
-            </div>
+            {access.canReadBudget && (
+              <div className={styles.wide}>
+                <dt>Budget impact</dt>
+                <dd>{budgetImpact ?? '—'}</dd>
+              </div>
+            )}
             <div>
               <dt>Pricing</dt>
               <dd>
@@ -340,7 +347,7 @@ export default async function ChangeRequestPage({
             {access.canReadBudget && (
               <Link href={`/projects/${id}/budget`}>View budget revision</Link>
             )}
-            {project.salesOrderId && (
+            {access.canReadSalesOrder && project.salesOrderId && (
               <Link href={`/sales-orders/${project.salesOrderId}`}>View sales order amendment</Link>
             )}
           </div>

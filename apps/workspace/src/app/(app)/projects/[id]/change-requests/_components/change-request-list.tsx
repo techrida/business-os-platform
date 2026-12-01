@@ -1,6 +1,6 @@
 'use client';
 
-import { CHANGE_REQUEST_STATUSES, changeDirection, type ChangeRequestDto } from '@bos/contracts';
+import { CHANGE_REQUEST_STATUSES, changeDirection } from '@bos/contracts';
 import { formatMoney } from '@bos/locale';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import { MultiSelect } from '@/components/ui/multi-select';
 import { useNumberSystems } from '@/components/ui/number-system-context';
 import { PageHeader } from '@/components/ui/page';
 import { Table, Td, Th } from '@/components/ui/table';
+import type { VisibleChangeRequest } from '../types';
 import { CreateDialog } from './request-dialogs';
 import { dateLabel, RequestStatus, statusLabels } from './display';
 import styles from './change-requests.module.css';
@@ -21,7 +22,7 @@ export function ChangeRequestList({
   initialStatuses,
 }: {
   projectId: string;
-  requests: ChangeRequestDto[];
+  requests: VisibleChangeRequest[];
   canCreate: boolean;
   canUpload: boolean;
   initialStatuses: string[];

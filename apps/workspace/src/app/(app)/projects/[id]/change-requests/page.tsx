@@ -45,7 +45,10 @@ export default async function ChangeRequestsPage({
     <ChangeRequestList
       projectId={id}
       requests={requests.map(
-        ({ internalCostImpactNpr: _cost, marginImpactPct: _margin, ...request }) => request,
+        ({ internalCostImpactNpr: _cost, marginImpactPct: _margin, budgetImpact, ...request }) => ({
+          ...request,
+          ...(access.canReadBudget ? { budgetImpact } : {}),
+        }),
       )}
       canCreate={access.canCreate}
       canUpload={access.canUpload}

@@ -24,7 +24,7 @@ export async function projectAccess(
     canApply: open && has('change_request.apply'),
     canUpload: open && has('project.milestone.write'),
     canReadCost: grantScope(grants, 'project.cost.read') !== undefined,
-    canReadBudget: grantScope(grants, 'project.budget.read') !== undefined,
+    canReadBudget: has('project.budget.read'),
     canReadSalesOrder: grantScope(grants, 'sales_order.read') !== undefined,
     canReadQuotation: grantScope(grants, 'quotation.read') !== undefined,
   };
