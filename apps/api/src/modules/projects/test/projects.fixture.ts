@@ -167,10 +167,11 @@ export interface ProjectsFixtureConnections {
 
 export async function createProjectsFixture(
   connections: ProjectsFixtureConnections,
+  entity?: Awaited<ReturnType<typeof createTenantWithEntity>>,
 ): Promise<ProjectsFixture> {
   const { db, ownerPool } = connections;
 
-  const t = await createTenantWithEntity(ownerPool);
+  const t = entity ?? (await createTenantWithEntity(ownerPool));
   const scope: TxScope = { tenantId: t.tenantId, organizationId: t.organizationId };
   const users = {} as Record<FixturePerson, string>;
   for (const person of FIXTURE_PEOPLE) {

@@ -45,6 +45,7 @@ function mocks() {
       reassignProjectManager: fn(),
     },
     lifecycle: {
+      list: vi.fn().mockResolvedValue({ items: [dto], total: 7 }),
       createManual: fn(),
       get: fn(),
       markPlanned: fn(),
@@ -109,6 +110,7 @@ const ROUTES: [ControllerClass, string, RequestMethod, string, string][] = [
     ':id/project-manager',
     'project.reassign_pm',
   ],
+  [ProjectsController, 'list', RequestMethod.GET, '/', 'project.read'],
   [ProjectsController, 'createManual', RequestMethod.POST, '/', 'project.create'],
   [ProjectsController, 'detail', RequestMethod.GET, ':id', 'project.read'],
   [ProjectsController, 'markPlanned', RequestMethod.POST, ':id/plan', 'project.write'],
@@ -458,6 +460,44 @@ describe('projects controllers', () => {
     expect(c.handovers.get).toHaveBeenCalledWith(ID);
     expect(c.lifecycle.get).toHaveBeenCalledWith(ID);
     expect(c.budgets.get).toHaveBeenCalledWith(ID);
+  });
+
+  it('lists projects with combined status values and the standard total header', async () => {
+    const c = await setup();
+    const res = { setHeader: vi.fn() } as unknown as Response;
+    await expect(
+      c.projectsController.list(
+        {
+          status: ['draft,planned', 'active'],
+          projectManagerUserId: ID,
+          customerPartyId: VID,
+          q: '  Website  ',
+          limit: '10',
+          offset: '20',
+        },
+        res,
+      ),
+    ).resolves.toEqual([{ id: ID }]);
+    expect(c.lifecycle.list).toHaveBeenCalledWith({
+      status: ['draft', 'planned', 'active'],
+      projectManagerUserId: ID,
+      customerPartyId: VID,
+      q: 'Website',
+      limit: 10,
+      offset: 20,
+    });
+    expect(res.setHeader).toHaveBeenCalledWith('X-Total-Count', '7');
+    for (const query of [
+      { status: 'bad' },
+      { projectManagerUserId: 'bad' },
+      { customerPartyId: 'bad' },
+      { limit: '0' },
+      { q: ['x', 'y'] },
+      { unknown: 'x' },
+    ]) {
+      await expect(c.projectsController.list(query, res)).rejects.toThrow(BadRequestException);
+    }
+    expect(c.lifecycle.list).toHaveBeenCalledTimes(1);
   });
 
   it('lists handovers with the parsed filter, answers a bare array and sets the total header', async () => {

@@ -218,7 +218,7 @@ export class SalesOrdersService {
   async markBillableFromDelivery(
     tx: DbTransaction,
     scope: TxScope,
-    actor: Actor,
+    actor: Pick<Actor, 'kind' | 'id'>,
     input: MarkBillableFromDelivery,
   ): Promise<MarkBillableFromDeliveryResult> {
     return markBillableFromDelivery(
