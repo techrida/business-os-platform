@@ -1096,7 +1096,15 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
 
   // Older provisioner PATs (earlier mints, a restored backup's) stop working here, not at mint time, so a running api
   // keeps its token until it is recreated with the saved one. Needs the bootstrap token, so before deactivating it.
-  for (const pat of oldPats) await api.removePat(bootstrap.provisionerUserId, pat.id, staffOrgId);
+  for (const pat of oldPats) {
+    try {
+      await api.removePat(bootstrap.provisionerUserId, pat.id, staffOrgId);
+    } catch (error) {
+      // An earlier finalize revoked it and refused while the list still showed it: already gone.
+      if (!(error instanceof ZitadelError && error.status === 404)) throw error;
+      log(`finalize: PAT ${pat.id} of ${PROVISIONER_USER} was already revoked`);
+    }
+  }
   if (oldPats.length > 0) {
     done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
     // The last moment a broken provisioner token can still be repaired: once the account below is deactivated and
