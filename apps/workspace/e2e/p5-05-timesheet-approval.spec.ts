@@ -4,6 +4,8 @@ import { pickFromCombobox } from './helpers/fixture-flow';
 import { chooseOption, selectByLabel } from './helpers/select';
 import { projectId, captureBoth } from './helpers/p5-project';
 
+test.describe.configure({ mode: 'serial' });
+
 test('sales submits half-day and hourly entries for department head and project manager approval', async ({
   browser,
   baseURL,

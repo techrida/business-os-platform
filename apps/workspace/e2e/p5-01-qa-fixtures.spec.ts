@@ -1,3 +1,17 @@
+/**
+ * From the repository root, in Bash with P5_STACK set and ClamAV enabled:
+ * set -e
+ * : "${P5_STACK:?Set P5_STACK to the local Phase 5 stack directory}"
+ * source "$P5_STACK/env.sh"
+ * export BOS_E2E_P5=1 BOS_E2E_P5_FIXTURES=1
+ * unset BOS_E2E_P5_PROJECT_ID BOS_E2E_P5_SCAN_OFF
+ * ws() { (cd apps/workspace && nice -n 10 pnpm exec playwright test --project=dev --workers=1 --max-failures=1 --reporter=list "$@"); }
+ * portal() { (cd apps/portal && nice -n 10 pnpm exec playwright test --workers=1 --max-failures=1 --reporter=list "$@"); }
+ * ws 'p5-0[1-6]-'
+ * portal 'p5-0[7-9]-'
+ * (trap '"$P5_STACK/scan-mode" clamav' EXIT; "$P5_STACK/scan-mode" off; BOS_E2E_P5_SCAN_OFF=1 portal 'p5-10-')
+ * ws 'p5-11-'
+ */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -10,6 +24,8 @@ import { captureBoth } from './helpers/p5-project';
 import { handOver } from './helpers/p5-handover';
 import { minimalPdf } from './helpers/pdf-fixture';
 import { chooseOption, selectByName, selectByLabel } from './helpers/select';
+
+test.describe.configure({ mode: 'serial' });
 
 test.use({ actionTimeout: 30_000 });
 

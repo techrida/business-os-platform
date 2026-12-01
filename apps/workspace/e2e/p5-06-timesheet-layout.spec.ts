@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { signInAs } from './helpers/memo-flow';
 
+test.describe.configure({ mode: 'serial' });
+
 test('staff can open My time on desktop and mobile', async ({ browser, baseURL }) => {
   test.skip(
     process.env.BOS_E2E_P5 !== '1' || !process.env.BASE_URL || !process.env.BOS_DEV_PERSONAS_FILE,

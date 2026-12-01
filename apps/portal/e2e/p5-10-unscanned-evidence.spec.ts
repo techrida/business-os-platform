@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { projectId, capture } from '../../workspace/e2e/helpers/p5-project';
 import { minimalPdf } from '../../workspace/e2e/helpers/pdf-fixture';
 
+test.describe.configure({ mode: 'serial' });
+
 const state = process.env.PORTAL_E2E_CUSTOMER_USER_STATE;
 test.use({ storageState: state });
 test('an upload with scanning disabled explicitly says Not scanned', async ({ page }) => {

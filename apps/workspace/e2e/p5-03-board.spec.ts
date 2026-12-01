@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { signInAs } from './helpers/memo-flow';
 import { capture, fits, projectId } from './helpers/p5-project';
 
+test.describe.configure({ mode: 'serial' });
+
 test('a Kanban drag persists in the new state and all five layouts open', async ({
   browser,
   baseURL,

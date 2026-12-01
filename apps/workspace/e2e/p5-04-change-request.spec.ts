@@ -6,6 +6,8 @@ import { minimalPdf } from './helpers/pdf-fixture';
 import { approveInboxRequest } from './helpers/fixture-flow';
 import { chooseOption, selectByLabel } from './helpers/select';
 
+test.describe.configure({ mode: 'serial' });
+
 test('a priced customer change requires signed evidence, internal and customer approval before Apply', async ({
   browser,
   baseURL,

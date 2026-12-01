@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { signInAs } from '../../workspace/e2e/helpers/memo-flow';
 import { projectId } from '../../workspace/e2e/helpers/p5-project';
 
+test.describe.configure({ mode: 'serial' });
+
 const state = process.env.PORTAL_E2E_CUSTOMER_USER_STATE;
 test.use({ storageState: state });
 test('a customer with read access alone sees the project discussion without a comment box', async ({

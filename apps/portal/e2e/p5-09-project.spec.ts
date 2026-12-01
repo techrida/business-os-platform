@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { capture, fits, projectId } from '../../workspace/e2e/helpers/p5-project';
 import { minimalPdf } from '../../workspace/e2e/helpers/pdf-fixture';
 
+test.describe.configure({ mode: 'serial' });
+
 const id = projectId();
 const url = '/projects/' + id;
 test.skip(!id || !process.env.PORTAL_E2E_BASE_URL, 'Requires the Phase 5 project fixture');

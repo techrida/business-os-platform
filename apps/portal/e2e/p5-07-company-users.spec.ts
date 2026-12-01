@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
+test.describe.configure({ mode: 'serial' });
+
 const adminState = process.env.PORTAL_E2E_CUSTOMER_ADMIN_STATE;
 const userState = process.env.PORTAL_E2E_CUSTOMER_USER_STATE;
 const evidence = process.env.BOS_E2E_P5_EVIDENCE_DIR;

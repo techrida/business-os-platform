@@ -5,6 +5,8 @@ import { fillDateField } from './helpers/date-fields';
 import { approveInboxRequest, pickFromCombobox } from './helpers/fixture-flow';
 import { chooseOption, selectByLabel } from './helpers/select';
 
+test.describe.configure({ mode: 'serial' });
+
 test('the PM plans the team and billing milestone, obtains budget approval and activates the project', async ({
   browser,
   baseURL,

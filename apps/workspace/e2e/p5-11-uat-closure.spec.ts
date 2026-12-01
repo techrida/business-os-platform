@@ -6,6 +6,8 @@ import { minimalPdf } from './helpers/pdf-fixture';
 import { approveInboxRequest, pickFromCombobox } from './helpers/fixture-flow';
 import { chooseOption, selectByLabel } from './helpers/select';
 
+test.describe.configure({ mode: 'serial' });
+
 test('UAT rejects stale and unsigned decisions, then a management waiver clears the closure gate', async ({
   browser,
   baseURL,
