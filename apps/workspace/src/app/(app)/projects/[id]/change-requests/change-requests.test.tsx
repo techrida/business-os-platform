@@ -194,6 +194,28 @@ describe('change request workflow', () => {
     expect(document.body.textContent?.includes('Signed addendum document')).toBe(required);
     expect(button('Confirm submission').disabled).toBe(required);
   });
+  it('keeps the stored revised quotation unless the assessor changes it', async () => {
+    mocks.save.mockResolvedValue({ id: 'cr' });
+    const quotations = [
+      { id: 'q1', label: 'QT-001' },
+      { id: 'q2', label: 'QT-002' },
+    ];
+    const request = { ...filled('1000'), currency: 'NPR', revisedQuotationId: 'q1' };
+    await render(
+      <AssessmentForm
+        request={request}
+        canReadCost={false}
+        canReadBudget
+        quotations={quotations}
+      />,
+    );
+    expect((field('Revised quotation') as HTMLInputElement).value).toBe('QT-001');
+    await click(button('Save assessment'));
+    expect(mocks.save.mock.calls[0]![3]).not.toHaveProperty('revisedQuotationId');
+    await fill(field('Revised quotation')!, '');
+    await click(button('Save assessment'));
+    expect(mocks.save.mock.calls[1]![3]).toHaveProperty('revisedQuotationId', null);
+  });
   it('hides internal cost and margin without permission', async () => {
     await render(<AssessmentForm request={cr} canReadCost={false} canReadBudget />);
     expect(field('Internal cost impact (NPR)')).toBeFalsy();
