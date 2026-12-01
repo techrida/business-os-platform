@@ -95,6 +95,19 @@ describe('project API client', () => {
     );
   });
 
+  it('forwards multiple project statuses through ListProjectsQuerySchema', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json([project], { headers: { 'X-Total-Count': '1' } }),
+    );
+    expect(await listProjects(session, { status: ['draft', 'active'] })).toEqual({
+      items: [project],
+      total: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(session, '/v1/projects?status=draft%2Cactive', {
+      method: 'GET',
+    });
+  });
+
   it('parses the handover page and its count', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json([handover], { headers: { 'X-Total-Count': '1' } }),
