@@ -264,12 +264,18 @@ export class ProjectsLifecycleService {
    * is the backstop). A given team is the whole team: it must keep the Project Manager (422
    * team_missing_project_manager), every member must be an active staff member of this entity (422
    * invalid_team_member), and a member with assigned work items cannot be removed (409 team_member_assigned).
+   * Team user ids are lower-cased first, so a stored member named in another case is the same member, and a person
+   * named twice in any case is 422 duplicate_team_member (the contract's check compares the raw strings).
    * Audited as project.plan_updated with the plan before and after.
    */
   async updatePlan(projectId: string, body: UpdateProjectPlanBody): Promise<ProjectDto> {
     const { scope, actor, principal: p } = this.caller.current();
     assertStaff(p);
     assertGrant(p, 'project.write');
+    const team = body.team?.map((m) => ({ ...m, userId: m.userId.toLowerCase() }));
+    if (team !== undefined && new Set(team.map((m) => m.userId)).size !== team.length) {
+      throw unprocessable('duplicate_team_member', 'A person is on the team once');
+    }
     const now = this.clock();
     return withProjectTx(this.db, scope, actor, async (tx) => {
       const row = await lockProject(tx, scope, projectId);
@@ -290,8 +296,8 @@ export class ProjectsLifecycleService {
         );
       }
       const teamBefore = await this.teamOf(tx, scope, row.id);
-      if (body.team !== undefined) {
-        await this.replaceTeam(tx, scope, row, teamBefore, body.team, now);
+      if (team !== undefined) {
+        await this.replaceTeam(tx, scope, row, teamBefore, team, now);
       }
       const updated = await updateVersioned(tx, projects, row.id, row.version, {
         ...(body.name === undefined ? {} : { name: body.name }),
@@ -315,7 +321,7 @@ export class ProjectsLifecycleService {
         before: plan(row, teamBefore),
         after: plan(
           updated,
-          body.team === undefined ? teamBefore : await this.teamOf(tx, scope, row.id),
+          team === undefined ? teamBefore : await this.teamOf(tx, scope, row.id),
         ),
       });
       return this.dto(tx, scope, updated);
@@ -462,6 +468,8 @@ export class ProjectsLifecycleService {
     const { scope, actor, principal: p } = this.caller.current();
     assertStaff(p);
     assertGrant(p, 'project.reassign_pm');
+    // Lower-cased so the stored PM named in another case is 409 project_manager_unchanged, not a no-op reassignment.
+    const projectManagerUserId = body.projectManagerUserId.toLowerCase();
     const now = this.clock();
     return withProjectTx(this.db, scope, actor, async (tx) => {
       const row = await lockProject(tx, scope, projectId);
@@ -470,12 +478,12 @@ export class ProjectsLifecycleService {
       if (row.status === 'completed' || row.status === 'cancelled') {
         throw conflict('invalid_transition', `A ${row.status} project keeps its Project Manager`);
       }
-      if (row.projectManagerUserId === body.projectManagerUserId) {
+      if (row.projectManagerUserId === projectManagerUserId) {
         throw conflict('project_manager_unchanged', 'This person already manages the project');
       }
-      await this.assertActiveMember(tx, scope, body.projectManagerUserId);
+      await this.assertActiveMember(tx, scope, projectManagerUserId);
       const updated = await updateVersioned(tx, projects, row.id, row.version, {
-        projectManagerUserId: body.projectManagerUserId,
+        projectManagerUserId,
         updatedAt: now,
       });
       await tx
@@ -484,7 +492,7 @@ export class ProjectsLifecycleService {
           tenantId: scope.tenantId,
           organizationId: scope.organizationId,
           projectId: row.id,
-          userId: body.projectManagerUserId,
+          userId: projectManagerUserId,
           projectRole: PROJECT_MANAGER_TEAM_ROLE,
         })
         .onConflictDoNothing();
@@ -497,7 +505,7 @@ export class ProjectsLifecycleService {
         meta: { reason: body.reason },
       });
       await this.notify?.notifyUser(tx, {
-        userId: body.projectManagerUserId,
+        userId: projectManagerUserId,
         title: `You now manage ${row.code}`,
         body: `${row.name} was handed to you: ${body.reason}`,
         link: `/projects/${row.id}`,
@@ -603,6 +611,10 @@ export class ProjectsLifecycleService {
           if (reason.length === 0) {
             throw unprocessable('reason_required', 'A project made by hand needs a reason');
           }
+          // Lower-cased here, not before withIdempotency, so the stored request body stays as sent. The order's
+          // customer is compared as a string below; the other ids reach Postgres uuid columns, which ignore case.
+          const customerPartyId = body.customerPartyId.toLowerCase();
+          const projectManagerUserId = body.projectManagerUserId.toLowerCase();
           let quotationId: string | null = null;
           const salesOrderId = body.salesOrderId ?? null;
           if (salesOrderId !== null) {
@@ -620,7 +632,7 @@ export class ProjectsLifecycleService {
                 'A project can only follow a confirmed sales order',
               );
             }
-            if (order.customerPartyId !== body.customerPartyId) {
+            if (order.customerPartyId !== customerPartyId) {
               throw unprocessable(
                 'sales_order_customer_mismatch',
                 'The sales order belongs to another customer',
@@ -631,20 +643,20 @@ export class ProjectsLifecycleService {
           await this.assertCustomerAndContact(
             tx,
             scope,
-            body.customerPartyId,
+            customerPartyId,
             body.customerContactId ?? null,
           );
-          await this.assertActiveMember(tx, scope, body.projectManagerUserId);
+          await this.assertActiveMember(tx, scope, projectManagerUserId);
           const row = await this.createProjectRows(tx, scope, actor, {
             name: body.name,
             type: body.type,
             origin: 'manual',
-            customerPartyId: body.customerPartyId,
+            customerPartyId,
             customerContactId: body.customerContactId ?? null,
             salesOrderId,
             quotationId,
             manualReason: reason,
-            projectManagerUserId: body.projectManagerUserId,
+            projectManagerUserId,
           });
           return { status: 201, response: await this.dto(tx, scope, row) };
         },
