@@ -7,7 +7,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -24,7 +24,7 @@ import { withTx, type Actor, type TxScope } from '../db/tx';
 import { ClamdClient } from './clamd.client';
 import { DOCS_SCAN_JOB, type ScanJobData } from './documents.ports';
 import { DocumentsService } from './documents.service';
-import { startFakeClamd, type FakeClamd } from './fake-clamd';
+import { eicarBytes, startFakeClamd, type FakeClamd } from './fake-clamd';
 import { SCAN_SKIPPED_RESULT, UNSCANNED_ENGINE } from './finish-unscanned';
 import {
   SCAN_FAILED_INFRA,
@@ -198,6 +198,8 @@ describe('DOCUMENTS_SCAN_MODE=off: an upload is finished without a scanner', () 
     const u = await upload(serviceIn('off'));
 
     expect(u.dto).toMatchObject({ id: u.versionId, status: 'clean' });
+    // The API reports no scan time for a file no scanner looked at.
+    expect(u.dto.scannedAt).toBeNull();
     const r = await row(u.versionId);
     expect(r).toMatchObject({
       status: 'clean',
@@ -267,6 +269,23 @@ describe('DOCUMENTS_SCAN_MODE=off: an upload is finished without a scanner', () 
       expect(scannedAudits(v.versionId)).toEqual([SKIPPED]);
     }
     expect(sweepQueue.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('switching the scan back on', () => {
+  it('scans bytes an unscanned finish promoted without marking, instead of trusting them as a clamd verdict', async () => {
+    // Off mode moved the bytes to clean storage, then its clean mark failed; clamd is back before the sweeper ran.
+    // The test bytes (written only to the WSL temp dir) hold the EICAR test string, which the fake clamd flags.
+    const u = await upload(serviceIn('clamav'));
+    const { storage_key: key } = await row(u.versionId);
+    await writeFile(storage.quarantinePath(key), Buffer.concat([eicarBytes(), PDF()]));
+    await storage.promote(key);
+
+    const processor = new ScanProcessor(db, storage, clamdAt(fakeClamd.port), audit, notify);
+    expect(await processor.scanVersion(job(u.versionId), true)).toBe('infected');
+    expect((await row(u.versionId)).status).toBe('infected');
+    expect(existsSync(join(storageRoot, 'clean', key))).toBe(false);
+    expect(scannedAudits(u.versionId)).toEqual([]);
   });
 });
 
