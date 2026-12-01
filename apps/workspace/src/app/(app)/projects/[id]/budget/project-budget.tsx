@@ -125,9 +125,7 @@ export function ProjectBudget({
   const ordered = [...versions].sort((a, b) => b.revisionNo - a.revisionNo);
   const baseline = ordered.find((budget) => budget.revisionNo === 0);
   const draft = ordered.find((budget) => budget.status === 'draft');
-  const editable =
-    draft ??
-    (ordered[0]?.status === 'rejected' && ordered[0].kind === 'baseline' ? ordered[0] : undefined);
+  const editable = draft ?? (ordered[0]?.status === 'rejected' ? ordered[0] : undefined);
   const pending = ordered.some((budget) => budget.status === 'pending_approval');
   const baselineApproved = baseline?.status === 'approved' || baseline?.status === 'superseded';
   const basePath = `/api/projects/${encodeURIComponent(projectId)}/budgets`;
