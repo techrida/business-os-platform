@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,6 +63,7 @@ const ADMIN_USERNAME = 'bootstrap-admin@bos.techrida.com';
 const ADMIN_PASSWORD = 'Strong-Passw0rd!';
 const ADMIN_EMAIL = 'kuu@techrida.com';
 const STATE_FILE = 'bootstrap-prod.state';
+const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
 /** An org's own login policy. A custom one is a copy of the instance policy taken when it was created. */
 interface FakeOrgPolicy {
@@ -1375,6 +1377,26 @@ describe('finalizeProdBootstrap', () => {
     expect(saDeactivatedAt).toEqual([2]);
     expect(done).toContain(`revoked 2 old PAT(s) of ${PROVISIONER_USER}`);
     expect(logs.join('\n')).not.toContain('pat-token-secret');
+  });
+
+  it('records the id and the sha256 of the provisioner PAT it mints, never the value, and then revokes the others', async () => {
+    const { api, files, deps } = await finalizeDeps();
+    const saved = parseEnv(await files.read(API_ENV_FILE));
+    const value = saved['ZITADEL_PROVISIONER_TOKEN'] ?? '';
+    const stateText = (await files.read(STATE_FILE)) ?? '';
+    expect(parseEnv(stateText)).toMatchObject({
+      PROVISIONER_TOKEN_ID: saved['ZITADEL_PROVISIONER_TOKEN_ID'],
+      PROVISIONER_TOKEN_SHA256: sha256(value),
+    });
+    expect(stateText).not.toContain(value);
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    expect(await finalizeProdBootstrap(deps)).toContain(
+      `revoked 1 old PAT(s) of ${PROVISIONER_USER}`,
+    );
+    expect(api.pats.get(provisionerId)?.map((p) => p.id)).toEqual([
+      saved['ZITADEL_PROVISIONER_TOKEN_ID'],
+    ]);
   });
 
   it.each([
