@@ -527,4 +527,100 @@ describe('P5 projects and delivery lifecycle', () => {
     }
   });
 
+  it('4. Customer raises CR; approvals and application amend the order and create a budget revision', async () => {
+    cr = await post<PortalChangeRequest>(portal() + '/change-requests', 'user', {
+      title: 'Additional reporting',
+      description: 'Add a dashboard',
+      reason: 'Business requirement',
+    });
+    const path = '/v1/change-requests/' + cr.id;
+    let assessed = await post<ChangeRequestDto>(path + '/assess', 'pm', {
+      expectedVersion: cr.version,
+      scopeImpact: 'New dashboard',
+      effortHours: '123.45',
+      timelineImpactDays: 2,
+      budgetImpact: 'Additional labour',
+      pricing: 'priced',
+      currency: 'NPR',
+      amount: '150000.00',
+      nprEquivalent: '150000.00',
+      internalCostImpactNpr: costDelta,
+      marginImpactPct: '12.3456',
+    });
+    expect(assessed).toMatchObject({
+      requiresSignedAddendum: true,
+      internalCostImpactNpr: costDelta,
+      marginImpactPct: '12.3456',
+    });
+    await post(path + '/submit', 'pm', { expectedVersion: assessed.version }, 422);
+    const addendum = await upload(
+      portal() + '/files/change_request/' + cr.id,
+      'admin',
+      'Signed addendum.pdf',
+    );
+    assessed = await post<ChangeRequestDto>(path + '/submit', 'pm', {
+      expectedVersion: assessed.version,
+      signedAddendumDocumentId: addendum,
+    });
+    expect(assessed.status).toBe('pending_internal_approval');
+    expect((await approve(assessed.approvalRequestId!, 'finance')).status).toBe('pending');
+    expect((await approve(assessed.approvalRequestId!, 'management')).status).toBe('approved');
+    cr = await get<PortalChangeRequest>(portal() + '/change-requests/' + cr.id, 'admin');
+    expect(cr.status).toBe('awaiting_your_approval');
+    // Omission reuses the signed document already required at internal submission; explicit null refuses it.
+    await post(
+      portal() + '/change-requests/' + cr.id + '/decision',
+      'admin',
+      { expectedVersion: cr.version, decision: 'approve', signedAddendumDocumentId: null },
+      422,
+    );
+    cr = await post<PortalChangeRequest>(
+      portal() + '/change-requests/' + cr.id + '/decision',
+      'admin',
+      {
+        expectedVersion: cr.version,
+        decision: 'approve',
+        signedAddendumDocumentId: addendum,
+      },
+    );
+    expect(cr.status).toBe('approved');
+    const before = await readProject();
+    const applied = await post<ChangeRequestDto>(path + '/apply', 'finance', {
+      expectedVersion: cr.version,
+    });
+    expect(applied.status).toBe('applied');
+    project = await readProject();
+    expect(project.planVersion).toBe(before.planVersion + 1);
+    expect(
+      (await world.pool.query('SELECT plan_version FROM app.projects WHERE id=$1', [project.id]))
+        .rows,
+    ).toEqual([{ plan_version: before.planVersion + 1 }]);
+    const order = await world.pool.query<{ total: string }>(
+      'SELECT total FROM app.sales_orders WHERE id=$1',
+      [so],
+    );
+    expect(order.rows[0]!.total).toBe('1299500.00');
+    const schedule = await world.pool.query<{ seq: number; amount: string }>(
+      'SELECT seq,amount FROM app.billing_schedule_lines WHERE sales_order_id=$1 ORDER BY seq',
+      [so],
+    );
+    expect(schedule.rows).toEqual([
+      { seq: 1, amount: '678000.00' },
+      { seq: 2, amount: '226000.00' },
+      { seq: 3, amount: '226000.00' },
+      { seq: 4, amount: '169500.00' },
+    ]);
+    expect(schedule.rows.reduce((total, l) => total + Math.round(Number(l.amount) * 100), 0)).toBe(
+      Math.round(Number(order.rows[0]!.total) * 100),
+    );
+    const revisions = await world.pool.query(
+      'SELECT revision_no,status,total_npr_equiv FROM app.project_budgets WHERE project_id=$1 ORDER BY revision_no',
+      [project.id],
+    );
+    expect(revisions.rows).toEqual([
+      { revision_no: 0, status: 'approved', total_npr_equiv: budgetTotal },
+      { revision_no: 1, status: 'pending_approval', total_npr_equiv: '1098888.88' },
+    ]);
+  });
+
 });
