@@ -46,19 +46,14 @@ export async function waiverAmount(tx: Tx, scope: TxScope, project: ProjectRow, 
     );
   return remaining?.amount ?? project.contractValueNpr;
 }
-export async function triggerUatBilling(
-  sales: SalesOrdersService,
+export async function plannedUatLines(
   tx: Tx,
   scope: TxScope,
-  actor: Actor,
   project: ProjectRow,
   session: Session,
-  input:
-    | { trigger: 'uat_sign_off'; waiverApprovalRequestId: null }
-    | { trigger: 'waiver_approved'; waiverApprovalRequestId: string },
 ) {
-  if (!project.salesOrderId) return;
-  const candidates = await linkedLines(tx, scope, project.salesOrderId)
+  if (!project.salesOrderId) return [];
+  return linkedLines(tx, scope, project.salesOrderId)
     .where(
       scoped(scope).where(
         milestones,
@@ -71,11 +66,30 @@ export async function triggerUatBilling(
       ),
     )
     .orderBy(lines.seq);
-  if (!candidates.length) return;
+}
+
+export const signOffEvidenceRequired = () =>
+  invalid('sign_off_evidence_required', 'Billing requires signed acceptance evidence');
+
+export async function triggerUatBilling(
+  sales: SalesOrdersService,
+  tx: Tx,
+  scope: TxScope,
+  actor: Actor,
+  project: ProjectRow,
+  session: Session,
+  waiver?: { milestoneId: string | null; approvalRequestId: string },
+) {
+  if (!project.salesOrderId) return;
+  const candidates = await plannedUatLines(tx, scope, project, session);
   const evidenceDocumentIds = session.signedDocumentId ? [session.signedDocumentId] : [];
-  if (input.trigger === 'uat_sign_off' && !evidenceDocumentIds.length)
-    throw invalid('sign_off_evidence_required', 'Billing requires signed acceptance evidence');
   for (const { milestoneId, seq } of candidates) {
+    const input =
+      waiver && (waiver.milestoneId === null || waiver.milestoneId === milestoneId)
+        ? { trigger: 'waiver_approved' as const, waiverApprovalRequestId: waiver.approvalRequestId }
+        : { trigger: 'uat_sign_off' as const, waiverApprovalRequestId: null };
+    if (input.trigger === 'uat_sign_off' && !evidenceDocumentIds.length)
+      throw signOffEvidenceRequired();
     const idempotencyKey =
       input.trigger === 'waiver_approved'
         ? `uat-waiver:${session.id}:${milestoneId}:${input.waiverApprovalRequestId}`

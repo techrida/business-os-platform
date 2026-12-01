@@ -1,5 +1,6 @@
 import type {
   CreateUatSessionBody,
+  PortalUatSession,
   RequestUatWaiverBody,
   UatObservationInput,
   UatSignOffBody,
@@ -39,7 +40,7 @@ import {
   readProject,
   type Session,
 } from './uat-store';
-import { triggerUatBilling } from './uat-billing';
+import { plannedUatLines, signOffEvidenceRequired, triggerUatBilling } from './uat-billing';
 import { submitWaiver } from './uat-waiver';
 
 interface CustomerSession {
@@ -55,6 +56,15 @@ async function sentSession(tx: Tx, scope: TxScope, input: CustomerSession) {
   if (head.session.status !== 'sent_to_customer')
     throw conflict('invalid_transition', 'The session is not awaiting a decision');
   return head;
+}
+
+function portalObservation({
+  id,
+  description,
+  severity,
+  status,
+}: PortalUatSession['observations'][number]) {
+  return { id, description, severity, status };
 }
 
 async function insertObservation(
@@ -210,19 +220,22 @@ export class UatService {
         .where(scoped(scope).where(uatSessions, eq(uatSessions.id, id)))
         .returning();
       if (!s) throw missing();
-      const recipients = await tx
-        .select({ userId: users.id })
-        .from(users)
-        .innerJoin(idpOrgs, eq(idpOrgs.id, users.idpOrgId))
-        .where(
-          and(
-            eq(users.tenantId, scope.tenantId),
-            eq(idpOrgs.tenantId, scope.tenantId),
-            eq(users.status, 'active'),
-            eq(idpOrgs.kind, 'customer'),
-            eq(idpOrgs.partyId, project.customerPartyId),
-          ),
-        );
+      const customerPartyId = project.customerPartyId;
+      const recipients = !customerPartyId
+        ? []
+        : await tx
+            .select({ userId: users.id })
+            .from(users)
+            .innerJoin(idpOrgs, eq(idpOrgs.id, users.idpOrgId))
+            .where(
+              and(
+                eq(users.tenantId, scope.tenantId),
+                eq(idpOrgs.tenantId, scope.tenantId),
+                eq(users.status, 'active'),
+                eq(idpOrgs.kind, 'customer'),
+                eq(idpOrgs.partyId, customerPartyId),
+              ),
+            );
       for (const { userId } of recipients) {
         await this.notify?.notifyUser(tx, {
           userId,
@@ -250,7 +263,7 @@ export class UatService {
     scope: TxScope,
     actor: Actor,
     input: CustomerSession & UatSignOffBody,
-  ) {
+  ): Promise<PortalUatSession> {
     const { project, session } = await sentSession(tx, scope, input);
     checkVersion(session.version, input.expectedVersion);
     if (
@@ -263,7 +276,12 @@ export class UatService {
       );
     for (const o of input.observations) await insertObservation(tx, scope, session, actor.id, o);
     if (input.signedDocumentId)
-      await evidence(tx, scope, project.id, session.id, [input.signedDocumentId]);
+      await evidence(tx, scope, project.id, session.id, [input.signedDocumentId], 'sign_off');
+    else if (
+      input.decision !== 'reject' &&
+      (await plannedUatLines(tx, scope, project, session)).length
+    )
+      throw signOffEvidenceRequired();
     const now = new Date();
     const status = {
       accept: 'accepted',
@@ -291,12 +309,29 @@ export class UatService {
           reason: input.comment?.trim() || 'Customer rejected UAT',
         });
     } else if (!(await hasCritical(tx, scope, project.id))) {
-      await triggerUatBilling(this.sales, tx, scope, actor, project, s, {
-        trigger: 'uat_sign_off',
-        waiverApprovalRequestId: null,
-      });
+      await triggerUatBilling(this.sales, tx, scope, actor, project, s);
     }
-    return dto(tx, scope, s);
+    const sessionDto = await dto(tx, scope, s);
+    const [milestone] = s.milestoneId
+      ? await tx
+          .select({ title: projectMilestones.title })
+          .from(projectMilestones)
+          .where(scoped(scope).where(projectMilestones, eq(projectMilestones.id, s.milestoneId)))
+      : [];
+    return {
+      id: s.id,
+      title: s.title,
+      status: s.status,
+      milestoneTitle: milestone?.title ?? null,
+      testCases: sessionDto.testCases.map(({ id, title, steps, expectedResult }) => ({
+        id,
+        title,
+        steps,
+        expectedResult,
+      })),
+      observations: sessionDto.observations.map(portalObservation),
+      sentAt: sessionDto.sentAt,
+    };
   }
   async addUatObservation(
     tx: Tx,
@@ -310,9 +345,7 @@ export class UatService {
       .update(uatSessions)
       .set({ version: session.version + 1, updatedAt: new Date() })
       .where(scoped(scope).where(uatSessions, eq(uatSessions.id, session.id)));
-    const [result] = await observationDtos(tx, scope, session.id, row.id);
-    if (!result) throw missing();
-    return result;
+    return portalObservation(row);
   }
   resolveObservation(
     id: string,
@@ -350,10 +383,7 @@ export class UatService {
         !(await hasCritical(tx, scope, project.id))
       ) {
         for (const accepted of await acceptedSessions(tx, scope, project.id))
-          await triggerUatBilling(this.sales, tx, scope, actor, project, accepted, {
-            trigger: 'uat_sign_off',
-            waiverApprovalRequestId: null,
-          });
+          await triggerUatBilling(this.sales, tx, scope, actor, project, accepted);
       }
       return dto(tx, scope, s);
     });

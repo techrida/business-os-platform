@@ -189,9 +189,11 @@ export async function evidence(
   projectId: string,
   sessionId: string | null,
   ids: readonly string[],
+  purpose: 'attachment' | 'sign_off' = 'attachment',
 ) {
   const unique = [...new Set(ids.map((id) => id.toLowerCase()))].sort();
   if (!unique.length) return;
+  if (purpose === 'sign_off' && !sessionId) throw missing();
   const docs = await tx
     .select()
     .from(documents)
@@ -202,10 +204,12 @@ export async function evidence(
           inArray(documents.id, unique),
           isNull(documents.removedAt),
           or(
-            and(
-              eq(documents.ownerType, 'project_shared_document'),
-              eq(documents.ownerId, projectId),
-            ),
+            purpose === 'attachment'
+              ? and(
+                  eq(documents.ownerType, 'project_shared_document'),
+                  eq(documents.ownerId, projectId),
+                )
+              : undefined,
             sessionId
               ? and(eq(documents.ownerType, 'uat_package'), eq(documents.ownerId, sessionId))
               : undefined,

@@ -90,8 +90,8 @@ export class UatWaiverApprovalSubject implements ApprovalSubject {
     if (!sessions.length) return;
     for (const accepted of sessions)
       await triggerUatBilling(this.sales, tx, scope, actor, project, accepted, {
-        trigger: 'waiver_approved',
-        waiverApprovalRequestId,
+        milestoneId: session.milestoneId,
+        approvalRequestId: waiverApprovalRequestId,
       });
     if (project.status === 'completed' || project.status === 'cancelled') return;
     const [open] = await tx
