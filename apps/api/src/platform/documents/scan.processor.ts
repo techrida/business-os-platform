@@ -143,6 +143,8 @@ export class ScanProcessor extends WorkerHost {
     const clamd = this.scanner.clamd;
 
     const path = this.storage.quarantinePath(v.storageKey);
+    // True when the bytes are already in clean storage but the row has no verdict yet.
+    let promoted = false;
     if (!(await exists(path))) {
       // Either a previous run already promoted it (the database update then failed), or it is really gone.
       try {
@@ -155,19 +157,26 @@ export class ScanProcessor extends WorkerHost {
         return applied ? 'scan_failed' : 'skipped';
       }
       // Outside the try: a database error here must fail the job, not turn into "file missing".
-      // Nothing was scanned on this run. A system-rendered file (D28) whose clean mark failed after its promote
-      // is finished as such, with the generated label, never with the scanner's name.
-      const applied = (await this.isGenerated(s, v))
-        ? await this.markClean(scope, v, { result: GENERATED_ENGINE, engine: GENERATED_ENGINE })
-        : await this.markClean(scope, v, { result: 'clean', engine: await this.engine(clamd) });
-      return applied ? 'clean' : 'skipped';
+      // A system-rendered file (D28) whose clean mark failed after its promote is finished as such, with the
+      // generated label, never with the scanner's name.
+      if (await this.isGenerated(s, v)) {
+        const applied = await this.markClean(scope, v, {
+          result: GENERATED_ENGINE,
+          engine: GENERATED_ENGINE,
+        });
+        return applied ? 'clean' : 'skipped';
+      }
+      // An upload: its bytes may have been promoted with no scanner at all (DOCUMENTS_SCAN_MODE=off, whose clean
+      // mark then failed) before clamd came back. A clamd verdict is only ever recorded for bytes clamd read, so
+      // they are scanned where they now are.
+      promoted = true;
     }
 
-    const stream = createReadStream(path);
+    const stream = promoted ? await this.storage.openClean(v.storageKey) : createReadStream(path);
     const result = await clamd.scan(stream).finally(() => stream.destroy());
 
     if (result.verdict === 'clean') {
-      await this.storage.promote(v.storageKey);
+      if (!promoted) await this.storage.promote(v.storageKey);
       return (await this.markClean(scope, v, { result: 'clean', engine: await this.engine(clamd) }))
         ? 'clean'
         : 'skipped';
@@ -221,7 +230,8 @@ export class ScanProcessor extends WorkerHost {
       // itself fails the file is still unreachable (no link is issued for an infected version), so we
       // log it and keep the verdict.
       try {
-        await this.storage.removeQuarantine(v.storageKey);
+        if (promoted) await this.storage.removeClean(v.storageKey);
+        else await this.storage.removeQuarantine(v.storageKey);
       } catch (error) {
         this.logger.error(
           `infected version ${v.id} is recorded but its quarantined file could not be deleted: ${String(error)}`,
