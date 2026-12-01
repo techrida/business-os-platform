@@ -567,6 +567,31 @@ describe('P5 projects and delivery lifecycle', () => {
     expect((await approve(assessed.approvalRequestId!, 'management')).status).toBe('approved');
     cr = await get<PortalChangeRequest>(portal() + '/change-requests/' + cr.id, 'admin');
     expect(cr.status).toBe('awaiting_your_approval');
+    const amendmentState = async () => ({
+      order: (await world.pool.query('SELECT total FROM app.sales_orders WHERE id=$1', [so])).rows,
+      schedule: (
+        await world.pool.query(
+          'SELECT * FROM app.billing_schedule_lines WHERE sales_order_id=$1 ORDER BY seq',
+          [so],
+        )
+      ).rows,
+      budgets: (
+        await world.pool.query(
+          'SELECT * FROM app.project_budgets WHERE project_id=$1 ORDER BY revision_no',
+          [project.id],
+        )
+      ).rows,
+      plan: (
+        await world.pool.query('SELECT plan_version FROM app.projects WHERE id=$1', [project.id])
+      ).rows,
+    });
+    const prior = await amendmentState();
+    expect(prior.order).toEqual([{ total: '1130000.00' }]);
+    expect(prior.schedule).toHaveLength(3);
+    expect(prior.budgets).toHaveLength(1);
+    expect(prior.plan).toEqual([{ plan_version: 1 }]);
+    await post(path + '/apply', 'finance', { expectedVersion: cr.version }, 409);
+    expect(await amendmentState()).toEqual(prior);
     // Omission reuses the signed document already required at internal submission; explicit null refuses it.
     await post(
       portal() + '/change-requests/' + cr.id + '/decision',
