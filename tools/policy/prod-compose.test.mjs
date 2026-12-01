@@ -308,6 +308,44 @@ test('bootstrap-prod is a backend-only tool that reaches ZITADEL internally with
   assert.equal(s.deploy?.resources?.limits?.memory, '256M');
 });
 
+/**
+ * True when Caddy's `path` matcher with these patterns matches the path: a trailing `*` is a prefix match, anything
+ * else is exact (the only two forms auth-restricted.caddy uses).
+ */
+const caddyPathMatches = (patterns, path) =>
+  patterns.some((p) => (p.endsWith('*') ? path.startsWith(p.slice(0, -1)) : path === p));
+
+test('api and worker reach ZITADEL internally with the public Host, and the public auth host stays restricted', () => {
+  for (const name of ['api', 'worker']) {
+    const env = svc(prod, name).environment ?? {};
+    assert.equal(env.ZITADEL_API_URL, 'http://zitadel-api:8080', `${name} ZITADEL_API_URL`);
+    assert.equal(env.ZITADEL_HOST_HEADER, '${AUTH_HOST:?set AUTH_HOST in .env}', `${name} host`);
+    // zitadel-api is on backend; the internal URL needs the service there too.
+    assert.ok((svc(base, name).networks ?? []).includes('backend'), `${name} is not on backend`);
+  }
+  assert.ok((svc(base, 'zitadel-api').networks ?? []).includes('backend'));
+
+  const restricted = readFileSync(join(repo, 'infra/caddy/auth-restricted.caddy'), 'utf8');
+  const matcher = restricted.match(/^@auth_denied not path (.+)$/m);
+  assert.ok(matcher, 'an @auth_denied matcher');
+  assert.match(restricted, /handle @auth_denied \{\s*respond 404\s*\}/);
+  const allowed = matcher[1].trim().split(/\s+/);
+  for (const path of [
+    '/zitadel.user.v2.UserService/AddHumanUser',
+    '/zitadel.management.v1.ManagementService/GetMyOrg',
+    '/management/v1/orgs/me',
+    '/admin/v1/orgs/_search',
+    '/v2/users',
+  ]) {
+    assert.equal(caddyPathMatches(allowed, path), false, `the public auth host allows ${path}`);
+  }
+  assert.ok(caddyPathMatches(allowed, '/oauth/v2/token'), 'sign-in paths stay open');
+  assert.match(
+    readFileSync(join(repo, 'infra/caddy/Caddyfile'), 'utf8'),
+    /import \/etc\/caddy\/auth\.d\/\*/,
+  );
+});
+
 test('mailpit is not defined in compose.yaml or compose.prod.yaml', () => {
   assert.equal('mailpit' in (base.services ?? {}), false);
   assert.equal('mailpit' in (prod.services ?? {}), false);
