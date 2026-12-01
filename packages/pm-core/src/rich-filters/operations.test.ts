@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   TAllAvailableDateFilterOperatorsForDisplay,
   TAllAvailableOperatorsForDisplay,
+  TFilterConditionForBuild,
   TFilterExpression,
   TFilterValue,
 } from '../types/rich-filters.js';
@@ -293,6 +294,26 @@ describe('builder', () => {
         adapter: workItemFiltersAdapter,
       }),
     ).toEqual({ state_id__in: 'a\\,b,c' });
+  });
+
+  it('rejects a sparse condition list instead of dropping its conditions', () => {
+    const conditions: TFilterConditionForBuild<string, TFilterValue>[] = [];
+    conditions[1] = { property: 'priority', operator: 'exact', value: 'high' };
+    expect(() => buildFilterExpression(conditions)).toThrow(FilterValidationError);
+    try {
+      buildFilterExpression(conditions);
+    } catch (error) {
+      expect(error instanceof FilterValidationError ? error.issues : []).toEqual([
+        {
+          path: 'conditions[0]',
+          code: 'invalid-node',
+          message: 'Condition is missing (array hole)',
+        },
+      ]);
+    }
+    expect(() => buildExternalFilter({ conditions, adapter: workItemFiltersAdapter })).toThrow(
+      FilterValidationError,
+    );
   });
 });
 
