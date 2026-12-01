@@ -251,9 +251,11 @@ export function MyTime({
       requestKey.current = { body: fingerprint, key: crypto.randomUUID() };
     return requestKey.current.key;
   }
-  function refresh() {
+  function resetLogger() {
     setEdit(null);
     setFormVersion((v) => v + 1);
+  }
+  function refresh() {
     setSelected([]);
     setDeleting(null);
     requestKey.current = null;
@@ -278,6 +280,12 @@ export function MyTime({
         return;
       }
       toast.success(kind === 'delete' ? 'Entry deleted' : 'Entries submitted for approval');
+      if (
+        edit &&
+        (kind === 'delete' ? deleting?.id === edit.id : items.some((item) => item.id === edit.id))
+      ) {
+        resetLogger();
+      }
       refresh();
     } catch {
       setError('Could not complete the action. Try again.');
@@ -305,7 +313,10 @@ export function MyTime({
             workdayHours={settings.data.workdayHours}
             projects={projects}
             edit={edit}
-            onSaved={refresh}
+            onSaved={() => {
+              resetLogger();
+              refresh();
+            }}
             onCancel={() => setEdit(null)}
           />
         </div>
