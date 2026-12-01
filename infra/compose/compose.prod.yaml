@@ -38,8 +38,10 @@
 #      tries to revoke that account's PATs (best effort: after the deactivation ZITADEL may refuse), and deletes
 #      admin.pat. The Login UI's own PAT (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs it.
 #   bootstrap-prod runs tools/seed-zitadel/dist from the repo mount: build it (with packages/contracts) first.
-#   It reaches ZITADEL on the internal network (http://zitadel-api:8080 with the public Host header), so the public
-#   auth host stays restricted to sign-in paths (infra/caddy/auth-restricted.caddy).
+#   bootstrap-prod, api and worker reach ZITADEL on the internal network (http://zitadel-api:8080 with the public
+#   auth host as the Host header, ZITADEL_HOST_HEADER), never through Caddy, so the public auth host stays restricted
+#   to sign-in paths (infra/caddy/auth-restricted.caddy answers 404 for /zitadel.*, /management/* and the other admin
+#   APIs that api's user provisioning calls).
 #
 # Mail is env-only: api and worker need SMTP_URL (smtps:// on 465 or smtp://...?requireTLS=true on 587) and
 # MAIL_FROM, and plain SMTP is refused. ZITADEL's own mail comes from the ZITADEL_SMTP_* variables below.
@@ -163,6 +165,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
       # Empty clears compose.yaml's mailpit-only 'true': production refuses plain SMTP.
       SMTP_ALLOW_PLAINTEXT: ''
+      # Internal route with the public Host header (see the header): compose.yaml's https://${AUTH_HOST} goes through
+      # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
+      ZITADEL_API_URL: http://zitadel-api:8080
+      ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
     volumes:
       - *prod-ca-mount
   worker:
@@ -177,6 +183,10 @@ services:
       SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
       SMTP_ALLOW_PLAINTEXT: ''
+      # Internal route with the public Host header (see the header): compose.yaml's https://${AUTH_HOST} goes through
+      # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
+      ZITADEL_API_URL: http://zitadel-api:8080
+      ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
     volumes:
       - *prod-ca-mount
   gotenberg:
