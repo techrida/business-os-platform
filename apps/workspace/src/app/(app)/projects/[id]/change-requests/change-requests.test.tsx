@@ -1,33 +1,50 @@
 // @vitest-environment jsdom
 import { click, fill, mountForm } from '@/test/form-interactions';
-import { type ReactNode } from 'react';
+import { act, isValidElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChangeRequestDto } from '@bos/contracts';
 import { AssessmentForm } from './_components/assessment-form';
-import { SubmitDialog } from './_components/request-dialogs';
+import { CreateDialog, SubmitDialog } from './_components/request-dialogs';
 import { ChangeRequestList } from './_components/change-request-list';
 import Page from './page';
+import DetailPage from './[crId]/page';
 import { ApiError } from '@/lib/api';
 
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   list: vi.fn(),
+  detail: vi.fn(),
+  project: vi.fn(),
+  me: vi.fn(),
+  scope: vi.fn(),
+  push: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('./actions', () => ({ writeChangeRequest: mocks.save }));
-vi.mock('@/lib/api-cr-uat', () => ({ listChangeRequests: mocks.list }));
-vi.mock('@/lib/api-projects', () => ({ getProject: vi.fn().mockResolvedValue({ id: 'project' }) }));
+vi.mock('@/lib/api-cr-uat', () => ({
+  listChangeRequests: mocks.list,
+  getChangeRequest: mocks.detail,
+}));
+vi.mock('@/lib/api-projects', () => ({ getProject: mocks.project }));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: vi.fn().mockResolvedValue({}) }));
 vi.mock('@/lib/grants', () => ({
   getGrants: vi.fn().mockResolvedValue(new Map()),
-  grantScope: vi.fn(),
+  grantScope: mocks.scope,
 }));
-vi.mock('@/lib/live-permissions', () => ({ getMeOrNull: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/live-permissions', () => ({ getMeOrNull: mocks.me }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: mocks.refresh }),
+  useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }),
   notFound: vi.fn(),
 }));
+vi.mock('@/lib/api-pm', () => ({
+  listPortalComments: vi.fn().mockResolvedValue({ items: [] }),
+  getPmDocument: vi.fn(),
+  latestPmFile: vi.fn(),
+}));
+vi.mock('@/lib/api-kernel', () => ({ getApprovalRequest: vi.fn() }));
+vi.mock('@/lib/api-billing', () => ({ getSalesOrder: vi.fn() }));
+vi.mock('@/components/p2/quotations/api', () => ({ listQuotations: vi.fn() }));
 vi.mock('@/components/pm/pm-document-upload', () => ({ PmDocumentUpload: () => null }));
 
 const cr = {
@@ -60,6 +77,9 @@ const cr = {
 
 let mounted: Awaited<ReturnType<typeof mountForm>>;
 beforeEach(() => {
+  mocks.project.mockResolvedValue({ id: 'project' });
+  mocks.me.mockResolvedValue(null);
+  mocks.scope.mockReset();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -102,7 +122,9 @@ function filled(amount: string): ChangeRequestDto {
 }
 describe('change request workflow', () => {
   it('disables save and shows every missing mandatory field, including priced fields', async () => {
-    await render(<AssessmentForm request={{ ...cr, pricing: 'priced' }} canReadCost={false} />);
+    await render(
+      <AssessmentForm request={{ ...cr, pricing: 'priced' }} canReadCost={false} canReadBudget />,
+    );
     expect(button('Save assessment').disabled).toBe(true);
     for (const label of [
       'Scope impact',
@@ -122,7 +144,11 @@ describe('change request workflow', () => {
   it('saves a valid signed NPR assessment, with hidden costs set to null', async () => {
     mocks.save.mockResolvedValueOnce({ id: 'cr' });
     await render(
-      <AssessmentForm request={{ ...filled('100000'), currency: 'NPR' }} canReadCost={false} />,
+      <AssessmentForm
+        request={{ ...filled('100000'), currency: 'NPR' }}
+        canReadCost={false}
+        canReadBudget
+      />,
     );
     await fill(field('Amount')!, '-150000');
     expect((field('Amount') as HTMLInputElement).value).toBe('-1,50,000');
@@ -149,7 +175,7 @@ describe('change request workflow', () => {
     const request = filled(amount);
     await render(
       <>
-        <AssessmentForm request={request} canReadCost={false} />
+        <AssessmentForm request={request} canReadCost={false} canReadBudget />
         <SubmitDialog request={request} />
       </>,
     );
@@ -163,11 +189,11 @@ describe('change request workflow', () => {
     expect(button('Confirm submission').disabled).toBe(required);
   });
   it('hides internal cost and margin without permission', async () => {
-    await render(<AssessmentForm request={cr} canReadCost={false} />);
+    await render(<AssessmentForm request={cr} canReadCost={false} canReadBudget />);
     expect(field('Internal cost impact (NPR)')).toBeFalsy();
     expect(field('Margin impact (%)')).toBeFalsy();
     await mounted.unmount();
-    await render(<AssessmentForm request={cr} canReadCost />);
+    await render(<AssessmentForm request={cr} canReadCost canReadBudget />);
     expect(field('Internal cost impact (NPR)')).toBeTruthy();
     expect(field('Margin impact (%)')).toBeTruthy();
   });
@@ -204,5 +230,153 @@ describe('change request workflow', () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       'You do not have access to change requests on this project.',
     );
+  });
+});
+
+const projectId = '00000000-0000-4000-8000-000000000001';
+const crId = '00000000-0000-4000-8000-000000000002';
+const privateBudget = 'Confidential budget adjustment';
+const params = Promise.resolve({ id: projectId, crId });
+const searchParams = Promise.resolve({});
+function setupDetail(status: ChangeRequestDto['status']) {
+  const request = { ...filled('1000'), id: crId, projectId, status, budgetImpact: privateBudget };
+  mocks.project.mockResolvedValue({
+    id: projectId,
+    projectManagerUserId: 'manager',
+    salesOrderId: 'order',
+    status: 'active',
+  });
+  mocks.list.mockResolvedValue([request]);
+  mocks.detail.mockResolvedValue(request);
+}
+
+function serializedProps(node: ReactNode) {
+  return JSON.stringify(node, (_key, value: unknown) =>
+    typeof value === 'object' && value !== null && isValidElement(value) ? value.props : value,
+  );
+}
+
+describe('Budget grant confidentiality', () => {
+  it.each([undefined, 'own'])(
+    'does not serialize budget on list with non-reaching scope %s',
+    async (scope) => {
+      setupDetail('assessing');
+      mocks.me.mockResolvedValue({ id: 'other-user' });
+      mocks.scope.mockImplementation((_grants, permission) =>
+        permission === 'project.budget.read'
+          ? scope
+          : permission === 'change_request.submit'
+            ? 'all'
+            : undefined,
+      );
+      const list = await Page({ params, searchParams });
+      expect(serializedProps(list)).not.toContain(privateBudget);
+      expect(serializedProps(list)).not.toContain('"budgetImpact"');
+      await render(list);
+      expect(document.body.textContent).not.toContain(privateBudget);
+    },
+  );
+  it.each([undefined, 'own'])(
+    'does not serialize or render budget on the detail with non-reaching scope %s',
+    async (scope) => {
+      setupDetail('assessing');
+      mocks.me.mockResolvedValue({ id: 'other-user' });
+      mocks.scope.mockImplementation((_grants, permission) =>
+        permission === 'project.budget.read'
+          ? scope
+          : permission === 'change_request.submit'
+            ? 'all'
+            : undefined,
+      );
+      const detail = await DetailPage({ params, searchParams });
+      expect(serializedProps(detail)).not.toContain(privateBudget);
+      expect(serializedProps(detail)).not.toContain('"budgetImpact"');
+      await render(detail);
+      expect(document.body.textContent).not.toContain(privateBudget);
+      expect(document.body.textContent).not.toContain('Budget impact');
+    },
+  );
+  it('requires assessors without budget read to re-enter the hidden value', async () => {
+    setupDetail('assessing');
+    mocks.scope.mockImplementation((_grants, permission) =>
+      permission === 'change_request.assess' ? 'all' : undefined,
+    );
+    const detail = await DetailPage({ params, searchParams });
+    expect(serializedProps(detail)).not.toContain(privateBudget);
+    expect(serializedProps(detail)).not.toContain('"budgetImpact"');
+    await render(detail);
+    expect((field('Budget impact') as HTMLTextAreaElement).value).toBe('');
+    expect(document.body.textContent).toContain(
+      'You cannot see the current budget impact; enter it again to save.',
+    );
+    expect(button('Save assessment').disabled).toBe(true);
+  });
+  it.each(['all', 'own'])(
+    'shows budget to a permitted project manager with %s scope',
+    async (scope) => {
+      setupDetail('assessing');
+      mocks.me.mockResolvedValue({ id: 'manager' });
+      mocks.scope.mockImplementation((_grants, permission) =>
+        permission === 'project.budget.read' ? scope : undefined,
+      );
+      await render(await DetailPage({ params, searchParams }));
+      expect(document.body.textContent).toContain(privateBudget);
+    },
+  );
+});
+
+describe('Create request retry key', () => {
+  it('reuses the key for a retry and replaces it when reopened or created', async () => {
+    mocks.save.mockResolvedValue({ error: 'Try again' });
+    await render(<CreateDialog projectId={projectId} canUpload={false} />);
+    async function enterFields() {
+      await fill(field('Title')!, 'Extra reports');
+      for (const label of ['Description', 'Reason']) {
+        const textarea = field(label)!;
+        await act(() => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+            textarea,
+            'Customer asked',
+          );
+          textarea.dispatchEvent(new Event('input', { bubbles: true }));
+          return Promise.resolve();
+        });
+      }
+    }
+    await click(button('New change request'));
+    await enterFields();
+    await click(button('Create request'));
+    await click(button('Create request'));
+    const key: unknown = mocks.save.mock.calls[0]?.[4];
+    expect(key).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(mocks.save.mock.calls[1]?.[4]).toBe(key);
+    await click(button('Cancel'));
+    await click(button('New change request'));
+    await enterFields();
+    mocks.save.mockResolvedValueOnce({ id: crId });
+    await click(button('Create request'));
+    const reopened: unknown = mocks.save.mock.calls[2]?.[4];
+    expect(reopened).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(reopened).not.toBe(key);
+    await click(button('New change request'));
+    await enterFields();
+    await click(button('Create request'));
+    expect(mocks.save).toHaveBeenCalledTimes(4);
+    expect(mocks.save.mock.calls[3]?.[4]).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(mocks.save.mock.calls[3]?.[4]).not.toBe(reopened);
+  });
+});
+
+describe('Sales order amendment link', () => {
+  it.each([false, true])('only links the sales order when allowed: %s', async (allowed) => {
+    setupDetail('applied');
+    mocks.scope.mockImplementation((_grants, permission) =>
+      allowed && permission === 'sales_order.read' ? 'all' : undefined,
+    );
+    await render(await DetailPage({ params, searchParams }));
+    const link = [...document.querySelectorAll('a')].find(
+      (a) => a.textContent === 'View sales order amendment',
+    );
+    expect(Boolean(link)).toBe(allowed);
   });
 });
