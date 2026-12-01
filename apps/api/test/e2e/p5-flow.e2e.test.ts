@@ -457,6 +457,27 @@ describe('P5 projects and delivery lifecycle', () => {
       200,
     );
     expect(item.stateId).toBe(started.id);
+    const unstarted = states.find((s) => s.group === 'unstarted')!;
+    const move = {
+      expectedVersion: item.version,
+      stateId: unstarted.id,
+      sortOrder: item.sortOrder + 100,
+    };
+    const storedPosition = async () =>
+      (
+        await world.pool.query('SELECT state_id,sort_order FROM app.pm_work_items WHERE id=$1', [
+          item.id,
+        ])
+      ).rows;
+    expect(await post(path + '/' + item.id + '/move', 'employee', move, 403)).toMatchObject({
+      error: { code: 'forbidden' },
+    });
+    expect(await storedPosition()).toEqual([{ state_id: started.id, sort_order: item.sortOrder }]);
+    item = await post<PmWorkItemDto>(path + '/' + item.id + '/move', 'pm', move, 200);
+    expect(item).toMatchObject({ stateId: move.stateId, sortOrder: move.sortOrder });
+    expect(await storedPosition()).toEqual([
+      { state_id: move.stateId, sort_order: move.sortOrder },
+    ]);
     expect(JSON.stringify(await get(path + '/' + item.id + '/comments', 'employee'))).toContain(
       internalComment,
     );
