@@ -565,6 +565,10 @@ export const projectClosureChecklists = appSchema.table(
       sql`(${t.state} = 'waived') = (${t.waiverApprovalRequestId} IS NOT NULL)`,
     ),
     check(
+      'project_closure_checklists_waivable_check',
+      sql`${t.state} <> 'waived' OR ${t.item} = 'uat_signed_off'`,
+    ),
+    check(
       'project_closure_checklists_completed_check',
       sql`(${t.state} = 'open') = (${t.completedAt} IS NULL)`,
     ),
@@ -677,6 +681,10 @@ export const projectBudgets = appSchema.table(
     check(
       'project_budgets_approved_check',
       sql`(${t.status} IN ('approved', 'superseded')) = (${t.approvedAt} IS NOT NULL)`,
+    ),
+    check(
+      'project_budgets_approval_request_check',
+      sql`${t.status} NOT IN ('approved', 'superseded') OR ${t.approvalRequestId} IS NOT NULL`,
     ),
     check(
       'project_budgets_rejected_check',
@@ -1086,6 +1094,10 @@ export const timesheetEntries = appSchema.table(
     check(
       'timesheet_entries_approved_check',
       sql`(${t.status} = 'approved') = (${t.approvedAt} IS NOT NULL) AND (${t.approvedAt} IS NULL) = (${t.approvedBy} IS NULL)`,
+    ),
+    check(
+      'timesheet_entries_approvers_check',
+      sql`(${t.lineManagerApprovedBy} IS NULL OR ${t.lineManagerApprovedBy} <> ${t.userId}) AND (${t.approvedBy} IS NULL OR (${t.approvedBy} <> ${t.userId} AND ${t.approvedBy} IS DISTINCT FROM ${t.lineManagerApprovedBy}))`,
     ),
     check(
       'timesheet_entries_reason_check',
@@ -1528,6 +1540,12 @@ export const uatObservations = appSchema.table(
   },
   (t) => [
     unique('uat_observations_tenant_id_unique').on(t.tenantId, t.id),
+    unique('uat_observations_tenant_org_session_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.uatSessionId,
+      t.id,
+    ),
     foreignKey({
       name: 'uat_observations_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
@@ -1583,6 +1601,64 @@ export const uatObservations = appSchema.table(
     index('uat_observations_open_critical_idx')
       .on(t.tenantId, t.organizationId, t.uatSessionId)
       .where(sql`${t.severity} = 'critical' AND ${t.status} = 'open'`),
+  ],
+);
+
+/**
+ * The observations a waiver covers (RequestUatWaiverBody.observationIds), all of its own session. Written while the
+ * waiver is pending with no approval request, and frozen from then on (uat_waiver_observations_guard in the SQL).
+ */
+export const uatWaiverObservations = appSchema.table(
+  'uat_waiver_observations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    organizationId: uuid('organization_id').notNull(),
+    uatSessionId: uuid('uat_session_id').notNull(),
+    waiverId: uuid('waiver_id').notNull(),
+    observationId: uuid('observation_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('uat_waiver_observations_tenant_id_unique').on(t.tenantId, t.id),
+    unique('uat_waiver_observations_tenant_org_waiver_observation_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.waiverId,
+      t.observationId,
+    ),
+    foreignKey({
+      name: 'uat_waiver_observations_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'uat_waiver_observations_waiver_fk',
+      columns: [t.tenantId, t.organizationId, t.uatSessionId, t.waiverId],
+      foreignColumns: [
+        uatWaivers.tenantId,
+        uatWaivers.organizationId,
+        uatWaivers.uatSessionId,
+        uatWaivers.id,
+      ],
+    }),
+    foreignKey({
+      name: 'uat_waiver_observations_observation_fk',
+      columns: [t.tenantId, t.organizationId, t.uatSessionId, t.observationId],
+      foreignColumns: [
+        uatObservations.tenantId,
+        uatObservations.organizationId,
+        uatObservations.uatSessionId,
+        uatObservations.id,
+      ],
+    }),
+    index('uat_waiver_observations_tenant_org_observation_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.observationId,
+    ),
   ],
 );
 
