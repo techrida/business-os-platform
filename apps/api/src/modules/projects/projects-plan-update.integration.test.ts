@@ -4,15 +4,22 @@
 // start (also when only one date is sent) is 422 invalid_plan_dates; a stale version is 409; a caller without
 // project.write is 403; after activation the plan is refused 409 invalid_transition (it moves only through a change
 // request); the team is replaced as a whole and keeps the PM; one project.plan_updated audit row with before/after.
+// User ids in another case: team members (also one with assigned work) and the PM match their stored rows, a person
+// named twice in different case is 422 duplicate_team_member; reassignProjectManager to the current PM in upper case
+// is 409 project_manager_unchanged; createManual accepts the sales order's customer id in upper case.
 // Setup: projects.test-fixture.ts.
 import 'reflect-metadata';
 
+import { randomUUID } from 'node:crypto';
+
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { lockProject } from './project-lock';
 import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
 
 let testDb: TestDatabase;
@@ -65,6 +72,31 @@ async function planAudits(
     [projectId],
   );
   return rows;
+}
+
+/** The project's team rows as stored, user ids sorted. */
+async function teamRows(projectId: string): Promise<string[]> {
+  const { rows } = await ownerPool.query<{ user_id: string }>(
+    'SELECT user_id FROM app.project_team_members WHERE project_id = $1 ORDER BY user_id',
+    [projectId],
+  );
+  return rows.map((r) => r.user_id);
+}
+
+/** One work item on the project, in its default state, assigned to `userId` (already on the team). */
+async function assignWork(projectId: string, userId: string): Promise<void> {
+  await f.projectTx(async (tx) => {
+    await lockProject(tx, f.scope, projectId);
+    await tx.execute(sql`
+      WITH item AS (
+        INSERT INTO app.pm_work_items (tenant_id, organization_id, project_id, sequence_id, name, state_id)
+        SELECT tenant_id, organization_id, project_id, 1, 'Wire the CMS', id
+          FROM app.pm_states WHERE project_id = ${projectId} AND is_default
+        RETURNING tenant_id, organization_id, project_id, id
+      )
+      INSERT INTO app.pm_work_item_assignees (tenant_id, organization_id, project_id, work_item_id, user_id)
+      SELECT tenant_id, organization_id, project_id, id, ${userId} FROM item`);
+  });
 }
 
 describe('ProjectsLifecycleService.updatePlan', () => {
@@ -245,5 +277,109 @@ describe('ProjectsLifecycleService.updatePlan', () => {
     const audits = await planAudits(projectId);
     expect(audits.at(-1)?.before).toMatchObject({ team: [pmRow, engineer] });
     expect(audits.at(-1)?.after).toMatchObject({ team: [pmRow] });
+  });
+
+  it('matches team user ids in any case: the PM and an upper-case member stay, one row each', async () => {
+    const { projectId } = await f.seedProject('draft');
+    const pmRow = { userId: f.users.pm, projectRole: 'Project Manager', joinedOn: '2026-12-01' };
+    const engineer = { userId: f.users.otherPm, projectRole: 'Engineer', joinedOn: '2026-12-02' };
+    const withTeam = await f.lifecycle.updatePlan(projectId, {
+      expectedVersion: await versionOf(projectId),
+      team: [pmRow, engineer],
+    });
+
+    const upper = await f.lifecycle.updatePlan(projectId, {
+      expectedVersion: withTeam.version,
+      team: [
+        { ...pmRow, userId: pmRow.userId.toUpperCase() },
+        { ...engineer, userId: engineer.userId.toUpperCase(), projectRole: 'Lead engineer' },
+      ],
+    });
+    expect(upper.team).toEqual([pmRow, { ...engineer, projectRole: 'Lead engineer' }]);
+    expect(await teamRows(projectId)).toEqual([pmRow.userId, engineer.userId].sort());
+  });
+
+  it('keeps an upper-case member who has assigned work instead of refusing 409 team_member_assigned', async () => {
+    const { projectId } = await f.seedProject('draft');
+    const pmRow = { userId: f.users.pm, projectRole: 'Project Manager', joinedOn: '2026-12-01' };
+    const engineer = { userId: f.users.otherPm, projectRole: 'Engineer', joinedOn: '2026-12-02' };
+    const withTeam = await f.lifecycle.updatePlan(projectId, {
+      expectedVersion: await versionOf(projectId),
+      team: [pmRow, engineer],
+    });
+    await assignWork(projectId, engineer.userId);
+
+    const kept = await f.lifecycle.updatePlan(projectId, {
+      expectedVersion: withTeam.version,
+      team: [pmRow, { ...engineer, userId: engineer.userId.toUpperCase() }],
+    });
+    expect(kept.team).toEqual([pmRow, engineer]);
+    expect(await teamRows(projectId)).toEqual([pmRow.userId, engineer.userId].sort());
+  });
+
+  it('is 422 duplicate_team_member for one person named twice in different case, and changes nothing', async () => {
+    const { projectId } = await f.seedProject('draft');
+    const pmRow = { userId: f.users.pm, projectRole: 'Project Manager', joinedOn: '2026-12-01' };
+    const engineer = { userId: f.users.otherPm, projectRole: 'Engineer', joinedOn: '2026-12-02' };
+    const version = await versionOf(projectId);
+    expect(
+      await refusal(
+        f.lifecycle.updatePlan(projectId, {
+          expectedVersion: version,
+          team: [
+            pmRow,
+            engineer,
+            { ...engineer, userId: engineer.userId.toUpperCase(), projectRole: 'Tester' },
+          ],
+        }),
+      ),
+    ).toEqual({ status: 422, code: 'duplicate_team_member' });
+    expect(await versionOf(projectId)).toBe(version);
+    expect(await teamRows(projectId)).toEqual([pmRow.userId]);
+  });
+});
+
+describe('ProjectsLifecycleService user and party ids in another case', () => {
+  it('reassignProjectManager to the current PM written in upper case is 409 project_manager_unchanged', async () => {
+    const { projectId } = await f.seedProject('planned');
+    const before = await f.readProject(projectId);
+    f.as('pmo');
+    expect(
+      await refusal(
+        f.lifecycle.reassignProjectManager(projectId, {
+          expectedVersion: before.version,
+          projectManagerUserId: f.users.pm.toUpperCase(),
+          reason: 'Workload',
+        }),
+      ),
+    ).toEqual({ status: 409, code: 'project_manager_unchanged' });
+    expect(await versionOf(projectId)).toBe(before.version);
+  });
+
+  it('createManual accepts the sales order customer id written in upper case', async () => {
+    const order = await f.seedConfirmedSalesOrder();
+    f.as('pmo');
+    const dto = await f.lifecycle.createManual(
+      {
+        name: `Manual ${randomUUID().slice(0, 8)}`,
+        type: 'software',
+        customerPartyId: order.customerPartyId.toUpperCase(),
+        salesOrderId: order.salesOrderId.toUpperCase(),
+        projectManagerUserId: f.users.pm.toUpperCase(),
+        reason: 'Signed on paper before the CRM existed',
+      },
+      randomUUID(),
+    );
+    expect({
+      customerPartyId: dto.customerPartyId,
+      salesOrderId: dto.salesOrderId,
+      projectManagerUserId: dto.projectManagerUserId,
+      team: dto.team.map((m) => m.userId),
+    }).toEqual({
+      customerPartyId: order.customerPartyId,
+      salesOrderId: order.salesOrderId,
+      projectManagerUserId: f.users.pm,
+      team: [f.users.pm],
+    });
   });
 });
