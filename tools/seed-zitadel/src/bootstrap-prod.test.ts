@@ -1553,7 +1553,7 @@ describe('finalizeProdBootstrap', () => {
       },
     ],
   ])(
-    'refuses, changing nothing and keeping admin.pat, when the saved provisioner PAT id is listed but the saved token is %s',
+    'refuses, retiring and revoking nothing and keeping admin.pat, when the saved provisioner PAT id is listed but the saved token is %s',
     async (_label, corrupt) => {
       const { api, files, removed, deps } = await finalizeDeps();
       const value = corrupt(api);
