@@ -4,9 +4,15 @@ import { click, fill, mountForm } from '@/test/form-interactions';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UatObservationDto, UatSessionDto } from '@bos/contracts';
 import { UatView } from './_components/uat-view';
+import { mutateUat } from './actions';
+import { uploadPmDocument } from '@/components/pm/pm-client';
+import type { PmUploadedFile } from '@/components/pm/pm-types';
 
 vi.mock('./actions', () => ({ mutateUat: vi.fn() }));
-vi.mock('@/components/pm/pm-document-upload', () => ({ PmDocumentUpload: () => null }));
+vi.mock('@/components/pm/pm-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/pm/pm-client')>()),
+  uploadPmDocument: vi.fn(),
+}));
 vi.mock('@/components/ui/file-preview-dialog', () => ({ FilePreviewDialog: () => null }));
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -51,6 +57,8 @@ async function show(overrides: Partial<Parameters<typeof UatView>[0]> = {}) {
 }
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.mocked(uploadPmDocument).mockReset();
+  vi.mocked(mutateUat).mockReset();
 });
 afterEach(async () => {
   await mounted?.unmount();
@@ -123,6 +131,58 @@ describe('project UAT', () => {
     expect(button('Create draft')?.disabled).toBe(true);
     await click(button('Remove test case 2') ?? null);
     expect(button('Create draft')?.disabled).toBe(false);
+  });
+  it('waits for the first attachment upload and includes its ID when creating a draft', async () => {
+    await show({
+      sessions: [],
+      capabilities: { write: true, submit: true, waiver: true, upload: true },
+    });
+    await click(button('Create UAT package') ?? null);
+    await fill(field('Package title'), 'Acceptance');
+    await fill(field('Test case 1 title'), 'Valid purchase');
+    expect(button('Create draft')?.disabled).toBe(false);
+    let resolveUpload!: (file: PmUploadedFile) => void;
+    vi.mocked(uploadPmDocument).mockReturnValue(
+      new Promise((resolve) => {
+        resolveUpload = resolve;
+      }),
+    );
+    const file: PmUploadedFile = {
+      documentId: id(7),
+      versionId: id(8),
+      filename: 'Acceptance.pdf',
+      sizeBytes: 4,
+      mimeType: 'application/pdf',
+      declaredMime: 'application/pdf',
+      status: 'clean',
+    };
+    const chosen = new File(['test'], file.filename, { type: file.mimeType });
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { configurable: true, value: [chosen] });
+    await act(() => Promise.resolve(input.dispatchEvent(new Event('change', { bubbles: true }))));
+    expect(uploadPmDocument).toHaveBeenCalledWith(id(1), 'project_shared_document', id(1), chosen);
+    expect(button('Create draft')?.disabled).toBe(true);
+    await click(button('Create draft') ?? null);
+    expect(mutateUat).not.toHaveBeenCalled();
+
+    await click(button('Cancel') ?? null);
+    await click(button('Create UAT package') ?? null);
+    expect(button('Create draft')?.disabled).toBe(true);
+    const reopenedInput = document.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(reopenedInput, 'files', { configurable: true, value: [chosen] });
+    await act(() =>
+      Promise.resolve(reopenedInput.dispatchEvent(new Event('change', { bubbles: true }))),
+    );
+    expect(uploadPmDocument).toHaveBeenCalledTimes(1);
+
+    await act(() => Promise.resolve(resolveUpload(file)));
+    expect(button('Create draft')?.disabled).toBe(false);
+    vi.mocked(mutateUat).mockResolvedValueOnce({ ok: true });
+    await click(button('Create draft') ?? null);
+    expect(vi.mocked(mutateUat).mock.lastCall).toMatchObject([
+      id(1),
+      { kind: 'create', body: { title: 'Acceptance', documentIds: [file.documentId] } },
+    ]);
   });
   it('hides resolve and waiver controls without their live grants', async () => {
     await show({ capabilities: { write: false, submit: false, waiver: false, upload: false } });
