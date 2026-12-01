@@ -4,6 +4,8 @@ import { getEnv } from '@/lib/env';
 import { getSession, type Session } from '@/lib/session';
 import { SessionUnavailableError, SESSION_UNAVAILABLE_MESSAGE } from '@/lib/session-unavailable';
 
+class BodyTooLargeError extends Error {}
+
 export function jsonReply(body: unknown, status: number): Response {
   return Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 }
@@ -33,6 +35,9 @@ export async function requireCustomerSession(): Promise<Session | Response> {
 }
 
 export function apiErrorReply(err: unknown, fallback: string): Response {
+  if (err instanceof BodyTooLargeError) {
+    return jsonReply({ error: 'This request is too long. Shorten the text and try again.' }, 413);
+  }
   if (!(err instanceof ApiError)) return jsonReply({ error: fallback }, 502);
   switch (err.status) {
     case 400:
@@ -93,9 +98,36 @@ function invalidInput(message: string): never {
   throw new ApiError(400, message, { message });
 }
 
+/** Same as the API's own JSON body limit (apps/api BODY_LIMIT); larger bodies never reach it. */
+export const MAX_JSON_BODY_BYTES = 16 * 1024;
+
+function tooLarge(): never {
+  throw new BodyTooLargeError();
+}
+
+async function readCapped(req: Request): Promise<string> {
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_JSON_BODY_BYTES) tooLarge();
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_JSON_BODY_BYTES) {
+      await reader.cancel().catch(() => {});
+      tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 export async function readBody(req: Request): Promise<unknown> {
+  const text = await readCapped(req);
   try {
-    return await req.json();
+    return JSON.parse(text) as unknown;
   } catch {
     return invalidInput('The request body must be JSON.');
   }
