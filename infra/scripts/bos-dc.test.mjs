@@ -64,7 +64,7 @@ echo "$*" >>'${log}'
 }
 
 test('bos-dc.sh refuses Docker Compose older than 2.24.4, which cannot read the overlays', () => {
-  for (const v of ['2.24.3', '2.24.0', '2.20.2', '1.29.2']) {
+  for (const v of ['2.24.3', '2.24.0', '2.20.2', '1.29.2', '2.24.4-rc.1', '2.24.4-rc1']) {
     const r = run(`${v}\n`);
     assert.equal(r.status, 2, `${v}: ${r.stderr}`);
     assert.match(r.stderr, /2\.24\.4/, v);
@@ -74,7 +74,7 @@ test('bos-dc.sh refuses Docker Compose older than 2.24.4, which cannot read the 
 });
 
 test('bos-dc.sh runs on Docker Compose 2.24.4 and newer, with or without a v prefix or a build suffix', () => {
-  for (const v of ['2.24.4', '2.24.10', '2.25.0', 'v2.29.1', '2.40.3+ds1-0ubuntu1', '3.0.0']) {
+  for (const v of ['2.24.4', '2.24.10', '2.25.0', 'v2.29.1', '2.40.3+ds1-0ubuntu1', '3.0.0', '2.24.5-rc.1']) {
     const r = run(`${v}\n`);
     assert.equal(r.status, 0, `${v}: ${r.stderr}`);
     assert.equal(r.calls.length, 1, v);
