@@ -8,7 +8,9 @@
 // and ends the pools and drops the database in afterAll. The fixture holds a tenant with its entity,
 // one staff user per role the projects stories name (plus two Project Managers with operations_head's PM grants:
 // DEFAULT_ROLE_PERMISSIONS has no `pm` role key), a fake caller switched with `as(...)`, notify spies, the real
-// lifecycle service, and seeders: customers, a confirmed sales order with its schedule, an approved baseline
+// lifecycle service wired to a real ApprovalsService (its role directory and token roles read `approverRoles`, its
+// notices go to `approvalsNotify`, not `notify`; the project_cancellation workflow is published and its subject
+// registered), and seeders: customers, a confirmed sales order with its schedule, an approved baseline
 // budget, approval requests in any status, published workflows, and `seedProject(status)` that reaches any of the
 // eight statuses through the lifecycle service itself (owner SQL only for what other modules will own: the
 // approved budget and the approval requests).
@@ -32,7 +34,10 @@ import type { Db, DbTransaction } from '../../platform/db/db.module';
 import { systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import type { NotifyService } from '../../platform/notify/notify.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
+import { PROJECT_CANCELLATION_WORKFLOW_SPEC } from '../access-settings/access-catalogue';
 import { ApprovalsAdminService } from '../approvals/admin.service';
+import { ApprovalsService } from '../approvals/requests.service';
+import { ProjectCancellationSubject } from './project-cancellation.subject';
 import { lockProject, withProjectTx } from './project-lock';
 import type { ProjectsCaller } from './projects.caller';
 import {
@@ -108,6 +113,18 @@ export interface ProjectsFixture {
   audit: AuditService;
   numbering: NumberingService;
   lifecycle: ProjectsLifecycleService;
+  /** The approvals engine the lifecycle submits project_cancellation requests to (subject registered). */
+  approvals: ApprovalsService;
+  /**
+   * Who holds which role for the approvals engine: its directory and the approver's token roles both read this.
+   * Starts as each fixture person's own role; a test may add people (e.g. the PM as Management, to test SoD).
+   */
+  approverRoles: Partial<Record<RoleKey, string[]>>;
+  /** The approvals engine's notices (kept apart from `notify` so counts there are unchanged). */
+  approvalsNotify: {
+    notifyUser: ReturnType<typeof vi.fn>;
+    notifyRole: ReturnType<typeof vi.fn>;
+  };
   /** A transaction as the system (seeding), with the bos.* settings the audit triggers need. */
   systemTx<T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T>;
   /** A project transaction (lazy audit lock, 40P01 retry, pg-errors mapping) as the system. */
@@ -193,13 +210,49 @@ export async function createProjectsFixture(
   };
   const audit = new AuditService(db);
   const numbering = new NumberingService();
+  const approverRoles: Partial<Record<RoleKey, string[]>> = {};
+  for (const person of FIXTURE_PEOPLE) {
+    (approverRoles[ROLE_OF[person]] ??= []).push(users[person]);
+  }
+  const directory = {
+    userIdsWithRole: vi.fn((_s: unknown, role: RoleKey) =>
+      Promise.resolve(approverRoles[role] ?? []),
+    ),
+    resolve: vi.fn(),
+    emailOf: vi.fn(() => Promise.resolve(null)),
+  };
+  /** The fixture's caller, carrying in its token the roles the directory gives the current user. */
+  const approvalsCaller = {
+    current: () => {
+      const c = caller.current();
+      const roles = (Object.keys(approverRoles) as RoleKey[]).filter((r) =>
+        (approverRoles[r] ?? []).includes(current.userId),
+      );
+      return { ...c, principal: { ...c.principal, roles } };
+    },
+  };
+  const approvalsNotify = {
+    notifyUser: vi.fn(() => Promise.resolve(undefined)),
+    notifyRole: vi.fn(() => Promise.resolve(undefined)),
+  };
+  const approvals = new ApprovalsService(
+    db,
+    audit,
+    approvalsNotify,
+    directory,
+    approvalsCaller,
+    () => new Date(),
+  );
   const lifecycle = new ProjectsLifecycleService(
     db,
     audit,
     numbering,
     caller,
     notify as unknown as NotifyService,
+    undefined,
+    approvals,
   );
+  approvals.registerSubject(new ProjectCancellationSubject(lifecycle, audit));
 
   const systemTx = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
     withTx(db, scope, systemActor('projects-fixture'), fn);
@@ -435,6 +488,13 @@ export async function createProjectsFixture(
     }
   };
 
+  // A new test entity has no workflows, so 0226's per-entity seed never reached it: publish the cancellation one.
+  await publishWorkflow(
+    PROJECT_CANCELLATION_DOCUMENT_TYPE,
+    'Project cancellation',
+    PROJECT_CANCELLATION_WORKFLOW_SPEC,
+  );
+
   const readProject = (projectId: string) => projectTx((tx) => lockProject(tx, scope, projectId));
 
   const seedProject = async (
@@ -538,6 +598,9 @@ export async function createProjectsFixture(
     audit,
     numbering,
     lifecycle,
+    approvals,
+    approverRoles,
+    approvalsNotify,
     systemTx,
     projectTx,
     seedCustomer,
