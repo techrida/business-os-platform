@@ -80,6 +80,7 @@ test('bos-dc.sh runs on Docker Compose 2.24.4 and newer, with or without a v pre
     '2.25.0',
     'v2.29.1',
     '2.40.3+ds1-0ubuntu1',
+    '2.27.1+ds1-0ubuntu1~24.04.1',
     '3.0.0',
     '2.24.5-rc.1',
   ]) {

@@ -164,13 +164,23 @@ Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` 
    )
    ```
 
-4. Restore both databases before anything else in core starts:
-   - From the pgBackRest backup (physical, the one `backup/backup.sh` takes and the restore drill proves): restore it into the empty `pgdata` volume while postgres is stopped, before postgres starts, as the restore runbook says. postgres then starts on the restored files, as in step 5.
-   - From a logical dump instead (upgrade step 3's `pre-<tag>-*.dump`): start postgres alone, then `pg_restore --exit-on-error --create -d postgres` each dump, as in "Rollback":
+4. Restore both databases before anything else in core starts. Take one of the two paths:
+   - From the pgBackRest backup (physical, the one `backup/backup.sh` takes and the restore drill proves): do not start postgres first. Its first start fills `pgdata` with new, empty `bos` and `zitadel` databases, and zitadel-api on that empty `zitadel` creates a new instance. Restore the backup into the empty `pgdata` volume while postgres is stopped, as the restore runbook says. postgres then starts on the restored files, in step 5. Skip the commands below.
+   - From a logical dump instead (upgrade step 3's `pre-<tag>-*.dump`, copied to `/var/backups/bos/`): start postgres alone, read both dumps in full, then replace the empty databases its first start created with the dumps, as in "Rollback". Replace `<tag>` with the dumps' tag:
 
-   ```sh
-   $DC --profile core up -d --wait postgres
-   ```
+     ```sh
+     (
+       set -e
+       $DC --profile core up -d --wait postgres
+       for db in bos zitadel; do
+         $DC --profile core exec -T -u postgres postgres pg_restore -f /dev/null < "/var/backups/bos/pre-<tag>-$db.dump"
+       done
+       for db in bos zitadel; do
+         $DC --profile core exec -T -u postgres postgres dropdb --force --if-exists "$db"
+         $DC --profile core exec -T -u postgres postgres pg_restore --exit-on-error --create -d postgres < "/var/backups/bos/pre-<tag>-$db.dump"
+       done
+     )
+     ```
 
 5. Then start core, and the rest, as in first install steps 3 and 7.
 

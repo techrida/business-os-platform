@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -87,6 +87,43 @@ describe('token inspection (R7)', () => {
     expect(scope).toContain('urn:zitadel:iam:org:project:id:p1:aud');
     expect(scope).toContain('urn:zitadel:iam:org:projects:roles');
     expect(scope).toContain('urn:zitadel:iam:user:resourceowner');
+  });
+});
+
+describe('DevDir bootstrap lock release', () => {
+  let dir = '';
+  afterEach(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  it('keeps the run result when the lock was deleted by hand mid-run', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-lock-'));
+    const lock = join(dir, 'bootstrap-prod.lock');
+    await new DevDir(dir).withBootstrapLock(async () => {
+      await rm(lock);
+    });
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("keeps the run's own error when the lock was deleted by hand mid-run", async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-lock-'));
+    const lock = join(dir, 'bootstrap-prod.lock');
+    await expect(
+      new DevDir(dir).withBootstrapLock(async () => {
+        await rm(lock);
+        throw new Error('the real failure');
+      }),
+    ).rejects.toThrow('the real failure');
+  });
+
+  it("leaves another run's lock in place", async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-lock-'));
+    const lock = join(dir, 'bootstrap-prod.lock');
+    await new DevDir(dir).withBootstrapLock(async () => {
+      await rm(lock);
+      await writeFile(lock, 'another run\n');
+    });
+    expect(await readFile(lock, 'utf8')).toBe('another run\n');
   });
 });
 

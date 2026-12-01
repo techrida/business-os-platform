@@ -332,6 +332,23 @@ test('the secrets restore puts the env file back before any $DC, pulls before th
     restore.lastIndexOf('logical', startAt) > physicalAt,
     'starting postgres first is only for logical dumps',
   );
+  // The start command sits inside the logical bullet (indented under it), never at the step's own level, where
+  // someone on the physical path would run it too.
+  const startLine = restore.slice(restore.lastIndexOf('\n', startAt) + 1, startAt);
+  const logicalBullet = restore.slice(restore.lastIndexOf('\n', restore.lastIndexOf('logical', startAt)) + 1);
+  const bulletIndent = logicalBullet.match(/^ */)[0].length;
+  assert.ok(
+    startLine.match(/^ */)[0].length > bulletIndent + 2,
+    'the postgres start command is nested under the logical-dump bullet',
+  );
+  assert.match(physical, /do not start postgres/i, 'the physical path says not to start postgres first');
+  // postgres's first start creates empty bos and zitadel databases (init-dbs.sh): pg_restore --create needs them
+  // dropped, and only after both dumps read back in full.
+  const logical = restore.slice(startAt);
+  const readAt = logical.indexOf('pg_restore -f /dev/null');
+  const dropAt = logical.indexOf('dropdb --force --if-exists');
+  const createAt = logical.indexOf('pg_restore --exit-on-error --create -d postgres');
+  assert.ok(readAt >= 0 && dropAt > readAt && createAt > dropAt, 'read both dumps, then drop, then restore');
   // A fresh staging directory: the cleanup must not delete what the operator already had in a fixed path.
   assert.match(restore, /mktemp -d/);
   assert.doesNotMatch(restore, /rm -rf \/root\/bos-restore\b/);

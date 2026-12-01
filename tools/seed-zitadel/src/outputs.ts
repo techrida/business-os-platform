@@ -10,6 +10,7 @@ import {
   stat,
   type FileHandle,
 } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
@@ -44,26 +45,44 @@ export class DevDir implements DevFiles {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       throw new Error(
-        `Another bootstrap-prod run may be in progress (lock: ${path}). If a run crashed, check ` +
-          'docker ps and delete the lock by hand only after confirming no bootstrap-prod container is running.',
+        `Another bootstrap-prod run may be in progress (lock: ${path}; on the host, bootstrap-prod.lock in the ` +
+          'runtime directory, /var/lib/bos/runtime by default). If a run crashed, check docker ps and delete the ' +
+          'lock by hand only after confirming no bootstrap-prod container is running.',
       );
     }
+    const stamp =
+      JSON.stringify({
+        run: randomUUID(),
+        pid: process.pid,
+        hostname: hostname(),
+        time: new Date().toISOString(),
+      }) + '\n';
     try {
       try {
-        await handle.writeFile(
-          JSON.stringify({
-            pid: process.pid,
-            hostname: hostname(),
-            time: new Date().toISOString(),
-          }) + '\n',
-        );
+        await handle.writeFile(stamp);
       } finally {
         await handle.close();
       }
       await this.fixPermissions(path);
       await run();
     } finally {
-      await rm(path);
+      await this.releaseBootstrapLock(path, stamp);
+    }
+  }
+
+  /**
+   * Deletes the lock only if it still holds this run's stamp: someone may have deleted it by hand, and another run
+   * may hold a new one. A failure here is reported, never thrown, so it cannot replace the run's own result or error.
+   */
+  private async releaseBootstrapLock(path: string, stamp: string): Promise<void> {
+    try {
+      const current = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (current === stamp) await rm(path, { force: true });
+    } catch (error) {
+      console.error(`bootstrap-prod: could not remove the lock ${path}: ${(error as Error).message}`);
     }
   }
 

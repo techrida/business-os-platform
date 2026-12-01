@@ -37,7 +37,7 @@ mode=$(stat -L -c %a "$BOS_ENV_FILE")
 min=2.24.4
 version=$(docker compose version --short) || die "\`docker compose version --short\` failed: Docker Compose $min or later is required"
 # A prerelease (-rc.1) comes before its release; build metadata (+ds1-0ubuntu1) does not change the version.
-[[ $version =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.+-]*)?$ ]] ||
+[[ $version =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?(\+[^[:space:]]*)?$ ]] ||
   die "cannot read the Compose version from \`docker compose version --short\` (\"$version\"): Docker Compose $min or later is required"
 IFS=. read -r min_major min_minor min_patch <<<"$min"
 found=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]}))
