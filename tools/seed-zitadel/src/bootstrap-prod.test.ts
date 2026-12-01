@@ -1023,10 +1023,13 @@ describe('runtime files on disk', () => {
 describe('finalizeProdBootstrap', () => {
   const finalizeDeps = async () => {
     const ctx = setup();
+    // Like production: finalize follows a run that minted nothing (api and worker already use the saved PAT).
+    await runProdBootstrap(ctx.deps);
     const bootstrap = await runProdBootstrap(ctx.deps);
     const removed: string[] = [];
     return {
       ...ctx,
+      bootstrapDeps: ctx.deps,
       bootstrap,
       removed,
       deps: {
@@ -1320,6 +1323,31 @@ describe('finalizeProdBootstrap', () => {
     ).rejects.toThrow(/ZITADEL_PROVISIONER_TOKEN_ID/);
     expect(api.removedPats).toEqual([]);
     expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('stops before retiring or revoking anything when its own bootstrap run minted a provisioner PAT', async () => {
+    const { api, files, removed, deps, bootstrapDeps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    const inUse = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN_ID'];
+    api.pats.set(provisionerId, [{ id: inUse!, expirationDate: '2026-12-10T10:00:00Z' }]);
+    const rerun = await runProdBootstrap(bootstrapDeps);
+    expect(rerun.changes.join('\n')).toMatch(/issued a PAT/);
+    await expect(finalizeProdBootstrap({ ...deps, bootstrap: rerun })).rejects.toThrow(
+      /recreate api and worker/,
+    );
+    expect(api.pats.get(provisionerId)?.map((p) => p.id)).toContain(inUse);
+    expect(api.removedPats).toEqual([]);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses to revoke provisioner PATs when the saved one is not among them', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.pats.set(api.userIdOf(PROVISIONER_USER), [{ id: 'someone-elses-pat' }]);
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/not among/);
+    expect(api.removedPats).toEqual([]);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
     expect(removed).toEqual([]);
   });
 
