@@ -16,6 +16,7 @@ import {
   type Permission,
   type RoleKey,
   type TimesheetEntryInput,
+  type WorkflowSpec,
 } from '@bos/contracts';
 import {
   approvalRequests,
@@ -86,13 +87,32 @@ export interface Harness {
   /** The fake directory's role members; tests may change them (reset in `resetRoles`). */
   roles: Partial<Record<RoleKey, string[]>>;
   resetRoles: () => void;
-  /** Act as `userId` holding `role` with that role's default grants. */
-  as: (userId: string, role: RoleKey) => void;
+  /**
+   * Act as `userId` holding `role` with that role's default grants, changed by `grants`: a scope sets the grant, null
+   * removes it.
+   */
+  as: (userId: string, role: RoleKey, grants?: GrantOverrides) => void;
+  /** A new staff user of the entity holding `role`, in `departmentId` when given. */
+  newStaff: (role: RoleKey, departmentId?: string) => Promise<string>;
   done: () => Promise<void>;
 }
 
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, AccessScope>;
+export type GrantOverrides = Partial<Record<Permission, AccessScope | null>>;
+
+const grantsOf = (role: RoleKey, overrides: GrantOverrides = {}) => {
+  const grants = new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<
+    Permission,
+    AccessScope
+  >;
+  for (const [permission, scope] of Object.entries(overrides) as [
+    Permission,
+    AccessScope | null,
+  ][]) {
+    if (scope === null) grants.delete(permission);
+    else grants.set(permission, scope);
+  }
+  return grants;
+};
 
 export async function setUp(connect: Connect): Promise<Harness> {
   const testDb = await createTestDatabase();
@@ -100,7 +120,11 @@ export async function setUp(connect: Connect): Promise<Harness> {
   const tenant = await createTenantWithEntity(appPool);
   const scope: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
 
-  const current = { userId: '', role: 'operations_officer' as RoleKey };
+  const current: { userId: string; role: RoleKey; grants: GrantOverrides } = {
+    userId: '',
+    role: 'operations_officer',
+    grants: {},
+  };
   const principalNow = (): Principal => ({
     userId: current.userId,
     zitadelUserId: `z-${current.userId}`,
@@ -112,7 +136,7 @@ export async function setUp(connect: Connect): Promise<Harness> {
     departmentId: null,
     level: 'staff',
     status: 'active',
-    grants: grantsOf(current.role),
+    grants: grantsOf(current.role, current.grants),
   });
   const caller = {
     current: () => ({
@@ -121,9 +145,10 @@ export async function setUp(connect: Connect): Promise<Harness> {
       principal: principalNow(),
     }),
   };
-  const as = (userId: string, role: RoleKey) => {
+  const as = (userId: string, role: RoleKey, grants: GrantOverrides = {}) => {
     current.userId = userId;
     current.role = role;
+    current.grants = grants;
   };
 
   const dept = {
@@ -228,6 +253,7 @@ export async function setUp(connect: Connect): Promise<Harness> {
     roles,
     resetRoles,
     as,
+    newStaff: staff,
     done: async () => {
       await end();
       await testDb.drop();
@@ -237,7 +263,7 @@ export async function setUp(connect: Connect): Promise<Harness> {
 
 // ---------------------------------------------------------------------------------------- fixtures
 
-const sys = (h: Harness, fn: (tx: DbTransaction) => Promise<unknown>) =>
+const sys = <T>(h: Harness, fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
   withTx(h.db, h.scope, systemActor('test'), fn);
 
 /**
@@ -335,13 +361,81 @@ export async function rateFor(
   effectiveFrom: string,
   hourlyRate: string,
   billableHourlyRate: string | null = null,
+  currency: 'NPR' | 'INR' | 'USD' = 'NPR',
 ) {
   h.as(h.U.fin, 'finance');
   return h.rates.create(
-    { userId, effectiveFrom, currency: 'NPR', hourlyRate, billableHourlyRate },
+    { userId, effectiveFrom, currency, hourlyRate, billableHourlyRate },
     randomUUID(),
   );
 }
+
+/** Puts `userId` on the project's team. */
+export const addMember = (h: Harness, projectId: string, userId: string) =>
+  sys(h, (tx) =>
+    tx.execute(sql`INSERT INTO app.project_team_members (tenant_id, organization_id, project_id, user_id, project_role)
+      VALUES (${h.scope.tenantId}, ${h.scope.organizationId}, ${projectId}, ${userId}, 'Engineer')`),
+  );
+
+/**
+ * A new operations officer of the engineering department (line manager U.head) on the project's team, with a rate
+ * card row from 2026-01-01 when `rate` is given: a test that depends on a rate makes its own person.
+ */
+export async function newEmployee(
+  h: Harness,
+  projectId: string,
+  rate?: { hourly: string; billable?: string | null },
+): Promise<string> {
+  const userId = await h.newStaff('operations_officer', h.dept.eng);
+  await addMember(h, projectId, userId);
+  if (rate !== undefined)
+    await rateFor(h, userId, '2026-01-01', rate.hourly, rate.billable ?? null);
+  return userId;
+}
+
+/**
+ * Runs `fn` with `spec` as the entity's published timesheet_entry workflow, then restores the version that was in
+ * force. Written by SQL, not through ApprovalsAdminService, so a test can stand up a spec the publish checks would
+ * refuse (the subject's own checks are what it tests). A request freezes its workflow version at submit, so requests
+ * submitted inside `fn` keep `spec` after it returns.
+ */
+export async function withTimesheetSpec<T>(
+  h: Harness,
+  spec: WorkflowSpec,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const before = await sys(h, async (tx) => {
+    const def = (
+      await tx.execute<{ id: string; current_version_id: string }>(
+        sql`SELECT id, current_version_id FROM app.workflow_definitions
+             WHERE tenant_id = ${h.scope.tenantId} AND organization_id = ${h.scope.organizationId}
+               AND key = ${TIMESHEET_ENTRY_DOCUMENT_TYPE}`,
+      )
+    ).rows[0]!;
+    const version = await tx.execute<{ id: string }>(sql`INSERT INTO app.workflow_versions
+        (tenant_id, organization_id, definition_id, version, status, spec, published_at)
+      SELECT ${h.scope.tenantId}, ${h.scope.organizationId}, ${def.id}, max(version) + 1, 'published',
+             ${JSON.stringify(spec)}::jsonb, now()
+        FROM app.workflow_versions WHERE definition_id = ${def.id}
+      RETURNING id`);
+    await tx.execute(
+      sql`UPDATE app.workflow_definitions SET current_version_id = ${version.rows[0]!.id} WHERE id = ${def.id}`,
+    );
+    return def;
+  });
+  try {
+    return await fn();
+  } finally {
+    await sys(h, (tx) =>
+      tx.execute(
+        sql`UPDATE app.workflow_definitions SET current_version_id = ${before.current_version_id} WHERE id = ${before.id}`,
+      ),
+    );
+  }
+}
+
+/** A step-up proof that passes: the bulk decisions of tests that are not about step-up. */
+export const SIGNED_IN_RECENTLY = () => Promise.resolve();
 
 export const entryBody = (
   projectId: string,

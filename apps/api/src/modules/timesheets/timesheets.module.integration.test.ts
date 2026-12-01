@@ -13,6 +13,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import {
+  BulkTimesheetDecisionResultSchema,
   EmployeeCostRateDtoSchema,
   ErrorBodySchema,
   WorkdaySettingsDtoSchema,
@@ -34,6 +35,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { configureApp } from '../../app.setup';
+import { AuthModule } from '../../platform/auth/auth.module';
+import type { AuthenticatedRequest } from '../../platform/auth/claims';
+import { JwtVerifier } from '../../platform/auth/jwt-verifier';
+import { ID_TOKEN_HEADER } from '../../platform/auth/step-up';
 import { can, type DenyReason } from '../../platform/authz/can';
 import { CAN_KEY } from '../../platform/authz/decorators';
 import { DB } from '../../platform/db/db.module';
@@ -41,7 +46,7 @@ import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
 import { CostRatesService } from './cost-rates.service';
-import { setUp, type Harness } from './test/harness';
+import { newProject, requestVersion, setUp, submittedEntry, type Harness } from './test/harness';
 import { TimesheetEntriesService } from './timesheet-entries.service';
 import { TimesheetEntrySubject } from './timesheet-entry.subject';
 import { TimesheetsCaller } from './timesheets.caller';
@@ -60,7 +65,19 @@ let app: INestApplication;
 let baseUrl: string;
 const registered: unknown[] = [];
 
-/** The route-level half of TenancyInterceptor.enforce: an unmarked route or a missing grant is refused. */
+/** An ID token the fake verifier accepts for its own user, signed in just now. Any other token is refused. */
+const FRESH_ID_TOKEN = 'fresh.id.token';
+const fakeVerifier = {
+  verifyIdToken: (raw: string, sub: string) =>
+    raw === FRESH_ID_TOKEN && sub.length > 0
+      ? Promise.resolve({ sub, auth_time: Math.floor(Date.now() / 1000) })
+      : Promise.reject(new Error('bad token')),
+};
+
+/**
+ * The route-level half of TenancyInterceptor.enforce: an unmarked route or a missing grant is refused. Also sets
+ * `req.auth` as AuthGuard would, so the step-up check sees the access token's user.
+ */
 class RouteGrantGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
@@ -73,7 +90,10 @@ class RouteGrantGuard implements CanActivate {
       context.getClass(),
     ]);
     if (action === undefined) throw refused('no_permission');
-    const decision = can(this.caller.current().principal, action);
+    const { principal } = this.caller.current();
+    const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    req.auth = { userId: principal.zitadelUserId, zitadelOrgId: 'unused', roles: [], tokenExp: 0 };
+    const decision = can(principal, action);
     if (!decision.allowed) throw refused(decision.reason);
     return true;
   }
@@ -100,9 +120,15 @@ beforeAll(async () => {
   })
   class TestApprovalsModule {}
 
+  // AuthModule needs AppConfig and installs the global AuthGuard; the verifier is all the step-up check uses.
+  @Module({ providers: [{ provide: JwtVerifier, useValue: fakeVerifier }], exports: [JwtVerifier] })
+  class TestAuthModule {}
+
   const moduleRef = await Test.createTestingModule({ imports: [TestDbModule, TimesheetsModule] })
     .overrideModule(ApprovalsModule)
     .useModule(TestApprovalsModule)
+    .overrideModule(AuthModule)
+    .useModule(TestAuthModule)
     .overrideProvider(TimesheetsCaller)
     .useValue(h.caller)
     .compile();
@@ -235,5 +261,40 @@ describe('TimesheetsController over HTTP', () => {
     expect(entries.status, JSON.stringify(entries.body)).toBe(200);
     expect(entries.body).toEqual([]);
     expect(entries.headers['x-total-count']).toBe('0');
+  });
+
+  it('asks the bulk decision for a recent sign-in where the inbox would, from the ID token header', async () => {
+    const project = await newProject(h, { pm: h.U.pm, members: [h.U.emp], status: 'active' });
+    const { requestId } = await submittedEntry(h, h.U.emp, 'operations_officer', project);
+    // A version newer than the request's: the inbox route asks for step-up (needsStepUp), and so must this one.
+    const ahead = {
+      approvalRequestId: requestId,
+      expectedVersion: (await requestVersion(h, requestId)) + 1,
+    };
+    h.as(h.U.head, 'operations_officer');
+    const decide = (idToken?: string) => {
+      const post = request(baseUrl).post('/v1/timesheets/decisions');
+      return (idToken === undefined ? post : post.set(ID_TOKEN_HEADER, idToken)).send({
+        decision: 'approve',
+        items: [ahead],
+      });
+    };
+
+    const without = await decide();
+    expect(without.status, JSON.stringify(without.body)).toBe(200);
+    expect(BulkTimesheetDecisionResultSchema.parse(without.body).results).toEqual([
+      {
+        approvalRequestId: requestId,
+        outcome: 'refused',
+        message: 'Sign in again to approve this step',
+      },
+    ]);
+
+    // With a fresh sign-in the check passes and the engine answers for itself: the version is not the request's.
+    const signedIn = await decide(FRESH_ID_TOKEN);
+    expect(signedIn.status, JSON.stringify(signedIn.body)).toBe(200);
+    expect(BulkTimesheetDecisionResultSchema.parse(signedIn.body).results).toEqual([
+      { approvalRequestId: requestId, outcome: 'stale' },
+    ]);
   });
 });
