@@ -44,7 +44,20 @@ test('a Kanban drag persists in the new state and all five layouts open', async 
       await capture(page, '04-project-board');
       await fits(page);
     }
-    for (const view of ['List', 'Spreadsheet', 'Calendar', 'Timeline']) await show(view);
+    await show('List');
+    const listGroup = page.locator('section').filter({
+      has: page.getByRole('heading', { name: new RegExp(state!) }),
+    });
+    await expect(listGroup.getByRole('button', { name: title, exact: true })).toBeVisible();
+    await show('Spreadsheet');
+    const sheet = page.getByRole('table', { name: 'Work items' });
+    await expect(sheet.getByRole('row').filter({ hasText: title })).toBeVisible();
+    await show('Calendar');
+    const unscheduled = page.getByRole('region', { name: 'Unscheduled' });
+    await expect(unscheduled.getByText(title, { exact: true })).toBeVisible();
+    await show('Timeline');
+    const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
+    await expect(timeline.getByRole('button').filter({ hasText: title })).toBeVisible();
   } finally {
     await context.close();
   }
