@@ -459,6 +459,7 @@ test('requirements explain registry access and known gaps bound same-host recove
 
 test('install pairs a nonempty upload snapshot with the database recovery point', () => {
   const drill = section('First install').split('### Restoring')[0];
+  assert.match(drill, /--entrypoint restic backup-scheduler restore "\$snapshot" --target \/tmp\/files-drill --verify/);
   assert.match(drill, /files-backup\.sh backup[^]*restic ls[^]*recovery point/i);
 });
 
