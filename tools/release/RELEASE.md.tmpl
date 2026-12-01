@@ -181,7 +181,7 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
    $DC --profile core --profile app --profile files --profile tools pull
    ```
 
-3. Stop everything that writes to a database, then take a pre-deploy dump of both, so no write lands after the dump. Each dump is written to a temp file and gets its final name only after `pg_restore --list` reads it back. The subshell stops at the first error without closing your shell; if it does, nothing is deployed yet: fix the cause and run it again, or start the stopped services again from the old bundle's directory with `$DC --profile core --profile app --profile files up -d --wait`:
+3. Stop everything that writes to a database, then take a pre-deploy dump of both, so no write lands after the dump. Each dump is written to a temp file and gets its final name only after `pg_restore` reads all of it back (`--list` would read only its table of contents, which a dump cut short in its data still has). The subshell stops at the first error without closing your shell; if it does, nothing is deployed yet: fix the cause and run it again, or start the stopped services again from the old bundle's directory with `$DC --profile core --profile app --profile files up -d --wait`:
 
    ```sh
    (
@@ -192,7 +192,7 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
      for db in bos zitadel; do
        dump="/var/backups/bos/pre-{{tag}}-$db.dump"
        $DC --profile core exec -T -u postgres postgres pg_dump -Fc --create -d "$db" > "$dump.tmp"
-       $DC --profile core exec -T -u postgres postgres pg_restore --list < "$dump.tmp" > /dev/null
+       $DC --profile core exec -T -u postgres postgres pg_restore -f /dev/null < "$dump.tmp"
        mv "$dump.tmp" "$dump"
      done
    )
@@ -228,13 +228,13 @@ Standing step, on the first release only: set each `ghcr.io/techrida/bos-*` pack
 
 Deploy the previous release tag and restore the pre-deploy database dump. Migrations only go forward; rolling the images back without the dump leaves a newer schema.
 
-Not yet run on a real server. From the new bundle's directory, check that `pg_restore` can read both dumps from upgrade step 3, stop everything that holds a database connection, then replace both databases with the dumps. The subshell stops at the first error: a dump that does not read back stops it before any database is dropped:
+Not yet run on a real server. From the new bundle's directory, check that `pg_restore` can read all of both dumps from upgrade step 3, stop everything that holds a database connection, then replace both databases with the dumps. The subshell stops at the first error: a dump that does not read back stops it before any database is dropped:
 
 ```sh
 (
   set -e
   for db in bos zitadel; do
-    $DC --profile core exec -T -u postgres postgres pg_restore --list < "/var/backups/bos/pre-{{tag}}-$db.dump" > /dev/null
+    $DC --profile core exec -T -u postgres postgres pg_restore -f /dev/null < "/var/backups/bos/pre-{{tag}}-$db.dump"
   done
   $DC --profile core --profile app --profile files stop api worker workspace portal zitadel-api zitadel-login backup-scheduler
   for db in bos zitadel; do
