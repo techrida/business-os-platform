@@ -294,7 +294,7 @@ export class UatService {
         status: status[input.decision],
         signedDocumentId: input.signedDocumentId ?? null,
         signedOffBy: actor.id,
-        signedOffAt: now,
+        signedOffAt: sql`now()`,
         signOffComment: input.comment ?? null,
         updatedAt: now,
         version: session.version + 1,
