@@ -11,6 +11,7 @@ import {
   assertConditionValueShape,
   assertValidFilterExpression,
   hasValidValue,
+  parseExactDecimal,
   parseRangeBound,
   shouldNotifyChangeForExpression,
   validateConditionValue,
@@ -382,5 +383,59 @@ describe('review regressions', () => {
     expect(inCodes(['1', '1.0', 1], 'number')).toEqual(['duplicate-value', 'duplicate-value']);
     expect(inCodes(['9007199254740992', '9007199254740993'], 'number')).toEqual([]);
     expect(inCodes([true, 'true'], 'boolean')).toEqual(['duplicate-value']);
+  });
+});
+
+describe('exact decimals at the edges', () => {
+  const numericSchema = { operators: ['in', 'range'], valueKind: 'number' } as const;
+
+  it('rejects a value whose point position overflows instead of misordering it', () => {
+    // 0.01e-9007199254740991 is larger than 0.001e-9007199254740991; both used to land on the
+    // same rounded point position and compare equal.
+    const bounds = ['0.01e-9007199254740991', '0.001e-9007199254740991'];
+    expect(validateConditionValue('range', bounds, numericSchema).map((i) => i.code)).toEqual([
+      'invalid-range',
+      'invalid-range',
+    ]);
+    expect(validateConditionValue('range', bounds).map((i) => i.code)).toEqual([
+      'invalid-range',
+      'invalid-range',
+    ]);
+    expect(parseExactDecimal('0.01e-9007199254740991')).toBeNull();
+    expect(parseExactDecimal('10e9007199254740991')).toBeNull();
+    // A point position that still fits is accepted.
+    expect(parseExactDecimal('1e-9007199254740990')?.pointIndex).toBe(-9007199254740989);
+  });
+
+  it('does not report distinct overflowing in values as duplicates', () => {
+    const issues = validateConditionValue(
+      'in',
+      ['0.01e-9007199254740991', '0.001e-9007199254740991'],
+      numericSchema,
+    ).map((i) => i.code);
+    expect(issues).not.toContain('duplicate-value');
+    expect(issues).toEqual(['invalid-value', 'invalid-value']);
+  });
+
+  it('parses long runs of zeros in linear time', () => {
+    const zeros = '0'.repeat(100_000);
+    const cases: [string, ReturnType<typeof parseExactDecimal>][] = [
+      [`1.${zeros}`, { negative: false, digits: '1', pointIndex: 1 }],
+      [`-1${zeros.slice(0, 300)}`, { negative: true, digits: '1', pointIndex: 301 }],
+      [`0.${zeros}1`, { negative: false, digits: '1', pointIndex: -100_000 }],
+      [`1.${zeros}1`, { negative: false, digits: `1${zeros}1`, pointIndex: 1 }],
+      [`0.${zeros}`, { negative: false, digits: '', pointIndex: 0 }],
+    ];
+    for (const [text, expected] of cases) {
+      const start = performance.now();
+      const parsed = parseExactDecimal(text);
+      const elapsed = performance.now() - start;
+      expect(parsed).toEqual(expected);
+      expect(elapsed).toBeLessThan(100);
+    }
+    const start = performance.now();
+    expect(parseExactDecimal(`1${zeros}x`)).toBeNull();
+    expect(validateConditionValue('range', [`0.${zeros}1`, `0.${zeros}2`])).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(100);
   });
 });
