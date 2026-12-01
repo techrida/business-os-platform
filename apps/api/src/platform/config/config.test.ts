@@ -307,6 +307,45 @@ describe('P1 kernel settings', () => {
     }
   });
 
+  describe('POSTAL_WEBHOOK_PUBLIC_KEY must be exactly one RSA public key', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const spki = publicKey.export({ type: 'spki', format: 'der' });
+    const pkcs1 = publicKey.export({ type: 'pkcs1', format: 'der' });
+    const trailing = Buffer.from([0, 0, 0, 0]);
+    const pemOf = (label: string, der: Buffer) =>
+      `-----BEGIN ${label}-----\n${(der.toString('base64').match(/.{1,64}/g) ?? []).join('\n')}\n-----END ${label}-----\n`;
+    const loaded = (value: string) =>
+      loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: value }).POSTAL_WEBHOOK_PUBLIC_KEY;
+
+    it.each([
+      [
+        'a PKCS#1 private key under an RSA PUBLIC KEY label',
+        pemOf('RSA PUBLIC KEY', privateKey.export({ type: 'pkcs1', format: 'der' })),
+      ],
+      ['an SPKI PEM with trailing bytes', pemOf('PUBLIC KEY', Buffer.concat([spki, trailing]))],
+      [
+        'a PKCS#1 PEM with trailing bytes',
+        pemOf('RSA PUBLIC KEY', Buffer.concat([pkcs1, trailing])),
+      ],
+      ['bare base64 SPKI with trailing bytes', Buffer.concat([spki, trailing]).toString('base64')],
+    ])('refuses %s, without echoing it', (_label, value) => {
+      const list = problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: value }));
+      expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
+      for (const line of value.split('\n').filter((l) => l.length > 20)) {
+        expect(list.join('\n')).not.toContain(line);
+      }
+    });
+
+    it.each([
+      ['an SPKI PEM', pemOf('PUBLIC KEY', spki)],
+      ['a PKCS#1 PEM', pemOf('RSA PUBLIC KEY', pkcs1)],
+      ['bare base64 SPKI', spki.toString('base64')],
+      ['a DKIM p= record', `v=DKIM1; k=rsa; p=${spki.toString('base64')};`],
+    ])('still accepts %s', (_label, value) => {
+      expect(loaded(value)).toBeDefined();
+    });
+  });
+
   it('accepts only the PUBLIC KEY and RSA PUBLIC KEY PEM labels', () => {
     const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const body = publicKey
