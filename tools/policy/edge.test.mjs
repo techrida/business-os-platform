@@ -316,3 +316,19 @@ test('prod answers 404 on the mail host (no mailpit there) while dev keeps proxy
     .filter(Boolean);
   assert.deepEqual(lines, ['respond 404']);
 });
+
+test('the prod docs export the internal root CA with export-ca.sh to the path the app containers mount', () => {
+  const script = read('infra/scripts/export-ca.sh');
+  // The container path the script copies is where Caddy keeps its local CA in the caddy-data volume (/data).
+  assert.match(script, /^src="\/data\/caddy\/pki\/authorities\/local\/root\.crt"$/m);
+  assert.match(read('infra/compose/compose.yaml'), /- caddy-data:\/data$/m);
+  // One stable host path: the runtime dir file that x-prod-ca-mount mounts into api, worker, workspace and portal.
+  assert.match(prod, /source: \$\{BOS_RUNTIME_DIR:\?set BOS_RUNTIME_DIR in \.env\}\/caddy-root\.crt$/m);
+  assert.match(prod, /bash infra\/scripts\/export-ca\.sh --out "\$BOS_RUNTIME_DIR\/caddy-root\.crt"/);
+  assert.doesNotMatch(prod, /docker compose \.\.\. cp caddy:/, 'the old non-atomic docker compose cp step');
+  // make-prod-env.sh points at the same command with the resolved runtime dir.
+  assert.match(
+    read('infra/scripts/make-prod-env.sh'),
+    /bash infra\/scripts\/export-ca\.sh --out \$runtime_dir\/caddy-root\.crt/,
+  );
+});
