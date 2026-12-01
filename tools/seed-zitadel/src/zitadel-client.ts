@@ -522,10 +522,12 @@ export interface ZitadelPatRevokeApi {
   removePat(userId: string, tokenId: string, orgId?: string): Promise<void>;
 }
 
-/** Production finalize only: who the bootstrap token itself is. */
+/** Production finalize only: who the bootstrap token itself is, and who else administers the instance. */
 export interface ZitadelIdentityApi {
   /** Auth v1 `GET /auth/v1/users/me`: the user the client's own token authenticates as, with its org. */
   whoAmI(): Promise<UserInfo & { orgId: string }>;
+  /** Admin v1 `POST /admin/v1/members/_search`: every instance member with its roles (first page). */
+  listIamMembers(): Promise<{ userId: string; roles: string[] }[]>;
 }
 
 /** Production bootstrap only: a user looked up by the id it had when first seen, whatever its name is now. */
@@ -1171,6 +1173,15 @@ export class ZitadelClient
       { userId, roles },
       { 'x-zitadel-orgid': orgId },
     );
+  }
+
+  async listIamMembers(): Promise<{ userId: string; roles: string[] }[]> {
+    // Same request as listIamMemberRoles: instance members are a handful, so the first page is all of them.
+    return parse(
+      MemberList,
+      await this.transport.post(ENDPOINTS.listIamMembers, {}),
+      'ListIAMMembers',
+    ).result;
   }
 
   async listIamMemberRoles(userId: string): Promise<string[] | undefined> {

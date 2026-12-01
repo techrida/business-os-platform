@@ -185,6 +185,8 @@ export interface ProdBootstrapResult {
   firstAdminEmail: string | undefined;
   /** The first-instance admin's id as recorded in STATE_FILE, the account finalize retires. */
   firstInstanceAdminUserId: string | undefined;
+  /** The first admin's id when bootstrap-prod created that account itself (STATE_FILE), else undefined. */
+  recordedFirstAdminUserId: string | undefined;
   changes: string[];
   warnings: string[];
 }
@@ -653,6 +655,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
 
   // --- The first real admin: founder in the project, ORG_OWNER on the staff org, IAM_OWNER on the instance. ---
   let firstAdminUserId: string | undefined;
+  let recordedFirstAdminUserId = state[STATE_FIRST_ADMIN];
   if (!firstAdmin) {
     warn(
       'no first admin given (BOS_FIRST_ADMIN_EMAIL, _GIVEN_NAME, _FAMILY_NAME, _PASSWORD). Nobody but the ' +
@@ -673,6 +676,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       changed(`created first admin ${firstAdmin.email}`);
       // Recorded at once: on a re-run this id, not the email's verification, vouches for the account.
       await mergeEnvFile(files, STATE_FILE, { [STATE_FIRST_ADMIN]: user.id });
+      recordedFirstAdminUserId = user.id;
     }
     firstAdminUserId = user.id;
     await ensureAuthorization(user.id, [FIRST_ADMIN_ROLE], `first admin ${firstAdmin.email}`);
@@ -731,6 +735,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     firstAdminUserId,
     firstAdminEmail: firstAdmin?.email,
     firstInstanceAdminUserId,
+    recordedFirstAdminUserId,
     changes,
     warnings,
   };
@@ -749,6 +754,7 @@ export interface ProdFinalizeDeps {
     | 'removePat'
     | 'findUserById'
     | 'whoAmI'
+    | 'listIamMembers'
   >;
   /** The bootstrap run that preceded this finalize, in the same process. */
   bootstrap: ProdBootstrapResult;
@@ -844,6 +850,26 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
           : `--finalize refused: no id of the first-instance admin ${adminUsername} is recorded in ${STATE_FILE}. `) +
           'Make sure that account is deactivated or deleted in the ZITADEL console, then run finalize again with ' +
           '--admin-already-retired.',
+      );
+    }
+    // The flag is the operator's word only: check that no other person can still administer the instance.
+    const allowed = bootstrap.recordedFirstAdminUserId;
+    const stillOwners: string[] = [];
+    for (const member of await api.listIamMembers()) {
+      if (!member.roles.includes(FIRST_ADMIN_IAM_ROLE)) continue;
+      if (member.userId === allowed || member.userId === me.id) continue;
+      const user = await api.findUserById(member.userId);
+      if (!user || user.kind === 'machine' || user.state === INACTIVE_STATE) continue;
+      stillOwners.push(user.preferredLoginName || user.id);
+    }
+    if (stillOwners.length > 0) {
+      throw new Error(
+        `--finalize refused: --admin-already-retired was given, but ${stillOwners.join(', ')} still hold ` +
+          `${FIRST_ADMIN_IAM_ROLE} and are not deactivated` +
+          (allowed
+            ? '. '
+            : ` (${STATE_FILE} records no first admin made by bootstrap-prod, so the first admin counts too). `) +
+          'Deactivate them or remove their IAM_OWNER role in the ZITADEL console first.',
       );
     }
     log(
