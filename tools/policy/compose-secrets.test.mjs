@@ -95,6 +95,8 @@ function parseYaml(source) {
       anchor = a[1];
       body = a[2];
     }
+    // Compose merge tags (!reset, !override) only change how compose merges files; read the value under them.
+    body = body.replace(/^!(?:reset|override)(?:\s+|$)/, '');
     let result;
     if (body === '' && lines[pos]?.text.startsWith('[') && lines[pos].indent > parentIndent) {
       result = flowList();
@@ -228,11 +230,12 @@ test('the reader finds the services the rules below depend on', () => {
     'portal',
     'zitadel-api',
     'zitadel-login',
-    'seed-zitadel',
     'clamav',
   ]) {
     assert.ok(base.services?.[name], `compose.yaml has no service ${name}`);
   }
+  // The dev seed is defined in compose.dev.yaml only, so prod never carries it.
+  assert.ok(overlays['compose.dev.yaml'].services?.['seed-zitadel'], 'compose.dev.yaml has no seed-zitadel');
 });
 
 // ---------------------------------------------------------------- the rules
@@ -295,8 +298,8 @@ test('the admin token volume is mounted in zitadel-api, seed-zitadel and bootstr
     }
   }
   assert.deepEqual(holders.sort(), [
+    'compose.dev.yaml:seed-zitadel',
     'compose.prod.yaml:bootstrap-prod',
-    'compose.yaml:seed-zitadel',
     'compose.yaml:zitadel-api',
   ]);
 });
@@ -319,10 +322,11 @@ test('bootstrap-prod reads admin.pat but not the login client token, and never m
       `mounts ${JSON.stringify(v)}`,
     );
   }
-  // The repository root is mounted for dist/ only, read-only.
-  assert.ok(
-    (svc.volumes ?? []).includes('../..:/repo:ro'),
-    'bootstrap-prod mounts the repo read-only',
+  // It runs its own image (bos/seed-zitadel), so the repository root is not mounted at all.
+  assert.equal(
+    mounts(svc).some((m) => m.source === '../..'),
+    false,
+    'bootstrap-prod mounts the repo',
   );
 });
 
@@ -338,7 +342,7 @@ test('admin.pat lives in the admin volume; the login client token stays in the b
     `${bootstrapMount.target}/login-client.pat`,
   );
 
-  const seed = service(base, 'seed-zitadel');
+  const seed = service(overlays['compose.dev.yaml'], 'seed-zitadel');
   const seedMount = mounts(seed).find((m) => m.source === 'zitadel-admin');
   assert.ok(seedMount, 'seed-zitadel does not mount zitadel-admin');
   assert.equal(seed.environment.ZITADEL_ADMIN_PAT_FILE, `${seedMount.target}/admin.pat`);
@@ -414,11 +418,9 @@ test('no service other than api and worker gets the token or key by environment 
           `${file}: ${name} sets ${key}`,
         );
       }
-      // seed-zitadel writes .dev; nobody else mounts the directory or the repo root (which contains it), except
-      // bootstrap-prod, which runs dist/ from a read-only repo mount (checked in its own test above).
+      // seed-zitadel (dev file) writes .dev; nobody else mounts the directory or the repo root (which contains it).
       if (name === 'seed-zitadel') continue;
       for (const m of mounts(svc)) {
-        if (name === 'bootstrap-prod' && m.source === '../..' && m.target === '/repo') continue;
         assert.doesNotMatch(
           String(m.source),
           /(^|\/)\.dev$|^\.\.\/\.\.\/?$|^\.\.\/\.\.$/,

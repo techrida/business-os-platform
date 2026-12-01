@@ -96,6 +96,8 @@ function parseYaml(source) {
       anchor = a[1];
       body = a[2];
     }
+    // Compose merge tags (!reset, !override) only change how compose merges files; read the value under them.
+    body = body.replace(/^!(?:reset|override)(?:\s+|$)/, '');
     let result;
     if (body === '' && lines[pos]?.text.startsWith('[') && lines[pos].indent > parentIndent) {
       result = flowList();

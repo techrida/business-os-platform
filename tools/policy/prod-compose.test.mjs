@@ -298,7 +298,8 @@ test('bootstrap-prod is a backend-only tool that reaches ZITADEL internally with
   const s = svc(prod, 'bootstrap-prod');
   assert.deepEqual(s.profiles, ['tools']);
   assert.deepEqual(s.networks, ['backend'], 'bootstrap-prod must not join edge');
-  assert.deepEqual(s.command, ['node', 'tools/seed-zitadel/dist/bootstrap-prod.js']);
+  // No command: the bos/seed-zitadel image's CMD runs dist/bootstrap-prod.js (checked in the dev-content test).
+  assert.equal(s.command, undefined);
   const env = s.environment ?? {};
   assert.equal(env.ZITADEL_INTERNAL_URL, 'http://zitadel-api:8080');
   assert.equal(env.ZITADEL_HOST_HEADER, '${AUTH_HOST:?set AUTH_HOST in .env}');
@@ -307,7 +308,6 @@ test('bootstrap-prod is a backend-only tool that reaches ZITADEL internally with
   assert.equal(String(s.restart), 'no');
   const volumes = (s.volumes ?? []).map(volumeText);
   assert.deepEqual(volumes, [
-    '../..:/repo:ro',
     '${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}:/runtime:rw',
     'zitadel-admin:/zitadel/admin:rw',
   ]);

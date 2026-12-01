@@ -9,8 +9,10 @@
 # script prompts without echoing), so the SMTP password never sits in the shell history or the process list.
 # It sets BOS_RUNTIME_DIR, BOS_CA_CERT_PATH and BOS_ZITADEL_ENV_DIR to one absolute runtime directory outside the
 # checkout (default ~/.local/state/bos/runtime), so nothing in production reads the developer directory: the CA file
-# and the seed outputs live there. compose.yaml falls back to BOS_RUNTIME_DIR for the seed outputs when
-# BOS_ZITADEL_ENV_DIR is unset.
+# and the seed outputs live there. This file replaces compose.yaml's env_file lists (!override) and CA mounts, so no
+# prod path falls back to ../../.dev: BOS_ZITADEL_ENV_DIR if set, else BOS_RUNTIME_DIR, which is required.
+# No dev content is needed: base + prod (+ edge) render and start without a .dev folder, without compose.dev.yaml,
+# mailpit or the dev seed (seed-zitadel and k6 live in compose.dev.yaml only).
 #
 # Edge: Caddy publishes HTTPS only, on BIND_ADDR:CADDY_HTTPS_PORT (default 127.0.0.1:8443). The host's own edge proxy
 # terminates the public TLS and forwards to it; CADDY_TLS=internal behind that edge, and CADDY_TRUSTED_PROXIES names
@@ -53,7 +55,7 @@
 #      (http://api:3001/v1/hooks/zitadel) only once api resolves in Docker DNS, so after app is up: re-run step 4,
 #      then recreate api and worker (`... up -d --force-recreate api worker`) so they read the new
 #      ZITADEL_ACTIONS_SIGNING_KEY from zitadel-api.env.
-#   6. finalize:  ... --profile tools run --rm bootstrap-prod node tools/seed-zitadel/dist/bootstrap-prod.js --finalize
+#   6. finalize:  ... --profile tools run --rm bootstrap-prod node dist/bootstrap-prod.js --finalize
 #      Keep BOS_FIRST_ADMIN_EMAIL set: finalize re-runs the bootstrap and refuses unless that admin is active and holds
 #      ORG_OWNER and IAM_OWNER (and while the bootstrap has warnings). It then deactivates the first-instance human
 #      admin (ZITADEL_ADMIN_USERNAME), deactivates bos-bootstrap-sa (which stops all its tokens from authenticating),
@@ -61,7 +63,9 @@
 #      admin.pat. The Login UI's own PAT (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs it.
 #      Then delete the BOS_FIRST_ADMIN_PASSWORD line from .env: the bootstrap reads it only when it creates the first
 #      admin, and left there it is a standing copy of an IAM_OWNER password. Keep BOS_FIRST_ADMIN_EMAIL.
-#   bootstrap-prod runs tools/seed-zitadel/dist from the repo mount: build it (with packages/contracts) first.
+#   bootstrap-prod runs its own image, bos/seed-zitadel:${BOS_IMAGE_TAG} (tools/seed-zitadel/Dockerfile, built from
+#   the repo root), whose CMD is `node dist/bootstrap-prod.js`. The repository is never mounted: build the image
+#   first (`... --profile tools build bootstrap-prod`).
 #   bootstrap-prod, api and worker reach ZITADEL on the internal network (http://zitadel-api:8080 with the public
 #   auth host as the Host header, ZITADEL_HOST_HEADER), never through Caddy, so the public auth host stays restricted
 #   to sign-in paths (infra/caddy/auth-restricted.caddy answers 404 for /zitadel.*, /management/* and the other admin
@@ -230,6 +234,12 @@ services:
         ipv4_address: 172.30.10.10
       backend:
         ipv4_address: 172.30.20.10
+    # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    env_file: !override
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-api.env
+        required: false
     volumes:
       - *prod-ca-mount
   worker:
@@ -248,6 +258,12 @@ services:
       # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
       ZITADEL_API_URL: http://zitadel-api:8080
       ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
+    # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    env_file: !override
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-api.env
+        required: false
     volumes:
       - *prod-ca-mount
   gotenberg:
@@ -268,6 +284,12 @@ services:
       # Required in prod, for the same reason as the workspace key. A separate key and id: the apps never share one.
       SESSION_ENC_KEY: ${PORTAL_SESSION_ENC_KEY:?set PORTAL_SESSION_ENC_KEY in .env (32 random bytes, base64, from openssl rand -base64 32)}
       SESSION_ENC_KEY_ID: ${PORTAL_SESSION_ENC_KEY_ID:?set PORTAL_SESSION_ENC_KEY_ID in .env (e.g. p1)}
+    # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    env_file: !override
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-portal.env
+        required: false
     volumes:
       - *prod-ca-mount
   workspace:
@@ -282,6 +304,10 @@ services:
       # Required in prod so a start without the session key fails instead of running with an empty one.
       SESSION_ENC_KEY: ${SESSION_ENC_KEY:?set SESSION_ENC_KEY in .env (32 random bytes, base64, from openssl rand -base64 32)}
       SESSION_ENC_KEY_ID: ${SESSION_ENC_KEY_ID:?set SESSION_ENC_KEY_ID in .env (e.g. k1)}
+    # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    env_file: !override
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
     volumes:
       - *prod-ca-mount
   caddy:
@@ -329,12 +355,16 @@ services:
   # One-shot production bootstrap (tools/seed-zitadel/src/bootstrap-prod.ts). See the header for the order.
   bootstrap-prod:
     profiles: [tools]
-    image: node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
+    # Its own image (CMD node dist/bootstrap-prod.js), so the repository is never mounted into production. Built
+    # locally like the app images: pull_policy never, so a mistyped tag never pulls an untrusted image.
+    image: bos/seed-zitadel:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: tools/seed-zitadel/Dockerfile
     # Root reads and, with --finalize, removes the root-owned admin.pat. The env files it writes are chowned to the
     # owner of BOS_RUNTIME_DIR, so the operator's compose can still read them.
     user: '0'
-    working_dir: /repo
-    command: ['node', 'tools/seed-zitadel/dist/bootstrap-prod.js']
     environment:
       OIDC_ISSUER: https://${AUTH_HOST:?set AUTH_HOST in .env}
       # Internal route with the public Host header: the public auth host answers 404 for the admin APIs.
@@ -355,7 +385,6 @@ services:
       BOS_ENTITY_NAME: ${BOS_ENTITY_NAME:-Techrida}
       BOS_ENTITY_LEGAL_NAME: ${BOS_ENTITY_LEGAL_NAME:-Techrida Pvt. Ltd.}
     volumes:
-      - ../..:/repo:ro
       - ${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}:/runtime:rw
       # rw so that --finalize can delete admin.pat.
       - zitadel-admin:/zitadel/admin:rw

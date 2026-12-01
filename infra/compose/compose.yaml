@@ -13,7 +13,7 @@
 #   files  clamav   (virus scanner for uploaded documents, P1; opt-in because it needs about 1.2-1.4 GB real RAM)
 #   app    migrate, api, worker, workspace, portal, gotenberg   (images bos/api:dev, bos/workspace:dev and
 #          bos/portal:dev, built by U3/U5/PT1; gotenberg is the PDF renderer, an official image)
-#   tools  seed-zitadel, k6, restore-drill   (one-shot, started with `docker compose run --rm`)
+#   tools  restore-drill (+ seed-zitadel and k6, defined in compose.dev.yaml)   (one-shot, `docker compose run --rm`)
 #   obs    prometheus
 #
 # Running the `app` profile behind Caddy: the dev default for the Caddy upstreams points at host-run dev
@@ -52,8 +52,8 @@
 #
 #   core + files + app        7656 MiB  = 7.48 GiB (about 7.5 GiB of limits, dev; real use is about 2.5 GB)
 #
-#   seed-zitadel    tools      256 MiB  transient
-#   k6              tools      512 MiB  transient
+#   seed-zitadel    tools      256 MiB  transient, dev file only
+#   k6              tools      512 MiB  transient, dev file only
 #   restore-drill   tools     1024 MiB  transient
 #   prometheus      obs        256 MiB
 
@@ -94,7 +94,7 @@ volumes:
   clamav-db: {}
   # login-client.pat: written by zitadel-api, read by zitadel-login. admin.pat is NOT here (see zitadel-admin).
   zitadel-bootstrap: {}
-  # admin.pat (the bootstrap service account's token, IAM_OWNER). Mounted in zitadel-api, seed-zitadel and (prod)
+  # admin.pat (the bootstrap service account's token, IAM_OWNER). Mounted in zitadel-api, seed-zitadel (dev file) and (prod)
   # bootstrap-prod only.
   zitadel-admin: {}
   caddy-data: {}
@@ -723,64 +723,9 @@ services:
           memory: 512M
 
   # ---------------------------------------------------------------- tools (one-shot: docker compose run --rm <name>)
-  seed-zitadel:
-    profiles: [tools]
-    image: node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
-    user: '0' # admin.pat in the zitadel-admin volume is root-owned
-    working_dir: /repo
-    # ASSUMPTION: U6 builds tools/seed-zitadel to dist/index.js. Override the command if it runs through tsx.
-    # Production only, as the last step: `... run --rm seed-zitadel node tools/seed-zitadel/dist/index.js --finalize`
-    # also deactivates bos-bootstrap-sa and deletes admin.pat. Dev and testrun never do: the next seed needs the token.
-    # The seed refuses a non-local issuer unless SEED_ALLOW_NON_LOCAL=1 is set, and --finalize refuses to run while the
-    # seed still lists manual steps (they need the token). Run the seed to a clean finish first, then finalize.
-    command: ['node', 'tools/seed-zitadel/dist/index.js']
-    environment:
-      OIDC_ISSUER: https://${AUTH_HOST:-auth.localhost}
-      ZITADEL_ADMIN_PAT_FILE: /zitadel/admin/admin.pat
-      DATABASE_MIGRATE_URL: postgresql://bos_owner:${BOS_DB_OWNER_PASSWORD}@postgres:5432/bos
-      BOS_DEV_PERSONAS_FILE: /repo/.dev/personas.json
-      NODE_EXTRA_CA_CERTS: /repo/.dev/caddy-root.crt
-      # P1: the human first-instance admin the seed retires once the Founder has MFA and ORG_OWNER.
-      ZITADEL_ADMIN_USERNAME: ${ZITADEL_ADMIN_USERNAME:?set ZITADEL_ADMIN_USERNAME in .env}
-      # P1: where ZITADEL's Actions v2 user-event webhook goes. Default: a host-run API on :3001
-      # (compose.dev gives zitadel-api host.docker.internal). With the app profile use http://api:3001/... .
-      ZITADEL_WEBHOOK_URL: ${ZITADEL_WEBHOOK_URL:-http://host.docker.internal:3001/v1/hooks/zitadel}
-    volumes:
-      - ../..:/repo:ro
-      - ../../.dev:/repo/.dev:rw
-      # rw so that `--finalize` (production only) can delete admin.pat. A normal run only reads it.
-      - zitadel-admin:/zitadel/admin:rw
-    restart: 'no'
-    networks: [edge, backend]
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-
-  k6:
-    profiles: [tools]
-    image: grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8
-    command: ['run', '/perf/load.js']
-    environment:
-      SSL_CERT_FILE: /certs/caddy-root.crt # Go trusts Caddy's root CA through this
-      K6_API_BASE_URL: https://${API_HOST:-api.localhost}
-      OIDC_ISSUER: https://${AUTH_HOST:-auth.localhost}
-      # Empty means "use the default threshold"; load.js must treat "" as unset.
-      K6_READ_P95_MS: ${K6_READ_P95_MS:-}
-    env_file:
-      - path: ../../.dev/k6.env
-        required: false
-    volumes:
-      - ../../perf/k6:/perf:ro
-      - ../../.github/qa/flow-limits.json:/.github/qa/flow-limits.json:ro
-      - *ca-mount
-    restart: 'no'
-    networks: [edge]
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-
+  # seed-zitadel (the dev seed: personas, .dev outputs) and k6 (load tests, .dev and perf mounts) are defined in
+  # compose.dev.yaml only, so the prod overlay never carries them. Production bootstraps with bootstrap-prod
+  # (compose.prod.yaml).
   restore-drill:
     profiles: [tools]
     image: bos/postgres:16
