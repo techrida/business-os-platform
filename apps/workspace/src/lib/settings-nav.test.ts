@@ -24,7 +24,7 @@ const labels = (can: ((p: string) => boolean) | undefined) =>
   visibleSettingsGroups(can).flatMap((g) => g.sections.map((s) => s.label));
 
 describe('SETTINGS_GROUPS', () => {
-  it('lists the fifteen sub-tabs across four left-hand sections in order', () => {
+  it('lists the sixteen sub-tabs across four left-hand sections in order', () => {
     expect(SETTINGS_GROUPS.map((g) => [g.id, g.label, g.href])).toEqual([
       ['company-setup', 'Company', '/settings/company-setup'],
       ['organisation', 'Organisation', '/settings/organisation'],
@@ -45,6 +45,7 @@ describe('SETTINGS_GROUPS', () => {
       '/settings/tax',
       '/settings/numbering',
       '/settings/company-accounts',
+      '/settings/cost-rates',
       '/settings/sales',
       '/settings/purchasing',
     ]);
@@ -101,6 +102,13 @@ describe('SETTINGS_GROUPS', () => {
 });
 
 describe('visibleSettingsGroups', () => {
+  it('opens cost rates only for a live cost rate grant', () => {
+    expect(labels(permissionChecker(['operations_officer']))).not.toContain('Cost rates');
+    expect(labels((p) => p === 'timesheet.read')).not.toContain('Cost rates');
+    expect(labels((p) => p === 'cost_rate.read')).toEqual(['Cost rates']);
+    expect(labels((p) => p === 'cost_rate.write')).toEqual(['Cost rates']);
+    expect(labels(permissionChecker(['finance']))).toContain('Cost rates');
+  });
   it('shows every ready section to the founder, grouped', () => {
     const ready = SETTINGS_SECTIONS.filter((s) => s.ready).map((s) => s.label);
     expect(labels(founder)).toEqual(ready);
