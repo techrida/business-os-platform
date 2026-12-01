@@ -23,6 +23,14 @@ import styles from '../_components/change-requests.module.css';
 
 export const dynamic = 'force-dynamic';
 
+/** A document this reader may not open, or one that is gone, shows as unavailable instead of failing the page. */
+function unlessHidden<T>(read: Promise<T>): Promise<T | null> {
+  return read.catch((error: unknown) => {
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return null;
+    throw error;
+  });
+}
+
 export default async function ChangeRequestPage({
   params,
   searchParams,
@@ -50,7 +58,13 @@ export default async function ChangeRequestPage({
       ]),
     ];
     const [documents, approval, quotes, order] = await Promise.all([
-      Promise.all(ids.map((documentId) => getPmDocument(session, documentId).then(latestPmFile))),
+      Promise.all(
+        ids.map((documentId) =>
+          unlessHidden(getPmDocument(session, documentId)).then((doc) =>
+            doc ? latestPmFile(doc) : null,
+          ),
+        ),
+      ),
       request.approvalRequestId
         ? getApprovalRequest(session, request.approvalRequestId).catch((error: unknown) => {
             if (error instanceof ApiError && error.status === 403) return null;

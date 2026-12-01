@@ -47,7 +47,14 @@ export default async function UatPage({ params }: { params: Promise<{ id: string
       Promise.all(
         documentIds.map(
           async (documentId) =>
-            [documentId, fileOf(await getPmDocument(session, documentId))] as const,
+            [
+              documentId,
+              await getPmDocument(session, documentId).then(fileOf, (error: unknown) => {
+                if (error instanceof ApiError && (error.status === 403 || error.status === 404))
+                  return null;
+                throw error;
+              }),
+            ] as const,
         ),
       ),
       Promise.all(
