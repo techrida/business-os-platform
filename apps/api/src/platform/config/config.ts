@@ -174,21 +174,39 @@ function kernelProblems(required: readonly string[]) {
       });
     }
     // The provisioner PAT travels on every ZITADEL call, so production sends it in plain http only on the
-    // internal route (ZitadelAdminClient then presents ZITADEL_HOST_HEADER), never to a public address.
+    // internal route (ZitadelAdminClient then presents ZITADEL_HOST_HEADER) to an address that cannot be on the
+    // internet: a compose service name or a private or loopback IP literal.
     const zitadel = cfg['ZITADEL_API_URL'];
-    if (
-      typeof zitadel === 'string' &&
-      cfg['ZITADEL_HOST_HEADER'] === undefined &&
-      urlWithProtocol(['http:'])(zitadel)
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['ZITADEL_API_URL'],
-        message:
-          'must use https:// in production unless ZITADEL_HOST_HEADER is set (the internal route)',
-      });
+    if (typeof zitadel === 'string' && urlWithProtocol(['http:'])(zitadel)) {
+      const message =
+        cfg['ZITADEL_HOST_HEADER'] === undefined
+          ? 'must use https:// in production unless ZITADEL_HOST_HEADER is set (the internal route)'
+          : isInternalHost(new URL(zitadel).hostname)
+            ? undefined
+            : 'may use http:// in production only for a compose service name or a private or loopback address';
+      if (message !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['ZITADEL_API_URL'], message });
+      }
     }
   };
+}
+
+/**
+ * Can this URL host only be reached inside the deployment? A single-label name (a compose service such as
+ * `zitadel-api`), or an IP literal in 10/8, 172.16/12, 192.168/16, 127/8, ::1 or fc00::/7. A dotted name never
+ * counts: it may resolve to anything, including a public address.
+ */
+function isInternalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  // WHATWG URL keeps IPv6 hosts in brackets, compressed and lower case, so fc00::/7 is a first group of exactly
+  // four digits starting fc or fd (`fd::1` is 00fd::1, which is not private).
+  if (host.startsWith('[')) return host === '[::1]' || /^\[f[cd][0-9a-f]{2}:/.test(host);
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host) && !/^\d+$/.test(host);
 }
 
 function withKernelDefaults<

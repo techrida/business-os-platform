@@ -710,6 +710,8 @@ export class ZitadelAdminClient {
 
 /** A hung ZITADEL must not hold a worker slot or an admin request forever. */
 const REQUEST_TIMEOUT_MS = 10_000;
+/** The most bytes read from one answer on the internal route; the largest real answer (a 100-user page) is far less. */
+const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
 /** The parsed JSON of a 2xx answer, or ZitadelHttpError with ZITADEL's code and message (or the first 200 chars). */
 function readAnswer(path: string, status: number, text: string): unknown {
@@ -762,7 +764,16 @@ function sendWithHostHeader(
       },
       (res) => {
         const chunks: Buffer[] = [];
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        let size = 0;
+        res.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          // A broken or hostile upstream must not fill the process memory: stop reading and hang up.
+          if (size > MAX_ANSWER_BYTES) {
+            fail(new Error(`ZITADEL ${path} answer exceeded 4 MiB at ${url.origin}`));
+            return;
+          }
+          chunks.push(chunk);
+        });
         res.on('error', (error) => fail(unreachable(path, url, error)));
         res.on('end', () => {
           if (settled) return;
