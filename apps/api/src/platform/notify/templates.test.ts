@@ -226,6 +226,29 @@ describe('renderEmail', () => {
     }
   });
 
+  it("accepts a /projects/ link on the decided email only (the project_budget subject links the project's budget)", () => {
+    // act() renders this email inside the decision's transaction: refusing the link would roll a budget approval back.
+    const { text } = renderEmail(
+      'approval.decided',
+      { ...sample, linkPath: '/projects/abc-123/budget' },
+      opts,
+    );
+    expect(text).toContain(`${WORKSPACE}/projects/abc-123/budget`);
+    for (const template of [
+      'approval.pending',
+      'approval.reminder',
+      'approval.escalated',
+      'approval.blocked',
+    ] as const) {
+      expect(() =>
+        renderEmail(template, { ...varsFor(template), linkPath: '/projects/abc-123' }, opts),
+      ).toThrow(EmailTemplateError);
+    }
+    expect(() =>
+      renderEmail('approval.decided', { ...sample, linkPath: '/handovers/abc-123' }, opts),
+    ).toThrow(EmailTemplateError);
+  });
+
   it.each([
     'https://evil.example.com/inbox/1',
     '//evil.example.com/inbox/1',
@@ -369,6 +392,28 @@ describe('buildLink and buildPortalLink', () => {
       EmailTemplateError,
     );
     expect(() => buildPortalLink('', '/quotations/abc')).toThrow(EmailTemplateError);
+  });
+
+  it('accept the P5 project and handover pages: /projects/ and /handovers/ on the workspace, /projects/ on the portal', () => {
+    expect(buildLink('https://app.example.com', '/projects/abc')).toBe(
+      'https://app.example.com/projects/abc',
+    );
+    expect(buildLink('https://app.example.com', '/projects/abc/budget')).toBe(
+      'https://app.example.com/projects/abc/budget',
+    );
+    expect(buildLink('https://app.example.com', '/handovers/abc')).toBe(
+      'https://app.example.com/handovers/abc',
+    );
+    expect(buildPortalLink('https://portal.example.com', '/projects/abc')).toBe(
+      'https://portal.example.com/projects/abc',
+    );
+    // The portal has no handover page, and the areas stay exact names.
+    for (const path of ['/handovers/abc', '/projectsx/abc', '/projects/../inbox/abc']) {
+      expect(() => buildPortalLink('https://portal.example.com', path), path).toThrow(
+        EmailTemplateError,
+      );
+    }
+    expect(() => buildLink('https://app.example.com', '/project/abc')).toThrow(EmailTemplateError);
   });
 });
 
