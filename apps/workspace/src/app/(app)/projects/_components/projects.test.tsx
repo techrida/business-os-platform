@@ -8,6 +8,7 @@ import { PlanEditor } from '../[id]/_components/plan-editor';
 import ProjectLayout from '../[id]/layout';
 import ProjectsPage from '../page';
 import { listProjects } from '@/lib/api-projects';
+import { usePathname } from 'next/navigation';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const NOW = '2026-12-01T00:00:00Z';
@@ -72,11 +73,12 @@ vi.mock('../_lib/directory', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => `/projects/${ID}`,
+  usePathname: vi.fn(() => `/projects/${ID}`),
   useSearchParams: () => new URLSearchParams(),
 }));
 let mounted: Awaited<ReturnType<typeof mountForm>>;
 beforeEach(() => {
+  vi.mocked(usePathname).mockReturnValue(`/projects/${ID}`);
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -166,6 +168,27 @@ it('shows all eight tabs with correct links', async () => {
     ['Closure', `/projects/${ID}/closure`],
   ]);
 });
+
+it.each(['board', 'milestones', 'cycles', 'budget', 'closure'])(
+  'selects the %s route in the shared project navigation',
+  async (section) => {
+    const href = `/projects/${ID}/${section}`;
+    vi.mocked(usePathname).mockReturnValue(href);
+    mounted = await mountForm(
+      await ProjectLayout({
+        params: Promise.resolve({ id: ID }),
+        children: <p>Section content</p>,
+      }),
+    );
+    expect(mounted.container.querySelectorAll('main')).toHaveLength(1);
+    expect(mounted.container.querySelectorAll('h1')).toHaveLength(1);
+    expect(
+      mounted.container
+        .querySelector('nav[aria-label="Project sections"] [aria-current="page"]')
+        ?.getAttribute('href'),
+    ).toBe(href);
+  },
+);
 
 it('handles the unavailable project list without showing fake zero results', async () => {
   vi.mocked(listProjects).mockRejectedValueOnce({ status: 404 });

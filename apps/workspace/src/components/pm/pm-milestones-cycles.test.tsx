@@ -253,6 +253,22 @@ function checkProgress(done: number, total: number) {
   expect(document.body.textContent).toMatch(new RegExp(done + '\\s*(?:/|of)\\s*' + total, 'i'));
 }
 
+it('leaves milestone project navigation to the shared layout', async () => {
+  mounted = await mountForm(<PmMilestonesView {...milestoneProps} />);
+  expect(
+    mounted.container.querySelector('main, h1, nav[aria-label="Project navigation"]'),
+  ).toBeNull();
+  expect(button(/new milestone/i)).toBeDefined();
+});
+
+it('leaves cycle project navigation to the shared layout', async () => {
+  mounted = await mountForm(<PmCyclesView {...cycleProps} />);
+  expect(
+    mounted.container.querySelector('main, h1, nav[aria-label="Project navigation"]'),
+  ).toBeNull();
+  expect(button(/new cycle/i)).toBeDefined();
+});
+
 it('shows the linked schedule status and amount, counts delivered and accepted deliverables, and links its work', async () => {
   mounted = await mountForm(<PmMilestonesView {...milestoneProps} />);
   const text = mounted.container.textContent;

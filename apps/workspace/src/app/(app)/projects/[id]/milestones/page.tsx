@@ -5,7 +5,6 @@ import { PmMilestonesView } from '@/components/pm/pm-milestones-view';
 import type { PmCapabilities } from '@/components/pm/pm-types';
 import { isProjectEditable } from '@/components/pm/pm-view-model';
 import { Alert } from '@/components/ui/alert';
-import { Page, PageHeader } from '@/components/ui/page';
 import { ApiError } from '@/lib/api';
 import {
   getPmProject,
@@ -115,19 +114,12 @@ export default async function MilestonesPage({ params }: { params: Promise<{ id:
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     return (
-      <Page>
-        <PageHeader title="Milestones" />
-        <Alert role="alert" tone="error">
-          {error instanceof ApiError && error.status === 403
-            ? 'You do not have access to these project milestones.'
-            : 'The project milestones could not be loaded. Refresh the page to try again.'}
-        </Alert>
-      </Page>
+      <Alert role="alert" tone="error">
+        {error instanceof ApiError && error.status === 403
+          ? 'You do not have access to these project milestones.'
+          : 'The project milestones could not be loaded. Refresh the page to try again.'}
+      </Alert>
     );
   }
-  return (
-    <Page>
-      <PmMilestonesView {...data} />
-    </Page>
-  );
+  return <PmMilestonesView {...data} />;
 }

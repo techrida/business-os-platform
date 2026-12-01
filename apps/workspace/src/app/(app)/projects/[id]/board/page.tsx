@@ -8,7 +8,6 @@ import {
   serializePmFilters,
 } from '@/components/pm/pm-view-model';
 import { Alert } from '@/components/ui/alert';
-import { Page, PageHeader } from '@/components/ui/page';
 import { ApiError } from '@/lib/api';
 import {
   getPmProject,
@@ -108,14 +107,11 @@ export default async function ProjectBoardPage({ params, searchParams }: Props) 
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     return (
-      <Page>
-        <PageHeader title="Project board" />
-        <Alert tone="error" role="alert">
-          {error instanceof ApiError && error.status === 403
-            ? 'You do not have access to this project board.'
-            : 'The project board could not be loaded. Refresh the page to try again.'}
-        </Alert>
-      </Page>
+      <Alert tone="error" role="alert">
+        {error instanceof ApiError && error.status === 403
+          ? 'You do not have access to this project board.'
+          : 'The project board could not be loaded. Refresh the page to try again.'}
+      </Alert>
     );
   }
   return <PmBoardClient key={data.project.id} initialData={data} initialQuery={query.toString()} />;

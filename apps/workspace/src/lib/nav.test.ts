@@ -450,6 +450,13 @@ describe('visibleGroups with permissions', () => {
 });
 
 describe('ownsPath', () => {
+  it.each(['', '/board', '/milestones', '/cycles', '/budget', '/closure'])(
+    'keeps Projects active on its project route %s',
+    (suffix) => {
+      expect(ownsPath('/projects', '/projects/project-id' + suffix)).toBe(true);
+    },
+  );
+
   it('matches the page and the pages under it, not a lookalike', () => {
     expect(ownsPath('/inbox', '/inbox')).toBe(true);
     expect(ownsPath('/inbox', '/inbox/123')).toBe(true);
