@@ -14,7 +14,17 @@ import type { Session } from '@/lib/session';
 export const isUuid = (value: string) => z.guid().safeParse(value).success;
 export const bad = (message: string, status = 400) => jsonResponse({ error: { message } }, status);
 
+export class RouteRejection extends Error {
+  readonly response: Response;
+
+  constructor(message: string, status = 400) {
+    super(message);
+    this.response = bad(message, status);
+  }
+}
+
 export function pmErrorResponse(err: unknown): Response {
+  if (err instanceof RouteRejection) return err.response;
   if (err instanceof Response) return err;
   if (err instanceof ApiError && (err.status === 409 || err.status === 422)) {
     const parsed = ErrorBodySchema.safeParse(err.body);
@@ -29,16 +39,16 @@ export function pmErrorResponse(err: unknown): Response {
 
 export async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
   const body: unknown = await req.json().catch(() => {
-    throw bad('Malformed JSON.');
+    throw new RouteRejection('Malformed JSON.');
   });
   const parsed = schema.safeParse(body);
-  if (!parsed.success) throw bad('Invalid request body.');
+  if (!parsed.success) throw new RouteRejection('Invalid request body.');
   return parsed.data;
 }
 
 export function parseQuery<T>(req: Request, schema: z.ZodType<T>): T {
   const parsed = schema.safeParse(Object.fromEntries(new URL(req.url).searchParams));
-  if (!parsed.success) throw bad('Invalid query parameters.');
+  if (!parsed.success) throw new RouteRejection('Invalid query parameters.');
   return parsed.data;
 }
 
