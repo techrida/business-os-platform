@@ -101,10 +101,11 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
     Then delete the `BOS_FIRST_ADMIN_PASSWORD` line from the env file, if you used it.
 
-13. Back up the runtime directory and the env file together, off this host. They hold `ZITADEL_MASTERKEY`, the backup passphrases and the provisioner PAT; no backup restores without them:
+13. Back up the runtime directory and the env file together, then copy the archive off this host. They hold `ZITADEL_MASTERKEY`, the backup passphrases and the provisioner PAT; no backup restores without them. Never write it into the bundle, which the next release replaces:
 
     ```sh
-    tar -czf bos-secrets-$(date +%F).tar.gz -C / etc/bos/bos.env var/lib/bos/runtime
+    install -d -m 700 /var/backups/bos
+    (umask 077 && tar -czf /var/backups/bos/bos-secrets-$(date +%F).tar.gz -C / etc/bos/bos.env var/lib/bos/runtime)
     ```
 
 14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Set `RESTORE_RUNBOOK` to the restore runbook to check it too:
@@ -117,7 +118,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
 Not yet run on a real server. Run every step from the new bundle's directory. Keep the old bundle directory: the rollback uses it.
 
-1. Verify and unpack the new bundle beside the old one (as in first install, step 1). Read "Environment keys" above; if keys were added, re-run `scripts/make-prod-env.sh --out "$BOS_ENV_FILE"`, which only fills in missing keys.
+1. Verify and unpack the new bundle beside the old one (as in first install, step 1). Read "Environment keys" and "Manual steps" below. If keys were added, re-run `scripts/make-prod-env.sh --out "$BOS_ENV_FILE"`, which only fills in missing keys. Do each manual step at the point it names.
 
 2. Take a pre-deploy dump of both databases:
 
