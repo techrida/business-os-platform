@@ -596,7 +596,7 @@ export const pmSavedViews = appSchema.table(
       .notNull()
       .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
-    projectId: uuid('project_id'),
+    projectId: uuid('project_id').notNull(),
     name: text('name').notNull(),
     description: text('description').notNull().default(''),
     filters: jsonb('filters')
@@ -638,7 +638,7 @@ export const pmSavedViews = appSchema.table(
     ),
     check(
       'pm_saved_views_layout_check',
-      sql`${t.displayFilters}->>'layout' in ('kanban', 'list', 'spreadsheet', 'calendar', 'gantt')`,
+      sql`(${t.displayFilters}->>'layout' in ('kanban', 'list', 'spreadsheet', 'calendar', 'gantt')) IS TRUE`,
     ),
     check(
       'pm_saved_views_sort_order_check',

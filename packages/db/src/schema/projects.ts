@@ -4,7 +4,8 @@
 // immutability and budget-sum triggers, and the P5 grants and workflow seeds); this file only types the queries, so
 // keep the two in step. projects.test.ts compares them. Every table is entity-owned (ADR 0027).
 // Not modelled here, to keep the types free of cycles: projects_handover_fk (projects -> project_handovers; the other
-// half of the cycle, project_handovers_project_fk, is) and timesheet_entries_work_item_fk, which 0225 adds in SQL
+// half of the cycle, project_handovers_project_fk, is; both are DEFERRABLE INITIALLY DEFERRED in SQL, which Drizzle
+// does not express) and timesheet_entries_work_item_fk, which 0225 adds in SQL
 // with the work items (src/schema/pm.ts imports this file). The sales_orders key the two customer-bound foreign keys
 // point at (sales_orders_tenant_org_id_customer_unique) is added by 0224 in SQL only, like 0021's FK onto 0020.
 import { sql } from 'drizzle-orm';
@@ -202,6 +203,13 @@ export const projects = appSchema.table(
       t.id,
       t.salesOrderId,
     ),
+    unique('projects_tenant_org_id_sales_order_handover_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+      t.salesOrderId,
+      t.handoverId,
+    ),
     unique('projects_tenant_org_code_unique').on(t.tenantId, t.organizationId, t.code),
     unique('projects_tenant_org_handover_unique').on(t.tenantId, t.organizationId, t.handoverId),
     foreignKey({
@@ -344,6 +352,13 @@ export const projectHandovers = appSchema.table(
       t.id,
       t.salesOrderId,
     ),
+    unique('project_handovers_tenant_org_id_sales_order_project_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+      t.salesOrderId,
+      t.projectId,
+    ),
     unique('project_handovers_tenant_org_sales_order_unique').on(
       t.tenantId,
       t.organizationId,
@@ -427,10 +442,17 @@ export const projectHandovers = appSchema.table(
       sql`(${t.status} = 'accepted') = (${t.projectId} IS NOT NULL)`,
     ),
     check('project_handovers_version_check', sql`${t.version} >= 1`),
+    // DEFERRABLE INITIALLY DEFERRED in SQL: the accepted handover names a project of its own order that names it back.
     foreignKey({
       name: 'project_handovers_project_fk',
-      columns: [t.tenantId, t.organizationId, t.projectId],
-      foreignColumns: [projects.tenantId, projects.organizationId, projects.id],
+      columns: [t.tenantId, t.organizationId, t.projectId, t.salesOrderId, t.id],
+      foreignColumns: [
+        projects.tenantId,
+        projects.organizationId,
+        projects.id,
+        projects.salesOrderId,
+        projects.handoverId,
+      ],
     }),
     index('project_handovers_tenant_customer_party_idx').on(t.tenantId, t.customerPartyId),
     index('project_handovers_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
@@ -1058,8 +1080,12 @@ export const timesheetEntries = appSchema.table(
       sql`${t.status} IN ('draft', 'returned') OR ${t.submittedAt} IS NOT NULL`,
     ),
     check(
+      'timesheet_entries_line_manager_check',
+      sql`(${t.lineManagerApprovedAt} IS NULL) = (${t.lineManagerApprovedBy} IS NULL) AND (${t.status} NOT IN ('line_manager_approved', 'approved') OR ${t.lineManagerApprovedAt} IS NOT NULL) AND (${t.status} NOT IN ('draft', 'submitted') OR ${t.lineManagerApprovedAt} IS NULL)`,
+    ),
+    check(
       'timesheet_entries_approved_check',
-      sql`(${t.status} = 'approved') = (${t.approvedAt} IS NOT NULL)`,
+      sql`(${t.status} = 'approved') = (${t.approvedAt} IS NOT NULL) AND (${t.approvedAt} IS NULL) = (${t.approvedBy} IS NULL)`,
     ),
     check(
       'timesheet_entries_reason_check',
@@ -1071,7 +1097,7 @@ export const timesheetEntries = appSchema.table(
     ),
     check(
       'timesheet_entries_cost_frozen_check',
-      sql`${t.frozenCostRate} IS NULL OR (${t.status} = 'approved' AND ${t.frozenCostRate} > 0 AND ${t.computedCost} = round(${t.hours} * ${t.frozenCostRate}, 2) AND ${t.costCurrency} in ('NPR', 'INR', 'USD'))`,
+      sql`(${t.status} = 'approved') = (${t.frozenCostRate} IS NOT NULL) AND (${t.frozenCostRate} IS NULL OR (${t.frozenCostRate} > 0 AND ${t.computedCost} = round(${t.hours} * ${t.frozenCostRate}, 2) AND ${t.costCurrency} in ('NPR', 'INR', 'USD')))`,
     ),
     check('timesheet_entries_version_check', sql`${t.version} >= 1`),
     index('timesheet_entries_tenant_org_user_date_idx').on(
@@ -1468,6 +1494,10 @@ export const uatWaivers = appSchema.table(
     check(
       'uat_waivers_decided_check',
       sql`(${t.status} IN ('approved', 'rejected')) = (${t.decidedAt} IS NOT NULL)`,
+    ),
+    check(
+      'uat_waivers_approved_check',
+      sql`${t.status} <> 'approved' OR ${t.approvalRequestId} IS NOT NULL`,
     ),
     check('uat_waivers_version_check', sql`${t.version} >= 1`),
   ],

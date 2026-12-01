@@ -14,29 +14,42 @@
 --     it has one, to one sales order OF THAT CUSTOMER: projects_sales_order_customer_fk points through
 --     (tenant_id, organization_id, sales_order_id, customer_party_id) at the new sales_orders key of the same four
 --     columns, so a project can never name another customer's order (carry-forward 6). The handover is bound the
---     same way, and a project made from a handover names the handover's own order (projects_handover_fk).
---   * D-P5-01: origin 'handover' names its handover; origin 'manual' names none and carries the audited reason.
+--     same way, and a project made from a handover names the handover's own order (projects_handover_fk). The link
+--     is one-to-one and checked from both sides at commit: the project names the handover and its order, and the
+--     accepted handover names that project back (project_handovers_project_fk).
+--   * D-P5-01: a project starts as a Draft (projects_guard); origin 'handover' names its handover; origin 'manual'
+--     names none and carries the audited reason.
 --   * D-P5-02: Completed is reached only when the five closure checklist rows are all done or waived
---     (projects_guard), and nothing leaves Completed. D-P5-10: Active needs the approved baseline budget.
---   * Budgets (D-P5-09): a baseline (revision 0) and numbered revisions. fx_rate is NPR per unit (1 for NPR), and
---     total_npr_equiv = round(total_amount * fx_rate, 2) (carry-forward 8). At commit the lines sum to both totals
---     and each line's NPR equivalent is its amount at the budget's rate, rounded either way by less than a paisa (so
---     the API can spread the rounding and still sum exactly). An approved or superseded budget and its lines never
---     change (carry-forward 7); the one move allowed is approved -> superseded, naming the later revision that
---     replaces it, with every other column unchanged.
+--     (projects_guard), nothing leaves Completed, and a completed project's checklist never changes (the checklist
+--     guard locks the project, so a change and the completion serialise). D-P5-10: every move into Active needs an
+--     approved baseline budget (approved, or superseded by an approved revision).
+--   * Budgets (D-P5-09): a baseline (revision 0) and numbered revisions, each created as a draft. fx_rate is NPR per
+--     unit (1 for NPR), and total_npr_equiv = round(total_amount * fx_rate, 2) (carry-forward 8). At commit the
+--     lines sum to both totals and each line's NPR equivalent is its amount at the budget's rate, rounded either way
+--     by less than a paisa (so the API can spread the rounding and still sum exactly). An approved or superseded
+--     budget and its lines never change (carry-forward 7; a line write locks its budget first, so it cannot slip in
+--     beside a concurrent approval); the one move allowed is approved -> superseded, naming the later revision that
+--     replaces it, with every other column unchanged, and that revision is approved by the same commit.
 --   * Milestones are internal until shown on purpose: customer_visible defaults to false (carry-forward 5). A
 --     billing milestone names a line of its project's own sales order schedule.
---   * Cost rates are effective-dated per person (D-P5-07); the rate in force is frozen onto a timesheet entry at its
---     final approval, with the computed cost. An approved entry never changes (carry-forward 7). D-P5-03: an entry
---     in half or full days stores the workday hours it was converted with (project_settings.workday_hours, 8.00 by
---     default, so a half day is 4.00).
+--   * Cost rates are effective-dated per person (D-P5-07). A timesheet entry moves draft/returned -> submitted ->
+--     line_manager_approved -> approved (returned or rejected from either stage, D-P5-11); from submission its
+--     content is locked, each stage records who decided and when, and the final approval freezes the rate card row
+--     in force on the work date, its hourly rate and currency, and the computed cost. An approved entry never
+--     changes (carry-forward 7). D-P5-03: an entry in half or full days stores the workday hours it was converted
+--     with (project_settings.workday_hours, 8.00 by default, so a half day is 4.00).
 --   * Change requests (D-P5-08): a priced one carries a signed amount (a descope is negative), its rate and its NPR
 --     equivalent; requires_signed_addendum is exactly |NPR equivalent| > 100,000 (carry-forward 2), and from
 --     submission on such a request names its signed addendum.
---   * UAT (D-P5-12): a waived observation names its waiver; the waiver is the uat_waiver workflow's document.
+--   * UAT (D-P5-12): a waiver is the uat_waiver workflow's document, and is approved only when its approval request
+--     (for that waiver) is approved. A waived observation names an approved waiver of its session; a waived closure
+--     item names the approved uat_waiver request of a waiver of its project. An approved waiver and its approved
+--     request never change after (checked at commit, so the approval and the waiver can be written in either order).
 --
 -- Column names the audit trail redacts (apps/api/src/platform/audit/cost-redaction.ts, COST_COLUMNS_BY_TABLE):
--- employee_cost_rates.hourly_rate and daily_rate; timesheet_entries.frozen_cost_rate and computed_cost.
+-- employee_cost_rates.hourly_rate and daily_rate; timesheet_entries.frozen_cost_rate and computed_cost;
+-- project_budgets.total_amount and total_npr_equiv; project_budget_lines.amount and npr_equiv;
+-- project_change_requests.internal_cost_impact_npr and margin_impact_pct.
 --
 -- Every table is audited (audit.attach). No GRANT: 0008's default privileges give bos_app SELECT, INSERT, UPDATE,
 -- DELETE on new tables. Runs as bos_owner, in the migrator's one transaction, split at the breakpoint comments. Names
@@ -112,6 +125,7 @@ CREATE TABLE "app"."projects" (
 	CONSTRAINT "projects_tenant_id_unique" UNIQUE("tenant_id", "id"),
 	CONSTRAINT "projects_tenant_org_id_unique" UNIQUE("tenant_id", "organization_id", "id"),
 	CONSTRAINT "projects_tenant_org_id_sales_order_unique" UNIQUE("tenant_id", "organization_id", "id", "sales_order_id"),
+	CONSTRAINT "projects_tenant_org_id_sales_order_handover_unique" UNIQUE("tenant_id", "organization_id", "id", "sales_order_id", "handover_id"),
 	CONSTRAINT "projects_tenant_org_code_unique" UNIQUE("tenant_id", "organization_id", "code"),
 	CONSTRAINT "projects_tenant_org_handover_unique" UNIQUE("tenant_id", "organization_id", "handover_id"),
 	CONSTRAINT "projects_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "app"."tenants"("id"),
@@ -180,6 +194,7 @@ CREATE TABLE "app"."project_handovers" (
 	CONSTRAINT "project_handovers_tenant_id_unique" UNIQUE("tenant_id", "id"),
 	CONSTRAINT "project_handovers_tenant_org_id_unique" UNIQUE("tenant_id", "organization_id", "id"),
 	CONSTRAINT "project_handovers_tenant_org_id_sales_order_unique" UNIQUE("tenant_id", "organization_id", "id", "sales_order_id"),
+	CONSTRAINT "project_handovers_tenant_org_id_sales_order_project_unique" UNIQUE("tenant_id", "organization_id", "id", "sales_order_id", "project_id"),
 	CONSTRAINT "project_handovers_tenant_org_sales_order_unique" UNIQUE("tenant_id", "organization_id", "sales_order_id"),
 	CONSTRAINT "project_handovers_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "app"."tenants"("id"),
 	CONSTRAINT "project_handovers_tenant_org_fk" FOREIGN KEY ("tenant_id", "organization_id") REFERENCES "app"."organizations"("tenant_id", "id"),
@@ -207,11 +222,13 @@ CREATE INDEX "project_handovers_tenant_customer_party_idx" ON "app"."project_han
 --> statement-breakpoint
 CREATE INDEX "project_handovers_tenant_org_status_idx" ON "app"."project_handovers" USING btree ("tenant_id", "organization_id", "status");
 --> statement-breakpoint
--- The two halves of the handover <-> project cycle. A project made from a handover names the handover's own sales
--- order (so its customer too); an accepted handover names its project. MATCH SIMPLE: not checked while NULL.
-ALTER TABLE "app"."projects" ADD CONSTRAINT "projects_handover_fk" FOREIGN KEY ("tenant_id", "organization_id", "handover_id", "sales_order_id") REFERENCES "app"."project_handovers"("tenant_id", "organization_id", "id", "sales_order_id");
+-- The two halves of the handover <-> project cycle, each pointing at the other's row with the same sales order and
+-- naming itself back: a project made from a handover names the handover's own sales order (so its customer too) and
+-- that handover names the project; an accepted handover names a project of its own order that names the handover.
+-- Checked at commit (both rows are written in one transaction). MATCH SIMPLE: not checked while the link is NULL.
+ALTER TABLE "app"."projects" ADD CONSTRAINT "projects_handover_fk" FOREIGN KEY ("tenant_id", "organization_id", "handover_id", "sales_order_id", "id") REFERENCES "app"."project_handovers"("tenant_id", "organization_id", "id", "sales_order_id", "project_id") DEFERRABLE INITIALLY DEFERRED;
 --> statement-breakpoint
-ALTER TABLE "app"."project_handovers" ADD CONSTRAINT "project_handovers_project_fk" FOREIGN KEY ("tenant_id", "organization_id", "project_id") REFERENCES "app"."projects"("tenant_id", "organization_id", "id");
+ALTER TABLE "app"."project_handovers" ADD CONSTRAINT "project_handovers_project_fk" FOREIGN KEY ("tenant_id", "organization_id", "project_id", "sales_order_id", "id") REFERENCES "app"."projects"("tenant_id", "organization_id", "id", "sales_order_id", "handover_id") DEFERRABLE INITIALLY DEFERRED;
 --> statement-breakpoint
 
 -- The project team (US-207). Only a team member can be given a work item (pm_work_item_assignees, 0225).
@@ -453,9 +470,10 @@ CREATE TABLE "app"."employee_cost_rates" (
 --> statement-breakpoint
 
 -- Timesheet entries (US-210, US-211, D-P5-03, D-P5-07, D-P5-11): one per person, project and piece of work. hours is
--- what the entry stands for: quantity itself, or half or all of workday_hours. The cost fields are set together, and
--- only on the final approval; cost_rate_id names a rate card row of the same person. work_item_id's foreign key is
--- added by 0225 with the work items table.
+-- what the entry stands for: quantity itself, or half or all of workday_hours. Each approval stage records who
+-- decided and when (the line manager's is cleared when the entry goes back to submitted). The cost fields are set
+-- together, exactly on the final approval; cost_rate_id names a rate card row of the same person (the guard checks it
+-- is the row in force on work_date). work_item_id's foreign key is added by 0225 with the work items table.
 CREATE TABLE "app"."timesheet_entries" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"tenant_id" uuid NOT NULL,
@@ -502,10 +520,11 @@ CREATE TABLE "app"."timesheet_entries" (
 	CONSTRAINT "timesheet_entries_hours_check" CHECK ("hours" > 0 AND "hours" <= 24 AND "hours" = CASE "unit" WHEN 'hours' THEN "quantity" WHEN 'half_day' THEN round("workday_hours" / 2, 2) ELSE "workday_hours" END),
 	CONSTRAINT "timesheet_entries_description_check" CHECK (length(btrim("description")) BETWEEN 1 AND 2000),
 	CONSTRAINT "timesheet_entries_submitted_check" CHECK ("status" IN ('draft', 'returned') OR "submitted_at" IS NOT NULL),
-	CONSTRAINT "timesheet_entries_approved_check" CHECK (("status" = 'approved') = ("approved_at" IS NOT NULL)),
+	CONSTRAINT "timesheet_entries_line_manager_check" CHECK (("line_manager_approved_at" IS NULL) = ("line_manager_approved_by" IS NULL) AND ("status" NOT IN ('line_manager_approved', 'approved') OR "line_manager_approved_at" IS NOT NULL) AND ("status" NOT IN ('draft', 'submitted') OR "line_manager_approved_at" IS NULL)),
+	CONSTRAINT "timesheet_entries_approved_check" CHECK (("status" = 'approved') = ("approved_at" IS NOT NULL) AND ("approved_at" IS NULL) = ("approved_by" IS NULL)),
 	CONSTRAINT "timesheet_entries_reason_check" CHECK ("status" NOT IN ('returned', 'rejected') OR COALESCE(length(btrim("decision_reason")), 0) > 0),
 	CONSTRAINT "timesheet_entries_cost_fields_check" CHECK (("cost_rate_id" IS NULL) = ("frozen_cost_rate" IS NULL) AND ("frozen_cost_rate" IS NULL) = ("computed_cost" IS NULL) AND ("computed_cost" IS NULL) = ("cost_currency" IS NULL)),
-	CONSTRAINT "timesheet_entries_cost_frozen_check" CHECK ("frozen_cost_rate" IS NULL OR ("status" = 'approved' AND "frozen_cost_rate" > 0 AND "computed_cost" = round("hours" * "frozen_cost_rate", 2) AND "cost_currency" in ('NPR', 'INR', 'USD'))),
+	CONSTRAINT "timesheet_entries_cost_frozen_check" CHECK (("status" = 'approved') = ("frozen_cost_rate" IS NOT NULL) AND ("frozen_cost_rate" IS NULL OR ("frozen_cost_rate" > 0 AND "computed_cost" = round("hours" * "frozen_cost_rate", 2) AND "cost_currency" in ('NPR', 'INR', 'USD')))),
 	CONSTRAINT "timesheet_entries_version_check" CHECK ("version" >= 1)
 );
 --> statement-breakpoint
@@ -683,6 +702,7 @@ CREATE TABLE "app"."uat_waivers" (
 	CONSTRAINT "uat_waivers_critical_count_check" CHECK ("critical_count" >= 1),
 	CONSTRAINT "uat_waivers_status_check" CHECK ("status" in ('pending', 'approved', 'rejected', 'withdrawn')),
 	CONSTRAINT "uat_waivers_decided_check" CHECK (("status" IN ('approved', 'rejected')) = ("decided_at" IS NOT NULL)),
+	CONSTRAINT "uat_waivers_approved_check" CHECK ("status" <> 'approved' OR "approval_request_id" IS NOT NULL),
 	CONSTRAINT "uat_waivers_version_check" CHECK ("version" >= 1)
 );
 --> statement-breakpoint
@@ -775,9 +795,10 @@ CREATE TABLE "app"."project_shared_documents" (
 -- with the named pseudo-constraint, as 0020 and 0021 do.
 -- ---------------------------------------------------------------------------------------------------------------
 
--- projects: the lifecycle moves of PROJECT_STATUS_TRANSITIONS only (Completed is terminal), and Completed only when
--- all five closure checklist rows are done or waived (D-P5-02). The checklist rows are locked with the read so a
--- concurrent reopen of an item waits.
+-- projects: a project starts as a Draft (D-P5-01); then the lifecycle moves of PROJECT_STATUS_TRANSITIONS only
+-- (Completed is terminal). Every move into Active needs an approved baseline budget (D-P5-10: approved, or superseded
+-- by an approved revision; neither ever changes back), and Completed needs all five closure checklist rows done or
+-- waived (D-P5-02). The checklist rows are locked with the read so a concurrent reopen of an item waits.
 CREATE FUNCTION "app"."projects_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -785,6 +806,13 @@ AS $$
 DECLARE
 	v_closed integer;
 BEGIN
+	IF TG_OP = 'INSERT' THEN
+		IF NEW."status" <> 'draft' THEN
+			RAISE EXCEPTION 'a project starts as a draft, not %', NEW."status"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'projects_transition_check';
+		END IF;
+		RETURN NEW;
+	END IF;
 	IF NEW."status" IS DISTINCT FROM OLD."status" THEN
 		IF NOT (
 			(OLD."status" = 'draft' AND NEW."status" = 'planned')
@@ -794,6 +822,14 @@ BEGIN
 		) THEN
 			RAISE EXCEPTION 'project %: % -> % is not an allowed move', OLD."id", OLD."status", NEW."status"
 				USING ERRCODE = 'check_violation', CONSTRAINT = 'projects_transition_check';
+		END IF;
+		IF NEW."status" = 'active' AND NOT EXISTS (
+			SELECT 1 FROM "app"."project_budgets" b
+			 WHERE b."tenant_id" = NEW."tenant_id" AND b."organization_id" = NEW."organization_id"
+			   AND b."project_id" = NEW."id" AND b."kind" = 'baseline' AND b."status" IN ('approved', 'superseded')
+		) THEN
+			RAISE EXCEPTION 'project % has no approved baseline budget and cannot become active', NEW."id"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'projects_activation_check';
 		END IF;
 		IF NEW."status" = 'completed' THEN
 			SELECT count(*) INTO v_closed FROM (
@@ -814,13 +850,90 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION "app"."projects_guard"() FROM PUBLIC;
 --> statement-breakpoint
-CREATE TRIGGER "projects_guard" BEFORE UPDATE ON "app"."projects"
+CREATE TRIGGER "projects_guard" BEFORE INSERT OR UPDATE ON "app"."projects"
 FOR EACH ROW EXECUTE FUNCTION "app"."projects_guard"();
 --> statement-breakpoint
 
--- project_budgets (carry-forward 7): an approved or superseded version is never deleted; a superseded one never
--- changes; an approved one changes only to superseded, naming a later revision of the same project, with every
--- other column unchanged (the whole row is compared, minus the supersede columns, version and updated_at).
+-- project_closure_checklists (D-P5-02): a completed project's checklist never changes. The project row is locked
+-- FOR SHARE first, which conflicts with the UPDATE that completes it: a change waits for a concurrent completion
+-- (and then fails), and a completion waits for a concurrent change (and then counts it).
+CREATE FUNCTION "app"."project_closure_checklists_guard"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+DECLARE
+	v_keys uuid[] := ARRAY[]::uuid[];
+	v_project uuid;
+	v_status text;
+BEGIN
+	IF TG_OP <> 'INSERT' THEN
+		v_keys := v_keys || ARRAY[OLD."tenant_id", OLD."organization_id", OLD."project_id"];
+	END IF;
+	IF TG_OP <> 'DELETE' THEN
+		v_keys := v_keys || ARRAY[NEW."tenant_id", NEW."organization_id", NEW."project_id"];
+	END IF;
+	FOR v_project, v_status IN
+		SELECT p."id", p."status" FROM "app"."projects" p
+		 WHERE (p."tenant_id" = v_keys[1] AND p."organization_id" = v_keys[2] AND p."id" = v_keys[3])
+		    OR (p."tenant_id" = v_keys[4] AND p."organization_id" = v_keys[5] AND p."id" = v_keys[6])
+		 ORDER BY p."id"
+		 FOR SHARE
+	LOOP
+		IF v_status = 'completed' THEN
+			RAISE EXCEPTION 'project % is completed and its closure checklist cannot change', v_project
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'project_closure_checklists_completed_check';
+		END IF;
+	END LOOP;
+	IF TG_OP = 'DELETE' THEN
+		RETURN OLD;
+	END IF;
+	RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."project_closure_checklists_guard"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER "project_closure_checklists_guard" BEFORE INSERT OR UPDATE OR DELETE ON "app"."project_closure_checklists"
+FOR EACH ROW EXECUTE FUNCTION "app"."project_closure_checklists_guard"();
+--> statement-breakpoint
+
+-- A waived closure item names an approved uat_waiver request whose document is an approved waiver of the same project
+-- (D-P5-12), checked at commit with the request and waiver locked. Neither changes after (uat_waivers_guard and
+-- approval_requests_uat_waiver_guard), so the item stays backed by an approved decision.
+CREATE FUNCTION "app"."project_closure_checklists_waiver"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+BEGIN
+	PERFORM 1
+	  FROM "app"."approval_requests" r
+	  JOIN "app"."uat_waivers" w
+	    ON w."tenant_id" = r."tenant_id" AND w."organization_id" = r."organization_id" AND w."id" = r."document_id"
+	 WHERE r."tenant_id" = NEW."tenant_id" AND r."organization_id" = NEW."organization_id"
+	   AND r."id" = NEW."waiver_approval_request_id"
+	   AND r."document_type" = 'uat_waiver' AND r."status" = 'approved'
+	   AND w."project_id" = NEW."project_id" AND w."status" = 'approved' AND w."approval_request_id" = r."id"
+	   FOR SHARE OF r, w;
+	IF NOT FOUND THEN
+		RAISE EXCEPTION 'closure item % of project % is waived without an approved waiver of that project', NEW."item", NEW."project_id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'project_closure_checklists_waiver_approval_check';
+	END IF;
+	RETURN NULL;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."project_closure_checklists_waiver"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER "project_closure_checklists_waiver" AFTER INSERT OR UPDATE ON "app"."project_closure_checklists"
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW WHEN (NEW."state" = 'waived')
+EXECUTE FUNCTION "app"."project_closure_checklists_waiver"();
+--> statement-breakpoint
+
+-- project_budgets (carry-forward 7): a version is created as a draft; an approved or superseded version is never
+-- deleted; a superseded one never changes; only an approved one is superseded, and it changes only to superseded,
+-- naming a later revision of the same project, with every other column unchanged (the whole row is compared, minus
+-- the supersede columns, version and updated_at).
 CREATE FUNCTION "app"."project_budgets_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -829,6 +942,13 @@ DECLARE
 	v_ignored CONSTANT text[] := ARRAY['status', 'superseded_at', 'superseded_by_budget_id', 'version', 'updated_at'];
 	v_later integer;
 BEGIN
+	IF TG_OP = 'INSERT' THEN
+		IF NEW."status" <> 'draft' THEN
+			RAISE EXCEPTION 'a project budget is created as a draft, not %', NEW."status"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budgets_immutable_check';
+		END IF;
+		RETURN NEW;
+	END IF;
 	IF TG_OP = 'DELETE' THEN
 		IF OLD."status" IN ('approved', 'superseded') THEN
 			RAISE EXCEPTION 'project budget % is % and cannot be deleted', OLD."id", OLD."status"
@@ -852,6 +972,9 @@ BEGIN
 			RAISE EXCEPTION 'project budget % can only be superseded by a later revision of its project', OLD."id"
 				USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budgets_supersede_check';
 		END IF;
+	ELSIF NEW."status" = 'superseded' THEN
+		RAISE EXCEPTION 'project budget % is %; only an approved version is superseded', OLD."id", OLD."status"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budgets_supersede_check';
 	END IF;
 	RETURN NEW;
 END;
@@ -859,36 +982,78 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION "app"."project_budgets_guard"() FROM PUBLIC;
 --> statement-breakpoint
-CREATE TRIGGER "project_budgets_guard" BEFORE UPDATE OR DELETE ON "app"."project_budgets"
+CREATE TRIGGER "project_budgets_guard" BEFORE INSERT OR UPDATE OR DELETE ON "app"."project_budgets"
 FOR EACH ROW EXECUTE FUNCTION "app"."project_budgets_guard"();
 --> statement-breakpoint
 
--- project_budget_lines: the lines of an approved or superseded budget are never added, changed or removed.
-CREATE FUNCTION "app"."project_budget_lines_guard"() RETURNS trigger
+-- At commit, the revision that superseded a version is approved: the supersession and the replacement's approval are
+-- one transaction (the API supersedes the old version, then approves the new one, under
+-- project_budgets_one_approved_per_project), so a project is never left with a superseded version and only a draft,
+-- pending or rejected replacement. The replacement is locked with the read; approved, it only ever changes to
+-- superseded by a later approved revision.
+CREATE FUNCTION "app"."project_budgets_replacement"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
 AS $$
 DECLARE
 	v_status text;
 BEGIN
-	IF TG_OP IN ('UPDATE', 'DELETE') THEN
-		SELECT b."status" INTO v_status FROM "app"."project_budgets" b
-		 WHERE b."tenant_id" = OLD."tenant_id" AND b."organization_id" = OLD."organization_id" AND b."id" = OLD."budget_id";
+	SELECT b."status" INTO v_status FROM "app"."project_budgets" b
+	 WHERE b."tenant_id" = NEW."tenant_id" AND b."organization_id" = NEW."organization_id"
+	   AND b."project_id" = NEW."project_id" AND b."id" = NEW."superseded_by_budget_id"
+	 FOR SHARE;
+	IF v_status IS DISTINCT FROM 'approved' THEN
+		RAISE EXCEPTION 'project budget % is superseded by %, which is % and not approved', NEW."id", NEW."superseded_by_budget_id", COALESCE(v_status, 'missing')
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budgets_replacement_check';
+	END IF;
+	RETURN NULL;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."project_budgets_replacement"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER "project_budgets_replacement" AFTER UPDATE OF "status" ON "app"."project_budgets"
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW WHEN (NEW."status" = 'superseded' AND OLD."status" <> 'superseded')
+EXECUTE FUNCTION "app"."project_budgets_replacement"();
+--> statement-breakpoint
+
+-- project_budget_lines: the lines of an approved or superseded budget are never added, changed or removed. Every
+-- budget the write touches (both, when a line moves) is locked first, in id order and FOR NO KEY UPDATE (the mode the
+-- totals check takes at commit, so two writers of one budget queue here rather than deadlock there), and its status
+-- is read under the lock: a concurrent approval either commits first, and this write sees it, or waits for this
+-- transaction to commit.
+CREATE FUNCTION "app"."project_budget_lines_guard"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+DECLARE
+	v_keys uuid[] := ARRAY[]::uuid[];
+	v_budget uuid;
+	v_status text;
+BEGIN
+	IF TG_OP <> 'INSERT' THEN
+		v_keys := v_keys || ARRAY[OLD."tenant_id", OLD."organization_id", OLD."budget_id"];
+	END IF;
+	IF TG_OP <> 'DELETE' THEN
+		v_keys := v_keys || ARRAY[NEW."tenant_id", NEW."organization_id", NEW."budget_id"];
+	END IF;
+	FOR v_budget, v_status IN
+		SELECT b."id", b."status" FROM "app"."project_budgets" b
+		 WHERE (b."tenant_id" = v_keys[1] AND b."organization_id" = v_keys[2] AND b."id" = v_keys[3])
+		    OR (b."tenant_id" = v_keys[4] AND b."organization_id" = v_keys[5] AND b."id" = v_keys[6])
+		 ORDER BY b."id"
+		 FOR NO KEY UPDATE
+	LOOP
 		IF v_status IN ('approved', 'superseded') THEN
-			RAISE EXCEPTION 'project budget % is % and its lines are immutable', OLD."budget_id", v_status
+			RAISE EXCEPTION 'project budget % is % and its lines are immutable', v_budget, v_status
 				USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budget_lines_immutable_check';
 		END IF;
+	END LOOP;
+	IF TG_OP = 'DELETE' THEN
+		RETURN OLD;
 	END IF;
-	IF TG_OP IN ('INSERT', 'UPDATE') THEN
-		SELECT b."status" INTO v_status FROM "app"."project_budgets" b
-		 WHERE b."tenant_id" = NEW."tenant_id" AND b."organization_id" = NEW."organization_id" AND b."id" = NEW."budget_id";
-		IF v_status IN ('approved', 'superseded') THEN
-			RAISE EXCEPTION 'project budget % is % and its lines are immutable', NEW."budget_id", v_status
-				USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budget_lines_immutable_check';
-		END IF;
-		RETURN NEW;
-	END IF;
-	RETURN OLD;
+	RETURN NEW;
 END;
 $$;
 --> statement-breakpoint
@@ -978,19 +1143,73 @@ DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION "app"."project_budgets_totals"();
 --> statement-breakpoint
 
--- timesheet_entries (carry-forward 7): an approved entry, with the rate and cost frozen on it, never changes and is
--- never deleted.
+-- timesheet_entries (US-210, D-P5-07, D-P5-11, carry-forward 7). An entry is created as a draft (or submitted
+-- straight away) and moves only draft/returned -> submitted -> line_manager_approved -> approved, or back to returned,
+-- or to rejected, from either approval stage. Once submitted its content is locked: only a move changes it, and the
+-- decision columns change only with a move. The final approval freezes the employee's rate card row in force on
+-- work_date (the latest effective_from on or before it, not ended before it), with its hourly rate and currency; the
+-- CHECKs tie the computed cost to it. An approved entry never changes and is never deleted, nor is a rejected or
+-- in-flight one.
 CREATE FUNCTION "app"."timesheet_entries_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
 AS $$
+DECLARE
+	v_decision CONSTANT text[] := ARRAY['status', 'approval_request_id', 'submitted_at', 'line_manager_approved_at',
+		'line_manager_approved_by', 'approved_at', 'approved_by', 'decision_reason', 'cost_rate_id', 'cost_currency',
+		'frozen_cost_rate', 'computed_cost', 'version', 'updated_at'];
+	v_bookkeeping CONSTANT text[] := ARRAY['approval_request_id', 'version', 'updated_at'];
+	v_rate_id uuid;
+	v_rate numeric;
+	v_currency text;
 BEGIN
+	IF TG_OP = 'INSERT' THEN
+		IF NEW."status" NOT IN ('draft', 'submitted') THEN
+			RAISE EXCEPTION 'a timesheet entry starts as a draft or submitted, not %', NEW."status"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'timesheet_entries_transition_check';
+		END IF;
+		RETURN NEW;
+	END IF;
 	IF OLD."status" = 'approved' THEN
 		RAISE EXCEPTION 'timesheet entry % is approved and immutable', OLD."id"
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'timesheet_entries_immutable_check';
 	END IF;
 	IF TG_OP = 'DELETE' THEN
+		IF OLD."status" NOT IN ('draft', 'returned') THEN
+			RAISE EXCEPTION 'timesheet entry % is % and cannot be deleted', OLD."id", OLD."status"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'timesheet_entries_locked_check';
+		END IF;
 		RETURN OLD;
+	END IF;
+	IF OLD."status" NOT IN ('draft', 'returned') AND (
+		(to_jsonb(NEW) - v_decision) IS DISTINCT FROM (to_jsonb(OLD) - v_decision)
+		OR (NEW."status" = OLD."status" AND (to_jsonb(NEW) - v_bookkeeping) IS DISTINCT FROM (to_jsonb(OLD) - v_bookkeeping))
+	) THEN
+		RAISE EXCEPTION 'timesheet entry % is % and locked', OLD."id", OLD."status"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'timesheet_entries_locked_check';
+	END IF;
+	IF NEW."status" IS DISTINCT FROM OLD."status" AND NOT (
+		(OLD."status" IN ('draft', 'returned') AND NEW."status" = 'submitted')
+		OR (OLD."status" = 'submitted' AND NEW."status" IN ('line_manager_approved', 'returned', 'rejected'))
+		OR (OLD."status" = 'line_manager_approved' AND NEW."status" IN ('approved', 'returned', 'rejected'))
+	) THEN
+		RAISE EXCEPTION 'timesheet entry %: % -> % is not an allowed move', OLD."id", OLD."status", NEW."status"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'timesheet_entries_transition_check';
+	END IF;
+	IF NEW."status" = 'approved' THEN
+		SELECT r."id", r."hourly_rate", r."currency" INTO v_rate_id, v_rate, v_currency
+		  FROM "app"."employee_cost_rates" r
+		 WHERE r."tenant_id" = NEW."tenant_id" AND r."organization_id" = NEW."organization_id"
+		   AND r."user_id" = NEW."user_id" AND r."effective_from" <= NEW."work_date"
+		   AND (r."effective_to" IS NULL OR r."effective_to" >= NEW."work_date")
+		 ORDER BY r."effective_from" DESC
+		 LIMIT 1
+		 FOR SHARE;
+		IF v_rate_id IS NULL OR NEW."cost_rate_id" IS DISTINCT FROM v_rate_id
+		   OR NEW."frozen_cost_rate" IS DISTINCT FROM v_rate OR NEW."cost_currency" IS DISTINCT FROM v_currency THEN
+			RAISE EXCEPTION 'timesheet entry % must freeze the rate in force on % (rate card row %)', OLD."id", NEW."work_date", COALESCE(v_rate_id::text, 'none')
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'timesheet_entries_cost_rate_check';
+		END IF;
 	END IF;
 	RETURN NEW;
 END;
@@ -998,8 +1217,127 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION "app"."timesheet_entries_guard"() FROM PUBLIC;
 --> statement-breakpoint
-CREATE TRIGGER "timesheet_entries_guard" BEFORE UPDATE OR DELETE ON "app"."timesheet_entries"
+CREATE TRIGGER "timesheet_entries_guard" BEFORE INSERT OR UPDATE OR DELETE ON "app"."timesheet_entries"
 FOR EACH ROW EXECUTE FUNCTION "app"."timesheet_entries_guard"();
+--> statement-breakpoint
+
+-- uat_waivers (D-P5-12): an approved waiver never changes or goes away, so what it waived stays waived.
+CREATE FUNCTION "app"."uat_waivers_guard"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+BEGIN
+	IF OLD."status" <> 'approved' THEN
+		IF TG_OP = 'DELETE' THEN
+			RETURN OLD;
+		END IF;
+		RETURN NEW;
+	END IF;
+	IF TG_OP = 'DELETE' THEN
+		RAISE EXCEPTION 'uat waiver % is approved and cannot be deleted', OLD."id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_waivers_immutable_check';
+	END IF;
+	IF (to_jsonb(NEW) - ARRAY['version', 'updated_at']) IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['version', 'updated_at']) THEN
+		RAISE EXCEPTION 'uat waiver % is approved and immutable', OLD."id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_waivers_immutable_check';
+	END IF;
+	RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."uat_waivers_guard"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER "uat_waivers_guard" BEFORE UPDATE OR DELETE ON "app"."uat_waivers"
+FOR EACH ROW EXECUTE FUNCTION "app"."uat_waivers_guard"();
+--> statement-breakpoint
+
+-- At commit: a waiver's approval request is the uat_waiver workflow's request for this waiver, and an approved waiver's
+-- request is approved (the request is locked with the read).
+CREATE FUNCTION "app"."uat_waivers_approval"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+DECLARE
+	v_type text;
+	v_document uuid;
+	v_status text;
+BEGIN
+	SELECT r."document_type", r."document_id", r."status" INTO v_type, v_document, v_status
+	  FROM "app"."approval_requests" r
+	 WHERE r."tenant_id" = NEW."tenant_id" AND r."organization_id" = NEW."organization_id" AND r."id" = NEW."approval_request_id"
+	 FOR SHARE;
+	IF v_type IS DISTINCT FROM 'uat_waiver' OR v_document IS DISTINCT FROM NEW."id"
+	   OR (NEW."status" = 'approved' AND v_status IS DISTINCT FROM 'approved') THEN
+		RAISE EXCEPTION 'uat waiver % (%) names approval request %, which is not an approved uat_waiver request for it', NEW."id", NEW."status", NEW."approval_request_id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_waivers_approval_check';
+	END IF;
+	RETURN NULL;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."uat_waivers_approval"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER "uat_waivers_approval" AFTER INSERT OR UPDATE ON "app"."uat_waivers"
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW WHEN (NEW."approval_request_id" IS NOT NULL)
+EXECUTE FUNCTION "app"."uat_waivers_approval"();
+--> statement-breakpoint
+
+-- At commit: a waived observation's waiver (of its own session, by uat_observations_waiver_fk) is approved. The
+-- waiver is locked with the read and, approved, never changes after.
+CREATE FUNCTION "app"."uat_observations_waiver"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+DECLARE
+	v_status text;
+BEGIN
+	SELECT w."status" INTO v_status FROM "app"."uat_waivers" w
+	 WHERE w."tenant_id" = NEW."tenant_id" AND w."organization_id" = NEW."organization_id"
+	   AND w."uat_session_id" = NEW."uat_session_id" AND w."id" = NEW."waiver_id"
+	 FOR SHARE;
+	IF v_status IS DISTINCT FROM 'approved' THEN
+		RAISE EXCEPTION 'uat observation % is waived by waiver %, which is % and not approved', NEW."id", NEW."waiver_id", COALESCE(v_status, 'missing')
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_observations_waiver_approval_check';
+	END IF;
+	RETURN NULL;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."uat_observations_waiver"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER "uat_observations_waiver" AFTER INSERT OR UPDATE ON "app"."uat_observations"
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW WHEN (NEW."status" = 'waived')
+EXECUTE FUNCTION "app"."uat_observations_waiver"();
+--> statement-breakpoint
+
+-- approval_requests (platform table, 0006): an approved uat_waiver request never leaves approved or changes the
+-- document it decided, so the waivers, observations and closure items that rest on it stay backed by an approval.
+-- Scoped by the WHEN clause to that one document type and status.
+CREATE FUNCTION "app"."approval_requests_uat_waiver_guard"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+BEGIN
+	IF TG_OP = 'DELETE' THEN
+		RAISE EXCEPTION 'approval request % approved uat waiver % and cannot be deleted', OLD."id", OLD."document_id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'approval_requests_uat_waiver_immutable_check';
+	END IF;
+	IF NEW."status" <> 'approved' OR NEW."document_type" <> OLD."document_type" OR NEW."document_id" <> OLD."document_id"
+	   OR NEW."tenant_id" <> OLD."tenant_id" OR NEW."organization_id" <> OLD."organization_id" THEN
+		RAISE EXCEPTION 'approval request % approved uat waiver % and cannot change', OLD."id", OLD."document_id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'approval_requests_uat_waiver_immutable_check';
+	END IF;
+	RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."approval_requests_uat_waiver_guard"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER "approval_requests_uat_waiver_guard" BEFORE UPDATE OR DELETE ON "app"."approval_requests"
+FOR EACH ROW WHEN (OLD."document_type" = 'uat_waiver' AND OLD."status" = 'approved')
+EXECUTE FUNCTION "app"."approval_requests_uat_waiver_guard"();
 --> statement-breakpoint
 
 -- ---------------------------------------------------------------------------------------------------------------

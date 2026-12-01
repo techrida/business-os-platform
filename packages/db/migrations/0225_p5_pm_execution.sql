@@ -257,14 +257,15 @@ CREATE TABLE "app"."pm_work_item_comments" (
 CREATE INDEX "pm_work_item_comments_tenant_org_item_idx" ON "app"."pm_work_item_comments" USING btree ("tenant_id", "organization_id", "work_item_id", "created_at");
 --> statement-breakpoint
 
--- Plane's IssueView: a saved view of a project's work items, or of the entity's when project_id is NULL. filters is
--- the allowlisted filter map (PmViewFilters), display_filters the layout and grouping (PmDisplayFilters). A shared
--- view is visible to the project; a locked one is changed only by its owner.
+-- Plane's IssueView, for one project's work items (PmSavedViewDto.projectId; P5 has no entity-wide views). filters
+-- is the allowlisted filter map (PmViewFilters), display_filters the layout and grouping (PmDisplayFilters), whose
+-- layout must be present and one of PM_LAYOUTS. A shared view is visible to the project; a locked one is changed only
+-- by its owner.
 CREATE TABLE "app"."pm_saved_views" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"tenant_id" uuid NOT NULL,
 	"organization_id" uuid NOT NULL,
-	"project_id" uuid,
+	"project_id" uuid NOT NULL,
 	"name" text NOT NULL,
 	"description" text DEFAULT '' NOT NULL,
 	"filters" jsonb DEFAULT '{}'::jsonb NOT NULL,
@@ -284,7 +285,7 @@ CREATE TABLE "app"."pm_saved_views" (
 	CONSTRAINT "pm_saved_views_owned_by_user_fk" FOREIGN KEY ("tenant_id", "owned_by") REFERENCES "app"."users"("tenant_id", "id"),
 	CONSTRAINT "pm_saved_views_name_check" CHECK (length(btrim("name")) BETWEEN 1 AND 200),
 	CONSTRAINT "pm_saved_views_json_check" CHECK (jsonb_typeof("filters") = 'object' AND jsonb_typeof("display_filters") = 'object' AND jsonb_typeof("display_properties") = 'object'),
-	CONSTRAINT "pm_saved_views_layout_check" CHECK ("display_filters"->>'layout' in ('kanban', 'list', 'spreadsheet', 'calendar', 'gantt')),
+	CONSTRAINT "pm_saved_views_layout_check" CHECK (("display_filters"->>'layout' in ('kanban', 'list', 'spreadsheet', 'calendar', 'gantt')) IS TRUE),
 	CONSTRAINT "pm_saved_views_sort_order_check" CHECK ("sort_order" > '-Infinity'::float8 AND "sort_order" < 'Infinity'::float8),
 	CONSTRAINT "pm_saved_views_version_check" CHECK ("version" >= 1)
 );
