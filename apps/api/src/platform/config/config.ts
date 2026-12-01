@@ -290,7 +290,8 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
  * An RSA public key from a PEM labelled `PUBLIC KEY` or `RSA PUBLIC KEY`, from the base64 of its SPKI DER (as Postal
  * shows it), or from a DKIM-style `v=DKIM1; ... p=<base64>;` record. Undefined for anything else, including any
  * private key: Node's createPublicKey would derive a public key from one, so a pasted signing key must never pass.
- * Only the DER is handed to Node, with its type fixed by the label. Never throws.
+ * Only the DER is handed to Node, with its type fixed by the label, and the key must re-encode to exactly that DER:
+ * Node also reads a PKCS#1 private key as `pkcs1` and ignores trailing bytes. Never throws.
  */
 export function parseRsaPublicKey(raw: string): KeyObject | undefined {
   const text = raw.trim();
@@ -309,7 +310,8 @@ export function parseRsaPublicKey(raw: string): KeyObject | undefined {
   }
   try {
     const key = createPublicKey({ key: der, format: 'der', type });
-    return key.type === 'public' && key.asymmetricKeyType === 'rsa' ? key : undefined;
+    if (key.type !== 'public' || key.asymmetricKeyType !== 'rsa') return undefined;
+    return key.export({ type, format: 'der' }).equals(der) ? key : undefined;
   } catch {
     return undefined;
   }
