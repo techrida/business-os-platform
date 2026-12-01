@@ -7,7 +7,8 @@ import { Lifecycle, BASELINE_REQUIRED } from '../[id]/_components/lifecycle';
 import { PlanEditor } from '../[id]/_components/plan-editor';
 import ProjectLayout from '../[id]/layout';
 import ProjectsPage from '../page';
-import { listProjects } from '@/lib/api-projects';
+import { getProject, listProjects } from '@/lib/api-projects';
+import { ApiError } from '@/lib/api';
 import { usePathname } from 'next/navigation';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -56,7 +57,16 @@ vi.mock('@/lib/api-projects', () => ({
   getProject: vi.fn(() => Promise.resolve(project)),
   listProjects: vi.fn(),
 }));
-vi.mock('@/lib/api', () => ({ ApiError: Error }));
+vi.mock('@/lib/api', () => ({
+  ApiError: class extends Error {
+    constructor(
+      readonly status: number,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
+}));
 vi.mock('@/lib/api-kernel', () => ({
   failureOf: (error: { status: number }) => ({
     status: error.status,
@@ -72,6 +82,9 @@ vi.mock('../_lib/directory', () => ({
   projectCustomers: () => Promise.resolve([]),
 }));
 vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new Error('Not found');
+  },
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   usePathname: vi.fn(() => `/projects/${ID}`),
   useSearchParams: () => new URLSearchParams(),
@@ -168,6 +181,35 @@ it('shows all eight tabs with correct links', async () => {
     ['Closure', `/projects/${ID}/closure`],
   ]);
 });
+
+it('renders the page shell without project details or children when access is denied', async () => {
+  vi.mocked(getProject).mockRejectedValueOnce(new ApiError(403, 'Forbidden'));
+  mounted = await mountForm(
+    await ProjectLayout({ params: Promise.resolve({ id: ID }), children: <p>Private content</p> }),
+  );
+  expect(mounted.container.querySelector('main [role="alert"]')?.textContent).toBe(
+    'You do not have access to this project.',
+  );
+  expect(mounted.container.querySelector('nav, h1')).toBeNull();
+  expect(mounted.container.textContent).not.toContain('Private content');
+});
+
+it('calls notFound for a missing project', async () => {
+  vi.mocked(getProject).mockRejectedValueOnce(new ApiError(404, 'Missing'));
+  await expect(
+    ProjectLayout({ params: Promise.resolve({ id: ID }), children: null }),
+  ).rejects.toThrow('Not found');
+});
+
+it.each([new ApiError(500, 'Server error'), new Error('Unexpected error')])(
+  'rethrows other project loading errors: %s',
+  async (error) => {
+    vi.mocked(getProject).mockRejectedValueOnce(error);
+    await expect(
+      ProjectLayout({ params: Promise.resolve({ id: ID }), children: null }),
+    ).rejects.toBe(error);
+  },
+);
 
 it.each(['board', 'milestones', 'cycles', 'budget', 'change-requests', 'uat', 'closure'])(
   'selects the %s route in the shared project navigation',
