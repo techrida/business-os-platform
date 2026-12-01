@@ -1,0 +1,217 @@
+'use client';
+import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  PROJECT_STATUS_TRANSITIONS,
+  P5ReasonSchema,
+  type ProjectDto,
+  type ProjectStatus,
+} from '@bos/contracts';
+import { Button, LinkButton } from '@/components/ui/button';
+import { Dialog, ConfirmDialog } from '@/components/ui/dialog';
+import { HeaderAction } from '@/components/ui/header-action';
+import { Field, Textarea } from '@/components/ui/field';
+import { MemberPicker, type MemberOption } from '@/components/ui/member-picker';
+import { Alert } from '@/components/ui/alert';
+import { toast } from '@/components/ui/toast';
+import { projectCommand } from '../../_lib/model';
+import styles from '../../_components/projects.module.css';
+
+export const BASELINE_REQUIRED =
+  'Baseline budget must be approved by Management before activating this project.';
+type Action = { label: string; path: string; reason?: boolean; reassign?: boolean };
+export type LifecyclePermissions = {
+  write: boolean;
+  activate: boolean;
+  hold: boolean;
+  reassign: boolean;
+  close: boolean;
+};
+export function Lifecycle({
+  project,
+  permissions,
+  people,
+  isAssignedPm,
+}: {
+  project: ProjectDto;
+  permissions: LifecyclePermissions;
+  people: MemberOption[];
+  isAssignedPm: boolean;
+}) {
+  const router = useRouter();
+  const [action, setAction] = useState<Action | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
+  const [manager, setManager] = useState('');
+  const [error, setError] = useState('');
+  const key = useRef('');
+  const targets = PROJECT_STATUS_TRANSITIONS[project.status];
+  const allowed = (target: ProjectStatus, permit: boolean) => permit && targets.includes(target);
+  const actions: Action[] = [];
+  if (allowed('planned', permissions.write))
+    actions.push({ label: 'Mark as Planned', path: 'plan' });
+  if (allowed('active', permissions.activate && isAssignedPm) && project.status === 'planned')
+    actions.push({ label: 'Activate Project', path: 'activate' });
+  if (allowed('on_hold', permissions.hold))
+    actions.push({ label: 'Put on Hold', path: 'hold', reason: true });
+  if (allowed('active', permissions.hold) && project.status === 'on_hold')
+    actions.push({ label: 'Resume Project', path: 'resume' });
+  if (allowed('awaiting_customer', permissions.hold))
+    actions.push({ label: 'Await Customer', path: 'await-customer', reason: true });
+  if (allowed('uat', permissions.write)) actions.push({ label: 'Move to UAT', path: 'uat' });
+  if (allowed('active', permissions.hold) && project.status === 'awaiting_customer')
+    actions.push({ label: 'Resume from Customer', path: 'resume-from-customer' });
+  if (allowed('active', permissions.write) && project.status === 'uat')
+    actions.push({ label: 'Revert to Active', path: 'uat/revert', reason: true });
+  if (allowed('cancelled', permissions.hold))
+    actions.push({ label: 'Request Cancellation', path: 'cancellation-request', reason: true });
+  if (permissions.reassign && targets.length)
+    actions.push({ label: 'Reassign PM', path: 'project-manager', reason: true, reassign: true });
+  const begin = (next: Action) => {
+    setAction(next);
+    setReason('');
+    setManager('');
+    setError('');
+    key.current = crypto.randomUUID();
+  };
+  async function submit(current: Action) {
+    if (current.reason && !P5ReasonSchema.safeParse(reason).success) {
+      setError('Enter a reason.');
+      return false;
+    }
+    if (current.reassign && !manager) {
+      setError('Choose a project manager.');
+      return false;
+    }
+    setBusy(true);
+    try {
+      await projectCommand(
+        `/api/projects/${project.id}/${current.path}`,
+        'POST',
+        {
+          expectedVersion: project.version,
+          ...(current.reason ? { reason: reason.trim() } : {}),
+          ...(current.reassign ? { projectManagerUserId: manager } : {}),
+        },
+        current.path === 'cancellation-request' ? key.current : undefined,
+      );
+      toast.success(
+        current.path === 'cancellation-request'
+          ? 'Cancellation requested for approval'
+          : 'Project updated',
+      );
+      setAction(null);
+      router.refresh();
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not update project.';
+      setError(message);
+      toast.error(message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className={styles.stack}>
+      <div className={styles.actions}>
+        {actions.map((item) =>
+          item.path === 'activate' ? (
+            <HeaderAction
+              key={item.path}
+              missing={project.baselineBudgetApprovedAt === null ? [BASELINE_REQUIRED] : []}
+              disabled={busy}
+              onClick={() => begin(item)}
+            >
+              {item.label}
+            </HeaderAction>
+          ) : (
+            <Button key={item.path} variant="secondary" disabled={busy} onClick={() => begin(item)}>
+              {item.label}
+            </Button>
+          ),
+        )}
+        {allowed('completed', permissions.close) && (
+          <LinkButton href={`/projects/${project.id}/closure`}>Complete Project</LinkButton>
+        )}
+      </div>
+      {action &&
+        (action.reason ? (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setAction(null);
+            }}
+            locked={busy}
+            title={action.label}
+            description={
+              action.path === 'cancellation-request'
+                ? 'The project will be cancelled only after approval.'
+                : 'The reason will be recorded.'
+            }
+            footer={
+              <>
+                <Button variant="secondary" disabled={busy} onClick={() => setAction(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" form="project-lifecycle" disabled={busy}>
+                  {action.label}
+                </Button>
+              </>
+            }
+          >
+            <form
+              className={styles.stack}
+              id="project-lifecycle"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit(action);
+              }}
+            >
+              {error && (
+                <Alert tone="error" role="alert">
+                  {error}
+                </Alert>
+              )}
+              {action.reassign && (
+                <Field label="Project Manager">
+                  {(p) => (
+                    <MemberPicker
+                      labelledBy={p['aria-labelledby']}
+                      people={people.filter((p) => p.id !== project.projectManagerUserId)}
+                      value={manager}
+                      onChange={setManager}
+                      required
+                    />
+                  )}
+                </Field>
+              )}
+              <Field label="Reason">
+                {(p) => (
+                  <Textarea
+                    {...p}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    maxLength={2000}
+                    required
+                  />
+                )}
+              </Field>
+            </form>
+          </Dialog>
+        ) : (
+          <ConfirmDialog
+            open
+            title={action.label}
+            description="Update the project status?"
+            confirmLabel={action.label}
+            onOpenChange={(open) => {
+              if (!open) setAction(null);
+            }}
+            onConfirm={() => submit(action)}
+          />
+        ))}
+    </div>
+  );
+}

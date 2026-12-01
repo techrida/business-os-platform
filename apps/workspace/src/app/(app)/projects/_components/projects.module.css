@@ -1,0 +1,32 @@
+.stack {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--spacing-content-gap);
+}
+.code {
+  font-family: var(--font-family-mono);
+}
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+.link {
+  color: var(--text-link);
+  font-weight: 600;
+}
+.muted {
+  color: var(--text-secondary);
+}
+.scope {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

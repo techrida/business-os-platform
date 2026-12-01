@@ -23,6 +23,7 @@ describe('NAV_GROUPS', () => {
       'Payments',
       'Purchases',
       'Payables',
+      'Delivery',
       'System',
     ]);
   });
@@ -71,7 +72,7 @@ describe('NAV_GROUPS', () => {
     expect(isBuilt({ label: 'Future screen', href: '/future', icon: 'home', phase: 'later' })).toBe(
       false,
     );
-    for (const phase of ['P3', 'P4'] as const) {
+    for (const phase of ['P3', 'P4', 'P5'] as const) {
       expect(isBuilt({ label: 'Shipped screen', href: '/shipped', icon: 'home', phase })).toBe(
         true,
       );
@@ -106,8 +107,39 @@ describe('NAV_GROUPS', () => {
       ['Bills', '/payables/bills'],
       ['Payment requests', '/payables/payment-requests'],
       ['Purchase VAT register', '/payables/vat-register'],
+      ['Handovers', '/handovers'],
+      ['Projects', '/projects'],
       ['Settings', '/settings'],
     ]);
+  });
+
+  it('ships Delivery with its read permissions and denies missing grants', () => {
+    expect(SHIPPED_PHASES).toContain('P5');
+    const delivery = NAV_GROUPS.find((group) => group.label === 'Delivery');
+    expect(delivery?.items).toEqual([
+      {
+        label: 'Handovers',
+        href: '/handovers',
+        icon: 'list-checks',
+        phase: 'P5',
+        permission: 'project.handover.read',
+      },
+      {
+        label: 'Projects',
+        href: '/projects',
+        icon: 'briefcase',
+        phase: 'P5',
+        permission: 'project.read',
+      },
+    ]);
+    expect(visibleGroups(false).some((group) => group.label === 'Delivery')).toBe(false);
+    for (const item of delivery?.items ?? []) {
+      expect(
+        visibleGroups(false, (grant) => grant === item.permission).find(
+          (group) => group.label === 'Delivery',
+        )?.items,
+      ).toEqual([item]);
+    }
   });
 
   it('gates every P3 billing page by its read permission', () => {
@@ -322,7 +354,7 @@ describe('NAV_GROUPS', () => {
   });
 
   it('uses only known phases', () => {
-    const phases = new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'later']);
+    const phases = new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'later']);
     for (const item of items) expect(phases.has(item.phase), item.label).toBe(true);
   });
 });
@@ -410,6 +442,13 @@ describe('visibleGroups with permissions', () => {
 });
 
 describe('ownsPath', () => {
+  it.each(['', '/board', '/milestones', '/cycles', '/budget', '/closure'])(
+    'keeps Projects active on its project route %s',
+    (suffix) => {
+      expect(ownsPath('/projects', '/projects/project-id' + suffix)).toBe(true);
+    },
+  );
+
   it('matches the page and the pages under it, not a lookalike', () => {
     expect(ownsPath('/inbox', '/inbox')).toBe(true);
     expect(ownsPath('/inbox', '/inbox/123')).toBe(true);

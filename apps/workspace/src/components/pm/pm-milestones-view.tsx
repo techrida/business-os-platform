@@ -17,7 +17,6 @@ import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { FilePreviewDialog } from '@/components/ui/file-preview-dialog';
 import { PageHeader } from '@/components/ui/page';
 import { Panel } from '@/components/ui/panel';
-import { TabNav } from '@/components/ui/tab-nav';
 import { Tooltip } from '@/components/ui/tooltip';
 import * as client from './pm-client';
 import { PmDocumentUpload } from './pm-document-upload';
@@ -607,21 +606,13 @@ export function PmMilestonesView(props: Props) {
   return (
     <div className={styles.view}>
       <PageHeader
-        title={project.code + ' · ' + project.name}
-        status={<Badge>{label(project.status)}</Badge>}
+        title="Milestones"
+        headingLevel={2}
         actions={
           <Action reason={reason} onClick={() => setEditor('new')}>
             + New milestone
           </Action>
         }
-      />
-      <TabNav
-        label="Project navigation"
-        activeHref={base + '/milestones'}
-        items={['board', 'milestones', 'cycles'].map((path) => ({
-          href: base + '/' + path,
-          label: label(path),
-        }))}
       />
       {readOnly && (
         <Alert role="alert" tone="warning">

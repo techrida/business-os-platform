@@ -206,6 +206,12 @@ function button(text: string | RegExp, root: ParentNode = document): HTMLButtonE
   return found;
 }
 
+it('leaves the project shell and navigation to the shared layout', async () => {
+  await mount();
+  expect(document.querySelector('main, h1, nav[aria-label="Project navigation"]')).toBeNull();
+  expect(button(/New work item/i)).toBeDefined();
+});
+
 async function openDrawer() {
   await click(button('Write outline'));
   const drawer = document.querySelector<HTMLElement>('[role="dialog"]');
