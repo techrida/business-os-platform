@@ -76,6 +76,18 @@ afterEach(async () => {
 });
 
 describe('Sidebar account', () => {
+  it('links to the AGPL-3.0 source code', async () => {
+    mounted = await mountForm(
+      <Sidebar user={{ name: 'Sales', detail: 'staff' }} permissions={[]} />,
+    );
+    const link = mounted.container.querySelector(
+      'a[href="https://github.com/techrida/business-os-platform"]',
+    );
+    expect(link?.textContent).toBe('Source code (AGPL-3.0)');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
   it("passes the person's id and picture to the avatar, keeping the name and detail", async () => {
     mounted = await mountForm(
       <Sidebar
