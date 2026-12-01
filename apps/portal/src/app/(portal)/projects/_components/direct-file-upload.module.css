@@ -1,0 +1,40 @@
+.upload,
+.files {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
+  border: var(--border-width-thin) dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.drop input[hidden] {
+  display: none;
+}
+
+.files {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filename {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
