@@ -97,11 +97,19 @@ export const ClosureChecklistSchema = z
   );
 export type ClosureChecklist = z.infer<typeof ClosureChecklistSchema>;
 
-/** Whether every closure item is done or waived, so the project may move to Completed (D-P5-02). */
+/**
+ * Whether every closure item is done, or waived where a waiver is allowed (WAIVABLE_CLOSURE_ITEMS, D-P5-12), so the
+ * project may move to Completed (D-P5-02). A waived item that cannot be waived does not count, as the database and
+ * ClosureChecklistSchema refuse it.
+ */
 export function closureComplete(checklist: readonly ClosureChecklistEntry[]): boolean {
   return (
     CLOSURE_CHECKLIST_ITEMS.every((item) => checklist.some((e) => e.item === item)) &&
-    checklist.every((e) => e.state !== 'open')
+    checklist.every(
+      (e) =>
+        e.state === 'done' ||
+        (e.state === 'waived' && WAIVABLE_CLOSURE_ITEMS.some((item) => item === e.item)),
+    )
   );
 }
 

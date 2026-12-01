@@ -115,7 +115,10 @@ export const RequestUatWaiverBodySchema = z.strictObject({
     .array(p5Id)
     .min(1)
     .max(100)
-    .refine((ids) => new Set(ids).size === ids.length, 'List each observation once'),
+    .refine(
+      (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+      'List each observation once',
+    ),
   reason: P5ReasonSchema,
 });
 export type RequestUatWaiverBody = z.infer<typeof RequestUatWaiverBodySchema>;
