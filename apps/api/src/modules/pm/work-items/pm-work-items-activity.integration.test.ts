@@ -1,0 +1,728 @@
+// Integration tests for a work item's activity (Kanban move, progress, relations, internal comments) and for the
+// filtered reads (the list route's `filters` and a saved view's items), through HTTP against a real Postgres
+// (createTestDatabase: real migrations, the real bos_app role). Items are seeded through the API as the PM. The test
+// app does not run the route policy, so @Can is asserted on the route metadata and every refusal below comes from
+// the services. ErrorBodyFilter sends every 403 as `forbidden`, so 403s are asserted by status.
+// Run: pnpm --filter @bos/api exec vitest run src/modules/pm/work-items/pm-work-items-activity.integration.test.ts
+import 'reflect-metadata';
+
+import { type Permission, type PmWorkItemDto, PmWorkItemDtoSchema } from '@bos/contracts';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { rebalanceSortOrders, SORT_ORDER_STEP } from '@bos/pm-core';
+import { Reflector } from '@nestjs/core';
+import { type SQL, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+
+import { CAN_KEY } from '../../../platform/authz/decorators';
+import type { Principal } from '../../../platform/authz/principal';
+import type { Db } from '../../../platform/db/db.module';
+import { systemActor, type TxScope, withTx } from '../../../platform/db/tx';
+import { PM_RULE_DETAIL } from '../pm-errors';
+import {
+  actAs,
+  buildPmTestApp,
+  pmCallerState,
+  type PmCallerState,
+  pmPrincipal,
+  type PmSeededProject,
+  type PmTestApp,
+  seedPmProject,
+} from '../testing/pm.fixture';
+import {
+  PmWorkItemActivityController,
+  PmWorkItemViewsController,
+} from './pm-work-item-activity.controller';
+import { PmWorkItemsModule } from './pm-work-items.module';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let db: Db;
+let testApp: PmTestApp;
+let callerState: PmCallerState;
+
+/** `k` for the Kanban moves, `f` for the filters and views, `a` for progress, relations and comments. */
+let k: PmSeededProject;
+let f: PmSeededProject;
+let a: PmSeededProject;
+
+const DISPLAY = {
+  layout: 'kanban',
+  groupBy: 'state',
+  orderBy: 'sort_order',
+  showSubItems: true,
+} as const;
+
+const CommentSchema = z.strictObject({
+  id: z.string(),
+  workItemId: z.string(),
+  authorUserId: z.string(),
+  commentHtml: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+const RelationSchema = z.strictObject({
+  id: z.string(),
+  workItemId: z.string(),
+  relatedWorkItemId: z.string(),
+  relationType: z.string(),
+  createdBy: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+/** The project's PM. PMO grants so the PM role's assign grant is present; the user id is what makes them THE PM. */
+function pmOf(project: PmSeededProject): Principal {
+  return pmPrincipal('pmo', { scope: project.scope, userId: project.pmUserId });
+}
+
+/** operations_officer (own scope) on the project's team: progress only, no write. */
+function memberOf(project: PmSeededProject, index: 0 | 1): Principal {
+  return pmPrincipal('operations_officer', {
+    scope: project.scope,
+    userId: project.memberUserIds[index],
+  });
+}
+
+function api(who: Principal) {
+  actAs(callerState, who);
+  return request(testApp.baseUrl);
+}
+
+function items(project: PmSeededProject, suffix = ''): string {
+  return `/v1/pm/projects/${project.projectId}/work-items${suffix}`;
+}
+
+function ruleOf(body: unknown): unknown {
+  return (body as { error?: { details?: Record<string, unknown> } }).error?.details?.[
+    PM_RULE_DETAIL
+  ];
+}
+
+function inTx<T>(scope: TxScope, fn: Parameters<typeof withTx<T>>[3]): Promise<T> {
+  return withTx(db, scope, systemActor('pm-work-items-activity-test'), fn);
+}
+
+async function count(scope: TxScope, query: SQL): Promise<number> {
+  const result = await inTx(scope, (tx) => tx.execute<{ n: number }>(query));
+  return Number(result.rows[0]?.n);
+}
+
+async function createItem(
+  project: PmSeededProject,
+  body: Record<string, unknown>,
+): Promise<PmWorkItemDto> {
+  const res = await api(pmOf(project)).post(items(project)).send(body);
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return PmWorkItemDtoSchema.parse(res.body);
+}
+
+async function list(
+  project: PmSeededProject,
+  who: Principal,
+  filters?: unknown,
+): Promise<PmWorkItemDto[]> {
+  const req = api(who).get(items(project));
+  const res =
+    filters === undefined ? await req : await req.query({ filters: JSON.stringify(filters) });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return z.array(PmWorkItemDtoSchema).parse(res.body);
+}
+
+function sortedIds(dtos: readonly { id: string }[]): string[] {
+  return dtos.map((d) => d.id).sort();
+}
+
+/** Tests only: labels belong to the configuration stream, so they are inserted directly. */
+async function insertLabel(project: PmSeededProject, name: string): Promise<string> {
+  const { tenantId, organizationId } = project.scope;
+  const result = await inTx(project.scope, (tx) =>
+    tx.execute<{ id: string }>(sql`INSERT INTO app.pm_labels
+        (tenant_id, organization_id, project_id, name, color)
+      VALUES (${tenantId}::uuid, ${organizationId}::uuid, ${project.projectId}::uuid, ${name}, '#22C55E')
+      RETURNING id`),
+  );
+  const id = result.rows[0]?.id;
+  if (id === undefined) throw new Error('insertLabel: no id');
+  return id;
+}
+
+/** Tests only: saved views belong to the configuration stream, so they are inserted directly. */
+async function insertView(
+  project: PmSeededProject,
+  options: { ownerUserId: string; shared: boolean; filters: Record<string, string[]> },
+): Promise<string> {
+  const { tenantId, organizationId } = project.scope;
+  const result = await inTx(project.scope, (tx) =>
+    tx.execute<{ id: string }>(sql`INSERT INTO app.pm_saved_views
+        (tenant_id, organization_id, project_id, name, filters, display_filters, shared, owned_by)
+      VALUES (${tenantId}::uuid, ${organizationId}::uuid, ${project.projectId}::uuid, 'A view',
+        ${JSON.stringify(options.filters)}::jsonb, ${JSON.stringify(DISPLAY)}::jsonb, ${options.shared},
+        ${options.ownerUserId}::uuid)
+      RETURNING id`),
+  );
+  const id = result.rows[0]?.id;
+  if (id === undefined) throw new Error('insertView: no id');
+  return id;
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  db = drizzle({ client: appPool });
+  k = await seedPmProject(appPool, db, { name: 'Kanban' });
+  f = await seedPmProject(appPool, db, { scope: k.scope, name: 'Filters' });
+  a = await seedPmProject(appPool, db, { scope: k.scope, name: 'Activity' });
+  callerState = pmCallerState(pmOf(k));
+  testApp = await buildPmTestApp({ db, callerState, imports: [PmWorkItemsModule] });
+});
+
+afterAll(async () => {
+  await testApp?.close();
+  await appPool?.end();
+  await testDb?.drop();
+});
+
+describe('route metadata', () => {
+  it('guards progress and comment writes with progress, move and relations with write, reads with read', () => {
+    const reflector = new Reflector();
+    const activity = PmWorkItemActivityController.prototype;
+    const views = PmWorkItemViewsController.prototype;
+    const routes: [(...args: never[]) => unknown, Permission][] = [
+      [activity.progress, 'pm.work_item.progress'],
+      [activity.move, 'pm.work_item.write'],
+      [activity.setRelation, 'pm.work_item.write'],
+      [activity.removeRelation, 'pm.work_item.write'],
+      [activity.listComments, 'pm.work_item.read'],
+      [activity.addComment, 'pm.work_item.progress'],
+      [activity.deleteComment, 'pm.work_item.progress'],
+      [views.list, 'pm.work_item.read'],
+    ];
+    for (const [route, permission] of routes) {
+      expect(reflector.get(CAN_KEY, route), route.name).toBe(permission);
+    }
+  });
+});
+
+describe('(d) Kanban move', () => {
+  it('stores the posted sort order and state, sets completed_at entering completed and clears it leaving', async () => {
+    const pm = pmOf(k);
+    const x = await createItem(k, { name: 'X', stateId: k.states.started });
+    const y = await createItem(k, { name: 'Y', stateId: k.states.started });
+    const z1 = await createItem(k, { name: 'Z', stateId: k.states.started });
+    expect([x.sortOrder, y.sortOrder, z1.sortOrder]).toEqual([
+      SORT_ORDER_STEP,
+      2 * SORT_ORDER_STEP,
+      3 * SORT_ORDER_STEP,
+    ]);
+
+    const done = await api(pm)
+      .post(items(k, `/${x.id}/move`))
+      .send({ expectedVersion: x.version, stateId: k.states.completed, sortOrder: 1000.5 });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    const moved = PmWorkItemDtoSchema.parse(done.body);
+    expect(moved.stateId).toBe(k.states.completed);
+    expect(moved.sortOrder).toBe(1000.5);
+    expect(moved.completedAt).not.toBeNull();
+    expect(moved.version).toBe(x.version + 1);
+
+    const between = (y.sortOrder + z1.sortOrder) / 2;
+    const back = await api(pm)
+      .post(items(k, `/${x.id}/move`))
+      .send({ expectedVersion: moved.version, stateId: k.states.started, sortOrder: between });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    const reopened = PmWorkItemDtoSchema.parse(back.body);
+    expect(reopened.stateId).toBe(k.states.started);
+    expect(reopened.sortOrder).toBe(between);
+    expect(reopened.completedAt).toBeNull();
+
+    // Read back: the column is Y, X, Z, and no tie means nobody else was renumbered.
+    const column = (await list(k, pm)).filter((i) => i.stateId === k.states.started);
+    expect(column.map((i) => i.id)).toEqual([y.id, x.id, z1.id]);
+    expect(column.find((i) => i.id === y.id)?.version).toBe(y.version);
+    expect(column.find((i) => i.id === z1.id)?.version).toBe(z1.version);
+  });
+
+  it('renumbers the target column on an exact sort-order tie, the moved item before the one it hit', async () => {
+    const pm = pmOf(k);
+    const p = await createItem(k, { name: 'P', stateId: k.states.backlog });
+    const q = await createItem(k, { name: 'Q', stateId: k.states.backlog });
+    const r = await createItem(k, { name: 'R', stateId: k.states.cancelled });
+
+    const res = await api(pm)
+      .post(items(k, `/${r.id}/move`))
+      .send({ expectedVersion: r.version, stateId: k.states.backlog, sortOrder: q.sortOrder });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const moved = PmWorkItemDtoSchema.parse(res.body);
+    // The move itself and then the renumbering: two item writes.
+    expect(moved.version).toBe(r.version + 2);
+
+    const column = (await list(k, pm)).filter((i) => i.stateId === k.states.backlog);
+    expect(column.map((i) => i.id)).toEqual([p.id, r.id, q.id]);
+    expect(column.map((i) => i.sortOrder)).toEqual(rebalanceSortOrders(3));
+    expect(column.find((i) => i.id === moved.id)?.sortOrder).toBe(moved.sortOrder);
+  });
+
+  it('answers a stale version with 409 and a member without write with 403, changing nothing', async () => {
+    const item = await createItem(k, { name: 'Stale', stateId: k.states.unstarted });
+    const stale = await api(pmOf(k))
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version + 1, sortOrder: 5 });
+    expect(stale.status).toBe(409);
+    const member = await api(memberOf(k, 0))
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 5 });
+    expect(member.status).toBe(403);
+    const after = (await list(k, pmOf(k))).find((i) => i.id === item.id);
+    expect(after?.sortOrder).toBe(item.sortOrder);
+    expect(after?.version).toBe(item.version);
+  });
+});
+
+describe('(e) filters through the list route and saved views', () => {
+  let m0: string;
+  let m1: string;
+  let l1: string;
+  let l2: string;
+  /** i1..i6 by name. */
+  const ids: Record<string, string> = {};
+
+  beforeAll(async () => {
+    [m0, m1] = f.memberUserIds;
+    l1 = await insertLabel(f, 'Frontend');
+    l2 = await insertLabel(f, 'Backend');
+    const seed: [string, Record<string, unknown>][] = [
+      [
+        'i1',
+        {
+          stateId: f.states.backlog,
+          priority: 'high',
+          assigneeUserIds: [m0],
+          labelIds: [l1],
+          targetDate: '2026-01-10',
+        },
+      ],
+      [
+        'i2',
+        {
+          stateId: f.states.started,
+          priority: 'low',
+          assigneeUserIds: [m1],
+          labelIds: [l2],
+          targetDate: '2026-01-20',
+        },
+      ],
+      [
+        'i3',
+        {
+          stateId: f.states.started,
+          priority: 'high',
+          assigneeUserIds: [m0, m1],
+          labelIds: [l1, l2],
+          targetDate: '2026-02-05',
+        },
+      ],
+      ['i4', { stateId: f.states.completed, priority: 'medium' }],
+      ['i5', { priority: 'high', assigneeUserIds: [m1], labelIds: [l1], targetDate: '2026-01-31' }],
+      [
+        'i6',
+        {
+          stateId: f.states.cancelled,
+          priority: 'none',
+          labelIds: [l2],
+          targetDate: '2026-03-01',
+        },
+      ],
+    ];
+    for (const [name, body] of seed) {
+      ids[name] = (await createItem(f, { name, ...body })).id;
+    }
+  });
+
+  const pick = (...names: string[]) => names.map((n) => ids[n] as string).sort();
+
+  it('returns exactly the matching items for each property and an AND group', async () => {
+    const pm = pmOf(f);
+    expect(sortedIds(await list(f, pm))).toEqual(pick('i1', 'i2', 'i3', 'i4', 'i5', 'i6'));
+    expect(sortedIds(await list(f, pm, { state_group__in: 'started,completed' }))).toEqual(
+      pick('i2', 'i3', 'i4'),
+    );
+    expect(sortedIds(await list(f, pm, { priority__exact: 'high' }))).toEqual(
+      pick('i1', 'i3', 'i5'),
+    );
+    expect(sortedIds(await list(f, pm, { assignee_id__in: m0 }))).toEqual(pick('i1', 'i3'));
+    expect(sortedIds(await list(f, pm, { label_id__in: l2 }))).toEqual(pick('i2', 'i3', 'i6'));
+    expect(sortedIds(await list(f, pm, { target_date__range: '2026-01-15,2026-01-31' }))).toEqual(
+      pick('i2', 'i5'),
+    );
+    expect(
+      sortedIds(
+        await list(f, pm, {
+          and: [
+            { priority__exact: 'high' },
+            { label_id__in: l1 },
+            { target_date__range: '2026-01-01,2026-01-31' },
+          ],
+        }),
+      ),
+    ).toEqual(pick('i1', 'i5'));
+  });
+
+  it('answers an invalid expression with 422 invalid_filter and an unsupported property with unsupported_filter', async () => {
+    const pm = pmOf(f);
+    const cases: [string, string][] = [
+      ['not json', 'invalid_filter'],
+      [JSON.stringify({ state_id__range: `${m0},${m1}` }), 'invalid_filter'],
+      [JSON.stringify({ assignee_id__in: 'not-a-uuid' }), 'invalid_filter'],
+      [JSON.stringify({ mention_id__in: m0 }), 'unsupported_filter'],
+    ];
+    for (const [filters, rule] of cases) {
+      const res = await api(pm).get(items(f)).query({ filters });
+      expect(res.status, filters).toBe(422);
+      expect(ruleOf(res.body), filters).toBe(rule);
+    }
+  });
+
+  it("returns a view's items, hides another user's private view (404) and refuses malformed stored filters (422)", async () => {
+    const pm = pmOf(f);
+    const pmo = pmPrincipal('pmo', { scope: f.scope, userId: f.outsiderUserId });
+    const viewItems = (viewId: string, who: Principal) =>
+      api(who).get(`/v1/pm/projects/${f.projectId}/views/${viewId}/work-items`);
+
+    const sharedByOther = await insertView(f, {
+      ownerUserId: f.outsiderUserId,
+      shared: true,
+      filters: { state_group: ['started'], priority: ['high'] },
+    });
+    const dated = await insertView(f, {
+      ownerUserId: f.outsiderUserId,
+      shared: true,
+      filters: { assignees: [m1], target_date: ['2026-01-15', '2026-01-31'] },
+    });
+    const mine = await insertView(f, {
+      ownerUserId: f.pmUserId,
+      shared: false,
+      filters: { labels: [l1] },
+    });
+    const othersPrivate = await insertView(f, {
+      ownerUserId: f.outsiderUserId,
+      shared: false,
+      filters: { state: [f.states.cancelled] },
+    });
+
+    const cases: [string, string[]][] = [
+      [sharedByOther, pick('i3')],
+      [dated, pick('i2', 'i5')],
+      [mine, pick('i1', 'i3', 'i5')],
+    ];
+    for (const [viewId, expected] of cases) {
+      const res = await viewItems(viewId, pm);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(sortedIds(z.array(PmWorkItemDtoSchema).parse(res.body))).toEqual(expected);
+    }
+
+    expect((await viewItems(othersPrivate, pm)).status).toBe(404);
+    const ownerRead = await viewItems(othersPrivate, pmo);
+    expect(ownerRead.status).toBe(200);
+    expect(sortedIds(z.array(PmWorkItemDtoSchema).parse(ownerRead.body))).toEqual(pick('i6'));
+    // A view of another project is not found through this one.
+    const elsewhere = await insertView(a, {
+      ownerUserId: a.pmUserId,
+      shared: true,
+      filters: {},
+    });
+    expect((await viewItems(elsewhere, pm)).status).toBe(404);
+
+    for (const filters of [{ state: ['not-a-uuid'] }, { target_date: ['2026-01-01'] }]) {
+      const broken = await insertView(f, { ownerUserId: f.pmUserId, shared: true, filters });
+      const res = await viewItems(broken, pm);
+      expect(res.status, JSON.stringify(filters)).toBe(422);
+      expect(ruleOf(res.body)).toBe('invalid_filter');
+    }
+  });
+
+  it('answers a member of another project with 404 on the list and the view routes', async () => {
+    const view = await insertView(f, { ownerUserId: f.pmUserId, shared: true, filters: {} });
+    const stranger = memberOf(a, 0);
+    expect((await api(stranger).get(items(f))).status).toBe(404);
+    expect(
+      (await api(stranger).get(`/v1/pm/projects/${f.projectId}/views/${view}/work-items`)).status,
+    ).toBe(404);
+  });
+
+  it('shows a team member with an own read grant only the items assigned to them, on every read', async () => {
+    // operations_officer reads work items at `own`: one assigned to them. m0 is on i1 and i3 only.
+    const member = memberOf(f, 0);
+    expect(sortedIds(await list(f, member))).toEqual(pick('i1', 'i3'));
+    expect(sortedIds(await list(f, member, { priority__exact: 'high' }))).toEqual(pick('i1', 'i3'));
+
+    const everything = await insertView(f, { ownerUserId: f.pmUserId, shared: true, filters: {} });
+    const viewed = await api(member).get(
+      `/v1/pm/projects/${f.projectId}/views/${everything}/work-items`,
+    );
+    expect(viewed.status, JSON.stringify(viewed.body)).toBe(200);
+    expect(sortedIds(z.array(PmWorkItemDtoSchema).parse(viewed.body))).toEqual(pick('i1', 'i3'));
+
+    const own = await api(member).get(items(f, `/${ids.i1}`));
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    expect(PmWorkItemDtoSchema.parse(own.body).id).toBe(ids.i1);
+    expect((await api(member).get(items(f, `/${ids.i1}/comments`))).status).toBe(200);
+
+    expect((await api(member).get(items(f, `/${ids.i2}`))).status).toBe(404);
+    expect((await api(member).get(items(f, `/${ids.i2}/comments`))).status).toBe(404);
+
+    // THE PM sees every item even with the same `own` grant, assigned to none of them.
+    const pmWithOwnGrant = pmPrincipal('operations_officer', {
+      scope: f.scope,
+      userId: f.pmUserId,
+    });
+    expect(sortedIds(await list(f, pmWithOwnGrant))).toEqual(
+      pick('i1', 'i2', 'i3', 'i4', 'i5', 'i6'),
+    );
+  });
+});
+
+describe('(f) progress, relations and comments', () => {
+  const commentCount = (workItemId: string) =>
+    count(
+      a.scope,
+      sql`SELECT count(*)::int AS n FROM app.pm_work_item_comments WHERE work_item_id = ${workItemId}::uuid`,
+    );
+
+  it('lets an assignee change the state and comment, and answers a non-assignee member 404', async () => {
+    const assignee = memberOf(a, 0);
+    const other = memberOf(a, 1);
+    const item = await createItem(a, { name: 'Build header', assigneeUserIds: [assignee.userId] });
+
+    const started = await api(assignee)
+      .post(items(a, `/${item.id}/progress`))
+      .send({
+        expectedVersion: item.version,
+        stateId: a.states.started,
+        comment: 'Started <b>work</b> & tests',
+      });
+    expect(started.status, JSON.stringify(started.body)).toBe(200);
+    const afterStart = PmWorkItemDtoSchema.parse(started.body);
+    expect(afterStart.stateId).toBe(a.states.started);
+    expect(afterStart.version).toBe(item.version + 1);
+    expect(afterStart.completedAt).toBeNull();
+
+    const stored = await inTx(a.scope, (tx) =>
+      tx.execute<{ comment_html: string; comment_stripped: string; author_user_id: string }>(
+        sql`SELECT comment_html, comment_stripped, author_user_id FROM app.pm_work_item_comments
+            WHERE work_item_id = ${item.id}::uuid`,
+      ),
+    );
+    // The progress comment is plain text, so it is stored escaped, never as markup.
+    expect(stored.rows).toEqual([
+      {
+        comment_html: 'Started &lt;b&gt;work&lt;/b&gt; &amp; tests',
+        comment_stripped: 'Started <b>work</b> & tests',
+        author_user_id: assignee.userId,
+      },
+    ]);
+
+    const completed = await api(assignee)
+      .post(items(a, `/${item.id}/progress`))
+      .send({ expectedVersion: afterStart.version, stateId: a.states.completed });
+    expect(completed.status, JSON.stringify(completed.body)).toBe(200);
+    const afterDone = PmWorkItemDtoSchema.parse(completed.body);
+    expect(afterDone.completedAt).not.toBeNull();
+
+    const refused = await api(other)
+      .post(items(a, `/${item.id}/progress`))
+      .send({ expectedVersion: afterDone.version, stateId: a.states.started, comment: 'Mine now' });
+    // An `own` reader sees only the items assigned to them, so another's item, its thread and every write to either
+    // answer not found, as the reads do.
+    expect(refused.status).toBe(404);
+    expect((await api(other).get(items(a, `/${item.id}/comments`))).status).toBe(404);
+    expect(
+      (
+        await api(other)
+          .post(items(a, `/${item.id}/comments`))
+          .send({ commentHtml: '<p>Hi</p>' })
+      ).status,
+    ).toBe(404);
+    expect(await commentCount(item.id)).toBe(1);
+    const unchanged = (await list(a, pmOf(a))).find((i) => i.id === item.id);
+    expect(unchanged?.stateId).toBe(a.states.completed);
+    expect(unchanged?.version).toBe(afterDone.version);
+
+    const stale = await api(assignee)
+      .post(items(a, `/${item.id}/progress`))
+      .send({ expectedVersion: item.version, comment: 'Late note' });
+    expect(stale.status).toBe(409);
+    expect(await commentCount(item.id)).toBe(1);
+  });
+
+  it('refuses a self relation (422), keeps one relation per ordered pair, and deletes by pair and type', async () => {
+    const pm = pmOf(a);
+    const one = await createItem(a, { name: 'One' });
+    const two = await createItem(a, { name: 'Two' });
+    const foreignItem = await createItem(f, { name: 'Elsewhere' });
+    const relations = (suffix = '') => items(a, `/${one.id}/relations${suffix}`);
+    const pairCount = () =>
+      count(
+        a.scope,
+        sql`SELECT count(*)::int AS n FROM app.pm_work_item_relations WHERE work_item_id = ${one.id}::uuid`,
+      );
+
+    const self = await api(pm)
+      .post(relations())
+      .send({ relatedWorkItemId: one.id, relationType: 'relates_to' });
+    expect(self.status).toBe(422);
+    expect(ruleOf(self.body)).toBe('relation_self');
+
+    const foreign = await api(pm)
+      .post(relations())
+      .send({ relatedWorkItemId: foreignItem.id, relationType: 'relates_to' });
+    expect(foreign.status).toBe(422);
+    expect(ruleOf(foreign.body)).toBe('related_not_in_project');
+
+    const first = await api(pm)
+      .post(relations())
+      .send({ relatedWorkItemId: two.id, relationType: 'blocked_by' });
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const created = RelationSchema.parse(first.body);
+    expect(created).toMatchObject({
+      workItemId: one.id,
+      relatedWorkItemId: two.id,
+      relationType: 'blocked_by',
+      createdBy: pm.userId,
+    });
+
+    const again = await api(pm)
+      .post(relations())
+      .send({ relatedWorkItemId: two.id, relationType: 'blocked_by' });
+    expect(RelationSchema.parse(again.body).id).toBe(created.id);
+    const retyped = await api(pm)
+      .post(relations())
+      .send({ relatedWorkItemId: two.id, relationType: 'relates_to' });
+    expect(retyped.status).toBe(200);
+    expect(RelationSchema.parse(retyped.body)).toMatchObject({
+      id: created.id,
+      relationType: 'relates_to',
+    });
+    expect(await pairCount()).toBe(1);
+
+    // The reverse direction is a pair of its own.
+    const reverse = await api(pm)
+      .post(items(a, `/${two.id}/relations`))
+      .send({ relatedWorkItemId: one.id, relationType: 'relates_to' });
+    expect(reverse.status).toBe(200);
+    expect(RelationSchema.parse(reverse.body).id).not.toBe(created.id);
+
+    expect(
+      (
+        await api(memberOf(a, 0))
+          .post(relations())
+          .send({ relatedWorkItemId: two.id, relationType: 'duplicate' })
+      ).status,
+    ).toBe(403);
+
+    const wrongType = await api(pm)
+      .delete(relations())
+      .send({ relatedWorkItemId: two.id, relationType: 'blocked_by' });
+    expect(wrongType.status).toBe(404);
+    const removed = await api(pm)
+      .delete(relations())
+      .send({ relatedWorkItemId: two.id, relationType: 'relates_to' });
+    expect(removed.status).toBe(204);
+    expect(await pairCount()).toBe(0);
+    const twice = await api(pm)
+      .delete(relations())
+      .send({ relatedWorkItemId: two.id, relationType: 'relates_to' });
+    expect(twice.status).toBe(404);
+  });
+
+  it("lists, posts and soft-deletes one's own comments, and refuses deleting someone else's", async () => {
+    const pm = pmOf(a);
+    const assignee = memberOf(a, 0);
+    const item = await createItem(a, { name: 'Footer', assigneeUserIds: [assignee.userId] });
+    const comments = (suffix = '') => items(a, `/${item.id}/comments${suffix}`);
+
+    const byAssignee = await api(assignee)
+      .post(comments())
+      .send({ commentHtml: '<p>Fixed the <em>footer</em></p>' });
+    expect(byAssignee.status, JSON.stringify(byAssignee.body)).toBe(201);
+    const assigneeComment = CommentSchema.parse(byAssignee.body);
+    expect(assigneeComment).toMatchObject({
+      workItemId: item.id,
+      authorUserId: assignee.userId,
+      commentHtml: '<p>Fixed the <em>footer</em></p>',
+    });
+    const byPm = await api(pm).post(comments()).send({ commentHtml: '<p>Thanks</p>' });
+    expect(byPm.status).toBe(201);
+    const pmComment = CommentSchema.parse(byPm.body);
+
+    const stripped = await inTx(a.scope, (tx) =>
+      tx.execute<{ comment_stripped: string }>(
+        sql`SELECT comment_stripped FROM app.pm_work_item_comments WHERE id = ${assigneeComment.id}::uuid`,
+      ),
+    );
+    expect(stripped.rows[0]?.comment_stripped).toBe('Fixed the footer');
+
+    const listed = await api(assignee).get(comments());
+    expect(listed.status).toBe(200);
+    expect(
+      z
+        .array(CommentSchema)
+        .parse(listed.body)
+        .map((c) => c.id),
+    ).toEqual([assigneeComment.id, pmComment.id]);
+
+    // Not even the PM deletes another person's comment.
+    expect((await api(pm).delete(comments(`/${assigneeComment.id}`))).status).toBe(403);
+    expect((await api(assignee).delete(comments(`/${pmComment.id}`))).status).toBe(403);
+
+    expect((await api(assignee).delete(comments(`/${assigneeComment.id}`))).status).toBe(204);
+    const afterDelete = await api(pm).get(comments());
+    expect(
+      z
+        .array(CommentSchema)
+        .parse(afterDelete.body)
+        .map((c) => c.id),
+    ).toEqual([pmComment.id]);
+    // Soft: the row stays with deleted_at set.
+    const row = await inTx(a.scope, (tx) =>
+      tx.execute<{ deleted: boolean }>(
+        sql`SELECT deleted_at IS NOT NULL AS deleted FROM app.pm_work_item_comments
+            WHERE id = ${assigneeComment.id}::uuid`,
+      ),
+    );
+    expect(row.rows).toEqual([{ deleted: true }]);
+    expect((await api(assignee).delete(comments(`/${assigneeComment.id}`))).status).toBe(404);
+  });
+
+  it('refuses an author who has been taken off the item from deleting their own comment (404: the item is hidden now)', async () => {
+    const pm = pmOf(a);
+    const author = memberOf(a, 0);
+    const item = await createItem(a, { name: 'Search page', assigneeUserIds: [author.userId] });
+    const posted = await api(author)
+      .post(items(a, `/${item.id}/comments`))
+      .send({ commentHtml: '<p>Index built</p>' });
+    expect(posted.status, JSON.stringify(posted.body)).toBe(201);
+    const comment = CommentSchema.parse(posted.body);
+
+    const reassigned = await api(pm)
+      .post(items(a, `/${item.id}/assign`))
+      .send({ expectedVersion: item.version, assigneeUserIds: [a.memberUserIds[1]] });
+    expect(reassigned.status, JSON.stringify(reassigned.body)).toBe(200);
+
+    const refused = await api(author).delete(items(a, `/${item.id}/comments/${comment.id}`));
+    // The author reads at `own`, so once unassigned the item is not theirs to see, and the delete is 404 like a read.
+    expect(refused.status, JSON.stringify(refused.body)).toBe(404);
+    const row = await inTx(a.scope, (tx) =>
+      tx.execute<{ deleted: boolean }>(
+        sql`SELECT deleted_at IS NOT NULL AS deleted FROM app.pm_work_item_comments
+            WHERE id = ${comment.id}::uuid`,
+      ),
+    );
+    expect(row.rows).toEqual([{ deleted: false }]);
+  });
+});
