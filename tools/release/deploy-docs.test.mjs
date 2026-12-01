@@ -1,0 +1,204 @@
+// The bundle documents and carries its own deploy: scripts/bos-dc.sh is the one compose invocation, and RELEASE.md
+// gives the first-install and upgrade procedures with it. Builds a bundle from a tiny fixture repo, as
+// build-bundle.test.mjs does, but ships the real infra/scripts/bos-dc.sh. Needs `docker compose` (config only),
+// `git`, `tar` and `gzip` on PATH; bos-dc.sh itself runs against a fake `docker` that records its argv.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+
+const CLI = path.join(import.meta.dirname, 'build-bundle.mjs');
+const REAL_BOS_DC = path.join(import.meta.dirname, '..', '..', 'infra', 'scripts', 'bos-dc.sh');
+const DIGESTS = Object.fromEntries(
+  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel'].map((n, i) => [
+    n,
+    `sha256:${'abcdef'[i].repeat(64)}`,
+  ]),
+);
+const COMPOSE = `name: fixture
+services:
+  postgres: { image: 'bos/postgres:16' }
+  backup-scheduler:
+    image: bos/postgres:16
+    volumes: [../backup:/opt/backup:ro]
+  api: { image: 'bos/api:\${BOS_IMAGE_TAG:-dev}' }
+  workspace: { image: 'bos/workspace:\${BOS_IMAGE_TAG:-dev}' }
+  portal: { image: 'bos/portal:\${BOS_IMAGE_TAG:-dev}' }
+  zitadel-login: { image: 'bos/zitadel-login:\${BOS_IMAGE_TAG:-dev}' }
+  bootstrap-prod: { image: 'bos/seed-zitadel:\${BOS_IMAGE_TAG:-dev}' }
+`;
+
+let root;
+let repo;
+let stage;
+let fakeBin;
+let callDir;
+
+function write(rel, text) {
+  const p = path.join(repo, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, text);
+}
+
+before(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'bos-deploy-docs-'));
+  repo = path.join(root, 'repo');
+  write('infra/compose/compose.yaml', COMPOSE);
+  write('infra/compose/compose.prod.yaml', 'services:\n  api: { pull_policy: never }\n');
+  write('infra/compose/compose.edge.yaml', 'services:\n  postgres: { restart: always }\n');
+  write('infra/backup/backup.sh', '#!/bin/sh\n');
+  write('.env.example', '# Runtime dir.\n# BOS_RUNTIME_DIR=/srv/bos\n');
+  write('infra/scripts/make-prod-env.sh', '#!/bin/sh\n');
+  fs.chmodSync(path.join(repo, 'infra/scripts/make-prod-env.sh'), 0o755);
+  write('infra/scripts/export-ca.sh', '#!/bin/sh\n');
+  fs.chmodSync(path.join(repo, 'infra/scripts/export-ca.sh'), 0o755);
+  // The real file with its real mode: the bundle must not depend on a chmod done here.
+  if (fs.existsSync(REAL_BOS_DC)) {
+    fs.copyFileSync(REAL_BOS_DC, path.join(repo, 'infra/scripts/bos-dc.sh'));
+    fs.chmodSync(path.join(repo, 'infra/scripts/bos-dc.sh'), fs.statSync(REAL_BOS_DC).mode);
+  }
+  write('packages/db/migrations/0000_a.sql', 'select 1;\n');
+  const git = (...a) =>
+    execFileSync(
+      'git',
+      ['-C', repo, '-c', 'user.name=f', '-c', 'user.email=f@example.invalid', ...a],
+      { encoding: 'utf8' },
+    );
+  git('init', '-q', '-b', 'main');
+  git('-c', 'core.hooksPath=/dev/null', 'add', '-A');
+  git('-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'f');
+
+  const digestsPath = path.join(root, 'digests.json');
+  fs.writeFileSync(digestsPath, JSON.stringify(DIGESTS));
+  const out = path.join(root, 'out');
+  const r = spawnSync(
+    process.execPath,
+    [CLI, '--repo-root', repo, '--tag', 'v1.2.3', '--digests', digestsPath, '--out', out],
+    { encoding: 'utf8' },
+  );
+  stage = path.join(out, 'bos-release-v1.2.3');
+  // A failed build keeps its staging dir; the assertions below then say what is missing.
+  if (r.status !== 0) console.error(r.stderr);
+
+  fakeBin = path.join(root, 'bin');
+  callDir = path.join(root, 'calls');
+  fs.mkdirSync(fakeBin);
+  fs.writeFileSync(
+    path.join(fakeBin, 'docker'),
+    '#!/usr/bin/env bash\nn=$(ls "$FAKE_DOCKER_CALLS" | wc -l)\nprintf "%s\\0" "$@" > "$FAKE_DOCKER_CALLS/$n"\n',
+  );
+  fs.chmodSync(path.join(fakeBin, 'docker'), 0o755);
+});
+
+after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+function envFile(name, mode) {
+  const p = path.join(root, name);
+  fs.writeFileSync(p, 'ENTRY_HOST=bos.example.invalid\n');
+  fs.chmodSync(p, mode);
+  return p;
+}
+
+// Runs the staged bos-dc.sh from an unrelated working directory. Returns the result and every recorded docker argv.
+function runBosDc(env, ...args) {
+  fs.rmSync(callDir, { recursive: true, force: true });
+  fs.mkdirSync(callDir);
+  const r = spawnSync(path.join(stage, 'scripts', 'bos-dc.sh'), args, {
+    cwd: os.tmpdir(),
+    encoding: 'utf8',
+    env: {
+      PATH: `${fakeBin}:${process.env.PATH}`,
+      HOME: process.env.HOME ?? root,
+      FAKE_DOCKER_CALLS: callDir,
+      ...env,
+    },
+  });
+  const calls = fs
+    .readdirSync(callDir)
+    .sort((a, b) => Number(a) - Number(b))
+    .map((f) => fs.readFileSync(path.join(callDir, f), 'utf8').split('\0').slice(0, -1));
+  return { ...r, calls };
+}
+
+test('the bundle ships scripts/bos-dc.sh, executable', () => {
+  const p = path.join(stage, 'scripts', 'bos-dc.sh');
+  assert.ok(fs.existsSync(p), 'scripts/bos-dc.sh is in the bundle');
+  assert.equal(fs.statSync(p).mode & 0o111, 0o111, 'scripts/bos-dc.sh is executable');
+});
+
+test('RELEASE.md leads with the DC line and gives the first-install and upgrade procedures', () => {
+  const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
+  assert.match(notes, /^DC="scripts\/bos-dc\.sh"$/m);
+  assert.match(notes, /^export BOS_ENV_FILE=/m);
+  assert.match(
+    notes,
+    /docker compose --env-file "\$BOS_ENV_FILE" -f "\$PWD\/compose\/compose\.yaml" -f "\$PWD\/compose\/compose\.prod\.yaml" -f "\$PWD\/compose\/compose\.edge\.yaml" -f "\$PWD\/compose\/compose\.release\.yaml"/,
+  );
+  assert.match(notes, /^## First install$/m);
+  assert.match(notes, /^## Upgrade$/m);
+  // The DC line comes before both procedures.
+  const dc = notes.indexOf('DC="scripts/bos-dc.sh"');
+  assert.ok(dc < notes.indexOf('## First install') && dc < notes.indexOf('## Upgrade'));
+  assert.match(notes, /\$DC --profile core --profile app run --rm migrate/);
+  assert.match(notes, /--finalize --api-recreated/);
+  assert.match(notes, /--runtime-dir \/var\/lib\/bos\/runtime/);
+  assert.doesNotMatch(notes, /compose\.dev\.yaml|infra\/compose/);
+});
+
+test('bos-dc.sh passes the external env file and all four compose files as absolute paths', () => {
+  const env = envFile('prod.env', 0o600);
+  const r = runBosDc({ BOS_ENV_FILE: env }, '--profile', 'core', 'ps');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.calls.length, 1);
+  const compose = (f) => path.join(fs.realpathSync(stage), 'compose', f);
+  assert.deepEqual(r.calls[0], [
+    'compose',
+    '--env-file',
+    env,
+    '-f',
+    compose('compose.yaml'),
+    '-f',
+    compose('compose.prod.yaml'),
+    '-f',
+    compose('compose.edge.yaml'),
+    '-f',
+    compose('compose.release.yaml'),
+    '--profile',
+    'core',
+    'ps',
+  ]);
+});
+
+test('bos-dc.sh refuses an unset, missing or group/other-readable env file', () => {
+  for (const [env, re] of [
+    [{}, /BOS_ENV_FILE is not set/],
+    [{ BOS_ENV_FILE: path.join(root, 'nope.env') }, /not a file/],
+    [{ BOS_ENV_FILE: envFile('loose.env', 0o644) }, /mode 644/],
+    [{ BOS_ENV_FILE: envFile('group.env', 0o640) }, /mode 640/],
+  ]) {
+    const r = runBosDc(env, 'ps');
+    assert.notEqual(r.status, 0, JSON.stringify(env));
+    assert.match(r.stderr, re);
+    assert.equal(r.calls.length, 0, 'docker never runs');
+  }
+});
+
+test('bos-dc.sh refuses to run from a repository checkout', () => {
+  const p = path.join(repo, 'infra', 'scripts', 'bos-dc.sh');
+  assert.ok(fs.existsSync(p), 'infra/scripts/bos-dc.sh exists');
+  fs.rmSync(callDir, { recursive: true, force: true });
+  fs.mkdirSync(callDir);
+  const r = spawnSync(p, ['ps'], {
+    encoding: 'utf8',
+    env: {
+      PATH: `${fakeBin}:${process.env.PATH}`,
+      FAKE_DOCKER_CALLS: callDir,
+      BOS_ENV_FILE: envFile('repo.env', 0o600),
+    },
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /unpacked release bundle/);
+  assert.equal(fs.readdirSync(callDir).length, 0);
+});
