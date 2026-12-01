@@ -74,8 +74,9 @@ export const FIRST_ADMIN_IAM_ROLE = 'IAM_OWNER';
 const ACTIVE_STATE = 'USER_STATE_ACTIVE';
 const INACTIVE_STATE = 'USER_STATE_INACTIVE';
 /**
- * User ids bootstrap-prod established itself, in BOS_RUNTIME_DIR next to the env files. A file of its own: no app
- * loads it, and the ids must survive a rename or an email change of the account they point at.
+ * What bootstrap-prod established itself, in BOS_RUNTIME_DIR next to the env files: user ids, the last provisioner
+ * PAT mint (id and sha256) and the finalize time. A file of its own: no app loads it, and the ids must survive a
+ * rename or an email change of the account they point at.
  */
 export const STATE_FILE = 'bootstrap-prod.state';
 const STATE_FIRST_INSTANCE_ADMIN = 'FIRST_INSTANCE_ADMIN_USER_ID';
@@ -859,7 +860,10 @@ export interface ProdFinalizeDeps {
    * hold the saved token. Needed whenever finalize would revoke another provisioner PAT.
    */
   apiRecreated?: boolean;
-  /** How long to wait for ZITADEL's user list to show the retired admin as inactive. */
+  /**
+   * How long to wait for ZITADEL's lists to catch up: the retired admin shown inactive, and the revoked provisioner
+   * PATs gone.
+   */
   retireWaitMs?: number;
   patFile: string;
   removeFile: (path: string) => Promise<void>;
