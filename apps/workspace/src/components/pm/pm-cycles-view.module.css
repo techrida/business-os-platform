@@ -1,0 +1,58 @@
+.view,
+.form,
+.card,
+.progress {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+
+.view {
+  gap: var(--spacing-section);
+}
+
+.progress progress {
+  width: 100%;
+  height: var(--radius-lg);
+  accent-color: var(--progress-fill-bg);
+}
+
+.dates,
+.stats,
+.footer,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-content-gap);
+}
+
+.dates,
+.stats dt {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.stats {
+  margin: 0;
+  gap: var(--spacing-section);
+}
+
+.stats dd {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.footer {
+  justify-content: space-between;
+  padding-top: var(--spacing-content-gap);
+  border-top: var(--border-width-thin) solid var(--border-default);
+}
+
+.mutedAction {
+  display: inline-flex;
+}
+
+.mutedAction button {
+  pointer-events: none;
+}

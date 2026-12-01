@@ -1,0 +1,32 @@
+.form,
+.row {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+
+.row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-content-gap);
+  margin-bottom: var(--spacing-content-gap);
+}
+
+.remove {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

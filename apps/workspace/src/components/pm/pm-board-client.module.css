@@ -1,0 +1,12 @@
+.action {
+  display: inline-flex;
+  border-radius: var(--radius-md);
+}
+
+.action:focus-visible {
+  outline: var(--border-width-thin) solid var(--action-primary);
+}
+
+.action > button:disabled {
+  pointer-events: none;
+}

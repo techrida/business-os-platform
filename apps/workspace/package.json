@@ -16,9 +16,13 @@
     "e2e:prod": "playwright test --project=prod"
   },
   "dependencies": {
+    "@atlaskit/pragmatic-drag-and-drop": "catalog:",
+    "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "catalog:",
+    "@atlaskit/pragmatic-drag-and-drop-hitbox": "catalog:",
     "@bos/contracts": "workspace:*",
     "@bos/locale": "workspace:*",
     "@bos/pdf-viewer": "workspace:*",
+    "@bos/pm-core": "workspace:*",
     "@fontsource-variable/outfit": "catalog:",
     "@internationalized/date": "catalog:",
     "@radix-ui/react-checkbox": "catalog:",
@@ -26,6 +30,7 @@
     "@radix-ui/react-popover": "catalog:",
     "@radix-ui/react-radio-group": "catalog:",
     "@radix-ui/react-tooltip": "catalog:",
+    "@tanstack/react-table": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/pm": "catalog:",
     "@tiptap/react": "catalog:",
