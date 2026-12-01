@@ -41,7 +41,10 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
    ```sh
    install -d -m 700 /etc/bos
-   scripts/make-prod-env.sh --out "$BOS_ENV_FILE" --runtime-dir /var/lib/bos/runtime      --smtp-url-file <file holding the SMTP URL>      --zitadel-smtp-host <host:port> --zitadel-smtp-from <sender address>      --zitadel-smtp-user <user> --zitadel-smtp-password-file <file holding the SMTP password>
+   scripts/make-prod-env.sh --out "$BOS_ENV_FILE" --runtime-dir /var/lib/bos/runtime \
+     --smtp-url-file <file holding the SMTP URL> \
+     --zitadel-smtp-host <host:port> --zitadel-smtp-from <sender address> \
+     --zitadel-smtp-user <user> --zitadel-smtp-password-file <file holding the SMTP password>
    ```
 
 3. Pull every image, then start core:
