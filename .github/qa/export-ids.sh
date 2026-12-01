@@ -78,8 +78,12 @@ need BOS_E2E_P4_EXIT_VENDOR_ID "$(q "select vendor_id from app.purchase_orders w
 put BOS_E2E_P5 1
 put BASE_URL https://app.localhost
 put PORTAL_E2E_BASE_URL https://portal.localhost
-put PORTAL_E2E_CUSTOMER_USER_STATE "$PWD/.dev/portal-customer.json"
-put PORTAL_E2E_CUSTOMER_ADMIN_STATE "$PWD/.dev/portal-customer-admin.json"
-put PORTAL_E2E_FOREIGN_CUSTOMER_STATE "$PWD/.dev/portal-foreign-customer.json"
+need_file() {
+  if [ ! -s "$2" ]; then echo "::error::fixture file for $1 not found: $2"; exit 1; fi
+  echo "$1=$2" >> "$out"
+}
+need_file PORTAL_E2E_CUSTOMER_USER_STATE "$PWD/.dev/portal-customer.json"
+need_file PORTAL_E2E_CUSTOMER_ADMIN_STATE "$PWD/.dev/portal-customer-admin.json"
+need_file PORTAL_E2E_FOREIGN_CUSTOMER_STATE "$PWD/.dev/portal-foreign-customer.json"
 p5fid() { node -p "require('./.dev/p5-fixture-ids.json')['$1'] || ''"; }
 need BOS_E2E_P5_PROJECT_ID "$(p5fid projectId)"

@@ -93,6 +93,7 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
       .getByRole('listitem')
       .filter({ hasText: packageFile });
     await expect(packageRow.getByText(packageFile, { exact: true })).toBeVisible();
+    await expect(packageRow.getByRole('button', { name: 'Preview' })).toBeVisible();
     await expect(packageRow.getByText('Not scanned', { exact: true })).toHaveCount(0);
     await captureBoth(admin, '22-uat-package-files');
     await packageRow.getByRole('button', { name: 'Preview' }).click();

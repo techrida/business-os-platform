@@ -1,7 +1,7 @@
 // Run: node --test tools/qa-workflow.test.mjs
 // The required `qa required` check must report on every pull request, so the pull_request trigger has no filter.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const text = readFileSync(new URL('../.github/workflows/qa.yml', import.meta.url), 'utf8');
@@ -240,16 +240,36 @@ test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
 
 test('Phase 5 runs in order on one worker with scanning restored before UAT', () => {
   const step = text.split('      - name: Phase 5 browser journey')[1].split('\n      - name:')[0];
+  const journeyFiles = [...step.matchAll(/p5-(\d+)-[\w-]+\.spec\.ts/g)];
   assert.deepEqual(
-    [...step.matchAll(/p5-(\d+)-[\w-]+\.spec\.ts/g)].map((m) => Number(m[1])),
-    [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    journeyFiles.map((m) => Number(m[1])),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   );
-  for (const app of ['workspace', 'portal'])
-    assert.match(step, new RegExp(app + '\\(\\).*--workers=1'));
+  const diskFiles = [
+    ...readdirSync(new URL('../apps/workspace/e2e/', import.meta.url)).filter(
+      (f) => /^p5-.*\.spec\.ts$/.test(f) && f !== 'p5-01-qa-fixtures.spec.ts',
+    ),
+    ...readdirSync(new URL('../apps/portal/e2e/', import.meta.url)).filter((f) =>
+      /^p5-.*\.spec\.ts$/.test(f),
+    ),
+  ].sort();
+  assert.deepEqual(
+    journeyFiles
+      .map((m) => m[0])
+      .filter((f) => f !== 'p5-01-qa-fixtures.spec.ts')
+      .sort(),
+    diskFiles,
+  );
+  assert.match(step, /contains\(inputs\.spec_filter, 'p5-'\)/);
+  assert.match(step, /BOS_E2E_REPORT_DIR="playwright-report\/\$report"/);
+  assert.match(step, /--workers=1 --repeat-each=1/);
+  assert.match(step, /for \(\(pass = 1; pass <= REPEAT_EACH; pass\+\+\)\); do/);
   assert.match(
     step,
-    /\(\s+trap "bash \.github\/qa\/scan-mode.sh clamav.*" EXIT\s+bash \.github\/qa\/scan-mode.sh off\s+BOS_E2E_P5_SCAN_OFF=1 portal p5-10-\S+\s+\)\s+workspace p5-11-/,
+    /\(\s+trap "bash \.github\/qa\/scan-mode.sh clamav.*" EXIT\s+bash \.github\/qa\/scan-mode.sh off\s+BOS_E2E_P5_SCAN_OFF=1 portal "p5-scan-off-pass-\$pass" p5-10-\S+\s+\)\s+workspace "p5-uat-pass-\$pass" p5-11-/,
   );
+  const scanMode = readFileSync(new URL('../.github/qa/scan-mode.sh', import.meta.url), 'utf8');
+  assert.match(scanMode, /WORKER_HEALTH_URL:-http:\/\/127\.0\.0\.1:3339\/health/);
 });
 
 test('Phase 5 exports its required project and three portal sessions', () => {
@@ -261,6 +281,6 @@ test('Phase 5 exports its required project and three portal sessions', () => {
     ['CUSTOMER_ADMIN', 'customer-admin'],
     ['FOREIGN_CUSTOMER', 'foreign-customer'],
   ]) {
-    assert.ok(script.includes(`put PORTAL_E2E_${key}_STATE "$PWD/.dev/portal-${file}.json"`));
+    assert.ok(script.includes(`need_file PORTAL_E2E_${key}_STATE "$PWD/.dev/portal-${file}.json"`));
   }
 });

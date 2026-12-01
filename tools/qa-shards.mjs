@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 export function partition(seconds, count, files = Object.keys(seconds)) {
   if (!Number.isInteger(count) || count < 1 || count > 14)
     throw new Error('Unsupported QA shard count');
+  // Shard 1 runs portal specs (77 s P2-P4 + 25 s P5 portal and scan-mode toggle) plus the pinned P5 workspace specs.
   const buckets = Array.from({ length: count }, (_, i) => ({
     seconds: i === 0 ? 102 : 0,
     files: [],
