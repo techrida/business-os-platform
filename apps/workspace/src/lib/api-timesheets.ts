@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   BulkTimesheetDecisionResultSchema,
+  CostRatePersonDtoSchema,
   EmployeeCostRateDtoSchema,
   ProjectDtoSchema,
   ProjectLabourRollupDtoSchema,
@@ -9,6 +10,7 @@ import {
   WorkdaySettingsDtoSchema,
   type BulkTimesheetDecisionBody,
   type BulkTimesheetDecisionResult,
+  type CostRatePersonDto,
   type EmployeeCostRateDto,
   type EmployeeCostRateInput,
   type ListTimesheetEntriesQuery,
@@ -273,4 +275,9 @@ export function endCostRate(
     EmployeeCostRateDtoSchema,
     write('POST', idempotencyKey, body),
   );
+}
+
+/** Active staff for the cost rate picker, without a grant to the admin or memo directory. */
+export function listCostRatePeople(session: Session): Promise<CostRatePersonDto[]> {
+  return call(session, '/v1/timesheets/cost-rates/people', z.array(CostRatePersonDtoSchema));
 }

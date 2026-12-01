@@ -7,9 +7,8 @@ import { Alert } from '@/components/ui/alert';
 import { Page, PageHeader } from '@/components/ui/page';
 import { Panel } from '@/components/ui/panel';
 import { ApiError } from '@/lib/api';
-import { getMemoDirectory } from '@/lib/api-kernel';
 import { call } from '@/lib/api-procurement';
-import { getWorkdaySettings, listCostRates } from '@/lib/api-timesheets';
+import { getWorkdaySettings, listCostRatePeople, listCostRates } from '@/lib/api-timesheets';
 import { normalizeEnabled } from '@/lib/enabled-currencies';
 import { DISPLAY_ENABLED_FIELD } from '@/lib/enabled-currencies.server';
 import { getGrants, hasGrant } from '@/lib/grants';
@@ -49,7 +48,7 @@ export default async function CostRatesPage({
   const { user } = await searchParams;
   const [workday, directory, currencies] = await Promise.all([
     read(() => getWorkdaySettings(session)),
-    read(() => getMemoDirectory(session)),
+    read(() => listCostRatePeople(session)),
     canWrite
       ? read(async () => {
           const display = await call(
@@ -62,11 +61,10 @@ export default async function CostRatesPage({
       : null,
   ]);
   const people = directory.ok
-    ? directory.data.people.map((person) => ({
+    ? directory.data.map((person) => ({
         id: person.userId,
-        name: person.name,
-        role: [person.jobTitle, person.department].filter(Boolean).join(' · ') || 'Staff',
-        group: person.department,
+        name: person.displayName,
+        role: person.role,
       }))
     : [];
   const selected = people.find((person) => person.id === user);
