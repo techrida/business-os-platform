@@ -240,7 +240,7 @@ const aboveZeroWhenGiven = (rate: string | null | undefined) =>
  * One rate card row: a person's cost from a date, until the next row's date. The cost rates are above zero, as
  * employee_cost_rates_rates_check requires (hourly_rate > 0, daily_rate null or > 0). The billable hourly rate may be
  * zero (time billed at nothing), as employee_cost_rates_billable_rates_check allows; a billable day rate, when given,
- * is above zero like the cost day rate (leave it out to bill a day as hours).
+ * is above zero like the cost day rate.
  */
 export const EmployeeCostRateInputSchema = z
   .strictObject({
@@ -248,10 +248,11 @@ export const EmployeeCostRateInputSchema = z
     effectiveFrom: p5Date,
     currency: CurrencySchema,
     hourlyRate: RateString,
-    /** Optional; when absent the day rate is the hourly rate times the workday hours. */
+    /** This daily rate is informational because final approval freezes the hourly cost rate and multiplies it by entry hours after converting days to hours. */
     dailyRate: RateString.nullable().optional(),
-    /** What an hour or a day of the person is billed at (0227); null or absent when no billable rate is set. */
+    /** The billable hourly rate is null or absent when no billable rate is set. */
     billableHourlyRate: RateString.nullable().optional(),
+    /** This daily rate is informational because final approval freezes the billable hourly rate and multiplies it by entry hours after converting days to hours. */
     billableDailyRate: RateString.nullable().optional(),
     note: z.string().max(500).optional(),
   })
