@@ -1,6 +1,6 @@
 // ProjectsLifecycleService.createManual against a migrated database (P5-U3 DESIGN P1, D-P5-01): the real lifecycle
 // service, AuditService, NumberingService and the 0224/0226 project triggers. Faked: the request context (caller) and
-// notify. Setup: projects.test-fixture.ts.
+// notify. Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
+import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;

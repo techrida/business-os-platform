@@ -1,6 +1,6 @@
 // ProjectsLifecycleService against a migrated database (P5-U3 DESIGN P2, P3, P4, P6, P7, X1, X2, X5 and the
 // pg-errors backstop): the real service, AuditService, NumberingService and the 0224/0226 triggers. Faked: the
-// request context (caller) and notify (spies). Setup: projects.test-fixture.ts.
+// request context (caller) and notify (spies). Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -25,7 +25,7 @@ import {
 } from '../access-settings/access-catalogue';
 import { mapProjectDbError, projectPgError } from './pg-errors';
 import { lockProject, PROJECT_TX_TRIES, withProjectTx } from './project-lock';
-import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
+import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;

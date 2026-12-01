@@ -2,7 +2,7 @@
 // P5, X1, X2): the real lifecycle service, the real ApprovalsService on the published PROJECT_CANCELLATION_WORKFLOW_SPEC
 // (wired by the fixture), AuditService and the 0226 project triggers. Faked: the request context (caller), notify and
 // the role directory (role -> fixture staff; the project's PM is also listed as Management so separation of duties,
-// not a missing role, is what stops them approving their own request). Setup: projects.test-fixture.ts.
+// not a missing role, is what stops them approving their own request). Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -17,7 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { NotifyService } from '../../platform/notify/notify.service';
 import { PROJECT_CANCELLATION_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import { ProjectsLifecycleService } from './projects-lifecycle.service';
-import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
+import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;

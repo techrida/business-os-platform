@@ -3,18 +3,14 @@
 // request id replays in any case; a manual project's customer and contact are checked before the insert. Plus the
 // pg-errors mappings those rely on. Real: the lifecycle service, ApprovalsService on the published
 // PROJECT_BUDGET_WORKFLOW_SPEC, AuditService and the 0224/0226 triggers. Faked: the request context (caller), notify
-// and the role directory. Setup: projects.test-fixture.ts.
+// and the role directory. Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
 import { type CreateManualProjectBody, type ProjectBudgetDraft } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import {
-  ConflictException,
-  HttpException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { ConflictException, HttpException, UnprocessableEntityException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -27,7 +23,7 @@ import {
 import { mapProjectDbError } from './pg-errors';
 import { ProjectBudgetSubject } from './project-budget.subject';
 import { lockProject } from './project-lock';
-import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
+import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;

@@ -1,7 +1,7 @@
 // A rejected budget version reopened by a line edit (budget-writes.ts replaceBudgetLines), and the budget and
 // approval constraints mapped to the API's codes (pg-errors.ts), against a migrated database: the real BudgetsService,
 // ApprovalsService on PROJECT_BUDGET_WORKFLOW_SPEC, ProjectBudgetSubject and the 0224 triggers. Faked as in
-// budgets.integration.test.ts: the request context, notify and the role directory. Setup: projects.test-fixture.ts.
+// budgets.integration.test.ts: the request context, notify and the role directory. Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -27,7 +27,7 @@ import { ApprovalsService } from '../approvals/requests.service';
 import { BudgetsService } from './budgets.service';
 import { mapProjectDbError, projectPgError } from './pg-errors';
 import { ProjectBudgetSubject } from './project-budget.subject';
-import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
+import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;

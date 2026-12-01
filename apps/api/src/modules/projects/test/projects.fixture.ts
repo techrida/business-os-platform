@@ -27,23 +27,23 @@ import { createParty, createStaffUser, createTenantWithEntity } from '@bos/db';
 import { sql } from 'drizzle-orm';
 import { vi } from 'vitest';
 
-import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../test/support/second-person';
-import { AuditService } from '../../platform/audit/audit.service';
-import type { Principal } from '../../platform/authz/principal';
-import type { Db, DbTransaction } from '../../platform/db/db.module';
-import { systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
-import type { NotifyService } from '../../platform/notify/notify.service';
-import { NumberingService } from '../../platform/settings/numbering.service';
+import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
+import { AuditService } from '../../../platform/audit/audit.service';
+import type { Principal } from '../../../platform/authz/principal';
+import type { Db, DbTransaction } from '../../../platform/db/db.module';
+import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
+import type { NotifyService } from '../../../platform/notify/notify.service';
+import { NumberingService } from '../../../platform/settings/numbering.service';
 import {
   PROJECT_CANCELLATION_DOCUMENT_TYPE,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
-} from '../access-settings/access-catalogue';
-import { ApprovalsAdminService } from '../approvals/admin.service';
-import { ApprovalsService } from '../approvals/requests.service';
-import { ProjectCancellationSubject } from './project-cancellation.subject';
-import { lockProject, withProjectTx } from './project-lock';
-import type { ProjectsCaller } from './projects.caller';
-import { ProjectsLifecycleService } from './projects-lifecycle.service';
+} from '../../access-settings/access-catalogue';
+import { ApprovalsAdminService } from '../../approvals/admin.service';
+import { ApprovalsService } from '../../approvals/requests.service';
+import { ProjectCancellationSubject } from '../project-cancellation.subject';
+import { lockProject, withProjectTx } from '../project-lock';
+import type { ProjectsCaller } from '../projects.caller';
+import { ProjectsLifecycleService } from '../projects-lifecycle.service';
 
 /** The people of the fixture. `pm` and `otherPm` hold operations_head's grants (projectManagerGrants). */
 export const FIXTURE_PEOPLE = [

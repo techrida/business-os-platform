@@ -3,7 +3,7 @@
 // PROJECT_BUDGET_WORKFLOW_SPEC and PROJECT_CANCELLATION_WORKFLOW_SPEC (wired by the fixture), the budget writes,
 // AuditService and the 0224/0226 triggers. Faked: the request context (caller), notify and the role directory.
 // The in-tx method runs in a fixture project transaction as the system, standing in for U6's CR approval.
-// Setup: projects.test-fixture.ts.
+// Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -22,7 +22,7 @@ import {
 } from '../access-settings/access-catalogue';
 import { ProjectBudgetSubject } from './project-budget.subject';
 import type { CrPlanAndBudgetRevisionInput } from './projects-lifecycle.service';
-import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
+import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;

@@ -1,6 +1,6 @@
 // HandoversService against a migrated database (P5-U3 DESIGN H1-H9, X3, X4): the real service, AuditService,
 // NumberingService, ProjectsLifecycleService and the 0224/0226 constraints. Faked: the request context (caller) and
-// notify (spies). Setup: projects.test-fixture.ts.
+// notify (spies). Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -22,7 +22,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { NotifyService } from '../../platform/notify/notify.service';
 import { HandoversService } from './handovers.service';
-import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
+import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;

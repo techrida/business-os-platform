@@ -5,7 +5,7 @@
 //   rejected, so its request is never stuck;
 // - ProjectCancellationSubject attributes each decision to the request it decided, not to the latest decided_at
 //   (an app-clock value that can go backwards between API instances).
-// Setup: projects.test-fixture.ts.
+// Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -33,7 +33,7 @@ import {
   createProjectsFixture,
   type FixturePerson,
   type ProjectsFixture,
-} from './projects.test-fixture';
+} from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;

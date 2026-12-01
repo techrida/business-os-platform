@@ -7,7 +7,7 @@
 // User ids in another case: team members (also one with assigned work) and the PM match their stored rows, a person
 // named twice in different case is 422 duplicate_team_member; reassignProjectManager to the current PM in upper case
 // is 409 project_manager_unchanged; createManual accepts the sales order's customer id in upper case.
-// Setup: projects.test-fixture.ts.
+// Setup: test/projects.fixture.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -20,7 +20,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { lockProject } from './project-lock';
-import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
+import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
 let ownerPool: Pool;
