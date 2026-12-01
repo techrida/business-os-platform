@@ -535,6 +535,8 @@ services:
       # P1 seams. Container-side values are written out here, not read from .env, because the root .env holds
       # the host-run values (CLAMD_HOST=127.0.0.1, SMTP_URL=smtp://127.0.0.1:1025, FILES_ROOT=./.dev/files).
       FILES_ROOT: /var/lib/bos/files
+      # ClamAV is optional only when the operator explicitly disables virus scanning.
+      DOCUMENTS_SCAN_MODE: ${DOCUMENTS_SCAN_MODE:-clamav}
       CLAMD_HOST: clamav
       CLAMD_PORT: '3310'
       SMTP_URL: smtp://mailpit:1025 # mailpit exists in the dev overlay only; prod overrides this
@@ -598,6 +600,8 @@ services:
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
       # Same P1 seams as api (see there): the worker scans files and sends mail.
       FILES_ROOT: /var/lib/bos/files
+      # ClamAV is optional only when the operator explicitly disables virus scanning.
+      DOCUMENTS_SCAN_MODE: ${DOCUMENTS_SCAN_MODE:-clamav}
       CLAMD_HOST: clamav
       CLAMD_PORT: '3310'
       SMTP_URL: smtp://mailpit:1025

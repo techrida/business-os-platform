@@ -1,8 +1,9 @@
 # Prod overlay: use together with compose.yaml, always with --env-file .env (see the header of compose.yaml).
 #   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.prod.yaml --profile core --profile app --profile files up -d --wait
 #
-# Add `--profile obs` to start the metrics stack (Prometheus and friends); `--profile files` starts ClamAV, which the
-# upload scan needs. Without it, uploads stay unscanned.
+# Add `--profile obs` to start the metrics stack (Prometheus and friends). The default DOCUMENTS_SCAN_MODE=clamav
+# requires `--profile files` for virus scanning; without ClamAV uploads wait for a scan. The release wrapper reads
+# BOS_CLAMAV=off from the env file, drops the files profile and sets DOCUMENTS_SCAN_MODE=off (no virus scan).
 #
 # Make the .env with `bash infra/scripts/make-prod-env.sh --smtp-url-file <path>` (fresh secrets, mode 0600,
 # idempotent). The file holds the SMTP URL on its first line (`-` reads stdin; on a terminal with no SMTP flag the
@@ -136,6 +137,7 @@
 #   app total                 1792 MiB
 #   ---------------------------------------------------------------
 #   core + files + app        5632 MiB  = 5.5 GiB
+#   core + app (scanner off)  3840 MiB  = 3.75 GiB
 #   migrate          app       256 MiB  base       one-shot, outside the sum
 
 x-restart: &restart

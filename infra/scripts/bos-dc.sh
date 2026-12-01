@@ -2,11 +2,13 @@
 # The one compose invocation for an unpacked release bundle. Every production step in RELEASE.md runs through it:
 #   export BOS_ENV_FILE=/etc/bos/bos.env
 #   scripts/bos-dc.sh --profile core up -d --wait
-# It runs exactly
+# With the default BOS_CLAMAV=on, it runs
 #   docker compose --env-file "$BOS_ENV_FILE" -f <bundle>/compose/compose.yaml -f <bundle>/compose/compose.prod.yaml \
 #     -f <bundle>/compose/compose.edge.yaml -f <bundle>/compose/compose.release.yaml "$@"
 # with absolute -f paths, so it works from any working directory. It adds no profile: each step names its own, so a
-# command never starts more than that step asks for.
+# command never starts more than that step asks for. BOS_CLAMAV=off in the env file omits the files profile and sets
+# DOCUMENTS_SCAN_MODE=off; otherwise it sets clamav. An explicit DOCUMENTS_SCAN_MODE must agree. Explicitly
+# targeting clamav (stop or rm) still works: Compose activates the named service's profile.
 # BOS_ENV_FILE is required and must be mode 0600 or stricter: production keeps it outside the bundle (the next
 # release replaces the bundle), and it holds every secret.
 # Docker Compose must be 2.24.4 or later (`docker compose version --short`): compose.prod.yaml uses !override and
@@ -33,6 +35,66 @@ compose_dir=$bundle/compose
 mode=$(stat -L -c %a "$BOS_ENV_FILE")
 ((8#$mode & 8#077)) &&
   die "BOS_ENV_FILE=$BOS_ENV_FILE has mode $mode: it holds every secret, so group and others must have no access (chmod 600)"
+
+# Read only the named setting, never execute the secrets file. Last assignment wins; these settings are literals.
+read_setting() {
+  local line value
+  line=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$BOS_ENV_FILE" | tail -n 1)
+  [[ -n $line ]] || return 1
+  value=$(printf '%s' "${line#*=}" | sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')
+  if [[ $value =~ ^\"([^\"]*)\"([[:space:]]+#.*)?$ ]]; then
+    value=${BASH_REMATCH[1]}
+  elif [[ $value =~ ^\'([^\']*)\'([[:space:]]+#.*)?$ ]]; then
+    value=${BASH_REMATCH[1]}
+  else
+    value=$(printf '%s' "$value" | sed -E 's/[[:space:]]+#.*$//;s/[[:space:]]+$//')
+  fi
+  printf '%s' "$value"
+}
+
+bos_clamav=$(read_setting BOS_CLAMAV) || bos_clamav=on
+case $bos_clamav in
+  on) scan_mode=clamav ;;
+  off) scan_mode=off ;;
+  *) die "BOS_CLAMAV in the env file must be on or off" ;;
+esac
+if configured_mode=$(read_setting DOCUMENTS_SCAN_MODE); then
+  [[ $configured_mode == "$scan_mode" ]] ||
+    die "DOCUMENTS_SCAN_MODE in the env file must agree with BOS_CLAMAV (expected $scan_mode)"
+fi
+# Shell environment takes precedence over --env-file in Compose interpolation: always export the consistent mode.
+export DOCUMENTS_SCAN_MODE=$scan_mode
+
+if [[ $bos_clamav == off ]]; then
+  args=()
+  while (( $# )); do
+    case $1 in
+      --profile=files) shift ;;
+      --profile=\*) die "wildcard profiles are incompatible with BOS_CLAMAV=off: name the profiles you need" ;;
+      --profile)
+        if [[ ${2:-} == files ]]; then shift 2
+        elif [[ ${2:-} == "*" ]]; then
+          die "wildcard profiles are incompatible with BOS_CLAMAV=off: name the profiles you need"
+        else args+=("$1"); shift
+        fi ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  set -- "${args[@]}"
+
+  # If not inherited, Compose would read COMPOSE_PROFILES from the env file. Override that too, even if empty.
+  profiles=${COMPOSE_PROFILES-$(read_setting COMPOSE_PROFILES || true)}
+  IFS=, read -ra profile_list <<<"$profiles"
+  kept=()
+  for profile in "${profile_list[@]}"; do
+    profile=$(printf '%s' "$profile" | sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')
+    [[ $profile != "*" ]] ||
+      die "wildcard profiles are incompatible with BOS_CLAMAV=off: name the profiles you need"
+    [[ $profile == files || -z $profile ]] || kept+=("$profile")
+  done
+  COMPOSE_PROFILES=$(IFS=,; echo "${kept[*]}")
+  export COMPOSE_PROFILES
+fi
 
 min=2.24.4
 version=$(docker compose version --short) || die "\`docker compose version --short\` failed: Docker Compose $min or later is required"
