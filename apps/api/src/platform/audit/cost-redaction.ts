@@ -1,14 +1,16 @@
 // The audit trail's output filter for internal cost figures: a quotation's (D29) and, from P5, labour cost rates,
-// timesheet costs (D-P5-07), project budgets and a change request's internal cost impact. The row triggers record
-// every column of app.quotation_lines (unit_cost) and app.quotation_versions (internal_cost_total, margin_pct), and a
-// quotation approval request's snapshot carries marginPct; those figures leave GET /v1/audit only for a staff caller
-// whose live grants hold `quotation.cost.read`. The rate columns of app.employee_cost_rates need `cost_rate.read`; the
-// frozen rate and computed cost of app.timesheet_entries (and of a timesheet approval snapshot) need
-// `timesheet.cost.read`; the amounts of app.project_budgets and app.project_budget_lines (and a budget approval
-// request's amountNpr fact), and the internal cost and margin impact of app.project_change_requests (and of a change
-// request snapshot), need `project.cost.read` (the
-// permission that "reveals internal labour cost, budget cost, and profit margins on projects"). For everyone else the
-// row stays in the list and only the keys are ABSENT from `before` and `after` (null would mean "no cost recorded").
+// timesheet costs (D-P5-07) and a change request's internal cost impact. The row triggers record every column of
+// app.quotation_lines (unit_cost) and app.quotation_versions (internal_cost_total, margin_pct), and a quotation
+// approval request's snapshot carries marginPct; those figures leave GET /v1/audit only for a staff caller whose live
+// grants hold `quotation.cost.read`. The rate columns of app.employee_cost_rates need `cost_rate.read`; the frozen
+// rate and computed cost of app.timesheet_entries (and of a timesheet approval snapshot) need `timesheet.cost.read`;
+// the internal cost and margin impact of app.project_change_requests (and of a change request snapshot) need
+// `project.cost.read`. For everyone else the row stays in the list and only the keys are ABSENT from `before` and
+// `after` (null would mean "no cost recorded").
+//
+// Budget figures are not filtered here (lead decision, P5-U1 fix round 2): the amounts of app.project_budgets and
+// app.project_budget_lines, and a budget approval request's amountNpr fact, follow `project.budget.read` (record
+// scoped, as ProjectBudgetDto and the seeded grants have it), not `project.cost.read`.
 //
 // The stored events and the hash chain are untouched: GET /v1/audit/verify still recomputes every hash in the
 // database. `canonical` is the exact text the hash covers, so it cannot be shown without the figures it holds: a side
@@ -34,9 +36,6 @@ const TIMESHEET_DOCUMENT_TYPE = 'timesheet_entry';
 /** Same value as the P5 change request document type (CHANGE_REQUEST_DOCUMENT_TYPE in access-catalogue.ts). */
 const CHANGE_REQUEST_DOCUMENT_TYPE = 'change_request';
 
-/** Same value as the P5 budget document type (PROJECT_BUDGET_DOCUMENT_TYPE in access-catalogue.ts). */
-const PROJECT_BUDGET_DOCUMENT_TYPE = 'project_budget';
-
 /** The permission that reveals some cost keys, and the keys it reveals. */
 export interface CostKeys {
   permission: Permission;
@@ -56,8 +55,6 @@ export const COST_COLUMNS_BY_TABLE: ReadonlyMap<string, CostKeys> = new Map([
     'timesheet_entries',
     { permission: TIMESHEET_COST_READ, keys: ['frozen_cost_rate', 'computed_cost'] },
   ],
-  ['project_budgets', { permission: PROJECT_COST_READ, keys: ['total_amount', 'total_npr_equiv'] }],
-  ['project_budget_lines', { permission: PROJECT_COST_READ, keys: ['amount', 'npr_equiv'] }],
   [
     'project_change_requests',
     { permission: PROJECT_COST_READ, keys: ['internal_cost_impact_npr', 'margin_impact_pct'] },
@@ -77,30 +74,12 @@ export const SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE: ReadonlyMap<string, CostKeys> 
   ],
 ]);
 
-/**
- * Keys of an approval request's routing facts (the approval_requests.facts column) that hold a cost figure, by
- * document type. A project budget's amountNpr is the version's NPR total (ProjectBudgetApprovalFactsSchema); a change
- * request's and a UAT waiver's amountNpr are the customer price and the billing unblocked, not internal cost.
- */
-export const FACTS_COST_KEYS_BY_DOCUMENT_TYPE: ReadonlyMap<string, CostKeys> = new Map([
-  [PROJECT_BUDGET_DOCUMENT_TYPE, { permission: PROJECT_COST_READ, keys: ['amountNpr'] }],
-]);
-
-/** The approval_requests jsonb columns that may carry cost figures, with the keys each holds by document type. */
-const APPROVAL_REQUEST_COST_FIELDS: readonly (readonly [string, ReadonlyMap<string, CostKeys>])[] =
-  [
-    ['snapshot', SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE],
-    ['facts', FACTS_COST_KEYS_BY_DOCUMENT_TYPE],
-  ];
-
 /** Every permission that guards some cost figure in the trail. */
 const COST_PERMISSIONS: readonly Permission[] = [
   ...new Set(
-    [
-      ...COST_COLUMNS_BY_TABLE.values(),
-      ...SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE.values(),
-      ...FACTS_COST_KEYS_BY_DOCUMENT_TYPE.values(),
-    ].map((entry) => entry.permission),
+    [...COST_COLUMNS_BY_TABLE.values(), ...SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE.values()].map(
+      (entry) => entry.permission,
+    ),
   ),
 ];
 
@@ -141,21 +120,16 @@ function sideWithoutCost(
     return table.keys.some((key) => key in side) ? without(side, table.keys) : side;
   }
   if (entityType === 'approval_requests' && typeof side.document_type === 'string') {
-    const documentType = side.document_type;
-    let result = side;
-    for (const [field, keysByType] of APPROVAL_REQUEST_COST_FIELDS) {
-      const costKeys = keysByType.get(documentType);
-      const value = result[field];
-      if (
-        costKeys !== undefined &&
-        !allowed.has(costKeys.permission) &&
-        isObject(value) &&
-        costKeys.keys.some((key) => key in value)
-      ) {
-        result = { ...result, [field]: without(value, costKeys.keys) };
-      }
+    const snapshotKeys = SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE.get(side.document_type);
+    const snapshot = side.snapshot;
+    if (
+      snapshotKeys !== undefined &&
+      !allowed.has(snapshotKeys.permission) &&
+      isObject(snapshot) &&
+      snapshotKeys.keys.some((key) => key in snapshot)
+    ) {
+      return { ...side, snapshot: without(snapshot, snapshotKeys.keys) };
     }
-    return result;
   }
   return side;
 }
