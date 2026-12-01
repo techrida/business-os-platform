@@ -1,4 +1,5 @@
-// Drizzle tables for migration 0224_p5_projects_core: projects and delivery (P5, US-204 to US-219). Money is
+// Drizzle tables for migration 0224_p5_projects_core: projects and delivery (P5, US-204 to US-219), with the project
+// columns and checks 0226_p5_project_lifecycle adds or widens (eight statuses, plan_version, cancellation). Money is
 // numeric(18,2), FX and cost rates numeric(18,6), hours numeric(5,2), all read as strings; wrap them in decimal.js,
 // never Number(). The SQL in migrations/0224_p5_projects_core.sql is the source of truth (it also holds the lifecycle,
 // immutability and budget-sum triggers, and the P5 grants and workflow seeds); this file only types the queries, so
@@ -35,7 +36,17 @@ import { quotations } from './quotations.js';
 import { billingScheduleLines, salesOrders } from './sales.js';
 
 export const P5_CURRENCIES = ['NPR', 'INR', 'USD'] as const;
-export const PROJECT_STATUSES = ['draft', 'planned', 'active', 'on_hold', 'completed'] as const;
+/** D-P5-02 (0226): Completed is reached only from UAT; Completed and Cancelled are terminal. */
+export const PROJECT_STATUSES = [
+  'draft',
+  'planned',
+  'active',
+  'on_hold',
+  'awaiting_customer',
+  'uat',
+  'completed',
+  'cancelled',
+] as const;
 export const PROJECT_ORIGINS = ['handover', 'manual'] as const;
 export const PROJECT_TYPES = ['service', 'hardware', 'software', 'mixed'] as const;
 export const PROJECT_HANDOVER_STATUSES = ['draft', 'submitted', 'returned', 'accepted'] as const;
@@ -193,6 +204,12 @@ export const projects = appSchema.table(
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    // 0226: bumped by the API when an approved change request changes the plan.
+    planVersion: integer('plan_version').notNull().default(1),
+    // 0226: set together when an approved project_cancellation request cancels the project.
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelReason: text('cancel_reason'),
+    cancelApprovalRequestId: uuid('cancel_approval_request_id'),
   },
   (t) => [
     unique('projects_tenant_id_unique').on(t.tenantId, t.id),
@@ -262,9 +279,18 @@ export const projects = appSchema.table(
       columns: [t.tenantId, t.createdBy],
       foreignColumns: [users.tenantId, users.id],
     }),
+    foreignKey({
+      name: 'projects_cancel_approval_request_fk',
+      columns: [t.tenantId, t.organizationId, t.cancelApprovalRequestId],
+      foreignColumns: [
+        approvalRequests.tenantId,
+        approvalRequests.organizationId,
+        approvalRequests.id,
+      ],
+    }),
     check(
       'projects_status_check',
-      sql`${t.status} in ('draft', 'planned', 'active', 'on_hold', 'completed')`,
+      sql`${t.status} in ('draft', 'planned', 'active', 'on_hold', 'awaiting_customer', 'uat', 'completed', 'cancelled')`,
     ),
     check('projects_origin_check', sql`${t.origin} in ('handover', 'manual')`),
     check('projects_type_check', sql`${t.type} in ('service', 'hardware', 'software', 'mixed')`),
@@ -294,7 +320,7 @@ export const projects = appSchema.table(
     ),
     check(
       'projects_active_budget_check',
-      sql`${t.status} NOT IN ('active', 'completed') OR ${t.baselineBudgetApprovedAt} IS NOT NULL`,
+      sql`${t.status} NOT IN ('active', 'awaiting_customer', 'uat', 'completed') OR ${t.baselineBudgetApprovedAt} IS NOT NULL`,
     ),
     check(
       'projects_hold_check',
@@ -305,6 +331,11 @@ export const projects = appSchema.table(
       sql`(${t.status} = 'completed') = (${t.completedAt} IS NOT NULL)`,
     ),
     check('projects_version_check', sql`${t.version} >= 1`),
+    check('projects_plan_version_check', sql`${t.planVersion} >= 1`),
+    check(
+      'projects_cancelled_check',
+      sql`(${t.status} = 'cancelled') = (${t.cancelledAt} IS NOT NULL) AND (${t.status} <> 'cancelled' OR (COALESCE(length(btrim(${t.cancelReason})), 0) > 0 AND ${t.cancelApprovalRequestId} IS NOT NULL))`,
+    ),
     index('projects_tenant_customer_party_idx').on(t.tenantId, t.customerPartyId),
     index('projects_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('projects_tenant_org_pm_idx').on(t.tenantId, t.organizationId, t.projectManagerUserId),

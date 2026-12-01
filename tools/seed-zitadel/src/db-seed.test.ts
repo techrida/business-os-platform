@@ -43,6 +43,7 @@ import {
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
+  PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
@@ -137,9 +138,9 @@ describe('seedKernelRows', () => {
       index('INTO app.authz_versions'),
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
-    // grants + authz bump + 17 x (definition + version + current_version_id) + fx peg
+    // grants + authz bump + 18 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres + 3 bank and 7 expense accounts
-    expect(changed).toBe(grantCount + 1 + 17 * 3 + 1 + 3 + 2 + 2 + 3 + 3 + 7);
+    expect(changed).toBe(grantCount + 1 + 18 * 3 + 1 + 3 + 2 + 2 + 3 + 3 + 7);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -308,7 +309,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(17);
+    expect(versions).toHaveLength(18);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -381,10 +382,10 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     };
     const first = fakeClient(stateful);
     await seedKernelRows(first.client, scope);
-    // 3 tax codes + 2 payment terms + 17 definitions (version rows share def-1 here, so 1 key)
+    // 3 tax codes + 2 payment terms + 18 definitions (version rows share def-1 here, so 1 key)
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(17);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(18);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
@@ -521,6 +522,25 @@ describe('seedKernelRows: P4 purchasing', () => {
     }
   });
 
+  it('seeds the P5 project cancellation workflow: Management alone, no amount rules (0226)', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope);
+    expect(definitionOf(calls, 'project_cancellation')?.values).toEqual([
+      'tenant-1',
+      'org-1',
+      'project_cancellation',
+      'Project cancellation',
+      'project_cancellation',
+    ]);
+    const stored = specOf(calls, 'project_cancellation') as {
+      steps: { kind: string; role: string }[];
+      rules: unknown[];
+    };
+    expect(stored).toEqual(WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC));
+    expect(stored.steps).toEqual([expect.objectContaining({ kind: 'role', role: 'management' })]);
+    expect(stored.rules).toEqual([]);
+  });
+
   it('seeds the P2, P4, P3 and P5 workflow definitions in a stable order', async () => {
     const { client, calls } = fakeClient(firstRun);
     await seedKernelRows(client, scope);
@@ -545,6 +565,7 @@ describe('seedKernelRows: P4 purchasing', () => {
       'project_budget',
       'change_request',
       'uat_waiver',
+      'project_cancellation',
     ]);
   });
 
@@ -1579,6 +1600,13 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
       ['tenant-uuid', 'org-uuid', 'project_budget', 'Project budget', 'project_budget'],
       ['tenant-uuid', 'org-uuid', 'change_request', 'Change request', 'change_request'],
       ['tenant-uuid', 'org-uuid', 'uat_waiver', 'Acceptance testing waiver', 'uat_waiver'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'project_cancellation',
+        'Project cancellation',
+        'project_cancellation',
+      ],
     ]);
     expect(first.closed()).toBe(1);
 

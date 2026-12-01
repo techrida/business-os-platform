@@ -129,8 +129,10 @@ const TEMPLATE_LINKS: Record<
   'approval.pending': APPROVAL_LINK,
   'approval.reminder': APPROVAL_LINK,
   'approval.escalated': APPROVAL_LINK,
-  // The requester opens the decided document itself: a memo, or a quotation (ApprovalSubject.link).
-  'approval.decided': { ...APPROVAL_LINK, areas: ['inbox', 'memos', 'quotations'] },
+  // The requester opens the decided document itself: a memo, a quotation, or a project (ApprovalSubject.link; the
+  // project_budget subject answers /projects/<id>/budget). The email is rendered inside act()'s transaction, so a
+  // link outside this list would roll the decision back.
+  'approval.decided': { ...APPROVAL_LINK, areas: ['inbox', 'memos', 'quotations', 'projects'] },
   'approval.blocked': APPROVAL_LINK,
   'document.infected': APPROVAL_LINK,
   'outbox.dead_letter': APPROVAL_LINK,
@@ -158,8 +160,11 @@ const WORKSPACE_AREAS = [
   'leads',
   'opportunities',
   'activities',
+  // P5: a project (/projects/<id>, /projects/<id>/budget) and a handover (/handovers/<id>).
+  'projects',
+  'handovers',
 ] as const;
-const PORTAL_AREAS = ['quotations', 'sign-in'] as const;
+const PORTAL_AREAS = ['quotations', 'sign-in', 'projects'] as const;
 
 /** /<area>/<id>: letters, digits and . _ ~ - only. No query, fragment, scheme or dot segments. */
 function linkPattern(areas: readonly string[]): RegExp {
