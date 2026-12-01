@@ -144,6 +144,20 @@ test('host and sender already in the .env satisfy the check on a re-run', () =>
     assert.match(readEnv(dir), /^ZITADEL_SMTP_HOST='smtp\.example\.com:465'$/m);
   }));
 
+test('an existing ZITADEL SMTP password with a $ outside single quotes is refused without echoing it', () =>
+  withDir((dir) => {
+    const smtp = "ZITADEL_SMTP_HOST='smtp.example.com:465'\nZITADEL_SMTP_FROM='login@example.com'\n";
+    for (const line of ['ZITADEL_SMTP_PASSWORD=zs-p$ecret', 'ZITADEL_SMTP_PASSWORD="zs-p$ecret"']) {
+      writeFileSync(join(dir, '.env'), `${smtp}${line}\n`, { mode: 0o600 });
+      const r = run(dir, []);
+      assert.equal(r.status, 2, `${line}: ${r.output}`);
+      assert.match(r.stderr, /ZITADEL_SMTP_PASSWORD in .* holds a \$ outside single quotes/);
+      assert.equal(r.output.includes('p$ecret'), false, 'the password was echoed');
+    }
+    writeFileSync(join(dir, '.env'), `${smtp}ZITADEL_SMTP_PASSWORD='zs-p$ecret'\n`, { mode: 0o600 });
+    assert.equal(run(dir, []).status, 0);
+  }));
+
 test('the release bundle marks the ZITADEL SMTP host, sender, name and TLS required, not user or password', () => {
   const keys = parseMakeProdEnvKeys(readFileSync(script, 'utf8'));
   for (const k of ['ZITADEL_SMTP_HOST', 'ZITADEL_SMTP_FROM', 'ZITADEL_SMTP_FROM_NAME', 'ZITADEL_SMTP_TLS']) {
