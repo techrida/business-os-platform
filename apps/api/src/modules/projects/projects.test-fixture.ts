@@ -34,16 +34,16 @@ import type { Db, DbTransaction } from '../../platform/db/db.module';
 import { systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import type { NotifyService } from '../../platform/notify/notify.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
-import { PROJECT_CANCELLATION_WORKFLOW_SPEC } from '../access-settings/access-catalogue';
+import {
+  PROJECT_CANCELLATION_DOCUMENT_TYPE,
+  PROJECT_CANCELLATION_WORKFLOW_SPEC,
+} from '../access-settings/access-catalogue';
 import { ApprovalsAdminService } from '../approvals/admin.service';
 import { ApprovalsService } from '../approvals/requests.service';
 import { ProjectCancellationSubject } from './project-cancellation.subject';
 import { lockProject, withProjectTx } from './project-lock';
 import type { ProjectsCaller } from './projects.caller';
-import {
-  PROJECT_CANCELLATION_DOCUMENT_TYPE,
-  ProjectsLifecycleService,
-} from './projects-lifecycle.service';
+import { ProjectsLifecycleService } from './projects-lifecycle.service';
 
 /** The people of the fixture. `pm` and `otherPm` hold operations_head's grants (projectManagerGrants). */
 export const FIXTURE_PEOPLE = [

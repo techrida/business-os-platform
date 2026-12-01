@@ -25,10 +25,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   PROJECT_BUDGET_DOCUMENT_TYPE,
   PROJECT_BUDGET_WORKFLOW_SPEC,
+  PROJECT_CANCELLATION_DOCUMENT_TYPE,
 } from '../access-settings/access-catalogue';
 import { BudgetsService } from './budgets.service';
 import { ProjectBudgetSubject } from './project-budget.subject';
-import { PROJECT_CANCELLATION_DOCUMENT_TYPE } from './projects-lifecycle.service';
 import {
   createProjectsFixture,
   type FixturePerson,
@@ -139,8 +139,9 @@ async function approvedBudgetIdOf(projectId: string): Promise<string> {
     [projectId],
   );
   const row = rows[0];
-  if (row === undefined || rows.length !== 1)
+  if (row === undefined || rows.length !== 1) {
     throw new Error(`no single approved budget for ${projectId}`);
+  }
   return row.id;
 }
 

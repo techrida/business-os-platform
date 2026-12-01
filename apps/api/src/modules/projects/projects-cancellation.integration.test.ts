@@ -15,10 +15,8 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { NotifyService } from '../../platform/notify/notify.service';
-import {
-  PROJECT_CANCELLATION_DOCUMENT_TYPE,
-  ProjectsLifecycleService,
-} from './projects-lifecycle.service';
+import { PROJECT_CANCELLATION_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
+import { ProjectsLifecycleService } from './projects-lifecycle.service';
 import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
 
 let testDb: TestDatabase;

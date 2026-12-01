@@ -18,12 +18,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   PROJECT_BUDGET_DOCUMENT_TYPE,
   PROJECT_BUDGET_WORKFLOW_SPEC,
+  PROJECT_CANCELLATION_DOCUMENT_TYPE,
 } from '../access-settings/access-catalogue';
 import { ProjectBudgetSubject } from './project-budget.subject';
-import {
-  PROJECT_CANCELLATION_DOCUMENT_TYPE,
-  type CrPlanAndBudgetRevisionInput,
-} from './projects-lifecycle.service';
+import type { CrPlanAndBudgetRevisionInput } from './projects-lifecycle.service';
 import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
 
 let testDb: TestDatabase;

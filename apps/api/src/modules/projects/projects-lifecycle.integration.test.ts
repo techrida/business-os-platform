@@ -21,10 +21,10 @@ import { systemActor, withTx } from '../../platform/db/tx';
 import {
   PROJECT_BUDGET_DOCUMENT_TYPE,
   PROJECT_BUDGET_WORKFLOW_SPEC,
+  PROJECT_CANCELLATION_DOCUMENT_TYPE,
 } from '../access-settings/access-catalogue';
 import { mapProjectDbError, projectPgError } from './pg-errors';
 import { lockProject, PROJECT_TX_TRIES, withProjectTx } from './project-lock';
-import { PROJECT_CANCELLATION_DOCUMENT_TYPE } from './projects-lifecycle.service';
 import { createProjectsFixture, type ProjectsFixture } from './projects.test-fixture';
 
 let testDb: TestDatabase;
