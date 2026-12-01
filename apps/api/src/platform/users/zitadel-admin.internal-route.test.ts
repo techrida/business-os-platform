@@ -111,6 +111,32 @@ describe('ZitadelAdminClient on the internal route (ZITADEL_HOST_HEADER set)', (
     expect((error as Error).message).not.toContain(PAT);
   });
 
+  it('stops reading an answer over 4 MiB and names the path, never the token', async () => {
+    let written = 0;
+    reply = (res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      const chunk = Buffer.alloc(64 * 1024, 0x20);
+      // Streams far past the cap; stops once the client hangs up.
+      const pump = (): void => {
+        while (written < 64 * 1024 * 1024 && !res.destroyed) {
+          written += chunk.length;
+          if (!res.write(chunk)) return void res.once('drain', pump);
+        }
+        res.end();
+      };
+      res.on('error', () => undefined);
+      pump();
+    };
+    const error = await client()
+      .findOrganizationByName('Acme [p-1]')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain(ZITADEL_ENDPOINTS.listOrganizations);
+    expect((error as Error).message).toMatch(/4 MiB/);
+    expect((error as Error).message).not.toContain(PAT);
+    expect(written).toBeLessThan(64 * 1024 * 1024);
+  });
+
   it('gives up after 10 s when ZITADEL accepts the request but never answers', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     let arrived!: () => void;

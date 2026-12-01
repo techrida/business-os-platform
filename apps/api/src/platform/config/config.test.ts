@@ -734,3 +734,67 @@ describe('ZITADEL_HOST_HEADER (the internal route to the ZITADEL admin APIs)', (
     );
   });
 });
+
+describe('ZITADEL_API_URL over plain http in production (the PAT travels on every call)', () => {
+  const workerProd = {
+    DATABASE_URL: base.DATABASE_URL,
+    VALKEY_URL: base.VALKEY_URL,
+    ...kernelProd,
+    GOTENBERG_URL: 'http://gotenberg:3000',
+    NODE_ENV: 'production',
+  };
+  const header = { ZITADEL_HOST_HEADER: 'auth.example.com' };
+
+  it('refuses a public destination even with the correct Host header, without echoing the URL', () => {
+    for (const url of [
+      'http://auth.example.com',
+      'http://auth.example.com:8080',
+      'http://zitadel-api.example.com:8080',
+      'http://93.184.216.34:8080',
+      'http://172.32.0.1:8080',
+      'http://11.0.0.1:8080',
+      'http://[2001:db8::1]:8080',
+    ]) {
+      for (const list of [
+        problems(() => loadAppConfig({ ...prod, ...header, ZITADEL_API_URL: url })),
+        problems(() =>
+          loadCoreConfig({ ...workerProd, ...header, ZITADEL_API_URL: url }, 'worker'),
+        ),
+      ]) {
+        expect(list.map((p) => p.split(':')[0])).toEqual(['ZITADEL_API_URL']);
+        expect(list.join('\n')).not.toContain(url.replace('http://', ''));
+      }
+    }
+  });
+
+  it('accepts a compose service name or a private or loopback address with the header', () => {
+    for (const url of [
+      'http://zitadel-api:8080',
+      'http://zitadel-api:8080/',
+      'http://10.0.0.5:8080',
+      'http://172.16.0.2:8080',
+      'http://172.31.255.254:8080',
+      'http://192.168.1.10:8080',
+      'http://127.0.0.1:8080',
+      'http://[::1]:8080',
+      'http://[fd00::5]:8080',
+      'http://[fc12:3456::1]:8080',
+    ]) {
+      expect(loadAppConfig({ ...prod, ...header, ZITADEL_API_URL: url }).ZITADEL_API_URL).toBe(url);
+      expect(
+        loadCoreConfig({ ...workerProd, ...header, ZITADEL_API_URL: url }, 'worker')
+          .ZITADEL_API_URL,
+      ).toBe(url);
+    }
+  });
+
+  it('still refuses an internal http address without the header, and keeps http for any host outside production', () => {
+    expect(
+      problems(() => loadAppConfig({ ...prod, ZITADEL_API_URL: 'http://10.0.0.5:8080' })),
+    ).toHaveLength(1);
+    expect(
+      loadAppConfig({ ...base, ...header, ZITADEL_API_URL: 'http://auth.example.com' })
+        .ZITADEL_API_URL,
+    ).toBe('http://auth.example.com');
+  });
+});
