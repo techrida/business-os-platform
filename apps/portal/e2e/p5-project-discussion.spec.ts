@@ -15,7 +15,7 @@ test('a customer with read access alone sees the project discussion without a co
     !id ||
       !workspace ||
       !state ||
-      !existsSync(state!) ||
+      !existsSync(state) ||
       !process.env.PORTAL_E2E_BASE_URL ||
       !process.env.BOS_DEV_PERSONAS_FILE,
     'Requires the real customer role editor and customer project',

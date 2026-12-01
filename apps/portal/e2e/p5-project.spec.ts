@@ -16,6 +16,9 @@ test.describe('Customer project', () => {
   test('the customer sees the milestone and can submit a change request', async ({ page }) => {
     await page.goto(url);
     const main = page.getByRole('main');
+    await expect(
+      page.getByRole('contentinfo').getByRole('link', { name: /Source code.*AGPL/ }),
+    ).toBeVisible();
     const hidden = /Internal delivery task|cost rate|budget|margin|cost delta|effort hours/i;
     await expect(main.getByRole('heading', { name: 'Delivery acceptance' })).toBeVisible();
     for (const width of [1280, 390]) {
@@ -64,13 +67,11 @@ test.describe('Milestone acceptance', () => {
     const milestone = page.getByRole('article').filter({ hasText: 'Delivery acceptance' });
     await milestone.getByRole('button', { name: 'Sign off' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog
-      .getByLabel('Sign-off evidence')
-      .setInputFiles({
-        name: 'delivery-acceptance.pdf',
-        mimeType: 'application/pdf',
-        buffer: minimalPdf('Signed delivery acceptance'),
-      });
+    await dialog.getByLabel('Sign-off evidence').setInputFiles({
+      name: 'delivery-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: minimalPdf('Signed delivery acceptance'),
+    });
     await expect(dialog.getByRole('list', { name: 'Uploaded files' })).toContainText(
       'delivery-acceptance.pdf',
     );
