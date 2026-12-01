@@ -74,3 +74,12 @@ need BOS_E2E_P4_EXIT_BILL_ID "$(fid p4ExitBill)"
 need BOS_E2E_P4_EXIT_OPEN_RFQ_ID "$(fid p4ExitOpenRfq)"
 need BOS_E2E_P4_EXIT_SERIALS "$(fid p4ExitSerials)"
 need BOS_E2E_P4_EXIT_VENDOR_ID "$(q "select vendor_id from app.purchase_orders where id::text = '$(fid p4ExitPo)'")"
+
+put BOS_E2E_P5 1
+put BASE_URL https://app.localhost
+put PORTAL_E2E_BASE_URL https://portal.localhost
+put PORTAL_E2E_CUSTOMER_USER_STATE "$PWD/.dev/portal-customer.json"
+put PORTAL_E2E_CUSTOMER_ADMIN_STATE "$PWD/.dev/portal-customer-admin.json"
+put PORTAL_E2E_FOREIGN_CUSTOMER_STATE "$PWD/.dev/portal-foreign-customer.json"
+p5fid() { node -p "require('./.dev/p5-fixture-ids.json')['$1'] || ''"; }
+need BOS_E2E_P5_PROJECT_ID "$(p5fid projectId)"

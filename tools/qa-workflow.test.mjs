@@ -222,3 +222,45 @@ test('a unit pull request with no flow timings (portal-only specs) passes the re
   const gate = stepOf('Gate combined page and API timings');
   assert.match(gate, /no page or API timings were downloaded"; exit 1/);
 });
+
+test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
+  const steps = text.split('      - uses: ./.github/actions/qa-fixtures\n').slice(1);
+  assert.equal(steps.length, 2);
+  for (const [index, condition] of [
+    "steps.snapshot.outputs.cache-hit != 'true'",
+    "needs.fixtures.result == 'skipped'",
+  ].entries()) {
+    const step = steps[index].split('\n\n').slice(0, 2).join('\n\n');
+    assert.equal(step.split('if: ' + condition).length, 3);
+    assert.match(step, /Phase 5 browser fixtures \(p5-01\)/);
+    assert.match(step, /BOS_E2E_P5_FIXTURES: '1'/);
+    assert.match(step, /--project=dev --workers=1 p5-01-qa-fixtures.spec.ts/);
+  }
+});
+
+test('Phase 5 runs in order on one worker with scanning restored before UAT', () => {
+  const step = text.split('      - name: Phase 5 browser journey')[1].split('\n      - name:')[0];
+  assert.deepEqual(
+    [...step.matchAll(/p5-(\d+)-[\w-]+\.spec\.ts/g)].map((m) => Number(m[1])),
+    [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  );
+  for (const app of ['workspace', 'portal'])
+    assert.match(step, new RegExp(app + '\\(\\).*--workers=1'));
+  assert.match(
+    step,
+    /\(\s+trap "bash \.github\/qa\/scan-mode.sh clamav.*" EXIT\s+bash \.github\/qa\/scan-mode.sh off\s+BOS_E2E_P5_SCAN_OFF=1 portal p5-10-\S+\s+\)\s+workspace p5-11-/,
+  );
+});
+
+test('Phase 5 exports its required project and three portal sessions', () => {
+  const script = readFileSync(new URL('../.github/qa/export-ids.sh', import.meta.url), 'utf8');
+  assert.match(script, /put BOS_E2E_P5 1/);
+  assert.match(script, /need BOS_E2E_P5_PROJECT_ID "\$\(p5fid projectId\)"/);
+  for (const [key, file] of [
+    ['CUSTOMER_USER', 'customer'],
+    ['CUSTOMER_ADMIN', 'customer-admin'],
+    ['FOREIGN_CUSTOMER', 'foreign-customer'],
+  ]) {
+    assert.ok(script.includes(`put PORTAL_E2E_${key}_STATE "$PWD/.dev/portal-${file}.json"`));
+  }
+});

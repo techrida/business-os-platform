@@ -17,7 +17,7 @@ case "$1" in
     tar --exclude='*/standalone' --exclude='*/cache' -czf - \
       apps/workspace/.next-devtools apps/portal/.next apps/api/dist packages/*/dist .dev/qa-build-revision .env .dev/{bos,zitadel}.dump .dev/{bootstrap,login-client}.pat \
       .dev/{zitadel,zitadel-api,zitadel-portal}.env .dev/personas.json .dev/files \
-      .dev/portal-{customer,vendor,vendor-b,pending}.json .dev/portal-sessions.json .dev/portal-proof.pdf .dev/qa-fixture-ids.json |
+      .dev/portal-{customer,customer-admin,foreign-customer,vendor,vendor-b,pending}.json .dev/portal-sessions.json .dev/portal-proof.pdf .dev/qa-fixture-ids.json .dev/p5-fixture-ids.json |
       gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
         -o "$RUNNER_TEMP/fixtures.gpg" 3<<<"$QA_FIXTURE_KEY"
     ;;

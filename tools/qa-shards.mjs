@@ -7,10 +7,16 @@ export function partition(seconds, count, files = Object.keys(seconds)) {
   if (!Number.isInteger(count) || count < 1 || count > 14)
     throw new Error('Unsupported QA shard count');
   const buckets = Array.from({ length: count }, (_, i) => ({
-    seconds: i === 0 ? 77 : 0,
+    seconds: i === 0 ? 102 : 0,
     files: [],
   }));
+  const phase5 = /^e2e\/p5-.*\.spec\.ts$/;
+  for (const file of files.filter((file) => phase5.test(file)).sort()) {
+    buckets[0].files.push(file);
+    buckets[0].seconds += seconds[file] ?? 1;
+  }
   for (const [file, duration] of files
+    .filter((file) => !phase5.test(file))
     .map((file) => [file, seconds[file] ?? 1])
     .sort((a, b) => b[1] - a[1])) {
     const bucket = buckets.reduce((a, b) => (a.seconds <= b.seconds ? a : b));
