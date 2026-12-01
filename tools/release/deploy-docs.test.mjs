@@ -219,3 +219,33 @@ test('every script the bundle ships is committed executable (git mode 100755)', 
     );
   }
 });
+
+// The rendered text of one `## ` section of RELEASE.md, up to the next one.
+function section(title) {
+  const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
+  const start = notes.indexOf(`\n## ${title}\n`);
+  assert.ok(start >= 0, `RELEASE.md has a "## ${title}" section`);
+  const end = notes.indexOf('\n## ', start + 1);
+  return notes.slice(start, end < 0 ? undefined : end);
+}
+
+test('the upgrade dumps stop the app writers, run under set -e and umask 077, and keep only a dump pg_restore can list', () => {
+  const up = section('Upgrade');
+  const dumpAt = up.indexOf('pg_dump');
+  assert.ok(dumpAt >= 0, 'the upgrade takes a pg_dump');
+  const before = up.slice(0, dumpAt);
+  const stop = before.match(/^\s*\$DC [^\n]* stop ([^\n]*)$/m);
+  assert.ok(stop, 'the app writers are stopped before the dump');
+  for (const s of ['api', 'worker', 'workspace', 'portal', 'zitadel-api']) {
+    assert.ok(stop[1].split(/\s+/).includes(s), `${s} is stopped before the dump`);
+  }
+  assert.match(before, /^\s*set -e$/m, 'the dump runs under set -e');
+  assert.match(before, /^\s*umask 077$/m, 'the dump runs under umask 077');
+  // pg_dump writes a temp file; only a dump that pg_restore can list gets the final name.
+  const dumpLine = up.slice(dumpAt).split('\n')[0];
+  assert.doesNotMatch(dumpLine, /> "\/var\/backups\/bos\/pre-v1\.2\.3-\$db\.dump"$/);
+  const listAt = up.indexOf('pg_restore --list', dumpAt);
+  const mvAt = up.indexOf('mv ', dumpAt);
+  assert.ok(listAt > dumpAt, 'the dump is checked with pg_restore --list');
+  assert.ok(mvAt > listAt, 'the checked dump is then renamed to its final name');
+});
