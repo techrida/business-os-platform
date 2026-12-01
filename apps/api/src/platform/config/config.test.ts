@@ -674,7 +674,9 @@ describe('ZITADEL_HOST_HEADER (the internal route to the ZITADEL admin APIs)', (
 
   it('is optional, blank counts as unset, and both processes carry it', () => {
     expect(loadAppConfig(base).ZITADEL_HOST_HEADER).toBeUndefined();
-    expect(loadAppConfig({ ...base, ZITADEL_HOST_HEADER: ' ' }).ZITADEL_HOST_HEADER).toBeUndefined();
+    expect(
+      loadAppConfig({ ...base, ZITADEL_HOST_HEADER: ' ' }).ZITADEL_HOST_HEADER,
+    ).toBeUndefined();
     expect(loadCoreConfig(worker, 'worker').ZITADEL_HOST_HEADER).toBeUndefined();
     expect(
       loadAppConfig({ ...base, ZITADEL_HOST_HEADER: 'auth.example.com' }).ZITADEL_HOST_HEADER,

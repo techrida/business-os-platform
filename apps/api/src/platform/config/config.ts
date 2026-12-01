@@ -10,6 +10,10 @@ const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'
 
 const port = z.coerce.number().int().min(1).max(65535);
 
+/** Dot-separated DNS labels: letters, digits and inner hyphens, at most 63 characters each and 253 in all. */
+const HOSTNAME =
+  /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
+
 /**
  * Parse a URL without throwing and without echoing it: a DATABASE_URL carries a password, and a
  * Zod message that quoted the input would end up in the container log.
@@ -76,6 +80,12 @@ const coreShape = (service: ServiceName) => ({
     .string()
     .refine(urlWithProtocol(['https:', 'http:']), 'must be an http(s) URL')
     .optional(),
+  // The public auth host, sent as `Host` (with `X-Forwarded-Proto: https`) when ZITADEL_API_URL is ZITADEL's
+  // internal address (production: http://zitadel-api:8080, because the public host answers 404 for the admin
+  // APIs). ZITADEL picks the instance from `Host`. A bare hostname; blank counts as unset.
+  ZITADEL_HOST_HEADER: blankAsUnset.pipe(
+    z.string().regex(HOSTNAME, 'must be a bare hostname (no scheme, port or path)').optional(),
+  ),
   ZITADEL_PROVISIONER_TOKEN: z.string().min(1).optional(),
   // Base of the only links emails may carry (`/inbox/<id>`, which needs a login): never a file link.
   WORKSPACE_PUBLIC_URL: z
@@ -161,6 +171,21 @@ function kernelProblems(required: readonly string[]) {
         path: ['SMTP_URL'],
         message:
           'must use smtps:// or smtp:// with requireTLS=true in production (plain smtp:// is not encrypted)',
+      });
+    }
+    // The provisioner PAT travels on every ZITADEL call, so production sends it in plain http only on the
+    // internal route (ZitadelAdminClient then presents ZITADEL_HOST_HEADER), never to a public address.
+    const zitadel = cfg['ZITADEL_API_URL'];
+    if (
+      typeof zitadel === 'string' &&
+      cfg['ZITADEL_HOST_HEADER'] === undefined &&
+      urlWithProtocol(['http:'])(zitadel)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ZITADEL_API_URL'],
+        message:
+          'must use https:// in production unless ZITADEL_HOST_HEADER is set (the internal route)',
       });
     }
   };
@@ -499,6 +524,11 @@ export abstract class CoreConfig {
   abstract readonly SMTP_ALLOW_PLAINTEXT?: string | undefined;
   abstract readonly MAIL_FROM: string;
   abstract readonly ZITADEL_API_URL: string;
+  /**
+   * Set when ZITADEL_API_URL is ZITADEL's internal address: the public auth hostname the client sends as `Host`,
+   * with `X-Forwarded-Proto: https`. Undefined means ZITADEL_API_URL is the public host itself.
+   */
+  abstract readonly ZITADEL_HOST_HEADER?: string | undefined;
   abstract readonly WORKSPACE_PUBLIC_URL: string;
   /** Base of customer-facing email links (the portal host). */
   abstract readonly PORTAL_PUBLIC_URL: string;
