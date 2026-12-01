@@ -133,9 +133,10 @@ services:
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION:?set ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION in .env (RFC 3339, e.g. 2028-01-01T00:00:00Z; persistent Login UI token)}
       # Outbound HTTP denylist (Actions targets and webhooks). ZITADEL v4 also blocks 172.16.0.0/12 by default, which
       # holds Docker's default backend subnet, so bootstrap-prod's target http://api:3001/v1/hooks/zitadel fails with
-      # Errors.Target.DeniedURL. This list drops only 172.16/12: loopback, link-local (cloud metadata), IPv6 private,
-      # 10/8 and 192.168/16 stay denied.
-      ZITADEL_HTTPCLIENT_DENYLIST: ${ZITADEL_HTTPCLIENT_DENYLIST:-127.0.0.0/8,::1/128,10.0.0.0/8,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10}
+      # Errors.Target.DeniedURL. This list is the v4.20.1 default minus 172.16.0.0/12 only: the other 13 entries stay
+      # denied, including localhost, 0.0.0.0/8, 100.64.0.0/10 (CGNAT, Tailscale), 198.18.0.0/15, ::/128 and
+      # ::ffff:0:0/96.
+      ZITADEL_HTTPCLIENT_DENYLIST: ${ZITADEL_HTTPCLIENT_DENYLIST:-localhost,0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,192.168.0.0/16,198.18.0.0/15,::/128,::1/128,::ffff:0:0/96,fc00::/7,fe80::/10}
   zitadel-login:
     <<: *restart
     pull_policy: never
