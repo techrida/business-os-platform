@@ -17,6 +17,7 @@ import { displayFormat } from '@/lib/display';
 
 import { DirectFileUpload, type UploadedFileItem } from './direct-file-upload';
 import { PortalDialog } from './portal-dialog';
+import { ProjectFilePreviewDialog } from './project-file-preview';
 import { postProject, projectWriteKey } from './project-write';
 import styles from './uat.module.css';
 
@@ -58,7 +59,14 @@ interface Props {
   display: PortalDisplay;
 }
 
-export function UatSection({ sessions, canSignOff, completed, display, ...actions }: Props) {
+export function UatSection({
+  projectId,
+  sessions,
+  canSignOff,
+  completed,
+  display,
+  ...actions
+}: Props) {
   const [open, setOpen] = useState<{ id: string; mode: DialogMode } | null>(null);
   const { day } = displayFormat(display);
   if (!sessions.length) return <EmptyState title="No UAT packages yet" headingLevel={3} />;
@@ -118,6 +126,30 @@ export function UatSection({ sessions, canSignOff, completed, display, ...action
               </ul>
             </section>
           )}
+          {session.documents.length > 0 && (
+            <section>
+              <h4>Package files</h4>
+              <ul className={styles.entries}>
+                {session.documents.map((file) => {
+                  const url = `/api/projects/${projectId}/documents/${file.documentId}`;
+                  return (
+                    <li key={file.documentId} className={styles.file}>
+                      <span className={styles.line}>
+                        <span>{file.fileName}</span>
+                        {!file.scanned && <Badge>Not scanned</Badge>}
+                      </span>
+                      <ProjectFilePreviewDialog
+                        name={file.fileName}
+                        previewUrl={url + '/preview'}
+                        downloadUrl={url + '/download'}
+                        label="Preview"
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
           {session.status === 'sent_to_customer' && !completed && (
             <>
               <div className={styles.line}>
@@ -145,6 +177,7 @@ export function UatSection({ sessions, canSignOff, completed, display, ...action
                   session={session}
                   mode={open.mode}
                   onClose={() => setOpen(null)}
+                  projectId={projectId}
                   {...actions}
                 />
               )}
