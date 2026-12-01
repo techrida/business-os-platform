@@ -2,7 +2,8 @@
 // purpose: parsing here (the contracts of projects/timesheets.ts, plus the cost-rate list query in timesheets.rules.ts), every
 // rule in the services. Writes need an Idempotency-Key, except the bulk decision, whose per-request keys are derived
 // from the request, its version and the decision. The route grant is the coarse gate; the services check the record
-// (404 outside scope) and the cost grants.
+// (404 outside scope) and the cost grants. A bulk decision on a step that needs a recent sign-in (K7) takes the
+// user's ID token from `x-bos-id-token`, as the approvals inbox route does.
 import {
   BulkTimesheetDecisionBodySchema,
   CreateEmployeeCostRateBodySchema,
@@ -26,16 +27,27 @@ import {
   Get,
   Headers,
   HttpCode,
+  Inject,
+  Optional,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Put,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
 
+import type { AuthenticatedRequest } from '../../platform/auth/claims';
+import { JwtVerifier } from '../../platform/auth/jwt-verifier';
+import {
+  assertRecentIdToken,
+  DEFAULT_STEP_UP_MAX_AGE_SECONDS,
+  ID_TOKEN_HEADER,
+  STEP_UP_MAX_AGE_SECONDS,
+} from '../../platform/auth/step-up';
 import { Can } from '../../platform/authz/decorators';
 import { setTotalCount } from '../../platform/list';
 import { parseOr400 } from '../approvals/approvals.controller';
@@ -49,6 +61,10 @@ export class TimesheetsController {
   constructor(
     private readonly rates: CostRatesService,
     private readonly entries: TimesheetEntriesService,
+    private readonly verifier: JwtVerifier,
+    @Optional()
+    @Inject(STEP_UP_MAX_AGE_SECONDS)
+    private readonly stepUpMaxAge: number = DEFAULT_STEP_UP_MAX_AGE_SECONDS,
   ) {}
 
   // ------------------------------------------------------------------------------------------- cost rates
@@ -179,13 +195,28 @@ export class TimesheetsController {
 
   /**
    * Bulk approve, return or reject from the inbox: one outcome per approval request. Every internal user holds
-   * timesheet.read; whether they may decide each request is the engine's check (approvers, SoD, stage order).
+   * timesheet.read; whether they may decide each request is the engine's check (approvers, SoD, stage order). An
+   * item whose step needs a recent sign-in is checked against the ID token header with the approvals controller's
+   * helper, and is `refused` without it.
    */
   @Post('decisions')
   @HttpCode(200)
   @Can('timesheet.read')
-  decide(@Body() body: unknown): Promise<BulkTimesheetDecisionResult> {
-    return this.entries.decide(parseOr400(BulkTimesheetDecisionBodySchema, body));
+  decide(
+    @Body() body: unknown,
+    @Req() req: AuthenticatedRequest,
+    @Headers(ID_TOKEN_HEADER) idToken?: string,
+  ): Promise<BulkTimesheetDecisionResult> {
+    return this.entries.decide(parseOr400(BulkTimesheetDecisionBodySchema, body), () =>
+      // The ID token must belong to the access token's user (`sub`, held in `req.auth.userId`).
+      assertRecentIdToken(
+        this.verifier,
+        idToken,
+        req.auth?.userId,
+        Math.floor(Date.now() / 1000),
+        this.stepUpMaxAge,
+      ),
+    );
   }
 
   // ------------------------------------------------------------------------------------------- rollup

@@ -6,7 +6,10 @@
 //   TimesheetApprovalFactsSchema), and a resubmission after a return gets a fresh one with the line manager's stage
 //   cleared;
 // - "cost is need-to-know": the frozen cost and billable figures appear only for timesheet.cost.read, the labour
-//   cost and billable amount of the rollup only for project.cost.read, and no individual rate ever appears here;
+//   cost and billable amount of the rollup only for project.cost.read, its budget only for a project.budget.read
+//   that reaches the project, and no individual rate ever appears here;
+// - "a decision needs what the inbox needs": a bulk decision on a step that needs a recent sign-in (needsStepUp, K7)
+//   asks the caller's proof first, per item, as the approvals controller does;
 // - "no lost updates": every write runs in withIdempotency and checks expectedVersion on a locked row.
 // Lock order (0224's rule: the parent before the first write to its children or the first audited write): withTx
 // takes the tenant audit lock first, then the project rows FOR NO KEY UPDATE in id order, then the entry rows FOR
@@ -22,12 +25,10 @@ import {
   type TimesheetApprovalFacts,
   type TimesheetEntryDto,
   type TimesheetEntryInput,
-  type TimesheetStatus,
 } from '@bos/contracts';
 import {
   approvalRequests,
   pmWorkItems,
-  projectBudgets,
   projectTeamMembers,
   projects,
   scoped,
@@ -41,7 +42,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { can } from '../../platform/authz/can';
@@ -50,6 +51,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import type { TxScope } from '../../platform/db/tx';
 import { TIMESHEET_ENTRY_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
+import { needsStepUp } from '../approvals/approvals.controller';
 import { ApprovalsService } from '../approvals/requests.service';
 import { TIMESHEETS_CLOCK, assertGranted, workdayHoursOf } from './cost-rates.service';
 import { TimesheetsCaller } from './timesheets.caller';
@@ -72,6 +74,32 @@ type Decision = BulkTimesheetDecisionBody['decision'];
 type DecisionResult = BulkTimesheetDecisionResult['results'][number];
 type DecisionOutcome = Omit<DecisionResult, 'approvalRequestId'>;
 
+/**
+ * Proves the caller signed in recently (K7), or rejects with StepUpRequiredException (401). The controller binds it
+ * to the request's ID token header and access token user; it is asked only for an item whose step needs it.
+ */
+export type ProveRecentSignIn = () => Promise<void>;
+
+type Currency = NonNullable<ProjectLabourRollupDto['budget']['budgetCurrency']>;
+
+/** One row of the rollup statement. Every figure is text, so no numeric passes through a JS number. */
+interface RollupRow extends Record<string, unknown> {
+  project_manager_user_id: string;
+  approved: string;
+  billable: string;
+  non_billable: string;
+  unpriced_billable: string;
+  pending: string;
+  currencies: {
+    currency: string;
+    labourCost: string;
+    billableAmount: string;
+    unpricedBillableHours: string;
+  }[];
+  budget_total: string | null;
+  budget_currency: string | null;
+}
+
 /** The text of an HTTP refusal, for a bulk result item (the contract caps it at 500). */
 function refusalMessage(error: HttpException): string {
   const body = error.getResponse();
@@ -83,7 +111,6 @@ function refusalMessage(error: HttpException): string {
 }
 
 const NOTHING: SQL = sql`false`;
-const PENDING: readonly TimesheetStatus[] = ['submitted', 'line_manager_approved'];
 
 /** Staff whose `action` grant reaches the entry of `ownerUserId`, by the scope rules of can(). */
 function reaches(p: Principal, action: Permission, scope: TxScope, ownerUserId: string): boolean {
@@ -361,6 +388,9 @@ export class TimesheetEntriesService {
           if (!LOGGABLE_PROJECT_STATUSES.has(project.status)) {
             throw conflict(`Time cannot be submitted on a ${project.status} project`);
           }
+          // Still on the team (or the PM), and the work item still the project's: under the project lock taken
+          // above, so a removal from the team either commits first and is seen here, or waits for this submit.
+          await this.assertMayLog(tx, scope, project, entry.userId, entry.workItemId);
           out.push(await this.submitOne(tx, scope, principal, entry, project, now));
         }
         return out;
@@ -451,8 +481,13 @@ export class TimesheetEntriesService {
    * An error that is not a 4xx refusal (a lost connection, a busy database, a bug) aborts the rest of the batch and reaches the
    * caller: the items already decided stay decided, and resending the same batch is the recovery, since each
    * decided item replays as `done` through its derived key.
+   * An item whose step needs a recent sign-in (needsStepUp, the inbox route's rule) asks `proveRecentSignIn` first;
+   * without the proof it is `refused` with the reason and nothing is decided.
    */
-  async decide(body: BulkTimesheetDecisionBody): Promise<BulkTimesheetDecisionResult> {
+  async decide(
+    body: BulkTimesheetDecisionBody,
+    proveRecentSignIn: ProveRecentSignIn,
+  ): Promise<BulkTimesheetDecisionResult> {
     const { scope, principal } = this.caller.current();
     if (principal.orgKind !== 'staff') throw forbidden('You may not do this');
     const comment = body.comment?.trim();
@@ -460,7 +495,7 @@ export class TimesheetEntriesService {
     for (const item of body.items) {
       results.push({
         approvalRequestId: item.approvalRequestId,
-        ...(await this.decideOne(scope, body.decision, comment, item)),
+        ...(await this.decideOne(scope, body.decision, comment, item, proveRecentSignIn)),
       });
     }
     return { results };
@@ -471,13 +506,15 @@ export class TimesheetEntriesService {
    * the request is there but the engine refuses this caller (not an approver of the active step, separation of
    * duties); the existence check is scoped to the entity, so this tells nothing across entities. `stale`: the
    * request moved on (another version or no longer pending). `refused`: the request is as the caller saw it but
-   * the decision broke a business rule (no cost rate in force, a reason missing), with the reason in `message`.
+   * the decision broke a business rule (no cost rate in force, a reason missing) or the step needs a recent sign-in
+   * the caller has not proven, with the reason in `message`.
    */
   private async decideOne(
     scope: TxScope,
     decision: Decision,
     comment: string | undefined,
     item: { approvalRequestId: string; expectedVersion: number },
+    proveRecentSignIn: ProveRecentSignIn,
   ): Promise<DecisionOutcome> {
     // Only a timesheet request: this endpoint must not become a generic act route for every document type.
     const requestNow = () =>
@@ -496,16 +533,17 @@ export class TimesheetEntriesService {
         .limit(1);
     const [request] = await requestNow();
     if (request === undefined) return { outcome: 'not_found' };
+    const action = {
+      action: decision,
+      expectedVersion: item.expectedVersion,
+      ...(comment === undefined || comment === '' ? {} : { comment }),
+    };
+    const key = `timesheet-decision:${item.approvalRequestId}:${item.expectedVersion}:${decision}`;
     try {
-      await this.approvals.act(
-        item.approvalRequestId,
-        {
-          action: decision,
-          expectedVersion: item.expectedVersion,
-          ...(comment === undefined || comment === '' ? {} : { comment }),
-        },
-        `timesheet-decision:${item.approvalRequestId}:${item.expectedVersion}:${decision}`,
-      );
+      // As ApprovalsController.decide: the active assignment (or an exact replay) first, then the step-up rule.
+      const visible = await this.approvals.getForAction(item.approvalRequestId, action, key);
+      if (needsStepUp(visible, item.expectedVersion)) await proveRecentSignIn();
+      await this.approvals.act(item.approvalRequestId, action, key);
       return { outcome: 'done' };
     } catch (error) {
       if (!(error instanceof HttpException) || error.getStatus() >= 500) throw error;
@@ -532,85 +570,94 @@ export class TimesheetEntriesService {
 
   /**
    * The project's hours by approval state; for project.cost.read also the frozen labour cost and billable amount
-   * per currency and the approved budget total. The project's Project Manager without project.cost.read gets hours
-   * only; anyone else 403 (404 for a project outside the entity). No rate is ever returned.
+   * per currency; for a project.budget.read that reaches the project the approved budget total. The project's Project
+   * Manager without project.cost.read gets hours (and the budget if their grant reaches it); anyone else 403 (404 for
+   * a project outside the entity). No rate is ever returned. One statement, so every figure is from one snapshot:
+   * an approval committing meanwhile is in all of them or in none.
    */
   async rollup(projectId: string): Promise<ProjectLabourRollupDto> {
     const { scope, principal } = this.caller.current();
     if (principal.orgKind !== 'staff' || principal.status !== 'active') {
       throw forbidden('You may not do this');
     }
-    const [project] = await this.db
-      .select({ id: projects.id, pm: projects.projectManagerUserId })
-      .from(projects)
-      .where(scoped(scope).where(projects, eq(projects.id, projectId)))
-      .limit(1);
-    if (project === undefined) throw notFound('Project');
+    const { rows } = await this.db.execute<RollupRow>(sql`
+      WITH project AS (
+        SELECT id, project_manager_user_id FROM app.projects
+         WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND id = ${projectId}
+      ), entry AS (
+        SELECT e.* FROM app.timesheet_entries e JOIN project p ON p.id = e.project_id
+         WHERE e.tenant_id = ${scope.tenantId} AND e.organization_id = ${scope.organizationId}
+      ), by_currency AS (
+        SELECT cost_currency,
+               sum(computed_cost)::numeric(18, 2)::text AS labour_cost,
+               coalesce(sum(computed_billable_amount) FILTER (WHERE billable), 0)::numeric(18, 2)::text
+                 AS billable_amount,
+               coalesce(sum(hours) FILTER (WHERE billable AND frozen_billable_rate IS NULL), 0)::numeric(18, 2)::text
+                 AS unpriced_billable_hours
+          FROM entry WHERE status = 'approved' AND cost_currency IS NOT NULL
+         GROUP BY cost_currency
+      )
+      SELECT p.project_manager_user_id,
+             coalesce(sum(e.hours) FILTER (WHERE e.status = 'approved'), 0)::numeric(18, 2)::text AS approved,
+             coalesce(sum(e.hours) FILTER (WHERE e.status = 'approved' AND e.billable), 0)::numeric(18, 2)::text
+               AS billable,
+             coalesce(sum(e.hours) FILTER (WHERE e.status = 'approved' AND NOT e.billable), 0)::numeric(18, 2)::text
+               AS non_billable,
+             coalesce(sum(e.hours) FILTER (
+               WHERE e.status = 'approved' AND e.billable AND e.frozen_billable_rate IS NULL
+             ), 0)::numeric(18, 2)::text AS unpriced_billable,
+             coalesce(sum(e.hours) FILTER (WHERE e.status IN ('submitted', 'line_manager_approved')), 0)
+               ::numeric(18, 2)::text AS pending,
+             (SELECT coalesce(json_agg(json_build_object(
+                       'currency', c.cost_currency, 'labourCost', c.labour_cost,
+                       'billableAmount', c.billable_amount, 'unpricedBillableHours', c.unpriced_billable_hours
+                     ) ORDER BY c.cost_currency), '[]'::json)
+                FROM by_currency c) AS currencies,
+             -- The budget in force: at most one approved version per project (project_budgets_one_approved_per_project).
+             b.total_amount::text AS budget_total,
+             b.currency AS budget_currency
+        FROM project p
+        LEFT JOIN entry e ON true
+        LEFT JOIN app.project_budgets b
+          ON b.tenant_id = ${scope.tenantId} AND b.organization_id = ${scope.organizationId}
+         AND b.project_id = p.id AND b.status = 'approved'
+       GROUP BY p.project_manager_user_id, b.total_amount, b.currency`);
+    const row = rows[0];
+    if (row === undefined) throw notFound('Project');
     const costRead = can(principal, 'project.cost.read').allowed;
-    if (!costRead && project.pm !== principal.userId) {
+    if (!costRead && row.project_manager_user_id !== principal.userId) {
       throw forbidden('Only the Project Manager and cost readers see the labour rollup');
     }
-    const ofProject = scoped(scope).where(
-      timesheetEntries,
-      eq(timesheetEntries.projectId, projectId),
-    );
-    const hoursSum = (cond: SQL) =>
-      sql<string>`coalesce(sum(${timesheetEntries.hours}) filter (where ${cond}), 0)::numeric(18, 2)::text`;
-    const approved = sql`${timesheetEntries.status} = 'approved'`;
-    const [hours] = await this.db
-      .select({
-        approved: hoursSum(approved),
-        billable: hoursSum(sql`${approved} and ${timesheetEntries.billable}`),
-        nonBillable: hoursSum(sql`${approved} and not ${timesheetEntries.billable}`),
-        pending: hoursSum(inArray(timesheetEntries.status, [...PENDING])),
-      })
-      .from(timesheetEntries)
-      .where(ofProject);
-    const dto: ProjectLabourRollupDto = {
-      projectId,
-      approvedHours: hours!.approved,
-      billableHours: hours!.billable,
-      nonBillableHours: hours!.nonBillable,
-      pendingHours: hours!.pending,
-      budget: {},
-    };
-    if (!costRead) return dto;
-
-    const [currencies, budgets] = await Promise.all([
-      this.db
-        .select({
-          currency: timesheetEntries.costCurrency,
-          labourCost: sql<string>`sum(${timesheetEntries.computedCost})::numeric(18, 2)::text`,
-          billableAmount: sql<string>`coalesce(sum(${timesheetEntries.computedBillableAmount}), 0)::numeric(18, 2)::text`,
-        })
-        .from(timesheetEntries)
-        .where(and(ofProject, eq(timesheetEntries.status, 'approved')))
-        .groupBy(timesheetEntries.costCurrency)
-        .orderBy(asc(timesheetEntries.costCurrency)),
-      // The budget in force: at most one approved version per project (project_budgets_one_approved_per_project).
-      this.db
-        .select({ total: projectBudgets.totalAmount, currency: projectBudgets.currency })
-        .from(projectBudgets)
-        .where(
-          scoped(scope).where(
-            projectBudgets,
-            and(eq(projectBudgets.projectId, projectId), eq(projectBudgets.status, 'approved')),
-          ),
-        )
-        .limit(1),
-    ]);
-    const budget = budgets[0];
+    // project.budget.read is record scoped: `own` reaches a project the caller manages.
+    const budgetRead = can(principal, 'project.budget.read', {
+      ...scope,
+      ownerUserId: row.project_manager_user_id,
+      departmentId: null,
+      sodUserIds: [],
+    }).allowed;
     return {
-      ...dto,
-      currencies: currencies.flatMap((c) =>
-        c.currency === null
-          ? []
-          : [{ currency: c.currency, labourCost: c.labourCost, billableAmount: c.billableAmount }],
-      ),
-      budget:
-        budget === undefined
+      projectId,
+      approvedHours: row.approved,
+      billableHours: row.billable,
+      nonBillableHours: row.non_billable,
+      unpricedBillableHours: row.unpriced_billable,
+      pendingHours: row.pending,
+      ...(costRead
+        ? {
+            currencies: row.currencies.map((c) => ({
+              ...c,
+              currency: c.currency as Currency,
+            })),
+          }
+        : {}),
+      budget: !budgetRead
+        ? {}
+        : row.budget_total === null
           ? { budgetTotal: null }
-          : { budgetTotal: budget.total, budgetCurrency: budget.currency },
+          : {
+              budgetTotal: row.budget_total,
+              budgetCurrency: row.budget_currency as Currency,
+            },
     };
   }
 

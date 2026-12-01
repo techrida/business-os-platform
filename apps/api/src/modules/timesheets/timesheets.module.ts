@@ -1,9 +1,13 @@
 // Timesheets module (P5 unit U5): the timesheet and cost rate routes, their services, and the registration of the
-// timesheet_entry approval subject. Imports ApprovalsModule (the engine) and AuditModule; the database and authz are
-// global. The subject's hooks are only called from ApprovalsService.act, an API route, so the worker needs none.
+// timesheet_entry approval subject. Imports ApprovalsModule (the engine), AuditModule, and AuthModule (the ID-token
+// verifier for the step-up check of a bulk decision, K7, as ApprovalsHttpModule does); the database and authz are
+// global. The subject's hooks are only called from ApprovalsService.act, an API route, so the worker needs none, and
+// this module (with its API-only AuthModule) is for the API only.
 import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
+import { AuthModule } from '../../platform/auth/auth.module';
+import { STEP_UP_MAX_AGE_SECONDS, stepUpMaxAgeFromEnv } from '../../platform/auth/step-up';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
 import { CostRatesService } from './cost-rates.service';
@@ -13,9 +17,18 @@ import { TimesheetsCaller } from './timesheets.caller';
 import { TimesheetsController } from './timesheets.controller';
 
 @Module({
-  imports: [ApprovalsModule, AuditModule],
+  imports: [ApprovalsModule, AuditModule, AuthModule],
   controllers: [TimesheetsController],
-  providers: [CostRatesService, TimesheetEntriesService, TimesheetsCaller],
+  providers: [
+    CostRatesService,
+    TimesheetEntriesService,
+    TimesheetsCaller,
+    // K7: how recent a sign-in a Founder decision needs, read as ApprovalsHttpModule reads it.
+    {
+      provide: STEP_UP_MAX_AGE_SECONDS,
+      useFactory: () => stepUpMaxAgeFromEnv(process.env.STEP_UP_MAX_AGE_SECONDS),
+    },
+  ],
   exports: [CostRatesService, TimesheetEntriesService],
 })
 export class TimesheetsModule implements OnModuleInit {

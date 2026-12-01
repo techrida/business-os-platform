@@ -96,6 +96,10 @@ export function timesheetDbError(error: unknown): HttpException | undefined {
       );
     case 'employee_cost_rates_dates_check':
       return conflict('A cost rate cannot end before it starts');
+    case 'employee_cost_rates_rates_check':
+      return badRequest('The hourly rate, and the day rate when given, must be above zero');
+    case 'employee_cost_rates_billable_rates_check':
+      return badRequest('A billable rate cannot be negative');
     default:
       return undefined;
   }
@@ -106,7 +110,10 @@ export function rethrowTimesheetDbError(error: unknown): never {
   throw timesheetDbError(error) ?? error;
 }
 
-/** The entry as the API returns it. The frozen cost and billable figures only for `timesheet.cost.read` holders. */
+/**
+ * The entry as the API returns it. The frozen cost currency, cost and billable figures only for `timesheet.cost.read`
+ * holders.
+ */
 export function toEntryDto(row: TimesheetEntryRow, withCost: boolean): TimesheetEntryDto {
   const dto: TimesheetEntryDto = {
     id: row.id,
@@ -127,6 +134,7 @@ export function toEntryDto(row: TimesheetEntryRow, withCost: boolean): Timesheet
   if (!withCost) return dto;
   return {
     ...dto,
+    costCurrency: row.costCurrency,
     frozenCostRate: row.frozenCostRate,
     computedCost: row.computedCost,
     frozenBillableRate: row.frozenBillableRate,

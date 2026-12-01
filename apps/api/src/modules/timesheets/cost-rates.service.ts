@@ -4,9 +4,10 @@
 //   Founder); anyone else is refused before any read, so a rate never reaches an employee, a PM or a portal user;
 // - "history is never rewritten": a rate row is never edited in place. A new row from F ends the person's open
 //   row at F-1 in the same transaction, and "end" only sets effective_to and end_reason;
-// - "no overlapping rates": the person's rate rows are serialised by an advisory lock on (tenant, entity, user)
-//   and then locked FOR UPDATE, so two concurrent creates cannot both pass the overlap check (the lock also covers
-//   a person with no row yet, where there is nothing to lock FOR UPDATE).
+// - "no overlapping rates": every rate write runs in withTx, which takes the tenant's audit-chain lock before its
+//   first statement, so two writes for one person (even one with no row yet) run one after the other and the second
+//   sees what the first committed; the person's rows are also locked FOR UPDATE, as the guard's FOR SHARE read at
+//   approval expects. This service is the only writer of employee_cost_rates.
 // The audit events name dates only: rates are redacted from the trail by column (cost-redaction.ts) and are left out
 // of the explicit before/after payloads here for the same reason.
 import {
@@ -255,15 +256,15 @@ export class CostRatesService {
     }
   }
 
-  /** The person's rate rows, locked: the advisory lock first (it also covers a card with no row yet), then the rows. */
+  /**
+   * The person's rate rows, locked FOR UPDATE. The tenant lock withTx took first already serialises every rate write,
+   * a person with no row yet included, so no lock of its own is needed for the overlap checks.
+   */
   private async lockRateCard(
     tx: DbTransaction,
     scope: TxScope,
     userId: string,
   ): Promise<CostRateRow[]> {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`cost_rate:${scope.tenantId}:${scope.organizationId}:${userId}`}, 0))`,
-    );
     return tx
       .select()
       .from(employeeCostRates)
@@ -287,9 +288,11 @@ export class CostRatesService {
   }
 
   /**
-   * Sets the workday (upsert). With expectedVersion, 409 unless it is the row's version; a create with an
-   * expectedVersion is also 409 (the caller saw a row that does not exist). Entries keep the workday they were
-   * converted with; the new value applies to entries created or edited from now on.
+   * Sets the workday (upsert). With expectedVersion, 409 unless it is the row's version. expectedVersion 0 (what GET
+   * answers while the default applies) creates the row only if there is none: 409 once someone has saved it, so of
+   * two admins saving from the default one wins and the other is told to reload. A create with any other
+   * expectedVersion is 409 (the caller saw a row that does not exist). Entries keep the workday they were converted
+   * with; the new value applies to entries created or edited from now on.
    */
   async updateWorkday(
     body: UpdateWorkdaySettingsBody,
@@ -314,7 +317,10 @@ export class CostRatesService {
           let row = inserted[0];
           let before: string = DEFAULT_WORKDAY;
           if (row !== undefined) {
-            if (body.expectedVersion !== undefined) throw staleVersion();
+            // Throwing rolls the insert back with the rest of the transaction.
+            if (body.expectedVersion !== undefined && body.expectedVersion !== 0) {
+              throw staleVersion();
+            }
           } else {
             const [current] = await tx
               .select()

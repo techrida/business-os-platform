@@ -177,10 +177,13 @@ export const WorkdaySettingsDtoSchema = z.strictObject({
 });
 export type WorkdaySettingsDto = z.infer<typeof WorkdaySettingsDtoSchema>;
 
-/** Set the workday. Without `expectedVersion` the setting is created or overwritten; with it, 409 when stale. */
+/**
+ * Set the workday. Without `expectedVersion` the setting is created or overwritten; with it, 409 when stale. 0 is the
+ * version GET answers while the default applies: it saves only if nobody has saved the setting yet (409 otherwise).
+ */
 export const UpdateWorkdaySettingsBodySchema = z.strictObject({
   workdayHours: WorkdayHoursSchema,
-  expectedVersion: P5ExpectedVersionSchema.optional(),
+  expectedVersion: z.number().int().min(0).optional(),
 });
 export type UpdateWorkdaySettingsBody = z.infer<typeof UpdateWorkdaySettingsBodySchema>;
 
@@ -197,6 +200,11 @@ export const TimesheetEntryDtoSchema = z.strictObject({
   description: z.string(),
   status: TimesheetStatusSchema,
   approvalRequestId: p5Id.nullable(),
+  /**
+   * Frozen on the final approval (D-P5-07): the currency of the rate card row in force on the work date, which the
+   * cost and billable figures below are in. Present only for a caller holding `timesheet.cost.read`.
+   */
+  costCurrency: CurrencySchema.nullable().optional(),
   /** Frozen on the final approval (D-P5-07). Present only for a caller holding `timesheet.cost.read`. */
   frozenCostRate: RateString.nullable().optional(),
   computedCost: DecimalString.nullable().optional(),
@@ -224,7 +232,16 @@ export type TimesheetApprovalFacts = z.infer<typeof TimesheetApprovalFactsSchema
 
 // --- Employee cost rates (D-P5-07) ---
 
-/** One rate card row: a person's cost from a date, until the next row's date. Rates are never negative. */
+/** A rate given and above zero; absent or null passes (the field is optional). */
+const aboveZeroWhenGiven = (rate: string | null | undefined) =>
+  rate === undefined || rate === null || Number(rate) > 0;
+
+/**
+ * One rate card row: a person's cost from a date, until the next row's date. The cost rates are above zero, as
+ * employee_cost_rates_rates_check requires (hourly_rate > 0, daily_rate null or > 0). The billable hourly rate may be
+ * zero (time billed at nothing), as employee_cost_rates_billable_rates_check allows; a billable day rate, when given,
+ * is above zero like the cost day rate (leave it out to bill a day as hours).
+ */
 export const EmployeeCostRateInputSchema = z
   .strictObject({
     userId: p5Id,
@@ -241,6 +258,14 @@ export const EmployeeCostRateInputSchema = z
   .refine((r) => Number(r.hourlyRate) > 0, {
     path: ['hourlyRate'],
     message: 'Enter a rate above zero',
+  })
+  .refine((r) => aboveZeroWhenGiven(r.dailyRate), {
+    path: ['dailyRate'],
+    message: 'Enter a day rate above zero, or leave it out',
+  })
+  .refine((r) => aboveZeroWhenGiven(r.billableDailyRate), {
+    path: ['billableDailyRate'],
+    message: 'Enter a billable day rate above zero, or leave it out',
   });
 export type EmployeeCostRateInput = z.infer<typeof EmployeeCostRateInputSchema>;
 
@@ -266,16 +291,18 @@ export const EmployeeCostRateDtoSchema = z.strictObject({
 export type EmployeeCostRateDto = z.infer<typeof EmployeeCostRateDtoSchema>;
 
 /**
- * A project's labour rollup (US-211, D-P5-07): hours by approval state and, for a caller holding
- * `project.cost.read`, the approved labour cost and billable amount per currency. Pending hours are those submitted
- * or approved by the line manager only. The budget fields are a skeleton the timesheets module fills from whatever
- * budget figure it compares against.
+ * A project's labour rollup (US-211, D-P5-07), read in one snapshot: hours by approval state and, for a caller
+ * holding `project.cost.read`, the approved labour cost and billable amount per currency. Pending hours are those
+ * submitted or approved by the line manager only. Unpriced billable hours are approved billable hours whose rate card
+ * row had no billable rate: they are in `billableHours` but earn nothing in any `billableAmount`, so a reader can
+ * tell missing revenue from zero revenue.
  */
 export const ProjectLabourRollupDtoSchema = z.strictObject({
   projectId: p5Id,
   approvedHours: DecimalString,
   billableHours: DecimalString,
   nonBillableHours: DecimalString,
+  unpricedBillableHours: DecimalString,
   pendingHours: DecimalString,
   /** Present only with `project.cost.read`. One row per currency the frozen rates are in. */
   currencies: z
@@ -283,10 +310,16 @@ export const ProjectLabourRollupDtoSchema = z.strictObject({
       z.strictObject({
         currency: CurrencySchema,
         labourCost: DecimalString,
+        /** The priced billable entries only: the hours in `unpricedBillableHours` add nothing here. */
         billableAmount: DecimalString,
+        unpricedBillableHours: DecimalString,
       }),
     )
     .optional(),
+  /**
+   * The approved budget, for a caller whose `project.budget.read` reaches the project: `budgetTotal` null when none
+   * is approved. Empty for anyone else.
+   */
   budget: z.strictObject({
     budgetTotal: DecimalString.nullable().optional(),
     budgetCurrency: CurrencySchema.optional(),
