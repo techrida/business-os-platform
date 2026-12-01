@@ -738,6 +738,9 @@ it('lists only the live clean package files of each UAT session and serves them 
   const session = randomUUID(),
     second = randomUUID(),
     draftPackage = randomUUID();
+  const sessionOwned = (
+    await seedPmDocument(f.db, f.scope, { ownerType: 'uat_package', ownerId: second })
+  ).documentId;
   const sent = { status: 'sent_to_customer' as const, sentAt: new Date(), sentBy: f.users.pm };
   await f.systemTx((tx) =>
     tx.insert(uatSessions).values([
@@ -747,7 +750,7 @@ it('lists only the live clean package files of each UAT session and serves them 
         id: session,
         title: 'Package review',
         ...sent,
-        documentIds: [unscanned, infected, removed, otherCustomer, scanned],
+        documentIds: [unscanned, infected, removed, otherCustomer, sessionOwned, scanned],
       },
       {
         ...f.scope,
@@ -755,7 +758,7 @@ it('lists only the live clean package files of each UAT session and serves them 
         id: second,
         title: 'Second review',
         ...sent,
-        documentIds: [otherSession],
+        documentIds: [otherSession, sessionOwned],
       },
       {
         ...f.scope,
@@ -773,10 +776,10 @@ it('lists only the live clean package files of each UAT session and serves them 
   const one = await http(id, '/uat/' + session).expect(200);
   expect(PortalUatSessionSchema.parse(one.body).documents).toEqual(expected);
   const all = PortalUatSessionSchema.array().parse((await http(id, '/uat').expect(200)).body);
-  expect(all.map((s) => [s.id, s.documents.map((d) => d.documentId)])).toEqual([
-    [session, [unscanned, scanned]],
-    [second, [otherSession]],
-  ]);
+  expect(Object.fromEntries(all.map((s) => [s.id, s.documents.map((d) => d.documentId)]))).toEqual({
+    [session]: [unscanned, scanned],
+    [second]: [otherSession, sessionOwned],
+  });
   const versions = await owner.query<{ id: string; storage_key: string }>(
     'select id, storage_key from app.document_versions where document_id = any($1)',
     [[scanned, unscanned]],
@@ -793,7 +796,8 @@ it('lists only the live clean package files of each UAT session and serves them 
 
   const link = (project: string, doc: string) => http(project, '/documents/' + doc + '/link');
   const hidden = (await link(id, randomUUID()).expect(404)).text;
-  for (const doc of [scanned, unscanned, otherSession]) await link(id, doc).expect(200);
+  for (const doc of [scanned, unscanned, otherSession, sessionOwned])
+    await link(id, doc).expect(200);
   for (const doc of [infected, removed, otherCustomer, draftOnly])
     expect((await link(id, doc).expect(404)).text).toBe(hidden);
   for (const doc of [scanned, unscanned])
