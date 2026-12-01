@@ -79,9 +79,10 @@
 #
 # Images: compose.yaml names the app images with a fixed :dev tag. Prod takes the tag from BOS_IMAGE_TAG (default
 # dev), the same way zitadel-login already does, so a release can pin one built tag for migrate, api, worker,
-# workspace, portal and zitadel-login together. Those six set pull_policy: never: the images are built locally, so a
-# mistyped BOS_IMAGE_TAG never pulls an untrusted bos/* image from Docker Hub. The five without a build section fail
-# at start; zitadel-login has one in compose.yaml, so pass --no-build to make a missing tag fail there too.
+# workspace, portal and zitadel-login together (bootstrap-prod's bos/seed-zitadel uses the same tag). Those seven
+# set pull_policy: never: the images are built locally, so a mistyped BOS_IMAGE_TAG never pulls an untrusted bos/*
+# image from Docker Hub. The five without a build section fail at start; zitadel-login and bootstrap-prod have one,
+# so pass --no-build to make a missing tag fail there too.
 #
 # Memory profile: ThinkPad X250 (7.4 GiB RAM). Leave about 1.5 GiB for the OS and the host edge, so the limits of
 # everything that keeps running in core + files + app must sum to <= 5.5 GiB (5632 MiB). Units are MiB. One-shot
