@@ -72,6 +72,11 @@ export const ENDPOINTS = {
   addEmailProviderSmtp: '/admin/v1/email/smtp',
   activateEmailProvider: (id: string) => `/admin/v1/email/${encodeURIComponent(id)}/_activate`,
 
+  // auth v1 (REST) GetMyUser: the user the calling token authenticates as. Verified at tag v4.20.1
+  // (proto/zitadel/auth.proto `get: "/users/me"`, GetMyUserResponse { user: zitadel.user.v1.User }); not yet called
+  // against a live instance.
+  myUser: '/auth/v1/users/me',
+
   // OIDC token endpoint (standard, not a ZITADEL API).
   token: '/oauth/v2/token',
 
@@ -517,6 +522,12 @@ export interface ZitadelPatRevokeApi {
   removePat(userId: string, tokenId: string, orgId?: string): Promise<void>;
 }
 
+/** Production finalize only: who the bootstrap token itself is. */
+export interface ZitadelIdentityApi {
+  /** Auth v1 `GET /auth/v1/users/me`: the user the client's own token authenticates as, with its org. */
+  whoAmI(): Promise<UserInfo & { orgId: string }>;
+}
+
 /** Production bootstrap only: a user looked up by the id it had when first seen, whatever its name is now. */
 export interface ZitadelUserByIdApi {
   /** User v2 `ListUsers` with `inUserIdsQuery`, instance-wide. Undefined when no user has that id. */
@@ -626,6 +637,17 @@ function toUserInfo(
     ...(user.human?.email?.isVerified ? { emailVerified: true } : {}),
   };
 }
+// user.v1.User (proto/zitadel/user.proto): `details.resourceOwner` is the user's org; human or machine is a oneof.
+const MyUserResponse = z.object({
+  user: z.object({
+    id: Str.min(1),
+    preferredLoginName: Str.default(''),
+    state: Str.optional(),
+    details: z.object({ resourceOwner: Str.min(1) }),
+    human: z.object({}).optional(),
+    machine: z.object({ hasSecret: z.boolean().default(false) }).optional(),
+  }),
+});
 const AddSecretResponse = z.object({ clientSecret: Str.min(1) });
 const AuthorizationList = z.object({
   authorizations: z
@@ -779,7 +801,13 @@ const USER_EVENT_CONDITIONS: readonly ExecutionCondition[] = [
 ];
 
 export class ZitadelClient
-  implements ZitadelApi, ZitadelP1Api, ZitadelInstanceApi, ZitadelPatRevokeApi, ZitadelUserByIdApi
+  implements
+    ZitadelApi,
+    ZitadelP1Api,
+    ZitadelInstanceApi,
+    ZitadelPatRevokeApi,
+    ZitadelUserByIdApi,
+    ZitadelIdentityApi
 {
   private readonly transport: Transport;
   private readonly baseUrl: string;
@@ -1016,6 +1044,19 @@ export class ZitadelClient
       'ListUsers(id)',
     );
     return toUserInfo(res.result.find((u) => u.userId === userId));
+  }
+
+  async whoAmI(): Promise<UserInfo & { orgId: string }> {
+    const { user } = parse(MyUserResponse, await this.transport.get(ENDPOINTS.myUser), 'GetMyUser');
+    const kind = user.human ? 'human' : user.machine ? 'machine' : undefined;
+    return {
+      id: user.id,
+      preferredLoginName: user.preferredLoginName,
+      hasSecret: user.machine?.hasSecret ?? false,
+      ...(kind ? { kind } : {}),
+      ...(user.state ? { state: user.state } : {}),
+      orgId: user.details.resourceOwner,
+    };
   }
 
   async createHumanUser(spec: HumanSpec): Promise<UserInfo> {

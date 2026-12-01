@@ -57,6 +57,7 @@ import {
   type AppInfo,
   type OrgLoginPolicyPatch,
   type UserInfo,
+  type ZitadelIdentityApi,
   type ZitadelPatRevokeApi,
   type ZitadelUserByIdApi,
 } from './zitadel-client.js';
@@ -138,7 +139,8 @@ export type ProdApi = Pick<
   | 'deactivateUser'
 > &
   ZitadelPatRevokeApi &
-  ZitadelUserByIdApi;
+  ZitadelUserByIdApi &
+  ZitadelIdentityApi;
 
 /** What is left of the dev seed in Postgres, if anything. */
 export interface DevResidue {
@@ -746,6 +748,7 @@ export interface ProdFinalizeDeps {
     | 'listPats'
     | 'removePat'
     | 'findUserById'
+    | 'whoAmI'
   >;
   /** The bootstrap run that preceded this finalize, in the same process. */
   bootstrap: ProdBootstrapResult;
@@ -811,11 +814,21 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
       `--finalize refused: the first admin is not ${FIRST_ADMIN_IAM_ROLE} on the instance.`,
     );
   }
+  // The account to retire is the one admin.pat authenticates as. A name alone could point at another account that
+  // took over the name of a renamed bootstrap account, leaving the real IAM_OWNER token live.
+  const me = await api.whoAmI();
   const account = await api.findUser(staffOrgId, BOOTSTRAP_SA_USER);
   if (!account) {
     // Deleting the token file without finding the account could leave a live IAM_OWNER token behind.
     throw new Error(
       `--finalize refused: ${BOOTSTRAP_SA_USER} was not found in the staff org, so its token file is kept.`,
+    );
+  }
+  if (me.kind !== 'machine' || me.orgId !== staffOrgId || me.id !== account.id) {
+    throw new Error(
+      `--finalize refused: admin.pat authenticates as ${me.preferredLoginName || me.id} ` +
+        `(${me.kind ?? 'unknown kind'}, org ${me.orgId}), not the ${BOOTSTRAP_SA_USER} machine user of the staff ` +
+        'org, so nothing is deactivated and its token file is kept.',
     );
   }
   const done: string[] = [];
