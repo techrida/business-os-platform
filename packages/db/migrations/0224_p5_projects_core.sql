@@ -828,14 +828,40 @@ CREATE TABLE "app"."project_shared_documents" (
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Triggers. Not SECURITY DEFINER: they read only rows the writing role may read already. Errors are check_violation
--- with the named pseudo-constraint, as 0020 and 0021 do.
+-- with the named pseudo-constraint, as 0020 and 0021 do. A guard that looks up the parent row a rule depends on
+-- refuses the write when it finds none (one statement can write a child before its parent, with a data-modifying
+-- WITH, and the FK is checked only at the end of the statement), rather than skip the rule.
+--
+-- Lock order. Every audited write ends in the tenant audit lock (audit.capture_row, an AFTER trigger, 0008), held
+-- to commit; a statement takes the row locks below first, so within one statement nothing waits on a row while
+-- holding the audit lock. A parent row that writers of its children serialise on is locked FOR NO KEY UPDATE, the
+-- mode an UPDATE of that row takes, so a writer that later updates the parent in the same transaction never
+-- upgrades a lock another transaction shares (FOR SHARE there was a deadlock: two sharers, one waiting on the
+-- other's audit lock, the other upgrading). FOR NO KEY UPDATE does not conflict with the FOR KEY SHARE of FK checks.
+--
+--   writer                                        | locks, in order
+--   ----------------------------------------------+-----------------------------------------------------------------
+--   project UPDATE (completion included)          | project row (the UPDATE), audit lock; no child row lock
+--   closure checklist INSERT/UPDATE/DELETE        | its checklist row (UPDATE/DELETE), project row(s) NO KEY UPDATE
+--                                                 | in id order, audit lock
+--   observation write that makes a blocker        | its observation row (UPDATE), project row NO KEY UPDATE, audit lock
+--   other observation write                       | its observation row (UPDATE), audit lock
+--   budget line INSERT/UPDATE/DELETE              | its line row (UPDATE/DELETE), budget row(s) NO KEY UPDATE in id
+--                                                 | order, audit lock; at commit the same budget rows again
+--   waiver membership INSERT/DELETE               | its membership row (DELETE), waiver row NO KEY UPDATE, audit lock
+--   deferred commit checks (waivers, approvals)   | the rows they read, FOR SHARE, after every statement's locks
+--
+-- A child row is always taken before its parent and a parent never waits on its children (the completion and the
+-- waiver submission read them without locks), so no cycle forms among these statements. A caller whose transaction
+-- made an audited write before one of these already holds the audit lock and would take the parent after it, the
+-- reverse order: it should lock the parent row (SELECT ... FOR NO KEY UPDATE) before its first audited write.
 -- ---------------------------------------------------------------------------------------------------------------
 
 -- projects: a project starts as a Draft (D-P5-01); then the lifecycle moves of PROJECT_STATUS_TRANSITIONS only
 -- (Completed is terminal). Every move into Active needs an approved baseline budget (D-P5-10: approved, or superseded
 -- by an approved revision; neither ever changes back), and Completed needs all five closure checklist rows done or
 -- waived (D-P5-02). The project row is the one point a completion and a checklist write serialise on: the UPDATE
--- holds it, and every checklist write takes it FOR SHARE (project_closure_checklists_guard), so the count below is a
+-- holds it, and every checklist write takes it FOR NO KEY UPDATE (project_closure_checklists_guard), so the count is a
 -- plain read and takes no checklist row lock (taking one could deadlock with a writer that holds its checklist row
 -- and waits for the project). Under READ COMMITTED this statement reads with a fresh snapshot, after any wait for the
 -- project row, so it counts every checklist write that committed before the completion got the row. Completed also
@@ -843,7 +869,8 @@ CREATE TABLE "app"."project_shared_documents" (
 -- observations it lists, so an approved waiver of some of them does not complete the project; a waived observation
 -- always names an approved waiver that covers it, uat_observations_waiver, so open is the one blocking status, as in
 -- hasBlockingObservation). That read is plain too, and serialised the same way: every observation write that makes
--- a blocker locks the project FOR SHARE first (uat_observations_guard), and a completion locks no observation row.
+-- a blocker locks the project FOR NO KEY UPDATE first (uat_observations_guard), and a completion locks no
+-- observation row.
 CREATE FUNCTION "app"."projects_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -906,15 +933,19 @@ CREATE TRIGGER "projects_guard" BEFORE INSERT OR UPDATE ON "app"."projects"
 FOR EACH ROW EXECUTE FUNCTION "app"."projects_guard"();
 --> statement-breakpoint
 
--- project_closure_checklists (D-P5-02): a completed project's checklist never changes. Every write locks its project
--- row FOR SHARE before it is applied, which conflicts with the UPDATE that completes the project: a change waits for
--- a concurrent completion (and then fails), and a completion waits for a concurrent change (and then counts it). An
--- UPDATE or DELETE already holds its checklist row when this BEFORE trigger runs; that is safe because a completion
--- never locks checklist rows (projects_guard counts them with a plain read), so no lock cycle can form. The UAT
--- sign-off item becomes done or waived only while no critical observation of the project is open (D-P5-12; a plain
--- read, so resolve or waive the observations before marking the item in the same transaction). This is an early
--- refusal only: a blocker raised after it is caught by the completion itself (projects_guard). As for observations,
--- a caller that made an audited write earlier in the transaction should lock the project row first.
+-- project_closure_checklists (D-P5-02): a completed project's checklist never changes, and a row keeps the item it
+-- was created as (so a done item cannot be renamed into the UAT sign-off past the blocker check below). Every write
+-- locks its project row FOR NO KEY UPDATE before it is applied (and is refused when the project is not found), which
+-- conflicts with the UPDATE that completes the project: a change waits for a concurrent completion (and then fails),
+-- and a completion waits for a concurrent change (and then counts it). Writers of one project's checklist and
+-- blockers run one at a time, so one that then completes the project in the same transaction already holds the
+-- project row in the UPDATE's own mode and waits for no one (see the lock-order table above). An UPDATE or DELETE
+-- already holds its checklist row when this BEFORE trigger runs; that is safe because a completion never locks
+-- checklist rows (projects_guard counts them with a plain read). The UAT sign-off item becomes done or waived only
+-- while no critical observation of the project is open (D-P5-12; a plain read, so resolve or waive the observations
+-- before marking the item in the same transaction). This is an early refusal only: a blocker raised after it is
+-- caught by the completion itself (projects_guard). A caller that made an audited write earlier in the transaction
+-- should lock the project row FOR NO KEY UPDATE first.
 CREATE FUNCTION "app"."project_closure_checklists_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -923,7 +954,12 @@ DECLARE
 	v_keys uuid[] := ARRAY[]::uuid[];
 	v_project uuid;
 	v_status text;
+	v_found integer := 0;
 BEGIN
+	IF TG_OP = 'UPDATE' AND NEW."item" IS DISTINCT FROM OLD."item" THEN
+		RAISE EXCEPTION 'closure checklist row % keeps its item %', OLD."id", OLD."item"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'project_closure_checklists_item_immutable_check';
+	END IF;
 	IF TG_OP <> 'INSERT' THEN
 		v_keys := v_keys || ARRAY[OLD."tenant_id", OLD."organization_id", OLD."project_id"];
 	END IF;
@@ -935,13 +971,18 @@ BEGIN
 		 WHERE (p."tenant_id" = v_keys[1] AND p."organization_id" = v_keys[2] AND p."id" = v_keys[3])
 		    OR (p."tenant_id" = v_keys[4] AND p."organization_id" = v_keys[5] AND p."id" = v_keys[6])
 		 ORDER BY p."id"
-		 FOR SHARE
+		 FOR NO KEY UPDATE
 	LOOP
+		v_found := v_found + 1;
 		IF v_status = 'completed' THEN
 			RAISE EXCEPTION 'project % is completed and its closure checklist cannot change', v_project
 				USING ERRCODE = 'check_violation', CONSTRAINT = 'project_closure_checklists_completed_check';
 		END IF;
 	END LOOP;
+	IF v_found < (CASE WHEN cardinality(v_keys) = 6 AND v_keys[1:3] IS DISTINCT FROM v_keys[4:6] THEN 2 ELSE 1 END) THEN
+		RAISE EXCEPTION 'closure checklist row of project % has no project to check', v_keys[cardinality(v_keys)]
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'project_closure_checklists_project_missing_check';
+	END IF;
 	IF TG_OP <> 'DELETE' AND NEW."item" = 'uat_signed_off' AND NEW."state" IN ('done', 'waived')
 	   AND (TG_OP = 'INSERT' OR (NEW."state", NEW."waiver_approval_request_id", NEW."project_id")
 	        IS DISTINCT FROM (OLD."state", OLD."waiver_approval_request_id", OLD."project_id"))
@@ -1152,7 +1193,7 @@ EXECUTE FUNCTION "app"."project_budgets_approval"();
 -- budget the write touches (both, when a line moves) is locked first, in id order and FOR NO KEY UPDATE (the mode the
 -- totals check takes at commit, so two writers of one budget queue here rather than deadlock there), and its status
 -- is read under the lock: a concurrent approval either commits first, and this write sees it, or waits for this
--- transaction to commit.
+-- transaction to commit. A write whose budget is not found is refused.
 CREATE FUNCTION "app"."project_budget_lines_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -1161,6 +1202,7 @@ DECLARE
 	v_keys uuid[] := ARRAY[]::uuid[];
 	v_budget uuid;
 	v_status text;
+	v_found integer := 0;
 BEGIN
 	IF TG_OP <> 'INSERT' THEN
 		v_keys := v_keys || ARRAY[OLD."tenant_id", OLD."organization_id", OLD."budget_id"];
@@ -1175,11 +1217,16 @@ BEGIN
 		 ORDER BY b."id"
 		 FOR NO KEY UPDATE
 	LOOP
+		v_found := v_found + 1;
 		IF v_status IN ('approved', 'superseded') THEN
 			RAISE EXCEPTION 'project budget % is % and its lines are immutable', v_budget, v_status
 				USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budget_lines_immutable_check';
 		END IF;
 	END LOOP;
+	IF v_found < (CASE WHEN cardinality(v_keys) = 6 AND v_keys[1:3] IS DISTINCT FROM v_keys[4:6] THEN 2 ELSE 1 END) THEN
+		RAISE EXCEPTION 'project budget line of budget % has no budget to check', v_keys[cardinality(v_keys)]
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budget_lines_budget_missing_check';
+	END IF;
 	IF TG_OP = 'DELETE' THEN
 		RETURN OLD;
 	END IF;
@@ -1397,16 +1444,18 @@ FOR EACH ROW EXECUTE FUNCTION "app"."uat_sessions_guard"();
 --> statement-breakpoint
 
 -- uat_observations (D-P5-12, D-P5-02): an observation keeps its session. A write that makes a blocker (an open
--- critical observation: inserted so, or reopened, or raised to critical) locks its project FOR SHARE first and is
--- refused on a completed project. That lock conflicts with the UPDATE that completes the project, so the two
--- serialise as checklist writes do: the blocker waits for a concurrent completion (and then fails), and a completion
--- waits for the blocker (and then sees it, projects_guard). Lock order: the observation row (an UPDATE holds it
--- already), then the project, then (AFTER triggers) the tenant audit lock; a completion takes the project row, then
--- the audit lock, and locks no observation row, so no cycle can form among these statements. A caller that made an
--- audited write earlier in the same transaction (a sign-off that updates the session, then raises observations)
--- already holds the audit lock and would take the project after it, the reverse of a completion: it should lock the
--- project row FOR SHARE before its first audited write. A write that resolves or keeps a blocker takes no lock (it
--- cannot let a completion through that would otherwise fail).
+-- critical observation: inserted so, or reopened, or raised to critical) locks its project FOR NO KEY UPDATE first
+-- and is refused on a completed project, or when its session (and so its project) is not found. That lock conflicts
+-- with the UPDATE that completes the project, and with checklist writes and other blockers of the project, so they
+-- run one at a time: the blocker waits for a concurrent completion (and then fails), and a completion waits for the
+-- blocker (and then sees it, projects_guard); a transaction that holds it and then updates the project upgrades
+-- nothing. Lock order: the observation row (an UPDATE holds it already), then the project, then (AFTER triggers) the
+-- tenant audit lock; a completion takes the project row, then the audit lock, and locks no observation row (see the
+-- lock-order table above). A caller that made an audited write earlier in the same transaction (a sign-off that
+-- updates the session, then raises observations) already holds the audit lock and would take the project after it,
+-- the reverse of a completion: it should lock the project row FOR NO KEY UPDATE before its first audited write. A
+-- write that resolves or keeps a blocker takes no lock (it cannot let a completion through that would otherwise
+-- fail).
 CREATE FUNCTION "app"."uat_observations_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -1426,7 +1475,11 @@ BEGIN
 		  JOIN "app"."projects" p
 		    ON p."tenant_id" = s."tenant_id" AND p."organization_id" = s."organization_id" AND p."id" = s."project_id"
 		 WHERE s."tenant_id" = NEW."tenant_id" AND s."organization_id" = NEW."organization_id" AND s."id" = NEW."uat_session_id"
-		   FOR SHARE OF p;
+		   FOR NO KEY UPDATE OF p;
+		IF NOT FOUND THEN
+			RAISE EXCEPTION 'uat observation % names session %, which has no project to check', NEW."id", NEW."uat_session_id"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_observations_session_missing_check';
+		END IF;
 		IF v_status = 'completed' THEN
 			RAISE EXCEPTION 'project % is completed and takes no open critical UAT observation', v_project
 				USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_observations_completed_check';
