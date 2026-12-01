@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   refresh: vi.fn(),
   upload: vi.fn(),
+  approval: vi.fn(),
+  document: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('./actions', () => ({ writeChangeRequest: mocks.save }));
@@ -40,10 +42,10 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/lib/api-pm', () => ({
   listPortalComments: vi.fn().mockResolvedValue({ items: [] }),
-  getPmDocument: vi.fn(),
+  getPmDocument: mocks.document,
   latestPmFile: vi.fn(),
 }));
-vi.mock('@/lib/api-kernel', () => ({ getApprovalRequest: vi.fn() }));
+vi.mock('@/lib/api-kernel', () => ({ getApprovalRequest: mocks.approval }));
 vi.mock('@/lib/api-billing', () => ({ getSalesOrder: vi.fn() }));
 vi.mock('@/components/p2/quotations/api', () => ({ listQuotations: vi.fn() }));
 vi.mock('@/components/pm/pm-document-upload', () => ({
@@ -432,5 +434,20 @@ describe('Sales order amendment link', () => {
       (a) => a.textContent === 'View sales order amendment',
     );
     expect(Boolean(link)).toBe(allowed);
+  });
+});
+
+describe('Change request detail', () => {
+  it('shows a missing attachment as unavailable instead of failing the page', async () => {
+    setupDetail('assessing');
+    mocks.detail.mockResolvedValue({
+      ...filled('1000'),
+      id: crId,
+      projectId,
+      documentIds: ['gone'],
+    });
+    mocks.document.mockRejectedValue(new ApiError(404, 'Not found'));
+    await render(await DetailPage({ params, searchParams }));
+    expect(document.body.textContent).toContain('Attachment unavailable');
   });
 });
