@@ -1144,6 +1144,14 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
 
   // List the tokens while the account can still authenticate; deactivating it ends that.
   const pats = await api.listPats(account.id, staffOrgId);
+  const currentToken = parseEnv(await deps.files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+  if (currentToken !== savedToken) {
+    throw new Error(
+      `--finalize refused: the saved provisioner PAT in ${API_ENV_FILE} changed after verification. ` +
+        `Done so far: ${done.join('; ') || 'nothing'}. ${BOOTSTRAP_SA_USER} and admin.pat are kept. ` +
+        'Run bootstrap-prod again, recreate api and worker, then run finalize again with --api-recreated.',
+    );
+  }
   if (await api.deactivateUser(account.id)) {
     done.push(`deactivated ${BOOTSTRAP_SA_USER}`);
   } else {
@@ -1219,6 +1227,15 @@ function argValue(argv: readonly string[], name: string): string | undefined {
   return undefined;
 }
 
+function assertNoPasswordArgument(argv: readonly string[]): void {
+  if (argv.some((arg) => arg === '--admin-password' || arg.startsWith('--admin-password='))) {
+    throw new Error(
+      'bootstrap-prod refused: --admin-password is no longer accepted (shell history and ps would show it). ' +
+        'Use --admin-password-file <path> (- for stdin) or BOS_FIRST_ADMIN_PASSWORD.',
+    );
+  }
+}
+
 /**
  * The first admin from the command line and the environment. The password comes from a file (`-` is stdin) or
  * BOS_FIRST_ADMIN_PASSWORD, never from argv, where shell history and `ps` would show it.
@@ -1228,12 +1245,7 @@ export async function firstAdminFromCli(
   env: Readonly<Record<string, string | undefined>>,
   readText: (path: string) => Promise<string>,
 ): Promise<FirstAdminInput | undefined> {
-  if (argv.some((arg) => arg === '--admin-password' || arg.startsWith('--admin-password='))) {
-    throw new Error(
-      'bootstrap-prod refused: --admin-password is no longer accepted (shell history and ps would show it). ' +
-        'Use --admin-password-file <path> (- for stdin) or BOS_FIRST_ADMIN_PASSWORD.',
-    );
-  }
+  assertNoPasswordArgument(argv);
   const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
   if (!email) return undefined;
   const passwordFile = argValue(argv, '--admin-password-file');
@@ -1264,92 +1276,95 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   // First, before any file or network access.
   assertProdTarget({ issuer, workspaceUrl, portalUrl, hostHeader });
 
-  const firstAdmin = await firstAdminFromCli(argv, env, (path) =>
-    path === '-' ? text(process.stdin) : readFile(path, 'utf8'),
-  );
-  const patFile = env['ZITADEL_ADMIN_PAT_FILE'] ?? '/zitadel/admin/admin.pat';
-  let pat: string;
-  try {
-    pat = (await readFile(patFile, 'utf8')).trim();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    const state = parseEnv(await new DevDir(requiredEnv('BOS_RUNTIME_DIR')).read(STATE_FILE));
-    if (state[STATE_FINALIZED] && !argv.includes('--finalize')) {
-      throw new Error(
-        `bootstrap-prod refused: already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}), ` +
-          `and ${patFile} is gone. A bootstrap run after finalize needs a fresh admin.pat for a reactivated ` +
-          'bos-bootstrap-sa (the token renewal procedure in the runbook).',
-      );
-    }
-    if (state[STATE_FINALIZED]) {
-      console.log(
-        `already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}): ` +
-          `${patFile} was deleted by that finalize, so there is nothing left to do`,
-      );
-      return;
-    }
-    throw new Error(
-      `bootstrap-prod refused: the admin PAT file ${patFile} is missing, and ${STATE_FILE} records no finalize. ` +
-        'Check ZITADEL_ADMIN_PAT_FILE ' +
-        'and that the ZITADEL admin volume is mounted where it points; ZITADEL writes admin.pat there only on the ' +
-        "instance's first start.",
-    );
-  }
-  if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
-
-  const internalUrl = env['ZITADEL_INTERNAL_URL'] ?? 'http://zitadel-api:8080';
-  const clientFor = (token: string): ZitadelClient =>
-    new ZitadelClient({
-      transport: createInternalHttpTransport(internalUrl, token, hostHeader),
-      baseUrl: issuer,
-    });
-  const api = clientFor(pat);
-  const whoAmIWithToken: WhoAmIWithToken = (token) => clientFor(token).whoAmI();
-  const log = (line: string): void => console.log(line);
-  const adminUsername = env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME;
+  assertNoPasswordArgument(argv);
   const files = new DevDir(requiredEnv('BOS_RUNTIME_DIR'));
-  const result = await runProdBootstrap({
-    api,
-    files,
-    store: PgProdStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
-    whoAmIWithToken,
-    log,
-    issuer,
-    workspaceUrl,
-    portalUrl,
-    hostHeader,
-    webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
-    firstInstanceAdminUsername: adminUsername,
-    ...(firstAdmin ? { firstAdmin } : {}),
-    entity: {
-      code: env['BOS_ENTITY_CODE'] || SEED_ENTITY.code,
-      name: env['BOS_ENTITY_NAME'] || SEED_ENTITY.name,
-      legalName: env['BOS_ENTITY_LEGAL_NAME'] || SEED_ENTITY.legalName,
-    },
-  });
-  console.log(
-    result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
-  );
-  if (result.warnings.length > 0) {
-    console.warn(`ATTENTION: ${result.warnings.length} manual step(s) needed:`);
-    for (const line of result.warnings) console.warn(`  ! ${line}`);
-  }
-  if (argv.includes('--finalize')) {
-    for (const line of await finalizeProdBootstrap({
+  await files.withBootstrapLock(async () => {
+    const firstAdmin = await firstAdminFromCli(argv, env, (path) =>
+      path === '-' ? text(process.stdin) : readFile(path, 'utf8'),
+    );
+    const patFile = env['ZITADEL_ADMIN_PAT_FILE'] ?? '/zitadel/admin/admin.pat';
+    let pat: string;
+    try {
+      pat = (await readFile(patFile, 'utf8')).trim();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      const state = parseEnv(await files.read(STATE_FILE));
+      if (state[STATE_FINALIZED] && !argv.includes('--finalize')) {
+        throw new Error(
+          `bootstrap-prod refused: already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}), ` +
+            `and ${patFile} is gone. A bootstrap run after finalize needs a fresh admin.pat for a reactivated ` +
+            'bos-bootstrap-sa (the token renewal procedure in the runbook).',
+        );
+      }
+      if (state[STATE_FINALIZED]) {
+        console.log(
+          `already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}): ` +
+            `${patFile} was deleted by that finalize, so there is nothing left to do`,
+        );
+        return;
+      }
+      throw new Error(
+        `bootstrap-prod refused: the admin PAT file ${patFile} is missing, and ${STATE_FILE} records no finalize. ` +
+          'Check ZITADEL_ADMIN_PAT_FILE ' +
+          'and that the ZITADEL admin volume is mounted where it points; ZITADEL writes admin.pat there only on the ' +
+          "instance's first start.",
+      );
+    }
+    if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
+
+    const internalUrl = env['ZITADEL_INTERNAL_URL'] ?? 'http://zitadel-api:8080';
+    const clientFor = (token: string): ZitadelClient =>
+      new ZitadelClient({
+        transport: createInternalHttpTransport(internalUrl, token, hostHeader),
+        baseUrl: issuer,
+      });
+    const api = clientFor(pat);
+    const whoAmIWithToken: WhoAmIWithToken = (token) => clientFor(token).whoAmI();
+    const log = (line: string): void => console.log(line);
+    const adminUsername = env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME;
+    const result = await runProdBootstrap({
       api,
       files,
+      store: PgProdStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
       whoAmIWithToken,
-      bootstrap: result,
-      adminUsername,
-      adminAlreadyRetired: argv.includes('--admin-already-retired'),
-      apiRecreated: argv.includes('--api-recreated'),
-      patFile,
-      removeFile: (path) => rm(path, { force: true }),
       log,
-    })) {
-      console.log(`finalize: ${line}`);
+      issuer,
+      workspaceUrl,
+      portalUrl,
+      hostHeader,
+      webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
+      firstInstanceAdminUsername: adminUsername,
+      ...(firstAdmin ? { firstAdmin } : {}),
+      entity: {
+        code: env['BOS_ENTITY_CODE'] || SEED_ENTITY.code,
+        name: env['BOS_ENTITY_NAME'] || SEED_ENTITY.name,
+        legalName: env['BOS_ENTITY_LEGAL_NAME'] || SEED_ENTITY.legalName,
+      },
+    });
+    console.log(
+      result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
+    );
+    if (result.warnings.length > 0) {
+      console.warn(`ATTENTION: ${result.warnings.length} manual step(s) needed:`);
+      for (const line of result.warnings) console.warn(`  ! ${line}`);
     }
-  }
+    if (argv.includes('--finalize')) {
+      for (const line of await finalizeProdBootstrap({
+        api,
+        files,
+        whoAmIWithToken,
+        bootstrap: result,
+        adminUsername,
+        adminAlreadyRetired: argv.includes('--admin-already-retired'),
+        apiRecreated: argv.includes('--api-recreated'),
+        patFile,
+        removeFile: (path) => rm(path, { force: true }),
+        log,
+      })) {
+        console.log(`finalize: ${line}`);
+      }
+    }
+  });
 }
 
 const entry = process.argv[1];

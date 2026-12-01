@@ -10,6 +10,7 @@ import {
   stat,
   type FileHandle,
 } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 
 import { z } from 'zod';
@@ -33,6 +34,38 @@ export interface DevFiles {
  */
 export class DevDir implements DevFiles {
   constructor(private readonly dir: string) {}
+
+  async withBootstrapLock(run: () => Promise<void>): Promise<void> {
+    await mkdir(this.dir, { recursive: true, mode: 0o700 });
+    const path = join(this.dir, 'bootstrap-prod.lock');
+    let handle: FileHandle;
+    try {
+      handle = await open(path, 'wx', 0o600);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      throw new Error(
+        `Another bootstrap-prod run may be in progress (lock: ${path}). If a run crashed, check ` +
+          'docker ps and delete the lock by hand only after confirming no bootstrap-prod container is running.',
+      );
+    }
+    try {
+      try {
+        await handle.writeFile(
+          JSON.stringify({
+            pid: process.pid,
+            hostname: hostname(),
+            time: new Date().toISOString(),
+          }) + '\n',
+        );
+      } finally {
+        await handle.close();
+      }
+      await this.fixPermissions(path);
+      await run();
+    } finally {
+      await rm(path);
+    }
+  }
 
   async read(name: string): Promise<string | undefined> {
     try {

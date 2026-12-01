@@ -1453,12 +1453,15 @@ describe('finalizeProdBootstrap', () => {
     const provisionerId = api.userIdOf(PROVISIONER_USER);
     api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat' }]);
     const listPats = api.listPats.bind(api);
-    vi.spyOn(api, 'listPats').mockImplementation(async (userId, orgId) => {
+    vi.spyOn(api, 'listPats').mockImplementation(async (userId) => {
       if (userId === api.userIdOf(BOOTSTRAP_SA_USER)) {
         const saved = parseEnv(await files.read(API_ENV_FILE));
-        await files.write(API_ENV_FILE, renderEnv({ ...saved, ZITADEL_PROVISIONER_TOKEN: 'changed' }));
+        await files.write(
+          API_ENV_FILE,
+          renderEnv({ ...saved, ZITADEL_PROVISIONER_TOKEN: 'changed' }),
+        );
       }
-      return listPats(userId, orgId);
+      return listPats(userId);
     });
     await expect(finalizeProdBootstrap(deps)).rejects.toThrow(
       /saved provisioner PAT.*changed.*Done so far:.*retired first-instance admin.*revoked 1 old PAT.*admin\.pat.*kept/i,
@@ -1933,39 +1936,30 @@ describe('main after a finalize', () => {
     expect(await files.read('bootstrap-prod.lock')).toBe('other run');
   });
 
-  it('holds the lock while reading state and releases it after success', async () => {
-    const { runtime } = await withoutAdminPat(renderEnv({ FINALIZED_AT: NOW.toISOString() }));
-    const read = DevDir.prototype.read;
-    let owner: string | undefined;
-    vi.spyOn(DevDir.prototype, 'read').mockImplementation(async function (this: DevDir, name) {
-      if (name === STATE_FILE) owner = await read.call(this, 'bootstrap-prod.lock');
-      return read.call(this, name);
-    });
-    await expect(main(['--finalize'])).resolves.toBeUndefined();
-    expect(owner).toBeDefined();
-    const metadata = JSON.parse(owner ?? '{}') as { pid: number; hostname: string; time: string };
-    expect(metadata.pid).toBe(process.pid);
-    expect(metadata.hostname).toBeTruthy();
-    expect(new Date(metadata.time).toISOString()).toBe(metadata.time);
-    expect(await new DevDir(runtime).read('bootstrap-prod.lock')).toBeUndefined();
-  });
-
-  it('holds the lock while reading state and releases it after an error', async () => {
-    const { runtime } = await withoutAdminPat(undefined);
-    const read = DevDir.prototype.read;
-    let owner: string | undefined;
-    vi.spyOn(DevDir.prototype, 'read').mockImplementation(async function (this: DevDir, name) {
-      if (name === STATE_FILE) owner = await read.call(this, 'bootstrap-prod.lock');
-      return read.call(this, name);
-    });
-    await expect(main(['--finalize'])).rejects.toThrow(/admin PAT file .* is missing/);
-    expect(owner).toBeDefined();
-    const metadata = JSON.parse(owner ?? '{}') as { pid: number; hostname: string; time: string };
-    expect(metadata.pid).toBe(process.pid);
-    expect(metadata.hostname).toBeTruthy();
-    expect(new Date(metadata.time).toISOString()).toBe(metadata.time);
-    expect(await new DevDir(runtime).read('bootstrap-prod.lock')).toBeUndefined();
-  });
+  it.each([
+    ['success', renderEnv({ FINALIZED_AT: NOW.toISOString() })],
+    ['an error', undefined],
+  ] as const)(
+    'holds the lock while reading state and releases it after %s',
+    async (_outcome, state) => {
+      const { runtime } = await withoutAdminPat(state);
+      const read = DevDir.prototype.read;
+      let owner: string | undefined;
+      vi.spyOn(DevDir.prototype, 'read').mockImplementation(async function (this: DevDir, name) {
+        if (name === STATE_FILE) owner = await read.call(this, 'bootstrap-prod.lock');
+        return read.call(this, name);
+      });
+      const run = main(['--finalize']);
+      if (state) await expect(run).resolves.toBeUndefined();
+      else await expect(run).rejects.toThrow(/admin PAT file .* is missing/);
+      expect(owner).toBeDefined();
+      const metadata = JSON.parse(owner ?? '{}') as { pid: number; hostname: string; time: string };
+      expect(metadata.pid).toBe(process.pid);
+      expect(metadata.hostname).toBeTruthy();
+      expect(new Date(metadata.time).toISOString()).toBe(metadata.time);
+      expect(await new DevDir(runtime).read('bootstrap-prod.lock')).toBeUndefined();
+    },
+  );
 
   it('says "already finalized" and succeeds, touching nothing, when the state file records the finalize', async () => {
     const state = renderEnv({
