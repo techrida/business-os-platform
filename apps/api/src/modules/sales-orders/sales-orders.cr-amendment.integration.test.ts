@@ -1,7 +1,7 @@
 // Integration tests of SalesOrdersService.applyChangeRequestAmendment (P5-U3 S2, option A: the CR amount is PRE-VAT)
 // on a real Postgres (Testcontainers, needs Docker in WSL). Real: migrations as bos_owner, queries as bos_app (0020's
-// checks and the deferred schedule-sum trigger run at each commit), AuditService, LedgerService, the idempotency table,
-// InvoiceDraftingService.draftFromSchedule (the priceSlice path the amended order must price through); orders are
+// checks and the deferred schedule-sum trigger run at each commit), AuditService (its rows are the replay record, read
+// back through audit.read_events), LedgerService, InvoiceDraftingService.draftFromSchedule (the priceSlice path the amended order must price through); orders are
 // confirmed from a quotation accepted by the real RecordOutcomeService, as sales-orders.delivery-billing.integration
 // .test.ts does (its setup is copied here, trimmed). Faked: the request context, notify (a spy) and authz.assert (the
 // real pure can()). An "issued" invoice is moved draft -> approved -> issued by SQL, as sales-orders.integration.test.ts
@@ -34,11 +34,12 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { waitForWaiters } from '../../../test/support/race';
 import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
-import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import type { NotifyService } from '../../platform/notify/notify.service';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
 import type { MoneyService } from '../../platform/settings/money.service';
@@ -58,7 +59,7 @@ import {
 import { QuotationOutcomeService } from '../quotations/outcome/quotation-outcome.service';
 import { RecordOutcomeService } from '../quotations/outcome/record-outcome.service';
 import { PricingService } from '../quotations/pricing/pricing.service';
-import type { ChangeRequestAmendmentInput } from './cr-amendment';
+import type { ChangeRequestAmendmentInput, ChangeRequestAmendmentResult } from './cr-amendment';
 import { SalesOrdersService } from './sales-orders.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -568,6 +569,101 @@ describe('SalesOrdersService.applyChangeRequestAmendment: increase', () => {
     expect((await statusOf(amend({ ...cr, priceDelta: '20000.00' }))).status).toBe(422);
   });
 
+  it('is idempotent across actors: the same CR applied by a user after the system actor answers the first result and adds nothing', async () => {
+    const orderId = await confirmedOrderId();
+    const cr = amendment(orderId);
+    const first = await amend(cr);
+    expect(first).toMatchObject({ mode: 'appended', scheduleLineSeq: 4, replayed: false });
+    const user: Actor = { kind: 'user', id: f.ownerUserId, correlationId: 'test-corr-2' };
+    expect(user.id).not.toBe(SYSTEM.id);
+    const before = await orderRow(orderId);
+    const again = await withTx(db, scopeA, user, (tx) =>
+      service.applyChangeRequestAmendment(tx, scopeA, user, cr),
+    );
+    expect(again).toEqual({ ...first, replayed: true });
+    expect(await soLines(orderId)).toHaveLength(2);
+    expect(await lineRows(orderId)).toHaveLength(4);
+    expect(await orderRow(orderId)).toEqual(before);
+    expect(await amendAudits(orderId)).toHaveLength(1);
+    // A descope replayed by another actor answers its stored mode too (credit_note_required here).
+    const descope = amendment(orderId, {
+      priceDelta: '-100.00',
+      priceDeltaNpr: '-100.00',
+      descopeMode: 'credit_note',
+    });
+    expect(await amend(descope)).toMatchObject({ mode: 'credit_note_required', replayed: false });
+    expect(
+      await withTx(db, scopeA, user, (tx) =>
+        service.applyChangeRequestAmendment(tx, scopeA, user, descope),
+      ),
+    ).toEqual({ mode: 'credit_note_required', salesOrderId: orderId, replayed: true });
+    expect(creditNoteNotices(descope.changeRequestId)).toHaveLength(1);
+  });
+
+  it('keeps bucket-level VAT rounding: 13% on 100.04 + 10.04 is 14.31 on the bucket (+1.30, not a standalone 1.31), and the invoices close it exactly', async () => {
+    // Base 100.04 at 13%: VAT 13.0052 -> 13.01, total 113.05.
+    const orderId = await confirmedOrderId([{ unitPrice: '100.04', taxCodeId: f.taxCodeVat13Id }]);
+    expect(await taxRows(orderId)).toEqual([
+      expect.objectContaining({ base: '100.04', tax: '13.01' }),
+    ]);
+    // +10.04: bucket base 110.08, VAT 14.3104 -> 14.31, so the VAT grows by 1.30 (10.04 alone would be 1.3052 -> 1.31).
+    expect(
+      await amend(amendment(orderId, { priceDelta: '10.04', priceDeltaNpr: '10.04' })),
+    ).toMatchObject({ mode: 'appended', scheduleLineSeq: 4 });
+    expect(await taxRows(orderId)).toEqual([
+      expect.objectContaining({ base: '110.08', tax: '14.31' }),
+    ]);
+    expect(await orderRow(orderId)).toMatchObject({
+      taxableAmount: '110.08',
+      taxAmount: '14.31',
+      total: '124.39',
+    });
+    expect(await lineBySeq(orderId, 4)).toMatchObject({ status: 'planned', amount: '11.34' });
+    expect(await liveLineSum(orderId)).toBe('124.39');
+
+    await draftInvoice(orderId, 1);
+    for (const seq of [2, 3, 4]) {
+      await markBillable(orderId, seq);
+      await draftInvoice(orderId, seq);
+    }
+    const { rows } = await ownerPool.query<{
+      id: string;
+      total: string;
+      taxable_amount: string;
+      tax_amount: string;
+      base: string;
+      tax: string;
+    }>(
+      `SELECT i.id, i.total, i.taxable_vat_amount AS taxable_amount, i.tax_amount, s.base, s.tax
+         FROM app.invoices i JOIN app.invoice_tax_summary s ON s.invoice_id = i.id
+        WHERE i.sales_order_id = $1 AND i.kind = 'tax_invoice' AND i.status <> 'discarded'
+        ORDER BY i.created_at, i.id`,
+      [orderId],
+    );
+    const schedule = await lineRows(orderId);
+    expect(rows).toHaveLength(4);
+    for (const [i, inv] of rows.entries()) {
+      // Every invoice is priced as its schedule line, and total = taxable + tax on it and on its one bucket.
+      expect(inv.total).toBe(schedule[i]!.amount);
+      expect(new Dec(inv.taxable_amount).plus(inv.tax_amount).toFixed(2)).toBe(inv.total);
+      expect({ base: inv.base, tax: inv.tax }).toEqual({
+        base: inv.taxable_amount,
+        tax: inv.tax_amount,
+      });
+    }
+    // The final remainder invoice takes exactly what the earlier ones left of the amended bucket.
+    const earlier = rows.slice(0, 3);
+    const sumOf = (xs: readonly string[]) => xs.reduce((a, b) => a.plus(b), new Dec(0));
+    expect(rows[3]).toMatchObject({
+      total: '11.34',
+      base: new Dec('110.08').minus(sumOf(earlier.map((r) => r.base))).toFixed(2),
+      tax: new Dec('14.31').minus(sumOf(earlier.map((r) => r.tax))).toFixed(2),
+    });
+    const billed = await invoicedTotals(orderId);
+    expect(billed.total).toBe('124.39');
+    expect(billed.byCode.get(f.taxCodeVat13Id)).toEqual({ base: '110.08', tax: '14.31' });
+  });
+
   it('needs taxCodeId on an order with several tax codes (422 tax_code_required, 422 invalid_tax_code)', async () => {
     const orderId = await confirmedOrderId([
       { unitPrice: '100000.00', taxCodeId: f.taxCodeVat13Id },
@@ -737,5 +833,107 @@ describe('SalesOrdersService.applyChangeRequestAmendment: descope', () => {
     expect(await orderRow(orderId)).toEqual(before);
     expect(await lineRows(orderId)).toEqual(linesBefore);
     expect(creditNoteNotices(cr.changeRequestId)).toHaveLength(1);
+  });
+});
+
+/**
+ * `first` is applied in a transaction that stays open (holding the order lock) until `second`, in a transaction of
+ * its own, is seen waiting on a lock; then `first` commits and `second` goes on. Both run with `audit: 'lazy'`, so the
+ * tenant audit-chain lock (taken at the first audited write) cannot serialise them before the order lock does: the
+ * order row lock is what orders the two.
+ */
+async function firstHoldsOrder(
+  first: ChangeRequestAmendmentInput,
+  second: ChangeRequestAmendmentInput,
+): Promise<{
+  waited: boolean;
+  a: PromiseSettledResult<ChangeRequestAmendmentResult>;
+  b: PromiseSettledResult<ChangeRequestAmendmentResult>;
+}> {
+  let applied!: () => void;
+  const appliedNow = new Promise<void>((resolve) => (applied = resolve));
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const a = withTx(
+    db,
+    scopeA,
+    SYSTEM,
+    async (tx) => {
+      const result = await service.applyChangeRequestAmendment(tx, scopeA, SYSTEM, first);
+      applied();
+      await released;
+      return result;
+    },
+    { audit: 'lazy' },
+  );
+  await Promise.race([appliedNow, a]);
+  let bSettled = false;
+  const b = withTx(
+    db,
+    scopeA,
+    SYSTEM,
+    (tx) => service.applyChangeRequestAmendment(tx, scopeA, SYSTEM, second),
+    { audit: 'lazy' },
+  ).finally(() => {
+    bSettled = true;
+  });
+  const wait = await waitForWaiters(ownerPool, 1, () => bSettled, 3_000);
+  release();
+  const [ra, rb] = await Promise.allSettled([a, b]);
+  return { waited: wait.reached, a: ra, b: rb };
+}
+
+describe('SalesOrdersService.applyChangeRequestAmendment: two amendments on one order at once', () => {
+  // Seq 2 is made billable, so only seq 3 (1,009,090.00) is planned. The increase (+100,000.00) adds 113,000.00 as
+  // seq 4; the descope (-900,000.00) takes 1,017,000.00 VAT-inclusive, which fits only with seq 4 planned too.
+  const increaseOf = (orderId: string) =>
+    amendment(orderId, { priceDelta: '100000.00', priceDeltaNpr: '100000.00' });
+  const descopeOf = (orderId: string) =>
+    amendment(orderId, { priceDelta: '-900000.00', priceDeltaNpr: '-900000.00' });
+
+  it('increase first: the waiting descope sees the new planned line under the order lock and trims it', async () => {
+    const orderId = await confirmedOrderId();
+    await markBillable(orderId, 2);
+    const { version } = await orderRow(orderId);
+    const r = await firstHoldsOrder(increaseOf(orderId), descopeOf(orderId));
+    expect(r.waited).toBe(true);
+    expect(r.a).toMatchObject({
+      status: 'fulfilled',
+      value: { mode: 'appended', scheduleLineSeq: 4, replayed: false },
+    });
+    expect(r.b).toMatchObject({
+      status: 'fulfilled',
+      value: { mode: 'reduced_planned_lines', touchedSeqs: [4, 3], replayed: false },
+    });
+    // 5,045,450.00 + 113,000.00 - 1,017,000.00.
+    expect(await orderRow(orderId)).toMatchObject({
+      taxableAmount: '3665000.00',
+      taxAmount: '476450.00',
+      total: '4141450.00',
+      version: version + 2,
+    });
+    expect(await lineBySeq(orderId, 4)).toMatchObject({ status: 'cancelled', amount: '113000.00' });
+    expect(await lineBySeq(orderId, 3)).toMatchObject({ status: 'planned', amount: '105090.00' });
+    expect(await liveLineSum(orderId)).toBe('4141450.00');
+  });
+
+  it('descope first: it cannot fit and asks for a credit note; the waiting increase then appends; both commit', async () => {
+    const orderId = await confirmedOrderId();
+    await markBillable(orderId, 2);
+    const { version } = await orderRow(orderId);
+    const descope = descopeOf(orderId);
+    const r = await firstHoldsOrder(descope, increaseOf(orderId));
+    expect(r.waited).toBe(true);
+    expect(r.a).toMatchObject({
+      status: 'fulfilled',
+      value: { mode: 'credit_note_required', replayed: false },
+    });
+    expect(r.b).toMatchObject({
+      status: 'fulfilled',
+      value: { mode: 'appended', scheduleLineSeq: 4, replayed: false },
+    });
+    expect(await orderRow(orderId)).toMatchObject({ total: '5158450.00', version: version + 1 });
+    expect(await liveLineSum(orderId)).toBe('5158450.00');
+    expect(creditNoteNotices(descope.changeRequestId)).toHaveLength(1);
   });
 });
