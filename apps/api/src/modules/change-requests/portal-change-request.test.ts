@@ -19,6 +19,7 @@ const request: ChangeRequestDto = {
   nprEquivalent: '-100.00',
   requiresSignedAddendum: false,
   signedAddendumDocumentId: null,
+  revisedQuotationId: randomUUID(),
   scopeImpact: 'Internal assessment',
   effortHours: '4',
   timelineImpactDays: -2,
@@ -37,7 +38,12 @@ it('returns only portal fields and preserves the signed customer price', () => {
   const result = portalChangeRequest(request);
   expect(Object.keys(result).sort()).toEqual([...PORTAL_CHANGE_REQUEST_KEYS].sort());
   expect(result).toMatchObject({ priced: true, amount: '-100.00', timelineImpactDays: -2 });
-  for (const key of ['internalCostImpactNpr', 'marginImpactPct', 'effortHours']) {
+  for (const key of [
+    'internalCostImpactNpr',
+    'marginImpactPct',
+    'effortHours',
+    'revisedQuotationId',
+  ]) {
     expect(result).not.toHaveProperty(key);
   }
 });

@@ -856,6 +856,18 @@ describe('change requests (D-P5-08, carry-forward 2)', () => {
     marginImpactPct: '-2.5',
   };
 
+  it('distinguishes omitted assessment links and costs from explicit clears', () => {
+    const { internalCostImpactNpr: _cost, marginImpactPct: _margin, ...visible } = assessment;
+    expect(changeRequests.ChangeRequestAssessmentSchema.parse(visible)).toEqual(visible);
+    const cleared = {
+      ...visible,
+      internalCostImpactNpr: null,
+      marginImpactPct: null,
+      revisedQuotationId: null,
+    };
+    expect(changeRequests.ChangeRequestAssessmentSchema.parse(cleared)).toEqual(cleared);
+  });
+
   it('accepts a priced descope and refuses one without a price, with mismatched signs, or priced at zero', () => {
     expect(changeRequests.ChangeRequestAssessmentSchema.safeParse(assessment).success).toBe(true);
     expect(

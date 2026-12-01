@@ -1,6 +1,10 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import { PortalChangeRequestSchema, type ChangeRequestDto } from '@bos/contracts';
+import {
+  PortalChangeRequestSchema,
+  type ChangeRequestDto,
+  type ChangeRequestAssessment,
+} from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
@@ -103,8 +107,12 @@ async function create(projectId?: string) {
   hidden(row);
   return row;
 }
-async function assess(cr: ChangeRequestDto, amount: string, cost = '50.00') {
-  const row = await svc.assess(cr.id, {
+async function assess(
+  cr: ChangeRequestDto,
+  amount: string,
+  overrides: Partial<ChangeRequestAssessment> = {},
+) {
+  return svc.assess(cr.id, {
     expectedVersion: cr.version,
     scopeImpact: 'Revise scope',
     effortHours: '4',
@@ -114,11 +122,8 @@ async function assess(cr: ChangeRequestDto, amount: string, cost = '50.00') {
     currency: 'NPR',
     amount,
     nprEquivalent: amount,
-    internalCostImpactNpr: cost,
-    marginImpactPct: '1.5',
+    ...overrides,
   });
-  hidden(row);
-  return row;
 }
 function submit(cr: ChangeRequestDto, signedAddendumDocumentId?: string) {
   return svc.submit(cr.id, { expectedVersion: cr.version, signedAddendumDocumentId }, randomUUID());
@@ -141,6 +146,43 @@ function act(cr: ChangeRequestDto, action: 'approve' | 'return' | 'reject') {
     randomUUID(),
   );
 }
+it('retains the revised quotation on reassessment until explicitly cleared', async () => {
+  const project = await f.seedProject('draft');
+  const { quotationId } = await f.seedConfirmedSalesOrder(project.customerPartyId);
+  const cr = await create(project.projectId);
+  const linked = await assess(cr, '100.00', { revisedQuotationId: quotationId });
+  expect((await svc.get(cr.id)).revisedQuotationId).toBe(quotationId);
+  const retained = await assess(linked, '120.00');
+  expect((await svc.get(cr.id)).revisedQuotationId).toBe(quotationId);
+  await assess(retained, '120.00', { revisedQuotationId: null });
+  expect((await svc.get(cr.id)).revisedQuotationId).toBeNull();
+});
+it.each([
+  { internalCostImpactNpr: '50.00' },
+  { internalCostImpactNpr: null },
+  { marginImpactPct: '1.5' },
+  { marginImpactPct: null },
+])('denies a PM without cost access when the assessment includes %j', async (fields) => {
+  const cr = await create();
+  await expect(assess(cr, '100.00', fields)).rejects.toMatchObject({
+    status: 403,
+    response: { code: 'forbidden' },
+  });
+});
+it('lets a cost reader clear the cost and margin explicitly', async () => {
+  const cr = await create();
+  f.as('pmo');
+  const set = await assess(cr, '100.00', {
+    internalCostImpactNpr: '50.00',
+    marginImpactPct: '1.5',
+  });
+  expect(set).toMatchObject({ internalCostImpactNpr: '50.00', marginImpactPct: '1.5000' });
+  await assess(set, '100.00', { internalCostImpactNpr: null, marginImpactPct: null });
+  expect(await svc.get(cr.id)).toMatchObject({
+    internalCostImpactNpr: null,
+    marginImpactPct: null,
+  });
+});
 it('holds the attachment decision stable until the document transaction commits', async () => {
   const cr = await create();
   const policy = new ChangeRequestDocumentOwnerPolicy(crOwnerLoader(f.db), () =>
@@ -200,7 +242,13 @@ it('serializes submission and a document mutation while the evidence version is 
 });
 
 it('removes both spellings of cost and margin from the visible audit trail', async () => {
-  const cr = await assess(await create(), '100.00');
+  const created = await create();
+  f.as('pmo');
+  const cr = await assess(created, '100.00', {
+    internalCostImpactNpr: '50.00',
+    marginImpactPct: '1.5',
+  });
+  f.as('pm');
   const events = await f.audit.list(f.scope, { entityId: cr.id, limit: 100 });
   expect(events.some((e) => e.action === 'change_request.assessed')).toBe(true);
   expect(events.some((e) => JSON.stringify(e.after).includes('internal_cost_impact_npr'))).toBe(
@@ -273,7 +321,13 @@ it.each([
   expect(approval.steps.map((step) => step.roleKey)).toEqual(roles);
 });
 it('enforces separation of duties and filters cost in CR and approval reads', async () => {
-  const cr = await assess(await create(), '10.00');
+  const created = await create();
+  f.as('pmo');
+  const cr = await assess(created, '10.00', {
+    internalCostImpactNpr: '50.00',
+    marginImpactPct: '1.5',
+  });
+  f.as('pm');
   f.approverRoles.finance!.push(f.users.pm);
   try {
     const routed = await submit(cr);
@@ -347,7 +401,7 @@ it.each([
   { amount: '-100.00', mode: 'credit_note_required', total: '1130.00' },
   { amount: '-600.00', mode: 'credit_note_required', total: '1130.00', billed: true },
 ])(
-  'applies both approvals through plan and order ($mode, $amount)',
+  'preserves assessed cost through a PM timeline edit and applies the budget and order ($mode, $amount)',
   async ({ amount, mode, total, ...seed }) => {
     const order = await f.seedConfirmedSalesOrder();
     const { projectId } = await f.seedProject('active', order);
@@ -379,16 +433,23 @@ it.each([
       });
     }
     const before = await f.readProject(projectId);
-    const cr = await assess(
-      await create(projectId),
-      amount,
-      mode === 'appended' ? '50.00' : '-50.00',
-    );
+    const created = await create(projectId);
+    f.as('pmo');
+    const cost = mode === 'appended' ? '50.00' : '-50.00';
+    const assessed = await assess(created, amount, {
+      internalCostImpactNpr: cost,
+      marginImpactPct: '1.5',
+      timelineImpactDays: 1,
+    });
+    f.as('pm');
+    const cr = await assess(assessed, amount, { timelineImpactDays: 2 });
+    hidden(cr);
     const signed = await file(cr.id);
     const routed = await submit(cr, signed);
     f.as('finance');
     await act(routed, 'approve');
     const pending = await svc.get(cr.id);
+    expect(pending).toMatchObject({ internalCostImpactNpr: cost, marginImpactPct: '1.5000' });
     const decide = (customerPartyId: string) =>
       f.projectTx((tx, actor) =>
         svc.recordCustomerCrDecision(tx, f.scope, actor, {
