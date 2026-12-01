@@ -1,17 +1,28 @@
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
 
-import { ListProjectsQuerySchema, ProjectListResponseSchema } from '@bos/contracts';
+import {
+  ListProjectsQuerySchema,
+  ProjectDtoSchema,
+  ProjectListResponseSchema,
+} from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../platform/db/tx';
+import { ProjectsLifecycleService } from './projects-lifecycle.service';
+import { ProjectsController } from './projects.controller';
 import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
+let app: INestApplication;
 let testDb: TestDatabase;
 let ownerPool: Pool;
 let appPool: Pool;
@@ -58,9 +69,21 @@ beforeAll(async () => {
   otherOrgId = (await other.seedProject('draft')).projectId;
   const tenant = await createProjectsFixture(connections);
   otherTenantId = (await tenant.seedProject('draft')).projectId;
+  await f.systemTx((tx) =>
+    tx.execute(sql`INSERT INTO app.project_team_members
+      (tenant_id, organization_id, project_id, user_id, project_role)
+      VALUES (${f.scope.tenantId}, ${f.scope.organizationId}, ${draftId}, ${f.users.sales}, 'Engineer')`),
+  );
+  const module = await Test.createTestingModule({
+    controllers: [ProjectsController],
+    providers: [{ provide: ProjectsLifecycleService, useValue: f.lifecycle }],
+  }).compile();
+  app = module.createNestApplication();
+  await app.init();
 }, 120_000);
 
 afterAll(async () => {
+  await app?.close();
   await appPool?.end();
   await ownerPool?.end();
   await testDb?.drop();
@@ -128,5 +151,72 @@ describe('GET projects service list', () => {
     await expect(f.lifecycle.get(otherPmId)).rejects.toMatchObject({ status: 404 });
     f.asUser(f.users.pm, 'customer_user');
     await expect(f.lifecycle.list(query())).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe('GET /v1/projects team read reach', () => {
+  it.each(['own', 'department'] as const)('lists the team project at %s scope', async (scope) => {
+    f.as('sales');
+    const current = f.caller.current.bind(f.caller);
+    const spy = vi.spyOn(f.caller, 'current').mockImplementation(() => {
+      const c = current();
+      const grants = new Map(c.principal.grants);
+      grants.set('project.read', scope);
+      return { ...c, principal: { ...c.principal, grants } };
+    });
+    try {
+      const response = await request(app.getHttpServer() as Server)
+        .get('/v1/projects')
+        .expect(200);
+      expect(response.headers['x-total-count']).toBe('1');
+      expect(ids(ProjectListResponseSchema.parse(response.body))).toEqual([draftId]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it.each(['own', 'department'] as const)('opens the team project at %s scope', async (scope) => {
+    f.as('sales');
+    const current = f.caller.current.bind(f.caller);
+    const spy = vi.spyOn(f.caller, 'current').mockImplementation(() => {
+      const c = current();
+      const grants = new Map(c.principal.grants);
+      grants.set('project.read', scope);
+      return { ...c, principal: { ...c.principal, grants } };
+    });
+    try {
+      const response = await request(app.getHttpServer() as Server)
+        .get(`/v1/projects/${draftId}`)
+        .expect(200);
+      expect(ProjectDtoSchema.parse(response.body).id).toBe(draftId);
+      await request(app.getHttpServer() as Server)
+        .get(`/v1/projects/${otherPmId}`)
+        .expect(404);
+      await request(app.getHttpServer() as Server)
+        .get(`/v1/projects/${otherOrgId}`)
+        .expect(404);
+      await request(app.getHttpServer() as Server)
+        .get(`/v1/projects/${otherTenantId}`)
+        .expect(404);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('still lists and opens projects for their manager at own scope', async () => {
+    f.asUser(f.users.pm, 'sales');
+    const response = await request(app.getHttpServer() as Server)
+      .get('/v1/projects')
+      .expect(200);
+    expect(ids(ProjectListResponseSchema.parse(response.body))).toEqual(
+      expect.arrayContaining([draftId, plannedId]),
+    );
+    expect(response.headers['x-total-count']).toBe('2');
+    await request(app.getHttpServer() as Server)
+      .get(`/v1/projects/${draftId}`)
+      .expect(200);
+    await request(app.getHttpServer() as Server)
+      .get(`/v1/projects/${otherPmId}`)
+      .expect(404);
   });
 });
