@@ -872,6 +872,30 @@ describe('runProdBootstrap', () => {
     expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN']).not.toBe(token);
   });
 
+  it.each([
+    ['no expiry on either side', undefined],
+    ['an unparsable expiry', 'not-a-date'],
+    ['less than 30 days left', '2026-12-10T10:00:00Z'],
+  ])('mints a fresh provisioner PAT when the saved one has %s', async (_label, expiry) => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    const saved = parseEnv(await files.read(API_ENV_FILE));
+    delete saved['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
+    await files.write(API_ENV_FILE, renderEnv(saved));
+    const id = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(
+      id,
+      (api.pats.get(id) ?? []).map(({ id: patId }) =>
+        expiry === undefined ? { id: patId } : { id: patId, expirationDate: expiry },
+      ),
+    );
+    const run = await runProdBootstrap(deps);
+    expect(run.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
+    expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN']).not.toBe(
+      saved['ZITADEL_PROVISIONER_TOKEN'],
+    );
+  });
+
   it('saves a minted provisioner PAT with its id before a later step can fail', async () => {
     const { api, files, deps } = setup();
     api.createTarget = () => Promise.reject(new Error('not reached'));
