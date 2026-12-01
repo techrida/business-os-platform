@@ -173,14 +173,20 @@ Standing step, on the first release only: set each `ghcr.io/techrida/bos-*` pack
 
 Deploy the previous release tag and restore the pre-deploy database dump. Migrations only go forward; rolling the images back without the dump leaves a newer schema.
 
-Not yet run on a real server. From the new bundle's directory, stop everything that holds a database connection, then replace both databases with the dumps from upgrade step 3:
+Not yet run on a real server. From the new bundle's directory, check that `pg_restore` can read both dumps from upgrade step 3, stop everything that holds a database connection, then replace both databases with the dumps. The subshell stops at the first error: a dump that does not read back stops it before any database is dropped:
 
 ```sh
-$DC --profile core --profile app --profile files stop api worker workspace portal zitadel-api zitadel-login backup-scheduler
-for db in bos zitadel; do
-  $DC --profile core exec -T -u postgres postgres dropdb --force --if-exists "$db"
-  $DC --profile core exec -T -u postgres postgres pg_restore --create -d postgres < "/var/backups/bos/pre-{{tag}}-$db.dump"
-done
+(
+  set -e
+  for db in bos zitadel; do
+    $DC --profile core exec -T -u postgres postgres pg_restore --list < "/var/backups/bos/pre-{{tag}}-$db.dump" > /dev/null
+  done
+  $DC --profile core --profile app --profile files stop api worker workspace portal zitadel-api zitadel-login backup-scheduler
+  for db in bos zitadel; do
+    $DC --profile core exec -T -u postgres postgres dropdb --force --if-exists "$db"
+    $DC --profile core exec -T -u postgres postgres pg_restore --exit-on-error --create -d postgres < "/var/backups/bos/pre-{{tag}}-$db.dump"
+  done
+)
 ```
 
 Then, from the old bundle's directory, start the previous release with its own compose files: `$DC --profile core --profile app --profile files up -d --wait` if it ships `scripts/bos-dc.sh`, else the raw `docker compose` line above with its paths.
