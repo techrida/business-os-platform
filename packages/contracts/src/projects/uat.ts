@@ -67,11 +67,22 @@ export const UatObservationDtoSchema = z.strictObject({
 });
 export type UatObservationDto = z.infer<typeof UatObservationDtoSchema>;
 
-/** Whether any critical observation is still open (neither fixed, waived nor closed): it blocks closure and billing. */
+/**
+ * Whether any critical observation still blocks closure and billing: one that is open, or marked waived without
+ * naming the approval of its waiver. The database lets an observation be waived only by an approved waiver of its
+ * session (uat_observations_waiver), so a waived row read from it always names one.
+ */
 export function hasBlockingObservation(
-  observations: readonly Pick<UatObservationDto, 'severity' | 'status'>[],
+  observations: readonly Pick<
+    UatObservationDto,
+    'severity' | 'status' | 'waiverApprovalRequestId'
+  >[],
 ): boolean {
-  return observations.some((o) => o.severity === 'critical' && o.status === 'open');
+  return observations.some(
+    (o) =>
+      o.severity === 'critical' &&
+      (o.status === 'open' || (o.status === 'waived' && o.waiverApprovalRequestId === null)),
+  );
 }
 
 /**

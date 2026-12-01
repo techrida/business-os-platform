@@ -8,7 +8,14 @@
 import { z } from 'zod';
 
 import { CurrencySchema, DecimalString, RateString } from '../money.js';
-import { P5ExpectedVersionSchema, P5ReasonSchema, p5Date, p5DateTime, p5Id } from './common.js';
+import {
+  decimalToHundredths,
+  P5ExpectedVersionSchema,
+  P5ReasonSchema,
+  p5Date,
+  p5DateTime,
+  p5Id,
+} from './common.js';
 
 /** D-P5-03: the default length of a full working day, in hours. A half day is half of it. */
 export const DEFAULT_WORKDAY_HOURS = '8.0' as const;
@@ -23,12 +30,22 @@ export const TIME_UNITS = ['hours', 'half_day', 'full_day'] as const;
 export const TimeUnitSchema = z.enum(TIME_UNITS);
 export type TimeUnit = z.infer<typeof TimeUnitSchema>;
 
-/** Hours an entry stands for: its own hours, or half or all of the workday (D-P5-03). Two decimals. */
+/** `n / d` for non-negative integers, rounded half up (half away from zero, as Postgres rounds numeric). */
+function divideHalfUp(n: bigint, d: bigint): bigint {
+  return (n * 2n + d) / (d * 2n);
+}
+
+/**
+ * Hours an entry stands for: its own hours, or half or all of the workday (D-P5-03). Two decimals, computed in
+ * hundredths so it equals timesheet_entries_hours_check: a half day is round(workday_hours / 2, 2), so a workday of
+ * 8.03 gives 4.02 and 7.05 gives 3.53 (floating point would give 4.01 and 3.52).
+ */
 export function entryHours(unit: TimeUnit, quantity: string, workdayHours: string): string {
-  const q = Number(quantity);
-  const day = Number(workdayHours);
-  const hours = unit === 'hours' ? q : unit === 'half_day' ? q * (day / 2) : q * day;
-  return hours.toFixed(2);
+  const q = decimalToHundredths(quantity);
+  const day = decimalToHundredths(workdayHours);
+  const perUnit = unit === 'hours' ? 100n : unit === 'half_day' ? divideHalfUp(day, 2n) : day;
+  const hundredths = divideHalfUp(q * perUnit, 100n);
+  return `${(hundredths / 100n).toString()}.${(hundredths % 100n).toString().padStart(2, '0')}`;
 }
 
 export const TIMESHEET_STATUSES = [
