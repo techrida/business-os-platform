@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import type { ChangeRequestDto } from '@bos/contracts';
+import { PortalChangeRequestSchema, type ChangeRequestDto } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
@@ -213,7 +213,7 @@ it('removes both spellings of cost and margin from the visible audit trail', asy
   expect(events.every((e) => e.entityType === 'project_change_requests')).toBe(true);
 });
 
-it('binds portal submission to the customer party and hides cost fields', async () => {
+it('binds portal submission to the customer party and returns the portal contract', async () => {
   const project = await f.seedProject('draft');
   const raise = (customerPartyId: string) =>
     f.projectTx((tx, actor) =>
@@ -228,7 +228,14 @@ it('binds portal submission to the customer party and hides cost fields', async 
       }),
     );
   await expect(raise(await f.seedCustomer())).rejects.toMatchObject({ status: 404 });
-  hidden(await raise(project.customerPartyId.toUpperCase()));
+  const submitted = await raise(project.customerPartyId.toUpperCase());
+  expect(PortalChangeRequestSchema.parse(submitted)).toMatchObject({
+    status: 'submitted',
+    title: 'Portal request',
+    priced: false,
+    currency: null,
+    amount: null,
+  });
 });
 it('requires assessment before routing', async () => {
   const cr = await create();
@@ -394,13 +401,21 @@ it.each([
       );
     await expect(decide(await f.seedCustomer())).rejects.toMatchObject({ status: 404 });
     const approved = await decide(order.customerPartyId.toUpperCase());
-    hidden(approved);
+    expect(PortalChangeRequestSchema.parse(approved)).toMatchObject({
+      id: cr.id,
+      status: 'approved',
+      priced: true,
+      currency: 'NPR',
+      amount,
+      timelineImpactDays: 2,
+    });
     const policy = new ChangeRequestDocumentOwnerPolicy(crOwnerLoader(f.db), () =>
       Promise.resolve(false),
     );
     expect(await policy.canAttach(f.scope, cr.id, undefined, signed)).toBe(false);
     f.asUser(f.users.finance, 'accountant');
     const controller = new ChangeRequestsController(svc);
+    const { version } = await svc.get(cr.id);
     if (mode === 'appended') {
       const secondTax = randomUUID();
       await f.systemTx(async (tx) => {
@@ -409,16 +424,14 @@ it.each([
         await tx.execute(sql`insert into app.sales_order_tax_summary(tenant_id,organization_id,sales_order_id,tax_code_id,label,rate,base,tax)
           values (${f.scope.tenantId},${f.scope.organizationId},${order.salesOrderId},${secondTax},'Zero',0,0,0)`);
       });
-      await expect(
-        controller.apply(cr.id, { expectedVersion: approved.version }),
-      ).rejects.toMatchObject({
+      await expect(controller.apply(cr.id, { expectedVersion: version })).rejects.toMatchObject({
         status: 422,
         response: { code: 'tax_code_required' },
       });
     }
     const applied = await controller.apply(cr.id, {
       ...(mode === 'appended' ? { taxCodeId: taxId.toUpperCase() } : {}),
-      expectedVersion: approved.version,
+      expectedVersion: version,
       descopeMode:
         'billed' in seed
           ? 'reduce_planned_lines'
