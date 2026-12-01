@@ -120,19 +120,27 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
 
 1. Verify and unpack the new bundle beside the old one (as in first install, step 1). Read "Environment keys" and "Manual steps" below. If keys were added, re-run `scripts/make-prod-env.sh --out "$BOS_ENV_FILE"`, which only fills in missing keys. Do each manual step at the point it names.
 
-2. Take a pre-deploy dump of both databases:
-
-   ```sh
-   install -d -m 700 /var/backups/bos
-   for db in bos zitadel; do
-     $DC --profile core exec -T -u postgres postgres pg_dump -Fc --create -d "$db" > "/var/backups/bos/pre-{{tag}}-$db.dump"
-   done
-   ```
-
-3. Pull the new images:
+2. Pull the new images. Nothing is stopped yet:
 
    ```sh
    $DC --profile core --profile app --profile files pull
+   ```
+
+3. Stop everything that writes to a database, then take a pre-deploy dump of both, so no write lands after the dump. Each dump is written to a temp file and gets its final name only after `pg_restore --list` reads it back. The subshell stops at the first error without closing your shell; if it does, nothing is deployed yet: fix the cause and run it again, or start the stopped services again from the old bundle's directory with `$DC --profile core --profile app --profile files up -d --wait`:
+
+   ```sh
+   (
+     set -e
+     umask 077
+     install -d -m 700 /var/backups/bos
+     $DC --profile core --profile app --profile files stop api worker workspace portal zitadel-login zitadel-api
+     for db in bos zitadel; do
+       dump="/var/backups/bos/pre-{{tag}}-$db.dump"
+       $DC --profile core exec -T -u postgres postgres pg_dump -Fc --create -d "$db" > "$dump.tmp"
+       $DC --profile core exec -T -u postgres postgres pg_restore --list < "$dump.tmp" > /dev/null
+       mv "$dump.tmp" "$dump"
+     done
+   )
    ```
 
 4. Deploy. migrate runs first, as a dependency of api and worker:
@@ -165,7 +173,7 @@ Standing step, on the first release only: set each `ghcr.io/techrida/bos-*` pack
 
 Deploy the previous release tag and restore the pre-deploy database dump. Migrations only go forward; rolling the images back without the dump leaves a newer schema.
 
-Not yet run on a real server. From the new bundle's directory, stop everything that holds a database connection, then replace both databases with the dumps from upgrade step 2:
+Not yet run on a real server. From the new bundle's directory, stop everything that holds a database connection, then replace both databases with the dumps from upgrade step 3:
 
 ```sh
 $DC --profile core --profile app --profile files stop api worker workspace portal zitadel-api zitadel-login backup-scheduler
