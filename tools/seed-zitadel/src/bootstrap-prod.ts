@@ -820,45 +820,44 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
   }
   const done: string[] = [];
 
-  if (adminUsername !== BOOTSTRAP_SA_USER) {
-    const recordedId = bootstrap.firstInstanceAdminUserId;
-    const admin = recordedId ? await api.findUserById(recordedId) : undefined;
-    if (!admin) {
-      if (!deps.adminAlreadyRetired) {
-        throw new Error(
-          (recordedId
-            ? `--finalize refused: the first-instance admin recorded in ${STATE_FILE} (id ${recordedId}) was not found. `
-            : `--finalize refused: no id of the first-instance admin ${adminUsername} is recorded in ${STATE_FILE}. `) +
-            'Make sure that account is deactivated or deleted in the ZITADEL console, then run finalize again with ' +
-            '--admin-already-retired.',
-        );
-      }
-      log(
-        `finalize: first-instance admin not found; --admin-already-retired given, nothing to retire`,
-      );
-    } else if (admin.id === account.id || admin.id === firstAdminUserId) {
+  // By the recorded id, whatever ZITADEL_ADMIN_USERNAME says now: a changed setting must not skip the retirement.
+  const recordedId = bootstrap.firstInstanceAdminUserId;
+  const admin = recordedId ? await api.findUserById(recordedId) : undefined;
+  if (!admin) {
+    if (!deps.adminAlreadyRetired) {
       throw new Error(
-        `--finalize refused: the recorded first-instance admin resolves to the bootstrap account or the first admin.`,
+        (recordedId
+          ? `--finalize refused: the first-instance admin recorded in ${STATE_FILE} (id ${recordedId}) was not found. `
+          : `--finalize refused: no id of the first-instance admin ${adminUsername} is recorded in ${STATE_FILE}. `) +
+          'Make sure that account is deactivated or deleted in the ZITADEL console, then run finalize again with ' +
+          '--admin-already-retired.',
       );
-    } else {
-      const deactivated = await api.deactivateUser(admin.id);
-      // ListUsers reads a projection that can lag behind the deactivation.
-      const deadline = Date.now() + (deps.retireWaitMs ?? 10_000);
-      let state: string | undefined;
-      for (;;) {
-        state = (await api.findUserById(admin.id))?.state;
-        if (state === INACTIVE_STATE || Date.now() >= deadline) break;
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      }
-      if (state !== INACTIVE_STATE) {
-        throw new Error(
-          `--finalize refused: the first-instance admin ${adminUsername} is still ${state ?? 'in an unknown state'} ` +
-            `after deactivation, so ${BOOTSTRAP_SA_USER} and its token file are kept.`,
-        );
-      }
-      if (deactivated) done.push(`retired first-instance admin ${adminUsername} (deactivated)`);
-      else log(`finalize: first-instance admin ${adminUsername} was already deactivated`);
     }
+    log(
+      `finalize: first-instance admin not found; --admin-already-retired given, nothing to retire`,
+    );
+  } else if (admin.id === account.id || admin.id === firstAdminUserId) {
+    throw new Error(
+      `--finalize refused: the recorded first-instance admin resolves to the bootstrap account or the first admin.`,
+    );
+  } else {
+    const deactivated = await api.deactivateUser(admin.id);
+    // ListUsers reads a projection that can lag behind the deactivation.
+    const deadline = Date.now() + (deps.retireWaitMs ?? 10_000);
+    let state: string | undefined;
+    for (;;) {
+      state = (await api.findUserById(admin.id))?.state;
+      if (state === INACTIVE_STATE || Date.now() >= deadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (state !== INACTIVE_STATE) {
+      throw new Error(
+        `--finalize refused: the first-instance admin ${adminUsername} is still ${state ?? 'in an unknown state'} ` +
+          `after deactivation, so ${BOOTSTRAP_SA_USER} and its token file are kept.`,
+      );
+    }
+    if (deactivated) done.push(`retired first-instance admin ${adminUsername} (deactivated)`);
+    else log(`finalize: first-instance admin ${adminUsername} was already deactivated`);
   }
 
   // List the tokens while the account can still authenticate; deactivating it ends that.
