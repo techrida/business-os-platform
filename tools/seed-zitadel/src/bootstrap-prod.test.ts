@@ -1717,6 +1717,21 @@ describe('main after a finalize', () => {
     expect(await new DevDir(runtime).read(STATE_FILE)).toBe(state);
   });
 
+  it('refuses a plain bootstrap run after finalize, so a forgotten admin.pat during renewal is not read as success', async () => {
+    const state = renderEnv({
+      FIRST_INSTANCE_ADMIN_USER_ID: 'user-1',
+      FINALIZED_AT: NOW.toISOString(),
+    });
+    const { runtime } = await withoutAdminPat(state);
+    const message = await main([]).then(
+      () => '',
+      (error: Error) => error.message,
+    );
+    expect(message).toMatch(/already finalized/);
+    expect(message).toMatch(/admin\.pat/);
+    expect(await readdir(runtime)).toEqual([STATE_FILE]);
+  });
+
   it.each([
     ['no state file', undefined],
     ['a state file without the finalize marker', 'FIRST_INSTANCE_ADMIN_USER_ID=user-1\n'],
