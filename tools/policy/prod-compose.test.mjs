@@ -773,6 +773,29 @@ test('make-prod-env.sh reads SMTP_URL from a file or stdin, and warns that --smt
   }
 });
 
+test("make-prod-env.sh treats an existing SMTP_URL='' as unset: it warns, and a URL given later fills it", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const out = join(dir, '.env');
+    writeFileSync(out, "SMTP_URL=''\n", { mode: 0o600 });
+    const runtime = join(dir, 'runtime');
+    const empty = spawnScript(['--out', out, '--runtime-dir', runtime], { dir });
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.match(empty.stderr, /SMTP_URL is empty/);
+
+    const urlFile = join(dir, 'smtp-url');
+    writeFileSync(urlFile, 'smtps://u:p@smtp.example.com:465\n', { mode: 0o600 });
+    runScript(['--out', out, '--runtime-dir', runtime, '--smtp-url-file', urlFile], { dir });
+    assert.equal(
+      parseEnv(readWithMode(out).text).SMTP_URL,
+      'smtps://u:p@smtp.example.com:465',
+      "an empty SMTP_URL='' was kept instead of filled",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------- pinned networks
 
 /** An IPv4 address as a 32-bit unsigned number, and back. */
