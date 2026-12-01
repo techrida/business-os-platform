@@ -24,8 +24,7 @@ export async function handOver(sales: Page, pm: Page, orderId: string) {
   ]) {
     await sales.getByLabel(label, { exact: true }).fill('Phase 5 delivery agreement: ' + label);
   }
-  const attach = sales.getByRole('button', { name: 'Attach', exact: true });
-  if (await attach.count()) await attach.click();
+  await sales.getByRole('button', { name: 'Attach', exact: true }).first().click();
   await sales.getByRole('button', { name: 'Save Draft' }).click();
   const submit = sales.getByRole('button', { name: 'Submit for PM Review' });
   await submit.click();

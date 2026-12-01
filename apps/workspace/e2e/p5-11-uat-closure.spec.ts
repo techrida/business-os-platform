@@ -32,7 +32,8 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
   const contexts: BrowserContext[] = [pm.context];
   const page = pm.page;
   const dialog = page.getByRole('dialog');
-  const title = 'Final acceptance ' + Date.now();
+  const runId = Date.now();
+  const title = `Final acceptance ${runId}`;
   async function customer(state: string) {
     const context = await browser.newContext({ storageState: state, baseURL: portal! });
     contexts.push(context);
@@ -60,7 +61,7 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
     await dialog.getByLabel('Package title').fill(title);
     await pickFromCombobox(page, 'Milestone', title, title);
     await dialog.getByLabel('Test case 1 title').fill('Check customer report');
-    const packageFile = 'customer-test-plan.pdf';
+    const packageFile = `customer-test-plan-${runId}.pdf`;
     const attachments = dialog.getByRole('region', { name: 'Documents' });
     await attachments.locator('input[type=file]').setInputFiles({
       name: packageFile,
@@ -92,6 +93,7 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
       .getByRole('listitem')
       .filter({ hasText: packageFile });
     await expect(packageRow.getByText(packageFile, { exact: true })).toBeVisible();
+    await expect(packageRow.getByText('Not scanned', { exact: true })).toHaveCount(0);
     await captureBoth(admin, '22-uat-package-files');
     await packageRow.getByRole('button', { name: 'Preview' }).click();
     const preview = admin.getByRole('dialog', { name: packageFile });

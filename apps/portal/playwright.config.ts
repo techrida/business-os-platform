@@ -11,6 +11,7 @@ const caFile = path.resolve(__dirname, process.env.BOS_E2E_CA_FILE ?? '../../.de
 // Without an explicitly configured stack the fixture-gated specs can still be listed/skipped.
 const origins = [
   ...(baseURL ? [baseURL, process.env.BOS_E2E_AUTH_ORIGIN ?? 'https://auth.localhost'] : []),
+  ...(process.env.BASE_URL ? [process.env.BASE_URL] : []),
   ...(workspace ? [workspace, process.env.BOS_E2E_AUTH_ORIGIN ?? 'https://auth.localhost'] : []),
 ];
 
