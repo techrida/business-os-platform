@@ -130,16 +130,17 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
 Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` nor `/var/lib/bos/runtime`, from the unpacked bundle (first install step 1), in this order. Nothing in core may start before step 4: zitadel-api on an empty `zitadel` database creates a new instance.
 
-1. Put the env file and the runtime directory back. `scripts/bos-dc.sh` needs the env file, so no `$DC` runs before this. Replace `<archive>` with the archive's path; `/root/bos-restore` keeps the PAT for step 3:
+1. Put the env file and the runtime directory back. `scripts/bos-dc.sh` needs the env file, so no `$DC` runs before this. Replace `<archive>` with the archive's path. The archive is unpacked into a new, empty directory (`$restore`, 0700) that keeps the PAT for step 3: run steps 1 to 3 in the same shell:
 
    ```sh
+   restore=$(mktemp -d)
    (
      set -e
      umask 077
-     install -d -m 700 /root/bos-restore /etc/bos /var/lib/bos
-     tar -xzf <archive> -C /root/bos-restore
-     cp -a /root/bos-restore/etc/bos/bos.env /etc/bos/bos.env
-     cp -a /root/bos-restore/var/lib/bos/runtime /var/lib/bos/runtime
+     install -d -m 700 /etc/bos /var/lib/bos
+     tar -xzf <archive> -C "$restore"
+     cp -a "$restore/etc/bos/bos.env" /etc/bos/bos.env
+     cp -a "$restore/var/lib/bos/runtime" /var/lib/bos/runtime
    )
    ```
 
@@ -149,19 +150,21 @@ Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` 
    $DC --profile core --profile app --profile files --profile tools pull
    ```
 
-3. Put `login-client.pat` back into the `bos_zitadel-bootstrap` volume. zitadel-login cannot reach ZITADEL without it, and a restored instance never writes it again. It belongs to the login image's user (uid 1001), mode 0600: zitadel-login does not run as root, so it must own the file it reads:
+3. Put `login-client.pat` back into the `zitadel-bootstrap` volume (`-v zitadel-bootstrap:` is the compose volume key, so Compose picks the volume of the active project). zitadel-login cannot reach ZITADEL without it, and a restored instance never writes it again. It belongs to the login image's user (uid 1001), mode 0600: zitadel-login does not run as root, so it must own the file it reads:
 
    ```sh
    (
      set -e
-     $DC --profile core run --rm --no-deps -T --user 0 --entrypoint sh -v bos_zitadel-bootstrap:/restore zitadel-login \
+     $DC --profile core run --rm --no-deps -T --user 0 --entrypoint sh -v zitadel-bootstrap:/restore zitadel-login \
        -c 'umask 077 && cat > /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat && chmod 0600 /restore/login-client.pat' \
-       < /root/bos-restore/zitadel-bootstrap/login-client.pat
-     rm -rf /root/bos-restore
+       < "$restore/zitadel-bootstrap/login-client.pat"
+     rm -rf "$restore"
    )
    ```
 
-4. Start postgres alone and restore both databases from the backups (the restore runbook) before anything else in core starts:
+4. Restore both databases before anything else in core starts:
+   - From the pgBackRest backup (physical, the one `backup/backup.sh` takes and the restore drill proves): restore it into the empty `pgdata` volume while postgres is stopped, before postgres starts, as the restore runbook says. postgres then starts on the restored files, as in step 5.
+   - From a logical dump instead (upgrade step 3's `pre-<tag>-*.dump`): start postgres alone, then `pg_restore --exit-on-error --create -d postgres` each dump, as in "Rollback":
 
    ```sh
    $DC --profile core up -d --wait postgres
