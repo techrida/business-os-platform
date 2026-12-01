@@ -7,7 +7,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -269,6 +269,28 @@ describe('DOCUMENTS_SCAN_MODE=off: an upload is finished without a scanner', () 
       expect(scannedAudits(v.versionId)).toEqual([SKIPPED]);
     }
     expect(sweepQueue.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('DOCUMENTS_SCAN_MODE=off: a lost file', () => {
+  it('ends scan_failed in the sweep, so it is not listed again and the next stuck version is still finished', async () => {
+    const lost = await upload(serviceIn('clamav'));
+    const next = await upload(serviceIn('clamav'));
+    await unlink(storage.quarantinePath((await row(lost.versionId)).storage_key));
+
+    const result = await offSweeper().sweep(new Date(Date.now() + 16 * MINUTE));
+
+    expect(result).toMatchObject({ finished: 1, missing: 1, requeued: 0 });
+    expect(await row(lost.versionId)).toMatchObject({ status: 'scan_failed', scan_engine: null });
+    expect(await row(next.versionId)).toMatchObject({
+      status: 'clean',
+      scan_engine: UNSCANNED_ENGINE,
+    });
+    // A second sweep finds nothing left to do.
+    expect(await offSweeper().sweep(new Date(Date.now() + 32 * MINUTE))).toMatchObject({
+      finished: 0,
+      missing: 0,
+    });
   });
 });
 
