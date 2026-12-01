@@ -246,21 +246,15 @@ test('Phase 5 runs in order on one worker with scanning restored before UAT', ()
     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   );
   const diskFiles = [
-    ...readdirSync(new URL('../apps/workspace/e2e/', import.meta.url)).filter(
-      (f) => /^p5-.*\.spec\.ts$/.test(f) && f !== 'p5-01-qa-fixtures.spec.ts',
+    ...readdirSync(new URL('../apps/workspace/e2e/', import.meta.url)).filter((f) =>
+      /^p5-.*\.spec\.ts$/.test(f),
     ),
     ...readdirSync(new URL('../apps/portal/e2e/', import.meta.url)).filter((f) =>
       /^p5-.*\.spec\.ts$/.test(f),
     ),
   ].sort();
-  assert.deepEqual(
-    journeyFiles
-      .map((m) => m[0])
-      .filter((f) => f !== 'p5-01-qa-fixtures.spec.ts')
-      .sort(),
-    diskFiles,
-  );
-  assert.match(step, /contains\(inputs\.spec_filter, 'p5-'\)/);
+  assert.deepEqual(journeyFiles.map((m) => m[0]).sort(), diskFiles);
+  assert.match(step, /\[\[ \$REPEAT_EACH =~ \^\[1-9\]\[0-9\]\*\$ \]\]/);
   assert.match(step, /BOS_E2E_REPORT_DIR="playwright-report\/\$report"/);
   assert.match(step, /--workers=1 --repeat-each=1/);
   assert.match(step, /for \(\(pass = 1; pass <= REPEAT_EACH; pass\+\+\)\); do/);
@@ -270,6 +264,7 @@ test('Phase 5 runs in order on one worker with scanning restored before UAT', ()
   );
   const scanMode = readFileSync(new URL('../.github/qa/scan-mode.sh', import.meta.url), 'utf8');
   assert.match(scanMode, /WORKER_HEALTH_URL:-http:\/\/127\.0\.0\.1:3339\/health/);
+  assert.match(scanMode, /did not exit after SIGKILL/);
 });
 
 test('Phase 5 exports its required project and three portal sessions', () => {

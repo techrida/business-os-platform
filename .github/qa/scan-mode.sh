@@ -25,6 +25,10 @@ stop() {
         kill -0 "$pid" 2>/dev/null || return 0
         sleep 0.1
       done
+      if kill -0 "$pid" 2>/dev/null; then
+        echo "$1 ($pid) did not exit after SIGKILL" >&2
+        return 1
+      fi
     fi
   fi
 }
