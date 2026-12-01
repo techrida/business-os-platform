@@ -444,6 +444,26 @@ describe('P5 projects and delivery lifecycle', () => {
     const hours = await entry('hours', '2.50');
     expect(half.hours).toBe('4.00');
     expect(hours.hours).toBe('2.50');
+    async function assertStoredTime(entry: TimesheetEntryDto, status: string, rate: string | null) {
+      expect(await get<TimesheetEntryDto>(times + '/entries/' + entry.id, 'finance')).toMatchObject(
+        {
+          status,
+          frozenCostRate: rate,
+          approvalRequestId: entry.approvalRequestId,
+        },
+      );
+      expect(
+        (
+          await world.pool.query(
+            'SELECT status,frozen_cost_rate,approval_request_id FROM app.timesheet_entries WHERE id=$1',
+            [entry.id],
+          )
+        ).rows,
+      ).toEqual([{ status, frozen_cost_rate: rate, approval_request_id: entry.approvalRequestId }]);
+    }
+    for (const original of [half, hours]) {
+      await assertStoredTime(original, 'draft', null);
+    }
     const submitted = await post<TimesheetEntryDto[]>(
       times + '/entries/submit',
       'employee',
@@ -452,6 +472,17 @@ describe('P5 projects and delivery lifecycle', () => {
       },
       200,
     );
+    expect(submitted.map((e) => e.id).sort()).toEqual([half.id, hours.id].sort());
+    const requests = submitted.map((e) => e.approvalRequestId);
+    expect(requests).toEqual([expect.any(String), expect.any(String)]);
+    expect(new Set(requests).size).toBe(2);
+    for (const original of [half, hours]) {
+      await assertStoredTime(
+        submitted.find((e) => e.id === original.id)!,
+        'submitted',
+        null,
+      );
+    }
     async function decide(id: string, who: string) {
       const req = await approval(id);
       const result = await post<{ results: { outcome: string }[] }>(
@@ -465,22 +496,18 @@ describe('P5 projects and delivery lifecycle', () => {
       );
       expect(result.results).toEqual([expect.objectContaining({ outcome: 'done' })]);
     }
-    for (const e of submitted) {
-      await decide(e.approvalRequestId!, 'head');
-      expect((await get<TimesheetEntryDto>(times + '/entries/' + e.id, 'finance')).status).toBe(
+    for (const e of submitted) await decide(e.approvalRequestId!, 'head');
+    for (const original of [half, hours]) {
+      await assertStoredTime(
+        submitted.find((e) => e.id === original.id)!,
         'line_manager_approved',
+        null,
       );
-      await decide(e.approvalRequestId!, 'pm');
-      const approved = await get<TimesheetEntryDto>(times + '/entries/' + e.id, 'finance');
-      expect(approved).toMatchObject({ status: 'approved', frozenCostRate: hourlyRate });
-      expect(
-        (
-          await world.pool.query(
-            'SELECT status,frozen_cost_rate FROM app.timesheet_entries WHERE id=$1',
-            [e.id],
-          )
-        ).rows,
-      ).toEqual([{ status: 'approved', frozen_cost_rate: hourlyRate }]);
+    }
+    for (const e of submitted) await decide(e.approvalRequestId!, 'pm');
+    for (const original of [half, hours]) {
+      const e = submitted.find((e) => e.id === original.id)!;
+      await assertStoredTime(e, 'approved', hourlyRate);
       const own = await get<TimesheetEntryDto>(times + '/entries/' + e.id, 'employee');
       expect(own.status).toBe('approved');
       expect(own).not.toHaveProperty('frozenCostRate');
