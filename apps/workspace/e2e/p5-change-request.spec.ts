@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { signInAs, type Signed } from './helpers/memo-flow';
-import { projectId, capture } from './helpers/p5-project';
+import { projectId, captureBoth } from './helpers/p5-project';
 import { minimalPdf } from './helpers/pdf-fixture';
 import { approveInboxRequest } from './helpers/fixture-flow';
 import { chooseOption, selectByLabel } from './helpers/select';
@@ -16,7 +16,7 @@ test('a priced customer change requires signed evidence, internal and customer a
   test.skip(
     !id ||
       !state ||
-      !existsSync(state!) ||
+      !existsSync(state) ||
       !portal ||
       !process.env.BASE_URL ||
       !process.env.BOS_DEV_PERSONAS_FILE,
@@ -84,7 +84,7 @@ test('a priced customer change requires signed evidence, internal and customer a
     const decide = form.getByRole('button', { name: 'Record decision' });
     await expect(decide).toBeDisabled();
     await expect(form.getByText(/price change exceeds NPR 100,000/)).toBeVisible();
-    await capture(page, '11-change-addendum');
+    await captureBoth(page, '11-change-addendum');
     await form.getByLabel('Signed PO or addendum').setInputFiles(file);
     await decide.click();
     await expect(form).toBeHidden();
