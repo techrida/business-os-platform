@@ -1,5 +1,15 @@
 // Everything the seed writes to `.dev/`, plus the token inspection used for risk R7.
-import { chmod, chown, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  chown,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  type FileHandle,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { z } from 'zod';
@@ -40,17 +50,39 @@ export class DevDir implements DevFiles {
     }
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     // Temp file plus rename: a crash mid-write leaves the old file whole, and some of these files hold
-    // secrets ZITADEL shows only once.
+    // secrets ZITADEL shows only once. The fsyncs make that hold for a power loss too: the data reaches disk
+    // before the rename can expose it, and the rename itself only once the directory is synced.
     const temp = join(this.dir, `.${name}.${process.pid}.tmp`);
     try {
-      await writeFile(temp, content, { mode: 0o600 });
+      const handle = await open(temp, 'w', 0o600);
+      try {
+        await handle.writeFile(content, 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
       await this.fixPermissions(temp);
       await rename(temp, join(this.dir, name));
     } catch (error) {
       await rm(temp, { force: true });
       throw error;
     }
+    await this.syncDir();
     return true;
+  }
+
+  private async syncDir(): Promise<void> {
+    let handle: FileHandle | undefined;
+    try {
+      handle = await open(this.dir, 'r');
+      await handle.sync();
+    } catch (error) {
+      // Windows cannot open or fsync a directory; Linux, where the runtime dir lives, can.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EISDIR' && code !== 'EINVAL') throw error;
+    } finally {
+      await handle?.close();
+    }
   }
 
   private async fixPermissions(path: string): Promise<void> {
