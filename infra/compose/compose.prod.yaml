@@ -42,6 +42,38 @@
 #
 # Optional follow-up: split ZITADEL into init / setup / start (see the "prodlike" overlay in ZITADEL's deploy/compose).
 # start-from-init stays for now so compose.yaml and dev keep working unchanged.
+#
+# Images: compose.yaml names the app images with a fixed :dev tag. Prod takes the tag from BOS_IMAGE_TAG (default
+# dev), the same way zitadel-login already does, so a release can pin one built tag for migrate, api, worker,
+# workspace, portal and zitadel-login together.
+#
+# Memory profile: ThinkPad X250 (7.4 GiB RAM). Leave about 1.5 GiB for the OS and the host edge, so the limits of
+# everything that keeps running in core + files + app must sum to <= 5.5 GiB (5632 MiB). Units are MiB. One-shot
+# services (migrate, bootstrap-prod and the tools profile) and the obs profile are outside the sum: run them one at
+# a time, never all together with the full stack under load. tools/policy/prod-memory.test.mjs checks this table.
+#
+#   service          profile  limit     source     notes
+#   postgres         core      768 MiB  prod       shared_buffers=256MB, effective_cache_size=512MB, work_mem=4MB
+#   backup-scheduler core       64 MiB  base       sleeps; pgbackrest runs for a few minutes a day
+#   valkey           core      256 MiB  base       maxmemory 192mb (noeviction), so 64 MiB headroom
+#   valkey-oidc      core       64 MiB  base       maxmemory 32mb
+#   zitadel-api      core      512 MiB  prod       base 960 MiB was a first guess; measure with `docker stats`
+#   zitadel-login    core      256 MiB  prod       Next.js Login V2 UI
+#   caddy            core       96 MiB  prod
+#   core total                2016 MiB
+#   clamav           files    1792 MiB  base       do not go lower: signature load OOMs. clamd.conf sets
+#                                                  ConcurrentDatabaseReload no, so a reload does not double it
+#   files total               1792 MiB
+#   api              app       384 MiB  prod
+#   worker           app       384 MiB  prod
+#   workspace        app       320 MiB  prod       Next.js
+#   portal           app       256 MiB  prod       Next.js
+#   gotenberg        app       384 MiB  prod       headless Chromium; raise (and lower something else) if a render
+#                                                  is OOM-killed
+#   app total                 1728 MiB
+#   ---------------------------------------------------------------
+#   core + files + app        5536 MiB  = 5.41 GiB <= 5632 MiB (96 MiB spare)
+#   migrate          app       256 MiB  base       one-shot, outside the sum
 
 x-restart: &restart
   restart: unless-stopped
@@ -59,6 +91,10 @@ x-prod-ca-mount: &prod-ca-mount
 services:
   postgres:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 768M
   backup-scheduler:
     <<: *restart
   valkey:
@@ -67,6 +103,10 @@ services:
     <<: *restart
   zitadel-api:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     command: start-from-init --masterkeyFromEnv --config /etc/zitadel/smtp-bootstrap.yaml
     volumes:
       - ../zitadel/smtp-bootstrap.yaml:/etc/zitadel/smtp-bootstrap.yaml:ro
@@ -86,8 +126,19 @@ services:
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION:?set ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION in .env (RFC 3339, e.g. 2028-01-01T00:00:00Z; persistent Login UI token)}
   zitadel-login:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+  migrate:
+    image: bos/api:${BOS_IMAGE_TAG:-dev}
   api:
     <<: *restart
+    image: bos/api:${BOS_IMAGE_TAG:-dev}
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     environment:
       # Required in prod: compose.yaml defaults to the dev-only mailpit, which does not exist here, so a start without
       # a real mail server would silently fail to send every email.
@@ -99,6 +150,11 @@ services:
       - *prod-ca-mount
   worker:
     <<: *restart
+    image: bos/api:${BOS_IMAGE_TAG:-dev}
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     environment:
       SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
@@ -107,8 +163,17 @@ services:
       - *prod-ca-mount
   gotenberg:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 384M
   portal:
     <<: *restart
+    image: bos/portal:${BOS_IMAGE_TAG:-dev}
+    deploy:
+      resources:
+        limits:
+          memory: 256M
     environment:
       # Required in prod, for the same reason as the workspace key. A separate key and id: the apps never share one.
       SESSION_ENC_KEY: ${PORTAL_SESSION_ENC_KEY:?set PORTAL_SESSION_ENC_KEY in .env (32 random bytes, base64, from openssl rand -base64 32)}
@@ -117,6 +182,11 @@ services:
       - *prod-ca-mount
   workspace:
     <<: *restart
+    image: bos/workspace:${BOS_IMAGE_TAG:-dev}
+    deploy:
+      resources:
+        limits:
+          memory: 320M
     environment:
       # Required in prod so a start without the session key fails instead of running with an empty one.
       SESSION_ENC_KEY: ${SESSION_ENC_KEY:?set SESSION_ENC_KEY in .env (32 random bytes, base64, from openssl rand -base64 32)}
@@ -125,6 +195,10 @@ services:
       - *prod-ca-mount
   caddy:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 96M
     # HTTPS only, on a high port: the host edge proxy owns :80 and :443 and forwards here.
     ports:
       - '${BIND_ADDR:-127.0.0.1}:${CADDY_HTTPS_PORT:-8443}:443'
