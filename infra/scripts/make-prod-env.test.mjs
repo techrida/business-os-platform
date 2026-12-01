@@ -3,7 +3,7 @@
 // directory never lands in the real home.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -153,3 +153,32 @@ test('the release bundle marks the ZITADEL SMTP host, sender, name and TLS requi
     assert.equal(keys.has(k), false, `${k} would be marked required`);
   }
 });
+
+// A host and sender in the .env already, so these runs pass the ZITADEL SMTP check on any version of the script.
+const seedSmtp = (dir) =>
+  writeFileSync(
+    join(dir, '.env'),
+    "ZITADEL_SMTP_HOST='smtp.example.com:587'\nZITADEL_SMTP_FROM='login@example.com'\n",
+    { mode: 0o600 },
+  );
+
+test('make-prod-env.sh prints where BOS_RUNTIME_DIR is and warns when it is under the home directory', () =>
+  withDir((dir) => {
+    seedSmtp(dir);
+    const inHome = join(dir, 'home', 'runtime');
+    const r = run(dir, ['--runtime-dir', inHome]);
+    assert.equal(r.status, 0, r.output);
+    assert.ok(r.output.includes(`BOS_RUNTIME_DIR is ${realpathSync(inHome)}`), r.output);
+    assert.match(r.stderr, /WARNING: BOS_RUNTIME_DIR .* is under a home directory/);
+    assert.match(r.stderr, /--runtime-dir \/var\/lib\/bos\/runtime/);
+  }));
+
+test('a runtime dir outside any home directory is printed without the warning', () =>
+  withDir((dir) => {
+    seedSmtp(dir);
+    const outside = join(dir, 'var-lib-bos', 'runtime');
+    const r = run(dir, ['--runtime-dir', outside]);
+    assert.equal(r.status, 0, r.output);
+    assert.ok(r.output.includes(`BOS_RUNTIME_DIR is ${realpathSync(outside)}`), r.output);
+    assert.doesNotMatch(r.output, /under a home directory/);
+  }));
