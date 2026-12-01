@@ -64,6 +64,11 @@ function filter(
 }
 
 describe('ErrorBodyFilter', () => {
+  it.each(['pm_only', 'not_assignee'])('preserves the PM reason %s on a 403', (reason) => {
+    const out = filter(new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason }));
+    expect(out.status).toBe(403);
+    expect(ErrorBodySchema.parse(out.body).error.reason).toBe(reason);
+  });
   it('preserves the bill invoice scan refusal only on a conflict', () => {
     const code = 'BILL_DOCUMENT_NOT_CLEAN';
     const conflict = ErrorBodySchema.parse(
