@@ -61,4 +61,11 @@ runs:
         key: qa-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
     - name: Install Chromium and operating system dependencies
       shell: bash
-      run: pnpm --filter @bos/workspace exec playwright install --with-deps chromium
+      # apt mirrors on hosted runners fail now and then (apt exit 100 on 3 shards on 2026-12-01), so retry.
+      run: |
+        for attempt in 1 2 3; do
+          pnpm --filter @bos/workspace exec playwright install --with-deps chromium && exit 0
+          echo "::warning::playwright install failed (attempt $attempt), retrying"
+          sleep $((attempt * 15))
+        done
+        exit 1
