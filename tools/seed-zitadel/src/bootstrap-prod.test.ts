@@ -1677,3 +1677,43 @@ describe('first admin password on the command line', () => {
     );
   });
 });
+
+describe('main after a finalize', () => {
+  let dir: string | undefined;
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+
+  /** A runtime dir and an admin.pat path that does not exist, as after a finalize deleted it. */
+  async function withoutAdminPat(state: string | undefined) {
+    const runtime = await mkdtemp(join(tmpdir(), 'bos-bootstrap-prod-'));
+    dir = runtime;
+    vi.stubEnv('OIDC_ISSUER', 'https://auth.bos.techrida.com');
+    vi.stubEnv('WORKSPACE_PUBLIC_URL', 'https://app.bos.techrida.com');
+    vi.stubEnv('PORTAL_PUBLIC_URL', 'https://portal.bos.techrida.com');
+    vi.stubEnv('ZITADEL_ADMIN_PAT_FILE', join(runtime, 'admin.pat'));
+    vi.stubEnv('BOS_RUNTIME_DIR', runtime);
+    vi.stubEnv('BOS_FIRST_ADMIN_EMAIL', '');
+    if (state !== undefined) await new DevDir(runtime).write(STATE_FILE, state);
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+      lines.push(String(line));
+    });
+    return { runtime, lines };
+  }
+
+  it('says "already finalized" and succeeds, touching nothing, when the state file records the finalize', async () => {
+    const state = renderEnv({
+      FIRST_INSTANCE_ADMIN_USER_ID: 'user-1',
+      FINALIZED_AT: NOW.toISOString(),
+    });
+    const { runtime, lines } = await withoutAdminPat(state);
+    await expect(main(['--finalize'])).resolves.toBeUndefined();
+    expect(lines.join('\n')).toMatch(/already finalized/);
+    expect(await readdir(runtime)).toEqual([STATE_FILE]);
+    expect(await new DevDir(runtime).read(STATE_FILE)).toBe(state);
+  });
+});
