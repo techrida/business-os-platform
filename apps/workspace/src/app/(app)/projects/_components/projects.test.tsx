@@ -163,8 +163,6 @@ it('shows all eight tabs with correct links', async () => {
     ['Milestones', `/projects/${ID}/milestones`],
     ['Cycles', `/projects/${ID}/cycles`],
     ['Budget', `/projects/${ID}/budget`],
-    ['Change Requests', `/projects/${ID}/change-requests`],
-    ['UAT', `/projects/${ID}/uat`],
     ['Closure', `/projects/${ID}/closure`],
   ]);
 });

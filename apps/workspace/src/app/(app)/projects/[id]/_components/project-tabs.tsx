@@ -7,8 +7,6 @@ const tabs = [
   ['Milestones', '/milestones'],
   ['Cycles', '/cycles'],
   ['Budget', '/budget'],
-  ['Change Requests', '/change-requests'],
-  ['UAT', '/uat'],
   ['Closure', '/closure'],
 ] as const;
 export function ProjectTabs({ id }: { id: string }) {
