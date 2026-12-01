@@ -1,0 +1,44 @@
+.filter {
+  max-width: 240px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-content-gap);
+}
+.stack {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+.entry {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.entry:last-child {
+  border-bottom: 0;
+}
+.content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.muted {
+  color: var(--text-secondary);
+}
+.files {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-content-gap);
+  align-items: center;
+  justify-content: space-between;
+}
