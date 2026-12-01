@@ -10,8 +10,9 @@
 // - "the database is the backstop": one handover per order and one project per handover are unique constraints,
 //   mapped to the same 409 codes the pre-checks give (pg-errors.ts);
 // - "deny by default": every read is scoped to the caller's entity; a handover the caller cannot read is a 404.
-// X3: Sales holds the handover grants with scope `own`; a handover is theirs when they reach its order the way
-// sales-orders' canOnOrder does: as the person who confirmed the order or as the owner of its quotation.
+// X3: Sales holds the handover grants with scope `own`; a handover is theirs only while they own its order's
+// quotation now. Stricter than sales-orders' canOnOrder: the order's creator gets nothing once the quotation moves,
+// and list, detail and every write apply this one rule.
 // X8 (departure, named in the PR): evidence is any live, non-infected document of this entity, as in
 // sales-orders/delivery-billing.ts, looser than assertEvidenceDocument's owner rules.
 import {
@@ -46,7 +47,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -109,22 +110,20 @@ function assertGrant(p: Principal, action: Permission): void {
   if (!d.allowed) throw forbidden(d.reason);
 }
 
-/** The two people `own` reaches a handover through: whoever confirmed its order and the quotation's owner. */
+/** The one person `own` reaches a handover through: the current owner of its order's quotation (X3). */
 interface HandoverOwners {
   tenantId: string;
   organizationId: string;
-  orderCreatedBy: string | null;
   quotationOwnerUserId: string | null;
 }
 
-/** canOnOrder's rule (sales-orders.service.ts) on the handover's order. */
+/** X3: the current quotation owner alone; the list predicate (`list`) applies the same rule in SQL. */
 function canOnHandover(p: Principal, action: Permission, o: HandoverOwners): Decision {
-  const asOwner = (ownerUserId: string | null) =>
-    can(p, action, { tenantId: o.tenantId, organizationId: o.organizationId, ownerUserId });
-  const byCreator = asOwner(o.orderCreatedBy);
-  if (byCreator.allowed) return byCreator;
-  const byQuotation = asOwner(o.quotationOwnerUserId);
-  return byQuotation.allowed ? byQuotation : byCreator;
+  return can(p, action, {
+    tenantId: o.tenantId,
+    organizationId: o.organizationId,
+    ownerUserId: o.quotationOwnerUserId,
+  });
 }
 
 /** A handover the caller cannot read is a 404; one they read but may not change is a 403. */
@@ -248,9 +247,7 @@ export class HandoversService {
       const existing = await tx
         .select({ id: projectHandovers.id })
         .from(projectHandovers)
-        .where(
-          scoped(scope).where(projectHandovers, eq(projectHandovers.salesOrderId, order.id)),
-        );
+        .where(scoped(scope).where(projectHandovers, eq(projectHandovers.salesOrderId, order.id)));
       if (existing.length > 0) {
         throw conflict('handover_exists', 'The sales order already has a handover');
       }
@@ -385,7 +382,11 @@ export class HandoversService {
    * the Draft project (lifecycle.createProjectRows) and the accepted handover naming it, in one transaction;
    * idempotent on `idempotencyKey`, so a replay returns the same project. Either way the submitter is notified.
    */
-  async decide(id: string, input: DecideHandoverBody, idempotencyKey: string): Promise<HandoverDto> {
+  async decide(
+    id: string,
+    input: DecideHandoverBody,
+    idempotencyKey: string,
+  ): Promise<HandoverDto> {
     const body = parseOr400(DecideHandoverBodySchema, input);
     const { scope, actor, principal: p } = this.caller.current();
     assertStaff(p);
@@ -441,7 +442,10 @@ export class HandoversService {
       }
       if (row.version !== body.expectedVersion) throw staleVersion();
       if (row.proposedProjectManagerUserId === body.projectManagerUserId) {
-        throw conflict('project_manager_unchanged', 'This person is already the proposed Project Manager');
+        throw conflict(
+          'project_manager_unchanged',
+          'This person is already the proposed Project Manager',
+        );
       }
       await this.assertActiveStaff(tx, scope, body.projectManagerUserId);
       const updated = await updateVersioned(tx, projectHandovers, row.id, row.version, {
@@ -509,8 +513,7 @@ export class HandoversService {
         if (filter.status !== undefined) conds.push(eq(h.status, filter.status));
         if (filter.salesOrderId !== undefined) conds.push(eq(h.salesOrderId, filter.salesOrderId));
         if (p.grants.get('project.handover.read') !== 'all') {
-          const reach = or(eq(salesOrders.createdBy, p.userId), eq(quotations.ownerUserId, p.userId));
-          if (reach !== undefined) conds.push(reach);
+          conds.push(eq(quotations.ownerUserId, p.userId));
         }
         const where = scoped(scope).where(h, conds.length > 0 ? and(...conds) : undefined);
         const base = tx
@@ -577,7 +580,8 @@ export class HandoversService {
     const order = await this.loadOrder(tx, scope, row.salesOrderId);
     if (order === undefined) throw orderNotFound();
     const pm = row.proposedProjectManagerUserId;
-    if (pm === null) throw unprocessable('project_manager_required', 'Propose a Project Manager first');
+    if (pm === null)
+      throw unprocessable('project_manager_required', 'Propose a Project Manager first');
     const customerPartyId = row.customerPartyId;
     if (customerPartyId === null) throw new Error('handover customer is null');
     const checklist = checklistOf(row);
@@ -698,7 +702,11 @@ export class HandoversService {
     return rows[0];
   }
 
-  private async ownersOf(tx: DbTransaction, scope: TxScope, order: OrderRow): Promise<HandoverOwners> {
+  private async ownersOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    order: OrderRow,
+  ): Promise<HandoverOwners> {
     const [q] = await tx
       .select({ ownerUserId: quotations.ownerUserId })
       .from(quotations)
@@ -707,7 +715,6 @@ export class HandoversService {
     return {
       tenantId: order.tenantId,
       organizationId: order.organizationId,
-      orderCreatedBy: order.createdBy,
       quotationOwnerUserId: q?.ownerUserId ?? null,
     };
   }
@@ -735,7 +742,11 @@ export class HandoversService {
   }
 
   /** The proposed PM must be an active staff member of this entity (the lifecycle service's rule). */
-  private async assertActiveStaff(tx: DbTransaction, scope: TxScope, userId: string): Promise<void> {
+  private async assertActiveStaff(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+  ): Promise<void> {
     const rows = await tx.execute<{ ok: number }>(
       sql`SELECT 1 AS ok FROM app.user_entities ue
             JOIN app.users u ON u.tenant_id = ue.tenant_id AND u.id = ue.user_id
@@ -754,20 +765,24 @@ export class HandoversService {
 /**
  * Every id is a document of this entity that is not removed and whose newest non-rejected version is not infected.
  * Copied from sales-orders/delivery-billing.ts (not exported there), the same X8 rule; one 422 for each failure, so
- * nothing is learned about files of another entity.
+ * nothing is learned about files of another entity. Ids are compared in canonical (lowercase) form: Postgres reads
+ * a uuid in any case and returns it lowercase, so a mixed-case id must not slip past the version check.
  */
 async function assertLiveCleanDocuments(
   tx: DbTransaction,
   scope: TxScope,
   documentIds: readonly string[],
 ): Promise<void> {
-  const ids = [...new Set(documentIds)];
+  const ids = [...new Set(documentIds.map((id) => id.toLowerCase()))];
   if (ids.length === 0) return;
   const live = await tx
     .select({ id: documents.id })
     .from(documents)
-    .where(scoped(scope).where(documents, and(inArray(documents.id, ids), isNull(documents.removedAt))));
-  if (live.length !== ids.length) throw invalidEvidence();
+    .where(
+      scoped(scope).where(documents, and(inArray(documents.id, ids), isNull(documents.removedAt))),
+    );
+  const liveIds = new Set(live.map((d) => d.id.toLowerCase()));
+  if (!ids.every((id) => liveIds.has(id))) throw invalidEvidence();
   const versions = await tx
     .select({
       documentId: documentVersions.documentId,
@@ -776,8 +791,13 @@ async function assertLiveCleanDocuments(
     })
     .from(documentVersions)
     .where(scoped(scope).where(documentVersions, inArray(documentVersions.documentId, ids)));
+  const byDocument = new Map<string, typeof versions>();
+  for (const v of versions) {
+    const key = v.documentId.toLowerCase();
+    byDocument.set(key, [...(byDocument.get(key) ?? []), v]);
+  }
   for (const id of ids) {
-    const newest = newestNonRejected(versions.filter((v) => v.documentId === id));
+    const newest = newestNonRejected(byDocument.get(id) ?? []);
     if (newest?.status === 'infected') throw invalidEvidence();
   }
 }
