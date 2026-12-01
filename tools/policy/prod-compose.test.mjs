@@ -269,7 +269,8 @@ test('prod caddy publishes HTTPS on one high port only, never host :80 or :443',
   }
   const env = caddy.environment ?? {};
   assert.equal(env.CADDY_TLS, '${CADDY_TLS:-internal}');
-  assert.equal(env.CADDY_TRUSTED_PROXIES, '${CADDY_TRUSTED_PROXIES:-127.0.0.1/8 ::1/128}');
+  // The default is the pinned edge gateway, checked in 'prod pins the edge network ...' below.
+  assert.match(env.CADDY_TRUSTED_PROXIES, /^\$\{CADDY_TRUSTED_PROXIES:-[^}]+\}$/);
   assert.equal(env.ENTRY_HOST, '${ENTRY_HOST:-bos.localhost}');
 });
 

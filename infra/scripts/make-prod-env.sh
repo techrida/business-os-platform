@@ -21,7 +21,8 @@
 #   --auth-host <host> [auth.bos.techrida.com]      --app-host <host> [app.bos.techrida.com]
 #   --api-host <host> [api.bos.techrida.com]        --portal-host <host> [portal.bos.techrida.com]
 #   --mail-host <host> [mail.bos.techrida.com]      --bind-addr <addr> [127.0.0.1]
-#   --https-port <port> [8443]             --trusted-proxies <cidrs> ['127.0.0.1/8 ::1/128']
+#   --https-port <port> [8443]             --trusted-proxies <cidrs> ['172.30.10.1/32']: the pinned edge
+#     network's gateway (compose.prod.yaml), which is the peer Caddy sees for the host edge's connections
 #   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]
 #   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
 #   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
@@ -42,7 +43,8 @@ portal_host=portal.bos.techrida.com
 mail_host=mail.bos.techrida.com
 bind_addr=127.0.0.1
 https_port=8443
-trusted_proxies='127.0.0.1/8 ::1/128'
+# The gateway of the edge network compose.prod.yaml pins; keep the two in step.
+trusted_proxies='172.30.10.1/32'
 runtime_dir=
 pat_expiration=
 login_pat_expiration=
@@ -292,5 +294,11 @@ else
 fi
 [ -n "${final[SMTP_URL]}" ] ||
   echo "make-prod-env: SMTP_URL is empty; compose.prod.yaml refuses to start until it is set (--smtp-url)" >&2
+case $(unquote "${final[CADDY_TRUSTED_PROXIES]}") in
+  '127.0.0.1/8 ::1/128' | 127.0.0.1/8 | 127.0.0.1/32)
+    echo "make-prod-env: CADDY_TRUSTED_PROXIES in $out trusts loopback only, but the host edge reaches Caddy from" \
+      "the edge network gateway; set it to $trusted_proxies (see compose.prod.yaml)" >&2
+    ;;
+esac
 [ -f "$runtime_dir/caddy-root.crt" ] ||
   echo "make-prod-env: put the edge CA at $runtime_dir/caddy-root.crt before starting the app profile" >&2

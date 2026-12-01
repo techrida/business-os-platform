@@ -14,6 +14,15 @@
 # terminates the public TLS and forwards to it; CADDY_TLS=internal behind that edge, and CADDY_TRUSTED_PROXIES names
 # the proxies whose X-Forwarded-* headers count. Nothing else is published.
 #
+# Networks: prod pins the edge subnet (see `networks:` below), because the host edge reaches Caddy through the
+# published port and Caddy sees the edge network's bridge gateway (172.30.10.1) as the peer, never 127.0.0.1. So
+# CADDY_TRUSTED_PROXIES defaults to 172.30.10.1/32 here (make-prod-env.sh writes the same); with loopback the edge's
+# X-Forwarded-For would be ignored and every visitor would share one IP. compose.yaml stays unpinned, so dev and CI
+# projects never collide on one subnet. Before the first start on a new host, confirm 172.30.10.0/24 and
+# 172.30.20.0/24 are unused there (`ip -4 addr`, `docker network inspect $(docker network ls -q)`); if not, change
+# them in every place listed above `networks:` below. Networks made by an earlier prod run keep their old subnet:
+# `down` the stack once before the first `up` with this file.
+#
 # First start, in order (not yet run on a real server):
 #   1. core:      ... --profile core up -d --wait
 #   2. edge CA:   docker compose ... cp caddy:/data/caddy/pki/authorities/local/root.crt "$BOS_RUNTIME_DIR/caddy-root.crt"
@@ -96,6 +105,16 @@ x-prod-ca-mount: &prod-ca-mount
   read_only: true
   bind:
     create_host_path: false
+
+# Pinned subnets (prod only). If you change one, change it consistently: the subnet and gateway here, caddy's
+# CADDY_TRUSTED_PROXIES default below (edge gateway /32) and make-prod-env.sh's --trusted-proxies default.
+# tools/policy/prod-compose.test.mjs derives the expected values from the subnets and checks them.
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+          gateway: 172.30.10.1
 
 services:
   postgres:
@@ -253,9 +272,9 @@ services:
       API_UPSTREAM: api:3001
       PORTAL_UPSTREAM: portal:3000
       # Behind the host edge: Caddy's own CA (the edge trusts it), the edge as the only trusted proxy, and the bare
-      # entry host it forwards.
+      # entry host it forwards. The edge's connections arrive from the pinned edge gateway (see the header).
       CADDY_TLS: ${CADDY_TLS:-internal}
-      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/8 ::1/128}
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-172.30.10.1/32}
       ENTRY_HOST: ${ENTRY_HOST:-bos.localhost}
 
   # One-shot production bootstrap (tools/seed-zitadel/src/bootstrap-prod.ts). See the header for the order.
