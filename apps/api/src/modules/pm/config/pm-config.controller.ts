@@ -201,7 +201,7 @@ export class PmViewsController {
     return this.views.get(projectId, id);
   }
 
-  /** 201, owned by the caller. */
+  /** 201, owned by the caller. 422 `invalid_filter` when the filters cannot be applied. */
   @Post()
   @Can('pm.view.write')
   create(
@@ -211,7 +211,10 @@ export class PmViewsController {
     return this.views.create(projectId, parseOr400(CreatePmSavedViewBodySchema, body));
   }
 
-  /** 200. 403 not the owner, 404 someone else's private view, 409 stale expectedVersion. */
+  /**
+   * 200. 403 someone else's locked view, or a non-owner changing `shared`/`isLocked`; 404 someone else's private
+   * view; 409 stale expectedVersion; 422 `invalid_filter`.
+   */
   @Patch(':id')
   @Can('pm.view.write')
   update(
@@ -222,7 +225,7 @@ export class PmViewsController {
     return this.views.update(projectId, id, parseOr400(UpdatePmSavedViewBodySchema, body));
   }
 
-  /** 204. 403 not the owner, 404 someone else's private view. */
+  /** 204. 403 someone else's locked view, 404 someone else's private view. */
   @Delete(':id')
   @HttpCode(204)
   @Can('pm.view.write')

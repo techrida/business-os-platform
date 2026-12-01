@@ -2,11 +2,12 @@
 // - A parent is a label of the same project (the composite FK would refuse another one with a 500; this answers 422).
 // - No label may become its own ancestor: a cycle would make every tree walk of the client loop.
 // - A label with child labels is not deleted (the children would be orphaned or silently deleted); its own
-//   work-item links go with it, in the same transaction, under the project lock.
+//   work-item links go with it, in the same transaction, under the project lock, and each of those items takes a
+//   new version.
 import type { PmLabelDto } from '@bos/contracts';
-import { pmLabels, pmWorkItemLabels, scoped } from '@bos/db';
+import { pmLabels, pmWorkItemLabels, pmWorkItems, scoped } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import type { TxScope } from '../../../platform/db/tx';
@@ -89,8 +90,10 @@ export class PmLabelsService {
           await this.assertNameFree(tx, scope, projectId, body.name, labelId);
         }
         if (body.parentId !== undefined && body.parentId !== null) {
-          await this.findLabel(tx, scope, projectId, body.parentId, 'parent');
-          await this.assertNoCycle(tx, scope, projectId, labelId, body.parentId);
+          const parent = await this.findLabel(tx, scope, projectId, body.parentId, 'parent');
+          // The ids as stored, not as sent: Postgres matches a uuid in any letter case, the walk's string compare
+          // does not, so an upper-case id from the request would walk past the label it names.
+          await this.assertNoCycle(tx, scope, projectId, label.id, parent.id);
         }
         const [row] = await tx
           .update(pmLabels)
@@ -115,7 +118,7 @@ export class PmLabelsService {
       'pm.label.write',
       projectId,
       async ({ tx, scope }) => {
-        await this.findLabel(tx, scope, projectId, labelId, 'self');
+        const label = await this.findLabel(tx, scope, projectId, labelId, 'self');
         const children = await tx
           .select({ id: pmLabels.id })
           .from(pmLabels)
@@ -133,6 +136,35 @@ export class PmLabelsService {
             'This label has child labels. Move or delete them first.',
           );
         }
+        // Losing a label is a change to each item's labelIds, so each takes version + 1 like any item write: a client
+        // holding the old item gets a 409 instead of writing the label back. The project lock (pmConfigWrite) keeps
+        // item writers out until this commits.
+        await tx
+          .update(pmWorkItems)
+          .set({ version: sql`${pmWorkItems.version} + 1`, updatedAt: sql`now()` })
+          .where(
+            scoped(scope).where(
+              pmWorkItems,
+              and(
+                eq(pmWorkItems.projectId, projectId),
+                inArray(
+                  pmWorkItems.id,
+                  tx
+                    .select({ id: pmWorkItemLabels.workItemId })
+                    .from(pmWorkItemLabels)
+                    .where(
+                      scoped(scope).where(
+                        pmWorkItemLabels,
+                        and(
+                          eq(pmWorkItemLabels.projectId, projectId),
+                          eq(pmWorkItemLabels.labelId, label.id),
+                        ),
+                      ),
+                    ),
+                ),
+              ),
+            ),
+          );
         await tx
           .delete(pmWorkItemLabels)
           .where(
