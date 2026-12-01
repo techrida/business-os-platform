@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 
-import { createHmac } from 'node:crypto';
+import { generateKeyPairSync, sign as rsaSign } from 'node:crypto';
 
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -8,8 +8,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { IS_PUBLIC_KEY } from '../auth/public.decorator';
 import { findUnmarkedRoutes } from '../authz/route-policy.check';
-import { AppConfig } from '../config/config';
-import { BounceController, SIGNATURE_HEADER } from './bounce.controller';
+import { AppConfig, parseRsaPublicKey } from '../config/config';
+import { BounceController, SIGNATURE_256_HEADER, SIGNATURE_HEADER } from './bounce.controller';
 import {
   BounceService,
   BounceStore,
@@ -17,7 +17,13 @@ import {
   verifyPostalSignature,
 } from './bounce.service';
 
-const SECRET = 'postal-test-webhook-secret-32-chars!';
+// Postal signs each webhook body with its server's RSA key: X-Postal-Signature is base64 RSA-SHA1 (legacy) and
+// X-Postal-Signature-256 base64 RSA-SHA256 (postalserver/postal lib/postal/http.rb and lib/postal/signer.rb).
+const postal = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const PUBLIC_PEM = postal.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+/** What Postal shows: the PEM body on one line (the `p=` of its DKIM-style record). */
+const PUBLIC_B64 = PUBLIC_PEM.replace(/-+[A-Z ]+-+/g, '').replace(/\s+/g, '');
 
 class FakeBounceStore extends BounceStore {
   marks: BounceMark[] = [];
@@ -30,13 +36,19 @@ class FakeBounceStore extends BounceStore {
   }
 }
 
-const sign = (rawBody: Buffer, secret = SECRET): string =>
-  createHmac('sha256', secret).update(rawBody).digest('hex');
+const sign1 = (rawBody: Buffer, key = postal.privateKey): string =>
+  rsaSign('sha1', rawBody, key).toString('base64');
+const sign256 = (rawBody: Buffer, key = postal.privateKey): string =>
+  rsaSign('sha256', rawBody, key).toString('base64');
 
-function request(payload: unknown, header?: string | null, secret = SECRET) {
+/** A request as Postal sends it: both signature headers over the raw body, unless overridden (null = absent). */
+function request(payload: unknown, over: { sha1?: string | null; sha256?: string | null } = {}) {
   const rawBody = Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload));
   const headers: Record<string, string> = {};
-  if (header !== null) headers[SIGNATURE_HEADER] = header ?? sign(rawBody, secret);
+  const sha1 = over.sha1 === undefined ? sign1(rawBody) : over.sha1;
+  const sha256 = over.sha256 === undefined ? sign256(rawBody) : over.sha256;
+  if (sha1 !== null) headers[SIGNATURE_HEADER] = sha1;
+  if (sha256 !== null) headers[SIGNATURE_256_HEADER] = sha256;
   return { headers, rawBody };
 }
 type Req = Parameters<BounceController['postal']>[0];
@@ -72,9 +84,9 @@ const deliveryFailed = (status: string) => ({
 });
 
 let store: FakeBounceStore;
-const controller = (secret: string | null = SECRET) =>
+const controller = (publicKey: string | null = PUBLIC_PEM) =>
   new BounceController(
-    { POSTAL_WEBHOOK_SECRET: secret ?? undefined } as unknown as AppConfig,
+    { POSTAL_WEBHOOK_PUBLIC_KEY: publicKey ?? undefined } as unknown as AppConfig,
     new BounceService(store),
   );
 const call = (c: BounceController, req: ReturnType<typeof request>) =>
@@ -84,59 +96,79 @@ beforeEach(() => {
   store = new FakeBounceStore();
 });
 
-describe('POST /v1/hooks/postal: signature (deny by default)', () => {
-  it('refuses every call when no secret is configured, even one signed with an empty or guessed key', async () => {
-    for (const secret of [null, '']) {
-      for (const signingKey of ['', 'guess', SECRET]) {
-        await expect(
-          call(controller(secret), request(bounced(), undefined, signingKey)),
-        ).rejects.toBeInstanceOf(UnauthorizedException);
-      }
+describe('POST /v1/hooks/postal: Postal signature (deny by default)', () => {
+  it('refuses every call when no public key is configured, even one Postal signed', async () => {
+    await expect(call(controller(null), request(bounced()))).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(store.marks).toEqual([]);
+  });
+
+  it('accepts a body Postal signed, with the key as PEM or as the base64 Postal shows', async () => {
+    for (const key of [PUBLIC_PEM, PUBLIC_B64]) {
+      store.marks = [];
+      await call(controller(key), request(bounced()));
+      expect(store.marks).toHaveLength(1);
     }
+  });
+
+  it('accepts RSA-SHA256 alone, and the legacy RSA-SHA1 header when the SHA-256 one is absent', async () => {
+    await call(controller(), request(bounced(), { sha1: null }));
+    await call(controller(), request(bounced(), { sha256: null }));
+    expect(store.marks).toHaveLength(2);
+  });
+
+  it('401s on a tampered body and records nothing', async () => {
+    const req = request(bounced());
+    const tampered = {
+      headers: req.headers,
+      rawBody: Buffer.from(req.rawBody.toString('utf8').replace('abc123', 'abc124')),
+    };
+    await expect(call(controller(), tampered)).rejects.toBeInstanceOf(UnauthorizedException);
     expect(store.marks).toEqual([]);
   });
 
   it.each([
-    ['no header', () => null],
-    ['an empty header', () => ''],
+    ['no headers', () => ({ sha1: null, sha256: null })],
+    ['empty headers', () => ({ sha1: '', sha256: '' })],
     [
-      'a header signed with another key',
-      () => sign(Buffer.from(JSON.stringify(bounced())), 'other'),
+      'signatures by another key',
+      () => {
+        const body = Buffer.from(JSON.stringify(bounced()));
+        return { sha1: sign1(body, other.privateKey), sha256: sign256(body, other.privateKey) };
+      },
     ],
-    ['a short digest', () => 'ab'.repeat(8)],
-    ['a non-hex digest of the right length', () => 'z'.repeat(64)],
-    ['a digest of another body', () => sign(Buffer.from('{}'))],
-  ])('401s with %s and records nothing', async (_name, header) => {
-    await expect(call(controller(), request(bounced(), header()))).rejects.toBeInstanceOf(
+    ['a hex HMAC in the header', () => ({ sha1: 'ab'.repeat(32), sha256: null })],
+    ['non-base64 garbage', () => ({ sha1: '%%%', sha256: '!!' })],
+    [
+      'a bad SHA-256 signature next to a good SHA-1 one (no downgrade)',
+      () => ({ sha256: sign256(Buffer.from('{}')) }),
+    ],
+  ])('401s with %s and records nothing', async (_name, over) => {
+    await expect(call(controller(), request(bounced(), over()))).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
     expect(store.marks).toEqual([]);
   });
 
   it('401s when the raw body is missing', async () => {
-    const req = { headers: { [SIGNATURE_HEADER]: sign(Buffer.from('{}')) }, rawBody: undefined };
+    const body = Buffer.from('{}');
+    const req = { headers: { [SIGNATURE_256_HEADER]: sign256(body) }, rawBody: undefined };
     await expect(controller().postal(req as unknown as Req)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
   });
 
-  it('accepts the digest with or without a sha256= prefix and in upper case', async () => {
-    const body = Buffer.from(JSON.stringify(bounced()));
-    const digest = sign(body);
-    for (const header of [digest, `sha256=${digest}`, digest.toUpperCase()]) {
-      store.marks = [];
-      await call(controller(), { headers: { [SIGNATURE_HEADER]: header }, rawBody: body });
-      expect(store.marks).toHaveLength(1);
-    }
-  });
-
   it('verifyPostalSignature never throws on odd input', () => {
     const body = Buffer.from('x');
-    expect(verifyPostalSignature(body, '', SECRET)).toBe(false);
-    expect(verifyPostalSignature(body, sign(body), '')).toBe(false);
-    expect(verifyPostalSignature(body, 'sha256=', SECRET)).toBe(false);
-    expect(verifyPostalSignature(body, '\u0000ÿ', SECRET)).toBe(false);
-    expect(verifyPostalSignature(body, sign(body), SECRET)).toBe(true);
+    const key = parseRsaPublicKey(PUBLIC_PEM);
+    if (key === undefined) throw new Error('test key did not parse');
+    expect(verifyPostalSignature(body, {}, key)).toBe(false);
+    expect(verifyPostalSignature(body, { sha256: '' }, key)).toBe(false);
+    expect(verifyPostalSignature(body, { sha1: '\u0000ÿ' }, key)).toBe(false);
+    expect(verifyPostalSignature(body, { sha256: 'QUJD' }, key)).toBe(false);
+    expect(verifyPostalSignature(body, { sha256: sign256(body) }, key)).toBe(true);
+    expect(verifyPostalSignature(body, { sha1: sign1(body) }, key)).toBe(true);
   });
 });
 

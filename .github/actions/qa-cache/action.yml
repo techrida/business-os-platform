@@ -12,7 +12,7 @@ runs:
       id: images
       with:
         path: ${{ runner.temp }}/qa-images.tar
-        key: qa-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('infra/postgres/**', 'infra/login/**', 'packages/locale/src/theme-mode.ts', 'apps/workspace/src/styles/tokens.css', 'apps/workspace/src/styles/token-overrides.css', '.dockerignore') }}
+        key: qa-images-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('infra/postgres/**', 'infra/login/**', 'packages/locale/src/theme-mode.ts', 'apps/workspace/src/styles/tokens.css', 'apps/workspace/src/styles/token-overrides.css', '.dockerignore') }}
     - name: Load QA images
       if: inputs.mode != 'pull' && steps.images.outputs.cache-hit == 'true'
       shell: bash
@@ -22,8 +22,8 @@ runs:
       shell: bash
       run: |
         git archive HEAD:infra/postgres | docker build -t bos/postgres:16 -
-        git archive HEAD -- infra/login packages/locale/src/theme-mode.ts apps/workspace/src/styles/{tokens,token-overrides}.css | docker build -t bos-zitadel-login -f infra/login/Dockerfile -
-        docker save -o "$RUNNER_TEMP/qa-images.tar" bos/postgres:16 bos-zitadel-login
+        git archive HEAD -- infra/login packages/locale/src/theme-mode.ts apps/workspace/src/styles/{tokens,token-overrides}.css | docker build -t bos/zitadel-login:dev -f infra/login/Dockerfile -
+        docker save -o "$RUNNER_TEMP/qa-images.tar" bos/postgres:16 bos/zitadel-login:dev
     - name: Authenticate to the image registry
       if: inputs.mode != 'local'
       shell: bash
@@ -61,4 +61,11 @@ runs:
         key: qa-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
     - name: Install Chromium and operating system dependencies
       shell: bash
-      run: pnpm --filter @bos/workspace exec playwright install --with-deps chromium
+      # apt mirrors on hosted runners fail now and then (apt exit 100 on 3 shards on 2026-12-01), so retry.
+      run: |
+        for attempt in 1 2 3; do
+          pnpm --filter @bos/workspace exec playwright install --with-deps chromium && exit 0
+          echo "::warning::playwright install failed (attempt $attempt), retrying"
+          sleep $((attempt * 15))
+        done
+        exit 1

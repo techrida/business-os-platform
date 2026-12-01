@@ -1,0 +1,5 @@
+# PROD ONLY. The mail host serves the Mailpit web UI in dev; prod has no mailpit container, so without this the host
+# would answer 502. compose.prod.yaml mounts this file at /etc/caddy/mail.d/disabled.caddy and the Caddyfile imports
+# it into the mail host's site block. Caddy orders `respond` before `reverse_proxy`, and `respond` ends the request,
+# so every path answers 404. Dev mounts nothing there, so the import adds nothing and dev keeps proxying to mailpit.
+respond 404

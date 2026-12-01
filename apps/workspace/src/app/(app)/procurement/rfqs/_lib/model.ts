@@ -101,7 +101,7 @@ export function submissionConvertibility(scanStatus: string | null, late = false
   if (late) return ARRIVED_LATE;
   switch (scanStatus) {
     case 'clean':
-      return { convertible: true, label: 'Scan passed', tone: 'success', reason: '' };
+      return { convertible: true, label: 'Checks passed', tone: 'success', reason: '' };
     case 'quarantined':
       return {
         convertible: false,

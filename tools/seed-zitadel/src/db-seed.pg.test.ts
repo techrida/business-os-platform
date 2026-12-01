@@ -15,6 +15,7 @@ import {
   createStaffUser,
   createTenantWithEntity,
 } from '../../../packages/db/src/testing/fixtures.js';
+import { PgProdStore } from './bootstrap-prod.js';
 import { EXTRA_VENDORS } from './personas.js';
 import {
   DEV_CUSTOMER_NAME_NORM,
@@ -407,9 +408,44 @@ describe('dev people step on Postgres', () => {
 
 describe('company bank and expense accounts on Postgres', () => {
   it(
+    'leaves both lists empty without the dev personas (the production bootstrap path) but seeds the real defaults',
+    async () => {
+      const scope = await devTenant();
+      expect(await seed(scope)).toBeGreaterThan(0);
+      const counts = await owner.query<Record<string, string>>(
+        `SELECT (SELECT count(*) FROM app.company_bank_accounts WHERE tenant_id = $1) AS banks,
+                (SELECT count(*) FROM app.expense_accounts WHERE tenant_id = $1) AS expenses,
+                (SELECT count(*) FROM app.tax_codes WHERE tenant_id = $1) AS tax_codes,
+                (SELECT count(*) FROM app.payment_terms WHERE tenant_id = $1) AS payment_terms,
+                (SELECT count(*) FROM app.withholding_codes WHERE tenant_id = $1) AS withholding_codes,
+                (SELECT count(*) FROM app.cost_centers WHERE tenant_id = $1) AS cost_centers,
+                (SELECT count(*) FROM app.fx_rates WHERE tenant_id = $1 AND currency = 'INR') AS inr_peg,
+                (SELECT count(*) FROM app.workflow_definitions WHERE tenant_id = $1 AND key = 'test_memo')
+                  AS memo_workflow`,
+        [scope.tenantId],
+      );
+      expect(
+        Object.fromEntries(Object.entries(counts.rows[0] ?? {}).map(([k, v]) => [k, Number(v)])),
+      ).toEqual({
+        banks: 0,
+        expenses: 0,
+        tax_codes: 3,
+        payment_terms: 2,
+        withholding_codes: 2,
+        cost_centers: 3,
+        inr_peg: 1,
+        memo_workflow: 1,
+      });
+      expect(await seed(scope)).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
     'seeds the accounts with the retired ones retired, keeps rows made by hand, and a re-run writes nothing',
     async () => {
       const scope = await devTenant();
+      const personas = personasFor(`pg-accounts-${randomUUID().slice(0, 8)}`);
       // Made by hand before the seed: an "Operating account" at another bank, and 5200 under another name.
       await asFounder(scope, async (client) => {
         await client.query(
@@ -424,7 +460,7 @@ describe('company bank and expense accounts on Postgres', () => {
         );
       });
 
-      expect(await seed(scope)).toBeGreaterThan(0);
+      expect(await seed(scope, personas)).toBeGreaterThan(0);
 
       const banks = await owner.query<{
         name: string;
@@ -488,7 +524,7 @@ describe('company bank and expense accounts on Postgres', () => {
 
       // A re-run inserts nothing, and no audit row appears behind the count.
       const audited = await auditCount(scope.tenantId);
-      expect(await seed(scope)).toBe(0);
+      expect(await seed(scope, personas)).toBe(0);
       expect(await auditCount(scope.tenantId)).toBe(audited);
       const counts = await owner.query<{ banks: string; expenses: string }>(
         `SELECT (SELECT count(*) FROM app.company_bank_accounts WHERE tenant_id = $1) AS banks,
@@ -504,8 +540,9 @@ describe('company bank and expense accounts on Postgres', () => {
     'seeds a fresh entity with two active and one retired bank account, six active and one retired expense account',
     async () => {
       const scope = await devTenant();
+      const personas = personasFor(`pg-accounts2-${randomUUID().slice(0, 8)}`);
       // Fresh tenant: the first run writes all ten accounts among the kernel rows.
-      expect(await seed(scope)).toBeGreaterThan(10);
+      expect(await seed(scope, personas)).toBeGreaterThan(10);
       const summary = await owner.query<{ kind: string; status: string; n: string }>(
         `SELECT 'bank' AS kind, status, count(*) AS n FROM app.company_bank_accounts
            WHERE tenant_id = $1 AND organization_id = $2 GROUP BY status
@@ -521,7 +558,7 @@ describe('company bank and expense accounts on Postgres', () => {
         ['expense', 'active', 6],
         ['expense', 'retired', 1],
       ]);
-      expect(await seed(scope)).toBe(0);
+      expect(await seed(scope, personas)).toBe(0);
     },
     TEST_TIMEOUT,
   );
@@ -771,6 +808,78 @@ describe('a vendor made by hand and the seeded PANs on Postgres (R6Q11b)', () =>
       );
       await handMadeVendor(scope, vendor.pan);
       expect(await seed(scope, personas)).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe('the production bootstrap dev-data check on Postgres', () => {
+  // A database of its own: the tests above leave dev parties behind in the shared one.
+  let freshDb: TestDatabase;
+  let freshOwner: Pool;
+  let store: PgProdStore;
+  beforeAll(async () => {
+    freshDb = await createTestDatabase();
+    freshOwner = new Pool({ connectionString: freshDb.ownerUrl, max: 2 });
+    store = PgProdStore.fromUrl(freshDb.ownerUrl);
+  }, SETUP_TIMEOUT);
+  afterAll(async () => {
+    await freshOwner?.end();
+    await freshDb?.drop();
+  }, 60_000);
+
+  it(
+    'finds nothing after the production kernel seed, then names dev users and dev parties',
+    async () => {
+      expect(await store.findDevResidue()).toEqual({ devUserEmails: [], devPartyCodes: [] });
+
+      // The production path: kernel rows without personas create no dev people or parties.
+      const tenant = await createTenantWithEntity(freshOwner);
+      const scope = { ...tenant, correlationId: `pg-test-${randomUUID()}` };
+      const client = await freshOwner.connect();
+      try {
+        expect(await seedKernelRows(client, scope)).toBeGreaterThan(0);
+      } finally {
+        client.release();
+      }
+      expect(await store.findDevResidue()).toEqual({ devUserEmails: [], devPartyCodes: [] });
+
+      await createParty(freshOwner, {
+        tenantId: tenant.tenantId,
+        kind: 'vendor',
+        code: 'VEND-DEV',
+      });
+      await createParty(freshOwner, {
+        tenantId: tenant.tenantId,
+        kind: 'customer',
+        code: 'CUST-US-DEV',
+      });
+      const { userId } = await createStaffUser(freshOwner, {
+        tenantId: tenant.tenantId,
+        organizationId: tenant.organizationId,
+        idpOrgId: tenant.idpOrgId,
+      });
+      const tx = await freshOwner.connect();
+      try {
+        await tx.query('BEGIN');
+        await tx.query(
+          `SELECT set_config('bos.tenant_id', $1, true), set_config('bos.organization_id', $2, true),
+                  set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'system:pg-test', true),
+                  set_config('bos.correlation_id', $3, true), set_config('bos.ip', '', true),
+                  set_config('bos.user_agent', '', true)`,
+          [tenant.tenantId, tenant.organizationId, `pg-test:${randomUUID()}`],
+        );
+        await tx.query(`UPDATE app.users SET email = 'founder@dev.bos.test' WHERE id = $1`, [
+          userId,
+        ]);
+        await tx.query('COMMIT');
+      } finally {
+        tx.release();
+      }
+      expect(await store.findDevResidue()).toEqual({
+        devUserEmails: ['founder@dev.bos.test'],
+        devPartyCodes: ['CUST-US-DEV', 'VEND-DEV'],
+      });
     },
     TEST_TIMEOUT,
   );

@@ -43,7 +43,7 @@ export function matchResultLabel(status: string): { tone: BadgeTone; text: strin
 /** The scan status of a submitted file; a bill can be keyed from it only once it is clean. */
 export function fileStatusLabel(status: string | null): { tone: BadgeTone; text: string } {
   if (status === null) return { tone: 'neutral', text: 'Unscanned' };
-  if (status === 'clean') return { tone: 'success', text: 'Scanned clean' };
+  if (status === 'clean') return { tone: 'success', text: 'Checks passed' };
   if (status === 'infected') return { tone: 'error', text: 'Infected' };
   if (status === 'failed' || status === 'scan_failed')
     return { tone: 'error', text: 'Scan failed' };

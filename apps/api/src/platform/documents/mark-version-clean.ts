@@ -1,6 +1,7 @@
 // The one place a quarantined version becomes `clean`. Used by the scan processor (clamd said clean) and by
-// DocumentsService.receiveGenerated (D28: PDFs the system renders itself skip the scan), so both paths set the
-// same columns, move the document's current_version_id the same way and write the same audit event.
+// DocumentsService.receiveGenerated (D28: PDFs the system renders itself skip the scan), and by finishUnscanned
+// (DOCUMENTS_SCAN_MODE=off: no scanner in the deployment, engine 'none'), so every path sets the same columns, moves
+// the document's current_version_id the same way and writes the same audit event.
 import { documents, documentVersions, scoped } from '@bos/db';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 
@@ -24,7 +25,9 @@ export function stillQuarantined(versionId: string) {
  * repointed and no audit event is recorded, so a retry never audits twice.
  *
  * `how.engine` goes into `scan_engine` and the audit event; `how.result` is the audit event's result label
- * ('clean' for a clamd verdict, 'generated' for a system-rendered file). The sha256 is left as it is.
+ * ('clean' for a clamd verdict, 'generated' for a system-rendered file, 'skipped_scan_disabled' when the deployment
+ * has no scanner). `scanned_at` is set in every case: it is when the version finished its checks, and scan_engine
+ * says whether a scanner ran. The sha256 is left as it is.
  * The document points at its newest clean version: set when it has none, or only an older one.
  */
 export async function markVersionClean(

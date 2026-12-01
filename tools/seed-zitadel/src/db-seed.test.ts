@@ -140,8 +140,9 @@ describe('seedKernelRows', () => {
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
     // grants + authz bump + 19 x (definition + version + current_version_id) + fx peg
-    // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres + 3 bank and 7 expense accounts
-    expect(changed).toBe(grantCount + 1 + 19 * 3 + 1 + 3 + 2 + 2 + 3 + 3 + 7);
+    // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
+    // are dev rows and come only with the personas.
+    expect(changed).toBe(grantCount + 1 + 19 * 3 + 1 + 3 + 2 + 2 + 3);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -632,95 +633,85 @@ describe('seedKernelRows: P4 purchasing', () => {
   });
 });
 
-describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
-  const personas: DevPersona[] = [
-    {
-      personaKey: 'procurement',
-      zitadelUserId: 'z-proc',
-      email: 'procurement@dev.bos.test',
-      displayName: 'Dev Procurement',
-    },
-    {
-      personaKey: 'management',
-      zitadelUserId: 'z-mgmt',
-      email: 'management@dev.bos.test',
-      displayName: 'Dev Management',
-    },
-    {
-      personaKey: 'depthead',
-      zitadelUserId: 'z-head',
-      email: 'depthead@dev.bos.test',
-      displayName: 'Dev Department Head',
-    },
-    {
-      personaKey: 'founder',
-      zitadelUserId: 'z-founder',
-      email: 'founder@dev.bos.test',
-      displayName: 'Dev Founder',
-    },
-    {
-      personaKey: 'warehouse',
-      zitadelUserId: 'z-warehouse',
-      email: 'warehouse@dev.bos.test',
-      displayName: 'Dev Warehouse',
-    },
-    // U20a phase 2: the Sales and Marketing department people.
-    ...[
-      'sales',
-      'sales2',
-      'salesmgr',
-      'saleshead',
-      'marketing',
-      'marketingmgr',
-      'marketinghead',
-    ].map((key) => ({
+/** The staff dev personas the dev seed passes (index.ts); production passes none. */
+const personas: DevPersona[] = [
+  {
+    personaKey: 'procurement',
+    zitadelUserId: 'z-proc',
+    email: 'procurement@dev.bos.test',
+    displayName: 'Dev Procurement',
+  },
+  {
+    personaKey: 'management',
+    zitadelUserId: 'z-mgmt',
+    email: 'management@dev.bos.test',
+    displayName: 'Dev Management',
+  },
+  {
+    personaKey: 'depthead',
+    zitadelUserId: 'z-head',
+    email: 'depthead@dev.bos.test',
+    displayName: 'Dev Department Head',
+  },
+  {
+    personaKey: 'founder',
+    zitadelUserId: 'z-founder',
+    email: 'founder@dev.bos.test',
+    displayName: 'Dev Founder',
+  },
+  {
+    personaKey: 'warehouse',
+    zitadelUserId: 'z-warehouse',
+    email: 'warehouse@dev.bos.test',
+    displayName: 'Dev Warehouse',
+  },
+  // U20a phase 2: the Sales and Marketing department people.
+  ...['sales', 'sales2', 'salesmgr', 'saleshead', 'marketing', 'marketingmgr', 'marketinghead'].map(
+    (key) => ({
       personaKey: key,
       zitadelUserId: `z-${key}`,
       email: `${key}@dev.bos.test`,
       displayName: `Dev ${key}`,
-    })),
-  ];
-  const userIds: Record<string, string> = {
-    'z-proc': 'u-proc',
-    'z-mgmt': 'u-mgmt',
-    'z-head': 'u-head',
-    'z-warehouse': 'u-warehouse',
-    ...Object.fromEntries(
-      [
-        'sales',
-        'sales2',
-        'salesmgr',
-        'saleshead',
-        'marketing',
-        'marketingmgr',
-        'marketinghead',
-      ].map((key) => [`z-${key}`, `u-${key}`]),
+    }),
+  ),
+];
+const userIds: Record<string, string> = {
+  'z-proc': 'u-proc',
+  'z-mgmt': 'u-mgmt',
+  'z-head': 'u-head',
+  'z-warehouse': 'u-warehouse',
+  ...Object.fromEntries(
+    ['sales', 'sales2', 'salesmgr', 'saleshead', 'marketing', 'marketingmgr', 'marketinghead'].map(
+      (key) => [`z-${key}`, `u-${key}`],
     ),
+  ),
+};
+
+/** The lookups the dev step reads back; every write is scripted by `writes`. */
+const withLookups =
+  (writes: Script): Script =>
+  (call) => {
+    const { text } = call;
+    if (text.startsWith('SELECT id FROM app.idp_orgs')) return { rows: [{ id: 'idp-staff' }] };
+    if (text.startsWith('SELECT id, zitadel_user_id FROM app.users')) {
+      return {
+        rows: Object.entries(userIds).map(([zitadel, id]) => ({ id, zitadel_user_id: zitadel })),
+      };
+    }
+    // Keyed by code, so the foreign parties' rows are told apart from CUST-DEV's and VEND-DEV's.
+    if (text.startsWith('SELECT id FROM app.parties')) {
+      const code = String(call.values[1]);
+      const ids: Record<string, string> = { 'CUST-DEV': 'party-cust', 'VEND-DEV': 'party-vend' };
+      return { rows: [{ id: ids[code] ?? `party-${code}` }] };
+    }
+    // Keyed by name, so a member filed into the wrong department shows up as the wrong id.
+    if (text.startsWith('SELECT id FROM app.departments')) {
+      return { rows: [{ id: `dept-${String(call.values[2])}` }] };
+    }
+    return writes(call);
   };
 
-  /** The lookups the dev step reads back; every write is scripted by `writes`. */
-  const withLookups =
-    (writes: Script): Script =>
-    (call) => {
-      const { text } = call;
-      if (text.startsWith('SELECT id FROM app.idp_orgs')) return { rows: [{ id: 'idp-staff' }] };
-      if (text.startsWith('SELECT id, zitadel_user_id FROM app.users')) {
-        return {
-          rows: Object.entries(userIds).map(([zitadel, id]) => ({ id, zitadel_user_id: zitadel })),
-        };
-      }
-      // Keyed by code, so the foreign parties' rows are told apart from CUST-DEV's and VEND-DEV's.
-      if (text.startsWith('SELECT id FROM app.parties')) {
-        const code = String(call.values[1]);
-        const ids: Record<string, string> = { 'CUST-DEV': 'party-cust', 'VEND-DEV': 'party-vend' };
-        return { rows: [{ id: ids[code] ?? `party-${code}` }] };
-      }
-      // Keyed by name, so a member filed into the wrong department shows up as the wrong id.
-      if (text.startsWith('SELECT id FROM app.departments')) {
-        return { rows: [{ id: `dept-${String(call.values[2])}` }] };
-      }
-      return writes(call);
-    };
+describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
   const writesTo = (calls: Call[], table: string) =>
     calls.filter(
       (c) => c.text.includes(`INTO app.${table} `) || c.text.startsWith(`UPDATE app.${table} `),
@@ -1864,6 +1855,32 @@ describe('cost centre dev seed', () => {
 });
 
 describe('company bank and expense account dev seed', () => {
+  it('writes no bank or expense account without the dev personas (the production bootstrap path)', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope);
+    expect(
+      calls.filter((c) => /app\.(company_bank_accounts|expense_accounts)/.test(c.text)),
+    ).toEqual([]);
+    // The real defaults still go in.
+    for (const table of [
+      'tax_codes',
+      'payment_terms',
+      'withholding_codes',
+      'cost_centers',
+      'fx_rates',
+    ]) {
+      expect(calls.some((c) => c.text.includes(`INTO app.${table} `))).toBe(true);
+    }
+  });
+
+  it('writes no bank or expense account for an empty persona list either', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope, []);
+    expect(
+      calls.filter((c) => /app\.(company_bank_accounts|expense_accounts)/.test(c.text)),
+    ).toEqual([]);
+  });
+
   it('lists two active bank accounts and one retired, with only the last four of each number', () => {
     expect(
       DEV_BANK_ACCOUNTS.map((b) => [b.name, b.bankName, b.last4, b.currency, b.status]),
@@ -1888,8 +1905,8 @@ describe('company bank and expense account dev seed', () => {
   });
 
   it('inserts each bank account in the acting entity only when the entity has none of that name, of any status', async () => {
-    const { client, calls } = fakeClient(firstRun);
-    await seedKernelRows(client, scope);
+    const { client, calls } = fakeClient(withLookups(firstRun));
+    await seedKernelRows(client, scope, personas);
     const banks = calls.filter((c) => c.text.includes('INSERT INTO app.company_bank_accounts'));
     expect(banks.map((c) => c.values)).toEqual([
       ['tenant-1', 'org-1', 'Operating account', 'Nabil Bank', '4821', 'NPR', 'active'],
@@ -1914,8 +1931,8 @@ describe('company bank and expense account dev seed', () => {
   });
 
   it('inserts each expense account conflict-safe on the entity and lower(code), retired_at only when retired', async () => {
-    const { client, calls } = fakeClient(firstRun);
-    await seedKernelRows(client, scope);
+    const { client, calls } = fakeClient(withLookups(firstRun));
+    await seedKernelRows(client, scope, personas);
     const accounts = calls.filter((c) => c.text.includes('INSERT INTO app.expense_accounts'));
     expect(accounts.map((c) => c.values)).toEqual([
       ['tenant-1', 'org-1', '5100', 'Office supplies', 'active'],
@@ -1933,8 +1950,8 @@ describe('company bank and expense account dev seed', () => {
   });
 
   it('never updates or deletes an account row: the guards freeze them and a hand edit is kept', async () => {
-    const { client, calls } = fakeClient(firstRun);
-    await seedKernelRows(client, scope);
+    const { client, calls } = fakeClient(withLookups(firstRun));
+    await seedKernelRows(client, scope, personas);
     const touching = calls.filter((c) =>
       /app\.(company_bank_accounts|expense_accounts)/.test(c.text),
     );
@@ -1946,8 +1963,8 @@ describe('company bank and expense account dev seed', () => {
   });
 
   it('writes after the seed actor, inside the one transaction', async () => {
-    const { client, calls } = fakeClient(firstRun);
-    await seedKernelRows(client, scope);
+    const { client, calls } = fakeClient(withLookups(firstRun));
+    await seedKernelRows(client, scope, personas);
     const actor = calls.findIndex((c) => c.text.includes("set_config('bos.actor_kind'"));
     const first = calls.findIndex((c) => c.text.includes('INTO app.company_bank_accounts'));
     expect(actor).toBeGreaterThan(0);
@@ -1974,12 +1991,12 @@ describe('company bank and expense account dev seed', () => {
       keys.add(key);
       return { rowCount: 1 };
     };
-    expect(await seedKernelRows(fakeClient(stateful).client, scope)).toBe(
+    expect(await seedKernelRows(fakeClient(withLookups(stateful)).client, scope, personas)).toBe(
       DEV_BANK_ACCOUNTS.length + DEV_EXPENSE_ACCOUNTS.length,
     );
     expect([...keys].filter((k) => k.startsWith('bank|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('expense|'))).toHaveLength(7);
 
-    expect(await seedKernelRows(fakeClient(stateful).client, scope)).toBe(0);
+    expect(await seedKernelRows(fakeClient(withLookups(stateful)).client, scope, personas)).toBe(0);
   });
 });
