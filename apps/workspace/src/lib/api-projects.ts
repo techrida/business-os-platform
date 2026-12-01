@@ -144,11 +144,7 @@ export async function getHandover(session: Session, id: string) {
   return get(session, `/v1/handovers/${seg(id)}`, HandoverDtoSchema);
 }
 
-export async function saveHandover(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function saveHandover(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/handovers/${seg(id)}`,
@@ -159,11 +155,7 @@ export async function saveHandover(
   );
 }
 
-export async function submitHandover(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function submitHandover(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/handovers/${seg(id)}/submit`,
@@ -191,11 +183,7 @@ export async function decideHandover(
   );
 }
 
-export async function reassignHandoverPm(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function reassignHandoverPm(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/handovers/${seg(id)}/project-manager`,
@@ -206,11 +194,7 @@ export async function reassignHandoverPm(
   );
 }
 
-export function createManualProject(
-  session: Session,
-  body: unknown,
-  idempotencyKey: string,
-) {
+export function createManualProject(session: Session, body: unknown, idempotencyKey: string) {
   return command(
     session,
     '/v1/projects',
@@ -226,11 +210,7 @@ export async function getProject(session: Session, id: string) {
   return get(session, `/v1/projects/${seg(id)}`, ProjectDtoSchema);
 }
 
-export async function updateProjectPlan(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function updateProjectPlan(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/plan`,
@@ -241,11 +221,7 @@ export async function updateProjectPlan(
   );
 }
 
-export async function markProjectPlanned(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function markProjectPlanned(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/plan`,
@@ -256,11 +232,7 @@ export async function markProjectPlanned(
   );
 }
 
-export async function activateProject(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function activateProject(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/activate`,
@@ -271,11 +243,7 @@ export async function activateProject(
   );
 }
 
-export async function holdProject(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function holdProject(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/hold`,
@@ -286,11 +254,7 @@ export async function holdProject(
   );
 }
 
-export async function resumeProject(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function resumeProject(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/resume`,
@@ -301,11 +265,7 @@ export async function resumeProject(
   );
 }
 
-export async function awaitCustomerProject(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function awaitCustomerProject(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/await-customer`,
@@ -316,11 +276,7 @@ export async function awaitCustomerProject(
   );
 }
 
-export async function resumeFromCustomerProject(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function resumeFromCustomerProject(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/resume-from-customer`,
@@ -331,11 +287,7 @@ export async function resumeFromCustomerProject(
   );
 }
 
-export async function moveProjectToUat(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function moveProjectToUat(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/uat`,
@@ -346,11 +298,7 @@ export async function moveProjectToUat(
   );
 }
 
-export async function revertProjectFromUat(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function revertProjectFromUat(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/uat/revert`,
@@ -361,11 +309,7 @@ export async function revertProjectFromUat(
   );
 }
 
-export async function completeProject(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function completeProject(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/complete`,
@@ -376,11 +320,7 @@ export async function completeProject(
   );
 }
 
-export async function completeClosureItem(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function completeClosureItem(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/closure-items`,
@@ -391,11 +331,7 @@ export async function completeClosureItem(
   );
 }
 
-export async function reassignProjectPm(
-  session: Session,
-  id: string,
-  body: unknown,
-) {
+export async function reassignProjectPm(session: Session, id: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(id)}/project-manager`,
@@ -427,11 +363,7 @@ export async function listProjectBudgets(session: Session, projectId: string) {
   return get(session, `/v1/projects/${seg(projectId)}/budgets`, z.array(ProjectBudgetDtoSchema));
 }
 
-export async function createProjectBudget(
-  session: Session,
-  projectId: string,
-  body: unknown,
-) {
+export async function createProjectBudget(session: Session, projectId: string, body: unknown) {
   return command(
     session,
     `/v1/projects/${seg(projectId)}/budgets`,
@@ -446,11 +378,7 @@ export async function getProjectBudget(session: Session, budgetId: string) {
   return get(session, `/v1/project-budgets/${seg(budgetId)}`, ProjectBudgetDtoSchema);
 }
 
-export async function updateProjectBudget(
-  session: Session,
-  budgetId: string,
-  body: unknown,
-) {
+export async function updateProjectBudget(session: Session, budgetId: string, body: unknown) {
   return command(
     session,
     `/v1/project-budgets/${seg(budgetId)}`,

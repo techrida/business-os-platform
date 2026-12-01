@@ -62,7 +62,10 @@ vi.mock('@/lib/api-kernel', () => ({
     message: 'Unable to load projects',
   }),
 }));
-vi.mock('@/lib/grants', () => ({ getGrants: () => Promise.resolve(new Map()), hasGrant: () => false }));
+vi.mock('@/lib/grants', () => ({
+  getGrants: () => Promise.resolve(new Map()),
+  hasGrant: () => false,
+}));
 vi.mock('../_lib/directory', () => ({
   projectPeople: () => Promise.resolve([]),
   projectCustomers: () => Promise.resolve([]),

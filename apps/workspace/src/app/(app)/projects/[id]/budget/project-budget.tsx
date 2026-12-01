@@ -420,8 +420,7 @@ function DraftForm({
           const parsed = ProjectBudgetDraftSchema.safeParse(budget);
           if (!parsed.success) {
             toast.error('Check budget lines', {
-              description:
-                parsed.error.issues[0]?.message ?? 'Check the amounts and descriptions.',
+              description: parsed.error.issues[0]?.message ?? 'Check the amounts and descriptions.',
             });
             return;
           }
