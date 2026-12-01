@@ -252,7 +252,7 @@ describe('ImageUpload', () => {
     expect(onChange).toHaveBeenCalledWith(UPLOADED);
     expect(toasts.success).toHaveBeenCalledTimes(1);
     expect(toasts.error).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="status"]')?.textContent).toContain('Scanning');
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('Preparing');
   });
 
   it('uploads a dropped file the same way', async () => {
@@ -279,7 +279,7 @@ describe('ImageUpload', () => {
     await choose(png());
     expect(toasts.error).toHaveBeenCalledWith('You cannot change this picture.');
     expect(onChange).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="status"]')?.textContent).not.toContain('Scanning');
+    expect(document.querySelector('[role="status"]')?.textContent).not.toContain('Preparing');
   });
 
   it('keeps the server refusal in the field message line after the toast, and clears it on the next pick (R6Q4)', async () => {
@@ -321,7 +321,7 @@ describe('ImageUpload', () => {
       expect(scans()).toBe(expected);
     }
     await settle();
-    expect(document.querySelector('[role="status"]')?.textContent).not.toContain('Scanning');
+    expect(document.querySelector('[role="status"]')?.textContent).not.toContain('Preparing');
     expect(toasts.error).toHaveBeenCalledTimes(1);
     expect(toasts.error).toHaveBeenCalledWith(
       'The picture could not be used yet. If it does not appear soon, upload another.',
@@ -420,7 +420,7 @@ describe('ImageUpload', () => {
     });
     const scans = () => fetchMock.mock.calls.filter(([url]) => url === SCAN_URL).length;
     expect(scans()).toBe(2);
-    expect(document.querySelector('[role="status"]')?.textContent).not.toContain('Scanning');
+    expect(document.querySelector('[role="status"]')?.textContent).not.toContain('Preparing');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120_000);
     });

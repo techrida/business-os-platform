@@ -10,7 +10,7 @@ import { CoreConfig } from '../config/config';
 import { NotifyModule } from '../notify/notify.module';
 import { NotifyService } from '../notify/notify.service';
 import { ClamdClient } from './clamd.client';
-import { AUDIT_PORT, DOCS_SCAN_QUEUE, NOTIFY_PORT } from './documents.ports';
+import { AUDIT_PORT, DOCS_SCAN_MODE, DOCS_SCAN_QUEUE, NOTIFY_PORT } from './documents.ports';
 import {
   DOCS_SCAN_SWEEP_QUEUE,
   ScanProcessor,
@@ -32,10 +32,22 @@ import { DiskStorageAdapter, STORAGE_ADAPTER } from './storage.adapter';
       useFactory: (config: CoreConfig) => new DiskStorageAdapter(config.FILES_ROOT),
     },
     {
+      provide: DOCS_SCAN_MODE,
+      inject: [CoreConfig],
+      useFactory: (c: CoreConfig) => c.DOCUMENTS_SCAN_MODE,
+    },
+    {
       provide: ClamdClient,
       inject: [CoreConfig],
+      // DOCUMENTS_SCAN_MODE=off: the deployment has no clamd, so no client exists and nothing can try to reach one.
       useFactory: (config: CoreConfig) =>
-        new ClamdClient({ host: config.CLAMD_HOST, port: config.CLAMD_PORT, timeoutMs: 60_000 }),
+        config.DOCUMENTS_SCAN_MODE === 'off'
+          ? null
+          : new ClamdClient({
+              host: config.CLAMD_HOST,
+              port: config.CLAMD_PORT,
+              timeoutMs: 60_000,
+            }),
     },
     { provide: AUDIT_PORT, useExisting: AuditService },
     { provide: NOTIFY_PORT, useExisting: NotifyService },

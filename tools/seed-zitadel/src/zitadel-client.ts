@@ -18,6 +18,9 @@
 //
 // If a path or field name turns out wrong on a live instance, this table and the bodies below are the
 // only things to fix.
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+
 import { z } from 'zod';
 
 export const ENDPOINTS = {
@@ -69,6 +72,11 @@ export const ENDPOINTS = {
   addEmailProviderSmtp: '/admin/v1/email/smtp',
   activateEmailProvider: (id: string) => `/admin/v1/email/${encodeURIComponent(id)}/_activate`,
 
+  // auth v1 (REST) GetMyUser: the user the calling token authenticates as. Verified at tag v4.20.1
+  // (proto/zitadel/auth.proto `get: "/users/me"`, GetMyUserResponse { user: zitadel.user.v1.User }); not yet called
+  // against a live instance.
+  myUser: '/auth/v1/users/me',
+
   // OIDC token endpoint (standard, not a ZITADEL API).
   token: '/oauth/v2/token',
 
@@ -87,6 +95,8 @@ export const ENDPOINTS = {
   // management v1 REST
   pats: (userId: string) => `/management/v1/users/${encodeURIComponent(userId)}/pats`,
   searchPats: (userId: string) => `/management/v1/users/${encodeURIComponent(userId)}/pats/_search`,
+  pat: (userId: string, tokenId: string) =>
+    `/management/v1/users/${encodeURIComponent(userId)}/pats/${encodeURIComponent(tokenId)}`,
   // actions v2 REST
   targets: '/v2/actions/targets',
   searchTargets: '/v2/actions/targets/search',
@@ -115,9 +125,34 @@ export interface Transport {
   get(path: string, headers?: Record<string, string>): Promise<unknown>;
   /** REST only (management v1, admin v1 and actions v2 replace-style writes). */
   put(path: string, body: unknown, headers?: Record<string, string>): Promise<unknown>;
+  /** REST only (management v1 deletes). Optional: only the production bootstrap revokes anything. */
+  del?(path: string, headers?: Record<string, string>): Promise<unknown>;
 }
 
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
 const ErrorBodySchema = z.object({ code: z.string().optional(), message: z.string().optional() });
+
+/** The shared answer handling of both transports: JSON on 2xx, a ZitadelError (no PAT, no body) otherwise. */
+function answer(path: string, status: number, text: string): unknown {
+  if (status < 200 || status > 299) {
+    let detail = text.slice(0, 200);
+    try {
+      const parsed = ErrorBodySchema.safeParse(JSON.parse(text));
+      if (parsed.success) detail = `${parsed.data.code ?? ''} ${parsed.data.message ?? ''}`.trim();
+    } catch {
+      // Not JSON (for example a proxy error page): keep the truncated text.
+    }
+    throw new ZitadelError(path, status, detail);
+  }
+  return text.length > 0 ? (JSON.parse(text) as unknown) : {};
+}
+
+const baseHeaders = (pat: string): Record<string, string> => ({
+  'content-type': 'application/json',
+  'connect-protocol-version': '1',
+  authorization: `Bearer ${pat}`,
+});
 
 export function createFetchTransport(
   baseUrl: string,
@@ -127,40 +162,93 @@ export function createFetchTransport(
   const base = baseUrl.replace(/\/+$/, '');
   // One code path for every verb, so the PAT handling and error shaping cannot drift apart.
   const send = async (
-    method: 'GET' | 'POST' | 'PUT',
+    method: Method,
     path: string,
     body: unknown,
     headers: Record<string, string>,
   ): Promise<unknown> => {
     const res = await fetchImpl(`${base}${path}`, {
       method,
-      headers: {
-        'content-type': 'application/json',
-        'connect-protocol-version': '1',
-        authorization: `Bearer ${pat}`,
-        ...headers,
-      },
-      // A GET carries no body: fetch rejects one, and the REST gateway would ignore it anyway.
-      ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
+      headers: { ...baseHeaders(pat), ...headers },
+      // A GET or DELETE carries no body: fetch rejects one, and the REST gateway would ignore it anyway.
+      ...(method === 'GET' || method === 'DELETE' ? {} : { body: JSON.stringify(body) }),
     });
-    const text = await res.text();
-    if (!res.ok) {
-      let detail = text.slice(0, 200);
-      try {
-        const parsed = ErrorBodySchema.safeParse(JSON.parse(text));
-        if (parsed.success)
-          detail = `${parsed.data.code ?? ''} ${parsed.data.message ?? ''}`.trim();
-      } catch {
-        // Not JSON (for example a proxy error page): keep the truncated text.
-      }
-      throw new ZitadelError(path, res.status, detail);
-    }
-    return text.length > 0 ? (JSON.parse(text) as unknown) : {};
+    return answer(path, res.status, await res.text());
   };
   return {
     post: (path, body, headers = {}) => send('POST', path, body, headers),
     get: (path, headers = {}) => send('GET', path, undefined, headers),
     put: (path, body, headers = {}) => send('PUT', path, body, headers),
+    del: (path, headers = {}) => send('DELETE', path, undefined, headers),
+  };
+}
+
+/**
+ * Talks to ZITADEL on its internal address (`http://zitadel-api:8080`) while presenting the public host, so the
+ * production bootstrap never needs the public auth host, which answers 404 for the admin APIs
+ * (infra/caddy/auth-restricted.caddy). ZITADEL picks the instance from `Host` and builds URLs from
+ * `X-Forwarded-Proto`.
+ *
+ * Built on node:http, not fetch: fetch (undici) drops a caller's `Host` header and sends the URL's host instead.
+ */
+export function createInternalHttpTransport(
+  internalUrl: string,
+  pat: string,
+  hostHeader: string,
+  protoHeader = 'https',
+): Transport {
+  const base = new URL(internalUrl);
+  const request = base.protocol === 'https:' ? httpsRequest : httpRequest;
+  const prefix = base.pathname.replace(/\/+$/, '');
+  const send = (
+    method: Method,
+    path: string,
+    body: unknown,
+    headers: Record<string, string>,
+  ): Promise<unknown> => {
+    const payload = method === 'GET' || method === 'DELETE' ? undefined : JSON.stringify(body);
+    return new Promise((resolve, reject) => {
+      const req = request(
+        {
+          protocol: base.protocol,
+          hostname: base.hostname,
+          port: base.port || undefined,
+          method,
+          path: `${prefix}${path}`,
+          headers: {
+            ...baseHeaders(pat),
+            ...headers,
+            host: hostHeader,
+            'x-forwarded-proto': protoHeader,
+            ...(payload === undefined ? {} : { 'content-length': Buffer.byteLength(payload) }),
+          },
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('error', reject);
+          res.on('end', () => {
+            try {
+              resolve(answer(path, res.statusCode ?? 0, Buffer.concat(chunks).toString('utf8')));
+            } catch (error) {
+              reject(error instanceof Error ? error : new Error(String(error)));
+            }
+          });
+        },
+      );
+      // A network error names the address, never the PAT or the body.
+      req.on('error', (error) =>
+        reject(new Error(`ZITADEL ${path} unreachable at ${base.origin}: ${error.message}`)),
+      );
+      req.setTimeout(30_000, () => req.destroy(new Error('timed out after 30 s')));
+      req.end(payload);
+    });
+  };
+  return {
+    post: (path, body, headers = {}) => send('POST', path, body, headers),
+    get: (path, headers = {}) => send('GET', path, undefined, headers),
+    put: (path, body, headers = {}) => send('PUT', path, body, headers),
+    del: (path, headers = {}) => send('DELETE', path, undefined, headers),
   };
 }
 
@@ -180,12 +268,22 @@ export interface AppInfo {
   /** Allowed callback URIs as ZITADEL stores them (an empty list is omitted in its JSON). */
   redirectUris: string[];
   postLogoutRedirectUris: string[];
+  /** True only when ZITADEL reports development mode on (proto3 JSON omits false). */
+  developmentMode?: boolean;
 }
 export interface UserInfo {
   id: string;
   preferredLoginName: string;
   /** Machine users only. */
   hasSecret: boolean;
+  /** Set by findUser from ListUsers; absent where a caller built the record itself. */
+  kind?: 'human' | 'machine';
+  /** ZITADEL's user state, e.g. USER_STATE_ACTIVE. */
+  state?: string;
+  /** Human users only: the email on the profile. */
+  email?: string;
+  /** Human users only: true only when ZITADEL reports that email verified. */
+  emailVerified?: boolean;
 }
 export interface GrantInfo {
   grantedOrgId: string;
@@ -199,6 +297,8 @@ export interface OidcAppSpec {
   name: string;
   redirectUris: string[];
   postLogoutRedirectUris: string[];
+  /** Defaults to true (the dev seed); the production bootstrap passes false. */
+  developmentMode?: boolean;
 }
 export interface HumanSpec {
   orgId: string;
@@ -239,11 +339,14 @@ export interface ZitadelApi {
 
   findOidcApp(projectId: string, name: string): Promise<AppInfo | undefined>;
   createOidcApp(projectId: string, spec: OidcAppSpec): Promise<AppInfo>;
-  /** Replaces the app's redirect and post-logout lists; send the full wanted lists, not a delta. */
+  /**
+   * Replaces the app's redirect and post-logout lists; send the full wanted lists, not a delta. Development mode
+   * changes only when `developmentMode` is given.
+   */
   setOidcAppRedirects(
     projectId: string,
     appId: string,
-    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris'>,
+    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris' | 'developmentMode'>,
   ): Promise<void>;
 
   findUser(orgId: string, username: string): Promise<UserInfo | undefined>;
@@ -413,6 +516,28 @@ export interface ZitadelP1Api {
   deactivateUser(userId: string): Promise<boolean>;
 }
 
+/** Production finalize only: revoking the bootstrap account's tokens. */
+export interface ZitadelPatRevokeApi {
+  /** Management v1 `DELETE /management/v1/users/{userId}/pats/{tokenId}`. `orgId` adds `x-zitadel-orgid`. */
+  removePat(userId: string, tokenId: string, orgId?: string): Promise<void>;
+}
+
+/** Production finalize only: who the bootstrap token itself is, and who else administers the instance. */
+export interface ZitadelIdentityApi {
+  /** Auth v1 `GET /auth/v1/users/me`: the user the client's own token authenticates as, with its org. */
+  whoAmI(): Promise<UserInfo & { orgId: string }>;
+  /** Admin v1 `POST /admin/v1/members/_search`, every page: all instance members with their roles. */
+  listIamMembers(): Promise<{ userId: string; roles: string[] }[]>;
+  /** Management v1 `POST /management/v1/users/{userId}/pats/_search`, every page. */
+  listAllPats(userId: string, orgId?: string): Promise<PatInfo[]>;
+}
+
+/** Production bootstrap only: a user looked up by the id it had when first seen, whatever its name is now. */
+export interface ZitadelUserByIdApi {
+  /** User v2 `ListUsers` with `inUserIdsQuery`, instance-wide. Undefined when no user has that id. */
+  findUserById(userId: string): Promise<UserInfo | undefined>;
+}
+
 /**
  * K8 (portal access) addition: instance-level (IAM) membership. A separate interface for the same reason as
  * ZitadelP1Api. The seed's own identity (`bos-bootstrap-sa`) is IAM_OWNER, so it may add IAM members.
@@ -468,6 +593,8 @@ const AppList = z.object({
             accessTokenType: Str.default('OIDC_TOKEN_TYPE_BEARER'),
             redirectUris: z.array(Str).default([]),
             postLogoutRedirectUris: z.array(Str).default([]),
+            // Verified at tag v4.20.1 (proto/zitadel/application/v2/oidc.proto): OIDCConfiguration.development_mode.
+            developmentMode: z.boolean().default(false),
           })
           .optional(),
       }),
@@ -484,10 +611,46 @@ const UserList = z.object({
       z.object({
         userId: Str.min(1),
         preferredLoginName: Str.default(''),
+        state: Str.optional(),
+        // Verified at tag v4.20.1 (proto/zitadel/user/v2/email.proto): HumanEmail { email, is_verified }.
+        human: z
+          .object({
+            email: z
+              .object({ email: Str.optional(), isVerified: z.boolean().default(false) })
+              .optional(),
+          })
+          .optional(),
         machine: z.object({ hasSecret: z.boolean().default(false) }).optional(),
       }),
     )
     .default([]),
+});
+function toUserInfo(
+  user: z.infer<typeof UserList>['result'][number] | undefined,
+): UserInfo | undefined {
+  if (!user) return undefined;
+  const kind = user.human ? 'human' : user.machine ? 'machine' : undefined;
+  const email = user.human?.email?.email;
+  return {
+    id: user.userId,
+    preferredLoginName: user.preferredLoginName,
+    hasSecret: user.machine?.hasSecret ?? false,
+    ...(kind ? { kind } : {}),
+    ...(user.state ? { state: user.state } : {}),
+    ...(email ? { email } : {}),
+    ...(user.human?.email?.isVerified ? { emailVerified: true } : {}),
+  };
+}
+// user.v1.User (proto/zitadel/user.proto): `details.resourceOwner` is the user's org; human or machine is a oneof.
+const MyUserResponse = z.object({
+  user: z.object({
+    id: Str.min(1),
+    preferredLoginName: Str.default(''),
+    state: Str.optional(),
+    details: z.object({ resourceOwner: Str.min(1) }),
+    human: z.object({}).optional(),
+    machine: z.object({ hasSecret: z.boolean().default(false) }).optional(),
+  }),
 });
 const AddSecretResponse = z.object({ clientSecret: Str.min(1) });
 const AuthorizationList = z.object({
@@ -556,6 +719,12 @@ const AuthMethodList = z.object({ authMethodTypes: z.array(Str).default([]) });
 const AdminLoginPolicyResponse = z.object({ policy: z.record(z.string(), z.unknown()) });
 const OidcSettingsResponse = z.object({ settings: z.record(z.string(), z.unknown()) });
 const CreatePatResponse = z.object({ tokenId: Str.min(1), token: Str.min(1) });
+// v1 list answers (proto/zitadel/object.proto at v4.20.1): ListDetails.total_result is a uint64, so proto3 JSON sends
+// it as a string, and leaves it out when it is 0. Requests page with ListQuery { offset, limit }.
+const ListDetailsOnly = z.object({
+  details: z.object({ totalResult: z.union([Str, z.number()]).optional() }).optional(),
+});
+const PAGE_SIZE = 100;
 const PatList = z.object({
   result: z.array(z.object({ id: Str.min(1), expirationDate: Str.optional() })).default([]),
 });
@@ -641,7 +810,15 @@ const USER_EVENT_CONDITIONS: readonly ExecutionCondition[] = [
   { event: { all: true } },
 ];
 
-export class ZitadelClient implements ZitadelApi, ZitadelP1Api, ZitadelInstanceApi {
+export class ZitadelClient
+  implements
+    ZitadelApi,
+    ZitadelP1Api,
+    ZitadelInstanceApi,
+    ZitadelPatRevokeApi,
+    ZitadelUserByIdApi,
+    ZitadelIdentityApi
+{
   private readonly transport: Transport;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -792,6 +969,7 @@ export class ZitadelClient implements ZitadelApi, ZitadelP1Api, ZitadelInstanceA
       accessTokenType: app.oidcConfiguration.accessTokenType,
       redirectUris: app.oidcConfiguration.redirectUris,
       postLogoutRedirectUris: app.oidcConfiguration.postLogoutRedirectUris,
+      ...(app.oidcConfiguration.developmentMode ? { developmentMode: true } : {}),
     };
   }
 
@@ -811,8 +989,8 @@ export class ZitadelClient implements ZitadelApi, ZitadelP1Api, ZitadelInstanceA
           // NONE = public client without a secret; PKCE protects the code exchange.
           authMethodType: 'OIDC_AUTH_METHOD_TYPE_NONE',
           version: 'OIDC_VERSION_1_0',
-          // Allows http/localhost-style redirect URIs. Harmless for https://app.localhost.
-          developmentMode: true,
+          // Allows http/localhost-style redirect URIs. Harmless for https://app.localhost; production turns it off.
+          developmentMode: spec.developmentMode ?? true,
           // JWT, so the API can verify the access token offline with the JWKS.
           accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
           // Without these the role and resourceowner claims are only in userinfo, not in the token.
@@ -829,21 +1007,25 @@ export class ZitadelClient implements ZitadelApi, ZitadelP1Api, ZitadelInstanceA
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
       redirectUris: spec.redirectUris,
       postLogoutRedirectUris: spec.postLogoutRedirectUris,
+      ...(spec.developmentMode === false ? {} : { developmentMode: true }),
     };
   }
 
   async setOidcAppRedirects(
     projectId: string,
     appId: string,
-    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris'>,
+    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris' | 'developmentMode'>,
   ): Promise<void> {
-    // Only the two URI lists: every other OIDC setting is left out, so ZITADEL keeps it as it is.
+    // Only the two URI lists (and development mode when given): every other OIDC setting is left out, so ZITADEL
+    // keeps it as it is. Verified at tag v4.20.1: UpdateOIDCApplicationConfigurationRequest.development_mode is
+    // optional.
     await this.transport.post(ENDPOINTS.updateApp, {
       applicationId: appId,
       projectId,
       oidcConfiguration: {
         redirectUris: uris.redirectUris,
         postLogoutRedirectUris: uris.postLogoutRedirectUris,
+        ...(uris.developmentMode === undefined ? {} : { developmentMode: uris.developmentMode }),
       },
     });
   }
@@ -859,14 +1041,32 @@ export class ZitadelClient implements ZitadelApi, ZitadelP1Api, ZitadelInstanceA
       }),
       'ListUsers',
     );
-    const user = res.result[0];
-    return (
-      user && {
-        id: user.userId,
-        preferredLoginName: user.preferredLoginName,
-        hasSecret: user.machine?.hasSecret ?? false,
-      }
+    return toUserInfo(res.result[0]);
+  }
+
+  async findUserById(userId: string): Promise<UserInfo | undefined> {
+    // Verified at tag v4.20.1 (proto/zitadel/user/v2/query.proto): SearchQuery.in_user_ids_query { user_ids }.
+    const res = parse(
+      UserList,
+      await this.transport.post(ENDPOINTS.listUsers, {
+        queries: [{ inUserIdsQuery: { userIds: [userId] } }],
+      }),
+      'ListUsers(id)',
     );
+    return toUserInfo(res.result.find((u) => u.userId === userId));
+  }
+
+  async whoAmI(): Promise<UserInfo & { orgId: string }> {
+    const { user } = parse(MyUserResponse, await this.transport.get(ENDPOINTS.myUser), 'GetMyUser');
+    const kind = user.human ? 'human' : user.machine ? 'machine' : undefined;
+    return {
+      id: user.id,
+      preferredLoginName: user.preferredLoginName,
+      hasSecret: user.machine?.hasSecret ?? false,
+      ...(kind ? { kind } : {}),
+      ...(user.state ? { state: user.state } : {}),
+      orgId: user.details.resourceOwner,
+    };
   }
 
   async createHumanUser(spec: HumanSpec): Promise<UserInfo> {
@@ -983,6 +1183,87 @@ export class ZitadelClient implements ZitadelApi, ZitadelP1Api, ZitadelInstanceA
     );
   }
 
+  /**
+   * Every page of a v1 list, or an error: callers decide what to revoke or refuse from it, so a list that cannot be
+   * shown complete (fewer or more items than the reported total, a full page with no total, a later page whose total
+   * is missing or differs from an earlier one, or the same item twice) is refused.
+   */
+  private async everyPage<S extends z.ZodType<{ result: unknown[] }>>(
+    path: string,
+    schema: S,
+    what: string,
+    keyOf: (item: z.infer<S>['result'][number]) => string,
+    headers?: Record<string, string>,
+  ): Promise<z.infer<S>['result']> {
+    const items: z.infer<S>['result'] = [];
+    const seen = new Set<string>();
+    let firstTotal: string | number | undefined;
+    for (;;) {
+      const data = await this.transport.post(
+        path,
+        { query: { offset: items.length, limit: PAGE_SIZE } },
+        headers,
+      );
+      const page = parse(schema, data, what).result;
+      const reported = parse(ListDetailsOnly, data, what).details?.totalResult;
+      for (const item of page) {
+        const key = keyOf(item);
+        if (seen.has(key))
+          throw new Error(`${what} is incomplete: it lists ${key} twice (a duplicate)`);
+        seen.add(key);
+        items.push(item);
+      }
+      if (
+        firstTotal !== undefined &&
+        reported !== undefined &&
+        Number(reported) !== Number(firstTotal)
+      ) {
+        throw new Error(
+          `${what} is incomplete: an earlier page reported ${firstTotal} item(s), a later one ${reported}`,
+        );
+      }
+      // A later page may leave the total out; the one an earlier page reported still holds.
+      const total = reported ?? firstTotal;
+      if (total === undefined) {
+        if (page.length < PAGE_SIZE) return items;
+        throw new Error(
+          `${what} is incomplete: a full page came without a total, so more may follow`,
+        );
+      }
+      firstTotal = total;
+      const expected = Number(total);
+      if (items.length === expected) return items;
+      if (items.length > expected || page.length === 0) {
+        throw new Error(
+          `${what} is incomplete: read ${items.length} item(s), ZITADEL reports ${total}`,
+        );
+      }
+    }
+  }
+
+  async listIamMembers(): Promise<{ userId: string; roles: string[] }[]> {
+    return this.everyPage(
+      ENDPOINTS.listIamMembers,
+      MemberList,
+      'ListIAMMembers',
+      (member) => member.userId,
+    );
+  }
+
+  async listAllPats(userId: string, orgId?: string): Promise<PatInfo[]> {
+    const pats = await this.everyPage(
+      ENDPOINTS.searchPats(userId),
+      PatList,
+      'ListPersonalAccessTokens',
+      (pat) => pat.id,
+      orgId ? { 'x-zitadel-orgid': orgId } : undefined,
+    );
+    return pats.map((p) => ({
+      id: p.id,
+      ...(p.expirationDate === undefined ? {} : { expirationDate: p.expirationDate }),
+    }));
+  }
+
   async listIamMemberRoles(userId: string): Promise<string[] | undefined> {
     // Instance members are a handful, so the first page is all of them; matched here, like org members.
     const res = parse(
@@ -1064,7 +1345,12 @@ export class ZitadelClient implements ZitadelApi, ZitadelP1Api, ZitadelInstanceA
     );
     if (!inherited && matches) return false;
 
-    const body: Record<string, unknown> = {};
+    // The write replaces the whole policy, so the reset and enumeration settings ride along too: dropping them
+    // would turn ignoreUnknownUsernames off on an org whose policy ensureStaffLoginPolicy already set.
+    const body: Record<string, unknown> = {
+      hidePasswordReset: policy.hidePasswordReset,
+      ignoreUnknownUsernames: policy.ignoreUnknownUsernames,
+    };
     for (const key of CARRY_OVER) if (policy[key] !== undefined) body[key] = policy[key];
     Object.assign(body, patch);
 
@@ -1233,6 +1519,14 @@ export class ZitadelClient implements ZitadelApi, ZitadelP1Api, ZitadelInstanceA
       id: p.id,
       ...(p.expirationDate === undefined ? {} : { expirationDate: p.expirationDate }),
     }));
+  }
+
+  async removePat(userId: string, tokenId: string, orgId?: string): Promise<void> {
+    if (!this.transport.del) throw new Error('this transport cannot send DELETE requests');
+    await this.transport.del(
+      ENDPOINTS.pat(userId, tokenId),
+      orgId ? { 'x-zitadel-orgid': orgId } : undefined,
+    );
   }
 
   /** POST /v2/actions/targets. UNVERIFIED (P1-PLAN §3). */

@@ -474,7 +474,8 @@ export const DEV_EXPENSE_ACCOUNTS: readonly DevExpenseAccount[] = [
 ];
 
 /**
- * Seeds the dev bank and expense accounts in the acting entity. Insert only, never update: the 0143/0144 guards
+ * Seeds the dev bank and expense accounts in the acting entity, for the dev seed only (seedKernelRows runs it only
+ * with personas, so production never gets them). Insert only, never update: the 0143/0144 guards
  * freeze the bank, last four, currency and code, and a row someone edited or retired by hand is theirs. A retired
  * row is written retired, with retired_at, in the same insert (the retired_at check needs both).
  *
@@ -1255,8 +1256,12 @@ export async function seedKernelRows(
       );
       changed += result.rowCount ?? 0;
     }
-    // The bank and expense account pickers (payment requests, bill lines) need rows to pick from.
-    changed += await seedCompanyAccounts(client, scope);
+    // The bank and expense account pickers (payment requests, bill lines) need rows to pick from in dev. These rows
+    // are fictional, so they come only with the dev personas: production (bootstrap-prod passes none) starts with
+    // empty lists, and the entity adds its real accounts through the company-accounts admin.
+    if (personas && personas.length > 0) {
+      changed += await seedCompanyAccounts(client, scope);
+    }
     changed += await seedTaxCodes(client, scope);
     changed += await seedPaymentTerms(client, scope);
     changed += await seedWithholdingCodes(client, scope);

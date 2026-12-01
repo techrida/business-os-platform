@@ -17,10 +17,10 @@ set -euo pipefail
 : "${ZITADEL_DB_PASSWORD:?ZITADEL_DB_PASSWORD is not set}"
 
 # Passwords go in as psql variables (:'name' is quoted as a SQL literal), never pasted into the SQL text.
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
-  -v zitadel_pw="$ZITADEL_DB_PASSWORD" \
-  -v owner_pw="$BOS_DB_OWNER_PASSWORD" \
-  -v app_pw="$BOS_DB_APP_PASSWORD" <<'SQL'
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+\getenv zitadel_pw ZITADEL_DB_PASSWORD
+\getenv owner_pw BOS_DB_OWNER_PASSWORD
+\getenv app_pw BOS_DB_APP_PASSWORD
 
 -- roles (plain login roles: no superuser, no createdb, no createrole)
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', 'zitadel', :'zitadel_pw')

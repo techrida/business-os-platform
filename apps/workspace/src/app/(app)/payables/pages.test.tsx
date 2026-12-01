@@ -766,7 +766,7 @@ describe('inbox', () => {
     );
     const out = await inbox();
     expect(out).toContain('Himal Traders');
-    expect(out).toContain('Scanned clean');
+    expect(out).toContain('Checks passed');
     expect(out).toContain('Scanning');
     expect(out).toContain(`/payables/bills/new?submission=${SUB}`);
     expect(out).not.toContain(`/payables/bills/new?submission=${BILL}`);

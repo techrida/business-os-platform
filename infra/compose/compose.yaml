@@ -13,7 +13,7 @@
 #   files  clamav   (virus scanner for uploaded documents, P1; opt-in because it needs about 1.2-1.4 GB real RAM)
 #   app    migrate, api, worker, workspace, portal, gotenberg   (images bos/api:dev, bos/workspace:dev and
 #          bos/portal:dev, built by U3/U5/PT1; gotenberg is the PDF renderer, an official image)
-#   tools  seed-zitadel, k6, restore-drill   (one-shot, started with `docker compose run --rm`)
+#   tools  restore-drill (+ seed-zitadel and k6, defined in compose.dev.yaml)   (one-shot, `docker compose run --rm`)
 #   obs    prometheus
 #
 # Running the `app` profile behind Caddy: the dev default for the Caddy upstreams points at host-run dev
@@ -25,7 +25,7 @@
 #
 #   service         profile   limit     notes
 #   postgres        core      1024 MiB  shared_buffers=256MB, max_connections=100
-#   backup-scheduler core       64 MiB  sleeps; pgbackrest runs for a few minutes a day
+#   backup-scheduler core       64 MiB  pgBackRest and restic run sequentially
 #   valkey          core       256 MiB  maxmemory 192mb, noeviction (BullMQ needs it)
 #   valkey-oidc     core        64 MiB  maxmemory 32mb, volatile-ttl, no persistence (OIDC login state)
 #   zitadel-api     core       960 MiB  measure with `docker stats` after seed + k6, then tighten
@@ -52,8 +52,8 @@
 #
 #   core + files + app        7656 MiB  = 7.48 GiB (about 7.5 GiB of limits, dev; real use is about 2.5 GB)
 #
-#   seed-zitadel    tools      256 MiB  transient
-#   k6              tools      512 MiB  transient
+#   seed-zitadel    tools      256 MiB  transient, dev file only
+#   k6              tools      512 MiB  transient, dev file only
 #   restore-drill   tools     1024 MiB  transient
 #   prometheus      obs        256 MiB
 
@@ -62,8 +62,9 @@ name: bos
 x-ca-mount: &ca-mount
   # Caddy's local root CA, exported by infra/scripts/export-dev-ca.sh. Node trusts it through NODE_EXTRA_CA_CERTS.
   # create_host_path false: a missing file is an error, not a silently created directory.
+  # BOS_CA_CERT_PATH moves it out of .dev (infra/scripts/make-prod-env.sh points it at the runtime directory).
   type: bind
-  source: ../../.dev/caddy-root.crt
+  source: ${BOS_CA_CERT_PATH:-../../.dev/caddy-root.crt}
   target: /certs/caddy-root.crt
   read_only: true
   bind:
@@ -89,11 +90,13 @@ volumes:
   valkey-data: {}
   # Uploaded documents (api writes, worker reads and moves them). Back it up with restic (ADR 0022), not pgBackRest.
   files: {}
+  files-restic-repo: {}
   # ClamAV signatures (~300 MB). Kept in a volume so a restart does not download them again.
   clamav-db: {}
   # login-client.pat: written by zitadel-api, read by zitadel-login. admin.pat is NOT here (see zitadel-admin).
   zitadel-bootstrap: {}
-  # admin.pat (the bootstrap service account's token, IAM_OWNER). Mounted in zitadel-api and seed-zitadel only.
+  # admin.pat (the bootstrap service account's token, IAM_OWNER). Mounted in zitadel-api, seed-zitadel (dev file) and (prod)
+  # bootstrap-prod only.
   zitadel-admin: {}
   caddy-data: {}
   caddy-config: {}
@@ -110,6 +113,16 @@ configs:
         - job_name: bos-worker
           static_configs:
             - targets: ["worker:9465"]
+
+# Compose interpolates extension fields too, so this keeps `config` and `up` failing early without a Valkey password.
+# It lands in no container.
+x-valkey-password-required: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env (infra/scripts/make-dev-env.sh adds it)}
+
+secrets:
+  # Valkey's password as a file (/run/secrets/valkey_password): a command line or an environment variable shows in
+  # `docker inspect` and the host process list. Compose fills it from VALKEY_PASSWORD in the env file.
+  valkey_password:
+    environment: VALKEY_PASSWORD
 
 services:
   # ---------------------------------------------------------------- core
@@ -168,11 +181,24 @@ services:
     image: bos/postgres:16
     entrypoint: ['/bin/bash']
     command: ['/opt/backup/backup-scheduler.sh']
-    user: postgres
+    # The files step reads private API uploads. The DB step drops to postgres with gosu.
+    user: root
     environment:
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/repo}
+      GOMAXPROCS: '1'
+      GOMEMLIMIT: 55MiB
+      RESTIC_PACK_SIZE: '4'
       BOS_BACKUP_IN_CONTAINER: '1'
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
     volumes:
+      - files-restic-repo:/repo
+      - type: volume
+        source: files
+        target: /data
+        read_only: true
+        volume:
+          nocopy: true
       - pgdata:/var/lib/postgresql/data:ro
       - pgsocket:/var/run/postgresql
       - pgbackrest-repo:/var/lib/pgbackrest
@@ -200,22 +226,37 @@ services:
   valkey:
     profiles: [core]
     image: valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    secrets: [valkey_password]
+    # Password required (CR-13). Hex only, so it is safe inside the redis:// URLs the apps use. It goes in as config
+    # on stdin (`-`), never as an argument. This script runs as root, which can read the secret; docker-entrypoint.sh
+    # then drops to the valkey user as usual. An empty password would turn AUTH off, so it is refused. The items
+    # after the script are its $0 (the name in messages) and the server flags.
     command:
-      - valkey-server
+      - sh
+      - -ec
+      - &valkey-start |
+        pw=$$(cat /run/secrets/valkey_password 2>/dev/null) || pw=
+        [ -n "$$pw" ] || { echo "$$0: VALKEY_PASSWORD is empty; set it in .env (make-dev-env.sh adds it)" >&2; exit 1; }
+        exec docker-entrypoint.sh valkey-server - "$$@" <<EOF
+        requirepass $$pw
+        EOF
+      - valkey
       - --maxmemory
       - 192mb
       - --maxmemory-policy
       - noeviction
       - --appendonly
       - 'yes'
-      # Password required (CR-13). Hex only, so it is safe inside the redis:// URLs the apps use.
-      - --requirepass
-      - ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env (infra/scripts/make-dev-env.sh adds it)}
     volumes:
       - valkey-data:/data
     healthcheck:
-      # Authenticated: without -a the server answers NOAUTH, so a plain ping would never turn healthy.
-      test: ['CMD', 'valkey-cli', '-a', '${VALKEY_PASSWORD}', '--no-auth-warning', 'ping']
+      # Authenticated through the check's own environment, read from the secret (no -a on argv): without it the
+      # server answers NOAUTH, so a plain ping would never turn healthy.
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG',
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -233,8 +274,13 @@ services:
   valkey-oidc:
     profiles: [core]
     image: valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    secrets: [valkey_password]
+    # The password goes in as on valkey above.
     command:
-      - valkey-server
+      - sh
+      - -ec
+      - *valkey-start
+      - valkey-oidc
       - --maxmemory
       - 32mb
       - --maxmemory-policy
@@ -243,10 +289,12 @@ services:
       - 'no'
       - --save
       - ''
-      - --requirepass
-      - ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env (infra/scripts/make-dev-env.sh adds it)}
     healthcheck:
-      test: ['CMD', 'valkey-cli', '-a', '${VALKEY_PASSWORD}', '--no-auth-warning', 'ping']
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG',
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -319,6 +367,8 @@ services:
 
   zitadel-login:
     profiles: [core]
+    # A local name, so the image a build produces can be tagged and moved to a server like bos/api.
+    image: bos/zitadel-login:${BOS_IMAGE_TAG:-dev}
     build:
       context: ../..
       dockerfile: infra/login/Dockerfile
@@ -368,6 +418,10 @@ services:
       MAIL_HOST: ${MAIL_HOST:-mail.localhost}
       PORTAL_HOST: ${PORTAL_HOST:-portal.localhost}
       CADDY_TLS: ${CADDY_TLS:-internal}
+      # The bare entry host (production: the name the host edge proxy forwards) and the proxies whose
+      # X-Forwarded-* headers Caddy trusts. Defaults: a local name and loopback only.
+      ENTRY_HOST: ${ENTRY_HOST:-bos.localhost}
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/8 ::1/128}
       # Defaults suit the `app` profile; compose.dev.yaml points them at host-run dev servers instead.
       WORKSPACE_UPSTREAM: ${WORKSPACE_UPSTREAM:-workspace:3000}
       API_UPSTREAM: ${API_UPSTREAM:-api:3001}
@@ -396,6 +450,7 @@ services:
           - ${API_HOST:-api.localhost}
           - ${MAIL_HOST:-mail.localhost}
           - ${PORTAL_HOST:-portal.localhost}
+          - ${ENTRY_HOST:-bos.localhost}
     deploy:
       resources:
         limits:
@@ -480,6 +535,8 @@ services:
       # P1 seams. Container-side values are written out here, not read from .env, because the root .env holds
       # the host-run values (CLAMD_HOST=127.0.0.1, SMTP_URL=smtp://127.0.0.1:1025, FILES_ROOT=./.dev/files).
       FILES_ROOT: /var/lib/bos/files
+      # ClamAV is optional only when the operator explicitly disables virus scanning.
+      DOCUMENTS_SCAN_MODE: ${DOCUMENTS_SCAN_MODE-clamav}
       CLAMD_HOST: clamav
       CLAMD_PORT: '3310'
       SMTP_URL: smtp://mailpit:1025 # mailpit exists in the dev overlay only; prod overrides this
@@ -496,9 +553,9 @@ services:
     # and ZITADEL_ACTIONS_SIGNING_KEY) are the seed output. The token file goes to api and worker only: the web apps
     # never see it. The root .env is deliberately not passed in: it holds host-side values (127.0.0.1 URLs).
     env_file:
-      - path: ../../.dev/zitadel.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
-      - path: ../../.dev/zitadel-api.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-api.env
         required: false
     volumes:
       - *ca-mount
@@ -543,6 +600,8 @@ services:
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
       # Same P1 seams as api (see there): the worker scans files and sends mail.
       FILES_ROOT: /var/lib/bos/files
+      # ClamAV is optional only when the operator explicitly disables virus scanning.
+      DOCUMENTS_SCAN_MODE: ${DOCUMENTS_SCAN_MODE-clamav}
       CLAMD_HOST: clamav
       CLAMD_PORT: '3310'
       SMTP_URL: smtp://mailpit:1025
@@ -555,9 +614,9 @@ services:
       # The worker renders approved quotations to PDF through Gotenberg (internal network, never published).
       GOTENBERG_URL: http://gotenberg:3000
     env_file:
-      - path: ../../.dev/zitadel.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
-      - path: ../../.dev/zitadel-api.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-api.env
         required: false
     volumes:
       - *ca-mount
@@ -609,7 +668,7 @@ services:
       BOS_PRIVACY_URL: ${BOS_PRIVACY_URL:-}
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
     env_file:
-      - path: ../../.dev/zitadel.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
     volumes:
       - *ca-mount
@@ -663,9 +722,9 @@ services:
     # it wins, carries the portal's own OIDC_CLIENT_ID. Until the seed writes it, the portal would see the
     # workspace's client id, so the seed must create the portal client before anyone signs in here.
     env_file:
-      - path: ../../.dev/zitadel.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
-      - path: ../../.dev/zitadel-portal.env
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-portal.env
         required: false
     volumes:
       - *ca-mount
@@ -714,64 +773,9 @@ services:
           memory: 512M
 
   # ---------------------------------------------------------------- tools (one-shot: docker compose run --rm <name>)
-  seed-zitadel:
-    profiles: [tools]
-    image: node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
-    user: '0' # admin.pat in the zitadel-admin volume is root-owned
-    working_dir: /repo
-    # ASSUMPTION: U6 builds tools/seed-zitadel to dist/index.js. Override the command if it runs through tsx.
-    # Production only, as the last step: `... run --rm seed-zitadel node tools/seed-zitadel/dist/index.js --finalize`
-    # also deactivates bos-bootstrap-sa and deletes admin.pat. Dev and testrun never do: the next seed needs the token.
-    # The seed refuses a non-local issuer unless SEED_ALLOW_NON_LOCAL=1 is set, and --finalize refuses to run while the
-    # seed still lists manual steps (they need the token). Run the seed to a clean finish first, then finalize.
-    command: ['node', 'tools/seed-zitadel/dist/index.js']
-    environment:
-      OIDC_ISSUER: https://${AUTH_HOST:-auth.localhost}
-      ZITADEL_ADMIN_PAT_FILE: /zitadel/admin/admin.pat
-      DATABASE_MIGRATE_URL: postgresql://bos_owner:${BOS_DB_OWNER_PASSWORD}@postgres:5432/bos
-      BOS_DEV_PERSONAS_FILE: /repo/.dev/personas.json
-      NODE_EXTRA_CA_CERTS: /repo/.dev/caddy-root.crt
-      # P1: the human first-instance admin the seed retires once the Founder has MFA and ORG_OWNER.
-      ZITADEL_ADMIN_USERNAME: ${ZITADEL_ADMIN_USERNAME:?set ZITADEL_ADMIN_USERNAME in .env}
-      # P1: where ZITADEL's Actions v2 user-event webhook goes. Default: a host-run API on :3001
-      # (compose.dev gives zitadel-api host.docker.internal). With the app profile use http://api:3001/... .
-      ZITADEL_WEBHOOK_URL: ${ZITADEL_WEBHOOK_URL:-http://host.docker.internal:3001/v1/hooks/zitadel}
-    volumes:
-      - ../..:/repo:ro
-      - ../../.dev:/repo/.dev:rw
-      # rw so that `--finalize` (production only) can delete admin.pat. A normal run only reads it.
-      - zitadel-admin:/zitadel/admin:rw
-    restart: 'no'
-    networks: [edge, backend]
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-
-  k6:
-    profiles: [tools]
-    image: grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8
-    command: ['run', '/perf/load.js']
-    environment:
-      SSL_CERT_FILE: /certs/caddy-root.crt # Go trusts Caddy's root CA through this
-      K6_API_BASE_URL: https://${API_HOST:-api.localhost}
-      OIDC_ISSUER: https://${AUTH_HOST:-auth.localhost}
-      # Empty means "use the default threshold"; load.js must treat "" as unset.
-      K6_READ_P95_MS: ${K6_READ_P95_MS:-}
-    env_file:
-      - path: ../../.dev/k6.env
-        required: false
-    volumes:
-      - ../../perf/k6:/perf:ro
-      - ../../.github/qa/flow-limits.json:/.github/qa/flow-limits.json:ro
-      - *ca-mount
-    restart: 'no'
-    networks: [edge]
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-
+  # seed-zitadel (the dev seed: personas, .dev outputs) and k6 (load tests, .dev and perf mounts) are defined in
+  # compose.dev.yaml only, so the prod overlay never carries them. Production bootstraps with bootstrap-prod
+  # (compose.prod.yaml).
   restore-drill:
     profiles: [tools]
     image: bos/postgres:16

@@ -18,6 +18,7 @@ import { withTx } from '../../../../platform/db/tx';
 import {
   AUDIT_PORT,
   AUTHZ_PORT,
+  DOCS_SCAN_MODE,
   DOCS_SCAN_QUEUE,
 } from '../../../../platform/documents/documents.ports';
 import { DocumentsService } from '../../../../platform/documents/documents.service';
@@ -83,6 +84,11 @@ import {
       },
     },
     { provide: AUDIT_PORT, useExisting: AuditService },
+    {
+      provide: DOCS_SCAN_MODE,
+      inject: [CoreConfig],
+      useFactory: (c: CoreConfig) => c.DOCUMENTS_SCAN_MODE,
+    },
     DocumentsService,
     { provide: PO_RENDER_DOCUMENTS, useExisting: DocumentsService },
     { provide: PO_RENDER_SETTINGS, useExisting: SettingsService },

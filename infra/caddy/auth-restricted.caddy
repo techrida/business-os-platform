@@ -17,7 +17,8 @@
 # /api/* (the dev-only alias), /management/*, /admin/*, /auth/v1/*, /v2/*, /zitadel.* and /saml/*.
 #
 # Not needed on the public host: the Login V2 container calls the API directly over the internal network
-# (ZITADEL_API_URL=http://zitadel-api:8080), so the /zitadel.* Connect paths it uses never pass through here.
+# (ZITADEL_API_URL=http://zitadel-api:8080), so the /zitadel.* Connect paths it uses never pass through here. In prod
+# api, worker and bootstrap-prod do the same (http://zitadel-api:8080 with ZITADEL_HOST_HEADER, see compose.prod.yaml).
 #
 # Caddy matches on the cleaned path (dot segments and doubled slashes resolved), so /oauth/v2/../../ui/console is
 # judged as /ui/console and refused.

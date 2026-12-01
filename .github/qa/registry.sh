@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Use immutable commit tags for these QA-only images. The producer is the only writer.
 set -euo pipefail
-images=(bos/postgres:16 bos-zitadel-login)
+images=(bos/postgres:16 bos/zitadel-login:dev)
 registry="ghcr.io/${GITHUB_REPOSITORY,,}/qa"
 revision=$GITHUB_SHA
 if [[ "$1" == pull ]]; then read -r revision < .dev/qa-build-revision; fi

@@ -663,7 +663,7 @@ export function BankDecision({
     <div className={styles.decide}>
       <Field
         label="Call-back evidence"
-        hint={`A note or scan of the call to the bank. PDF, image or Office file up to ${formatBytes(maxBytes)}; it is virus-scanned first.`}
+        hint={`A note or scan of the call to the bank. PDF, image or Office file up to ${formatBytes(maxBytes)}; it is checked first.`}
         error={fileError}
       >
         {(c) => (
