@@ -80,12 +80,6 @@ const INACTIVE_STATE = 'USER_STATE_INACTIVE';
 export const STATE_FILE = 'bootstrap-prod.state';
 const STATE_FIRST_INSTANCE_ADMIN = 'FIRST_INSTANCE_ADMIN_USER_ID';
 const STATE_FIRST_ADMIN = 'FIRST_ADMIN_USER_ID';
-/**
- * The id of a provisioner PAT minted since api and worker were last recreated. Finalize revokes every other
- * provisioner PAT, including the one they may still hold, so it refuses while this is the saved token's id, until
- * `--api-recreated` clears it.
- */
-const STATE_PENDING_PROVISIONER_PAT = 'PROVISIONER_PAT_ID_PENDING_RECREATE';
 /** A saved provisioner PAT with less than this left is replaced rather than reused. */
 const PROVISIONER_PAT_RENEW_MS = 30 * 24 * 60 * 60 * 1000;
 /**
@@ -200,11 +194,6 @@ export interface ProdBootstrapResult {
   provisionerTokenId: string | undefined;
   /** True when this run issued the provisioner PAT, which api and worker do not hold until they are recreated. */
   provisionerTokenMinted: boolean;
-  /**
-   * True while STATE_FILE marks the saved provisioner PAT as minted after api and worker were last recreated (this
-   * run's mint or an earlier one's), so they may still hold an older one.
-   */
-  provisionerTokenPending: boolean;
   changes: string[];
   warnings: string[];
 }
@@ -625,9 +614,6 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     provisionerToken = pat.token;
     provisionerTokenId = pat.tokenId;
     provisionerTokenMinted = true;
-    // The marker before the token: a crash between the two then leaves an unsaved PAT, never a saved one that
-    // finalize would take as the one api and worker already hold.
-    await mergeEnvFile(files, STATE_FILE, { [STATE_PENDING_PROVISIONER_PAT]: pat.tokenId });
     await mergeEnvFile(files, API_ENV_FILE, {
       ZITADEL_PROVISIONER_TOKEN: pat.token,
       ZITADEL_PROVISIONER_TOKEN_ID: pat.tokenId,
@@ -635,9 +621,6 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     });
     changed(`issued a PAT for ${PROVISIONER_USER} (expires ${expiry.slice(0, 10)})`);
   }
-  const provisionerTokenPending =
-    provisionerTokenId !== undefined &&
-    parseEnv(await files.read(STATE_FILE))[STATE_PENDING_PROVISIONER_PAT] === provisionerTokenId;
 
   // --- Actions v2: user events to the API. Not fatal: the 10-minute reconcile covers a missing webhook. ---
   const webhookUrl = deps.webhookUrl ?? PROD_WEBHOOK_URL;
@@ -766,7 +749,6 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     provisionerUserId: provisioner.id,
     provisionerTokenId,
     provisionerTokenMinted,
-    provisionerTokenPending,
     changes,
     warnings,
   };
@@ -799,11 +781,9 @@ export interface ProdFinalizeDeps {
   adminAlreadyRetired?: boolean;
   /**
    * `--api-recreated`: the operator states api and worker were recreated after the last provisioner PAT mint, so they
-   * hold the saved token. Needed while STATE_FILE marks that token pending; finalize then clears the marker.
+   * hold the saved token. Needed whenever finalize would revoke another provisioner PAT.
    */
   apiRecreated?: boolean;
-  /** BOS_RUNTIME_DIR, where finalize clears the pending marker in STATE_FILE. */
-  files: DevFiles;
   /** How long to wait for ZITADEL's user list to show the retired admin as inactive. */
   retireWaitMs?: number;
   patFile: string;
@@ -818,8 +798,8 @@ export interface ProdFinalizeDeps {
  * admin is active and holds ORG_OWNER on the staff org and IAM_OWNER on the instance, so someone can still manage
  * both afterwards. The first-instance admin is retired by the id bootstrap recorded in STATE_FILE, and the service
  * account is touched only once ZITADEL reports that admin inactive: without a recorded id, or when that id is gone,
- * it refuses unless `--admin-already-retired` is given. It refuses while the saved provisioner PAT was minted after
- * api and worker were last recreated (STATE_FILE), unless `--api-recreated` is given; never in the run that minted it.
+ * it refuses unless `--admin-already-retired` is given. It revokes the provisioner's other PATs only with
+ * `--api-recreated`, and never in the run that minted the saved one.
  */
 export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
   const { api, bootstrap, adminUsername, patFile, removeFile, log } = deps;
@@ -836,14 +816,6 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
       `--finalize refused: this run issued a new PAT for ${PROVISIONER_USER} into ${API_ENV_FILE}, which api and worker ` +
         'do not use yet: recreate api and worker (`... up -d --force-recreate api worker`), then run ' +
         'finalize again with --api-recreated. Nothing was retired or revoked.',
-    );
-  }
-  if (bootstrap.provisionerTokenPending && !deps.apiRecreated) {
-    throw new Error(
-      `--finalize refused: the PAT for ${PROVISIONER_USER} in ${API_ENV_FILE} was issued by an earlier bootstrap run, ` +
-        'and api and worker may still hold an older one that finalize would revoke: recreate api and worker ' +
-        '(`... up -d --force-recreate api worker`), then run finalize again with --api-recreated. Nothing was ' +
-        'retired or revoked.',
     );
   }
   if (!firstAdminUserId || !firstAdminEmail) {
@@ -905,6 +877,17 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
     throw new Error(
       `--finalize refused: the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN_ID in ${API_ENV_FILE}) is not among ` +
         `the PATs ZITADEL lists for ${PROVISIONER_USER}, so none of them is revoked.`,
+    );
+  }
+  // Finalize cannot see which PAT the running api and worker hold (a mint by an older release, a restored state file
+  // or overlapping runs leave no reliable record here), so revoking any other one needs the operator's word.
+  const oldPats = provisionerPats.filter((pat) => pat.id !== keepTokenId);
+  if (oldPats.length > 0 && !deps.apiRecreated) {
+    throw new Error(
+      `--finalize refused: ${PROVISIONER_USER} has ${oldPats.length} PAT(s) besides the one saved in ` +
+        `${API_ENV_FILE}, and api and worker may still hold one of them. Recreate api and worker ` +
+        '(`... up -d --force-recreate api worker`), then run finalize again with --api-recreated. Nothing was ' +
+        'retired or revoked.',
     );
   }
   const done: string[] = [];
@@ -990,14 +973,8 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
 
   // Older provisioner PATs (earlier mints, a restored backup's) stop working here, not at mint time, so a running api
   // keeps its token until it is recreated with the saved one. Needs the bootstrap token, so before deactivating it.
-  const oldPats = provisionerPats.filter((pat) => pat.id !== keepTokenId);
   for (const pat of oldPats) await api.removePat(bootstrap.provisionerUserId, pat.id, staffOrgId);
   if (oldPats.length > 0) done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
-  if (bootstrap.provisionerTokenPending) {
-    const state = parseEnv(await deps.files.read(STATE_FILE));
-    delete state[STATE_PENDING_PROVISIONER_PAT];
-    await deps.files.write(STATE_FILE, renderEnv(state));
-  }
 
   // List the tokens while the account can still authenticate; deactivating it ends that.
   const pats = await api.listPats(account.id, staffOrgId);
@@ -1167,7 +1144,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       adminUsername,
       adminAlreadyRetired: argv.includes('--admin-already-retired'),
       apiRecreated: argv.includes('--api-recreated'),
-      files,
       patFile,
       removeFile: (path) => rm(path, { force: true }),
       log,

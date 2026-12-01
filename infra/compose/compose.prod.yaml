@@ -76,9 +76,9 @@
 #      it.
 #      The bootstrap re-mints the provisioner PAT whenever fewer than 30 days remain on it. api and worker must run
 #      with the saved token before finalize revokes the others: after any bootstrap run that re-minted it, recreate
-#      them first (`... up -d --force-recreate api worker`), then finalize with `--api-recreated`. Each mint is
-#      recorded as pending in bootstrap-prod.state, and finalize refuses while it is pending unless that flag is given
-#      (always in the run that minted it); with the flag it clears the mark.
+#      them first (`... up -d --force-recreate api worker`), then finalize with `--api-recreated`. Finalize cannot see
+#      which token they hold, so it revokes the provisioner's other PATs only with that flag, and never in the run
+#      that minted the saved one.
 #      Then delete the BOS_FIRST_ADMIN_PASSWORD line from .env: the bootstrap reads it only when it creates the first
 #      admin, and left there it is a standing copy of an IAM_OWNER password. Keep BOS_FIRST_ADMIN_EMAIL.
 #   bootstrap-prod runs its own image, bos/seed-zitadel:${BOS_IMAGE_TAG} (tools/seed-zitadel/Dockerfile, built from

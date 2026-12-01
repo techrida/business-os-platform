@@ -1057,7 +1057,6 @@ describe('finalizeProdBootstrap', () => {
         bootstrap,
         adminUsername: ADMIN_USERNAME,
         apiRecreated: true,
-        files: ctx.files,
         patFile: '/zitadel/admin/admin.pat',
         retireWaitMs: 0,
         removeFile: (path: string) => {
@@ -1376,7 +1375,6 @@ describe('finalizeProdBootstrap', () => {
         bootstrap,
         adminUsername: ADMIN_USERNAME,
         apiRecreated,
-        files,
         patFile: '/zitadel/admin/admin.pat',
         retireWaitMs: 0,
         removeFile: (path: string) => {
@@ -1418,12 +1416,10 @@ describe('finalizeProdBootstrap', () => {
     expect(retryRefusal).toMatch(/--api-recreated/);
     expect(firstRefusal).toMatch(/--api-recreated/);
     untouched();
-    expect(Object.values(parseEnv(await files.read(STATE_FILE)))).toContain(savedId);
 
     const done = await finalize(second, true);
     expect(done).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
     expect(api.pats.get(provisionerId)?.map((p) => p.id)).toEqual([savedId]);
-    expect(Object.values(parseEnv(await files.read(STATE_FILE)))).not.toContain(savedId);
   });
 
   describe('with no record of the mint (state from an older release, a restored backup, or overlapping runs)', () => {
@@ -1431,10 +1427,6 @@ describe('finalizeProdBootstrap', () => {
       const ctx = setup();
       const first = await runProdBootstrap(ctx.deps);
       expect(first.provisionerTokenMinted).toBe(true);
-      // Nothing in the state file says the saved PAT is newer than what api and worker hold.
-      const state = parseEnv(await ctx.files.read(STATE_FILE));
-      delete state['PROVISIONER_PAT_ID_PENDING_RECREATE'];
-      await ctx.files.write(STATE_FILE, renderEnv(state));
       const provisionerId = ctx.api.userIdOf(PROVISIONER_USER);
       ctx.api.pats.set(provisionerId, [...extraPats, ...(ctx.api.pats.get(provisionerId) ?? [])]);
       const second = await runProdBootstrap(ctx.deps);
@@ -1446,7 +1438,6 @@ describe('finalizeProdBootstrap', () => {
           bootstrap: second,
           adminUsername: ADMIN_USERNAME,
           apiRecreated,
-          files: ctx.files,
           patFile: '/zitadel/admin/admin.pat',
           retireWaitMs: 0,
           removeFile: (path: string) => {
