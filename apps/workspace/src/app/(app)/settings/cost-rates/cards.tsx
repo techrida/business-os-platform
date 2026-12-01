@@ -3,7 +3,6 @@
 import {
   CreateEmployeeCostRateBodySchema,
   EndEmployeeCostRateBodySchema,
-  RATE_LIMITS,
   WorkdayHoursSchema,
   entryHours,
   rateInForce,
@@ -11,7 +10,7 @@ import {
   type EmployeeCostRateDto,
   type WorkdaySettingsDto,
 } from '@bos/contracts';
-import { formatMoney } from '@bos/locale';
+import { groupDigits, type NumberSystems } from '@bos/locale';
 import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition, type FormEvent } from 'react';
 
@@ -23,7 +22,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Select, Textarea } from '@/components/ui/field';
 import { MemberPicker, type MemberOption } from '@/components/ui/member-picker';
-import { DecimalInput, MoneyInput } from '@/components/ui/number-input';
+import { DecimalInput } from '@/components/ui/number-input';
 import { useNumberSystems } from '@/components/ui/number-system-context';
 import { Panel } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
@@ -33,6 +32,7 @@ import { CURRENCY_NAME } from '@/lib/enabled-currencies';
 
 import { addRateAction, endRateAction, saveWorkdayAction } from './actions';
 import styles from './cost-rates.module.css';
+import { RateInput } from './rate-input';
 
 export function WorkdayCard({
   workday,
@@ -150,6 +150,11 @@ const AMOUNTS = [
   },
 ] as const;
 
+function formatRate(rate: string, currency: Currency, systems: NumberSystems) {
+  const [whole = '0', fraction = ''] = rate.split('.');
+  return currency + ' ' + groupDigits(whole, systems[currency]) + '.' + fraction.padEnd(2, '0');
+}
+
 export function RateCard({
   person,
   rates,
@@ -208,9 +213,7 @@ export function RateCard({
                 <Td data-label="Currency">{rate.currency}</Td>
                 {AMOUNTS.map(({ key, heading }) => (
                   <Td key={key} align="end" data-label={heading}>
-                    {rate[key] === null
-                      ? '—'
-                      : formatMoney(rate[key], rate.currency, { numberSystems })}
+                    {rate[key] === null ? '—' : formatRate(rate[key], rate.currency, numberSystems)}
                   </Td>
                 ))}
                 <Td data-label="Action">
@@ -353,15 +356,7 @@ export function AddRateDialog({
           {AMOUNTS.map(({ key, label, required }) => (
             <Field key={key} label={label} optional={!required} error={errors[key]}>
               {(control) => (
-                <MoneyInput
-                  {...control}
-                  name={key}
-                  currency={currency}
-                  intDigits={RATE_LIMITS.intDigits}
-                  required={required}
-                  min={key === 'billableHourlyRate' ? '0' : '0.01'}
-                  placeholder="1,250.00"
-                />
+                <RateInput control={control} name={key} currency={currency} required={required} />
               )}
             </Field>
           ))}
