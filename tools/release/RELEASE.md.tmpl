@@ -1,0 +1,28 @@
+# Business OS {{tag}}
+
+- Source commit: `{{commit}}`
+- Date (UTC, commit date): {{date}}
+- Previous release: {{prev_tag}}
+
+## Images
+
+Pinned by digest in `compose/compose.release.yaml`.
+
+{{images}}
+
+## Database migrations
+
+{{migrations}}
+
+## Environment keys
+
+{{env_changes}}
+
+## Manual steps
+
+- TODO (release lead): list any step this release needs beyond deploying the images, or write "None".
+- On the first release only: set each `ghcr.io/techrida/bos-*` package public.
+
+## Rollback
+
+Deploy the previous release tag and restore the pre-deploy database dump. Migrations only go forward; rolling the images back without the dump leaves a newer schema.
