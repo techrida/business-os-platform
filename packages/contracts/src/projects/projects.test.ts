@@ -400,6 +400,24 @@ describe('timesheets and cost rates (D-P5-03, D-P5-07, D-P5-11)', () => {
     expect(timesheets.WorkdayHoursSchema.safeParse('25').success).toBe(false);
   });
 
+  it('rounds an odd-hundredth half day half up, as Postgres round(workday_hours / 2, 2) does', () => {
+    // The database's timesheet_entries_hours_check computes the same values (packages/db/src/projects.test.ts).
+    for (const [workday, half] of [
+      ['8.03', '4.02'],
+      ['7.05', '3.53'],
+      ['7.25', '3.63'],
+      ['0.01', '0.01'],
+      ['23.99', '12.00'],
+    ] as const) {
+      expect(timesheets.entryHours('half_day', '1', workday), workday).toBe(half);
+      expect(timesheets.entryHours('full_day', '1', workday), workday).toBe(
+        Number(workday).toFixed(2),
+      );
+    }
+    expect(timesheets.entryHours('hours', '0.25', '8.03')).toBe('0.25');
+    expect(timesheets.entryHours('hours', '12', '8.03')).toBe('12.00');
+  });
+
   const entry = {
     projectId: id(1),
     workDate: '2026-12-01',
@@ -582,10 +600,17 @@ describe('change requests (D-P5-08, carry-forward 2)', () => {
 });
 
 describe('UAT (US-215, D-P5-12)', () => {
-  it('blocks on an open critical observation only', () => {
-    expect(uat.hasBlockingObservation([{ severity: 'critical', status: 'open' }])).toBe(true);
-    expect(uat.hasBlockingObservation([{ severity: 'critical', status: 'waived' }])).toBe(false);
-    expect(uat.hasBlockingObservation([{ severity: 'major', status: 'open' }])).toBe(false);
+  it('blocks on an open critical observation, or one marked waived without its approved waiver', () => {
+    const observation = (
+      severity: 'critical' | 'major',
+      status: 'open' | 'waived' | 'fixed',
+      waiverApprovalRequestId: string | null = null,
+    ) => ({ severity, status, waiverApprovalRequestId });
+    expect(uat.hasBlockingObservation([observation('critical', 'open')])).toBe(true);
+    expect(uat.hasBlockingObservation([observation('critical', 'waived', id(9))])).toBe(false);
+    expect(uat.hasBlockingObservation([observation('critical', 'waived')])).toBe(true);
+    expect(uat.hasBlockingObservation([observation('critical', 'fixed')])).toBe(false);
+    expect(uat.hasBlockingObservation([observation('major', 'open')])).toBe(false);
   });
 
   it('accepts with no observations, and needs observations to reject or accept with observations', () => {
