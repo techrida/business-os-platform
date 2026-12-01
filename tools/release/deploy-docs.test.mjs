@@ -419,10 +419,16 @@ function freshHostRestore() {
 
 test('fresh host renews edge trust before starting the app', () => {
   const restore = freshHostRestore();
-  assert.match(restore, /\$DC --profile core up -d --wait\n[^]*scripts\/export-ca.sh --out \/var\/lib\/bos\/runtime\/caddy-root.crt[^]*reload[^]*\$DC --profile core --profile app --profile files up -d --wait/);
+  assert.match(
+    restore,
+    /\$DC --profile core up -d --wait\n[^]*scripts\/export-ca.sh --out \/var\/lib\/bos\/runtime\/caddy-root.crt[^]*reload[^]*\$DC --profile core --profile app --profile files up -d --wait/,
+  );
 });
 
 test('fresh host restores the off-host upload repository before starting the app', () => {
   const restore = freshHostRestore();
-  assert.match(restore, /off-host[^]*bos_files-restic-repo[^]*bash backup\/files-backup.sh restore\b[^]*\$DC --profile core --profile app --profile files up -d --wait/);
+  assert.match(
+    restore,
+    /off-host[^]*bos_files-restic-repo[^]*bash backup\/files-backup.sh restore\b[^]*\$DC --profile core --profile app --profile files up -d --wait/,
+  );
 });

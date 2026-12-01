@@ -182,7 +182,36 @@ Not yet run on a real server. On a new host that has neither `/etc/bos/bos.env` 
      )
      ```
 
-5. Then start core, and the rest, as in first install steps 3 and 7.
+5. Start core after the database restore. On a fresh host the bundled Caddy generates a new signing key. Replace the archived CA certificate with its new public root:
+
+   ```sh
+   $DC --profile core up -d --wait
+   scripts/export-ca.sh --out /var/lib/bos/runtime/caddy-root.crt
+   ```
+
+6. Update the **outer edge** trust file and reload its configuration. For a containerized Caddy edge, set `EDGE_TRUST_FILE` to the host file mounted at the edge's configured trust path, and `EDGE_CONTAINER` to the outer edge container name. Write the file in place so an existing single-file bind mount sees the new contents. If the edge uses a different Caddyfile path, substitute it below:
+
+   ```sh
+   cp /var/lib/bos/runtime/caddy-root.crt "${EDGE_TRUST_FILE:?set outer edge trust file}" &&
+     docker exec "${EDGE_CONTAINER:?set outer edge container}" caddy reload --force --config /etc/caddy/Caddyfile
+   ```
+
+   If the edge mounts the exported file directly, recreate the edge container with its own Compose configuration to pick up the atomically replaced file. Confirm the edge sees the exported certificate before proceeding.
+
+7. Restore the encrypted uploads repository from its off-host copy of `bos_files-restic-repo` into the volume of that name (or reconnect the configured restic repository). The secrets archive provides its passphrase. Use the latest snapshot only if it matches the database recovery point. For an earlier matching snapshot set `FILES_SNAPSHOT` to its ID. With the app stopped, restore the uploads into an empty volume and wait for verification to succeed:
+
+   ```sh
+   docker volume create bos_files
+   bash backup/files-backup.sh restore
+   ```
+
+   For a custom project, create its uploads volume in place of `bos_files` above and set `FILES_VOLUME` to the project's uploads volume and `RESTIC_REPO_VOLUME` to the recovered repository volume. If the source installation never had uploads and therefore has no snapshot, confirm that from the recovered database before continuing with an empty volume.
+
+8. Start the applications, including api and worker, after the edge reload and file recovery succeed:
+
+   ```sh
+   $DC --profile core --profile app --profile files up -d --wait
+   ```
 
 ## Upgrade
 

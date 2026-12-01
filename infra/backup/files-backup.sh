@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Backs up the uploaded-files volume with restic, and proves the backup can be restored.
 #
-#   bash infra/backup/files-backup.sh [backup|check|restore-check]      (default: backup)
-#   bash backup/files-backup.sh [backup|check|restore-check]            (release bundle, BOS_ENV_FILE exported)
+#   bash infra/backup/files-backup.sh [backup|check|restore-check|restore]      (default: backup)
+#   bash backup/files-backup.sh [backup|check|restore-check|restore]            (release bundle, BOS_ENV_FILE exported)
 #
 #   backup         take a snapshot of the clean/ folder, then run the restore check below
 #   check          verify the repository's structure (restic check); fast
 #   restore-check  restore the newest snapshot into a scratch folder and compare every file's SHA-256 with
 #                  the live volume. This is the files part of the restore drill (the restore-drill runbook).
+#
+#   restore        recover clean/ into an empty uploads volume; FILES_SNAPSHOT selects the recovery point (default latest)
 #
 # Why restic and not pgBackRest: the files are plain files on a Docker volume (`files`), not database pages.
 # restic (BSD-2) deduplicates, encrypts and can later push the same repository to S3-compatible storage.
@@ -31,8 +33,8 @@ set -euo pipefail
 
 MODE="${1:-backup}"
 case "$MODE" in
-  backup | check | restore-check) ;;
-  *) echo "usage: files-backup.sh [backup|check|restore-check]" >&2; exit 2 ;;
+  backup | check | restore-check | restore) ;;
+  *) echo "usage: files-backup.sh [backup|check|restore-check|restore]" >&2; exit 2 ;;
 esac
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -95,10 +97,10 @@ restic_sh() {
   RESTIC_PASSWORD="$RESTIC_PASSWORD" RESTIC_REPOSITORY="$RESTIC_REPOSITORY" \
     docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY \
       -v "$REPO_VOLUME:/repo" \
-      -v "$FILES_VOLUME:/data:ro" \
+      -v "$FILES_VOLUME:/data:${2:-ro}" \
       --entrypoint /bin/sh \
       restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 \
-      -c "$1"
+      -c "$1" sh "${FILES_SNAPSHOT:-latest}"
 }
 
 init_repo_if_needed() {
@@ -165,6 +167,16 @@ case "$MODE" in
     do_backup
     # do_backup returns early when there was nothing to back up; the restore check handles that case too.
     do_restore_check
+    ;;
+  restore)
+    restic_sh '
+      set -eu
+      if [ -n "$(ls -A /data)" ]; then
+        echo "restore requires an empty uploads volume" >&2
+        exit 1
+      fi
+      restic restore "$1:/data" --host bos-files --tag bos-files --target /data --verify
+    ' rw
     ;;
   check) do_check ;;
   restore-check) do_restore_check ;;

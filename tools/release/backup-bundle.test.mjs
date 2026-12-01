@@ -232,5 +232,6 @@ test('bundle: files restore mounts uploads writable and verifies the snapshot', 
   assert.equal(r.status, 0, r.stderr);
   const call = r.calls.find((args) => args.includes('bos_files:/data:rw'));
   assert.ok(call, 'mount the destination writable');
-  assert.match(call.at(-1), /restic restore latest:\/data .*--verify/);
+  assert.equal(call.at(-1), 'latest');
+  assert.match(call.at(-3), /restic restore "\$1:\/data" .*--verify/);
 });
