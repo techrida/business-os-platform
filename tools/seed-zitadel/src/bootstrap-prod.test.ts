@@ -35,7 +35,14 @@ import {
   type TenancySeed,
 } from './index.js';
 import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
-import { APP_NAME, EXTRA_VENDORS, ORG_NAMES, PROJECT_ROLES, personaUsername } from './personas.js';
+import {
+  APP_NAME,
+  EXTRA_CUSTOMERS,
+  EXTRA_VENDORS,
+  ORG_NAMES,
+  PROJECT_ROLES,
+  personaUsername,
+} from './personas.js';
 import {
   ZitadelError,
   type AppInfo,
@@ -541,15 +548,17 @@ describe('assertProdTarget', () => {
 });
 
 describe('dev data guards', () => {
-  it.each([ORG_NAMES.customer, ORG_NAMES.vendor, ...EXTRA_VENDORS.map((v) => v.orgName)])(
-    'refuses when the dev org %s exists in ZITADEL',
-    async (org) => {
-      const { api, deps } = setup();
-      api.preexistingOrg(org);
-      await expect(runProdBootstrap(deps)).rejects.toThrow(org);
-      expect(api.mutations).toBe(0);
-    },
-  );
+  it.each([
+    ORG_NAMES.customer,
+    ORG_NAMES.vendor,
+    ...EXTRA_CUSTOMERS.map((c) => c.orgName),
+    ...EXTRA_VENDORS.map((v) => v.orgName),
+  ])('refuses when the dev org %s exists in ZITADEL', async (org) => {
+    const { api, deps } = setup();
+    api.preexistingOrg(org);
+    await expect(runProdBootstrap(deps)).rejects.toThrow(org);
+    expect(api.mutations).toBe(0);
+  });
 
   it.each([
     personaUsername('founder'),

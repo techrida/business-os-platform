@@ -56,6 +56,12 @@ export const EXTRA_VENDORS = [
     pan: '345678912',
   },
 ] as const;
+export const EXTRA_CUSTOMERS = [
+  { key: 'foreign_customer', orgName: 'Acme Robotics Inc', partyCode: 'CUST-US-DEV' },
+] as const;
+export type ExtraCustomerSpec = (typeof EXTRA_CUSTOMERS)[number];
+export type ExtraCustomerKey = ExtraCustomerSpec['key'];
+
 export type ExtraVendorKey = (typeof EXTRA_VENDORS)[number]['key'];
 export type ExtraVendorSpec = (typeof EXTRA_VENDORS)[number];
 
@@ -68,6 +74,7 @@ export interface PersonaSpec {
   role: RoleKey;
   /** A vendor of its own (EXTRA_VENDORS) instead of the shared Dev Vendor Co org. */
   vendorOrg?: ExtraVendorKey;
+  customerOrg?: ExtraCustomerKey;
 }
 
 export const PERSONAS: readonly PersonaSpec[] = [
@@ -192,10 +199,26 @@ export const PERSONAS: readonly PersonaSpec[] = [
     role: 'vendor_user',
     vendorOrg: 'vendorpending',
   },
+  {
+    key: 'customer_admin',
+    givenName: 'Dev',
+    familyName: 'Customer Admin',
+    orgKind: 'customer',
+    role: 'customer_admin',
+  },
+  {
+    key: 'foreign_customer',
+    givenName: 'Acme',
+    familyName: 'Customer',
+    orgKind: 'customer',
+    role: 'customer_user',
+    customerOrg: 'foreign_customer',
+  },
 ];
 
-/** The key of the ZITADEL org a persona signs in under: its own vendor org, else the org of its kind. */
-export const personaOrgKey = (persona: PersonaSpec): string => persona.vendorOrg ?? persona.orgKind;
+/** The key of the ZITADEL org a persona signs in under: its own org, else the org of its kind. */
+export const personaOrgKey = (persona: PersonaSpec): string =>
+  persona.customerOrg ?? persona.vendorOrg ?? persona.orgKind;
 
 /** `.test` is reserved (RFC 2606), so these addresses can never reach a real mailbox. */
 export const personaUsername = (key: string): string => `${key}@dev.bos.test`;
