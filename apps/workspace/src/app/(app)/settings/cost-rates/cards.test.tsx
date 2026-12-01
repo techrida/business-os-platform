@@ -3,7 +3,7 @@ import type { EmployeeCostRateDto } from '@bos/contracts';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { click, mountForm, submit, typeKeys } from '@/test/form-interactions';
+import { click, mountForm, paste, submit, typeKeys } from '@/test/form-interactions';
 
 import { AddRateDialog, EndRateDialog, RateCard, WorkdayCard } from './cards';
 
@@ -117,5 +117,72 @@ describe('cost rate settings', () => {
       expectedVersion: 1,
       reason: 'Contract ended',
     });
+  });
+});
+
+describe('Rate precision', () => {
+  it('accepts and submits six fractional digits for all four rates', async () => {
+    mounted = await mountForm(<AddRateDialog person={person} today={today} currencies={['NPR']} />);
+    await click(button('Add rate'));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    for (const name of [
+      'Hourly cost rate',
+      'Daily cost rate',
+      'Billable hourly rate',
+      'Billable daily rate',
+    ]) {
+      const label = [...dialog.querySelectorAll('label')].find((el) => el.textContent === name)!;
+      const box = document.getElementById(label.htmlFor) as HTMLInputElement;
+      await typeKeys(box, '1234.567891');
+      expect(box.value).toBe('1,234.567891');
+      await typeKeys(box, '2');
+      expect(box.value).toBe('1,234.567891');
+    }
+    const hourly = document.getElementById(
+      [...dialog.querySelectorAll('label')].find((el) => el.textContent === 'Hourly cost rate')!
+        .htmlFor,
+    ) as HTMLInputElement;
+    hourly.setSelectionRange(0, hourly.value.length);
+    await paste(hourly, '1,5');
+    expect(hourly.value).toBe('1,234.567891');
+    hourly.setSelectionRange(0, hourly.value.length);
+    await paste(hourly, '1,234.567891');
+    expect(hourly.value).toBe('1,234.567891');
+    await submit(dialog);
+    expect(actions.addRateAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hourlyRate: '1234.567891',
+        dailyRate: '1234.567891',
+        billableHourlyRate: '1234.567891',
+        billableDailyRate: '1234.567891',
+      }),
+    );
+  });
+  it('accepts a positive rate smaller than a currency minor unit', async () => {
+    mounted = await mountForm(<AddRateDialog person={person} today={today} currencies={['NPR']} />);
+    await click(button('Add rate'));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const label = [...dialog.querySelectorAll('label')].find(
+      (el) => el.textContent === 'Hourly cost rate',
+    )!;
+    const box = document.getElementById(label.htmlFor) as HTMLInputElement;
+    await typeKeys(box, '.000001');
+    expect(box.value).toBe('0.000001');
+    await submit(dialog);
+    expect(actions.addRateAction).toHaveBeenCalledWith(
+      expect.objectContaining({ hourlyRate: '0.000001' }),
+    );
+  });
+  it('shows six fractional digits in the table without rounding', async () => {
+    mounted = await mountForm(
+      <RateCard
+        person={person}
+        rates={[{ ...rate, hourlyRate: '1234.567891' }]}
+        today={today}
+        currencies={[]}
+        canWrite={false}
+      />,
+    );
+    expect(mounted.container.querySelector('table')?.textContent).toContain('NPR 1,234.567891');
   });
 });
