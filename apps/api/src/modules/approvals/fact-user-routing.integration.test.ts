@@ -203,7 +203,7 @@ const stepsOf = (requestId: string) =>
 const requestOf = async (requestId: string) =>
   (await db.select().from(approvalRequests).where(eq(approvalRequests.id, requestId)))[0]!;
 
-const setHead = (userId: string) =>
+const setHead = (userId: string | null) =>
   withTx(db, scope, systemActor('test-seed'), (tx) =>
     tx.execute(sql`UPDATE app.departments SET head_user_id = ${userId} WHERE id = ${departmentId}`),
   );
@@ -212,6 +212,18 @@ const setStatus = (userId: string, status: 'active' | 'inactive') =>
   withTx(db, scope, systemActor('test-seed'), (tx) =>
     tx.execute(sql`UPDATE app.users SET status = ${status} WHERE id = ${userId}`),
   );
+
+const freshStaff = async () =>
+  (
+    await createStaffUser(ownerPool, {
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      idpOrgId: staffIdpOrgId,
+    })
+  ).userId;
+
+const targets = async (requestId: string) =>
+  (await stepsOf(requestId)).map((s) => [s.seq, s.kind, s.userId, s.roleKey, s.status]);
 
 describe('fact_user steps (D-P5-11)', () => {
   it('stores the head, then the Project Manager the facts name', async () => {
@@ -465,6 +477,216 @@ describe('fact_user steps: duty and SLA', () => {
       'founder',
       expect.objectContaining({ link: `/inbox/${requestId}` }),
     );
+  });
+});
+
+describe('fallbackRoles routing against today’s directory', () => {
+  it('keeps the PM on step 2 at reroute when they became head after the Operations Head decided step 1', async () => {
+    const pm = await freshStaff();
+    await setHead(null);
+    try {
+      const { requestId } = await submit(pm);
+      expect(await targets(requestId)).toEqual([
+        [1, 'department_head', null, 'operations_head', 'active'],
+        [2, 'fact_user', pm, null, 'waiting'],
+      ]);
+      await approve(U.ops, requestId, 1);
+      await setHead(pm);
+      me = U.founder;
+      await service.reroute(requestId);
+      // Step 1 now resolves to the new head, but the Operations Head decided it: the PM keeps step 2.
+      expect((await stepsOf(requestId))[1]).toMatchObject({
+        kind: 'fact_user',
+        userId: pm,
+        roleKey: null,
+        status: 'active',
+      });
+    } finally {
+      await setHead(U.head);
+    }
+  });
+
+  it.each([
+    ['a decimal', '8.00'],
+    ['a word', 'nobody'],
+  ])(
+    'escalates a Project Manager fact that is %s, in preview and submit',
+    async (_label, value) => {
+      const facts = { departmentId, projectManagerUserId: value };
+      const preview = await service.preview(scope, DOCUMENT_TYPE, facts, [U.submitter]);
+      expect(preview.steps.map((s) => [s.seq, s.userId ?? s.roleKey])).toEqual([
+        [1, U.head],
+        [2, 'operations_head'],
+      ]);
+      const { requestId } = await submit(value);
+      expect(await targets(requestId)).toEqual([
+        [1, 'department_head', U.head, null, 'active'],
+        [2, 'fact_user', null, 'operations_head', 'waiting'],
+      ]);
+    },
+  );
+
+  it('escalates a malformed Project Manager fact when the department has no head either', async () => {
+    await setHead(null);
+    try {
+      const facts = { departmentId, projectManagerUserId: '8.00' };
+      const preview = await service.preview(scope, DOCUMENT_TYPE, facts, [U.submitter]);
+      expect(preview.steps.map((s) => [s.seq, s.userId ?? s.roleKey])).toEqual([
+        [1, 'operations_head'],
+        [2, 'management'],
+      ]);
+      const { requestId } = await submit('8.00');
+      expect(await targets(requestId)).toEqual([
+        [1, 'department_head', null, 'operations_head', 'active'],
+        [2, 'fact_user', null, 'management', 'waiting'],
+      ]);
+    } finally {
+      await setHead(U.head);
+    }
+  });
+
+  it('names the step selected-<seq> when a legacy explicit route has more steps than the spec', async () => {
+    // An explicit route stored before the routing marker existed: three named steps, read through the
+    // frozen one-step spec. Step 2 is not final and has no spec step at its seq.
+    const LEGACY = 'legacy_explicit_test';
+    me = U.founder;
+    const admin = new ApprovalsAdminService(db, audit, caller, () => now);
+    await admin.createWorkflow({
+      key: LEGACY,
+      name: 'Legacy explicit route',
+      spec: {
+        documentType: LEGACY,
+        steps: [{ id: 'only', kind: 'role', role: 'management', reason: 'Management' }],
+        rules: [],
+      },
+    });
+    me = U.mgmt;
+    await admin.publish(LEGACY, 1, SKIP_LIVE_PUBLISHER_CHECK);
+    service.registerSubject({ documentType: LEGACY, onDecided, onStepDecided });
+    const { requestId } = await withTx(db, scope, systemActor('test'), (tx) =>
+      service.submit(tx, {
+        documentType: LEGACY,
+        documentId: randomUUID(),
+        documentNumber: `LX-${randomUUID().slice(0, 8)}`,
+        title: 'Legacy explicit route',
+        snapshot: {},
+        facts: {},
+        requesterUserId: U.submitter,
+        sodUserIds: [U.submitter],
+        explicitSteps: [U.head, U.pm, U.ops].map((userId) => ({ userId, reason: 'Signer' })),
+      }),
+    );
+    // Stored as it was before the marker: no marker, and already on step 2 (step 1 decided back then). Read
+    // through the one-step spec today, deciding step 1 would block the request before step 2 could start.
+    await withTx(db, scope, systemActor('test-seed'), async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.approval_requests SET facts = facts - 'routing', current_seq = 2 WHERE id = ${requestId}`,
+      );
+      await tx.execute(sql`UPDATE app.approval_steps
+        SET status = 'approved', decided_by = ${U.head}, decided_at = ${now.toISOString()}::timestamptz
+        WHERE request_id = ${requestId} AND seq = 1`);
+      await tx.execute(sql`UPDATE app.approval_steps
+        SET status = 'active', activated_at = ${now.toISOString()}::timestamptz
+        WHERE request_id = ${requestId} AND seq = 2`);
+    });
+    await approve(U.pm, requestId, 1);
+    expect(onStepDecided).toHaveBeenCalledTimes(1);
+    expect(onStepDecided.mock.calls[0]![2]).toMatchObject({ seq: 2, stepKey: 'selected-2' });
+  });
+});
+
+describe('the timesheet_entry workflow keeps its two-stage shape', () => {
+  const TIMESHEET = 'timesheet_entry';
+  const lineManager = {
+    id: 'line_manager',
+    kind: 'department_head',
+    fallbackRoles: ['operations_head', 'management'],
+    reason: 'Line manager approval',
+  };
+  const projectManager = {
+    id: 'project_manager',
+    kind: 'fact_user',
+    fact: 'projectManagerUserId',
+    fallbackRoles: ['operations_head', 'management'],
+    reason: 'Project Manager approval',
+  };
+  const valid = {
+    documentType: TIMESHEET,
+    steps: [lineManager, projectManager],
+    rules: [],
+    distinctApprovers: true,
+    sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
+  };
+  const swapped = { ...valid, steps: [projectManager, lineManager] };
+  const oneStep = { ...valid, steps: [lineManager] };
+  const thirdStep = {
+    ...valid,
+    rules: [
+      {
+        when: { field: 'hours', op: 'gt', value: 10 },
+        id: 'long_day',
+        add: { id: 'founder', kind: 'role', role: 'founder', reason: 'Long day' },
+        position: 'end',
+        reason: 'More than ten hours',
+      },
+    ],
+  };
+  const refusedShape = {
+    status: 400,
+    message: expect.stringMatching(/timesheet entry workflow/i) as unknown,
+  };
+  let admin: ApprovalsAdminService;
+
+  beforeAll(async () => {
+    admin = new ApprovalsAdminService(db, audit, caller, () => now);
+    me = U.founder;
+    await admin.createWorkflow({ key: TIMESHEET, name: 'Timesheet entry', spec: valid });
+  });
+
+  it('refuses to create the workflow with a swapped route', async () => {
+    me = U.founder;
+    await expect(
+      admin.createWorkflow({ key: `${TIMESHEET}_2`, name: 'Timesheet entry', spec: swapped }),
+    ).rejects.toMatchObject(refusedShape);
+  });
+
+  it.each([
+    ['a swapped route', swapped],
+    ['a one-step route', oneStep],
+    ['a rule that adds a third step', thirdStep],
+    ['distinctApprovers off', { ...valid, distinctApprovers: false }],
+  ])('refuses a new version with %s', async (_label, spec) => {
+    me = U.founder;
+    await expect(admin.addVersion(TIMESHEET, spec)).rejects.toMatchObject(refusedShape);
+  });
+
+  it('accepts new reasons, fallback roles and SLA', async () => {
+    me = U.founder;
+    const edited = {
+      ...valid,
+      steps: [
+        { ...lineManager, fallbackRoles: ['management'], reason: 'Your line manager' },
+        { ...projectManager, fallbackRoles: ['finance', 'management'], reason: 'Your PM' },
+      ],
+      sla: { remindAfterHours: 8, escalateAfterHours: 48, escalateTo: { role: 'management' } },
+    };
+    await expect(admin.addVersion(TIMESHEET, edited)).resolves.toMatchObject({ status: 'draft' });
+  });
+
+  it('refuses to publish a stored draft of another shape', async () => {
+    const [version] = await withTx(db, scope, systemActor('test-seed'), (tx) =>
+      tx.execute<{ version: number }>(sql`
+        INSERT INTO app.workflow_versions (tenant_id, organization_id, definition_id, version, status, spec, created_by)
+        SELECT d.tenant_id, d.organization_id, d.id,
+          (SELECT max(v.version) + 1 FROM app.workflow_versions v WHERE v.definition_id = d.id),
+          'draft', ${JSON.stringify(swapped)}::jsonb, ${U.founder}
+        FROM app.workflow_definitions d WHERE d.key = ${TIMESHEET}
+        RETURNING version`),
+    ).then((r) => r.rows);
+    me = U.mgmt;
+    await expect(
+      admin.publish(TIMESHEET, version!.version, SKIP_LIVE_PUBLISHER_CHECK),
+    ).rejects.toMatchObject(refusedShape);
   });
 });
 

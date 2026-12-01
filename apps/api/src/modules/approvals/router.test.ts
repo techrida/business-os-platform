@@ -819,6 +819,62 @@ describe('route: fact_user steps and ordered fallbackRoles (D-P5-11)', () => {
       'project_manager',
     ]);
   });
+
+  it('keeps the PM on step 2 when they head the department now but the Operations Head decided step 1', () => {
+    // Step 1 fell back to ops-1 (no head) and ops-1 decided it; P was then made the head. Re-planned with
+    // today's directory step 1 resolves to P, but P did not decide it: ops-1 did, so P stays on step 2.
+    expect(plan('P', 'P', 'S', ['ops-1'], [{ seq: 1, deciders: ['ops-1'] }])).toEqual([
+      '1 department_head P [P]',
+      '2 fact_user P [P]',
+    ]);
+  });
+
+  describe('an approver and their delegate are one person under distinctApprovers', () => {
+    const deputy = {
+      fromUserId: 'ops-1',
+      toUserId: 'deputy-1',
+      startsAt: new Date('2026-11-01T00:00:00Z'),
+      endsAt: new Date('2026-11-30T00:00:00Z'),
+      documentType: null,
+      revokedAt: null,
+    };
+    // Nobody heads the department, the submitter is the PM, and management is empty: both steps escalate.
+    const escalating = (fallbackRoles: RoleKey[]) =>
+      WorkflowSpecSchema.parse({
+        ...timesheet,
+        steps: timesheet.steps.map((s) => ({ ...s, fallbackRoles })),
+      });
+    const d = buildDirectory(
+      {
+        roleMembers: new Map([
+          ['operations_head', ['ops-1']],
+          ['management', []],
+        ]),
+        groups: new Map(),
+        delegations: [deputy],
+      },
+      { now: NOW, documentType: 'timesheet_entry', sodUserIds: ['S'] },
+    );
+    const facts = { departmentId: 'dept-1', projectManagerUserId: 'S' };
+
+    it("blocks the second stage instead of giving it the first stage's delegate", () => {
+      const routed = route(escalating(['operations_head', 'management']), facts, d, ['S']);
+      expect(routed.blocked).toBe(true);
+      expect(lines(routed).slice(0, 2)).toEqual([
+        '1 department_head operations_head [ops-1,deputy-1]',
+        '2 fact_user management [] blocked',
+      ]);
+    });
+
+    it('blocks it too when the last fallback role is the one with the delegate', () => {
+      const routed = route(escalating(['management', 'operations_head']), facts, d, ['S']);
+      expect(lines(routed)).toEqual([
+        '1 department_head operations_head [ops-1,deputy-1]',
+        '2 fact_user operations_head [ops-1,deputy-1] blocked',
+        "blocked: Step 2 (user in fact projectManagerUserId, fallback roles management, operations_head) has no eligible approver distinct from the other steps' approvers",
+      ]);
+    });
+  });
 });
 
 describe('route: distinct approvers across a request (R12)', () => {
