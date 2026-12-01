@@ -232,6 +232,13 @@ export type TimesheetApprovalFacts = z.infer<typeof TimesheetApprovalFactsSchema
 
 // --- Employee cost rates (D-P5-07) ---
 
+export const CostRatePersonDtoSchema = z.strictObject({
+  userId: p5Id,
+  displayName: z.string(),
+  role: z.string().nullable(),
+});
+export type CostRatePersonDto = z.infer<typeof CostRatePersonDtoSchema>;
+
 /** A rate given and above zero; absent or null passes (the field is optional). */
 const aboveZeroWhenGiven = (rate: string | null | undefined) =>
   rate === undefined || rate === null || Number(rate) > 0;

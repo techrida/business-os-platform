@@ -1,0 +1,92 @@
+.column {
+  display: grid;
+  gap: var(--spacing-section);
+  min-width: 0;
+}
+.workday,
+.picker {
+  max-width: 24rem;
+}
+.form,
+.rates {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  min-width: 0;
+}
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-content-gap);
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.muted {
+  color: var(--text-secondary);
+}
+.unavailable {
+  color: var(--text-secondary);
+  opacity: 0.6;
+  display: inline-flex;
+  padding: 8px;
+}
+.rateEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.table {
+  min-width: 0;
+}
+.table td,
+.table th {
+  padding: 8px;
+}
+.table td {
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .table table,
+  .table tbody {
+    display: block;
+    width: 100%;
+  }
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table tr {
+    display: grid;
+    padding: 8px;
+    border-bottom: 1px solid var(--border-default);
+  }
+  .table tr:last-child {
+    border-bottom: 0;
+  }
+  .table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border: 0;
+  }
+  .table tbody tr + tr > td {
+    border-top: 0;
+  }
+  .table td::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    text-align: start;
+  }
+}

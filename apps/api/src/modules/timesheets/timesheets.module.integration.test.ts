@@ -20,6 +20,13 @@ import {
   type Permission,
 } from '@bos/contracts';
 import {
+  createDepartment,
+  createParty,
+  createPortalUser,
+  createStaffUser,
+  createTenantWithEntity,
+} from '@bos/db';
+import {
   ForbiddenException,
   Global,
   Module,
@@ -30,6 +37,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { sql } from 'drizzle-orm';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -42,6 +50,7 @@ import { ID_TOKEN_HEADER } from '../../platform/auth/step-up';
 import { can, type DenyReason } from '../../platform/authz/can';
 import { CAN_KEY } from '../../platform/authz/decorators';
 import { DB } from '../../platform/db/db.module';
+import { systemActor, withTx } from '../../platform/db/tx';
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
@@ -160,6 +169,7 @@ describe('TimesheetsModule wiring', () => {
   it('marks every route with its grant', () => {
     const expected: Record<keyof TimesheetsController, Permission> = {
       listRates: 'cost_rate.read',
+      listCostRatePeople: 'cost_rate.read',
       createRate: 'cost_rate.write',
       endRate: 'cost_rate.write',
       getSettings: 'timesheet.read',
@@ -203,6 +213,93 @@ describe('TimesheetsController over HTTP', () => {
     expect(errorOf(res.body)).toMatchObject({ code: 'forbidden', reason: 'no_permission' });
     expect(list).not.toHaveBeenCalled();
     list.mockRestore();
+  });
+
+  it('lists only active staff of the acting entity, sorted by name, with role text and no private fields', async () => {
+    const { departmentId } = await createDepartment(h.appPool, { ...h.scope, name: 'Engineering' });
+    const asha = await h.newStaff('operations_officer', departmentId);
+    const zed = await h.newStaff('operations_officer');
+    const inactive = await h.newStaff('operations_officer');
+    const nameless = await h.newStaff('operations_officer');
+    const machine = await h.newStaff('operations_officer');
+    const party = await createParty(h.appPool, { ...h.scope, kind: 'customer' });
+    const portal = await createPortalUser(h.appPool, {
+      tenantId: h.scope.tenantId,
+      idpOrgId: party.idpOrgId,
+    });
+    const otherEntity = randomUUID();
+    const otherScope = { ...h.scope, organizationId: otherEntity };
+    await withTx(h.db, otherScope, systemActor('test'), (tx) =>
+      tx.execute(sql`INSERT INTO app.organizations (id, tenant_id, organization_id, code, name, legal_name, is_default)
+        VALUES (${otherEntity}, ${h.scope.tenantId}, ${otherEntity}, 'E2', 'Entity two', 'Entity two', false)`),
+    );
+    const { rows } = await h.db.execute<{ idp_org_id: string }>(
+      sql`SELECT idp_org_id FROM app.users WHERE id = ${h.U.fin}`,
+    );
+    const otherStaff = await createStaffUser(h.appPool, {
+      ...otherScope,
+      idpOrgId: rows[0]!.idp_org_id,
+    });
+    const otherTenant = await createTenantWithEntity(h.appPool);
+    const tenantStaff = await createStaffUser(h.appPool, otherTenant);
+    await withTx(h.db, h.scope, systemActor('test'), async (tx) => {
+      await tx.execute(sql`UPDATE app.users SET display_name = 'Asha' WHERE id = ${asha}`);
+      await tx.execute(sql`UPDATE app.users SET display_name = 'Zed' WHERE id = ${zed}`);
+      await tx.execute(sql`UPDATE app.users SET status = 'inactive' WHERE id = ${inactive}`);
+      await tx.execute(sql`UPDATE app.users SET display_name = NULL WHERE id = ${nameless}`);
+      await tx.execute(sql`UPDATE app.users SET email = NULL WHERE id = ${machine}`);
+      await tx.execute(
+        sql`UPDATE app.user_entities SET job_title = 'Developer' WHERE user_id = ${asha}`,
+      );
+      // Even a portal account with an entity membership is not internal staff.
+      await tx.execute(sql`INSERT INTO app.user_entities (tenant_id, organization_id, user_id)
+        VALUES (${h.scope.tenantId}, ${h.scope.organizationId}, ${portal.userId})`);
+    });
+
+    for (const [caller, role] of [
+      [h.U.fin, 'finance'],
+      [h.U.mgmt, 'management'],
+    ] as const) {
+      h.as(caller, role);
+      const res = await request(baseUrl).get('/v1/timesheets/cost-rates/people');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const people = res.body as { userId: string; displayName: string; role: string | null }[];
+      expect(people.map((person) => person.userId).sort()).toEqual(
+        [...Object.values(h.U), asha, zed, nameless].sort(),
+      );
+      expect(people.find((person) => person.userId === asha)).toEqual({
+        userId: asha,
+        displayName: 'Asha',
+        role: 'Developer · Engineering',
+      });
+      expect(people.find((person) => person.userId === zed)).toEqual({
+        userId: zed,
+        displayName: 'Zed',
+        role: null,
+      });
+      expect(people.find((person) => person.userId === nameless)).toEqual({
+        userId: nameless,
+        displayName: 'Unnamed user',
+        role: null,
+      });
+      for (const person of people) {
+        expect(Object.keys(person).sort()).toEqual(['displayName', 'role', 'userId']);
+      }
+      expect(people.map((person) => person.displayName)).toEqual(
+        people.map((person) => person.displayName).sort((a, b) => a.localeCompare(b)),
+      );
+      expect(people.map((person) => person.userId)).not.toContain(inactive);
+      expect(people.map((person) => person.userId)).not.toContain(portal.userId);
+      expect(people.map((person) => person.userId)).not.toContain(otherStaff.userId);
+      expect(people.map((person) => person.userId)).not.toContain(tenantStaff.userId);
+    }
+  });
+
+  it('refuses the cost rate people picker without cost_rate.read', async () => {
+    h.as(h.U.emp, 'operations_officer');
+    const res = await request(baseUrl).get('/v1/timesheets/cost-rates/people');
+    expect(res.status, JSON.stringify(res.body)).toBe(403);
+    expect(errorOf(res.body)).toMatchObject({ code: 'forbidden', reason: 'no_permission' });
   });
 
   it('400s a write without an Idempotency-Key and a malformed body or query', async () => {

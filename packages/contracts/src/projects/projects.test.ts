@@ -520,6 +520,18 @@ describe('milestones (D-P5-06, carry-forward 5)', () => {
 });
 
 describe('timesheets and cost rates (D-P5-03, D-P5-07, D-P5-11)', () => {
+  it('accepts only the safe cost rate picker fields', () => {
+    const person = { userId: id(1), displayName: 'Asha', role: 'Developer · Engineering' };
+    expect(timesheets.CostRatePersonDtoSchema.parse(person)).toEqual(person);
+    expect(timesheets.CostRatePersonDtoSchema.parse({ ...person, role: null }).role).toBeNull();
+    expect(
+      timesheets.CostRatePersonDtoSchema.safeParse({ ...person, email: 'a@example.test' }).success,
+    ).toBe(false);
+    expect(
+      timesheets.CostRatePersonDtoSchema.safeParse({ ...person, hourlyRate: '500' }).success,
+    ).toBe(false);
+  });
+
   it('converts days with the workday hours, 8.0 and 4.0 by default', () => {
     const day = timesheets.DEFAULT_WORKDAY_HOURS;
     expect(timesheets.entryHours('full_day', '1', day)).toBe('8.00');

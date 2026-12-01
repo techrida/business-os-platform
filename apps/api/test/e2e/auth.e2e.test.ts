@@ -111,6 +111,10 @@ describe('authentication: GET /v1/me must answer 401', () => {
 });
 
 describe('authentication: timesheets', () => {
+  it('rejects a request to GET /v1/timesheets/cost-rates/people without a token', async () => {
+    expectErrorBody(await t.http().get('/v1/timesheets/cost-rates/people'), 401, 'unauthenticated');
+  });
+
   it('rejects a request to GET /v1/timesheets/entries without a token', async () => {
     expectErrorBody(await t.http().get('/v1/timesheets/entries'), 401, 'unauthenticated');
   });

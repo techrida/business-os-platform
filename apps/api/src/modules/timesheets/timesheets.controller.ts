@@ -15,6 +15,7 @@ import {
   UpdateTimesheetEntryBodySchema,
   UpdateWorkdaySettingsBodySchema,
   type BulkTimesheetDecisionResult,
+  type CostRatePersonDto,
   type EmployeeCostRateDto,
   type ProjectLabourRollupDto,
   type TimesheetEntryDto,
@@ -74,6 +75,12 @@ export class TimesheetsController {
   @Can('cost_rate.read')
   listRates(@Query() query: unknown): Promise<EmployeeCostRateDto[]> {
     return this.rates.list(parseOr400(ListCostRatesQuerySchema, query).userId);
+  }
+
+  @Get('cost-rates/people')
+  @Can('cost_rate.read')
+  listCostRatePeople(): Promise<CostRatePersonDto[]> {
+    return this.rates.listPeople();
   }
 
   /** 201 with the new row; the person's open earlier row ends the day before. 409 on an overlap. */

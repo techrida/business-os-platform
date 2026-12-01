@@ -355,6 +355,7 @@ function SharedDocuments({
   reason,
 }: Pick<Props, 'project' | 'sharedDocuments' | 'capabilities'> & { reason: string | null }) {
   const [files, setFiles] = useState<PmUploadedFile[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [published, setPublished] = useState(sharedDocuments);
   const [revoke, setRevoke] = useState<PmSharedDocumentItem | null>(null);
   const uploadReason =
@@ -385,8 +386,13 @@ function SharedDocuments({
                 (file) => !published.some((doc) => doc.documentId === file.documentId),
               )}
               onFilesChange={setFiles}
+              onUploadingChange={setUploading}
               renderExtraActions={(file) => (
-                <PublishFile file={file} reason={reason} onPublish={publish} />
+                <PublishFile
+                  file={file}
+                  reason={reason ?? (uploading ? 'Wait for file uploads to finish.' : null)}
+                  onPublish={publish}
+                />
               )}
             />
           </div>
