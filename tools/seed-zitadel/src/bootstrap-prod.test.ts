@@ -59,6 +59,7 @@ const STAFF = 'staff-org';
 const ADMIN_USERNAME = 'bootstrap-admin@bos.techrida.com';
 const ADMIN_PASSWORD = 'Strong-Passw0rd!';
 const ADMIN_EMAIL = 'kuu@techrida.com';
+const STATE_FILE = 'bootstrap-prod.state';
 
 /** An org's own login policy. A custom one is a copy of the instance policy taken when it was created. */
 interface FakeOrgPolicy {
@@ -75,6 +76,8 @@ class FakeProdZitadel implements ProdApi {
   mutations = 0;
   readonly passwords = new Map<string, string>();
   readonly deactivated = new Set<string>();
+  /** Users whose deactivation ZITADEL accepts but never shows (state stays active). */
+  readonly stuckActive = new Set<string>();
   readonly removedPats: string[] = [];
   /** HTTP status removePat fails with, to mimic a deactivated caller. */
   removePatStatus: number | undefined;
@@ -147,6 +150,19 @@ class FakeProdZitadel implements ProdApi {
     if (!user) throw new Error(`no user ${username}`);
     return user.id;
   }
+  rename(userId: string, username: string): void {
+    const user = this.users.get(userId);
+    if (user) user.username = username;
+  }
+  remove(userId: string): void {
+    this.users.delete(userId);
+  }
+  private reported(user: FakeUser): UserInfo {
+    // Like ListUsers: the state follows deactivation.
+    return this.deactivated.has(user.id) && !this.stuckActive.has(user.id)
+      ? { ...user, state: 'USER_STATE_INACTIVE' }
+      : { ...user };
+  }
 
   getDefaultOrgId(): Promise<string> {
     return Promise.resolve(STAFF);
@@ -210,11 +226,11 @@ class FakeProdZitadel implements ProdApi {
   }
   findUser(orgId: string, username: string): Promise<UserInfo | undefined> {
     const user = [...this.users.values()].find((u) => u.orgId === orgId && u.username === username);
-    if (!user) return Promise.resolve(undefined);
-    // Like ListUsers: the state follows deactivation.
-    return Promise.resolve(
-      this.deactivated.has(user.id) ? { ...user, state: 'USER_STATE_INACTIVE' } : { ...user },
-    );
+    return Promise.resolve(user && this.reported(user));
+  }
+  findUserById(userId: string): Promise<UserInfo | undefined> {
+    const user = this.users.get(userId);
+    return Promise.resolve(user && this.reported(user));
   }
   createHumanUser(spec: HumanSpec): Promise<UserInfo> {
     this.mutate();
@@ -420,6 +436,7 @@ function setup(files: DevFiles = new MemFiles()) {
     workspaceUrl: 'https://app.bos.techrida.com',
     portalUrl: 'https://portal.bos.techrida.com',
     hostHeader: 'auth.bos.techrida.com',
+    firstInstanceAdminUsername: ADMIN_USERNAME,
     firstAdmin: {
       email: ADMIN_EMAIL,
       givenName: 'Kuu',
@@ -845,6 +862,7 @@ describe('finalizeProdBootstrap', () => {
         bootstrap,
         adminUsername: ADMIN_USERNAME,
         patFile: '/zitadel/admin/admin.pat',
+        retireWaitMs: 0,
         removeFile: (path: string) => {
           removed.push(path);
           return Promise.resolve();
@@ -962,6 +980,56 @@ describe('finalizeProdBootstrap', () => {
     api.findUser = (orgId, username) =>
       username === BOOTSTRAP_SA_USER ? Promise.resolve(undefined) : findUser(orgId, username);
     await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/token file is kept/);
+    expect(removed).toEqual([]);
+  });
+
+  it('bootstrap records the first-instance admin id in the runtime state file', async () => {
+    const { api, files, bootstrap } = await finalizeDeps();
+    const adminId = api.userIdOf(ADMIN_USERNAME);
+    expect(parseEnv(await files.read(STATE_FILE))['FIRST_INSTANCE_ADMIN_USER_ID']).toBe(adminId);
+    expect(bootstrap.firstInstanceAdminUserId).toBe(adminId);
+  });
+
+  it('retires the first-instance admin by its recorded id after a rename', async () => {
+    const { api, deps } = await finalizeDeps();
+    const adminId = api.userIdOf(ADMIN_USERNAME);
+    api.rename(adminId, 'renamed-admin@bos.techrida.com');
+    await finalizeProdBootstrap(deps);
+    expect(api.deactivated.has(adminId)).toBe(true);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(true);
+  });
+
+  it('refuses when no first-instance admin id was recorded, and keeps the service account and admin.pat', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        bootstrap: { ...deps.bootstrap, firstInstanceAdminUserId: undefined },
+      }),
+    ).rejects.toThrow(/--admin-already-retired/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses when the recorded first-instance admin is gone, unless --admin-already-retired', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.remove(api.userIdOf(ADMIN_USERNAME));
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/--admin-already-retired/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+
+    await finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true });
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(true);
+    expect(removed).toEqual(['/zitadel/admin/admin.pat']);
+  });
+
+  it('refuses before touching the service account when the admin still reads as active', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const adminId = api.userIdOf(ADMIN_USERNAME);
+    api.stuckActive.add(adminId);
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/still USER_STATE_ACTIVE/);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(api.removedPats).toEqual([]);
     expect(removed).toEqual([]);
   });
 
