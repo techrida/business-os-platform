@@ -94,7 +94,8 @@ describe('customer project routes', () => {
     const bytes = new TextEncoder().encode(JSON.stringify(big));
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        for (let at = 0; at < bytes.length; at += 1024) controller.enqueue(bytes.slice(at, at + 1024));
+        for (let at = 0; at < bytes.length; at += 1024)
+          controller.enqueue(bytes.slice(at, at + 1024));
         controller.close();
       },
     });
@@ -125,7 +126,9 @@ describe('customer project routes', () => {
       testCases: [],
       observations: [{ id: ID, description: 'Clipped total', severity: 'major', status: 'open' }],
     };
-    fetchMock.mockResolvedValueOnce(json(stored.observations[0])).mockResolvedValueOnce(json(stored));
+    fetchMock
+      .mockResolvedValueOnce(json(stored.observations[0]))
+      .mockResolvedValueOnce(json(stored));
     const body = { severity: 'major', testCaseId: null, description: 'Clipped total' };
     const response = await observe(mutation(body, { 'idempotency-key': IDEM }), ctx);
     expect(response.status).toBe(200);

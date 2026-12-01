@@ -13,7 +13,13 @@ export async function POST(req: Request, ctx: Context) {
     [id, sessionId],
     'Could not save the observation. Please try again.',
     async (session) => {
-      await addPortalUatObservation(session, id, sessionId, await readBody(req), idempotencyKey(req));
+      await addPortalUatObservation(
+        session,
+        id,
+        sessionId,
+        await readBody(req),
+        idempotencyKey(req),
+      );
       return getPortalUatSession(session, id, sessionId);
     },
   );

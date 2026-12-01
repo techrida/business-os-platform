@@ -206,9 +206,7 @@ it('posts evidence and a linked observation, then signs the version the server r
 it('refuses to record a decision on a package that changed after the dialog opened', async () => {
   await mount();
   await click('Record UAT decision');
-  await interact(() =>
-    replaceSession({ ...session, version: 6, observations: [observation] }),
-  );
+  await interact(() => replaceSession({ ...session, version: 6, observations: [observation] }));
   await click('Save decision');
   expect(fetchMock).not.toHaveBeenCalled();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
