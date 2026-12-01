@@ -402,7 +402,6 @@ export class VerificationService implements OnModuleInit {
           v?.id === i.evidence?.documentVersionId &&
           v?.status === 'clean' &&
           v.sha256 &&
-          v.scannedAt &&
           (!i.expiresOn || i.expiresOn > kathmanduDateString(this.now()))
         );
       });
@@ -1291,7 +1290,6 @@ export class VerificationService implements OnModuleInit {
       approve &&
       (latest.status !== 'clean' ||
         !latest.sha256 ||
-        !latest.scannedAt ||
         (item.expiresOn !== null && item.expiresOn <= kathmanduDateString(this.now())))
     )
       throw conflict('Evidence must be clean and unexpired');

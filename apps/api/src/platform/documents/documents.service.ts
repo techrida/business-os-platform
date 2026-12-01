@@ -95,7 +95,7 @@ import {
   type DocumentOwnerPolicy,
   type ScanJobData,
 } from './documents.ports';
-import { finishUnscanned } from './finish-unscanned';
+import { finishUnscanned, UNSCANNED_ENGINE } from './finish-unscanned';
 import { isTenantWideImageOwner, TENANT_WIDE_IMAGE_OWNERS } from './image-scope';
 import { GENERATED_ENGINE, markVersionClean, stillQuarantined } from './mark-version-clean';
 import { ScanQueueDeferredError } from './scan-queue-deferred.error';
@@ -281,7 +281,9 @@ export function toVersionDto(v: VersionRow): DocumentVersionDto {
     sha256: v.sha256 === null ? null : v.sha256.toString('hex'),
     status: v.status,
     scanSignature: v.scanSignature,
-    scannedAt: v.scannedAt === null ? null : v.scannedAt.toISOString(),
+    // No scanner looked at an engine-'none' version (DOCUMENTS_SCAN_MODE=off), so it reports no scan time.
+    scannedAt:
+      v.scannedAt === null || v.scanEngine === UNSCANNED_ENGINE ? null : v.scannedAt.toISOString(),
     uploadedBy: v.uploadedBy,
     createdAt: v.createdAt.toISOString(),
   };
