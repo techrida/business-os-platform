@@ -177,6 +177,16 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
     expect(projects.ClosureChecklistSchema.safeParse([...all].reverse()).success).toBe(false);
   });
 
+  it('waives only the UAT sign-off item (S3, D-P5-12)', () => {
+    const all = projects.CLOSURE_CHECKLIST_ITEMS.map((i) => entry(i, 'done'));
+    for (const item of projects.CLOSURE_CHECKLIST_ITEMS) {
+      const waived = all.map((e) => (e.item === item ? entry(item, 'waived') : e));
+      expect(projects.ClosureChecklistSchema.safeParse(waived).success, item).toBe(
+        item === 'uat_signed_off',
+      );
+    }
+  });
+
   it('needs a reason for a manual project, a hold and a project manager change (D-P5-01, D-P5-15)', () => {
     const manual = {
       name: 'Network refresh',
@@ -334,6 +344,41 @@ describe('budgets (US-208, D-P5-09)', () => {
     expect(budgets.budgetApprovalBand('5000.00')).toBe('management');
     expect(budgets.budgetApprovalBand('1000000.00')).toBe('management');
     expect(budgets.budgetApprovalBand('1000000.01')).toBe('founder');
+  });
+
+  it('names the approval request of an approved or superseded version (S1, US-208)', () => {
+    const dto = {
+      id: id(1),
+      projectId: id(2),
+      kind: 'baseline',
+      revisionNo: 0,
+      status: 'approved',
+      currency: 'NPR',
+      lines: [],
+      total: '0.00',
+      totalNpr: '0.00',
+      varianceNpr: null,
+      approvalRequestId: id(3),
+      approvedAt: now,
+      reason: null,
+      version: 2,
+    };
+    expect(budgets.ProjectBudgetDtoSchema.safeParse(dto).success).toBe(true);
+    for (const status of ['approved', 'superseded']) {
+      expect(
+        budgets.ProjectBudgetDtoSchema.safeParse({ ...dto, status, approvalRequestId: null })
+          .success,
+        status,
+      ).toBe(false);
+    }
+    expect(
+      budgets.ProjectBudgetDtoSchema.safeParse({
+        ...dto,
+        status: 'draft',
+        approvalRequestId: null,
+        approvedAt: null,
+      }).success,
+    ).toBe(true);
   });
 });
 
@@ -648,6 +693,18 @@ describe('UAT (US-215, D-P5-12)', () => {
     expect(uat.UatWaiverApprovalFactsSchema.safeParse(facts).success).toBe(true);
     expect(
       uat.UatWaiverApprovalFactsSchema.safeParse({ ...facts, amountNpr: '-1.00' }).success,
+    ).toBe(false);
+  });
+
+  it('asks to waive each named observation once (S3)', () => {
+    const body = {
+      expectedVersion: 1,
+      observationIds: [id(1), id(2)],
+      reason: 'Workaround agreed',
+    };
+    expect(uat.RequestUatWaiverBodySchema.safeParse(body).success).toBe(true);
+    expect(
+      uat.RequestUatWaiverBodySchema.safeParse({ ...body, observationIds: [id(1), id(1)] }).success,
     ).toBe(false);
   });
 });
