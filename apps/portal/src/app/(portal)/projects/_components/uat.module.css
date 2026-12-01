@@ -48,3 +48,11 @@
   display: grid;
   gap: 4px;
 }
+
+.entries li.file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}

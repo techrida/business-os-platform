@@ -1095,6 +1095,7 @@ describe('portal allowlists (US-217 to US-219, D-P5-13)', () => {
       milestoneTitle: null,
       testCases: [],
       observations: [],
+      documents: [],
       sentAt: null,
     };
     for (const version of [undefined, 0, 1]) {
@@ -1104,6 +1105,37 @@ describe('portal allowlists (US-217 to US-219, D-P5-13)', () => {
       expect(portal.PortalUatSessionSchema.safeParse({ ...session, version }).success).toBe(
         version === 1,
       );
+    }
+  });
+
+  it('lists UAT package files with only the document id, file name and scan state', () => {
+    const session = {
+      version: 1,
+      id: id(2),
+      title: 'Review',
+      status: 'sent_to_customer',
+      milestoneTitle: null,
+      testCases: [],
+      observations: [],
+      documents: [{ documentId: id(3), fileName: 'test-plan.pdf', scanned: false }],
+      sentAt: null,
+    };
+    expect(portal.PortalUatSessionSchema.parse(session).documents).toEqual(session.documents);
+    const { documents: _documents, ...withoutDocuments } = session;
+    expect(portal.PortalUatSessionSchema.safeParse(withoutDocuments).success).toBe(false);
+    for (const key of [
+      'uploadedBy',
+      'createdBy',
+      'ownerType',
+      'ownerId',
+      'versionId',
+      'scanEngine',
+    ]) {
+      const file = { ...session.documents[0], [key]: id(4) };
+      expect(
+        portal.PortalUatSessionSchema.safeParse({ ...session, documents: [file] }).success,
+        key,
+      ).toBe(false);
     }
   });
 

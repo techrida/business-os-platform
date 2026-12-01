@@ -7,6 +7,8 @@ import type {
   UatSignOffBody,
 } from '@bos/contracts';
 import {
+  documents,
+  documentVersions,
   users,
   idpOrgs,
   scoped,
@@ -16,9 +18,11 @@ import {
   uatObservations,
 } from '@bos/db';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { DB, type Db, type DbTransaction as Tx } from '../../platform/db/db.module';
 import { type TxScope, type Actor, READ_ONLY, withTx } from '../../platform/db/tx';
+import { UNSCANNED_ENGINE } from '../../platform/documents/finish-unscanned';
+import { GENERATED_ENGINE } from '../../platform/documents/mark-version-clean';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { ApprovalsService } from '../approvals/requests.service';
 import { ProjectsCaller } from '../projects/projects.caller';
@@ -384,6 +388,66 @@ export class UatService {
   }
 }
 
+/**
+ * The package files a customer may open: the session's own `document_ids` (the PM picks them when creating the
+ * package), each still live and owned by the session's project or by the session itself, whose newest version (by
+ * number, whatever its status) is clean. That is the rule DocumentsService.issueLinkForOwner serves by, so every file
+ * listed here opens, and an infected, quarantined or removed one is neither listed nor served. In document_ids order.
+ */
+export async function uatPackageFiles(
+  tx: Tx,
+  scope: TxScope,
+  s: Pick<Session, 'id' | 'projectId' | 'documentIds'>,
+) {
+  if (!s.documentIds.length) return [];
+  const rows = await tx
+    .select({
+      documentId: documents.id,
+      ownerType: documents.ownerType,
+      ownerId: documents.ownerId,
+      fileName: documentVersions.filename,
+      scanEngine: documentVersions.scanEngine,
+    })
+    .from(documents)
+    .innerJoin(
+      documentVersions,
+      and(
+        eq(
+          documentVersions.id,
+          tx
+            .select({ id: documentVersions.id })
+            .from(documentVersions)
+            .where(
+              and(
+                eq(documentVersions.tenantId, documents.tenantId),
+                eq(documentVersions.documentId, documents.id),
+              ),
+            )
+            .orderBy(desc(documentVersions.version))
+            .limit(1),
+        ),
+        eq(documentVersions.status, 'clean'),
+      ),
+    )
+    .where(
+      scoped(scope).where(
+        documents,
+        and(
+          inArray(documents.id, s.documentIds),
+          isNull(documents.removedAt),
+          or(
+            and(
+              eq(documents.ownerType, 'project_shared_document'),
+              eq(documents.ownerId, s.projectId),
+            ),
+            and(eq(documents.ownerType, 'uat_package'), eq(documents.ownerId, s.id)),
+          ),
+        ),
+      ),
+    );
+  return s.documentIds.flatMap((id) => rows.filter((r) => r.documentId === id));
+}
+
 /** The strict customer view shared by reads and sign-off. */
 export async function portalUatSession(
   tx: Tx,
@@ -418,6 +482,14 @@ export async function portalUatSession(
       expectedResult,
     })),
     observations: sessionDto.observations.map(portalObservation),
+    documents: (await uatPackageFiles(tx, scope, s)).map(
+      ({ documentId, fileName, scanEngine }) => ({
+        documentId,
+        fileName,
+        scanned:
+          scanEngine !== null && scanEngine !== UNSCANNED_ENGINE && scanEngine !== GENERATED_ENGINE,
+      }),
+    ),
     sentAt: sessionDto.sentAt,
   });
 }

@@ -28,6 +28,7 @@ const session: PortalUatSession = {
     },
   ],
   observations: [],
+  documents: [],
 };
 const uploaded = {
   documentId: '44444444-4444-4444-8444-444444444444',
@@ -78,9 +79,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
-async function mount(canSignOff = true, completed = false) {
+async function mount(canSignOff = true, completed = false, initial = session) {
   function Example() {
-    const [current, setCurrent] = useState(session);
+    const [current, setCurrent] = useState(initial);
     replaceSession = setCurrent;
     return (
       <UatSection
@@ -301,4 +302,43 @@ it('hides both write actions on a completed project', async () => {
   await mount(true, true);
   expect(host.textContent).not.toContain('Record UAT decision');
   expect(host.textContent).not.toContain('Add observation');
+});
+
+it('lists the package files with a preview beside the decision, even after the decision', async () => {
+  const plan = { documentId: '66666666-6666-4666-8666-666666666666', fileName: 'test-plan.pdf' };
+  const screens = { documentId: '77777777-7777-4777-8777-777777777777', fileName: 'screens.png' };
+  const packaged = {
+    ...session,
+    documents: [
+      { ...plan, scanned: false },
+      { ...screens, scanned: true },
+    ],
+  };
+  fetchMock.mockResolvedValueOnce(
+    new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'content-type': 'image/png' } }),
+  );
+  await mount(true, false, packaged);
+  const files = [...host.querySelectorAll('section')].find(
+    (item) => item.querySelector('h4')?.textContent === 'Package files',
+  );
+  if (!files) throw new Error('Package files section missing');
+  const rows = [...files.querySelectorAll('li')];
+  expect(rows.map((row) => row.textContent)).toEqual([
+    'test-plan.pdfNot scannedPreview',
+    'screens.pngPreview',
+  ]);
+  expect(host.textContent).not.toMatch(/virus|scanned clean|safe/i);
+  expect(button('Record UAT decision')).toBeDefined();
+  await interact(() => rows[1]!.querySelector('button')!.click());
+  expect(fetchMock).toHaveBeenCalledWith(
+    `${base}/documents/${screens.documentId}/preview`,
+    expect.objectContaining({ credentials: 'same-origin' }),
+  );
+  expect(host.querySelector('dialog')?.textContent).toContain('screens.png');
+
+  await interact(() => root.unmount());
+  root = createRoot(host);
+  await mount(true, false, { ...packaged, status: 'accepted' });
+  expect(host.textContent).toContain('test-plan.pdf');
+  expect(host.textContent).not.toContain('Record UAT decision');
 });
