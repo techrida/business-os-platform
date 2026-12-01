@@ -32,6 +32,7 @@ import {
   assertProjectEditable,
   assertProjectReach,
   lockProject,
+  type PmProject,
   workItemReadFilter,
 } from '../pm-access';
 import { notFound, unprocessable } from '../pm-errors';
@@ -145,7 +146,7 @@ export class PmWorkItemActivityService {
 
   /**
    * An assignee's update: a state change and/or an internal comment. The PM and writers on the project may do the
-   * same; anyone else gets 403 `not_assignee`. The version is checked even for a comment alone, because the body
+   * same; anyone else gets 403 `not_assignee`, or 404 when the item read rule hides the item. The version is checked even for a comment alone, because the body
    * always names one; only a state change bumps it.
    */
   async progress(
@@ -158,7 +159,7 @@ export class PmWorkItemActivityService {
     try {
       return await withPmTx(this.db, scope, actor, async (tx) => {
         const project = await lockProject(tx, scope, projectId);
-        const item = await this.items.lockWorkItem(tx, scope, projectId, workItemId);
+        const item = await this.items.lockWorkItem(tx, scope, principal, project, workItemId);
         // Only the state is an item field here; the comment is the progress action itself, open to any assignee.
         await this.items.assertCanProgress(tx, scope, principal, project, item, {
           stateId: body.stateId,
@@ -203,7 +204,7 @@ export class PmWorkItemActivityService {
           onDeny: 'forbidden',
         });
         assertProjectEditable(project);
-        const item = await this.items.lockWorkItem(tx, scope, projectId, workItemId);
+        const item = await this.items.lockWorkItem(tx, scope, principal, project, workItemId);
         this.items.assertWritable(item, body.expectedVersion);
 
         const targetStateId = body.stateId ?? item.stateId;
@@ -260,7 +261,13 @@ export class PmWorkItemActivityService {
     const { scope, actor } = this.caller.tx();
     const principal = this.caller.principal();
     return withPmTx(this.db, scope, actor, async (tx) => {
-      const item = await this.lockForRelations(tx, scope, principal, projectId, workItemId);
+      const { project, item } = await this.lockForRelations(
+        tx,
+        scope,
+        principal,
+        projectId,
+        workItemId,
+      );
       if (body.relatedWorkItemId === item.id) {
         throw unprocessable(
           'relatedWorkItemId',
@@ -274,7 +281,12 @@ export class PmWorkItemActivityService {
         .where(
           scoped(scope).where(
             pmWorkItems,
-            and(eq(pmWorkItems.projectId, projectId), eq(pmWorkItems.id, body.relatedWorkItemId)),
+            and(
+              eq(pmWorkItems.projectId, projectId),
+              eq(pmWorkItems.id, body.relatedWorkItemId),
+              // An item the caller may not read is answered like one outside the project.
+              workItemReadFilter(principal, project),
+            ),
           ),
         )
         .limit(1);
@@ -328,7 +340,7 @@ export class PmWorkItemActivityService {
     const { scope, actor } = this.caller.tx();
     const principal = this.caller.principal();
     await withPmTx(this.db, scope, actor, async (tx) => {
-      const item = await this.lockForRelations(tx, scope, principal, projectId, workItemId);
+      const { item } = await this.lockForRelations(tx, scope, principal, projectId, workItemId);
       const deleted = await tx
         .delete(pmWorkItemRelations)
         .where(
@@ -342,22 +354,25 @@ export class PmWorkItemActivityService {
     });
   }
 
-  /** Relations are structure: `pm.work_item.write` reach on the project (403), on a live item of it. */
+  /**
+   * Relations are structure: `pm.work_item.write` reach on the project (403), on a live item of it that the caller
+   * may read (404 otherwise). Returns the locked project too, for the read rule on the other item of the pair.
+   */
   private async lockForRelations(
     tx: DbTransaction,
     scope: TxScope,
     principal: Principal,
     projectId: string,
     workItemId: string,
-  ): Promise<WorkItemRow> {
+  ): Promise<{ project: PmProject; item: WorkItemRow }> {
     const project = await lockProject(tx, scope, projectId);
     await assertProjectReach(tx, scope, principal, 'pm.work_item.write', project, {
       onDeny: 'forbidden',
     });
     assertProjectEditable(project);
-    const item = await this.items.lockWorkItem(tx, scope, projectId, workItemId);
+    const item = await this.items.lockWorkItem(tx, scope, principal, project, workItemId);
     assertNotArchived(item);
-    return item;
+    return { project, item };
   }
 
   private pairWhere(scope: TxScope, workItemId: string, relatedWorkItemId: string): SQL {
@@ -416,7 +431,7 @@ export class PmWorkItemActivityService {
     try {
       return await withPmTx(this.db, scope, actor, async (tx) => {
         const project = await lockProject(tx, scope, projectId);
-        const item = await this.items.lockWorkItem(tx, scope, projectId, workItemId);
+        const item = await this.items.lockWorkItem(tx, scope, principal, project, workItemId);
         await this.items.assertCanProgress(tx, scope, principal, project, item, {});
         assertProjectEditable(project);
         assertNotArchived(item);
@@ -430,7 +445,8 @@ export class PmWorkItemActivityService {
   /**
    * Soft-deletes the caller's own comment. Nobody deletes another person's comment, the PM included: the thread is
    * the record of what was said. Deleting is a progress action like posting, so an author who has since been taken
-   * off the item (or off the team) is refused with `not_assignee` too. A deleted or unknown comment is 404.
+   * off the item (or off the team) is refused: 404 when the item read rule no longer shows them the item (an `own`
+   * reader), `not_assignee` when it does. A deleted or unknown comment is 404.
    */
   async deleteComment(projectId: string, workItemId: string, commentId: string): Promise<void> {
     const { scope, actor } = this.caller.tx();
@@ -440,7 +456,7 @@ export class PmWorkItemActivityService {
       await assertProjectReach(tx, scope, principal, 'pm.work_item.read', project, {
         onDeny: 'not_found',
       });
-      const item = await this.items.lockWorkItem(tx, scope, projectId, workItemId);
+      const item = await this.items.lockWorkItem(tx, scope, principal, project, workItemId);
       await this.items.assertCanProgress(tx, scope, principal, project, item, {});
       assertProjectEditable(project);
       assertNotArchived(item);

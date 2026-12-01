@@ -326,7 +326,8 @@ export class PmWorkItemsService {
 
   /**
    * A caller with `pm.work_item.write` reach may change every field here (assignees go through assign). The PM or an
-   * assignee without that reach may change only the state and the description; anyone else gets 403.
+   * assignee without that reach may change only the state and the description; anyone else gets 403, or 404 when
+   * the item read rule hides the item from them.
    */
   async update(
     projectId: string,
@@ -338,7 +339,7 @@ export class PmWorkItemsService {
     try {
       return await withPmTx(this.db, scope, actor, async (tx) => {
         const project = await lockProject(tx, scope, projectId);
-        const item = await this.lockWorkItem(tx, scope, projectId, workItemId);
+        const item = await this.lockWorkItem(tx, scope, principal, project, workItemId);
         await this.assertCanProgress(tx, scope, principal, project, item, body);
         assertProjectEditable(project);
         this.assertWritable(item, body.expectedVersion);
@@ -408,7 +409,7 @@ export class PmWorkItemsService {
         const project = await lockProject(tx, scope, projectId);
         assertIsProjectManager(principal, project);
         assertProjectEditable(project);
-        const item = await this.lockWorkItem(tx, scope, projectId, workItemId);
+        const item = await this.lockWorkItem(tx, scope, principal, project, workItemId);
         this.assertWritable(item, body.expectedVersion);
         const assigneeUserIds = unique(body.assigneeUserIds);
         await this.assertTeamMembers(tx, scope, projectId, assigneeUserIds);
@@ -434,7 +435,7 @@ export class PmWorkItemsService {
         onDeny: 'forbidden',
       });
       assertProjectEditable(project);
-      const item = await this.lockWorkItem(tx, scope, projectId, workItemId);
+      const item = await this.lockWorkItem(tx, scope, principal, project, workItemId);
       if (item.archivedAt === null) {
         await this.bumpVersion(tx, scope, item, { archivedAt: sql`now()` });
       }
@@ -573,13 +574,15 @@ export class PmWorkItemsService {
   // Rows and rules shared by every work-item write
 
   /**
-   * The item row, locked after the project (the same order every PM write takes). Scoped by project as well as id,
-   * so an item of another project answers 404 like a missing one.
+   * The item row, locked after the project (the same order every PM write takes; `project` is the row the caller
+   * already locked). Scoped by project as well as id, and by the caller's read rule (workItemReadFilter), so an item
+   * of another project, or one the caller may not see, answers 404 on every write exactly as on the reads.
    */
   async lockWorkItem(
     tx: DbTransaction,
     scope: TxScope,
-    projectId: string,
+    principal: Principal,
+    project: PmProject,
     workItemId: string,
   ): Promise<WorkItemRow> {
     const [row] = await tx
@@ -588,7 +591,11 @@ export class PmWorkItemsService {
       .where(
         scoped(scope).where(
           pmWorkItems,
-          and(eq(pmWorkItems.projectId, projectId), eq(pmWorkItems.id, workItemId)),
+          and(
+            eq(pmWorkItems.projectId, project.id),
+            eq(pmWorkItems.id, workItemId),
+            workItemReadFilter(principal, project),
+          ),
         ),
       )
       .for('no key update');
@@ -718,7 +725,8 @@ export class PmWorkItemsService {
     if (parent.archivedAt !== null) {
       throw unprocessable('parentId', 'parent_archived', 'The parent work item is archived.');
     }
-    if (workItemId === null) return;
+    // On create there is no item yet, so only a loop already in the parent's ancestry is refused.
+    const hit = workItemId === null ? sql`looped` : sql`id = ${workItemId} OR looped`;
     const loop = await tx.execute<{ id: string }>(sql`
       WITH RECURSIVE chain(id, parent_id, seen, looped) AS (
         SELECT id, parent_id, ARRAY[id], false FROM app.pm_work_items
@@ -730,7 +738,7 @@ export class PmWorkItemsService {
         WHERE w.tenant_id = ${scope.tenantId} AND w.organization_id = ${scope.organizationId}
           AND w.project_id = ${projectId} AND NOT c.looped
       )
-      SELECT id FROM chain WHERE id = ${workItemId} OR looped LIMIT 1`);
+      SELECT id FROM chain WHERE ${hit} LIMIT 1`);
     if (loop.rows.length > 0) {
       throw unprocessable(
         'parentId',

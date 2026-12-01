@@ -45,8 +45,8 @@ export interface PmOwnerProjectHead {
 }
 
 /**
- * The project an owner record belongs to. With `tx` the project row is locked FOR NO KEY UPDATE (0224's parent lock),
- * so an attach cannot interleave with the project's completion.
+ * The project an owner record belongs to. With `tx` the rows are read inside that transaction, never locked (see
+ * canAttach for why).
  */
 export type PmOwnerHeadLoader = (
   scope: TxScope,
@@ -112,6 +112,12 @@ abstract class PmOwnerPolicy implements DocumentOwnerPolicy {
     return [{ action: this.uploadPermission, ref: projectRef(head, uploads ? caller : undefined) }];
   }
 
+  /**
+   * Reads the project without a row lock. DocumentsService has already locked the document (and its version) when it
+   * calls this, and sign-off locks the project first and then touches the document, so taking the project lock here,
+   * after the document, would reverse that project-first order and can deadlock. The cost: a project completed
+   * concurrently may still accept this one file.
+   */
   async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
     return takesFiles(await this.load(scope, ownerId, tx));
   }
@@ -172,9 +178,8 @@ async function projectHead(
   reader: Db | DbTransaction,
   scope: TxScope,
   projectId: string,
-  lock: boolean,
 ): Promise<Omit<PmOwnerProjectHead, 'assigneeUserIds'> | undefined> {
-  const query = reader
+  const [found] = await reader
     .select({
       tenantId: projects.tenantId,
       organizationId: projects.organizationId,
@@ -186,14 +191,13 @@ async function projectHead(
     .from(projects)
     .where(scoped(scope).where(projects, eq(projects.id, projectId)))
     .limit(1);
-  const [found] = lock ? await query.for('no key update') : await query;
   return found;
 }
 
 /** The owner id is the project id, in this tenant and acting entity. */
 export function drizzleProjectOwnerLoader(db: Db): PmOwnerHeadLoader {
   return async (scope, projectId, tx) => {
-    const head = await projectHead(tx ?? db, scope, projectId, tx !== undefined);
+    const head = await projectHead(tx ?? db, scope, projectId);
     return head === undefined ? undefined : { ...head, assigneeUserIds: [] };
   };
 }
@@ -208,7 +212,7 @@ export function drizzleWorkItemOwnerLoader(db: Db): PmOwnerHeadLoader {
       .where(scoped(scope).where(pmWorkItems, eq(pmWorkItems.id, workItemId)))
       .limit(1);
     if (item === undefined) return undefined;
-    const head = await projectHead(reader, scope, item.projectId, tx !== undefined);
+    const head = await projectHead(reader, scope, item.projectId);
     if (head === undefined) return undefined;
     const assignees = await reader
       .select({ userId: pmWorkItemAssignees.userId })
