@@ -202,3 +202,20 @@ test('bos-dc.sh refuses to run from a repository checkout', () => {
   assert.match(r.stderr, /unpacked release bundle/);
   assert.equal(fs.readdirSync(callDir).length, 0);
 });
+
+// RELEASE.md runs the bundle's scripts directly (`scripts/make-prod-env.sh ...`), and the bundle keeps each file's
+// exec bit from the checkout, so every bundled script must be committed executable.
+test('every script the bundle ships is committed executable (git mode 100755)', async () => {
+  const { BUNDLE_SCRIPTS } = await import('./lib.mjs');
+  const repoRoot = path.join(import.meta.dirname, '..', '..');
+  for (const rel of BUNDLE_SCRIPTS) {
+    const line = execFileSync('git', ['-C', repoRoot, 'ls-files', '-s', `infra/${rel}`], {
+      encoding: 'utf8',
+    });
+    assert.match(
+      line,
+      /^100755 /,
+      `infra/${rel} is committed executable: ${line.trim() || 'not tracked'}`,
+    );
+  }
+});
