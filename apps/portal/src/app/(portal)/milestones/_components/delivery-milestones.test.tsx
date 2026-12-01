@@ -234,7 +234,20 @@ it('tells the customer when project milestones could not be loaded, and keeps bi
     'Some project milestones could not be loaded.',
   );
 });
-it('redirects when optional document loading discovers an expired session', async () => {
-  api.documents.mockRejectedValue(new ApiError(401, 'Expired'));
+it('shows the payment schedule without waiting for project lookups', async () => {
+  api.orders.mockResolvedValue([]);
+  api.documents.mockReturnValue(new Promise(() => {}));
+  const page = await Promise.race([
+    MilestonesPage(),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('page waited for project lookups')), 500),
+    ),
+  ]);
+  await interact(() => root.render(page));
+  expect(host.textContent).toContain('No orders yet');
+  expect(host.querySelector('[role=status]')?.textContent).toBe('Loading project milestones…');
+});
+it('redirects an expired session found by the payment schedule read', async () => {
+  api.orders.mockRejectedValue(new ApiError(401, 'Expired'));
   await expect(MilestonesPage()).rejects.toThrow('/auth/login?returnTo=%2Fmilestones');
 });
