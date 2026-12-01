@@ -432,3 +432,21 @@ test('fresh host restores the off-host upload repository before starting the app
     /off-host[^]*bos_files-restic-repo[^]*bash backup\/files-backup.sh restore\b[^]*\$DC --profile core --profile app --profile files up -d --wait/,
   );
 });
+
+test('secrets are streamed into encryption and decrypted into a guarded recovery directory', () => {
+  const install = section('First install');
+  assert.match(install, /tar -czf - [^\n]*\|\s*\\?\s*gpg --symmetric --cipher-algo AES256/);
+  assert.doesNotMatch(install, /tar -czf ["']?\/var\/backups\/bos/);
+  assert.match(freshHostRestore(), /trap 'rm -rf "\$restore"' EXIT[^]*gpg --decrypt[^]*tar -xzf -/);
+  assert.match(freshHostRestore(), /cp -a "\$restore\/var\/lib\/bos\/runtime\/\." \/var\/lib\/bos\/runtime\//);
+});
+
+test('upgrade refuses existing dumps before writing', () => {
+  assert.match(section('Upgrade'), /\[ ! -e "\$dump" \][^\n]*exit 1[^]*pg_dump/);
+});
+
+test('requirements explain registry access and known gaps bound same-host recovery', () => {
+  assert.match(section('Requirements'), /GHCR[^]*public[^]*credentials/i);
+  assert.match(section('Known gaps'), /same.host only[^]*off.host[^]*pgbackrest-repo[^]*files-restic-repo[^]*physical restore/i);
+  assert.match(freshHostRestore(), /--entrypoint pgbackrest[^]*--stanza=bos[^]* restore/);
+});
