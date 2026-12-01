@@ -877,6 +877,7 @@ export interface ProdFinalizeDeps {
  * `--api-recreated`, only when STATE_FILE's record of the last mint matches the saved id and value, and never in the
  * run that minted the saved one. Before the first change it signs in with the
  * saved provisioner PAT value and refuses unless that is the provisioner: afterwards no PAT could be minted again.
+ * It signs in with it once more after revoking the others, and keeps the service account and admin.pat if that fails.
  * Just before deleting admin.pat it sets STATE_FINALIZED in STATE_FILE, so a later run without admin.pat is a no-op.
  */
 export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
@@ -1091,7 +1092,25 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
   // Older provisioner PATs (earlier mints, a restored backup's) stop working here, not at mint time, so a running api
   // keeps its token until it is recreated with the saved one. Needs the bootstrap token, so before deactivating it.
   for (const pat of oldPats) await api.removePat(bootstrap.provisionerUserId, pat.id, staffOrgId);
-  if (oldPats.length > 0) done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
+  if (oldPats.length > 0) {
+    done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
+    // The last moment a broken provisioner token can still be repaired: once the account below is deactivated and
+    // admin.pat deleted, nothing can mint another.
+    const afterProblem = await provisionerTokenProblem(
+      deps.whoAmIWithToken,
+      savedToken ?? '',
+      bootstrap.provisionerUserId,
+      staffOrgId,
+    );
+    if (afterProblem) {
+      throw new Error(
+        `--finalize refused: after the revocation the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN in ` +
+          `${API_ENV_FILE}) no longer authenticates as ${PROVISIONER_USER}: ${afterProblem}. Done so far: ` +
+          `${done.join('; ')}. ${BOOTSTRAP_SA_USER} and admin.pat are kept. Run bootstrap-prod again (it mints and ` +
+          'records a new PAT), recreate api and worker, then run finalize again with --api-recreated.',
+      );
+    }
+  }
 
   // List the tokens while the account can still authenticate; deactivating it ends that.
   const pats = await api.listPats(account.id, staffOrgId);
