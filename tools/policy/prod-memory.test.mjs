@@ -167,7 +167,7 @@ function parseYaml(source) {
 /** The X250 budget: 7.4 GiB of RAM minus about 1.5 GiB for the OS and the host edge. */
 const BUDGET_MIB = 5632;
 /** Profiles that stay up in production. tools and obs are one-shot or optional. */
-const RUNNING_PROFILES = new Set(['core', 'files', 'app']);
+const RUNNING_PROFILES = ['core', 'files', 'app'];
 /** Runs once per deploy, then exits: outside the running sum. */
 const ONE_SHOT = new Set(['migrate']);
 const CLAMAV_MIN_MIB = 1792;
@@ -178,24 +178,37 @@ const base = parseYaml(raw('compose.yaml'));
 const prodText = raw('compose.prod.yaml');
 const prod = parseYaml(prodText);
 
-/** compose.yaml with compose.prod.yaml on top, for the fields this test reads. */
-function merged(name) {
-  const b = base.services?.[name] ?? {};
-  const p = prod.services?.[name] ?? {};
+/** A compose.yaml service with its compose.prod.yaml override on top, for the fields this test reads. */
+function mergeService(b, p) {
   return {
     profiles: p.profiles ?? b.profiles ?? [],
     image: p.image ?? b.image,
     memory: p.deploy?.resources?.limits?.memory ?? b.deploy?.resources?.limits?.memory,
+    command: p.command ?? b.command,
   };
 }
+
+const merged = (name) => mergeService(base.services?.[name] ?? {}, prod.services?.[name] ?? {});
 
 const allServices = [
   ...new Set([...Object.keys(base.services ?? {}), ...Object.keys(prod.services ?? {})]),
 ];
-const running = allServices.filter(
-  (name) =>
-    !ONE_SHOT.has(name) && merged(name).profiles.some((profile) => RUNNING_PROFILES.has(profile)),
-);
+const services = Object.fromEntries(allServices.map((name) => [name, merged(name)]));
+
+/**
+ * The services `up` keeps running with core + files + app. Compose always starts a service that has no profiles,
+ * so those count too.
+ */
+function runningNames(serviceMap) {
+  return Object.entries(serviceMap)
+    .filter(
+      ([name, svc]) =>
+        !ONE_SHOT.has(name) &&
+        (svc.profiles.length === 0 ||
+          svc.profiles.some((profile) => RUNNING_PROFILES.includes(profile))),
+    )
+    .map(([name]) => name);
+}
 
 /** A compose memory value (e.g. 768M, 1.5g, 1792MiB) in MiB. */
 function mib(value) {
@@ -205,7 +218,22 @@ function mib(value) {
   return Number(m[1]) * factor;
 }
 
-const runningTotal = () => running.reduce((sum, name) => sum + mib(merged(name).memory), 0);
+const totalMib = (serviceMap, names) =>
+  names.reduce((sum, name) => sum + mib(serviceMap[name].memory), 0);
+
+/** Why a valkey service has no headroom above its --maxmemory, or null when it has. */
+function valkeyHeadroomProblem(name, svc) {
+  const command = Array.isArray(svc.command) ? svc.command.map(String) : [];
+  const at = command.indexOf('--maxmemory');
+  if (at < 0) return `${name} sets no --maxmemory`;
+  if (mib(command[at + 1]) >= mib(svc.memory)) {
+    return `${name} maxmemory ${command[at + 1]} is not below its limit ${svc.memory}`;
+  }
+  return null;
+}
+
+const running = runningNames(services);
+const runningTotal = () => totalMib(services, running);
 
 // ---------------------------------------------------------------- memory
 
@@ -216,6 +244,30 @@ test('the running prod set is core + files + app without the one-shot migrate', 
   for (const name of ['migrate', 'bootstrap-prod', 'seed-zitadel', 'restore-drill', 'prometheus']) {
     assert.ok(!running.includes(name), `${name} should not count as running in prod`);
   }
+});
+
+test('a service without profiles counts as running and can break the budget', () => {
+  // Synthetic merged map: a 5600 MiB running set that fits, then one unprofiled 512M service, which compose starts
+  // with every `up`.
+  const fits = {
+    db: { profiles: ['core'], memory: '2016M' },
+    scanner: { profiles: ['files'], memory: '1792M' },
+    app: { profiles: ['app'], memory: '1792M' },
+    migrate: { profiles: ['app'], memory: '256M' },
+    tool: { profiles: ['tools'], memory: '512M' },
+  };
+  assert.deepEqual(runningNames(fits), ['db', 'scanner', 'app']);
+  assert.equal(totalMib(fits, runningNames(fits)), 5600);
+  assert.ok(totalMib(fits, runningNames(fits)) <= BUDGET_MIB);
+
+  const over = { ...fits, unprofiled: { profiles: [], memory: '512M' } };
+  const names = runningNames(over);
+  assert.ok(names.includes('unprofiled'), 'an unprofiled service must count as running');
+  assert.ok(!names.includes('tool'), 'a tools-only service must not count');
+  assert.ok(!names.includes('migrate'), 'the one-shot migrate must not count');
+  const total = totalMib(over, names);
+  assert.equal(total, 6112);
+  assert.ok(total > BUDGET_MIB, 'the unprofiled service pushes the sum over the budget');
 });
 
 test('every running prod service has an explicit memory limit', () => {
@@ -236,30 +288,65 @@ test(`running prod memory limits sum to <= ${BUDGET_MIB} MiB (X250 profile)`, ()
   );
 });
 
-test('the budget table in compose.prod.yaml matches the merged limits', () => {
+test('the budget table in compose.prod.yaml matches the merged limits, profiles and subtotals', () => {
   const rows = new Map();
   for (const m of prodText.matchAll(/^#\s{3}([a-z][a-z-]+)\s+(core|files|app)\s+(\d+) MiB\b/gm)) {
-    rows.set(m[1], Number(m[3]));
+    rows.set(m[1], { profile: m[2], mib: Number(m[3]) });
   }
   for (const name of running) {
     assert.ok(rows.has(name), `the budget table in compose.prod.yaml has no row for ${name}`);
-    assert.equal(rows.get(name), mib(merged(name).memory), `table row for ${name}`);
+    assert.equal(rows.get(name).mib, mib(merged(name).memory), `table row for ${name}`);
+    assert.deepEqual(
+      [rows.get(name).profile],
+      merged(name).profiles,
+      `table profile label for ${name}`,
+    );
+  }
+  for (const [name, row] of rows) {
+    assert.ok(
+      running.includes(name) || ONE_SHOT.has(name),
+      `the budget table lists ${name}, which is not in the running prod set`,
+    );
+    if (ONE_SHOT.has(name)) {
+      assert.equal(row.mib, mib(merged(name).memory), `table row for ${name}`);
+      assert.deepEqual([row.profile], merged(name).profiles, `table profile label for ${name}`);
+    }
+  }
+  for (const profile of RUNNING_PROFILES) {
+    const subtotal = new RegExp(`^#\\s+${profile} total\\s+(\\d+) MiB`, 'm').exec(prodText);
+    assert.ok(subtotal, `the budget table has no ${profile} total`);
+    const names = running.filter((name) => merged(name).profiles.includes(profile));
+    assert.equal(Number(subtotal[1]), totalMib(services, names), `the ${profile} total`);
   }
   const total = /^#\s+core \+ files \+ app\s+(\d+) MiB/m.exec(prodText);
   assert.ok(total, 'the budget table has no core + files + app total');
   assert.equal(Number(total[1]), runningTotal(), 'the table total');
 });
 
-test('valkey limits leave room above their maxmemory', () => {
+test('valkey limits leave room above their effective maxmemory', () => {
   for (const name of ['valkey', 'valkey-oidc']) {
-    const command = (base.services?.[name]?.command ?? []).map(String);
-    const at = command.indexOf('--maxmemory');
-    assert.ok(at >= 0, `${name} sets no --maxmemory`);
-    assert.ok(
-      mib(command[at + 1]) < mib(merged(name).memory),
-      `${name} maxmemory ${command[at + 1]} is not below its limit ${merged(name).memory}`,
+    assert.equal(valkeyHeadroomProblem(name, merged(name)), null);
+  }
+});
+
+test('the valkey headroom check reads a prod command override and fails at or above the limit', () => {
+  const baseValkey = base.services?.valkey ?? {};
+  const prodValkey = prod.services?.valkey ?? {};
+  const limit = merged('valkey').memory;
+  for (const maxmemory of [limit, `${mib(limit) + 64}M`]) {
+    // A prod `command` replaces the base one as a whole, as compose merges it.
+    const override = { ...prodValkey, command: ['valkey-server', '--maxmemory', maxmemory] };
+    assert.match(
+      valkeyHeadroomProblem('valkey', mergeService(baseValkey, override)) ?? '',
+      /is not below its limit/,
+      `maxmemory ${maxmemory} against limit ${limit}`,
     );
   }
+  const noMaxmemory = { ...prodValkey, command: ['valkey-server'] };
+  assert.match(
+    valkeyHeadroomProblem('valkey', mergeService(baseValkey, noMaxmemory)) ?? '',
+    /sets no --maxmemory/,
+  );
 });
 
 test(`clamav stays in files with >= ${CLAMAV_MIN_MIB} MiB and no concurrent reload`, () => {
@@ -291,4 +378,37 @@ test('prod app images take their tag from BOS_IMAGE_TAG', () => {
     const baseImage = String(base.services?.[name]?.image ?? '');
     assert.equal(image.split(':')[0], baseImage.split(':')[0], `${name} image repository`);
   }
+});
+
+test('prod never pulls the locally built bos/* images', () => {
+  for (const name of TAGGED_IMAGES) {
+    assert.equal(
+      prod.services?.[name]?.pull_policy,
+      'never',
+      `${name} must set pull_policy: never in compose.prod.yaml`,
+    );
+  }
+});
+
+// ---------------------------------------------------------------- ZITADEL outbound denylist
+
+test('zitadel-api sets an outbound denylist that allows only the Docker backend range', () => {
+  const value = String(
+    prod.services?.['zitadel-api']?.environment?.ZITADEL_HTTPCLIENT_DENYLIST ?? '',
+  );
+  const m = /^\$\{ZITADEL_HTTPCLIENT_DENYLIST:-([^}]+)\}$/.exec(value);
+  assert.ok(m, `zitadel-api ZITADEL_HTTPCLIENT_DENYLIST is ${JSON.stringify(value)}`);
+  const ranges = m[1].split(',');
+  for (const range of [
+    '127.0.0.0/8',
+    '::1/128',
+    '10.0.0.0/8',
+    '192.168.0.0/16',
+    '169.254.0.0/16',
+    'fc00::/7',
+    'fe80::/10',
+  ]) {
+    assert.ok(ranges.includes(range), `the denylist must keep ${range}`);
+  }
+  assert.ok(!ranges.includes('172.16.0.0/12'), 'the denylist must allow the Docker backend range');
 });
