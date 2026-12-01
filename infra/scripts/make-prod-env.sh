@@ -30,8 +30,9 @@
 #   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
 #   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
 #   --smtp-url-file <path> [none]: read SMTP_URL (it holds the SMTP password) from the first line of a file; `-`
-#     reads it from stdin. Without it, a run on a terminal prompts for it (hidden) when the .env has no SMTP_URL
-#     yet; otherwise SMTP_URL stays empty and compose refuses to start until it is set.
+#     reads it from a piped stdin (refused on a terminal, where it would echo; use the prompt). Without it, a run
+#     on a terminal prompts for it (hidden) when the .env has no SMTP_URL yet; otherwise SMTP_URL stays empty and
+#     compose refuses to start until it is set.
 #   --smtp-url <url> is refused: the password would land in the shell history and the process list.
 #   --mail-from <addr> ['Business OS <no-reply@bos.techrida.com>']
 #   --admin-username <name> [bootstrap-admin@bos.techrida.com]
@@ -111,6 +112,9 @@ if [ -n "$smtp_url_file" ]; then
   # $(...) drops the trailing newlines; one trailing CR (a CRLF file) is dropped too. Never echoed. `-` reads fd 0
   # directly: opening /dev/stdin fails when stdin is a socket.
   if [ "$smtp_url_file" = - ]; then
+    # From a terminal, cat would echo the URL as it is typed: only a pipe or a redirect is accepted here.
+    [ ! -t 0 ] || die "--smtp-url-file - reads a pipe, not a terminal (typing would echo the password);" \
+      "run without an SMTP flag for the hidden prompt, or pipe the URL in"
     smtp_url=$(cat) || die "--smtp-url-file: cannot read stdin"
   else
     [ -r "$smtp_url_file" ] || die "--smtp-url-file: cannot read $smtp_url_file"
