@@ -1,6 +1,6 @@
 // Migration 0224 (packages/db/migrations/0224_p5_projects_core.sql) writes, for databases that existed before it,
 // what this tool seeds for new ones: the P5 role grants and v1 of the project_budget, change_request and uat_waiver
-// workflows. The SQL cannot import anything, so it holds literal copies. This test is the drift alarm between them:
+// workflows. Migration 0227 (0227_p5_timesheet_workflow.sql) does the same for v1 of the timesheet_entry workflow. The SQL cannot import anything, so it holds literal copies. This test is the drift alarm between them:
 //   * the grant rows are exactly DEFAULT_ROLE_PERMISSIONS's P5 permissions (every role), plus every grant of
 //     customer_admin (its pre-P5 portal ones too, since a tenant with rows reads no code default for a role
 //     without rows);
@@ -14,11 +14,16 @@ import { describe, expect, it } from 'vitest';
 import {
   CHANGE_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 const SQL = readFileSync(
   new URL('../../../packages/db/migrations/0224_p5_projects_core.sql', import.meta.url),
+  'utf8',
+);
+const SQL_0227 = readFileSync(
+  new URL('../../../packages/db/migrations/0227_p5_timesheet_workflow.sql', import.meta.url),
   'utf8',
 );
 
@@ -36,8 +41,8 @@ function sqlGrants(): string[] {
   });
 }
 
-function sqlWorkflows(): { ord: number; key: string; name: string; spec: unknown }[] {
-  return [...SQL.matchAll(/\((\d+), '(\w+)', '([^']+)', '(\{[\s\S]*?\n\})'::jsonb\)/g)].map(
+function sqlWorkflows(sql = SQL): { ord: number; key: string; name: string; spec: unknown }[] {
+  return [...sql.matchAll(/\((\d+), '(\w+)', '([^']+)', '(\{[\s\S]*?\n\})'::jsonb\)/g)].map(
     (m) => ({
       ord: Number(m[1]),
       key: m[2] ?? '',
@@ -78,6 +83,21 @@ describe('migration 0224 against the seed', () => {
     ]);
     for (const { key, spec } of sqlWorkflows()) {
       // The seed stores the parsed (defaulted) form; the migration stores the literal. They must be the same JSON.
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+
+  it('seeds the same timesheet workflow spec, key and name in 0227 as the seed', () => {
+    expect(sqlWorkflows(SQL_0227)).toEqual([
+      {
+        ord: 1,
+        key: 'timesheet_entry',
+        name: 'Timesheet entry',
+        spec: TIMESHEET_ENTRY_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of sqlWorkflows(SQL_0227)) {
       expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
       expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
     }

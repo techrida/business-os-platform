@@ -15,6 +15,7 @@ import {
   PR_COMMITMENT_WORKFLOW_SPEC as SEEDED_PR_COMMITMENT_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC as SEEDED_PROJECT_BUDGET_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC as SEEDED_PURCHASE_REQUEST_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC as SEEDED_TIMESHEET_ENTRY_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC as SEEDED_UAT_WAIVER_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC as SEEDED_VENDOR_BILL_SPEC,
 } from '../../../../../tools/seed-zitadel/src/workflow-specs';
@@ -129,16 +130,19 @@ describe('seed workflow parity', () => {
     );
   });
 
-  // P5: the seed's copies are the API's P5_WORKFLOW_SEEDS, in order (migration 0224 copies the seed's; the seed's
-  // p5-migration-parity test pins that side).
+  // P5: the seed's copies are the API's P5_WORKFLOW_SEEDS, in order (migrations 0224 and 0227 copy the seed's; the
+  // seed's p5-migration-parity test pins that side).
   it('seeds the P5 workflows with exactly the specs, keys and names the API publishes', () => {
     expect(P5_WORKFLOW_SEEDS.map(({ key, name, spec }) => ({ key, name, spec }))).toStrictEqual([
       { key: 'project_budget', name: 'Project budget', spec: SEEDED_PROJECT_BUDGET_SPEC },
       { key: 'change_request', name: 'Change request', spec: SEEDED_CHANGE_REQUEST_SPEC },
       { key: 'uat_waiver', name: 'Acceptance testing waiver', spec: SEEDED_UAT_WAIVER_SPEC },
+      { key: 'timesheet_entry', name: 'Timesheet entry', spec: SEEDED_TIMESHEET_ENTRY_SPEC },
     ]);
     for (const { key, spec } of P5_WORKFLOW_SEEDS) {
       expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+      // What the seed stores is the parsed form, so the engine must not add a default the literal lacks.
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
     }
   });
 });

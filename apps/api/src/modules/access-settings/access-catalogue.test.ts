@@ -30,7 +30,7 @@ import {
   P5_WORKFLOWS_PENDING,
   PERMISSION_BY_KEY,
   PROJECT_BUDGET_WORKFLOW_SPEC,
-  TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   defaultScopeFor,
   impliedLevelRows,
@@ -430,22 +430,20 @@ describe('P5 access catalogue', () => {
   });
 });
 
-describe('P5 approval workflows (0224 seeds)', () => {
-  it('parses every seeded spec, and the pending timesheet stage, under the workflow write schema', () => {
+describe('P5 approval workflows (0224 and 0227 seeds)', () => {
+  it('parses every seeded spec under the workflow write schema', () => {
     for (const seed of P5_WORKFLOW_SEEDS) {
       expect(seed.key).toBe(seed.spec.documentType);
       const parsed = WorkflowWriteSpecSchema.safeParse(seed.spec);
       expect(parsed.success, `${seed.key}: ${JSON.stringify(parsed.error?.issues)}`).toBe(true);
     }
-    expect(WorkflowWriteSpecSchema.safeParse(TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1).success).toBe(
-      true,
-    );
     expect(P5_WORKFLOW_SEEDS.map((s) => s.key)).toEqual([
       'project_budget',
       'change_request',
       'uat_waiver',
+      'timesheet_entry',
     ]);
-    expect(P5_WORKFLOWS_PENDING.map((p) => p.key)).toEqual(['timesheet_entry']);
+    expect(P5_WORKFLOWS_PENDING).toEqual([]);
   });
 
   it('keeps one person per step and a base step in every spec', () => {
@@ -511,10 +509,19 @@ describe('P5 approval workflows (0224 seeds)', () => {
     expect(facts('-2500000.00').amountNpr.startsWith('-')).toBe(false);
   });
 
-  it('routes timesheet stage 1 to the department head, falling back to the Operations Head (D-P5-11)', () => {
-    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1.steps).toEqual([
-      expect.objectContaining({ kind: 'department_head', fallbackRole: 'operations_head' }),
+  it('routes a timesheet entry to the line manager, then the Project Manager, each falling back to Operations Head then Management (D-P5-11)', () => {
+    const fallbackRoles = ['operations_head', 'management'];
+    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC.steps).toEqual([
+      expect.objectContaining({ id: 'line_manager', kind: 'department_head', fallbackRoles }),
+      expect.objectContaining({
+        id: 'project_manager',
+        kind: 'fact_user',
+        fact: 'projectManagerUserId',
+        fallbackRoles,
+      }),
     ]);
-    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC_STAGE1.distinctApprovers).toBe(true);
+    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC.steps[0]).not.toHaveProperty('fallbackRole');
+    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC.rules).toEqual([]);
+    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC.distinctApprovers).toBe(true);
   });
 });

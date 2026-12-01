@@ -48,6 +48,14 @@ const TAG_CORE = '0224_p5_projects_core';
 const TAG_PM = '0225_p5_pm_execution';
 const SQL_CORE = readFileSync(new URL(`../migrations/${TAG_CORE}.sql`, import.meta.url), 'utf8');
 const SQL_PM = readFileSync(new URL(`../migrations/${TAG_PM}.sql`, import.meta.url), 'utf8');
+/** 0227's billable columns and checks on two of these tables (its approval_steps changes are not P5 tables). */
+const SQL_BILLABLE = readFileSync(
+  new URL('../migrations/0227_p5_timesheet_workflow.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => /^ALTER TABLE "app"\."(employee_cost_rates|timesheet_entries)" /.test(line))
+  .join('\n');
 
 interface JournalEntry {
   idx: number;
@@ -117,6 +125,9 @@ function parseSql(text: string): Map<string, Shape> {
       const column = /^\s*"(\w+)" /.exec(line);
       if (column) shape.columns.push(column[1] ?? '');
     }
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
+    shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
     if (SQL_ONLY_FOREIGN_KEYS.includes(m[2] ?? '')) continue;
@@ -211,13 +222,18 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0224, 0225 and their Drizzle schemas', () => {
-  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}`);
+  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}\n${SQL_BILLABLE}`);
 
   it('are the journal entries 124 and 125, right after 0223', () => {
     const journal = JSON.parse(
       readFileSync(join(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8'),
     ) as { entries: JournalEntry[] };
-    const tail = journal.entries.slice(-3).map(({ idx, when, tag }) => ({ idx, when, tag }));
+    const from = journal.entries.findIndex(
+      (entry) => entry.tag === '0223_audit_entity_user_actors',
+    );
+    const tail = journal.entries
+      .slice(from, from + 3)
+      .map(({ idx, when, tag }) => ({ idx, when, tag }));
     expect(tail).toEqual([
       { idx: 123, when: 1783000000169, tag: '0223_audit_entity_user_actors' },
       { idx: 124, when: 1783000000170, tag: TAG_CORE },
@@ -311,8 +327,18 @@ describe('0224, 0225 and their Drizzle schemas', () => {
     expect(redacted.size, 'parsed COST_COLUMNS_BY_TABLE').toBeGreaterThanOrEqual(5);
     const p5 = new Map([...redacted].filter(([table]) => table in DRIZZLE));
     expect(Object.fromEntries(p5)).toEqual({
-      employee_cost_rates: ['daily_rate', 'hourly_rate'],
-      timesheet_entries: ['computed_cost', 'frozen_cost_rate'],
+      employee_cost_rates: [
+        'billable_daily_rate',
+        'billable_hourly_rate',
+        'daily_rate',
+        'hourly_rate',
+      ],
+      timesheet_entries: [
+        'computed_billable_amount',
+        'computed_cost',
+        'frozen_billable_rate',
+        'frozen_cost_rate',
+      ],
       project_change_requests: ['internal_cost_impact_npr', 'margin_impact_pct'],
     });
     // The one exception: budget amounts (project_budgets.total_amount and total_npr_equiv, project_budget_lines.amount
