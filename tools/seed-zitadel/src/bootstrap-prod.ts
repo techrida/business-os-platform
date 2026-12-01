@@ -609,7 +609,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   const savedToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
   const savedTokenId = oldApiEnv['ZITADEL_PROVISIONER_TOKEN_ID'];
   const savedPat = savedTokenId
-    ? (await api.listPats(provisioner.id, staffOrgId)).find((p) => p.id === savedTokenId)
+    ? (await api.listAllPats(provisioner.id, staffOrgId)).find((p) => p.id === savedTokenId)
     : undefined;
   const savedExpiry = savedPat?.expirationDate ?? oldApiEnv['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
   let provisionerToken: string;
