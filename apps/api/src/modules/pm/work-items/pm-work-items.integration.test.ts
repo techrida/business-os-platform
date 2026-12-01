@@ -32,6 +32,7 @@ import {
   pmCallerState,
   type PmCallerState,
   pmPrincipal,
+  pmPrincipalWithGrants,
   type PmSeededProject,
   type PmTestApp,
   seedPmProject,
@@ -348,7 +349,7 @@ describe('PATCH', () => {
     expect(row.description_html).toBe('<p>Logo and nav done</p>');
   });
 
-  it('refuses a team member who is not an assignee with 403', async () => {
+  it('answers a team member who is not an assignee with 404 (their own read grant hides the item)', async () => {
     const item = await createItem(pm, a, {
       name: 'Build the footer',
       assigneeUserIds: [a.memberUserIds[0]],
@@ -356,7 +357,7 @@ describe('PATCH', () => {
     const res = await api(member1)
       .patch(base(a, `/${item.id}`))
       .send({ expectedVersion: item.version, stateId: a.states.started });
-    expect(res.status, JSON.stringify(res.body)).toBe(403);
+    expect(res.status, JSON.stringify(res.body)).toBe(404);
     const row = await itemRow(a, item.id);
     expect(row.state_id).toBe(a.states.unstarted);
     expect(row.version).toBe(item.version);
@@ -458,6 +459,82 @@ describe('PATCH', () => {
         tx.execute(sql`UPDATE app.pm_work_items SET parent_id = NULL WHERE id = ${x.id}::uuid`),
       );
     }
+  });
+
+  it('refuses a create under a parent whose ancestry already loops with 422 parent_loop', async () => {
+    // The same planted loop as above, X -> Y -> X, but the new item is created under X rather than moved there.
+    const x = await createItem(pm, a, { name: 'Create loop X' });
+    const y = await createItem(pm, a, { name: 'Create loop Y', parentId: x.id });
+    await inTx(a.scope, (tx) =>
+      tx.execute(
+        sql`UPDATE app.pm_work_items SET parent_id = ${y.id}::uuid WHERE id = ${x.id}::uuid`,
+      ),
+    );
+    try {
+      const before = await itemCount(a);
+      const res = await api(pm).post(base(a)).send({ name: 'Under the loop', parentId: x.id });
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+      expect(ruleOf(res.body)).toBe('parent_loop');
+      expect(await itemCount(a)).toBe(before);
+    } finally {
+      await inTx(a.scope, (tx) =>
+        tx.execute(sql`UPDATE app.pm_work_items SET parent_id = NULL WHERE id = ${x.id}::uuid`),
+      );
+    }
+  });
+});
+
+describe('the item read rule on writes', () => {
+  it('answers a project writer with a narrow read grant 404 on PATCH and archive of an item not assigned to them', async () => {
+    // Write reach on the project (a team member with `own` write), but reads only at `own`: one assigned to them.
+    const writer = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.read', 'own'],
+        ['pm.work_item.progress', 'own'],
+        ['pm.work_item.write', 'own'],
+      ],
+      { scope: a.scope, userId: a.memberUserIds[1] },
+    );
+    const hidden = await createItem(pm, a, {
+      name: 'Not theirs',
+      priority: 'low',
+      assigneeUserIds: [a.memberUserIds[0]],
+    });
+    const archivedOf = async (id: string) =>
+      (
+        await inTx(a.scope, (tx) =>
+          tx.execute<{ archived: boolean }>(
+            sql`SELECT archived_at IS NOT NULL AS archived FROM app.pm_work_items WHERE id = ${id}::uuid`,
+          ),
+        )
+      ).rows[0]?.archived;
+
+    const patched = await api(writer)
+      .patch(base(a, `/${hidden.id}`))
+      .send({ expectedVersion: hidden.version, priority: 'urgent' });
+    expect(patched.status, JSON.stringify(patched.body)).toBe(404);
+    const archived = await api(writer).post(base(a, `/${hidden.id}/archive`));
+    expect(archived.status, JSON.stringify(archived.body)).toBe(404);
+    expect(await itemRow(a, hidden.id)).toMatchObject({
+      priority: 'low',
+      version: hidden.version,
+    });
+    expect(await archivedOf(hidden.id)).toBe(false);
+
+    // The same caller still writes an item assigned to them, so the 404 above is the read rule, not the grants.
+    const theirs = await createItem(pm, a, {
+      name: 'Theirs',
+      priority: 'low',
+      assigneeUserIds: [a.memberUserIds[1]],
+    });
+    const own = await api(writer)
+      .patch(base(a, `/${theirs.id}`))
+      .send({ expectedVersion: theirs.version, priority: 'urgent' });
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    expect(PmWorkItemDtoSchema.parse(own.body)).toMatchObject({
+      priority: 'urgent',
+      version: theirs.version + 1,
+    });
   });
 });
 

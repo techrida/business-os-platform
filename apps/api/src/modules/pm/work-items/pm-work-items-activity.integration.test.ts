@@ -494,7 +494,7 @@ describe('(f) progress, relations and comments', () => {
       sql`SELECT count(*)::int AS n FROM app.pm_work_item_comments WHERE work_item_id = ${workItemId}::uuid`,
     );
 
-  it('lets an assignee change the state and comment, and refuses a non-assignee member (403)', async () => {
+  it('lets an assignee change the state and comment, and answers a non-assignee member 404', async () => {
     const assignee = memberOf(a, 0);
     const other = memberOf(a, 1);
     const item = await createItem(a, { name: 'Build header', assigneeUserIds: [assignee.userId] });
@@ -537,8 +537,9 @@ describe('(f) progress, relations and comments', () => {
     const refused = await api(other)
       .post(items(a, `/${item.id}/progress`))
       .send({ expectedVersion: afterDone.version, stateId: a.states.started, comment: 'Mine now' });
-    expect(refused.status).toBe(403);
-    // An `own` reader sees only the items assigned to them, so another's item and its thread are not found.
+    // An `own` reader sees only the items assigned to them, so another's item, its thread and every write to either
+    // answer not found, as the reads do.
+    expect(refused.status).toBe(404);
     expect((await api(other).get(items(a, `/${item.id}/comments`))).status).toBe(404);
     expect(
       (
@@ -546,7 +547,7 @@ describe('(f) progress, relations and comments', () => {
           .post(items(a, `/${item.id}/comments`))
           .send({ commentHtml: '<p>Hi</p>' })
       ).status,
-    ).toBe(403);
+    ).toBe(404);
     expect(await commentCount(item.id)).toBe(1);
     const unchanged = (await list(a, pmOf(a))).find((i) => i.id === item.id);
     expect(unchanged?.stateId).toBe(a.states.completed);
@@ -698,7 +699,7 @@ describe('(f) progress, relations and comments', () => {
     expect((await api(assignee).delete(comments(`/${assigneeComment.id}`))).status).toBe(404);
   });
 
-  it('refuses an author who has been taken off the item from deleting their own comment (403)', async () => {
+  it('refuses an author who has been taken off the item from deleting their own comment (404: the item is hidden now)', async () => {
     const pm = pmOf(a);
     const author = memberOf(a, 0);
     const item = await createItem(a, { name: 'Search page', assigneeUserIds: [author.userId] });
@@ -714,7 +715,8 @@ describe('(f) progress, relations and comments', () => {
     expect(reassigned.status, JSON.stringify(reassigned.body)).toBe(200);
 
     const refused = await api(author).delete(items(a, `/${item.id}/comments/${comment.id}`));
-    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    // The author reads at `own`, so once unassigned the item is not theirs to see, and the delete is 404 like a read.
+    expect(refused.status, JSON.stringify(refused.body)).toBe(404);
     const row = await inTx(a.scope, (tx) =>
       tx.execute<{ deleted: boolean }>(
         sql`SELECT deleted_at IS NOT NULL AS deleted FROM app.pm_work_item_comments
