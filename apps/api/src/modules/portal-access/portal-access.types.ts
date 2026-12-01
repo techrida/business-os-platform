@@ -103,7 +103,7 @@ export abstract class PortalAccessStore {
 
   /**
    * Under the Idempotency-Key: mirrors the user into `app.users` (status invited, or the row already there)
-   * with the role customer_user, writes one audit row per step, and stores the answer for replays.
+   * with the role customer_admin, writes one audit row per step, and stores the answer for replays.
    */
   abstract finish(
     scope: TxScope,

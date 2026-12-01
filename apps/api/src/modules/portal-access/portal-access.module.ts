@@ -10,15 +10,20 @@ import { PortalAccessController } from './portal-access.controller';
 import { PortalAccessService, VendorPortalAccessService } from './portal-access.service';
 import { SqlPortalAccessStore } from './portal-access.store';
 import { PortalAccessStore, VendorPortalAccessStore } from './portal-access.types';
+import { PortalCompanyUsersController } from './portal-company-users.controller';
+import { PortalCompanyUsersService } from './portal-company-users.service';
+import { PortalCompanyUsersStore } from './portal-company-users.store';
 import { VendorPortalAccessController } from './vendor-portal-access.controller';
 
 @Module({
   imports: [UsersCoreModule, AuditModule],
-  controllers: [PortalAccessController, VendorPortalAccessController],
+  controllers: [PortalAccessController, VendorPortalAccessController, PortalCompanyUsersController],
   providers: [
     PortalAccessService,
     VendorPortalAccessService,
     PortalAccessCaller,
+    PortalCompanyUsersService,
+    PortalCompanyUsersStore,
     { provide: PortalAccessStore, useClass: SqlPortalAccessStore },
     { provide: VendorPortalAccessStore, useExisting: PortalAccessStore },
   ],

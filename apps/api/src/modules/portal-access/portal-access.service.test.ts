@@ -175,7 +175,7 @@ class FakeStore extends PortalAccessStore {
       idpOrgId: i.idpOrgId,
       roles: [],
     };
-    user.roles = ['customer_user'];
+    user.roles = ['customer_admin'];
     this.users.set(i.zitadelUserId, user);
     this.audit.push(...i.steps.map((s) => s.action), 'portal_access.granted');
     const response: PortalAccessDto = {
@@ -354,7 +354,7 @@ describe('first grant', () => {
       displayName: 'Ana Maria Bista',
       orgId: 'z-org-1',
     });
-    expect(zitadel.grants.get('z-user-1')).toEqual(['customer_user']);
+    expect(zitadel.grants.get('z-user-1')).toEqual(['customer_admin']);
     expect(store.idpOrgs).toEqual([
       {
         idpOrgId: 'idp-1',
@@ -367,7 +367,7 @@ describe('first grant', () => {
     expect(store.users.get('z-user-1')).toEqual({
       userId: 'user-1',
       idpOrgId: 'idp-1',
-      roles: ['customer_user'],
+      roles: ['customer_admin'],
     });
     expect(result.status).toBe(201);
     expect(result.response).toMatchObject({

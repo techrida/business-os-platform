@@ -1,0 +1,211 @@
+import {
+  type CustomerPortalRoleKey,
+  type InvitePortalCompanyUserBody,
+  type PortalCompanyUser,
+  type UpdatePortalCompanyUserBodySchema,
+} from '@bos/contracts';
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import type { z } from 'zod';
+
+import { can } from '../../platform/authz/can';
+import { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
+import { assertCustomerCaller } from '../portal/portal.caller';
+import { PortalAccessCaller, type PortalAccessCallerInfo } from './portal-access.caller';
+import { mapIdpErrors, provisionPortalAdmin } from './portal-access.service';
+import type { PortalAccessStep } from './portal-access.types';
+import {
+  type CompanyUser,
+  type CompanyUsersSession,
+  PortalCompanyUsersStore,
+  companyUserNotFound,
+} from './portal-company-users.store';
+
+type UpdateBody = z.infer<typeof UpdatePortalCompanyUserBodySchema>;
+
+@Injectable()
+export class PortalCompanyUsersService {
+  constructor(
+    private readonly store: PortalCompanyUsersStore,
+    private readonly zitadel: ZitadelAdminClient,
+    private readonly caller: PortalAccessCaller,
+  ) {}
+
+  private current(): PortalAccessCallerInfo {
+    const caller = this.caller.current();
+    assertCustomerCaller(caller.principal);
+    const decision = can(caller.principal, 'portal.users.manage');
+    if (!decision.allowed) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: decision.reason,
+      });
+    }
+    return caller;
+  }
+
+  async list(): Promise<PortalCompanyUser[]> {
+    const company = await this.store.company(this.current());
+    return (await company.list()).map((user) => user.dto);
+  }
+
+  async invite(
+    body: InvitePortalCompanyUserBody,
+    key: string,
+  ): Promise<{ status: number; response: PortalCompanyUser }> {
+    const caller = this.current();
+    return mapIdpErrors(() =>
+      this.store.mutate(caller, async (company) => {
+        const users = await company.list();
+        await this.assertStillAdmin(caller, company, users);
+        const identity = { partyId: caller.principal.partyId, ...body };
+        const replay = await company.replay(key, identity);
+        if (replay) return replay;
+        const email = body.email.toLowerCase();
+        const fullName = `${body.givenName} ${body.familyName}`;
+        await company.requested('portal.company_user.invite_requested', { email, role: body.role });
+        const provisioned = await provisionPortalAdmin(
+          this.zitadel,
+          {
+            // The org is already linked; the shared helper never creates or links an org on this path.
+            idpOrgByZitadelId: () => Promise.reject(new Error('Company org must already exist')),
+            linkOrg: () => Promise.reject(new Error('Company org must already exist')),
+            isMirrored: (id) => company.isMirrored(id),
+          },
+          {
+            scope: caller.scope,
+            actor: caller.actor,
+            partyId: caller.principal.partyId!,
+            idpOrg: company.org,
+            legalName: '',
+            fullName,
+            email,
+            names: { givenName: body.givenName, familyName: body.familyName },
+            roles: [body.role],
+            beforeRoleGrant: async (user) => {
+              if (!user.status)
+                throw new ConflictException('The identity provider user status is unknown');
+              // Inviting an existing colleague is not an alternative to PATCH (self/last-admin protection).
+              if (await company.isMirrored(user.id)) {
+                const existing = users.find((u) => u.zitadelUserId === user.id);
+                if (!existing || existing.dto.role !== body.role) {
+                  throw new ConflictException('Use the existing company user to change their role');
+                }
+              }
+              const roles = await this.zitadel.listGrants(user.id, company.org.zitadelOrgId);
+              if (roles.includes('customer_admin') && body.role !== 'customer_admin') {
+                throw new ConflictException('Use the existing company user to change their role');
+              }
+            },
+          },
+        );
+        return company.finishInvite(key, identity, {
+          zitadelUserId: provisioned.zitadelUserId,
+          displayName: fullName,
+          email,
+          role: body.role,
+          status: provisioned.status,
+          steps: provisioned.steps,
+        });
+      }),
+    );
+  }
+
+  async update(id: string, body: UpdateBody): Promise<PortalCompanyUser> {
+    const caller = this.current();
+    return mapIdpErrors(() =>
+      this.store.mutate(caller, async (company) => {
+        const users = await company.list();
+        const user = users.find((u) => u.dto.id === id);
+        if (!user) throw companyUserNotFound();
+        const removesAdmin = body.role === 'customer_user' || body.status === 'disabled';
+        if (id === caller.principal.userId && removesAdmin) {
+          throw new ConflictException('You cannot disable or demote yourself');
+        }
+        if (
+          removesAdmin &&
+          user.dto.role === 'customer_admin' &&
+          user.status === 'active' &&
+          !users.some(
+            (u) => u.dto.id !== id && u.dto.role === 'customer_admin' && u.status === 'active',
+          )
+        ) {
+          throw new ConflictException('The company must keep an active customer admin');
+        }
+        // Recheck the actor under the company lock. The previous request may have demoted/disabled them.
+        await this.assertStillAdmin(caller, company, users);
+        const remote = await this.zitadel.getUser(user.zitadelUserId);
+        if (!remote || remote.orgId !== company.org.zitadelOrgId) throw companyUserNotFound();
+        if (!remote.status)
+          throw new ConflictException('The identity provider user status is unknown');
+        const remoteRoles = await this.zitadel.listGrants(
+          user.zitadelUserId,
+          company.org.zitadelOrgId,
+        );
+        const role: CustomerPortalRoleKey =
+          body.role ??
+          (remoteRoles.includes('customer_admin') ? 'customer_admin' : 'customer_user');
+        if (
+          !body.role &&
+          !remoteRoles.some((r) => r === 'customer_admin' || r === 'customer_user')
+        ) {
+          throw new ConflictException('The identity provider user role is unknown');
+        }
+        const status = body.status === 'disabled' ? 'inactive' : (body.status ?? remote.status);
+        if (
+          body.status &&
+          status !== remote.status &&
+          (remote.locked || remote.status === 'invited')
+        ) {
+          throw new ConflictException(
+            'The identity provider cannot change this user’s status until their lock or invitation is resolved',
+          );
+        }
+        await company.requested('portal.company_user.update_requested', { userId: id, ...body });
+        const steps: PortalAccessStep[] = [];
+        if (body.role) {
+          await this.zitadel.setGrants(user.zitadelUserId, company.org.zitadelOrgId, [role]);
+          steps.push({
+            action: 'portal_access.role_granted',
+            meta: { zitadelUserId: user.zitadelUserId, roles: [role] },
+          });
+        }
+        if (body.status && status !== remote.status) {
+          if (status === 'inactive') await this.zitadel.deactivateUser(user.zitadelUserId);
+          else await this.zitadel.reactivateUser(user.zitadelUserId);
+        }
+        if (body.status) {
+          steps.push({
+            action: 'portal.company_user.status_changed',
+            meta: { zitadelUserId: user.zitadelUserId, status },
+          });
+        }
+        return company.finishUpdate(user, role, status, steps);
+      }),
+    );
+  }
+
+  private async assertStillAdmin(
+    caller: PortalAccessCallerInfo,
+    company: CompanyUsersSession,
+    users: CompanyUser[],
+  ): Promise<void> {
+    const actor = users.find((u) => u.dto.id === caller.principal.userId);
+    if (actor?.dto.role === 'customer_admin' && actor.status === 'active') {
+      const remote = await this.zitadel.getUser(actor.zitadelUserId);
+      if (
+        remote?.orgId === company.org.zitadelOrgId &&
+        remote.status === 'active' &&
+        (await this.zitadel.listGrants(actor.zitadelUserId, company.org.zitadelOrgId)).includes(
+          'customer_admin',
+        )
+      )
+        return;
+    }
+    throw new ForbiddenException({
+      code: 'forbidden',
+      message: 'Forbidden',
+      reason: 'no_permission',
+    });
+  }
+}

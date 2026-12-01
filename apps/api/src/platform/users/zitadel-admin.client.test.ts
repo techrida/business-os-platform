@@ -111,6 +111,23 @@ describe('ensureProjectGrant', () => {
     await expect(client().ensureProjectGrant('o-1', ['customer_user'])).resolves.toBeUndefined();
   });
 
+  it('widens an already-existing customer project grant to both portal roles', async () => {
+    answers.push(
+      { status: 200, body: { projects: [{ projectId: 'proj-1', name: 'business-os' }] } },
+      { status: 409, body: { code: 'already_exists', message: 'Project grant already exists' } },
+      { status: 200, body: {} },
+    );
+    await client().ensureProjectGrant('o-1', ['customer_user', 'customer_admin']);
+    expect(calls.at(-1)).toEqual({
+      path: ZITADEL_ENDPOINTS.updateProjectGrant,
+      body: {
+        projectId: 'proj-1',
+        grantedOrganizationId: 'o-1',
+        roleKeys: ['customer_admin', 'customer_user'],
+      },
+    });
+  });
+
   it('still throws any other error', async () => {
     answers.push(
       { status: 200, body: { projects: [{ projectId: 'proj-1', name: 'business-os' }] } },

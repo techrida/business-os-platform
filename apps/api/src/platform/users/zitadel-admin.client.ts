@@ -52,6 +52,8 @@ export const ZITADEL_ENDPOINTS = {
   // VERIFIED path and body (seed createProjectGrant). UNVERIFIED: that a duplicate answers HTTP 409
   // (Connect maps already_exists to 409) and that the provisioner may grant the project.
   createProjectGrant: '/zitadel.project.v2.ProjectService/CreateProjectGrant',
+  // VERIFIED path and body (seed updateProjectGrant).
+  updateProjectGrant: '/zitadel.project.v2.ProjectService/UpdateProjectGrant',
   // VERIFIED path and bodies (seed ensureOrgLoginPolicyNoRegister, management v1 at v4.20.1): GET =
   // GetLoginPolicy, POST = AddCustomLoginPolicy, PUT = UpdateCustomLoginPolicy, on the org named by the
   // `x-zitadel-orgid` header. UNVERIFIED with this client's PAT (needs policy.write on the customer org).
@@ -460,18 +462,23 @@ export class ZitadelAdminClient {
 
   /**
    * Grants our project to `zitadelOrgId` with `roles`, so users of that org can hold those roles (the seed
-   * does the same for its customer and vendor orgs). An existing grant counts as done: it is left as it is.
+   * does the same for its customer and vendor orgs). An older customer grant may allow only customer_user:
+   * widen it to both customer roles on a duplicate instead of assuming it already supports customer_admin.
    */
   async ensureProjectGrant(zitadelOrgId: string, roles: readonly RoleKey[]): Promise<void> {
+    const grant = {
+      projectId: await this.bosProjectId(),
+      grantedOrganizationId: zitadelOrgId,
+      roleKeys: [...new Set(roles)].sort(),
+    };
     try {
-      await this.post(ZITADEL_ENDPOINTS.createProjectGrant, {
-        projectId: await this.bosProjectId(),
-        grantedOrganizationId: zitadelOrgId,
-        roleKeys: [...new Set(roles)].sort(),
-      });
+      await this.post(ZITADEL_ENDPOINTS.createProjectGrant, grant);
     } catch (error) {
-      if (error instanceof ZitadelHttpError && error.status === 409) return;
-      throw error;
+      if (!(error instanceof ZitadelHttpError && error.status === 409)) throw error;
+      // D-P5-13: K8 previously granted only customer_user. The existing org must support both roles now.
+      if (roles.includes('customer_admin') && roles.includes('customer_user')) {
+        await this.post(ZITADEL_ENDPOINTS.updateProjectGrant, grant);
+      }
     }
   }
 
