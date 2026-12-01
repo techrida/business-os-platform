@@ -1365,6 +1365,51 @@ describe('finalizeProdBootstrap', () => {
     expect(logs.join('\n')).not.toContain('pat-token-secret');
   });
 
+  it.each([
+    ['a value ZITADEL rejects (401)', (_api: FakeProdZitadel) => 'hand-repaired-wrong-value'],
+    [
+      'a value that authenticates as another account',
+      (api: FakeProdZitadel) => {
+        api.tokenOwners.set('someone-elses-token', {
+          userId: api.userIdOf(BOOTSTRAP_SA_USER),
+          tokenId: 'sa-pat-1',
+        });
+        return 'someone-elses-token';
+      },
+    ],
+    [
+      'a value whose check fails on the network',
+      (api: FakeProdZitadel) => {
+        api.whoAmIWithToken = () => Promise.reject(new Error('connect ECONNREFUSED'));
+        return 'any-value';
+      },
+    ],
+  ])(
+    'refuses, changing nothing and keeping admin.pat, when the saved provisioner PAT id is listed but the saved token is %s',
+    async (_label, corrupt) => {
+      const { api, files, removed, deps } = await finalizeDeps();
+      const value = corrupt(api);
+      await files.write(
+        API_ENV_FILE,
+        renderEnv({
+          ...parseEnv(await files.read(API_ENV_FILE)),
+          ZITADEL_PROVISIONER_TOKEN: value,
+        }),
+      );
+      const before = api.mutations;
+      const error = await finalizeProdBootstrap(deps).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(String(error)).toMatch(/--finalize refused: the saved provisioner PAT/);
+      expect(String(error)).not.toContain(value);
+      expect(api.mutations).toBe(before);
+      expect(api.deactivated.size).toBe(0);
+      expect(api.removedPats).toEqual([]);
+      expect(removed).toEqual([]);
+    },
+  );
+
   it('refuses, revoking nothing, when the saved provisioner PAT id is unknown', async () => {
     const { api, removed, deps } = await finalizeDeps();
     const provisionerId = api.userIdOf(PROVISIONER_USER);
