@@ -332,3 +332,13 @@ test('the prod docs export the internal root CA with export-ca.sh to the path th
     /bash infra\/scripts\/export-ca\.sh --out \$runtime_dir\/caddy-root\.crt/,
   );
 });
+
+test('prod caddy carries no mailpit upstream; the mail host answers 404 before any proxy', () => {
+  // compose.yaml's caddy has MAIL_UPSTREAM=mailpit:8025 for dev. Prod replaces it, so the release bundle carries no
+  // reference to a dev-only service; mail-disabled.caddy answers 404 first, so the value is never dialled.
+  const m = /^ {2}caddy:\n(?:^ {4}.*\n|^\s*\n)*/m.exec(prod);
+  assert.ok(m, 'compose.prod.yaml has a caddy service');
+  const upstream = /^ {6}MAIL_UPSTREAM: *(.*)$/m.exec(m[0]);
+  assert.ok(upstream, 'prod caddy sets MAIL_UPSTREAM');
+  assert.doesNotMatch(upstream[1], /mailpit/i, 'prod MAIL_UPSTREAM points at mailpit');
+});
