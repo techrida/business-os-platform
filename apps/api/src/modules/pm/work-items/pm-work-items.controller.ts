@@ -33,7 +33,10 @@ const ListPmWorkItemsQuerySchema = z.strictObject({
 export class PmWorkItemsController {
   constructor(private readonly workItems: PmWorkItemsService) {}
 
-  /** 200 with the items in sort order. 404 when the project is out of reach, 422 on a bad `filters` expression. */
+  /**
+   * 200 with the items in sort order: all of them for a reader at `all` or the PM, else only those assigned to the
+   * caller. 404 when the project is out of reach, 422 on a bad `filters` expression.
+   */
   @Get()
   @Can('pm.work_item.read')
   list(
@@ -47,7 +50,10 @@ export class PmWorkItemsController {
     });
   }
 
-  /** 200 with the item, archived or not. 404 when the project is out of reach or the item is not one of its. */
+  /**
+   * 200 with the item, archived or not. 404 when the project is out of reach, the item is not one of its, or the
+   * caller's grant shows only their own items and this one is not assigned to them.
+   */
   @Get(':id')
   @Can('pm.work_item.read')
   getOne(
@@ -68,8 +74,8 @@ export class PmWorkItemsController {
   }
 
   /**
-   * 200 with the item. Guarded by `progress`, the lowest grant that may edit: an assignee changes only the state and
-   * the description, the PM and writers change the rest. 403, 409 stale version, 422 on a rule.
+   * 200 with the item. Guarded by `progress`, the lowest grant that may edit: the PM and an assignee change only the
+   * state and the description, writers (`pm.work_item.write` reach) change the rest. 403, 409 stale version, 422.
    */
   @Patch(':id')
   @Can('pm.work_item.progress')

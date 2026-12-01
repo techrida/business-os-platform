@@ -37,6 +37,7 @@ import {
   loadProject,
   lockProject,
   type PmProject,
+  workItemReadFilter,
 } from '../pm-access';
 import { notAssignee, notFound, staleVersion, unprocessable } from '../pm-errors';
 import { withPmTx } from '../pm-tx';
@@ -184,8 +185,10 @@ export class PmWorkItemsService {
       scope,
       actor,
       async (tx) => {
-        await this.loadReachableProject(tx, scope, principal, projectId);
+        const project = await this.loadReachableProject(tx, scope, principal, projectId);
         const conditions: SQL[] = [eq(pmWorkItems.projectId, projectId)];
+        const visible = workItemReadFilter(principal, project);
+        if (visible !== undefined) conditions.push(visible);
         if (query.includeArchived !== true) conditions.push(isNull(pmWorkItems.archivedAt));
         // The filter SQL is self-contained over pm_work_items (EXISTS / subselects for states, assignees, labels,
         // cycles), so the query stays a plain select from the one table with no join or alias.
@@ -209,8 +212,23 @@ export class PmWorkItemsService {
       scope,
       actor,
       async (tx) => {
-        await this.loadReachableProject(tx, scope, principal, projectId);
-        return this.loadDto(tx, scope, projectId, workItemId);
+        const project = await this.loadReachableProject(tx, scope, principal, projectId);
+        const rows = await tx
+          .select()
+          .from(pmWorkItems)
+          .where(
+            scoped(scope).where(
+              pmWorkItems,
+              and(
+                eq(pmWorkItems.projectId, projectId),
+                eq(pmWorkItems.id, workItemId),
+                workItemReadFilter(principal, project),
+              ),
+            ),
+          );
+        const [dto] = await this.toDtos(tx, scope, rows);
+        if (dto === undefined) throw notFound('Work item');
+        return dto;
       },
       READ_ONLY,
     );
@@ -292,8 +310,8 @@ export class PmWorkItemsService {
   }
 
   /**
-   * The PM, or a caller with `pm.work_item.write` reach, may change every field here (assignees go through assign).
-   * An assignee without that reach may change only the state and the description; anyone else gets 403.
+   * A caller with `pm.work_item.write` reach may change every field here (assignees go through assign). The PM or an
+   * assignee without that reach may change only the state and the description; anyone else gets 403.
    */
   async update(
     projectId: string,
@@ -443,9 +461,11 @@ export class PmWorkItemsService {
   }
 
   /**
-   * The progress rule: the PM and writers on the project edit freely; an assignee (assignees are team members by
-   * foreign key) may touch only the fields in ASSIGNEE_FIELDS; anyone else is refused with `not_assignee`. A field
-   * sent as `null` counts as a change, so an assignee cannot clear a parent or a date either.
+   * The progress rule: writers on the project (`pm.work_item.write` reach) edit freely. The PM and an assignee
+   * (assignees are team members by foreign key) progress the item, which covers only the fields in ASSIGNEE_FIELDS:
+   * being the PM is not a write grant, so a PM whose role lacks write is refused structure like anyone else. Anyone
+   * else is refused with `not_assignee`. A field sent as `null` counts as a change, so clearing a parent or a date is
+   * structure too.
    */
   async assertCanProgress(
     tx: DbTransaction,
@@ -455,12 +475,23 @@ export class PmWorkItemsService {
     item: WorkItemRow,
     body: Readonly<Record<string, unknown>>,
   ): Promise<void> {
-    if (principal.userId === project.projectManagerUserId) return;
     if (await this.hasProjectReach(tx, scope, principal, 'pm.work_item.write', project)) return;
-    if (!(await this.isAssignee(tx, scope, item.id, principal.userId))) throw notAssignee();
     const others = Object.keys(body).filter(
       (key) => body[key] !== undefined && !ASSIGNEE_FIELDS.has(key),
     );
+    if (principal.userId === project.projectManagerUserId) {
+      if (others.length > 0) {
+        throw new ForbiddenException({
+          code: 'forbidden',
+          message:
+            'Changing anything but the state and the description needs the work-item write grant.',
+          reason: 'no_permission',
+          fields: others,
+        });
+      }
+      return;
+    }
+    if (!(await this.isAssignee(tx, scope, item.id, principal.userId))) throw notAssignee();
     if (others.length > 0) {
       throw new ForbiddenException({
         code: 'forbidden',
@@ -642,7 +673,8 @@ export class PmWorkItemsService {
 
   /**
    * A parent must be a live item of the same project and must not be the item or one of its descendants. Walks up
-   * from the parent; the depth cap only guards against a loop already in the data.
+   * from the parent, keeping the ids it has passed: a chain that comes back to one of them is a loop already in the
+   * data (no constraint forbids one longer than a self link), and is refused like a new loop rather than extended.
    */
   private async assertValidParent(
     tx: DbTransaction,
@@ -673,17 +705,17 @@ export class PmWorkItemsService {
     }
     if (workItemId === null) return;
     const loop = await tx.execute<{ id: string }>(sql`
-      WITH RECURSIVE chain(id, parent_id, depth) AS (
-        SELECT id, parent_id, 1 FROM app.pm_work_items
+      WITH RECURSIVE chain(id, parent_id, seen, looped) AS (
+        SELECT id, parent_id, ARRAY[id], false FROM app.pm_work_items
         WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
           AND project_id = ${projectId} AND id = ${parentId}
         UNION ALL
-        SELECT w.id, w.parent_id, c.depth + 1 FROM app.pm_work_items w
+        SELECT w.id, w.parent_id, c.seen || w.id, w.id = ANY(c.seen) FROM app.pm_work_items w
         JOIN chain c ON w.id = c.parent_id
         WHERE w.tenant_id = ${scope.tenantId} AND w.organization_id = ${scope.organizationId}
-          AND w.project_id = ${projectId} AND c.depth < 1000
+          AND w.project_id = ${projectId} AND NOT c.looped
       )
-      SELECT id FROM chain WHERE id = ${workItemId} LIMIT 1`);
+      SELECT id FROM chain WHERE id = ${workItemId} OR looped LIMIT 1`);
     if (loop.rows.length > 0) {
       throw unprocessable(
         'parentId',

@@ -1,7 +1,8 @@
 // The error bodies every PM route answers with, in one place. ErrorBodyFilter passes only allow-listed codes: a 403
-// always reaches the client as `forbidden` (the PM codes below stay on the thrown exception, where a service test
-// reads them with getResponse()), and a 422 keeps its details only under `unprocessable`, so the PM rule code rides
-// in `details.rule` next to the field. Change these helpers, not their callers, once the filter lists the PM codes.
+// always reaches the client as `forbidden`, with its `reason` only when contracts ERROR_REASONS lists it. `pm_only`
+// and `not_assignee` are not listed yet, so the filter drops them for now (a service test reads them with
+// getResponse()); they are set as `reason` already so the client sees them as soon as the contracts add the two values.
+// A 422 keeps its details only under `unprocessable`, so the PM rule code rides in `details.rule` next to the field.
 import {
   ConflictException,
   ForbiddenException,
@@ -17,6 +18,7 @@ export function pmOnly(): ForbiddenException {
   return new ForbiddenException({
     code: 'pm_only',
     message: "Only this project's Project Manager can do this.",
+    reason: 'pm_only',
   });
 }
 
@@ -25,6 +27,7 @@ export function notAssignee(): ForbiddenException {
   return new ForbiddenException({
     code: 'not_assignee',
     message: 'Only the people assigned to this work item can update it.',
+    reason: 'not_assignee',
   });
 }
 

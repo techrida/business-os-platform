@@ -28,7 +28,12 @@ import { and, asc, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { READ_ONLY, type TxScope, withTx } from '../../../platform/db/tx';
-import { assertProjectEditable, assertProjectReach, lockProject } from '../pm-access';
+import {
+  assertProjectEditable,
+  assertProjectReach,
+  lockProject,
+  workItemReadFilter,
+} from '../pm-access';
 import { notFound, unprocessable } from '../pm-errors';
 import { withPmTx } from '../pm-tx';
 import { PmCaller } from '../pm.caller';
@@ -368,7 +373,7 @@ export class PmWorkItemActivityService {
   // ---------------------------------------------------------------------------------------------------------------
   // Comments (internal: never shown to customers)
 
-  /** Live comments, oldest first. Readable by those who may comment: the PM, writers and the item's assignees. */
+  /** Live comments, oldest first, to whoever may read the item (workItemReadFilter); 404 otherwise. */
   async listComments(projectId: string, workItemId: string): Promise<PmWorkItemCommentDto[]> {
     const { scope, actor } = this.caller.tx();
     const principal = this.caller.principal();
@@ -378,8 +383,13 @@ export class PmWorkItemActivityService {
       actor,
       async (tx) => {
         const project = await this.items.loadReachableProject(tx, scope, principal, projectId);
-        const item = await this.loadWorkItem(tx, scope, projectId, workItemId);
-        await this.items.assertCanProgress(tx, scope, principal, project, item, {});
+        const item = await this.loadWorkItem(
+          tx,
+          scope,
+          projectId,
+          workItemId,
+          workItemReadFilter(principal, project),
+        );
         const rows = await tx
           .select()
           .from(pmWorkItemComments)
@@ -419,7 +429,8 @@ export class PmWorkItemActivityService {
 
   /**
    * Soft-deletes the caller's own comment. Nobody deletes another person's comment, the PM included: the thread is
-   * the record of what was said. A deleted or unknown comment is 404.
+   * the record of what was said. Deleting is a progress action like posting, so an author who has since been taken
+   * off the item (or off the team) is refused with `not_assignee` too. A deleted or unknown comment is 404.
    */
   async deleteComment(projectId: string, workItemId: string, commentId: string): Promise<void> {
     const { scope, actor } = this.caller.tx();
@@ -429,8 +440,9 @@ export class PmWorkItemActivityService {
       await assertProjectReach(tx, scope, principal, 'pm.work_item.read', project, {
         onDeny: 'not_found',
       });
-      assertProjectEditable(project);
       const item = await this.items.lockWorkItem(tx, scope, projectId, workItemId);
+      await this.items.assertCanProgress(tx, scope, principal, project, item, {});
+      assertProjectEditable(project);
       assertNotArchived(item);
       const [comment] = await tx
         .select({ id: pmWorkItemComments.id, authorUserId: pmWorkItemComments.authorUserId })
@@ -484,12 +496,16 @@ export class PmWorkItemActivityService {
     return row;
   }
 
-  /** The item row without a lock, for reads (a row lock is refused in a read-only transaction). */
+  /**
+   * The item row without a lock, for reads (a row lock is refused in a read-only transaction); `visible` is the
+   * caller's read rule, so an item they may not see is a 404.
+   */
   private async loadWorkItem(
     tx: DbTransaction,
     scope: TxScope,
     projectId: string,
     workItemId: string,
+    visible: SQL | undefined,
   ): Promise<WorkItemRow> {
     const [row] = await tx
       .select()
@@ -497,7 +513,7 @@ export class PmWorkItemActivityService {
       .where(
         scoped(scope).where(
           pmWorkItems,
-          and(eq(pmWorkItems.projectId, projectId), eq(pmWorkItems.id, workItemId)),
+          and(eq(pmWorkItems.projectId, projectId), eq(pmWorkItems.id, workItemId), visible),
         ),
       );
     if (row === undefined) throw notFound('Work item');
@@ -508,8 +524,8 @@ export class PmWorkItemActivityService {
   // Saved views
 
   /**
-   * The items a saved view selects, with the list's reach and order. A private view of someone else answers 404
-   * like a missing one. A malformed stored filter is 422 `invalid_filter`.
+   * The items a saved view selects, with the list's reach, item read rule and order. A private view of someone else
+   * answers 404 like a missing one. A malformed stored filter is 422 `invalid_filter`.
    */
   async listForView(
     projectId: string,
@@ -523,7 +539,7 @@ export class PmWorkItemActivityService {
       scope,
       actor,
       async (tx) => {
-        await this.items.loadReachableProject(tx, scope, principal, projectId);
+        const project = await this.items.loadReachableProject(tx, scope, principal, projectId);
         const [view] = await tx
           .select({
             filters: pmSavedViews.filters,
@@ -544,6 +560,8 @@ export class PmWorkItemActivityService {
           viewFiltersToExpression(view.filters as PmViewFilters),
         );
         const conditions: SQL[] = [eq(pmWorkItems.projectId, projectId)];
+        const visible = workItemReadFilter(principal, project);
+        if (visible !== undefined) conditions.push(visible);
         if (query.includeArchived !== true) conditions.push(isNull(pmWorkItems.archivedAt));
         if (filter !== undefined) conditions.push(filter);
         const rows = await tx

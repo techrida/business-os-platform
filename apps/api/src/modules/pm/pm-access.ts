@@ -2,9 +2,9 @@
 // Manager" check. The route decorator (@Can) already checked that the caller holds the permission; these checks
 // decide whether this project is within the caller's grant.
 import type { Permission } from '@bos/contracts';
-import { projects, projectTeamMembers, scoped } from '@bos/db';
+import { pmWorkItemAssignees, pmWorkItems, projects, projectTeamMembers, scoped } from '@bos/db';
 import { ForbiddenException } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, type SQL, sql } from 'drizzle-orm';
 
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
@@ -108,6 +108,21 @@ export async function assertProjectReach(
     message: 'Forbidden',
     reason: decision.allowed ? 'out_of_scope' : decision.reason,
   });
+}
+
+/**
+ * The work-item read rule, as a predicate over `pm_work_items` for a caller who already has read reach on the
+ * project. authz.ts gives team members `pm.work_item.read` at `own`, and `own` on a work item is one assigned to the
+ * caller, so only a grant at `all`, or being THE project's PM, shows every item; anyone else sees the items assigned
+ * to them. `undefined` means no restriction. Every route that returns item data (the list, one item, a view's items,
+ * the comments) ANDs this in, so an item the caller may not see answers 404 like a missing one. The fragment names
+ * `pm_work_items` unaliased, like work-item-filter.sql.ts.
+ */
+export function workItemReadFilter(principal: Principal, project: PmProject): SQL | undefined {
+  const decision = can(principal, 'pm.work_item.read');
+  if (decision.allowed && decision.scope === 'all') return undefined;
+  if (principal.userId === project.projectManagerUserId) return undefined;
+  return sql`EXISTS (SELECT 1 FROM ${pmWorkItemAssignees} WHERE ${pmWorkItemAssignees.tenantId} = ${pmWorkItems.tenantId} AND ${pmWorkItemAssignees.workItemId} = ${pmWorkItems.id} AND ${pmWorkItemAssignees.userId} = ${principal.userId}::uuid)`;
 }
 
 /** US-209: create and assign belong to THE Project Manager; PMO and the Founder hold the grant but are refused. */

@@ -92,9 +92,12 @@ export class PmWorkItemActivityController {
     return this.activity.removeRelation(projectId, id, parseOr400(PmRelationBodySchema, body));
   }
 
-  /** 200 with the live comments, oldest first. Internal: the PM, writers and the item's assignees (403 otherwise). */
+  /**
+   * 200 with the live comments, oldest first. Internal (staff only): whoever may read the item; 404 for an item the
+   * caller may not see.
+   */
   @Get(':id/comments')
-  @Can('pm.work_item.progress')
+  @Can('pm.work_item.read')
   listComments(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Param('id', ParseUUIDPipe) id: string,
@@ -102,7 +105,7 @@ export class PmWorkItemActivityController {
     return this.activity.listComments(projectId, id);
   }
 
-  /** 201 with the comment. Same audience as the list. */
+  /** 201 with the comment. The PM, writers and the item's assignees (403 otherwise). */
   @Post(':id/comments')
   @Can('pm.work_item.progress')
   addComment(
@@ -114,7 +117,10 @@ export class PmWorkItemActivityController {
     return this.activity.addComment(projectId, id, parsed.commentHtml);
   }
 
-  /** 204. Soft-deletes the caller's own comment; another person's is 403, a deleted or unknown one 404. */
+  /**
+   * 204. Soft-deletes the caller's own comment while they may still progress the item; another person's comment, or
+   * an author no longer assigned, is 403; a deleted or unknown one 404.
+   */
   @Delete(':id/comments/:commentId')
   @HttpCode(204)
   @Can('pm.work_item.progress')
