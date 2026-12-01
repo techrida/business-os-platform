@@ -300,6 +300,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         phase: 'P5',
         permission: 'project.read',
       },
+      {
+        label: 'Timesheets',
+        href: '/timesheets',
+        icon: 'layers',
+        phase: 'P5',
+        permission: 'timesheet.read',
+      },
     ],
   },
   {
