@@ -152,7 +152,10 @@ if [ -f "$out" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     existing+=("$line")
     if [[ $line =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
-      have[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+      # A quoted empty value ('' or "") is empty for compose too, so it counts as unset and gets filled.
+      value=${BASH_REMATCH[2]}
+      [[ $value != "''" && $value != '""' ]] || value=
+      have[${BASH_REMATCH[1]}]=$value
     fi
   done <"$out"
 fi
