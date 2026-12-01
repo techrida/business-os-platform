@@ -2,7 +2,7 @@
 // same for a vendor that is approved, or pending_kyc with onboarding-only access. Serves the NFRs:
 // - "authorization is deny-by-default": staff only (a portal caller holding customer.write or vendor.write is still
 //   refused), and the record-level customer.write / vendor.write check answers 404 outside the caller's scope;
-// - "role assignment has one source of truth": the org, the user and the portal role grant (customer_user or
+// - "role assignment has one source of truth": the org, the user and the portal role grant (customer_admin or
 //   vendor_user) are made in ZITADEL first, and app.idp_orgs / app.users only mirror them;
 // - "every change is audited": the attempt, each ZITADEL step and the result each get an audit row naming the
 //   staff admin;
@@ -10,7 +10,8 @@
 //   of its existing contacts (the body names a contact id, never an email). Once the customer has a portal user,
 //   later grants need customer.write only.
 //
-// ZITADEL is external, so no transaction is held open across its calls. The order is:
+// ZITADEL is external, so no transaction is held open across its calls. K8 holds the shared tenant identity
+// lease throughout, checking for an idempotent reply before any provider calls. The order is:
 //   1. preflight read (party, contact, KYB case or vendor status, existing portal org) and a "requested" audit row;
 //   2. org: reuse idp_orgs, else find the ZITADEL org by its deterministic name, else create it; then link it
 //      in idp_orgs with the party's kind (its own transaction, insert-or-reuse);
@@ -28,7 +29,12 @@
 // self-registration, so every grant pins PORTAL_LOGIN_POLICY on the org (registration off, MFA forced and never
 // skippable) before any user exists in it. It runs on a reused org too, so orgs made before this call get fixed on
 // their next grant. If it fails, no user is created.
-import { type RoleKey, type VendorStatus, vendorPortalCapability } from '@bos/contracts';
+import {
+  CUSTOMER_PORTAL_ROLE_KEYS,
+  type RoleKey,
+  type VendorStatus,
+  vendorPortalCapability,
+} from '@bos/contracts';
 import {
   BadRequestException,
   ConflictException,
@@ -46,6 +52,8 @@ import {
   ZitadelAdminClient,
   ZitadelHttpError,
   ZitadelNotConfiguredError,
+  type CreateHumanInput,
+  type MirroredStatus,
 } from '../../platform/users/zitadel-admin.client';
 import { customerRef } from '../customers/customers.service';
 import { vendorRef } from '../vendors/vendors.service';
@@ -62,8 +70,8 @@ import {
   type VendorPortalAccessDto,
 } from './portal-access.types';
 
-/** The only role a portal admin gets (the seed grants the same one to its customer org). */
-export const PORTAL_ROLES: readonly RoleKey[] = ['customer_user'];
+/** The first customer portal admin gets the admin role; the org grant covers both customer roles. */
+export const PORTAL_ROLES: readonly RoleKey[] = ['customer_admin'];
 
 /** The only role a vendor portal admin gets (`portal.vendor.read` / `portal.vendor.submit`, CT). */
 export const VENDOR_PORTAL_ROLES: readonly RoleKey[] = ['vendor_user'];
@@ -151,17 +159,20 @@ interface ProvisionInput {
   fullName: string;
   email: string;
   roles: readonly RoleKey[];
+  names?: Pick<CreateHumanInput, 'givenName' | 'familyName'>;
+  beforeRoleGrant?: (user: { id: string; status: string | null }) => Promise<void>;
 }
 
 interface Provisioned {
   idpOrgId: string;
   zitadelUserId: string;
   inviteSent: boolean;
+  status: MirroredStatus;
   steps: PortalAccessStep[];
 }
 
 /** Steps 2 and 3: the party's portal org, its login policy and project grant, the user, its role and invite. */
-async function provisionPortalAdmin(
+export async function provisionPortalAdmin(
   zitadel: ZitadelAdminClient,
   ports: ProvisionPorts,
   i: ProvisionInput,
@@ -202,13 +213,16 @@ async function provisionPortalAdmin(
     meta: { zitadelOrgId, result: policy },
   });
 
-  await zitadel.ensureProjectGrant(zitadelOrgId, i.roles);
+  const projectRoles = i.roles.some((role) => role === 'customer_user' || role === 'customer_admin')
+    ? CUSTOMER_PORTAL_ROLE_KEYS
+    : i.roles;
+  await zitadel.ensureProjectGrant(zitadelOrgId, projectRoles);
   steps.push({
     action: 'portal_access.project_granted',
-    meta: { zitadelOrgId, roles: i.roles },
+    meta: { zitadelOrgId, roles: projectRoles },
   });
 
-  const names = splitName(i.fullName);
+  const names = i.names ?? splitName(i.fullName);
   const found = await zitadel.findHumanByUsername(zitadelOrgId, i.email);
   let user: { id: string; status: string | null };
   let created = false;
@@ -236,6 +250,7 @@ async function provisionPortalAdmin(
     meta: { zitadelOrgId, zitadelUserId: user.id },
   });
 
+  await i.beforeRoleGrant?.(user);
   await zitadel.setGrants(user.id, zitadelOrgId, i.roles);
   steps.push({
     action: 'portal_access.role_granted',
@@ -247,7 +262,13 @@ async function provisionPortalAdmin(
     await zitadel.sendInviteCode(user.id);
     steps.push({ action: 'portal_access.invite_sent', meta: { zitadelUserId: user.id } });
   }
-  return { idpOrgId, zitadelUserId: user.id, inviteSent, steps };
+  return {
+    idpOrgId,
+    zitadelUserId: user.id,
+    inviteSent,
+    steps,
+    status: user.status === 'active' || user.status === 'inactive' ? user.status : 'invited',
+  };
 }
 
 /** A 409 means a concurrent first grant created the org a moment ago: use that one. */
@@ -263,7 +284,7 @@ async function createOrg(zitadel: ZitadelAdminClient, name: string): Promise<str
 }
 
 /** A missing ZITADEL provisioner credential reads as 503 idp_not_configured; anything else passes through. */
-async function mapIdpErrors<T>(fn: () => Promise<T>): Promise<T> {
+export async function mapIdpErrors<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (error) {
@@ -304,63 +325,73 @@ export class PortalAccessService {
     const { scope, actor, principal } = this.caller.current();
     assertStaff(principal);
 
-    const target = await this.store.loadTarget(scope.tenantId, customerId, body.contactId);
-    if (!target) throw notFound('Customer');
-    assertAllowed(
-      can(principal, 'customer.write', customerRef(target.customer, principal)),
-      'Customer',
-    );
-    if (target.customer.mergedIntoId !== null) {
-      throw new ConflictException({
-        code: 'customer_merged',
-        message: 'This customer was merged into another; grant access on the surviving customer',
-      });
-    }
-    assertFirstAdminRule(firstAdminRule(target.customer, principal.userId, target.hasPortalUser));
-    if (!target.contact) throw contactNotOnCustomer();
-    if (target.kybStatus !== 'approved') {
-      throw new ConflictException({
-        code: 'kyb_not_verified',
-        message: 'Portal access needs an approved KYB verification case',
-      });
-    }
-    const email = target.contact.emailNorm;
-    if (email === null || email === '') throw emailMissing();
-    const { fullName } = target.contact;
-
-    await this.store.recordRequested(scope, actor, customerId, body.contactId);
-    return mapIdpErrors(async () => {
-      const done = await provisionPortalAdmin(
-        this.zitadel,
-        {
-          idpOrgByZitadelId: (z) => this.store.idpOrgByZitadelId(z),
-          isMirrored: (z) => this.store.isMirrored(z),
-          linkOrg: (s, a, i) => this.store.linkOrg(s, a, i),
-        },
-        {
-          scope,
-          actor,
-          partyId: customerId,
-          legalName: target.customer.legalName,
-          idpOrg: target.idpOrg,
-          fullName,
-          email,
-          roles: PORTAL_ROLES,
-        },
+    return this.store.mutate(scope.tenantId, async () => {
+      const target = await this.store.loadTarget(scope.tenantId, customerId, body.contactId);
+      if (!target) throw notFound('Customer');
+      assertAllowed(
+        can(principal, 'customer.write', customerRef(target.customer, principal)),
+        'Customer',
       );
-      // --- 4. Mirror and audit under the Idempotency-Key. ---
-      const finished = await this.store.finish(scope, actor, {
-        idempotencyKey,
+      const replay = await this.store.replay(
+        scope,
+        actor,
         customerId,
-        contactId: body.contactId,
-        idpOrgId: done.idpOrgId,
-        zitadelUserId: done.zitadelUserId,
-        email,
-        displayName: fullName,
-        inviteSent: done.inviteSent,
-        steps: done.steps,
+        body.contactId,
+        idempotencyKey,
+      );
+      if (replay) return replay;
+      if (target.customer.mergedIntoId !== null) {
+        throw new ConflictException({
+          code: 'customer_merged',
+          message: 'This customer was merged into another; grant access on the surviving customer',
+        });
+      }
+      assertFirstAdminRule(firstAdminRule(target.customer, principal.userId, target.hasPortalUser));
+      if (!target.contact) throw contactNotOnCustomer();
+      if (target.kybStatus !== 'approved') {
+        throw new ConflictException({
+          code: 'kyb_not_verified',
+          message: 'Portal access needs an approved KYB verification case',
+        });
+      }
+      const email = target.contact.emailNorm;
+      if (email === null || email === '') throw emailMissing();
+      const { fullName } = target.contact;
+
+      await this.store.recordRequested(scope, actor, customerId, body.contactId);
+      return mapIdpErrors(async () => {
+        const done = await provisionPortalAdmin(
+          this.zitadel,
+          {
+            idpOrgByZitadelId: (z) => this.store.idpOrgByZitadelId(z),
+            isMirrored: (z) => this.store.isMirrored(z),
+            linkOrg: (s, a, i) => this.store.linkOrg(s, a, i),
+          },
+          {
+            scope,
+            actor,
+            partyId: customerId,
+            legalName: target.customer.legalName,
+            idpOrg: target.idpOrg,
+            fullName,
+            email,
+            roles: PORTAL_ROLES,
+          },
+        );
+        // --- 4. Mirror and audit under the Idempotency-Key. ---
+        const finished = await this.store.finish(scope, actor, {
+          idempotencyKey,
+          customerId,
+          contactId: body.contactId,
+          idpOrgId: done.idpOrgId,
+          zitadelUserId: done.zitadelUserId,
+          email,
+          displayName: fullName,
+          inviteSent: done.inviteSent,
+          steps: done.steps,
+        });
+        return { status: finished.status, response: finished.response };
       });
-      return { status: finished.status, response: finished.response };
     });
   }
 }

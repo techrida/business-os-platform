@@ -17,13 +17,21 @@
 // Uploads go through `uploadGrants`, because DocumentsService also lets an upload grant read (assertReader's
 // fallback): the upload ref must never be wider than the read ref.
 import type { Permission } from '@bos/contracts';
-import { pmWorkItemAssignees, pmWorkItems, projects, projectTeamMembers, scoped } from '@bos/db';
+import {
+  documents,
+  pmWorkItemAssignees,
+  pmWorkItems,
+  projects,
+  projectTeamMembers,
+  scoped,
+} from '@bos/db';
 import { and, eq } from 'drizzle-orm';
 
 import type { ResourceRef } from '../../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../../platform/db/db.module';
 import type { TxScope } from '../../../../platform/db/tx';
 import type {
+  CounterpartyPrincipal,
   DocumentOwnerPolicy,
   UploadGrant,
 } from '../../../../platform/documents/documents.ports';
@@ -138,6 +146,36 @@ export class ProjectSharedDocumentOwnerPolicy extends PmOwnerPolicy {
     private readonly onTeam: PmTeamLookup,
   ) {
     super(load);
+  }
+
+  async allowsCounterparty(p: CounterpartyPrincipal, id: string, tx: DbTransaction) {
+    if (p.kind !== 'customer') return false;
+    const head = await this.load(p, id, tx);
+    return head?.customerPartyId === p.partyId && head.status !== 'draft' && takesFiles(head);
+  }
+
+  // Receiving bytes passes the existing document id here. Only its creator may finish a customer upload.
+  // Version creation and removal separately require a staff upload grant.
+  override async canAttach(scope: TxScope, id: string, tx?: DbTransaction, documentId?: string) {
+    if (!(await super.canAttach(scope, id, tx))) return false;
+    const caller = currentPrincipal();
+    if (caller?.orgKind !== 'customer' || !documentId) return true;
+    if (!tx) return false;
+    const [own] = await tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(
+        scoped(scope).where(
+          documents,
+          and(
+            eq(documents.id, documentId),
+            eq(documents.ownerType, this.ownerType),
+            eq(documents.ownerId, id),
+            eq(documents.createdBy, caller.userId),
+          ),
+        ),
+      );
+    return !!own;
   }
 
   protected async readsAsOwn(

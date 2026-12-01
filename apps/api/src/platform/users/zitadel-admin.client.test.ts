@@ -103,12 +103,99 @@ describe('ensureProjectGrant', () => {
     });
   });
 
-  it('treats "already exists" as done, so a retry does not fail', async () => {
+  it('leaves an existing grant alone when all requested roles are present', async () => {
     answers.push(
       { status: 200, body: { projects: [{ projectId: 'proj-1', name: 'business-os' }] } },
       { status: 409, body: { code: 'already_exists', message: 'Project grant already exists' } },
+      {
+        status: 200,
+        body: {
+          projectGrants: [
+            { grantedOrganizationId: 'o-other', grantedRoleKeys: ['customer_user'] },
+            { grantedOrganizationId: 'o-1', grantedRoleKeys: ['customer_admin', 'customer_user'] },
+          ],
+        },
+      },
     );
-    await expect(client().ensureProjectGrant('o-1', ['customer_user'])).resolves.toBeUndefined();
+    await expect(
+      client().ensureProjectGrant('o-1', ['customer_user', 'customer_admin']),
+    ).resolves.toBeUndefined();
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).toEqual({
+      path: ZITADEL_ENDPOINTS.listProjectGrants,
+      body: {
+        pagination: { offset: '0', limit: 100, asc: true },
+        filters: [{ inProjectIdsFilter: { ids: ['proj-1'] } }],
+      },
+    });
+  });
+
+  const fullPage = (from: number) =>
+    Array.from({ length: 100 }, (_, i) => ({
+      grantedOrganizationId: `o-other-${from + i}`,
+      grantedRoleKeys: ['vendor_user'],
+    }));
+
+  it('finds the org grant on a later page of a long grant list', async () => {
+    answers.push(
+      { status: 200, body: { projects: [{ projectId: 'proj-1', name: 'business-os' }] } },
+      { status: 409, body: { code: 'already_exists', message: 'Project grant already exists' } },
+      { status: 200, body: { projectGrants: fullPage(0) } },
+      {
+        status: 200,
+        body: {
+          projectGrants: [
+            { grantedOrganizationId: 'o-1', grantedRoleKeys: ['customer_admin', 'customer_user'] },
+          ],
+        },
+      },
+    );
+    await expect(
+      client().ensureProjectGrant('o-1', ['customer_user', 'customer_admin']),
+    ).resolves.toBeUndefined();
+    expect(calls).toHaveLength(4);
+    expect(calls[3]).toMatchObject({
+      path: ZITADEL_ENDPOINTS.listProjectGrants,
+      body: { pagination: { offset: '100', limit: 100 } },
+    });
+  });
+
+  it('stops when the server answers the same page again and rethrows the duplicate', async () => {
+    answers.push(
+      { status: 200, body: { projects: [{ projectId: 'proj-1', name: 'business-os' }] } },
+      { status: 409, body: { code: 'already_exists', message: 'Project grant already exists' } },
+      { status: 200, body: { projectGrants: fullPage(0) } },
+      { status: 200, body: { projectGrants: fullPage(0) } },
+    );
+    await expect(client().ensureProjectGrant('o-1', ['customer_user'])).rejects.toBeInstanceOf(
+      ZitadelHttpError,
+    );
+    expect(calls).toHaveLength(4);
+  });
+
+  it('widens an already-existing customer project grant to both portal roles', async () => {
+    answers.push(
+      { status: 200, body: { projects: [{ projectId: 'proj-1', name: 'business-os' }] } },
+      { status: 409, body: { code: 'already_exists', message: 'Project grant already exists' } },
+      {
+        status: 200,
+        body: {
+          projectGrants: [
+            { grantedOrganizationId: 'o-1', grantedRoleKeys: ['customer_user', 'existing_role'] },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+    );
+    await client().ensureProjectGrant('o-1', ['customer_user', 'customer_admin']);
+    expect(calls.at(-1)).toEqual({
+      path: ZITADEL_ENDPOINTS.updateProjectGrant,
+      body: {
+        projectId: 'proj-1',
+        grantedOrganizationId: 'o-1',
+        roleKeys: ['customer_admin', 'customer_user', 'existing_role'],
+      },
+    });
   });
 
   it('still throws any other error', async () => {

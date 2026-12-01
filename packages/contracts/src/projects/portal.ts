@@ -74,6 +74,9 @@ export const PortalProjectMilestoneSchema = z.strictObject({
 });
 export type PortalProjectMilestone = z.infer<typeof PortalProjectMilestoneSchema>;
 
+export const PortalMilestoneSignOffBodySchema = z.strictObject({ signoffDocumentId: p5Id });
+export type PortalMilestoneSignOffBody = z.infer<typeof PortalMilestoneSignOffBodySchema>;
+
 /** A comment on the project thread the customer shares with staff (project_portal_comments). Internal notes never. */
 export const PortalProjectCommentSchema = z.strictObject({
   id: p5Id,
@@ -122,6 +125,7 @@ export const SharePortalDocumentBodySchema = z.strictObject({
  * the internal cost impact, the margin impact, the effort hours or the internal assessment.
  */
 export const PortalChangeRequestSchema = z.strictObject({
+  version: z.number().int().min(1),
   id: p5Id,
   number: z.string().min(1),
   title: z.string().min(1),
@@ -171,6 +175,7 @@ export const DecidePortalChangeRequestBodySchema = z
 
 /** A UAT package as the customer reviews it (US-215), with only the fields the customer needs. */
 export const PortalUatSessionSchema = z.strictObject({
+  version: z.number().int().min(1),
   id: p5Id,
   title: z.string().min(1),
   status: UatSessionStatusSchema,
@@ -203,10 +208,13 @@ export const PortalUatSignOffBodySchema = z
     observations: z.array(UatObservationInputSchema).max(200).default([]),
     signedDocumentId: p5Id.nullable().optional(),
   })
-  .refine((b) => (b.decision === 'accept') === (b.observations.length === 0), {
+  .refine((b) => b.decision !== 'accept' || !b.observations.length, {
     path: ['observations'],
-    message:
-      'Accept carries no observations; accept with observations or reject needs at least one',
+    message: 'Accept carries no new observations',
+  })
+  .refine((b) => b.decision !== 'reject' || !!b.comment?.trim() || b.observations.length > 0, {
+    path: ['comment'],
+    message: 'Explain the rejection or add an observation',
   });
 
 // --- Portal user management by the customer admin (US-217, D-P5-13) ---
