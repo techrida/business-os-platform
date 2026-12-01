@@ -58,3 +58,29 @@ test('export-ca.sh writes where --out says', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.wrote, true);
 });
+
+test('bundle resolves caddy through its compose wrapper with BOS_ENV_FILE', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'export-ca-project-'));
+  try {
+    copyFileSync(script, join(dir, 'export-ca.sh'));
+    writeFileSync(
+      join(dir, 'bos-dc.sh'),
+      '#!/bin/sh\n[ "$*" = "--profile core ps -q caddy" ] && [ -f "$BOS_ENV_FILE" ] && echo expected\n',
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(dir, 'docker'),
+      '#!/bin/sh\n[ "$1" = cp ] && [ "${2%%:*}" = expected ] && echo CERT > "$3"\n',
+      { mode: 0o755 },
+    );
+    writeFileSync(join(dir, 'openssl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    writeFileSync(join(dir, 'env'), 'COMPOSE_PROJECT_NAME=custom\n');
+    const r = spawnSync('bash', [join(dir, 'export-ca.sh'), '--out', join(dir, 'ca')], {
+      encoding: 'utf8',
+      env: { PATH: dir + ':' + process.env.PATH, BOS_ENV_FILE: join(dir, 'env') },
+    });
+    assert.equal(r.status, 0, r.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

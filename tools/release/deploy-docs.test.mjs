@@ -456,3 +456,22 @@ test('requirements explain registry access and known gaps bound same-host recove
   );
   assert.match(freshHostRestore(), /--entrypoint pgbackrest[^]*--stanza=bos[^]* restore/);
 });
+
+test('install pairs a nonempty upload snapshot with the database recovery point', () => {
+  const drill = section('First install').split('### Restoring')[0];
+  assert.match(drill, /files-backup\.sh backup[^]*restic ls[^]*recovery point/i);
+});
+
+test('plaintext staging stays in tmpfs on backup and restore', () => {
+  const notes = section('First install');
+  for (const variable of ['stage', 'restore']) {
+    assert.ok(notes.includes(variable + '=$(mktemp -d -p /dev/shm '));
+  }
+});
+
+test('upgrade locks before preflight and publishes a unique validated temp without replacement', () => {
+  assert.match(
+    section('Upgrade'),
+    /flock -[a-z]*x[^]*\[ ! -e "\$dump"[^]*mktemp [^]*pg_dump[^]*pg_restore -f \/dev\/null[^]*ln "\$tmp" "\$dump"/,
+  );
+});

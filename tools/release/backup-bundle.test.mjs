@@ -235,3 +235,15 @@ test('bundle: files restore mounts uploads writable and verifies the snapshot', 
   assert.equal(call.at(-1), 'latest');
   assert.match(call.at(-3), /restic restore "\$1:\/data" .*--verify/);
 });
+
+test('scheduler runs the files backup in the same slot after a failed DB backup', () => {
+  const dir = path.join(root, 'scheduler');
+  copyReal('infra/backup/backup-scheduler.sh', dir, 'scheduler.sh');
+  put(dir, 'pg_isready', '#!/bin/sh\nexit 0\n', 0o755);
+  put(dir, 'backup.sh', 'exit 1\n');
+  put(dir, 'files-backup.sh', 'echo "files:$1"\n');
+  put(dir, 'sleep', '#!/bin/sh\nkill -TERM "$PPID"\n', 0o755);
+  const r = run(path.join(dir, 'scheduler.sh'), [], { PATH: dir + ':' + process.env.PATH });
+  assert.match(r.stderr, /FAILED/);
+  assert.match(r.stdout, /files:backup/);
+});
