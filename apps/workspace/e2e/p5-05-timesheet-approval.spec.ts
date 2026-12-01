@@ -25,7 +25,14 @@ test('sales submits half-day and hourly entries for department head and project 
   try {
     const finance = await as('finance');
     await finance.goto('/settings/cost-rates');
-    await pickFromCombobox(finance, 'Person', 'Dev Sales', 'Dev Sales');
+    const personBox = finance.getByRole('combobox', { name: 'Person', exact: true });
+    await personBox.click();
+    await personBox.fill('Dev Sales');
+    await finance
+      .getByRole('option')
+      .filter({ has: finance.getByText('Dev Sales', { exact: true }) })
+      .first()
+      .click();
     await expect(finance.getByRole('button', { name: 'Add rate' })).toBeVisible();
     if (await finance.getByRole('heading', { name: 'No rates yet' }).isVisible()) {
       await finance.getByRole('button', { name: 'Add rate' }).click();
