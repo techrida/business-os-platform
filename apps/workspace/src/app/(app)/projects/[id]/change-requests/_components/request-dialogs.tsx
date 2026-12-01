@@ -100,6 +100,7 @@ export function CreateDialog({ projectId, canUpload }: { projectId: string; canU
   const [description, setDescription] = useState('');
   const [reason, setReason] = useState('');
   const [files, setFiles] = useState<PmUploadedFile[]>([]);
+  const [uploading, setUploading] = useState(false);
   const parsed = CreateChangeRequestBodySchema.safeParse({
     projectId,
     title,
@@ -112,7 +113,7 @@ export function CreateDialog({ projectId, canUpload }: { projectId: string; canU
       label="New change request"
       onOpen={() => setIdempotencyKey(crypto.randomUUID())}
       confirm="Create request"
-      valid={parsed.success && files.every((file) => file.status === 'clean')}
+      valid={parsed.success && !uploading && files.every((file) => file.status === 'clean')}
       onConfirm={async () => {
         if (!parsed.success) return { error: 'Complete the required fields.' };
         const result = await writeChangeRequest(
@@ -177,6 +178,7 @@ export function CreateDialog({ projectId, canUpload }: { projectId: string; canU
             ownerId={projectId}
             files={files}
             onFilesChange={setFiles}
+            onUploadingChange={setUploading}
           />
         ) : (
           <p className={styles.muted}>Document upload permission is required to add attachments.</p>
