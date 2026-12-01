@@ -184,6 +184,7 @@ const DRIZZLE: Record<string, PgTable> = {
   uat_test_cases: projects.uatTestCases,
   uat_waivers: projects.uatWaivers,
   uat_observations: projects.uatObservations,
+  uat_waiver_observations: projects.uatWaiverObservations,
   project_portal_comments: projects.projectPortalComments,
   project_shared_documents: projects.projectSharedDocuments,
   pm_states: pm.pmStates,
@@ -224,7 +225,7 @@ describe('0224, 0225 and their Drizzle schemas', () => {
     ]);
   });
 
-  it('create the same 28 tables (plus the sales_orders key 0224 adds)', () => {
+  it('create the same 29 tables (plus the sales_orders key 0224 adds)', () => {
     expect([...parsed.keys()].filter((t) => t !== 'sales_orders').sort()).toEqual(
       Object.keys(DRIZZLE).sort(),
     );
@@ -307,15 +308,18 @@ describe('0224, 0225 and their Drizzle schemas', () => {
         (m) => [m[1] ?? '', [...(m[2] ?? '').matchAll(/'(\w+)'/g)].map((k) => k[1] ?? '').sort()],
       ),
     );
-    expect(redacted.size, 'parsed COST_COLUMNS_BY_TABLE').toBeGreaterThanOrEqual(7);
+    expect(redacted.size, 'parsed COST_COLUMNS_BY_TABLE').toBeGreaterThanOrEqual(5);
     const p5 = new Map([...redacted].filter(([table]) => table in DRIZZLE));
     expect(Object.fromEntries(p5)).toEqual({
       employee_cost_rates: ['daily_rate', 'hourly_rate'],
       timesheet_entries: ['computed_cost', 'frozen_cost_rate'],
-      project_budgets: ['total_amount', 'total_npr_equiv'],
-      project_budget_lines: ['amount', 'npr_equiv'],
       project_change_requests: ['internal_cost_impact_npr', 'margin_impact_pct'],
     });
+    // The one exception: budget amounts (project_budgets.total_amount and total_npr_equiv, project_budget_lines.amount
+    // and npr_equiv) follow project.budget.read, record-scoped, not project.cost.read (lead decision, P5-U1 fix
+    // round 2), so the trail's cost filter does not list them.
+    expect(p5.has('project_budgets')).toBe(false);
+    expect(p5.has('project_budget_lines')).toBe(false);
     for (const [table, keys] of p5) {
       expect(parsed.get(table)?.columns, table).toEqual(expect.arrayContaining(keys));
     }
@@ -533,10 +537,28 @@ async function insertBudget(scope: Scope, projectId: string, b: BudgetInput): Pr
   });
 }
 
+/** Approves budget $1 on the evidence of approval request $2 (S1: an approved version names its approved request). */
 const APPROVE_BUDGET = `UPDATE app.project_budgets SET status = 'approved', submitted_at = now(), approved_at = now(),
-    version = version + 1 WHERE id = $1`;
+    approval_request_id = $2, version = version + 1 WHERE id = $1`;
 
-const approve = (scope: Scope, budgetId: string) => exec(scope, APPROVE_BUDGET, [budgetId]);
+/** An approved project_budget request for `budgetId` (raised by a new staff user), as the approvals engine ends it. */
+async function budgetApproval(
+  scope: Scope,
+  budgetId: string,
+  facts: Record<string, unknown> = {},
+): Promise<string> {
+  return insertApprovalRequest(
+    scope,
+    'project_budget',
+    budgetId,
+    'approved',
+    await staffUser(scope),
+    facts,
+  );
+}
+
+const approve = async (scope: Scope, budgetId: string) =>
+  exec(scope, APPROVE_BUDGET, [budgetId, await budgetApproval(scope, budgetId)]);
 
 const NPR_1000: BudgetInput = {
   currency: 'NPR',
@@ -563,6 +585,7 @@ async function insertApprovalRequest(
   documentId: string,
   status: 'pending' | 'approved' | 'rejected',
   requesterUserId: string,
+  facts: Record<string, unknown> = {},
 ): Promise<string> {
   return inTx(scope, async (c) => {
     const found = await c.query<{ id: string; current_version_id: string }>(
@@ -600,7 +623,7 @@ async function insertApprovalRequest(
           document_number, title, snapshot, snapshot_sha256, facts, requester_user_id, sod_user_ids, status,
           current_seq, decided_at)
        VALUES ($1, $2, $3, $4, $5, $6, 'DOC-1', 'Decision', '{}'::jsonb, decode(repeat('00', 32), 'hex'),
-               '{}'::jsonb, $7, ARRAY[]::uuid[], $8, 1, CASE WHEN $8 = 'pending' THEN NULL ELSE now() END)
+               $9::jsonb, $7, ARRAY[]::uuid[], $8, 1, CASE WHEN $8 = 'pending' THEN NULL ELSE now() END)
        RETURNING id`,
       [
         scope.tenantId,
@@ -611,6 +634,7 @@ async function insertApprovalRequest(
         documentId,
         requesterUserId,
         status,
+        JSON.stringify(facts),
       ],
     );
     return rows[0]!.id;
@@ -978,6 +1002,61 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
     expect(rows).toEqual([{ state: 'done' }]);
   });
 
+  it('completes without waiting on a checklist row a writer holds, and the writer then fails (S2, no deadlock)', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    await approvedBaseline(scope, projectId);
+    await exec(scope, `UPDATE app.projects SET status = 'planned' WHERE id = $1`, [projectId]);
+    await exec(
+      scope,
+      `UPDATE app.projects SET status = 'active', baseline_budget_approved_at = now() WHERE id = $1`,
+      [projectId],
+    );
+    for (const item of projects.PROJECT_CLOSURE_ITEMS) {
+      await exec(
+        scope,
+        `INSERT INTO app.project_closure_checklists
+           (tenant_id, organization_id, project_id, item, state, completed_at)
+         VALUES ($1, $2, $3, $4, 'done', now())`,
+        [scope.tenantId, scope.organizationId, projectId, item],
+      );
+    }
+    const editor = await openTx(scope);
+    const completer = await openTx(scope);
+    try {
+      // The editor holds its checklist row, as an UPDATE does when its BEFORE trigger asks for the project row.
+      await editor.c.query(
+        `SELECT 1 FROM app.project_closure_checklists WHERE project_id = $1 AND item = 'billing_complete'
+           FOR UPDATE`,
+        [projectId],
+      );
+      // The completion takes no checklist row lock, so it does not wait for the editor (it used to wait here, and
+      // the editor's next write then waited for the project row: a deadlock).
+      await completer.c.query(`SET LOCAL lock_timeout = '2s'`);
+      await completer.c.query(
+        `UPDATE app.projects SET status = 'completed', completed_at = now() WHERE id = $1`,
+        [projectId],
+      );
+      const outcome = await racedAfterCommit(
+        completer.c,
+        editor,
+        `UPDATE app.project_closure_checklists SET state = 'open', completed_at = NULL
+          WHERE project_id = $1 AND item = 'billing_complete'`,
+        [projectId],
+      );
+      expect(outcome).toMatchObject(CHECK('project_closure_checklists_completed_check'));
+    } finally {
+      editor.c.release(true);
+      completer.c.release(true);
+    }
+    const { rows } = await admin.query<{ state: string; status: string }>(
+      `SELECT c.state, p.status FROM app.project_closure_checklists c JOIN app.projects p ON p.id = c.project_id
+        WHERE c.project_id = $1 AND c.item = 'billing_complete'`,
+      [projectId],
+    );
+    expect(rows).toEqual([{ state: 'done', status: 'completed' }]);
+  });
+
   it('refuses a waived closure item without its approved waiver', async () => {
     const scope = await newScope();
     const { projectId } = await newProject(scope);
@@ -1004,21 +1083,49 @@ describe('waivers rest on an approved decision (D-P5-12)', () => {
          VALUES ($1, $2, $3, 'Release 1 acceptance') RETURNING id`,
         [scope.tenantId, scope.organizationId, project],
       );
-    const waiver = (project: string, sessionId: string) =>
+    /** An open critical observation of the session. */
+    const observation = (sessionId: string) =>
       exec(
         scope,
-        `INSERT INTO app.uat_waivers (tenant_id, organization_id, project_id, uat_session_id, reason, amount_npr,
-           critical_count, requested_by)
-         VALUES ($1, $2, $3, $4, 'Go live with a workaround', 50000, 1, $5) RETURNING id`,
-        [scope.tenantId, scope.organizationId, project, sessionId, pmUserId],
+        `INSERT INTO app.uat_observations (tenant_id, organization_id, uat_session_id, severity, description)
+         VALUES ($1, $2, $3, 'critical', 'Invoice totals do not match') RETURNING id`,
+        [scope.tenantId, scope.organizationId, sessionId],
       );
+    const ADD_MEMBER = `INSERT INTO app.uat_waiver_observations
+        (tenant_id, organization_id, uat_session_id, waiver_id, observation_id) VALUES ($1, $2, $3, $4, $5)`;
+    /** A pending waiver covering `observationIds` (default: one new critical observation of the session). */
+    const waiver = async (project: string, sessionId: string, observationIds?: string[]) => {
+      const covered = observationIds ?? [await observation(sessionId)];
+      return inTx(scope, async (c) => {
+        const { rows } = await c.query<{ id: string }>(
+          `INSERT INTO app.uat_waivers (tenant_id, organization_id, project_id, uat_session_id, reason, amount_npr,
+             critical_count, requested_by)
+           VALUES ($1, $2, $3, $4, 'Go live with a workaround', 50000, $5, $6) RETURNING id`,
+          [scope.tenantId, scope.organizationId, project, sessionId, covered.length, pmUserId],
+        );
+        for (const observationId of covered) {
+          await c.query(ADD_MEMBER, [
+            scope.tenantId,
+            scope.organizationId,
+            sessionId,
+            rows[0]!.id,
+            observationId,
+          ]);
+        }
+        return rows[0]!.id;
+      });
+    };
     const request = (documentType: string, documentId: string, status: 'pending' | 'approved') =>
       insertApprovalRequest(scope, documentType, documentId, status, pmUserId);
     const APPROVE_WAIVER = `UPDATE app.uat_waivers SET status = 'approved', decided_at = now(),
         approval_request_id = $2 WHERE id = $1`;
     /** A waiver approved properly: its own approved uat_waiver request. */
-    const approvedWaiver = async (project: string, sessionId: string) => {
-      const waiverId = await waiver(project, sessionId);
+    const approvedWaiver = async (
+      project: string,
+      sessionId: string,
+      observationIds?: string[],
+    ) => {
+      const waiverId = await waiver(project, sessionId, observationIds);
       const requestId = await request('uat_waiver', waiverId, 'approved');
       await exec(scope, APPROVE_WAIVER, [waiverId, requestId]);
       return { waiverId, requestId };
@@ -1029,9 +1136,11 @@ describe('waivers rest on an approved decision (D-P5-12)', () => {
       projectId,
       sessionId,
       session,
+      observation,
       waiver,
       request,
       approvedWaiver,
+      ADD_MEMBER,
       APPROVE_WAIVER,
     };
   }
@@ -1081,24 +1190,115 @@ describe('waivers rest on an approved decision (D-P5-12)', () => {
   });
 
   it("waives an observation only by an approved waiver of the observation's session", async () => {
-    const { scope, sessionId, projectId, waiver, approvedWaiver } = await setup();
-    const observationId = await exec(
-      scope,
-      `INSERT INTO app.uat_observations (tenant_id, organization_id, uat_session_id, severity, description)
-       VALUES ($1, $2, $3, 'critical', 'Invoice totals do not match') RETURNING id`,
-      [scope.tenantId, scope.organizationId, sessionId],
-    );
+    const { scope, sessionId, projectId, observation, waiver, approvedWaiver } = await setup();
+    const observationId = await observation(sessionId);
     const waive = (waiverId: string) =>
       exec(
         scope,
         `UPDATE app.uat_observations SET status = 'waived', waiver_id = $2 WHERE id = $1`,
         [observationId, waiverId],
       );
-    await expect(waive(await waiver(projectId, sessionId))).rejects.toMatchObject(
+    await expect(waive(await waiver(projectId, sessionId, [observationId]))).rejects.toMatchObject(
       CHECK('uat_observations_waiver_approval_check'),
     );
-    const { waiverId } = await approvedWaiver(projectId, sessionId);
+    const { waiverId } = await approvedWaiver(projectId, sessionId, [observationId]);
     await expect(waive(waiverId)).resolves.toBe('');
+  });
+
+  it('waives only the observations its approved waiver covers (S3)', async () => {
+    const { scope, sessionId, projectId, observation, approvedWaiver } = await setup();
+    const covered = await observation(sessionId);
+    const notCovered = await observation(sessionId);
+    const { waiverId } = await approvedWaiver(projectId, sessionId, [covered]);
+    const waive = (observationId: string) =>
+      exec(
+        scope,
+        `UPDATE app.uat_observations SET status = 'waived', waiver_id = $2 WHERE id = $1`,
+        [observationId, waiverId],
+      );
+    // The same approved waiver of the same session: before S3 this passed for any observation of the session.
+    await expect(waive(notCovered)).rejects.toMatchObject(
+      CHECK('uat_observations_waiver_member_check'),
+    );
+    await expect(waive(covered)).resolves.toBe('');
+  });
+
+  it('freezes the observations a waiver covers once it names its request, and approves it only with all of them (S3)', async () => {
+    const {
+      scope,
+      sessionId,
+      projectId,
+      observation,
+      waiver,
+      request,
+      ADD_MEMBER,
+      APPROVE_WAIVER,
+    } = await setup();
+    const frozen = CHECK('uat_waiver_observations_frozen_check');
+    const first = await observation(sessionId);
+    const second = await observation(sessionId);
+    const waiverId = await waiver(projectId, sessionId, [first]);
+    const add = (observationId: string) =>
+      exec(scope, ADD_MEMBER, [
+        scope.tenantId,
+        scope.organizationId,
+        sessionId,
+        waiverId,
+        observationId,
+      ]);
+    const remove = (observationId: string) =>
+      exec(
+        scope,
+        'DELETE FROM app.uat_waiver_observations WHERE waiver_id = $1 AND observation_id = $2',
+        [waiverId, observationId],
+      );
+    // While it is a draft (no request yet) its list may change.
+    await add(second);
+    await remove(second);
+    // An approval with a list other than critical_count observations is refused.
+    await add(second);
+    const requestId = await request('uat_waiver', waiverId, 'approved');
+    await expect(exec(scope, APPROVE_WAIVER, [waiverId, requestId])).rejects.toMatchObject(
+      CHECK('uat_waivers_observations_check'),
+    );
+    await remove(second);
+    // Submitted (it names its request): the list is frozen, and the request cannot be cleared to unfreeze it.
+    await exec(scope, 'UPDATE app.uat_waivers SET approval_request_id = $2 WHERE id = $1', [
+      waiverId,
+      await request('uat_waiver', waiverId, 'pending'),
+    ]);
+    await expect(add(second)).rejects.toMatchObject(frozen);
+    await expect(remove(first)).rejects.toMatchObject(frozen);
+    await expect(
+      exec(
+        scope,
+        'UPDATE app.uat_waiver_observations SET observation_id = $2 WHERE waiver_id = $1',
+        [waiverId, second],
+      ),
+    ).rejects.toMatchObject(frozen);
+    await expect(
+      exec(scope, 'UPDATE app.uat_waivers SET approval_request_id = NULL WHERE id = $1', [
+        waiverId,
+      ]),
+    ).rejects.toMatchObject(CHECK('uat_waivers_immutable_check'));
+  });
+
+  it('waives only the UAT closure item; the other four have no waiver (S3, D-P5-12)', async () => {
+    const { scope, sessionId, projectId, approvedWaiver } = await setup();
+    const { requestId } = await approvedWaiver(projectId, sessionId);
+    // A valid approved uat_waiver request of a waiver of this very project: only the item decides.
+    for (const item of projects.PROJECT_CLOSURE_ITEMS.filter((i) => i !== 'uat_signed_off')) {
+      await expect(
+        exec(
+          scope,
+          `INSERT INTO app.project_closure_checklists
+             (tenant_id, organization_id, project_id, item, state, waiver_approval_request_id, completed_at)
+           VALUES ($1, $2, $3, $4, 'waived', $5, now())`,
+          [scope.tenantId, scope.organizationId, projectId, item, requestId],
+        ),
+        item,
+      ).rejects.toMatchObject(CHECK('project_closure_checklists_waivable_check'));
+    }
   });
 
   it('waives a closure item only by the approved uat_waiver request of an approved waiver of its project', async () => {
@@ -1282,13 +1482,14 @@ describe('budgets (carry-forward 7 and 8)', () => {
     await expect(supersede(revision)).rejects.toMatchObject(
       CHECK('project_budgets_replacement_check'),
     );
+    const revisionApproval = await budgetApproval(scope, revision);
     await inTx(scope, async (c) => {
       await c.query(
         `UPDATE app.project_budgets SET status = 'superseded', superseded_at = now(),
            superseded_by_budget_id = $2, version = version + 1 WHERE id = $1`,
         [baseline, revision],
       );
-      await c.query(APPROVE_BUDGET, [revision]);
+      await c.query(APPROVE_BUDGET, [revision, revisionApproval]);
     });
     await expect(
       exec(scope, `UPDATE app.project_budgets SET status = 'approved' WHERE id = $1`, [baseline]),
@@ -1343,10 +1544,11 @@ describe('budgets (carry-forward 7 and 8)', () => {
     const scope = await newScope();
     const { projectId } = await newProject(scope);
     const budgetId = await insertBudget(scope, projectId, NPR_1000);
+    const requestId = await budgetApproval(scope, budgetId);
     const approver = await openTx(scope);
     const editor = await openTx(scope);
     try {
-      await approver.c.query(APPROVE_BUDGET, [budgetId]);
+      await approver.c.query(APPROVE_BUDGET, [budgetId, requestId]);
       // A change of no amount: the totals check at commit cannot catch it, only the lock can.
       const outcome = await racedAfterCommit(
         approver.c,
@@ -1367,6 +1569,113 @@ describe('budgets (carry-forward 7 and 8)', () => {
       [budgetId],
     );
     expect(rows).toEqual([{ category: 'labour', status: 'approved' }]);
+  });
+
+  it('approves a version only on its own approved project_budget request, of its NPR total, which then never changes (S1)', async () => {
+    const scope = await newScope();
+    const { projectId, pmUserId } = await newProject(scope);
+    const budgetId = await insertBudget(scope, projectId, NPR_1000);
+    const otherBudget = await insertBudget(scope, (await newProject(scope)).projectId, NPR_1000);
+    const approveWith = (requestId: string) => exec(scope, APPROVE_BUDGET, [budgetId, requestId]);
+    const request = (
+      documentType: string,
+      documentId: string,
+      status: 'pending' | 'approved' | 'rejected',
+      facts: Record<string, unknown> = {},
+    ) => insertApprovalRequest(scope, documentType, documentId, status, pmUserId, facts);
+
+    // No evidence at all: before S1 this approved the baseline, and activation trusted it.
+    await expect(
+      exec(
+        scope,
+        `UPDATE app.project_budgets SET status = 'approved', submitted_at = now(), approved_at = now() WHERE id = $1`,
+        [budgetId],
+      ),
+    ).rejects.toMatchObject(CHECK('project_budgets_approval_request_check'));
+    const refused = CHECK('project_budgets_approval_check');
+    for (const requestId of [
+      await request('project_budget', budgetId, 'pending'),
+      await request('project_budget', budgetId, 'rejected'),
+      await request('uat_waiver', budgetId, 'approved'),
+      await request('project_budget', otherBudget, 'approved'),
+    ]) {
+      await expect(approveWith(requestId)).rejects.toMatchObject(refused);
+    }
+    const wrongAmount = CHECK('project_budgets_approval_amount_check');
+    for (const amountNpr of ['999.99', 'a lot', null]) {
+      await expect(
+        approveWith(await request('project_budget', budgetId, 'approved', { amountNpr })),
+        String(amountNpr),
+      ).rejects.toMatchObject(wrongAmount);
+    }
+    const requestId = await request('project_budget', budgetId, 'approved', {
+      amountNpr: '1000.00',
+      budgetKind: 'baseline',
+    });
+    await approveWith(requestId);
+
+    // The evidence stays: the request never leaves approved, changes its document or its facts, nor goes away.
+    const immutable = CHECK('approval_requests_project_budget_immutable_check');
+    for (const sql of [
+      `UPDATE app.approval_requests SET status = 'cancelled' WHERE id = $1`,
+      `UPDATE app.approval_requests SET document_id = gen_random_uuid() WHERE id = $1`,
+      `UPDATE app.approval_requests SET facts = '{"amountNpr": "5.00"}'::jsonb WHERE id = $1`,
+      'DELETE FROM app.approval_requests WHERE id = $1',
+    ]) {
+      await expect(exec(scope, sql, [requestId]), sql).rejects.toMatchObject(immutable);
+    }
+    // ...and the approved version keeps naming it.
+    await expect(
+      exec(scope, 'UPDATE app.project_budgets SET approval_request_id = $2 WHERE id = $1', [
+        budgetId,
+        await request('project_budget', budgetId, 'approved'),
+      ]),
+    ).rejects.toMatchObject(CHECK('project_budgets_immutable_check'));
+  });
+
+  it('never renumbers a version, so a supersession cannot be made to point at an earlier one (S5)', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    const revision = (no: number) =>
+      insertBudget(scope, projectId, { ...NPR_1000, kind: 'revision', revision: no });
+    const third = await revision(3);
+    await approve(scope, third);
+    const fifth = await revision(5);
+    const fifthApproval = await budgetApproval(scope, fifth);
+    const renumbered = CHECK('project_budgets_revision_immutable_check');
+
+    // Supersede 3 by 5 (later, so allowed), then renumber 5 to 2 and approve it, all in one transaction: before S5
+    // this committed, leaving revision 3 superseded by an earlier revision.
+    await expect(
+      inTx(scope, async (c) => {
+        await c.query(
+          `UPDATE app.project_budgets SET status = 'superseded', superseded_at = now(),
+             superseded_by_budget_id = $2, version = version + 1 WHERE id = $1`,
+          [third, fifth],
+        );
+        await c.query('UPDATE app.project_budgets SET revision_no = 2 WHERE id = $1', [fifth]);
+        await c.query(APPROVE_BUDGET, [fifth, fifthApproval]);
+      }),
+    ).rejects.toMatchObject(renumbered);
+    // A draft keeps its number too, and its kind.
+    await expect(
+      exec(scope, 'UPDATE app.project_budgets SET revision_no = 6 WHERE id = $1', [fifth]),
+    ).rejects.toMatchObject(renumbered);
+    await expect(
+      exec(
+        scope,
+        `UPDATE app.project_budgets SET kind = 'baseline', revision_no = 0, reason = NULL WHERE id = $1`,
+        [fifth],
+      ),
+    ).rejects.toMatchObject(renumbered);
+    const { rows } = await admin.query<{ revision_no: number; status: string }>(
+      'SELECT revision_no, status FROM app.project_budgets WHERE id = ANY($1) ORDER BY revision_no',
+      [[third, fifth]],
+    );
+    expect(rows).toEqual([
+      { revision_no: 3, status: 'approved' },
+      { revision_no: 5, status: 'draft' },
+    ]);
   });
 });
 
@@ -1604,6 +1913,96 @@ describe('timesheets and cost rates (D-P5-03, D-P5-07, carry-forward 7)', () => 
       `UPDATE app.timesheet_entries SET status = 'submitted', submitted_at = now(),
          line_manager_approved_at = NULL, line_manager_approved_by = NULL WHERE id = $1`,
       [second],
+    );
+  });
+
+  it("keeps the line manager's decision through the final approval, with two approvers who are not the employee (S4, D-P5-11)", async () => {
+    const { scope, projectId, pmUserId, userId, rateId } = await setup();
+    const lineManager = await staffUser(scope);
+    const decision = CHECK('timesheet_entries_decision_check');
+    const approvers = CHECK('timesheet_entries_approvers_check');
+    const entryId = await atFinalStage(scope, projectId, userId, lineManager);
+    const finalWith = (approver: string, extra = '') =>
+      exec(
+        scope,
+        `UPDATE app.timesheet_entries SET status = 'approved', approved_at = now(), approved_by = $2,
+           cost_rate_id = $3, frozen_cost_rate = 500, cost_currency = 'NPR', computed_cost = 2000 ${extra}
+         WHERE id = $1`,
+        [entryId, approver, rateId],
+      );
+    // The final step may not rewrite who approved the first stage, or when (before S4 both passed).
+    await expect(finalWith(pmUserId, ', line_manager_approved_by = $2')).rejects.toMatchObject(
+      decision,
+    );
+    await expect(finalWith(pmUserId, ', line_manager_approved_at = now()')).rejects.toMatchObject(
+      decision,
+    );
+    // Nor reject while rewriting it.
+    await expect(
+      exec(
+        scope,
+        `UPDATE app.timesheet_entries SET status = 'rejected', decision_reason = 'No', line_manager_approved_by = $2
+          WHERE id = $1`,
+        [entryId, pmUserId],
+      ),
+    ).rejects.toMatchObject(decision);
+    // Nobody approves their own entry, and the final approver is not the line manager again.
+    await expect(finalWith(userId)).rejects.toMatchObject(approvers);
+    await expect(finalWith(lineManager)).rejects.toMatchObject(approvers);
+    await finalWith(pmUserId);
+    const { rows } = await admin.query<{ by: string; at_kept: boolean }>(
+      `SELECT line_manager_approved_by AS by, line_manager_approved_at < approved_at AS at_kept
+         FROM app.timesheet_entries WHERE id = $1`,
+      [entryId],
+    );
+    expect(rows).toEqual([{ by: lineManager, at_kept: true }]);
+
+    // The line manager is not the employee either.
+    const own = await exec(scope, INSERT_ENTRY, [
+      scope.tenantId,
+      scope.organizationId,
+      userId,
+      projectId,
+      'half_day',
+      '1',
+      '8.00',
+      '4.00',
+    ]);
+    await exec(scope, SUBMIT, [own]);
+    await expect(exec(scope, LINE_MANAGER_APPROVE, [own, userId])).rejects.toMatchObject(approvers);
+    // The first stage cannot write the final approver's record.
+    await expect(
+      exec(
+        scope,
+        `UPDATE app.timesheet_entries SET status = 'line_manager_approved', line_manager_approved_at = now(),
+           line_manager_approved_by = $2, approved_at = now(), approved_by = $3 WHERE id = $1`,
+        [own, lineManager, pmUserId],
+      ),
+    ).rejects.toMatchObject(decision);
+    // A return from the second stage may clear the first stage's record (and only clear it).
+    await exec(scope, LINE_MANAGER_APPROVE, [own, lineManager]);
+    // ...and may not rewrite when the entry was submitted.
+    await expect(
+      exec(
+        scope,
+        `UPDATE app.timesheet_entries SET status = 'returned', decision_reason = 'Split it',
+           submitted_at = now() WHERE id = $1`,
+        [own],
+      ),
+    ).rejects.toMatchObject(decision);
+    await expect(
+      exec(
+        scope,
+        `UPDATE app.timesheet_entries SET status = 'returned', decision_reason = 'Split it',
+           line_manager_approved_by = $2 WHERE id = $1`,
+        [own, pmUserId],
+      ),
+    ).rejects.toMatchObject(decision);
+    await exec(
+      scope,
+      `UPDATE app.timesheet_entries SET status = 'returned', decision_reason = 'Split it',
+         line_manager_approved_at = NULL, line_manager_approved_by = NULL WHERE id = $1`,
+      [own],
     );
   });
 
