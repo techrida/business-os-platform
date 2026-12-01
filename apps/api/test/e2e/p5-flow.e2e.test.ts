@@ -750,8 +750,26 @@ describe('P5 projects and delivery lifecycle', () => {
         reason: 'Customer accepted a documented workaround',
       },
     );
+    // The confirmed order established the project's NPR 1,130,000 contract value;
+    // D-P5-12 routes on that value, not the NPR 226,000 UAT billing line.
+    expect(waiver.amountNpr).toBe('1130000.00');
+    expect(project.contractValueNpr).toBe(waiver.amountNpr);
     expect(Number(waiver.amountNpr)).toBeGreaterThan(1000000);
     expect((await approve(waiver.approvalRequestId, 'management')).status).toBe('pending');
+    expect(
+      (
+        await world.pool.query('SELECT status FROM app.billing_schedule_lines WHERE id=$1', [
+          line.id,
+        ])
+      ).rows,
+    ).toEqual([{ status: 'planned' }]);
+    await post('/v1/invoices/from-schedule', 'finance', { scheduleLineId: line.id }, 409);
+    project = await readProject();
+    expect(project.closure.find((c) => c.item === 'uat_signed_off')).toMatchObject({
+      state: 'open',
+      waiverApprovalRequestId: null,
+    });
+    await post(P() + '/complete', 'pm', { expectedVersion: project.version }, 409);
     expect((await approve(waiver.approvalRequestId, 'founder')).status).toBe('approved');
     project = await readProject();
     expect(project.closure.every((c) => c.state === 'done' || c.state === 'waived')).toBe(true);
@@ -759,8 +777,6 @@ describe('P5 projects and delivery lifecycle', () => {
       state: 'waived',
       waiverApprovalRequestId: waiver.approvalRequestId,
     });
-    project = await post<ProjectDto>(P() + '/complete', 'pm', { expectedVersion: project.version });
-    expect(project.status).toBe('completed');
     expect(
       (
         await world.pool.query('SELECT status FROM app.billing_schedule_lines WHERE id=$1', [
@@ -768,6 +784,16 @@ describe('P5 projects and delivery lifecycle', () => {
         ])
       ).rows,
     ).toEqual([{ status: 'billable' }]);
+    const invoice = await post<InvoiceDetail>('/v1/invoices/from-schedule', 'finance', {
+      scheduleLineId: line.id,
+    });
+    expect(invoice.invoice).toMatchObject({
+      status: 'draft',
+      totals: { total: '226000.00' },
+      scheduleLineId: line.id,
+    });
+    project = await post<ProjectDto>(P() + '/complete', 'pm', { expectedVersion: project.version });
+    expect(project.status).toBe('completed');
   });
 
   it('8. Portal views hide internal data and another customer cannot read the project', async () => {
