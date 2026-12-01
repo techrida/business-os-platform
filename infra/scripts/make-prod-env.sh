@@ -285,13 +285,13 @@ secret_keys=(
   POSTGRES_PASSWORD BOS_DB_OWNER_PASSWORD BOS_DB_APP_PASSWORD ZITADEL_DB_PASSWORD
   PGBACKREST_REPO1_CIPHER_PASS RESTIC_PASSWORD VALKEY_PASSWORD ZITADEL_MASTERKEY
   ZITADEL_ADMIN_PASSWORD ZITADEL_LOGIN_COOKIE_SECRET DOCS_LINK_SECRET FIELD_ENC_KEYS
-  SESSION_ENC_KEY PORTAL_SESSION_ENC_KEY POSTAL_WEBHOOK_SECRET
+  SESSION_ENC_KEY PORTAL_SESSION_ENC_KEY
 )
 generate() {
   case $1 in
     POSTGRES_PASSWORD | BOS_DB_OWNER_PASSWORD | BOS_DB_APP_PASSWORD | ZITADEL_DB_PASSWORD | ZITADEL_MASTERKEY)
       hex 16 ;;
-    PGBACKREST_REPO1_CIPHER_PASS | RESTIC_PASSWORD | VALKEY_PASSWORD | ZITADEL_LOGIN_COOKIE_SECRET | DOCS_LINK_SECRET | POSTAL_WEBHOOK_SECRET)
+    PGBACKREST_REPO1_CIPHER_PASS | RESTIC_PASSWORD | VALKEY_PASSWORD | ZITADEL_LOGIN_COOKIE_SECRET | DOCS_LINK_SECRET)
       hex 32 ;;
     ZITADEL_ADMIN_PASSWORD) printf 'Bos-%s-Aa1#' "$(hex 8)" ;;
     FIELD_ENC_KEYS) printf 'k1:%s' "$(b64)" ;;
@@ -368,6 +368,10 @@ case $(unquote "${final[CADDY_TRUSTED_PROXIES]}") in
       "the edge network gateway; set it to $trusted_proxies (see compose.prod.yaml)" >&2
     ;;
 esac
+# Not a generated secret: the operator pastes Postal's public key, if Postal sends the mail.
+[ -n "$(unquote "${have[POSTAL_WEBHOOK_PUBLIC_KEY]:-}")" ] ||
+  echo "make-prod-env: bounces from Postal need POSTAL_WEBHOOK_PUBLIC_KEY in $out: paste Postal's public key" \
+    "(the p= value of its default DKIM record, or a PEM, single-quoted); until then the bounce webhook answers 401" >&2
 [ -f "$runtime_dir/caddy-root.crt" ] ||
   echo "make-prod-env: once core is up, export the edge CA before starting the app profile:" \
     "bash infra/scripts/export-ca.sh --out $runtime_dir/caddy-root.crt" >&2

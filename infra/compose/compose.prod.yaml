@@ -82,6 +82,8 @@
 #
 # Mail is env-only: api and worker need SMTP_URL (smtps:// on 465 or smtp://...?requireTLS=true on 587) and
 # MAIL_FROM, and plain SMTP is refused. ZITADEL's own mail comes from the ZITADEL_SMTP_* variables below.
+# Bounces from Postal need Postal's public key in .env as POSTAL_WEBHOOK_PUBLIC_KEY (the p= value of Postal's default
+# DKIM record, or a PEM); without it the api answers 401 to the bounce webhook and no address is marked bounced.
 #
 # Optional follow-up: split ZITADEL into init / setup / start (see the "prodlike" overlay in ZITADEL's deploy/compose).
 # start-from-init stays for now so compose.yaml and dev keep working unchanged.
@@ -234,9 +236,10 @@ services:
       # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
       ZITADEL_API_URL: http://zitadel-api:8080
       ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
-      # Verifies Postal's bounce webhook (/v1/hooks/postal). Without it the endpoint fails closed and answers 401 to
-      # every correctly signed bounce. make-prod-env.sh generates it. Only api serves the webhook; worker never reads it.
-      POSTAL_WEBHOOK_SECRET: ${POSTAL_WEBHOOK_SECRET:?set POSTAL_WEBHOOK_SECRET in .env (32+ characters; make-prod-env.sh generates it)}
+      # Postal's public RSA key, which verifies its signed bounce webhook (/v1/hooks/postal). Pasted from Postal by the
+      # operator (the p= value of its DKIM record, or a PEM); never generated. Optional so a deploy without Postal
+      # starts; while it is empty the hook answers 401 and no bounce is recorded. Only api serves the webhook.
+      POSTAL_WEBHOOK_PUBLIC_KEY: ${POSTAL_WEBHOOK_PUBLIC_KEY:-}
     # Fixed addresses, the only ones in 172.16.0.0/12 that zitadel-api's outbound denylist allows (its webhook
     # target is http://api:3001). Below each network's ip_range, so no dynamic address collides with them.
     networks:
