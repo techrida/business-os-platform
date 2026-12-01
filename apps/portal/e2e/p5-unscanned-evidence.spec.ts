@@ -19,13 +19,11 @@ test('an upload with scanning disabled explicitly says Not scanned', async ({ pa
   await page.getByRole('tab', { name: /^Change requests/ }).click();
   await page.getByRole('button', { name: 'Submit change request' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog
-    .getByLabel(/Supporting files/)
-    .setInputFiles({
-      name: 'change.pdf',
-      mimeType: 'application/pdf',
-      buffer: minimalPdf('Change evidence'),
-    });
+  await dialog.getByLabel(/Supporting files/).setInputFiles({
+    name: 'change.pdf',
+    mimeType: 'application/pdf',
+    buffer: minimalPdf('Change evidence'),
+  });
   const files = dialog.getByRole('list', { name: 'Uploaded files' });
   await expect(files.getByText('Not scanned', { exact: true })).toBeVisible();
   await expect(files.getByText(/^(scanned|clean|ready)$/i)).toHaveCount(0);
