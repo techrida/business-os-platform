@@ -434,11 +434,40 @@ test('zitadel-api sets an outbound denylist that allows only the Docker backend 
   );
   assert.equal(ranges.length, ZITADEL_DENYLIST_WITHOUT_DOCKER.length, 'no duplicate entries');
   assert.ok(!ranges.includes('172.16.0.0/12'), 'the denylist must allow the Docker backend range');
-  // Go's IPNet.Contains reduces an IPv4-mapped IPv6 prefix to an IPv4 mask, so ::ffff:0:0/96 denies every IPv4 address.
   for (const range of ranges) {
     assert.ok(
-      !/^::ffff:/i.test(range),
-      `${range} is an IPv4-mapped prefix: it would deny every IPv4 target, api included`,
+      !isIpv4MappedPrefix(range),
+      `${range} is an IPv4-mapped IPv6 prefix, which the denylist must not hold`,
     );
+  }
+});
+
+/**
+ * True for an IPv6 entry inside ::ffff:0:0/96 in any spelling (compressed, written out, dotted, any case). The URL
+ * parser normalizes the address first. Go's IPNet.Contains reduces such a prefix to an IPv4 mask, so ::ffff:0:0/96
+ * would deny every IPv4 target, api included.
+ */
+function isIpv4MappedPrefix(range) {
+  const address = range.trim().split('/')[0];
+  if (!address.includes(':')) return false;
+  try {
+    return /^\[::ffff:/i.test(new URL(`http://[${address}]/`).hostname);
+  } catch {
+    return false;
+  }
+}
+
+test('the IPv4-mapped check catches every spelling of ::ffff:0:0/96', () => {
+  for (const spelling of [
+    '::ffff:0:0/96',
+    '::FFFF:0.0.0.0/96',
+    '0:0:0:0:0:ffff:0:0/96',
+    '0::ffff:0:0/96',
+    ' ::ffff:0:0/96',
+  ]) {
+    assert.ok(isIpv4MappedPrefix(spelling), spelling);
+  }
+  for (const other of ['::/128', '::1/128', 'fc00::/7', 'fe80::/10', '10.0.0.0/8', 'localhost']) {
+    assert.ok(!isIpv4MappedPrefix(other), other);
   }
 });
