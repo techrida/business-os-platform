@@ -45,6 +45,7 @@ export function CreatePackageDialog({
   const [testCases, setTestCases] = useState([blankCase(1)]);
   const [nextKey, setNextKey] = useState(2);
   const [files, setFiles] = useState<PmUploadedFile[]>([]);
+  const [uploading, setUploading] = useState(false);
   const parsed = CreateUatSessionBodySchema.safeParse({
     projectId,
     title,
@@ -61,7 +62,7 @@ export function CreatePackageDialog({
     setTestCases((cases) => cases.map((c) => (c.key === key ? { ...c, [field]: value } : c)));
   }
   async function create() {
-    if (!parsed.success || !allClean || pending) return;
+    if (!parsed.success || !allClean || pending || uploading) return;
     setPending(true);
     try {
       if (await run({ kind: 'create', body: parsed.data }, 'UAT draft created.')) {
@@ -93,16 +94,18 @@ export function CreatePackageDialog({
           </Button>
           <Tooltip
             content={
-              !allClean
-                ? 'Wait for all attachment scans to finish successfully.'
-                : !parsed.success
-                  ? 'Enter a package title and at least one titled test case.'
-                  : 'Create this package as a draft.'
+              uploading
+                ? 'Wait for file uploads to finish.'
+                : !allClean
+                  ? 'Wait for all attachment scans to finish successfully.'
+                  : !parsed.success
+                    ? 'Enter a package title and at least one titled test case.'
+                    : 'Create this package as a draft.'
             }
           >
-            <span tabIndex={!parsed.success || !allClean ? 0 : undefined}>
+            <span tabIndex={!parsed.success || !allClean || uploading ? 0 : undefined}>
               <Button
-                disabled={pending || !parsed.success || !allClean}
+                disabled={pending || !parsed.success || !allClean || uploading}
                 onClick={() => void create()}
               >
                 Create draft
@@ -216,7 +219,8 @@ export function CreatePackageDialog({
             ownerType="project_shared_document"
             files={files}
             onFilesChange={setFiles}
-            disabled={pending}
+            onUploadingChange={setUploading}
+            disabled={pending || uploading}
           />
         ) : (
           <p className={styles.note}>Document upload permission is required to attach files.</p>
@@ -318,7 +322,7 @@ export function WaiverDialog({ pkg, run }: { pkg: UatSessionDto; run: RunCommand
           )}
         </Field>
         <p className={styles.note}>
-          Management approves; the Founder too when the project's contract value is above NPR
+          Management approves; the Founder too when the project&apos;s contract value is above NPR
           1,000,000. An approved waiver unblocks closure and UAT billing.
         </p>
       </div>
