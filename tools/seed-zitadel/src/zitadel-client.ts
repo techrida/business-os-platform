@@ -526,8 +526,10 @@ export interface ZitadelPatRevokeApi {
 export interface ZitadelIdentityApi {
   /** Auth v1 `GET /auth/v1/users/me`: the user the client's own token authenticates as, with its org. */
   whoAmI(): Promise<UserInfo & { orgId: string }>;
-  /** Admin v1 `POST /admin/v1/members/_search`: every instance member with its roles (first page). */
+  /** Admin v1 `POST /admin/v1/members/_search`, every page: all instance members with their roles. */
   listIamMembers(): Promise<{ userId: string; roles: string[] }[]>;
+  /** Management v1 `POST /management/v1/users/{userId}/pats/_search`, every page. */
+  listAllPats(userId: string, orgId?: string): Promise<PatInfo[]>;
 }
 
 /** Production bootstrap only: a user looked up by the id it had when first seen, whatever its name is now. */
@@ -717,6 +719,12 @@ const AuthMethodList = z.object({ authMethodTypes: z.array(Str).default([]) });
 const AdminLoginPolicyResponse = z.object({ policy: z.record(z.string(), z.unknown()) });
 const OidcSettingsResponse = z.object({ settings: z.record(z.string(), z.unknown()) });
 const CreatePatResponse = z.object({ tokenId: Str.min(1), token: Str.min(1) });
+// v1 list answers (proto/zitadel/object.proto at v4.20.1): ListDetails.total_result is a uint64, so proto3 JSON sends
+// it as a string, and leaves it out when it is 0. Requests page with ListQuery { offset, limit }.
+const ListDetailsOnly = z.object({
+  details: z.object({ totalResult: z.union([Str, z.number()]).optional() }).optional(),
+});
+const PAGE_SIZE = 100;
 const PatList = z.object({
   result: z.array(z.object({ id: Str.min(1), expirationDate: Str.optional() })).default([]),
 });
@@ -1175,13 +1183,57 @@ export class ZitadelClient
     );
   }
 
+  /**
+   * Every page of a v1 list, or an error: callers decide what to revoke or refuse from it, so a list that cannot be
+   * shown complete (fewer or more items than the reported total, or a full page with no total) is refused.
+   */
+  private async everyPage<S extends z.ZodType<{ result: unknown[] }>>(
+    path: string,
+    schema: S,
+    what: string,
+    headers?: Record<string, string>,
+  ): Promise<z.infer<S>['result']> {
+    const items: z.infer<S>['result'] = [];
+    for (;;) {
+      const data = await this.transport.post(
+        path,
+        { query: { offset: items.length, limit: PAGE_SIZE } },
+        headers,
+      );
+      const page = parse(schema, data, what).result;
+      const total = parse(ListDetailsOnly, data, what).details?.totalResult;
+      items.push(...page);
+      if (total === undefined) {
+        if (page.length < PAGE_SIZE) return items;
+        throw new Error(
+          `${what} is incomplete: a full page came without a total, so more may follow`,
+        );
+      }
+      const expected = Number(total);
+      if (items.length === expected) return items;
+      if (items.length > expected || page.length === 0) {
+        throw new Error(
+          `${what} is incomplete: read ${items.length} item(s), ZITADEL reports ${total}`,
+        );
+      }
+    }
+  }
+
   async listIamMembers(): Promise<{ userId: string; roles: string[] }[]> {
-    // Same request as listIamMemberRoles: instance members are a handful, so the first page is all of them.
-    return parse(
-      MemberList,
-      await this.transport.post(ENDPOINTS.listIamMembers, {}),
-      'ListIAMMembers',
-    ).result;
+    return this.everyPage(ENDPOINTS.listIamMembers, MemberList, 'ListIAMMembers');
+  }
+
+  async listAllPats(userId: string, orgId?: string): Promise<PatInfo[]> {
+    const pats = await this.everyPage(
+      ENDPOINTS.searchPats(userId),
+      PatList,
+      'ListPersonalAccessTokens',
+      orgId ? { 'x-zitadel-orgid': orgId } : undefined,
+    );
+    return pats.map((p) => ({
+      id: p.id,
+      ...(p.expirationDate === undefined ? {} : { expirationDate: p.expirationDate }),
+    }));
   }
 
   async listIamMemberRoles(userId: string): Promise<string[] | undefined> {

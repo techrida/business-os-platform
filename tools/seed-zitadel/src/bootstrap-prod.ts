@@ -768,6 +768,7 @@ export interface ProdFinalizeDeps {
     | 'findUserById'
     | 'whoAmI'
     | 'listIamMembers'
+    | 'listAllPats'
   >;
   /** The bootstrap run that preceded this finalize, in the same process. */
   bootstrap: ProdBootstrapResult;
@@ -865,7 +866,7 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
         "is unknown, so the provisioner's older PATs cannot be told apart from it and none is revoked.",
     );
   }
-  const provisionerPats = await api.listPats(bootstrap.provisionerUserId, staffOrgId);
+  const provisionerPats = await api.listAllPats(bootstrap.provisionerUserId, staffOrgId);
   if (!provisionerPats.some((pat) => pat.id === keepTokenId)) {
     throw new Error(
       `--finalize refused: the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN_ID in ${API_ENV_FILE}) is not among ` +
