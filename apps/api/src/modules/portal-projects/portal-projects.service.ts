@@ -22,8 +22,8 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
-import type { z } from 'zod';
+import { and, arrayContains, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { z } from 'zod';
 import { DB, type Db } from '../../platform/db/db.module';
 import { withTx, READ_ONLY, type DbTransaction as Tx, type TxScope } from '../../platform/db/tx';
 import { withIdempotency } from '../../platform/db/idempotency';
@@ -319,8 +319,22 @@ export class PortalProjectsService {
         .catch(async (error: unknown) => {
           if (!(error instanceof NotFoundException)) throw error;
           // Not shared on the project: it may be a file of a UAT package sent to this customer.
+          if (!z.guid().safeParse(documentId).success) throw hidden();
           const owner = await this.readProject(id, async (tx, w, p) => {
-            for (const session of await sessions(tx, w.scope, p.id)) {
+            const listing = await tx
+              .select()
+              .from(uatSessions)
+              .where(
+                scoped(w.scope).where(
+                  uatSessions,
+                  and(
+                    eq(uatSessions.projectId, p.id),
+                    ne(uatSessions.status, 'draft'),
+                    arrayContains(uatSessions.documentIds, [documentId.toLowerCase()]),
+                  ),
+                ),
+              );
+            for (const session of listing) {
               const file = (await uatPackageFiles(tx, w.scope, session)).find(
                 (f) => f.documentId === documentId.toLowerCase(),
               );
