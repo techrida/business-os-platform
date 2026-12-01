@@ -144,6 +144,7 @@ export function AssessmentForm({
   return (
     <form
       className={styles.panel}
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         void save();
