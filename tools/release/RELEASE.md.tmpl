@@ -133,7 +133,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
     )
     ```
 
-14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Upload a non-empty canary through the app and wait for its clean scan first. Pause writes throughout the paired drill. Set `RESTORE_RUNBOOK` to check the runbook too. The file check needs jq:
+14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Upload a non-empty canary through the app and wait for its clean scan first. Pause writes throughout the paired drill. Set `RESTORE_RUNBOOK` to check the runbook too. Wait for the startup backup to finish and run the drill outside the daily backup slot. The file check needs jq and enough free Docker storage for a temporary restored copy:
 
     ```sh
     (
@@ -142,6 +142,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
       $DC --profile core exec -T backup-scheduler bash /opt/backup/files-backup.sh backup
       snapshot=$($DC --profile core exec -T backup-scheduler restic snapshots --host bos-files --tag bos-files --latest 1 --json | jq -er '.[0].id')
       $DC --profile core exec -T backup-scheduler restic ls --json "$snapshot" | jq -es 'any(.[]; .type == "file" and .size > 0)'
+      $DC --profile core run --rm --no-deps -T --entrypoint restic backup-scheduler restore "$snapshot" --target /tmp/files-drill --verify
       echo "Files snapshot: $snapshot"
     )
     ```
@@ -244,7 +245,7 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
    $DC --profile core --profile app --profile files --profile tools pull
    ```
 
-3. Stop everything that writes to a database, then take a pre-deploy dump of both, so no write lands after the dump. Each dump is written to a temp file and gets its final name only after `pg_restore` reads all of it back (`--list` would read only its table of contents, which a dump cut short in its data still has). The subshell stops at the first error without closing your shell; if it does, nothing is deployed yet: fix the cause and run it again, or start the stopped services again from the old bundle's directory with `$DC --profile core --profile app --profile files up -d --wait`:
+3. Stop everything that writes to a database, then take a pre-deploy dump of both, so no write lands after the dump. Each dump is written to a temp file and gets its final name only after `pg_restore` reads all of it back (`--list` would read only its table of contents, which a dump cut short in its data still has). The subshell stops at the first error without closing your shell; if it does, nothing is deployed yet: keep the writers stopped. If the first dump was already published, move it to a separate private directory for safekeeping before rerunning the whole step. Fix the cause and rerun, or start the stopped services again from the old bundle's directory with `$DC --profile core --profile app --profile files up -d --wait`:
 
    ```sh
    (
