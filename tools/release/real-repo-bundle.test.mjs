@@ -25,7 +25,19 @@ test('the real repository builds a release bundle', () => {
     fs.writeFileSync(digests, JSON.stringify(DIGESTS));
     const r = spawnSync(
       process.execPath,
-      [CLI, '--tag', 'v0.5.0', '--digests', digests, '--out', path.join(dir, 'out'), '--prev-tag', 'none', '--repo-root', REPO],
+      [
+        CLI,
+        '--tag',
+        'v0.5.0',
+        '--digests',
+        digests,
+        '--out',
+        path.join(dir, 'out'),
+        '--prev-tag',
+        'none',
+        '--repo-root',
+        REPO,
+      ],
       { encoding: 'utf8' },
     );
     assert.equal(r.status, 0, `build-bundle failed:\n${r.stdout}\n${r.stderr}`);
