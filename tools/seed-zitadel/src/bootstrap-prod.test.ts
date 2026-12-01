@@ -1891,6 +1891,28 @@ describe('main after a finalize', () => {
     return { runtime, lines };
   }
 
+  it('refuses both modes before reading credentials when another run owns the lock', async () => {
+    const { runtime } = await withoutAdminPat(undefined);
+    const files = new DevDir(runtime);
+    const path = join(runtime, 'bootstrap-prod.lock');
+    await files.write('bootstrap-prod.lock', 'other run');
+    vi.stubEnv('BOS_FIRST_ADMIN_EMAIL', ADMIN_EMAIL);
+    const writes = vi.spyOn(DevDir.prototype, 'write');
+    for (const args of [[], ['--finalize']]) {
+      const error = await main([...args, '--admin-password-file', join(runtime, 'absent')]).then(
+        () => '',
+        (e: Error) => e.message,
+      );
+      expect(error).toContain(path);
+      expect(error).toMatch(/another bootstrap-prod run may be in progress/i);
+      expect(error).toContain('docker ps');
+      expect(error).toMatch(/by hand|manually/i);
+    }
+    expect(writes).not.toHaveBeenCalled();
+    expect(await readdir(runtime)).toEqual(['bootstrap-prod.lock']);
+    expect(await files.read('bootstrap-prod.lock')).toBe('other run');
+  });
+
   it('says "already finalized" and succeeds, touching nothing, when the state file records the finalize', async () => {
     const state = renderEnv({
       FIRST_INSTANCE_ADMIN_USER_ID: 'user-1',
