@@ -1,0 +1,68 @@
+.board {
+  display: flex;
+  align-items: stretch;
+  gap: var(--spacing-content-gap);
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  padding-block: var(--border-width-medium) var(--spacing-content-gap);
+}
+.column {
+  flex: 0 0 min(18rem, 88%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-content-gap) / 2);
+  min-width: 0;
+  padding: var(--spacing-content-gap);
+  min-height: 12rem;
+  background: var(--surface-subtle);
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-xl);
+}
+.heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing-content-gap) / 2);
+  margin: 0;
+  font-size: var(--font-size-body);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.card {
+  display: grid;
+  min-width: 0;
+  gap: calc(var(--spacing-content-gap) / 2);
+  padding: var(--spacing-content-gap);
+  border: var(--border-width-thin) solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
+}
+.card[data-draggable='true'] {
+  cursor: grab;
+}
+.card[data-edge='top'] {
+  box-shadow: 0 calc(-1 * var(--border-width-thick)) var(--border-focus);
+}
+.card[data-edge='bottom'] {
+  box-shadow: 0 var(--border-width-thick) var(--border-focus);
+}
+.card code {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.title {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  color: var(--card-text);
+  cursor: pointer;
+}
+.title:hover {
+  text-decoration: underline;
+}
