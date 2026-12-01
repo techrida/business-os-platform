@@ -37,17 +37,17 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
    cd bos-release-{{tag}}
    ```
 
-2. Make the env file on install day: the bootstrap service account's PAT (`admin.pat`) is valid for 30 days from this run. The runtime directory holds the edge CA and the bootstrap outputs. Add `--entry-host`, `--auth-host` and the other host flags when they differ from the defaults (the flag list is at the top of `scripts/make-prod-env.sh`).
+2. Make the env file on install day: the bootstrap service account's PAT (`admin.pat`) is valid for 30 days from this run. The runtime directory holds the edge CA, the provisioner PAT and the bootstrap state, so it is root-only (0700) and backed up with the env file (step 13). ZITADEL's own mail provider (staff invites, password resets) is applied only when ZITADEL first starts, so give it now; the script refuses an env file without `--zitadel-smtp-host` and `--zitadel-smtp-from`. Passwords come from files, never from the command line. Add `--entry-host`, `--auth-host` and the other host flags when they differ from the defaults (the flag list is at the top of `scripts/make-prod-env.sh`).
 
    ```sh
    install -d -m 700 /etc/bos
-   scripts/make-prod-env.sh --out "$BOS_ENV_FILE" --runtime-dir /var/lib/bos/runtime --smtp-url-file <file holding the SMTP URL>
+   scripts/make-prod-env.sh --out "$BOS_ENV_FILE" --runtime-dir /var/lib/bos/runtime      --smtp-url-file <file holding the SMTP URL>      --zitadel-smtp-host <host:port> --zitadel-smtp-from <sender address>      --zitadel-smtp-user <user> --zitadel-smtp-password-file <file holding the SMTP password>
    ```
 
-3. Start core:
+3. Pull every image, then start core:
 
    ```sh
-   $DC --profile core pull
+   $DC --profile core --profile app --profile files --profile tools pull
    $DC --profile core up -d --wait
    ```
 
