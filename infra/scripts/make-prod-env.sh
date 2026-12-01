@@ -15,7 +15,8 @@
 # Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE.
 #
 # Usage (repo root):
-#   bash infra/scripts/make-prod-env.sh --smtp-url 'smtps://user:pass@smtp.example.com:465' [--out .env] ...
+#   bash infra/scripts/make-prod-env.sh --smtp-url-file <path> [--out .env] ...
+#   (or run it in a terminal without an SMTP flag: it asks for the URL without echoing it)
 # Flags (defaults in brackets):
 #   --out <path> [.env]                    --entry-host <host> [bos.techrida.com]
 #   --auth-host <host> [auth.bos.techrida.com]      --app-host <host> [app.bos.techrida.com]
@@ -26,7 +27,10 @@
 #   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]
 #   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
 #   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
-#   --smtp-url <url> [empty: compose refuses to start until it is set]
+#   --smtp-url-file <path> [none]: read SMTP_URL (it holds the SMTP password) from the first line of a file; `-`
+#     reads it from stdin. Without it or --smtp-url, a run on a terminal prompts for it (hidden) when the .env has
+#     no SMTP_URL yet; otherwise SMTP_URL stays empty and compose refuses to start until it is set.
+#   --smtp-url <url>: still accepted, with a warning: the password lands in the shell history and the process list.
 #   --mail-from <addr> ['Business OS <no-reply@bos.techrida.com>']
 #   --admin-username <name> [bootstrap-admin@bos.techrida.com]
 #   --allow-any-host (no value): accept host names outside bos.techrida.com. Without it every host (from the flags or
@@ -52,6 +56,8 @@ runtime_dir=
 pat_expiration=
 login_pat_expiration=
 smtp_url=
+smtp_url_file=
+smtp_url_argv=
 mail_from='Business OS <no-reply@bos.techrida.com>'
 admin_username=bootstrap-admin@bos.techrida.com
 allow_any_host=
@@ -85,13 +91,36 @@ while [ $# -gt 0 ]; do
     --runtime-dir) runtime_dir=$2 ;;
     --pat-expiration) pat_expiration=$2 ;;
     --login-pat-expiration) login_pat_expiration=$2 ;;
-    --smtp-url) smtp_url=$2 ;;
+    --smtp-url)
+      smtp_url=$2
+      smtp_url_argv=1
+      ;;
+    --smtp-url-file) smtp_url_file=$2 ;;
     --mail-from) mail_from=$2 ;;
     --admin-username) admin_username=$2 ;;
     *) die "unknown flag $flag" ;;
   esac
   shift 2
 done
+
+smtp_flag=--smtp-url
+if [ -n "$smtp_url_file" ]; then
+  [ -z "$smtp_url_argv" ] || die "pass --smtp-url or --smtp-url-file, not both"
+  smtp_flag=--smtp-url-file
+  # $(...) drops the trailing newlines; one trailing CR (a CRLF file) is dropped too. Never echoed. `-` reads fd 0
+  # directly: opening /dev/stdin fails when stdin is a socket.
+  if [ "$smtp_url_file" = - ]; then
+    smtp_url=$(cat) || die "--smtp-url-file: cannot read stdin"
+  else
+    [ -r "$smtp_url_file" ] || die "--smtp-url-file: cannot read $smtp_url_file"
+    smtp_url=$(cat -- "$smtp_url_file") || die "--smtp-url-file: cannot read $smtp_url_file"
+  fi
+  smtp_url=${smtp_url%$'\r'}
+  [[ $smtp_url != *$'\n'* && $smtp_url != *$'\r'* ]] || die "the value of --smtp-url-file contains a newline"
+elif [ -n "$smtp_url_argv" ]; then
+  echo "make-prod-env: warning: --smtp-url leaves the SMTP password in the shell history and the process list;" \
+    "use --smtp-url-file <path> (or - for stdin) instead" >&2
+fi
 
 command -v openssl >/dev/null || die "openssl is required"
 [[ $https_port =~ ^[0-9]+$ ]] || die "--https-port must be a number"
@@ -149,6 +178,13 @@ if [ -z "$allow_any_host" ]; then
         "pass --allow-any-host to use another host"
     fi
   done
+fi
+
+# No SMTP flag, no SMTP_URL in the .env, and a person at a terminal: ask for it, without echoing what is typed.
+if [ -z "$smtp_url_file" ] && [ -z "$smtp_url_argv" ] && [ -z "$(unquote "${have[SMTP_URL]:-}")" ] && [ -t 0 ]; then
+  read -rs -p 'make-prod-env: SMTP_URL (smtps://user:pass@host:465; empty to set it later): ' smtp_url || smtp_url=
+  echo >&2
+  [[ $smtp_url != *$'\r'* ]] || die "the SMTP_URL typed contains a carriage return"
 fi
 
 # The runtime directory: an existing .env decides, so a re-run from another directory never makes a second one.
@@ -210,7 +246,7 @@ set_key() {
 # A single-quoted dotenv value is literal for compose: no `$` interpolation, no escapes. Empty stays empty.
 # Single quotes are refused here, in the main shell (a `die` inside `$(...)` would only end the subshell), and so is
 # a trailing backslash, which compose reads as escaping the closing quote.
-for pair in "--trusted-proxies:$trusted_proxies" "--runtime-dir:$runtime_dir" "--smtp-url:$smtp_url" \
+for pair in "--trusted-proxies:$trusted_proxies" "--runtime-dir:$runtime_dir" "$smtp_flag:$smtp_url" \
   "--mail-from:$mail_from" "--admin-username:$admin_username"; do
   [[ ${pair#*:} != *"'"* ]] || die "${pair%%:*} must not contain a single quote"
   [[ ${pair#*:} != *'\' ]] || die "${pair%%:*} must not end in a backslash"
@@ -320,7 +356,7 @@ else
   echo "make-prod-env: $out: set ${added[*]}"
 fi
 [ -n "${final[SMTP_URL]}" ] ||
-  echo "make-prod-env: SMTP_URL is empty; compose.prod.yaml refuses to start until it is set (--smtp-url)" >&2
+  echo "make-prod-env: SMTP_URL is empty; compose.prod.yaml refuses to start until it is set (--smtp-url-file)" >&2
 case $(unquote "${final[CADDY_TRUSTED_PROXIES]}") in
   '127.0.0.1/8 ::1/128' | 127.0.0.1/8 | 127.0.0.1/32)
     echo "make-prod-env: CADDY_TRUSTED_PROXIES in $out trusts loopback only, but the host edge reaches Caddy from" \

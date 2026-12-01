@@ -4,7 +4,9 @@
 # Add `--profile obs` to start the metrics stack (Prometheus and friends); `--profile files` starts ClamAV, which the
 # upload scan needs. Without it, uploads stay unscanned.
 #
-# Make the .env with `bash infra/scripts/make-prod-env.sh --smtp-url <url>` (fresh secrets, mode 0600, idempotent).
+# Make the .env with `bash infra/scripts/make-prod-env.sh --smtp-url-file <path>` (fresh secrets, mode 0600,
+# idempotent). The file holds the SMTP URL on its first line (`-` reads stdin; on a terminal with no SMTP flag the
+# script prompts without echoing), so the SMTP password never sits in the shell history or the process list.
 # It sets BOS_RUNTIME_DIR, BOS_CA_CERT_PATH and BOS_ZITADEL_ENV_DIR to one absolute runtime directory outside the
 # checkout (default ~/.local/state/bos/runtime), so nothing in production reads the developer directory: the CA file
 # and the seed outputs live there. compose.yaml falls back to BOS_RUNTIME_DIR for the seed outputs when
