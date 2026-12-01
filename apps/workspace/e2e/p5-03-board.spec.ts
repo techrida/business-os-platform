@@ -30,7 +30,11 @@ test('a Kanban drag persists in the new state and all five layouts open', async 
     const destination = board.getByRole('region').filter({ hasNotText: title }).first();
     const state = await destination.getAttribute('aria-label');
     expect(state).toBeTruthy();
+    const moveResponse = page.waitForResponse(
+      (res) => res.request().method() === 'POST' && res.url().endsWith('/move'),
+    );
     await card.dragTo(destination);
+    expect((await moveResponse).status()).toBe(200);
     const moved = board
       .getByRole('region', { name: state!, exact: true })
       .getByRole('button', { name: title, exact: true });

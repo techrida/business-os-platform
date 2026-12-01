@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { signInAs, type Signed } from './helpers/memo-flow';
 import { projectId, capture, captureBoth, fits } from './helpers/p5-project';
 import { fillDateField } from './helpers/date-fields';
-import { approveInboxRequest, pickFromCombobox } from './helpers/fixture-flow';
+import { approveInboxRequest } from './helpers/fixture-flow';
 import { chooseOption, selectByLabel } from './helpers/select';
 
 test.describe.configure({ mode: 'serial' });
@@ -32,7 +32,14 @@ test('the PM plans the team and billing milestone, obtains budget approval and a
     }
     await page.setViewportSize({ width: 1280, height: 844 });
     await page.getByRole('button', { name: 'Add Team Member' }).click();
-    await pickFromCombobox(page, 'Team Member', 'Dev Sales', 'Dev Sales');
+    const memberBox = page.getByRole('combobox', { name: 'Team Member', exact: true });
+    await memberBox.click();
+    await memberBox.fill('Dev Sales');
+    await page
+      .getByRole('option')
+      .filter({ has: page.getByText('Dev Sales', { exact: true }) })
+      .first()
+      .click();
     await page.getByLabel('Project Role').fill('Implementation');
     await fillDateField(page, 'Joined On', '2026-01-01');
     await page.getByRole('button', { name: 'Add Member', exact: true }).click();

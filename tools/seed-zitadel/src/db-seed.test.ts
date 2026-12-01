@@ -728,7 +728,15 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
       code: DEV_FOREIGN_VENDOR.code,
       name: DEV_FOREIGN_VENDOR.name,
     });
-    // The foreign parties have no ZITADEL org, so the tenancy step does not write them.
+    expect(
+      tenancySeed({ staff: 's', customer: 'c', vendor: 'v' }, {}, { foreign_customer: 'acme' })
+        .idpOrgs,
+    ).toContainEqual({
+      zitadelOrgId: 'acme',
+      kind: 'customer',
+      name: DEV_FOREIGN_CUSTOMER.name,
+      party: SEED_PARTIES.foreignCustomer,
+    });
     const codes = tenancySeed({ staff: 's', customer: 'c', vendor: 'v' }).idpOrgs.map(
       (o) => o.party?.code,
     );

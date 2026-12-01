@@ -44,13 +44,14 @@ test('qa fixtures: issue the seeded purchase order', async ({ browser, baseURL }
 });
 
 /**
- * Portal specs read a stored login (storageState) of a customer and of vendors. The dev personas `customer` (Dev Customer
- * Co), `vendor` (Dev Vendor Co, VEND-DEV, approved), `vendor2` (a second approved vendor, own org) and `vendorpending`
- * (a vendor awaiting KYC, own org) sign in to the portal through the real login; the cookies go to .dev/ (git-ignored
- * and outside every uploaded artifact path). The file names are what export-ids.sh hands to the specs.
+ * Save a real portal login for each of the three customer and three vendor personas.
+ * export-ids.sh hands these storageState paths to the specs. Cookies stay in .dev/,
+ * outside version control and uploaded artifacts.
  */
 for (const [key, file] of [
   ['customer', 'portal-customer.json'],
+  ['customer_admin', 'portal-customer-admin.json'],
+  ['foreign_customer', 'portal-foreign-customer.json'],
   ['vendor', 'portal-vendor.json'],
   ['vendor2', 'portal-vendor-b.json'],
   ['vendorpending', 'portal-pending.json'],

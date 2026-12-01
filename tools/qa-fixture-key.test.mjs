@@ -23,6 +23,7 @@ test('a change to fixture inputs or encryption key invalidates the exact cache k
     'packages/db/migrations/0001.sql',
     'tools/seed-zitadel/src/index.ts',
     'apps/workspace/e2e/p4/qa-fixtures-new.spec.ts',
+    'apps/workspace/e2e/p5-01-qa-fixtures.spec.ts',
     'infra/compose/compose.yaml',
     'pnpm-lock.yaml',
   ]) {

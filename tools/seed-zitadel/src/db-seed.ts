@@ -624,10 +624,7 @@ export const DEV_CUSTOMER_CONTACT_PHONES: readonly DevContactPhone[] = [
   { country: 'US', e164: '+14155552671', label: 'work', isPrimary: false },
 ];
 
-/**
- * A foreign customer with no PAN (FX9: only a Nepal party is held to the 9-digit PAN). It has no ZITADEL org, so this
- * step creates its party (SEED_PARTIES.foreignCustomer in index.ts; a test pins the two together).
- */
+/** The US customer uses the party created for its ZITADEL org when present. */
 export const DEV_FOREIGN_CUSTOMER = {
   code: 'CUST-US-DEV',
   name: 'Acme Robotics Inc',
@@ -955,7 +952,7 @@ export async function seedExtraVendor(
 }
 
 /**
- * Creates a dev party with no ZITADEL org behind it, once per code, and returns its id. A party of that code but the
+ * Ensures a dev party exists, once per code, and returns its id. A party of that code but the
  * other kind is an error, not a reuse.
  */
 async function seedBareParty(

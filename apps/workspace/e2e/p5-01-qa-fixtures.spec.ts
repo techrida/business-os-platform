@@ -163,7 +163,7 @@ async function sendQuotation(page: Page, id: string): Promise<void> {
   await expect(page.getByText('Sent', { exact: true }).first()).toBeVisible();
 }
 
-test('sales creates a confirmed order for Dev Customer Co with a 60/20/20 schedule', async ({
+test('qa fixtures: sales creates a confirmed order for Dev Customer Co with a 60/20/20 schedule', async ({
   browser,
   baseURL,
 }) => {

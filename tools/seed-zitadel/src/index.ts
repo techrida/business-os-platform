@@ -34,6 +34,7 @@ import {
 import { seedKernelRows, setSeedActor, type DevPersona } from './db-seed.js';
 import {
   APP_NAME,
+  EXTRA_CUSTOMERS,
   EXTRA_VENDORS,
   ORG_NAMES,
   PERSONAS,
@@ -45,6 +46,7 @@ import {
   personaUsername,
   renderPersonasFile,
   totpSecretsFromFile,
+  type ExtraCustomerKey,
   type ExtraVendorKey,
   type PersonaEntry,
   type RoleKey,
@@ -160,11 +162,7 @@ export const SEED_ENTITY: EntitySeed = {
   name: 'Techrida',
   legalName: 'Techrida Pvt. Ltd.',
 };
-/**
- * The dev parties. `customer` and `vendor` stand behind the customer and vendor ZITADEL orgs (tenancySeed upserts
- * them); the two foreign ones have no org, so the kernel's dev step creates them (DEV_FOREIGN_CUSTOMER and
- * DEV_FOREIGN_VENDOR in db-seed.ts; a test pins the codes together).
- */
+/** Party codes shared by the tenancy and kernel dev seeds. */
 export const SEED_PARTIES = {
   customer: { code: 'CUST-DEV', name: ORG_NAMES.customer },
   vendor: { code: 'VEND-DEV', name: ORG_NAMES.vendor },
@@ -175,10 +173,11 @@ export const SEED_PARTIES = {
 } as const satisfies Record<'customer' | 'vendor' | 'foreignCustomer' | 'foreignVendor', PartySeed>;
 export const STAFF_IDP_ORG_NAME = 'Techrida Staff';
 
-/** The dev stack's tenancy for the three ZITADEL orgs the seed created. */
+/** The dev stack's tenancy for the ZITADEL orgs the seed created. */
 export function tenancySeed(
   orgIds: Record<OrgKind, string>,
   extraVendorOrgIds: Partial<Record<ExtraVendorKey, string>> = {},
+  extraCustomerOrgIds: Partial<Record<ExtraCustomerKey, string>> = {},
 ): TenancySeed {
   return {
     entity: SEED_ENTITY,
@@ -206,6 +205,19 @@ export function tenancySeed(
                 kind: 'vendor',
                 name: v.orgName,
                 party: { code: v.partyCode, name: v.orgName },
+              },
+            ]
+          : [];
+      }),
+      ...EXTRA_CUSTOMERS.flatMap((c): IdpOrgSeed[] => {
+        const zitadelOrgId = extraCustomerOrgIds[c.key];
+        return zitadelOrgId
+          ? [
+              {
+                zitadelOrgId,
+                kind: 'customer',
+                name: c.orgName,
+                party: { code: c.partyCode, name: c.orgName },
               },
             ]
           : [];
@@ -294,29 +306,26 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   // --- Organisations. Staff is the first-instance org; the other two are ours. ---
   const staffOrgId = await api.getDefaultOrgId();
   const orgIds: Record<OrgKind, string> = { staff: staffOrgId, customer: '', vendor: '' };
+  const ensureOrg = async (name: string): Promise<string> => {
+    const existing = await api.findOrgByName(name);
+    if (existing) return existing;
+    const id = await api.createOrg(name);
+    changed(`created organization "${name}"`);
+    return id;
+  };
   for (const kind of ['customer', 'vendor'] as const) {
-    const name = ORG_NAMES[kind];
-    let id = await api.findOrgByName(name);
-    if (!id) {
-      id = await api.createOrg(name);
-      changed(`created organization "${name}"`);
-    }
-    orgIds[kind] = id;
+    orgIds[kind] = await ensureOrg(ORG_NAMES[kind]);
   }
-  // Two more vendors for dev and QA, each in an org of its own (see EXTRA_VENDORS).
   const extraVendorOrgIds: Partial<Record<ExtraVendorKey, string>> = {};
-  for (const vendor of EXTRA_VENDORS) {
-    let id = await api.findOrgByName(vendor.orgName);
-    if (!id) {
-      id = await api.createOrg(vendor.orgName);
-      changed(`created organization "${vendor.orgName}"`);
-    }
-    extraVendorOrgIds[vendor.key] = id;
-  }
-  const orgIdOf = (key: string): string =>
-    (key in extraVendorOrgIds
-      ? extraVendorOrgIds[key as ExtraVendorKey]
-      : orgIds[key as OrgKind]) ?? '';
+  for (const org of EXTRA_VENDORS) extraVendorOrgIds[org.key] = await ensureOrg(org.orgName);
+  const extraCustomerOrgIds: Partial<Record<ExtraCustomerKey, string>> = {};
+  for (const org of EXTRA_CUSTOMERS) extraCustomerOrgIds[org.key] = await ensureOrg(org.orgName);
+  const allOrgIds: Record<string, string> = {
+    ...orgIds,
+    ...extraVendorOrgIds,
+    ...extraCustomerOrgIds,
+  };
+  const orgIdOf = (key: string): string => allOrgIds[key] ?? '';
 
   // --- Project, its roles, and "assert roles on authentication". ---
   const project = await api.findProject(staffOrgId, PROJECT_NAME);
@@ -422,6 +431,11 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   const grantTargets: { orgId: string; name: string; roles: readonly RoleKey[] }[] = [
     { orgId: orgIds.customer, name: ORG_NAMES.customer, roles: CUSTOMER_ORG_ROLES },
     { orgId: orgIds.vendor, name: ORG_NAMES.vendor, roles: ['vendor_user'] },
+    ...EXTRA_CUSTOMERS.map((c) => ({
+      orgId: orgIdOf(c.key),
+      name: c.orgName,
+      roles: CUSTOMER_ORG_ROLES,
+    })),
     ...EXTRA_VENDORS.map((v) => ({
       orgId: orgIdOf(v.key),
       name: v.orgName,
@@ -520,11 +534,11 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
     if (await api.updateLoginPolicy(FORCE_MFA_POLICY)) {
       changed('login policy: forceMfa on, MFA setup not skippable');
     }
-    // The customer org gets its own pinned portal policy (no registration, MFA forced), so an instance
-    // change cannot open it. Same gate as forceMfa: it forces MFA on the customer persona, who must
-    // already have TOTP.
-    if (await api.ensureOrgLoginPolicy(orgIds.customer, PORTAL_LOGIN_POLICY)) {
-      changed('pinned the portal login policy on the customer org');
+    // Pin each customer policy after every persona has a verified authenticator.
+    for (const orgId of [orgIds.customer, ...Object.values(extraCustomerOrgIds)]) {
+      if (await api.ensureOrgLoginPolicy(orgId, PORTAL_LOGIN_POLICY)) {
+        changed(`pinned the portal login policy on customer org ${orgId}`);
+      }
     }
   }
 
@@ -804,7 +818,7 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
 
   // --- Our own tenancy tables (ADR 0027): the TR entity, the parties, ZITADEL org id -> idp_orgs. ---
   const dbChanges = await store.upsertTenancy(
-    tenancySeed(orgIds, extraVendorOrgIds),
+    tenancySeed(orgIds, extraVendorOrgIds, extraCustomerOrgIds),
     correlationId,
   );
   if (dbChanges > 0) changed(`upserted ${dbChanges} tenancy row(s) (entity, parties, idp_orgs)`);

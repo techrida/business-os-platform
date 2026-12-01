@@ -82,8 +82,8 @@ mkdir -p .dev/files .dev/logs
 
 # Both Next apps are built after the API is up: ZITADEL's webhook target is the API on :3001.
 # zitadel-api.env (provisioner token, signing key) is loaded inside these two subshells only: the web apps below never see it.
-(set -a; source .dev/zitadel-api.env; set +a; NODE_ENV=development node apps/api/dist/main.js > .dev/logs/api.log 2>&1 &)
-(set -a; source .dev/zitadel-api.env; set +a; NODE_ENV=development METRICS_PORT=3339 node apps/api/dist/worker.js > .dev/logs/worker.log 2>&1 &)
+(set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE=clamav node apps/api/dist/main.js >> .dev/logs/api.log 2>&1) & echo $! > .dev/api.pid
+(set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE=clamav METRICS_PORT=3339 node apps/api/dist/worker.js >> .dev/logs/worker.log 2>&1) & echo $! > .dev/worker.pid
 for i in $(seq 1 60); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' --cacert .dev/caddy-root.crt https://api.localhost/health/ready || true)" = 200 ] && break
   sleep 3

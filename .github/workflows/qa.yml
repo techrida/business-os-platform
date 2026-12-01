@@ -174,6 +174,19 @@ jobs:
       - uses: ./.github/actions/qa-fixtures
         if: steps.snapshot.outputs.cache-hit != 'true'
 
+      - name: Phase 5 browser fixtures (p5-01)
+        if: steps.snapshot.outputs.cache-hit != 'true'
+        working-directory: apps/workspace
+        env:
+          BOS_E2E_P5: '1'
+          BOS_E2E_P5_FIXTURES: '1'
+          BOS_E2E_NEXT_DEV: '1'
+          BOS_E2E_BRANDED_LOGIN: '1'
+          BASE_URL: https://app.localhost
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
+          BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
+        run: pnpm exec playwright test --project=dev --workers=1 p5-01-qa-fixtures.spec.ts --output=test-results-fixtures
+
       - uses: ./.github/actions/qa-timings
         if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-')
         with:
@@ -276,6 +289,19 @@ jobs:
       - uses: ./.github/actions/qa-fixtures
         if: needs.fixtures.result == 'skipped'
 
+      - name: Phase 5 browser fixtures (p5-01)
+        if: needs.fixtures.result == 'skipped'
+        working-directory: apps/workspace
+        env:
+          BOS_E2E_P5: '1'
+          BOS_E2E_P5_FIXTURES: '1'
+          BOS_E2E_NEXT_DEV: '1'
+          BOS_E2E_BRANDED_LOGIN: '1'
+          BASE_URL: https://app.localhost
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
+          BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
+        run: pnpm exec playwright test --project=dev --workers=1 p5-01-qa-fixtures.spec.ts --output=test-results-fixtures
+
       - name: Renew portal sessions from cached fixtures
         if: needs.fixtures.outputs.reused == 'true'
         env:
@@ -284,7 +310,7 @@ jobs:
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
         working-directory: apps/workspace
         run: |
-          pnpm exec playwright test --project=dev p4/qa-fixtures.spec --grep 'qa fixtures: portal sign-in state' --fully-parallel --workers=4
+          pnpm exec playwright test --project=dev p4/qa-fixtures.spec --grep 'qa fixtures: portal sign-in state' --fully-parallel --workers=6
 
       # The env-gated specs (BOS_E2E_P4 and the *_ID variables) run against these fixtures instead of skipping.
       - name: Export the fixture ids to the spec environment
@@ -339,9 +365,26 @@ jobs:
           shard=(--shard="$SHARD")
           targets=("${filter[@]}")
           if [ "${#filter[@]}" -gt 0 ]; then
+            mapfile -t targets < <(node -e '
+              const { readdirSync } = require("node:fs");
+              const res = process.argv.slice(1).map((p) => new RegExp(p, "i"));
+              const walk = (d, pre) => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+                e.isDirectory() ? walk(d + "/" + e.name, pre + e.name + "/") : e.name.endsWith(".spec.ts") ? [pre + e.name] : []
+              );
+              for (const f of walk("e2e", "e2e/").sort()) {
+                if (!/^e2e\/p5-/.test(f) && res.some((r) => r.test(f))) console.log(f);
+              }
+            ' "${filter[@]}")
+            if (( ${#targets[@]} == 0 )); then echo "No non-Phase-5 workspace specs match the filter."; exit 0; fi
             extra+=(--pass-with-no-tests)
           elif [ -n "$LIST" ]; then
             mapfile -t targets < "../../.github/qa/$LIST.txt"
+            regular=()
+            for target in "${targets[@]}"; do
+              [[ $target == e2e/p5-*.spec.ts ]] || regular+=("$target")
+            done
+            targets=("${regular[@]}")
+            if (( ${#targets[@]} == 0 )); then echo "Only Phase 5 specs on this shard."; exit 0; fi
             shard=()
           fi
           pnpm exec playwright test --project=dev "${shard[@]}" --repeat-each="$REPEAT_EACH" --grep-invert "$skip" "${extra[@]}" "${targets[@]}"
@@ -377,8 +420,77 @@ jobs:
         run: |
           read -r -a filter <<< "$SPEC_FILTER"
           extra=()
-          if [ "${#filter[@]}" -gt 0 ]; then extra+=(--pass-with-no-tests); fi
-          pnpm --filter @bos/portal exec playwright test --repeat-each="$REPEAT_EACH" "${extra[@]}" "${filter[@]}"
+          targets=("${filter[@]}")
+          if [ "${#filter[@]}" -gt 0 ]; then
+            mapfile -t targets < <(cd apps/portal && node -e '
+              const { readdirSync } = require("node:fs");
+              const res = process.argv.slice(1).map((p) => new RegExp(p, "i"));
+              const walk = (d, pre) => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+                e.isDirectory() ? walk(d + "/" + e.name, pre + e.name + "/") : e.name.endsWith(".spec.ts") ? [pre + e.name] : []
+              );
+              for (const f of walk("e2e", "e2e/").sort()) {
+                if (!/^e2e\/p5-/.test(f) && res.some((r) => r.test(f))) console.log(f);
+              }
+            ' "${filter[@]}")
+            if (( ${#targets[@]} == 0 )); then echo "No non-Phase-5 portal specs match the filter."; exit 0; fi
+            extra+=(--pass-with-no-tests)
+          else
+            mapfile -t targets < <(cd apps/portal && find e2e -name "*.spec.ts" ! -name "p5-*.spec.ts" | sort)
+            (( ${#targets[@]} > 0 ))
+          fi
+          pnpm --filter @bos/portal exec playwright test --repeat-each="$REPEAT_EACH" "${extra[@]}" "${targets[@]}"
+
+      - name: Phase 5 browser journey (p5-02..p5-11, single worker)
+        if: ${{ !cancelled() && matrix.mode == 'specs' && (matrix.portal || (!matrix.list && matrix.id == '1')) }}
+        env:
+          BOS_E2E_RECORD: '1'
+          PORTAL_E2E_BASE_URL: https://portal.localhost
+          SPEC_FILTER: ${{ inputs.spec_filter }}
+          REPEAT_EACH: ${{ inputs.repeat_each || '1' }}
+          BOS_E2E_NEXT_DEV: '1'
+          BOS_E2E_BRANDED_LOGIN: '1'
+          BASE_URL: https://app.localhost
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
+          BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
+        run: |
+          [[ $REPEAT_EACH =~ ^[1-9][0-9]*$ ]] || { echo "repeat_each must be a positive integer" >&2; exit 2; }
+          read -r -a filter <<< "$SPEC_FILTER"
+          if [ "${#filter[@]}" -gt 0 ]; then
+            matched=$(node -e '
+              const { readdirSync } = require("node:fs");
+              const res = process.argv.slice(1).map((p) => new RegExp(p, "i"));
+              const files = [
+                ...readdirSync("apps/workspace/e2e").filter((f) => /^p5-.*\.spec\.ts$/.test(f)).map((f) => "e2e/" + f),
+                ...readdirSync("apps/portal/e2e").filter((f) => /^p5-.*\.spec\.ts$/.test(f)).map((f) => "e2e/" + f),
+              ];
+              console.log(files.some((f) => res.some((r) => r.test(f))) ? "1" : "0");
+            ' "${filter[@]}")
+            if [ "$matched" != "1" ]; then echo "Spec filter matched no Phase 5 specs."; exit 0; fi
+          fi
+          workspace() {
+            local report="$1"
+            shift
+            BOS_E2E_REPORT_DIR="playwright-report/$report" pnpm --filter @bos/workspace exec playwright test --project=dev --workers=1 --repeat-each=1 --output="test-results/$report" "$@"
+          }
+          portal() {
+            local out="$1"
+            shift
+            pnpm --filter @bos/portal exec playwright test --workers=1 --repeat-each=1 --output="test-results/$out" "$@"
+          }
+          for ((pass = 1; pass <= REPEAT_EACH; pass++)); do
+            if (( pass > 1 )); then
+              BOS_E2E_P5_FIXTURES=1 workspace "p5-fixtures-pass-$pass" p5-01-qa-fixtures.spec.ts
+              export BOS_E2E_P5_PROJECT_ID="$(node -p "require('./.dev/p5-fixture-ids.json').projectId")"
+            fi
+            workspace "p5-workspace-pass-$pass" p5-02-project-plan.spec.ts p5-03-board.spec.ts p5-04-change-request.spec.ts p5-05-timesheet-approval.spec.ts p5-06-timesheet-layout.spec.ts
+            portal "p5-portal-pass-$pass" p5-07-company-users.spec.ts p5-08-project-discussion.spec.ts p5-09-project.spec.ts
+            (
+              trap "bash .github/qa/scan-mode.sh clamav || exit 1" EXIT
+              bash .github/qa/scan-mode.sh off
+              BOS_E2E_P5_SCAN_OFF=1 portal "p5-scan-off-pass-$pass" p5-10-unscanned-evidence.spec.ts
+            )
+            workspace "p5-uat-pass-$pass" p5-11-uat-closure.spec.ts
+          done
 
       # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). The job fails when the p95 of the
       # successful Approves is over the configured page limit; the repository variable QA_APPROVE_P95_LIMIT_MS overrides

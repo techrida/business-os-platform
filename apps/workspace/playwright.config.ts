@@ -56,6 +56,7 @@ const wantsDev = selected.length === 0 || selected.includes('dev');
 const wantsHttpsProd = selected.length === 0 || selected.includes('prod');
 const tlsOrigins = [
   ...(wantsDev ? [devBaseURL, authOrigin] : []),
+  ...(wantsDev && process.env.PORTAL_E2E_BASE_URL ? [process.env.PORTAL_E2E_BASE_URL] : []),
   ...(wantsHttpsProd && prodBaseURL.startsWith('https:') ? [prodBaseURL, authOrigin] : []),
 ];
 const launchArgs = devCaLaunchArgs([...new Set(tlsOrigins)], caFile);
