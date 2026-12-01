@@ -1,4 +1,4 @@
-import { addPortalUatObservation } from '@/lib/api-projects';
+import { addPortalUatObservation, getPortalUatSession } from '@/lib/api-projects';
 import { customerRoute, idempotencyKey, readBody } from '@/app/api/projects/_lib/route-helpers';
 
 export const runtime = 'nodejs';
@@ -12,7 +12,9 @@ export async function POST(req: Request, ctx: Context) {
     req,
     [id, sessionId],
     'Could not save the observation. Please try again.',
-    async (session) =>
-      addPortalUatObservation(session, id, sessionId, await readBody(req), idempotencyKey(req)),
+    async (session) => {
+      await addPortalUatObservation(session, id, sessionId, await readBody(req), idempotencyKey(req));
+      return getPortalUatSession(session, id, sessionId);
+    },
   );
 }

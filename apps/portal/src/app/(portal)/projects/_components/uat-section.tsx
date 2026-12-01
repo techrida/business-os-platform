@@ -251,6 +251,8 @@ function UatDialog({
   const [error, setError] = useState('');
   const pending = useRef(false);
   const [observationKey] = useState(projectWriteKey);
+  const [reviewedVersion] = useState(session.version);
+  const changedSinceOpen = !observing && session.version !== reviewedVersion;
   const base = `/api/projects/${projectId}`;
   const endpoint = `${base}/uat/${session.id}`;
   const needsObservation = !observing && decision !== 'accept' && session.observations.length === 0;
@@ -260,6 +262,11 @@ function UatDialog({
     event.preventDefault();
     if (pending.current || uploading) return;
     setError('');
+    if (changedSinceOpen) {
+      return setError(
+        'This UAT package changed while you were reviewing it. Close this dialog and review the latest version.',
+      );
+    }
     if (needsObservation && !rows.length) {
       return setError(
         decision === 'reject'
@@ -282,24 +289,20 @@ function UatDialog({
     try {
       if (observing) {
         const body = { ...observations[0], documentIds: files.map((file) => file.documentId) };
-        const created = await postProject(
+        const updated = await postProject(
           `${endpoint}/observations`,
           body,
-          PortalUatSessionSchema.shape.observations.element,
+          PortalUatSessionSchema,
           observationKey(body),
         );
-        onChange({
-          ...session,
-          observations: [...session.observations, created],
-          version: session.version + 1,
-        });
+        onChange(updated);
         notify('Observation added.');
         router.refresh();
       } else {
         const updated = await postProject(
           `${endpoint}/sign-off`,
           {
-            expectedVersion: session.version,
+            expectedVersion: reviewedVersion,
             decision,
             comment: comment.trim(),
             observations,
