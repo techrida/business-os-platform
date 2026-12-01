@@ -241,9 +241,14 @@ async function foreignMutation(path: string, body: object) {
   expect(await deliveryState(), 'foreign mutation changed delivery state: ' + path).toEqual(before);
 }
 
-async function upload(path: string, who: string, filename: string) {
+async function upload(
+  path: string,
+  who: string,
+  filename: string,
+  owner?: { ownerType: string; ownerId: string },
+) {
   const pdf = minimalPdf();
-  const body = { filename, declaredMime: 'application/pdf', sizeBytes: pdf.length };
+  const body = { ...owner, filename, declaredMime: 'application/pdf', sizeBytes: pdf.length };
   const isPortal = path.startsWith('/v1/portal/projects/');
   if (isPortal) await foreignMutation(path, body);
   const created = await post<{ documentId: string; uploadPath: string }>(path, who, body);
@@ -930,17 +935,39 @@ describe('P5 projects and delivery lifecycle', () => {
       customerVisible: true,
       salesOrderScheduleLineSeq: 3,
     });
+    const fileName = 'UAT test plan.pdf';
+    const packageFile = await upload('/v1/documents', 'pm', fileName, {
+      ownerType: 'project_shared_document',
+      ownerId: project.id,
+    });
     const session = await post<UatSessionDto>('/v1/uat-sessions', 'pm', {
       projectId: project.id,
       milestoneId: uatMilestone.id,
       title: 'Acceptance testing',
+      documentIds: [packageFile],
       testCases: [{ title: 'Verify reporting' }],
     });
+    const sessionsPath = portal() + '/uat';
+    const linkPath = portal() + '/documents/' + packageFile + '/link';
+    expect(await get<PortalUatSession[]>(sessionsPath, 'admin')).toEqual([]);
+    await call('get', linkPath, 'admin', undefined, 404);
     await post('/v1/uat-sessions/' + session.id + '/send', 'pm', {
       expectedVersion: session.version,
     });
     const path = portal() + '/uat/' + session.id;
     uat = await get<PortalUatSession>(path, 'admin');
+    const files = [{ documentId: packageFile, fileName, scanned: false }];
+    expect(uat.documents).toEqual(files);
+    const listed = await get<PortalUatSession[]>(sessionsPath, 'admin');
+    expect(listed.map((s) => ({ id: s.id, documents: s.documents }))).toEqual([
+      { id: session.id, documents: files },
+    ]);
+    const link = await get<{ url: string }>(linkPath, 'admin');
+    const download = await t.http().get(link.url);
+    expect(download.status).toBe(200);
+    expect(download.body).toEqual(minimalPdf());
+    await call('get', path, 'other', undefined, 404);
+    await call('get', linkPath, 'other', undefined, 404);
     const stale = uat.version;
     const observation = { severity: 'critical', description: 'Critical reporting issue' };
     await foreignMutation(path + '/observations', observation);
