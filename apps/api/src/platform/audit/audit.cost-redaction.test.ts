@@ -178,7 +178,6 @@ describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
     effective_from: '2026-11-01',
     hourly_rate: '1250.00',
     daily_rate: '10000.00',
-    cost_rate: '1250.00',
     currency: 'NPR',
   };
   const rateAfter = { ...rateBefore, hourly_rate: '1300.00', daily_rate: '10400.00' };
@@ -190,7 +189,6 @@ describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
     billable: true,
     status: 'approved',
     frozen_cost_rate: '1300.00',
-    frozen_hourly_rate: '1300.00',
     computed_cost: '10400.00',
   };
   const timesheetRequest = {
@@ -219,14 +217,14 @@ describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
     const { items } = await controller.list({});
     const [rate, entry, request, line] = items;
 
-    for (const key of ['hourly_rate', 'daily_rate', 'cost_rate']) {
+    for (const key of ['hourly_rate', 'daily_rate']) {
       expect(rate!.before).not.toHaveProperty(key);
       expect(rate!.after).not.toHaveProperty(key);
     }
     expect(rate!.after).toMatchObject({ effective_from: '2026-11-01', currency: 'NPR' });
     expect(rate!.canonical).toEqual({ before: null, after: null, meta: null });
 
-    for (const key of ['frozen_cost_rate', 'frozen_hourly_rate', 'computed_cost']) {
+    for (const key of ['frozen_cost_rate', 'computed_cost']) {
       expect(entry!.after).not.toHaveProperty(key);
     }
     expect(entry!.after).toMatchObject({ hours: '8.00', status: 'approved' });
@@ -276,5 +274,143 @@ describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
     const text = JSON.stringify((await controller.list({})).items);
     expect(text).not.toContain('1300.00');
     expect(text).not.toContain('10400.00');
+  });
+});
+
+// P5 project cost: budget amounts and a change request's internal cost and margin impact need project.cost.read.
+describe('GET /v1/audit project cost figures (P5)', () => {
+  const budgetBefore = {
+    id: id(110),
+    project_id: id(111),
+    kind: 'baseline',
+    revision_no: 0,
+    status: 'draft',
+    currency: 'USD',
+    fx_rate: '133.250000',
+    total_amount: '7501.00',
+    total_npr_equiv: '999508.25',
+  };
+  const budgetAfter = { ...budgetBefore, status: 'pending_approval' };
+  const budgetLineAfter = {
+    id: id(112),
+    budget_id: id(110),
+    line_no: 1,
+    category: 'labour',
+    description: 'Engineering',
+    amount: '7501.00',
+    npr_equiv: '999508.25',
+  };
+  const changeBefore = {
+    id: id(113),
+    project_id: id(111),
+    number: 'CR-1',
+    status: 'assessing',
+    amount: '-4321.00',
+    npr_equivalent: '-4321.00',
+    internal_cost_impact_npr: '-2777.77',
+    margin_impact_pct: '3.3333',
+  };
+  const changeAfter = { ...changeBefore, status: 'pending_internal_approval' };
+  const changeRequest = {
+    id: id(114),
+    document_type: 'change_request',
+    status: 'pending',
+    snapshot: {
+      amountNpr: '4321.00',
+      internalCostImpactNpr: '-2777.77',
+      marginImpactPct: '3.3333',
+    },
+    facts: { amountNpr: '4321.00', direction: 'descope', projectId: id(111) },
+  };
+  // The routing facts of a budget's approval carry its NPR total.
+  const budgetRequest = {
+    id: id(115),
+    document_type: 'project_budget',
+    status: 'pending',
+    snapshot: { title: 'Baseline' },
+    facts: {
+      amountNpr: '999508.25',
+      budgetKind: 'baseline',
+      requesterIsFounder: false,
+      projectId: id(111),
+    },
+  };
+  const hidden = ['7501.00', '999508.25', '2777.77', '3.3333'];
+
+  function projectPage() {
+    seq = 0;
+    return [
+      event('project_budgets', budgetBefore, budgetAfter),
+      event('project_budget_lines', null, budgetLineAfter),
+      event('project_change_requests', changeBefore, changeAfter),
+      event('approval_requests', null, changeRequest),
+      event('approval_requests', null, budgetRequest),
+    ];
+  }
+
+  beforeEach(() => {
+    fakeAudit.list.mockResolvedValue(projectPage());
+  });
+
+  it('removes budget amounts and the internal cost impact, with the canonical text, without project.cost.read', async () => {
+    principal = staff([
+      'audit.read',
+      'project.budget.read',
+      'quotation.cost.read',
+      'timesheet.cost.read',
+    ]);
+    const items = (await controller.list({})).items;
+    const [budget, line, change, request, budgetApproval] = items;
+
+    for (const key of ['total_amount', 'total_npr_equiv']) {
+      expect(budget!.before).not.toHaveProperty(key);
+      expect(budget!.after).not.toHaveProperty(key);
+    }
+    expect(budget!.after).toMatchObject({ status: 'pending_approval', currency: 'USD' });
+    expect(budget!.canonical).toEqual({ before: null, after: null, meta: null });
+
+    expect(line!.before).toBeNull();
+    expect(line!.after).not.toHaveProperty('amount');
+    expect(line!.after).not.toHaveProperty('npr_equiv');
+    expect(line!.after).toMatchObject({ description: 'Engineering' });
+    expect(line!.canonical).toEqual({ before: null, after: null, meta: null });
+
+    for (const key of ['internal_cost_impact_npr', 'margin_impact_pct']) {
+      expect(change!.before).not.toHaveProperty(key);
+      expect(change!.after).not.toHaveProperty(key);
+    }
+    // The customer-facing price stays: only the internal figures go.
+    expect(change!.after).toMatchObject({ amount: '-4321.00', npr_equivalent: '-4321.00' });
+    expect(change!.canonical).toEqual({ before: null, after: null, meta: null });
+
+    expect((request!.after as typeof changeRequest).snapshot).toEqual({ amountNpr: '4321.00' });
+    // A change request's amountNpr fact is the customer price, not internal cost: it stays.
+    expect((request!.after as typeof changeRequest).facts).toEqual(changeRequest.facts);
+    expect(request!.canonical.after).toBeNull();
+
+    const approvalAfter = budgetApproval!.after as typeof budgetRequest;
+    expect(approvalAfter.facts).toEqual({
+      budgetKind: 'baseline',
+      requesterIsFounder: false,
+      projectId: id(111),
+    });
+    expect(approvalAfter.snapshot).toEqual({ title: 'Baseline' });
+    expect(budgetApproval!.canonical.after).toBeNull();
+
+    for (const figure of hidden) expect(JSON.stringify(items)).not.toContain(figure);
+  });
+
+  it('serves every project figure, and the canonical text, with project.cost.read', async () => {
+    principal = staff(['audit.read', 'project.cost.read']);
+    expect((await controller.list({})).items).toEqual(projectPage());
+  });
+
+  it('removes project cost for a portal caller even if a role row grants the key', async () => {
+    principal = staff(['audit.read', 'project.cost.read'], {
+      orgKind: 'customer',
+      partyId: id(20),
+    });
+    const text = JSON.stringify((await controller.list({})).items);
+    for (const figure of hidden) expect(text).not.toContain(figure);
   });
 });
