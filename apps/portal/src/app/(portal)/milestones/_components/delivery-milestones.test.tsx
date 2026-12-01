@@ -212,6 +212,28 @@ it('keeps billing available when projects are forbidden', async () => {
   await render();
   expect(host.textContent).toContain('No orders yet');
 });
+it('keeps milestones visible and says so when their shared files fail to load', async () => {
+  api.documents.mockRejectedValue(new ApiError(503, 'Busy'));
+  await render();
+  expect(host.textContent).toContain('Handover');
+  expect(host.textContent).toContain('Shared files could not be loaded.');
+  expect(host.textContent).not.toContain('No files shared yet.');
+  expect(host.querySelector('[role=status]')).toBeNull();
+});
+it('tells the customer when project milestones could not be loaded, and keeps billing', async () => {
+  api.projects.mockRejectedValue(new ApiError(503, 'Busy'));
+  await render();
+  expect(host.querySelector('[role=status]')?.textContent).toContain(
+    'Some project milestones could not be loaded.',
+  );
+  expect(host.textContent).toContain('No orders yet');
+  api.projects.mockResolvedValue([project]);
+  api.milestones.mockRejectedValue(new ApiError(500, 'Broken'));
+  await render();
+  expect(host.querySelector('[role=status]')?.textContent).toContain(
+    'Some project milestones could not be loaded.',
+  );
+});
 it('redirects when optional document loading discovers an expired session', async () => {
   api.documents.mockRejectedValue(new ApiError(401, 'Expired'));
   await expect(MilestonesPage()).rejects.toThrow('/auth/login?returnTo=%2Fmilestones');
