@@ -9,7 +9,11 @@ import {
   uatWaivers,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import type { UatObservationInput, UatSignOffBody } from '@bos/contracts';
+import {
+  PortalUatSessionSchema,
+  type UatObservationInput,
+  type UatSignOffBody,
+} from '@bos/contracts';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -79,6 +83,14 @@ afterAll(async () => {
   }
 });
 
+async function signedDocument(sessionId: string) {
+  const { documentId } = await seedPmDocument(f.db, f.scope, {
+    ownerType: 'uat_package',
+    ownerId: sessionId,
+  });
+  return documentId;
+}
+
 async function sent(billing = true, trigger: 'uat' | 'delivery' = 'uat') {
   f.as('pmo');
   const customerPartyId = await f.seedCustomer();
@@ -128,7 +140,7 @@ async function sent(billing = true, trigger: 'uat' | 'delivery' = 'uat') {
     expectedVersion: session.version,
     milestoneId,
     projectId,
-    signedDocumentId: documentId,
+    signedDocumentId: await signedDocument(session.id),
   };
 }
 type Sent = Awaited<ReturnType<typeof sent>>;
@@ -138,7 +150,7 @@ const obs = (severity: UatObservationInput['severity'] = 'critical'): UatObserva
   documentIds: [],
 });
 function decide(
-  s: Sent,
+  s: Omit<Sent, 'signedDocumentId'> & { signedDocumentId: string | null },
   decision: UatSignOffBody['decision'],
   observations: UatObservationInput[] = [],
 ) {
@@ -205,7 +217,8 @@ it.each(['fixed', 'closed'] as const)(
   async (status) => {
     const bill = vi.spyOn(sales, 'markBillableFromDelivery'),
       s = await sent();
-    let session = await decide(s, 'accept_with_observations', [obs(), obs()]);
+    await decide(s, 'accept_with_observations', [obs(), obs()]);
+    let session = await service.get(s.sessionId);
     for (const o of session.observations) {
       expect(bill).not.toHaveBeenCalled();
       session = await service.resolveObservation(s.sessionId, o.id, status, session.version);
@@ -223,7 +236,12 @@ it.each(['reject', 'return'] as const)(
     const session = await decide(s, 'accept_with_observations', [obs(), obs('minor'), obs()]);
     const critical = session.observations.filter((o) => o.severity === 'critical'),
       minor = session.observations.find((o) => o.severity === 'minor')!;
-    await service.resolveObservation(s.sessionId, critical[1]!.id, 'fixed', session.version);
+    await service.resolveObservation(
+      s.sessionId,
+      critical[1]!.id,
+      'fixed',
+      (await service.get(s.sessionId)).version,
+    );
     for (const id of [minor.id, critical[1]!.id, randomUUID()])
       await expect(request(s, [id])).rejects.toMatchObject({
         status: 422,
@@ -345,15 +363,8 @@ it('checks the portal customer, advances the session version and checks waiver m
   expect(observation.status).toBe('open');
   await expect(decide(s, 'reject', [obs()])).rejects.toMatchObject({ status: 409 });
   const start = vi.spyOn(f.lifecycle, 'transitionToUat');
-  const another = await service.create({
-    projectId: s.projectId,
-    title: 'Follow-up',
-    testCases: [{ title: 'Regression' }],
-    documentIds: [],
-  });
-  const sentAgain = await service.send(another.id, another.version);
+  const second = await anotherSession(s);
   expect(start).not.toHaveBeenCalled();
-  const second = { ...s, sessionId: another.id, expectedVersion: sentAgain.version };
   const accepted = await decide(second, 'accept_with_observations', [obs()]);
   await expect(request(second, [observation.id])).rejects.toMatchObject({
     status: 422,
@@ -365,15 +376,21 @@ it('checks the portal customer, advances the session version and checks waiver m
   expect(closure).not.toHaveBeenCalled();
 });
 
-async function anotherSession(s: Sent) {
+async function anotherSession(s: Sent, milestoneId?: string) {
   const draft = await service.create({
     projectId: s.projectId,
+    milestoneId,
     title: 'Follow-up',
     documentIds: [],
     testCases: [{ title: 'Follow-up test' }],
   });
   const session = await service.send(draft.id, draft.version);
-  return { ...s, sessionId: session.id, expectedVersion: session.version };
+  return {
+    ...s,
+    sessionId: session.id,
+    expectedVersion: session.version,
+    signedDocumentId: await signedDocument(session.id),
+  };
 }
 function addCritical(s: Sent) {
   return f.projectTx((tx) =>
@@ -426,25 +443,85 @@ it('leaves a milestone with a delivery trigger pending on sign-off', async () =>
 });
 it('refuses staff package documents as a substitute for customer sign-off evidence', async () => {
   const s = await sent();
-  expect((await service.get(s.sessionId)).documentIds).toContain(s.signedDocumentId);
-
+  const [staffDocumentId] = (await service.get(s.sessionId)).documentIds;
   await expect(
-    f.projectTx((tx) =>
-      service.recordCustomerUatDecision(
-        tx,
-        f.scope,
-        { kind: 'user', id: f.users.sales, correlationId: randomUUID() },
-        {
-          sessionId: s.sessionId,
-          customerPartyId: s.customerPartyId,
-          expectedVersion: s.expectedVersion,
-          decision: 'accept',
-          observations: [],
-        },
-      ),
-    ),
-  ).rejects.toMatchObject({ status: 422, response: { code: 'sign_off_evidence_required' } });
+    decide({ ...s, signedDocumentId: staffDocumentId! }, 'accept'),
+  ).rejects.toMatchObject({
+    status: 422,
+    response: { code: 'invalid_evidence_document' },
+  });
   expect((await service.get(s.sessionId)).status).toBe('sent_to_customer');
+});
+it('requires signed evidence when critical observations defer billable acceptance', async () => {
+  const s = await sent();
+  await expect(
+    decide({ ...s, signedDocumentId: null }, 'accept_with_observations', [obs()]),
+  ).rejects.toMatchObject({ status: 422, response: { code: 'sign_off_evidence_required' } });
+  expect(await service.get(s.sessionId)).toMatchObject({
+    status: 'sent_to_customer',
+    version: s.expectedVersion,
+    observations: [],
+  });
+});
+it('returns only portal contract fields for observations and decisions', async () => {
+  const s = await sent();
+  const observation = await addCritical(s);
+  expect(PortalUatSessionSchema.shape.observations.element.parse(observation)).toEqual(observation);
+  const decision = await decide(
+    { ...s, expectedVersion: s.expectedVersion + 1 },
+    'accept_with_observations',
+    [obs('minor')],
+  );
+  expect(PortalUatSessionSchema.parse(decision)).toEqual(decision);
+  expect(decision.milestoneTitle).toBe('Delivery');
+  expect(decision.observations).toContainEqual(observation);
+});
+it('bills a second milestone by waiver and the first by its signed acceptance', async () => {
+  const a = await sent();
+  const salesOrderId = (await milestone(a.milestoneId))!.salesOrderId!;
+  const milestoneId = randomUUID();
+  await f.systemTx(async (tx) => {
+    await tx
+      .update(billingScheduleLines)
+      .set({ trigger: 'uat' })
+      .where(
+        and(eq(billingScheduleLines.salesOrderId, salesOrderId), eq(billingScheduleLines.seq, 1)),
+      );
+    await tx.insert(projectMilestones).values({
+      ...f.scope,
+      id: milestoneId,
+      projectId: a.projectId,
+      seq: 2,
+      title: 'Second milestone',
+      salesOrderId,
+      salesOrderScheduleLineSeq: 1,
+      billingStatus: 'pending',
+    });
+  });
+  const b = await anotherSession(a, milestoneId);
+  const decision = await decide(b, 'accept_with_observations', [obs()]);
+  await decide(a, 'accept');
+  const bill = vi.spyOn(sales, 'markBillableFromDelivery');
+  const w = await request(b, [decision.observations[0]!.id]);
+  await act(w.approvalRequestId, 'approve');
+  expect(bill).toHaveBeenCalledTimes(2);
+  expect(bill.mock.calls.map((call) => call[3])).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        milestoneId: a.milestoneId,
+        trigger: 'uat_sign_off',
+        waiverApprovalRequestId: null,
+        evidenceDocumentIds: [a.signedDocumentId],
+      }),
+      expect.objectContaining({
+        milestoneId,
+        trigger: 'waiver_approved',
+        waiverApprovalRequestId: w.approvalRequestId,
+      }),
+    ]),
+  );
+  for (const id of [a.milestoneId, milestoneId])
+    expect(await milestone(id)).toMatchObject({ billingStatus: 'billable' });
 });
 it('waives an observation before acceptance without closing UAT or billing', async () => {
   const s = await sent(),
@@ -484,15 +561,13 @@ it('sends a bell notification only to active portal users of the project custome
     [`uat.sent:${next.sessionId}:%`],
   );
   expect(rows).toEqual(
-    [first, second]
-      .sort()
-      .map((userId) => ({
-        user_id: userId,
-        title: `${project.code}: UAT ready for review`,
-        body: 'Acceptance testing package "Follow-up" is ready for your review.',
-        link: `/projects/${s.projectId}`,
-        dedupe_key: `uat.sent:${next.sessionId}:${userId}`,
-      })),
+    [first, second].sort().map((userId) => ({
+      user_id: userId,
+      title: `${project.code}: UAT ready for review`,
+      body: 'Acceptance testing package "Follow-up" is ready for your review.',
+      link: `/projects/${s.projectId}`,
+      dedupe_key: `uat.sent:${next.sessionId}:${userId}`,
+    })),
   );
 });
 it('serializes document removal behind uncommitted sign-off and preserves the signed package', async () => {
