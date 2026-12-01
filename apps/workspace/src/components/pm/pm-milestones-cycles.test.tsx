@@ -326,6 +326,54 @@ it('uploads a clean file, explicitly publishes its selected kind, and confirms r
   );
 });
 
+it('blocks publishing while a second shared document is uploading, then publishes its returned ID', async () => {
+  mounted = await mountForm(<PmMilestonesView {...milestoneProps} />);
+  await selectFile('clean');
+  let resolveUpload!: (response: Response) => void;
+  request.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveUpload = resolve;
+    }),
+  );
+  const nextFile = { ...file, documentId: id(72), filename: 'Checklist.pdf' };
+  const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+  const chosen = new File(['checklist'], nextFile.filename, { type: nextFile.mimeType });
+  Object.defineProperty(input, 'files', { configurable: true, value: [chosen] });
+  await act(() => Promise.resolve(input.dispatchEvent(new Event('change', { bubbles: true }))));
+  const firstPublish = button(/publish to customer portal/i);
+  expect(blocked(firstPublish)).toBe(true);
+  await click(firstPublish);
+  expect(request).toHaveBeenCalledTimes(2);
+
+  await act(() => Promise.resolve(resolveUpload(Response.json(nextFile))));
+  expect(blocked(button(/publish to customer portal/i))).toBe(false);
+  const row = Array.from(document.querySelectorAll('li')).find((li) =>
+    li.textContent?.includes(nextFile.filename),
+  );
+  if (!row) throw new Error('Missing uploaded document row');
+  const publish = button(/publish to customer portal/i, row);
+  expect(blocked(publish)).toBe(false);
+  request.mockResolvedValueOnce(
+    Response.json({
+      id: id(73),
+      projectId: project.id,
+      documentId: nextFile.documentId,
+      kind: 'deliverable',
+      sharedBy: 'staff',
+      sharedByUserId: self,
+      createdAt: now,
+    }),
+  );
+  await click(publish);
+  expect(request).toHaveBeenLastCalledWith(
+    base + '/shared-documents',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ documentId: nextFile.documentId, kind: 'deliverable' }),
+    }),
+  );
+});
+
 it.each(['quarantined', 'infected'] as const)(
   'explains why a %s file cannot be published',
   async (status) => {
