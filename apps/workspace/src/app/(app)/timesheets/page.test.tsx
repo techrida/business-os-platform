@@ -155,6 +155,27 @@ describe('Timesheets page permissions and hydration', () => {
       'You do not have access to your timesheet entries.',
     );
   });
+  it('hides Approvals from a non-approver whose inbox answers an empty list', async () => {
+    mocks.getInboxPage.mockResolvedValue({ items: [], total: 0 });
+    mounted = await mountForm(
+      await TimesheetsPage({ searchParams: Promise.resolve({ tab: 'approvals' }) }),
+    );
+    expect(mounted.container.textContent).not.toContain('Approvals');
+    expect(mocks.listTimesheetEntries).toHaveBeenCalled();
+  });
+  it('shows an empty Approvals tab to a holder of the approval grant', async () => {
+    mocks.getGrants.mockResolvedValue(
+      new Map([
+        ['timesheet.read', 'own'],
+        ['approvals.requests.act', 'all'],
+      ]),
+    );
+    mocks.getInboxPage.mockResolvedValue({ items: [], total: 0 });
+    mounted = await mountForm(
+      await TimesheetsPage({ searchParams: Promise.resolve({ tab: 'approvals' }) }),
+    );
+    expect(mounted.container.textContent).toContain('Approvals');
+  });
   it('shows an approval snapshot and its person when the inbox is accessible', async () => {
     mocks.getInboxPage.mockResolvedValue({
       items: [
