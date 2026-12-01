@@ -1,7 +1,7 @@
 // Integration tests for the staff side of the project's customer thread (P5-U4 stream D), against a real Postgres
 // (createTestDatabase: real migrations, the real bos_app role), over HTTP through the production setup (configureApp,
 // ErrorBodyFilter). Pins: reach (404 on the list, 403 on a write), the body bounds, the soft delete of one's own
-// comment and the refusal of anyone else's. Faked: the request caller (PmCaller); @Can is asserted as metadata.
+// comment and the refusal of anyone else's, and the closed thread of a completed project. Faked: the request caller (PmCaller); @Can is asserted as metadata.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/pm/milestones/portal-comments/pm-portal-comments.integration.test.ts
 import 'reflect-metadata';
 
@@ -17,6 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { CAN_KEY } from '../../../../platform/authz/decorators';
 import type { Db } from '../../../../platform/db/db.module';
 import { systemActor, type TxScope, withTx } from '../../../../platform/db/tx';
+import { PM_RULE_DETAIL } from '../../pm-errors';
 import {
   actAs,
   buildPmTestApp,
@@ -66,6 +67,30 @@ async function deletedAt(id: string): Promise<Date | null> {
     sql`SELECT deleted_at FROM app.project_portal_comments WHERE id = ${id}::uuid`,
   );
   return (rows[0] as { deleted_at: Date | null }).deleted_at;
+}
+
+function expectRule(res: request.Response, status: number, rule: string): void {
+  expect(res.status, res.text).toBe(status);
+  expect(
+    (res.body as { error: { details?: Record<string, unknown> } }).error.details,
+  ).toMatchObject({ [PM_RULE_DETAIL]: rule });
+}
+
+/** Completed takes an approved budget and a closed checklist (projects_guard); a test only needs the status. */
+async function markCompleted(projectId: string): Promise<void> {
+  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  const client = await admin.connect();
+  try {
+    await client.query("SET session_replication_role = 'replica'");
+    await client.query(
+      `UPDATE app.projects SET status = 'completed', completed_at = now(), baseline_budget_approved_at = now()
+       WHERE id = $1`,
+      [projectId],
+    );
+  } finally {
+    client.release();
+    await admin.end();
+  }
 }
 
 beforeAll(async () => {
@@ -170,5 +195,36 @@ describe('portal comments', () => {
     expect(await deletedAt(mine.id)).not.toBeNull();
     expect((await list()).map((c) => c.id)).not.toContain(mine.id);
     expect((await request(t.baseUrl).delete(`${url()}/${mine.id}`)).status).toBe(404);
+  });
+
+  // 0224's projects_status_check has no 'cancelled' yet (P5-U3 widens it), so completed stands for both closed
+  // statuses here; assertProjectEditable refuses each of PM_READ_ONLY_PROJECT_STATUSES alike.
+  it('refuses a new comment and a delete on a completed project with 422 project_read_only, keeping the row', async () => {
+    const done = await seedPmProject(appPool, db, { scope: a.scope, name: 'Finished job' });
+    actAs(
+      state,
+      pmPrincipal('operations_officer', { scope: a.scope, userId: done.memberUserIds[0] }),
+    );
+    const posted = await request(t.baseUrl)
+      .post(url(done.projectId))
+      .send({ body: 'Before close' });
+    expect(posted.status, posted.text).toBe(201);
+    const id = (posted.body as PmPortalCommentDto).id;
+
+    await markCompleted(done.projectId);
+    expectRule(
+      await request(t.baseUrl).post(url(done.projectId)).send({ body: 'After close' }),
+      422,
+      'project_read_only',
+    );
+    expectRule(
+      await request(t.baseUrl).delete(`${url(done.projectId)}/${id}`),
+      422,
+      'project_read_only',
+    );
+    expect(await deletedAt(id)).toBeNull();
+    const thread = await request(t.baseUrl).get(url(done.projectId));
+    expect(thread.status, thread.text).toBe(200);
+    expect((thread.body as { items: PmPortalCommentDto[] }).items.map((c) => c.id)).toEqual([id]);
   });
 });

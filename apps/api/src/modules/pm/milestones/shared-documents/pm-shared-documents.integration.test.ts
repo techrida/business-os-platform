@@ -3,8 +3,9 @@
 // dir, SignedLinks with an in-memory store) with both owner policies registered by PmSharedDocumentsModule's own
 // onModuleInit, so the customer download goes through the real issueLinkForOwner; the controller behind configureApp
 // and ErrorBodyFilter. Faked: the request caller (PmCaller), the scan queue, documents' authz and audit ports (the
-// paths under test never call them). The route check (@Can) is asserted as metadata. Document rows are seeded as a
-// finished scan leaves them (pm-documents.seed.ts).
+// paths under test never call them); the upload and read rules run on a second DocumentsService with the real
+// AuthzService and a bound request principal. The route check (@Can) is asserted as metadata. Document rows are
+// seeded as a finished scan leaves them (pm-documents.seed.ts).
 // Run: pnpm --filter @bos/api exec vitest run src/modules/pm/milestones/shared-documents/pm-shared-documents.integration.test.ts
 import 'reflect-metadata';
 
@@ -15,7 +16,7 @@ import { join } from 'node:path';
 
 import { type Permission, SignedLinkDtoSchema } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Queue } from 'bullmq';
 import { type SQL, sql } from 'drizzle-orm';
@@ -24,13 +25,21 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthzService } from '../../../../platform/authz/authz.service';
 import { CAN_KEY } from '../../../../platform/authz/decorators';
+import type { Principal } from '../../../../platform/authz/principal';
+import type { RoleCache } from '../../../../platform/authz/role-cache';
 import type { Db } from '../../../../platform/db/db.module';
 import { systemActor, type TxScope, withTx } from '../../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../../platform/documents/documents.ports';
 import { DocumentsService } from '../../../../platform/documents/documents.service';
 import { type LinkStore, SignedLinks } from '../../../../platform/documents/signed-link';
 import { DiskStorageAdapter } from '../../../../platform/documents/storage.adapter';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../../../platform/tenancy/request-context';
 import { PM_RULE_DETAIL } from '../../pm-errors';
 import {
   actAs,
@@ -51,6 +60,7 @@ import {
 } from '../testing/pm-documents.seed';
 import {
   drizzleProjectOwnerLoader,
+  drizzleTeamLookup,
   drizzleWorkItemOwnerLoader,
   PM_WORK_ITEM_OWNER_TYPE,
   PmWorkItemOwnerPolicy,
@@ -268,6 +278,17 @@ describe('publish, list and revoke', () => {
     expectRule(await publish(documentId), 422, 'document_not_clean');
   });
 
+  it('refuses a file whose newest version is infected behind an older clean one (current_version_id still set)', async () => {
+    const { documentId, versionId } = await projectDoc(a);
+    await addPmDocumentVersion(db, a.scope, documentId, 'infected');
+    const { rows } = await exec(
+      a.scope,
+      sql`SELECT current_version_id AS id FROM app.documents WHERE id = ${documentId}::uuid`,
+    );
+    expect((rows[0] as { id: string }).id).toBe(versionId);
+    expectRule(await publish(documentId), 422, 'document_not_clean');
+  });
+
   it('revokes a shared file (204), then answers 404 for it', async () => {
     const { documentId } = await projectDoc(a);
     expect((await publish(documentId)).status).toBe(201);
@@ -350,7 +371,8 @@ describe('issueCustomerLink (through the real DocumentsService.issueLinkForOwner
 });
 
 describe('the owner policies', () => {
-  const projectPolicy = () => new ProjectSharedDocumentOwnerPolicy(drizzleProjectOwnerLoader(db));
+  const projectPolicy = () =>
+    new ProjectSharedDocumentOwnerPolicy(drizzleProjectOwnerLoader(db), drizzleTeamLookup(db));
   const workItemPolicy = () => new PmWorkItemOwnerPolicy(drizzleWorkItemOwnerLoader(db));
 
   it("give the project's ref, with its PM as owner, and null outside the scope", async () => {
@@ -405,5 +427,120 @@ describe('the owner policies', () => {
   it('let no background job add files', async () => {
     await expect(projectPolicy().allowsSystemActor()).resolves.toBe(false);
     await expect(workItemPolicy().allowsSystemActor()).resolves.toBe(false);
+  });
+});
+
+// Through a DocumentsService with the REAL AuthzService (can() on the request principal), so the policies' refs and
+// upload grants decide, as on the generic documents routes. No principal here holds a `documents.*` grant: a pass
+// is the PM rule's, never documents.read's.
+describe('who may upload and read PM files (real authz)', () => {
+  let guarded: DocumentsService;
+  let workItemDocId: string;
+  let projectDocId: string;
+
+  const memberGrants: [Permission, 'own'][] = [
+    ['project.read', 'own'],
+    ['pm.work_item.read', 'own'],
+    ['pm.work_item.progress', 'own'],
+  ];
+  /** The PM on `own` grants only, so what passes is being THE PM of this project. */
+  const pm = () =>
+    pmPrincipalWithGrants([...memberGrants, ['project.milestone.write', 'own']], {
+      scope: a.scope,
+      userId: a.pmUserId,
+    });
+  const assignee = () =>
+    pmPrincipalWithGrants(memberGrants, { scope: a.scope, userId: a.memberUserIds[0] });
+  /** On the team, not assigned; also holds `project.milestone.write` at `own`, which is not enough to upload. */
+  const unassigned = () =>
+    pmPrincipalWithGrants([...memberGrants, ['project.milestone.write', 'own']], {
+      scope: a.scope,
+      userId: a.memberUserIds[1],
+    });
+  const outsider = () =>
+    pmPrincipalWithGrants(memberGrants, { scope: a.scope, userId: a.outsiderUserId });
+  const readsAll = () =>
+    pmPrincipalWithGrants(
+      [
+        ['project.read', 'all'],
+        ['pm.work_item.read', 'all'],
+      ],
+      { scope: a.scope, userId: a.outsiderUserId },
+    );
+
+  function asCaller<T>(p: Principal, fn: () => Promise<T>): Promise<T> {
+    return runWithRequestStore(`pm-docs-${randomUUID().slice(0, 8)}`, () => {
+      bindIdentity({
+        tenantId: p.tenantId,
+        organizationId: p.organizationId,
+        orgKind: p.orgKind,
+        partyId: p.partyId,
+        idpOrgId: p.idpOrgId,
+        userId: p.zitadelUserId,
+        roles: [...p.roles],
+        departmentId: p.departmentId,
+        tokenExp: Math.floor(Date.now() / 1000) + 300,
+      });
+      bindPrincipal(p);
+      return fn();
+    });
+  }
+
+  const upload = (p: Principal, ownerType: string, ownerId: string) =>
+    asCaller(p, () => guarded.assertCanManage(a.scope, ownerType, ownerId));
+  const read = (p: Principal, documentId: string) =>
+    asCaller(p, () => guarded.get(a.scope, documentId));
+
+  beforeAll(async () => {
+    guarded = new DocumentsService(
+      db,
+      new DiskStorageAdapter(storageRoot),
+      new SignedLinks(SECRET, new MemoryStore(), () => Date.now()),
+      { add: vi.fn().mockResolvedValue({}) } as unknown as Queue,
+      new AuthzService({} as Db, {} as RoleCache),
+      { record: vi.fn().mockResolvedValue(undefined) },
+    );
+    new PmSharedDocumentsModule(db, guarded).onModuleInit();
+    await exec(
+      a.scope,
+      sql`INSERT INTO app.pm_work_item_assignees (tenant_id, organization_id, project_id, work_item_id, user_id)
+          VALUES (${a.scope.tenantId}::uuid, ${a.scope.organizationId}::uuid, ${a.projectId}::uuid,
+            ${aWorkItemId}::uuid, ${a.memberUserIds[0]}::uuid)`,
+    );
+    workItemDocId = (
+      await seedPmDocument(db, a.scope, {
+        ownerType: PM_WORK_ITEM_OWNER_TYPE,
+        ownerId: aWorkItemId,
+      })
+    ).documentId;
+    projectDocId = (await projectDoc(a)).documentId;
+  });
+
+  it("work item files: the PM and the item's assignee upload and read; an unassigned team member does neither", async () => {
+    for (const p of [pm(), assignee()]) {
+      await expect(upload(p, PM_WORK_ITEM_OWNER_TYPE, aWorkItemId)).resolves.toBeUndefined();
+      await expect(read(p, workItemDocId)).resolves.toMatchObject({ id: workItemDocId });
+    }
+    await expect(upload(unassigned(), PM_WORK_ITEM_OWNER_TYPE, aWorkItemId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(read(unassigned(), workItemDocId)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(read(outsider(), workItemDocId)).rejects.toBeInstanceOf(ForbiddenException);
+    // `pm.work_item.read` at `all` reads any item's files, assigned or not.
+    await expect(read(readsAll(), workItemDocId)).resolves.toMatchObject({ id: workItemDocId });
+  });
+
+  it('project files: the PM uploads, the team reads, and a team member with an own write grant cannot upload', async () => {
+    await expect(
+      upload(pm(), PROJECT_SHARED_DOCUMENT_OWNER_TYPE, a.projectId),
+    ).resolves.toBeUndefined();
+    await expect(
+      upload(unassigned(), PROJECT_SHARED_DOCUMENT_OWNER_TYPE, a.projectId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    for (const p of [pm(), assignee(), unassigned(), readsAll()]) {
+      await expect(read(p, projectDocId)).resolves.toMatchObject({ id: projectDocId });
+    }
+    await expect(read(outsider(), projectDocId)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

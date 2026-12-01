@@ -2,7 +2,8 @@
 // real bos_app role). Over HTTP through the production setup (configureApp, ErrorBodyFilter): create with the
 // internal default and the schedule-line rules, PATCH refusals, reach. Through the service in the caller's own
 // transaction, as P5-U7 will call it: the customer sign-off, its billing call through a fake DeliveryBillingPort,
-// its idempotency, and the fail-closed refusal when no port is bound. Faked: the request caller (PmCaller) and the
+// its idempotency, the evidence rules (this project's file, newest version clean), that it shares and rolls back
+// with the caller's transaction, and the fail-closed refusal when no port is bound. Faked: the request caller (PmCaller) and the
 // port; the route check (@Can) is asserted as metadata.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/pm/milestones/pm-milestones.integration.test.ts
 import 'reflect-metadata';
@@ -38,7 +39,11 @@ import {
 import type { DeliveryBillingPort } from './delivery-billing.port';
 import { PmMilestonesController } from './pm-milestones.controller';
 import { type MilestoneSignoff, PmMilestonesService } from './pm-milestones.service';
-import { seedPmDocument, type SeedScanStatus } from './testing/pm-documents.seed';
+import {
+  addPmDocumentVersion,
+  seedPmDocument,
+  type SeedScanStatus,
+} from './testing/pm-documents.seed';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -266,6 +271,23 @@ describe('POST milestones', () => {
     );
   });
 
+  it('refuses a schedule line on a milestone that takes no customer sign-off', async () => {
+    expectRule(
+      await createMilestone({
+        requiresCustomerSignOff: false,
+        salesOrderScheduleLineSeq: a.scheduleLineSeqs[1],
+      }),
+      422,
+      'billing_needs_customer_sign_off',
+    );
+    const { rows } = await exec(
+      a.scope,
+      sql`SELECT count(*)::int AS n FROM app.project_milestones
+          WHERE project_id = ${a.projectId}::uuid AND sales_order_schedule_line_seq = ${a.scheduleLineSeqs[1]}`,
+    );
+    expect((rows[0] as { n: number }).n).toBe(0);
+  });
+
   it('refuses a schedule line on a project that has no sales order', async () => {
     expectRule(
       await createMilestone({ salesOrderScheduleLineSeq: 1 }, orderless),
@@ -319,6 +341,62 @@ describe('PATCH milestones', () => {
       422,
       'accepted_only_by_sign_off',
     );
+  });
+
+  it('lets staff accept a milestone that takes no sign-off and bills nothing, version-checked, with no sign-off data', async () => {
+    const created = (await createMilestone({ requiresCustomerSignOff: false })).body as {
+      id: string;
+      version: number;
+    };
+    const url = `${base()}/${created.id}`;
+
+    const stale = await request(t.baseUrl)
+      .patch(url)
+      .send({ expectedVersion: created.version + 1, status: 'accepted' });
+    expect(stale.status, stale.text).toBe(409);
+
+    const ok = await request(t.baseUrl)
+      .patch(url)
+      .send({ expectedVersion: created.version, status: 'accepted' });
+    expect(ok.status, ok.text).toBe(200);
+    expect(ok.body).toMatchObject({ status: 'accepted', version: created.version + 1 });
+    expect(await milestoneRow(created.id)).toMatchObject({
+      status: 'accepted',
+      billing_status: 'not_billing',
+      billable_marked_at: null,
+      signed_off_at: null,
+      signed_off_by: null,
+      sign_off_document_id: null,
+    });
+
+    expectRule(
+      await request(t.baseUrl)
+        .patch(url)
+        .send({ expectedVersion: created.version + 1, title: 'Renamed' }),
+      422,
+      'milestone_accepted',
+    );
+  });
+
+  it('refuses to accept a cancelled milestone until it is reopened', async () => {
+    const created = (await createMilestone({ requiresCustomerSignOff: false })).body as {
+      id: string;
+      version: number;
+    };
+    const url = `${base()}/${created.id}`;
+    const cancelled = await request(t.baseUrl)
+      .patch(url)
+      .send({ expectedVersion: created.version, status: 'cancelled' });
+    expect(cancelled.status, cancelled.text).toBe(200);
+
+    expectRule(
+      await request(t.baseUrl)
+        .patch(url)
+        .send({ expectedVersion: created.version + 1, status: 'accepted' }),
+      422,
+      'milestone_cancelled',
+    );
+    expect(await milestoneRow(created.id)).toMatchObject({ status: 'cancelled' });
   });
 });
 
@@ -483,7 +561,7 @@ describe('recordMilestoneCustomerSignoff', () => {
     expect((await milestoneRow(milestoneId)).billing_status).toBe('not_billing');
   });
 
-  it('refuses an internal milestone, a document that never passed the scan, and one of another tenant', async () => {
+  it('refuses an internal milestone, a document that never passed the scan, and one outside the project', async () => {
     const svc = service(port);
     const internal = (await createMilestone({})).body as { id: string };
     expect(
@@ -513,6 +591,7 @@ describe('recordMilestoneCustomerSignoff', () => {
       ).toBe('sign_off_document_not_clean');
     }
 
+    // Another tenant's file is not even found in this scope: answered like any file outside the project.
     const foreign = await seedPmProject(appPool, db);
     const foreignDoc = await seedPmDocument(db, foreign.scope, {
       ownerType: 'project_shared_document',
@@ -528,8 +607,114 @@ describe('recordMilestoneCustomerSignoff', () => {
           }),
         ),
       ),
-    ).toBe('sign_off_document_not_clean');
+    ).toBe('sign_off_document_not_in_project');
     expect((await milestoneRow(visible)).status).toBe('planned');
     expect(port.markBillableFromDelivery).not.toHaveBeenCalled();
+  });
+
+  describe('on a billing milestone of a fresh project', () => {
+    /** Its own two schedule lines: a's are linked by the tests above. */
+    let d: PmSeededProject;
+
+    beforeAll(async () => {
+      d = await seedPmProject(appPool, db, { scope: a.scope, name: 'Data migration' });
+    });
+
+    async function billingMilestone(lineSeq: number): Promise<string> {
+      const res = await createMilestone(
+        { customerVisible: true, salesOrderScheduleLineSeq: lineSeq },
+        d.projectId,
+      );
+      expect(res.status, res.text).toBe(201);
+      return (res.body as { id: string }).id;
+    }
+
+    async function workItemOf(p: PmSeededProject): Promise<string> {
+      return rowId(
+        p.scope,
+        sql`INSERT INTO app.pm_work_items (tenant_id, organization_id, project_id, sequence_id, name, state_id)
+            VALUES (${p.scope.tenantId}::uuid, ${p.scope.organizationId}::uuid, ${p.projectId}::uuid,
+              (SELECT COALESCE(MAX(sequence_id), 0) + 1 FROM app.pm_work_items WHERE project_id = ${p.projectId}::uuid),
+              'Sign the delivery note', ${p.states.unstarted}::uuid)
+            RETURNING id`,
+      );
+    }
+
+    it("refuses another project's clean file and a file whose newest version is infected, before the port", async () => {
+      const milestoneId = await billingMilestone(d.scheduleLineSeqs[0]);
+      const before = await milestoneRow(milestoneId);
+      const svc = service(port);
+      const attempt = (signoffDocumentId: string) =>
+        refusal(signOff(svc, { milestoneId, signoffDocumentId, actorUserId: d.memberUserIds[0] }));
+
+      // b: the same entity, another customer. Its files are clean, and still not this project's evidence.
+      const otherProject = await seedPmDocument(db, a.scope, {
+        ownerType: 'project_shared_document',
+        ownerId: b.projectId,
+      });
+      const otherItem = await seedPmDocument(db, a.scope, {
+        ownerType: 'pm_work_item',
+        ownerId: await workItemOf(b),
+      });
+      for (const { documentId } of [otherProject, otherItem]) {
+        expect(ruleOf(await attempt(documentId))).toBe('sign_off_document_not_in_project');
+      }
+
+      // Version 1 clean (current_version_id stays on it), version 2 infected: the newest is what a download serves.
+      const own = await seedPmDocument(db, a.scope, {
+        ownerType: 'project_shared_document',
+        ownerId: d.projectId,
+      });
+      await addPmDocumentVersion(db, a.scope, own.documentId, 'infected');
+      expect(ruleOf(await attempt(own.documentId))).toBe('sign_off_document_not_clean');
+
+      expect(port.markBillableFromDelivery).not.toHaveBeenCalled();
+      expect(await milestoneRow(milestoneId)).toEqual(before);
+
+      // A clean file of one of the project's own work items is evidence.
+      const itemDoc = await seedPmDocument(db, a.scope, {
+        ownerType: 'pm_work_item',
+        ownerId: await workItemOf(d),
+      });
+      const accepted = await signOff(svc, {
+        milestoneId,
+        signoffDocumentId: itemDoc.documentId,
+        actorUserId: d.memberUserIds[0],
+      });
+      expect(accepted.status).toBe('accepted');
+      expect(port.markBillableFromDelivery).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs in the caller's transaction: the port gets that tx, and a rollback undoes the acceptance", async () => {
+      const milestoneId = await billingMilestone(d.scheduleLineSeqs[1]);
+      const before = await milestoneRow(milestoneId);
+      const { documentId } = await seedPmDocument(db, a.scope, {
+        ownerType: 'project_shared_document',
+        ownerId: d.projectId,
+      });
+      const svc = service(port);
+      let callerTx: unknown;
+      let inside: string | undefined;
+
+      await expect(
+        withTx(db, a.scope, systemActor('portal-sign-off-test'), async (tx) => {
+          callerTx = tx;
+          const accepted = await svc.recordMilestoneCustomerSignoff(tx, a.scope, {
+            milestoneId,
+            signoffDocumentId: documentId,
+            actorUserId: d.memberUserIds[0],
+          });
+          inside = accepted.status;
+          throw new Error('the portal step after the sign-off failed');
+        }),
+      ).rejects.toThrow('the portal step after the sign-off failed');
+
+      expect(inside).toBe('accepted');
+      expect(port.markBillableFromDelivery).toHaveBeenCalledTimes(1);
+      expect(port.markBillableFromDelivery.mock.calls[0]![0]).toBe(callerTx);
+      // Read in a fresh transaction: nothing of the sign-off survived the caller's rollback.
+      expect(await milestoneRow(milestoneId)).toEqual(before);
+      expect(before.status).toBe('planned');
+    });
   });
 });
