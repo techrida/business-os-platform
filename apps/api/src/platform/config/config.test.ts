@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
@@ -182,7 +182,7 @@ describe('P1 kernel settings', () => {
     expect(config.DOCS_LINK_SECRET).toBeUndefined();
     expect(config.ZITADEL_PROVISIONER_TOKEN).toBeUndefined();
     expect(config.ZITADEL_ACTIONS_SIGNING_KEY).toBeUndefined();
-    expect(config.POSTAL_WEBHOOK_SECRET).toBeUndefined();
+    expect(config.POSTAL_WEBHOOK_PUBLIC_KEY).toBeUndefined();
   });
 
   it('gives PORTAL_PUBLIC_URL a dev default and keeps an explicit value', () => {
@@ -201,15 +201,9 @@ describe('P1 kernel settings', () => {
     expect(list).toEqual(['PORTAL_PUBLIC_URL: must be an http(s) URL']);
   });
 
-  it('keeps the exact bytes of a nonblank webhook secret and signing key (no trimming)', () => {
-    const postal = `  ${'p'.repeat(32)}  `;
+  it('keeps the exact bytes of a nonblank signing key (no trimming)', () => {
     const signing = ` ${'k'.repeat(32)} `;
-    const config = loadAppConfig({
-      ...base,
-      POSTAL_WEBHOOK_SECRET: postal,
-      ZITADEL_ACTIONS_SIGNING_KEY: signing,
-    });
-    expect(config.POSTAL_WEBHOOK_SECRET).toBe(postal);
+    const config = loadAppConfig({ ...base, ZITADEL_ACTIONS_SIGNING_KEY: signing });
     expect(config.ZITADEL_ACTIONS_SIGNING_KEY).toBe(signing);
   });
 
@@ -265,24 +259,35 @@ describe('P1 kernel settings', () => {
     }
   });
 
-  it('keeps POSTAL_WEBHOOK_SECRET optional in production, treats blank as unset, and refuses a short one without echoing it', () => {
-    expect(loadAppConfig(prod).POSTAL_WEBHOOK_SECRET).toBeUndefined();
-    for (const blank of ['', '   ', ' '.repeat(40)]) {
+  it('keeps POSTAL_WEBHOOK_PUBLIC_KEY optional in production, treats blank as unset, and accepts what Postal shows', () => {
+    const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    // Postal shows its key as the PEM body on one line (the `p=` of its DKIM-style record).
+    const der = pem.replace(/-+[A-Z ]+-+/g, '').replace(/\s+/g, '');
+    const pkcs1 = publicKey.export({ type: 'pkcs1', format: 'pem' }).toString();
+    expect(loadAppConfig(prod).POSTAL_WEBHOOK_PUBLIC_KEY).toBeUndefined();
+    for (const blank of ['', '   ']) {
       expect(
-        loadAppConfig({ ...base, POSTAL_WEBHOOK_SECRET: blank }).POSTAL_WEBHOOK_SECRET,
-      ).toBeUndefined();
-      expect(
-        loadAppConfig({ ...prod, POSTAL_WEBHOOK_SECRET: blank }).POSTAL_WEBHOOK_SECRET,
+        loadAppConfig({ ...prod, POSTAL_WEBHOOK_PUBLIC_KEY: blank }).POSTAL_WEBHOOK_PUBLIC_KEY,
       ).toBeUndefined();
     }
-    const secret = 'p'.repeat(32);
-    expect(loadAppConfig({ ...prod, POSTAL_WEBHOOK_SECRET: secret }).POSTAL_WEBHOOK_SECRET).toBe(
-      secret,
-    );
-    for (const env of [base, prod]) {
-      const list = problems(() => loadAppConfig({ ...env, POSTAL_WEBHOOK_SECRET: 'short-postal' }));
-      expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_SECRET']);
-      expect(list.join('\n')).not.toContain('short-postal');
+    for (const form of [pem, der, pkcs1, `v=DKIM1; t=s; h=sha256; p=${der};`]) {
+      expect(
+        loadAppConfig({ ...prod, POSTAL_WEBHOOK_PUBLIC_KEY: form }).POSTAL_WEBHOOK_PUBLIC_KEY,
+      ).toBeDefined();
+    }
+    expect(
+      'POSTAL_WEBHOOK_SECRET' in loadAppConfig({ ...base, POSTAL_WEBHOOK_SECRET: 'p'.repeat(32) }),
+    ).toBe(false);
+  });
+
+  it('refuses a POSTAL_WEBHOOK_PUBLIC_KEY that is not an RSA public key, without echoing it', () => {
+    const { publicKey: ec } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const ecPem = ec.export({ type: 'spki', format: 'pem' }).toString();
+    for (const bad of ['not-a-key-value', 'QUJDRA==', ecPem]) {
+      const list = problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: bad }));
+      expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
+      expect(list.join('\n')).not.toContain(bad.trim());
     }
   });
 
