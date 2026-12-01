@@ -252,7 +252,14 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
       <Breadcrumb items={[{ label: projectLabel }, { label: 'Board' }]} />
       <PageHeader
         title={projectLabel}
-        status={<Badge>{project.status.replaceAll('_', ' ')}</Badge>}
+        status={
+          <Badge>
+            {project.status === 'uat'
+              ? 'UAT'
+              : project.status.charAt(0).toUpperCase() +
+                project.status.slice(1).replaceAll('_', ' ')}
+          </Badge>
+        }
         actions={
           <Tooltip content={canCreate ? null : createReason}>
             <span className={styles.action} tabIndex={canCreate ? undefined : 0}>

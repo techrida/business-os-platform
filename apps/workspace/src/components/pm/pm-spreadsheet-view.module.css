@@ -44,6 +44,10 @@
 .chips {
   flex-wrap: wrap;
 }
+.people {
+  min-width: 150px;
+  white-space: nowrap;
+}
 .estimate {
   width: 6rem;
   font: inherit;
