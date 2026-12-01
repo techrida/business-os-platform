@@ -124,8 +124,8 @@ export const RequestUatWaiverBodySchema = z.strictObject({
 export type RequestUatWaiverBody = z.infer<typeof RequestUatWaiverBodySchema>;
 
 /**
- * The `uat_waiver` workflow's facts. `amountNpr` is the NPR equivalent of the billing the waiver unblocks (the
- * milestone's schedule line, or the remaining contract value when no milestone is linked); never negative.
+ * The waiver routes on the project's contract value in NPR at submission (D-P5-12).
+ * When the project has no contract value, it routes on the billing the waiver unblocks.
  */
 export const UatWaiverApprovalFactsSchema = z.strictObject({
   amountNpr: DecimalString.refine((v) => !v.startsWith('-'), 'Pass a non-negative amount'),

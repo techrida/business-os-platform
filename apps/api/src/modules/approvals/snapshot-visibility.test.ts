@@ -1,5 +1,5 @@
-// Unit tests of the approval snapshot output filter (D29): a quotation snapshot loses `marginPct` (the key is ABSENT,
-// never null) unless the viewer's live grants hold `quotation.cost.read`; other document types and the stored
+// Unit tests of the approval snapshot output filter (D29): each protected snapshot loses its cost keys (ABSENT,
+// never null) unless the staff viewer holds the matching live permission; other document types and the stored
 // snapshot are never touched. Pure: no database, no clock.
 import type { ApprovalRequestDto, Permission, Scope } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +29,7 @@ function principal(granted: Permission[], over: Partial<Principal> = {}): Princi
 
 const withCost = principal(['approvals.requests.read', 'quotation.cost.read']);
 const withoutCost = principal(['approvals.requests.read']);
+const withProjectCost = principal(['approvals.requests.read', 'project.cost.read']);
 
 const SNAPSHOT = {
   nprTotal: '2690999.99',
@@ -41,6 +42,14 @@ const SNAPSHOT = {
   quotationNumber: 'QT-2082/83-00001',
   revisionNo: 1,
   discountApprovalRequired: true,
+};
+
+const CHANGE_REQUEST_SNAPSHOT = {
+  projectId: id(12),
+  revenueImpactNpr: '150000.00',
+  internalCostImpactNpr: '100000.00',
+  marginImpactPct: '12.5000',
+  reason: 'Additional reporting',
 };
 
 function request(over: Partial<ApprovalRequestDto> = {}): ApprovalRequestDto {
@@ -71,6 +80,21 @@ describe('withoutCostKeys', () => {
     expect(Object.keys(out as object)).not.toContain('marginPct');
     expect(Object.keys(out as object)).not.toContain('internalCostTotal');
   });
+
+  it.each([
+    CHANGE_REQUEST_SNAPSHOT,
+    { ...CHANGE_REQUEST_SNAPSHOT, internalCostImpactNpr: null, marginImpactPct: null },
+  ])(
+    'drops both change request cost keys, including nulls, and keeps everything else',
+    (snapshot) => {
+      const { internalCostImpactNpr: _cost, marginImpactPct: _margin, ...expected } = snapshot;
+      const out = withoutCostKeys('change_request', snapshot);
+      expect(out).toEqual(expected);
+      expect(Object.keys(out as object)).not.toContain('internalCostImpactNpr');
+      expect(Object.keys(out as object)).not.toContain('marginImpactPct');
+      expect(withoutCostKeys('change_request', expected)).toBe(expected);
+    },
+  );
 
   it('drops a null marginPct too: the key is absent, not null', () => {
     const out = withoutCostKeys('quotation_version', { ...SNAPSHOT, marginPct: null });
@@ -132,6 +156,52 @@ describe('requestVisibleTo', () => {
   it('refuses a portal caller even if a role row names the key', () => {
     const portal = principal(['quotation.cost.read'], { orgKind: 'customer', partyId: id(20) });
     expect(requestVisibleTo(portal, request()).snapshot).not.toHaveProperty('marginPct');
+  });
+
+  it('shows change request cost figures to staff holding project.cost.read', () => {
+    const r = request({ documentType: 'change_request', snapshot: CHANGE_REQUEST_SNAPSHOT });
+    const out = requestVisibleTo(withProjectCost, r);
+    expect(out).toBe(r);
+    expect(out.snapshot).toHaveProperty('internalCostImpactNpr', '100000.00');
+    expect(out.snapshot).toHaveProperty('marginImpactPct', '12.5000');
+  });
+
+  it.each([withoutCost, withCost])(
+    'omits change request cost keys for staff without project.cost.read and preserves the hash',
+    (viewer) => {
+      const r = request({ documentType: 'change_request', snapshot: CHANGE_REQUEST_SNAPSHOT });
+      const before = canonicalSha256(r.snapshot);
+      const out = requestVisibleTo(viewer, r);
+      const {
+        internalCostImpactNpr: _cost,
+        marginImpactPct: _margin,
+        ...rest
+      } = CHANGE_REQUEST_SNAPSHOT;
+      expect(out.snapshot).toEqual(rest);
+      expect(out.snapshot).not.toHaveProperty('internalCostImpactNpr');
+      expect(out.snapshot).not.toHaveProperty('marginImpactPct');
+      expect({ ...out, snapshot: null }).toEqual({ ...r, snapshot: null });
+      expect(canonicalSha256(r.snapshot)).toEqual(before);
+    },
+  );
+
+  it.each(['customer', 'vendor'] as const)(
+    'omits change request cost keys for a %s portal caller even with project.cost.read',
+    (orgKind) => {
+      const portal = principal(['project.cost.read'], { orgKind, partyId: id(20) });
+      const r = request({ documentType: 'change_request', snapshot: CHANGE_REQUEST_SNAPSHOT });
+      const out = requestVisibleTo(portal, r);
+      expect(out.snapshot).not.toHaveProperty('internalCostImpactNpr');
+      expect(out.snapshot).not.toHaveProperty('marginImpactPct');
+    },
+  );
+
+  it('does not reveal quotation cost keys with project.cost.read alone', () => {
+    const r = request({ snapshot: { ...SNAPSHOT, internalCostTotal: '100.00' } });
+    const out = requestVisibleTo(withProjectCost, r);
+    expect(out.snapshot).not.toHaveProperty('marginPct');
+    expect(out.snapshot).not.toHaveProperty('internalCostTotal');
+    expect(requestVisibleTo(withCost, r)).toBe(r);
   });
 
   it('leaves another document type unchanged for a viewer without the key', () => {
