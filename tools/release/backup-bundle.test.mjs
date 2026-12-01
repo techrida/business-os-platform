@@ -189,3 +189,35 @@ test('restore-drill.sh fails a runbook whose "What to back up" section lacks BOS
   assert.ok(good.stdout.trim().split('\n').at(-1).startsWith('{"result":"pass"'));
   assert.ok(good.calls.every((a) => a.includes('infra/compose/compose.dev.yaml')));
 });
+
+// files-backup.sh (restic, the uploaded files) ships in backup/ too. From the bundle it must read RESTIC_PASSWORD from
+// BOS_ENV_FILE, single-quoted the way make-prod-env.sh writes it, and hand it to docker through the environment only.
+test('bundle: files-backup.sh reads RESTIC_PASSWORD from BOS_ENV_FILE and keeps it off argv', () => {
+  copyReal('infra/backup/files-backup.sh', bundle, 'backup/files-backup.sh');
+  const sentinel = 'restic-sentinel-7f3a';
+  const env = path.join(root, 'etc', 'files.env');
+  put(root, 'etc/files.env', `RESTIC_PASSWORD='${sentinel}'\n`, 0o600);
+  const seen = path.join(root, 'restic-env-seen');
+  const bin = path.join(root, 'bin-files');
+  put(
+    bin,
+    'docker',
+    [
+      '#!/usr/bin/env bash',
+      `printf '%s\n' "\${RESTIC_PASSWORD:-}" >> '${seen}'`,
+      `for a in "$@"; do [[ $a == *${sentinel}* ]] && echo ARGV >> '${seen}'; done`,
+      'exit 0',
+      '',
+    ].join('\n'),
+    0o755,
+  );
+  const r = run(path.join(bundle, 'backup', 'files-backup.sh'), ['check'], {
+    BOS_ENV_FILE: env,
+    PATH: `${bin}:${process.env.PATH}`,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /RESTIC_PASSWORD is not set/);
+  const values = fs.readFileSync(seen, 'utf8').trim().split('\n');
+  assert.ok(values.includes(sentinel), 'docker got RESTIC_PASSWORD from BOS_ENV_FILE, unquoted');
+  assert.ok(!values.includes('ARGV'), 'the password is never on docker argv');
+});
