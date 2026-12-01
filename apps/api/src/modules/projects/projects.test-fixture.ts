@@ -130,7 +130,11 @@ export interface ProjectsFixture {
   /** A project transaction (lazy audit lock, 40P01 retry, pg-errors mapping) as the system. */
   projectTx<T>(fn: (tx: DbTransaction, actor: Actor) => Promise<T>): Promise<T>;
   seedCustomer(): Promise<string>;
-  seedConfirmedSalesOrder(customerPartyId?: string): Promise<ConfirmedSalesOrder>;
+  /** A confirmed sales order; `{ confirmed: false }` leaves it a draft (the confirming UPDATE is skipped). */
+  seedConfirmedSalesOrder(
+    customerPartyId?: string,
+    options?: { confirmed?: boolean },
+  ): Promise<ConfirmedSalesOrder>;
   /** An approved NPR 1,000 baseline budget of the project on an approved project_budget request (owner path). */
   seedApprovedBaseline(projectId: string): Promise<{ budgetId: string; approvalRequestId: string }>;
   /** An approval request as the engine leaves it, on a workflow of that document type made on first use. */
@@ -279,7 +283,10 @@ export async function createProjectsFixture(
   };
 
   let salesOrderSeq = 0;
-  const seedConfirmedSalesOrder = async (customer?: string): Promise<ConfirmedSalesOrder> => {
+  const seedConfirmedSalesOrder = async (
+    customer?: string,
+    options: { confirmed?: boolean } = {},
+  ): Promise<ConfirmedSalesOrder> => {
     const customerPartyId = customer ?? (await seedCustomer());
     const tag = randomUUID().slice(0, 8);
     return systemTx(async (tx) => {
@@ -318,6 +325,9 @@ export async function createProjectsFixture(
         await tx.execute(sql`INSERT INTO app.billing_schedule_lines
             (tenant_id, organization_id, sales_order_id, seq, label, trigger, amount, amount_npr)
           VALUES (${t.tenantId}, ${t.organizationId}, ${salesOrderId}, ${seq}, ${label}, ${trigger}, 565, 565)`);
+      }
+      if (options.confirmed === false) {
+        return { salesOrderId, quotationId, customerPartyId, scheduleSeqs: [1, 2] };
       }
       // The number and its parts as NumberingService would issue them (sales_orders_number_parts_check).
       salesOrderSeq += 1;
