@@ -64,12 +64,18 @@
 #      enrolment. Record it (time, account): it is required handoff evidence, and after finalize no other admin
 #      account is left to recover with.
 #      Keep BOS_FIRST_ADMIN_EMAIL set: finalize re-runs the bootstrap and refuses unless that admin is active and holds
-#      ORG_OWNER and IAM_OWNER (and while the bootstrap has warnings). It then retires the first-instance human admin
+#      ORG_OWNER and IAM_OWNER (and while the bootstrap has warnings). It checks that admin.pat belongs to the
+#      bos-bootstrap-sa machine user in the staff org. It then retires the first-instance human admin
 #      (ZITADEL_ADMIN_USERNAME) by the id recorded in bootstrap-prod.state, and refuses when the state file has no id
-#      unless `--admin-already-retired` states that account is already gone. It revokes old provisioner PATs,
-#      deactivates bos-bootstrap-sa (which stops all its tokens from authenticating), tries to revoke that account's
-#      PATs (best effort: after the deactivation ZITADEL may refuse), and deletes admin.pat. The Login UI's own PAT
-#      (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs it.
+#      unless `--admin-already-retired` states that account is already gone; with that flag it still refuses while
+#      any person other than the bootstrap-created first admin holds IAM_OWNER. It revokes every older bos-provisioner
+#      PAT except the one saved in zitadel-api.env, deactivates bos-bootstrap-sa (which stops all its tokens from
+#      authenticating), tries to revoke that account's PATs (best effort: after the deactivation ZITADEL may refuse),
+#      and deletes admin.pat. The Login UI's own PAT (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs
+#      it.
+#      The bootstrap re-mints the provisioner PAT whenever fewer than 30 days remain on it. api and worker must run
+#      with the saved token before finalize revokes the others: after any bootstrap run that re-minted it, recreate
+#      them first (`... up -d --force-recreate api worker`), then finalize.
 #      Then delete the BOS_FIRST_ADMIN_PASSWORD line from .env: the bootstrap reads it only when it creates the first
 #      admin, and left there it is a standing copy of an IAM_OWNER password. Keep BOS_FIRST_ADMIN_EMAIL.
 #   bootstrap-prod runs its own image, bos/seed-zitadel:${BOS_IMAGE_TAG} (tools/seed-zitadel/Dockerfile, built from
