@@ -1117,6 +1117,18 @@ describe('finalizeProdBootstrap', () => {
     ]);
   });
 
+  it('records that it finalized in the state file before it deletes admin.pat', async () => {
+    const { files, deps } = await finalizeDeps();
+    const markerAtRemoval: (string | undefined)[] = [];
+    await finalizeProdBootstrap({
+      ...deps,
+      removeFile: async () => {
+        markerAtRemoval.push(parseEnv(await files.read(STATE_FILE))['FINALIZED_AT']);
+      },
+    });
+    expect(markerAtRemoval).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d/)]);
+  });
+
   it('still deletes admin.pat when revocation answers 401 after the deactivation', async () => {
     const { api, removed, logs, deps } = await finalizeDeps();
     api.removePatStatus = 401;
