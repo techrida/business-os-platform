@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -84,5 +84,17 @@ describe('DevDir', () => {
     if (process.platform !== 'win32') {
       expect((await stat(join(dir, 'k6.env'))).mode & 0o777).toBe(0o600);
     }
+  });
+
+  it('replaces a changed file by rename, so a crash mid-write never leaves it half written', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-dev-'));
+    const files = new DevDir(dir);
+    await files.write('zitadel-api.env', 'A=1\n');
+    const before = await stat(join(dir, 'zitadel-api.env'));
+    await files.write('zitadel-api.env', 'A=2\n');
+    const after = await stat(join(dir, 'zitadel-api.env'));
+    expect(after.ino).not.toBe(before.ino);
+    expect(after.mode & 0o777).toBe(0o600);
+    expect(await readdir(dir)).toEqual(['zitadel-api.env']);
   });
 });

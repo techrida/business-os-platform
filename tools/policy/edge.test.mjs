@@ -296,3 +296,59 @@ test('export-ca.sh replaces the certificate only after a non-empty copy', () => 
   assert.equal(r.cert, 'NEW-CERT');
   assert.deepEqual(r.leftovers, []);
 });
+
+test('prod answers 404 on the mail host (no mailpit there) while dev keeps proxying to mailpit', () => {
+  const mail = siteBlocks.find((b) => b.label === '{$MAIL_HOST:mail.localhost}');
+  assert.ok(mail, 'MAIL_HOST site');
+  // The prod-only import comes before the proxy, so its 404 wins; dev mounts nothing and keeps the proxy.
+  const importAt = mail.lines.indexOf('import /etc/caddy/mail.d/*');
+  assert.ok(importAt >= 0, 'the mail site imports /etc/caddy/mail.d/*');
+  assert.equal(findBlocks(mail, /^reverse_proxy \{\$MAIL_UPSTREAM:mailpit:8025\}$/).length, 1);
+
+  assert.match(
+    prod,
+    /source: \.\.\/caddy\/mail-disabled\.caddy\s+target: \/etc\/caddy\/mail\.d\/disabled\.caddy\s+read_only: true/,
+  );
+  const disabled = read('infra/caddy/mail-disabled.caddy');
+  const lines = disabled
+    .split('\n')
+    .map((l) => l.replace(/#.*$/, '').trim())
+    .filter(Boolean);
+  assert.deepEqual(lines, ['respond 404']);
+});
+
+test('the prod docs export the internal root CA with export-ca.sh to the path the app containers mount', () => {
+  const script = read('infra/scripts/export-ca.sh');
+  // The container path the script copies is where Caddy keeps its local CA in the caddy-data volume (/data).
+  assert.match(script, /^src="\/data\/caddy\/pki\/authorities\/local\/root\.crt"$/m);
+  assert.match(read('infra/compose/compose.yaml'), /- caddy-data:\/data$/m);
+  // One stable host path: the runtime dir file that x-prod-ca-mount mounts into api, worker, workspace and portal.
+  assert.match(
+    prod,
+    /source: \$\{BOS_RUNTIME_DIR:\?set BOS_RUNTIME_DIR in \.env\}\/caddy-root\.crt$/m,
+  );
+  assert.match(
+    prod,
+    /bash infra\/scripts\/export-ca\.sh --out "\$BOS_RUNTIME_DIR\/caddy-root\.crt"/,
+  );
+  assert.doesNotMatch(
+    prod,
+    /docker compose \.\.\. cp caddy:/,
+    'the old non-atomic docker compose cp step',
+  );
+  // make-prod-env.sh points at the same command with the resolved runtime dir: infra/scripts/export-ca.sh in a
+  // checkout (scripts/export-ca.sh from a release bundle, checked in prod-compose.test.mjs).
+  const makeProdEnv = read('infra/scripts/make-prod-env.sh');
+  assert.match(makeProdEnv, /export_ca=infra\/scripts\/export-ca\.sh\n/);
+  assert.match(makeProdEnv, /bash \$export_ca --out \$runtime_dir\/caddy-root\.crt/);
+});
+
+test('prod caddy carries no mailpit upstream; the mail host answers 404 before any proxy', () => {
+  // compose.yaml's caddy has MAIL_UPSTREAM=mailpit:8025 for dev. Prod replaces it, so the release bundle carries no
+  // reference to a dev-only service; mail-disabled.caddy answers 404 first, so the value is never dialled.
+  const m = /^ {2}caddy:\n(?:^ {4}.*\n|^\s*\n)*/m.exec(prod);
+  assert.ok(m, 'compose.prod.yaml has a caddy service');
+  const upstream = /^ {6}MAIL_UPSTREAM: *(.*)$/m.exec(m[0]);
+  assert.ok(upstream, 'prod caddy sets MAIL_UPSTREAM');
+  assert.doesNotMatch(upstream[1], /mailpit/i, 'prod MAIL_UPSTREAM points at mailpit');
+});

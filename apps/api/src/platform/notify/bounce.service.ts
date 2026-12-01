@@ -4,11 +4,11 @@
 // see why a quotation email never arrived.
 //
 // Two rules keep the public webhook safe:
-//   - the signature is checked first (verifyPostalSignature), and with no secret configured nothing passes;
+//   - Postal's signature is checked first (verifyPostalSignature), and with no public key configured nothing passes;
 //   - the payload is trusted for two things only: the event name and the message id. The row to mark is
 //     found by that message id across tenants (the same way the drainer reads the outbox), never by an
 //     address, a tenant id or an organization id taken from the payload.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { type KeyObject, verify } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
@@ -31,28 +31,43 @@ export abstract class BounceStore {
   abstract markBounced(mark: BounceMark): Promise<number>;
 }
 
-const SHA256_HEX = /^[0-9a-f]{64}$/i;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** The two signature headers Postal puts on a webhook, as received (either may be absent). */
+export interface PostalSignatures {
+  /** X-Postal-Signature-256: base64 RSA-SHA256 of the raw body. */
+  sha256?: string | undefined;
+  /** X-Postal-Signature: base64 RSA-SHA1 of the raw body (Postal's legacy header). */
+  sha1?: string | undefined;
+}
 
 /**
- * True only when `header` is the hex HMAC-SHA256 of the raw body under `secret` (an optional `sha256=`
- * prefix is allowed). Never throws: every malformed input is just `false`, and an empty secret never matches.
+ * True only when Postal's signature verifies over the raw body with the Postal server's public key. Postal signs
+ * the exact body it sends with its own RSA signing key (postalserver/postal lib/postal/http.rb, lib/postal/signer.rb)
+ * and sends both headers. When the SHA-256 header is present only it counts, so a forged or stripped SHA-256
+ * signature cannot fall back to SHA-1; the SHA-1 header is used only when Postal (an older version) sent no other.
+ * Never throws: every malformed input is just `false`.
  *
- * This is a shared-secret scheme chosen by us, not Postal's own: native Postal signs webhooks with an RSA
- * key pair (header X-Postal-Signature, verified with the install's public key). Until that is confirmed
- * and swapped in, the secret has to be put on the webhook by whatever relays or configures Postal's call.
- *
- * Replay (R7 U1-05): the signature covers the body only, in our own format, so a captured request verifies
- * again. No event-id guard is added: the format is not Postal's to extend, a guard needs a store (a table
- * or a Valkey key set), and a replay is harmless today because markBounced only rewrites the same outbox
- * row to the same state and a hard bounce re-stops only mail that is still pending.
+ * Replay (R7 U1-05): the signature covers the body only, so a captured request verifies again. No event-id guard
+ * is added: a guard needs a store (a table or a Valkey key set), and a replay is harmless today because
+ * markBounced only rewrites the same outbox row to the same state and a hard bounce re-stops only mail that is
+ * still pending.
  */
-export function verifyPostalSignature(rawBody: Buffer, header: string, secret: string): boolean {
-  if (secret.length === 0 || header.length === 0) return false;
-  const given = header.trim().replace(/^sha256=/i, '');
-  // Shape first: Buffer.from(hex) silently stops at a bad character, and timingSafeEqual throws on a length mismatch.
-  if (!SHA256_HEX.test(given)) return false;
-  const expected = createHmac('sha256', Buffer.from(secret, 'utf8')).update(rawBody).digest();
-  return timingSafeEqual(Buffer.from(given, 'hex'), expected);
+export function verifyPostalSignature(
+  rawBody: Buffer,
+  signatures: PostalSignatures,
+  publicKey: KeyObject,
+): boolean {
+  const [algorithm, given] =
+    signatures.sha256 !== undefined ? ['sha256', signatures.sha256] : ['sha1', signatures.sha1];
+  const signature = given?.trim() ?? '';
+  // Shape first: Buffer.from(base64) silently skips bad characters.
+  if (!BASE64.test(signature)) return false;
+  try {
+    return verify(algorithm, rawBody, publicKey, Buffer.from(signature, 'base64'));
+  } catch {
+    return false;
+  }
 }
 
 /** Only the fields we act on. Everything else in Postal's payload (addresses, subjects, output) is ignored. */

@@ -115,6 +115,8 @@ function parseYaml(source) {
       anchor = a[1];
       body = a[2];
     }
+    // Compose merge tags (!reset, !override) only change how compose merges files; read the value under them.
+    body = body.replace(/^!(?:reset|override)(?:\s+|$)/, '');
     let result;
     if (body === '' && lines[pos]?.text.startsWith('[') && lines[pos].indent > parentIndent) {
       result = flowList();
@@ -182,6 +184,10 @@ function parseYaml(source) {
 }
 
 // ---------------------------------------------------------------- helpers
+
+/** Whether `docker compose` runs here; renders are skipped without it. */
+const hasDockerComposeEarly = () =>
+  spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 
 const raw = (name) => readFileSync(new URL(name, composeDir), 'utf8');
 const base = parseYaml(raw('compose.yaml'));
@@ -269,7 +275,8 @@ test('prod caddy publishes HTTPS on one high port only, never host :80 or :443',
   }
   const env = caddy.environment ?? {};
   assert.equal(env.CADDY_TLS, '${CADDY_TLS:-internal}');
-  assert.equal(env.CADDY_TRUSTED_PROXIES, '${CADDY_TRUSTED_PROXIES:-127.0.0.1/8 ::1/128}');
+  // The default is the pinned edge gateway, checked in 'prod pins the edge network ...' below.
+  assert.match(env.CADDY_TRUSTED_PROXIES, /^\$\{CADDY_TRUSTED_PROXIES:-[^}]+\}$/);
   assert.equal(env.ENTRY_HOST, '${ENTRY_HOST:-bos.localhost}');
 });
 
@@ -291,7 +298,8 @@ test('bootstrap-prod is a backend-only tool that reaches ZITADEL internally with
   const s = svc(prod, 'bootstrap-prod');
   assert.deepEqual(s.profiles, ['tools']);
   assert.deepEqual(s.networks, ['backend'], 'bootstrap-prod must not join edge');
-  assert.deepEqual(s.command, ['node', 'tools/seed-zitadel/dist/bootstrap-prod.js']);
+  // No command: the bos/seed-zitadel image's CMD runs dist/bootstrap-prod.js (checked in the dev-content test).
+  assert.equal(s.command, undefined);
   const env = s.environment ?? {};
   assert.equal(env.ZITADEL_INTERNAL_URL, 'http://zitadel-api:8080');
   assert.equal(env.ZITADEL_HOST_HEADER, '${AUTH_HOST:?set AUTH_HOST in .env}');
@@ -300,12 +308,80 @@ test('bootstrap-prod is a backend-only tool that reaches ZITADEL internally with
   assert.equal(String(s.restart), 'no');
   const volumes = (s.volumes ?? []).map(volumeText);
   assert.deepEqual(volumes, [
-    '../..:/repo:ro',
     '${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}:/runtime:rw',
     'zitadel-admin:/zitadel/admin:rw',
   ]);
   for (const v of volumes) assert.doesNotMatch(v, /\.dev\b/);
   assert.equal(s.deploy?.resources?.limits?.memory, '256M');
+});
+
+/**
+ * True when Caddy's `path` matcher with these patterns matches the path: a trailing `*` is a prefix match, anything
+ * else is exact (the only two forms auth-restricted.caddy uses).
+ */
+const caddyPathMatches = (patterns, path) =>
+  patterns.some((p) => (p.endsWith('*') ? path.startsWith(p.slice(0, -1)) : path === p));
+
+test('api and worker reach ZITADEL internally with the public Host, and the public auth host stays restricted', () => {
+  for (const name of ['api', 'worker']) {
+    const env = svc(prod, name).environment ?? {};
+    assert.equal(env.ZITADEL_API_URL, 'http://zitadel-api:8080', `${name} ZITADEL_API_URL`);
+    assert.equal(env.ZITADEL_HOST_HEADER, '${AUTH_HOST:?set AUTH_HOST in .env}', `${name} host`);
+    // zitadel-api is on backend; the internal URL needs the service there too.
+    assert.ok((svc(base, name).networks ?? []).includes('backend'), `${name} is not on backend`);
+  }
+  assert.ok((svc(base, 'zitadel-api').networks ?? []).includes('backend'));
+
+  const restricted = readFileSync(join(repo, 'infra/caddy/auth-restricted.caddy'), 'utf8');
+  const matcher = restricted.match(/^@auth_denied not path (.+)$/m);
+  assert.ok(matcher, 'an @auth_denied matcher');
+  assert.match(restricted, /handle @auth_denied \{\s*respond 404\s*\}/);
+  const allowed = matcher[1].trim().split(/\s+/);
+  for (const path of [
+    '/zitadel.user.v2.UserService/AddHumanUser',
+    '/zitadel.management.v1.ManagementService/GetMyOrg',
+    '/management/v1/orgs/me',
+    '/admin/v1/orgs/_search',
+    '/v2/users',
+  ]) {
+    assert.equal(caddyPathMatches(allowed, path), false, `the public auth host allows ${path}`);
+  }
+  assert.ok(caddyPathMatches(allowed, '/oauth/v2/token'), 'sign-in paths stay open');
+  assert.match(
+    readFileSync(join(repo, 'infra/caddy/Caddyfile'), 'utf8'),
+    /import \/etc\/caddy\/auth\.d\/\*/,
+  );
+});
+
+test('prod api takes the optional Postal public key; nothing generates a Postal secret', () => {
+  // Postal signs its bounce webhook with its own RSA key; the api verifies it with the public half, pasted from
+  // Postal by the operator. Optional, so a deploy without Postal starts (the hook then answers 401).
+  const env = svc(prod, 'api').environment ?? {};
+  assert.equal(env.POSTAL_WEBHOOK_PUBLIC_KEY, '${POSTAL_WEBHOOK_PUBLIC_KEY:-}');
+  assert.equal('POSTAL_WEBHOOK_SECRET' in env, false, 'the HMAC secret is gone');
+  assert.equal('POSTAL_WEBHOOK_PUBLIC_KEY' in (svc(prod, 'worker').environment ?? {}), false);
+  assert.match(prodText, /POSTAL_WEBHOOK_PUBLIC_KEY/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const out = join(dir, '.env');
+    const output = runScript(['--out', out, '--runtime-dir', join(dir, 'runtime')], { dir });
+    const env = parseEnv(readWithMode(out).text);
+    // A random value is not a key: the api would refuse to start on it.
+    assert.equal(
+      'POSTAL_WEBHOOK_SECRET' in env,
+      false,
+      'make-prod-env.sh writes POSTAL_WEBHOOK_SECRET',
+    );
+    assert.equal(
+      'POSTAL_WEBHOOK_PUBLIC_KEY' in env,
+      false,
+      'make-prod-env.sh writes the Postal key',
+    );
+    assert.match(output, /POSTAL_WEBHOOK_PUBLIC_KEY/, 'the next steps name the Postal key');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('mailpit is not defined in compose.yaml or compose.prod.yaml', () => {
@@ -330,7 +406,6 @@ const SECRET_KEYS = [
   'FIELD_ENC_KEYS',
   'SESSION_ENC_KEY',
   'PORTAL_SESSION_ENC_KEY',
-  'POSTAL_WEBHOOK_SECRET',
 ];
 const REQUIRED_KEYS = [
   ...SECRET_KEYS,
@@ -411,6 +486,13 @@ const runScript = (args, opts) => {
 
 const SMTP_WITH_DOLLAR = 'smtps://user:p$HOME_ss@smtp.example.com:465';
 
+/** `--smtp-url-file <temp file>` for a URL: the script refuses the URL on the command line (argv, shell history). */
+const smtpFileArgs = (dir, url) => {
+  const path = mkdtempSync(join(dir, 'smtp-'));
+  writeFileSync(join(path, 'url'), `${url}\n`, { mode: 0o600 });
+  return ['--smtp-url-file', join(path, 'url')];
+};
+
 test('make-prod-env.sh writes a complete 0600 .env without printing a secret, and keeps values on re-run', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
   try {
@@ -420,8 +502,7 @@ test('make-prod-env.sh writes a complete 0600 .env without printing a secret, an
       out,
       '--runtime-dir',
       join(dir, 'runtime'),
-      '--smtp-url',
-      'smtps://u:p@smtp.example.com:465',
+      ...smtpFileArgs(dir, 'smtps://u:p@smtp.example.com:465'),
     ];
     const output = runScript(args, { dir });
     const first = readWithMode(out);
@@ -583,24 +664,26 @@ test('make-prod-env.sh writes operator values literally and refuses newlines and
   const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
   try {
     const out = join(dir, '.env');
-    runScript(['--out', out, '--smtp-url', SMTP_WITH_DOLLAR], { dir });
+    runScript(['--out', out, ...smtpFileArgs(dir, SMTP_WITH_DOLLAR)], { dir });
     const { text } = readWithMode(out);
     assert.ok(
       text.split('\n').includes(`SMTP_URL='${SMTP_WITH_DOLLAR}'`),
       'SMTP_URL is not written literally',
     );
 
+    // An SMTP URL comes from a file (one line); the other values from their flags.
     const refused = [
-      ['--smtp-url', 'smtps://user:pa\nss@smtp.example.com:465', /newline/],
+      ['--smtp-url-file', 'smtps://user:pa\nss@smtp.example.com:465', /newline/],
       ['--mail-from', 'Ops\r<ops@example.com>', /newline/],
-      ['--smtp-url', "smtps://user:it's@smtp.example.com:465", /single quote/],
+      ['--smtp-url-file', "smtps://user:it's@smtp.example.com:465", /single quote/],
       ['--auth-host', 'auth.example.com x', /host name/],
-      ['--smtp-url', 'smtps://user:pass\\@smtp.example.com:465\\', /backslash/],
+      ['--smtp-url-file', 'smtps://user:pass\\@smtp.example.com:465\\', /backslash/],
       ['--mail-from', 'Ops <ops@example.com>\\', /backslash/],
     ];
     for (const [i, [flag, value, message]] of refused.entries()) {
       const fresh = join(dir, `refused-${i}.env`);
-      const result = spawnScript(['--out', fresh, flag, value], { dir });
+      const args = flag === '--smtp-url-file' ? smtpFileArgs(dir, value) : [flag, value];
+      const result = spawnScript(['--out', fresh, ...args], { dir });
       assert.equal(result.status, 2, `${flag} was accepted`);
       assert.match(result.stderr, message);
       assert.equal(result.stderr.includes(value), false, `${flag} value was echoed`);
@@ -609,6 +692,568 @@ test('make-prod-env.sh writes operator values literally and refuses newlines and
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('make-prod-env.sh refuses hosts outside bos.techrida.com unless --allow-any-host is passed', () => {
+  // The Caddyfile sends HSTS with includeSubDomains for a year: on the apex it would pin every techrida.com name.
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const refused = [
+      ['--entry-host', 'techrida.com'],
+      ['--auth-host', 'evilbos.techrida.com'],
+      ['--app-host', 'app.bos.techrida.com.evil.com'],
+      ['--mail-host', 'mail.example.com'],
+    ];
+    for (const [i, [flag, host]] of refused.entries()) {
+      const out = join(dir, `host-${i}.env`);
+      const runtime = join(dir, `runtime-${i}`);
+      const result = spawnScript(['--out', out, '--runtime-dir', runtime, flag, host], { dir });
+      assert.notEqual(result.status, 0, `${flag} ${host} was accepted`);
+      assert.match(result.stderr, /must be .* pass --allow-any-host/s);
+      assert.equal(existsSync(out), false, `${flag} ${host}: a file was written`);
+      assert.equal(existsSync(runtime), false, `${flag} ${host}: a runtime dir was created`);
+    }
+
+    // A host already in the .env counts too.
+    const existing = join(dir, 'existing.env');
+    writeFileSync(existing, 'ENTRY_HOST=techrida.com\n', { mode: 0o600 });
+    const kept = spawnScript(['--out', existing, '--runtime-dir', join(dir, 'runtime-e')], { dir });
+    assert.notEqual(kept.status, 0, 'ENTRY_HOST=techrida.com in the .env was accepted');
+    assert.equal(readWithMode(existing).text, 'ENTRY_HOST=techrida.com\n');
+
+    const override = join(dir, 'override.env');
+    runScript(
+      [
+        '--out',
+        override,
+        '--runtime-dir',
+        join(dir, 'runtime-o'),
+        '--entry-host',
+        'techrida.com',
+        '--allow-any-host',
+      ],
+      { dir },
+    );
+    assert.equal(parseEnv(readWithMode(override).text).ENTRY_HOST, 'techrida.com');
+
+    // The defaults and an upper-case spelling of an allowed name pass.
+    runScript(
+      [
+        '--out',
+        join(dir, 'ok.env'),
+        '--runtime-dir',
+        join(dir, 'runtime-ok'),
+        '--api-host',
+        'API.bos.techrida.com',
+      ],
+      { dir },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('make-prod-env.sh reads SMTP_URL from a file or stdin', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const urlFile = join(dir, 'smtp-url');
+    writeFileSync(urlFile, `${SMTP_WITH_DOLLAR}\r\n`, { mode: 0o600 });
+    const fromFile = join(dir, 'file.env');
+    const fileRun = spawnScript(['--out', fromFile, '--smtp-url-file', urlFile], { dir });
+    assert.equal(fileRun.status, 0, `--smtp-url-file failed: ${fileRun.stderr}`);
+    assert.ok(
+      readWithMode(fromFile).text.split('\n').includes(`SMTP_URL='${SMTP_WITH_DOLLAR}'`),
+      'SMTP_URL from the file is not written literally',
+    );
+    assert.equal(`${fileRun.stdout}${fileRun.stderr}`.includes('p$HOME_ss'), false, 'echoed');
+    assert.doesNotMatch(fileRun.stderr, /SMTP_URL is empty/);
+
+    const fromStdin = join(dir, 'stdin.env');
+    const stdinRun = spawnSync(
+      'bash',
+      [join(repo, 'infra/scripts/make-prod-env.sh'), '--out', fromStdin, '--smtp-url-file', '-'],
+      { cwd: repo, env: scriptEnv(dir), encoding: 'utf8', input: `${SMTP_WITH_DOLLAR}\n` },
+    );
+    assert.equal(stdinRun.status, 0, `--smtp-url-file - failed: ${stdinRun.stderr}`);
+    assert.equal(parseEnv(readWithMode(fromStdin).text).SMTP_URL, SMTP_WITH_DOLLAR);
+
+    for (const [i, [content, message]] of [
+      ["smtps://user:never-echoed'1@smtp.example.com:465\n", /single quote/],
+      ['smtps://user:never-echoed\n2@smtp.example.com:465\n', /newline/],
+    ].entries()) {
+      const bad = join(dir, `bad-${i}`);
+      writeFileSync(bad, content, { mode: 0o600 });
+      const out = join(dir, `bad-${i}.env`);
+      const result = spawnScript(['--out', out, '--smtp-url-file', bad], { dir });
+      assert.equal(result.status, 2, `${JSON.stringify(content)} was accepted`);
+      assert.match(result.stderr, message);
+      assert.equal(result.stderr.includes('never-echoed'), false, 'the value was echoed');
+      assert.equal(existsSync(out), false);
+    }
+    const missing = spawnScript(
+      ['--out', join(dir, 'missing.env'), '--smtp-url-file', join(dir, 'nope')],
+      { dir },
+    );
+    assert.equal(missing.status, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("make-prod-env.sh treats an existing SMTP_URL='' as unset: it warns, and a URL given later fills it", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const out = join(dir, '.env');
+    writeFileSync(out, "SMTP_URL=''\n", { mode: 0o600 });
+    const runtime = join(dir, 'runtime');
+    const empty = spawnScript(['--out', out, '--runtime-dir', runtime], { dir });
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.match(empty.stderr, /SMTP_URL is empty/);
+
+    const urlFile = join(dir, 'smtp-url');
+    writeFileSync(urlFile, 'smtps://u:p@smtp.example.com:465\n', { mode: 0o600 });
+    runScript(['--out', out, '--runtime-dir', runtime, '--smtp-url-file', urlFile], { dir });
+    assert.equal(
+      parseEnv(readWithMode(out).text).SMTP_URL,
+      'smtps://u:p@smtp.example.com:465',
+      "an empty SMTP_URL='' was kept instead of filled",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('make-prod-env.sh refuses --smtp-url: the password would sit in argv and the shell history', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const value = 'smtps://argvuser:argvsecret@smtp.example.com:465';
+    const out = join(dir, 'argv.env');
+    const runtime = join(dir, 'runtime');
+    const result = spawnScript(['--out', out, '--runtime-dir', runtime, '--smtp-url', value], {
+      dir,
+    });
+    assert.equal(result.status, 2, '--smtp-url was accepted');
+    assert.match(result.stderr, /--smtp-url-file/);
+    assert.match(result.stderr, /prompt/);
+    for (const part of [value, 'argvsecret']) {
+      assert.equal(
+        `${result.stdout}${result.stderr}`.includes(part),
+        false,
+        'the value was echoed',
+      );
+    }
+    assert.equal(existsSync(out), false, 'a file was written');
+    assert.equal(existsSync(runtime), false, 'a runtime dir was created');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('make-prod-env.sh refuses --flag=value spellings and stray or unknown arguments without echoing them', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    // Only the script's own flag names are ever shown: an unknown flag-shaped argument may be a password.
+    const cases = [
+      [['--smtp-url=smtps://user:SECRETPW@h:465'], /--smtp-url-file/],
+      [
+        ['--smtp-url=smtps://user:SECRETPW@h:465', '--mail-from', 'x@example.com'],
+        /--smtp-url-file/,
+      ],
+      [['--bogus=SECRETPW'], /unexpected argument/],
+      [['--bogus=SECRETPW', '--mail-from', 'x@example.com'], /unexpected argument/],
+      [['--mail-from=SECRETPW'], /--mail-from/],
+      [['--smtp-url-file=/tmp/SECRETPW'], /--smtp-url-file/],
+      [['smtps://user:SECRETPW@h:465'], /unexpected argument/],
+      [['--bogus', 'SECRETPW\nx'], /unexpected argument/],
+      [['--SECRETPW-Pass123'], /unexpected argument/],
+      [['--mail-from', 'x@example.com', '--SECRETPW-Pass123'], /unexpected argument/],
+      [['--SECRETPW-Pass123', 'value'], /unexpected argument/],
+      [['-SECRETPW'], /unexpected argument/],
+    ];
+    for (const [i, [args, message]] of cases.entries()) {
+      const out = join(dir, `eq-${i}.env`);
+      const result = spawnScript(['--out', out, '--runtime-dir', join(dir, `rt-${i}`), ...args], {
+        dir,
+      });
+      const label = JSON.stringify(args).replaceAll('SECRETPW', '***');
+      assert.equal(result.status, 2, `${label} was accepted`);
+      assert.match(result.stderr, message, label);
+      assert.equal(
+        `${result.stdout}${result.stderr}`.includes('SECRETPW'),
+        false,
+        `${label}: the value was echoed`,
+      );
+      assert.equal(existsSync(out), false, `${label}: a file was written`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** util-linux `script` gives the child a pseudo-terminal, so a TTY-only branch can run in a test. */
+const hasScript = spawnSync('script', ['--version'], { encoding: 'utf8' }).status === 0;
+
+test(
+  'make-prod-env.sh refuses --smtp-url-file - on a terminal, where typing would echo the URL',
+  { skip: hasScript ? false : 'util-linux script is not installed' },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+    try {
+      const out = join(dir, 'tty.env');
+      const command = [
+        'bash',
+        join(repo, 'infra/scripts/make-prod-env.sh'),
+        '--out',
+        out,
+        '--runtime-dir',
+        join(dir, 'runtime'),
+        '--smtp-url-file',
+        '-',
+      ]
+        .map((a) => `'${a.replaceAll("'", "'\\''")}'`)
+        .join(' ');
+      // -e: script exits with the child's status. The typed line would arrive only if the script read it.
+      const result = spawnSync('script', ['-qec', command, '/dev/null'], {
+        cwd: repo,
+        env: scriptEnv(dir),
+        encoding: 'utf8',
+        input: 'smtps://ttyuser:ttysecret@smtp.example.com:465\n',
+        timeout: 20_000,
+      });
+      assert.notEqual(result.status, 0, '--smtp-url-file - on a terminal was accepted');
+      assert.match(result.stdout, /hidden prompt/);
+      assert.equal(existsSync(out), false, 'a file was written');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test('make-prod-env.sh runs from an unpacked release bundle with no git checkout', () => {
+  // The bundle mirrors infra/: compose/, scripts/, caddy/ ... at its root, one level above the script, not two.
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const bundle = join(dir, 'bos-release-v0.0.1');
+    mkdirSync(join(bundle, 'scripts'), { recursive: true });
+    mkdirSync(join(bundle, 'compose'), { recursive: true });
+    writeFileSync(join(bundle, 'compose', 'compose.yaml'), 'services: {}\n');
+    const script = join(bundle, 'scripts', 'make-prod-env.sh');
+    writeFileSync(script, readFileSync(join(repo, 'infra/scripts/make-prod-env.sh')), {
+      mode: 0o755,
+    });
+    const runBundled = (args) =>
+      spawnSync('bash', [script, ...args], { cwd: bundle, env: scriptEnv(dir), encoding: 'utf8' });
+
+    // A runtime dir next to the bundle (its parent is not a checkout) is fine.
+    const ok = runBundled(['--out', join(bundle, '.env'), '--runtime-dir', join(dir, 'runtime')]);
+    assert.equal(ok.status, 0, `make-prod-env.sh failed from a bundle: ${ok.stderr}`);
+    assert.equal(
+      parseEnv(readWithMode(join(bundle, '.env')).text).BOS_RUNTIME_DIR,
+      realpathSync(join(dir, 'runtime')),
+    );
+    // The CA hint names the bundle's own copy of export-ca.sh.
+    assert.match(ok.stderr, /bash scripts\/export-ca\.sh --out /);
+
+    // Inside the bundle it is refused: a new release replaces the directory, and the secrets would go with it.
+    const inside = runBundled([
+      '--out',
+      join(dir, 'in.env'),
+      '--runtime-dir',
+      join(bundle, 'runtime'),
+    ]);
+    assert.equal(inside.status, 2, 'a runtime dir inside the bundle was accepted');
+    assert.match(inside.stderr, /inside the release bundle/);
+    assert.equal(existsSync(join(bundle, 'runtime')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- pinned networks
+
+/** An IPv4 address as a 32-bit unsigned number, and back. */
+const ipv4ToInt = (ip) => {
+  const parts = ip.split('.').map(Number);
+  assert.equal(parts.length, 4, `${ip} is not an IPv4 address`);
+  return parts.reduce((n, p) => n * 256 + p, 0);
+};
+const intToIpv4 = (n) => [24, 16, 8, 0].map((s) => Math.floor(n / 2 ** s) % 256).join('.');
+
+/** The pinned subnet and gateway of a network in compose.prod.yaml; the gateway must be the first host. */
+function pinnedNetwork(name) {
+  const config = prod.networks?.[name]?.ipam?.config;
+  assert.ok(Array.isArray(config) && config.length === 1, `${name} has no pinned ipam config`);
+  const [address, bits] = String(config[0].subnet).split('/');
+  const size = 2 ** (32 - Number(bits));
+  const start = ipv4ToInt(address);
+  assert.equal(start % size, 0, `${name} subnet ${config[0].subnet} is not aligned`);
+  const gateway = intToIpv4(start + 1);
+  assert.equal(config[0].gateway, gateway, `${name} gateway must be the first host`);
+  return { subnet: config[0].subnet, start, size, gateway };
+}
+
+test('prod pins the edge network and trusts only its gateway (the host edge) as a proxy', () => {
+  const { gateway } = pinnedNetwork('edge');
+  const expected = `${gateway}/32`;
+  assert.equal(
+    svc(prod, 'caddy').environment?.CADDY_TRUSTED_PROXIES,
+    `\${CADDY_TRUSTED_PROXIES:-${expected}}`,
+    'prod CADDY_TRUSTED_PROXIES default',
+  );
+  // The base file stays unpinned, so dev and CI projects never collide on one subnet.
+  assert.equal(base.networks?.edge?.ipam, undefined, 'compose.yaml must not pin edge');
+  assert.equal(base.networks?.backend?.ipam, undefined, 'compose.yaml must not pin backend');
+
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const out = join(dir, '.env');
+    runScript(['--out', out, '--runtime-dir', join(dir, 'runtime')], { dir });
+    const written = parseEnv(readWithMode(out).text).CADDY_TRUSTED_PROXIES;
+    assert.equal(written, expected, 'make-prod-env.sh CADDY_TRUSTED_PROXIES');
+    assert.doesNotMatch(written, /^(127\.|::1)/, 'loopback only');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A CIDR as [start, bits]; IPv4 only. */
+const parseCidr = (cidr) => {
+  const [address, bits] = cidr.split('/');
+  return [ipv4ToInt(address), Number(bits ?? 32)];
+};
+const cidrContains = ([start, bits], ip) => {
+  const size = 2 ** (32 - bits);
+  return ip >= start && ip < start + size;
+};
+/** The CIDRs that cover `net` except the single address `ip`. */
+const excludeAddress = (net, ip) => {
+  if (!cidrContains(net, ip)) return [net];
+  const [start, bits] = net;
+  if (bits === 32) return [];
+  const half = 2 ** (32 - bits - 1);
+  return [
+    ...excludeAddress([start, bits + 1], ip),
+    ...excludeAddress([start + half, bits + 1], ip),
+  ];
+};
+const formatCidr = ([start, bits]) => `${intToIpv4(start)}/${bits}`;
+
+/** The v4.20.1 `start` default denylist entries outside 172.16.0.0/12 (prod-memory.test.mjs checks them too). */
+const DENYLIST_NON_DOCKER = [
+  'localhost',
+  '0.0.0.0/8',
+  '10.0.0.0/8',
+  '100.64.0.0/10',
+  '127.0.0.0/8',
+  '169.254.0.0/16',
+  '192.168.0.0/16',
+  '198.18.0.0/15',
+  '::/128',
+  '::1/128',
+  'fc00::/7',
+  'fe80::/10',
+];
+
+test('prod lets ZITADEL reach only api in 172.16.0.0/12: every other container and both gateways are denied', () => {
+  const edge = pinnedNetwork('edge');
+  const backend = pinnedNetwork('backend');
+  assert.equal(base.networks?.backend?.internal, 'true', 'backend stays internal');
+
+  // api has a fixed address on both networks it shares with zitadel-api (Docker DNS may answer either one). Both
+  // sit below the network's ip_range, so a dynamically addressed container can never take them first.
+  const apiNets = svc(prod, 'api').networks ?? {};
+  const apiIps = [];
+  for (const [name, net] of [
+    ['edge', edge],
+    ['backend', backend],
+  ]) {
+    const address = apiNets[name]?.ipv4_address;
+    assert.ok(address, `api has no fixed ipv4_address on ${name}`);
+    const ip = ipv4ToInt(address);
+    assert.ok(
+      cidrContains([net.start, 32 - Math.log2(net.size)], ip),
+      `${address} is outside ${name}`,
+    );
+    const range = prod.networks?.[name]?.ipam?.config?.[0]?.ip_range;
+    assert.ok(range, `${name} has no ip_range for dynamic addresses`);
+    assert.ok(
+      !cidrContains(parseCidr(range), ip),
+      `api ${address} is inside ${name} ip_range ${range}`,
+    );
+    assert.ok(cidrContains([net.start, 32 - Math.log2(net.size)], parseCidr(range)[0]));
+    apiIps.push(ip);
+  }
+
+  // Expected: the non-Docker defaults plus 172.16.0.0/12 minus exactly api's two /32s.
+  let docker = [parseCidr('172.16.0.0/12')];
+  for (const ip of apiIps) docker = docker.flatMap((n) => excludeAddress(n, ip));
+  const expected = [...DENYLIST_NON_DOCKER, ...docker.map(formatCidr)];
+
+  const value = String(svc(prod, 'zitadel-api').environment?.ZITADEL_HTTPCLIENT_DENYLIST ?? '');
+  const m = /^\$\{ZITADEL_HTTPCLIENT_DENYLIST:-([^}]+)\}$/.exec(value);
+  assert.ok(m, `zitadel-api ZITADEL_HTTPCLIENT_DENYLIST is ${JSON.stringify(value)}`);
+  const entries = m[1].split(',');
+  assert.equal(new Set(entries).size, entries.length, 'no duplicate entries');
+  assert.deepEqual([...entries].sort(), [...expected].sort());
+
+  const v4 = entries.filter((e) => /^\d+\.\d+\.\d+\.\d+\/\d+$/.test(e)).map(parseCidr);
+  const denied = (address) => v4.some((n) => cidrContains(n, ipv4ToInt(address)));
+  for (const address of [
+    edge.gateway,
+    backend.gateway,
+    '172.30.10.11',
+    '172.30.20.11',
+    '172.30.20.200',
+    '172.17.0.1',
+    '172.16.0.1',
+    '172.31.255.254',
+  ]) {
+    assert.ok(denied(address), `${address} is not denied`);
+  }
+  for (const ip of apiIps) assert.ok(!denied(intToIpv4(ip)), `api ${intToIpv4(ip)} is denied`);
+  for (const entry of entries) {
+    const address = entry.split('/')[0];
+    if (!address.includes(':')) continue;
+    assert.doesNotMatch(
+      new URL(`http://[${address}]/`).hostname,
+      /^\[::ffff:/i,
+      `${entry} is an IPv4-mapped prefix`,
+    );
+  }
+});
+
+// ---------------------------------------------------------------- prod without dev content
+
+/** Bind-mount sources and env_file paths of a rendered or parsed service, as strings. */
+const hostPaths = (service) =>
+  [
+    ...(service.volumes ?? [])
+      .map((v) => (typeof v === 'string' ? v.split(':')[0] : v.type === 'bind' ? v.source : ''))
+      .filter(Boolean),
+    ...(service.env_file ?? []).map((e) => (typeof e === 'string' ? e : e.path)),
+  ].map(String);
+
+test('base + prod define no dev-only tool, and bootstrap-prod runs its own image without the repo mounted', () => {
+  // seed-zitadel (dev personas, .dev mount) and k6 (.dev, perf) live in compose.dev.yaml only.
+  for (const name of ['seed-zitadel', 'k6', 'mailpit']) {
+    assert.equal(name in (base.services ?? {}), false, `compose.yaml defines ${name}`);
+    assert.equal(name in (prod.services ?? {}), false, `compose.prod.yaml defines ${name}`);
+  }
+  const dev = parseYaml(raw('compose.dev.yaml'));
+  for (const name of ['seed-zitadel', 'k6']) {
+    assert.deepEqual(dev.services?.[name]?.profiles, ['tools'], `compose.dev.yaml ${name}`);
+  }
+  const s = svc(prod, 'bootstrap-prod');
+  assert.match(String(s.image), /^bos\/seed-zitadel:\$\{BOS_IMAGE_TAG:-dev\}$/);
+  assert.equal(s.pull_policy, 'never');
+  assert.equal(s.build?.context, '../..');
+  assert.equal(s.build?.dockerfile, 'tools/seed-zitadel/Dockerfile');
+  assert.equal(s.command, undefined, 'bootstrap-prod relies on the image CMD');
+  assert.equal(s.working_dir, undefined);
+  assert.match(prodText, /run --rm bootstrap-prod node dist\/bootstrap-prod\.js --finalize/);
+  assert.match(
+    String(svc(base, 'zitadel-login').image),
+    /^bos\/zitadel-login:\$\{BOS_IMAGE_TAG:-dev\}$/,
+  );
+  // The app services read the seed outputs from the runtime dir in prod, never from a .dev fallback.
+  for (const name of ['api', 'worker', 'workspace', 'portal']) {
+    const files = svc(prod, name).env_file ?? [];
+    assert.ok(files.length > 0, `${name} has no prod env_file override`);
+    for (const path of hostPaths(svc(prod, name))) {
+      assert.doesNotMatch(path, /\.dev\b/, `${name} reads ${path}`);
+    }
+    for (const e of files) assert.match(e.path, /\$\{BOS_RUNTIME_DIR:\?/, `${name} ${e.path}`);
+  }
+});
+
+for (const withEdge of [false, true]) {
+  test(
+    `base + prod${withEdge ? ' + edge' : ''} with the tools profile renders no .dev, repo-root or perf mount`,
+    { skip: hasDockerComposeEarly() ? false : 'docker compose is not installed' },
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'bos-prod-render-'));
+      try {
+        const out = join(dir, '.env');
+        runScript(['--out', out, ...smtpFileArgs(dir, SMTP_WITH_DOLLAR)], { dir });
+        const files = [
+          'compose.yaml',
+          'compose.prod.yaml',
+          ...(withEdge ? ['compose.edge.yaml'] : []),
+        ];
+        const result = spawnSync(
+          'docker',
+          [
+            'compose',
+            '--env-file',
+            out,
+            ...files.flatMap((f) => ['-f', join(repo, 'infra/compose', f)]),
+            ...['core', 'app', 'files', 'tools'].flatMap((p) => ['--profile', p]),
+            'config',
+            '--format',
+            'json',
+          ],
+          { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME } },
+        );
+        // The rendered config holds every secret: never put it in a message.
+        assert.equal(result.status, 0, 'docker compose config failed');
+        const services = JSON.parse(result.stdout).services;
+        for (const name of ['mailpit', 'seed-zitadel', 'k6']) {
+          assert.equal(name in services, false, `${name} is in the prod config`);
+        }
+        const repoRoot = repo.replace(/\/$/, '');
+        for (const [name, service] of Object.entries(services)) {
+          for (const path of hostPaths(service)) {
+            assert.doesNotMatch(path, /(^|\/)\.dev(\/|$)/, `${name} uses ${path}`);
+            assert.notEqual(path.replace(/\/$/, ''), repoRoot, `${name} mounts the repo root`);
+            assert.doesNotMatch(path, /^.*\/perf(\/|$)/, `${name} mounts ${path}`);
+          }
+          assert.equal(
+            'BOS_DEV_PERSONAS_FILE' in (service.environment ?? {}),
+            false,
+            `${name} gets dev personas`,
+          );
+        }
+        assert.match(services['bootstrap-prod'].image, /^bos\/seed-zitadel:/);
+        assert.match(services['zitadel-login'].image, /^bos\/zitadel-login:/);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+}
+
+// ---------------------------------------------------------------- crestiaOS edge overlay
+
+const edgePath = join(repo, 'infra/compose/compose.edge.yaml');
+
+test('compose.edge.yaml puts caddy behind the external crestiaOS edge: no host ports, one trusted proxy', () => {
+  assert.ok(existsSync(edgePath), 'infra/compose/compose.edge.yaml is missing');
+  const edgeDoc = parseYaml(readFileSync(edgePath, 'utf8'));
+  const caddy = svc(edgeDoc, 'caddy');
+  assert.deepEqual(caddy.ports, [], 'caddy must publish no host port behind the external edge');
+  assert.match(readFileSync(edgePath, 'utf8'), /^ {4}ports: !reset \[\]$/m, 'ports must be reset');
+  assert.equal(caddy.environment?.CADDY_TRUSTED_PROXIES, '172.30.0.2/32');
+  assert.equal(caddy.environment?.CADDY_TLS, 'internal');
+  const [key, attach] =
+    Object.entries(caddy.networks ?? {}).find(
+      ([k]) => edgeDoc.networks?.[k]?.external === 'true' && edgeDoc.networks?.[k]?.name === 'edge',
+    ) ?? [];
+  assert.ok(key, 'caddy joins the external network named edge');
+  assert.notEqual(key, 'edge', 'the external network needs its own key, not the project edge');
+  assert.ok(attach?.aliases?.includes('bos-caddy'), 'alias bos-caddy');
+  // The project's own edge network keeps compose's <project>_edge name, so it never clashes with the external one.
+  for (const doc of [base, prod, edgeDoc]) {
+    assert.equal(doc.networks?.edge?.name, undefined, 'the project edge network must not be named');
+  }
+  // The pinned project subnets stay clear of the crestiaOS edge subnet 172.30.0.0/24.
+  for (const name of ['edge', 'backend']) {
+    const { start } = pinnedNetwork(name);
+    assert.notEqual(intToIpv4(start).split('.').slice(0, 3).join('.'), '172.30.0', name);
+  }
+  assert.match(
+    prodText,
+    /-f infra\/compose\/compose\.prod\.yaml -f infra\/compose\/compose\.edge\.yaml/,
+  );
 });
 
 const hasDockerCompose =
@@ -621,7 +1266,7 @@ test(
     const dir = mkdtempSync(join(tmpdir(), 'bos-prod-render-'));
     try {
       const out = join(dir, '.env');
-      runScript(['--out', out, '--smtp-url', SMTP_WITH_DOLLAR], { dir });
+      runScript(['--out', out, ...smtpFileArgs(dir, SMTP_WITH_DOLLAR)], { dir });
       // Only BOS_RUNTIME_DIR: the env files must still come from it, not from .dev.
       rewrite(out, readWithMode(out).text.replace(/^BOS_ZITADEL_ENV_DIR=.*\n/m, ''), 0o600);
       const runtime = parseEnv(readWithMode(out).text).BOS_RUNTIME_DIR;
@@ -683,6 +1328,58 @@ test(
           `${name} SMTP_URL was not passed through literally`,
         );
       }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'base + prod + edge renders caddy with no host ports, the edge proxy trusted, and the bos-caddy alias',
+  { skip: hasDockerCompose ? false : 'docker compose is not installed' },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bos-prod-render-'));
+    try {
+      const out = join(dir, '.env');
+      runScript(['--out', out, ...smtpFileArgs(dir, SMTP_WITH_DOLLAR)], { dir });
+      const result = spawnSync(
+        'docker',
+        [
+          'compose',
+          '--env-file',
+          out,
+          '-f',
+          join(repo, 'infra/compose/compose.yaml'),
+          '-f',
+          join(repo, 'infra/compose/compose.prod.yaml'),
+          '-f',
+          edgePath,
+          '--profile',
+          'core',
+          'config',
+          '--format',
+          'json',
+        ],
+        { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME } },
+      );
+      // The rendered config holds every secret: never put it in a message.
+      assert.equal(result.status, 0, 'docker compose config failed');
+      const config = JSON.parse(result.stdout);
+      const caddy = config.services.caddy;
+      assert.deepEqual(caddy.ports ?? [], [], 'caddy publishes a host port');
+      assert.equal(caddy.environment.CADDY_TRUSTED_PROXIES, '172.30.0.2/32');
+      assert.equal(caddy.environment.CADDY_TLS, 'internal');
+      const external = Object.entries(config.networks).find(
+        ([, n]) => n.external === true && n.name === 'edge',
+      );
+      assert.ok(external, 'an external network named edge');
+      assert.ok(caddy.networks[external[0]]?.aliases?.includes('bos-caddy'));
+      assert.ok('edge' in caddy.networks, 'caddy stays on the project edge network');
+      assert.notEqual(
+        config.networks.edge.name,
+        'edge',
+        'the project edge network is not named edge',
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

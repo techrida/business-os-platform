@@ -10,6 +10,7 @@
 #   - BOS_DEV_LOGIN_RATE_LIMIT=200 on the workspace service (the `app` profile), so e2e runs do not trip the login limit
 #   - ClamAV (profile `files`) published on 127.0.0.1:3310
 #   - zitadel-api can reach host.docker.internal, so Actions v2 webhooks can call a host-run API on :3001
+#   - the dev tools (profile `tools`): seed-zitadel (dev seed, personas) and k6 (load tests)
 
 services:
   caddy:
@@ -75,15 +76,6 @@ services:
           # 40M, not 64M: keeps the dev core total under 3.2 GB now that valkey-oidc exists (see compose.yaml header).
           memory: 40M
 
-  seed-zitadel:
-    environment:
-      BOS_SEED_DEV_MAILPIT: 'true'
-      # Dev only: the seed registers the customer portal's own OIDC app with <origin>/auth/callback and writes its
-      # client id to .dev/zitadel-portal.env (read by the portal service). Not set in compose.yaml, so a seed run
-      # from the base file or production config creates no portal app (the production portal client is set up
-      # by the operator).
-      PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost}
-
   workspace:
     environment:
       # Dev only: the login limit (CR-03) is 20 per minute per client IP, and all local traffic shares one Caddy
@@ -95,3 +87,74 @@ services:
     ports:
       - '${PROMETHEUS_BIND_ADDR:-127.0.0.1}:${PROMETHEUS_PORT:-19090}:9090'
     networks: [backend, edge]
+
+  # ---------------------------------------------------------------- tools (dev only; moved from compose.yaml)
+  # They mount .dev and perf, so they live here and never in the prod config.
+  seed-zitadel:
+    profiles: [tools]
+    image: node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
+    user: '0' # admin.pat in the zitadel-admin volume is root-owned
+    working_dir: /repo
+    # ASSUMPTION: U6 builds tools/seed-zitadel to dist/index.js. Override the command if it runs through tsx.
+    # `--finalize` (deactivates bos-bootstrap-sa, deletes admin.pat) is for a non-dev stack only; production uses
+    # bootstrap-prod (compose.prod.yaml). Dev and testrun never finalize: the next seed needs the token.
+    # The seed refuses a non-local issuer unless SEED_ALLOW_NON_LOCAL=1 is set, and --finalize refuses to run while the
+    # seed still lists manual steps (they need the token). Run the seed to a clean finish first, then finalize.
+    command: ['node', 'tools/seed-zitadel/dist/index.js']
+    environment:
+      OIDC_ISSUER: https://${AUTH_HOST:-auth.localhost}
+      ZITADEL_ADMIN_PAT_FILE: /zitadel/admin/admin.pat
+      DATABASE_MIGRATE_URL: postgresql://bos_owner:${BOS_DB_OWNER_PASSWORD}@postgres:5432/bos
+      BOS_DEV_PERSONAS_FILE: /repo/.dev/personas.json
+      NODE_EXTRA_CA_CERTS: /repo/.dev/caddy-root.crt
+      # P1: the human first-instance admin the seed retires once the Founder has MFA and ORG_OWNER.
+      ZITADEL_ADMIN_USERNAME: ${ZITADEL_ADMIN_USERNAME:?set ZITADEL_ADMIN_USERNAME in .env}
+      # P1: where ZITADEL's Actions v2 user-event webhook goes. Default: a host-run API on :3001
+      # (compose.dev gives zitadel-api host.docker.internal). With the app profile use http://api:3001/... .
+      ZITADEL_WEBHOOK_URL: ${ZITADEL_WEBHOOK_URL:-http://host.docker.internal:3001/v1/hooks/zitadel}
+      BOS_SEED_DEV_MAILPIT: 'true'
+      # Dev only: the seed registers the customer portal's own OIDC app with <origin>/auth/callback and writes its
+      # client id to .dev/zitadel-portal.env (read by the portal service). Production config has no seed-zitadel
+      # and creates no portal app this way (the production portal client is set up by the operator).
+      PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost}
+    volumes:
+      - ../..:/repo:ro
+      - ../../.dev:/repo/.dev:rw
+      # rw so that `--finalize` (production only) can delete admin.pat. A normal run only reads it.
+      - zitadel-admin:/zitadel/admin:rw
+    restart: 'no'
+    networks: [edge, backend]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  k6:
+    profiles: [tools]
+    image: grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8
+    command: ['run', '/perf/load.js']
+    environment:
+      SSL_CERT_FILE: /certs/caddy-root.crt # Go trusts Caddy's root CA through this
+      K6_API_BASE_URL: https://${API_HOST:-api.localhost}
+      OIDC_ISSUER: https://${AUTH_HOST:-auth.localhost}
+      # Empty means "use the default threshold"; load.js must treat "" as unset.
+      K6_READ_P95_MS: ${K6_READ_P95_MS:-}
+    env_file:
+      - path: ../../.dev/k6.env
+        required: false
+    volumes:
+      - ../../perf/k6:/perf:ro
+      - ../../.github/qa/flow-limits.json:/.github/qa/flow-limits.json:ro
+      # The same edge CA mount as compose.yaml's x-ca-mount (YAML anchors do not cross files).
+      - type: bind
+        source: ${BOS_CA_CERT_PATH:-../../.dev/caddy-root.crt}
+        target: /certs/caddy-root.crt
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: 'no'
+    networks: [edge]
+    deploy:
+      resources:
+        limits:
+          memory: 512M

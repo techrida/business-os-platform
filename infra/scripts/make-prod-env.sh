@@ -11,27 +11,50 @@
 #     the admin username) is written single-quoted, which compose reads literally: a `$` in an SMTP password is never
 #     interpolated. A value with a single quote, a newline, a carriage return or a trailing backslash is refused.
 #   - The runtime directory is refused inside this repository checkout, where a `COPY . .` build or a `git add`
-#     could pick up its secrets.
-# Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE.
+#     could pick up its secrets. Run from an unpacked release bundle (scripts/make-prod-env.sh), it is refused
+#     inside the bundle instead, which the next release replaces.
+# Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE, nor
+# BOS_FIRST_ADMIN_PASSWORD: the operator adds that for the first bootstrap run and deletes it from the .env after
+# --finalize (the bootstrap reads it only when it creates the first admin; see compose.prod.yaml, step 6).
 #
 # Usage (repo root):
-#   bash infra/scripts/make-prod-env.sh --smtp-url 'smtps://user:pass@smtp.example.com:465' [--out .env] ...
+#   bash infra/scripts/make-prod-env.sh --smtp-url-file <path> [--out .env] ...
+#   (or run it in a terminal without an SMTP flag: it asks for the URL without echoing it)
 # Flags (defaults in brackets):
 #   --out <path> [.env]                    --entry-host <host> [bos.techrida.com]
 #   --auth-host <host> [auth.bos.techrida.com]      --app-host <host> [app.bos.techrida.com]
 #   --api-host <host> [api.bos.techrida.com]        --portal-host <host> [portal.bos.techrida.com]
 #   --mail-host <host> [mail.bos.techrida.com]      --bind-addr <addr> [127.0.0.1]
-#   --https-port <port> [8443]             --trusted-proxies <cidrs> ['127.0.0.1/8 ::1/128']
+#   --https-port <port> [8443]             --trusted-proxies <cidrs> ['172.30.10.1/32']: the pinned edge
+#     network's gateway (compose.prod.yaml), which is the peer Caddy sees for the host edge's connections
 #   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]
 #   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
 #   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
-#   --smtp-url <url> [empty: compose refuses to start until it is set]
+#   --smtp-url-file <path> [none]: read SMTP_URL (it holds the SMTP password) from the first line of a file; `-`
+#     reads it from a piped stdin (refused on a terminal, where it would echo; use the prompt). Without it, a run
+#     on a terminal prompts for it (hidden) when the .env has no SMTP_URL yet; otherwise SMTP_URL stays empty and
+#     compose refuses to start until it is set.
+#   --smtp-url <url> is refused: the password would land in the shell history and the process list.
 #   --mail-from <addr> ['Business OS <no-reply@bos.techrida.com>']
 #   --admin-username <name> [bootstrap-admin@bos.techrida.com]
+#   --allow-any-host (no value): accept host names outside bos.techrida.com. Without it every host (from the flags or
+#     the existing .env) must be bos.techrida.com or end in .bos.techrida.com: the Caddyfile sends HSTS with
+#     includeSubDomains for a year, which on an apex such as techrida.com would force HTTPS on every techrida.com name.
 set -euo pipefail
 umask 077
 
-repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+# In a repository checkout this script is infra/scripts/make-prod-env.sh. An unpacked release bundle mirrors infra/
+# at its own root (compose/, scripts/, caddy/ ...) and has no .git, so there the bundle is one level up, not two.
+if [ "$(basename "$(dirname "$script_dir")")" = infra ]; then
+  home_dir=$(cd "$script_dir/../.." && pwd -P)
+  home_kind='repository checkout'
+  export_ca=infra/scripts/export-ca.sh
+else
+  home_dir=$(cd "$script_dir/.." && pwd -P)
+  home_kind='release bundle'
+  export_ca=scripts/export-ca.sh
+fi
 
 out=.env
 entry_host=bos.techrida.com
@@ -42,24 +65,58 @@ portal_host=portal.bos.techrida.com
 mail_host=mail.bos.techrida.com
 bind_addr=127.0.0.1
 https_port=8443
-trusted_proxies='127.0.0.1/8 ::1/128'
+# The gateway of the edge network compose.prod.yaml pins; keep the two in step.
+trusted_proxies='172.30.10.1/32'
 runtime_dir=
 pat_expiration=
 login_pat_expiration=
 smtp_url=
+smtp_url_file=
 mail_from='Business OS <no-reply@bos.techrida.com>'
 admin_username=bootstrap-admin@bos.techrida.com
+allow_any_host=
 
 die() {
   echo "make-prod-env: $*" >&2
   exit 2
 }
 
+# No message ever prints an argument as given: any of them may hold a password, even a flag-shaped one such as a
+# stray `--Secret-Pass123`. A flag is named by the part before `=` only, and only when that is one of this script's
+# own flags; anything else is "an unexpected argument".
+flag_name() {
+  case ${1%%=*} in
+    --out | --entry-host | --auth-host | --app-host | --api-host | --portal-host | --mail-host | --bind-addr | \
+      --https-port | --trusted-proxies | --runtime-dir | --pat-expiration | --login-pat-expiration | \
+      --smtp-url | --smtp-url-file | --mail-from | --admin-username | --allow-any-host)
+      printf '%s' "${1%%=*}"
+      ;;
+    *) printf 'an unexpected argument' ;;
+  esac
+}
+
 while [ $# -gt 0 ]; do
   flag=$1
-  [ $# -ge 2 ] || die "missing value for $flag"
+  name=$(flag_name "$flag")
+  # Refused before its value is looked at, in both spellings: by now the URL (with its password) is already in argv
+  # and the shell history.
+  if [ "$name" = --smtp-url ]; then
+    die "--smtp-url is refused: the SMTP password would sit in the shell history and the process list." \
+      "Use --smtp-url-file <path>, or run on a terminal without an SMTP flag for a hidden prompt." \
+      "Remove the command from your shell history and rotate the SMTP password if it was a real one."
+  fi
+  [ "$name" != 'an unexpected argument' ] ||
+    die "an unexpected argument (not shown: it may hold a secret); the flags are listed at the top of this script"
+  # Flags take their value as the next argument; --flag=value is refused without echoing the value.
+  [[ $flag != *=* ]] || die "$name: pass the value as the next argument (--flag value), not as $name=..."
+  if [ "$flag" = --allow-any-host ]; then
+    allow_any_host=1
+    shift
+    continue
+  fi
+  [ $# -ge 2 ] || die "missing value for $name"
   # The value itself is never echoed: it may be a password inside a URL.
-  [[ $2 != *$'\n'* && $2 != *$'\r'* ]] || die "the value of $flag contains a newline"
+  [[ $2 != *$'\n'* && $2 != *$'\r'* ]] || die "the value of $name contains a newline"
   case $flag in
     --out) out=$2 ;;
     --entry-host) entry_host=$2 ;;
@@ -74,13 +131,31 @@ while [ $# -gt 0 ]; do
     --runtime-dir) runtime_dir=$2 ;;
     --pat-expiration) pat_expiration=$2 ;;
     --login-pat-expiration) login_pat_expiration=$2 ;;
-    --smtp-url) smtp_url=$2 ;;
+    --smtp-url-file) smtp_url_file=$2 ;;
     --mail-from) mail_from=$2 ;;
     --admin-username) admin_username=$2 ;;
-    *) die "unknown flag $flag" ;;
+    *) die "unknown flag $name" ;;
   esac
   shift 2
 done
+
+smtp_flag='the SMTP URL'
+if [ -n "$smtp_url_file" ]; then
+  smtp_flag=--smtp-url-file
+  # $(...) drops the trailing newlines; one trailing CR (a CRLF file) is dropped too. Never echoed. `-` reads fd 0
+  # directly: opening /dev/stdin fails when stdin is a socket.
+  if [ "$smtp_url_file" = - ]; then
+    # From a terminal, cat would echo the URL as it is typed: only a pipe or a redirect is accepted here.
+    [ ! -t 0 ] || die "--smtp-url-file - reads a pipe, not a terminal (typing would echo the password);" \
+      "run without an SMTP flag for the hidden prompt, or pipe the URL in"
+    smtp_url=$(cat) || die "--smtp-url-file: cannot read stdin"
+  else
+    [ -r "$smtp_url_file" ] || die "--smtp-url-file: cannot read $smtp_url_file"
+    smtp_url=$(cat -- "$smtp_url_file") || die "--smtp-url-file: cannot read $smtp_url_file"
+  fi
+  smtp_url=${smtp_url%$'\r'}
+  [[ $smtp_url != *$'\n'* && $smtp_url != *$'\r'* ]] || die "the value of --smtp-url-file contains a newline"
+fi
 
 command -v openssl >/dev/null || die "openssl is required"
 [[ $https_port =~ ^[0-9]+$ ]] || die "--https-port must be a number"
@@ -112,17 +187,45 @@ if [ -f "$out" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     existing+=("$line")
     if [[ $line =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
-      have[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+      # A quoted empty value ('' or "") is empty for compose too, so it counts as unset and gets filled.
+      value=${BASH_REMATCH[2]}
+      [[ $value != "''" && $value != '""' ]] || value=
+      have[${BASH_REMATCH[1]}]=$value
     fi
   done <"$out"
 fi
 
-# The runtime directory: an existing .env decides, so a re-run from another directory never makes a second one.
 unquote() {
   local v=$1
   if [[ $v =~ ^\'(.*)\'$ || $v =~ ^\"(.*)\"$ ]]; then v=${BASH_REMATCH[1]}; fi
   printf '%s' "$v"
 }
+
+# Every host the .env will hold (an existing value wins, as below) must be bos.techrida.com or under it, unless
+# --allow-any-host: HSTS includeSubDomains on another apex would pin all of its names to HTTPS for a year.
+# Checked before anything is created.
+if [ -z "$allow_any_host" ]; then
+  for pair in "ENTRY_HOST:$entry_host" "AUTH_HOST:$auth_host" "APP_HOST:$app_host" "API_HOST:$api_host" \
+    "PORTAL_HOST:$portal_host" "MAIL_HOST:$mail_host"; do
+    key=${pair%%:*}
+    host=$(unquote "${have[$key]:-}")
+    [ -n "$host" ] || host=${pair#*:}
+    host=${host,,}
+    if [ "$host" != bos.techrida.com ] && [[ $host != *.bos.techrida.com ]]; then
+      die "$key must be bos.techrida.com or end in .bos.techrida.com (the Caddyfile's HSTS includes subdomains);" \
+        "pass --allow-any-host to use another host"
+    fi
+  done
+fi
+
+# No SMTP flag, no SMTP_URL in the .env, and a person at a terminal: ask for it, without echoing what is typed.
+if [ -z "$smtp_url_file" ] && [ -z "$(unquote "${have[SMTP_URL]:-}")" ] && [ -t 0 ]; then
+  read -rs -p 'make-prod-env: SMTP_URL (smtps://user:pass@host:465; empty to set it later): ' smtp_url || smtp_url=
+  echo >&2
+  [[ $smtp_url != *$'\r'* ]] || die "the SMTP_URL typed contains a carriage return"
+fi
+
+# The runtime directory: an existing .env decides, so a re-run from another directory never makes a second one.
 # An unquoted or double-quoted SMTP_URL with a `$` is interpolated by compose: its password would silently change.
 smtp_existing=${have[SMTP_URL]:-}
 if [ -n "$smtp_existing" ] && [[ ! $smtp_existing =~ ^\'.*\'$ ]] && [[ $smtp_existing == *'$'* ]]; then
@@ -160,11 +263,14 @@ physical_path() {
   printf '%s' "$resolved"
 }
 refuse_in_checkout() {
-  if [ "$1" = "$repo_root" ] || [[ $1 == "$repo_root"/* ]]; then
-    die "BOS_RUNTIME_DIR $1 is inside the repository checkout $repo_root, where a Docker build (COPY . .)" \
-      "or git add could pick up its secrets; move BOS_RUNTIME_DIR outside the checkout (or pass --runtime-dir" \
-      "with a directory outside it)"
+  [ "$1" = "$home_dir" ] || [[ $1 == "$home_dir"/* ]] || return 0
+  if [ "$home_kind" = 'release bundle' ]; then
+    die "BOS_RUNTIME_DIR $1 is inside the release bundle $home_dir, which the next release replaces, and its" \
+      "secrets with it; move BOS_RUNTIME_DIR outside the bundle (or pass --runtime-dir with a directory outside it)"
   fi
+  die "BOS_RUNTIME_DIR $1 is inside the repository checkout $home_dir, where a Docker build (COPY . .)" \
+    "or git add could pick up its secrets; move BOS_RUNTIME_DIR outside the checkout (or pass --runtime-dir" \
+    "with a directory outside it)"
 }
 refuse_in_checkout "$(physical_path "$runtime_dir")"
 mkdir -p "$runtime_dir"
@@ -181,7 +287,7 @@ set_key() {
 # A single-quoted dotenv value is literal for compose: no `$` interpolation, no escapes. Empty stays empty.
 # Single quotes are refused here, in the main shell (a `die` inside `$(...)` would only end the subshell), and so is
 # a trailing backslash, which compose reads as escaping the closing quote.
-for pair in "--trusted-proxies:$trusted_proxies" "--runtime-dir:$runtime_dir" "--smtp-url:$smtp_url" \
+for pair in "--trusted-proxies:$trusted_proxies" "--runtime-dir:$runtime_dir" "$smtp_flag:$smtp_url" \
   "--mail-from:$mail_from" "--admin-username:$admin_username"; do
   [[ ${pair#*:} != *"'"* ]] || die "${pair%%:*} must not contain a single quote"
   [[ ${pair#*:} != *'\' ]] || die "${pair%%:*} must not end in a backslash"
@@ -215,13 +321,13 @@ secret_keys=(
   POSTGRES_PASSWORD BOS_DB_OWNER_PASSWORD BOS_DB_APP_PASSWORD ZITADEL_DB_PASSWORD
   PGBACKREST_REPO1_CIPHER_PASS RESTIC_PASSWORD VALKEY_PASSWORD ZITADEL_MASTERKEY
   ZITADEL_ADMIN_PASSWORD ZITADEL_LOGIN_COOKIE_SECRET DOCS_LINK_SECRET FIELD_ENC_KEYS
-  SESSION_ENC_KEY PORTAL_SESSION_ENC_KEY POSTAL_WEBHOOK_SECRET
+  SESSION_ENC_KEY PORTAL_SESSION_ENC_KEY
 )
 generate() {
   case $1 in
     POSTGRES_PASSWORD | BOS_DB_OWNER_PASSWORD | BOS_DB_APP_PASSWORD | ZITADEL_DB_PASSWORD | ZITADEL_MASTERKEY)
       hex 16 ;;
-    PGBACKREST_REPO1_CIPHER_PASS | RESTIC_PASSWORD | VALKEY_PASSWORD | ZITADEL_LOGIN_COOKIE_SECRET | DOCS_LINK_SECRET | POSTAL_WEBHOOK_SECRET)
+    PGBACKREST_REPO1_CIPHER_PASS | RESTIC_PASSWORD | VALKEY_PASSWORD | ZITADEL_LOGIN_COOKIE_SECRET | DOCS_LINK_SECRET)
       hex 32 ;;
     ZITADEL_ADMIN_PASSWORD) printf 'Bos-%s-Aa1#' "$(hex 8)" ;;
     FIELD_ENC_KEYS) printf 'k1:%s' "$(b64)" ;;
@@ -291,6 +397,17 @@ else
   echo "make-prod-env: $out: set ${added[*]}"
 fi
 [ -n "${final[SMTP_URL]}" ] ||
-  echo "make-prod-env: SMTP_URL is empty; compose.prod.yaml refuses to start until it is set (--smtp-url)" >&2
+  echo "make-prod-env: SMTP_URL is empty; compose.prod.yaml refuses to start until it is set (--smtp-url-file)" >&2
+case $(unquote "${final[CADDY_TRUSTED_PROXIES]}") in
+  '127.0.0.1/8 ::1/128' | 127.0.0.1/8 | 127.0.0.1/32)
+    echo "make-prod-env: CADDY_TRUSTED_PROXIES in $out trusts loopback only, but the host edge reaches Caddy from" \
+      "the edge network gateway; set it to $trusted_proxies (see compose.prod.yaml)" >&2
+    ;;
+esac
+# Not a generated secret: the operator pastes Postal's public key, if Postal sends the mail.
+[ -n "$(unquote "${have[POSTAL_WEBHOOK_PUBLIC_KEY]:-}")" ] ||
+  echo "make-prod-env: bounces from Postal need POSTAL_WEBHOOK_PUBLIC_KEY in $out: paste Postal's public key" \
+    "(the p= value of its default DKIM record, or a PEM, single-quoted); until then the bounce webhook answers 401" >&2
 [ -f "$runtime_dir/caddy-root.crt" ] ||
-  echo "make-prod-env: put the edge CA at $runtime_dir/caddy-root.crt before starting the app profile" >&2
+  echo "make-prod-env: once core is up, export the edge CA before starting the app profile:" \
+    "bash $export_ca --out $runtime_dir/caddy-root.crt" >&2

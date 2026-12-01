@@ -153,7 +153,7 @@ Generated PDFs for quotations, invoices, and purchase orders are rendered by the
 
 Business events write in-app notifications and email rows into a transactional outbox table inside the same PostgreSQL transaction as the domain write. The BullMQ worker drains the outbox through `SmtpEmailProvider` (`nodemailer`), redacting SMTP credentials from any recorded error message and logging status transitions (`queued`, `sending`, `delivered`, `failed`, `bounced`) for the email delivery log.
 
-In development, outbound email goes to Mailpit (`https://mail.localhost`). In production, operators point `SMTP_URL` at their SMTP relay or Postal instance and configure `POSTAL_WEBHOOK_SECRET` so signed bounce notifications to `POST /v1/hooks/postal` (`x-postal-signature` HMAC-SHA256) automatically mark bounced addresses.
+In development, outbound email goes to Mailpit (`https://mail.localhost`). In production, operators point `SMTP_URL` at their SMTP relay or Postal instance and set `POSTAL_WEBHOOK_PUBLIC_KEY` to Postal's public RSA key (the `p=` value of its default DKIM record, or a PEM), so bounce notifications to `POST /v1/hooks/postal`, which Postal signs with its private key (`x-postal-signature`), automatically mark bounced addresses. Without the key the webhook answers 401.
 
 ## Edge routing and observability
 

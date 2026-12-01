@@ -1,3 +1,5 @@
+import { createPublicKey, type KeyObject } from 'node:crypto';
+import { BlockList, isIP } from 'node:net';
 import { inspect } from 'node:util';
 
 import { MAX_UPLOAD_BYTES } from '@bos/contracts';
@@ -9,6 +11,10 @@ export type ServiceName = 'api' | 'worker';
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
 const port = z.coerce.number().int().min(1).max(65535);
+
+/** Dot-separated DNS labels: letters, digits and inner hyphens, at most 63 characters each and 253 in all. */
+const HOSTNAME =
+  /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
 
 /**
  * Parse a URL without throwing and without echoing it: a DATABASE_URL carries a password, and a
@@ -76,6 +82,12 @@ const coreShape = (service: ServiceName) => ({
     .string()
     .refine(urlWithProtocol(['https:', 'http:']), 'must be an http(s) URL')
     .optional(),
+  // The public auth host, sent as `Host` (with `X-Forwarded-Proto: https`) when ZITADEL_API_URL is ZITADEL's
+  // internal address (production: http://zitadel-api:8080, because the public host answers 404 for the admin
+  // APIs). ZITADEL picks the instance from `Host`. A bare hostname; blank counts as unset.
+  ZITADEL_HOST_HEADER: blankAsUnset.pipe(
+    z.string().regex(HOSTNAME, 'must be a bare hostname (no scheme, port or path)').optional(),
+  ),
   ZITADEL_PROVISIONER_TOKEN: z.string().min(1).optional(),
   // Base of the only links emails may carry (`/inbox/<id>`, which needs a login): never a file link.
   WORKSPACE_PUBLIC_URL: z
@@ -163,7 +175,54 @@ function kernelProblems(required: readonly string[]) {
           'must use smtps:// or smtp:// with requireTLS=true in production (plain smtp:// is not encrypted)',
       });
     }
+    // The provisioner PAT travels on every ZITADEL call, so production sends it in plain http only on the
+    // internal route (ZitadelAdminClient then presents ZITADEL_HOST_HEADER) to an address that cannot be on the
+    // internet: a compose service name or a private or loopback IP literal.
+    const zitadel = cfg['ZITADEL_API_URL'];
+    if (typeof zitadel === 'string' && urlWithProtocol(['http:'])(zitadel)) {
+      const message =
+        cfg['ZITADEL_HOST_HEADER'] === undefined
+          ? 'must use https:// in production unless ZITADEL_HOST_HEADER is set (the internal route)'
+          : isInternalHost(new URL(zitadel).hostname)
+            ? undefined
+            : 'may use http:// in production only for a compose service name or a private or loopback address';
+      if (message !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['ZITADEL_API_URL'], message });
+      }
+    }
   };
+}
+
+/**
+ * Can this URL host only be reached inside the deployment? A single-label name (a compose service such as
+ * `zitadel-api`), or an IP literal in 10/8, 172.16/12, 192.168/16, 127/8, ::1 or fc00::/7. A dotted name never
+ * counts: it may resolve to anything, including a public address.
+ */
+function isInternalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  // WHATWG URL keeps IPv6 hosts in brackets.
+  const literal = host.startsWith('[') ? host.slice(1, -1) : host;
+  if (isIP(literal) !== 0) return isPrivateAddress(literal);
+  // A single-label name still has to resolve privately: ZitadelAdminClient checks every address it connects to.
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host) && !/^\d+$/.test(host);
+}
+
+const PRIVATE_ADDRESSES = new BlockList();
+PRIVATE_ADDRESSES.addSubnet('10.0.0.0', 8, 'ipv4');
+PRIVATE_ADDRESSES.addSubnet('172.16.0.0', 12, 'ipv4');
+PRIVATE_ADDRESSES.addSubnet('192.168.0.0', 16, 'ipv4');
+PRIVATE_ADDRESSES.addSubnet('127.0.0.0', 8, 'ipv4');
+PRIVATE_ADDRESSES.addAddress('::1', 'ipv6');
+PRIVATE_ADDRESSES.addSubnet('fc00::', 7, 'ipv6');
+
+/**
+ * Is this IP address (no brackets) in 10/8, 172.16/12, 192.168/16, 127/8, ::1 or fc00::/7? Anything else,
+ * including a string that is not an IP address, is false.
+ */
+export function isPrivateAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  return PRIVATE_ADDRESSES.check(address, family === 4 ? 'ipv4' : 'ipv6');
 }
 
 function withKernelDefaults<
@@ -222,6 +281,46 @@ function issuerProblem(issuer: string, nodeEnv: string): string | undefined {
   return undefined;
 }
 
+/** One PEM block labelled `PUBLIC KEY` (SPKI) or `RSA PUBLIC KEY` (PKCS#1), and nothing else. */
+const PUBLIC_PEM =
+  /^-----BEGIN (RSA )?PUBLIC KEY-----\r?\n([A-Za-z0-9+/=\r\n]+)-----END \1PUBLIC KEY-----$/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * An RSA public key from a PEM labelled `PUBLIC KEY` or `RSA PUBLIC KEY`, from the base64 of its SPKI or PKCS#1 DER
+ * (Postal shows SPKI), or from a DKIM-style `v=DKIM1; ... p=<base64>;` record. Undefined for anything else, including
+ * any private key: Node's createPublicKey would derive a public key from one, so a pasted signing key must never pass.
+ * Only the DER is handed to Node, with its type fixed by the label (bare base64 tries SPKI, then PKCS#1), and the key
+ * must re-encode to exactly that DER: Node also reads a PKCS#1 private key as `pkcs1` and ignores trailing bytes.
+ * Never throws.
+ */
+export function parseRsaPublicKey(raw: string): KeyObject | undefined {
+  const text = raw.trim();
+  if (/PRIVATE KEY/i.test(text)) return undefined;
+  let der: Buffer;
+  let types: readonly ('spki' | 'pkcs1')[] = ['spki', 'pkcs1'];
+  const pem = PUBLIC_PEM.exec(text);
+  if (pem) {
+    types = pem[1] === undefined ? ['spki'] : ['pkcs1'];
+    der = Buffer.from((pem[2] ?? '').replace(/\s+/g, ''), 'base64');
+  } else {
+    if (text.includes('-----')) return undefined;
+    const b64 = (/(?:^|;)\s*p=([^;]*)/.exec(text)?.[1] ?? text).replace(/\s+/g, '');
+    if (!BASE64.test(b64)) return undefined;
+    der = Buffer.from(b64, 'base64');
+  }
+  for (const type of types) {
+    try {
+      const key = createPublicKey({ key: der, format: 'der', type });
+      if (key.type !== 'public' || key.asymmetricKeyType !== 'rsa') continue;
+      if (key.export({ type, format: 'der' }).equals(der)) return key;
+    } catch {
+      // Not this encoding; try the next.
+    }
+  }
+  return undefined;
+}
+
 /** An optional value where blank means unset, as compose writes `${VAR:-}` for an unset variable. */
 const blankAsUnset = z
   .string()
@@ -256,10 +355,19 @@ const apiShape = {
   DOCS_LINK_SECRET: blankAsUnset.pipe(z.string().min(32).optional()),
   // At least 32 characters when present (a short HMAC key is brute-forceable); blank still counts as unset.
   ZITADEL_ACTIONS_SIGNING_KEY: blankAsUnsetRaw.pipe(z.string().min(32).optional()),
-  // Shared secret for the Postal bounce webhook (HMAC-SHA256 of the raw body). Optional on purpose,
-  // like the ZITADEL key: with no secret the hook answers 401 to everyone (deny by default).
-  // Blank counts as unset so an empty `POSTAL_WEBHOOK_SECRET=` line (as in .env.example) does not block startup.
-  POSTAL_WEBHOOK_SECRET: blankAsUnsetRaw.pipe(z.string().min(32).optional()),
+  // The Postal server's public RSA key, which verifies its bounce webhook (Postal signs the raw body with its own
+  // signing key; see verifyPostalSignature). Optional on purpose, like the ZITADEL key: with no key the hook
+  // answers 401 to everyone (deny by default). Blank counts as unset. Accepts the one-line base64 Postal shows
+  // (the `p=` of its DKIM-style record), the whole `v=DKIM1; ... p=...;` record, or a PEM.
+  POSTAL_WEBHOOK_PUBLIC_KEY: blankAsUnset.pipe(
+    z
+      .string()
+      .refine(
+        (v) => parseRsaPublicKey(v) !== undefined,
+        'must be an RSA public key (PEM, or the base64 Postal shows)',
+      )
+      .optional(),
+  ),
   // Field-level encryption keyring (M20), see parseFieldKeyring for the format. Required in production;
   // blank counts as unset. Parsed into a FieldKeyring, so the raw string never stays on the config.
   FIELD_ENC_KEYS: blankAsUnset,
@@ -499,6 +607,11 @@ export abstract class CoreConfig {
   abstract readonly SMTP_ALLOW_PLAINTEXT?: string | undefined;
   abstract readonly MAIL_FROM: string;
   abstract readonly ZITADEL_API_URL: string;
+  /**
+   * Set when ZITADEL_API_URL is ZITADEL's internal address: the public auth hostname the client sends as `Host`,
+   * with `X-Forwarded-Proto: https`. Undefined means ZITADEL_API_URL is the public host itself.
+   */
+  abstract readonly ZITADEL_HOST_HEADER?: string | undefined;
   abstract readonly WORKSPACE_PUBLIC_URL: string;
   /** Base of customer-facing email links (the portal host). */
   abstract readonly PORTAL_PUBLIC_URL: string;
@@ -524,8 +637,8 @@ export abstract class AppConfig extends CoreConfig {
   /** API-only secrets: undefined outside production when unset (see CoreConfig's token). */
   abstract readonly DOCS_LINK_SECRET?: string | undefined;
   abstract readonly ZITADEL_ACTIONS_SIGNING_KEY?: string | undefined;
-  /** Postal bounce webhook secret; undefined means the webhook refuses every call. */
-  abstract readonly POSTAL_WEBHOOK_SECRET?: string | undefined;
+  /** The Postal server's public key, as configured (see parseRsaPublicKey); undefined means the webhook refuses every call. */
+  abstract readonly POSTAL_WEBHOOK_PUBLIC_KEY?: string | undefined;
   /**
    * The field-encryption keyring (FIELD_ENC_KEYS, FIELD_ENC_ACTIVE_KID and FIELD_ENC_FP_KID, parsed).
    * Always set in production; undefined outside production when unset, and CryptoModule then refuses

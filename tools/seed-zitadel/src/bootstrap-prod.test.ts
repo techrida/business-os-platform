@@ -2,8 +2,9 @@ import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import * as bootstrapProd from './bootstrap-prod.js';
 import {
   DEV_PARTY_CODES,
   FIRST_ADMIN_IAM_ROLE,
@@ -12,6 +13,7 @@ import {
   STAFF_LOGIN_POLICY,
   assertProdTarget,
   finalizeProdBootstrap,
+  main,
   passwordProblem,
   runProdBootstrap,
   type DevResidue,
@@ -31,7 +33,7 @@ import {
   PROVISIONER_USER,
   type TenancySeed,
 } from './index.js';
-import { DevDir, parseEnv, type DevFiles } from './outputs.js';
+import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
 import { APP_NAME, EXTRA_VENDORS, ORG_NAMES, PROJECT_ROLES, personaUsername } from './personas.js';
 import {
   ZitadelError,
@@ -59,6 +61,7 @@ const STAFF = 'staff-org';
 const ADMIN_USERNAME = 'bootstrap-admin@bos.techrida.com';
 const ADMIN_PASSWORD = 'Strong-Passw0rd!';
 const ADMIN_EMAIL = 'kuu@techrida.com';
+const STATE_FILE = 'bootstrap-prod.state';
 
 /** An org's own login policy. A custom one is a copy of the instance policy taken when it was created. */
 interface FakeOrgPolicy {
@@ -75,7 +78,11 @@ class FakeProdZitadel implements ProdApi {
   mutations = 0;
   readonly passwords = new Map<string, string>();
   readonly deactivated = new Set<string>();
+  /** Users whose deactivation ZITADEL accepts but never shows (state stays active). */
+  readonly stuckActive = new Set<string>();
   readonly removedPats: string[] = [];
+  /** The user admin.pat authenticates as. */
+  patOwner: string | undefined;
   /** HTTP status removePat fails with, to mimic a deactivated caller. */
   removePatStatus: number | undefined;
   readonly members = new Map<string, string[]>();
@@ -104,14 +111,14 @@ class FakeProdZitadel implements ProdApi {
     this.mutations += 1;
   }
   /**
-   * A user from before this run, reported as ListUsers does: an active human with its login name as email unless
-   * `extra` says otherwise. `missing` drops fields ZITADEL might not report.
+   * A user from before this run, reported as ListUsers does: an active human with its login name as a verified
+   * email unless `extra` says otherwise. `missing` drops fields ZITADEL might not report.
    */
   preexisting(
     orgId: string,
     username: string,
     extra: Partial<UserInfo> = {},
-    missing: readonly ('kind' | 'state' | 'email')[] = [],
+    missing: readonly ('kind' | 'state' | 'email' | 'emailVerified')[] = [],
   ): string {
     const id = this.id('user');
     const user: FakeUser = {
@@ -121,11 +128,15 @@ class FakeProdZitadel implements ProdApi {
       kind: 'human',
       state: 'USER_STATE_ACTIVE',
       email: username,
+      emailVerified: true,
       ...extra,
       orgId,
       username,
     };
-    if (user.kind === 'machine' && !('email' in extra)) delete user.email;
+    if (user.kind === 'machine' && !('email' in extra)) {
+      delete user.email;
+      delete user.emailVerified;
+    }
     for (const field of missing) delete user[field];
     this.users.set(id, user);
     return id;
@@ -146,6 +157,19 @@ class FakeProdZitadel implements ProdApi {
     const user = [...this.users.values()].find((u) => u.username === username);
     if (!user) throw new Error(`no user ${username}`);
     return user.id;
+  }
+  rename(userId: string, username: string): void {
+    const user = this.users.get(userId);
+    if (user) user.username = username;
+  }
+  remove(userId: string): void {
+    this.users.delete(userId);
+  }
+  private reported(user: FakeUser): UserInfo {
+    // Like ListUsers: the state follows deactivation.
+    return this.deactivated.has(user.id) && !this.stuckActive.has(user.id)
+      ? { ...user, state: 'USER_STATE_INACTIVE' }
+      : { ...user };
   }
 
   getDefaultOrgId(): Promise<string> {
@@ -191,6 +215,8 @@ class FakeProdZitadel implements ProdApi {
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
       redirectUris: [...spec.redirectUris],
       postLogoutRedirectUris: [...spec.postLogoutRedirectUris],
+      // Like the real client: development mode unless the spec turns it off.
+      ...(spec.developmentMode === false ? {} : { developmentMode: true }),
     };
     this.apps.set(spec.name, app);
     return Promise.resolve({ ...app });
@@ -198,23 +224,30 @@ class FakeProdZitadel implements ProdApi {
   setOidcAppRedirects(
     _p: string,
     appId: string,
-    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris'>,
+    uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris' | 'developmentMode'>,
   ): Promise<void> {
     this.mutate();
     for (const app of this.apps.values()) {
       if (app.id !== appId) continue;
       app.redirectUris = [...uris.redirectUris];
       app.postLogoutRedirectUris = [...uris.postLogoutRedirectUris];
+      if (uris.developmentMode === false) delete app.developmentMode;
+      if (uris.developmentMode === true) app.developmentMode = true;
     }
     return Promise.resolve();
   }
   findUser(orgId: string, username: string): Promise<UserInfo | undefined> {
     const user = [...this.users.values()].find((u) => u.orgId === orgId && u.username === username);
-    if (!user) return Promise.resolve(undefined);
-    // Like ListUsers: the state follows deactivation.
-    return Promise.resolve(
-      this.deactivated.has(user.id) ? { ...user, state: 'USER_STATE_INACTIVE' } : { ...user },
-    );
+    return Promise.resolve(user && this.reported(user));
+  }
+  whoAmI(): Promise<UserInfo & { orgId: string }> {
+    const user = this.patOwner === undefined ? undefined : this.users.get(this.patOwner);
+    if (!user) return Promise.reject(new ZitadelError('/auth/v1/users/me', 401, 'unauthenticated'));
+    return Promise.resolve({ ...this.reported(user), orgId: user.orgId });
+  }
+  findUserById(userId: string): Promise<UserInfo | undefined> {
+    const user = this.users.get(userId);
+    return Promise.resolve(user && this.reported(user));
   }
   createHumanUser(spec: HumanSpec): Promise<UserInfo> {
     this.mutate();
@@ -268,6 +301,9 @@ class FakeProdZitadel implements ProdApi {
     this.mutate();
     this.members.set(`${orgId}:${userId}`, roles);
     return Promise.resolve();
+  }
+  listIamMembers(): Promise<{ userId: string; roles: string[] }[]> {
+    return Promise.resolve([...this.iamMembers].map(([userId, roles]) => ({ userId, roles })));
   }
   listIamMemberRoles(userId: string): Promise<string[] | undefined> {
     return Promise.resolve(this.iamMembers.get(userId));
@@ -333,6 +369,9 @@ class FakeProdZitadel implements ProdApi {
     const tokenId = this.id('pat');
     this.pats.set(userId, [...(this.pats.get(userId) ?? []), { id: tokenId, expirationDate }]);
     return Promise.resolve({ tokenId, token: `pat-token-secret-${tokenId}` });
+  }
+  listAllPats(userId: string): Promise<PatInfo[]> {
+    return this.listPats(userId);
   }
   listPats(userId: string): Promise<PatInfo[]> {
     return Promise.resolve(this.pats.get(userId) ?? []);
@@ -409,6 +448,7 @@ function setup(files: DevFiles = new MemFiles()) {
   api.preexisting(STAFF, ADMIN_USERNAME);
   api.preexisting(STAFF, BOOTSTRAP_SA_USER, { kind: 'machine' });
   api.pats.set(api.userIdOf(BOOTSTRAP_SA_USER), [{ id: 'sa-pat-1' }]);
+  api.patOwner = api.userIdOf(BOOTSTRAP_SA_USER);
   const store = new FakeProdStore();
   const logs: string[] = [];
   const deps: ProdBootstrapDeps = {
@@ -420,6 +460,7 @@ function setup(files: DevFiles = new MemFiles()) {
     workspaceUrl: 'https://app.bos.techrida.com',
     portalUrl: 'https://portal.bos.techrida.com',
     hostHeader: 'auth.bos.techrida.com',
+    firstInstanceAdminUsername: ADMIN_USERNAME,
     firstAdmin: {
       email: ADMIN_EMAIL,
       givenName: 'Kuu',
@@ -695,6 +736,39 @@ describe('runProdBootstrap', () => {
     },
   );
 
+  it.each([
+    ['reported unverified', { emailVerified: false }, []],
+    ['of no reported verification', {}, ['emailVerified'] as const],
+  ])(
+    'refuses an existing first admin whose email is %s, before any write',
+    async (_label, extra, missing) => {
+      const { api, files, deps } = setup();
+      const adminId = api.preexisting(STAFF, ADMIN_EMAIL, extra, missing);
+      await expect(
+        runProdBootstrap({ ...deps, firstAdmin: { ...deps.firstAdmin!, password: '' } }),
+      ).rejects.toThrow(/email is not verified/);
+      expect(api.mutations).toBe(0);
+      expect(api.iamMembers.has(adminId)).toBe(false);
+      expect(await files.read(API_ENV_FILE)).toBeUndefined();
+    },
+  );
+
+  it('accepts its own unverified first admin on re-runs by the recorded id, and only by it', async () => {
+    const { api, files, deps } = setup();
+    // Like a ZITADEL that does not report the created admin's email as verified.
+    await runProdBootstrap(deps);
+    const adminId = api.userIdOf(ADMIN_EMAIL);
+    expect(parseEnv(await files.read(STATE_FILE))['FIRST_ADMIN_USER_ID']).toBe(adminId);
+    const second = await runProdBootstrap(deps);
+    expect(second.firstAdminUserId).toBe(adminId);
+    expect(second.changes).toEqual([]);
+
+    const state = parseEnv(await files.read(STATE_FILE));
+    delete state['FIRST_ADMIN_USER_ID'];
+    await files.write(STATE_FILE, renderEnv(state));
+    await expect(runProdBootstrap(deps)).rejects.toThrow(/email is not verified/);
+  });
+
   it('accepts an existing first admin whose profile email differs only in case', async () => {
     const { api, deps } = setup();
     const adminId = api.preexisting(STAFF, ADMIN_EMAIL, {
@@ -772,16 +846,148 @@ describe('runProdBootstrap', () => {
     expect(third.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
   });
 
-  it('adds a missing redirect URI without removing the ones already there', async () => {
+  it('reuses a saved provisioner PAT that ZITADEL lists on its second page', async () => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    const token = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+    const id = api.userIdOf(PROVISIONER_USER);
+    const older = Array.from({ length: 100 }, (_, i) => ({ id: `older-pat-${i}` }));
+    api.pats.set(id, [...older, ...(api.pats.get(id) ?? [])]);
+    // A page holds 100 PATs: the saved one is the 101st.
+    api.listPats = (userId) => Promise.resolve((api.pats.get(userId) ?? []).slice(0, 100));
+    api.listAllPats = (userId) => Promise.resolve(api.pats.get(userId) ?? []);
+    const run = await runProdBootstrap(deps);
+    expect(run.provisionerTokenMinted).toBe(false);
+    expect(run.changes.join('\n')).not.toMatch(/issued a PAT/);
+    expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN']).toBe(token);
+  });
+
+  it.each([
+    [
+      'a restored token whose id ZITADEL no longer lists',
+      () => 'ZITADEL_PROVISIONER_TOKEN=revoked-old-token\nZITADEL_PROVISIONER_TOKEN_ID=pat-old\n',
+    ],
+    ['a token saved without its id', () => 'ZITADEL_PROVISIONER_TOKEN=revoked-old-token\n'],
+  ])('mints a fresh provisioner PAT instead of reusing %s', async (_label, content) => {
+    const { files, deps } = setup();
+    await runProdBootstrap(deps);
+    await files.write(API_ENV_FILE, content());
+    const run = await runProdBootstrap(deps);
+    expect(run.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
+    const saved = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+    expect(saved).toMatch(/^pat-token-secret-/);
+  });
+
+  it('mints a fresh provisioner PAT when the saved one has expired', async () => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    const token = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+    const id = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(
+      id,
+      (api.pats.get(id) ?? []).map((p) => ({ ...p, expirationDate: '2026-11-01T00:00:00Z' })),
+    );
+    await runProdBootstrap(deps);
+    expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN']).not.toBe(token);
+  });
+
+  it.each([
+    ['no expiry on either side', undefined],
+    ['an unparsable expiry', 'not-a-date'],
+    ['less than 30 days left', '2026-12-10T10:00:00Z'],
+  ])('mints a fresh provisioner PAT when the saved one has %s', async (_label, expiry) => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    const saved = parseEnv(await files.read(API_ENV_FILE));
+    delete saved['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
+    await files.write(API_ENV_FILE, renderEnv(saved));
+    const id = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(
+      id,
+      (api.pats.get(id) ?? []).map(({ id: patId }) =>
+        expiry === undefined ? { id: patId } : { id: patId, expirationDate: expiry },
+      ),
+    );
+    const run = await runProdBootstrap(deps);
+    expect(run.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
+    expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN']).not.toBe(
+      saved['ZITADEL_PROVISIONER_TOKEN'],
+    );
+  });
+
+  it('saves a minted provisioner PAT with its id before a later step can fail', async () => {
+    const { api, files, deps } = setup();
+    api.createTarget = () => Promise.reject(new Error('not reached'));
+    const addIamMember = api.addIamMember.bind(api);
+    api.addIamMember = (userId, roles) =>
+      roles.includes(FIRST_ADMIN_IAM_ROLE)
+        ? Promise.reject(new ZitadelError('/admin/v1/members', 503, 'unavailable'))
+        : addIamMember(userId, roles);
+    await expect(runProdBootstrap(deps)).rejects.toThrow(/503/);
+    const [pat] = api.pats.get(api.userIdOf(PROVISIONER_USER)) ?? [];
+    const saved = parseEnv(await files.read(API_ENV_FILE));
+    expect(saved['ZITADEL_PROVISIONER_TOKEN']).toBe(`pat-token-secret-${pat?.id}`);
+    expect(saved['ZITADEL_PROVISIONER_TOKEN_ID']).toBe(pat?.id);
+  });
+
+  it('creates the workspace and portal apps outside development mode', async () => {
+    const { api, deps } = setup();
+    await runProdBootstrap(deps);
+    expect(api.apps.get(APP_NAME)?.developmentMode).toBeUndefined();
+    expect(api.apps.get(PORTAL_APP_NAME)?.developmentMode).toBeUndefined();
+  });
+
+  it('pins an existing app to the approved production URIs and turns development mode off', async () => {
+    const { api, deps } = setup();
+    await runProdBootstrap(deps);
+    const app = api.apps.get(PORTAL_APP_NAME)!;
+    app.redirectUris = [
+      'https://portal.bos.techrida.com/auth/callback',
+      'https://evil.example.com/auth/callback',
+    ];
+    app.postLogoutRedirectUris = ['https://evil.example.com/'];
+    app.developmentMode = true;
+    const run = await runProdBootstrap(deps);
+    expect(api.apps.get(PORTAL_APP_NAME)?.redirectUris).toEqual([
+      'https://portal.bos.techrida.com/auth/callback',
+    ]);
+    expect(api.apps.get(PORTAL_APP_NAME)?.postLogoutRedirectUris).toEqual([
+      'https://portal.bos.techrida.com/',
+    ]);
+    expect(api.apps.get(PORTAL_APP_NAME)?.developmentMode).toBeUndefined();
+    expect(run.changes.join('\n')).toMatch(/OIDC app "Business OS portal"/);
+  });
+
+  it('replaces a redirect URI that is not the approved one', async () => {
     const { api, deps } = setup();
     await runProdBootstrap(deps);
     const app = api.apps.get(APP_NAME)!;
     app.redirectUris = ['https://other.example.com/auth/callback'];
     await runProdBootstrap(deps);
     expect(api.apps.get(APP_NAME)?.redirectUris).toEqual([
-      'https://other.example.com/auth/callback',
       'https://app.bos.techrida.com/auth/callback',
     ]);
+  });
+
+  it('keeps the webhook signing key on disk when a later step fails', async () => {
+    const { api, files, deps } = setup();
+    const addIamMember = api.addIamMember.bind(api);
+    api.addIamMember = (userId, roles) =>
+      roles.includes(FIRST_ADMIN_IAM_ROLE)
+        ? Promise.reject(new ZitadelError('/admin/v1/members', 503, 'unavailable'))
+        : addIamMember(userId, roles);
+    await expect(runProdBootstrap(deps)).rejects.toThrow(/503/);
+    expect(api.targets).toHaveLength(1);
+    expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_ACTIONS_SIGNING_KEY']).toBe(
+      `signing-secret-${api.targets[0]!.id}`,
+    );
+  });
+
+  it('keeps keys of zitadel-api.env it does not manage', async () => {
+    const { files, deps } = setup();
+    await files.write(API_ENV_FILE, 'OPERATOR_NOTE=keep\n');
+    await runProdBootstrap(deps);
+    expect(parseEnv(await files.read(API_ENV_FILE))['OPERATOR_NOTE']).toBe('keep');
   });
 
   it('warns when no first admin is given', async () => {
@@ -814,7 +1020,7 @@ describe('runtime files on disk', () => {
     const { deps } = setup(new DevDir(dir));
     await runProdBootstrap(deps);
     expect((await readdir(dir)).sort()).toEqual(
-      [API_ENV_FILE, 'zitadel.env', PORTAL_ENV_FILE].sort(),
+      [API_ENV_FILE, 'zitadel.env', PORTAL_ENV_FILE, STATE_FILE].sort(),
     );
     for (const name of await readdir(dir)) {
       expect((await stat(join(dir, name))).mode & 0o777).toBe(0o600);
@@ -827,6 +1033,8 @@ describe('runtime files on disk', () => {
     expect(Object.keys(parseEnv(await files.read(API_ENV_FILE))).sort()).toEqual([
       'ZITADEL_ACTIONS_SIGNING_KEY',
       'ZITADEL_PROVISIONER_TOKEN',
+      'ZITADEL_PROVISIONER_TOKEN_EXPIRES',
+      'ZITADEL_PROVISIONER_TOKEN_ID',
     ]);
   });
 });
@@ -834,17 +1042,23 @@ describe('runtime files on disk', () => {
 describe('finalizeProdBootstrap', () => {
   const finalizeDeps = async () => {
     const ctx = setup();
+    // Like production: finalize follows a run that minted nothing, and api and worker were recreated after the first
+    // run's mint (compose.prod.yaml step 5), which the operator states with --api-recreated.
+    await runProdBootstrap(ctx.deps);
     const bootstrap = await runProdBootstrap(ctx.deps);
     const removed: string[] = [];
     return {
       ...ctx,
+      bootstrapDeps: ctx.deps,
       bootstrap,
       removed,
       deps: {
         api: ctx.api,
         bootstrap,
         adminUsername: ADMIN_USERNAME,
+        apiRecreated: true,
         patFile: '/zitadel/admin/admin.pat',
+        retireWaitMs: 0,
         removeFile: (path: string) => {
           removed.push(path);
           return Promise.resolve();
@@ -965,7 +1179,407 @@ describe('finalizeProdBootstrap', () => {
     expect(removed).toEqual([]);
   });
 
+  it('bootstrap records the first-instance admin id in the runtime state file', async () => {
+    const { api, files, bootstrap } = await finalizeDeps();
+    const adminId = api.userIdOf(ADMIN_USERNAME);
+    expect(parseEnv(await files.read(STATE_FILE))['FIRST_INSTANCE_ADMIN_USER_ID']).toBe(adminId);
+    expect(bootstrap.firstInstanceAdminUserId).toBe(adminId);
+  });
+
+  it('retires the first-instance admin by its recorded id after a rename', async () => {
+    const { api, deps } = await finalizeDeps();
+    const adminId = api.userIdOf(ADMIN_USERNAME);
+    api.rename(adminId, 'renamed-admin@bos.techrida.com');
+    await finalizeProdBootstrap(deps);
+    expect(api.deactivated.has(adminId)).toBe(true);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(true);
+  });
+
+  it('refuses when no first-instance admin id was recorded, and keeps the service account and admin.pat', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        bootstrap: { ...deps.bootstrap, firstInstanceAdminUserId: undefined },
+      }),
+    ).rejects.toThrow(/--admin-already-retired/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses when the recorded first-instance admin is gone, unless --admin-already-retired', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.remove(api.userIdOf(ADMIN_USERNAME));
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/--admin-already-retired/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+
+    await finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true });
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(true);
+    expect(removed).toEqual(['/zitadel/admin/admin.pat']);
+  });
+
+  it('refuses before touching the service account when the admin still reads as active', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const adminId = api.userIdOf(ADMIN_USERNAME);
+    api.stuckActive.add(adminId);
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/still USER_STATE_ACTIVE/);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(api.removedPats).toEqual([]);
+    expect(removed).toEqual([]);
+  });
+
+  it('retires the recorded first-instance admin even when ZITADEL_ADMIN_USERNAME now names the service account', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    await finalizeProdBootstrap({ ...deps, adminUsername: BOOTSTRAP_SA_USER });
+    expect(api.deactivated.has(api.userIdOf(ADMIN_USERNAME))).toBe(true);
+    expect(removed).toEqual(['/zitadel/admin/admin.pat']);
+  });
+
+  it('refuses without a recorded first-instance admin even when ZITADEL_ADMIN_USERNAME names the service account', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        adminUsername: BOOTSTRAP_SA_USER,
+        bootstrap: { ...deps.bootstrap, firstInstanceAdminUserId: undefined },
+      }),
+    ).rejects.toThrow(/--admin-already-retired/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses when the service account name now belongs to another account than the one admin.pat is', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const realSa = api.userIdOf(BOOTSTRAP_SA_USER);
+    api.rename(realSa, 'bos-bootstrap-sa-renamed');
+    const impostor = api.preexisting(STAFF, BOOTSTRAP_SA_USER, { kind: 'machine' });
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/admin\.pat authenticates as/);
+    expect(api.deactivated.has(impostor)).toBe(false);
+    expect(api.deactivated.has(realSa)).toBe(false);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it.each([
+    ['a human user', { kind: 'human' as const }, STAFF],
+    ['a machine user of another org', {}, 'other-org'],
+  ])('refuses when admin.pat authenticates as %s', async (_label, extra, orgId) => {
+    const { api, removed, deps } = await finalizeDeps();
+    const whoAmI = api.whoAmI.bind(api);
+    api.whoAmI = async () => ({ ...(await whoAmI()), ...extra, orgId });
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/admin\.pat authenticates as/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('with --admin-already-retired, refuses while another active human still holds IAM_OWNER', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.remove(api.userIdOf(ADMIN_USERNAME));
+    const rogue = api.preexisting(STAFF, 'someone@techrida.com');
+    api.iamMembers.set(rogue, ['IAM_OWNER']);
+    await expect(finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true })).rejects.toThrow(
+      /still hold IAM_OWNER/,
+    );
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('with --admin-already-retired, ignores machine and deactivated IAM_OWNERs and the recorded first admin', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.remove(api.userIdOf(ADMIN_USERNAME));
+    const retired = api.preexisting(STAFF, 'retired@techrida.com');
+    api.iamMembers.set(retired, ['IAM_OWNER']);
+    api.deactivated.add(retired);
+    api.iamMembers.set(api.userIdOf(BOOTSTRAP_SA_USER), ['IAM_OWNER']);
+    await finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true });
+    expect(removed).toEqual(['/zitadel/admin/admin.pat']);
+  });
+
+  it('with --admin-already-retired, refuses when the first admin was not recorded as bootstrap-made', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.remove(api.userIdOf(ADMIN_USERNAME));
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        adminAlreadyRetired: true,
+        bootstrap: { ...deps.bootstrap, recordedFirstAdminUserId: undefined },
+      }),
+    ).rejects.toThrow(/still hold IAM_OWNER/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('revokes every provisioner PAT except the saved one, before deactivating the service account', async () => {
+    const { api, files, logs, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    const savedId = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN_ID'];
+    api.pats.set(provisionerId, [
+      ...(api.pats.get(provisionerId) ?? []),
+      { id: 'old-pat-1' },
+      { id: 'old-pat-2' },
+    ]);
+    const saDeactivatedAt: number[] = [];
+    const deactivateUser = api.deactivateUser.bind(api);
+    api.deactivateUser = (userId) => {
+      if (userId === api.userIdOf(BOOTSTRAP_SA_USER)) saDeactivatedAt.push(api.removedPats.length);
+      return deactivateUser(userId);
+    };
+    const done = await finalizeProdBootstrap(deps);
+    expect(api.pats.get(provisionerId)?.map((p) => p.id)).toEqual([savedId]);
+    expect(saDeactivatedAt).toEqual([2]);
+    expect(done).toContain(`revoked 2 old PAT(s) of ${PROVISIONER_USER}`);
+    expect(logs.join('\n')).not.toContain('pat-token-secret');
+  });
+
+  it('refuses, revoking nothing, when the saved provisioner PAT id is unknown', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        bootstrap: { ...deps.bootstrap, provisionerTokenId: undefined },
+      }),
+    ).rejects.toThrow(/ZITADEL_PROVISIONER_TOKEN_ID/);
+    expect(api.removedPats).toEqual([]);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('stops before retiring or revoking anything when its own bootstrap run minted a provisioner PAT', async () => {
+    const { api, files, removed, deps, bootstrapDeps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    const inUse = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN_ID'];
+    api.pats.set(provisionerId, [{ id: inUse!, expirationDate: '2026-12-10T10:00:00Z' }]);
+    const rerun = await runProdBootstrap(bootstrapDeps);
+    expect(rerun.changes.join('\n')).toMatch(/issued a PAT/);
+    await expect(finalizeProdBootstrap({ ...deps, bootstrap: rerun })).rejects.toThrow(
+      /recreate api and worker/,
+    );
+    expect(api.pats.get(provisionerId)?.map((p) => p.id)).toContain(inUse);
+    expect(api.removedPats).toEqual([]);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
+  it('refuses a finalize retry after a mint until --api-recreated says api and worker hold the saved PAT', async () => {
+    const { api, files, logs, deps: bootstrapDeps } = setup();
+    const removed: string[] = [];
+    const finalize = (
+      bootstrap: Awaited<ReturnType<typeof runProdBootstrap>>,
+      apiRecreated = false,
+    ) =>
+      finalizeProdBootstrap({
+        api,
+        bootstrap,
+        adminUsername: ADMIN_USERNAME,
+        apiRecreated,
+        patFile: '/zitadel/admin/admin.pat',
+        retireWaitMs: 0,
+        removeFile: (path: string) => {
+          removed.push(path);
+          return Promise.resolve();
+        },
+        log: (line: string) => logs.push(line),
+      });
+    const first = await runProdBootstrap(bootstrapDeps);
+    expect(first.provisionerTokenMinted).toBe(true);
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    const savedId = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN_ID'];
+    // The PAT the running api and worker started with, before this bootstrap minted the saved one.
+    api.pats.set(provisionerId, [
+      { id: 'pat-held-by-api' },
+      ...(api.pats.get(provisionerId) ?? []),
+    ]);
+    const untouched = () => {
+      expect(api.removedPats).toEqual([]);
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    };
+
+    const firstRefusal = await finalize(first).then(
+      () => '',
+      (error: Error) => error.message,
+    );
+    expect(firstRefusal).toMatch(/recreate api and worker/);
+    untouched();
+
+    // The operator runs finalize again without recreating api and worker: the saved PAT is reused, not minted.
+    const second = await runProdBootstrap(bootstrapDeps);
+    expect(second.provisionerTokenMinted).toBe(false);
+    const retryRefusal = await finalize(second).then(
+      () => '',
+      (error: Error) => error.message,
+    );
+    expect(retryRefusal).toMatch(/up -d --force-recreate api worker/);
+    expect(retryRefusal).toMatch(/--api-recreated/);
+    expect(firstRefusal).toMatch(/--api-recreated/);
+    untouched();
+
+    const done = await finalize(second, true);
+    expect(done).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
+    expect(api.pats.get(provisionerId)?.map((p) => p.id)).toEqual([savedId]);
+  });
+
+  describe('with no record of the mint (state from an older release, a restored backup, or overlapping runs)', () => {
+    async function afterUnrecordedMint(extraPats: { id: string }[]) {
+      const ctx = setup();
+      const first = await runProdBootstrap(ctx.deps);
+      expect(first.provisionerTokenMinted).toBe(true);
+      const provisionerId = ctx.api.userIdOf(PROVISIONER_USER);
+      ctx.api.pats.set(provisionerId, [...extraPats, ...(ctx.api.pats.get(provisionerId) ?? [])]);
+      const second = await runProdBootstrap(ctx.deps);
+      expect(second.provisionerTokenMinted).toBe(false);
+      const removed: string[] = [];
+      const finalize = (apiRecreated: boolean) =>
+        finalizeProdBootstrap({
+          api: ctx.api,
+          bootstrap: second,
+          adminUsername: ADMIN_USERNAME,
+          apiRecreated,
+          patFile: '/zitadel/admin/admin.pat',
+          retireWaitMs: 0,
+          removeFile: (path: string) => {
+            removed.push(path);
+            return Promise.resolve();
+          },
+          log: (line: string) => ctx.logs.push(line),
+        });
+      return { ...ctx, provisionerId, removed, finalize };
+    }
+
+    it('refuses to revoke another provisioner PAT without --api-recreated', async () => {
+      const { api, removed, finalize } = await afterUnrecordedMint([{ id: 'pat-held-by-api' }]);
+      const refusal = await finalize(false).then(
+        () => '',
+        (error: Error) => error.message,
+      );
+      expect(refusal).toMatch(/up -d --force-recreate api worker/);
+      expect(refusal).toMatch(/--api-recreated/);
+      expect(api.removedPats).toEqual([]);
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    });
+
+    it('revokes it with --api-recreated, and needs no flag when there is nothing to revoke', async () => {
+      const held = await afterUnrecordedMint([{ id: 'pat-held-by-api' }]);
+      expect(await held.finalize(true)).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
+      const alone = await afterUnrecordedMint([]);
+      expect(await alone.finalize(false)).not.toContainEqual(
+        expect.stringMatching(/revoked .* old PAT/),
+      );
+      expect(alone.removed).toEqual(['/zitadel/admin/admin.pat']);
+    });
+  });
+
+  it('refuses to revoke provisioner PATs when the saved one is not among them', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.pats.set(api.userIdOf(PROVISIONER_USER), [{ id: 'someone-elses-pat' }]);
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(/not among/);
+    expect(api.removedPats).toEqual([]);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
+  it('with --admin-already-retired, scans the IAM_OWNERs even when the recorded admin is still there', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    api.iamMembers.set(api.userIdOf(ADMIN_USERNAME), ['IAM_OWNER']);
+    const rogue = api.preexisting(STAFF, 'someone@techrida.com');
+    api.iamMembers.set(rogue, ['IAM_OWNER']);
+    await expect(finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true })).rejects.toThrow(
+      /still hold IAM_OWNER/,
+    );
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+
+    api.iamMembers.delete(rogue);
+    await finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true });
+    expect(api.deactivated.has(api.userIdOf(ADMIN_USERNAME))).toBe(true);
+    expect(removed).toEqual(['/zitadel/admin/admin.pat']);
+  });
+
+  it.each([
+    ['is not found', () => Promise.resolve(undefined)],
+    [
+      'fails',
+      () => Promise.reject(new ZitadelError('/zitadel.user.v2.UserService/ListUsers', 503, 'x')),
+    ],
+  ])(
+    'with --admin-already-retired, refuses when the lookup of an IAM_OWNER %s',
+    async (_label, lookup) => {
+      const { api, removed, deps } = await finalizeDeps();
+      api.remove(api.userIdOf(ADMIN_USERNAME));
+      api.iamMembers.set('ghost-owner', ['IAM_OWNER']);
+      const findUserById = api.findUserById.bind(api);
+      api.findUserById = (userId) => (userId === 'ghost-owner' ? lookup() : findUserById(userId));
+      await expect(finalizeProdBootstrap({ ...deps, adminAlreadyRetired: true })).rejects.toThrow(
+        /ghost-owner/,
+      );
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    },
+  );
+
   it('has a role list that still contains the founder role', () => {
     expect(PROJECT_ROLES).toContain(FIRST_ADMIN_ROLE);
+  });
+});
+
+describe('first admin password on the command line', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses --admin-password before reading any file or calling ZITADEL', async () => {
+    vi.stubEnv('OIDC_ISSUER', 'https://auth.bos.techrida.com');
+    vi.stubEnv('WORKSPACE_PUBLIC_URL', 'https://app.bos.techrida.com');
+    vi.stubEnv('PORTAL_PUBLIC_URL', 'https://portal.bos.techrida.com');
+    vi.stubEnv('ZITADEL_ADMIN_PAT_FILE', '/nonexistent/admin.pat');
+    vi.stubEnv('BOS_FIRST_ADMIN_EMAIL', ADMIN_EMAIL);
+    for (const argv of [
+      ['--admin-password', ADMIN_PASSWORD],
+      [`--admin-password=${ADMIN_PASSWORD}`],
+    ]) {
+      const error = await main(argv).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(String(error)).toMatch(/--admin-password is no longer accepted/);
+      expect(String(error)).not.toContain(ADMIN_PASSWORD);
+    }
+  });
+
+  it('reads --admin-password-file (trailing newline trimmed, - for stdin), else BOS_FIRST_ADMIN_PASSWORD', async () => {
+    const read = (bootstrapProd as Record<string, unknown>)['firstAdminFromCli'];
+    expect(read).toBeTypeOf('function');
+    const firstAdminFromCli = read as typeof bootstrapProd.firstAdminFromCli;
+    const env = {
+      BOS_FIRST_ADMIN_EMAIL: ADMIN_EMAIL,
+      BOS_FIRST_ADMIN_GIVEN_NAME: 'Kuu',
+      BOS_FIRST_ADMIN_FAMILY_NAME: 'Admin',
+      BOS_FIRST_ADMIN_PASSWORD: 'From-Env-1!',
+    };
+    const reads: string[] = [];
+    const readText = (path: string) => {
+      reads.push(path);
+      return Promise.resolve(`${ADMIN_PASSWORD}\n`);
+    };
+    expect(
+      await firstAdminFromCli(['--admin-password-file', '/run/secrets/admin'], env, readText),
+    ).toEqual({
+      email: ADMIN_EMAIL,
+      givenName: 'Kuu',
+      familyName: 'Admin',
+      password: ADMIN_PASSWORD,
+    });
+    expect((await firstAdminFromCli(['--admin-password-file=-'], env, readText))?.password).toBe(
+      ADMIN_PASSWORD,
+    );
+    expect(reads).toEqual(['/run/secrets/admin', '-']);
+    expect((await firstAdminFromCli([], env, readText))?.password).toBe('From-Env-1!');
+    await expect(firstAdminFromCli(['--admin-password', 'x'], env, readText)).rejects.toThrow(
+      /--admin-password-file/,
+    );
   });
 });

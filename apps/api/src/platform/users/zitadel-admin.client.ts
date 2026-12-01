@@ -8,11 +8,16 @@
 // or a guess; P1-PLAN §3 marks it [unverified]).
 //
 // Fails closed: without ZITADEL_PROVISIONER_TOKEN every call throws ZitadelNotConfiguredError.
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import type { LookupFunction } from 'node:net';
+
 import { ROLE_KEYS, type RoleKey, type UserStatusSchema } from '@bos/contracts';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import { CoreConfig } from '../config/config';
+import { CoreConfig, isPrivateAddress } from '../config/config';
 import { assertWithinOperationDeadline } from './operation-deadline';
 
 /** Connect-protocol paths (`POST /zitadel.<pkg>.v2.<Service>/<Method>`), as in the seed. */
@@ -676,6 +681,19 @@ export class ZitadelAdminClient {
     const token = this.config.ZITADEL_PROVISIONER_TOKEN;
     if (!token) throw new ZitadelNotConfiguredError();
     const base = this.config.ZITADEL_API_URL.replace(/\/+$/, '');
+    const hostHeader = this.config.ZITADEL_HOST_HEADER;
+    if (hostHeader !== undefined) {
+      const answer = await sendWithHostHeader(base, path, method, hostHeader, {
+        headers: {
+          ...headers,
+          'content-type': 'application/json',
+          'connect-protocol-version': '1',
+          authorization: `Bearer ${token}`,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return readAnswer(path, answer.status, answer.text);
+    }
     const res = await fetch(`${base}${path}`, {
       method,
       headers: {
@@ -688,18 +706,128 @@ export class ZitadelAdminClient {
       // A hung ZITADEL must not hold a worker slot or an admin request forever.
       signal: AbortSignal.timeout(10_000),
     });
-    const text = await res.text();
-    if (!res.ok) {
-      let detail = text.slice(0, 200);
-      try {
-        const parsed = ErrorShape.safeParse(JSON.parse(text));
-        if (parsed.success)
-          detail = `${parsed.data.code ?? ''} ${parsed.data.message ?? ''}`.trim();
-      } catch {
-        // Not JSON (a proxy error page): keep the truncated text.
-      }
-      throw new ZitadelHttpError(path, res.status, detail);
-    }
-    return text.length > 0 ? (JSON.parse(text) as unknown) : {};
+    return readAnswer(path, res.status, await res.text());
   }
+}
+
+/** A hung ZITADEL must not hold a worker slot or an admin request forever. */
+const REQUEST_TIMEOUT_MS = 10_000;
+/** The most bytes read from one answer on the internal route; the largest real answer (a 100-user page) is far less. */
+const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
+
+/** The parsed JSON of a 2xx answer, or ZitadelHttpError with ZITADEL's code and message (or the first 200 chars). */
+function readAnswer(path: string, status: number, text: string): unknown {
+  if (status < 200 || status > 299) {
+    let detail = text.slice(0, 200);
+    try {
+      const parsed = ErrorShape.safeParse(JSON.parse(text));
+      if (parsed.success) detail = `${parsed.data.code ?? ''} ${parsed.data.message ?? ''}`.trim();
+    } catch {
+      // Not JSON (a proxy error page): keep the truncated text.
+    }
+    throw new ZitadelHttpError(path, status, detail);
+  }
+  return text.length > 0 ? (JSON.parse(text) as unknown) : {};
+}
+
+/**
+ * The socket's name lookup on the plain-http internal route. It resolves every address of the name and refuses the
+ * connection unless all of them are private or loopback (the same rule config applies to an IP literal), so a DNS
+ * search suffix cannot send the PAT to the internet. The socket then connects to an address checked here. Node skips
+ * the lookup for an IP literal, which config has already checked.
+ */
+const privateOnlyLookup: LookupFunction = (hostname, options, callback) => {
+  dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error, '', 0);
+    const list = addresses;
+    if (list.length === 0 || !list.every((a) => isPrivateAddress(a.address))) {
+      return callback(
+        new Error(
+          `${hostname} resolved to a public address; refusing to send the token in plain http`,
+        ),
+        '',
+        0,
+      );
+    }
+    if (options.all) return (callback as unknown as AllLookupCallback)(null, list);
+    const [first] = list as [LookupAddress];
+    return callback(null, first.address, first.family);
+  });
+};
+type AllLookupCallback = (error: Error | null, addresses: LookupAddress[]) => void;
+
+/**
+ * One call on ZITADEL's internal address while presenting the public host: `Host` picks the instance and
+ * `X-Forwarded-Proto: https` makes ZITADEL build https URLs. Built on node:http, not fetch: fetch (undici) drops a
+ * caller's `Host` header and sends the URL's host instead (same as tools/seed-zitadel createInternalHttpTransport).
+ */
+function sendWithHostHeader(
+  base: string,
+  path: string,
+  method: string,
+  hostHeader: string,
+  init: { headers: Record<string, string>; body?: string },
+): Promise<{ status: number; text: string }> {
+  const url = new URL(`${base}${path}`);
+  const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error: Error): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      req.destroy();
+      reject(error);
+    };
+    const req = send(
+      url,
+      {
+        method,
+        // Plain http carries the PAT in clear, so the name must resolve to private or loopback addresses only.
+        ...(url.protocol === 'http:' ? { lookup: privateOnlyLookup } : {}),
+        headers: {
+          ...init.headers,
+          host: hostHeader,
+          'x-forwarded-proto': 'https',
+          ...(init.body === undefined ? {} : { 'content-length': Buffer.byteLength(init.body) }),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          // A broken or hostile upstream must not fill the process memory: stop reading and hang up.
+          if (size > MAX_ANSWER_BYTES) {
+            fail(new Error(`ZITADEL ${path} answer exceeded 4 MiB at ${url.origin}`));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on('error', (error) => fail(unreachable(path, url, error)));
+        res.on('end', () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') });
+        });
+      },
+    );
+    // One deadline for the whole call, body included. The messages name the address, never the PAT or the body.
+    const timer = setTimeout(
+      () =>
+        fail(
+          new Error(
+            `ZITADEL ${path} timed out after ${REQUEST_TIMEOUT_MS / 1000} s at ${url.origin}`,
+          ),
+        ),
+      REQUEST_TIMEOUT_MS,
+    );
+    req.on('error', (error) => fail(unreachable(path, url, error)));
+    req.end(init.body);
+  });
+}
+
+function unreachable(path: string, url: URL, error: Error): Error {
+  return new Error(`ZITADEL ${path} unreachable at ${url.origin}: ${error.message}`);
 }

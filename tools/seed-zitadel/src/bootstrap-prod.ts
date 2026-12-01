@@ -9,6 +9,7 @@
 // and never print a password, secret, PAT or token. It refuses to touch a local or plain-http target, or an
 // instance or database that already holds dev data, before its first write.
 import { readFile, rm } from 'node:fs/promises';
+import { text } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
@@ -56,7 +57,9 @@ import {
   type AppInfo,
   type OrgLoginPolicyPatch,
   type UserInfo,
+  type ZitadelIdentityApi,
   type ZitadelPatRevokeApi,
+  type ZitadelUserByIdApi,
 } from './zitadel-client.js';
 
 /** The production webhook goes to the api container, never to a host-run dev API. */
@@ -69,6 +72,16 @@ export const FIRST_ADMIN_ROLE = 'founder';
  */
 export const FIRST_ADMIN_IAM_ROLE = 'IAM_OWNER';
 const ACTIVE_STATE = 'USER_STATE_ACTIVE';
+const INACTIVE_STATE = 'USER_STATE_INACTIVE';
+/**
+ * User ids bootstrap-prod established itself, in BOS_RUNTIME_DIR next to the env files. A file of its own: no app
+ * loads it, and the ids must survive a rename or an email change of the account they point at.
+ */
+export const STATE_FILE = 'bootstrap-prod.state';
+const STATE_FIRST_INSTANCE_ADMIN = 'FIRST_INSTANCE_ADMIN_USER_ID';
+const STATE_FIRST_ADMIN = 'FIRST_ADMIN_USER_ID';
+/** A saved provisioner PAT with less than this left is replaced rather than reused. */
+const PROVISIONER_PAT_RENEW_MS = 30 * 24 * 60 * 60 * 1000;
 /**
  * The staff org's own login policy. ensureStaffLoginPolicy gives the staff org a custom policy, and a custom org
  * policy no longer follows the instance one, so forceMfa is pinned on it directly.
@@ -127,7 +140,9 @@ export type ProdApi = Pick<
   | 'setUserEventExecution'
   | 'deactivateUser'
 > &
-  ZitadelPatRevokeApi;
+  ZitadelPatRevokeApi &
+  ZitadelUserByIdApi &
+  ZitadelIdentityApi;
 
 /** What is left of the dev seed in Postgres, if anything. */
 export interface DevResidue {
@@ -158,6 +173,8 @@ export interface ProdBootstrapDeps {
   /** The Host header sent to the internal ZITADEL address; must be the issuer's host. */
   hostHeader?: string;
   webhookUrl?: string;
+  /** Login name of the first-instance human admin (ZITADEL_ADMIN_USERNAME); its id is recorded for finalize. */
+  firstInstanceAdminUsername?: string;
   firstAdmin?: FirstAdminInput;
   entity?: EntitySeed;
   now?: () => Date;
@@ -168,6 +185,15 @@ export interface ProdBootstrapResult {
   firstAdminUserId: string | undefined;
   /** The login name finalize looks the first admin up by, to check that it is still active. */
   firstAdminEmail: string | undefined;
+  /** The first-instance admin's id as recorded in STATE_FILE, the account finalize retires. */
+  firstInstanceAdminUserId: string | undefined;
+  /** The first admin's id when bootstrap-prod created that account itself (STATE_FILE), else undefined. */
+  recordedFirstAdminUserId: string | undefined;
+  provisionerUserId: string;
+  /** The id of the provisioner PAT in zitadel-api.env, the one the running api and worker use. */
+  provisionerTokenId: string | undefined;
+  /** True when this run issued the provisioner PAT, which api and worker do not hold until they are recreated. */
+  provisionerTokenMinted: boolean;
   changes: string[];
   warnings: string[];
 }
@@ -291,9 +317,14 @@ function assertFirstAdminEmail(email: string): void {
 
 /**
  * An existing user under the first admin's email becomes ORG_OWNER and IAM_OWNER, so it must be that person:
- * a human, active, with the same email.
+ * a human, active, with the same email, and either that email verified or the account the one bootstrap-prod
+ * itself created (its id recorded in STATE_FILE). Anyone can put an unverified address on a profile.
  */
-function assertExistingAdminUsable(user: UserInfo, email: string): void {
+function assertExistingAdminUsable(
+  user: UserInfo,
+  email: string,
+  recordedId: string | undefined,
+): void {
   // Each check needs positive evidence: a field ZITADEL did not report fails it.
   if (user.kind !== 'human') {
     throw new Error(
@@ -311,6 +342,12 @@ function assertExistingAdminUsable(user: UserInfo, email: string): void {
       `bootstrap-prod refused: the existing user ${email} has a different or no email address on its profile`,
     );
   }
+  if (user.emailVerified !== true && user.id !== recordedId) {
+    throw new Error(
+      `bootstrap-prod refused: the existing user ${email} was not created by bootstrap-prod and its email is not ` +
+        'verified, so it is not made IAM_OWNER. Verify the email in the ZITADEL console or pick another first admin.',
+    );
+  }
 }
 
 /** Roles a member holds beyond the allowed ones. */
@@ -318,6 +355,15 @@ const extraRoles = (have: readonly string[] | undefined, allowed: readonly strin
   (have ?? []).filter((role) => !allowed.includes(role));
 
 // ---------------------------------------------------------------------------------------------- bootstrap
+
+/** Sets `patch` in a KEY=value file and keeps every other key in it. */
+async function mergeEnvFile(
+  files: DevFiles,
+  name: string,
+  patch: Record<string, string>,
+): Promise<boolean> {
+  return files.write(name, renderEnv({ ...parseEnv(await files.read(name)), ...patch }));
+}
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((x) => b.includes(x));
@@ -344,13 +390,16 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   const staffOrgId = await api.getDefaultOrgId();
   await assertNoDevPersonasInZitadel(api, staffOrgId);
   await assertNoDevPersonasInDb(store);
+  const state = parseEnv(await files.read(STATE_FILE));
   const existingAdmin = firstAdmin ? await api.findUser(staffOrgId, firstAdmin.email) : undefined;
-  if (firstAdmin && existingAdmin) assertExistingAdminUsable(existingAdmin, firstAdmin.email);
+  if (firstAdmin && existingAdmin) {
+    assertExistingAdminUsable(existingAdmin, firstAdmin.email, state[STATE_FIRST_ADMIN]);
+  }
   if (firstAdmin && !existingAdmin) {
     if (!firstAdmin.password) {
       throw new Error(
         `bootstrap-prod refused: first admin ${firstAdmin.email} does not exist yet and no password was given ` +
-          '(BOS_FIRST_ADMIN_PASSWORD or --admin-password).',
+          '(BOS_FIRST_ADMIN_PASSWORD, or --admin-password-file <path> with - for stdin).',
       );
     }
     const problem = passwordProblem(firstAdmin.password);
@@ -385,6 +434,23 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       `bootstrap-prod refused: ${PROVISIONER_USER} holds ${overprivileged.join(', ')}, more than it needs, so its ` +
         'token is neither issued nor reused. Remove those roles in the ZITADEL console, then run bootstrap-prod again.',
     );
+  }
+
+  // --- The first-instance admin, recorded by id the first time it is seen: finalize retires that account, whatever
+  // it is called by then. ---
+  let firstInstanceAdminUserId = state[STATE_FIRST_INSTANCE_ADMIN];
+  const instanceAdminName = deps.firstInstanceAdminUsername;
+  if (!firstInstanceAdminUserId && instanceAdminName && instanceAdminName !== BOOTSTRAP_SA_USER) {
+    const found = await api.findUser(staffOrgId, instanceAdminName);
+    if (
+      found?.kind === 'human' &&
+      found.id !== existingAdmin?.id &&
+      found.id !== existingProvisioner?.id
+    ) {
+      await mergeEnvFile(files, STATE_FILE, { [STATE_FIRST_INSTANCE_ADMIN]: found.id });
+      firstInstanceAdminUserId = found.id;
+      changed(`recorded the id of first-instance admin ${instanceAdminName} in ${STATE_FILE}`);
+    }
   }
 
   // --- Project, roles, role assertion, authorization required. ---
@@ -444,6 +510,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
         name,
         redirectUris: [redirectUri],
         postLogoutRedirectUris: [postLogoutUri],
+        developmentMode: false,
       });
       changed(`created OIDC app "${name}"`);
       return created;
@@ -455,19 +522,20 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       );
     }
     if (
-      !app.redirectUris.includes(redirectUri) ||
-      !app.postLogoutRedirectUris.includes(postLogoutUri)
+      !sameSet(app.redirectUris, [redirectUri]) ||
+      !sameSet(app.postLogoutRedirectUris, [postLogoutUri]) ||
+      app.developmentMode === true
     ) {
-      // Add, never replace: another origin an operator added stays allowed.
+      // Replace, never add: only the approved production origin may receive codes, without development mode's
+      // looser redirect checks.
       await api.setOidcAppRedirects(projectId, app.id, {
-        redirectUris: app.redirectUris.includes(redirectUri)
-          ? app.redirectUris
-          : [...app.redirectUris, redirectUri],
-        postLogoutRedirectUris: app.postLogoutRedirectUris.includes(postLogoutUri)
-          ? app.postLogoutRedirectUris
-          : [...app.postLogoutRedirectUris, postLogoutUri],
+        redirectUris: [redirectUri],
+        postLogoutRedirectUris: [postLogoutUri],
+        developmentMode: false,
       });
-      changed(`added ${origin} to the redirect URIs of OIDC app "${name}"`);
+      changed(
+        `set OIDC app "${name}" to the redirect URIs of ${origin} only, development mode off`,
+      );
     }
     return app;
   };
@@ -523,13 +591,34 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       );
     }
   }
-  // ZITADEL shows a PAT once: reuse the stored one while ZITADEL still lists a PAT for the provisioner.
+  // ZITADEL shows a PAT once, so the saved one is reused, but only while ZITADEL still lists that very token (the id
+  // saved with it) with a known expiry more than PROVISIONER_PAT_RENEW_MS away: a restored older zitadel-api.env can
+  // hold a token revoked since, and an unknown expiry could be a token about to lapse in the running api.
   const oldApiEnv = parseEnv(await files.read(API_ENV_FILE));
-  let provisionerToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
-  const provisionerPats = await api.listPats(provisioner.id, staffOrgId);
-  if (!provisionerToken || provisionerPats.length === 0) {
+  const savedToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
+  const savedTokenId = oldApiEnv['ZITADEL_PROVISIONER_TOKEN_ID'];
+  const savedPat = savedTokenId
+    ? (await api.listAllPats(provisioner.id, staffOrgId)).find((p) => p.id === savedTokenId)
+    : undefined;
+  const savedExpiry = savedPat?.expirationDate ?? oldApiEnv['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
+  let provisionerToken: string;
+  let provisionerTokenId: string | undefined;
+  let provisionerTokenMinted = false;
+  const expiresAt = savedExpiry === undefined ? Number.NaN : Date.parse(savedExpiry);
+  if (savedToken && savedPat && expiresAt > now().getTime() + PROVISIONER_PAT_RENEW_MS) {
+    provisionerToken = savedToken;
+    provisionerTokenId = savedTokenId;
+  } else {
     const expiry = new Date(now().getTime() + PROVISIONER_PAT_LIFETIME_MS).toISOString();
-    provisionerToken = (await api.addPat(provisioner.id, expiry, staffOrgId)).token;
+    const pat = await api.addPat(provisioner.id, expiry, staffOrgId);
+    provisionerToken = pat.token;
+    provisionerTokenId = pat.tokenId;
+    provisionerTokenMinted = true;
+    await mergeEnvFile(files, API_ENV_FILE, {
+      ZITADEL_PROVISIONER_TOKEN: pat.token,
+      ZITADEL_PROVISIONER_TOKEN_ID: pat.tokenId,
+      ZITADEL_PROVISIONER_TOKEN_EXPIRES: expiry,
+    });
     changed(`issued a PAT for ${PROVISIONER_USER} (expires ${expiry.slice(0, 10)})`);
   }
 
@@ -547,6 +636,8 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       });
       target = { id: created.id, name: WEBHOOK_TARGET_NAME, endpoint: webhookUrl };
       signingKey = created.signingKey;
+      // ZITADEL shows the key only in this answer: on disk before any later call can fail.
+      await mergeEnvFile(files, API_ENV_FILE, { ZITADEL_ACTIONS_SIGNING_KEY: signingKey });
       changed(`created Actions target ${WEBHOOK_TARGET_NAME} -> ${webhookUrl}`);
     } else {
       if (!signingKey) {
@@ -574,6 +665,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
 
   // --- The first real admin: founder in the project, ORG_OWNER on the staff org, IAM_OWNER on the instance. ---
   let firstAdminUserId: string | undefined;
+  let recordedFirstAdminUserId = state[STATE_FIRST_ADMIN];
   if (!firstAdmin) {
     warn(
       'no first admin given (BOS_FIRST_ADMIN_EMAIL, _GIVEN_NAME, _FAMILY_NAME, _PASSWORD). Nobody but the ' +
@@ -592,6 +684,9 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
         password: firstAdmin.password ?? '',
       });
       changed(`created first admin ${firstAdmin.email}`);
+      // Recorded at once: on a re-run this id, not the email's verification, vouches for the account.
+      await mergeEnvFile(files, STATE_FILE, { [STATE_FIRST_ADMIN]: user.id });
+      recordedFirstAdminUserId = user.id;
     }
     firstAdminUserId = user.id;
     await ensureAuthorization(user.id, [FIRST_ADMIN_ROLE], `first admin ${firstAdmin.email}`);
@@ -620,7 +715,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   // --- Runtime env files (mode 0600). The token file first: it is the one ZITADEL cannot show again. ---
   const apiEnv: Record<string, string> = { ZITADEL_PROVISIONER_TOKEN: provisionerToken };
   if (signingKey) apiEnv['ZITADEL_ACTIONS_SIGNING_KEY'] = signingKey;
-  if (await files.write(API_ENV_FILE, renderEnv(apiEnv))) changed(`wrote ${API_ENV_FILE}`);
+  if (await mergeEnvFile(files, API_ENV_FILE, apiEnv)) changed(`wrote ${API_ENV_FILE}`);
   const zitadelEnv = {
     OIDC_ISSUER: deps.issuer,
     OIDC_AUDIENCE: projectId,
@@ -645,7 +740,18 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   if (kernelChanges > 0)
     changed(`seeded ${kernelChanges} kernel row(s) (grants, workflows, INR peg)`);
 
-  return { staffOrgId, firstAdminUserId, firstAdminEmail: firstAdmin?.email, changes, warnings };
+  return {
+    staffOrgId,
+    firstAdminUserId,
+    firstAdminEmail: firstAdmin?.email,
+    firstInstanceAdminUserId,
+    recordedFirstAdminUserId,
+    provisionerUserId: provisioner.id,
+    provisionerTokenId,
+    provisionerTokenMinted,
+    changes,
+    warnings,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------- finalize
@@ -659,11 +765,27 @@ export interface ProdFinalizeDeps {
     | 'listIamMemberRoles'
     | 'listPats'
     | 'removePat'
+    | 'findUserById'
+    | 'whoAmI'
+    | 'listIamMembers'
+    | 'listAllPats'
   >;
   /** The bootstrap run that preceded this finalize, in the same process. */
   bootstrap: ProdBootstrapResult;
   /** Login name of the first-instance human admin (ZITADEL_ADMIN_USERNAME). */
   adminUsername: string;
+  /**
+   * `--admin-already-retired`: the operator states the first-instance admin is gone (deleted, or never recorded).
+   * Only covers an admin that cannot be found; one that is found is still deactivated and checked.
+   */
+  adminAlreadyRetired?: boolean;
+  /**
+   * `--api-recreated`: the operator states api and worker were recreated after the last provisioner PAT mint, so they
+   * hold the saved token. Needed whenever finalize would revoke another provisioner PAT.
+   */
+  apiRecreated?: boolean;
+  /** How long to wait for ZITADEL's user list to show the retired admin as inactive. */
+  retireWaitMs?: number;
   patFile: string;
   removeFile: (path: string) => Promise<void>;
   log: (line: string) => void;
@@ -674,7 +796,10 @@ export interface ProdFinalizeDeps {
  * IAM_OWNER bootstrap service account, revoke its tokens where ZITADEL still lets it, and delete admin.pat.
  * Refuses while the bootstrap has warnings (each one needs the bootstrap token to fix), and unless the first real
  * admin is active and holds ORG_OWNER on the staff org and IAM_OWNER on the instance, so someone can still manage
- * both afterwards.
+ * both afterwards. The first-instance admin is retired by the id bootstrap recorded in STATE_FILE, and the service
+ * account is touched only once ZITADEL reports that admin inactive: without a recorded id, or when that id is gone,
+ * it refuses unless `--admin-already-retired` is given. It revokes the provisioner's other PATs only with
+ * `--api-recreated`, and never in the run that minted the saved one.
  */
 export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
   const { api, bootstrap, adminUsername, patFile, removeFile, log } = deps;
@@ -683,6 +808,14 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
     throw new Error(
       `--finalize refused: ${bootstrap.warnings.length} manual step(s) above still need the bootstrap token. ` +
         'Do them, run bootstrap-prod again, then finalize.',
+    );
+  }
+  if (bootstrap.provisionerTokenMinted) {
+    // Finalize revokes every other provisioner PAT, including the one api and worker still hold.
+    throw new Error(
+      `--finalize refused: this run issued a new PAT for ${PROVISIONER_USER} into ${API_ENV_FILE}, which api and worker ` +
+        'do not use yet: recreate api and worker (`... up -d --force-recreate api worker`), then run ' +
+        'finalize again with --api-recreated. Nothing was retired or revoked.',
     );
   }
   if (!firstAdminUserId || !firstAdminEmail) {
@@ -715,6 +848,9 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
       `--finalize refused: the first admin is not ${FIRST_ADMIN_IAM_ROLE} on the instance.`,
     );
   }
+  // The account to retire is the one admin.pat authenticates as. A name alone could point at another account that
+  // took over the name of a renamed bootstrap account, leaving the real IAM_OWNER token live.
+  const me = await api.whoAmI();
   const account = await api.findUser(staffOrgId, BOOTSTRAP_SA_USER);
   if (!account) {
     // Deleting the token file without finding the account could leave a live IAM_OWNER token behind.
@@ -722,22 +858,123 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
       `--finalize refused: ${BOOTSTRAP_SA_USER} was not found in the staff org, so its token file is kept.`,
     );
   }
+  if (me.kind !== 'machine' || me.orgId !== staffOrgId || me.id !== account.id) {
+    throw new Error(
+      `--finalize refused: admin.pat authenticates as ${me.preferredLoginName || me.id} ` +
+        `(${me.kind ?? 'unknown kind'}, org ${me.orgId}), not the ${BOOTSTRAP_SA_USER} machine user of the staff ` +
+        'org, so nothing is deactivated and its token file is kept.',
+    );
+  }
+  const keepTokenId = bootstrap.provisionerTokenId;
+  if (!keepTokenId) {
+    throw new Error(
+      `--finalize refused: the id of the provisioner PAT in use (ZITADEL_PROVISIONER_TOKEN_ID in ${API_ENV_FILE}) ` +
+        "is unknown, so the provisioner's older PATs cannot be told apart from it and none is revoked.",
+    );
+  }
+  const provisionerPats = await api.listAllPats(bootstrap.provisionerUserId, staffOrgId);
+  if (!provisionerPats.some((pat) => pat.id === keepTokenId)) {
+    throw new Error(
+      `--finalize refused: the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN_ID in ${API_ENV_FILE}) is not among ` +
+        `the PATs ZITADEL lists for ${PROVISIONER_USER}, so none of them is revoked.`,
+    );
+  }
+  // Finalize cannot see which PAT the running api and worker hold (a mint by an older release, a restored state file
+  // or overlapping runs leave no reliable record here), so revoking any other one needs the operator's word.
+  const oldPats = provisionerPats.filter((pat) => pat.id !== keepTokenId);
+  if (oldPats.length > 0 && !deps.apiRecreated) {
+    throw new Error(
+      `--finalize refused: ${PROVISIONER_USER} has ${oldPats.length} PAT(s) besides the one saved in ` +
+        `${API_ENV_FILE}, and api and worker may still hold one of them. Recreate api and worker ` +
+        '(`... up -d --force-recreate api worker`), then run finalize again with --api-recreated. Nothing was ' +
+        'retired or revoked.',
+    );
+  }
   const done: string[] = [];
 
-  if (adminUsername !== BOOTSTRAP_SA_USER) {
-    const admin = await api.findUser(staffOrgId, adminUsername);
-    if (!admin) {
-      log(`finalize: first-instance admin ${adminUsername} not found; nothing to retire`);
-    } else if (admin.id === account.id || admin.id === firstAdminUserId) {
+  // By the recorded id, whatever ZITADEL_ADMIN_USERNAME says now: a changed setting must not skip the retirement.
+  const recordedId = bootstrap.firstInstanceAdminUserId;
+  const admin = recordedId ? await api.findUserById(recordedId) : undefined;
+  if (!admin && !deps.adminAlreadyRetired) {
+    throw new Error(
+      (recordedId
+        ? `--finalize refused: the first-instance admin recorded in ${STATE_FILE} (id ${recordedId}) was not found. `
+        : `--finalize refused: no id of the first-instance admin ${adminUsername} is recorded in ${STATE_FILE}. `) +
+        'Make sure that account is deactivated or deleted in the ZITADEL console, then run finalize again with ' +
+        '--admin-already-retired.',
+    );
+  }
+  if (deps.adminAlreadyRetired) {
+    // The flag is the operator's word only: before anything changes, check that no other person can still
+    // administer the instance. Skipped: the first admin bootstrap-prod made, the account admin.pat is (checked
+    // above), and the recorded first-instance admin when it was found (retired and re-read below).
+    const allowed = bootstrap.recordedFirstAdminUserId;
+    const stillOwners: string[] = [];
+    const unchecked: string[] = [];
+    for (const member of await api.listIamMembers()) {
+      if (!member.roles.includes(FIRST_ADMIN_IAM_ROLE)) continue;
+      if (member.userId === allowed || member.userId === me.id || member.userId === admin?.id)
+        continue;
+      let user: UserInfo | undefined;
+      try {
+        user = await api.findUserById(member.userId);
+      } catch {
+        user = undefined;
+      }
+      if (!user) unchecked.push(member.userId);
+      else if (user.kind !== 'machine' && user.state !== INACTIVE_STATE) {
+        stillOwners.push(user.preferredLoginName || user.id);
+      }
+    }
+    if (unchecked.length > 0) {
       throw new Error(
-        `--finalize refused: ZITADEL_ADMIN_USERNAME ${adminUsername} resolves to the bootstrap account or the first admin.`,
+        `--finalize refused: --admin-already-retired was given, but the ${FIRST_ADMIN_IAM_ROLE} member(s) ` +
+          `${unchecked.join(', ')} could not be looked up, so they cannot be shown retired.`,
       );
-    } else if (await api.deactivateUser(admin.id)) {
-      done.push(`retired first-instance admin ${adminUsername} (deactivated)`);
-    } else {
-      log(`finalize: first-instance admin ${adminUsername} was already deactivated`);
+    }
+    if (stillOwners.length > 0) {
+      throw new Error(
+        `--finalize refused: --admin-already-retired was given, but ${stillOwners.join(', ')} still hold ` +
+          `${FIRST_ADMIN_IAM_ROLE} and are not deactivated` +
+          (allowed
+            ? '. '
+            : ` (${STATE_FILE} records no first admin made by bootstrap-prod, so the first admin counts too). `) +
+          'Deactivate them or remove their IAM_OWNER role in the ZITADEL console first.',
+      );
     }
   }
+  if (!admin) {
+    log(
+      `finalize: first-instance admin not found; --admin-already-retired given, nothing to retire`,
+    );
+  } else if (admin.id === account.id || admin.id === firstAdminUserId) {
+    throw new Error(
+      `--finalize refused: the recorded first-instance admin resolves to the bootstrap account or the first admin.`,
+    );
+  } else {
+    const deactivated = await api.deactivateUser(admin.id);
+    // ListUsers reads a projection that can lag behind the deactivation.
+    const deadline = Date.now() + (deps.retireWaitMs ?? 10_000);
+    let state: string | undefined;
+    for (;;) {
+      state = (await api.findUserById(admin.id))?.state;
+      if (state === INACTIVE_STATE || Date.now() >= deadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (state !== INACTIVE_STATE) {
+      throw new Error(
+        `--finalize refused: the first-instance admin ${adminUsername} is still ${state ?? 'in an unknown state'} ` +
+          `after deactivation, so ${BOOTSTRAP_SA_USER} and its token file are kept.`,
+      );
+    }
+    if (deactivated) done.push(`retired first-instance admin ${adminUsername} (deactivated)`);
+    else log(`finalize: first-instance admin ${adminUsername} was already deactivated`);
+  }
+
+  // Older provisioner PATs (earlier mints, a restored backup's) stop working here, not at mint time, so a running api
+  // keeps its token until it is recreated with the saved one. Needs the bootstrap token, so before deactivating it.
+  for (const pat of oldPats) await api.removePat(bootstrap.provisionerUserId, pat.id, staffOrgId);
+  if (oldPats.length > 0) done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
 
   // List the tokens while the account can still authenticate; deactivating it ends that.
   const pats = await api.listPats(account.id, staffOrgId);
@@ -815,6 +1052,36 @@ function argValue(argv: readonly string[], name: string): string | undefined {
   return undefined;
 }
 
+/**
+ * The first admin from the command line and the environment. The password comes from a file (`-` is stdin) or
+ * BOS_FIRST_ADMIN_PASSWORD, never from argv, where shell history and `ps` would show it.
+ */
+export async function firstAdminFromCli(
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+  readText: (path: string) => Promise<string>,
+): Promise<FirstAdminInput | undefined> {
+  if (argv.some((arg) => arg === '--admin-password' || arg.startsWith('--admin-password='))) {
+    throw new Error(
+      'bootstrap-prod refused: --admin-password is no longer accepted (shell history and ps would show it). ' +
+        'Use --admin-password-file <path> (- for stdin) or BOS_FIRST_ADMIN_PASSWORD.',
+    );
+  }
+  const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
+  if (!email) return undefined;
+  const passwordFile = argValue(argv, '--admin-password-file');
+  const password =
+    passwordFile === undefined
+      ? (env['BOS_FIRST_ADMIN_PASSWORD'] ?? '')
+      : (await readText(passwordFile)).replace(/\r?\n$/, '');
+  return {
+    email,
+    givenName: argValue(argv, '--admin-given-name') ?? env['BOS_FIRST_ADMIN_GIVEN_NAME'] ?? '',
+    familyName: argValue(argv, '--admin-family-name') ?? env['BOS_FIRST_ADMIN_FAMILY_NAME'] ?? '',
+    password,
+  };
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing environment variable ${name}`);
@@ -830,16 +1097,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   // First, before any file or network access.
   assertProdTarget({ issuer, workspaceUrl, portalUrl, hostHeader });
 
-  const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
-  const firstAdmin: FirstAdminInput | undefined = email
-    ? {
-        email,
-        givenName: argValue(argv, '--admin-given-name') ?? env['BOS_FIRST_ADMIN_GIVEN_NAME'] ?? '',
-        familyName:
-          argValue(argv, '--admin-family-name') ?? env['BOS_FIRST_ADMIN_FAMILY_NAME'] ?? '',
-        password: argValue(argv, '--admin-password') ?? env['BOS_FIRST_ADMIN_PASSWORD'] ?? '',
-      }
-    : undefined;
+  const firstAdmin = await firstAdminFromCli(argv, env, (path) =>
+    path === '-' ? text(process.stdin) : readFile(path, 'utf8'),
+  );
   const patFile = env['ZITADEL_ADMIN_PAT_FILE'] ?? '/zitadel/admin/admin.pat';
   const pat = (await readFile(patFile, 'utf8')).trim();
   if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
@@ -850,9 +1110,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     baseUrl: issuer,
   });
   const log = (line: string): void => console.log(line);
+  const adminUsername = env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME;
+  const files = new DevDir(requiredEnv('BOS_RUNTIME_DIR'));
   const result = await runProdBootstrap({
     api,
-    files: new DevDir(requiredEnv('BOS_RUNTIME_DIR')),
+    files,
     store: PgProdStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
     log,
     issuer,
@@ -860,6 +1122,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     portalUrl,
     hostHeader,
     webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
+    firstInstanceAdminUsername: adminUsername,
     ...(firstAdmin ? { firstAdmin } : {}),
     entity: {
       code: env['BOS_ENTITY_CODE'] || SEED_ENTITY.code,
@@ -878,7 +1141,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     for (const line of await finalizeProdBootstrap({
       api,
       bootstrap: result,
-      adminUsername: env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,
+      adminUsername,
+      adminAlreadyRetired: argv.includes('--admin-already-retired'),
+      apiRecreated: argv.includes('--api-recreated'),
       patFile,
       removeFile: (path) => rm(path, { force: true }),
       log,

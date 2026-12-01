@@ -263,10 +263,10 @@ jobs:
             context: .
             file: infra/login/Dockerfile
             ci_scope: login
-          # bootstrap-prod runs this image (tools/seed-zitadel/dist), so production needs no repo checkout. The
-          # Dockerfile comes from the PROD-FIX change; until it exists this leg fails, which is intended.
+          # bootstrap-prod runs this image (CMD node dist/bootstrap-prod.js), so production needs no repo checkout.
+          # The repo root is the context: the Dockerfile copies the workspace manifests and packages it builds on.
           - name: seed-zitadel
-            context: tools/seed-zitadel
+            context: .
             file: tools/seed-zitadel/Dockerfile
             ci_scope: seed-zitadel
     steps:
