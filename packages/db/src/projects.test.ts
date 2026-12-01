@@ -1,10 +1,11 @@
-// Tests for migrations 0224_p5_projects_core and 0225_p5_pm_execution (P5 unit U1) and their Drizzle mirrors
-// (src/schema/projects.ts, src/schema/pm.ts). Needs Docker: databases of their own on the run's shared
-// postgres:16-alpine (testing/vitest-global-setup.ts). Run with:
+// Tests for migrations 0224_p5_projects_core and 0225_p5_pm_execution (P5 unit U1), 0226_p5_project_lifecycle (P5
+// unit U3: eight statuses, plan_version, cancellation) and their Drizzle mirrors (src/schema/projects.ts,
+// src/schema/pm.ts). Needs Docker: databases of their own on the run's shared postgres:16-alpine
+// (testing/vitest-global-setup.ts). Run with:
 //   pnpm --filter @bos/db exec vitest run src/projects.test.ts
 //
-// What the two migrations must hold:
-//   * the journal lists them (idx 124 and 125) and the Drizzle files describe the SQL: the same tables, columns,
+// What the migrations must hold:
+//   * the journal lists them (idx 124 to 126) and the Drizzle files describe the SQL: the same tables, columns,
 //     foreign keys, unique keys, checks and indexes, and the same allow-lists as the exported catalogues;
 //   * on the fully migrated schema checkTenancy() (strict) and checkAudit() find nothing;
 //   * writing as bos_app (the API's role): a project or handover never names another customer's sales order
@@ -48,6 +49,11 @@ const TAG_CORE = '0224_p5_projects_core';
 const TAG_PM = '0225_p5_pm_execution';
 const SQL_CORE = readFileSync(new URL(`../migrations/${TAG_CORE}.sql`, import.meta.url), 'utf8');
 const SQL_PM = readFileSync(new URL(`../migrations/${TAG_PM}.sql`, import.meta.url), 'utf8');
+const TAG_LIFECYCLE = '0226_p5_project_lifecycle';
+const SQL_LIFECYCLE = readFileSync(
+  new URL(`../migrations/${TAG_LIFECYCLE}.sql`, import.meta.url),
+  'utf8',
+);
 
 interface JournalEntry {
   idx: number;
@@ -118,10 +124,26 @@ function parseSql(text: string): Map<string, Shape> {
       if (column) shape.columns.push(column[1] ?? '');
     }
   }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
+  // One-line ALTERs, in file order: 0226 drops and re-adds checks of 0224 and adds columns.
+  for (const m of text.matchAll(
+    /ALTER TABLE "app"\."(\w+)" (?:ADD CONSTRAINT "(\w+)" (.*)|DROP CONSTRAINT "(\w+)"|ADD COLUMN "(\w+)" .*);/g,
+  )) {
+    const shape = shapeOf(m[1] ?? '');
+    if (m[4] !== undefined) {
+      for (const kind of Object.keys(shape.names) as Kind[]) {
+        shape.names[kind] = shape.names[kind].filter(
+          (entry) => entry !== m[4] && !entry.startsWith(`${m[4]} `),
+        );
+      }
+      continue;
+    }
+    if (m[5] !== undefined) {
+      shape.columns.push(m[5]);
+      continue;
+    }
     if (SQL_ONLY_FOREIGN_KEYS.includes(m[2] ?? '')) continue;
     const kind = kindOf(m[3] ?? '');
-    shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
+    shape.names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
   }
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
@@ -199,10 +221,10 @@ const DRIZZLE: Record<string, PgTable> = {
   pm_saved_views: pm.pmSavedViews,
 };
 
-/** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint. */
+/** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint (0226's when it re-adds it). */
 function checkList(constraint: string, column: string): string[] {
-  const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\),?$`, 'm').exec(
-    `${SQL_CORE}\n${SQL_PM}`,
+  const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\)[,;]?$`, 'm').exec(
+    `${SQL_LIFECYCLE}\n${SQL_CORE}\n${SQL_PM}`,
   );
   if (!line) throw new Error(`no CHECK ${constraint}`);
   const list = new RegExp(`"${column}"(?:->>'\\w+')? in \\(([^)]*)\\)`).exec(line[1] ?? '');
@@ -210,18 +232,19 @@ function checkList(constraint: string, column: string): string[] {
   return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
 }
 
-describe('0224, 0225 and their Drizzle schemas', () => {
-  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}`);
+describe('0224, 0225, 0226 and their Drizzle schemas', () => {
+  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}`);
 
-  it('are the journal entries 124 and 125, right after 0223', () => {
+  it('are the journal entries 124 to 126, right after 0223', () => {
     const journal = JSON.parse(
       readFileSync(join(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8'),
     ) as { entries: JournalEntry[] };
-    const tail = journal.entries.slice(-3).map(({ idx, when, tag }) => ({ idx, when, tag }));
+    const tail = journal.entries.slice(-4).map(({ idx, when, tag }) => ({ idx, when, tag }));
     expect(tail).toEqual([
       { idx: 123, when: 1783000000169, tag: '0223_audit_entity_user_actors' },
       { idx: 124, when: 1783000000170, tag: TAG_CORE },
       { idx: 125, when: 1783000000171, tag: TAG_PM },
+      { idx: 126, when: 1783000000172, tag: TAG_LIFECYCLE },
     ]);
   });
 
@@ -717,8 +740,8 @@ async function untilWaiting(pid: number, pending: Promise<unknown>): Promise<voi
   }
 }
 
-/** Moves a new project to Active with an approved baseline and marks every closure item but `uat_signed_off` done. */
-async function activeProjectReadyToClose(scope: Scope, projectId: string): Promise<void> {
+/** Moves a new project, on an approved baseline, through Planned and Active to UAT. */
+async function toUat(scope: Scope, projectId: string): Promise<void> {
   await approvedBaseline(scope, projectId);
   await exec(scope, `UPDATE app.projects SET status = 'planned' WHERE id = $1`, [projectId]);
   await exec(
@@ -726,6 +749,15 @@ async function activeProjectReadyToClose(scope: Scope, projectId: string): Promi
     `UPDATE app.projects SET status = 'active', baseline_budget_approved_at = now() WHERE id = $1`,
     [projectId],
   );
+  await exec(scope, `UPDATE app.projects SET status = 'uat' WHERE id = $1`, [projectId]);
+}
+
+/**
+ * Moves a new project through Active to UAT (Completed is reached only from UAT, 0226) and marks every closure item
+ * but `uat_signed_off` done.
+ */
+async function activeProjectReadyToClose(scope: Scope, projectId: string): Promise<void> {
+  await toUat(scope, projectId);
   for (const item of projects.PROJECT_CLOSURE_ITEMS.filter((i) => i !== 'uat_signed_off')) {
     await exec(
       scope,
@@ -931,6 +963,11 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
     await set(`status = 'active', baseline_budget_approved_at = now()`);
     await set(`status = 'on_hold', held_at = now(), hold_reason = 'Customer site closed'`);
     await set(`status = 'active', held_at = NULL`);
+    // Completion goes through UAT (0226): never straight from Active.
+    await expect(set(`status = 'completed', completed_at = now()`)).rejects.toMatchObject(
+      CHECK('projects_transition_check'),
+    );
+    await set(`status = 'uat'`);
     await expect(set(`status = 'completed', completed_at = now()`)).rejects.toMatchObject(
       CHECK('projects_closure_check'),
     );
@@ -1000,13 +1037,7 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
   it('refuses a checklist reopen that waited for a concurrent completion (serialised on the project row)', async () => {
     const scope = await newScope();
     const { projectId } = await newProject(scope);
-    await approvedBaseline(scope, projectId);
-    await exec(scope, `UPDATE app.projects SET status = 'planned' WHERE id = $1`, [projectId]);
-    await exec(
-      scope,
-      `UPDATE app.projects SET status = 'active', baseline_budget_approved_at = now() WHERE id = $1`,
-      [projectId],
-    );
+    await toUat(scope, projectId);
     for (const item of projects.PROJECT_CLOSURE_ITEMS) {
       await exec(
         scope,
@@ -1045,13 +1076,7 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
   it('completes without waiting on a checklist row a writer holds, and the writer then fails (S2, no deadlock)', async () => {
     const scope = await newScope();
     const { projectId } = await newProject(scope);
-    await approvedBaseline(scope, projectId);
-    await exec(scope, `UPDATE app.projects SET status = 'planned' WHERE id = $1`, [projectId]);
-    await exec(
-      scope,
-      `UPDATE app.projects SET status = 'active', baseline_budget_approved_at = now() WHERE id = $1`,
-      [projectId],
-    );
+    await toUat(scope, projectId);
     for (const item of projects.PROJECT_CLOSURE_ITEMS) {
       await exec(
         scope,
@@ -1139,6 +1164,348 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
     ).rejects.toMatchObject(CHECK('project_closure_checklists_project_missing_check'));
     const { rows } = await admin.query('SELECT 1 FROM app.projects WHERE id = $1', [projectId]);
     expect(rows).toEqual([]);
+  });
+});
+
+describe('the eight-status lifecycle (0226, D-P5-02, D-P5-10)', () => {
+  /** Cancels a project on approval request $2 (an approved project_cancellation request of the project). */
+  const CANCEL = `status = 'cancelled', cancelled_at = now(), cancel_reason = 'Customer withdrew the order',
+      cancel_approval_request_id = $2`;
+  const PLANNED = `status = 'planned'`;
+  const ACTIVE = `status = 'active', baseline_budget_approved_at = now()`;
+
+  /** An approved project_cancellation request of the project, as the approvals engine ends it. */
+  const cancellation = async (scope: Scope, projectId: string) =>
+    insertApprovalRequest(
+      scope,
+      'project_cancellation',
+      projectId,
+      'approved',
+      await staffUser(scope),
+    );
+
+  /** `UPDATE app.projects SET <sql> WHERE id = $1`, with `params` as $2... */
+  const updater =
+    (scope: Scope, projectId: string) =>
+    (sql: string, params: unknown[] = []) =>
+      exec(scope, `UPDATE app.projects SET ${sql} WHERE id = $1`, [projectId, ...params]);
+
+  const closureItem = (scope: Scope, projectId: string, item: string) =>
+    exec(
+      scope,
+      `INSERT INTO app.project_closure_checklists
+         (tenant_id, organization_id, project_id, item, state, completed_at)
+       VALUES ($1, $2, $3, $4, 'done', now())`,
+      [scope.tenantId, scope.organizationId, projectId, item],
+    );
+
+  it('makes every move of the table, cancellation from each open status included', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    const set = updater(scope, projectId);
+    await approvedBaseline(scope, projectId);
+    await set(PLANNED);
+    await set(`status = 'on_hold', held_at = now(), hold_reason = 'Waiting for site access'`);
+    await set(`status = 'active', held_at = NULL, baseline_budget_approved_at = now()`);
+    await set(`status = 'on_hold', held_at = now(), hold_reason = 'Customer site closed'`);
+    await set(`status = 'active', held_at = NULL`);
+    await set(`status = 'awaiting_customer'`);
+    await set(`status = 'active'`);
+    await set(`status = 'uat'`);
+    await set(`status = 'active'`);
+    await set(`status = 'uat'`);
+    for (const item of projects.PROJECT_CLOSURE_ITEMS) await closureItem(scope, projectId, item);
+    await set(`status = 'completed', completed_at = now()`);
+
+    const direct = (await newProject(scope)).projectId;
+    await approvedBaseline(scope, direct);
+    await updater(scope, direct)(PLANNED);
+    await updater(scope, direct)(ACTIVE);
+
+    const toCancel: [string, string[]][] = [
+      ['draft', []],
+      ['planned', [PLANNED]],
+      ['active', [PLANNED, ACTIVE]],
+      ['on_hold', [PLANNED, `status = 'on_hold', held_at = now(), hold_reason = 'Paused'`]],
+      ['awaiting_customer', [PLANNED, ACTIVE, `status = 'awaiting_customer'`]],
+    ];
+    for (const [from, path] of toCancel) {
+      const p = (await newProject(scope)).projectId;
+      await approvedBaseline(scope, p);
+      const setP = updater(scope, p);
+      for (const step of path) await setP(step);
+      const requestId = await cancellation(scope, p);
+      if (from === 'on_hold') {
+        // X1: leaving On hold for Cancelled clears held_at and hold_reason in the same UPDATE.
+        await expect(setP(CANCEL, [requestId]), from).rejects.toMatchObject(
+          CHECK('projects_hold_check'),
+        );
+        await setP(`${CANCEL}, held_at = NULL, hold_reason = NULL`, [requestId]);
+      } else {
+        await setP(CANCEL, [requestId]);
+      }
+    }
+    const { rows } = await admin.query<{ status: string; n: number }>(
+      `SELECT status, count(*)::int AS n FROM app.projects WHERE tenant_id = $1 GROUP BY status ORDER BY status`,
+      [scope.tenantId],
+    );
+    expect(rows).toEqual([
+      { status: 'active', n: 1 },
+      { status: 'cancelled', n: 5 },
+      { status: 'completed', n: 1 },
+    ]);
+  });
+
+  it('refuses every other move: active -> completed, uat -> on_hold, anything out of completed or cancelled', async () => {
+    const scope = await newScope();
+    const transition = CHECK('projects_transition_check');
+    const { projectId } = await newProject(scope);
+    const set = updater(scope, projectId);
+    await activeProjectReadyToClose(scope, projectId);
+    await closureItem(scope, projectId, 'uat_signed_off');
+    // In UAT: no hold, no wait on the customer and no cancellation (revert to Active first).
+    for (const to of ['on_hold', 'awaiting_customer', 'cancelled', 'planned', 'draft']) {
+      await expect(set(`status = $2`, [to]), `uat -> ${to}`).rejects.toMatchObject(transition);
+    }
+    await set(`status = 'active'`);
+    // Every closure item is done, and Active still cannot complete: completion goes through UAT.
+    await expect(set(`status = 'completed', completed_at = now()`)).rejects.toMatchObject(
+      transition,
+    );
+    await set(`status = 'awaiting_customer'`);
+    for (const to of ['uat', 'on_hold', 'completed', 'planned']) {
+      await expect(set(`status = $2`, [to]), `awaiting_customer -> ${to}`).rejects.toMatchObject(
+        transition,
+      );
+    }
+    await set(`status = 'active'`);
+    await set(`status = 'uat'`);
+    await set(`status = 'completed', completed_at = now()`);
+    for (const to of projects.PROJECT_STATUSES.filter((s) => s !== 'completed')) {
+      await expect(set(`status = $2`, [to]), `completed -> ${to}`).rejects.toMatchObject(
+        transition,
+      );
+    }
+
+    const cancelled = (await newProject(scope)).projectId;
+    const setCancelled = updater(scope, cancelled);
+    await setCancelled(CANCEL, [await cancellation(scope, cancelled)]);
+    for (const to of projects.PROJECT_STATUSES.filter((s) => s !== 'cancelled')) {
+      await expect(setCancelled(`status = $2`, [to]), `cancelled -> ${to}`).rejects.toMatchObject(
+        transition,
+      );
+    }
+  });
+
+  it('completes from UAT only with the five closure rows done and no open critical observation', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    await toUat(scope, projectId);
+    const complete = () => updater(scope, projectId)(`status = 'completed', completed_at = now()`);
+    await expect(complete()).rejects.toMatchObject(CHECK('projects_closure_check'));
+    const [last, ...first] = [...projects.PROJECT_CLOSURE_ITEMS].reverse();
+    for (const item of first) await closureItem(scope, projectId, item);
+    await expect(complete()).rejects.toMatchObject(CHECK('projects_closure_check'));
+    await closureItem(scope, projectId, last!);
+
+    const sessionId = await exec(
+      scope,
+      `INSERT INTO app.uat_sessions (tenant_id, organization_id, project_id, title)
+       VALUES ($1, $2, $3, 'Release 1 acceptance') RETURNING id`,
+      [scope.tenantId, scope.organizationId, projectId],
+    );
+    const observationId = await exec(
+      scope,
+      `INSERT INTO app.uat_observations (tenant_id, organization_id, uat_session_id, severity, description)
+       VALUES ($1, $2, $3, 'critical', 'Invoice totals do not match') RETURNING id`,
+      [scope.tenantId, scope.organizationId, sessionId],
+    );
+    await expect(complete()).rejects.toMatchObject(CHECK('projects_uat_blocker_check'));
+    await exec(scope, `UPDATE app.uat_observations SET status = 'fixed' WHERE id = $1`, [
+      observationId,
+    ]);
+    await complete();
+    const { rows } = await admin.query<{ status: string }>(
+      'SELECT status FROM app.projects WHERE id = $1',
+      [projectId],
+    );
+    expect(rows).toEqual([{ status: 'completed' }]);
+  });
+
+  it('keeps the approved baseline in every status reached through Active (D-P5-10)', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    const set = updater(scope, projectId);
+    const budget = CHECK('projects_active_budget_check');
+    await set(PLANNED);
+    await expect(set(ACTIVE)).rejects.toMatchObject(CHECK('projects_activation_check'));
+    await approvedBaseline(scope, projectId);
+    await set(ACTIVE);
+    for (const to of ['awaiting_customer', 'uat']) {
+      await expect(
+        set(`status = $2, baseline_budget_approved_at = NULL`, [to]),
+        to,
+      ).rejects.toMatchObject(budget);
+    }
+    await set(`status = 'uat'`);
+    await expect(
+      set(`status = 'active', baseline_budget_approved_at = NULL`),
+    ).rejects.toMatchObject(budget);
+    await set(`status = 'active'`);
+    await set(`status = 'awaiting_customer'`);
+    await expect(set(`baseline_budget_approved_at = NULL`)).rejects.toMatchObject(budget);
+  });
+
+  it('starts every plan at version 1 and never below', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    const { rows } = await admin.query<{ plan_version: number }>(
+      'SELECT plan_version FROM app.projects WHERE id = $1',
+      [projectId],
+    );
+    expect(rows).toEqual([{ plan_version: 1 }]);
+    await expect(updater(scope, projectId)('plan_version = 0')).rejects.toMatchObject(
+      CHECK('projects_plan_version_check'),
+    );
+    await updater(scope, projectId)('plan_version = plan_version + 1');
+  });
+
+  it('cancels only with when, why and the approval request (projects_cancelled_check)', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    const set = updater(scope, projectId);
+    const requestId = await cancellation(scope, projectId);
+    const refused: [string, string, unknown[]][] = [
+      [
+        'no cancelled_at',
+        `status = 'cancelled', cancel_reason = 'Customer withdrew', cancel_approval_request_id = $2`,
+        [requestId],
+      ],
+      [
+        'no reason',
+        `status = 'cancelled', cancelled_at = now(), cancel_approval_request_id = $2`,
+        [requestId],
+      ],
+      [
+        'a blank reason',
+        `status = 'cancelled', cancelled_at = now(), cancel_reason = '  ', cancel_approval_request_id = $2`,
+        [requestId],
+      ],
+      [
+        'no approval request',
+        `status = 'cancelled', cancelled_at = now(), cancel_reason = 'Customer withdrew'`,
+        [],
+      ],
+      ['cancelled_at on a live project', 'cancelled_at = now()', []],
+    ];
+    for (const [label, sql, params] of refused) {
+      await expect(set(sql, params), label).rejects.toMatchObject(
+        CHECK('projects_cancelled_check'),
+      );
+    }
+    await expect(set(CANCEL, [randomUUID()])).rejects.toMatchObject(
+      FK('projects_cancel_approval_request_fk'),
+    );
+    await set(CANCEL, [requestId]);
+    const { rows } = await admin.query(
+      `SELECT status, cancel_reason, cancel_approval_request_id, cancelled_at IS NOT NULL AS stamped
+         FROM app.projects WHERE id = $1`,
+      [projectId],
+    );
+    expect(rows).toEqual([
+      {
+        status: 'cancelled',
+        cancel_reason: 'Customer withdrew the order',
+        cancel_approval_request_id: requestId,
+        stamped: true,
+      },
+    ]);
+  });
+
+  it('cancels, at commit, only on an approved project_cancellation request of the project (projects_cancel_approval_check)', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    const set = updater(scope, projectId);
+    const requester = await staffUser(scope);
+    const pending = await insertApprovalRequest(
+      scope,
+      'project_cancellation',
+      projectId,
+      'pending',
+      requester,
+    );
+    const refused: [string, string][] = [
+      ['a pending request', pending],
+      [
+        'a rejected request',
+        await insertApprovalRequest(
+          scope,
+          'project_cancellation',
+          projectId,
+          'rejected',
+          requester,
+        ),
+      ],
+      [
+        'an approved request of another project',
+        await insertApprovalRequest(
+          scope,
+          'project_cancellation',
+          randomUUID(),
+          'approved',
+          requester,
+        ),
+      ],
+      [
+        'an approved request of another document type',
+        await insertApprovalRequest(scope, 'change_request', projectId, 'approved', requester),
+      ],
+    ];
+    const notApproved = CHECK('projects_cancel_approval_check');
+    for (const [label, requestId] of refused) {
+      await expect(set(CANCEL, [requestId]), label).rejects.toMatchObject(notApproved);
+    }
+
+    // Deferred: the UPDATE itself goes through, and the transaction fails at COMMIT.
+    const { c } = await openTx(scope);
+    try {
+      await expect(
+        c.query(`UPDATE app.projects SET ${CANCEL} WHERE id = $1`, [projectId, pending]),
+      ).resolves.toMatchObject({ rowCount: 1 });
+      await expect(c.query('COMMIT')).rejects.toMatchObject(notApproved);
+    } finally {
+      c.release();
+    }
+    const status = async () =>
+      (
+        await admin.query<{ status: string }>('SELECT status FROM app.projects WHERE id = $1', [
+          projectId,
+        ])
+      ).rows[0]?.status;
+    expect(await status()).toBe('draft');
+
+    await set(CANCEL, [await cancellation(scope, projectId)]);
+    expect(await status()).toBe('cancelled');
+    // Every later write of the cancelled project is checked again, so it cannot be re-pointed at other evidence.
+    await expect(set('cancel_approval_request_id = $2', [refused[3]![1]])).rejects.toMatchObject(
+      notApproved,
+    );
+  });
+
+  it('never changes or deletes an approved project_cancellation request (0226)', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    const requestId = await cancellation(scope, projectId);
+    await updater(scope, projectId)(CANCEL, [requestId]);
+    const immutable = CHECK('approval_requests_project_cancellation_immutable_check');
+    for (const sql of [
+      `UPDATE app.approval_requests SET status = 'cancelled' WHERE id = $1`,
+      `UPDATE app.approval_requests SET document_id = gen_random_uuid() WHERE id = $1`,
+      `UPDATE app.approval_requests SET facts = '{"projectId": "x"}'::jsonb WHERE id = $1`,
+      'DELETE FROM app.approval_requests WHERE id = $1',
+    ]) {
+      await expect(exec(scope, sql, [requestId]), sql).rejects.toMatchObject(immutable);
+    }
   });
 });
 
@@ -1607,7 +1974,7 @@ describe('waivers rest on an approved decision (D-P5-12)', () => {
       expect(rows).toEqual([
         first === 'completion'
           ? { status: 'completed', observation: 'fixed' }
-          : { status: 'active', observation: 'open' },
+          : { status: 'uat', observation: 'open' },
       ]);
     });
   }
@@ -2824,10 +3191,10 @@ describe('project management work (0225)', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Grants and workflow seeds, on a database migrated through 0223 that already has tenants.
+// Grants and workflow seeds, on a database migrated through 0223 that already has tenants (then through 0226).
 // ---------------------------------------------------------------------------------------------------------------
 
-describe('0224 grants and workflow seeds on live tenants', () => {
+describe('0224 and 0226 grants and workflow seeds on live tenants', () => {
   let seedDb: TestDatabase;
   let owner: Pool;
   const folders: string[] = [];
@@ -2985,7 +3352,7 @@ describe('0224 grants and workflow seeds on live tenants', () => {
     runningVersion = (await version(running))!;
     customisedVersion = (await version(customised))!;
 
-    await migrateThrough(TAG_PM);
+    await migrateThrough(TAG_LIFECYCLE);
   }, 240_000);
 
   afterAll(async () => {
@@ -3110,5 +3477,34 @@ describe('0224 grants and workflow seeds on live tenants', () => {
     expect(own[0]!.spec).toEqual(OWN_SPEC);
     expect(await workflow(customised, 'uat_waiver')).toHaveLength(1);
     expect(await workflow(onDefaults, 'project_budget')).toEqual([]);
+  });
+
+  it('publishes v1 of project_cancellation (0226) for every entity with workflows, Management alone', async () => {
+    for (const org of [running, customised]) {
+      const rows = await workflow(org, 'project_cancellation');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        name: 'Project cancellation',
+        document_type: 'project_cancellation',
+        status: 'published',
+        version: 1,
+        current: true,
+      });
+      expect(rows[0]!.spec).toEqual({
+        documentType: 'project_cancellation',
+        steps: [
+          {
+            id: 'management',
+            kind: 'role',
+            role: 'management',
+            reason: 'Base route: Management approves every project cancellation',
+          },
+        ],
+        rules: [],
+        distinctApprovers: true,
+        sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+      });
+    }
+    expect(await workflow(onDefaults, 'project_cancellation')).toEqual([]);
   });
 });
