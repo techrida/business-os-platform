@@ -440,18 +440,28 @@ jobs:
       - name: Report combined page and API timings
         if: github.event_name == 'pull_request' && !(github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-')) && needs.workspace.result == 'success'
         run: |
+          # One shard's artifact lands straight in this folder; several land in a folder each.
           cd "$RUNNER_TEMP/timings"
-          cat */page.jsonl > pages.jsonl
-          cat */api.jsonl > api.jsonl
-          node "$GITHUB_WORKSPACE/.github/qa/flow-summary.mjs" pages.jsonl api.jsonl >> "$GITHUB_STEP_SUMMARY"
+          mapfile -t pages < <(find . -name page.jsonl)
+          mapfile -t apis < <(find . -name api.jsonl)
+          test "${#pages[@]}" -gt 0
+          test "${#apis[@]}" -gt 0
+          cat "${pages[@]}" > "$RUNNER_TEMP/pages.jsonl"
+          cat "${apis[@]}" > "$RUNNER_TEMP/api.jsonl"
+          node "$GITHUB_WORKSPACE/.github/qa/flow-summary.mjs" "$RUNNER_TEMP/pages.jsonl" "$RUNNER_TEMP/api.jsonl" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate combined page and API timings
         if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && needs.workspace.result == 'success'
         run: |
+          # One shard's artifact lands straight in this folder; several land in a folder each.
           cd "$RUNNER_TEMP/timings"
-          cat */page.jsonl > pages.jsonl
-          cat */api.jsonl > api.jsonl
-          node "$GITHUB_WORKSPACE/.github/qa/flow-summary.mjs" --gate pages.jsonl api.jsonl >> "$GITHUB_STEP_SUMMARY"
+          mapfile -t pages < <(find . -name page.jsonl)
+          mapfile -t apis < <(find . -name api.jsonl)
+          test "${#pages[@]}" -gt 0
+          test "${#apis[@]}" -gt 0
+          cat "${pages[@]}" > "$RUNNER_TEMP/pages.jsonl"
+          cat "${apis[@]}" > "$RUNNER_TEMP/api.jsonl"
+          node "$GITHUB_WORKSPACE/.github/qa/flow-summary.mjs" --gate "$RUNNER_TEMP/pages.jsonl" "$RUNNER_TEMP/api.jsonl" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && needs.fixtures.result == 'success' && needs.fixtures.outputs.reused != 'true'
