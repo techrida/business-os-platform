@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   getWorkdaySettings: vi.fn(),
   getMemoDirectory: vi.fn(),
+  apiFetch: vi.fn(),
   listCostRates: vi.fn(),
   createCostRate: vi.fn(),
   endCostRate: vi.fn(),
@@ -30,8 +31,10 @@ vi.mock('@/lib/session', () => ({ getSession: mocks.getSession }));
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
   getMe: mocks.getMe,
+  apiFetch: mocks.apiFetch,
 }));
-vi.mock('@/lib/api-timesheets', () => ({
+vi.mock('@/lib/api-timesheets', async (original) => ({
+  ...(await original<typeof import('@/lib/api-timesheets')>()),
   getWorkdaySettings: mocks.getWorkdaySettings,
   listCostRates: mocks.listCostRates,
   createCostRate: mocks.createCostRate,
@@ -55,9 +58,14 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getSession.mockResolvedValue({ accessToken: 'token', orgKind: 'staff', roles: ['sales'] });
   mocks.getWorkdaySettings.mockResolvedValue({ workdayHours: '7.5', version: 1 });
-  mocks.getMemoDirectory.mockResolvedValue({
-    people: [{ userId: personId, name: 'Asha', jobTitle: 'Engineer', department: 'Delivery' }],
-  });
+  mocks.getMemoDirectory.mockRejectedValue(new ApiError(403, 'No memo grant'));
+  mocks.apiFetch.mockImplementation((_session: unknown, path: string) =>
+    path === '/v1/timesheets/cost-rates/people'
+      ? Promise.resolve(
+          Response.json([{ userId: personId, displayName: 'Asha', role: 'Engineer · Delivery' }]),
+        )
+      : Promise.reject(new Error(`Unexpected request: ${path}`)),
+  );
   mocks.listCostRates.mockResolvedValue([]);
   mocks.call.mockResolvedValue({ enabledCurrencies: ['NPR'] });
 });
@@ -66,13 +74,21 @@ it('refuses staff without a cost rate grant before reading the page data', async
   grants('timesheet.read');
   await expect(Page(query())).rejects.toThrow('REDIRECT:/settings/denied');
   expect(mocks.getWorkdaySettings).not.toHaveBeenCalled();
-  expect(mocks.getMemoDirectory).not.toHaveBeenCalled();
+  expect(mocks.apiFetch).not.toHaveBeenCalled();
 });
 
 it('opens the selected person’s rates using live read grants, not the session role', async () => {
   grants('cost_rate.read');
   const html = renderToStaticMarkup(await Page(query()));
   expect(html).toContain('No rates yet');
+  expect(html).toContain('Asha');
+  expect(html).toContain('Engineer · Delivery');
+  expect(mocks.apiFetch).toHaveBeenCalledWith(
+    expect.anything(),
+    '/v1/timesheets/cost-rates/people',
+    undefined,
+  );
+  expect(mocks.getMemoDirectory).not.toHaveBeenCalled();
   expect(html).toContain('a half day is 3.75 h');
   expect(html).not.toContain('Add rate');
   expect(html).not.toContain('Save workday');
@@ -85,6 +101,7 @@ it('renders access errors inline, not as an error page', async () => {
   expect(renderToStaticMarkup(await Page(query()))).toContain(
     'You do not have access to cost rates.',
   );
+  expect(mocks.listCostRates).toHaveBeenCalledWith(expect.anything(), personId);
 });
 
 it('rechecks write permission in a separate action even when the page opens', async () => {
@@ -114,10 +131,15 @@ it('saves the workday with the fetched version and a fresh idempotency key, asks
 
 it('reports missing directory permission without silently showing an empty people picker', async () => {
   grants('cost_rate.read');
-  mocks.getMemoDirectory.mockRejectedValue(new ApiError(403, 'Denied'));
+  mocks.apiFetch.mockResolvedValue(Response.json({ error: 'Denied' }, { status: 403 }));
   const html = renderToStaticMarkup(await Page(query()));
   expect(html).toContain('You do not have access to cost rates.');
   expect(html).not.toContain('Choose a person to view their rates.');
+  expect(mocks.apiFetch).toHaveBeenCalledWith(
+    expect.anything(),
+    '/v1/timesheets/cost-rates/people',
+    undefined,
+  );
   expect(mocks.listCostRates).not.toHaveBeenCalled();
 });
 
