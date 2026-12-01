@@ -277,7 +277,8 @@ describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
   });
 });
 
-// P5 project cost: budget amounts and a change request's internal cost and margin impact need project.cost.read.
+// P5 project cost: a change request's internal cost and margin impact need project.cost.read. Budget amounts are
+// not cost figures to this filter (they follow project.budget.read), so they stay.
 describe('GET /v1/audit project cost figures (P5)', () => {
   const budgetBefore = {
     id: id(110),
@@ -335,7 +336,7 @@ describe('GET /v1/audit project cost figures (P5)', () => {
       projectId: id(111),
     },
   };
-  const hidden = ['7501.00', '999508.25', '2777.77', '3.3333'];
+  const hidden = ['2777.77', '3.3333'];
 
   function projectPage() {
     seq = 0;
@@ -352,28 +353,24 @@ describe('GET /v1/audit project cost figures (P5)', () => {
     fakeAudit.list.mockResolvedValue(projectPage());
   });
 
-  it('removes budget amounts and the internal cost impact, with the canonical text, without project.cost.read', async () => {
+  it('removes the internal cost impact, with the canonical text, without project.cost.read, and keeps budget figures', async () => {
     principal = staff([
       'audit.read',
       'project.budget.read',
       'quotation.cost.read',
       'timesheet.cost.read',
     ]);
+    const page = projectPage();
     const items = (await controller.list({})).items;
     const [budget, line, change, request, budgetApproval] = items;
 
-    for (const key of ['total_amount', 'total_npr_equiv']) {
-      expect(budget!.before).not.toHaveProperty(key);
-      expect(budget!.after).not.toHaveProperty(key);
-    }
-    expect(budget!.after).toMatchObject({ status: 'pending_approval', currency: 'USD' });
-    expect(budget!.canonical).toEqual({ before: null, after: null, meta: null });
-
-    expect(line!.before).toBeNull();
-    expect(line!.after).not.toHaveProperty('amount');
-    expect(line!.after).not.toHaveProperty('npr_equiv');
-    expect(line!.after).toMatchObject({ description: 'Engineering' });
-    expect(line!.canonical).toEqual({ before: null, after: null, meta: null });
+    // Budget amounts follow project.budget.read (record-scoped), not project.cost.read: the rows, their figures and
+    // their canonical text pass unchanged (lead decision, P5-U1 fix round 2).
+    expect(budget).toEqual(page[0]);
+    expect(budget!.after).toMatchObject({ total_amount: '7501.00', total_npr_equiv: '999508.25' });
+    expect(line).toEqual(page[1]);
+    expect(line!.after).toMatchObject({ amount: '7501.00', npr_equiv: '999508.25' });
+    expect(budgetApproval).toEqual(page[4]);
 
     for (const key of ['internal_cost_impact_npr', 'margin_impact_pct']) {
       expect(change!.before).not.toHaveProperty(key);
@@ -387,15 +384,6 @@ describe('GET /v1/audit project cost figures (P5)', () => {
     // A change request's amountNpr fact is the customer price, not internal cost: it stays.
     expect((request!.after as typeof changeRequest).facts).toEqual(changeRequest.facts);
     expect(request!.canonical.after).toBeNull();
-
-    const approvalAfter = budgetApproval!.after as typeof budgetRequest;
-    expect(approvalAfter.facts).toEqual({
-      budgetKind: 'baseline',
-      requesterIsFounder: false,
-      projectId: id(111),
-    });
-    expect(approvalAfter.snapshot).toEqual({ title: 'Baseline' });
-    expect(budgetApproval!.canonical.after).toBeNull();
 
     for (const figure of hidden) expect(JSON.stringify(items)).not.toContain(figure);
   });
