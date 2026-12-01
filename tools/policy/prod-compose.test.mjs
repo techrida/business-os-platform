@@ -718,6 +718,61 @@ test('make-prod-env.sh refuses hosts outside bos.techrida.com unless --allow-any
   }
 });
 
+test('make-prod-env.sh reads SMTP_URL from a file or stdin, and warns that --smtp-url leaves it in argv', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const urlFile = join(dir, 'smtp-url');
+    writeFileSync(urlFile, `${SMTP_WITH_DOLLAR}\r\n`, { mode: 0o600 });
+    const fromFile = join(dir, 'file.env');
+    const fileRun = spawnScript(['--out', fromFile, '--smtp-url-file', urlFile], { dir });
+    assert.equal(fileRun.status, 0, `--smtp-url-file failed: ${fileRun.stderr}`);
+    assert.ok(
+      readWithMode(fromFile).text.split('\n').includes(`SMTP_URL='${SMTP_WITH_DOLLAR}'`),
+      'SMTP_URL from the file is not written literally',
+    );
+    assert.equal(`${fileRun.stdout}${fileRun.stderr}`.includes('p$HOME_ss'), false, 'echoed');
+    assert.doesNotMatch(fileRun.stderr, /SMTP_URL is empty/);
+
+    const fromStdin = join(dir, 'stdin.env');
+    const stdinRun = spawnSync(
+      'bash',
+      [join(repo, 'infra/scripts/make-prod-env.sh'), '--out', fromStdin, '--smtp-url-file', '-'],
+      { cwd: repo, env: scriptEnv(dir), encoding: 'utf8', input: `${SMTP_WITH_DOLLAR}\n` },
+    );
+    assert.equal(stdinRun.status, 0, `--smtp-url-file - failed: ${stdinRun.stderr}`);
+    assert.equal(parseEnv(readWithMode(fromStdin).text).SMTP_URL, SMTP_WITH_DOLLAR);
+
+    for (const [i, [content, message]] of [
+      ["smtps://user:it's@smtp.example.com:465\n", /single quote/],
+      ['smtps://user:pa\nss@smtp.example.com:465\n', /newline/],
+    ].entries()) {
+      const bad = join(dir, `bad-${i}`);
+      writeFileSync(bad, content, { mode: 0o600 });
+      const out = join(dir, `bad-${i}.env`);
+      const result = spawnScript(['--out', out, '--smtp-url-file', bad], { dir });
+      assert.equal(result.status, 2, `${JSON.stringify(content)} was accepted`);
+      assert.match(result.stderr, message);
+      assert.equal(result.stderr.includes('smtp.example.com'), false, 'the value was echoed');
+      assert.equal(existsSync(out), false);
+    }
+    const missing = spawnScript(
+      ['--out', join(dir, 'missing.env'), '--smtp-url-file', join(dir, 'nope')],
+      { dir },
+    );
+    assert.equal(missing.status, 2);
+
+    // --smtp-url still works (existing callers), with a warning that the password is in argv.
+    const argvRun = spawnScript(
+      ['--out', join(dir, 'argv.env'), '--smtp-url', 'smtps://u:p@smtp.example.com:465'],
+      { dir },
+    );
+    assert.equal(argvRun.status, 0);
+    assert.match(argvRun.stderr, /--smtp-url-file/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------- pinned networks
 
 /** An IPv4 address as a 32-bit unsigned number, and back. */
