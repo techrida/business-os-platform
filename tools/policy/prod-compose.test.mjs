@@ -471,8 +471,16 @@ const scriptEnv = (dir, extra = {}) => ({
   ...extra,
 });
 
+// make-prod-env.sh refuses a .env without ZITADEL's mail provider (applied only on the instance's first start).
+const ZITADEL_SMTP_ARGS = [
+  '--zitadel-smtp-host',
+  'smtp.example.com:587',
+  '--zitadel-smtp-from',
+  'login@example.com',
+];
+
 const spawnScript = (args, { dir, cwd = repo, env = {} }) =>
-  spawnSync('bash', [join(repo, 'infra/scripts/make-prod-env.sh'), ...args], {
+  spawnSync('bash', [join(repo, 'infra/scripts/make-prod-env.sh'), ...args, ...ZITADEL_SMTP_ARGS], {
     cwd,
     env: scriptEnv(dir, env),
     encoding: 'utf8',
@@ -771,7 +779,14 @@ test('make-prod-env.sh reads SMTP_URL from a file or stdin', () => {
     const fromStdin = join(dir, 'stdin.env');
     const stdinRun = spawnSync(
       'bash',
-      [join(repo, 'infra/scripts/make-prod-env.sh'), '--out', fromStdin, '--smtp-url-file', '-'],
+      [
+        join(repo, 'infra/scripts/make-prod-env.sh'),
+        '--out',
+        fromStdin,
+        '--smtp-url-file',
+        '-',
+        ...ZITADEL_SMTP_ARGS,
+      ],
       { cwd: repo, env: scriptEnv(dir), encoding: 'utf8', input: `${SMTP_WITH_DOLLAR}\n` },
     );
     assert.equal(stdinRun.status, 0, `--smtp-url-file - failed: ${stdinRun.stderr}`);
@@ -942,7 +957,11 @@ test('make-prod-env.sh runs from an unpacked release bundle with no git checkout
       mode: 0o755,
     });
     const runBundled = (args) =>
-      spawnSync('bash', [script, ...args], { cwd: bundle, env: scriptEnv(dir), encoding: 'utf8' });
+      spawnSync('bash', [script, ...args, ...ZITADEL_SMTP_ARGS], {
+        cwd: bundle,
+        env: scriptEnv(dir),
+        encoding: 'utf8',
+      });
 
     // A runtime dir next to the bundle (its parent is not a checkout) is fine.
     const ok = runBundled(['--out', join(bundle, '.env'), '--runtime-dir', join(dir, 'runtime')]);
