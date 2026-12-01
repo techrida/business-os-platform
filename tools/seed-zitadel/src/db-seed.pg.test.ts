@@ -408,9 +408,44 @@ describe('dev people step on Postgres', () => {
 
 describe('company bank and expense accounts on Postgres', () => {
   it(
+    'leaves both lists empty without the dev personas (the production bootstrap path) but seeds the real defaults',
+    async () => {
+      const scope = await devTenant();
+      expect(await seed(scope)).toBeGreaterThan(0);
+      const counts = await owner.query<Record<string, string>>(
+        `SELECT (SELECT count(*) FROM app.company_bank_accounts WHERE tenant_id = $1) AS banks,
+                (SELECT count(*) FROM app.expense_accounts WHERE tenant_id = $1) AS expenses,
+                (SELECT count(*) FROM app.tax_codes WHERE tenant_id = $1) AS tax_codes,
+                (SELECT count(*) FROM app.payment_terms WHERE tenant_id = $1) AS payment_terms,
+                (SELECT count(*) FROM app.withholding_codes WHERE tenant_id = $1) AS withholding_codes,
+                (SELECT count(*) FROM app.cost_centers WHERE tenant_id = $1) AS cost_centers,
+                (SELECT count(*) FROM app.fx_rates WHERE tenant_id = $1 AND currency = 'INR') AS inr_peg,
+                (SELECT count(*) FROM app.workflow_definitions WHERE tenant_id = $1 AND key = 'test_memo')
+                  AS memo_workflow`,
+        [scope.tenantId],
+      );
+      expect(
+        Object.fromEntries(Object.entries(counts.rows[0] ?? {}).map(([k, v]) => [k, Number(v)])),
+      ).toEqual({
+        banks: 0,
+        expenses: 0,
+        tax_codes: 3,
+        payment_terms: 2,
+        withholding_codes: 2,
+        cost_centers: 3,
+        inr_peg: 1,
+        memo_workflow: 1,
+      });
+      expect(await seed(scope)).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
     'seeds the accounts with the retired ones retired, keeps rows made by hand, and a re-run writes nothing',
     async () => {
       const scope = await devTenant();
+      const personas = personasFor(`pg-accounts-${randomUUID().slice(0, 8)}`);
       // Made by hand before the seed: an "Operating account" at another bank, and 5200 under another name.
       await asFounder(scope, async (client) => {
         await client.query(
@@ -425,7 +460,7 @@ describe('company bank and expense accounts on Postgres', () => {
         );
       });
 
-      expect(await seed(scope)).toBeGreaterThan(0);
+      expect(await seed(scope, personas)).toBeGreaterThan(0);
 
       const banks = await owner.query<{
         name: string;
@@ -489,7 +524,7 @@ describe('company bank and expense accounts on Postgres', () => {
 
       // A re-run inserts nothing, and no audit row appears behind the count.
       const audited = await auditCount(scope.tenantId);
-      expect(await seed(scope)).toBe(0);
+      expect(await seed(scope, personas)).toBe(0);
       expect(await auditCount(scope.tenantId)).toBe(audited);
       const counts = await owner.query<{ banks: string; expenses: string }>(
         `SELECT (SELECT count(*) FROM app.company_bank_accounts WHERE tenant_id = $1) AS banks,
@@ -505,8 +540,9 @@ describe('company bank and expense accounts on Postgres', () => {
     'seeds a fresh entity with two active and one retired bank account, six active and one retired expense account',
     async () => {
       const scope = await devTenant();
+      const personas = personasFor(`pg-accounts2-${randomUUID().slice(0, 8)}`);
       // Fresh tenant: the first run writes all ten accounts among the kernel rows.
-      expect(await seed(scope)).toBeGreaterThan(10);
+      expect(await seed(scope, personas)).toBeGreaterThan(10);
       const summary = await owner.query<{ kind: string; status: string; n: string }>(
         `SELECT 'bank' AS kind, status, count(*) AS n FROM app.company_bank_accounts
            WHERE tenant_id = $1 AND organization_id = $2 GROUP BY status
@@ -522,7 +558,7 @@ describe('company bank and expense accounts on Postgres', () => {
         ['expense', 'active', 6],
         ['expense', 'retired', 1],
       ]);
-      expect(await seed(scope)).toBe(0);
+      expect(await seed(scope, personas)).toBe(0);
     },
     TEST_TIMEOUT,
   );
