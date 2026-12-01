@@ -69,21 +69,34 @@ die() {
   exit 2
 }
 
+# No message ever prints an argument as given: any of them may hold a password. A flag is named by the part before
+# `=` only, and only when it looks like a flag; anything else is "an unexpected argument".
+flag_name() {
+  local name=${1%%=*}
+  if [[ $name =~ ^--?[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then printf '%s' "$name"; else printf 'an unexpected argument'; fi
+}
+
 while [ $# -gt 0 ]; do
   flag=$1
+  name=$(flag_name "$flag")
+  # Refused before its value is looked at, in both spellings: by now the URL (with its password) is already in argv
+  # and the shell history.
+  if [ "$name" = --smtp-url ]; then
+    die "--smtp-url is refused: the SMTP password would sit in the shell history and the process list." \
+      "Use --smtp-url-file <path>, or run on a terminal without an SMTP flag for a hidden prompt." \
+      "Remove the command from your shell history and rotate the SMTP password if it was a real one."
+  fi
+  # Flags take their value as the next argument; --flag=value is refused without echoing the value.
+  [[ $flag != *=* ]] || die "$name: pass the value as the next argument (--flag value), not as $name=..."
   if [ "$flag" = --allow-any-host ]; then
     allow_any_host=1
     shift
     continue
   fi
-  # Refused before its value is looked at: by now the URL (with its password) is already in argv and the history.
-  [ "$flag" != --smtp-url ] ||
-    die "--smtp-url is refused: the SMTP password would sit in the shell history and the process list." \
-      "Use --smtp-url-file <path>, or run on a terminal without an SMTP flag for a hidden prompt." \
-      "Remove the command from your shell history and rotate the SMTP password if it was a real one."
-  [ $# -ge 2 ] || die "missing value for $flag"
+  [ "$name" = "$flag" ] || die "unexpected argument (not shown: it may hold a secret); flags start with --"
+  [ $# -ge 2 ] || die "missing value for $name"
   # The value itself is never echoed: it may be a password inside a URL.
-  [[ $2 != *$'\n'* && $2 != *$'\r'* ]] || die "the value of $flag contains a newline"
+  [[ $2 != *$'\n'* && $2 != *$'\r'* ]] || die "the value of $name contains a newline"
   case $flag in
     --out) out=$2 ;;
     --entry-host) entry_host=$2 ;;
@@ -101,7 +114,7 @@ while [ $# -gt 0 ]; do
     --smtp-url-file) smtp_url_file=$2 ;;
     --mail-from) mail_from=$2 ;;
     --admin-username) admin_username=$2 ;;
-    *) die "unknown flag $flag" ;;
+    *) die "unknown flag $name" ;;
   esac
   shift 2
 done
