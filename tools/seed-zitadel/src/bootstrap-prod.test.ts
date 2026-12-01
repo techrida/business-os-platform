@@ -831,7 +831,7 @@ describe('runtime files on disk', () => {
     const { deps } = setup(new DevDir(dir));
     await runProdBootstrap(deps);
     expect((await readdir(dir)).sort()).toEqual(
-      [API_ENV_FILE, 'zitadel.env', PORTAL_ENV_FILE].sort(),
+      [API_ENV_FILE, 'zitadel.env', PORTAL_ENV_FILE, STATE_FILE].sort(),
     );
     for (const name of await readdir(dir)) {
       expect((await stat(join(dir, name))).mode & 0o777).toBe(0o600);

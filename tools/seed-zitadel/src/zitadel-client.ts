@@ -508,6 +508,12 @@ export interface ZitadelPatRevokeApi {
   removePat(userId: string, tokenId: string, orgId?: string): Promise<void>;
 }
 
+/** Production bootstrap only: a user looked up by the id it had when first seen, whatever its name is now. */
+export interface ZitadelUserByIdApi {
+  /** User v2 `ListUsers` with `inUserIdsQuery`, instance-wide. Undefined when no user has that id. */
+  findUserById(userId: string): Promise<UserInfo | undefined>;
+}
+
 /**
  * K8 (portal access) addition: instance-level (IAM) membership. A separate interface for the same reason as
  * ZitadelP1Api. The seed's own identity (`bos-bootstrap-sa`) is IAM_OWNER, so it may add IAM members.
@@ -586,6 +592,21 @@ const UserList = z.object({
     )
     .default([]),
 });
+function toUserInfo(
+  user: z.infer<typeof UserList>['result'][number] | undefined,
+): UserInfo | undefined {
+  if (!user) return undefined;
+  const kind = user.human ? 'human' : user.machine ? 'machine' : undefined;
+  const email = user.human?.email?.email;
+  return {
+    id: user.userId,
+    preferredLoginName: user.preferredLoginName,
+    hasSecret: user.machine?.hasSecret ?? false,
+    ...(kind ? { kind } : {}),
+    ...(user.state ? { state: user.state } : {}),
+    ...(email ? { email } : {}),
+  };
+}
 const AddSecretResponse = z.object({ clientSecret: Str.min(1) });
 const AuthorizationList = z.object({
   authorizations: z
@@ -739,7 +760,7 @@ const USER_EVENT_CONDITIONS: readonly ExecutionCondition[] = [
 ];
 
 export class ZitadelClient
-  implements ZitadelApi, ZitadelP1Api, ZitadelInstanceApi, ZitadelPatRevokeApi
+  implements ZitadelApi, ZitadelP1Api, ZitadelInstanceApi, ZitadelPatRevokeApi, ZitadelUserByIdApi
 {
   private readonly transport: Transport;
   private readonly baseUrl: string;
@@ -958,18 +979,19 @@ export class ZitadelClient
       }),
       'ListUsers',
     );
-    const user = res.result[0];
-    if (!user) return undefined;
-    const kind = user.human ? 'human' : user.machine ? 'machine' : undefined;
-    const email = user.human?.email?.email;
-    return {
-      id: user.userId,
-      preferredLoginName: user.preferredLoginName,
-      hasSecret: user.machine?.hasSecret ?? false,
-      ...(kind ? { kind } : {}),
-      ...(user.state ? { state: user.state } : {}),
-      ...(email ? { email } : {}),
-    };
+    return toUserInfo(res.result[0]);
+  }
+
+  async findUserById(userId: string): Promise<UserInfo | undefined> {
+    // Verified at tag v4.20.1 (proto/zitadel/user/v2/query.proto): SearchQuery.in_user_ids_query { user_ids }.
+    const res = parse(
+      UserList,
+      await this.transport.post(ENDPOINTS.listUsers, {
+        queries: [{ inUserIdsQuery: { userIds: [userId] } }],
+      }),
+      'ListUsers(id)',
+    );
+    return toUserInfo(res.result.find((u) => u.userId === userId));
   }
 
   async createHumanUser(spec: HumanSpec): Promise<UserInfo> {

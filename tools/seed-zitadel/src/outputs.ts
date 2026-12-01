@@ -1,5 +1,5 @@
 // Everything the seed writes to `.dev/`, plus the token inspection used for risk R7.
-import { chmod, chown, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { chmod, chown, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { z } from 'zod';
@@ -39,9 +39,17 @@ export class DevDir implements DevFiles {
       return false;
     }
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
-    const path = join(this.dir, name);
-    await writeFile(path, content, { mode: 0o600 });
-    await this.fixPermissions(path);
+    // Temp file plus rename: a crash mid-write leaves the old file whole, and some of these files hold
+    // secrets ZITADEL shows only once.
+    const temp = join(this.dir, `.${name}.${process.pid}.tmp`);
+    try {
+      await writeFile(temp, content, { mode: 0o600 });
+      await this.fixPermissions(temp);
+      await rename(temp, join(this.dir, name));
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
+    }
     return true;
   }
 
