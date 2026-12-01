@@ -21,7 +21,9 @@
 --     names none and carries the audited reason.
 --   * D-P5-02: Completed is reached only when the five closure checklist rows are all done or waived
 --     (projects_guard), nothing leaves Completed, and a completed project's checklist never changes (the checklist
---     guard locks the project, so a change and the completion serialise). D-P5-10: every move into Active needs an
+--     guard locks the project, so a change and the completion serialise), and no critical UAT observation of the
+--     project is still open (D-P5-12: an approved waiver unblocks only the observations it covers; an observation
+--     write that makes a blocker locks the project the same way). D-P5-10: every move into Active needs an
 --     approved baseline budget (approved, or superseded by an approved revision).
 --   * Budgets (D-P5-09): a baseline (revision 0) and numbered revisions, each created as a draft and never
 --     renumbered. An approved or superseded version names, at commit, the approved project_budget request for it (of
@@ -46,10 +48,12 @@
 --     submission on such a request names its signed addendum.
 --   * UAT (D-P5-12): a waiver is the uat_waiver workflow's document, and is approved only when its approval request
 --     (for that waiver) is approved. It lists the observations it covers (uat_waiver_observations, exactly
---     critical_count of them when approved), frozen once it names its request. A waived observation names an
---     approved waiver of its session that covers it; only the uat_signed_off closure item can be waived, naming the
---     approved uat_waiver request of a waiver of its project. An approved waiver and its approved request never
---     change after (checked at commit, so the approval and the waiver can be written in either order).
+--     critical_count of them from the moment it names its request), and both the list and critical_count are frozen
+--     from then on. A waived observation names an approved waiver of its session that covers it; only the
+--     uat_signed_off closure item can be waived, naming the approved uat_waiver request of a waiver of its project,
+--     and it is marked done or waived only when no critical observation of the project is still open. An approved
+--     waiver and its approved request never change after (checked at commit, so the approval and the waiver can be
+--     written in either order). A session keeps its project and an observation its session.
 --
 -- Column names the audit trail redacts (apps/api/src/platform/audit/cost-redaction.ts, COST_COLUMNS_BY_TABLE):
 -- employee_cost_rates.hourly_rate and daily_rate; timesheet_entries.frozen_cost_rate and computed_cost;
@@ -834,7 +838,12 @@ CREATE TABLE "app"."project_shared_documents" (
 -- holds it, and every checklist write takes it FOR SHARE (project_closure_checklists_guard), so the count below is a
 -- plain read and takes no checklist row lock (taking one could deadlock with a writer that holds its checklist row
 -- and waits for the project). Under READ COMMITTED this statement reads with a fresh snapshot, after any wait for the
--- project row, so it counts every checklist write that committed before the completion got the row.
+-- project row, so it counts every checklist write that committed before the completion got the row. Completed also
+-- needs no open critical UAT observation in any session of the project (D-P5-12: a waiver covers only the
+-- observations it lists, so an approved waiver of some of them does not complete the project; a waived observation
+-- always names an approved waiver that covers it, uat_observations_waiver, so open is the one blocking status, as in
+-- hasBlockingObservation). That read is plain too, and serialised the same way: every observation write that makes
+-- a blocker locks the project FOR SHARE first (uat_observations_guard), and a completion locks no observation row.
 CREATE FUNCTION "app"."projects_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -875,6 +884,16 @@ BEGIN
 				RAISE EXCEPTION 'project %: % of the 5 closure checklist items are done or waived', NEW."id", v_closed
 					USING ERRCODE = 'check_violation', CONSTRAINT = 'projects_closure_check';
 			END IF;
+			IF EXISTS (
+				SELECT 1 FROM "app"."uat_sessions" s
+				  JOIN "app"."uat_observations" o
+				    ON o."tenant_id" = s."tenant_id" AND o."organization_id" = s."organization_id" AND o."uat_session_id" = s."id"
+				 WHERE s."tenant_id" = NEW."tenant_id" AND s."organization_id" = NEW."organization_id" AND s."project_id" = NEW."id"
+				   AND o."severity" = 'critical' AND o."status" = 'open'
+			) THEN
+				RAISE EXCEPTION 'project % has an open critical UAT observation and cannot be completed', NEW."id"
+					USING ERRCODE = 'check_violation', CONSTRAINT = 'projects_uat_blocker_check';
+			END IF;
 		END IF;
 	END IF;
 	RETURN NEW;
@@ -891,7 +910,11 @@ FOR EACH ROW EXECUTE FUNCTION "app"."projects_guard"();
 -- row FOR SHARE before it is applied, which conflicts with the UPDATE that completes the project: a change waits for
 -- a concurrent completion (and then fails), and a completion waits for a concurrent change (and then counts it). An
 -- UPDATE or DELETE already holds its checklist row when this BEFORE trigger runs; that is safe because a completion
--- never locks checklist rows (projects_guard counts them with a plain read), so no lock cycle can form.
+-- never locks checklist rows (projects_guard counts them with a plain read), so no lock cycle can form. The UAT
+-- sign-off item becomes done or waived only while no critical observation of the project is open (D-P5-12; a plain
+-- read, so resolve or waive the observations before marking the item in the same transaction). This is an early
+-- refusal only: a blocker raised after it is caught by the completion itself (projects_guard). As for observations,
+-- a caller that made an audited write earlier in the transaction should lock the project row first.
 CREATE FUNCTION "app"."project_closure_checklists_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -919,6 +942,19 @@ BEGIN
 				USING ERRCODE = 'check_violation', CONSTRAINT = 'project_closure_checklists_completed_check';
 		END IF;
 	END LOOP;
+	IF TG_OP <> 'DELETE' AND NEW."item" = 'uat_signed_off' AND NEW."state" IN ('done', 'waived')
+	   AND (TG_OP = 'INSERT' OR (NEW."state", NEW."waiver_approval_request_id", NEW."project_id")
+	        IS DISTINCT FROM (OLD."state", OLD."waiver_approval_request_id", OLD."project_id"))
+	   AND EXISTS (
+		SELECT 1 FROM "app"."uat_sessions" s
+		  JOIN "app"."uat_observations" o
+		    ON o."tenant_id" = s."tenant_id" AND o."organization_id" = s."organization_id" AND o."uat_session_id" = s."id"
+		 WHERE s."tenant_id" = NEW."tenant_id" AND s."organization_id" = NEW."organization_id" AND s."project_id" = NEW."project_id"
+		   AND o."severity" = 'critical' AND o."status" = 'open'
+	) THEN
+		RAISE EXCEPTION 'project % has an open critical UAT observation, so its UAT sign-off item cannot be %', NEW."project_id", NEW."state"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'project_closure_checklists_uat_blocker_check';
+	END IF;
 	IF TG_OP = 'DELETE' THEN
 		RETURN OLD;
 	END IF;
@@ -1339,17 +1375,84 @@ CREATE TRIGGER "timesheet_entries_guard" BEFORE INSERT OR UPDATE OR DELETE ON "a
 FOR EACH ROW EXECUTE FUNCTION "app"."timesheet_entries_guard"();
 --> statement-breakpoint
 
--- uat_waivers (D-P5-12): once a waiver names its approval request it keeps that request (so the observations it
--- covers, frozen from then on, stay the ones the request was for); an approved waiver never changes or goes away,
--- so what it waived stays waived.
+-- uat_sessions: a session keeps its project, so its observations cannot be carried into (or out of) a project past
+-- the completion check (projects_guard).
+CREATE FUNCTION "app"."uat_sessions_guard"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+BEGIN
+	IF NEW."project_id" IS DISTINCT FROM OLD."project_id" THEN
+		RAISE EXCEPTION 'uat session % keeps its project %', OLD."id", OLD."project_id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_sessions_project_immutable_check';
+	END IF;
+	RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."uat_sessions_guard"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER "uat_sessions_guard" BEFORE UPDATE ON "app"."uat_sessions"
+FOR EACH ROW EXECUTE FUNCTION "app"."uat_sessions_guard"();
+--> statement-breakpoint
+
+-- uat_observations (D-P5-12, D-P5-02): an observation keeps its session. A write that makes a blocker (an open
+-- critical observation: inserted so, or reopened, or raised to critical) locks its project FOR SHARE first and is
+-- refused on a completed project. That lock conflicts with the UPDATE that completes the project, so the two
+-- serialise as checklist writes do: the blocker waits for a concurrent completion (and then fails), and a completion
+-- waits for the blocker (and then sees it, projects_guard). Lock order: the observation row (an UPDATE holds it
+-- already), then the project, then (AFTER triggers) the tenant audit lock; a completion takes the project row, then
+-- the audit lock, and locks no observation row, so no cycle can form among these statements. A caller that made an
+-- audited write earlier in the same transaction (a sign-off that updates the session, then raises observations)
+-- already holds the audit lock and would take the project after it, the reverse of a completion: it should lock the
+-- project row FOR SHARE before its first audited write. A write that resolves or keeps a blocker takes no lock (it
+-- cannot let a completion through that would otherwise fail).
+CREATE FUNCTION "app"."uat_observations_guard"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+DECLARE
+	v_project uuid;
+	v_status text;
+BEGIN
+	IF TG_OP = 'UPDATE' AND NEW."uat_session_id" IS DISTINCT FROM OLD."uat_session_id" THEN
+		RAISE EXCEPTION 'uat observation % keeps its session %', OLD."id", OLD."uat_session_id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_observations_session_immutable_check';
+	END IF;
+	IF NEW."severity" = 'critical' AND NEW."status" = 'open'
+	   AND (TG_OP = 'INSERT' OR OLD."severity" <> 'critical' OR OLD."status" <> 'open') THEN
+		SELECT p."id", p."status" INTO v_project, v_status
+		  FROM "app"."uat_sessions" s
+		  JOIN "app"."projects" p
+		    ON p."tenant_id" = s."tenant_id" AND p."organization_id" = s."organization_id" AND p."id" = s."project_id"
+		 WHERE s."tenant_id" = NEW."tenant_id" AND s."organization_id" = NEW."organization_id" AND s."id" = NEW."uat_session_id"
+		   FOR SHARE OF p;
+		IF v_status = 'completed' THEN
+			RAISE EXCEPTION 'project % is completed and takes no open critical UAT observation', v_project
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_observations_completed_check';
+		END IF;
+	END IF;
+	RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."uat_observations_guard"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER "uat_observations_guard" BEFORE INSERT OR UPDATE ON "app"."uat_observations"
+FOR EACH ROW EXECUTE FUNCTION "app"."uat_observations_guard"();
+--> statement-breakpoint
+
+-- uat_waivers (D-P5-12): once a waiver names its approval request it keeps that request and its critical_count (so
+-- the observations it covers, frozen from then on, stay the ones and the number the request was for); an approved
+-- waiver never changes or goes away, so what it waived stays waived.
 CREATE FUNCTION "app"."uat_waivers_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
 AS $$
 BEGIN
 	IF TG_OP = 'UPDATE' AND OLD."approval_request_id" IS NOT NULL
-	   AND NEW."approval_request_id" IS DISTINCT FROM OLD."approval_request_id" THEN
-		RAISE EXCEPTION 'uat waiver % keeps its approval request %', OLD."id", OLD."approval_request_id"
+	   AND (NEW."approval_request_id", NEW."critical_count") IS DISTINCT FROM (OLD."approval_request_id", OLD."critical_count") THEN
+		RAISE EXCEPTION 'uat waiver % keeps its approval request % and critical count %', OLD."id", OLD."approval_request_id", OLD."critical_count"
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_waivers_immutable_check';
 	END IF;
 	IF OLD."status" <> 'approved' THEN
@@ -1377,8 +1480,13 @@ FOR EACH ROW EXECUTE FUNCTION "app"."uat_waivers_guard"();
 --> statement-breakpoint
 
 -- At commit: a waiver's approval request is the uat_waiver workflow's request for this waiver, and an approved waiver's
--- request is approved (the request is locked with the read); an approved waiver covers exactly critical_count
--- observations. The members are read without row locks: they are frozen once the request is named.
+-- request is approved (the request is locked with the read); and a waiver that names its request, pending, approved or
+-- not, covers exactly critical_count observations. So the list submitted for approval is the consistent one, and an
+-- approval is never refused (rolled back) for a count the submission let through; the approval passes this same
+-- check. The members are read without row locks: once the request is named they and critical_count are frozen
+-- (uat_waiver_observations_guard, uat_waivers_guard), and a member write that raced the naming waited for the
+-- waiver row and either committed first (so it is counted) or failed. Members are written first, then the request is
+-- named (a waiver inserted already naming its request can take no members).
 CREATE FUNCTION "app"."uat_waivers_approval"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -1398,13 +1506,11 @@ BEGIN
 		RAISE EXCEPTION 'uat waiver % (%) names approval request %, which is not an approved uat_waiver request for it', NEW."id", NEW."status", NEW."approval_request_id"
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_waivers_approval_check';
 	END IF;
-	IF NEW."status" = 'approved' THEN
-		SELECT count(*) INTO v_members FROM "app"."uat_waiver_observations" m
-		 WHERE m."tenant_id" = NEW."tenant_id" AND m."organization_id" = NEW."organization_id" AND m."waiver_id" = NEW."id";
-		IF v_members <> NEW."critical_count" THEN
-			RAISE EXCEPTION 'uat waiver % covers % observations, not its critical count %', NEW."id", v_members, NEW."critical_count"
-				USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_waivers_observations_check';
-		END IF;
+	SELECT count(*) INTO v_members FROM "app"."uat_waiver_observations" m
+	 WHERE m."tenant_id" = NEW."tenant_id" AND m."organization_id" = NEW."organization_id" AND m."waiver_id" = NEW."id";
+	IF v_members <> NEW."critical_count" THEN
+		RAISE EXCEPTION 'uat waiver % (%) covers % observations, not its critical count %', NEW."id", NEW."status", v_members, NEW."critical_count"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_waivers_observations_check';
 	END IF;
 	RETURN NULL;
 END;
@@ -1457,9 +1563,14 @@ EXECUTE FUNCTION "app"."uat_observations_waiver"();
 --> statement-breakpoint
 
 -- uat_waiver_observations: a membership is added or removed only while its waiver is pending and names no approval
--- request yet, and is never updated. The waiver is locked FOR SHARE with the read, which conflicts with the UPDATE that
--- names its request: a membership write waits for that (and then fails), and naming the request waits for the write
--- (and then counts it, uat_waivers_approval).
+-- request yet, and is never updated. The waiver row is locked FOR NO KEY UPDATE with the read (the lock the UPDATE
+-- that names the request takes), so membership writers of one waiver, and the submission, run one at a time: a
+-- membership write waits for a submission (and then fails), and a submission waits for the write (and then counts it,
+-- uat_waivers_approval). FOR SHARE would let two membership writers both hold the waiver, and the one that then
+-- submitted would wait for the other, which may be waiting for the first's tenant audit lock: a deadlock. This BEFORE
+-- trigger takes the waiver lock before the statement's own audit append (audit.capture_row is an AFTER trigger).
+-- Lock order: the waiver row, then the tenant audit lock. A caller whose transaction made an audited write before
+-- this one already holds the audit lock; it should lock the waiver row first (SELECT ... FOR NO KEY UPDATE).
 CREATE FUNCTION "app"."uat_waiver_observations_guard"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
@@ -1480,7 +1591,7 @@ BEGIN
 	END IF;
 	SELECT w."status", w."approval_request_id" INTO v_status, v_request FROM "app"."uat_waivers" w
 	 WHERE w."tenant_id" = v_row."tenant_id" AND w."organization_id" = v_row."organization_id" AND w."id" = v_row."waiver_id"
-	 FOR SHARE;
+	 FOR NO KEY UPDATE;
 	IF v_status IS DISTINCT FROM 'pending' OR v_request IS NOT NULL THEN
 		RAISE EXCEPTION 'uat waiver % is % (approval request %) and the observations it covers are frozen', v_row."waiver_id", COALESCE(v_status, 'missing'), COALESCE(v_request::text, 'none')
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'uat_waiver_observations_frozen_check';
