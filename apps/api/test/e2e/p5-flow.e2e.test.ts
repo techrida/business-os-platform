@@ -637,6 +637,14 @@ describe('P5 projects and delivery lifecycle', () => {
     expect(await get(portal() + '/comments', 'admin')).toContainEqual(
       expect.objectContaining({ body: 'Preview reviewed by the customer' }),
     );
+    const pending = (
+      await world.pool.query<{ id: string; status: string }>(
+        'SELECT id,status FROM app.billing_schedule_lines WHERE sales_order_id=$1 AND seq=2',
+        [so],
+      )
+    ).rows[0]!;
+    expect(pending.status).toBe('planned');
+    await post('/v1/invoices/from-schedule', 'finance', { scheduleLineId: pending.id }, 409);
     const signed = await post<MilestoneDto>(
       portal() + '/milestones/' + milestone.id + '/sign-off',
       'admin',
