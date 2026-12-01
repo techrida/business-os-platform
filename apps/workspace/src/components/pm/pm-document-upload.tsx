@@ -25,6 +25,7 @@ interface Props {
   ownerId: string;
   files: readonly PmUploadedFile[];
   onFilesChange: Dispatch<SetStateAction<PmUploadedFile[]>>;
+  onUploadingChange?: (uploading: boolean) => void;
   disabled?: boolean;
   renderExtraActions?: (file: PmUploadedFile) => ReactNode;
 }
@@ -137,6 +138,7 @@ export function PmDocumentUpload({ files, ownerType, ownerId, ...props }: Props)
     setUploading(true);
     setErrors([]);
     try {
+      props.onUploadingChange?.(true);
       for (const file of batch) {
         try {
           const uploaded = await uploadPmDocument(props.projectId, ownerType, ownerId, file);
@@ -151,6 +153,7 @@ export function PmDocumentUpload({ files, ownerType, ownerId, ...props }: Props)
     } finally {
       busy.current = false;
       setUploading(false);
+      props.onUploadingChange?.(false);
     }
   }
 
