@@ -9,6 +9,7 @@
 // and never print a password, secret, PAT or token. It refuses to touch a local or plain-http target, or an
 // instance or database that already holds dev data, before its first write.
 import { readFile, rm } from 'node:fs/promises';
+import { text } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
@@ -387,7 +388,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     if (!firstAdmin.password) {
       throw new Error(
         `bootstrap-prod refused: first admin ${firstAdmin.email} does not exist yet and no password was given ` +
-          '(BOS_FIRST_ADMIN_PASSWORD or --admin-password).',
+          '(BOS_FIRST_ADMIN_PASSWORD, or --admin-password-file <path> with - for stdin).',
       );
     }
     const problem = passwordProblem(firstAdmin.password);
@@ -936,6 +937,36 @@ function argValue(argv: readonly string[], name: string): string | undefined {
   return undefined;
 }
 
+/**
+ * The first admin from the command line and the environment. The password comes from a file (`-` is stdin) or
+ * BOS_FIRST_ADMIN_PASSWORD, never from argv, where shell history and `ps` would show it.
+ */
+export async function firstAdminFromCli(
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+  readText: (path: string) => Promise<string>,
+): Promise<FirstAdminInput | undefined> {
+  if (argv.some((arg) => arg === '--admin-password' || arg.startsWith('--admin-password='))) {
+    throw new Error(
+      'bootstrap-prod refused: --admin-password is no longer accepted (shell history and ps would show it). ' +
+        'Use --admin-password-file <path> (- for stdin) or BOS_FIRST_ADMIN_PASSWORD.',
+    );
+  }
+  const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
+  if (!email) return undefined;
+  const passwordFile = argValue(argv, '--admin-password-file');
+  const password =
+    passwordFile === undefined
+      ? (env['BOS_FIRST_ADMIN_PASSWORD'] ?? '')
+      : (await readText(passwordFile)).replace(/\r?\n$/, '');
+  return {
+    email,
+    givenName: argValue(argv, '--admin-given-name') ?? env['BOS_FIRST_ADMIN_GIVEN_NAME'] ?? '',
+    familyName: argValue(argv, '--admin-family-name') ?? env['BOS_FIRST_ADMIN_FAMILY_NAME'] ?? '',
+    password,
+  };
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing environment variable ${name}`);
@@ -951,16 +982,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   // First, before any file or network access.
   assertProdTarget({ issuer, workspaceUrl, portalUrl, hostHeader });
 
-  const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
-  const firstAdmin: FirstAdminInput | undefined = email
-    ? {
-        email,
-        givenName: argValue(argv, '--admin-given-name') ?? env['BOS_FIRST_ADMIN_GIVEN_NAME'] ?? '',
-        familyName:
-          argValue(argv, '--admin-family-name') ?? env['BOS_FIRST_ADMIN_FAMILY_NAME'] ?? '',
-        password: argValue(argv, '--admin-password') ?? env['BOS_FIRST_ADMIN_PASSWORD'] ?? '',
-      }
-    : undefined;
+  const firstAdmin = await firstAdminFromCli(argv, env, (path) =>
+    path === '-' ? text(process.stdin) : readFile(path, 'utf8'),
+  );
   const patFile = env['ZITADEL_ADMIN_PAT_FILE'] ?? '/zitadel/admin/admin.pat';
   const pat = (await readFile(patFile, 'utf8')).trim();
   if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
