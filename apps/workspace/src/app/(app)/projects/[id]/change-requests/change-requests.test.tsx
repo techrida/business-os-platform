@@ -200,7 +200,7 @@ describe('change request workflow', () => {
       { id: 'q1', label: 'QT-001' },
       { id: 'q2', label: 'QT-002' },
     ];
-    const request = { ...filled('1000'), currency: 'NPR', revisedQuotationId: 'q1' };
+    const request = { ...filled('1000'), currency: 'NPR' as const, revisedQuotationId: 'q1' };
     await render(
       <AssessmentForm
         request={request}
