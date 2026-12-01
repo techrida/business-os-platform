@@ -235,7 +235,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
   assert.match(notes, /First release: all migrations\.\n\n- `0000_a\.sql`\n\n/);
   assert.doesNotMatch(notes, /_journal/);
   assert.match(notes, /First release: see env\.example/);
-  assert.match(notes, /Docker Compose v2\.24\.0 or later/);
+  assert.match(notes, /Docker Compose v2\.24\.4 or later/);
   assert.match(notes, /No release-specific manual steps were recorded for v0\.1\.0\./);
   assert.doesNotMatch(notes, /TODO/);
   assert.match(notes, /set each `ghcr\.io\/techrida\/bos-\*` package public/);

@@ -62,6 +62,7 @@ before(() => {
     'docker',
     [
       '#!/usr/bin/env bash',
+      'if [ "$*" = "compose version --short" ]; then echo 2.24.4; exit 0; fi',
       'n=$(ls "$FAKE_DOCKER_CALLS" | wc -l)',
       'printf "%s\\0" "$@" > "$FAKE_DOCKER_CALLS/$n"',
       'for a in "$@"; do [[ $a == --services ]] && echo postgres; done',
