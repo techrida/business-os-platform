@@ -846,6 +846,22 @@ describe('runProdBootstrap', () => {
     expect(third.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
   });
 
+  it('reuses a saved provisioner PAT that ZITADEL lists on its second page', async () => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    const token = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+    const id = api.userIdOf(PROVISIONER_USER);
+    const older = Array.from({ length: 100 }, (_, i) => ({ id: `older-pat-${i}` }));
+    api.pats.set(id, [...older, ...(api.pats.get(id) ?? [])]);
+    // A page holds 100 PATs: the saved one is the 101st.
+    api.listPats = (userId) => Promise.resolve((api.pats.get(userId) ?? []).slice(0, 100));
+    api.listAllPats = (userId) => Promise.resolve(api.pats.get(userId) ?? []);
+    const run = await runProdBootstrap(deps);
+    expect(run.provisionerTokenMinted).toBe(false);
+    expect(run.changes.join('\n')).not.toMatch(/issued a PAT/);
+    expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN']).toBe(token);
+  });
+
   it.each([
     [
       'a restored token whose id ZITADEL no longer lists',
