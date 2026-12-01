@@ -37,11 +37,43 @@ mode=$(stat -L -c %a "$BOS_ENV_FILE")
   die "BOS_ENV_FILE=$BOS_ENV_FILE has mode $mode: it holds every secret, so group and others must have no access (chmod 600)"
 
 # Read only the named setting, never execute the secrets file. Last assignment wins; these settings are literals.
+# The scan is quote-aware: a line inside a multi-line quoted value of another key (a PEM key, for example) is data,
+# not an assignment, so text like "BOS_CLAMAV=off" there is never read as the switch. Returns 1 when the key is not
+# set, and 3 when the key itself has a multi-line value; `setting` below refuses that, so an unreadable switch fails
+# closed instead of falling back to a default.
 read_setting() {
   local line value
-  line=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$BOS_ENV_FILE" | tail -n 1)
-  [[ -n $line ]] || return 1
-  value=$(printf '%s' "${line#*=}" | sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')
+  line=$(awk -v key="$1" '
+    {
+      sub(/\r$/, "")
+      if (open != "") {
+        # A continuation line of a multi-line quoted value: data until the closing quote.
+        if (index($0, open) > 0) open = ""
+        next
+      }
+      if (!match($0, /^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=/)) next
+      head = substr($0, 1, RLENGTH - 1)
+      rest = substr($0, RLENGTH + 1)
+      sub(/^[[:space:]]*(export[[:space:]]+)?/, "", head)
+      sub(/[[:space:]]+$/, "", head)
+      value = rest
+      sub(/^[[:space:]]+/, "", value)
+      quote = substr(value, 1, 1)
+      if ((quote == "\"" || quote == "\047") && index(substr(value, 2), quote) == 0) {
+        open = quote
+        if (head == key) { found = 1; multiline = 1 }
+        next
+      }
+      if (head == key) { found = 1; multiline = 0; last = rest }
+    }
+    END {
+      if (!found) exit 1
+      if (multiline) exit 3
+      print last
+    }' "$BOS_ENV_FILE")
+  local status=$?
+  ((status == 0)) || return "$status"
+  value=$(printf '%s' "$line" | sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')
   if [[ $value =~ ^\"([^\"]*)\"([[:space:]]+#.*)?$ ]]; then
     value=${BASH_REMATCH[1]}
   elif [[ $value =~ ^\'([^\']*)\'([[:space:]]+#.*)?$ ]]; then
@@ -52,13 +84,28 @@ read_setting() {
   printf '%s' "$value"
 }
 
-bos_clamav=$(read_setting BOS_CLAMAV) || bos_clamav=on
+# The named setting's value, or $2 when the env file does not set it. Runs in the main shell (not in $(...)), so a
+# refusal stops the script. The value is left in $setting_value.
+setting() {
+  local status=0
+  setting_value=$(read_setting "$1") || status=$?
+  case $status in
+    0) ;;
+    1) setting_value=$2 ;;
+    *) die "$1 in the env file has a multi-line value: give it one plain value on one line" ;;
+  esac
+}
+
+setting BOS_CLAMAV on
+bos_clamav=$setting_value
 case $bos_clamav in
   on) scan_mode=clamav ;;
   off) scan_mode=off ;;
   *) die "BOS_CLAMAV in the env file must be on or off" ;;
 esac
-if configured_mode=$(read_setting DOCUMENTS_SCAN_MODE); then
+setting DOCUMENTS_SCAN_MODE ""
+configured_mode=$setting_value
+if [[ -n $configured_mode ]]; then
   [[ $configured_mode == "$scan_mode" ]] ||
     die "DOCUMENTS_SCAN_MODE in the env file must agree with BOS_CLAMAV (expected $scan_mode)"
 fi
@@ -83,7 +130,8 @@ if [[ $bos_clamav == off ]]; then
   set -- "${args[@]}"
 
   # If not inherited, Compose would read COMPOSE_PROFILES from the env file. Override that too, even if empty.
-  profiles=${COMPOSE_PROFILES-$(read_setting COMPOSE_PROFILES || true)}
+  setting COMPOSE_PROFILES ""
+  profiles=${COMPOSE_PROFILES-$setting_value}
   IFS=, read -ra profile_list <<<"$profiles"
   kept=()
   for profile in "${profile_list[@]}"; do
