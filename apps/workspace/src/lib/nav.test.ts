@@ -109,6 +109,7 @@ describe('NAV_GROUPS', () => {
       ['Purchase VAT register', '/payables/vat-register'],
       ['Handovers', '/handovers'],
       ['Projects', '/projects'],
+      ['Timesheets', '/timesheets'],
       ['Settings', '/settings'],
     ]);
   });
@@ -130,6 +131,13 @@ describe('NAV_GROUPS', () => {
         icon: 'briefcase',
         phase: 'P5',
         permission: 'project.read',
+      },
+      {
+        label: 'Timesheets',
+        href: '/timesheets',
+        icon: 'layers',
+        phase: 'P5',
+        permission: 'timesheet.read',
       },
     ]);
     expect(visibleGroups(false).some((group) => group.label === 'Delivery')).toBe(false);
