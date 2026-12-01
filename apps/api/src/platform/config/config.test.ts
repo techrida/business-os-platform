@@ -661,3 +661,74 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
     expect('FIELD_ENC_KEYS' in config).toBe(false);
   });
 });
+
+describe('ZITADEL_HOST_HEADER (the internal route to the ZITADEL admin APIs)', () => {
+  const worker = { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL };
+  const workerProd = {
+    ...worker,
+    ...kernelProd,
+    GOTENBERG_URL: 'http://gotenberg:3000',
+    NODE_ENV: 'production',
+  };
+  const internal = { ZITADEL_API_URL: 'http://zitadel-api:8080' };
+
+  it('is optional, blank counts as unset, and both processes carry it', () => {
+    expect(loadAppConfig(base).ZITADEL_HOST_HEADER).toBeUndefined();
+    expect(loadAppConfig({ ...base, ZITADEL_HOST_HEADER: ' ' }).ZITADEL_HOST_HEADER).toBeUndefined();
+    expect(loadCoreConfig(worker, 'worker').ZITADEL_HOST_HEADER).toBeUndefined();
+    expect(
+      loadAppConfig({ ...base, ZITADEL_HOST_HEADER: 'auth.example.com' }).ZITADEL_HOST_HEADER,
+    ).toBe('auth.example.com');
+    expect(
+      loadCoreConfig({ ...worker, ZITADEL_HOST_HEADER: 'auth.localhost' }, 'worker')
+        .ZITADEL_HOST_HEADER,
+    ).toBe('auth.localhost');
+  });
+
+  it('must be a bare hostname: no scheme, port, path or spaces, and the value is never echoed', () => {
+    for (const bad of [
+      'https://auth.example.com',
+      'auth.example.com:443',
+      'auth.example.com/ui',
+      'auth example.com',
+      'auth..example.com',
+      '-auth.example.com',
+      'user@auth.example.com',
+    ]) {
+      for (const list of [
+        problems(() => loadAppConfig({ ...base, ZITADEL_HOST_HEADER: bad })),
+        problems(() => loadCoreConfig({ ...worker, ZITADEL_HOST_HEADER: bad }, 'worker')),
+      ]) {
+        expect(list.map((p) => p.split(':')[0])).toEqual(['ZITADEL_HOST_HEADER']);
+        expect(list.join('\n')).not.toContain(bad);
+      }
+    }
+  });
+
+  it('lets production use an http:// ZITADEL_API_URL only with ZITADEL_HOST_HEADER set, in the api and the worker', () => {
+    const withHeader = { ...internal, ZITADEL_HOST_HEADER: 'auth.example.com' };
+    expect(loadAppConfig({ ...prod, ...withHeader })).toMatchObject(withHeader);
+    expect(loadCoreConfig({ ...workerProd, ...withHeader }, 'worker')).toMatchObject(withHeader);
+
+    for (const list of [
+      problems(() => loadAppConfig({ ...prod, ...internal })),
+      problems(() => loadCoreConfig({ ...workerProd, ...internal }, 'worker')),
+    ]) {
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatch(/^ZITADEL_API_URL: .*ZITADEL_HOST_HEADER/);
+      expect(list[0]).not.toContain('zitadel-api');
+    }
+  });
+
+  it('keeps an https:// ZITADEL_API_URL valid in production with or without the header, and http:// outside production', () => {
+    expect(loadAppConfig(prod).ZITADEL_API_URL).toBe('https://auth.example.com');
+    expect(
+      loadAppConfig({ ...prod, ZITADEL_HOST_HEADER: 'auth.example.com' }).ZITADEL_HOST_HEADER,
+    ).toBe('auth.example.com');
+    expect(loadCoreConfig(workerProd, 'worker').ZITADEL_API_URL).toBe('https://auth.example.com');
+    expect(loadAppConfig({ ...base, ...internal }).ZITADEL_API_URL).toBe('http://zitadel-api:8080');
+    expect(loadCoreConfig({ ...worker, ...internal }, 'worker').ZITADEL_API_URL).toBe(
+      'http://zitadel-api:8080',
+    );
+  });
+});
