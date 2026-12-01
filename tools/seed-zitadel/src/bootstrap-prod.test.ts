@@ -1026,7 +1026,8 @@ describe('runtime files on disk', () => {
 describe('finalizeProdBootstrap', () => {
   const finalizeDeps = async () => {
     const ctx = setup();
-    // Like production: finalize follows a run that minted nothing (api and worker already use the saved PAT).
+    // Like production: finalize follows a run that minted nothing, and api and worker were recreated after the first
+    // run's mint (compose.prod.yaml step 5), which the operator states with --api-recreated.
     await runProdBootstrap(ctx.deps);
     const bootstrap = await runProdBootstrap(ctx.deps);
     const removed: string[] = [];
@@ -1039,6 +1040,8 @@ describe('finalizeProdBootstrap', () => {
         api: ctx.api,
         bootstrap,
         adminUsername: ADMIN_USERNAME,
+        apiRecreated: true,
+        files: ctx.files,
         patFile: '/zitadel/admin/admin.pat',
         retireWaitMs: 0,
         removeFile: (path: string) => {
@@ -1343,6 +1346,68 @@ describe('finalizeProdBootstrap', () => {
     expect(api.removedPats).toEqual([]);
     expect(api.deactivated.size).toBe(0);
     expect(removed).toEqual([]);
+  });
+
+  it('refuses a finalize retry after a mint until --api-recreated says api and worker hold the saved PAT', async () => {
+    const { api, files, logs, deps: bootstrapDeps } = setup();
+    const removed: string[] = [];
+    const finalize = (
+      bootstrap: Awaited<ReturnType<typeof runProdBootstrap>>,
+      apiRecreated = false,
+    ) =>
+      finalizeProdBootstrap({
+        api,
+        bootstrap,
+        adminUsername: ADMIN_USERNAME,
+        apiRecreated,
+        files,
+        patFile: '/zitadel/admin/admin.pat',
+        retireWaitMs: 0,
+        removeFile: (path: string) => {
+          removed.push(path);
+          return Promise.resolve();
+        },
+        log: (line: string) => logs.push(line),
+      });
+    const first = await runProdBootstrap(bootstrapDeps);
+    expect(first.provisionerTokenMinted).toBe(true);
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    const savedId = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN_ID'];
+    // The PAT the running api and worker started with, before this bootstrap minted the saved one.
+    api.pats.set(provisionerId, [
+      { id: 'pat-held-by-api' },
+      ...(api.pats.get(provisionerId) ?? []),
+    ]);
+    const untouched = () => {
+      expect(api.removedPats).toEqual([]);
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    };
+
+    const firstRefusal = await finalize(first).then(
+      () => '',
+      (error: Error) => error.message,
+    );
+    expect(firstRefusal).toMatch(/recreate api and worker/);
+    untouched();
+
+    // The operator runs finalize again without recreating api and worker: the saved PAT is reused, not minted.
+    const second = await runProdBootstrap(bootstrapDeps);
+    expect(second.provisionerTokenMinted).toBe(false);
+    const retryRefusal = await finalize(second).then(
+      () => '',
+      (error: Error) => error.message,
+    );
+    expect(retryRefusal).toMatch(/up -d --force-recreate api worker/);
+    expect(retryRefusal).toMatch(/--api-recreated/);
+    expect(firstRefusal).toMatch(/--api-recreated/);
+    untouched();
+    expect(Object.values(parseEnv(await files.read(STATE_FILE)))).toContain(savedId);
+
+    const done = await finalize(second, true);
+    expect(done).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
+    expect(api.pats.get(provisionerId)?.map((p) => p.id)).toEqual([savedId]);
+    expect(Object.values(parseEnv(await files.read(STATE_FILE)))).not.toContain(savedId);
   });
 
   it('refuses to revoke provisioner PATs when the saved one is not among them', async () => {
