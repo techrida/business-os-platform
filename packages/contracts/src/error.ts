@@ -10,6 +10,9 @@ import { z } from 'zod';
  * order's creator, or to a caller none of whose roles may release an order of that amount under the live threshold.
  */
 export const ERROR_REASONS = [
+  // Project management (403): project manager or work-item assignee required.
+  'pm_only',
+  'not_assignee',
   'no_permission',
   'out_of_scope',
   'separation_of_duties',

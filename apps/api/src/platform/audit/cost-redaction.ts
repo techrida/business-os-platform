@@ -44,16 +44,31 @@ export interface CostKeys {
 
 /**
  * Row columns that hold a cost figure, by audited table (the trigger's entity type is the bare table name). The P5
- * table and column names are exactly the columns migration 0224 creates (packages/db/src/projects.test.ts checks
- * every one exists): a column it adds under another name is not redacted until it is listed here.
+ * table and column names are exactly the columns migrations 0224 and 0227 (the billable rates and amounts) create
+ * (packages/db/src/projects.test.ts checks every one exists): a column they add under another name is not redacted
+ * until it is listed here.
  */
 export const COST_COLUMNS_BY_TABLE: ReadonlyMap<string, CostKeys> = new Map([
   ['quotation_lines', { permission: COST_READ, keys: ['unit_cost'] }],
   ['quotation_versions', { permission: COST_READ, keys: ['internal_cost_total', 'margin_pct'] }],
-  ['employee_cost_rates', { permission: COST_RATE_READ, keys: ['hourly_rate', 'daily_rate'] }],
+  [
+    'employee_cost_rates',
+    {
+      permission: COST_RATE_READ,
+      keys: ['hourly_rate', 'daily_rate', 'billable_hourly_rate', 'billable_daily_rate'],
+    },
+  ],
   [
     'timesheet_entries',
-    { permission: TIMESHEET_COST_READ, keys: ['frozen_cost_rate', 'computed_cost'] },
+    {
+      permission: TIMESHEET_COST_READ,
+      keys: [
+        'frozen_cost_rate',
+        'computed_cost',
+        'frozen_billable_rate',
+        'computed_billable_amount',
+      ],
+    },
   ],
   [
     'project_change_requests',

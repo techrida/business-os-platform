@@ -94,7 +94,8 @@ const invalidEvidence = () =>
   );
 
 /** created_by and the like are uuid FKs to app.users; a system or portal actor is recorded as NULL. */
-const userIdOf = (actor: Actor): string | null => (actor.kind === 'user' ? actor.id : null);
+const userIdOf = (actor: Pick<Actor, 'kind' | 'id'>): string | null =>
+  actor.kind === 'user' ? actor.id : null;
 
 function parseInput(input: unknown): MarkBillableFromDelivery {
   const parsed = MarkBillableFromDeliverySchema.safeParse(input);
@@ -142,7 +143,7 @@ export async function markBillableFromDelivery(
   deps: DeliveryBillingDeps,
   tx: DbTransaction,
   scope: TxScope,
-  actor: Actor,
+  actor: Pick<Actor, 'kind' | 'id'>,
   raw: MarkBillableFromDelivery,
 ): Promise<MarkBillableFromDeliveryResult> {
   const input = normalise(parseInput(raw));

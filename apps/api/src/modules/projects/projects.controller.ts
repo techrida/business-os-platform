@@ -4,7 +4,6 @@
 // reads inside the acting entity, so a project of another entity is a 404. Moves carry the project version (a stale
 // one is a 409). Creating a manual project and asking to cancel are idempotent on their Idempotency-Key: both write
 // something a retry must not repeat (a numbered project, an approval request).
-// No list route yet: the lifecycle service has no list method (follow-up).
 import {
   ActivateProjectBodySchema,
   AwaitCustomerBodySchema,
@@ -12,9 +11,11 @@ import {
   CompleteProjectBodySchema,
   CreateManualProjectBodySchema,
   HoldProjectBodySchema,
+  ListProjectsQuerySchema,
   MarkProjectPlannedBodySchema,
   MoveProjectToUatBodySchema,
   type ProjectDto,
+  type ProjectListResponse,
   ReassignProjectManagerBodySchema,
   RequestProjectCancellationBodySchema,
   ResumeFromCustomerBodySchema,
@@ -22,9 +23,22 @@ import {
   RevertProjectFromUatBodySchema,
   UpdateProjectPlanBodySchema,
 } from '@bos/contracts';
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
+import type { Response } from 'express';
 
 import { Can } from '../../platform/authz/decorators';
+import { setTotalCount } from '../../platform/list';
 import { parseOr400 } from '../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../customers/customers.types';
 import { ProjectsLifecycleService } from './projects-lifecycle.service';
@@ -32,6 +46,18 @@ import { ProjectsLifecycleService } from './projects-lifecycle.service';
 @Controller('v1/projects')
 export class ProjectsController {
   constructor(private readonly lifecycle: ProjectsLifecycleService) {}
+
+  /** 200 with the visible projects; X-Total-Count counts all matches before paging. */
+  @Get()
+  @Can('project.read')
+  async list(
+    @Query() query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ProjectListResponse> {
+    const { items, total } = await this.lifecycle.list(parseOr400(ListProjectsQuerySchema, query));
+    setTotalCount(res, total);
+    return items;
+  }
 
   /** 201 with the draft ProjectDto of a project without a handover. 400 without an Idempotency-Key or a reason. */
   @Post()

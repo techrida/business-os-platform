@@ -19,6 +19,8 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { BillSubmissionsModule } from './modules/payables/bills/bill-submissions.module';
 import { VendorBillsModule } from './modules/payables/bills/vendor-bills.module';
 import { PaymentRequestsModule } from './modules/payables/payment-requests/payment-requests.module';
+import { PmModule } from './modules/pm/pm.module';
+import { ProjectsModule } from './modules/projects/projects.module';
 import { PortalModule } from './modules/portal/portal.module';
 import { PortalAccessModule } from './modules/portal-access/portal-access.module';
 import { PortalBillingModule } from './modules/portal-billing/portal-billing.module';
@@ -86,6 +88,8 @@ import { UsersModule } from './platform/users/users.module';
     // P3: the AR/AP subledger writer.
     LedgerModule,
     SalesOrdersModule,
+    ProjectsModule,
+    PmModule,
     PaymentsModule,
     PaymentProofsModule,
     ReceivablesModule,

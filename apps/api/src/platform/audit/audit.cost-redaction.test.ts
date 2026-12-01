@@ -277,6 +277,91 @@ describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
   });
 });
 
+// 0227 billable figures: the billable rates of a rate card row follow cost_rate.read and the frozen billable rate and
+// amount of an entry follow timesheet.cost.read, exactly as the cost columns beside them do.
+describe('GET /v1/audit billable labour figures (P5, 0227)', () => {
+  const rateBefore = {
+    id: id(95),
+    user_id: id(96),
+    effective_from: '2026-11-01',
+    hourly_rate: '900.00',
+    daily_rate: null,
+    billable_hourly_rate: '2150.000000',
+    billable_daily_rate: '17200.000000',
+    currency: 'NPR',
+  };
+  const rateAfter = { ...rateBefore, billable_hourly_rate: '2275.000000' };
+  const entryAfter = {
+    id: id(97),
+    project_id: id(98),
+    work_date: '2026-11-20',
+    hours: '4.00',
+    billable: true,
+    status: 'approved',
+    frozen_cost_rate: '900.000000',
+    computed_cost: '3600.00',
+    frozen_billable_rate: '2275.000000',
+    computed_billable_amount: '9100.00',
+  };
+  const BILLABLE_FIGURES = ['2150.000000', '17200.000000', '2275.000000', '9100.00'];
+
+  function billablePage() {
+    seq = 0;
+    return [
+      event('employee_cost_rates', rateBefore, rateAfter),
+      event('timesheet_entries', null, entryAfter),
+    ];
+  }
+
+  beforeEach(() => {
+    fakeAudit.list.mockResolvedValue(billablePage());
+  });
+
+  it('removes the billable keys, and withholds the canonical text, without either grant', async () => {
+    principal = staff(['audit.read', 'quotation.cost.read']);
+    const { items } = await controller.list({});
+    const [rate, entry] = items;
+    for (const key of ['billable_hourly_rate', 'billable_daily_rate']) {
+      expect(rate!.before).not.toHaveProperty(key);
+      expect(rate!.after).not.toHaveProperty(key);
+    }
+    expect(rate!.canonical).toEqual({ before: null, after: null, meta: null });
+    for (const key of ['frozen_billable_rate', 'computed_billable_amount']) {
+      expect(entry!.after).not.toHaveProperty(key);
+    }
+    expect(entry!.after).toMatchObject({ hours: '4.00', billable: true, status: 'approved' });
+    expect(entry!.canonical.after).toBeNull();
+    for (const figure of BILLABLE_FIGURES) {
+      expect(JSON.stringify(items)).not.toContain(figure);
+    }
+  });
+
+  it('serves the billable rates with cost_rate.read and still hides the billable amount', async () => {
+    principal = staff(['audit.read', 'cost_rate.read']);
+    const [rate, entry] = (await controller.list({})).items;
+    expect(rate).toEqual(billablePage()[0]);
+    expect(entry!.after).not.toHaveProperty('frozen_billable_rate');
+    expect(entry!.after).not.toHaveProperty('computed_billable_amount');
+  });
+
+  it('serves the billable amount with timesheet.cost.read and still hides the billable rates', async () => {
+    principal = staff(['audit.read', 'timesheet.cost.read']);
+    const [rate, entry] = (await controller.list({})).items;
+    expect(entry).toEqual(billablePage()[1]);
+    expect(rate!.after).not.toHaveProperty('billable_hourly_rate');
+    expect(rate!.after).not.toHaveProperty('billable_daily_rate');
+  });
+
+  it('removes the billable figures for a portal caller even if a role row grants the keys', async () => {
+    principal = staff(['audit.read', 'cost_rate.read', 'timesheet.cost.read'], {
+      orgKind: 'customer',
+      partyId: id(20),
+    });
+    const text = JSON.stringify((await controller.list({})).items);
+    for (const figure of BILLABLE_FIGURES) expect(text).not.toContain(figure);
+  });
+});
+
 // P5 project cost: a change request's internal cost and margin impact need project.cost.read. Budget amounts are
 // not cost figures to this filter (they follow project.budget.read), so they stay.
 describe('GET /v1/audit project cost figures (P5)', () => {

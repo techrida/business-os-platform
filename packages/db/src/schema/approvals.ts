@@ -67,8 +67,15 @@ export const APPROVAL_STEP_STATUSES = [
   'skipped',
 ] as const;
 // 0030: department_head (P4 K1). Its row carries the head it resolved to (user_id) or its fallback
-// role (role_key), exactly one of them.
-export const APPROVAL_STEP_KINDS = ['role', 'group', 'user', 'department_head'] as const;
+// role (role_key), exactly one of them. 0227: fact_user (P5 D-P5-11), the person a request fact names or its
+// fallback role, stored the same way.
+export const APPROVAL_STEP_KINDS = [
+  'role',
+  'group',
+  'user',
+  'department_head',
+  'fact_user',
+] as const;
 export const APPROVAL_ACTIONS = [
   'submit',
   'approve',

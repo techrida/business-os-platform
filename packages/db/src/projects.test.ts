@@ -5,8 +5,8 @@
 //   pnpm --filter @bos/db exec vitest run src/projects.test.ts
 //
 // What the migrations must hold:
-//   * the journal lists them (idx 124 to 126) and the Drizzle files describe the SQL: the same tables, columns,
-//     foreign keys, unique keys, checks and indexes, and the same allow-lists as the exported catalogues;
+//   * the journal lists them and 0227 (idx 124 to 127) and the Drizzle files describe the SQL: the same tables,
+//     columns, foreign keys, unique keys, checks and indexes, and the same allow-lists as the exported catalogues;
 //   * on the fully migrated schema checkTenancy() (strict) and checkAudit() find nothing;
 //   * writing as bos_app (the API's role): a project or handover never names another customer's sales order
 //     (carry-forward 6) or another entity's; budget totals and NPR equivalents are consistent (carry-forward 8);
@@ -54,6 +54,15 @@ const SQL_LIFECYCLE = readFileSync(
   new URL(`../migrations/${TAG_LIFECYCLE}.sql`, import.meta.url),
   'utf8',
 );
+const TAG_TIMESHEET = '0227_p5_timesheet_workflow';
+/** 0227's billable columns and checks on two of these tables (its approval_steps changes are not P5 tables). */
+const SQL_BILLABLE = readFileSync(
+  new URL(`../migrations/${TAG_TIMESHEET}.sql`, import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => /^ALTER TABLE "app"\."(employee_cost_rates|timesheet_entries)" /.test(line))
+  .join('\n');
 
 interface JournalEntry {
   idx: number;
@@ -124,7 +133,8 @@ function parseSql(text: string): Map<string, Shape> {
       if (column) shape.columns.push(column[1] ?? '');
     }
   }
-  // One-line ALTERs, in file order: 0226 drops and re-adds checks of 0224 and adds columns.
+  // One-line ALTERs, in file order: 0226 drops and re-adds checks of 0224 and adds columns; 0227 adds columns and
+  // checks to two tables (only those lines reach this parser).
   for (const m of text.matchAll(
     /ALTER TABLE "app"\."(\w+)" (?:ADD CONSTRAINT "(\w+)" (.*)|DROP CONSTRAINT "(\w+)"|ADD COLUMN "(\w+)" .*);/g,
   )) {
@@ -232,19 +242,25 @@ function checkList(constraint: string, column: string): string[] {
   return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
 }
 
-describe('0224, 0225, 0226 and their Drizzle schemas', () => {
-  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}`);
+describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
+  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}`);
 
-  it('are the journal entries 124 to 126, right after 0223', () => {
+  it('are the journal entries 124 to 127, right after 0223', () => {
     const journal = JSON.parse(
       readFileSync(join(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8'),
     ) as { entries: JournalEntry[] };
-    const tail = journal.entries.slice(-4).map(({ idx, when, tag }) => ({ idx, when, tag }));
+    const from = journal.entries.findIndex(
+      (entry) => entry.tag === '0223_audit_entity_user_actors',
+    );
+    const tail = journal.entries
+      .slice(from, from + 5)
+      .map(({ idx, when, tag }) => ({ idx, when, tag }));
     expect(tail).toEqual([
       { idx: 123, when: 1783000000169, tag: '0223_audit_entity_user_actors' },
       { idx: 124, when: 1783000000170, tag: TAG_CORE },
       { idx: 125, when: 1783000000171, tag: TAG_PM },
       { idx: 126, when: 1783000000172, tag: TAG_LIFECYCLE },
+      { idx: 127, when: 1783000000173, tag: TAG_TIMESHEET },
     ]);
   });
 
@@ -334,8 +350,18 @@ describe('0224, 0225, 0226 and their Drizzle schemas', () => {
     expect(redacted.size, 'parsed COST_COLUMNS_BY_TABLE').toBeGreaterThanOrEqual(5);
     const p5 = new Map([...redacted].filter(([table]) => table in DRIZZLE));
     expect(Object.fromEntries(p5)).toEqual({
-      employee_cost_rates: ['daily_rate', 'hourly_rate'],
-      timesheet_entries: ['computed_cost', 'frozen_cost_rate'],
+      employee_cost_rates: [
+        'billable_daily_rate',
+        'billable_hourly_rate',
+        'daily_rate',
+        'hourly_rate',
+      ],
+      timesheet_entries: [
+        'computed_billable_amount',
+        'computed_cost',
+        'frozen_billable_rate',
+        'frozen_cost_rate',
+      ],
       project_change_requests: ['internal_cost_impact_npr', 'margin_impact_pct'],
     });
     // The one exception: budget amounts (project_budgets.total_amount and total_npr_equiv, project_budget_lines.amount

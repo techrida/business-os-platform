@@ -476,7 +476,7 @@ export class PmMilestonesService {
         waiverApprovalRequestId: null,
         idempotencyKey: `milestone-sign-off:${milestone.id}`,
       });
-      await this.billing.markBillableFromDelivery(tx, payload, input.actorUserId);
+      await this.billing.markBillableFromDelivery(tx, payload, input.actorUserId, scope);
     }
 
     const [row] = await tx
