@@ -59,6 +59,8 @@ export function Approvals({
       (!outcomes[row.requestId] || outcomes[row.requestId]?.outcome === 'refused'),
   );
   const chosen = eligible.filter((row) => selected.includes(row.requestId));
+  const decided = rows.filter((row) => outcomes[row.requestId]?.outcome === 'done').length;
+  const pending = Math.max(0, total - decided);
 
   async function decide(intent: Decision) {
     if (busy || chosen.length === 0 || (intent !== 'approve' && !comment.trim())) return;
@@ -99,7 +101,7 @@ export function Approvals({
   return (
     <Panel
       title="Waiting for your decision"
-      description={`${total} pending time ${total === 1 ? 'entry' : 'entries'}`}
+      description={`${pending} pending time ${pending === 1 ? 'entry' : 'entries'}`}
     >
       {rows.length === 0 ? (
         <EmptyState title="No timesheets waiting for approval">
