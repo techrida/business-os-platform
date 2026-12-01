@@ -46,6 +46,7 @@ type Props = {
   canUploadEvidence: boolean;
   canSubmit: boolean;
   canDecide: boolean;
+  isProposedPm: boolean;
   canReassign: boolean;
 };
 
@@ -59,6 +60,7 @@ export function HandoverDetail({
   canUploadEvidence,
   canSubmit,
   canDecide,
+  isProposedPm,
   canReassign,
 }: Props) {
   const router = useRouter();
@@ -96,6 +98,7 @@ export function HandoverDetail({
     read();
     return () => observer.disconnect();
   }, []);
+  const decisionKey = useRef<string | null>(null);
   const [dialog, setDialog] = useState<'accept' | 'return' | 'reassign' | null>(null);
   const [reason, setReason] = useState('');
   const [replacement, setReplacement] = useState('');
@@ -190,7 +193,12 @@ export function HandoverDetail({
     setReason('');
     setError('');
     setReplacement('');
+    decisionKey.current = action === 'reassign' ? null : crypto.randomUUID();
     setDialog(action);
+  }
+  function closeDialog() {
+    decisionKey.current = null;
+    setDialog(null);
   }
   async function decide() {
     if (!dialog || busy) return;
@@ -219,7 +227,7 @@ export function HandoverDetail({
                 expectedVersion: record.version,
                 ...(dialog === 'return' ? { reason: reason.trim() } : {}),
               },
-              crypto.randomUUID(),
+              decisionKey.current ?? undefined,
             );
       setRecord(result);
       setPm(result.proposedProjectManagerUserId ?? '');
@@ -230,7 +238,7 @@ export function HandoverDetail({
             ? 'Handover returned'
             : 'Project Manager reassigned',
       );
-      setDialog(null);
+      closeDialog();
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not complete the request.');
@@ -240,7 +248,7 @@ export function HandoverDetail({
   }
 
   const meta = statusMeta[record.status];
-  const review = record.status === 'submitted' && canDecide;
+  const review = record.status === 'submitted' && canDecide && isProposedPm;
   const reassign = canReassign && (record.status === 'submitted' || record.status === 'returned');
   const dialogTitle =
     dialog === 'accept'
@@ -455,7 +463,7 @@ export function HandoverDetail({
       <Dialog
         open={dialog !== null}
         onOpenChange={(open) => {
-          if (!open) setDialog(null);
+          if (!open) closeDialog();
         }}
         title={dialogTitle}
         locked={busy}
@@ -469,7 +477,7 @@ export function HandoverDetail({
         }
         footer={
           <>
-            <Button variant="secondary" disabled={busy} onClick={() => setDialog(null)}>
+            <Button variant="secondary" disabled={busy} onClick={closeDialog}>
               Cancel
             </Button>
             <Button disabled={busy} type="submit" form="handover-decision">

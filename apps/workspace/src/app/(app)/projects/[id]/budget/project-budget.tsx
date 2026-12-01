@@ -2,7 +2,6 @@
 
 import {
   BUDGET_LINE_CATEGORIES,
-  CURRENCIES,
   CreateProjectBudgetBodySchema,
   DecimalString,
   ProjectBudgetDraftSchema,
@@ -16,7 +15,7 @@ import {
 } from '@bos/contracts';
 import { formatMoney } from '@bos/locale';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +29,7 @@ import { FactList, Panel } from '@/components/ui/panel';
 import { Select } from '@/components/ui/select';
 import { Table, Td, Th } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
+import { Tooltip } from '@/components/ui/tooltip';
 
 import styles from './budget.module.css';
 
@@ -105,11 +105,13 @@ function Lines({ budget }: { budget: ProjectBudgetDto }) {
 
 export function ProjectBudget({
   projectId,
+  projectCurrency,
   budgets,
   canWrite,
   canSubmit,
 }: {
   projectId: string;
+  projectCurrency: Currency;
   budgets: ProjectBudgetDto[];
   canWrite: boolean;
   canSubmit: boolean;
@@ -166,6 +168,43 @@ export function ProjectBudget({
     }
   }
 
+  const renderSubmit = (isDirty: boolean) =>
+    draft && canSubmit ? (
+      <Panel
+        title={`Submit ${versionLabel(draft).toLowerCase()} for approval`}
+        description={`Approval required: ${bandLabel(draft.totalNpr)}`}
+        actions={
+          isDirty ? (
+            <Tooltip content="Save draft changes before submitting for approval.">
+              <span tabIndex={0}>
+                <Button disabled>Submit for approval</Button>
+              </span>
+            </Tooltip>
+          ) : (
+            <ConfirmDialog
+              trigger={<Button disabled={busy}>Submit for approval</Button>}
+              title="Submit budget for approval?"
+              description={`The saved budget requires approval from ${bandLabel(draft.totalNpr)}. It cannot be edited while approval is pending.`}
+              confirmLabel="Submit for approval"
+              onConfirm={() =>
+                isDirty
+                  ? false
+                  : request(
+                      `${basePath}/${encodeURIComponent(draft.id)}/submit`,
+                      'POST',
+                      { expectedVersion: draft.version },
+                      'Budget submitted for approval',
+                      crypto.randomUUID(),
+                    )
+              }
+            />
+          )
+        }
+      >
+        <p className={styles.amount}>{money(draft.totalNpr, 'NPR')}</p>
+      </Panel>
+    ) : null;
+
   return (
     <div className={styles.stack}>
       {baseline && (
@@ -204,6 +243,8 @@ export function ProjectBudget({
             editable ? `${editable.id}:${editable.version}` : newRevision ? 'revision' : 'baseline'
           }
           draft={editable}
+          projectCurrency={projectCurrency}
+          renderSubmit={renderSubmit}
           kind={editable?.kind ?? (newRevision ? 'revision' : 'baseline')}
           busy={busy}
           onCancel={newRevision ? () => setNewRevision(false) : undefined}
@@ -228,31 +269,7 @@ export function ProjectBudget({
           }
         />
       )}
-      {draft && canSubmit && (
-        <Panel
-          title={`Submit ${versionLabel(draft).toLowerCase()} for approval`}
-          description={`Approval required: ${bandLabel(draft.totalNpr)}`}
-          actions={
-            <ConfirmDialog
-              trigger={<Button disabled={busy}>Submit for approval</Button>}
-              title="Submit budget for approval?"
-              description={`The saved budget requires approval from ${bandLabel(draft.totalNpr)}. It cannot be edited while approval is pending.`}
-              confirmLabel="Submit for approval"
-              onConfirm={() =>
-                request(
-                  `${basePath}/${encodeURIComponent(draft.id)}/submit`,
-                  'POST',
-                  { expectedVersion: draft.version },
-                  'Budget submitted for approval',
-                  crypto.randomUUID(),
-                )
-              }
-            />
-          }
-        >
-          <p className={styles.amount}>{money(draft.totalNpr, 'NPR')}</p>
-        </Panel>
-      )}
+      {!canWrite && renderSubmit(false)}
       <Panel
         title="Revision history"
         description="Budget versions and variance against the approved reference."
@@ -275,7 +292,7 @@ export function ProjectBudget({
                 <Th>Currency</Th>
                 <Th align="end">Total</Th>
                 <Th align="end">NPR total</Th>
-                <Th align="end">Variance vs baseline</Th>
+                <Th align="end">Variance vs prior approved</Th>
                 <Th>Approval</Th>
                 <Th>Reason</Th>
                 <Th>Lines</Th>
@@ -336,12 +353,16 @@ export function ProjectBudget({
 type Draft = { currency: Currency; lines: ProjectBudgetLine[]; total: string; totalNpr: string };
 function DraftForm({
   draft,
+  projectCurrency,
+  renderSubmit,
   kind,
   busy,
   onSave,
   onCancel,
 }: {
   draft: ProjectBudgetDto | undefined;
+  projectCurrency: Currency;
+  renderSubmit: (isDirty: boolean) => ReactNode;
   kind: BudgetKind;
   busy: boolean;
   onSave: (budget: Draft, reason: string) => Promise<boolean>;
@@ -361,13 +382,27 @@ function DraftForm({
   const total = sum(lines.map((line) => line.amount));
   const totalNpr = sum(lines.map((line) => line.nprEquivalent));
   const budget = { currency, lines, total, totalNpr };
+  const isDirty =
+    !!draft &&
+    (currency !== draft.currency ||
+      lines.length !== draft.lines.length ||
+      lines.some((line, index) => {
+        const saved = draft.lines[index];
+        return (
+          !saved ||
+          line.category !== saved.category ||
+          line.description !== saved.description ||
+          line.amount !== saved.amount ||
+          line.nprEquivalent !== saved.nprEquivalent
+        );
+      }));
 
   const edit = (id: number, change: Partial<ProjectBudgetLine>) =>
     setRows((previous) =>
       previous.map((row) => (row.id === id ? { ...row, line: { ...row.line, ...change } } : row)),
     );
 
-  return (
+  const form = (
     <Panel
       title={
         draft
@@ -385,7 +420,8 @@ function DraftForm({
           const parsed = ProjectBudgetDraftSchema.safeParse(budget);
           if (!parsed.success) {
             toast.error('Check budget lines', {
-              description: parsed.error.issues[0]?.message ?? 'Check the amounts and descriptions.',
+              description:
+                parsed.error.issues[0]?.message ?? 'Check the amounts and descriptions.',
             });
             return;
           }
@@ -409,7 +445,10 @@ function DraftForm({
               <Select
                 {...control}
                 value={currency}
-                options={CURRENCIES.map((value) => ({ value, label: value }))}
+                options={[...new Set<Currency>([projectCurrency, 'NPR'])].map((value) => ({
+                  value,
+                  label: value,
+                }))}
                 disabled={busy}
                 onChange={(event) => {
                   const next = event.target.value as Currency;
@@ -478,7 +517,10 @@ function DraftForm({
                     currency={currency}
                     value={line.amount}
                     onValueChange={(amount) =>
-                      edit(id, { amount, ...(currency === 'NPR' ? { nprEquivalent: amount } : {}) })
+                      edit(id, {
+                        amount,
+                        ...(currency === 'NPR' ? { nprEquivalent: amount } : {}),
+                      })
                     }
                   />
                 )}
@@ -538,5 +580,11 @@ function DraftForm({
         </div>
       </form>
     </Panel>
+  );
+  return (
+    <>
+      {form}
+      {renderSubmit(isDirty)}
+    </>
   );
 }

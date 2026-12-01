@@ -18,6 +18,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
     <ProjectBudget
       key={`${project.id}:${budgets.map((budget) => `${budget.id}:${budget.version}`).join(',')}`}
       projectId={project.id}
+      projectCurrency={project.currency}
       budgets={budgets}
       canWrite={!closed && permissions.has('project.budget.write')}
       canSubmit={!closed && permissions.has('project.budget.submit')}

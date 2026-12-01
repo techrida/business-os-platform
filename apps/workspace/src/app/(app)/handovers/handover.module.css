@@ -42,3 +42,8 @@
   align-items: center;
   justify-content: space-between;
 }
+.file > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

@@ -1,6 +1,6 @@
 import { p5Id } from '@bos/contracts';
 
-import { submitProjectBudget } from '@/lib/api-projects';
+import { getProjectBudget, submitProjectBudget } from '@/lib/api-projects';
 import {
   errorResponse,
   forbiddenOrigin,
@@ -30,6 +30,10 @@ export async function POST(
     return jsonResponse({ error: { message: 'Invalid JSON.' } }, 400);
   }
   try {
+    const existing = await getProjectBudget(session, budgetId);
+    if (existing.projectId !== id) {
+      return jsonResponse({ error: { message: 'Budget not found for this project.' } }, 404);
+    }
     return jsonResponse(
       await submitProjectBudget(session, budgetId, body, req.headers.get('idempotency-key') ?? ''),
     );

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireStaffSession } from '@/lib/bff';
 import { getProject } from '@/lib/api-projects';
 import { getGrants, hasGrant } from '@/lib/grants';
+import { getMeOrNull } from '@/lib/live-permissions';
 import { ApiError } from '@/lib/api';
 import { Panel, FactList, type Fact } from '@/components/ui/panel';
 import { Alert } from '@/components/ui/alert';
@@ -15,12 +16,13 @@ import styles from '../_components/projects.module.css';
 export default async function ProjectOverview({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await requireStaffSession(`/projects/${id}`);
-  const [project, grants, people] = await Promise.all([
+  const [project, grants, me, people] = await Promise.all([
     getProject(session, id).catch((err) => {
       if (err instanceof ApiError && err.status === 404) notFound();
       throw err;
     }),
     getGrants(session),
+    getMeOrNull(session.accessToken),
     projectPeople(session).catch(() => null),
   ]);
   const write = hasGrant(grants, 'project.write');
@@ -59,6 +61,7 @@ export default async function ProjectOverview({ params }: { params: Promise<{ id
     <div className={styles.stack}>
       <Lifecycle
         project={project}
+        isAssignedPm={me?.id === project.projectManagerUserId}
         people={people ?? []}
         permissions={{
           write,

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
+import { getMeOrNull } from '@/lib/live-permissions';
 import { getHandover } from '@/lib/api-projects';
 import { getSalesOrder } from '@/lib/api-billing';
 import { ApiError } from '@/lib/api';
@@ -28,8 +29,9 @@ export default async function DetailPage({ params }: { params: Promise<{ id: str
       </Page>
     );
   }
-  const [grants, people, order] = await Promise.all([
+  const [grants, me, people, order] = await Promise.all([
     getGrants(session),
+    getMeOrNull(session.accessToken),
     handoverPeople(session).catch(() => []),
     getSalesOrder(session, handover.salesOrderId).catch(() => null),
   ]);
@@ -54,6 +56,7 @@ export default async function DetailPage({ params }: { params: Promise<{ id: str
     <HandoverDetail
       key={handover.id}
       handover={handover}
+      isProposedPm={me?.id !== null && me?.id === handover.proposedProjectManagerUserId}
       orderReference={order?.order.number ?? handover.salesOrderId}
       people={people}
       files={files}

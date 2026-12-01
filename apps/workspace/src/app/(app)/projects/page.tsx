@@ -68,7 +68,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       {result.error ? (
         <Alert tone="error" role="alert">
           {result.error.status === 404
-            ? 'Projects list endpoint is not yet available.'
+            ? 'Projects cannot be listed here yet. Open a project from its handover.'
             : result.error.message}
         </Alert>
       ) : (

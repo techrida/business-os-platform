@@ -35,7 +35,7 @@ import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
 
 const CreateHandoverBodySchema = z.strictObject({ salesOrderId: p5Id });
-const IDEMPOTENCY_KEY = /^[A-Za-z0-9-]{8,64}$/;
+const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,200}$/;
 
 function seg(id: string): string {
   if (!p5Id.safeParse(id).success) throw new ApiError(400, 'Invalid id.');

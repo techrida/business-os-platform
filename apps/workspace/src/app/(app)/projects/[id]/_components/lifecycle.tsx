@@ -31,10 +31,12 @@ export function Lifecycle({
   project,
   permissions,
   people,
+  isAssignedPm,
 }: {
   project: ProjectDto;
   permissions: LifecyclePermissions;
   people: MemberOption[];
+  isAssignedPm: boolean;
 }) {
   const router = useRouter();
   const [action, setAction] = useState<Action | null>(null);
@@ -48,7 +50,7 @@ export function Lifecycle({
   const actions: Action[] = [];
   if (allowed('planned', permissions.write))
     actions.push({ label: 'Mark as Planned', path: 'plan' });
-  if (allowed('active', permissions.activate) && project.status === 'planned')
+  if (allowed('active', permissions.activate && isAssignedPm) && project.status === 'planned')
     actions.push({ label: 'Activate Project', path: 'activate' });
   if (allowed('on_hold', permissions.hold))
     actions.push({ label: 'Put on Hold', path: 'hold', reason: true });

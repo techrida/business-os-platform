@@ -26,6 +26,12 @@ export async function POST(req: Request): Promise<Response> {
   if (!isSameOrigin(req)) return forbiddenOrigin();
   const session = await routeSession();
   if (session instanceof Response) return session;
+  if (!session.roles.some((r) => r === 'founder' || r === 'management' || r === 'pmo')) {
+    return jsonResponse(
+      { error: { message: 'Only Founder, Management, or PMO can create a project manually.' } },
+      403,
+    );
+  }
   let body: unknown;
   try {
     body = await req.json();

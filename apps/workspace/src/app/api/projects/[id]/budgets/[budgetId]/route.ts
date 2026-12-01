@@ -23,7 +23,11 @@ export async function GET(
     return jsonResponse({ error: { message: 'Invalid project id.' } }, 400);
   }
   try {
-    return jsonResponse(await getProjectBudget(session, budgetId));
+    const existing = await getProjectBudget(session, budgetId);
+    if (existing.projectId !== id) {
+      return jsonResponse({ error: { message: 'Budget not found for this project.' } }, 404);
+    }
+    return jsonResponse(existing);
   } catch (err) {
     return errorResponse(err);
   }
@@ -47,6 +51,10 @@ export async function PUT(
     return jsonResponse({ error: { message: 'Invalid JSON.' } }, 400);
   }
   try {
+    const existing = await getProjectBudget(session, budgetId);
+    if (existing.projectId !== id) {
+      return jsonResponse({ error: { message: 'Budget not found for this project.' } }, 404);
+    }
     return jsonResponse(await updateProjectBudget(session, budgetId, body));
   } catch (err) {
     return errorResponse(err);
