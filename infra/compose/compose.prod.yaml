@@ -7,10 +7,14 @@
 # Make the .env with `bash infra/scripts/make-prod-env.sh --smtp-url-file <path>` (fresh secrets, mode 0600,
 # idempotent). The file holds the SMTP URL on its first line (`-` reads stdin; on a terminal with no SMTP flag the
 # script prompts without echoing), so the SMTP password never sits in the shell history or the process list.
+# Run it as root on install day with --runtime-dir /var/lib/bos/runtime and the --zitadel-smtp-* flags: ZITADEL
+# takes its mail provider only when the first start creates the instance (zitadel-api below), and admin.pat's 30 days
+# count from the run, not from the first start. The script prints the runtime dir and the admin.pat expiry date.
 # It sets BOS_RUNTIME_DIR, BOS_CA_CERT_PATH and BOS_ZITADEL_ENV_DIR to one absolute runtime directory outside the
-# checkout (default ~/.local/state/bos/runtime), so nothing in production reads the developer directory: the CA file
-# and the seed outputs live there. This file replaces compose.yaml's env_file lists (!override) and CA mounts, so no
-# prod path falls back to ../../.dev: BOS_ZITADEL_ENV_DIR if set, else BOS_RUNTIME_DIR, which is required.
+# checkout (default ~/.local/state/bos/runtime, with a warning), so nothing in production reads the developer
+# directory: the CA file and the seed outputs live there. This file replaces compose.yaml's env_file lists
+# (!override) and CA mounts, so no prod path falls back to ../../.dev: BOS_ZITADEL_ENV_DIR if set, else
+# BOS_RUNTIME_DIR, which is required.
 # No dev content is needed: base + prod (+ edge) render and start without a .dev folder, without compose.dev.yaml,
 # mailpit or the dev seed (seed-zitadel and k6 live in compose.dev.yaml only).
 #
@@ -74,7 +78,8 @@
 #      authenticating), tries to revoke that account's PATs (best effort: after the deactivation ZITADEL may refuse),
 #      and deletes admin.pat. The Login UI's own PAT (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs
 #      it.
-#      The bootstrap re-mints the provisioner PAT whenever fewer than 30 days remain on it. api and worker must run
+#      The bootstrap re-mints the provisioner PAT whenever fewer than 30 days remain on it, and when the saved one is
+#      not the mint recorded in bootstrap-prod.state and not the provisioner's only PAT. api and worker must run
 #      with the saved token before finalize revokes the others: after any bootstrap run that re-minted it, recreate
 #      them first (`... up -d --force-recreate api worker`), then finalize with `--api-recreated`. Finalize cannot see
 #      which token they hold, so it revokes the provisioner's other PATs only with that flag, and never in the run
@@ -111,13 +116,13 @@
 #
 #   service          profile  limit     source     notes
 #   postgres         core      768 MiB  prod       shared_buffers=256MB, effective_cache_size=512MB, work_mem=4MB
-#   backup-scheduler core       64 MiB  base       sleeps; pgbackrest runs for a few minutes a day
+#   backup-scheduler core       96 MiB  prod       pgBackRest and restic run sequentially
 #   valkey           core      256 MiB  base       maxmemory 192mb (noeviction), so 64 MiB headroom
 #   valkey-oidc      core       64 MiB  base       maxmemory 32mb
 #   zitadel-api      core      512 MiB  prod       base 960 MiB was a first guess; measure with `docker stats`
 #   zitadel-login    core      256 MiB  prod       Next.js Login V2 UI
 #   caddy            core       96 MiB  prod
-#   core total                2016 MiB
+#   core total                2048 MiB
 #   clamav           files    1792 MiB  base       do not go lower: signature load OOMs. clamd.conf sets
 #                                                  ConcurrentDatabaseReload no, so a reload does not double it
 #   files total               1792 MiB
@@ -130,7 +135,7 @@
 #                                                  is OOM-killed
 #   app total                 1792 MiB
 #   ---------------------------------------------------------------
-#   core + files + app        5600 MiB  = 5.47 GiB <= 5632 MiB (32 MiB spare)
+#   core + files + app        5632 MiB  = 5.5 GiB
 #   migrate          app       256 MiB  base       one-shot, outside the sum
 
 x-restart: &restart
@@ -174,6 +179,10 @@ services:
           memory: 768M
   backup-scheduler:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 96M
   valkey:
     <<: *restart
   valkey-oidc:

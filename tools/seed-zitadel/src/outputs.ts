@@ -1,5 +1,17 @@
 // Everything the seed writes to `.dev/`, plus the token inspection used for risk R7.
-import { chmod, chown, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  chown,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  type FileHandle,
+} from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 
 import { z } from 'zod';
@@ -24,6 +36,58 @@ export interface DevFiles {
 export class DevDir implements DevFiles {
   constructor(private readonly dir: string) {}
 
+  async withBootstrapLock(run: () => Promise<void>): Promise<void> {
+    await mkdir(this.dir, { recursive: true, mode: 0o700 });
+    const path = join(this.dir, 'bootstrap-prod.lock');
+    let handle: FileHandle;
+    try {
+      handle = await open(path, 'wx', 0o600);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      throw new Error(
+        `Another bootstrap-prod run may be in progress (lock: ${path}; on the host, bootstrap-prod.lock in the ` +
+          'runtime directory, /var/lib/bos/runtime by default). If a run crashed, check docker ps and delete the ' +
+          'lock by hand only after confirming no bootstrap-prod container is running.',
+      );
+    }
+    const stamp =
+      JSON.stringify({
+        run: randomUUID(),
+        pid: process.pid,
+        hostname: hostname(),
+        time: new Date().toISOString(),
+      }) + '\n';
+    try {
+      try {
+        await handle.writeFile(stamp);
+      } finally {
+        await handle.close();
+      }
+      await this.fixPermissions(path);
+      await run();
+    } finally {
+      await this.releaseBootstrapLock(path, stamp);
+    }
+  }
+
+  /**
+   * Deletes the lock only if it still holds this run's stamp: someone may have deleted it by hand, and another run
+   * may hold a new one. A failure here is reported, never thrown, so it cannot replace the run's own result or error.
+   */
+  private async releaseBootstrapLock(path: string, stamp: string): Promise<void> {
+    try {
+      const current = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (current === stamp) await rm(path, { force: true });
+    } catch (error) {
+      console.error(
+        `bootstrap-prod: could not remove the lock ${path}: ${(error as Error).message}`,
+      );
+    }
+  }
+
   async read(name: string): Promise<string | undefined> {
     try {
       return await readFile(join(this.dir, name), 'utf8');
@@ -40,17 +104,42 @@ export class DevDir implements DevFiles {
     }
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     // Temp file plus rename: a crash mid-write leaves the old file whole, and some of these files hold
-    // secrets ZITADEL shows only once.
+    // secrets ZITADEL shows only once. The fsyncs make that hold for a power loss too: the data reaches disk
+    // before the rename can expose it, and the rename itself once the directory is synced, where it can be.
     const temp = join(this.dir, `.${name}.${process.pid}.tmp`);
     try {
-      await writeFile(temp, content, { mode: 0o600 });
+      const handle = await open(temp, 'w', 0o600);
+      try {
+        await handle.writeFile(content, 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
       await this.fixPermissions(temp);
       await rename(temp, join(this.dir, name));
     } catch (error) {
       await rm(temp, { force: true });
       throw error;
     }
+    await this.syncDir();
     return true;
+  }
+
+  /**
+   * Best effort. Windows cannot open or fsync a directory, and Docker Desktop bind mounts can refuse it too. The
+   * rename has already happened and the file it exposed is complete, so a failure here must not report the write
+   * as failed: the caller would then treat a token that is on disk as lost.
+   */
+  private async syncDir(): Promise<void> {
+    let handle: FileHandle | undefined;
+    try {
+      handle = await open(this.dir, 'r');
+      await handle.sync();
+    } catch {
+      // Best effort, see above.
+    } finally {
+      await handle?.close().catch(() => undefined);
+    }
   }
 
   private async fixPermissions(path: string): Promise<void> {

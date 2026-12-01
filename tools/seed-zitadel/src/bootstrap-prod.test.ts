@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,6 +63,7 @@ const ADMIN_USERNAME = 'bootstrap-admin@bos.techrida.com';
 const ADMIN_PASSWORD = 'Strong-Passw0rd!';
 const ADMIN_EMAIL = 'kuu@techrida.com';
 const STATE_FILE = 'bootstrap-prod.state';
+const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
 /** An org's own login policy. A custom one is a copy of the instance policy taken when it was created. */
 interface FakeOrgPolicy {
@@ -88,6 +90,8 @@ class FakeProdZitadel implements ProdApi {
   readonly members = new Map<string, string[]>();
   readonly iamMembers = new Map<string, string[]>();
   readonly pats = new Map<string, PatInfo[]>();
+  /** PAT values ZITADEL accepts, and whom each one authenticates as. */
+  readonly tokenOwners = new Map<string, { userId: string; tokenId: string }>();
   readonly targets: TargetInfo[] = [];
   readonly apps = new Map<string, AppInfo>();
   loginPolicy: LoginPolicy = { forceMfa: false };
@@ -368,7 +372,16 @@ class FakeProdZitadel implements ProdApi {
     this.mutate();
     const tokenId = this.id('pat');
     this.pats.set(userId, [...(this.pats.get(userId) ?? []), { id: tokenId, expirationDate }]);
-    return Promise.resolve({ tokenId, token: `pat-token-secret-${tokenId}` });
+    const token = `pat-token-secret-${tokenId}`;
+    this.tokenOwners.set(token, { userId, tokenId });
+    return Promise.resolve({ tokenId, token });
+  }
+  /** GET /auth/v1/users/me sent with `token` instead of admin.pat. */
+  whoAmIWithToken(token: string): Promise<UserInfo & { orgId: string }> {
+    const owner = this.tokenOwners.get(token);
+    const user = owner === undefined ? undefined : this.users.get(owner.userId);
+    if (!user) return Promise.reject(new ZitadelError('/auth/v1/users/me', 401, 'unauthenticated'));
+    return Promise.resolve({ ...this.reported(user), orgId: user.orgId });
   }
   listAllPats(userId: string): Promise<PatInfo[]> {
     return this.listPats(userId);
@@ -400,6 +413,9 @@ class FakeProdZitadel implements ProdApi {
     }
     this.mutate();
     this.removedPats.push(tokenId);
+    for (const [token, owner] of this.tokenOwners) {
+      if (owner.tokenId === tokenId) this.tokenOwners.delete(token);
+    }
     this.pats.set(
       userId,
       (this.pats.get(userId) ?? []).filter((p) => p.id !== tokenId),
@@ -460,6 +476,7 @@ function setup(files: DevFiles = new MemFiles()) {
     workspaceUrl: 'https://app.bos.techrida.com',
     portalUrl: 'https://portal.bos.techrida.com',
     hostHeader: 'auth.bos.techrida.com',
+    whoAmIWithToken: (token) => api.whoAmIWithToken(token),
     firstInstanceAdminUsername: ADMIN_USERNAME,
     firstAdmin: {
       email: ADMIN_EMAIL,
@@ -878,6 +895,71 @@ describe('runProdBootstrap', () => {
     expect(saved).toMatch(/^pat-token-secret-/);
   });
 
+  it('mints a fresh provisioner PAT when the saved id is listed but the saved value does not authenticate', async () => {
+    const { files, deps } = setup();
+    await runProdBootstrap(deps);
+    const saved = parseEnv(await files.read(API_ENV_FILE));
+    await files.write(
+      API_ENV_FILE,
+      renderEnv({ ...saved, ZITADEL_PROVISIONER_TOKEN: 'hand-repaired-wrong-value' }),
+    );
+    const run = await runProdBootstrap(deps);
+    expect(run.provisionerTokenMinted).toBe(true);
+    expect(run.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
+    const after = parseEnv(await files.read(API_ENV_FILE));
+    expect(after['ZITADEL_PROVISIONER_TOKEN']).toMatch(/^pat-token-secret-/);
+    expect(after['ZITADEL_PROVISIONER_TOKEN_ID']).not.toBe(saved['ZITADEL_PROVISIONER_TOKEN_ID']);
+  });
+
+  it.each([
+    ['no record of a mint', () => ({})],
+    [
+      'a record of another mint',
+      () => ({ PROVISIONER_TOKEN_ID: 'pat-other', PROVISIONER_TOKEN_SHA256: sha256('other') }),
+    ],
+  ])(
+    'mints and records a fresh provisioner PAT instead of reusing a live saved one with %s while the provisioner has other PATs',
+    async (_label, record) => {
+      const { api, files, deps } = setup();
+      await runProdBootstrap(deps);
+      const forget = async (patch: Record<string, string>) => {
+        const {
+          PROVISIONER_TOKEN_ID: _id,
+          PROVISIONER_TOKEN_SHA256: _sha,
+          ...rest
+        } = parseEnv(await files.read(STATE_FILE));
+        await files.write(STATE_FILE, renderEnv({ ...rest, ...patch }));
+      };
+      await forget(record());
+      const provisionerId = api.userIdOf(PROVISIONER_USER);
+      api.pats.set(provisionerId, [
+        { id: 'pat-held-by-api' },
+        ...(api.pats.get(provisionerId) ?? []),
+      ]);
+      const before = parseEnv(await files.read(API_ENV_FILE));
+      const run = await runProdBootstrap(deps);
+      expect(run.provisionerTokenMinted).toBe(true);
+      const after = parseEnv(await files.read(API_ENV_FILE));
+      expect(after['ZITADEL_PROVISIONER_TOKEN_ID']).not.toBe(
+        before['ZITADEL_PROVISIONER_TOKEN_ID'],
+      );
+      expect(parseEnv(await files.read(STATE_FILE))).toMatchObject({
+        PROVISIONER_TOKEN_ID: after['ZITADEL_PROVISIONER_TOKEN_ID'],
+        PROVISIONER_TOKEN_SHA256: sha256(after['ZITADEL_PROVISIONER_TOKEN'] ?? ''),
+      });
+
+      // Alone, an unrecorded saved PAT is reused: nothing else could be revoked in its place.
+      await forget({});
+      api.pats.set(
+        provisionerId,
+        (api.pats.get(provisionerId) ?? []).filter(
+          (p) => p.id === after['ZITADEL_PROVISIONER_TOKEN_ID'],
+        ),
+      );
+      expect((await runProdBootstrap(deps)).provisionerTokenMinted).toBe(false);
+    },
+  );
+
   it('mints a fresh provisioner PAT when the saved one has expired', async () => {
     const { api, files, deps } = setup();
     await runProdBootstrap(deps);
@@ -1054,6 +1136,8 @@ describe('finalizeProdBootstrap', () => {
       removed,
       deps: {
         api: ctx.api,
+        files: ctx.files,
+        whoAmIWithToken: (token: string) => ctx.api.whoAmIWithToken(token),
         bootstrap,
         adminUsername: ADMIN_USERNAME,
         apiRecreated: true,
@@ -1082,6 +1166,18 @@ describe('finalizeProdBootstrap', () => {
       `revoked a PAT of ${BOOTSTRAP_SA_USER} (id sa-pat-1)`,
       'deleted /zitadel/admin/admin.pat',
     ]);
+  });
+
+  it('records that it finalized in the state file before it deletes admin.pat', async () => {
+    const { files, deps } = await finalizeDeps();
+    const markerAtRemoval: (string | undefined)[] = [];
+    await finalizeProdBootstrap({
+      ...deps,
+      removeFile: async () => {
+        markerAtRemoval.push(parseEnv(await files.read(STATE_FILE))['FINALIZED_AT']);
+      },
+    });
+    expect(markerAtRemoval).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d/)]);
   });
 
   it('still deletes admin.pat when revocation answers 401 after the deactivation', async () => {
@@ -1332,6 +1428,195 @@ describe('finalizeProdBootstrap', () => {
     expect(logs.join('\n')).not.toContain('pat-token-secret');
   });
 
+  it('records the id and the sha256 of the provisioner PAT it mints, never the value, and then revokes the others', async () => {
+    const { api, files, deps } = await finalizeDeps();
+    const saved = parseEnv(await files.read(API_ENV_FILE));
+    const value = saved['ZITADEL_PROVISIONER_TOKEN'] ?? '';
+    const stateText = (await files.read(STATE_FILE)) ?? '';
+    expect(parseEnv(stateText)).toMatchObject({
+      PROVISIONER_TOKEN_ID: saved['ZITADEL_PROVISIONER_TOKEN_ID'],
+      PROVISIONER_TOKEN_SHA256: sha256(value),
+    });
+    expect(stateText).not.toContain(value);
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    expect(await finalizeProdBootstrap(deps)).toContain(
+      `revoked 1 old PAT(s) of ${PROVISIONER_USER}`,
+    );
+    expect(api.pats.get(provisionerId)?.map((p) => p.id)).toEqual([
+      saved['ZITADEL_PROVISIONER_TOKEN_ID'],
+    ]);
+  });
+
+  it('keeps admin.pat if the saved token changes just before service account deactivation', async () => {
+    const { api, files, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat' }]);
+    const listPats = api.listPats.bind(api);
+    vi.spyOn(api, 'listPats').mockImplementation(async (userId) => {
+      if (userId === api.userIdOf(BOOTSTRAP_SA_USER)) {
+        const saved = parseEnv(await files.read(API_ENV_FILE));
+        await files.write(
+          API_ENV_FILE,
+          renderEnv({ ...saved, ZITADEL_PROVISIONER_TOKEN: 'changed' }),
+        );
+      }
+      return listPats(userId);
+    });
+    await expect(finalizeProdBootstrap(deps)).rejects.toThrow(
+      /saved provisioner PAT.*changed.*Done so far:.*retired first-instance admin.*revoked 1 old PAT.*admin\.pat.*kept/i,
+    );
+    expect(api.removedPats).toEqual(['old-pat']);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
+  it('keeps the service account and admin.pat when the saved provisioner PAT fails its re-check after the revocation', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    let checks = 0;
+    const error = await finalizeProdBootstrap({
+      ...deps,
+      whoAmIWithToken: (token: string) =>
+        ++checks === 1
+          ? api.whoAmIWithToken(token)
+          : Promise.reject(new ZitadelError('/auth/v1/users/me', 401, 'unauthenticated')),
+    }).then(
+      () => '',
+      (e: Error) => e.message,
+    );
+    expect(checks).toBe(2);
+    expect(error).toMatch(/no longer authenticates as/);
+    expect(error).toMatch(/admin\.pat (is|are) kept/);
+    expect(api.removedPats).toEqual(['old-pat-1']);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
+  it('keeps the service account and admin.pat while a revoked provisioner PAT is still listed', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    // A list that lags the revocation: the re-check could still pass on a token that is about to stop working.
+    const listAllPats = api.listAllPats.bind(api);
+    api.listAllPats = async (userId) => [
+      ...(await listAllPats(userId)),
+      ...(userId === provisionerId && api.removedPats.includes('old-pat-1')
+        ? [{ id: 'old-pat-1' }]
+        : []),
+    ];
+    const error = await finalizeProdBootstrap(deps).then(
+      () => '',
+      (e: Error) => e.message,
+    );
+    expect(error).toMatch(/still lists/);
+    expect(error).toMatch(/admin\.pat (is|are) kept/);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
+  it('treats a 404 for an old provisioner PAT as already revoked, as on a finalize rerun after a lagging list', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    // The earlier run revoked it; ZITADEL's list still showed it, and the revoke now answers 404.
+    const removePat = api.removePat.bind(api);
+    api.removePat = async (userId, tokenId) => {
+      await removePat(userId, tokenId);
+      if (tokenId === 'old-pat-1') throw new ZitadelError('/pats', 404, 'not found');
+    };
+    const done = await finalizeProdBootstrap(deps);
+    expect(done).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(true);
+    expect(removed.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['the state file records the kept PAT', false],
+    ['the state file records no mint', true],
+  ])(
+    'refuses, revoking nothing and keeping admin.pat, when the saved value is the live PAT it would revoke and %s',
+    async (_label, forgetMint) => {
+      const { api, files, removed, deps } = await finalizeDeps();
+      const provisionerId = api.userIdOf(PROVISIONER_USER);
+      // Two live PATs for the provisioner: the saved value is an earlier mint's, the saved id the newer one.
+      const stale = await api.addPat(provisionerId, '2027-11-01T00:00:00Z');
+      await files.write(
+        API_ENV_FILE,
+        renderEnv({
+          ...parseEnv(await files.read(API_ENV_FILE)),
+          ZITADEL_PROVISIONER_TOKEN: stale.token,
+        }),
+      );
+      if (forgetMint) {
+        const {
+          PROVISIONER_TOKEN_ID: _id,
+          PROVISIONER_TOKEN_SHA256: _sha,
+          ...rest
+        } = parseEnv(await files.read(STATE_FILE));
+        await files.write(STATE_FILE, renderEnv(rest));
+      }
+      const before = api.mutations;
+      const error = await finalizeProdBootstrap(deps).then(
+        () => '',
+        (e: Error) => e.message,
+      );
+      expect(error).toMatch(/run bootstrap-prod again/i);
+      expect(error).toMatch(/Nothing was retired or revoked/);
+      expect(error).not.toContain(stale.token);
+      expect(api.mutations).toBe(before);
+      expect(api.removedPats).toEqual([]);
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['a value ZITADEL rejects (401)', (_api: FakeProdZitadel) => 'hand-repaired-wrong-value'],
+    [
+      'a value that authenticates as another account',
+      (api: FakeProdZitadel) => {
+        api.tokenOwners.set('someone-elses-token', {
+          userId: api.userIdOf(BOOTSTRAP_SA_USER),
+          tokenId: 'sa-pat-1',
+        });
+        return 'someone-elses-token';
+      },
+    ],
+    [
+      'a value whose check fails on the network',
+      (api: FakeProdZitadel) => {
+        api.whoAmIWithToken = () => Promise.reject(new Error('connect ECONNREFUSED'));
+        return 'any-value';
+      },
+    ],
+  ])(
+    'refuses, retiring and revoking nothing and keeping admin.pat, when the saved provisioner PAT id is listed but the saved token is %s',
+    async (_label, corrupt) => {
+      const { api, files, removed, deps } = await finalizeDeps();
+      const value = corrupt(api);
+      await files.write(
+        API_ENV_FILE,
+        renderEnv({
+          ...parseEnv(await files.read(API_ENV_FILE)),
+          ZITADEL_PROVISIONER_TOKEN: value,
+        }),
+      );
+      const before = api.mutations;
+      const error = await finalizeProdBootstrap(deps).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(String(error)).toMatch(/saved provisioner PAT .* does not authenticate as/);
+      expect(String(error)).not.toContain(value);
+      expect(api.mutations).toBe(before);
+      expect(api.deactivated.size).toBe(0);
+      expect(api.removedPats).toEqual([]);
+      expect(removed).toEqual([]);
+    },
+  );
+
   it('refuses, revoking nothing, when the saved provisioner PAT id is unknown', async () => {
     const { api, removed, deps } = await finalizeDeps();
     const provisionerId = api.userIdOf(PROVISIONER_USER);
@@ -1372,6 +1657,8 @@ describe('finalizeProdBootstrap', () => {
     ) =>
       finalizeProdBootstrap({
         api,
+        files,
+        whoAmIWithToken: (token: string) => api.whoAmIWithToken(token),
         bootstrap,
         adminUsername: ADMIN_USERNAME,
         apiRecreated,
@@ -1427,14 +1714,22 @@ describe('finalizeProdBootstrap', () => {
       const ctx = setup();
       const first = await runProdBootstrap(ctx.deps);
       expect(first.provisionerTokenMinted).toBe(true);
+      const {
+        PROVISIONER_TOKEN_ID: _id,
+        PROVISIONER_TOKEN_SHA256: _sha,
+        ...unrecorded
+      } = parseEnv(await ctx.files.read(STATE_FILE));
+      await ctx.files.write(STATE_FILE, renderEnv(unrecorded));
       const provisionerId = ctx.api.userIdOf(PROVISIONER_USER);
       ctx.api.pats.set(provisionerId, [...extraPats, ...(ctx.api.pats.get(provisionerId) ?? [])]);
-      const second = await runProdBootstrap(ctx.deps);
-      expect(second.provisionerTokenMinted).toBe(false);
+      // A later run by a release that recorded no mint: it reused the saved PAT.
+      const second = { ...first, provisionerTokenMinted: false };
       const removed: string[] = [];
       const finalize = (apiRecreated: boolean) =>
         finalizeProdBootstrap({
           api: ctx.api,
+          files: ctx.files,
+          whoAmIWithToken: (token: string) => ctx.api.whoAmIWithToken(token),
           bootstrap: second,
           adminUsername: ADMIN_USERNAME,
           apiRecreated,
@@ -1462,9 +1757,17 @@ describe('finalizeProdBootstrap', () => {
       expect(removed).toEqual([]);
     });
 
-    it('revokes it with --api-recreated, and needs no flag when there is nothing to revoke', async () => {
+    it('refuses it even with --api-recreated until bootstrap records a fresh mint, and needs neither when there is nothing to revoke', async () => {
       const held = await afterUnrecordedMint([{ id: 'pat-held-by-api' }]);
-      expect(await held.finalize(true)).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
+      const refusal = await held.finalize(true).then(
+        () => '',
+        (error: Error) => error.message,
+      );
+      expect(refusal).toMatch(/records no mint/);
+      expect(refusal).toMatch(/Run bootstrap-prod again \(it mints and records a new PAT\)/);
+      expect(held.api.removedPats).toEqual([]);
+      expect(held.api.deactivated.size).toBe(0);
+      expect(held.removed).toEqual([]);
       const alone = await afterUnrecordedMint([]);
       expect(await alone.finalize(false)).not.toContainEqual(
         expect.stringMatching(/revoked .* old PAT/),
@@ -1582,4 +1885,124 @@ describe('first admin password on the command line', () => {
       /--admin-password-file/,
     );
   });
+});
+
+describe('main after a finalize', () => {
+  let dir: string | undefined;
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+
+  /** A runtime dir and an admin.pat path that does not exist, as after a finalize deleted it. */
+  async function withoutAdminPat(state: string | undefined) {
+    const runtime = await mkdtemp(join(tmpdir(), 'bos-bootstrap-prod-'));
+    dir = runtime;
+    vi.stubEnv('OIDC_ISSUER', 'https://auth.bos.techrida.com');
+    vi.stubEnv('WORKSPACE_PUBLIC_URL', 'https://app.bos.techrida.com');
+    vi.stubEnv('PORTAL_PUBLIC_URL', 'https://portal.bos.techrida.com');
+    vi.stubEnv('ZITADEL_ADMIN_PAT_FILE', join(runtime, 'admin.pat'));
+    vi.stubEnv('BOS_RUNTIME_DIR', runtime);
+    vi.stubEnv('BOS_FIRST_ADMIN_EMAIL', '');
+    if (state !== undefined) await new DevDir(runtime).write(STATE_FILE, state);
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+      lines.push(String(line));
+    });
+    return { runtime, lines };
+  }
+
+  it('refuses both modes before reading credentials when another run owns the lock', async () => {
+    const { runtime } = await withoutAdminPat(undefined);
+    const files = new DevDir(runtime);
+    const path = join(runtime, 'bootstrap-prod.lock');
+    await files.write('bootstrap-prod.lock', 'other run');
+    vi.stubEnv('BOS_FIRST_ADMIN_EMAIL', ADMIN_EMAIL);
+    const writes = vi.spyOn(DevDir.prototype, 'write');
+    for (const args of [[], ['--finalize']]) {
+      const error = await main([...args, '--admin-password-file', join(runtime, 'absent')]).then(
+        () => '',
+        (e: Error) => e.message,
+      );
+      expect(error).toContain(path);
+      expect(error).toMatch(/another bootstrap-prod run may be in progress/i);
+      expect(error).toContain('docker ps');
+      expect(error).toMatch(/by hand|manually/i);
+    }
+    expect(writes).not.toHaveBeenCalled();
+    expect(await readdir(runtime)).toEqual(['bootstrap-prod.lock']);
+    expect(await files.read('bootstrap-prod.lock')).toBe('other run');
+  });
+
+  it.each([
+    ['success', renderEnv({ FINALIZED_AT: NOW.toISOString() })],
+    ['an error', undefined],
+  ] as const)(
+    'holds the lock while reading state and releases it after %s',
+    async (_outcome, state) => {
+      const { runtime } = await withoutAdminPat(state);
+      const read = DevDir.prototype.read;
+      let owner: string | undefined;
+      vi.spyOn(DevDir.prototype, 'read').mockImplementation(async function (this: DevDir, name) {
+        if (name === STATE_FILE) owner = await read.call(this, 'bootstrap-prod.lock');
+        return read.call(this, name);
+      });
+      const run = main(['--finalize']);
+      if (state) await expect(run).resolves.toBeUndefined();
+      else await expect(run).rejects.toThrow(/admin PAT file .* is missing/);
+      expect(owner).toBeDefined();
+      const metadata = JSON.parse(owner ?? '{}') as { pid: number; hostname: string; time: string };
+      expect(metadata.pid).toBe(process.pid);
+      expect(metadata.hostname).toBeTruthy();
+      expect(new Date(metadata.time).toISOString()).toBe(metadata.time);
+      expect(await new DevDir(runtime).read('bootstrap-prod.lock')).toBeUndefined();
+    },
+  );
+
+  it('says "already finalized" and succeeds, touching nothing, when the state file records the finalize', async () => {
+    const state = renderEnv({
+      FIRST_INSTANCE_ADMIN_USER_ID: 'user-1',
+      FINALIZED_AT: NOW.toISOString(),
+    });
+    const { runtime, lines } = await withoutAdminPat(state);
+    await expect(main(['--finalize'])).resolves.toBeUndefined();
+    expect(lines.join('\n')).toMatch(/already finalized/);
+    expect(await readdir(runtime)).toEqual([STATE_FILE]);
+    expect(await new DevDir(runtime).read(STATE_FILE)).toBe(state);
+  });
+
+  it('refuses a plain bootstrap run after finalize, so a forgotten admin.pat during renewal is not read as success', async () => {
+    const state = renderEnv({
+      FIRST_INSTANCE_ADMIN_USER_ID: 'user-1',
+      FINALIZED_AT: NOW.toISOString(),
+    });
+    const { runtime } = await withoutAdminPat(state);
+    const message = await main([]).then(
+      () => '',
+      (error: Error) => error.message,
+    );
+    expect(message).toMatch(/already finalized/);
+    expect(message).toMatch(/admin\.pat/);
+    expect(await readdir(runtime)).toEqual([STATE_FILE]);
+  });
+
+  it.each([
+    ['no state file', undefined],
+    ['a state file without the finalize marker', 'FIRST_INSTANCE_ADMIN_USER_ID=user-1\n'],
+  ])(
+    'fails with a clear message, not a raw ENOENT, when admin.pat is missing and there is %s',
+    async (_label, state) => {
+      const { runtime } = await withoutAdminPat(state);
+      const message = await main(['--finalize']).then(
+        () => '',
+        (error: Error) => error.message,
+      );
+      expect(message).toMatch(/admin PAT file .*admin\.pat is missing/);
+      expect(message).toMatch(/ZITADEL_ADMIN_PAT_FILE/);
+      expect(message).not.toMatch(/^ENOENT/);
+      expect(await readdir(runtime)).toEqual(state === undefined ? [] : [STATE_FILE]);
+    },
+  );
 });

@@ -3,16 +3,20 @@
 #   - Every secret is generated here; none is ever printed (only key names are).
 #   - Re-running is safe: a key that already has a value is kept as it is. Only missing or empty keys are filled,
 #     so flags only matter for keys the file does not have yet.
-#   - The file is mode 0600 after every run, written through a temp file in the same directory.
+#   - The file is mode 0600 after every run, written through a temp file in the same directory and synced.
 #   - The runtime directory (edge CA + bootstrap outputs) is created as the caller, mode 0700, and stored as an
 #     absolute path, so compose resolves it the same from any working directory. It defaults to a directory outside
 #     the checkout (so never in a Docker build context); once the .env names one, re-runs reuse it from anywhere.
-#   - Operator text that may hold `$`, spaces or quotes (SMTP_URL, MAIL_FROM, CADDY_TRUSTED_PROXIES, the paths and
-#     the admin username) is written single-quoted, which compose reads literally: a `$` in an SMTP password is never
-#     interpolated. A value with a single quote, a newline, a carriage return or a trailing backslash is refused.
+#   - Operator text that may hold `$`, spaces or quotes (SMTP_URL, MAIL_FROM, CADDY_TRUSTED_PROXIES, the paths, the
+#     admin username and the ZITADEL_SMTP_* text) is written single-quoted, which compose reads literally: a `$` in an
+#     SMTP password is never interpolated. A value with a single quote, a newline, a carriage return or a trailing
+#     backslash is refused, and so is an existing SMTP_URL or ZITADEL_SMTP_PASSWORD with a `$` outside single quotes.
 #   - The runtime directory is refused inside this repository checkout, where a `COPY . .` build or a `git add`
 #     could pick up its secrets. Run from an unpacked release bundle (scripts/make-prod-env.sh), it is refused
 #     inside the bundle instead, which the next release replaces.
+#   - The runtime directory holds secrets (the bootstrap's env files). Its path is printed on every run, with a loud
+#     warning when it is under $HOME or /home: production keeps it at /var/lib/bos/runtime, made by root with mode
+#     0700 (run the script as root with --runtime-dir /var/lib/bos/runtime).
 # Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE, nor
 # BOS_FIRST_ADMIN_PASSWORD: the operator adds that for the first bootstrap run and deletes it from the .env after
 # --finalize (the bootstrap reads it only when it creates the first admin; see compose.prod.yaml, step 6).
@@ -20,6 +24,10 @@
 # Usage (repo root):
 #   bash infra/scripts/make-prod-env.sh --smtp-url-file <path> [--out .env] ...
 #   (or run it in a terminal without an SMTP flag: it asks for the URL without echoing it)
+# Production, as root, on install day (see --pat-expiration):
+#   bash infra/scripts/make-prod-env.sh --runtime-dir /var/lib/bos/runtime --smtp-url-file <path> \
+#     --zitadel-smtp-host <host:port> --zitadel-smtp-from <addr> [--zitadel-smtp-user <user> \
+#     --zitadel-smtp-password-file <path>] ...
 # Flags (defaults in brackets):
 #   --out <path> [.env]                    --entry-host <host> [bos.techrida.com]
 #   --auth-host <host> [auth.bos.techrida.com]      --app-host <host> [app.bos.techrida.com]
@@ -27,8 +35,10 @@
 #   --mail-host <host> [mail.bos.techrida.com]      --bind-addr <addr> [127.0.0.1]
 #   --https-port <port> [8443]             --trusted-proxies <cidrs> ['172.30.10.1/32']: the pinned edge
 #     network's gateway (compose.prod.yaml), which is the peer Caddy sees for the host edge's connections
-#   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]
-#   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
+#   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]:
+#     production passes /var/lib/bos/runtime; the default, under the home directory, is for trying things out
+#   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT. The 30 days
+#     count from this run, not from the first start, so make the .env on install day (the date is printed)
 #   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
 #   --smtp-url-file <path> [none]: read SMTP_URL (it holds the SMTP password) from the first line of a file; `-`
 #     reads it from a piped stdin (refused on a terminal, where it would echo; use the prompt). Without it, a run
@@ -36,6 +46,16 @@
 #     compose refuses to start until it is set.
 #   --smtp-url <url> is refused: the password would land in the shell history and the process list.
 #   --mail-from <addr> ['Business OS <no-reply@bos.techrida.com>']
+#   ZITADEL's own mail (invites, password resets), applied only when the first start creates the ZITADEL instance, so
+#   they must be in the .env before that start. Host and sender are required: without them the run is refused.
+#   --zitadel-smtp-host <host:port> [none]      --zitadel-smtp-from <addr> [none]
+#   --zitadel-smtp-from-name <name> [Business OS]   --zitadel-smtp-tls <true|false> [true]
+#   --zitadel-smtp-user <user> [none]
+#   --zitadel-smtp-password-file <path> [none]: the SMTP password from the first line of a file; `-` reads a piped
+#     stdin (not together with --smtp-url-file -). --zitadel-smtp-password <pw> is refused, as --smtp-url is.
+#     The user and the password come both or neither, counting values already in the .env; one alone is refused.
+#   --no-zitadel-smtp (no value): write the .env without a ZITADEL mail provider. ZITADEL then sends no invites or
+#     password resets until one is added in its console (Instance settings, Email Providers).
 #   --admin-username <name> [bootstrap-admin@bos.techrida.com]
 #   --allow-any-host (no value): accept host names outside bos.techrida.com. Without it every host (from the flags or
 #     the existing .env) must be bos.techrida.com or end in .bos.techrida.com: the Caddyfile sends HSTS with
@@ -75,6 +95,14 @@ smtp_url_file=
 mail_from='Business OS <no-reply@bos.techrida.com>'
 admin_username=bootstrap-admin@bos.techrida.com
 allow_any_host=
+zitadel_smtp_host=
+zitadel_smtp_from=
+zitadel_smtp_from_name='Business OS'
+zitadel_smtp_tls=true
+zitadel_smtp_user=
+zitadel_smtp_password=
+zitadel_smtp_password_file=
+no_zitadel_smtp=
 
 die() {
   echo "make-prod-env: $*" >&2
@@ -88,7 +116,9 @@ flag_name() {
   case ${1%%=*} in
     --out | --entry-host | --auth-host | --app-host | --api-host | --portal-host | --mail-host | --bind-addr | \
       --https-port | --trusted-proxies | --runtime-dir | --pat-expiration | --login-pat-expiration | \
-      --smtp-url | --smtp-url-file | --mail-from | --admin-username | --allow-any-host)
+      --smtp-url | --smtp-url-file | --mail-from | --admin-username | --allow-any-host | \
+      --zitadel-smtp-host | --zitadel-smtp-from | --zitadel-smtp-from-name | --zitadel-smtp-tls | \
+      --zitadel-smtp-user | --zitadel-smtp-password | --zitadel-smtp-password-file | --no-zitadel-smtp)
       printf '%s' "${1%%=*}"
       ;;
     *) printf 'an unexpected argument' ;;
@@ -105,12 +135,22 @@ while [ $# -gt 0 ]; do
       "Use --smtp-url-file <path>, or run on a terminal without an SMTP flag for a hidden prompt." \
       "Remove the command from your shell history and rotate the SMTP password if it was a real one."
   fi
+  if [ "$name" = --zitadel-smtp-password ]; then
+    die "--zitadel-smtp-password is refused: the password would sit in the shell history and the process list." \
+      "Use --zitadel-smtp-password-file <path> (or - for a piped stdin)." \
+      "Remove the command from your shell history and rotate the SMTP password if it was a real one."
+  fi
   [ "$name" != 'an unexpected argument' ] ||
     die "an unexpected argument (not shown: it may hold a secret); the flags are listed at the top of this script"
   # Flags take their value as the next argument; --flag=value is refused without echoing the value.
   [[ $flag != *=* ]] || die "$name: pass the value as the next argument (--flag value), not as $name=..."
   if [ "$flag" = --allow-any-host ]; then
     allow_any_host=1
+    shift
+    continue
+  fi
+  if [ "$flag" = --no-zitadel-smtp ]; then
+    no_zitadel_smtp=1
     shift
     continue
   fi
@@ -134,6 +174,12 @@ while [ $# -gt 0 ]; do
     --smtp-url-file) smtp_url_file=$2 ;;
     --mail-from) mail_from=$2 ;;
     --admin-username) admin_username=$2 ;;
+    --zitadel-smtp-host) zitadel_smtp_host=$2 ;;
+    --zitadel-smtp-from) zitadel_smtp_from=$2 ;;
+    --zitadel-smtp-from-name) zitadel_smtp_from_name=$2 ;;
+    --zitadel-smtp-tls) zitadel_smtp_tls=$2 ;;
+    --zitadel-smtp-user) zitadel_smtp_user=$2 ;;
+    --zitadel-smtp-password-file) zitadel_smtp_password_file=$2 ;;
     *) die "unknown flag $name" ;;
   esac
   shift 2
@@ -156,6 +202,27 @@ if [ -n "$smtp_url_file" ]; then
   smtp_url=${smtp_url%$'\r'}
   [[ $smtp_url != *$'\n'* && $smtp_url != *$'\r'* ]] || die "the value of --smtp-url-file contains a newline"
 fi
+
+if [ -n "$zitadel_smtp_password_file" ]; then
+  # Read the same way as --smtp-url-file above, and never echoed.
+  if [ "$zitadel_smtp_password_file" = - ]; then
+    [ "$smtp_url_file" != - ] ||
+      die "only one of --smtp-url-file and --zitadel-smtp-password-file can read stdin (-); give the other a file"
+    [ ! -t 0 ] || die "--zitadel-smtp-password-file - reads a pipe, not a terminal (typing would echo the password)"
+    zitadel_smtp_password=$(cat) || die "--zitadel-smtp-password-file: cannot read stdin"
+  else
+    [ -r "$zitadel_smtp_password_file" ] ||
+      die "--zitadel-smtp-password-file: cannot read $zitadel_smtp_password_file"
+    zitadel_smtp_password=$(cat -- "$zitadel_smtp_password_file") ||
+      die "--zitadel-smtp-password-file: cannot read $zitadel_smtp_password_file"
+  fi
+  zitadel_smtp_password=${zitadel_smtp_password%$'\r'}
+  [[ $zitadel_smtp_password != *$'\n'* && $zitadel_smtp_password != *$'\r'* ]] ||
+    die "the value of --zitadel-smtp-password-file contains a newline"
+fi
+[[ $zitadel_smtp_tls == true || $zitadel_smtp_tls == false ]] || die "--zitadel-smtp-tls must be true or false"
+[ -z "$zitadel_smtp_host" ] || [[ $zitadel_smtp_host =~ ^[][A-Za-z0-9.:-]+:[0-9]+$ ]] ||
+  die "--zitadel-smtp-host must be host:port, e.g. smtp.example.com:587"
 
 command -v openssl >/dev/null || die "openssl is required"
 [[ $https_port =~ ^[0-9]+$ ]] || die "--https-port must be a number"
@@ -218,6 +285,28 @@ if [ -z "$allow_any_host" ]; then
   done
 fi
 
+# ZITADEL reads its mail provider only when the first start creates the instance: a first start without one leaves
+# invites and password resets unsent for good (until the operator adds a provider in the console). An existing
+# value in the .env counts. Checked before anything is created.
+if [ -z "$no_zitadel_smtp" ]; then
+  for pair in "ZITADEL_SMTP_HOST:--zitadel-smtp-host:$zitadel_smtp_host" \
+    "ZITADEL_SMTP_FROM:--zitadel-smtp-from:$zitadel_smtp_from"; do
+    key=${pair%%:*}
+    rest=${pair#*:}
+    if [ -z "$(unquote "${have[$key]:-}")" ] && [ -z "${rest#*:}" ]; then
+      die "$key is not set: ZITADEL would start with no mail provider, and that is fixed when the first start" \
+        "creates the instance, so invites and password resets would never be sent. Pass ${rest%%:*} (and the" \
+        "other --zitadel-smtp-* flags), or --no-zitadel-smtp to go on without ZITADEL mail (for example on an" \
+        "existing instance whose provider is set in the ZITADEL console)"
+    fi
+  done
+elif [ -z "$(unquote "${have[ZITADEL_SMTP_HOST]:-}")$zitadel_smtp_host" ]; then
+  # No provider at all: a sender name or TLS flag alone would be a partial mail setting, which the first-instance
+  # setup refuses.
+  zitadel_smtp_from_name=
+  zitadel_smtp_tls=
+fi
+
 # No SMTP flag, no SMTP_URL in the .env, and a person at a terminal: ask for it, without echoing what is typed.
 if [ -z "$smtp_url_file" ] && [ -z "$(unquote "${have[SMTP_URL]:-}")" ] && [ -t 0 ]; then
   read -rs -p 'make-prod-env: SMTP_URL (smtps://user:pass@host:465; empty to set it later): ' smtp_url || smtp_url=
@@ -226,12 +315,26 @@ if [ -z "$smtp_url_file" ] && [ -z "$(unquote "${have[SMTP_URL]:-}")" ] && [ -t 
 fi
 
 # The runtime directory: an existing .env decides, so a re-run from another directory never makes a second one.
-# An unquoted or double-quoted SMTP_URL with a `$` is interpolated by compose: its password would silently change.
-smtp_existing=${have[SMTP_URL]:-}
-if [ -n "$smtp_existing" ] && [[ ! $smtp_existing =~ ^\'.*\'$ ]] && [[ $smtp_existing == *'$'* ]]; then
-  die "SMTP_URL in $out holds a \$ outside single quotes, which compose would interpolate;" \
-    "wrap the value in single quotes (SMTP_URL='...') and run again"
+# An unquoted or double-quoted password with a `$` is interpolated by compose: it would silently change.
+for key in SMTP_URL ZITADEL_SMTP_PASSWORD; do
+  smtp_existing=${have[$key]:-}
+  if [ -n "$smtp_existing" ] && [[ ! $smtp_existing =~ ^\'.*\'$ ]] && [[ $smtp_existing == *'$'* ]]; then
+    die "$key in $out holds a \$ outside single quotes, which compose would interpolate;" \
+      "wrap the value in single quotes ($key='...') and run again"
+  fi
+done
+
+# A user without a password, or the reverse, is a mail login that can never succeed, and like the provider it is
+# fixed once the first start creates the instance. An existing value wins over a flag, as when the file is written.
+smtp_user=$(unquote "${have[ZITADEL_SMTP_USER]:-}")
+smtp_user=${smtp_user:-$zitadel_smtp_user}
+smtp_password=$(unquote "${have[ZITADEL_SMTP_PASSWORD]:-}")
+smtp_password=${smtp_password:-$zitadel_smtp_password}
+if { [ -n "$smtp_user" ] && [ -z "$smtp_password" ]; } || { [ -z "$smtp_user" ] && [ -n "$smtp_password" ]; }; then
+  die "ZITADEL_SMTP_USER and ZITADEL_SMTP_PASSWORD must be given both or neither (a value already in $out counts):" \
+    "pass --zitadel-smtp-user together with --zitadel-smtp-password-file, or neither for a server without login"
 fi
+unset smtp_user smtp_password
 
 existing_runtime=$(unquote "${have[BOS_RUNTIME_DIR]:-}")
 if [ -n "$existing_runtime" ]; then
@@ -288,7 +391,9 @@ set_key() {
 # Single quotes are refused here, in the main shell (a `die` inside `$(...)` would only end the subshell), and so is
 # a trailing backslash, which compose reads as escaping the closing quote.
 for pair in "--trusted-proxies:$trusted_proxies" "--runtime-dir:$runtime_dir" "$smtp_flag:$smtp_url" \
-  "--mail-from:$mail_from" "--admin-username:$admin_username"; do
+  "--mail-from:$mail_from" "--admin-username:$admin_username" "--zitadel-smtp-host:$zitadel_smtp_host" \
+  "--zitadel-smtp-from:$zitadel_smtp_from" "--zitadel-smtp-from-name:$zitadel_smtp_from_name" \
+  "--zitadel-smtp-user:$zitadel_smtp_user" "--zitadel-smtp-password-file:$zitadel_smtp_password"; do
   [[ ${pair#*:} != *"'"* ]] || die "${pair%%:*} must not contain a single quote"
   [[ ${pair#*:} != *'\' ]] || die "${pair%%:*} must not end in a backslash"
 done
@@ -314,6 +419,15 @@ set_key ZITADEL_PAT_EXPIRATION "$pat_expiration"
 set_key ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION "$login_pat_expiration"
 set_key SESSION_ENC_KEY_ID k1
 set_key PORTAL_SESSION_ENC_KEY_ID p1
+set_key ZITADEL_SMTP_HOST "$(literal "$zitadel_smtp_host")"
+set_key ZITADEL_SMTP_FROM "$(literal "$zitadel_smtp_from")"
+set_key ZITADEL_SMTP_FROM_NAME "$(literal "$zitadel_smtp_from_name")"
+set_key ZITADEL_SMTP_TLS "$zitadel_smtp_tls"
+# Written like the keys above, but registered apart: tools/release marks every `set_key` key required in the
+# bundle's env.example, and a server without authentication needs neither of these.
+optional_key() { set_key "$@"; }
+optional_key ZITADEL_SMTP_USER "$(literal "$zitadel_smtp_user")"
+optional_key ZITADEL_SMTP_PASSWORD "$(literal "$zitadel_smtp_password")"
 
 # Secrets: a generator per key, run only when the key needs a value. Hex wherever the value sits in a URL.
 # ZITADEL_MASTERKEY must be exactly 32 characters (hex 16).
@@ -387,7 +501,12 @@ chmod 600 "$tmp"
     printf '%s=%s\n' "$key" "${final[$key]}"
   done
 } >"$tmp"
+# The new file is on disk before it replaces the old one, and the rename is on disk before the run reports success:
+# a power cut leaves the old .env or the whole new one, never an empty file. `sync FILE` needs GNU coreutils 8.24 or
+# later (it fsyncs a directory too); any other sync falls back to flushing everything.
+sync -- "$tmp" 2>/dev/null || sync
 mv -f "$tmp" "$out"
+sync -- "$dir" 2>/dev/null || sync
 trap - EXIT
 chmod 600 "$out"
 
@@ -396,8 +515,28 @@ if [ ${#added[@]} -eq 0 ]; then
 else
   echo "make-prod-env: $out: set ${added[*]}"
 fi
+echo "make-prod-env: BOS_RUNTIME_DIR is $runtime_dir (it holds secrets: the bootstrap's env files)"
+# The date counts from when this .env was made, not from the first start: a .env made days early shortens the window.
+pat_expires=$(unquote "${final[ZITADEL_PAT_EXPIRATION]}")
+echo "make-prod-env: NOTE: the bootstrap's admin.pat expires at $pat_expires (ZITADEL_PAT_EXPIRATION)." \
+  "Make the .env on install day: bootstrap and finalize must finish before $pat_expires."
+under_home() {
+  local home
+  [[ $1 != /home/* ]] || return 0
+  home=$(cd "${HOME:-/nonexistent}" 2>/dev/null && pwd -P) || return 1
+  [ "$1" = "$home" ] || [[ $1 == "$home"/* ]]
+}
+if under_home "$runtime_dir"; then
+  echo "make-prod-env: WARNING: BOS_RUNTIME_DIR $runtime_dir is under a home directory. In production keep these" \
+    "secrets in a root-owned 0700 directory: run as root with --runtime-dir /var/lib/bos/runtime (on an existing" \
+    ".env, move the directory and edit BOS_RUNTIME_DIR)" >&2
+fi
 [ -n "${final[SMTP_URL]}" ] ||
   echo "make-prod-env: SMTP_URL is empty; compose.prod.yaml refuses to start until it is set (--smtp-url-file)" >&2
+if [ -z "$(unquote "${final[ZITADEL_SMTP_HOST]}")" ] || [ -z "$(unquote "${final[ZITADEL_SMTP_FROM]}")" ]; then
+  echo "make-prod-env: WARNING: no ZITADEL mail provider (--no-zitadel-smtp). ZITADEL will never send invites or" \
+    "password resets until a provider is added in its console (Instance settings, Email Providers)." >&2
+fi
 case $(unquote "${final[CADDY_TRUSTED_PROXIES]}") in
   '127.0.0.1/8 ::1/128' | 127.0.0.1/8 | 127.0.0.1/32)
     echo "make-prod-env: CADDY_TRUSTED_PROXIES in $out trusts loopback only, but the host edge reaches Caddy from" \

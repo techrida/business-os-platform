@@ -1,8 +1,34 @@
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+/** Every fsync (by the path its handle was opened with) and rename, in call order. Passthrough otherwise. */
+const fsEvents = vi.hoisted(() => [] as string[]);
+/** fsync of a handle opened with this path fails with this errno code. */
+const syncFailures = vi.hoisted(() => new Map<string, string>());
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    open: async (...args: Parameters<typeof actual.open>) => {
+      const handle = await actual.open(...args);
+      const sync = handle.sync.bind(handle);
+      handle.sync = async () => {
+        const code = syncFailures.get(String(args[0]));
+        if (code) throw Object.assign(new Error(`${code}: fsync failed`), { code });
+        await sync();
+        fsEvents.push(`sync ${String(args[0])}`);
+      };
+      return handle;
+    },
+    rename: async (from: string, to: string) => {
+      await actual.rename(from, to);
+      fsEvents.push(`rename ${from} -> ${to}`);
+    },
+  };
+});
 
 import {
   DevDir,
@@ -64,9 +90,47 @@ describe('token inspection (R7)', () => {
   });
 });
 
+describe('DevDir bootstrap lock release', () => {
+  let dir = '';
+  afterEach(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  it('keeps the run result when the lock was deleted by hand mid-run', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-lock-'));
+    const lock = join(dir, 'bootstrap-prod.lock');
+    await new DevDir(dir).withBootstrapLock(async () => {
+      await rm(lock);
+    });
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("keeps the run's own error when the lock was deleted by hand mid-run", async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-lock-'));
+    const lock = join(dir, 'bootstrap-prod.lock');
+    await expect(
+      new DevDir(dir).withBootstrapLock(async () => {
+        await rm(lock);
+        throw new Error('the real failure');
+      }),
+    ).rejects.toThrow('the real failure');
+  });
+
+  it("leaves another run's lock in place", async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-lock-'));
+    const lock = join(dir, 'bootstrap-prod.lock');
+    await new DevDir(dir).withBootstrapLock(async () => {
+      await rm(lock);
+      await writeFile(lock, 'another run\n');
+    });
+    expect(await readFile(lock, 'utf8')).toBe('another run\n');
+  });
+});
+
 describe('DevDir', () => {
   let dir: string | undefined;
   afterEach(async () => {
+    syncFailures.clear();
     if (dir) await rm(dir, { recursive: true, force: true });
     dir = undefined;
   });
@@ -95,6 +159,36 @@ describe('DevDir', () => {
     const after = await stat(join(dir, 'zitadel-api.env'));
     expect(after.ino).not.toBe(before.ino);
     expect(after.mode & 0o777).toBe(0o600);
+    expect(await readdir(dir)).toEqual(['zitadel-api.env']);
+  });
+
+  it('fsyncs the temp file before the rename and the directory after it, so the new file survives a power loss', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-dev-'));
+    const files = new DevDir(dir);
+    fsEvents.length = 0;
+    await files.write('zitadel-api.env', 'A=1\n');
+    const temp = join(dir, `.zitadel-api.env.${process.pid}.tmp`);
+    const target = join(dir, 'zitadel-api.env');
+    const expected = [`sync ${temp}`, `rename ${temp} -> ${target}`];
+    // Windows refuses to fsync a directory; Linux, where production runs, does not.
+    if (process.platform !== 'win32') expected.push(`sync ${dir}`);
+    expect(fsEvents).toEqual(expected);
+    expect(await readFile(target, 'utf8')).toBe('A=1\n');
+  });
+
+  // Docker Desktop bind mounts can refuse to fsync a directory. By then the rename has happened and the new file is
+  // whole, so only the fsync of the data before it decides whether the write succeeded.
+  it('still reports a write when the directory fsync after the rename fails, but not when the file fsync does', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bos-dev-'));
+    const files = new DevDir(dir);
+    syncFailures.set(dir, 'EIO');
+    expect(await files.write('zitadel-api.env', 'A=1\n')).toBe(true);
+    expect(await readFile(join(dir, 'zitadel-api.env'), 'utf8')).toBe('A=1\n');
+
+    syncFailures.clear();
+    syncFailures.set(join(dir, `.zitadel-api.env.${process.pid}.tmp`), 'EIO');
+    await expect(files.write('zitadel-api.env', 'A=2\n')).rejects.toThrow(/EIO/);
+    expect(await readFile(join(dir, 'zitadel-api.env'), 'utf8')).toBe('A=1\n');
     expect(await readdir(dir)).toEqual(['zitadel-api.env']);
   });
 });

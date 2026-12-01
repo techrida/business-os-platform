@@ -1,6 +1,9 @@
 # Postgres 16 + pgBackRest (from the PGDG apt repository that the official image already configures).
 # Build context is infra/postgres. U2 owns pgbackrest.conf (mounted at run time, not baked in).
+FROM restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 AS restic
 FROM postgres:16-bookworm@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175
+
+COPY --from=restic /usr/bin/restic /usr/local/bin/restic
 
 # Debian's own pgbackrest is old (2.44); PGDG carries 2.60. The glob pins the minor version.
 ARG PGBACKREST_VERSION=2.60

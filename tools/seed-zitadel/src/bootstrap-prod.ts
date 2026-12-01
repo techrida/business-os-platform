@@ -11,7 +11,7 @@
 import { readFile, rm } from 'node:fs/promises';
 import { text } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import pg from 'pg';
 
@@ -74,12 +74,26 @@ export const FIRST_ADMIN_IAM_ROLE = 'IAM_OWNER';
 const ACTIVE_STATE = 'USER_STATE_ACTIVE';
 const INACTIVE_STATE = 'USER_STATE_INACTIVE';
 /**
- * User ids bootstrap-prod established itself, in BOS_RUNTIME_DIR next to the env files. A file of its own: no app
- * loads it, and the ids must survive a rename or an email change of the account they point at.
+ * What bootstrap-prod established itself, in BOS_RUNTIME_DIR next to the env files: user ids, the last provisioner
+ * PAT mint (id and sha256) and the finalize time. A file of its own: no app loads it, and the ids must survive a
+ * rename or an email change of the account they point at.
  */
 export const STATE_FILE = 'bootstrap-prod.state';
 const STATE_FIRST_INSTANCE_ADMIN = 'FIRST_INSTANCE_ADMIN_USER_ID';
 const STATE_FIRST_ADMIN = 'FIRST_ADMIN_USER_ID';
+/**
+ * The id and the sha256 (hex) of the provisioner PAT bootstrap-prod last minted, never its value. They tie the value
+ * saved in zitadel-api.env to the id next to it: both authenticate as the provisioner whenever it holds two live
+ * PATs, and finalize keeps the one by id and revokes the rest.
+ */
+const STATE_PROVISIONER_TOKEN_ID = 'PROVISIONER_TOKEN_ID';
+const STATE_PROVISIONER_TOKEN_SHA256 = 'PROVISIONER_TOKEN_SHA256';
+const sha256Hex = (value: string): string => createHash('sha256').update(value).digest('hex');
+/**
+ * Set when finalize has retired the bootstrap accounts, just before it deletes admin.pat. A later run that finds
+ * admin.pat gone and this set has nothing left to do; gone without it, something else removed the file.
+ */
+export const STATE_FINALIZED = 'FINALIZED_AT';
 /** A saved provisioner PAT with less than this left is replaced rather than reused. */
 const PROVISIONER_PAT_RENEW_MS = 30 * 24 * 60 * 60 * 1000;
 /**
@@ -162,10 +176,18 @@ export interface FirstAdminInput {
   password?: string;
 }
 
+/**
+ * GET /auth/v1/users/me sent with `token` in place of admin.pat, through a client that differs from the main one
+ * in the token only (same internal address and Host header).
+ */
+export type WhoAmIWithToken = (token: string) => Promise<UserInfo & { orgId: string }>;
+
 export interface ProdBootstrapDeps {
   api: ProdApi;
   files: DevFiles;
   store: ProdStore;
+  /** Proves the saved provisioner PAT value works before it is reused. */
+  whoAmIWithToken: WhoAmIWithToken;
   log: (line: string) => void;
   issuer: string;
   workspaceUrl: string;
@@ -367,6 +389,31 @@ async function mergeEnvFile(
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((x) => b.includes(x));
+
+/**
+ * Why `token` does not authenticate as the provisioner machine user of the staff org, or undefined when it does.
+ * The listed PAT id says nothing about the value next to it in zitadel-api.env (a manual repair or a restored file
+ * can pair a right id with a wrong value), so only a call made with the value itself counts. Never names the value.
+ */
+async function provisionerTokenProblem(
+  whoAmIWithToken: WhoAmIWithToken,
+  token: string,
+  provisionerUserId: string,
+  staffOrgId: string,
+): Promise<string | undefined> {
+  let me: UserInfo & { orgId: string };
+  try {
+    me = await whoAmIWithToken(token);
+  } catch (error) {
+    return error instanceof ZitadelError
+      ? `ZITADEL answered ${error.status} to it`
+      : `checking it failed (${error instanceof Error ? error.message : String(error)})`;
+  }
+  if (me.id !== provisionerUserId || me.orgId !== staffOrgId || me.kind !== 'machine') {
+    return `it authenticates as ${me.preferredLoginName || me.id} (${me.kind ?? 'unknown kind'}, org ${me.orgId}), not ${PROVISIONER_USER}`;
+  }
+  return undefined;
+}
 
 export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBootstrapResult> {
   const { api, files, store, log } = deps;
@@ -593,19 +640,40 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   }
   // ZITADEL shows a PAT once, so the saved one is reused, but only while ZITADEL still lists that very token (the id
   // saved with it) with a known expiry more than PROVISIONER_PAT_RENEW_MS away: a restored older zitadel-api.env can
-  // hold a token revoked since, and an unknown expiry could be a token about to lapse in the running api.
+  // hold a token revoked since, and an unknown expiry could be a token about to lapse in the running api. The value
+  // itself must also authenticate as the provisioner: a listed id next to a wrong value would be reused for good.
+  // Next to other PATs it must also be the mint STATE_FILE records, or finalize could not tell which of two live
+  // PATs the value is (and refuses): then a fresh one is minted and recorded instead.
   const oldApiEnv = parseEnv(await files.read(API_ENV_FILE));
   const savedToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
   const savedTokenId = oldApiEnv['ZITADEL_PROVISIONER_TOKEN_ID'];
-  const savedPat = savedTokenId
-    ? (await api.listAllPats(provisioner.id, staffOrgId)).find((p) => p.id === savedTokenId)
-    : undefined;
+  const provisionerPats = savedTokenId ? await api.listAllPats(provisioner.id, staffOrgId) : [];
+  const savedPat = provisionerPats.find((p) => p.id === savedTokenId);
   const savedExpiry = savedPat?.expirationDate ?? oldApiEnv['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
   let provisionerToken: string;
   let provisionerTokenId: string | undefined;
   let provisionerTokenMinted = false;
   const expiresAt = savedExpiry === undefined ? Number.NaN : Date.parse(savedExpiry);
-  if (savedToken && savedPat && expiresAt > now().getTime() + PROVISIONER_PAT_RENEW_MS) {
+  const listedAndFresh =
+    savedPat !== undefined && expiresAt > now().getTime() + PROVISIONER_PAT_RENEW_MS;
+  const tokenProblem =
+    savedToken && listedAndFresh
+      ? await provisionerTokenProblem(deps.whoAmIWithToken, savedToken, provisioner.id, staffOrgId)
+      : undefined;
+  if (tokenProblem) log(`  saved ${PROVISIONER_USER} PAT not reused: ${tokenProblem}`);
+  const tiedToItsId =
+    provisionerPats.length === 1 ||
+    (savedToken !== undefined &&
+      state[STATE_PROVISIONER_TOKEN_ID] === savedTokenId &&
+      state[STATE_PROVISIONER_TOKEN_SHA256] === sha256Hex(savedToken));
+  const reusable = savedToken && listedAndFresh && !tokenProblem;
+  if (reusable && !tiedToItsId) {
+    log(
+      `  saved ${PROVISIONER_USER} PAT not reused: ${PROVISIONER_USER} has other PATs, and ${STATE_FILE} does not ` +
+        'record the saved one as the last mint',
+    );
+  }
+  if (reusable && tiedToItsId) {
     provisionerToken = savedToken;
     provisionerTokenId = savedTokenId;
   } else {
@@ -618,6 +686,10 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       ZITADEL_PROVISIONER_TOKEN: pat.token,
       ZITADEL_PROVISIONER_TOKEN_ID: pat.tokenId,
       ZITADEL_PROVISIONER_TOKEN_EXPIRES: expiry,
+    });
+    await mergeEnvFile(files, STATE_FILE, {
+      [STATE_PROVISIONER_TOKEN_ID]: pat.tokenId,
+      [STATE_PROVISIONER_TOKEN_SHA256]: sha256Hex(pat.token),
     });
     changed(`issued a PAT for ${PROVISIONER_USER} (expires ${expiry.slice(0, 10)})`);
   }
@@ -770,6 +842,10 @@ export interface ProdFinalizeDeps {
     | 'listIamMembers'
     | 'listAllPats'
   >;
+  /** The runtime dir: the saved provisioner PAT in API_ENV_FILE. */
+  files: DevFiles;
+  /** Proves the saved provisioner PAT value works before anything that only the bootstrap token could undo. */
+  whoAmIWithToken: WhoAmIWithToken;
   /** The bootstrap run that preceded this finalize, in the same process. */
   bootstrap: ProdBootstrapResult;
   /** Login name of the first-instance human admin (ZITADEL_ADMIN_USERNAME). */
@@ -784,7 +860,10 @@ export interface ProdFinalizeDeps {
    * hold the saved token. Needed whenever finalize would revoke another provisioner PAT.
    */
   apiRecreated?: boolean;
-  /** How long to wait for ZITADEL's user list to show the retired admin as inactive. */
+  /**
+   * How long to wait for ZITADEL's lists to catch up: the retired admin shown inactive, and the revoked provisioner
+   * PATs gone.
+   */
   retireWaitMs?: number;
   patFile: string;
   removeFile: (path: string) => Promise<void>;
@@ -799,7 +878,12 @@ export interface ProdFinalizeDeps {
  * both afterwards. The first-instance admin is retired by the id bootstrap recorded in STATE_FILE, and the service
  * account is touched only once ZITADEL reports that admin inactive: without a recorded id, or when that id is gone,
  * it refuses unless `--admin-already-retired` is given. It revokes the provisioner's other PATs only with
- * `--api-recreated`, and never in the run that minted the saved one.
+ * `--api-recreated`, only when STATE_FILE's record of the last mint matches the saved id and value, and never in the
+ * run that minted the saved one. Before the first change it signs in with the
+ * saved provisioner PAT value and refuses unless that is the provisioner: afterwards no PAT could be minted again.
+ * It signs in with it once more after revoking the others, once ZITADEL no longer lists them, and keeps the service
+ * account and admin.pat if either does not happen.
+ * Just before deleting admin.pat it sets STATE_FINALIZED in STATE_FILE, so a later run without admin.pat is a no-op.
  */
 export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
   const { api, bootstrap, adminUsername, patFile, removeFile, log } = deps;
@@ -879,9 +963,48 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
         `the PATs ZITADEL lists for ${PROVISIONER_USER}, so none of them is revoked.`,
     );
   }
+  // After finalize nothing can mint a provisioner PAT again, so the value api and worker load must be proven to work
+  // as the provisioner now, not inferred from its id.
+  const savedToken = parseEnv(await deps.files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+  const tokenProblem = savedToken
+    ? await provisionerTokenProblem(
+        deps.whoAmIWithToken,
+        savedToken,
+        bootstrap.provisionerUserId,
+        staffOrgId,
+      )
+    : `${API_ENV_FILE} holds none`;
+  if (tokenProblem) {
+    throw new Error(
+      `--finalize refused: the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN in ${API_ENV_FILE}) does not ` +
+        `authenticate as ${PROVISIONER_USER}: ${tokenProblem}. Nothing was retired or revoked, and admin.pat is kept. ` +
+        'Run bootstrap-prod again (it mints a new PAT), recreate api and worker, then run finalize again with ' +
+        '--api-recreated.',
+    );
+  }
+  const oldPats = provisionerPats.filter((pat) => pat.id !== keepTokenId);
+  // The check above proves the saved value is a live provisioner PAT, not that it is the one kept by id: with two
+  // live PATs (an earlier mint's value next to a newer id), revoking the others could revoke the saved value itself.
+  // Only the record of the mint ties the two together.
+  const state = parseEnv(await deps.files.read(STATE_FILE));
+  const mintedId = state[STATE_PROVISIONER_TOKEN_ID];
+  const mintedSha = state[STATE_PROVISIONER_TOKEN_SHA256];
+  const savedMatchesRecord =
+    savedToken !== undefined && mintedId === keepTokenId && mintedSha === sha256Hex(savedToken);
+  if (oldPats.length > 0 && !savedMatchesRecord) {
+    throw new Error(
+      `--finalize refused: ${PROVISIONER_USER} has ${oldPats.length} PAT(s) besides the one saved in ` +
+        `${API_ENV_FILE}, and ` +
+        (mintedId || mintedSha
+          ? `the saved id and value are not the PAT bootstrap-prod last minted (recorded in ${STATE_FILE})`
+          : `${STATE_FILE} records no mint to show the saved value is the PAT with the saved id`) +
+        ', so revoking the others could revoke the saved one. Run bootstrap-prod again (it mints and records a new ' +
+        'PAT), recreate api and worker (`... up -d --force-recreate api worker`), then run finalize again with ' +
+        '--api-recreated. Nothing was retired or revoked, and admin.pat is kept.',
+    );
+  }
   // Finalize cannot see which PAT the running api and worker hold (a mint by an older release, a restored state file
   // or overlapping runs leave no reliable record here), so revoking any other one needs the operator's word.
-  const oldPats = provisionerPats.filter((pat) => pat.id !== keepTokenId);
   if (oldPats.length > 0 && !deps.apiRecreated) {
     throw new Error(
       `--finalize refused: ${PROVISIONER_USER} has ${oldPats.length} PAT(s) besides the one saved in ` +
@@ -973,11 +1096,62 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
 
   // Older provisioner PATs (earlier mints, a restored backup's) stop working here, not at mint time, so a running api
   // keeps its token until it is recreated with the saved one. Needs the bootstrap token, so before deactivating it.
-  for (const pat of oldPats) await api.removePat(bootstrap.provisionerUserId, pat.id, staffOrgId);
-  if (oldPats.length > 0) done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
+  for (const pat of oldPats) {
+    try {
+      await api.removePat(bootstrap.provisionerUserId, pat.id, staffOrgId);
+    } catch (error) {
+      // An earlier finalize revoked it and refused while the list still showed it: already gone.
+      if (!(error instanceof ZitadelError && error.status === 404)) throw error;
+      log(`finalize: PAT ${pat.id} of ${PROVISIONER_USER} was already revoked`);
+    }
+  }
+  if (oldPats.length > 0) {
+    done.push(`revoked ${oldPats.length} old PAT(s) of ${PROVISIONER_USER}`);
+    // The last moment a broken provisioner token can still be repaired: once the account below is deactivated and
+    // admin.pat deleted, nothing can mint another. The re-check proves little until ZITADEL shows the revocation, so
+    // it waits for the list (a projection that can lag) to drop the revoked ids first.
+    const revokedIds = new Set(oldPats.map((pat) => pat.id));
+    const listDeadline = Date.now() + (deps.retireWaitMs ?? 10_000);
+    let stillListed: number;
+    for (;;) {
+      const listed = await api.listAllPats(bootstrap.provisionerUserId, staffOrgId);
+      stillListed = listed.filter((pat) => revokedIds.has(pat.id)).length;
+      if (stillListed === 0 || Date.now() >= listDeadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (stillListed > 0) {
+      throw new Error(
+        `--finalize refused: ZITADEL still lists ${stillListed} revoked PAT(s) of ${PROVISIONER_USER}, so the saved ` +
+          `one cannot be shown to work without them yet. Done so far: ${done.join('; ')}. ${BOOTSTRAP_SA_USER} and ` +
+          'admin.pat are kept. Run finalize again with --api-recreated.',
+      );
+    }
+    const afterProblem = await provisionerTokenProblem(
+      deps.whoAmIWithToken,
+      savedToken ?? '',
+      bootstrap.provisionerUserId,
+      staffOrgId,
+    );
+    if (afterProblem) {
+      throw new Error(
+        `--finalize refused: after the revocation the saved provisioner PAT (ZITADEL_PROVISIONER_TOKEN in ` +
+          `${API_ENV_FILE}) no longer authenticates as ${PROVISIONER_USER}: ${afterProblem}. Done so far: ` +
+          `${done.join('; ')}. ${BOOTSTRAP_SA_USER} and admin.pat are kept. Run bootstrap-prod again (it mints and ` +
+          'records a new PAT), recreate api and worker, then run finalize again with --api-recreated.',
+      );
+    }
+  }
 
   // List the tokens while the account can still authenticate; deactivating it ends that.
   const pats = await api.listPats(account.id, staffOrgId);
+  const currentToken = parseEnv(await deps.files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+  if (currentToken !== savedToken) {
+    throw new Error(
+      `--finalize refused: the saved provisioner PAT in ${API_ENV_FILE} changed after verification. ` +
+        `Done so far: ${done.join('; ') || 'nothing'}. ${BOOTSTRAP_SA_USER} and admin.pat are kept. ` +
+        'Run bootstrap-prod again, recreate api and worker, then run finalize again with --api-recreated.',
+    );
+  }
   if (await api.deactivateUser(account.id)) {
     done.push(`deactivated ${BOOTSTRAP_SA_USER}`);
   } else {
@@ -998,6 +1172,7 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
       );
     }
   }
+  await mergeEnvFile(deps.files, STATE_FILE, { [STATE_FINALIZED]: new Date().toISOString() });
   await removeFile(patFile);
   done.push(`deleted ${patFile}`);
   return done;
@@ -1052,6 +1227,15 @@ function argValue(argv: readonly string[], name: string): string | undefined {
   return undefined;
 }
 
+function assertNoPasswordArgument(argv: readonly string[]): void {
+  if (argv.some((arg) => arg === '--admin-password' || arg.startsWith('--admin-password='))) {
+    throw new Error(
+      'bootstrap-prod refused: --admin-password is no longer accepted (shell history and ps would show it). ' +
+        'Use --admin-password-file <path> (- for stdin) or BOS_FIRST_ADMIN_PASSWORD.',
+    );
+  }
+}
+
 /**
  * The first admin from the command line and the environment. The password comes from a file (`-` is stdin) or
  * BOS_FIRST_ADMIN_PASSWORD, never from argv, where shell history and `ps` would show it.
@@ -1061,12 +1245,7 @@ export async function firstAdminFromCli(
   env: Readonly<Record<string, string | undefined>>,
   readText: (path: string) => Promise<string>,
 ): Promise<FirstAdminInput | undefined> {
-  if (argv.some((arg) => arg === '--admin-password' || arg.startsWith('--admin-password='))) {
-    throw new Error(
-      'bootstrap-prod refused: --admin-password is no longer accepted (shell history and ps would show it). ' +
-        'Use --admin-password-file <path> (- for stdin) or BOS_FIRST_ADMIN_PASSWORD.',
-    );
-  }
+  assertNoPasswordArgument(argv);
   const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
   if (!email) return undefined;
   const passwordFile = argValue(argv, '--admin-password-file');
@@ -1097,60 +1276,95 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   // First, before any file or network access.
   assertProdTarget({ issuer, workspaceUrl, portalUrl, hostHeader });
 
-  const firstAdmin = await firstAdminFromCli(argv, env, (path) =>
-    path === '-' ? text(process.stdin) : readFile(path, 'utf8'),
-  );
-  const patFile = env['ZITADEL_ADMIN_PAT_FILE'] ?? '/zitadel/admin/admin.pat';
-  const pat = (await readFile(patFile, 'utf8')).trim();
-  if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
-
-  const internalUrl = env['ZITADEL_INTERNAL_URL'] ?? 'http://zitadel-api:8080';
-  const api = new ZitadelClient({
-    transport: createInternalHttpTransport(internalUrl, pat, hostHeader),
-    baseUrl: issuer,
-  });
-  const log = (line: string): void => console.log(line);
-  const adminUsername = env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME;
+  assertNoPasswordArgument(argv);
   const files = new DevDir(requiredEnv('BOS_RUNTIME_DIR'));
-  const result = await runProdBootstrap({
-    api,
-    files,
-    store: PgProdStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
-    log,
-    issuer,
-    workspaceUrl,
-    portalUrl,
-    hostHeader,
-    webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
-    firstInstanceAdminUsername: adminUsername,
-    ...(firstAdmin ? { firstAdmin } : {}),
-    entity: {
-      code: env['BOS_ENTITY_CODE'] || SEED_ENTITY.code,
-      name: env['BOS_ENTITY_NAME'] || SEED_ENTITY.name,
-      legalName: env['BOS_ENTITY_LEGAL_NAME'] || SEED_ENTITY.legalName,
-    },
-  });
-  console.log(
-    result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
-  );
-  if (result.warnings.length > 0) {
-    console.warn(`ATTENTION: ${result.warnings.length} manual step(s) needed:`);
-    for (const line of result.warnings) console.warn(`  ! ${line}`);
-  }
-  if (argv.includes('--finalize')) {
-    for (const line of await finalizeProdBootstrap({
-      api,
-      bootstrap: result,
-      adminUsername,
-      adminAlreadyRetired: argv.includes('--admin-already-retired'),
-      apiRecreated: argv.includes('--api-recreated'),
-      patFile,
-      removeFile: (path) => rm(path, { force: true }),
-      log,
-    })) {
-      console.log(`finalize: ${line}`);
+  await files.withBootstrapLock(async () => {
+    const firstAdmin = await firstAdminFromCli(argv, env, (path) =>
+      path === '-' ? text(process.stdin) : readFile(path, 'utf8'),
+    );
+    const patFile = env['ZITADEL_ADMIN_PAT_FILE'] ?? '/zitadel/admin/admin.pat';
+    let pat: string;
+    try {
+      pat = (await readFile(patFile, 'utf8')).trim();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      const state = parseEnv(await files.read(STATE_FILE));
+      if (state[STATE_FINALIZED] && !argv.includes('--finalize')) {
+        throw new Error(
+          `bootstrap-prod refused: already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}), ` +
+            `and ${patFile} is gone. A bootstrap run after finalize needs a fresh admin.pat for a reactivated ` +
+            'bos-bootstrap-sa (the token renewal procedure in the runbook).',
+        );
+      }
+      if (state[STATE_FINALIZED]) {
+        console.log(
+          `already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}): ` +
+            `${patFile} was deleted by that finalize, so there is nothing left to do`,
+        );
+        return;
+      }
+      throw new Error(
+        `bootstrap-prod refused: the admin PAT file ${patFile} is missing, and ${STATE_FILE} records no finalize. ` +
+          'Check ZITADEL_ADMIN_PAT_FILE ' +
+          'and that the ZITADEL admin volume is mounted where it points; ZITADEL writes admin.pat there only on the ' +
+          "instance's first start.",
+      );
     }
-  }
+    if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
+
+    const internalUrl = env['ZITADEL_INTERNAL_URL'] ?? 'http://zitadel-api:8080';
+    const clientFor = (token: string): ZitadelClient =>
+      new ZitadelClient({
+        transport: createInternalHttpTransport(internalUrl, token, hostHeader),
+        baseUrl: issuer,
+      });
+    const api = clientFor(pat);
+    const whoAmIWithToken: WhoAmIWithToken = (token) => clientFor(token).whoAmI();
+    const log = (line: string): void => console.log(line);
+    const adminUsername = env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME;
+    const result = await runProdBootstrap({
+      api,
+      files,
+      store: PgProdStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
+      whoAmIWithToken,
+      log,
+      issuer,
+      workspaceUrl,
+      portalUrl,
+      hostHeader,
+      webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
+      firstInstanceAdminUsername: adminUsername,
+      ...(firstAdmin ? { firstAdmin } : {}),
+      entity: {
+        code: env['BOS_ENTITY_CODE'] || SEED_ENTITY.code,
+        name: env['BOS_ENTITY_NAME'] || SEED_ENTITY.name,
+        legalName: env['BOS_ENTITY_LEGAL_NAME'] || SEED_ENTITY.legalName,
+      },
+    });
+    console.log(
+      result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
+    );
+    if (result.warnings.length > 0) {
+      console.warn(`ATTENTION: ${result.warnings.length} manual step(s) needed:`);
+      for (const line of result.warnings) console.warn(`  ! ${line}`);
+    }
+    if (argv.includes('--finalize')) {
+      for (const line of await finalizeProdBootstrap({
+        api,
+        files,
+        whoAmIWithToken,
+        bootstrap: result,
+        adminUsername,
+        adminAlreadyRetired: argv.includes('--admin-already-retired'),
+        apiRecreated: argv.includes('--api-recreated'),
+        patFile,
+        removeFile: (path) => rm(path, { force: true }),
+        log,
+      })) {
+        console.log(`finalize: ${line}`);
+      }
+    }
+  });
 }
 
 const entry = process.argv[1];

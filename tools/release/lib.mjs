@@ -36,8 +36,13 @@ export const DEFAULT_REGISTRY = 'ghcr.io/techrida';
 export const COMPOSE_DIR = 'infra/compose';
 export const DEV_COMPOSE = 'infra/compose/compose.dev.yaml';
 // Operator scripts the server runbook runs from the unpacked bundle, relative to infra/. No compose file mounts
-// them, so they are listed here rather than found through the mounts.
-export const BUNDLE_SCRIPTS = Object.freeze(['scripts/export-ca.sh', 'scripts/make-prod-env.sh']);
+// them, so they are listed here rather than found through the mounts. bos-dc.sh is the compose invocation every
+// RELEASE.md step uses.
+export const BUNDLE_SCRIPTS = Object.freeze([
+  'scripts/bos-dc.sh',
+  'scripts/export-ca.sh',
+  'scripts/make-prod-env.sh',
+]);
 
 const TAG_RE = /^v\d+\.\d+\.\d+$/;
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
