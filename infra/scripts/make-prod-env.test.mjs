@@ -3,7 +3,7 @@
 // directory never lands in the real home.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -194,4 +194,45 @@ test('make-prod-env.sh prints the admin.pat expiry date and says to make the .en
     // A re-run reports the date already in the .env, not a fresh default.
     const again = run(dir, []);
     assert.match(again.output, /finish before 2027-03-04T00:00:00Z/);
+  }));
+
+// A `sync` on PATH that logs each call: for a file argument, that it was a regular file then (the temp file before
+// the rename); for a directory, whether .env was already in it (after the rename). `refuseArgs` makes it fail when
+// given an argument, as a sync without file support would.
+function runWithSyncLog(dir, refuseArgs) {
+  const bin = join(dir, 'bin');
+  const log = join(dir, 'sync.log');
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, 'sync'),
+    `#!/usr/bin/env bash
+if [ $# -eq 0 ]; then echo bare >>'${log}'; exit 0; fi
+${refuseArgs ? 'exit 1' : ''}
+for a in "$@"; do
+  if [ -f "$a" ]; then echo "file $a" >>'${log}';
+  elif [ -d "$a" ]; then echo "dir $a env=$([ -f "$a/.env" ] && echo yes || echo no)" >>'${log}';
+  else echo "missing $a" >>'${log}'; fi
+done
+`,
+    { mode: 0o755 },
+  );
+  seedSmtp(dir);
+  const r = run(dir, [], { env: { PATH: `${bin}:${process.env.PATH}` } });
+  assert.equal(r.status, 0, r.output);
+  return existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+}
+
+test('make-prod-env.sh syncs the temp file before the rename and the directory after it', () =>
+  withDir((dir) => {
+    const calls = runWithSyncLog(dir, false);
+    const fileAt = calls.findIndex((l) => l.startsWith(`file ${join(dir, '.env.make-prod.')}`));
+    const dirAt = calls.findIndex((l) => l === `dir ${dir} env=yes`);
+    assert.ok(fileAt >= 0, `no sync of the temp file: ${calls.join('; ')}`);
+    assert.ok(dirAt > fileAt, `no sync of the directory after the rename: ${calls.join('; ')}`);
+  }));
+
+test('make-prod-env.sh falls back to a bare sync where sync takes no file arguments', () =>
+  withDir((dir) => {
+    const calls = runWithSyncLog(dir, true);
+    assert.deepEqual(calls, ['bare', 'bare']);
   }));
