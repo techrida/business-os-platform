@@ -8,14 +8,16 @@
 // or a guess; P1-PLAN §3 marks it [unverified]).
 //
 // Fails closed: without ZITADEL_PROVISIONER_TOKEN every call throws ZitadelNotConfiguredError.
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import type { LookupFunction } from 'node:net';
 
 import { ROLE_KEYS, type RoleKey, type UserStatusSchema } from '@bos/contracts';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import { CoreConfig } from '../config/config';
+import { CoreConfig, isPrivateAddress } from '../config/config';
 import { assertWithinOperationDeadline } from './operation-deadline';
 
 /** Connect-protocol paths (`POST /zitadel.<pkg>.v2.<Service>/<Method>`), as in the seed. */
@@ -729,6 +731,32 @@ function readAnswer(path: string, status: number, text: string): unknown {
 }
 
 /**
+ * The socket's name lookup on the plain-http internal route. It resolves every address of the name and refuses the
+ * connection unless all of them are private or loopback (the same rule config applies to an IP literal), so a DNS
+ * search suffix cannot send the PAT to the internet. The socket then connects to an address checked here. Node skips
+ * the lookup for an IP literal, which config has already checked.
+ */
+const privateOnlyLookup: LookupFunction = (hostname, options, callback) => {
+  dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error, '', 0);
+    const list = addresses;
+    if (list.length === 0 || !list.every((a) => isPrivateAddress(a.address))) {
+      return callback(
+        new Error(
+          `${hostname} resolved to a public address; refusing to send the token in plain http`,
+        ),
+        '',
+        0,
+      );
+    }
+    if (options.all) return (callback as unknown as AllLookupCallback)(null, list);
+    const [first] = list as [LookupAddress];
+    return callback(null, first.address, first.family);
+  });
+};
+type AllLookupCallback = (error: Error | null, addresses: LookupAddress[]) => void;
+
+/**
  * One call on ZITADEL's internal address while presenting the public host: `Host` picks the instance and
  * `X-Forwarded-Proto: https` makes ZITADEL build https URLs. Built on node:http, not fetch: fetch (undici) drops a
  * caller's `Host` header and sends the URL's host instead (same as tools/seed-zitadel createInternalHttpTransport).
@@ -755,6 +783,8 @@ function sendWithHostHeader(
       url,
       {
         method,
+        // Plain http carries the PAT in clear, so the name must resolve to private or loopback addresses only.
+        ...(url.protocol === 'http:' ? { lookup: privateOnlyLookup } : {}),
         headers: {
           ...init.headers,
           host: hostHeader,

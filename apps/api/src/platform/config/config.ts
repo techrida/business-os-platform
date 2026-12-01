@@ -1,4 +1,5 @@
 import { createPublicKey, type KeyObject } from 'node:crypto';
+import { BlockList, isIP } from 'node:net';
 import { inspect } from 'node:util';
 
 import { MAX_UPLOAD_BYTES } from '@bos/contracts';
@@ -199,15 +200,29 @@ function kernelProblems(required: readonly string[]) {
  */
 function isInternalHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  }
-  // WHATWG URL keeps IPv6 hosts in brackets, compressed and lower case, so fc00::/7 is a first group of exactly
-  // four digits starting fc or fd (`fd::1` is 00fd::1, which is not private).
-  if (host.startsWith('[')) return host === '[::1]' || /^\[f[cd][0-9a-f]{2}:/.test(host);
+  // WHATWG URL keeps IPv6 hosts in brackets.
+  const literal = host.startsWith('[') ? host.slice(1, -1) : host;
+  if (isIP(literal) !== 0) return isPrivateAddress(literal);
+  // A single-label name still has to resolve privately: ZitadelAdminClient checks every address it connects to.
   return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host) && !/^\d+$/.test(host);
+}
+
+const PRIVATE_ADDRESSES = new BlockList();
+PRIVATE_ADDRESSES.addSubnet('10.0.0.0', 8, 'ipv4');
+PRIVATE_ADDRESSES.addSubnet('172.16.0.0', 12, 'ipv4');
+PRIVATE_ADDRESSES.addSubnet('192.168.0.0', 16, 'ipv4');
+PRIVATE_ADDRESSES.addSubnet('127.0.0.0', 8, 'ipv4');
+PRIVATE_ADDRESSES.addAddress('::1', 'ipv6');
+PRIVATE_ADDRESSES.addSubnet('fc00::', 7, 'ipv6');
+
+/**
+ * Is this IP address (no brackets) in 10/8, 172.16/12, 192.168/16, 127/8, ::1 or fc00::/7? Anything else,
+ * including a string that is not an IP address, is false.
+ */
+export function isPrivateAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  return PRIVATE_ADDRESSES.check(address, family === 4 ? 'ipv4' : 'ipv6');
 }
 
 function withKernelDefaults<
@@ -266,33 +281,38 @@ function issuerProblem(issuer: string, nodeEnv: string): string | undefined {
   return undefined;
 }
 
+/** One PEM block labelled `PUBLIC KEY` (SPKI) or `RSA PUBLIC KEY` (PKCS#1), and nothing else. */
+const PUBLIC_PEM =
+  /^-----BEGIN (RSA )?PUBLIC KEY-----\r?\n([A-Za-z0-9+/=\r\n]+)-----END \1PUBLIC KEY-----$/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
 /**
- * An RSA public key from a PEM (`PUBLIC KEY` or `RSA PUBLIC KEY`), from the base64 of its DER (SPKI or PKCS#1, as
- * Postal shows it), or from a DKIM-style `v=DKIM1; ... p=<base64>;` record. Undefined for anything else; never throws.
+ * An RSA public key from a PEM labelled `PUBLIC KEY` or `RSA PUBLIC KEY`, from the base64 of its SPKI DER (as Postal
+ * shows it), or from a DKIM-style `v=DKIM1; ... p=<base64>;` record. Undefined for anything else, including any
+ * private key: Node's createPublicKey would derive a public key from one, so a pasted signing key must never pass.
+ * Only the DER is handed to Node, with its type fixed by the label. Never throws.
  */
 export function parseRsaPublicKey(raw: string): KeyObject | undefined {
   const text = raw.trim();
-  const candidates: Array<() => KeyObject> = [];
-  if (text.includes('-----BEGIN')) {
-    candidates.push(() => createPublicKey(text));
+  if (/PRIVATE KEY/i.test(text)) return undefined;
+  let der: Buffer;
+  let type: 'spki' | 'pkcs1' = 'spki';
+  const pem = PUBLIC_PEM.exec(text);
+  if (pem) {
+    if (pem[1] !== undefined) type = 'pkcs1';
+    der = Buffer.from((pem[2] ?? '').replace(/\s+/g, ''), 'base64');
   } else {
+    if (text.includes('-----')) return undefined;
     const b64 = (/(?:^|;)\s*p=([^;]*)/.exec(text)?.[1] ?? text).replace(/\s+/g, '');
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return undefined;
-    const der = Buffer.from(b64, 'base64');
-    candidates.push(
-      () => createPublicKey({ key: der, format: 'der', type: 'spki' }),
-      () => createPublicKey({ key: der, format: 'der', type: 'pkcs1' }),
-    );
+    if (!BASE64.test(b64)) return undefined;
+    der = Buffer.from(b64, 'base64');
   }
-  for (const build of candidates) {
-    try {
-      const key = build();
-      if (key.asymmetricKeyType === 'rsa') return key;
-    } catch {
-      // Not this encoding: try the next one.
-    }
+  try {
+    const key = createPublicKey({ key: der, format: 'der', type });
+    return key.type === 'public' && key.asymmetricKeyType === 'rsa' ? key : undefined;
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 /** An optional value where blank means unset, as compose writes `${VAR:-}` for an unset variable. */
