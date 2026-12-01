@@ -572,7 +572,8 @@ export async function submitBudgetForApproval(
  *   budget_out_of_date (the database only supersedes by a later revision);
  * - returned: back to draft (editable, submitted afresh); rejected: rejected until a line edit reopens it
  *   (replaceBudgetLines).
- * 409 budget_not_pending when the version is not waiting for a decision.
+ * 409 budget_not_pending when the version is not waiting for a decision; 409 project_closed when approving a version
+ * of a completed or cancelled project (returned and rejected still apply, so the request is never stuck).
  */
 export async function applyBudgetDecision(
   tx: DbTransaction,
@@ -590,6 +591,9 @@ export async function applyBudgetDecision(
       `The budget is ${budget.status}, not waiting for a decision`,
     );
   }
+  // A version pending when its project was completed or cancelled cannot come into force: approving it is refused
+  // (and act() rolls the decision back), while returning or rejecting it still closes the request.
+  if (outcome === 'approved') assertProjectOpen(project);
   const audit = (action: string, after: BudgetRow, id = budget.id, before = budget) =>
     deps.audit.record(tx, {
       action,

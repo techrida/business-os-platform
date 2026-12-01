@@ -10,9 +10,9 @@
 // is locked after them, the opposite of withProjectTx's order. A concurrent project write can therefore deadlock with
 // a decision; Postgres aborts one of them (40P01) and act() does not retry it: the approver retries.
 import type { ReferenceName } from '@bos/contracts';
-import { approvalRequests, projects, scoped } from '@bos/db';
+import { approvalActions, approvalRequests, projects, scoped } from '@bos/db';
 import { ConflictException } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, eq, notInArray, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
@@ -28,6 +28,14 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AUDIT_ENTITY = 'projects';
+/** audit.read_events returns at most 500 rows a call. */
+const AUDIT_PAGE = 500;
+/** The audit actions a decided cancellation request leaves on its project (project.cancelled: cancelFromApproval). */
+const DECISION_ACTIONS = new Set([
+  'project.cancelled',
+  'project.cancellation_returned',
+  'project.cancellation_rejected',
+]);
 
 type CancellationOutcome = 'approved' | 'returned' | 'rejected';
 
@@ -46,8 +54,8 @@ export class ProjectCancellationSubject implements ApprovalSubject {
   ): Promise<void> {
     const ctx = await readTxContext(tx);
     const { scope } = ctx;
-    // act() has already written the decision on the request row, so the request deciding now is the latest one of
-    // this project in that outcome.
+    // act() has already written the decision on the request row, so the request deciding now is the one in that
+    // outcome whose decision no audit event records yet (decidedRequest).
     const request = await this.decidedRequest(tx, scope, projectId, outcome);
     const actor: Actor = {
       kind: ctx.actorKind as Actor['kind'],
@@ -106,13 +114,28 @@ export class ProjectCancellationSubject implements ApprovalSubject {
     return Promise.resolve();
   }
 
+  /**
+   * The request this decision is about: the project's project_cancellation request in `outcome` that no decision
+   * effect has handled yet (no project.cancelled / project.cancellation_returned / project.cancellation_rejected audit
+   * event names it in meta.approvalRequestId). act() does not pass the request id, and decided_at comes from the
+   * deciding instance's clock, so ordering by it can pick an earlier request when clocks differ. Exactly one request
+   * is unhandled: X2 lets a project have one open cancellation request at a time (requestCancellation and the decision
+   * both lock the project row), and each decision records its event in its own transaction. Only a request decided
+   * by direct SQL could leave a second one; the most recently acted on (approval_actions.seq, a database sequence)
+   * then wins, as it is the one act() wrote a moment ago.
+   */
   private async decidedRequest(
     tx: DbTransaction,
     scope: TxScope,
     projectId: string,
     outcome: CancellationOutcome,
   ): Promise<{ id: string; snapshot: unknown }> {
+    const handled = await this.handledRequestIds(tx, scope, projectId);
     const t = approvalRequests;
+    const lastAction = sql`(SELECT max(${approvalActions.seq}) FROM ${approvalActions}
+      WHERE ${approvalActions.tenantId} = ${t.tenantId}
+        AND ${approvalActions.organizationId} = ${t.organizationId}
+        AND ${approvalActions.requestId} = ${t.id})`;
     const [row] = await tx
       .select({ id: t.id, snapshot: t.snapshot })
       .from(t)
@@ -123,15 +146,48 @@ export class ProjectCancellationSubject implements ApprovalSubject {
             eq(t.documentType, PROJECT_CANCELLATION_DOCUMENT_TYPE),
             eq(t.documentId, projectId),
             eq(t.status, outcome),
+            handled.length > 0 ? notInArray(t.id, handled) : undefined,
           ),
         ),
       )
-      .orderBy(desc(t.decidedAt), desc(t.submittedAt))
+      .orderBy(sql`${lastAction} DESC NULLS LAST`)
       .limit(1);
     if (row === undefined) {
-      throw new Error(`no ${outcome} project_cancellation request for project ${projectId}`);
+      throw new Error(
+        `no unhandled ${outcome} project_cancellation request for project ${projectId}`,
+      );
     }
     return row;
+  }
+
+  /**
+   * The ids of the cancellation requests whose decision this subject already applied, from the project's audit trail
+   * (audit.read_events, the API's only read path into audit; it pages by id, at most AUDIT_PAGE rows a call). Events
+   * written earlier in this transaction are included.
+   */
+  private async handledRequestIds(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectId: string,
+  ): Promise<string[]> {
+    const ids = new Set<string>();
+    let afterId: string | null = null;
+    for (;;) {
+      const page: { rows: { id: string; action: string; request_id: string | null }[] } =
+        await tx.execute<{ id: string; action: string; request_id: string | null }>(sql`
+          SELECT e.id::text AS id, e.action, e.meta->>'approvalRequestId' AS request_id
+            FROM audit.read_events(${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
+                                   ${AUDIT_ENTITY}, ${projectId}, NULL, NULL, ${afterId}::bigint, ${AUDIT_PAGE})
+                 AS e
+           ORDER BY e.id`);
+      for (const r of page.rows) {
+        if (r.request_id !== null && DECISION_ACTIONS.has(r.action)) ids.add(r.request_id);
+      }
+      const last = page.rows.at(-1);
+      if (last === undefined || page.rows.length < AUDIT_PAGE) break;
+      afterId = last.id;
+    }
+    return [...ids].filter((id) => UUID.test(id));
   }
 }
 
