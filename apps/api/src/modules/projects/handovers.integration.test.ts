@@ -78,7 +78,10 @@ async function refusal(
 }
 
 /** A document of this entity whose only version has `status` (clean by default). */
-async function seedDocument(ownerId: string, status: 'clean' | 'infected' = 'clean'): Promise<string> {
+async function seedDocument(
+  ownerId: string,
+  status: 'clean' | 'infected' = 'clean',
+): Promise<string> {
   return f.systemTx(async (tx) => {
     const r = await tx.execute<{ id: string }>(
       sql`INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
@@ -184,9 +187,11 @@ describe('H9 create', () => {
         return id;
       };
       const { tenantId, organizationId } = f.scope;
-      const opp = await one(sql`INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id)
+      const opp =
+        await one(sql`INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id)
           VALUES (${tenantId}, ${organizationId}, ${`DEAL-${tag}`}, 'Draft deal', ${customer}) RETURNING id`);
-      const q = await one(sql`INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id)
+      const q =
+        await one(sql`INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id)
           VALUES (${tenantId}, ${organizationId}, ${`QT-${tag}`}, ${customer}, ${opp}) RETURNING id`);
       const v = await one(sql`INSERT INTO app.quotation_versions
             (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until)
@@ -262,7 +267,25 @@ describe('H1-H3 submit', () => {
     const other = fullChecklist([d.docId]).map((e) =>
       e.item === 'payment_plan' ? { ...e, documentIds: [infected] } : e,
     );
-    expect(await trySubmit(other)).toMatchObject({ status: 422, code: 'invalid_evidence_document' });
+    expect(await trySubmit(other)).toMatchObject({
+      status: 422,
+      code: 'invalid_evidence_document',
+    });
+    expect((await storedHandover(d.h.id)).status).toBe('draft');
+  });
+
+  it('H2 matches evidence ids case-insensitively: an uppercase id of an infected document is refused', async () => {
+    const d = await drafted();
+    const infected = await seedDocument(d.salesOrderId, 'infected');
+    const saved = await svc.save(d.h.id, {
+      expectedVersion: d.h.version,
+      checklist: fullChecklist([d.docId, infected.toUpperCase()]),
+      proposedProjectManagerUserId: f.users.pm,
+    });
+    expect(await refusal(svc.submit(d.h.id, { expectedVersion: saved.version }))).toMatchObject({
+      status: 422,
+      code: 'invalid_evidence_document',
+    });
     expect((await storedHandover(d.h.id)).status).toBe('draft');
   });
 
@@ -309,9 +332,9 @@ describe('H4 frozen after submit', () => {
     ).toMatchObject({ status: 409, code: 'handover_not_editable' });
     const after = await storedHandover(h.id);
     expect(after.checklist).toEqual(before);
-    expect((await svc.get(h.id)).checklist.find((e) => e.item === 'commercial_terms')?.documentIds).toEqual([
-      docId,
-    ]);
+    expect(
+      (await svc.get(h.id)).checklist.find((e) => e.item === 'commercial_terms')?.documentIds,
+    ).toEqual([docId]);
   });
 });
 
@@ -324,7 +347,11 @@ describe('H5 return', () => {
     const { h } = await submitted();
     f.as('pm');
     const r = await refusal(
-      svc.decide(h.id, { decision: 'return', expectedVersion: h.version, reason: '' }, randomUUID()),
+      svc.decide(
+        h.id,
+        { decision: 'return', expectedVersion: h.version, reason: '' },
+        randomUUID(),
+      ),
     );
     expect(r.status).toBe(400);
   });
@@ -403,7 +430,9 @@ describe('H7 reassign the proposed PM', () => {
       reason: 'Workload',
     });
     expect(moved.proposedProjectManagerUserId).toBe(f.users.otherPm);
-    const audited = (await auditOf(h.id)).find((a) => a.action === 'project.handover.pm_reassigned');
+    const audited = (await auditOf(h.id)).find(
+      (a) => a.action === 'project.handover.pm_reassigned',
+    );
     expect(audited?.meta).toMatchObject({ reason: 'Workload' });
     f.as('pm');
     expect(
@@ -450,7 +479,11 @@ describe('H8 accept', () => {
     const { h, salesOrderId, quotationId, customerPartyId } = await submitted();
     f.as('pm');
     const key = randomUUID();
-    const accepted = await svc.decide(h.id, { decision: 'accept', expectedVersion: h.version }, key);
+    const accepted = await svc.decide(
+      h.id,
+      { decision: 'accept', expectedVersion: h.version },
+      key,
+    );
     expect(accepted).toMatchObject({ status: 'accepted', decidedByUserId: f.users.pm });
     const projectId = accepted.projectId;
     if (projectId === null) throw new Error('no project');
@@ -580,4 +613,87 @@ describe('X3 Sales own', () => {
       expect.arrayContaining([h.id, other.h.id]),
     );
   });
+
+  it('only the current quotation owner reaches it: the order creator loses access when the quotation moves', async () => {
+    const so = await f.seedConfirmedSalesOrder();
+    const docId = await seedDocument(so.salesOrderId);
+    await setOrderCreatorAndQuotationOwner(so.salesOrderId, so.quotationId, f.users.sales);
+
+    f.as('sales');
+    const h = await svc.create({ salesOrderId: so.salesOrderId });
+    const saved = await svc.save(h.id, {
+      expectedVersion: h.version,
+      checklist: fullChecklist([docId]),
+      proposedProjectManagerUserId: f.users.pm,
+    });
+
+    // The quotation moves to another Sales user; the creator of the order keeps no access.
+    await moveQuotation(so.quotationId, otherSales);
+    f.as('sales');
+    expect((await svc.list()).items.map((x) => x.id)).not.toContain(h.id);
+    expect((await svc.list({ salesOrderId: so.salesOrderId })).total).toBe(0);
+    expect(await refusal(svc.get(h.id))).toMatchObject({ status: 404 });
+    expect(
+      await refusal(
+        svc.save(h.id, { expectedVersion: saved.version, checklist: fullChecklist([docId]) }),
+      ),
+    ).toMatchObject({ status: 404 });
+    expect(await refusal(svc.submit(h.id, { expectedVersion: saved.version }))).toMatchObject({
+      status: 404,
+    });
+    expect((await storedHandover(h.id)).status).toBe('draft');
+
+    // The current owner lists, reads, saves and submits it.
+    f.asUser(otherSales, 'sales');
+    expect((await svc.list()).items.map((x) => x.id)).toContain(h.id);
+    expect((await svc.get(h.id)).id).toBe(h.id);
+    const resaved = await svc.save(h.id, {
+      expectedVersion: saved.version,
+      checklist: fullChecklist([docId]),
+    });
+    const sent = await svc.submit(h.id, { expectedVersion: resaved.version });
+    expect(sent).toMatchObject({ status: 'submitted', submittedByUserId: otherSales });
+
+    // The creator of another order whose quotation someone else owns cannot start its handover.
+    const so2 = await f.seedConfirmedSalesOrder();
+    await setOrderCreatorAndQuotationOwner(so2.salesOrderId, so2.quotationId, f.users.sales);
+    await moveQuotation(so2.quotationId, otherSales);
+    f.as('sales');
+    expect(await refusal(svc.create({ salesOrderId: so2.salesOrderId }))).toMatchObject({
+      status: 404,
+    });
+  });
 });
+
+/** Makes `userId` the creator of the order and the owner of its quotation, and checks both landed. */
+async function setOrderCreatorAndQuotationOwner(
+  salesOrderId: string,
+  quotationId: string,
+  userId: string,
+): Promise<void> {
+  await f.systemTx(async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.sales_orders SET created_by = ${userId} WHERE id = ${salesOrderId}`,
+    );
+    await tx.execute(
+      sql`UPDATE app.quotations SET owner_user_id = ${userId} WHERE id = ${quotationId}`,
+    );
+  });
+  const { rows } = await ownerPool.query<{
+    created_by: string | null;
+    owner_user_id: string | null;
+  }>(
+    `SELECT so.created_by, q.owner_user_id FROM app.sales_orders so
+       JOIN app.quotations q ON q.id = so.quotation_id WHERE so.id = $1`,
+    [salesOrderId],
+  );
+  expect(rows[0]).toEqual({ created_by: userId, owner_user_id: userId });
+}
+
+async function moveQuotation(quotationId: string, ownerUserId: string): Promise<void> {
+  await f.systemTx((tx) =>
+    tx.execute(
+      sql`UPDATE app.quotations SET owner_user_id = ${ownerUserId} WHERE id = ${quotationId}`,
+    ),
+  );
+}
