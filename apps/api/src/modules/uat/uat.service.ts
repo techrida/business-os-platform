@@ -275,14 +275,18 @@ export class UatService {
         'open_observations',
         'Resolve outstanding observations or accept with observations',
       );
+    // Accepting with observations and rejecting both rest on at least one observation: one in this body, or one
+    // the customer logged on the session before deciding.
     if (
-      input.decision === 'accept_with_observations' &&
+      input.decision !== 'accept' &&
       !input.observations.length &&
       !(await observationDtos(tx, scope, session.id)).length
     )
       throw invalid(
         'missing_observations',
-        'Add an observation before accepting with observations',
+        input.decision === 'reject'
+          ? 'Add an observation before rejecting'
+          : 'Add an observation before accepting with observations',
       );
     for (const o of input.observations) await insertObservation(tx, scope, session, actor.id, o);
     if (input.signedDocumentId)
