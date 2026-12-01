@@ -697,6 +697,106 @@ test('prod pins the edge network and trusts only its gateway (the host edge) as 
   }
 });
 
+/** A CIDR as [start, bits]; IPv4 only. */
+const parseCidr = (cidr) => {
+  const [address, bits] = cidr.split('/');
+  return [ipv4ToInt(address), Number(bits ?? 32)];
+};
+const cidrContains = ([start, bits], ip) => {
+  const size = 2 ** (32 - bits);
+  return ip >= start && ip < start + size;
+};
+/** The CIDRs that cover `net` except the single address `ip`. */
+const excludeAddress = (net, ip) => {
+  if (!cidrContains(net, ip)) return [net];
+  const [start, bits] = net;
+  if (bits === 32) return [];
+  const half = 2 ** (32 - bits - 1);
+  return [
+    ...excludeAddress([start, bits + 1], ip),
+    ...excludeAddress([start + half, bits + 1], ip),
+  ];
+};
+const formatCidr = ([start, bits]) => `${intToIpv4(start)}/${bits}`;
+
+/** The v4.20.1 `start` default denylist entries outside 172.16.0.0/12 (prod-memory.test.mjs checks them too). */
+const DENYLIST_NON_DOCKER = [
+  'localhost',
+  '0.0.0.0/8',
+  '10.0.0.0/8',
+  '100.64.0.0/10',
+  '127.0.0.0/8',
+  '169.254.0.0/16',
+  '192.168.0.0/16',
+  '198.18.0.0/15',
+  '::/128',
+  '::1/128',
+  'fc00::/7',
+  'fe80::/10',
+];
+
+test('prod lets ZITADEL reach only api in 172.16.0.0/12: every other container and both gateways are denied', () => {
+  const edge = pinnedNetwork('edge');
+  const backend = pinnedNetwork('backend');
+  assert.equal(base.networks?.backend?.internal, 'true', 'backend stays internal');
+
+  // api has a fixed address on both networks it shares with zitadel-api (Docker DNS may answer either one). Both
+  // sit below the network's ip_range, so a dynamically addressed container can never take them first.
+  const apiNets = svc(prod, 'api').networks ?? {};
+  const apiIps = [];
+  for (const [name, net] of [
+    ['edge', edge],
+    ['backend', backend],
+  ]) {
+    const address = apiNets[name]?.ipv4_address;
+    assert.ok(address, `api has no fixed ipv4_address on ${name}`);
+    const ip = ipv4ToInt(address);
+    assert.ok(cidrContains([net.start, 32 - Math.log2(net.size)], ip), `${address} is outside ${name}`);
+    const range = prod.networks?.[name]?.ipam?.config?.[0]?.ip_range;
+    assert.ok(range, `${name} has no ip_range for dynamic addresses`);
+    assert.ok(!cidrContains(parseCidr(range), ip), `api ${address} is inside ${name} ip_range ${range}`);
+    assert.ok(cidrContains([net.start, 32 - Math.log2(net.size)], parseCidr(range)[0]));
+    apiIps.push(ip);
+  }
+
+  // Expected: the non-Docker defaults plus 172.16.0.0/12 minus exactly api's two /32s.
+  let docker = [parseCidr('172.16.0.0/12')];
+  for (const ip of apiIps) docker = docker.flatMap((n) => excludeAddress(n, ip));
+  const expected = [...DENYLIST_NON_DOCKER, ...docker.map(formatCidr)];
+
+  const value = String(svc(prod, 'zitadel-api').environment?.ZITADEL_HTTPCLIENT_DENYLIST ?? '');
+  const m = /^\$\{ZITADEL_HTTPCLIENT_DENYLIST:-([^}]+)\}$/.exec(value);
+  assert.ok(m, `zitadel-api ZITADEL_HTTPCLIENT_DENYLIST is ${JSON.stringify(value)}`);
+  const entries = m[1].split(',');
+  assert.equal(new Set(entries).size, entries.length, 'no duplicate entries');
+  assert.deepEqual([...entries].sort(), [...expected].sort());
+
+  const v4 = entries.filter((e) => /^\d+\.\d+\.\d+\.\d+\/\d+$/.test(e)).map(parseCidr);
+  const denied = (address) => v4.some((n) => cidrContains(n, ipv4ToInt(address)));
+  for (const address of [
+    edge.gateway,
+    backend.gateway,
+    '172.30.10.11',
+    '172.30.20.11',
+    '172.30.20.200',
+    '172.17.0.1',
+    '172.16.0.1',
+    '172.31.255.254',
+  ]) {
+    assert.ok(denied(address), `${address} is not denied`);
+  }
+  for (const ip of apiIps) assert.ok(!denied(intToIpv4(ip)), `api ${intToIpv4(ip)} is denied`);
+  for (const entry of entries) {
+    const address = entry.split('/')[0];
+    if (!address.includes(':')) continue;
+    assert.doesNotMatch(
+      new URL(`http://[${address}]/`).hostname,
+      /^\[::ffff:/i,
+      `${entry} is an IPv4-mapped prefix`,
+    );
+  }
+});
+
 const hasDockerCompose =
   spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 
