@@ -18,10 +18,12 @@ const VENDOR_PORTAL_LABEL = 'Vendor portal';
 export function TopBar({
   kind = 'customer',
   capability = 'none',
+  showUsers = false,
   brand = {},
 }: {
   kind?: 'customer' | 'vendor';
   capability?: VendorPortalCapability;
+  showUsers?: boolean;
   /** The company's name and logo address (R6Q20); absent or empty shows the product name. */
   brand?: Pick<BrandProps, 'name' | 'logoSrc'>;
 }) {
@@ -33,7 +35,11 @@ export function TopBar({
           {kind === 'vendor' ? VENDOR_PORTAL_LABEL : PORTAL_LABEL}
         </span>
       </div>
-      {kind === 'vendor' ? <VendorNav capability={capability} /> : <TopBarNav />}
+      {kind === 'vendor' ? (
+        <VendorNav capability={capability} />
+      ) : (
+        <TopBarNav showUsers={showUsers} />
+      )}
       {/* POST, not a link: signing out changes state, so a crawler or prefetch must not trigger it. */}
       <form noValidate method="post" action="/auth/logout">
         <Button type="submit" variant="secondary" size="small">

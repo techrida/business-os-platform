@@ -1,0 +1,21 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.content {
+  flex: 1;
+}
+
+@media (max-width: 900px) {
+  .shell > header {
+    flex-wrap: wrap;
+  }
+
+  .shell > header nav {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+  }
+}
