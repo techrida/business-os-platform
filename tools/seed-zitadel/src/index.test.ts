@@ -780,6 +780,30 @@ describe('@bos/seed-zitadel', () => {
     expect(pin).toBeGreaterThan(api.calls.findLastIndex((c) => c.startsWith('verifyTotp:')));
   });
 
+  it('grants the customer org both customer roles, and widens an older customer_user-only grant (D-P5-13)', async () => {
+    const { api, deps } = setup();
+    await runSeed(deps);
+    const customerOrgId = (await api.findOrgByName(ORG_NAMES.customer)) ?? '';
+    expect([...(api.grantRolesOf(customerOrgId) ?? [])].sort()).toEqual([
+      'customer_admin',
+      'customer_user',
+    ]);
+    // The dev customer persona stays a plain customer user.
+    const auth = await api.findAuthorization(api.userIdOf(personaUsername('customer')));
+    expect(auth?.roleKeys).toEqual(['customer_user']);
+
+    // A stack seeded before P5 holds customer_user alone; the next run widens it and says so.
+    await api.updateProjectGrant('', customerOrgId, ['customer_user']);
+    const rerun = await runSeed(deps);
+    expect([...(api.grantRolesOf(customerOrgId) ?? [])].sort()).toEqual([
+      'customer_admin',
+      'customer_user',
+    ]);
+    expect(rerun.changes).toContain(
+      `updated project grant of ${ORG_NAMES.customer} to role customer_user, customer_admin`,
+    );
+  });
+
   it('gives the second approved vendor and the vendor awaiting KYC an org, a project grant, a login and a switcher label each', async () => {
     const { api, files, deps } = setup();
     const result = await runSeed(deps);
