@@ -1110,6 +1110,36 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
       ),
     ).rejects.toMatchObject(CHECK('project_closure_checklists_waiver_check'));
   });
+
+  it('refuses a checklist row whose project its guard cannot find, as when one statement writes the project after it (X3)', async () => {
+    const scope = await newScope();
+    const { customerPartyId, pmUserId } = await newProject(scope);
+    const projectId = randomUUID();
+    // The unreferenced WITH runs after the main INSERT, so the row's guard runs before its project exists; the FK is
+    // checked only at the end of the statement, when it does.
+    await expect(
+      exec(
+        scope,
+        `WITH p AS (
+           INSERT INTO app.projects
+             (id, tenant_id, organization_id, code, name, origin, type, customer_party_id, project_manager_user_id,
+              manual_reason)
+           VALUES ($3, $1, $2, $4, 'Website rebuild', 'manual', 'software', $5, $6, 'No handover yet'))
+         INSERT INTO app.project_closure_checklists (tenant_id, organization_id, project_id, item)
+         VALUES ($1, $2, $3, 'billing_complete')`,
+        [
+          scope.tenantId,
+          scope.organizationId,
+          projectId,
+          `PRJ-${projectId.slice(0, 8)}`,
+          customerPartyId,
+          pmUserId,
+        ],
+      ),
+    ).rejects.toMatchObject(CHECK('project_closure_checklists_project_missing_check'));
+    const { rows } = await admin.query('SELECT 1 FROM app.projects WHERE id = $1', [projectId]);
+    expect(rows).toEqual([]);
+  });
 });
 
 describe('waivers rest on an approved decision (D-P5-12)', () => {
@@ -1581,6 +1611,197 @@ describe('waivers rest on an approved decision (D-P5-12)', () => {
       ]);
     });
   }
+
+  /** How a query ended: 'done', or its error. */
+  const settled = (pending: Promise<unknown>) =>
+    pending.then(
+      () => 'done',
+      (error: unknown) => error,
+    );
+
+  it('closes a project in one transaction while a blocker reopens, without a deadlock (X1)', async () => {
+    const { scope, sessionId, projectId, observation } = await setup();
+    await activeProjectReadyToClose(scope, projectId);
+    const b = await observation(sessionId);
+    await exec(scope, `UPDATE app.uat_observations SET status = 'fixed' WHERE id = $1`, [b]);
+    const closer = await openTx(scope);
+    const reopener = await openTx(scope);
+    try {
+      for (const t of [closer, reopener]) await t.c.query(`SET LOCAL lock_timeout = '5s'`);
+      // The closer marks the last item (locking the project, then its tenant's audit lock) ...
+      await closer.c.query(
+        `INSERT INTO app.project_closure_checklists
+           (tenant_id, organization_id, project_id, item, state, completed_at)
+         VALUES ($1, $2, $3, 'uat_signed_off', 'done', now())`,
+        [scope.tenantId, scope.organizationId, projectId],
+      );
+      // ... the reopen waits (for the project row; under FOR SHARE it got a share lock and waited on the audit lock)
+      const reopened = settled(
+        reopener.c.query(`UPDATE app.uat_observations SET status = 'open' WHERE id = $1`, [b]),
+      );
+      await untilWaiting(reopener.pid, reopened);
+      // ... and the closer completes the project: under FOR SHARE that waited on the reopen's share lock (40P01).
+      const completed = settled(
+        closer.c
+          .query(
+            `UPDATE app.projects SET status = 'completed', completed_at = now() WHERE id = $1`,
+            [projectId],
+          )
+          .then(() => closer.c.query('COMMIT')),
+      );
+      expect(await completed).toBe('done');
+      expect(await reopened).toMatchObject(CHECK('uat_observations_completed_check'));
+    } finally {
+      closer.c.release(true);
+      reopener.c.release(true);
+    }
+    const { rows } = await admin.query<{ status: string; observation: string }>(
+      `SELECT p.status, o.status AS observation FROM app.projects p, app.uat_observations o
+        WHERE p.id = $1 AND o.id = $2`,
+      [projectId, b],
+    );
+    expect(rows).toEqual([{ status: 'completed', observation: 'fixed' }]);
+  });
+
+  it('closes a project in one transaction while another checklist item changes, without a deadlock (X1)', async () => {
+    const { scope, projectId } = await setup();
+    await activeProjectReadyToClose(scope, projectId);
+    const closer = await openTx(scope);
+    const editor = await openTx(scope);
+    try {
+      for (const t of [closer, editor]) await t.c.query(`SET LOCAL lock_timeout = '5s'`);
+      await closer.c.query(
+        `INSERT INTO app.project_closure_checklists
+           (tenant_id, organization_id, project_id, item, state, completed_at)
+         VALUES ($1, $2, $3, 'uat_signed_off', 'done', now())`,
+        [scope.tenantId, scope.organizationId, projectId],
+      );
+      const edited = settled(
+        editor.c.query(
+          `UPDATE app.project_closure_checklists SET note = 'Signed off by finance'
+            WHERE project_id = $1 AND item = 'billing_complete'`,
+          [projectId],
+        ),
+      );
+      await untilWaiting(editor.pid, edited);
+      const completed = settled(
+        closer.c
+          .query(
+            `UPDATE app.projects SET status = 'completed', completed_at = now() WHERE id = $1`,
+            [projectId],
+          )
+          .then(() => closer.c.query('COMMIT')),
+      );
+      expect(await completed).toBe('done');
+      expect(await edited).toMatchObject(CHECK('project_closure_checklists_completed_check'));
+    } finally {
+      closer.c.release(true);
+      editor.c.release(true);
+    }
+    const { rows } = await admin.query<{ status: string; note: string | null }>(
+      `SELECT p.status, c.note FROM app.projects p JOIN app.project_closure_checklists c ON c.project_id = p.id
+        WHERE p.id = $1 AND c.item = 'billing_complete'`,
+      [projectId],
+    );
+    expect(rows).toEqual([{ status: 'completed', note: null }]);
+  });
+
+  it('raises a blocker and edits the project in one transaction while another blocker reopens, without a deadlock (X1)', async () => {
+    const { scope, sessionId, projectId, observation } = await setup();
+    await activeProjectReadyToClose(scope, projectId);
+    const b = await observation(sessionId);
+    await exec(scope, `UPDATE app.uat_observations SET status = 'fixed' WHERE id = $1`, [b]);
+    const raiser = await openTx(scope);
+    const reopener = await openTx(scope);
+    try {
+      for (const t of [raiser, reopener]) await t.c.query(`SET LOCAL lock_timeout = '5s'`);
+      await raiser.c.query(
+        `INSERT INTO app.uat_observations (tenant_id, organization_id, uat_session_id, severity, description)
+         VALUES ($1, $2, $3, 'critical', 'Totals still wrong')`,
+        [scope.tenantId, scope.organizationId, sessionId],
+      );
+      const reopened = settled(
+        reopener.c.query(`UPDATE app.uat_observations SET status = 'open' WHERE id = $1`, [b]),
+      );
+      await untilWaiting(reopener.pid, reopened);
+      const held = settled(
+        raiser.c
+          .query(`UPDATE app.projects SET name = 'Website rebuild, phase 2' WHERE id = $1`, [
+            projectId,
+          ])
+          .then(() => raiser.c.query('COMMIT')),
+      );
+      expect(await held).toBe('done');
+      expect(await reopened).toBe('done');
+      await reopener.c.query('COMMIT');
+    } finally {
+      raiser.c.release(true);
+      reopener.c.release(true);
+    }
+    const { rows } = await admin.query<{ name: string; observation: string }>(
+      `SELECT p.name, o.status AS observation FROM app.projects p, app.uat_observations o
+        WHERE p.id = $1 AND o.id = $2`,
+      [projectId, b],
+    );
+    expect(rows).toEqual([{ name: 'Website rebuild, phase 2', observation: 'open' }]);
+  });
+
+  it('keeps a closure item the item it was created as, so a done item cannot become the UAT sign-off (X2)', async () => {
+    const { scope, sessionId, projectId, observation } = await setup();
+    await activeProjectReadyToClose(scope, projectId);
+    await observation(sessionId);
+    await expect(
+      exec(
+        scope,
+        `UPDATE app.project_closure_checklists SET item = 'uat_signed_off'
+          WHERE project_id = $1 AND item = 'deliverables_accepted'`,
+        [projectId],
+      ),
+    ).rejects.toMatchObject(CHECK('project_closure_checklists_item_immutable_check'));
+    const { rows } = await admin.query<{ item: string }>(
+      `SELECT item FROM app.project_closure_checklists WHERE project_id = $1 ORDER BY item`,
+      [projectId],
+    );
+    expect(rows.map((r) => r.item)).not.toContain('uat_signed_off');
+  });
+
+  it('refuses a blocker whose session its guard cannot find, as when one statement writes the session after it (X3)', async () => {
+    const { scope, sessionId, projectId, observation } = await setup();
+    await activeProjectReadyToClose(scope, projectId);
+    const b = await observation(sessionId);
+    await exec(scope, `UPDATE app.uat_observations SET status = 'closed' WHERE id = $1`, [b]);
+    await exec(
+      scope,
+      `INSERT INTO app.project_closure_checklists
+         (tenant_id, organization_id, project_id, item, state, completed_at)
+       VALUES ($1, $2, $3, 'uat_signed_off', 'done', now())`,
+      [scope.tenantId, scope.organizationId, projectId],
+    );
+    await exec(
+      scope,
+      `UPDATE app.projects SET status = 'completed', completed_at = now() WHERE id = $1`,
+      [projectId],
+    );
+    const lateSession = randomUUID();
+    // The unreferenced WITH runs after the main INSERT, so the observation's guard runs before its session exists;
+    // the FK is checked only at the end of the statement, when it does. Unchecked, this put an open critical
+    // observation into a completed project.
+    await expect(
+      exec(
+        scope,
+        `WITH s AS (
+           INSERT INTO app.uat_sessions (id, tenant_id, organization_id, project_id, title)
+           VALUES ($3, $1, $2, $4, 'Late session'))
+         INSERT INTO app.uat_observations (tenant_id, organization_id, uat_session_id, severity, description)
+         VALUES ($1, $2, $3, 'critical', 'Raised after completion')`,
+        [scope.tenantId, scope.organizationId, lateSession, projectId],
+      ),
+    ).rejects.toMatchObject(CHECK('uat_observations_session_missing_check'));
+    const { rows } = await admin.query('SELECT 1 FROM app.uat_sessions WHERE id = $1', [
+      lateSession,
+    ]);
+    expect(rows).toEqual([]);
+  });
 });
 
 describe('budgets (carry-forward 7 and 8)', () => {
@@ -1825,6 +2046,32 @@ describe('budgets (carry-forward 7 and 8)', () => {
       [budgetId],
     );
     expect(rows).toEqual([{ category: 'labour', status: 'approved' }]);
+  });
+
+  it('refuses a line whose budget its guard cannot find, as when one statement writes the budget after it (X3)', async () => {
+    const scope = await newScope();
+    const { projectId } = await newProject(scope);
+    const budgetId = randomUUID();
+    // The unreferenced WITH runs after the main INSERT, so the line's guard runs before its budget exists; the FK is
+    // checked only at the end of the statement, when it does.
+    await expect(
+      exec(
+        scope,
+        `WITH b AS (
+           INSERT INTO app.project_budgets
+             (id, tenant_id, organization_id, project_id, kind, revision_no, currency, fx_rate, total_amount,
+              total_npr_equiv)
+           VALUES ($3, $1, $2, $4, 'baseline', 0, 'NPR', 1, 1000, 1000))
+         INSERT INTO app.project_budget_lines
+           (tenant_id, organization_id, budget_id, line_no, category, description, amount, npr_equiv)
+         VALUES ($1, $2, $3, 1, 'labour', 'Engineering', 1000, 1000)`,
+        [scope.tenantId, scope.organizationId, budgetId, projectId],
+      ),
+    ).rejects.toMatchObject(CHECK('project_budget_lines_budget_missing_check'));
+    const { rows } = await admin.query('SELECT 1 FROM app.project_budgets WHERE id = $1', [
+      budgetId,
+    ]);
+    expect(rows).toEqual([]);
   });
 
   it('approves a version only on its own approved project_budget request, of its NPR total, which then never changes (S1)', async () => {
