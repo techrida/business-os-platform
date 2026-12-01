@@ -7,7 +7,7 @@ import {
   type PortalCompanyUser,
   type UpdatePortalCompanyUserBodySchema,
 } from '@bos/contracts';
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import type { z } from 'zod';
 
 import { can } from '../../platform/authz/can';
@@ -27,6 +27,8 @@ type UpdateBody = z.infer<typeof UpdatePortalCompanyUserBodySchema>;
 
 @Injectable()
 export class PortalCompanyUsersService {
+  private readonly logger = new Logger(PortalCompanyUsersService.name);
+
   constructor(
     private readonly store: PortalCompanyUsersStore,
     private readonly zitadel: ZitadelAdminClient,
@@ -195,7 +197,15 @@ export class PortalCompanyUsersService {
           }
           if (body.status === 'active') await applyStatus();
         } catch (error) {
-          if (steps.length > 0) await company.finishUpdate(user, appliedRole, appliedStatus, steps);
+          if (steps.length > 0) {
+            try {
+              await company.finishUpdate(user, appliedRole, appliedStatus, steps);
+            } catch {
+              this.logger.warn(
+                'Failed to mirror completed company user changes after a provider failure',
+              );
+            }
+          }
           throw error;
         }
         return company.finishUpdate(user, role, status, steps);

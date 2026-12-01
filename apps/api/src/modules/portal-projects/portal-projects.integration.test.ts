@@ -16,7 +16,7 @@ import { DocumentsModule } from '../../platform/documents/documents.module';
 import { DiskStorageAdapter } from '../../platform/documents/storage.adapter';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { SalesOrdersService } from '../sales-orders/sales-orders.service';
-import { PmCaller } from '../pm/pm.caller';
+import { SalesOrdersModule } from '../sales-orders/sales-orders.module';
 import { LedgerService } from '../ledger/ledger.service';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -63,16 +63,17 @@ import { AuditService } from '../../platform/audit/audit.service';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { DB } from '../../platform/db/db.module';
-import { PmSharedDocumentsModule } from '../pm/milestones/shared-documents/pm-shared-documents.module';
 import { SignedLinks } from '../../platform/documents/signed-link';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { ProjectsCaller } from '../projects/projects.caller';
 import { createProjectsFixture, type ProjectsFixture } from '../projects/test/projects.fixture';
 import { ChangeRequestsModule } from '../change-requests/change-requests.module';
 import { ChangeRequestsService } from '../change-requests/change-requests.service';
+import {
+  DELIVERY_BILLING_PORT,
+  type DeliveryBillingPort,
+} from '../pm/milestones/delivery-billing.port';
 import { PmMilestonesModule } from '../pm/milestones/pm-milestones.module';
-import { PmMilestonesService } from '../pm/milestones/pm-milestones.service';
-import { ProjectSharedDocumentsService } from '../pm/milestones/shared-documents/project-shared-documents.service';
 import {
   seedPmDocument,
   addPmDocumentVersion,
@@ -260,7 +261,6 @@ beforeAll(async () => {
     new AuthzService(f.db, {} as never),
     f.audit,
   );
-  new PmSharedDocumentsModule(f.db, docs).onModuleInit();
   new UatModule(f.db, docs, f.approvals, f.lifecycle, sales, f.audit).onModuleInit();
   new ChangeRequestsModule(f.db, docs, f.approvals, f.audit, notice).onModuleInit();
   const deps = new Map<unknown, unknown>([
@@ -270,15 +270,7 @@ beforeAll(async () => {
     [NotifyService, new NotifyService(f.db, {} as never, {} as never, {} as never)],
     [ChangeRequestsService, changes],
     [UatService, acceptance],
-    [
-      PmMilestonesService,
-      new PmMilestonesService(f.db, new PmCaller(), {
-        async markBillableFromDelivery(tx, input, id, scope) {
-          await sales.markBillableFromDelivery(tx, scope, { kind: 'user', id }, input);
-        },
-      }),
-    ],
-    [ProjectSharedDocumentsService, new ProjectSharedDocumentsService(f.db, new PmCaller(), docs)],
+    [SalesOrdersService, sales],
   ]);
   const builder = Test.createTestingModule({ imports: [PortalProjectsModule] });
   for (const mod of [
@@ -287,7 +279,7 @@ beforeAll(async () => {
     NotifyModule,
     ChangeRequestsModule,
     UatModule,
-    PmMilestonesModule,
+    SalesOrdersModule,
   ])
     builder.overrideModule(mod).useModule(EmptyDependencies);
   const nest = await builder
@@ -624,6 +616,9 @@ it('submits and decides through the CR domain and enforces both sign-off permiss
   expect((await http(projectId, '/uat/' + sid)).body).toEqual(signed.body);
 });
 it('signs a visible milestone with an uploaded file and counts only visible milestones', async () => {
+  const milestones = app.select(PmMilestonesModule);
+  const port = milestones.get<DeliveryBillingPort>(DELIVERY_BILLING_PORT, { strict: true });
+  const bill = vi.spyOn(port, 'markBillableFromDelivery');
   const result = await http(projectId, '/milestones/' + mid + '/sign-off', {
     signoffDocumentId: file,
   }).expect(201);
@@ -631,6 +626,7 @@ it('signs a visible milestone with an uploaded file and counts only visible mile
   const project = PortalProjectSummarySchema.parse((await http(projectId).expect(200)).body);
   expect(project.progressPct).toBe(100);
   await assertInformed(mid, 'portal.milestone.signed');
+  expect(bill).toHaveBeenCalledOnce();
   const line = await owner.query(
     'select status,billable_evidence_document_id from app.billing_schedule_lines where sales_order_id=$1 and seq=2',
     [orderId],
@@ -659,7 +655,7 @@ it('shares once, audits and notifies the PM, and refuses an unusable download', 
   expect((await http(projectId, path).expect(404)).text).toBe(hidden);
 });
 
-it('replays comments, shares and milestone acceptance after the project completes', async () => {
+it('replays comments, shares, milestone acceptance, change requests and observations after completion', async () => {
   const { projectId: id } = await f.seedProject('active', { customerPartyId: party });
   const { documentId } = await seedPmDocument(f.db, f.scope, {
     ownerType: 'project_shared_document',
@@ -680,6 +676,36 @@ it('replays comments, shares and milestone acceptance after the project complete
       customerVisible: true,
     });
   });
+  const sessionId = randomUUID();
+  await f.systemTx((tx) =>
+    tx.insert(uatSessions).values({
+      ...f.scope,
+      projectId: id,
+      id: sessionId,
+      title: 'Customer review',
+      status: 'sent_to_customer',
+      sentAt: new Date(),
+      sentBy: f.users.pm,
+    }),
+  );
+  const changeKey = randomUUID(),
+    observationKey = randomUUID();
+  const change = () =>
+    http(
+      id,
+      '/change-requests',
+      { title: 'Extra work', description: 'More', reason: 'Needed' },
+      changeKey,
+    );
+  const observe = () =>
+    http(
+      id,
+      '/uat/' + sessionId + '/observations',
+      { description: 'Review', severity: 'minor' },
+      observationKey,
+    );
+  const firstChange = await change().expect(201),
+    firstObservation = await observe().expect(201);
   const commentKey = randomUUID(),
     shareKey = randomUUID();
   const comment = () => http(id, '/comments', { body: 'Received' }, commentKey);
@@ -701,6 +727,29 @@ it('replays comments, shares and milestone acceptance after the project complete
   ] as const)
     await f.lifecycle.completeClosureItem(id, { expectedVersion: await version(), item });
   await f.lifecycle.complete(id, { expectedVersion: await version() });
+  const completed = await f.readProject(id);
+  expect(completed.status).toBe('completed');
+  expect((await change().expect(firstChange.status)).body).toEqual(firstChange.body);
+  expect((await observe().expect(firstObservation.status)).body).toEqual(firstObservation.body);
+  const changes = await owner.query(
+    'SELECT id, version FROM app.project_change_requests WHERE project_id=$1',
+    [id],
+  );
+  const observations = await owner.query(
+    'SELECT id FROM app.uat_observations WHERE uat_session_id=$1',
+    [sessionId],
+  );
+  const session = await owner.query('SELECT version FROM app.uat_sessions WHERE id=$1', [
+    sessionId,
+  ]);
+  expect(changes.rows).toEqual([
+    { id: PortalChangeRequestSchema.parse(firstChange.body).id, version: 1 },
+  ]);
+  expect(observations.rows).toEqual([
+    { id: z.object({ id: z.guid() }).parse(firstObservation.body).id },
+  ]);
+  expect(session.rows).toEqual([{ version: 2 }]);
+  expect(await version()).toBe(completed.version);
   expect((await comment().expect(201)).body).toEqual(firstComment.body);
   expect((await share().expect(201)).body).toEqual(firstShare.body);
   expect((await sign().expect(201)).body).toEqual(firstSign.body);

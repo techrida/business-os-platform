@@ -56,11 +56,13 @@ export function ProjectFilePreviewDialog({
   previewUrl,
   downloadUrl,
   label = 'View file',
+  ariaLabel,
 }: {
   name: string;
   previewUrl: string;
   downloadUrl: string;
   label?: string;
+  ariaLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<Preview>({ kind: 'loading' });
@@ -110,7 +112,13 @@ export function ProjectFilePreviewDialog({
 
   return (
     <>
-      <Button variant="secondary" size="small" onClick={() => void show()} aria-haspopup="dialog">
+      <Button
+        variant="secondary"
+        size="small"
+        onClick={() => void show()}
+        aria-haspopup="dialog"
+        aria-label={ariaLabel}
+      >
         <Icon name="file-text" size={16} />
         {label}
       </Button>

@@ -20,7 +20,11 @@ export async function POST(req: Request, ctx: Context) {
         await readBody(req),
         idempotencyKey(req),
       );
-      return getPortalUatSession(session, id, sessionId);
+      try {
+        return await getPortalUatSession(session, id, sessionId);
+      } catch {
+        return { saved: true, session: null };
+      }
     },
   );
 }

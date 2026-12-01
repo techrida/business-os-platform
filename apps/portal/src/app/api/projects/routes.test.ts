@@ -138,6 +138,20 @@ describe('customer project routes', () => {
     expect(callOf(fetchMock).init.method ?? 'GET').toBe('GET');
   });
 
+  it('confirms the observation was saved when the session reload fails', async () => {
+    const body = { severity: 'major', testCaseId: null, description: 'Clipped total' };
+    fetchMock
+      .mockResolvedValueOnce(
+        json({ description: body.description, severity: body.severity, id: ID, status: 'open' }),
+      )
+      .mockRejectedValueOnce(new Error('Session unavailable'));
+    const response = await observe(mutation(body, { 'idempotency-key': IDEM }), ctx);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(callOf(fetchMock).url).toMatch(new RegExp(`/uat/${IDEM}$`));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ saved: true, session: null });
+  });
+
   it.each([400, 409, 422])('returns the sign-off refusal on %i', async (status) => {
     const message = 'A signed document is required before accepting this package.';
     fetchMock.mockResolvedValueOnce(json({ error: { message } }, status));
