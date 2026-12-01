@@ -337,6 +337,24 @@ test('the secrets restore puts the env file back before any $DC, pulls before th
   assert.doesNotMatch(restore, /rm -rf \/root\/bos-restore\b/);
 });
 
+// bootstrap-prod holds bootstrap-prod.lock in the runtime dir while it runs; a run killed mid-way leaves it behind.
+test('the secrets archive leaves out the bootstrap lock, and RELEASE.md says when a left-over lock may be deleted', () => {
+  const install = section('First install');
+  const tar = install.match(/^[^\n]*tar -czf [^\n]*bos-secrets[^\n]*$/m);
+  assert.ok(tar, 'first install archives the secrets');
+  assert.match(tar[0], /--exclude=var\/lib\/bos\/runtime\/bootstrap-prod\.lock/);
+  const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
+  const lockNote = notes.match(/^[^\n]*bootstrap-prod\.lock[^\n]*docker ps[^\n]*$/m);
+  assert.ok(lockNote, 'RELEASE.md says to check docker ps before deleting a left-over lock');
+});
+
+test('the upgrade stops the backup scheduler with the writers, as the rollback does', () => {
+  const up = section('Upgrade');
+  const stop = up.match(/^[^\n]*\$DC [^\n]* stop [^\n]*$/m);
+  assert.ok(stop, 'the upgrade stops services before the dumps');
+  assert.match(stop[0], /\bbackup-scheduler\b/);
+});
+
 // make-prod-env.sh refuses an env file with no ZITADEL SMTP host and sender, and an instance installed before it
 // asked for them has none.
 test('upgrade step 1 says an older instance re-runs make-prod-env.sh with --no-zitadel-smtp or its SMTP values', () => {
