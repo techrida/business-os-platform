@@ -378,6 +378,34 @@ describe('PATCH', () => {
     expect(row.version).toBe(item.version);
   });
 
+  it('limits a PM without the write grant to progress: 403 on a priority change, 200 on a state change', async () => {
+    // THE PM by user id, but with a team member's grants (progress, no write): being the PM is not a write grant.
+    const pmWithoutWrite = pmPrincipal('operations_officer', {
+      scope: a.scope,
+      userId: a.pmUserId,
+    });
+    expect(DEFAULT_ROLE_PERMISSIONS.operations_officer['pm.work_item.write']).toBeUndefined();
+    expect(DEFAULT_ROLE_PERMISSIONS.operations_officer['pm.work_item.progress']).toBeDefined();
+    const item = await createItem(pm, a, { name: 'Privacy page', priority: 'low' });
+
+    const refused = await api(pmWithoutWrite)
+      .patch(base(a, `/${item.id}`))
+      .send({ expectedVersion: item.version, priority: 'urgent' });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    expect((refused.body as { error?: { reason?: unknown } }).error?.reason).toBe('no_permission');
+    expect(await itemRow(a, item.id)).toMatchObject({ priority: 'low', version: item.version });
+
+    const progressed = await api(pmWithoutWrite)
+      .patch(base(a, `/${item.id}`))
+      .send({ expectedVersion: item.version, stateId: a.states.started });
+    expect(progressed.status, JSON.stringify(progressed.body)).toBe(200);
+    expect(PmWorkItemDtoSchema.parse(progressed.body)).toMatchObject({
+      stateId: a.states.started,
+      priority: 'low',
+      version: item.version + 1,
+    });
+  });
+
   it('answers the PM with 409 on a stale expectedVersion', async () => {
     const item = await createItem(pm, a, { name: 'Analytics' });
     const first = await api(pm)
@@ -406,6 +434,30 @@ describe('PATCH', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(422);
     expect(ruleOf(res.body)).toBe('parent_loop');
     expect((await itemRow(a, parent.id)).parent_id).toBeNull();
+  });
+
+  it('refuses a parent whose own ancestry already loops with 422 parent_loop', async () => {
+    // No constraint forbids a loop longer than a self link, so one can already be in the data: X -> Y -> X.
+    const x = await createItem(pm, a, { name: 'Loop X' });
+    const y = await createItem(pm, a, { name: 'Loop Y', parentId: x.id });
+    await inTx(a.scope, (tx) =>
+      tx.execute(
+        sql`UPDATE app.pm_work_items SET parent_id = ${y.id}::uuid WHERE id = ${x.id}::uuid`,
+      ),
+    );
+    const c = await createItem(pm, a, { name: 'Under the loop' });
+    try {
+      const res = await api(pm)
+        .patch(base(a, `/${c.id}`))
+        .send({ expectedVersion: c.version, parentId: x.id });
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+      expect(ruleOf(res.body)).toBe('parent_loop');
+      expect(await itemRow(a, c.id)).toMatchObject({ parent_id: null, version: c.version });
+    } finally {
+      await inTx(a.scope, (tx) =>
+        tx.execute(sql`UPDATE app.pm_work_items SET parent_id = NULL WHERE id = ${x.id}::uuid`),
+      );
+    }
   });
 });
 

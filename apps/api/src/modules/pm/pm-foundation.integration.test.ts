@@ -23,7 +23,6 @@ import {
   isTeamMember,
   loadProject,
   lockProject,
-  PM_READ_ONLY_PROJECT_STATUSES,
   type PmProject,
 } from './pm-access';
 import { PM_RULE_DETAIL } from './pm-errors';
@@ -97,6 +96,33 @@ describe('lockProject and loadProject', () => {
     await expect(inTx(a.scope, (tx) => loadProject(tx, a.scope, a.projectId))).resolves.toEqual(
       expected,
     );
+  });
+
+  it('lockProject holds the row until commit: a second connection cannot take it (55P03)', async () => {
+    // A superuser connection, so row security cannot hide the row: NOWAIT must meet the lock, not an empty result.
+    const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    try {
+      const refused = await withPmTx(db, a.scope, actor(), async (tx) => {
+        await lockProject(tx, a.scope, a.projectId);
+        return admin
+          .query('SELECT id FROM app.projects WHERE id = $1 FOR NO KEY UPDATE NOWAIT', [
+            a.projectId,
+          ])
+          .then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+      });
+      expect((refused as { code?: unknown } | undefined)?.code).toBe('55P03');
+      // Released at commit.
+      const after = await admin.query(
+        'SELECT id FROM app.projects WHERE id = $1 FOR NO KEY UPDATE NOWAIT',
+        [a.projectId],
+      );
+      expect(after.rowCount).toBe(1);
+    } finally {
+      await admin.end();
+    }
   });
 
   it("answer another tenant's project id with 404", async () => {
@@ -188,7 +214,8 @@ describe('assertProjectEditable', () => {
   });
 
   it('refuses a completed or cancelled project with 422 project_read_only', () => {
-    for (const status of PM_READ_ONLY_PROJECT_STATUSES) {
+    // Literal statuses, not the exported list: emptying the list must fail this test.
+    for (const status of ['completed', 'cancelled']) {
       let refused: unknown;
       try {
         assertProjectEditable(withStatus(status));

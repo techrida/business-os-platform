@@ -189,7 +189,7 @@ afterAll(async () => {
 });
 
 describe('route metadata', () => {
-  it('guards progress and comments with progress, move and relations with write, the view read with read', () => {
+  it('guards progress and comment writes with progress, move and relations with write, reads with read', () => {
     const reflector = new Reflector();
     const activity = PmWorkItemActivityController.prototype;
     const views = PmWorkItemViewsController.prototype;
@@ -198,7 +198,7 @@ describe('route metadata', () => {
       [activity.move, 'pm.work_item.write'],
       [activity.setRelation, 'pm.work_item.write'],
       [activity.removeRelation, 'pm.work_item.write'],
-      [activity.listComments, 'pm.work_item.progress'],
+      [activity.listComments, 'pm.work_item.read'],
       [activity.addComment, 'pm.work_item.progress'],
       [activity.deleteComment, 'pm.work_item.progress'],
       [views.list, 'pm.work_item.read'],
@@ -454,6 +454,37 @@ describe('(e) filters through the list route and saved views', () => {
       (await api(stranger).get(`/v1/pm/projects/${f.projectId}/views/${view}/work-items`)).status,
     ).toBe(404);
   });
+
+  it('shows a team member with an own read grant only the items assigned to them, on every read', async () => {
+    // operations_officer reads work items at `own`: one assigned to them. m0 is on i1 and i3 only.
+    const member = memberOf(f, 0);
+    expect(sortedIds(await list(f, member))).toEqual(pick('i1', 'i3'));
+    expect(sortedIds(await list(f, member, { priority__exact: 'high' }))).toEqual(pick('i1', 'i3'));
+
+    const everything = await insertView(f, { ownerUserId: f.pmUserId, shared: true, filters: {} });
+    const viewed = await api(member).get(
+      `/v1/pm/projects/${f.projectId}/views/${everything}/work-items`,
+    );
+    expect(viewed.status, JSON.stringify(viewed.body)).toBe(200);
+    expect(sortedIds(z.array(PmWorkItemDtoSchema).parse(viewed.body))).toEqual(pick('i1', 'i3'));
+
+    const own = await api(member).get(items(f, `/${ids.i1}`));
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    expect(PmWorkItemDtoSchema.parse(own.body).id).toBe(ids.i1);
+    expect((await api(member).get(items(f, `/${ids.i1}/comments`))).status).toBe(200);
+
+    expect((await api(member).get(items(f, `/${ids.i2}`))).status).toBe(404);
+    expect((await api(member).get(items(f, `/${ids.i2}/comments`))).status).toBe(404);
+
+    // THE PM sees every item even with the same `own` grant, assigned to none of them.
+    const pmWithOwnGrant = pmPrincipal('operations_officer', {
+      scope: f.scope,
+      userId: f.pmUserId,
+    });
+    expect(sortedIds(await list(f, pmWithOwnGrant))).toEqual(
+      pick('i1', 'i2', 'i3', 'i4', 'i5', 'i6'),
+    );
+  });
 });
 
 describe('(f) progress, relations and comments', () => {
@@ -507,7 +538,8 @@ describe('(f) progress, relations and comments', () => {
       .post(items(a, `/${item.id}/progress`))
       .send({ expectedVersion: afterDone.version, stateId: a.states.started, comment: 'Mine now' });
     expect(refused.status).toBe(403);
-    expect((await api(other).get(items(a, `/${item.id}/comments`))).status).toBe(403);
+    // An `own` reader sees only the items assigned to them, so another's item and its thread are not found.
+    expect((await api(other).get(items(a, `/${item.id}/comments`))).status).toBe(404);
     expect(
       (
         await api(other)
@@ -664,5 +696,31 @@ describe('(f) progress, relations and comments', () => {
     );
     expect(row.rows).toEqual([{ deleted: true }]);
     expect((await api(assignee).delete(comments(`/${assigneeComment.id}`))).status).toBe(404);
+  });
+
+  it('refuses an author who has been taken off the item from deleting their own comment (403)', async () => {
+    const pm = pmOf(a);
+    const author = memberOf(a, 0);
+    const item = await createItem(a, { name: 'Search page', assigneeUserIds: [author.userId] });
+    const posted = await api(author)
+      .post(items(a, `/${item.id}/comments`))
+      .send({ commentHtml: '<p>Index built</p>' });
+    expect(posted.status, JSON.stringify(posted.body)).toBe(201);
+    const comment = CommentSchema.parse(posted.body);
+
+    const reassigned = await api(pm)
+      .post(items(a, `/${item.id}/assign`))
+      .send({ expectedVersion: item.version, assigneeUserIds: [a.memberUserIds[1]] });
+    expect(reassigned.status, JSON.stringify(reassigned.body)).toBe(200);
+
+    const refused = await api(author).delete(items(a, `/${item.id}/comments/${comment.id}`));
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    const row = await inTx(a.scope, (tx) =>
+      tx.execute<{ deleted: boolean }>(
+        sql`SELECT deleted_at IS NOT NULL AS deleted FROM app.pm_work_item_comments
+            WHERE id = ${comment.id}::uuid`,
+      ),
+    );
+    expect(row.rows).toEqual([{ deleted: false }]);
   });
 });
