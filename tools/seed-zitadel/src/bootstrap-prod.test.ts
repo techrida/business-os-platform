@@ -88,6 +88,8 @@ class FakeProdZitadel implements ProdApi {
   readonly members = new Map<string, string[]>();
   readonly iamMembers = new Map<string, string[]>();
   readonly pats = new Map<string, PatInfo[]>();
+  /** PAT values ZITADEL accepts, and whom each one authenticates as. */
+  readonly tokenOwners = new Map<string, { userId: string; tokenId: string }>();
   readonly targets: TargetInfo[] = [];
   readonly apps = new Map<string, AppInfo>();
   loginPolicy: LoginPolicy = { forceMfa: false };
@@ -368,7 +370,16 @@ class FakeProdZitadel implements ProdApi {
     this.mutate();
     const tokenId = this.id('pat');
     this.pats.set(userId, [...(this.pats.get(userId) ?? []), { id: tokenId, expirationDate }]);
-    return Promise.resolve({ tokenId, token: `pat-token-secret-${tokenId}` });
+    const token = `pat-token-secret-${tokenId}`;
+    this.tokenOwners.set(token, { userId, tokenId });
+    return Promise.resolve({ tokenId, token });
+  }
+  /** GET /auth/v1/users/me sent with `token` instead of admin.pat. */
+  whoAmIWithToken(token: string): Promise<UserInfo & { orgId: string }> {
+    const owner = this.tokenOwners.get(token);
+    const user = owner === undefined ? undefined : this.users.get(owner.userId);
+    if (!user) return Promise.reject(new ZitadelError('/auth/v1/users/me', 401, 'unauthenticated'));
+    return Promise.resolve({ ...this.reported(user), orgId: user.orgId });
   }
   listAllPats(userId: string): Promise<PatInfo[]> {
     return this.listPats(userId);
@@ -400,6 +411,9 @@ class FakeProdZitadel implements ProdApi {
     }
     this.mutate();
     this.removedPats.push(tokenId);
+    for (const [token, owner] of this.tokenOwners) {
+      if (owner.tokenId === tokenId) this.tokenOwners.delete(token);
+    }
     this.pats.set(
       userId,
       (this.pats.get(userId) ?? []).filter((p) => p.id !== tokenId),
@@ -460,6 +474,7 @@ function setup(files: DevFiles = new MemFiles()) {
     workspaceUrl: 'https://app.bos.techrida.com',
     portalUrl: 'https://portal.bos.techrida.com',
     hostHeader: 'auth.bos.techrida.com',
+    whoAmIWithToken: (token) => api.whoAmIWithToken(token),
     firstInstanceAdminUsername: ADMIN_USERNAME,
     firstAdmin: {
       email: ADMIN_EMAIL,
@@ -878,6 +893,22 @@ describe('runProdBootstrap', () => {
     expect(saved).toMatch(/^pat-token-secret-/);
   });
 
+  it('mints a fresh provisioner PAT when the saved id is listed but the saved value does not authenticate', async () => {
+    const { files, deps } = setup();
+    await runProdBootstrap(deps);
+    const saved = parseEnv(await files.read(API_ENV_FILE));
+    await files.write(
+      API_ENV_FILE,
+      renderEnv({ ...saved, ZITADEL_PROVISIONER_TOKEN: 'hand-repaired-wrong-value' }),
+    );
+    const run = await runProdBootstrap(deps);
+    expect(run.provisionerTokenMinted).toBe(true);
+    expect(run.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
+    const after = parseEnv(await files.read(API_ENV_FILE));
+    expect(after['ZITADEL_PROVISIONER_TOKEN']).toMatch(/^pat-token-secret-/);
+    expect(after['ZITADEL_PROVISIONER_TOKEN_ID']).not.toBe(saved['ZITADEL_PROVISIONER_TOKEN_ID']);
+  });
+
   it('mints a fresh provisioner PAT when the saved one has expired', async () => {
     const { api, files, deps } = setup();
     await runProdBootstrap(deps);
@@ -1054,6 +1085,8 @@ describe('finalizeProdBootstrap', () => {
       removed,
       deps: {
         api: ctx.api,
+        files: ctx.files,
+        whoAmIWithToken: (token: string) => ctx.api.whoAmIWithToken(token),
         bootstrap,
         adminUsername: ADMIN_USERNAME,
         apiRecreated: true,
