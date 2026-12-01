@@ -131,6 +131,14 @@ describe('route policy sweep on the real AppModule', () => {
           'HandoversController',
           'BudgetsController',
           'PmMilestonesController',
+          'PmWorkItemsController',
+          'PmStatesController',
+          'PmLabelsController',
+          'PmCyclesController',
+          'PmViewsController',
+          'PmWorkItemActivityController',
+          'PmWorkItemViewsController',
+          'PmPortalCommentsController',
         ]),
       );
       const { DELIVERY_BILLING_PORT } =
