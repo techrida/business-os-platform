@@ -51,7 +51,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { can } from '../../platform/authz/can';
@@ -124,6 +124,30 @@ const refOf = (row: ProjectRow) => ({
   organizationId: row.organizationId,
   ownerUserId: row.projectManagerUserId,
 });
+
+/**
+ * Reach for project.read only, shared by list and detail. Department includes own reach; projects
+ * have historically supplied no department to the record check, so it does not add other projects.
+ * Budget and write checks continue to use the manager-only ref.
+ */
+function projectReadWhere(p: Principal, scope: TxScope): SQL | undefined {
+  if (p.tenantId !== scope.tenantId || p.organizationId !== scope.organizationId) {
+    return sql`false`;
+  }
+  const grant = p.grants.get('project.read');
+  if (grant === 'all') return undefined;
+  if (grant !== 'own' && grant !== 'department') return sql`false`;
+  return or(
+    eq(projects.projectManagerUserId, p.userId),
+    sql`exists (
+      select 1 from ${projectTeamMembers}
+      where ${projectTeamMembers.tenantId} = ${projects.tenantId}
+        and ${projectTeamMembers.organizationId} = ${projects.organizationId}
+        and ${projectTeamMembers.projectId} = ${projects.id}
+        and ${projectTeamMembers.userId} = ${p.userId}
+    )`,
+  );
+}
 
 /** A project the caller cannot read is a 404; one they read but may not change is a 403. */
 function assertOnProject(p: Principal, action: Permission, row: ProjectRow): void {
@@ -665,22 +689,14 @@ export class ProjectsLifecycleService {
     });
   }
 
-  /** Same visibility as get(): the acting entity, with the PM as the only record owner. */
+  /** Same visibility as get(): the acting entity and the caller's project.read reach. */
   async list(filter: ListProjectsQuery): Promise<{ items: ProjectDto[]; total: number }> {
     const { scope, actor, principal: p } = this.caller.current();
     assertStaff(p);
     assertGrant(p, 'project.read');
-    // refOf supplies no department or assignee; department reach is therefore own, as in get().
-    const grant = p.grants.get('project.read');
     const conditions: SQL[] = [];
-    if (p.tenantId !== scope.tenantId || p.organizationId !== scope.organizationId) {
-      return { items: [], total: 0 };
-    }
-    if (grant === 'own' || grant === 'department') {
-      conditions.push(eq(projects.projectManagerUserId, p.userId));
-    } else if (grant !== 'all') {
-      return { items: [], total: 0 };
-    }
+    const reach = projectReadWhere(p, scope);
+    if (reach !== undefined) conditions.push(reach);
     if (filter.status?.length) conditions.push(inArray(projects.status, filter.status));
     if (filter.projectManagerUserId !== undefined) {
       conditions.push(eq(projects.projectManagerUserId, filter.projectManagerUserId));
@@ -722,9 +738,14 @@ export class ProjectsLifecycleService {
         const rows = await tx
           .select()
           .from(projects)
-          .where(scoped(scope).where(projects, eq(projects.id, projectId)));
+          .where(
+            scoped(scope).where(
+              projects,
+              and(eq(projects.id, projectId), projectReadWhere(p, scope)),
+            ),
+          );
         const row = rows[0];
-        if (row === undefined || !can(p, 'project.read', refOf(row)).allowed) {
+        if (row === undefined) {
           throw projectNotFound();
         }
         return this.dto(tx, scope, row);
