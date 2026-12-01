@@ -8,7 +8,10 @@ import { ConflictException, ForbiddenException, NotFoundException } from '@nestj
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
-import { PORTAL_LOGIN_POLICY } from '../../platform/users/zitadel-admin.client';
+import {
+  PORTAL_LOGIN_POLICY,
+  ZitadelNotConfiguredError,
+} from '../../platform/users/zitadel-admin.client';
 import { FakePortalZitadel } from './test/portal-company-users.fake';
 import { PortalCompanyUsersService } from './portal-company-users.service';
 import {
@@ -237,6 +240,17 @@ describe('company user management', () => {
         meta: { zitadelUserId: colleague.zitadelUserId, status: 'inactive' },
       },
     ]);
+  });
+
+  it('surfaces the mapped provider failure when mirroring a completed disable also fails', async () => {
+    vi.spyOn(z, 'setGrants').mockRejectedValueOnce(new ZitadelNotConfiguredError());
+    session.finishUpdate.mockRejectedValueOnce(new Error('mirror write failed'));
+
+    await expect(
+      service.update(colleague.dto.id, { role: 'customer_admin', status: 'disabled' }),
+    ).rejects.toMatchObject({ status: 503, response: { code: 'idp_not_configured' } });
+    expect(z.statusCalls).toEqual(['deactivate:z-colleague']);
+    expect(session.finishUpdate).toHaveBeenCalledOnce();
   });
 
   it('refuses self-disable and self-demotion', async () => {

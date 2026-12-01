@@ -134,7 +134,7 @@ export class ProjectSharedDocumentsService {
         throw unprocessable(
           'documentId',
           'document_not_clean',
-          'This file was removed, or its newest version has not passed the virus scan.',
+          'This file was removed, or its newest version has not passed the file check.',
         );
       }
 

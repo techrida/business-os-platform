@@ -4,6 +4,7 @@ import { PortalUatSessionSchema, type PortalDisplay, type PortalUatSession } fro
 import { kathmanduDateString } from '@bos/locale';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { z } from 'zod';
 
 import { Alert } from '@/components/portal/alert';
 import { Field, Textarea } from '@/components/portal/field';
@@ -20,6 +21,10 @@ import { PortalDialog } from './portal-dialog';
 import { ProjectFilePreviewDialog } from './project-file-preview';
 import { postProject, projectWriteKey } from './project-write';
 import styles from './uat.module.css';
+
+const observationResponse = PortalUatSessionSchema.or(
+  z.object({ saved: z.literal(true), session: z.null() }),
+);
 
 const packageLabels = {
   draft: 'Draft',
@@ -143,6 +148,7 @@ export function UatSection({
                         previewUrl={url + '/preview'}
                         downloadUrl={url + '/download'}
                         label="Preview"
+                        ariaLabel={`Preview ${file.fileName}`}
                       />
                     </li>
                   );
@@ -325,11 +331,15 @@ function UatDialog({
         const updated = await postProject(
           `${endpoint}/observations`,
           body,
-          PortalUatSessionSchema,
+          observationResponse,
           observationKey(body),
         );
-        onChange(updated);
-        notify('Observation added.');
+        if ('saved' in updated) {
+          notify('Observation saved, but the list could not be reloaded.');
+        } else {
+          onChange(updated);
+          notify('Observation added.');
+        }
         router.refresh();
       } else {
         const updated = await postProject(

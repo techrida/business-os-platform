@@ -91,7 +91,7 @@ test.describe('Ordinary company user', () => {
     await page.goto('/users');
     await expect(page).toHaveURL(/\/no-access$/);
     await expect(
-      page.getByRole('heading', { name: 'Your account is not set up yet' }),
+      page.getByRole('heading', { name: 'You do not have access to this page' }),
     ).toBeVisible();
     expect((await page.request.get('/api/users')).status()).toBe(403);
   });

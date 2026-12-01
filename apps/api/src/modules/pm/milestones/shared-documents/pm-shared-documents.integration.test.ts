@@ -271,7 +271,11 @@ describe('publish, list and revoke', () => {
   it('refuses a file that never passed the scan, or was removed, with 422 document_not_clean', async () => {
     for (const status of ['quarantined', 'infected'] as const) {
       const { documentId } = await projectDoc(a, status);
-      expectRule(await publish(documentId), 422, 'document_not_clean');
+      const result = await publish(documentId);
+      expectRule(result, 422, 'document_not_clean');
+      const { message } = (result.body as { error: { message: string } }).error;
+      expect(message).toContain('file check');
+      expect(message).not.toContain('virus scan');
     }
     const { documentId } = await projectDoc(a);
     await removePmDocument(db, a.scope, documentId);

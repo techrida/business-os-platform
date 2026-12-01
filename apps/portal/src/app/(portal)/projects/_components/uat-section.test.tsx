@@ -42,6 +42,7 @@ const observation: PortalUatSession['observations'][number] = {
   severity: 'major',
   status: 'open',
 };
+const notify = vi.fn();
 const base = `/api/projects/${projectId}`;
 const fetchMock = vi.fn<typeof fetch>();
 let host: HTMLDivElement;
@@ -90,7 +91,7 @@ async function mount(canSignOff = true, completed = false, initial = session) {
         projectId={projectId}
         canSignOff={canSignOff}
         completed={completed}
-        notify={vi.fn()}
+        notify={notify}
         onChange={setCurrent}
       />
     );
@@ -202,6 +203,18 @@ it('posts evidence and a linked observation, then signs the version the server r
     observations: [],
   });
   expect(host.textContent).toContain('With notes');
+});
+
+it('closes and confirms the observation was saved when the list cannot reload', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ saved: true, session: null }));
+  await mount();
+  await click('Add observation');
+  await write('Description', observation.description);
+  await click('Save observation');
+  expect(notify).toHaveBeenCalledWith('Observation saved, but the list could not be reloaded.');
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(host.querySelector('dialog')).toBeNull();
+  expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
 it('refuses to record a decision on a package that changed after the dialog opened', async () => {
@@ -326,6 +339,10 @@ it('lists the package files with a preview beside the decision, even after the d
   expect(rows.map((row) => row.textContent)).toEqual([
     'test-plan.pdfNot scannedPreview',
     'screens.pngPreview',
+  ]);
+  expect(rows.map((row) => row.querySelector('button')?.getAttribute('aria-label'))).toEqual([
+    'Preview test-plan.pdf',
+    'Preview screens.png',
   ]);
   expect(host.textContent).not.toMatch(/virus|scanned clean|safe/i);
   expect(button('Record UAT decision')).toBeDefined();
