@@ -185,3 +185,22 @@ test('off refuses wildcard profiles that would otherwise enable files', () => {
     assert.deepEqual(r.calls, []);
   }
 });
+
+test("a BOS_CLAMAV line inside another key's multi-line quoted value is data, not the switch", () => {
+  const envText =
+    'POSTAL_WEBHOOK_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\n' +
+    'BOS_CLAMAV=off\n' +
+    "DOCUMENTS_SCAN_MODE='off'\n" +
+    '-----END PUBLIC KEY-----"\n';
+  const r = run('2.40.3', { envText, args: ['--profile', 'files', 'ps'] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.calls.length, 1);
+  assert.match(r.calls[0], /--profile files ps \| mode=clamav /);
+});
+
+test('a multi-line value of BOS_CLAMAV itself is refused before compose runs', () => {
+  const r = run('2.40.3', { envText: 'BOS_CLAMAV="off\non"\n' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /BOS_CLAMAV in the env file has a multi-line value/);
+  assert.deepEqual(r.calls, []);
+});
