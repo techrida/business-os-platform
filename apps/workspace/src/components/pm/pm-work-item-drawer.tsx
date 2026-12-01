@@ -610,10 +610,7 @@ export function PmWorkItemDrawer({
               </section>
               <section className={styles.section}>
                 <h3>Relations</h3>
-                <p>
-                  Existing relations cannot be listed yet. Relations added here are saved
-                  immediately and shown for this session.
-                </p>
+                <p>Relations you add are saved straight away and shown for this session.</p>
                 {relations.map((relation) => (
                   <div key={relation.id} className={styles.row}>
                     <span>
