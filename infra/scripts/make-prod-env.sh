@@ -13,6 +13,9 @@
 #   - The runtime directory is refused inside this repository checkout, where a `COPY . .` build or a `git add`
 #     could pick up its secrets. Run from an unpacked release bundle (scripts/make-prod-env.sh), it is refused
 #     inside the bundle instead, which the next release replaces.
+#   - The runtime directory holds secrets (the bootstrap's env files). Its path is printed on every run, with a loud
+#     warning when it is under $HOME or /home: production keeps it at /var/lib/bos/runtime, made by root with mode
+#     0700 (run the script as root with --runtime-dir /var/lib/bos/runtime).
 # Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE, nor
 # BOS_FIRST_ADMIN_PASSWORD: the operator adds that for the first bootstrap run and deletes it from the .env after
 # --finalize (the bootstrap reads it only when it creates the first admin; see compose.prod.yaml, step 6).
@@ -20,6 +23,10 @@
 # Usage (repo root):
 #   bash infra/scripts/make-prod-env.sh --smtp-url-file <path> [--out .env] ...
 #   (or run it in a terminal without an SMTP flag: it asks for the URL without echoing it)
+# Production, as root, on install day (see --pat-expiration):
+#   bash infra/scripts/make-prod-env.sh --runtime-dir /var/lib/bos/runtime --smtp-url-file <path> \
+#     --zitadel-smtp-host <host:port> --zitadel-smtp-from <addr> [--zitadel-smtp-user <user> \
+#     --zitadel-smtp-password-file <path>] ...
 # Flags (defaults in brackets):
 #   --out <path> [.env]                    --entry-host <host> [bos.techrida.com]
 #   --auth-host <host> [auth.bos.techrida.com]      --app-host <host> [app.bos.techrida.com]
@@ -27,7 +34,8 @@
 #   --mail-host <host> [mail.bos.techrida.com]      --bind-addr <addr> [127.0.0.1]
 #   --https-port <port> [8443]             --trusted-proxies <cidrs> ['172.30.10.1/32']: the pinned edge
 #     network's gateway (compose.prod.yaml), which is the peer Caddy sees for the host edge's connections
-#   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]
+#   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]:
+#     production passes /var/lib/bos/runtime; the default, under the home directory, is for trying things out
 #   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
 #   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
 #   --smtp-url-file <path> [none]: read SMTP_URL (it holds the SMTP password) from the first line of a file; `-`
@@ -484,6 +492,18 @@ if [ ${#added[@]} -eq 0 ]; then
   echo "make-prod-env: $out already complete, nothing added"
 else
   echo "make-prod-env: $out: set ${added[*]}"
+fi
+echo "make-prod-env: BOS_RUNTIME_DIR is $runtime_dir (it holds secrets: the bootstrap's env files)"
+under_home() {
+  local home
+  [[ $1 != /home/* ]] || return 0
+  home=$(cd "${HOME:-/nonexistent}" 2>/dev/null && pwd -P) || return 1
+  [ "$1" = "$home" ] || [[ $1 == "$home"/* ]]
+}
+if under_home "$runtime_dir"; then
+  echo "make-prod-env: WARNING: BOS_RUNTIME_DIR $runtime_dir is under a home directory. In production keep these" \
+    "secrets in a root-owned 0700 directory: run as root with --runtime-dir /var/lib/bos/runtime (on an existing" \
+    ".env, move the directory and edit BOS_RUNTIME_DIR)" >&2
 fi
 [ -n "${final[SMTP_URL]}" ] ||
   echo "make-prod-env: SMTP_URL is empty; compose.prod.yaml refuses to start until it is set (--smtp-url-file)" >&2
