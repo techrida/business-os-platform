@@ -15,11 +15,10 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import type { DbTransaction as Tx, TxScope } from '../../platform/db/tx';
-import { newestNonRejected } from '../../platform/documents/documents.service';
 import { assertProjectReach } from '../pm/pm-access';
 import { lockProject, projectNotFound, type ProjectRow } from '../projects/project-lock';
 
@@ -195,14 +194,28 @@ export async function evidence(
   if (!unique.length) return;
   if (purpose === 'sign_off' && !sessionId) throw missing();
   const docs = await tx
-    .select()
+    .selectDistinctOn([documents.id], {
+      id: documents.id,
+      removedAt: documents.removedAt,
+      currentVersionId: documents.currentVersionId,
+      versionId: documentVersions.id,
+      filename: documentVersions.filename,
+      status: documentVersions.status,
+    })
     .from(documents)
+    .leftJoin(
+      documentVersions,
+      and(
+        eq(documentVersions.documentId, documents.id),
+        eq(documentVersions.tenantId, documents.tenantId),
+        eq(documentVersions.organizationId, documents.organizationId),
+      ),
+    )
     .where(
       scoped(scope).where(
         documents,
         and(
           inArray(documents.id, unique),
-          isNull(documents.removedAt),
           or(
             purpose === 'attachment'
               ? and(
@@ -216,25 +229,15 @@ export async function evidence(
           ),
         ),
       ),
-    );
-  const versions = await tx
-    .select({
-      documentId: documentVersions.documentId,
-      id: documentVersions.id,
-      status: documentVersions.status,
-      version: documentVersions.version,
-    })
-    .from(documentVersions)
-    .where(scoped(scope).where(documentVersions, inArray(documentVersions.documentId, unique)));
-  if (
-    docs.length !== unique.length ||
-    docs.some((d) => {
-      const newest = newestNonRejected(versions.filter((v) => v.documentId === d.id));
-      return newest?.status !== 'clean' || newest.id !== d.currentVersionId;
-    })
-  )
-    throw invalid(
-      'invalid_evidence_document',
-      'Evidence must be a live clean document of this project or UAT session',
-    );
+    )
+    .orderBy(documents.id, desc(documentVersions.version));
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  for (const id of unique) {
+    const doc = byId.get(id);
+    if (!doc || doc.removedAt || doc.status !== 'clean' || doc.versionId !== doc.currentVersionId)
+      throw invalid(
+        'invalid_evidence_document',
+        `Evidence file ${doc?.filename ?? id} is unavailable or its newest version has not passed the file check.`,
+      );
+  }
 }

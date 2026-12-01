@@ -26,7 +26,7 @@ import { SettingsService } from '../../platform/settings/settings.service';
 import { UAT_WAIVER_WORKFLOW_SPEC } from '../access-settings/access-catalogue';
 import { LedgerService } from '../ledger/ledger.service';
 import { SalesOrdersService } from '../sales-orders/sales-orders.service';
-import { seedPmDocument } from '../pm/milestones/testing/pm-documents.seed';
+import { addPmDocumentVersion, seedPmDocument } from '../pm/milestones/testing/pm-documents.seed';
 import { createProjectsFixture, type ProjectsFixture } from '../projects/test/projects.fixture';
 import { UatService } from './uat.service';
 import { UatModule } from './uat.module';
@@ -194,6 +194,34 @@ it('registers both owners once and rejects duplicate registrations', () => {
     f.approvals.registerSubject(new UatWaiverApprovalSubject(f.lifecycle, sales, f.audit)),
   ).toThrow(/uat_waiver.*already registered/);
 });
+it('refuses to send and names the newest rejected package file', async () => {
+  f.as('pmo');
+  const { projectId } = await f.seedProject('active');
+  const { documentId } = await seedPmDocument(f.db, f.scope, {
+    ownerType: 'project_shared_document',
+    ownerId: projectId,
+  });
+  const draft = await service.create({
+    projectId,
+    milestoneId: null,
+    title: 'Acceptance',
+    testCases: [{ title: 'Customer walkthrough' }],
+    documentIds: [documentId],
+  });
+  const versionId = await addPmDocumentVersion(f.db, f.scope, documentId, 'quarantined');
+  await f.systemTx((tx) =>
+    tx.execute(sql`UPDATE app.document_versions SET status = 'rejected' WHERE id = ${versionId}`),
+  );
+  await expect(service.send(draft.id, draft.version)).rejects.toMatchObject({
+    status: 422,
+    response: {
+      code: 'invalid_evidence_document',
+      message: expect.stringContaining('signed-2.pdf'),
+    },
+  });
+  expect(await service.get(draft.id)).toMatchObject({ status: 'draft', version: draft.version });
+});
+
 it('sends through the lifecycle and reverts rejection without billing', async () => {
   const start = vi.spyOn(f.lifecycle, 'transitionToUat'),
     revert = vi.spyOn(f.lifecycle, 'revertFromUatToActive'),
