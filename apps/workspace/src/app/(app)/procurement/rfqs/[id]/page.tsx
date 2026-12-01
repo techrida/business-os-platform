@@ -527,7 +527,7 @@ export default async function RfqPage({
       {submissions !== null ? (
         <Panel
           title="Vendor submissions"
-          description="Quotations vendors uploaded in the portal. Convert one after its file scan passes."
+          description="Quotations vendors uploaded in the portal. Convert one after its file checks pass."
         >
           {submissions.value === undefined ? (
             <Degraded what="Vendor submissions" problem={submissions.problem} retry={self} />

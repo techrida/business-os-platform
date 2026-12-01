@@ -10,6 +10,10 @@ export type ServiceName = 'api' | 'worker';
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
+/** Whether this deployment virus-scans uploads with clamd (`clamav`) or runs without a scanner (`off`). */
+export const DOCUMENTS_SCAN_MODES = ['clamav', 'off'] as const;
+export type DocumentsScanMode = (typeof DOCUMENTS_SCAN_MODES)[number];
+
 const port = z.coerce.number().int().min(1).max(65535);
 
 /** Dot-separated DNS labels: letters, digits and inner hyphens, at most 63 characters each and 253 in all. */
@@ -68,6 +72,9 @@ const coreShape = (service: ServiceName) => ({
   FILES_ROOT: z.string().min(1).default('/var/lib/bos/files'),
   CLAMD_HOST: z.string().min(1).default('clamav'),
   CLAMD_PORT: port.default(3310),
+  // 'clamav' (default): every upload waits for clamd's verdict. 'off': no scanner in this deployment; an upload is
+  // finished after its type, size and sha256 checks with scan_engine 'none' (documents/finish-unscanned.ts).
+  DOCUMENTS_SCAN_MODE: z.enum(DOCUMENTS_SCAN_MODES).default('clamav'),
   SMTP_URL: z
     .string()
     .refine(urlWithProtocol(['smtp:', 'smtps:']), 'must be an smtp:// or smtps:// URL')
@@ -603,6 +610,8 @@ export abstract class CoreConfig {
   abstract readonly FILES_ROOT: string;
   abstract readonly CLAMD_HOST: string;
   abstract readonly CLAMD_PORT: number;
+  /** `off`: no ClamdClient is built and uploads are finished unscanned (scan_engine 'none'). */
+  abstract readonly DOCUMENTS_SCAN_MODE: DocumentsScanMode;
   abstract readonly SMTP_URL: string;
   abstract readonly SMTP_ALLOW_PLAINTEXT?: string | undefined;
   abstract readonly MAIL_FROM: string;

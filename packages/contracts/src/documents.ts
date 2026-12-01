@@ -68,6 +68,7 @@ export const DocumentVersionDtoSchema = z.object({
     .nullable(),
   status: DocumentVersionStatusSchema,
   scanSignature: z.string().nullable(),
+  /** When the virus scan finished; null before it, and for a file the deployment did not scan (scan mode off). */
   scannedAt: isoDateTime.nullable(),
   uploadedBy: z.guid().nullable(),
   createdAt: isoDateTime,

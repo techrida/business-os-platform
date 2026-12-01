@@ -25,11 +25,34 @@ export BOS_ENV_FILE=/etc/bos/bos.env
 DC="scripts/bos-dc.sh"
 ```
 
-`scripts/bos-dc.sh` refuses an unset, missing or group/other-readable `BOS_ENV_FILE`, and adds no profile: each step names its own `--profile`. It is the same as:
+`scripts/bos-dc.sh` refuses an unset, missing or group/other-readable `BOS_ENV_FILE`, and adds no profile: each step names its own `--profile`. With the default scanner mode, it is the same as:
 
 ```sh
 docker compose --env-file "$BOS_ENV_FILE" -f "$PWD/compose/compose.yaml" -f "$PWD/compose/compose.prod.yaml" -f "$PWD/compose/compose.edge.yaml" -f "$PWD/compose/compose.release.yaml"
 ```
+
+### Document virus scanning
+
+Set `BOS_CLAMAV=on` (the default if unset) in the production env file to use ClamAV. Set `BOS_CLAMAV=off` only if the host will run without it: files are **not virus-scanned** in this mode. Magic-byte and type checks, size limits and SHA-256 still apply; completed versions record scan engine `none` and audit result `skipped_scan_disabled`. The wrapper sets `DOCUMENTS_SCAN_MODE` to `clamav` or `off` accordingly; if you set that key explicitly in the env file it must match. Every `$DC` command below stays the same: when off, the wrapper removes the files profile (and refuses wildcard profiles).
+
+To switch an existing install from on to off, set `BOS_CLAMAV=off` in the env file (remove or update any explicit `DOCUMENTS_SCAN_MODE`). Commands that explicitly name a service activate its profile even when the wrapper omits it, so stop and remove only the old ClamAV container, then recreate the API and worker:
+
+```sh
+$DC stop clamav
+$DC rm -f clamav
+$DC --profile core --profile app --profile files up -d --wait --force-recreate api worker
+```
+
+Versions stuck quarantined after a successful upload are finished by the worker's sweep, which runs every 10 minutes and picks up a version once it is 15 minutes old, so within about 25 minutes.
+
+To switch back on, set `BOS_CLAMAV=on` (remove or update any explicit `DOCUMENTS_SCAN_MODE`), then start the scanner and wait for it to be healthy before recreating the API and worker:
+
+```sh
+$DC --profile files up -d --wait clamav
+$DC --profile core --profile app --profile files up -d --wait --force-recreate api worker
+```
+
+Re-enabling scanning does not retroactively scan files accepted while it was off.
 
 ## First install
 
@@ -133,7 +156,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
     )
     ```
 
-14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Upload a non-empty canary through the app and wait for its clean scan first. Pause writes throughout the paired drill. Set `RESTORE_RUNBOOK` to check the runbook too. Wait for the startup backup to finish and run the drill outside the daily backup slot. The file check needs jq and enough free Docker storage for a temporary restored copy:
+14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Upload a non-empty canary through the app and wait for its checks to pass first. Pause writes throughout the paired drill. Set `RESTORE_RUNBOOK` to check the runbook too. Wait for the startup backup to finish and run the drill outside the daily backup slot. The file check needs jq and enough free Docker storage for a temporary restored copy:
 
     ```sh
     (
@@ -284,6 +307,9 @@ Pinned by digest in `compose/compose.release.yaml`.
 {{images}}
 
 ## Database migrations
+
+<!-- Release author: change this line when a migration below drops or rewrites data, and say what to back up first. -->
+Destructive migrations: none
 
 {{migrations}}
 
