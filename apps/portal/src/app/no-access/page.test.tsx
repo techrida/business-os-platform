@@ -49,6 +49,15 @@ describe('/no-access', () => {
     },
   );
 
+  it('keeps the sign-out recovery notice when the session store is unavailable', async () => {
+    m.getSession.mockRejectedValue(new Error('Valkey unavailable'));
+    const html = renderToStaticMarkup(await NoAccessPage());
+    expect(html).toContain('Your account is not set up yet');
+    expect(html).toContain('action="/auth/logout"');
+    expect(html).toContain('method="post"');
+    expect(m.redirect).not.toHaveBeenCalled();
+  });
+
   it.each(['customer', 'vendor'] as const)(
     'shows a page-access notice for a linked %s',
     async (kind) => {

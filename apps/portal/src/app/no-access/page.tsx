@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
  * /vendor). Its Sign out ends the ZITADEL session, so the user can sign in as someone else.
  */
 export default async function NoAccessPage() {
-  const session = await getSession();
+  const session = await getSession().catch(() => null);
   const linked = Boolean(session?.partyId);
   return (
     <CenteredPage>

@@ -15,6 +15,7 @@ import {
   type UatObservationInput,
   type UatSignOffBody,
 } from '@bos/contracts';
+import { UnprocessableEntityException } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -212,13 +213,14 @@ it('refuses to send and names the newest rejected package file', async () => {
   await f.systemTx((tx) =>
     tx.execute(sql`UPDATE app.document_versions SET status = 'rejected' WHERE id = ${versionId}`),
   );
-  await expect(service.send(draft.id, draft.version)).rejects.toMatchObject({
-    status: 422,
-    response: {
-      code: 'invalid_evidence_document',
-      message: expect.stringContaining('signed-2.pdf'),
-    },
+  const failure = await service.send(draft.id, draft.version).catch((err: unknown) => err);
+  expect(failure).toBeInstanceOf(UnprocessableEntityException);
+  expect((failure as UnprocessableEntityException).getResponse()).toMatchObject({
+    code: 'invalid_evidence_document',
   });
+  expect(
+    ((failure as UnprocessableEntityException).getResponse() as { message: string }).message,
+  ).toContain('signed-2.pdf');
   expect(await service.get(draft.id)).toMatchObject({ status: 'draft', version: draft.version });
 });
 
