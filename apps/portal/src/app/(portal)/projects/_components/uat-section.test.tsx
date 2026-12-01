@@ -232,7 +232,7 @@ it('clears observation rows on Accept and displays the billing refusal until pro
   expect(host.querySelector('dialog')).toBeNull();
 });
 
-it('allows rejection with observation rows and requires a comment when the last row is removed', async () => {
+it('requires at least one observation for reject and accept with observations when none exist yet', async () => {
   fetchMock
     .mockResolvedValueOnce(
       Response.json({ error: 'Please review this observation.' }, { status: 409 }),
@@ -240,26 +240,39 @@ it('allows rejection with observation rows and requires a comment when the last 
     .mockResolvedValueOnce(Response.json({ ...session, status: 'rejected', version: 6 }));
   await mount();
   await click('Record UAT decision');
-  await pick('Decision', 'reject');
+  await pick('Decision', 'accept_with_observations');
   await click('Save decision');
   expect(fetchMock).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    'Add an observation before accepting with observations.',
+  );
+  await pick('Decision', 'reject');
+  await write('Comment', 'Checkout did not complete');
+  await click('Save decision');
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    'Add an observation before rejecting.',
+  );
   await click('Add observation row');
   await pick('Severity', 'critical');
   await write('Description', 'Receipt unavailable');
   await click('Save decision');
   expect(latestBody()).toMatchObject({
     decision: 'reject',
+    comment: 'Checkout did not complete',
     observations: [{ description: 'Receipt unavailable', severity: 'critical', testCaseId: null }],
   });
   await click('Remove observation 1');
   await click('Save decision');
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  await write('Comment', 'Checkout did not complete');
+  await click('Add observation row');
+  await pick('Severity', 'major');
+  await write('Description', 'Total row overflows');
   await click('Save decision');
   expect(latestBody()).toMatchObject({
     decision: 'reject',
     comment: 'Checkout did not complete',
-    observations: [],
+    observations: [{ description: 'Total row overflows', severity: 'major', testCaseId: null }],
   });
   expect(host.textContent).toContain('Rejected');
 });
