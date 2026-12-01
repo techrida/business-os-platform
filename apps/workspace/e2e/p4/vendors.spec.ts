@@ -99,7 +99,9 @@ test('a vendor goes from draft to KYB review, and its maker-checker refusals rea
       await page.getByRole('button', { name: 'Verify account' }).click();
       // The virus scan may still be running (409), or finished (403 for the proposer): both are plain.
       await expect(
-        page.getByText(/You proposed this bank account, so someone else must verify it|virus scan/),
+        page.getByText(
+          /You proposed this bank account, so someone else must verify it|The call-back evidence must be a file for this account/,
+        ),
       ).toBeVisible({ timeout: 60_000 });
     });
 

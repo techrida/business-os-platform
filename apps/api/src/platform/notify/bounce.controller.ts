@@ -1,7 +1,7 @@
 // POST /v1/hooks/postal: the receiving end of Postal's bounce webhook.
 // Serves the Reliability NFR (a bounced address is marked, not retried forever) and the Security NFR
-// ("no unauthenticated write path"). It is @Public because Postal holds no user token, so the HMAC
-// signature is its authentication: no secret configured, or no valid signature, answers 401.
+// ("no unauthenticated write path"). It is @Public because Postal holds no user token, so Postal's own RSA
+// signature is its authentication: no public key configured, or no valid signature, answers 401.
 // Same shape as the ZITADEL hook (users/hooks.controller.ts), and it needs the raw bytes the same way
 // (main.ts turns on rawBody).
 //
@@ -16,37 +16,51 @@ import {
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { KeyObject } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { ZodError } from 'zod';
 
 import { Public } from '../auth/public.decorator';
-import { AppConfig } from '../config/config';
+import { AppConfig, parseRsaPublicKey } from '../config/config';
 import { BounceService, verifyPostalSignature } from './bounce.service';
 
-/** Header carrying the hex HMAC-SHA256 of the raw body (see verifyPostalSignature for the scheme). */
+/** Postal's legacy header: base64 RSA-SHA1 of the raw body (see verifyPostalSignature). */
 export const SIGNATURE_HEADER = 'x-postal-signature';
+/** Postal's current header: base64 RSA-SHA256 of the raw body. */
+export const SIGNATURE_256_HEADER = 'x-postal-signature-256';
 
 type HookRequest = RawBodyRequest<IncomingMessage & { body?: unknown }>;
 
 @Controller('v1/hooks')
 export class BounceController {
+  /** Parsed once; config validation has already refused a key that does not parse. */
+  private readonly publicKey: KeyObject | undefined;
+
   constructor(
-    private readonly config: AppConfig,
+    config: AppConfig,
     private readonly bounces: BounceService,
-  ) {}
+  ) {
+    const raw = config.POSTAL_WEBHOOK_PUBLIC_KEY;
+    this.publicKey = raw === undefined ? undefined : parseRsaPublicKey(raw);
+  }
 
   @Public()
   @Post('postal')
   @HttpCode(204)
   async postal(@Req() req: HookRequest): Promise<void> {
-    const secret = this.config.POSTAL_WEBHOOK_SECRET;
-    const header = req.headers[SIGNATURE_HEADER];
-    // Fail closed: no secret configured means no request can be authentic.
+    const header = (name: string): string | undefined => {
+      const value = req.headers[name];
+      return typeof value === 'string' ? value : undefined;
+    };
+    // Fail closed: no public key configured means no request can be authentic.
     if (
-      !secret ||
-      typeof header !== 'string' ||
+      !this.publicKey ||
       !req.rawBody ||
-      !verifyPostalSignature(req.rawBody, header, secret)
+      !verifyPostalSignature(
+        req.rawBody,
+        { sha256: header(SIGNATURE_256_HEADER), sha1: header(SIGNATURE_HEADER) },
+        this.publicKey,
+      )
     ) {
       throw new UnauthorizedException('Invalid webhook signature');
     }

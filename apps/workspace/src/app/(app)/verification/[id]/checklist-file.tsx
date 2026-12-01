@@ -57,7 +57,7 @@ function ScanBadge({ file, animate }: { file: FileView; animate: boolean }) {
       <span className={styles.scanBadge}>
         {file.status === 'clean' ? (
           <>
-            <CheckMark animate={animate} /> Virus free
+            <CheckMark animate={animate} /> Checks passed
           </>
         ) : (
           scan.text
