@@ -205,6 +205,9 @@ services:
       # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
       ZITADEL_API_URL: http://zitadel-api:8080
       ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
+      # Verifies Postal's bounce webhook (/v1/hooks/postal). Without it the endpoint fails closed and answers 401 to
+      # every correctly signed bounce. make-prod-env.sh generates it. Only api serves the webhook; worker never reads it.
+      POSTAL_WEBHOOK_SECRET: ${POSTAL_WEBHOOK_SECRET:?set POSTAL_WEBHOOK_SECRET in .env (32+ characters; make-prod-env.sh generates it)}
     # Fixed addresses, the only ones in 172.16.0.0/12 that zitadel-api's outbound denylist allows (its webhook
     # target is http://api:3001). Below each network's ip_range, so no dynamic address collides with them.
     networks:
