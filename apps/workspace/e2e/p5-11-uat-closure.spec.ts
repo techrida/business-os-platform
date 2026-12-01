@@ -122,7 +122,9 @@ test('UAT rejects stale and unsigned decisions, then a management waiver clears 
       'Support handover completed',
       'Profitability reviewed',
     ]) {
-      const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label }) });
+      const row = page
+        .getByRole('row')
+        .filter({ has: page.getByRole('rowheader', { name: label }) });
       await row.getByRole('button', { name: 'Mark done: ' + label }).click();
       await dialog.getByRole('button', { name: 'Mark done' }).click();
       await expect(row.getByText('Done', { exact: true })).toBeVisible();
