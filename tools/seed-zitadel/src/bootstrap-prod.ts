@@ -80,6 +80,8 @@ const INACTIVE_STATE = 'USER_STATE_INACTIVE';
 export const STATE_FILE = 'bootstrap-prod.state';
 const STATE_FIRST_INSTANCE_ADMIN = 'FIRST_INSTANCE_ADMIN_USER_ID';
 const STATE_FIRST_ADMIN = 'FIRST_ADMIN_USER_ID';
+/** A saved provisioner PAT with less than this left is replaced rather than reused. */
+const PROVISIONER_PAT_RENEW_MS = 30 * 24 * 60 * 60 * 1000;
 /**
  * The staff org's own login policy. ensureStaffLoginPolicy gives the staff org a custom policy, and a custom org
  * policy no longer follows the instance one, so forceMfa is pinned on it directly.
@@ -585,7 +587,8 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     }
   }
   // ZITADEL shows a PAT once, so the saved one is reused, but only while ZITADEL still lists that very token (the id
-  // saved with it) unexpired: a restored older zitadel-api.env can hold a token revoked since.
+  // saved with it) with a known expiry more than PROVISIONER_PAT_RENEW_MS away: a restored older zitadel-api.env can
+  // hold a token revoked since, and an unknown expiry could be a token about to lapse in the running api.
   const oldApiEnv = parseEnv(await files.read(API_ENV_FILE));
   const savedToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
   const savedTokenId = oldApiEnv['ZITADEL_PROVISIONER_TOKEN_ID'];
@@ -594,11 +597,8 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     : undefined;
   const savedExpiry = savedPat?.expirationDate ?? oldApiEnv['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
   let provisionerToken: string;
-  if (
-    savedToken &&
-    savedPat &&
-    (savedExpiry === undefined || Date.parse(savedExpiry) > now().getTime())
-  ) {
+  const expiresAt = savedExpiry === undefined ? Number.NaN : Date.parse(savedExpiry);
+  if (savedToken && savedPat && expiresAt > now().getTime() + PROVISIONER_PAT_RENEW_MS) {
     provisionerToken = savedToken;
   } else {
     const expiry = new Date(now().getTime() + PROVISIONER_PAT_LIFETIME_MS).toISOString();
