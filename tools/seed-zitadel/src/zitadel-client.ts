@@ -1185,15 +1185,19 @@ export class ZitadelClient
 
   /**
    * Every page of a v1 list, or an error: callers decide what to revoke or refuse from it, so a list that cannot be
-   * shown complete (fewer or more items than the reported total, or a full page with no total) is refused.
+   * shown complete (fewer or more items than the reported total, a full page with no total, a later page whose total
+   * is missing or differs from an earlier one, or the same item twice) is refused.
    */
   private async everyPage<S extends z.ZodType<{ result: unknown[] }>>(
     path: string,
     schema: S,
     what: string,
+    keyOf: (item: z.infer<S>['result'][number]) => string,
     headers?: Record<string, string>,
   ): Promise<z.infer<S>['result']> {
     const items: z.infer<S>['result'] = [];
+    const seen = new Set<string>();
+    let firstTotal: string | number | undefined;
     for (;;) {
       const data = await this.transport.post(
         path,
@@ -1202,13 +1206,28 @@ export class ZitadelClient
       );
       const page = parse(schema, data, what).result;
       const total = parse(ListDetailsOnly, data, what).details?.totalResult;
-      items.push(...page);
+      for (const item of page) {
+        const key = keyOf(item);
+        if (seen.has(key))
+          throw new Error(`${what} is incomplete: it lists ${key} twice (a duplicate)`);
+        seen.add(key);
+        items.push(item);
+      }
+      if (
+        firstTotal !== undefined &&
+        (total === undefined || Number(total) !== Number(firstTotal))
+      ) {
+        throw new Error(
+          `${what} is incomplete: an earlier page reported ${firstTotal} item(s), a later one ${total ?? 'no total'}`,
+        );
+      }
       if (total === undefined) {
         if (page.length < PAGE_SIZE) return items;
         throw new Error(
           `${what} is incomplete: a full page came without a total, so more may follow`,
         );
       }
+      firstTotal = total;
       const expected = Number(total);
       if (items.length === expected) return items;
       if (items.length > expected || page.length === 0) {
@@ -1220,7 +1239,12 @@ export class ZitadelClient
   }
 
   async listIamMembers(): Promise<{ userId: string; roles: string[] }[]> {
-    return this.everyPage(ENDPOINTS.listIamMembers, MemberList, 'ListIAMMembers');
+    return this.everyPage(
+      ENDPOINTS.listIamMembers,
+      MemberList,
+      'ListIAMMembers',
+      (member) => member.userId,
+    );
   }
 
   async listAllPats(userId: string, orgId?: string): Promise<PatInfo[]> {
@@ -1228,6 +1252,7 @@ export class ZitadelClient
       ENDPOINTS.searchPats(userId),
       PatList,
       'ListPersonalAccessTokens',
+      (pat) => pat.id,
       orgId ? { 'x-zitadel-orgid': orgId } : undefined,
     );
     return pats.map((p) => ({
