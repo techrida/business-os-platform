@@ -24,6 +24,7 @@ import { PmModule } from './modules/pm/pm.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { PortalModule } from './modules/portal/portal.module';
 import { PortalAccessModule } from './modules/portal-access/portal-access.module';
+import { PortalProjectsModule } from './modules/portal-projects/portal-projects.module';
 import { PortalBillingModule } from './modules/portal-billing/portal-billing.module';
 import { VendorPortalInboxModule } from './modules/portal-vendor/inbox/portal-vendor-inbox.module';
 import { VendorPortalModule } from './modules/portal-vendor/portal-vendor.module';
@@ -112,6 +113,7 @@ import { UsersModule } from './platform/users/users.module';
     VendorPortalModule,
     VendorPortalInboxModule,
     PortalAccessModule,
+    PortalProjectsModule,
     // P4: procurement master data and requests.
     VendorsModule,
     PartyImportsModule,
