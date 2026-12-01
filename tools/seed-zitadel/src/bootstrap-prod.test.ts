@@ -946,6 +946,8 @@ describe('runtime files on disk', () => {
     expect(Object.keys(parseEnv(await files.read(API_ENV_FILE))).sort()).toEqual([
       'ZITADEL_ACTIONS_SIGNING_KEY',
       'ZITADEL_PROVISIONER_TOKEN',
+      'ZITADEL_PROVISIONER_TOKEN_EXPIRES',
+      'ZITADEL_PROVISIONER_TOKEN_ID',
     ]);
   });
 });

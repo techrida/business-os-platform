@@ -577,13 +577,31 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       );
     }
   }
-  // ZITADEL shows a PAT once: reuse the stored one while ZITADEL still lists a PAT for the provisioner.
+  // ZITADEL shows a PAT once, so the saved one is reused, but only while ZITADEL still lists that very token (the id
+  // saved with it) unexpired: a restored older zitadel-api.env can hold a token revoked since.
   const oldApiEnv = parseEnv(await files.read(API_ENV_FILE));
-  let provisionerToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
-  const provisionerPats = await api.listPats(provisioner.id, staffOrgId);
-  if (!provisionerToken || provisionerPats.length === 0) {
+  const savedToken = oldApiEnv['ZITADEL_PROVISIONER_TOKEN'];
+  const savedTokenId = oldApiEnv['ZITADEL_PROVISIONER_TOKEN_ID'];
+  const savedPat = savedTokenId
+    ? (await api.listPats(provisioner.id, staffOrgId)).find((p) => p.id === savedTokenId)
+    : undefined;
+  const savedExpiry = savedPat?.expirationDate ?? oldApiEnv['ZITADEL_PROVISIONER_TOKEN_EXPIRES'];
+  let provisionerToken: string;
+  if (
+    savedToken &&
+    savedPat &&
+    (savedExpiry === undefined || Date.parse(savedExpiry) > now().getTime())
+  ) {
+    provisionerToken = savedToken;
+  } else {
     const expiry = new Date(now().getTime() + PROVISIONER_PAT_LIFETIME_MS).toISOString();
-    provisionerToken = (await api.addPat(provisioner.id, expiry, staffOrgId)).token;
+    const pat = await api.addPat(provisioner.id, expiry, staffOrgId);
+    provisionerToken = pat.token;
+    await mergeEnvFile(files, API_ENV_FILE, {
+      ZITADEL_PROVISIONER_TOKEN: pat.token,
+      ZITADEL_PROVISIONER_TOKEN_ID: pat.tokenId,
+      ZITADEL_PROVISIONER_TOKEN_EXPIRES: expiry,
+    });
     changed(`issued a PAT for ${PROVISIONER_USER} (expires ${expiry.slice(0, 10)})`);
   }
 
