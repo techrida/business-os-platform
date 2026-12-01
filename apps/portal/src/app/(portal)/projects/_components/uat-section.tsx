@@ -253,12 +253,20 @@ function UatDialog({
   const [observationKey] = useState(projectWriteKey);
   const base = `/api/projects/${projectId}`;
   const endpoint = `${base}/uat/${session.id}`;
-  const commentRequired = decision === 'reject' && !rows.length;
+  const needsObservation = !observing && decision !== 'accept' && session.observations.length === 0;
+  const commentRequired = !observing && decision === 'reject' && !rows.length;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending.current || uploading) return;
     setError('');
+    if (needsObservation && !rows.length) {
+      return setError(
+        decision === 'reject'
+          ? 'Add an observation before rejecting.'
+          : 'Add an observation before accepting with observations.',
+      );
+    }
     if (rows.some((row) => !row.description.trim())) return setError('Describe each observation.');
     if (commentRequired && !comment.trim())
       return setError('Explain the rejection or add an observation.');
