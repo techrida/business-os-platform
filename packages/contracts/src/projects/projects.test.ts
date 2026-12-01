@@ -599,6 +599,57 @@ describe('timesheets and cost rates (D-P5-03, D-P5-07, D-P5-11)', () => {
     ).toBe(false);
   });
 
+  it('reports each bulk item, a refusal with its reason', () => {
+    const parse = (result: unknown) =>
+      timesheets.BulkTimesheetDecisionResultSchema.safeParse({ results: [result] }).success;
+    expect(parse({ approvalRequestId: id(7), outcome: 'done' })).toBe(true);
+    expect(
+      parse({ approvalRequestId: id(7), outcome: 'refused', message: 'No cost rate is in force' }),
+    ).toBe(true);
+    expect(parse({ approvalRequestId: id(7), outcome: 'refused', message: 'x'.repeat(501) })).toBe(
+      false,
+    );
+    expect(parse({ approvalRequestId: id(7), outcome: 'denied' })).toBe(false);
+  });
+
+  it('defaults the entry list to own entries and pages it', () => {
+    expect(timesheets.ListTimesheetEntriesQuerySchema.parse({})).toMatchObject({ who: 'own' });
+    expect(timesheets.ListTimesheetEntriesQuerySchema.safeParse({ who: 'everyone' }).success).toBe(
+      false,
+    );
+    expect(timesheets.ListTimesheetEntriesQuerySchema.safeParse({ limit: '201' }).success).toBe(
+      false,
+    );
+    expect(timesheets.DeleteTimesheetEntryQuerySchema.parse({ expectedVersion: '3' })).toEqual({
+      expectedVersion: 3,
+    });
+    expect(
+      timesheets.DeleteTimesheetEntryQuerySchema.safeParse({ expectedVersion: '0' }).success,
+    ).toBe(false);
+  });
+
+  it('bounds the workday setting and its body', () => {
+    expect(
+      timesheets.UpdateWorkdaySettingsBodySchema.safeParse({ workdayHours: '7.50' }).success,
+    ).toBe(true);
+    expect(
+      timesheets.UpdateWorkdaySettingsBodySchema.safeParse({ workdayHours: '25' }).success,
+    ).toBe(false);
+    expect(
+      timesheets.WorkdaySettingsDtoSchema.safeParse({ workdayHours: '8.00', version: 0 }).success,
+    ).toBe(true);
+    // The version GET answers while the default applies can be sent back: "create it only if absent".
+    const body = (expectedVersion: number) =>
+      timesheets.UpdateWorkdaySettingsBodySchema.safeParse({
+        workdayHours: '7.50',
+        expectedVersion,
+      }).success;
+    expect(body(0)).toBe(true);
+    expect(body(3)).toBe(true);
+    expect(body(-1)).toBe(false);
+    expect(body(1.5)).toBe(false);
+  });
+
   it('picks the rate in force on a date from effective-dated rows', () => {
     const rows = [
       { effectiveFrom: '2026-01-01', effectiveTo: null, hourlyRate: '1000' },
@@ -622,6 +673,123 @@ describe('timesheets and cost rates (D-P5-03, D-P5-07, D-P5-11)', () => {
         hourlyRate: '0',
       }).success,
     ).toBe(false);
+  });
+
+  it('takes optional billable rates of zero or more, and reports them as null when unset (0227)', () => {
+    const rate = { userId: id(1), effectiveFrom: '2026-12-01', currency: 'NPR', hourlyRate: '500' };
+    const input = timesheets.EmployeeCostRateInputSchema;
+    expect(input.safeParse(rate).success).toBe(true);
+    expect(
+      input.safeParse({ ...rate, billableHourlyRate: '1250.5', billableDailyRate: '10000' })
+        .success,
+    ).toBe(true);
+    expect(input.safeParse({ ...rate, billableHourlyRate: '0' }).success).toBe(true);
+    expect(input.safeParse({ ...rate, billableHourlyRate: null }).success).toBe(true);
+    expect(input.safeParse({ ...rate, billableHourlyRate: '-1' }).success).toBe(false);
+    expect(input.safeParse({ ...rate, billableDailyRate: '1.1234567' }).success).toBe(false);
+
+    const dto = {
+      id: id(2),
+      userId: id(1),
+      effectiveFrom: '2026-12-01',
+      effectiveTo: null,
+      currency: 'NPR',
+      hourlyRate: '500',
+      dailyRate: null,
+      billableHourlyRate: null,
+      billableDailyRate: null,
+      version: 1,
+    };
+    expect(timesheets.EmployeeCostRateDtoSchema.safeParse(dto).success).toBe(true);
+    const { billableHourlyRate: _, ...withoutBillable } = dto;
+    expect(timesheets.EmployeeCostRateDtoSchema.safeParse(withoutBillable).success).toBe(false);
+  });
+
+  it('takes a day rate only above zero, as employee_cost_rates_rates_check does', () => {
+    const rate = { userId: id(1), effectiveFrom: '2026-12-01', currency: 'NPR', hourlyRate: '500' };
+    const input = timesheets.EmployeeCostRateInputSchema;
+    expect(input.safeParse({ ...rate, dailyRate: '4000' }).success).toBe(true);
+    expect(input.safeParse({ ...rate, dailyRate: null }).success).toBe(true);
+    expect(input.safeParse({ ...rate, dailyRate: '0' }).success).toBe(false);
+    expect(input.safeParse({ ...rate, dailyRate: '0.000000' }).success).toBe(false);
+    expect(input.safeParse({ ...rate, billableDailyRate: '0' }).success).toBe(false);
+    expect(input.safeParse({ ...rate, billableDailyRate: null }).success).toBe(true);
+    expect(input.safeParse({ ...rate, billableHourlyRate: '0' }).success).toBe(true);
+    expect(input.safeParse({ ...rate, hourlyRate: '0' }).success).toBe(false);
+  });
+
+  it('carries the frozen billable figures on an entry only as optional cost fields (0227)', () => {
+    const dto = {
+      id: id(3),
+      userId: id(1),
+      projectId: id(4),
+      workItemId: null,
+      workDate: '2026-12-01',
+      unit: 'hours',
+      quantity: '4',
+      hours: '4.00',
+      billable: false,
+      description: 'Review',
+      status: 'approved',
+      approvalRequestId: id(5),
+      version: 3,
+      updatedAt: now,
+    };
+    const schema = timesheets.TimesheetEntryDtoSchema;
+    expect(schema.safeParse(dto).success).toBe(true);
+    expect(
+      schema.safeParse({
+        ...dto,
+        frozenCostRate: '500',
+        computedCost: '2000.00',
+        frozenBillableRate: '1250',
+        computedBillableAmount: '0',
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({ ...dto, frozenBillableRate: null, computedBillableAmount: null }).success,
+    ).toBe(true);
+    expect(schema.safeParse({ ...dto, costCurrency: 'NPR', computedCost: '2000.00' }).success).toBe(
+      true,
+    );
+    expect(schema.safeParse({ ...dto, costCurrency: null }).success).toBe(true);
+    expect(schema.safeParse({ ...dto, costCurrency: 'EUR' }).success).toBe(false);
+  });
+
+  it('shapes a labour rollup, with per-currency figures optional (cost-gated)', () => {
+    const rollup = {
+      projectId: id(4),
+      approvedHours: '12.00',
+      billableHours: '8.00',
+      nonBillableHours: '4.00',
+      unpricedBillableHours: '1.50',
+      pendingHours: '2.50',
+      budget: {},
+    };
+    const schema = timesheets.ProjectLabourRollupDtoSchema;
+    expect(schema.safeParse(rollup).success).toBe(true);
+    const npr = {
+      currency: 'NPR',
+      labourCost: '6000.00',
+      billableAmount: '10000.00',
+      unpricedBillableHours: '1.50',
+    };
+    expect(
+      schema.safeParse({
+        ...rollup,
+        currencies: [npr],
+        budget: { budgetTotal: null, budgetCurrency: 'NPR' },
+      }).success,
+    ).toBe(true);
+    expect(schema.safeParse({ ...rollup, currencies: [{ ...npr, currency: 'EUR' }] }).success).toBe(
+      false,
+    );
+    // The total unpriced hours are cost-gated like `currencies`, so a rollup without them parses; but a currency
+    // row always carries its own, since leaving them out there would read as zero.
+    const { unpricedBillableHours: _, ...withoutUnpriced } = rollup;
+    expect(schema.safeParse(withoutUnpriced).success).toBe(true);
+    const { unpricedBillableHours: __, ...nprWithoutUnpriced } = npr;
+    expect(schema.safeParse({ ...rollup, currencies: [nprWithoutUnpriced] }).success).toBe(false);
   });
 });
 

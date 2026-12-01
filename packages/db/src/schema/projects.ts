@@ -963,6 +963,9 @@ export const employeeCostRates = appSchema.table(
     currency: char('currency', { length: 3, enum: P5_CURRENCIES }).notNull().default('NPR'),
     hourlyRate: numeric('hourly_rate', { precision: 18, scale: 6 }).notNull(),
     dailyRate: numeric('daily_rate', { precision: 18, scale: 6 }),
+    /** 0227: what an hour or a day of the person is billed at; NULL when no billable rate is set. */
+    billableHourlyRate: numeric('billable_hourly_rate', { precision: 18, scale: 6 }),
+    billableDailyRate: numeric('billable_daily_rate', { precision: 18, scale: 6 }),
     note: text('note'),
     endReason: text('end_reason'),
     createdBy: uuid('created_by'),
@@ -1005,6 +1008,10 @@ export const employeeCostRates = appSchema.table(
       sql`${t.hourlyRate} > 0 AND (${t.dailyRate} IS NULL OR ${t.dailyRate} > 0)`,
     ),
     check(
+      'employee_cost_rates_billable_rates_check',
+      sql`(${t.billableHourlyRate} IS NULL OR ${t.billableHourlyRate} >= 0) AND (${t.billableDailyRate} IS NULL OR ${t.billableDailyRate} >= 0)`,
+    ),
+    check(
       'employee_cost_rates_dates_check',
       sql`${t.effectiveTo} IS NULL OR ${t.effectiveTo} >= ${t.effectiveFrom}`,
     ),
@@ -1042,6 +1049,9 @@ export const timesheetEntries = appSchema.table(
     costCurrency: char('cost_currency', { length: 3, enum: P5_CURRENCIES }),
     frozenCostRate: numeric('frozen_cost_rate', { precision: 18, scale: 6 }),
     computedCost: numeric('computed_cost', { precision: 18, scale: 2 }),
+    /** 0227: the billable hourly rate of the frozen rate card row (NULL when it has none) and its amount. */
+    frozenBillableRate: numeric('frozen_billable_rate', { precision: 18, scale: 6 }),
+    computedBillableAmount: numeric('computed_billable_amount', { precision: 18, scale: 2 }),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1141,6 +1151,14 @@ export const timesheetEntries = appSchema.table(
     check(
       'timesheet_entries_cost_frozen_check',
       sql`(${t.status} = 'approved') = (${t.frozenCostRate} IS NOT NULL) AND (${t.frozenCostRate} IS NULL OR (${t.frozenCostRate} > 0 AND ${t.computedCost} = round(${t.hours} * ${t.frozenCostRate}, 2) AND ${t.costCurrency} in ('NPR', 'INR', 'USD')))`,
+    ),
+    check(
+      'timesheet_entries_billable_fields_check',
+      sql`(${t.frozenBillableRate} IS NULL) = (${t.computedBillableAmount} IS NULL)`,
+    ),
+    check(
+      'timesheet_entries_billable_frozen_check',
+      sql`${t.frozenBillableRate} IS NULL OR (${t.status} = 'approved' AND ${t.frozenBillableRate} >= 0 AND ${t.computedBillableAmount} = CASE WHEN ${t.billable} THEN round(${t.hours} * ${t.frozenBillableRate}, 2) ELSE 0 END)`,
     ),
     check('timesheet_entries_version_check', sql`${t.version} >= 1`),
     index('timesheet_entries_tenant_org_user_date_idx').on(

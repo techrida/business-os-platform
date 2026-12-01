@@ -417,11 +417,11 @@ export const EMERGENCY_REVIEW_WORKFLOW_SPEC: unknown = {
   sla: { remindAfterHours: 72, escalateAfterHours: 168, escalateTo: { role: 'founder' } },
 };
 
-// --- P5 (migration 0224 seeds the same three for entities that existed before it) ---
+// --- P5 (migration 0224 seeds the first three for entities that existed before it, 0227 the timesheet one) ---
 // Copies of P5_WORKFLOW_SEEDS (apps/api/src/modules/access-settings/access-catalogue.ts), with the AD8 split written
 // out: above NPR 1,000,000 the Founder approves, unless the Founder raised the request; then a second Management
 // approver does. `apps/api/src/modules/procurement/workflow-seed-parity.test.ts` pins them to the API's, and
-// `p5-migration-parity.test.ts` pins migration 0224's copies to these.
+// `p5-migration-parity.test.ts` pins migration 0224's and 0227's copies to these.
 
 /** Copy of PROJECT_BUDGET_WORKFLOW_SPEC (D-P5-09). */
 export const PROJECT_BUDGET_WORKFLOW_SPEC: unknown = {
@@ -604,4 +604,27 @@ export const PROJECT_CANCELLATION_WORKFLOW_SPEC: unknown = {
   rules: [],
   distinctApprovers: true,
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of TIMESHEET_ENTRY_WORKFLOW_SPEC (D-P5-11); migration 0227 seeds it for entities that existed before. */
+export const TIMESHEET_ENTRY_WORKFLOW_SPEC: unknown = {
+  documentType: 'timesheet_entry',
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'department_head',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: "Line manager approval: the head of the employee's department",
+    },
+    {
+      id: 'project_manager',
+      kind: 'fact_user',
+      fact: 'projectManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Project Manager approval of time logged on the project',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
 };

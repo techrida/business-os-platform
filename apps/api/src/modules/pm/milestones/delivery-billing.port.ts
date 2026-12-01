@@ -1,10 +1,8 @@
 // The seam customer sign-off of a billing milestone crosses into sales orders (D-P5-06). P5-U3 implements it on the
-// locked SalesOrdersService.markBillableFromDelivery(); the lead binds the token in the wire PR. Until then nothing
-// provides it, so PmMilestonesService injects it as optional and refuses a billing sign-off rather than accept a
-// milestone whose schedule line nobody marked billable.
+// locked SalesOrdersService.markBillableFromDelivery(); the milestone module binds that service to this port.
 import type { MarkBillableFromDelivery } from '@bos/contracts';
 
-import type { DbTransaction } from '../../../platform/db/tx';
+import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 
 export const DELIVERY_BILLING_PORT = Symbol('PM_DELIVERY_BILLING_PORT');
 
@@ -17,5 +15,6 @@ export interface DeliveryBillingPort {
     tx: DbTransaction,
     input: MarkBillableFromDelivery,
     actorUserId: string,
+    scope: TxScope,
   ): Promise<void>;
 }

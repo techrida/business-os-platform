@@ -1,10 +1,25 @@
 // Table tests for the pure router and directory: the seed's test_memo route, rule placement, groups,
 // delegation windows and separation of duties. No database: these are the money-path rules themselves.
-import { WorkflowSpecSchema, type WorkflowSpec } from '@bos/contracts';
+import {
+  MEMO_APPROVER_DEFAULT_SPEC,
+  ROLE_KEYS,
+  WorkflowSpecSchema,
+  type RoleKey,
+  type RoutePlan,
+  type WorkflowSpec,
+} from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
+import * as seeded from '../../../../../tools/seed-zitadel/src/workflow-specs';
 import { ConditionError } from './conditions';
-import { buildDirectory, delegationActive, route, type DirectoryData } from './router';
+import {
+  buildDirectory,
+  delegationActive,
+  placeSteps,
+  route,
+  type DirectoryData,
+  type StepDecision,
+} from './router';
 
 /** The seed's workflow (P1-PLAN section 6.2, U8): accountant, finance, then amount rules. */
 const seedSpec: WorkflowSpec = WorkflowSpecSchema.parse({
@@ -368,6 +383,512 @@ describe('route: department-head steps (M8, AD11)', () => {
     expect(route(seedSpec, { amountNpr: '10' }, headDir(), []).steps).toEqual(
       route(seedSpec, { amountNpr: '10' }, dir, []).steps,
     );
+  });
+});
+
+/** A plan as one line per step, plus the block reason, so a table row states the whole route. */
+const lines = (plan: RoutePlan): string[] => [
+  ...plan.steps.map(
+    (s) =>
+      `${s.seq} ${s.kind} ${s.roleKey ?? s.userId ?? s.groupId ?? '-'} [${s.eligibleUserIds.join(',')}]${s.blocked ? ' blocked' : ''}`,
+  ),
+  ...(plan.blocked ? [`blocked: ${plan.blockReason ?? ''}`] : []),
+];
+
+/** One member per role (`<role>-1`), with `extra` replacing a role's members and `without` emptying roles. */
+const everyRole = (
+  extra: Partial<Record<RoleKey, string[]>> = {},
+  without: readonly RoleKey[] = [],
+): DirectoryData['roleMembers'] =>
+  new Map(ROLE_KEYS.filter((r) => !without.includes(r)).map((r) => [r, extra[r] ?? [`${r}-1`]]));
+
+describe('route: the seeded workflows route as they did before fact_user and fallbackRoles', () => {
+  // Pinned from the router before fallbackRoles existed: a spec without fallbackRoles must route exactly the same,
+  // blocked plans and their reasons included.
+  const high = {
+    amountNpr: '5000000.00',
+    isEmergency: true,
+    requesterIsFounder: false,
+    poMatched: false,
+    band: 'founder',
+    allPoMatched: false,
+    departmentId: 'dept-1',
+  };
+  const low = {
+    amountNpr: '10.00',
+    isEmergency: false,
+    requesterIsFounder: true,
+    poMatched: true,
+    band: 'none',
+    allPoMatched: true,
+    departmentId: 'dept-none',
+  };
+  const four = [
+    '1 role accountant [accountant-1]',
+    '2 role finance [finance-1]',
+    '3 role management [management-1]',
+    '4 role founder [founder-1]',
+  ];
+  const two = four.slice(0, 2);
+  const data: DirectoryData = {
+    roleMembers: everyRole(),
+    groups: new Map(),
+    delegations: [],
+    departmentHeads: new Map([['dept-1', 'head-1']]),
+  };
+
+  it.each([
+    [
+      'PURCHASE_REQUEST',
+      seeded.PURCHASE_REQUEST_WORKFLOW_SPEC,
+      ['1 department_head head-1 [head-1]', '2 role management [management-1]'],
+      ['1 department_head operations_head [operations_head-1]'],
+    ],
+    ['PR_COMMITMENT', seeded.PR_COMMITMENT_WORKFLOW_SPEC, four, two],
+    ['PO_AMENDMENT', seeded.PO_AMENDMENT_WORKFLOW_SPEC, four, two],
+    ['PO_VENDOR_CHANGE', seeded.PO_VENDOR_CHANGE_WORKFLOW_SPEC, four, two],
+    ['VENDOR_BILL', seeded.VENDOR_BILL_WORKFLOW_SPEC, four, two],
+    [
+      'MATCH_EXCEPTION',
+      seeded.MATCH_EXCEPTION_WORKFLOW_SPEC,
+      ['1 role finance [finance-1]'],
+      ['1 role finance [finance-1]'],
+    ],
+    [
+      'PAYMENT_REQUEST',
+      seeded.PAYMENT_REQUEST_WORKFLOW_SPEC,
+      [
+        '1 role finance [finance-1]',
+        '2 role management [management-1]',
+        '3 role founder [founder-1]',
+      ],
+      ['1 role finance [finance-1]'],
+    ],
+    [
+      'EMERGENCY_REVIEW',
+      seeded.EMERGENCY_REVIEW_WORKFLOW_SPEC,
+      ['1 role management [management-1]'],
+      ['1 role management [management-1]'],
+    ],
+    [
+      'PROJECT_BUDGET',
+      seeded.PROJECT_BUDGET_WORKFLOW_SPEC,
+      ['1 role management [management-1]', '2 role founder [founder-1]'],
+      ['1 role management [management-1]'],
+    ],
+    [
+      'CHANGE_REQUEST',
+      seeded.CHANGE_REQUEST_WORKFLOW_SPEC,
+      [
+        '1 role finance [finance-1]',
+        '2 role management [management-1]',
+        '3 role founder [founder-1]',
+      ],
+      ['1 role finance [finance-1]'],
+    ],
+    [
+      'UAT_WAIVER',
+      seeded.UAT_WAIVER_WORKFLOW_SPEC,
+      ['1 role management [management-1]', '2 role founder [founder-1]'],
+      ['1 role management [management-1]'],
+    ],
+    [
+      'MEMO_APPROVER',
+      MEMO_APPROVER_DEFAULT_SPEC,
+      ['1 department_head head-1 [head-1]'],
+      ['1 department_head founder [founder-1]'],
+    ],
+  ])('%s routes high and low facts as before', (_name, raw, whenHigh, whenLow) => {
+    const spec = WorkflowSpecSchema.parse(raw);
+    const d = buildDirectory(data, {
+      now: NOW,
+      documentType: spec.documentType,
+      sodUserIds: ['req'],
+    });
+    expect(lines(route(spec, high, d, ['req']))).toEqual(whenHigh);
+    expect(lines(route(spec, low, d, ['req']))).toEqual(whenLow);
+  });
+
+  const heads = {
+    groups: new Map(),
+    delegations: [],
+    departmentHeads: new Map([['dept-1', 'head-1']]),
+  };
+  const pr = WorkflowSpecSchema.parse(seeded.PURCHASE_REQUEST_WORKFLOW_SPEC);
+  const memo = WorkflowSpecSchema.parse(MEMO_APPROVER_DEFAULT_SPEC);
+  it.each<[string, WorkflowSpec, Record<string, unknown>, DirectoryData, string[], string[]]>([
+    [
+      'PR: the head approves',
+      pr,
+      { departmentId: 'dept-1', isEmergency: false },
+      { ...heads, roleMembers: everyRole() },
+      ['req'],
+      ['1 department_head head-1 [head-1]'],
+    ],
+    [
+      'PR: the head is the requester',
+      pr,
+      { departmentId: 'dept-1', isEmergency: false },
+      { ...heads, roleMembers: everyRole() },
+      ['head-1'],
+      ['1 department_head operations_head [operations_head-1]'],
+    ],
+    [
+      'PR: the department has no head',
+      pr,
+      { departmentId: 'dept-none', isEmergency: false },
+      { ...heads, roleMembers: everyRole() },
+      ['req'],
+      ['1 department_head operations_head [operations_head-1]'],
+    ],
+    [
+      'PR: no departmentId fact',
+      pr,
+      { isEmergency: false },
+      { ...heads, roleMembers: everyRole() },
+      ['req'],
+      ['1 department_head operations_head [operations_head-1]'],
+    ],
+    [
+      'PR: the head is not active',
+      pr,
+      { departmentId: 'dept-1', isEmergency: false },
+      { ...heads, roleMembers: everyRole(), activeUserIds: new Set(['someone']) },
+      ['req'],
+      ['1 department_head operations_head [operations_head-1]'],
+    ],
+    [
+      'PR: the head is the requester and operations_head is empty',
+      pr,
+      { departmentId: 'dept-1', isEmergency: false },
+      { ...heads, roleMembers: everyRole({}, ['operations_head']) },
+      ['head-1'],
+      [
+        '1 department_head operations_head [] blocked',
+        'blocked: Step 1 (department head, fallback role operations_head) has no eligible approver after separation of duties',
+      ],
+    ],
+    [
+      'PR emergency: the head is the only Management user',
+      pr,
+      { departmentId: 'dept-1', isEmergency: true },
+      { ...heads, roleMembers: everyRole({ management: ['head-1'] }) },
+      ['req'],
+      [
+        '1 department_head head-1 [head-1]',
+        '2 role management [head-1] blocked',
+        "blocked: Step 2 (role management) has no eligible approver distinct from the other steps' approvers",
+      ],
+    ],
+    [
+      'PR emergency: the requester heads it and the one Operations Head is the one Management user',
+      pr,
+      { departmentId: 'dept-1', isEmergency: true },
+      { ...heads, roleMembers: everyRole({ management: ['ops-1'], operations_head: ['ops-1'] }) },
+      ['head-1'],
+      [
+        '1 department_head operations_head [ops-1]',
+        '2 role management [ops-1] blocked',
+        "blocked: Step 2 (role management) has no eligible approver distinct from the other steps' approvers",
+      ],
+    ],
+    [
+      'memo: the head approves',
+      memo,
+      { departmentId: 'dept-1' },
+      { ...heads, roleMembers: everyRole() },
+      ['req'],
+      ['1 department_head head-1 [head-1]'],
+    ],
+    [
+      'memo: the head is the requester',
+      memo,
+      { departmentId: 'dept-1' },
+      { ...heads, roleMembers: everyRole() },
+      ['head-1'],
+      ['1 department_head founder [founder-1]'],
+    ],
+    [
+      'memo: the head is the requester and founder is empty',
+      memo,
+      { departmentId: 'dept-1' },
+      { ...heads, roleMembers: everyRole({}, ['founder']) },
+      ['head-1'],
+      [
+        '1 department_head founder [] blocked',
+        'blocked: Step 1 (department head, fallback role founder) has no eligible approver after separation of duties',
+      ],
+    ],
+  ])('%s', (_name, spec, facts, data, sod, expected) => {
+    const d = buildDirectory(data, { now: NOW, documentType: spec.documentType, sodUserIds: sod });
+    expect(lines(route(spec, facts, d, sod))).toEqual(expected);
+  });
+});
+
+describe('route: fact_user steps and ordered fallbackRoles (D-P5-11)', () => {
+  // The timesheet route: the line manager, then the Project Manager named in the facts; either falls back to the
+  // Operations Head, then Management.
+  const timesheet = WorkflowSpecSchema.parse({
+    documentType: 'timesheet_entry',
+    steps: [
+      {
+        id: 'line_manager',
+        kind: 'department_head',
+        fallbackRoles: ['operations_head', 'management'],
+        reason: 'Line manager',
+      },
+      {
+        id: 'project_manager',
+        kind: 'fact_user',
+        fact: 'projectManagerUserId',
+        fallbackRoles: ['operations_head', 'management'],
+        reason: 'Project Manager',
+      },
+    ],
+    distinctApprovers: true,
+  });
+  const staff = (head: string, opsHeads: string[] = ['ops-1']): DirectoryData => ({
+    roleMembers: new Map([
+      ['operations_head', opsHeads],
+      ['management', ['mgmt-1']],
+    ]),
+    groups: new Map(),
+    delegations: [],
+    departmentHeads: new Map([['dept-1', head]]),
+  });
+  const plan = (
+    head: string,
+    pm: string,
+    submitter: string,
+    opsHeads?: string[],
+    decisions: StepDecision[] = [],
+  ) =>
+    lines(
+      route(
+        timesheet,
+        { departmentId: 'dept-1', projectManagerUserId: pm },
+        buildDirectory(staff(head, opsHeads), {
+          now: NOW,
+          documentType: 'timesheet_entry',
+          sodUserIds: [submitter],
+        }),
+        [submitter],
+        decisions,
+      ),
+    );
+
+  it.each([
+    [
+      'head, PM and submitter all differ: the head, then the PM',
+      ['H', 'P', 'S'],
+      ['1 department_head H [H]', '2 fact_user P [P]'],
+    ],
+    [
+      'the head is the PM: the head, then the Operations Head',
+      ['H', 'H', 'S'],
+      ['1 department_head H [H]', '2 fact_user operations_head [ops-1]'],
+    ],
+    [
+      'the submitter is the PM: the head, then the Operations Head',
+      ['H', 'S', 'S'],
+      ['1 department_head H [H]', '2 fact_user operations_head [ops-1]'],
+    ],
+    [
+      'the submitter is the head: the Operations Head, then the PM',
+      ['S', 'P', 'S'],
+      ['1 department_head operations_head [ops-1]', '2 fact_user P [P]'],
+    ],
+    [
+      'the submitter is head and PM, one Operations Head: the Operations Head, then Management',
+      ['S', 'S', 'S'],
+      ['1 department_head operations_head [ops-1]', '2 fact_user management [mgmt-1]'],
+    ],
+  ])('%s', (_label, [head, pm, submitter], expected) => {
+    expect(plan(head!, pm!, submitter!)).toEqual(expected);
+  });
+
+  it('the submitter is head and PM, two Operations Heads: the Operations Head twice', () => {
+    expect(plan('S', 'S', 'S', ['ops-1', 'ops-2'])).toEqual([
+      '1 department_head operations_head [ops-1,ops-2]',
+      '2 fact_user operations_head [ops-1,ops-2]',
+    ]);
+  });
+
+  it('keeps the second Operations Head on step 2 after the first decided step 1', () => {
+    expect(plan('S', 'S', 'S', ['ops-1', 'ops-2'], [{ seq: 1, deciders: ['ops-1'] }])).toEqual([
+      '1 department_head operations_head [ops-1,ops-2]',
+      '2 fact_user operations_head [ops-2]',
+    ]);
+  });
+
+  it('moves the PM step on when the PM decided step 1 as its Operations Head', () => {
+    // At submit the PM, one of two Operations Heads, could take step 2 and the other step 1.
+    expect(plan('S', 'ops-1', 'S', ['ops-1', 'ops-2'])).toEqual([
+      '1 department_head operations_head [ops-1,ops-2]',
+      '2 fact_user ops-1 [ops-1]',
+    ]);
+    expect(plan('S', 'ops-1', 'S', ['ops-1', 'ops-2'], [{ seq: 1, deciders: ['ops-1'] }])).toEqual([
+      '1 department_head operations_head [ops-1,ops-2]',
+      '2 fact_user operations_head [ops-2]',
+    ]);
+  });
+
+  it('moves the PM step on when the PM is the only Operations Head and step 1 fell back to them', () => {
+    expect(plan('S', 'ops-1', 'S')).toEqual([
+      '1 department_head operations_head [ops-1]',
+      '2 fact_user management [mgmt-1]',
+    ]);
+  });
+
+  it.each([
+    ['names nobody', {}],
+    ['is empty', { projectManagerUserId: '' }],
+    ['is not a string', { projectManagerUserId: 7 }],
+  ])('falls back when the fact %s', (_label, facts) => {
+    const d = buildDirectory(staff('H'), { now: NOW, documentType: 'timesheet_entry' });
+    expect(lines(route(timesheet, { departmentId: 'dept-1', ...facts }, d, ['S']))).toEqual([
+      '1 department_head H [H]',
+      '2 fact_user operations_head [ops-1]',
+    ]);
+  });
+
+  it('falls back when the PM is not an active member of the entity', () => {
+    const d = buildDirectory(
+      { ...staff('H'), activeUserIds: new Set(['H']) },
+      { now: NOW, documentType: 'timesheet_entry' },
+    );
+    expect(
+      lines(route(timesheet, { departmentId: 'dept-1', projectManagerUserId: 'P' }, d, ['S'])),
+    ).toEqual(['1 department_head H [H]', '2 fact_user operations_head [ops-1]']);
+  });
+
+  it('resolves an uppercase uuid fact to the same user as the lowercase one', () => {
+    // The directory holds ids as Postgres returns them, lowercase; a fact may carry the same uuid in capitals.
+    const head = '11111111-1111-4111-8111-111111111111';
+    const pm = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const d = buildDirectory(
+      { ...staff(head), activeUserIds: new Set([head, pm]) },
+      { now: NOW, documentType: 'timesheet_entry' },
+    );
+    for (const fact of [pm, pm.toUpperCase()]) {
+      expect(
+        lines(route(timesheet, { departmentId: 'dept-1', projectManagerUserId: fact }, d, ['S'])),
+      ).toEqual([`1 department_head ${head} [${head}]`, `2 fact_user ${pm} [${pm}]`]);
+    }
+  });
+
+  it('skips an empty fallback role, and blocks on the last one when it cannot be distinct', () => {
+    expect(plan('S', 'S', 'S', [])).toEqual([
+      '1 department_head management [mgmt-1]',
+      '2 fact_user management [mgmt-1] blocked',
+      "blocked: Step 2 (user in fact projectManagerUserId, fallback roles operations_head, management) has no eligible approver distinct from the other steps' approvers",
+    ]);
+  });
+
+  it('blocks on the last fallback role when no role can take the step', () => {
+    const d = buildDirectory(
+      { roleMembers: new Map(), groups: new Map(), delegations: [] },
+      { now: NOW, documentType: 'timesheet_entry' },
+    );
+    const routed = route(timesheet, { projectManagerUserId: 'P' }, d, ['S']);
+    expect(lines(routed)).toEqual([
+      '1 department_head management [] blocked',
+      '2 fact_user P [P]',
+      'blocked: Step 1 (department head, fallback roles operations_head, management) has no eligible approver after separation of duties',
+    ]);
+  });
+
+  it('lets the PM be the earlier head when distinctApprovers is off', () => {
+    const spec = { ...timesheet, distinctApprovers: false };
+    const d = buildDirectory(staff('H'), { now: NOW, documentType: 'timesheet_entry' });
+    expect(
+      lines(route(spec, { departmentId: 'dept-1', projectManagerUserId: 'H' }, d, ['S'])),
+    ).toEqual(['1 department_head H [H]', '2 fact_user H [H]']);
+  });
+
+  it("adds the PM's active delegate, like a user step", () => {
+    const d = buildDirectory(
+      {
+        ...staff('H'),
+        delegations: [
+          {
+            fromUserId: 'P',
+            toUserId: 'deputy-P',
+            startsAt: new Date('2026-11-01T00:00:00Z'),
+            endsAt: new Date('2026-11-10T00:00:00Z'),
+            documentType: null,
+            revokedAt: null,
+          },
+        ],
+      },
+      { now: NOW, documentType: 'timesheet_entry' },
+    );
+    expect(
+      lines(route(timesheet, { departmentId: 'dept-1', projectManagerUserId: 'P' }, d, ['S'])),
+    ).toEqual(['1 department_head H [H]', '2 fact_user P [P,deputy-P]']);
+  });
+
+  it('places the steps with their spec ids in plan order', () => {
+    expect(placeSteps(timesheet, {}).map((p) => p.spec.id)).toEqual([
+      'line_manager',
+      'project_manager',
+    ]);
+  });
+
+  it('keeps the PM on step 2 when they head the department now but the Operations Head decided step 1', () => {
+    // Step 1 fell back to ops-1 (no head) and ops-1 decided it; P was then made the head. Re-planned with
+    // today's directory step 1 resolves to P, but P did not decide it: ops-1 did, so P stays on step 2.
+    expect(plan('P', 'P', 'S', ['ops-1'], [{ seq: 1, deciders: ['ops-1'] }])).toEqual([
+      '1 department_head P [P]',
+      '2 fact_user P [P]',
+    ]);
+  });
+
+  describe('an approver and their delegate are one person under distinctApprovers', () => {
+    const deputy = {
+      fromUserId: 'ops-1',
+      toUserId: 'deputy-1',
+      startsAt: new Date('2026-11-01T00:00:00Z'),
+      endsAt: new Date('2026-11-30T00:00:00Z'),
+      documentType: null,
+      revokedAt: null,
+    };
+    // Nobody heads the department, the submitter is the PM, and management is empty: both steps escalate.
+    const escalating = (fallbackRoles: RoleKey[]) =>
+      WorkflowSpecSchema.parse({
+        ...timesheet,
+        steps: timesheet.steps.map((s) => ({ ...s, fallbackRoles })),
+      });
+    const d = buildDirectory(
+      {
+        roleMembers: new Map([
+          ['operations_head', ['ops-1']],
+          ['management', []],
+        ]),
+        groups: new Map(),
+        delegations: [deputy],
+      },
+      { now: NOW, documentType: 'timesheet_entry', sodUserIds: ['S'] },
+    );
+    const facts = { departmentId: 'dept-1', projectManagerUserId: 'S' };
+
+    it("blocks the second stage instead of giving it the first stage's delegate", () => {
+      const routed = route(escalating(['operations_head', 'management']), facts, d, ['S']);
+      expect(routed.blocked).toBe(true);
+      expect(lines(routed).slice(0, 2)).toEqual([
+        '1 department_head operations_head [ops-1,deputy-1]',
+        '2 fact_user management [] blocked',
+      ]);
+    });
+
+    it('blocks it too when the last fallback role is the one with the delegate', () => {
+      const routed = route(escalating(['management', 'operations_head']), facts, d, ['S']);
+      expect(lines(routed)).toEqual([
+        '1 department_head operations_head [ops-1,deputy-1]',
+        '2 fact_user operations_head [ops-1,deputy-1] blocked',
+        "blocked: Step 2 (user in fact projectManagerUserId, fallback roles management, operations_head) has no eligible approver distinct from the other steps' approvers",
+      ]);
+    });
   });
 });
 

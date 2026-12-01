@@ -3,7 +3,7 @@
 // for project codes), NotifyModule (bell notices of handovers and cancellations) and ApprovalsModule (budget and
 // cancellation requests); the database is global. Exports ProjectsLifecycleService (the only writer of a project's
 // status: U6 calls its in-tx UAT, plan-version and CR methods), HandoversService and BudgetsService (U4, U6 and U7
-// read and revise through them). Not mounted in AppModule yet: Wire PR 1 adds it there.
+// read and revise through them).
 // onDecided runs only from ApprovalsService.act (an API route), so the worker never needs the subjects.
 import { Module, type OnModuleInit } from '@nestjs/common';
 
