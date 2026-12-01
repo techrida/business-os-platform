@@ -24,15 +24,20 @@ log() { echo "[backup-scheduler] $(date -u +%FT%TZ) $*" >&2; }
 run_backup() {
   local type="$1"
   log "starting a $type backup"
-  if bash "$HERE/backup.sh" "$type"; then
+  if gosu postgres bash "$HERE/backup.sh" "$type"; then
     log "$type backup OK"
   else
     log "FAILED: the $type backup did not finish (exit $?). Next attempt at the next slot."
   fi
+  if bash "$HERE/files-backup.sh" backup; then
+    log "files backup OK"
+  else
+    log "FAILED: files backup (exit $?). Next attempt at the next slot."
+  fi
 }
 
 # The socket exists as soon as Postgres is up (compose also waits for the postgres healthcheck).
-until pg_isready -q -h /var/run/postgresql; do
+until pg_isready -q -U postgres -h /var/run/postgresql; do
   log "waiting for postgres"
   sleep 5
 done

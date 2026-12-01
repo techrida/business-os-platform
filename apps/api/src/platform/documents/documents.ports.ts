@@ -10,6 +10,12 @@ import type { ResourceRef } from '../authz/can';
 export const DOCS_SCAN_QUEUE = 'docs.scan';
 export const DOCS_SCAN_JOB = 'docs.scan';
 
+/**
+ * The deployment's DOCUMENTS_SCAN_MODE ('clamav' or 'off'), provided by DocumentsModule and DocumentsWorkerModule
+ * from the config. Absent (a hand-built service in a test) means 'clamav'.
+ */
+export const DOCS_SCAN_MODE = Symbol('DOCS_SCAN_MODE');
+
 /** Job payload. The worker has no request, so the scope travels with the job. */
 export interface ScanJobData {
   versionId: string;

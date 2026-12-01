@@ -1,38 +1,200 @@
 # Prod overlay: use together with compose.yaml, always with --env-file .env (see the header of compose.yaml).
 #   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.prod.yaml --profile core --profile app --profile files up -d --wait
 #
-# Add `--profile obs` to start the metrics stack (Prometheus and friends); `--profile files` starts ClamAV, which the
-# upload scan needs. Without it, uploads stay unscanned.
+# Add `--profile obs` to start the metrics stack (Prometheus and friends). The default DOCUMENTS_SCAN_MODE=clamav
+# requires `--profile files` for virus scanning; without ClamAV uploads wait for a scan. The release wrapper reads
+# BOS_CLAMAV=off from the env file, drops the files profile and sets DOCUMENTS_SCAN_MODE=off (no virus scan).
 #
-# P0 production serves admin sign-in over HTTPS through Caddy and ZITADEL.
-# BIND_ADDR selects the server interface. Remote host administration is a separate open decision.
-# Set AUTH_HOST, APP_HOST, API_HOST and PORTAL_HOST in .env to the real domains. Nothing is published except Caddy.
-# Not verified until that server exists (no prod run happened in P0).
+# Make the .env with `bash infra/scripts/make-prod-env.sh --smtp-url-file <path>` (fresh secrets, mode 0600,
+# idempotent). The file holds the SMTP URL on its first line (`-` reads stdin; on a terminal with no SMTP flag the
+# script prompts without echoing), so the SMTP password never sits in the shell history or the process list.
+# Run it as root on install day with --runtime-dir /var/lib/bos/runtime and the --zitadel-smtp-* flags: ZITADEL
+# takes its mail provider only when the first start creates the instance (zitadel-api below), and admin.pat's 30 days
+# count from the run, not from the first start. The script prints the runtime dir and the admin.pat expiry date.
+# It sets BOS_RUNTIME_DIR, BOS_CA_CERT_PATH and BOS_ZITADEL_ENV_DIR to one absolute runtime directory outside the
+# checkout (default ~/.local/state/bos/runtime, with a warning), so nothing in production reads the developer
+# directory: the CA file and the seed outputs live there. This file replaces compose.yaml's env_file lists
+# (!override) and CA mounts, so no prod path falls back to ../../.dev: BOS_ZITADEL_ENV_DIR if set, else
+# BOS_RUNTIME_DIR, which is required.
+# No dev content is needed: base + prod (+ edge) render and start without a .dev folder, without compose.dev.yaml,
+# mailpit or the dev seed (seed-zitadel and k6 live in compose.dev.yaml only).
 #
-# Hardening still to do before real data (tracked for P1):
-#   - split ZITADEL into init / setup / start (see the "prodlike" overlay in ZITADEL's deploy/compose)
-#   - delete admin.pat plus the bootstrap service account after setup: `seed-zitadel ... --finalize` does it (see compose.yaml);
-#     ZITADEL_PAT_EXPIRATION is already required below
-#   - the public auth host now answers 404 for the console and admin APIs (infra/caddy/auth-restricted.caddy), but
-#     tools/seed-zitadel reaches those APIs through OIDC_ISSUER, i.e. through that host. In prod the seed needs
-#     another route to ZITADEL (internal URL with the public Host header) or a temporary unrestricted Caddy.
-#   - choose CADDY_TLS (default "internal" = Caddy's private CA; clients must trust it)
-#   - mail: there is no mailpit here; the Postal stack arrives in P1 (mail.<domain> answers 502 until then)
+# Edge: Caddy publishes HTTPS only, on BIND_ADDR:CADDY_HTTPS_PORT (default 127.0.0.1:8443). The host's own edge proxy
+# terminates the public TLS and forwards to it; CADDY_TLS=internal behind that edge, and CADDY_TRUSTED_PROXIES names
+# the proxies whose X-Forwarded-* headers count. Nothing else is published.
+#
+# crestiaOS edge: when the host's edge Caddy runs on the external Docker network `edge` (172.30.0.0/24, edge proxy at
+# 172.30.0.2), add infra/compose/compose.edge.yaml as a third file. caddy then publishes no host port, joins that
+# network as bos-caddy, and trusts only 172.30.0.2/32:
+#   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.prod.yaml -f infra/compose/compose.edge.yaml --profile core --profile app --profile files up -d --wait
+# Use the same three -f files for every command below (run, cp, down) on such a host.
+#
+# Networks: prod pins the edge subnet (see `networks:` below), because the host edge reaches Caddy through the
+# published port and Caddy sees the edge network's bridge gateway (172.30.10.1) as the peer, never 127.0.0.1. So
+# CADDY_TRUSTED_PROXIES defaults to 172.30.10.1/32 here (make-prod-env.sh writes the same); with loopback the edge's
+# X-Forwarded-For would be ignored and every visitor would share one IP. compose.yaml stays unpinned, so dev and CI
+# projects never collide on one subnet. Before the first start on a new host, confirm 172.30.10.0/24 and
+# 172.30.20.0/24 are unused there (`ip -4 addr`, `docker network inspect $(docker network ls -q)`); if not, change
+# them in every place listed above `networks:` below. Networks made by an earlier prod run keep their old subnet:
+# `down` the stack once before the first `up` with this file.
+#
+# First start, in order (not yet run on a real server):
+#   1. core:      ... --profile core up -d --wait
+#   2. edge CA:   bash infra/scripts/export-ca.sh --out "$BOS_RUNTIME_DIR/caddy-root.crt"
+#                 (BOS_RUNTIME_DIR as written in .env; make-prod-env.sh prints this command with the path filled in).
+#                 It copies Caddy's internal root CA (/data/caddy/pki/authorities/local/root.crt in the caddy-data
+#                 volume) from the running caddy of project bos (compose.yaml `name:`; --project for another) and
+#                 writes it atomically with mode 0644, which the non-root app containers need. That one file is the
+#                 stable path: api, worker, workspace and portal mount it read-only (x-prod-ca-mount below), and the
+#                 host edge pins the same CA (mount a copy of it read-only there). Re-run after the caddy-data volume
+#                 is wiped: Caddy then makes a new CA.
+#   3. migrate:   ... --profile app run --rm migrate
+#   4. bootstrap: ... --profile tools run --rm bootstrap-prod
+#      (set BOS_FIRST_ADMIN_EMAIL, _GIVEN_NAME and _FAMILY_NAME for the first run, and the first admin's password as
+#      BOS_FIRST_ADMIN_PASSWORD or with `... run --rm -T bootstrap-prod node dist/bootstrap-prod.js
+#      --admin-password-file -` fed on stdin (`-T`, so compose passes stdin without a terminal; a file path inside
+#      the container works too). Never on the command line. The password is never overwritten later). It records the
+#      first-instance admin's id in BOS_RUNTIME_DIR/bootstrap-prod.state: back that file up with zitadel.env,
+#      zitadel-api.env and zitadel-portal.env, because finalize needs it. It refuses a local issuer, http, and any dev persona, dev org or dev party, then creates
+#      the project, roles, apps, the provisioner, the webhook (only once api is up, see step 5), the first admin
+#      (founder + ORG_OWNER on the staff org + IAM_OWNER on the instance, MFA forced on both the instance and the
+#      staff org) and the tenancy rows, and writes zitadel.env, zitadel-api.env and zitadel-portal.env into
+#      BOS_RUNTIME_DIR.
+#   5. app:       the full `up` command above. bootstrap-prod registers the Actions webhook
+#      (http://api:3001/v1/hooks/zitadel) only once api resolves in Docker DNS, so after app is up: re-run step 4,
+#      then recreate api and worker (`... up -d --force-recreate api worker`) so they read the new
+#      ZITADEL_ACTIONS_SIGNING_KEY from zitadel-api.env.
+#   6. finalize:  ... --profile tools run --rm bootstrap-prod node dist/bootstrap-prod.js --finalize --api-recreated
+#      (`--api-recreated` only once api and worker were recreated after the last provisioner PAT mint, as in step 5).
+#      BEFORE finalize, the first admin must complete one successful sign-in on the public auth host, including TOTP
+#      enrolment. Record it (time, account): it is required handoff evidence, and after finalize no other admin
+#      account is left to recover with.
+#      Keep BOS_FIRST_ADMIN_EMAIL set: finalize re-runs the bootstrap and refuses unless that admin is active and holds
+#      ORG_OWNER and IAM_OWNER (and while the bootstrap has warnings). It checks that admin.pat belongs to the
+#      bos-bootstrap-sa machine user in the staff org. It then retires the first-instance human admin
+#      (ZITADEL_ADMIN_USERNAME) by the id recorded in bootstrap-prod.state, and refuses when the state file has no id
+#      unless `--admin-already-retired` states that account is already gone; with that flag it still refuses while
+#      any person other than the bootstrap-created first admin holds IAM_OWNER. It revokes every older bos-provisioner
+#      PAT except the one saved in zitadel-api.env, deactivates bos-bootstrap-sa (which stops all its tokens from
+#      authenticating), tries to revoke that account's PATs (best effort: after the deactivation ZITADEL may refuse),
+#      and deletes admin.pat. The Login UI's own PAT (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs
+#      it.
+#      The bootstrap re-mints the provisioner PAT whenever fewer than 30 days remain on it, and when the saved one is
+#      not the mint recorded in bootstrap-prod.state and not the provisioner's only PAT. api and worker must run
+#      with the saved token before finalize revokes the others: after any bootstrap run that re-minted it, recreate
+#      them first (`... up -d --force-recreate api worker`), then finalize with `--api-recreated`. Finalize cannot see
+#      which token they hold, so it revokes the provisioner's other PATs only with that flag, and never in the run
+#      that minted the saved one.
+#      Then delete the BOS_FIRST_ADMIN_PASSWORD line from .env: the bootstrap reads it only when it creates the first
+#      admin, and left there it is a standing copy of an IAM_OWNER password. Keep BOS_FIRST_ADMIN_EMAIL.
+#   bootstrap-prod runs its own image, bos/seed-zitadel:${BOS_IMAGE_TAG} (tools/seed-zitadel/Dockerfile, built from
+#   the repo root), whose CMD is `node dist/bootstrap-prod.js`. The repository is never mounted: build the image
+#   first (`... --profile tools build bootstrap-prod`).
+#   bootstrap-prod, api and worker reach ZITADEL on the internal network (http://zitadel-api:8080 with the public
+#   auth host as the Host header, ZITADEL_HOST_HEADER), never through Caddy, so the public auth host stays restricted
+#   to sign-in paths (infra/caddy/auth-restricted.caddy answers 404 for /zitadel.*, /management/* and the other admin
+#   APIs that api's user provisioning calls).
+#
+# Mail is env-only: api and worker need SMTP_URL (smtps:// on 465 or smtp://...?requireTLS=true on 587) and
+# MAIL_FROM, and plain SMTP is refused. ZITADEL's own mail comes from the ZITADEL_SMTP_* variables below.
+# Bounces from Postal need Postal's public key in .env as POSTAL_WEBHOOK_PUBLIC_KEY (the p= value of Postal's default
+# DKIM record, or a PEM); without it the api answers 401 to the bounce webhook and no address is marked bounced.
+#
+# Optional follow-up: split ZITADEL into init / setup / start (see the "prodlike" overlay in ZITADEL's deploy/compose).
+# start-from-init stays for now so compose.yaml and dev keep working unchanged.
+#
+# Images: compose.yaml names the app images with a fixed :dev tag. Prod takes the tag from BOS_IMAGE_TAG (default
+# dev), the same way zitadel-login already does, so a release can pin one built tag for migrate, api, worker,
+# workspace, portal and zitadel-login together (bootstrap-prod's bos/seed-zitadel uses the same tag). Those seven
+# set pull_policy: never: the images are built locally, so a mistyped BOS_IMAGE_TAG never pulls an untrusted bos/*
+# image from Docker Hub. The five without a build section fail at start; zitadel-login and bootstrap-prod have one,
+# so pass --no-build to make a missing tag fail there too.
+#
+# Memory profile: ThinkPad X250 (7.4 GiB RAM). Leave about 1.5 GiB for the OS and the host edge, so the limits of
+# everything that keeps running in core + files + app must sum to <= 5.5 GiB (5632 MiB). Units are MiB. One-shot
+# services (migrate, bootstrap-prod and the tools profile) and the obs profile are outside the sum: run them one at
+# a time, never all together with the full stack under load. tools/policy/prod-memory.test.mjs checks this table.
+#
+#   service          profile  limit     source     notes
+#   postgres         core      768 MiB  prod       shared_buffers=256MB, effective_cache_size=512MB, work_mem=4MB
+#   backup-scheduler core       96 MiB  prod       pgBackRest and restic run sequentially
+#   valkey           core      256 MiB  base       maxmemory 192mb (noeviction), so 64 MiB headroom
+#   valkey-oidc      core       64 MiB  base       maxmemory 32mb
+#   zitadel-api      core      512 MiB  prod       base 960 MiB was a first guess; measure with `docker stats`
+#   zitadel-login    core      256 MiB  prod       Next.js Login V2 UI
+#   caddy            core       96 MiB  prod
+#   core total                2048 MiB
+#   clamav           files    1792 MiB  base       do not go lower: signature load OOMs. clamd.conf sets
+#                                                  ConcurrentDatabaseReload no, so a reload does not double it
+#   files total               1792 MiB
+#   api              app       384 MiB  prod
+#   worker           app       448 MiB  prod       idle 97.6 MiB in the bos-prod-smoke run; about 4.5x headroom
+#                                                  for BullMQ jobs
+#   workspace        app       320 MiB  prod       Next.js
+#   portal           app       256 MiB  prod       Next.js
+#   gotenberg        app       384 MiB  prod       headless Chromium; raise (and lower something else) if a render
+#                                                  is OOM-killed
+#   app total                 1792 MiB
+#   ---------------------------------------------------------------
+#   core + files + app        5632 MiB  = 5.5 GiB
+#   core + app (scanner off)  3840 MiB  = 3.75 GiB
+#   migrate          app       256 MiB  base       one-shot, outside the sum
 
 x-restart: &restart
   restart: unless-stopped
 
+x-prod-ca-mount: &prod-ca-mount
+  # The edge CA for NODE_EXTRA_CA_CERTS, from the runtime directory. Same target as compose.yaml's mount, so it
+  # replaces that one.
+  type: bind
+  source: ${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}/caddy-root.crt
+  target: /certs/caddy-root.crt
+  read_only: true
+  bind:
+    create_host_path: false
+
+# Pinned subnets (prod only). If you change one, change it consistently: the subnet, gateway and ip_range here, api's
+# two ipv4_address values, caddy's CADDY_TRUSTED_PROXIES default (edge gateway /32), make-prod-env.sh's
+# --trusted-proxies default, and zitadel-api's ZITADEL_HTTPCLIENT_DENYLIST default (regenerate its 172.* part, see
+# the comment there). tools/policy/prod-compose.test.mjs derives the expected values from the subnets and checks them.
+# Dynamic addresses come from ip_range (the top half) only, so no other container can take api's fixed .10 first.
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+          gateway: 172.30.10.1
+          ip_range: 172.30.10.128/25
+  backend:
+    ipam:
+      config:
+        - subnet: 172.30.20.0/24
+          gateway: 172.30.20.1
+          ip_range: 172.30.20.128/25
+
 services:
   postgres:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 768M
   backup-scheduler:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 96M
   valkey:
     <<: *restart
   valkey-oidc:
     <<: *restart
   zitadel-api:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     command: start-from-init --masterkeyFromEnv --config /etc/zitadel/smtp-bootstrap.yaml
     volumes:
       - ../zitadel/smtp-bootstrap.yaml:/etc/zitadel/smtp-bootstrap.yaml:ro
@@ -44,42 +206,152 @@ services:
       ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_TLS: ${ZITADEL_SMTP_TLS:-}
       ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_FROM: ${ZITADEL_SMTP_FROM:-}
       ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_FROMNAME: ${ZITADEL_SMTP_FROM_NAME:-}
-      # Prod must choose an expiry for the two bootstrap tokens (compose.yaml defaults to 2099 for dev). Required, so
-      # a prod start without it fails instead of minting tokens that never expire (CR-10). Format:
-      # ZITADEL_PAT_EXPIRATION=2027-01-01T00:00:00Z. It only applies when the first instance is created.
+      # Prod must choose an expiry for the two first-instance tokens (compose.yaml defaults to 2099 for dev). Required,
+      # so a prod start without them fails instead of minting tokens that never expire (CR-10). Both only apply when
+      # the first instance is created. Two dates, because the tokens live differently: the bootstrap service
+      # account's PAT is short (finalize retires it), while the Login UI keeps using its PAT for as long as it runs.
       ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: ${ZITADEL_PAT_EXPIRATION:?set ZITADEL_PAT_EXPIRATION in .env (RFC 3339, e.g. 2027-01-01T00:00:00Z; prod tokens must expire)}
-      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_PAT_EXPIRATION:?set ZITADEL_PAT_EXPIRATION in .env (RFC 3339, e.g. 2027-01-01T00:00:00Z; prod tokens must expire)}
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION:?set ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION in .env (RFC 3339, e.g. 2028-01-01T00:00:00Z; persistent Login UI token)}
+      # Outbound HTTP denylist (Actions targets and webhooks). ZITADEL v4 blocks 172.16.0.0/12 by default, which holds
+      # the pinned Docker networks, so bootstrap-prod's target http://api:3001/v1/hooks/zitadel would fail with
+      # Errors.Target.DeniedURL. This list is the v4.20.1 `start` default (cmd/defaults.yaml) with 172.16.0.0/12
+      # narrowed to everything except api's two fixed addresses, 172.30.10.10 (edge) and 172.30.20.10 (backend): Docker
+      # DNS may answer `api` with either, since zitadel-api shares both networks with it. Every other container, both
+      # bridge gateways (172.30.10.1, 172.30.20.1, i.e. the host) and the rest of 172.16.0.0/12 stay denied, so a
+      # webhook or Action target can reach api and nothing else there. The other 12 entries stay denied, including
+      # localhost, 0.0.0.0/8, 100.64.0.0/10 (CGNAT, Tailscale), 198.18.0.0/15 and ::/128. Never add an IPv4-mapped
+      # prefix such as ::ffff:0:0/96 (only the `mirror` command's defaults have it): Go's IPNet.Contains matches every
+      # IPv4 address against it, which denies api again. Regenerate the 172.* part when api's addresses change:
+      #   python3 -c 'import ipaddress as i; n=[i.ip_network("172.16.0.0/12")]
+      #   for a in ["172.30.10.10","172.30.20.10"]:
+      #     e=i.ip_network(a+"/32"); n=[s for m in n for s in (m.address_exclude(e) if e.subnet_of(m) else [m])]
+      #   print(",".join(map(str, sorted(n))))'
+      ZITADEL_HTTPCLIENT_DENYLIST: ${ZITADEL_HTTPCLIENT_DENYLIST:-localhost,0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,192.168.0.0/16,198.18.0.0/15,::/128,::1/128,fc00::/7,fe80::/10,172.16.0.0/13,172.24.0.0/14,172.28.0.0/15,172.30.0.0/21,172.30.8.0/23,172.30.10.0/29,172.30.10.8/31,172.30.10.11/32,172.30.10.12/30,172.30.10.16/28,172.30.10.32/27,172.30.10.64/26,172.30.10.128/25,172.30.11.0/24,172.30.12.0/22,172.30.16.0/22,172.30.20.0/29,172.30.20.8/31,172.30.20.11/32,172.30.20.12/30,172.30.20.16/28,172.30.20.32/27,172.30.20.64/26,172.30.20.128/25,172.30.21.0/24,172.30.22.0/23,172.30.24.0/21,172.30.32.0/19,172.30.64.0/18,172.30.128.0/17,172.31.0.0/16}
   zitadel-login:
     <<: *restart
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+  migrate:
+    image: bos/api:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
   api:
     <<: *restart
+    image: bos/api:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     environment:
       # Required in prod: compose.yaml defaults to the dev-only mailpit, which does not exist here, so a start without
       # a real mail server would silently fail to send every email.
       SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+      # Empty clears compose.yaml's mailpit-only 'true': production refuses plain SMTP.
+      SMTP_ALLOW_PLAINTEXT: ''
+      # Internal route with the public Host header (see the header): compose.yaml's https://${AUTH_HOST} goes through
+      # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
+      ZITADEL_API_URL: http://zitadel-api:8080
+      ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
+      # Postal's public RSA key, which verifies its signed bounce webhook (/v1/hooks/postal). Pasted from Postal by the
+      # operator (the p= value of its DKIM record, or a PEM); never generated. Optional so a deploy without Postal
+      # starts; while it is empty the hook answers 401 and no bounce is recorded. Only api serves the webhook.
+      POSTAL_WEBHOOK_PUBLIC_KEY: ${POSTAL_WEBHOOK_PUBLIC_KEY:-}
+    # Fixed addresses, the only ones in 172.16.0.0/12 that zitadel-api's outbound denylist allows (its webhook
+    # target is http://api:3001). Below each network's ip_range, so no dynamic address collides with them.
+    networks:
+      edge:
+        ipv4_address: 172.30.10.10
+      backend:
+        ipv4_address: 172.30.20.10
+    # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    env_file: !override
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-api.env
+        required: false
+    volumes:
+      - *prod-ca-mount
   worker:
     <<: *restart
+    image: bos/api:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 448M
     environment:
       SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+      SMTP_ALLOW_PLAINTEXT: ''
+      # Internal route with the public Host header (see the header): compose.yaml's https://${AUTH_HOST} goes through
+      # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
+      ZITADEL_API_URL: http://zitadel-api:8080
+      ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
+    # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    env_file: !override
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-api.env
+        required: false
+    volumes:
+      - *prod-ca-mount
   gotenberg:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 384M
   portal:
     <<: *restart
+    image: bos/portal:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 256M
     environment:
       # Required in prod, for the same reason as the workspace key. A separate key and id: the apps never share one.
       SESSION_ENC_KEY: ${PORTAL_SESSION_ENC_KEY:?set PORTAL_SESSION_ENC_KEY in .env (32 random bytes, base64, from openssl rand -base64 32)}
       SESSION_ENC_KEY_ID: ${PORTAL_SESSION_ENC_KEY_ID:?set PORTAL_SESSION_ENC_KEY_ID in .env (e.g. p1)}
+    # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    env_file: !override
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-portal.env
+        required: false
+    volumes:
+      - *prod-ca-mount
   workspace:
     <<: *restart
+    image: bos/workspace:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 320M
     environment:
       # Required in prod so a start without the session key fails instead of running with an empty one.
       SESSION_ENC_KEY: ${SESSION_ENC_KEY:?set SESSION_ENC_KEY in .env (32 random bytes, base64, from openssl rand -base64 32)}
       SESSION_ENC_KEY_ID: ${SESSION_ENC_KEY_ID:?set SESSION_ENC_KEY_ID in .env (e.g. k1)}
+    # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    env_file: !override
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
+    volumes:
+      - *prod-ca-mount
   caddy:
     <<: *restart
+    deploy:
+      resources:
+        limits:
+          memory: 96M
+    # HTTPS only, on a high port: the host edge proxy owns :80 and :443 and forwards here.
     ports:
-      - '${BIND_ADDR:?set BIND_ADDR in .env (the server interface address)}:80:80'
-      - '${BIND_ADDR}:443:443'
+      - '${BIND_ADDR:-127.0.0.1}:${CADDY_HTTPS_PORT:-8443}:443'
     volumes:
       # Restricts the public auth host to OIDC sign-in paths (the Caddyfile imports /etc/caddy/auth.d/*).
       - type: bind
@@ -95,8 +367,72 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # The mail host answers 404: there is no mailpit in prod (the Caddyfile imports /etc/caddy/mail.d/*).
+      - type: bind
+        source: ../caddy/mail-disabled.caddy
+        target: /etc/caddy/mail.d/disabled.caddy
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       # In prod the apps run as containers, never on the host.
       WORKSPACE_UPSTREAM: workspace:3000
       API_UPSTREAM: api:3001
       PORTAL_UPSTREAM: portal:3000
+      # No mailpit in prod: mail-disabled.caddy answers 404 on the mail host before this upstream is reached, so it
+      # is never dialled. A loopback discard port, so even without that snippet nothing outside Caddy is contacted.
+      MAIL_UPSTREAM: 127.0.0.1:9
+      # Behind the host edge: Caddy's own CA (the edge trusts it), the edge as the only trusted proxy, and the bare
+      # entry host it forwards. The edge's connections arrive from the pinned edge gateway (see the header).
+      CADDY_TLS: ${CADDY_TLS:-internal}
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-172.30.10.1/32}
+      ENTRY_HOST: ${ENTRY_HOST:-bos.localhost}
+
+  # One-shot production bootstrap (tools/seed-zitadel/src/bootstrap-prod.ts). See the header for the order.
+  bootstrap-prod:
+    profiles: [tools]
+    # Its own image (CMD node dist/bootstrap-prod.js), so the repository is never mounted into production. Built
+    # locally like the app images: pull_policy never, so a mistyped tag never pulls an untrusted image.
+    image: bos/seed-zitadel:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: tools/seed-zitadel/Dockerfile
+    # Root reads and, with --finalize, removes the root-owned admin.pat. The env files it writes are chowned to the
+    # owner of BOS_RUNTIME_DIR, so the operator's compose can still read them.
+    user: '0'
+    environment:
+      OIDC_ISSUER: https://${AUTH_HOST:?set AUTH_HOST in .env}
+      # Internal route with the public Host header: the public auth host answers 404 for the admin APIs.
+      ZITADEL_INTERNAL_URL: http://zitadel-api:8080
+      ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
+      ZITADEL_ADMIN_PAT_FILE: /zitadel/admin/admin.pat
+      DATABASE_MIGRATE_URL: postgresql://bos_owner:${BOS_DB_OWNER_PASSWORD}@postgres:5432/bos
+      BOS_RUNTIME_DIR: /runtime
+      WORKSPACE_PUBLIC_URL: https://${APP_HOST:?set APP_HOST in .env}
+      PORTAL_PUBLIC_URL: https://${PORTAL_HOST:?set PORTAL_HOST in .env}
+      ZITADEL_WEBHOOK_URL: ${ZITADEL_WEBHOOK_URL:-http://api:3001/v1/hooks/zitadel}
+      ZITADEL_ADMIN_USERNAME: ${ZITADEL_ADMIN_USERNAME:?set ZITADEL_ADMIN_USERNAME in .env}
+      BOS_FIRST_ADMIN_EMAIL: ${BOS_FIRST_ADMIN_EMAIL:-}
+      BOS_FIRST_ADMIN_GIVEN_NAME: ${BOS_FIRST_ADMIN_GIVEN_NAME:-}
+      BOS_FIRST_ADMIN_FAMILY_NAME: ${BOS_FIRST_ADMIN_FAMILY_NAME:-}
+      BOS_FIRST_ADMIN_PASSWORD: ${BOS_FIRST_ADMIN_PASSWORD:-}
+      BOS_ENTITY_CODE: ${BOS_ENTITY_CODE:-TR}
+      BOS_ENTITY_NAME: ${BOS_ENTITY_NAME:-Techrida}
+      BOS_ENTITY_LEGAL_NAME: ${BOS_ENTITY_LEGAL_NAME:-Techrida Pvt. Ltd.}
+    volumes:
+      # Long syntax: the release builder reads this file with --no-interpolate, and older compose versions split a
+      # short-syntax volume on the colons inside ${VAR:?message}.
+      - type: bind
+        source: ${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}
+        target: /runtime
+        read_only: false
+      # rw so that --finalize can delete admin.pat.
+      - zitadel-admin:/zitadel/admin:rw
+    # backend only: zitadel-api and postgres are both there, and the public auth host is never needed.
+    networks: [backend]
+    restart: 'no'
+    deploy:
+      resources:
+        limits:
+          memory: 256M

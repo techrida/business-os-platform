@@ -1,3 +1,6 @@
+import { createServer, type IncomingHttpHeaders } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,6 +10,7 @@ import {
   ZitadelClient,
   ZitadelError,
   createFetchTransport,
+  createInternalHttpTransport,
   type Transport,
 } from './zitadel-client.js';
 
@@ -65,6 +69,52 @@ describe('ZitadelClient request shapes', () => {
         accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
         accessTokenRoleAssertion: true,
         developmentMode: true,
+      },
+    });
+  });
+
+  it('creates a production OIDC app with development mode off when asked', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.createApp]: { applicationId: 'a1', oidcConfiguration: { clientId: 'c1' } },
+    });
+    await client(transport).createOidcApp('p1', {
+      name: 'workspace',
+      redirectUris: ['https://app.bos.techrida.com/auth/callback'],
+      postLogoutRedirectUris: ['https://app.bos.techrida.com/'],
+      developmentMode: false,
+    });
+    expect(calls[0]?.body).toMatchObject({ oidcConfiguration: { developmentMode: false } });
+  });
+
+  it('reports development mode only when ListApplications says it is on', async () => {
+    const listed = (oidcConfiguration: object) =>
+      recording({
+        [ENDPOINTS.listApps]: {
+          applications: [{ applicationId: 'a2', name: 'portal', oidcConfiguration }],
+        },
+      });
+    const on = listed({ clientId: 'c2', developmentMode: true });
+    expect((await client(on.transport).findOidcApp('p1', 'portal'))?.developmentMode).toBe(true);
+    const off = listed({ clientId: 'c2' });
+    expect(await client(off.transport).findOidcApp('p1', 'portal')).not.toHaveProperty(
+      'developmentMode',
+    );
+  });
+
+  it('sends development mode with the redirect lists only when it is given', async () => {
+    const { transport, calls } = recording({});
+    await client(transport).setOidcAppRedirects('p1', 'a2', {
+      redirectUris: ['https://portal.bos.techrida.com/auth/callback'],
+      postLogoutRedirectUris: ['https://portal.bos.techrida.com/'],
+      developmentMode: false,
+    });
+    expect(calls[0]?.body).toEqual({
+      applicationId: 'a2',
+      projectId: 'p1',
+      oidcConfiguration: {
+        redirectUris: ['https://portal.bos.techrida.com/auth/callback'],
+        postLogoutRedirectUris: ['https://portal.bos.techrida.com/'],
+        developmentMode: false,
       },
     });
   });
@@ -338,6 +388,8 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
     expect(calls.map((c) => c.method)).toEqual(['GET', 'POST']);
     expect(calls.every((c) => c.headers?.['x-zitadel-orgid'] === 'cust-org')).toBe(true);
     expect(calls[1]?.body).toEqual({
+      hidePasswordReset: false,
+      ignoreUnknownUsernames: false,
       allowUsernamePassword: true,
       allowExternalIdp: true,
       passwordCheckLifetime: '864000s',
@@ -356,11 +408,33 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
     );
     expect(calls.map((c) => c.method)).toEqual(['GET', 'PUT']);
     expect(calls[1]?.body).toEqual({
+      hidePasswordReset: false,
+      ignoreUnknownUsernames: false,
       allowUsernamePassword: true,
       allowExternalIdp: true,
       passwordCheckLifetime: '864000s',
       ...PORTAL_LOGIN_POLICY,
     });
+  });
+
+  it('keeps the private-reset settings ensureStaffLoginPolicy set when it pins MFA', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.orgLoginPolicy]: custom({
+        forceMfa: false,
+        hidePasswordReset: false,
+        ignoreUnknownUsernames: true,
+      }),
+    });
+    expect(await client(transport).ensureOrgLoginPolicy('staff-org', PORTAL_LOGIN_POLICY)).toBe(
+      true,
+    );
+    expect(calls[1]?.body).toEqual(
+      expect.objectContaining({
+        hidePasswordReset: false,
+        ignoreUnknownUsernames: true,
+        forceMfa: true,
+      }),
+    );
   });
 
   it('sends nothing but the read when a custom policy already matches', async () => {
@@ -987,5 +1061,309 @@ describe('createFetchTransport', () => {
     const headers = seen?.init.headers as Record<string, string>;
     expect(headers['connect-protocol-version']).toBe('1');
     expect(headers['authorization']).toBe('Bearer SECRET-PAT');
+  });
+});
+
+describe('createInternalHttpTransport (internal address, public Host header)', () => {
+  interface Seen {
+    method: string | undefined;
+    url: string | undefined;
+    headers: IncomingHttpHeaders;
+    body: string;
+  }
+  const withServer = async (
+    status: number,
+    reply: string,
+    run: (url: string, seen: Seen[]) => Promise<void>,
+  ): Promise<void> => {
+    const seen: Seen[] = [];
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
+      req.on('end', () => {
+        seen.push({ method: req.method, url: req.url, headers: req.headers, body });
+        res.writeHead(status, { 'content-type': 'application/json' }).end(reply);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      await run(`http://127.0.0.1:${port}`, seen);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  };
+
+  it('sends the public Host, X-Forwarded-Proto https and the bearer PAT on the wire', async () => {
+    await withServer(200, '{"ok":true}', async (url, seen) => {
+      const transport = createInternalHttpTransport(url, 'pat-value', 'auth.bos.techrida.com');
+      await expect(
+        transport.post('/x/y', { a: 1 }, { 'x-zitadel-orgid': 'org-1' }),
+      ).resolves.toEqual({
+        ok: true,
+      });
+      await transport.get('/g');
+      await transport.del?.('/d');
+      expect(seen.map((s) => `${s.method} ${s.url}`)).toEqual(['POST /x/y', 'GET /g', 'DELETE /d']);
+      for (const s of seen) {
+        expect(s.headers.host).toBe('auth.bos.techrida.com');
+        expect(s.headers['x-forwarded-proto']).toBe('https');
+        expect(s.headers.authorization).toBe('Bearer pat-value');
+      }
+      expect(seen[0]?.headers['x-zitadel-orgid']).toBe('org-1');
+      expect(seen[0]?.body).toBe('{"a":1}');
+      expect(seen[1]?.body).toBe('');
+    });
+  });
+
+  it('turns a non-2xx answer into a ZitadelError without the PAT', async () => {
+    await withServer(403, '{"code":"permission_denied","message":"nope"}', async (url) => {
+      const transport = createInternalHttpTransport(url, 'pat-value', 'auth.bos.techrida.com');
+      const error: unknown = await transport.post('/p', {}).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ZitadelError);
+      expect((error as ZitadelError).status).toBe(403);
+      expect((error as ZitadelError).detail).toBe('permission_denied nope');
+      expect(String(error)).not.toContain('pat-value');
+    });
+  });
+
+  it('removePat sends DELETE to the PAT path with the org header', async () => {
+    await withServer(200, '{}', async (url, seen) => {
+      const client = new ZitadelClient({
+        transport: createInternalHttpTransport(url, 'pat-value', 'auth.bos.techrida.com'),
+        baseUrl: 'https://auth.bos.techrida.com',
+      });
+      await client.removePat('user-1', 'tok-2', 'org-3');
+      expect(seen[0]?.method).toBe('DELETE');
+      expect(seen[0]?.url).toBe(ENDPOINTS.pat('user-1', 'tok-2'));
+      expect(seen[0]?.headers['x-zitadel-orgid']).toBe('org-3');
+    });
+  });
+});
+
+describe('whoAmI', () => {
+  it("reads the token's own user, kind and org from auth v1 GetMyUser", async () => {
+    const { transport, calls } = recording({
+      '/auth/v1/users/me': {
+        user: {
+          id: 'sa1',
+          state: 'USER_STATE_ACTIVE',
+          preferredLoginName: 'bos-bootstrap-sa',
+          details: { resourceOwner: 'staff-org' },
+          machine: { name: 'bootstrap' },
+        },
+      },
+    });
+    const c = client(transport) as unknown as Record<string, () => Promise<unknown>>;
+    expect(c['whoAmI']).toBeTypeOf('function');
+    expect(await c['whoAmI']!.call(c)).toEqual({
+      id: 'sa1',
+      preferredLoginName: 'bos-bootstrap-sa',
+      hasSecret: false,
+      kind: 'machine',
+      state: 'USER_STATE_ACTIVE',
+      orgId: 'staff-org',
+    });
+    expect(calls[0]).toMatchObject({ method: 'GET', path: '/auth/v1/users/me' });
+  });
+});
+
+describe('listIamMembers', () => {
+  it('lists every instance member with its roles (admin v1 ListIAMMembers)', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listIamMembers]: {
+        result: [{ userId: 'u1', roles: ['IAM_OWNER'] }, { userId: 'u2' }],
+      },
+    });
+    const c = client(transport) as unknown as Record<string, () => Promise<unknown>>;
+    expect(c['listIamMembers']).toBeTypeOf('function');
+    expect(await c['listIamMembers']!.call(c)).toEqual([
+      { userId: 'u1', roles: ['IAM_OWNER'] },
+      { userId: 'u2', roles: [] },
+    ]);
+    expect(calls[0]).toMatchObject({ method: 'POST', path: ENDPOINTS.listIamMembers });
+  });
+});
+
+describe('complete inventories (every page, or refuse)', () => {
+  const offsetOf = (call: { body: unknown }): number =>
+    Number((call.body as { query?: { offset?: number } }).query?.offset ?? 0);
+  const members = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ userId: `u${from + i}`, roles: ['IAM_ORG_MANAGER'] }));
+
+  it('lists IAM members past the first page and finds an owner on page 2', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listIamMembers]: (call: { body: unknown }) =>
+        offsetOf(call) === 0
+          ? { details: { totalResult: '101' }, result: members(0, 100) }
+          : {
+              details: { totalResult: '101' },
+              result: [{ userId: 'owner-p2', roles: ['IAM_OWNER'] }],
+            },
+    });
+    const all = await client(transport).listIamMembers();
+    expect(all).toHaveLength(101);
+    expect(all).toContainEqual({ userId: 'owner-p2', roles: ['IAM_OWNER'] });
+    expect(calls.map((c) => c.body)).toEqual([
+      { query: { offset: 0, limit: 100 } },
+      { query: { offset: 100, limit: 100 } },
+    ]);
+  });
+
+  it('refuses an IAM member list it cannot prove complete', async () => {
+    const fullPageNoTotal = recording({
+      [ENDPOINTS.listIamMembers]: { result: members(0, 100) },
+    });
+    await expect(client(fullPageNoTotal.transport).listIamMembers()).rejects.toThrow(/incomplete/);
+    const shortOfTotal = recording({
+      [ENDPOINTS.listIamMembers]: (call: { body: unknown }) =>
+        offsetOf(call) === 0
+          ? { details: { totalResult: '5' }, result: members(0, 2) }
+          : { details: { totalResult: '5' } },
+    });
+    await expect(client(shortOfTotal.transport).listIamMembers()).rejects.toThrow(/incomplete/);
+  });
+
+  it('lists every PAT of a user, including one on page 2', async () => {
+    const pats = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: `t${from + i}` }));
+    const { transport, calls } = recording({
+      [ENDPOINTS.searchPats('u1')]: (call: { body: unknown }) =>
+        offsetOf(call) === 0
+          ? { details: { totalResult: '101' }, result: pats(0, 100) }
+          : { details: { totalResult: '101' }, result: [{ id: 'old-on-page-2' }] },
+    });
+    const c = client(transport) as unknown as Record<string, (...a: string[]) => Promise<unknown>>;
+    expect(c['listAllPats']).toBeTypeOf('function');
+    const all = (await c['listAllPats']!.call(c, 'u1', 'org1')) as { id: string }[];
+    expect(all.map((p) => p.id)).toContain('old-on-page-2');
+    expect(all).toHaveLength(101);
+    expect(calls[1]).toMatchObject({
+      body: { query: { offset: 100, limit: 100 } },
+      headers: { 'x-zitadel-orgid': 'org1' },
+    });
+  });
+
+  const pats = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `t${from + i}` }));
+  /** Page one: 100 items and a total of 101. Page two: whatever `second` answers. */
+  const twoPages = (path: string, first: unknown[], second: unknown) =>
+    recording({
+      [path]: (call: { body: unknown }) =>
+        offsetOf(call) === 0 ? { details: { totalResult: '101' }, result: first } : second,
+    }).transport;
+
+  it('refuses a list whose later page drops or changes the total an earlier page reported', async () => {
+    for (const second of [{}, { result: [] }, { details: { totalResult: '100' }, result: [] }]) {
+      await expect(
+        client(twoPages(ENDPOINTS.listIamMembers, members(0, 100), second)).listIamMembers(),
+      ).rejects.toThrow(/incomplete/);
+      await expect(
+        client(twoPages(ENDPOINTS.searchPats('u1'), pats(0, 100), second)).listAllPats('u1'),
+      ).rejects.toThrow(/incomplete/);
+    }
+  });
+
+  it('accepts a complete list whose last page omits the total an earlier page reported, and an empty list', async () => {
+    const lastMember = { result: [{ userId: 'u100', roles: ['IAM_OWNER'] }] };
+    expect(
+      await client(
+        twoPages(ENDPOINTS.listIamMembers, members(0, 100), lastMember),
+      ).listIamMembers(),
+    ).toHaveLength(101);
+    const all = await client(
+      twoPages(ENDPOINTS.searchPats('u1'), pats(0, 100), { result: [{ id: 't100' }] }),
+    ).listAllPats('u1');
+    expect(all.map((p) => p.id)).toContain('t100');
+    expect(all).toHaveLength(101);
+    for (const totalResult of ['0', 0]) {
+      const empty = recording({
+        [ENDPOINTS.listIamMembers]: { details: { totalResult }, result: [] },
+      });
+      expect(await client(empty.transport).listIamMembers()).toEqual([]);
+    }
+  });
+
+  it('refuses a list in which the same item appears twice to make up the total', async () => {
+    await expect(
+      client(
+        twoPages(ENDPOINTS.listIamMembers, members(0, 100), {
+          details: { totalResult: '101' },
+          result: [{ userId: 'u0', roles: ['IAM_OWNER'] }],
+        }),
+      ).listIamMembers(),
+    ).rejects.toThrow(/duplicate/);
+    await expect(
+      client(
+        twoPages(ENDPOINTS.searchPats('u1'), pats(0, 100), {
+          details: { totalResult: '101' },
+          result: [{ id: 't0' }],
+        }),
+      ).listAllPats('u1'),
+    ).rejects.toThrow(/duplicate/);
+  });
+});
+
+describe('findUser', () => {
+  it('reports the kind, state and email ListUsers returns', async () => {
+    const { transport } = recording({
+      [ENDPOINTS.listUsers]: {
+        result: [
+          {
+            userId: 'u1',
+            preferredLoginName: 'kuu@techrida.com',
+            state: 'USER_STATE_INACTIVE',
+            human: { email: { email: 'Kuu@Techrida.com' } },
+          },
+        ],
+      },
+    });
+    expect(await client(transport).findUser('staff-org', 'kuu@techrida.com')).toEqual({
+      id: 'u1',
+      preferredLoginName: 'kuu@techrida.com',
+      hasSecret: false,
+      kind: 'human',
+      state: 'USER_STATE_INACTIVE',
+      email: 'Kuu@Techrida.com',
+    });
+  });
+
+  it('reports a verified email only when ListUsers says so', async () => {
+    const listed = (email: object) =>
+      recording({
+        [ENDPOINTS.listUsers]: { result: [{ userId: 'u1', human: { email } }] },
+      });
+    const verified = listed({ email: 'kuu@techrida.com', isVerified: true });
+    expect(
+      (await client(verified.transport).findUser('staff-org', 'kuu@techrida.com'))?.emailVerified,
+    ).toBe(true);
+    const unverified = listed({ email: 'kuu@techrida.com' });
+    expect(
+      await client(unverified.transport).findUser('staff-org', 'kuu@techrida.com'),
+    ).not.toHaveProperty('emailVerified');
+  });
+
+  it('looks a user up by id with inUserIdsQuery', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listUsers]: {
+        result: [{ userId: 'u7', state: 'USER_STATE_INACTIVE', human: {} }],
+      },
+    });
+    expect(await client(transport).findUserById('u7')).toEqual(
+      expect.objectContaining({ id: 'u7', kind: 'human', state: 'USER_STATE_INACTIVE' }),
+    );
+    expect(calls[0]?.body).toEqual({ queries: [{ inUserIdsQuery: { userIds: ['u7'] } }] });
+  });
+
+  it('marks a machine user and leaves out what ListUsers did not send', async () => {
+    const { transport } = recording({
+      [ENDPOINTS.listUsers]: { result: [{ userId: 'm1', machine: { hasSecret: true } }] },
+    });
+    expect(await client(transport).findUser('staff-org', 'bos-provisioner')).toEqual({
+      id: 'm1',
+      preferredLoginName: '',
+      hasSecret: true,
+      kind: 'machine',
+    });
   });
 });

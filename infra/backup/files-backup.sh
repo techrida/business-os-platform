@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Backs up the uploaded-files volume with restic, and proves the backup can be restored.
 #
-#   bash infra/backup/files-backup.sh [backup|check|restore-check]      (default: backup)
+#   bash infra/backup/files-backup.sh [backup|check|restore-check|restore]      (default: backup)
+#   bash backup/files-backup.sh [backup|check|restore-check|restore]            (release bundle, BOS_ENV_FILE exported)
 #
 #   backup         take a snapshot of the clean/ folder, then run the restore check below
 #   check          verify the repository's structure (restic check); fast
 #   restore-check  restore the newest snapshot into a scratch folder and compare every file's SHA-256 with
 #                  the live volume. This is the files part of the restore drill (the restore-drill runbook).
+#
+#   restore        recover clean/ into an empty uploads volume; FILES_SNAPSHOT selects the recovery point (default latest)
 #
 # Why restic and not pgBackRest: the files are plain files on a Docker volume (`files`), not database pages.
 # restic (BSD-2) deduplicates, encrypts and can later push the same repository to S3-compatible storage.
@@ -18,7 +21,7 @@
 # pgBackRest repository (see "What this does not cover yet" in the runbook: same disk is not offsite).
 # To use another repository (for example S3), set RESTIC_REPOSITORY (and its credentials) in .env.
 #
-# Needs: docker, and RESTIC_PASSWORD in .env (or in the environment). Losing that password makes the repository
+# Needs: docker, and RESTIC_PASSWORD in the env file (.env, or BOS_ENV_FILE in a bundle) or the environment. Losing that password makes the repository
 # unreadable, so keep it with ZITADEL_MASTERKEY. Nothing here prints the password.
 #
 # restic runs from the image restic/restic:0.18.1, pinned by digest (the multi-arch index digest; infra/scripts/
@@ -30,60 +33,82 @@ set -euo pipefail
 
 MODE="${1:-backup}"
 case "$MODE" in
-  backup | check | restore-check) ;;
-  *) echo "usage: files-backup.sh [backup|check|restore-check]" >&2; exit 2 ;;
+  backup | check | restore-check | restore) ;;
+  *) echo "usage: files-backup.sh [backup|check|restore-check|restore]" >&2; exit 2 ;;
 esac
-
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-
-# Compose project name is `bos` (infra/compose/compose.yaml), so the volume `files` is `bos_files`.
-FILES_VOLUME="${FILES_VOLUME:-bos_files}"
-REPO_VOLUME="${RESTIC_REPO_VOLUME:-bos_files-restic-repo}"
 
 log() { echo "[files-backup] $*" >&2; }
 
-command -v docker >/dev/null || { log "docker is not installed"; exit 1; }
+# The scheduler has restic and both volumes mounted directly. Host invocations use Docker.
+if [[ ${BOS_BACKUP_IN_CONTAINER:-} == 1 ]]; then
+  restic_run() { restic "$@"; }
+  restic_sh() { sh -c "$1" sh "${FILES_SNAPSHOT:-latest}"; }
+else
+  script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+  # A repository checkout has this script at infra/backup/ and its env file at the repo root. An unpacked release bundle
+  # mirrors infra/ at its own root (backup/, compose/, scripts/) and reads the production env file from BOS_ENV_FILE.
+  if [[ "$(basename "$(dirname "$script_dir")")" == infra ]]; then
+    cd "$script_dir/../.."
+    ENV_FILE=.env
+  else
+    [[ -n "${BOS_ENV_FILE:-}" ]] || {
+      echo "[files-backup] BOS_ENV_FILE is not set. export BOS_ENV_FILE=<production env file> first (see RELEASE.md)." >&2
+      exit 1
+    }
+    ENV_FILE=$BOS_ENV_FILE
+  fi
 
-# Read RESTIC_PASSWORD (and an optional RESTIC_REPOSITORY) from .env without sourcing the whole file:
-# .env is not shell syntax guaranteed, and sourcing it would also export every other secret.
-env_value() {
-  local name="$1" line
-  line="$(grep -E "^${name}=" .env 2>/dev/null | tail -n 1 || true)"
-  line="${line#*=}"
-  line="${line%\"}"; line="${line#\"}"
-  printf '%s' "$line"
-}
-RESTIC_PASSWORD="${RESTIC_PASSWORD:-$(env_value RESTIC_PASSWORD)}"
-RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-$(env_value RESTIC_REPOSITORY)}"
-[[ -n "$RESTIC_PASSWORD" ]] || { log "RESTIC_PASSWORD is not set. Add it to .env (a long random string) and keep a copy next to ZITADEL_MASTERKEY."; exit 1; }
-RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-/repo}"
+  # Compose project name is `bos` (infra/compose/compose.yaml), so the volume `files` is `bos_files`.
+  FILES_VOLUME="${FILES_VOLUME:-bos_files}"
+  REPO_VOLUME="${RESTIC_REPO_VOLUME:-bos_files-restic-repo}"
 
-docker volume inspect "$FILES_VOLUME" >/dev/null 2>&1 || {
-  log "the volume $FILES_VOLUME does not exist. Start the app profile once (pnpm stack:up:files plus the api), or set FILES_VOLUME."
-  exit 1
-}
 
-# The password goes in through the environment of the `docker run` process only (-e NAME without a value copies it),
-# never on a command line where `ps` could show it.
-# restic_run: the image's own entry point is restic, so the arguments are a restic command.
-restic_run() {
-  RESTIC_PASSWORD="$RESTIC_PASSWORD" RESTIC_REPOSITORY="$RESTIC_REPOSITORY" \
-    docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY \
-      -v "$REPO_VOLUME:/repo" \
-      -v "$FILES_VOLUME:/data:ro" \
-      restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 \
-      "$@"
-}
-# restic_sh: the same container with /bin/sh as the entry point; the one argument is the shell script to run.
-restic_sh() {
-  RESTIC_PASSWORD="$RESTIC_PASSWORD" RESTIC_REPOSITORY="$RESTIC_REPOSITORY" \
-    docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY \
-      -v "$REPO_VOLUME:/repo" \
-      -v "$FILES_VOLUME:/data:ro" \
-      --entrypoint /bin/sh \
-      restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 \
-      -c "$1"
-}
+  command -v docker >/dev/null || { log "docker is not installed"; exit 1; }
+
+  # Read RESTIC_PASSWORD (and an optional RESTIC_REPOSITORY) from the env file without sourcing the whole file:
+  # it is not shell syntax guaranteed, and sourcing it would also export every other secret.
+  env_value() {
+    local name="$1" line
+    line="$(grep -E "^${name}=" "$ENV_FILE" 2>/dev/null | tail -n 1 || true)"
+    line="${line#*=}"
+    line="${line%\"}"; line="${line#\"}"
+    # make-prod-env.sh writes values single-quoted (compose reads those literally).
+    local sq="'"
+    line="${line%"$sq"}"; line="${line#"$sq"}"
+    printf '%s' "$line"
+  }
+  RESTIC_PASSWORD="${RESTIC_PASSWORD:-$(env_value RESTIC_PASSWORD)}"
+  RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-$(env_value RESTIC_REPOSITORY)}"
+  [[ -n "$RESTIC_PASSWORD" ]] || { log "RESTIC_PASSWORD is not set. Add it to $ENV_FILE (a long random string) and keep a copy next to ZITADEL_MASTERKEY."; exit 1; }
+  RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-/repo}"
+
+  docker volume inspect "$FILES_VOLUME" >/dev/null 2>&1 || {
+    log "the volume $FILES_VOLUME does not exist. Start the app profile once (pnpm stack:up:files plus the api), or set FILES_VOLUME."
+    exit 1
+  }
+
+  # The password goes in through the environment of the `docker run` process only (-e NAME without a value copies it),
+  # never on a command line where `ps` could show it.
+  # restic_run: the image's own entry point is restic, so the arguments are a restic command.
+  restic_run() {
+    RESTIC_PASSWORD="$RESTIC_PASSWORD" RESTIC_REPOSITORY="$RESTIC_REPOSITORY" \
+      docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY \
+        -v "$REPO_VOLUME:/repo" \
+        -v "$FILES_VOLUME:/data:ro" \
+        restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 \
+        "$@"
+  }
+  # restic_sh: the same container with /bin/sh as the entry point; the one argument is the shell script to run.
+  restic_sh() {
+    RESTIC_PASSWORD="$RESTIC_PASSWORD" RESTIC_REPOSITORY="$RESTIC_REPOSITORY" \
+      docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY \
+        -v "$REPO_VOLUME:/repo" \
+        -v "$FILES_VOLUME:/data:${2:-ro}" \
+        --entrypoint /bin/sh \
+        restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 \
+        -c "$1" sh "${FILES_SNAPSHOT:-latest}"
+  }
+fi
 
 init_repo_if_needed() {
   if restic_run cat config >/dev/null 2>&1; then return 0; fi
@@ -148,7 +173,17 @@ case "$MODE" in
   backup)
     do_backup
     # do_backup returns early when there was nothing to back up; the restore check handles that case too.
-    do_restore_check
+    if [[ ${BOS_BACKUP_IN_CONTAINER:-} != 1 ]]; then do_restore_check; fi
+    ;;
+  restore)
+    restic_sh '
+      set -eu
+      if [ -n "$(ls -A /data)" ]; then
+        echo "restore requires an empty uploads volume" >&2
+        exit 1
+      fi
+      restic restore "$1:/data" --host bos-files --tag bos-files --target /data --verify
+    ' rw
     ;;
   check) do_check ;;
   restore-check) do_restore_check ;;

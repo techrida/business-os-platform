@@ -160,7 +160,7 @@ describe('small formatters', () => {
     expect(guessMime('a.bin', 'application/x-foo')).toBe('application/x-foo');
   });
   it('shortens ids and labels scans', () => {
-    expect(scanLabel('clean').tone).toBe('good');
+    expect(scanLabel('clean')).toEqual({ text: 'Checks passed', tone: 'good' });
     expect(scanLabel('quarantined').tone).toBe('wait');
     expect(scanLabel('infected').tone).toBe('bad');
   });
@@ -323,6 +323,7 @@ describe('auditEventLabel', () => {
     expect(auditEventLabel('approval_requests.update')).toBe('Approval request updated');
     expect(auditEventLabel('approvals.submit')).toBe('Submitted for approval');
     expect(auditEventLabel('approvals.reject')).toBe('Rejected');
+    expect(auditEventLabel('document.scanned')).toBe('Attachment checked');
   });
 
   it('matches regardless of case and surrounding space', async () => {

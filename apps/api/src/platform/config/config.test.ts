@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
@@ -182,7 +182,7 @@ describe('P1 kernel settings', () => {
     expect(config.DOCS_LINK_SECRET).toBeUndefined();
     expect(config.ZITADEL_PROVISIONER_TOKEN).toBeUndefined();
     expect(config.ZITADEL_ACTIONS_SIGNING_KEY).toBeUndefined();
-    expect(config.POSTAL_WEBHOOK_SECRET).toBeUndefined();
+    expect(config.POSTAL_WEBHOOK_PUBLIC_KEY).toBeUndefined();
   });
 
   it('gives PORTAL_PUBLIC_URL a dev default and keeps an explicit value', () => {
@@ -201,15 +201,9 @@ describe('P1 kernel settings', () => {
     expect(list).toEqual(['PORTAL_PUBLIC_URL: must be an http(s) URL']);
   });
 
-  it('keeps the exact bytes of a nonblank webhook secret and signing key (no trimming)', () => {
-    const postal = `  ${'p'.repeat(32)}  `;
+  it('keeps the exact bytes of a nonblank signing key (no trimming)', () => {
     const signing = ` ${'k'.repeat(32)} `;
-    const config = loadAppConfig({
-      ...base,
-      POSTAL_WEBHOOK_SECRET: postal,
-      ZITADEL_ACTIONS_SIGNING_KEY: signing,
-    });
-    expect(config.POSTAL_WEBHOOK_SECRET).toBe(postal);
+    const config = loadAppConfig({ ...base, ZITADEL_ACTIONS_SIGNING_KEY: signing });
     expect(config.ZITADEL_ACTIONS_SIGNING_KEY).toBe(signing);
   });
 
@@ -265,25 +259,116 @@ describe('P1 kernel settings', () => {
     }
   });
 
-  it('keeps POSTAL_WEBHOOK_SECRET optional in production, treats blank as unset, and refuses a short one without echoing it', () => {
-    expect(loadAppConfig(prod).POSTAL_WEBHOOK_SECRET).toBeUndefined();
-    for (const blank of ['', '   ', ' '.repeat(40)]) {
+  it('keeps POSTAL_WEBHOOK_PUBLIC_KEY optional in production, treats blank as unset, and accepts what Postal shows', () => {
+    const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    // Postal shows its key as the PEM body on one line (the `p=` of its DKIM-style record).
+    const der = pem.replace(/-+[A-Z ]+-+/g, '').replace(/\s+/g, '');
+    const pkcs1 = publicKey.export({ type: 'pkcs1', format: 'pem' }).toString();
+    expect(loadAppConfig(prod).POSTAL_WEBHOOK_PUBLIC_KEY).toBeUndefined();
+    for (const blank of ['', '   ']) {
       expect(
-        loadAppConfig({ ...base, POSTAL_WEBHOOK_SECRET: blank }).POSTAL_WEBHOOK_SECRET,
-      ).toBeUndefined();
-      expect(
-        loadAppConfig({ ...prod, POSTAL_WEBHOOK_SECRET: blank }).POSTAL_WEBHOOK_SECRET,
+        loadAppConfig({ ...prod, POSTAL_WEBHOOK_PUBLIC_KEY: blank }).POSTAL_WEBHOOK_PUBLIC_KEY,
       ).toBeUndefined();
     }
-    const secret = 'p'.repeat(32);
-    expect(loadAppConfig({ ...prod, POSTAL_WEBHOOK_SECRET: secret }).POSTAL_WEBHOOK_SECRET).toBe(
-      secret,
-    );
-    for (const env of [base, prod]) {
-      const list = problems(() => loadAppConfig({ ...env, POSTAL_WEBHOOK_SECRET: 'short-postal' }));
-      expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_SECRET']);
-      expect(list.join('\n')).not.toContain('short-postal');
+    for (const form of [pem, der, pkcs1, `v=DKIM1; t=s; h=sha256; p=${der};`]) {
+      expect(
+        loadAppConfig({ ...prod, POSTAL_WEBHOOK_PUBLIC_KEY: form }).POSTAL_WEBHOOK_PUBLIC_KEY,
+      ).toBeDefined();
     }
+    expect(
+      'POSTAL_WEBHOOK_SECRET' in loadAppConfig({ ...base, POSTAL_WEBHOOK_SECRET: 'p'.repeat(32) }),
+    ).toBe(false);
+  });
+
+  it('refuses a POSTAL_WEBHOOK_PUBLIC_KEY that is not an RSA public key, without echoing it', () => {
+    const { publicKey: ec } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const ecPem = ec.export({ type: 'spki', format: 'pem' }).toString();
+    for (const bad of ['not-a-key-value', 'QUJDRA==', ecPem]) {
+      const list = problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: bad }));
+      expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
+      expect(list.join('\n')).not.toContain(bad.trim());
+    }
+  });
+
+  it('refuses a private key pasted into POSTAL_WEBHOOK_PUBLIC_KEY, in any form, without echoing it', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pkcs8 = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const pkcs1 = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
+    const pkcs8Der = privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+    const pkcs1Der = privateKey.export({ type: 'pkcs1', format: 'der' }).toString('base64');
+    const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    for (const bad of [pkcs8, pkcs1, pkcs8Der, pkcs1Der, `${publicPem}\n${pkcs8}`]) {
+      const list = problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: bad }));
+      expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
+      for (const line of bad.split('\n').filter((l) => l.length > 20)) {
+        expect(list.join('\n')).not.toContain(line);
+      }
+    }
+  });
+
+  describe('POSTAL_WEBHOOK_PUBLIC_KEY must be exactly one RSA public key', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const spki = publicKey.export({ type: 'spki', format: 'der' });
+    const pkcs1 = publicKey.export({ type: 'pkcs1', format: 'der' });
+    const trailing = Buffer.from([0, 0, 0, 0]);
+    const pemOf = (label: string, der: Buffer) =>
+      `-----BEGIN ${label}-----\n${(der.toString('base64').match(/.{1,64}/g) ?? []).join('\n')}\n-----END ${label}-----\n`;
+    const loaded = (value: string) =>
+      loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: value }).POSTAL_WEBHOOK_PUBLIC_KEY;
+
+    it.each([
+      [
+        'a PKCS#1 private key under an RSA PUBLIC KEY label',
+        pemOf('RSA PUBLIC KEY', privateKey.export({ type: 'pkcs1', format: 'der' })),
+      ],
+      ['an SPKI PEM with trailing bytes', pemOf('PUBLIC KEY', Buffer.concat([spki, trailing]))],
+      [
+        'a PKCS#1 PEM with trailing bytes',
+        pemOf('RSA PUBLIC KEY', Buffer.concat([pkcs1, trailing])),
+      ],
+      ['bare base64 SPKI with trailing bytes', Buffer.concat([spki, trailing]).toString('base64')],
+      [
+        'bare base64 of a PKCS#1 private key',
+        privateKey.export({ type: 'pkcs1', format: 'der' }).toString('base64'),
+      ],
+      [
+        'bare base64 PKCS#1 with trailing bytes',
+        Buffer.concat([pkcs1, trailing]).toString('base64'),
+      ],
+    ])('refuses %s, without echoing it', (_label, value) => {
+      const list = problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: value }));
+      expect(list.map((p) => p.split(':')[0])).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
+      for (const line of value.split('\n').filter((l) => l.length > 20)) {
+        expect(list.join('\n')).not.toContain(line);
+      }
+    });
+
+    it.each([
+      ['an SPKI PEM', pemOf('PUBLIC KEY', spki)],
+      ['a PKCS#1 PEM', pemOf('RSA PUBLIC KEY', pkcs1)],
+      ['bare base64 SPKI', spki.toString('base64')],
+      ['a DKIM p= record', `v=DKIM1; k=rsa; p=${spki.toString('base64')};`],
+      ['bare base64 PKCS#1', pkcs1.toString('base64')],
+      ['a DKIM p= record holding PKCS#1', `v=DKIM1; k=rsa; p=${pkcs1.toString('base64')};`],
+    ])('still accepts %s', (_label, value) => {
+      expect(loaded(value)).toBeDefined();
+    });
+  });
+
+  it('accepts only the PUBLIC KEY and RSA PUBLIC KEY PEM labels', () => {
+    const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const body = publicKey
+      .export({ type: 'spki', format: 'pem' })
+      .toString()
+      .replace(/-+[A-Z ]+-+/g, '')
+      .trim();
+    const relabelled = `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`;
+    expect(
+      problems(() => loadAppConfig({ ...base, POSTAL_WEBHOOK_PUBLIC_KEY: relabelled })).map(
+        (p) => p.split(':')[0],
+      ),
+    ).toEqual(['POSTAL_WEBHOOK_PUBLIC_KEY']);
   });
 
   it('treats blank DOCS_LINK_SECRET and ZITADEL_ACTIONS_SIGNING_KEY as unset, and still requires DOCS_LINK_SECRET in production', () => {
@@ -659,5 +744,169 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
       'worker',
     );
     expect('FIELD_ENC_KEYS' in config).toBe(false);
+  });
+});
+
+describe('ZITADEL_HOST_HEADER (the internal route to the ZITADEL admin APIs)', () => {
+  const worker = { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL };
+  const workerProd = {
+    ...worker,
+    ...kernelProd,
+    GOTENBERG_URL: 'http://gotenberg:3000',
+    NODE_ENV: 'production',
+  };
+  const internal = { ZITADEL_API_URL: 'http://zitadel-api:8080' };
+
+  it('is optional, blank counts as unset, and both processes carry it', () => {
+    expect(loadAppConfig(base).ZITADEL_HOST_HEADER).toBeUndefined();
+    expect(
+      loadAppConfig({ ...base, ZITADEL_HOST_HEADER: ' ' }).ZITADEL_HOST_HEADER,
+    ).toBeUndefined();
+    expect(loadCoreConfig(worker, 'worker').ZITADEL_HOST_HEADER).toBeUndefined();
+    expect(
+      loadAppConfig({ ...base, ZITADEL_HOST_HEADER: 'auth.example.com' }).ZITADEL_HOST_HEADER,
+    ).toBe('auth.example.com');
+    expect(
+      loadCoreConfig({ ...worker, ZITADEL_HOST_HEADER: 'auth.localhost' }, 'worker')
+        .ZITADEL_HOST_HEADER,
+    ).toBe('auth.localhost');
+  });
+
+  it('must be a bare hostname: no scheme, port, path or spaces, and the value is never echoed', () => {
+    for (const bad of [
+      'https://auth.example.com',
+      'auth.example.com:443',
+      'auth.example.com/ui',
+      'auth example.com',
+      'auth..example.com',
+      '-auth.example.com',
+      'user@auth.example.com',
+    ]) {
+      for (const list of [
+        problems(() => loadAppConfig({ ...base, ZITADEL_HOST_HEADER: bad })),
+        problems(() => loadCoreConfig({ ...worker, ZITADEL_HOST_HEADER: bad }, 'worker')),
+      ]) {
+        expect(list.map((p) => p.split(':')[0])).toEqual(['ZITADEL_HOST_HEADER']);
+        expect(list.join('\n')).not.toContain(bad);
+      }
+    }
+  });
+
+  it('lets production use an http:// ZITADEL_API_URL only with ZITADEL_HOST_HEADER set, in the api and the worker', () => {
+    const withHeader = { ...internal, ZITADEL_HOST_HEADER: 'auth.example.com' };
+    expect(loadAppConfig({ ...prod, ...withHeader })).toMatchObject(withHeader);
+    expect(loadCoreConfig({ ...workerProd, ...withHeader }, 'worker')).toMatchObject(withHeader);
+
+    for (const list of [
+      problems(() => loadAppConfig({ ...prod, ...internal })),
+      problems(() => loadCoreConfig({ ...workerProd, ...internal }, 'worker')),
+    ]) {
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatch(/^ZITADEL_API_URL: .*ZITADEL_HOST_HEADER/);
+      expect(list[0]).not.toContain('zitadel-api');
+    }
+  });
+
+  it('keeps an https:// ZITADEL_API_URL valid in production with or without the header, and http:// outside production', () => {
+    expect(loadAppConfig(prod).ZITADEL_API_URL).toBe('https://auth.example.com');
+    expect(
+      loadAppConfig({ ...prod, ZITADEL_HOST_HEADER: 'auth.example.com' }).ZITADEL_HOST_HEADER,
+    ).toBe('auth.example.com');
+    expect(loadCoreConfig(workerProd, 'worker').ZITADEL_API_URL).toBe('https://auth.example.com');
+    expect(loadAppConfig({ ...base, ...internal }).ZITADEL_API_URL).toBe('http://zitadel-api:8080');
+    expect(loadCoreConfig({ ...worker, ...internal }, 'worker').ZITADEL_API_URL).toBe(
+      'http://zitadel-api:8080',
+    );
+  });
+});
+
+describe('ZITADEL_API_URL over plain http in production (the PAT travels on every call)', () => {
+  const workerProd = {
+    DATABASE_URL: base.DATABASE_URL,
+    VALKEY_URL: base.VALKEY_URL,
+    ...kernelProd,
+    GOTENBERG_URL: 'http://gotenberg:3000',
+    NODE_ENV: 'production',
+  };
+  const header = { ZITADEL_HOST_HEADER: 'auth.example.com' };
+
+  it('refuses a public destination even with the correct Host header, without echoing the URL', () => {
+    for (const url of [
+      'http://auth.example.com',
+      'http://auth.example.com:8080',
+      'http://zitadel-api.example.com:8080',
+      'http://93.184.216.34:8080',
+      'http://172.32.0.1:8080',
+      'http://11.0.0.1:8080',
+      'http://[2001:db8::1]:8080',
+    ]) {
+      for (const list of [
+        problems(() => loadAppConfig({ ...prod, ...header, ZITADEL_API_URL: url })),
+        problems(() =>
+          loadCoreConfig({ ...workerProd, ...header, ZITADEL_API_URL: url }, 'worker'),
+        ),
+      ]) {
+        expect(list.map((p) => p.split(':')[0])).toEqual(['ZITADEL_API_URL']);
+        expect(list.join('\n')).not.toContain(url.replace('http://', ''));
+      }
+    }
+  });
+
+  it('accepts a compose service name or a private or loopback address with the header', () => {
+    for (const url of [
+      'http://zitadel-api:8080',
+      'http://zitadel-api:8080/',
+      'http://10.0.0.5:8080',
+      'http://172.16.0.2:8080',
+      'http://172.31.255.254:8080',
+      'http://192.168.1.10:8080',
+      'http://127.0.0.1:8080',
+      'http://[::1]:8080',
+      'http://[fd00::5]:8080',
+      'http://[fc12:3456::1]:8080',
+    ]) {
+      expect(loadAppConfig({ ...prod, ...header, ZITADEL_API_URL: url }).ZITADEL_API_URL).toBe(url);
+      expect(
+        loadCoreConfig({ ...workerProd, ...header, ZITADEL_API_URL: url }, 'worker')
+          .ZITADEL_API_URL,
+      ).toBe(url);
+    }
+  });
+
+  it('still refuses an internal http address without the header, and keeps http for any host outside production', () => {
+    expect(
+      problems(() => loadAppConfig({ ...prod, ZITADEL_API_URL: 'http://10.0.0.5:8080' })),
+    ).toHaveLength(1);
+    expect(
+      loadAppConfig({ ...base, ...header, ZITADEL_API_URL: 'http://auth.example.com' })
+        .ZITADEL_API_URL,
+    ).toBe('http://auth.example.com');
+  });
+});
+
+describe('DOCUMENTS_SCAN_MODE (whether uploads are virus-scanned)', () => {
+  const worker = { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL };
+
+  it('defaults to clamav in both processes, so an existing deployment keeps scanning', () => {
+    expect(loadAppConfig(base).DOCUMENTS_SCAN_MODE).toBe('clamav');
+    expect(loadAppConfig(prod).DOCUMENTS_SCAN_MODE).toBe('clamav');
+    expect(loadCoreConfig(worker, 'worker').DOCUMENTS_SCAN_MODE).toBe('clamav');
+  });
+
+  it.each(['clamav', 'off'] as const)('accepts %s in the api and the worker', (mode) => {
+    expect(loadAppConfig({ ...base, DOCUMENTS_SCAN_MODE: mode }).DOCUMENTS_SCAN_MODE).toBe(mode);
+    expect(
+      loadCoreConfig({ ...worker, DOCUMENTS_SCAN_MODE: mode }, 'worker').DOCUMENTS_SCAN_MODE,
+    ).toBe(mode);
+  });
+
+  it.each(['none', 'OFF', 'false', ''])('refuses %j at boot in the api and the worker', (mode) => {
+    for (const list of [
+      problems(() => loadAppConfig({ ...base, DOCUMENTS_SCAN_MODE: mode })),
+      problems(() => loadCoreConfig({ ...worker, DOCUMENTS_SCAN_MODE: mode }, 'worker')),
+    ]) {
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatch(/^DOCUMENTS_SCAN_MODE: /);
+    }
   });
 });
