@@ -1,0 +1,33 @@
+# Business OS {{tag}}
+
+- Source commit: `{{commit}}`
+- Date (UTC, commit date): {{date}}
+- Previous release: {{prev_tag}}
+
+## Requirements
+
+Docker Compose v2.24.0 or later. `compose/compose.release.yaml` uses the `!reset` YAML tag to drop each image's `build:` section, and older Compose versions cannot read it.
+
+## Images
+
+Pinned by digest in `compose/compose.release.yaml`.
+
+{{images}}
+
+## Database migrations
+
+{{migrations}}
+
+## Environment keys
+
+{{env_changes}}
+
+## Manual steps
+
+{{manual_steps}}
+
+Standing step, on the first release only: set each `ghcr.io/techrida/bos-*` package public.
+
+## Rollback
+
+Deploy the previous release tag and restore the pre-deploy database dump. Migrations only go forward; rolling the images back without the dump leaves a newer schema.
