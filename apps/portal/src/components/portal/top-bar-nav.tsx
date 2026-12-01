@@ -5,9 +5,9 @@ import { usePathname } from 'next/navigation';
 
 import styles from './top-bar.module.css';
 
-/** The customer's four areas. Quotations is the landing page, so it owns `/` as well. */
 const LINKS = [
   { label: 'Quotations', href: '/', owns: ['/', '/quotations'] },
+  { label: 'Projects', href: '/projects', owns: ['/projects'] },
   { label: 'Milestones', href: '/milestones', owns: ['/milestones'] },
   { label: 'Invoices', href: '/invoices', owns: ['/invoices'] },
   { label: 'Payments', href: '/payments', owns: ['/payments'] },
@@ -21,11 +21,14 @@ export function ownsPortalPath(owns: readonly string[], pathname: string): boole
 }
 
 /** Client component only to know the current path, for the highlight and `aria-current`. */
-export function TopBarNav() {
+export function TopBarNav({ showUsers = false }: { showUsers?: boolean }) {
   const pathname = usePathname();
+  const links = showUsers
+    ? [...LINKS, { label: 'Users', href: '/users', owns: ['/users'] }]
+    : LINKS;
   return (
     <nav className={styles.nav} aria-label="Customer portal">
-      {LINKS.map((link) => {
+      {links.map((link) => {
         const active = ownsPortalPath(link.owns, pathname);
         return (
           <Link

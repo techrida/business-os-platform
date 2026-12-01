@@ -1,0 +1,89 @@
+.dialog {
+  width: min(560px, calc(100% - 32px));
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--radius-xl);
+  background: var(--modal-bg);
+  color: var(--modal-text);
+  box-shadow: var(--shadow-section);
+}
+
+.dialog[data-size='wide'] {
+  width: min(960px, calc(100% - 32px));
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--modal-overlay) 48%, transparent);
+}
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+}
+
+.header,
+.footer {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+.header {
+  align-items: flex-start;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--modal-border);
+}
+
+.header h2 {
+  font-size: min(20px, var(--font-size-h3));
+  overflow-wrap: anywhere;
+}
+
+.header p {
+  margin-top: 4px;
+  color: var(--text-secondary);
+}
+
+.body {
+  min-height: 0;
+  padding: 20px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.footer {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  border-top: 1px solid var(--modal-border);
+}
+
+@media (max-width: 480px) {
+  .dialog,
+  .dialog[data-size='wide'] {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .panel {
+    height: 100%;
+    max-height: none;
+  }
+
+  .body {
+    flex: 1;
+  }
+
+  .footer {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}

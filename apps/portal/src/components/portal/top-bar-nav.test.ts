@@ -19,5 +19,7 @@ describe('ownsPortalPath', () => {
     expect(ownsPortalPath(['/invoices'], '/invoices')).toBe(true);
     expect(ownsPortalPath(['/invoices'], '/invoices/abc')).toBe(true);
     expect(ownsPortalPath(['/invoices'], '/invoices-old')).toBe(false);
+    expect(ownsPortalPath(['/projects'], '/projects/abc')).toBe(true);
+    expect(ownsPortalPath(['/users'], '/users-old')).toBe(false);
   });
 });

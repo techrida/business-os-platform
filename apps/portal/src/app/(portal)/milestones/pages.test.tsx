@@ -29,6 +29,15 @@ vi.mock('next/navigation', () => ({
   notFound: () => m.notFound(),
 }));
 vi.mock('@/lib/session', () => ({ getSession: m.getSession }));
+vi.mock('@/lib/api', async (original) => ({
+  ...(await original<typeof import('@/lib/api')>()),
+  getMe: () => Promise.resolve(null),
+}));
+vi.mock('@/lib/api-projects', () => ({
+  listPortalProjects: () => Promise.resolve([]),
+  listPortalProjectMilestones: () => Promise.resolve([]),
+  listPortalProjectDocuments: () => Promise.resolve([]),
+}));
 vi.mock('@/lib/portal-display', () => ({
   getPortalDisplay: () => Promise.resolve(DEFAULT_PORTAL_DISPLAY),
 }));
@@ -74,7 +83,11 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  m.getSession.mockResolvedValue({ accessToken: 'access', orgKind: 'customer' });
+  m.getSession.mockResolvedValue({
+    accessToken: 'access',
+    orgKind: 'customer',
+    roles: ['customer_user'],
+  });
 });
 
 describe('milestones list', () => {

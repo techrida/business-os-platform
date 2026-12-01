@@ -11,18 +11,37 @@ describe('TopBar across customer and vendor portals', () => {
   it.each([
     ['/invoices/invoice-1', 'Invoices'],
     ['/payments/new', 'Payments'],
+    ['/projects/project-1', 'Projects'],
     ['/milestones/order-1', 'Milestones'],
   ])('keeps the customer billing navigation and active area at %s', (path, active) => {
     pathname = path;
     const html = renderToStaticMarkup(<TopBar />);
     expect(html).toContain('aria-label="Customer portal"');
-    for (const label of ['Quotations', 'Milestones', 'Invoices', 'Payments']) {
+    for (const label of ['Quotations', 'Projects', 'Milestones', 'Invoices', 'Payments']) {
       expect(html).toContain(`>${label}</a>`);
     }
     expect(html).toMatch(new RegExp(`aria-current="page"[^>]*>${active}</a>`));
     expect(html).not.toContain('aria-label="Vendor portal"');
     expect(html).not.toContain('href="/vendor');
+    expect(html).not.toContain('href="/users"');
     expect(html).toMatch(/<form(?=[^>]*method="post")(?=[^>]*action="\/auth\/logout")/);
+  });
+
+  it('puts Users last when company administration is available', () => {
+    pathname = '/users';
+    const html = renderToStaticMarkup(<TopBar showUsers />);
+    const labels = [
+      ...html.matchAll(/>(Quotations|Projects|Milestones|Invoices|Payments|Users)<\/a>/g),
+    ];
+    expect(labels.map((match) => match[1])).toEqual([
+      'Quotations',
+      'Projects',
+      'Milestones',
+      'Invoices',
+      'Payments',
+      'Users',
+    ]);
+    expect(html).toMatch(/aria-current="page"[^>]*>Users<\/a>/);
   });
 
   it.each<{ capability: VendorPortalCapability; links: string[] }>([

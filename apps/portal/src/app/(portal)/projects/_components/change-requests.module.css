@@ -1,0 +1,49 @@
+.stack,
+.form,
+.request {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.stack > button,
+.request > button,
+.request > span {
+  justify-self: start;
+}
+
+.request {
+  padding: 20px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.row,
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.facts:empty {
+  display: none;
+}
+
+.facts dt,
+.number {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.number {
+  font-family: ui-monospace, monospace;
+}
+
+.facts dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.description {
+  white-space: pre-wrap;
+}

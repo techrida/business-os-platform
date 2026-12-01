@@ -1,0 +1,44 @@
+.section,
+.card,
+.list,
+.deliverables {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  min-width: 0;
+}
+.section + .section {
+  margin-top: var(--spacing-section-large);
+}
+.card {
+  overflow-wrap: anywhere;
+}
+.card a {
+  color: var(--text-link);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-content-gap);
+}
+.row h3,
+.row h4 {
+  margin-inline-end: auto;
+}
+.list,
+.deliverables {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.milestone {
+  border-block-start: var(--border-width-thin) solid var(--border-default);
+  padding-block: var(--spacing-content-gap);
+}
+.date {
+  color: var(--text-secondary);
+}
+.deliverables {
+  padding-inline-start: var(--spacing-page);
+  margin-top: var(--spacing-content-gap);
+}

@@ -1,9 +1,12 @@
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+import { PortalFooter } from '@/components/portal/portal-footer';
 import { TopBar } from '@/components/portal/top-bar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { getSession } from '@/lib/session';
+
+import styles from './layout.module.css';
 
 /**
  * Signed-in customer pages. getSession() returns a session only for a customer or vendor user with
@@ -20,9 +23,13 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const branding = await getBranding(session);
 
   return (
-    <>
-      <TopBar brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }} />
-      {children}
-    </>
+    <div className={styles.shell}>
+      <TopBar
+        showUsers={session.roles.includes('customer_admin')}
+        brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
+      />
+      <div className={styles.content}>{children}</div>
+      <PortalFooter />
+    </div>
   );
 }

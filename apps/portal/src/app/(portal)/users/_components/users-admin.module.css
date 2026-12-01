@@ -1,0 +1,43 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-content-gap);
+  margin-bottom: var(--spacing-section);
+}
+.tableCard {
+  overflow-x: auto;
+  padding: 0;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: var(--font-size-body-small);
+}
+.table th,
+.table td {
+  padding: var(--spacing-content-gap);
+  text-align: start;
+}
+.table thead {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+.table tbody tr {
+  border-top: var(--border-width-thin) solid var(--border-default);
+}
+.actions {
+  display: grid;
+  grid-template-columns: max-content minmax(6rem, 1fr);
+  gap: var(--spacing-content-gap);
+}
+.actions button {
+  width: 100%;
+  white-space: nowrap;
+}
+.form {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}

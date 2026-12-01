@@ -1,52 +1,117 @@
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
 
 import styles from '@/components/portal/page.module.css';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ApiError } from '@/lib/api';
+import { ApiError, getMe } from '@/lib/api';
+import {
+  listPortalProjects,
+  listPortalProjectMilestones,
+  listPortalProjectDocuments,
+} from '@/lib/api-projects';
 import { listPortalSalesOrders } from '@/lib/api.billing';
 import { getPortalDisplay } from '@/lib/portal-display';
-import { getSession } from '@/lib/session';
+import { getSession, type Session } from '@/lib/session';
 
+import { DeliverySection, type Delivery } from './_components/delivery-milestones';
+import deliveryStyles from './_components/delivery-milestones.module.css';
 import { OrderList } from './_components/order-list';
 
 export const dynamic = 'force-dynamic';
-
 const LOGIN = '/auth/login?returnTo=%2Fmilestones';
 
+const FAILED = Symbol('failed');
+
+/** A delivery read that may fail on its own; 403 means "nothing to show". Never throws. */
+async function attempt<T>(load: Promise<T>, forbidden: T): Promise<T | typeof FAILED> {
+  try {
+    return await load;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return forbidden;
+    return FAILED;
+  }
+}
+
 /**
- * The customer's confirmed orders, each with its milestones (the order's billing schedule, F1-Q34). The API lists
- * only the session party's confirmed and completed orders, and the strict schema refuses anything else (a 502, shown
- * by the error page).
+ * Streams after the payment schedule. It never rejects: a signed-out session is caught by the
+ * awaited reads in the page, so here any failure only marks the section incomplete.
  */
+async function deliveryGroups(session: Session): Promise<Delivery> {
+  const projects = await attempt(listPortalProjects(session), []);
+  if (projects === FAILED) return { groups: [], incomplete: true };
+  const loaded = await Promise.all(
+    projects.map(async (project) => {
+      const [milestones, documents] = await Promise.all([
+        attempt(listPortalProjectMilestones(session, project.id), []),
+        attempt(listPortalProjectDocuments(session, project.id), []),
+      ]);
+      if (milestones === FAILED) return FAILED;
+      if (milestones.length === 0) return null;
+      return documents === FAILED
+        ? { project, milestones, documents: [], filesUnavailable: true }
+        : { project, milestones, documents, filesUnavailable: false };
+    }),
+  );
+  return {
+    groups: loaded.filter((group) => group !== null && group !== FAILED),
+    incomplete: loaded.includes(FAILED),
+  };
+}
+
 export default async function MilestonesPage() {
   const session = await getSession();
   if (!session) redirect(LOGIN);
-
-  const display = getPortalDisplay(session);
-  let items;
-  try {
-    items = await listPortalSalesOrders(session);
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 401) redirect(LOGIN);
-    if (err instanceof ApiError && err.status === 403) redirect('/no-access');
-    throw err;
-  }
+  const delivery = deliveryGroups(session);
+  const [items, display, me] = await Promise.all([
+    listPortalSalesOrders(session),
+    getPortalDisplay(session),
+    getMe(session).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) throw error;
+      return null;
+    }),
+  ]).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) redirect(LOGIN);
+    if (error instanceof ApiError && error.status === 403) redirect('/no-access');
+    throw error;
+  });
 
   return (
     <main className={styles.main}>
-      <div className={styles.head}>
+      <header className={styles.head}>
         <h1 className={styles.title}>Your milestones</h1>
+      </header>
+      <Suspense
+        fallback={
+          <p className={styles.lede} role="status">
+            Loading project milestones…
+          </p>
+        }
+      >
+        <DeliverySection
+          delivery={delivery}
+          display={display}
+          canSignOff={
+            me?.permissions?.some((grant) => grant.permission === 'portal.uat.sign_off') ??
+            session.roles.includes('customer_admin')
+          }
+          canUpload={
+            me?.permissions?.some((grant) => grant.permission === 'portal.document.upload') ?? true
+          }
+        />
+      </Suspense>
+      <section className={deliveryStyles.section}>
+        <h2>Payment schedule milestones</h2>
         <p className={styles.lede}>
           Each confirmed order is billed in milestones. Open an order to see them.
         </p>
-      </div>
-      {items.length === 0 ? (
-        <EmptyState title="No orders yet" icon="list-checks">
-          When you accept a quotation and we confirm the order, its milestones appear here.
-        </EmptyState>
-      ) : (
-        <OrderList items={items} display={await display} />
-      )}
+        {items.length === 0 ? (
+          <EmptyState title="No orders yet" icon="list-checks">
+            When you accept a quotation and we confirm the order, its milestones appear here.
+          </EmptyState>
+        ) : (
+          <OrderList items={items} display={display} />
+        )}
+      </section>
     </main>
   );
 }
