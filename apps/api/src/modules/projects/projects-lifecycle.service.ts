@@ -24,13 +24,16 @@ import {
   type ProjectBudgetDraft,
   type ProjectDto,
   type ProjectStatus,
+  type ProjectTeamMember,
   type RequestProjectCancellationBody,
+  type UpdateProjectPlanBody,
 } from '@bos/contracts';
 import {
   approvalRequests,
   customerContacts,
   customers,
   pmStates,
+  pmWorkItemAssignees,
   projectClosureChecklists,
   projectTeamMembers,
   projects,
@@ -85,6 +88,8 @@ const CANCELLABLE: readonly ProjectStatus[] = [
   'on_hold',
   'awaiting_customer',
 ];
+/** The statuses whose plan updatePlan may edit; after activation only an approved change request moves the plan. */
+const PLAN_EDITABLE: readonly ProjectStatus[] = ['draft', 'planned'];
 
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
 const unprocessable = (code: string, message: string) =>
@@ -247,6 +252,73 @@ export class ProjectsLifecycleService {
       to: 'planned',
       permission: 'project.write',
       action: 'project.planned',
+    });
+  }
+
+  /**
+   * Plans a Draft or Planned project (US-207): name, scope, planned dates and team. An omitted field is left as it is;
+   * a null date clears it. Same rule as markPlanned: staff holding `project.write` on the project (its PM, PMO).
+   * Once the project is Active (or any later status) the plan changes only through an approved change request
+   * (applyApprovedCrPlanAndBudgetRevision), so every other status is 409 invalid_transition. The dates are checked
+   * after merging with the stored ones: an end before the start is 422 invalid_plan_dates (projects_planned_dates_check
+   * is the backstop). A given team is the whole team: it must keep the Project Manager (422
+   * team_missing_project_manager), every member must be an active staff member of this entity (422
+   * invalid_team_member), and a member with assigned work items cannot be removed (409 team_member_assigned).
+   * Audited as project.plan_updated with the plan before and after.
+   */
+  async updatePlan(projectId: string, body: UpdateProjectPlanBody): Promise<ProjectDto> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    assertGrant(p, 'project.write');
+    const now = this.clock();
+    return withProjectTx(this.db, scope, actor, async (tx) => {
+      const row = await lockProject(tx, scope, projectId);
+      assertOnProject(p, 'project.write', row);
+      if (row.version !== body.expectedVersion) throw staleVersion();
+      if (!PLAN_EDITABLE.includes(row.status)) {
+        throw conflict(
+          'invalid_transition',
+          `The plan of a ${row.status} project changes only through an approved change request`,
+        );
+      }
+      const plannedStart = body.plannedStart === undefined ? row.plannedStart : body.plannedStart;
+      const plannedEnd = body.plannedEnd === undefined ? row.plannedEnd : body.plannedEnd;
+      if (plannedStart !== null && plannedEnd !== null && plannedEnd < plannedStart) {
+        throw unprocessable(
+          'invalid_plan_dates',
+          'The planned end cannot be before the planned start',
+        );
+      }
+      const teamBefore = await this.teamOf(tx, scope, row.id);
+      if (body.team !== undefined) {
+        await this.replaceTeam(tx, scope, row, teamBefore, body.team, now);
+      }
+      const updated = await updateVersioned(tx, projects, row.id, row.version, {
+        ...(body.name === undefined ? {} : { name: body.name }),
+        ...(body.scope === undefined ? {} : { scope: body.scope }),
+        plannedStart,
+        plannedEnd,
+        updatedAt: now,
+      });
+      const plan = (r: ProjectRow, team: ProjectTeamMember[]) => ({
+        name: r.name,
+        scope: r.scope,
+        plannedStart: r.plannedStart,
+        plannedEnd: r.plannedEnd,
+        team,
+        version: r.version,
+      });
+      await this.audit.record(tx, {
+        action: 'project.plan_updated',
+        entityType: AUDIT_ENTITY,
+        entityId: row.id,
+        before: plan(row, teamBefore),
+        after: plan(
+          updated,
+          body.team === undefined ? teamBefore : await this.teamOf(tx, scope, row.id),
+        ),
+      });
+      return this.dto(tx, scope, updated);
     });
   }
 
@@ -1216,11 +1288,15 @@ export class ProjectsLifecycleService {
     return row;
   }
 
-  /** The person must be an active staff member of this entity to manage its project. */
+  /** The person must be an active staff member of this entity to manage its project (or, with a code, to join it). */
   private async assertActiveMember(
     tx: DbTransaction,
     scope: TxScope,
     userId: string,
+    refusal: { code: string; message: string } = {
+      code: 'invalid_project_manager',
+      message: 'The Project Manager must be an active staff member of this entity',
+    },
   ): Promise<void> {
     const rows = await tx.execute<{ ok: number }>(
       sql`SELECT 1 AS ok FROM app.user_entities ue
@@ -1229,10 +1305,107 @@ export class ProjectsLifecycleService {
              AND ue.user_id = ${userId} AND u.status = 'active'`,
     );
     if (rows.rows.length === 0) {
+      throw unprocessable(refusal.code, refusal.message);
+    }
+  }
+
+  /** The project's team as the DTO shows it, oldest member first. */
+  private async teamOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectId: string,
+  ): Promise<ProjectTeamMember[]> {
+    const team = await tx
+      .select()
+      .from(projectTeamMembers)
+      .where(scoped(scope).where(projectTeamMembers, eq(projectTeamMembers.projectId, projectId)))
+      .orderBy(asc(projectTeamMembers.joinedOn), asc(projectTeamMembers.createdAt));
+    return team.map((m) => ({
+      userId: m.userId,
+      projectRole: m.projectRole,
+      joinedOn: m.joinedOn,
+    }));
+  }
+
+  /**
+   * updatePlan's team: `team` is the whole team. The PM stays on it, every member is an active staff member, and a
+   * member still assigned to a work item is not removed (pm_work_item_assignees_team_member_fk would refuse it).
+   * Runs under the project lock.
+   */
+  private async replaceTeam(
+    tx: DbTransaction,
+    scope: TxScope,
+    row: ProjectRow,
+    before: ProjectTeamMember[],
+    team: ProjectTeamMember[],
+    now: Date,
+  ): Promise<void> {
+    if (!team.some((m) => m.userId === row.projectManagerUserId)) {
       throw unprocessable(
-        'invalid_project_manager',
-        'The Project Manager must be an active staff member of this entity',
+        'team_missing_project_manager',
+        'The Project Manager stays on the team; reassign the project to change its manager',
       );
+    }
+    for (const member of team) {
+      await this.assertActiveMember(tx, scope, member.userId, {
+        code: 'invalid_team_member',
+        message: 'Every team member must be an active staff member of this entity',
+      });
+    }
+    const kept = new Set(team.map((m) => m.userId));
+    const removed = before.map((m) => m.userId).filter((id) => !kept.has(id));
+    if (removed.length > 0) {
+      const assigned = await tx
+        .select({ userId: pmWorkItemAssignees.userId })
+        .from(pmWorkItemAssignees)
+        .where(
+          scoped(scope).where(
+            pmWorkItemAssignees,
+            and(
+              eq(pmWorkItemAssignees.projectId, row.id),
+              inArray(pmWorkItemAssignees.userId, removed),
+            ),
+          ),
+        )
+        .limit(1);
+      if (assigned.length > 0) {
+        throw conflict(
+          'team_member_assigned',
+          'A team member with assigned work items cannot leave the team; unassign them first',
+        );
+      }
+      await tx
+        .delete(projectTeamMembers)
+        .where(
+          scoped(scope).where(
+            projectTeamMembers,
+            and(
+              eq(projectTeamMembers.projectId, row.id),
+              inArray(projectTeamMembers.userId, removed),
+            ),
+          ),
+        );
+    }
+    for (const member of team) {
+      await tx
+        .insert(projectTeamMembers)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          projectId: row.id,
+          userId: member.userId,
+          projectRole: member.projectRole,
+          joinedOn: member.joinedOn,
+        })
+        .onConflictDoUpdate({
+          target: [
+            projectTeamMembers.tenantId,
+            projectTeamMembers.organizationId,
+            projectTeamMembers.projectId,
+            projectTeamMembers.userId,
+          ],
+          set: { projectRole: member.projectRole, joinedOn: member.joinedOn, updatedAt: now },
+        });
     }
   }
 

@@ -20,8 +20,9 @@ import {
   ResumeFromCustomerBodySchema,
   ResumeProjectBodySchema,
   RevertProjectFromUatBodySchema,
+  UpdateProjectPlanBodySchema,
 } from '@bos/contracts';
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 
 import { Can } from '../../platform/authz/decorators';
 import { parseOr400 } from '../approvals/approvals.controller';
@@ -48,6 +49,16 @@ export class ProjectsController {
   @Can('project.read')
   detail(@Param('id', ParseUUIDPipe) id: string): Promise<ProjectDto> {
     return this.lifecycle.get(id);
+  }
+
+  /**
+   * Plans a Draft or Planned project: name, scope, planned dates, team (an omitted field is kept). 409 once Active:
+   * the plan then changes only through an approved change request. 422 invalid_plan_dates for an end before the start.
+   */
+  @Patch(':id/plan')
+  @Can('project.write')
+  updatePlan(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<ProjectDto> {
+    return this.lifecycle.updatePlan(id, parseOr400(UpdateProjectPlanBodySchema, body));
   }
 
   /** Draft -> Planned. */
