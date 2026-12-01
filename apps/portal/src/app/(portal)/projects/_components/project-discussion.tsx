@@ -75,7 +75,7 @@ export function ProjectDiscussion({
           </Card>
         ))}
       {canComment && (
-        <form className={s.stack} onSubmit={(event) => void post(event)}>
+        <form className={s.stack} noValidate onSubmit={(event) => void post(event)}>
           <Field label="Comment">
             {(control) => (
               <Textarea

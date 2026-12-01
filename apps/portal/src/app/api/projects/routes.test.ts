@@ -125,6 +125,7 @@ describe('customer project routes', () => {
       milestoneTitle: null,
       testCases: [],
       observations: [{ id: ID, description: 'Clipped total', severity: 'major', status: 'open' }],
+      documents: [],
     };
     fetchMock
       .mockResolvedValueOnce(json(stored.observations[0]))

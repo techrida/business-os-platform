@@ -33,6 +33,7 @@ import {
 import {
   createPortalUser,
   documents,
+  documentVersions,
   projectChangeRequests,
   uatSessions,
   projectMilestones,
@@ -705,4 +706,105 @@ it('replays comments, shares and milestone acceptance after the project complete
   expect((await sign().expect(201)).body).toEqual(firstSign.body);
   await assertInformed(milestone, 'portal.milestone.signed');
   await http(id, '/comments', { body: 'Late' }).expect(422);
+});
+
+it('lists only the live clean package files of each UAT session and serves them through the document link', async () => {
+  const { projectId: id } = await f.seedProject('active', { customerPartyId: party });
+  const sibling = (await f.seedProject('active', { customerPartyId: party })).projectId;
+  const projectFile = async () =>
+    (await seedPmDocument(f.db, f.scope, { ownerType: 'project_shared_document', ownerId: id }))
+      .documentId;
+  const scanned = await projectFile(),
+    unscanned = await projectFile(),
+    infected = await projectFile(),
+    removed = await projectFile(),
+    otherSession = await projectFile(),
+    draftOnly = await projectFile();
+  const otherCustomer = (
+    await seedPmDocument(f.db, f.scope, { ownerType: 'project_shared_document', ownerId: foreign })
+  ).documentId;
+  await f.systemTx(async (tx) => {
+    for (const [doc, engine] of [
+      [scanned, 'clamav'],
+      [unscanned, 'none'],
+    ])
+      await tx
+        .update(documentVersions)
+        .set({ scanEngine: engine })
+        .where(eq(documentVersions.documentId, doc!));
+  });
+  await addPmDocumentVersion(f.db, f.scope, infected, 'infected');
+  await removePmDocument(f.db, f.scope, removed);
+  const session = randomUUID(),
+    second = randomUUID(),
+    draftPackage = randomUUID();
+  const sessionOwned = (
+    await seedPmDocument(f.db, f.scope, { ownerType: 'uat_package', ownerId: second })
+  ).documentId;
+  const sent = { status: 'sent_to_customer' as const, sentAt: new Date(), sentBy: f.users.pm };
+  await f.systemTx((tx) =>
+    tx.insert(uatSessions).values([
+      {
+        ...f.scope,
+        projectId: id,
+        id: session,
+        title: 'Package review',
+        ...sent,
+        documentIds: [unscanned, infected, removed, otherCustomer, sessionOwned, scanned],
+      },
+      {
+        ...f.scope,
+        projectId: id,
+        id: second,
+        title: 'Second review',
+        ...sent,
+        documentIds: [otherSession, sessionOwned],
+      },
+      {
+        ...f.scope,
+        projectId: id,
+        id: draftPackage,
+        title: 'Draft package',
+        documentIds: [draftOnly],
+      },
+    ]),
+  );
+  const expected = [
+    { documentId: unscanned, fileName: 'signed-1.pdf', scanned: false },
+    { documentId: scanned, fileName: 'signed-1.pdf', scanned: true },
+  ];
+  const one = await http(id, '/uat/' + session).expect(200);
+  expect(PortalUatSessionSchema.parse(one.body).documents).toEqual(expected);
+  const all = PortalUatSessionSchema.array().parse((await http(id, '/uat').expect(200)).body);
+  expect(Object.fromEntries(all.map((s) => [s.id, s.documents.map((d) => d.documentId)]))).toEqual({
+    [session]: [unscanned, scanned],
+    [second]: [otherSession, sessionOwned],
+  });
+  const versions = await owner.query<{ id: string; storage_key: string }>(
+    'select id, storage_key from app.document_versions where document_id = any($1)',
+    [[scanned, unscanned]],
+  );
+  for (const forbidden of [
+    ...versions.rows.flatMap((v) => [v.id, v.storage_key]),
+    'clamav',
+    'uploadedBy',
+    'createdBy',
+    'ownerType',
+    'project_shared_document',
+  ])
+    expect(one.text).not.toContain(forbidden);
+
+  const link = (project: string, doc: string) => http(project, '/documents/' + doc + '/link');
+  const hidden = (await link(id, randomUUID()).expect(404)).text;
+  for (const doc of [scanned, unscanned, otherSession, sessionOwned])
+    await link(id, doc).expect(200);
+  for (const doc of [infected, removed, otherCustomer, draftOnly])
+    expect((await link(id, doc).expect(404)).text).toBe(hidden);
+  for (const doc of [scanned, unscanned])
+    expect((await link(sibling, doc).expect(404)).text).toBe(hidden);
+  await addPmDocumentVersion(f.db, f.scope, scanned, 'quarantined');
+  expect(
+    PortalUatSessionSchema.parse((await http(id, '/uat/' + session).expect(200)).body).documents,
+  ).toEqual([expected[0]]);
+  expect((await link(id, scanned).expect(404)).text).toBe(hidden);
 });

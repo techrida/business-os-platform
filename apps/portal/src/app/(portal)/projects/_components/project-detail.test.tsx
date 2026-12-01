@@ -85,6 +85,7 @@ const data: ComponentProps<typeof ProjectDetailView> = {
         { id, title: 'Open package', steps: 'Open the file.', expectedResult: 'Preview appears.' },
       ],
       observations: [],
+      documents: [],
       sentAt: date,
     },
   ],

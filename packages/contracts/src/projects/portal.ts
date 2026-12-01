@@ -196,6 +196,14 @@ export const PortalUatSessionSchema = z.strictObject({
       status: z.enum(['open', 'fixed', 'waived', 'closed']),
     }),
   ),
+  /** The files the project team sent with the package. `scanned` is false when no virus scanner checked the file. */
+  documents: z.array(
+    z.strictObject({
+      documentId: p5Id,
+      fileName: z.string().min(1),
+      scanned: z.boolean(),
+    }),
+  ),
   sentAt: p5DateTime.nullable(),
 });
 export type PortalUatSession = z.infer<typeof PortalUatSessionSchema>;
