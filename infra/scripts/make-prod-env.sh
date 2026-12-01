@@ -11,7 +11,8 @@
 #     the admin username) is written single-quoted, which compose reads literally: a `$` in an SMTP password is never
 #     interpolated. A value with a single quote, a newline, a carriage return or a trailing backslash is refused.
 #   - The runtime directory is refused inside this repository checkout, where a `COPY . .` build or a `git add`
-#     could pick up its secrets.
+#     could pick up its secrets. Run from an unpacked release bundle (scripts/make-prod-env.sh), it is refused
+#     inside the bundle instead, which the next release replaces.
 # Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE, nor
 # BOS_FIRST_ADMIN_PASSWORD: the operator adds that for the first bootstrap run and deletes it from the .env after
 # --finalize (the bootstrap reads it only when it creates the first admin; see compose.prod.yaml, step 6).
@@ -42,7 +43,18 @@
 set -euo pipefail
 umask 077
 
-repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+# In a repository checkout this script is infra/scripts/make-prod-env.sh. An unpacked release bundle mirrors infra/
+# at its own root (compose/, scripts/, caddy/ ...) and has no .git, so there the bundle is one level up, not two.
+if [ "$(basename "$(dirname "$script_dir")")" = infra ]; then
+  home_dir=$(cd "$script_dir/../.." && pwd -P)
+  home_kind='repository checkout'
+  export_ca=infra/scripts/export-ca.sh
+else
+  home_dir=$(cd "$script_dir/.." && pwd -P)
+  home_kind='release bundle'
+  export_ca=scripts/export-ca.sh
+fi
 
 out=.env
 entry_host=bos.techrida.com
@@ -243,11 +255,14 @@ physical_path() {
   printf '%s' "$resolved"
 }
 refuse_in_checkout() {
-  if [ "$1" = "$repo_root" ] || [[ $1 == "$repo_root"/* ]]; then
-    die "BOS_RUNTIME_DIR $1 is inside the repository checkout $repo_root, where a Docker build (COPY . .)" \
-      "or git add could pick up its secrets; move BOS_RUNTIME_DIR outside the checkout (or pass --runtime-dir" \
-      "with a directory outside it)"
+  [ "$1" = "$home_dir" ] || [[ $1 == "$home_dir"/* ]] || return 0
+  if [ "$home_kind" = 'release bundle' ]; then
+    die "BOS_RUNTIME_DIR $1 is inside the release bundle $home_dir, which the next release replaces, and its" \
+      "secrets with it; move BOS_RUNTIME_DIR outside the bundle (or pass --runtime-dir with a directory outside it)"
   fi
+  die "BOS_RUNTIME_DIR $1 is inside the repository checkout $home_dir, where a Docker build (COPY . .)" \
+    "or git add could pick up its secrets; move BOS_RUNTIME_DIR outside the checkout (or pass --runtime-dir" \
+    "with a directory outside it)"
 }
 refuse_in_checkout "$(physical_path "$runtime_dir")"
 mkdir -p "$runtime_dir"
@@ -387,4 +402,4 @@ esac
     "(the p= value of its default DKIM record, or a PEM, single-quoted); until then the bounce webhook answers 401" >&2
 [ -f "$runtime_dir/caddy-root.crt" ] ||
   echo "make-prod-env: once core is up, export the edge CA before starting the app profile:" \
-    "bash infra/scripts/export-ca.sh --out $runtime_dir/caddy-root.crt" >&2
+    "bash $export_ca --out $runtime_dir/caddy-root.crt" >&2

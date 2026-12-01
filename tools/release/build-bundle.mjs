@@ -203,6 +203,14 @@ for (const rel of lib.copyList(mounts)) {
   }
   copyInto(src, path.join(stage, rel), rel);
 }
+for (const rel of lib.BUNDLE_SCRIPTS) {
+  const src = path.join(repoRoot, 'infra', rel);
+  if (!fs.existsSync(src)) {
+    violations.push(`missing infra/${rel}: the server runbook runs it from the bundle`);
+    continue;
+  }
+  copyInto(src, path.join(stage, rel), rel);
+}
 
 const envExampleText = readIf('.env.example');
 const makeProdEnvText = readIf('infra/scripts/make-prod-env.sh');

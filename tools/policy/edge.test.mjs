@@ -326,11 +326,11 @@ test('the prod docs export the internal root CA with export-ca.sh to the path th
   assert.match(prod, /source: \$\{BOS_RUNTIME_DIR:\?set BOS_RUNTIME_DIR in \.env\}\/caddy-root\.crt$/m);
   assert.match(prod, /bash infra\/scripts\/export-ca\.sh --out "\$BOS_RUNTIME_DIR\/caddy-root\.crt"/);
   assert.doesNotMatch(prod, /docker compose \.\.\. cp caddy:/, 'the old non-atomic docker compose cp step');
-  // make-prod-env.sh points at the same command with the resolved runtime dir.
-  assert.match(
-    read('infra/scripts/make-prod-env.sh'),
-    /bash infra\/scripts\/export-ca\.sh --out \$runtime_dir\/caddy-root\.crt/,
-  );
+  // make-prod-env.sh points at the same command with the resolved runtime dir: infra/scripts/export-ca.sh in a
+  // checkout (scripts/export-ca.sh from a release bundle, checked in prod-compose.test.mjs).
+  const makeProdEnv = read('infra/scripts/make-prod-env.sh');
+  assert.match(makeProdEnv, /export_ca=infra\/scripts\/export-ca\.sh\n/);
+  assert.match(makeProdEnv, /bash \$export_ca --out \$runtime_dir\/caddy-root\.crt/);
 });
 
 test('prod caddy carries no mailpit upstream; the mail host answers 404 before any proxy', () => {
