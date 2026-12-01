@@ -29,6 +29,9 @@
 #   --smtp-url <url> [empty: compose refuses to start until it is set]
 #   --mail-from <addr> ['Business OS <no-reply@bos.techrida.com>']
 #   --admin-username <name> [bootstrap-admin@bos.techrida.com]
+#   --allow-any-host (no value): accept host names outside bos.techrida.com. Without it every host (from the flags or
+#     the existing .env) must be bos.techrida.com or end in .bos.techrida.com: the Caddyfile sends HSTS with
+#     includeSubDomains for a year, which on an apex such as techrida.com would force HTTPS on every techrida.com name.
 set -euo pipefail
 umask 077
 
@@ -51,6 +54,7 @@ login_pat_expiration=
 smtp_url=
 mail_from='Business OS <no-reply@bos.techrida.com>'
 admin_username=bootstrap-admin@bos.techrida.com
+allow_any_host=
 
 die() {
   echo "make-prod-env: $*" >&2
@@ -59,6 +63,11 @@ die() {
 
 while [ $# -gt 0 ]; do
   flag=$1
+  if [ "$flag" = --allow-any-host ]; then
+    allow_any_host=1
+    shift
+    continue
+  fi
   [ $# -ge 2 ] || die "missing value for $flag"
   # The value itself is never echoed: it may be a password inside a URL.
   [[ $2 != *$'\n'* && $2 != *$'\r'* ]] || die "the value of $flag contains a newline"
@@ -119,12 +128,30 @@ if [ -f "$out" ]; then
   done <"$out"
 fi
 
-# The runtime directory: an existing .env decides, so a re-run from another directory never makes a second one.
 unquote() {
   local v=$1
   if [[ $v =~ ^\'(.*)\'$ || $v =~ ^\"(.*)\"$ ]]; then v=${BASH_REMATCH[1]}; fi
   printf '%s' "$v"
 }
+
+# Every host the .env will hold (an existing value wins, as below) must be bos.techrida.com or under it, unless
+# --allow-any-host: HSTS includeSubDomains on another apex would pin all of its names to HTTPS for a year.
+# Checked before anything is created.
+if [ -z "$allow_any_host" ]; then
+  for pair in "ENTRY_HOST:$entry_host" "AUTH_HOST:$auth_host" "APP_HOST:$app_host" "API_HOST:$api_host" \
+    "PORTAL_HOST:$portal_host" "MAIL_HOST:$mail_host"; do
+    key=${pair%%:*}
+    host=$(unquote "${have[$key]:-}")
+    [ -n "$host" ] || host=${pair#*:}
+    host=${host,,}
+    if [ "$host" != bos.techrida.com ] && [[ $host != *.bos.techrida.com ]]; then
+      die "$key must be bos.techrida.com or end in .bos.techrida.com (the Caddyfile's HSTS includes subdomains);" \
+        "pass --allow-any-host to use another host"
+    fi
+  done
+fi
+
+# The runtime directory: an existing .env decides, so a re-run from another directory never makes a second one.
 # An unquoted or double-quoted SMTP_URL with a `$` is interpolated by compose: its password would silently change.
 smtp_existing=${have[SMTP_URL]:-}
 if [ -n "$smtp_existing" ] && [[ ! $smtp_existing =~ ^\'.*\'$ ]] && [[ $smtp_existing == *'$'* ]]; then
