@@ -1716,4 +1716,22 @@ describe('main after a finalize', () => {
     expect(await readdir(runtime)).toEqual([STATE_FILE]);
     expect(await new DevDir(runtime).read(STATE_FILE)).toBe(state);
   });
+
+  it.each([
+    ['no state file', undefined],
+    ['a state file without the finalize marker', 'FIRST_INSTANCE_ADMIN_USER_ID=user-1\n'],
+  ])(
+    'fails with a clear message, not a raw ENOENT, when admin.pat is missing and there is %s',
+    async (_label, state) => {
+      const { runtime } = await withoutAdminPat(state);
+      const message = await main(['--finalize']).then(
+        () => '',
+        (error: Error) => error.message,
+      );
+      expect(message).toMatch(/admin PAT file .*admin\.pat is missing/);
+      expect(message).toMatch(/ZITADEL_ADMIN_PAT_FILE/);
+      expect(message).not.toMatch(/^ENOENT/);
+      expect(await readdir(runtime)).toEqual(state === undefined ? [] : [STATE_FILE]);
+    },
+  );
 });
