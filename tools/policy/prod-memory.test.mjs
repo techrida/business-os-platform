@@ -404,7 +404,7 @@ test('prod never pulls the locally built bos/* images', () => {
 
 // ---------------------------------------------------------------- ZITADEL outbound denylist
 
-/** The ZITADEL v4.20.1 default HTTP client denylist without 172.16.0.0/12 (the Docker backend range). */
+/** The ZITADEL v4.20.1 `start` default HTTP client denylist (cmd/defaults.yaml) without 172.16.0.0/12 (Docker backend). */
 const ZITADEL_DENYLIST_WITHOUT_DOCKER = [
   'localhost',
   '0.0.0.0/8',
@@ -416,7 +416,6 @@ const ZITADEL_DENYLIST_WITHOUT_DOCKER = [
   '198.18.0.0/15',
   '::/128',
   '::1/128',
-  '::ffff:0:0/96',
   'fc00::/7',
   'fe80::/10',
 ];
@@ -435,4 +434,11 @@ test('zitadel-api sets an outbound denylist that allows only the Docker backend 
   );
   assert.equal(ranges.length, ZITADEL_DENYLIST_WITHOUT_DOCKER.length, 'no duplicate entries');
   assert.ok(!ranges.includes('172.16.0.0/12'), 'the denylist must allow the Docker backend range');
+  // Go's IPNet.Contains reduces an IPv4-mapped IPv6 prefix to an IPv4 mask, so ::ffff:0:0/96 denies every IPv4 address.
+  for (const range of ranges) {
+    assert.ok(
+      !/^::ffff:/i.test(range),
+      `${range} is an IPv4-mapped prefix: it would deny every IPv4 target, api included`,
+    );
+  }
 });
