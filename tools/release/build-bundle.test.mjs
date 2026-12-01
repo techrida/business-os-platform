@@ -138,6 +138,8 @@ before(() => {
   fs.chmodSync(path.join(repo, 'infra/scripts/make-prod-env.sh'), 0o755);
   write('infra/scripts/export-ca.sh', '#!/bin/sh\necho ca\n');
   fs.chmodSync(path.join(repo, 'infra/scripts/export-ca.sh'), 0o755);
+  write('infra/scripts/bos-dc.sh', '#!/bin/sh\necho dc\n');
+  fs.chmodSync(path.join(repo, 'infra/scripts/bos-dc.sh'), 0o755);
   write('packages/db/migrations/0000_a.sql', 'select 1;\n');
   write('packages/db/migrations/meta/_journal.json', '{"entries":[]}\n');
   write('perf/k6/x.js', '');
@@ -186,11 +188,12 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     'RELEASE.md',
     'scripts/make-prod-env.sh',
     'scripts/export-ca.sh',
+    'scripts/bos-dc.sh',
   ]) {
     assert.ok(files.includes(f), `bundle has ${f}`);
   }
-  // The server runbook runs both scripts from the unpacked bundle, so they ship executable.
-  for (const f of ['scripts/make-prod-env.sh', 'scripts/export-ca.sh']) {
+  // The server runbook runs these scripts from the unpacked bundle, so they ship executable.
+  for (const f of ['scripts/make-prod-env.sh', 'scripts/export-ca.sh', 'scripts/bos-dc.sh']) {
     const line = listing.find((l) => l.endsWith(`bos-release-v0.1.0/${f}`));
     assert.match(line ?? '', /^-rwxr-xr-x /, `${f} is executable in the tarball`);
   }

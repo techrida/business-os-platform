@@ -8,6 +8,138 @@
 
 Docker Compose v2.24.0 or later. `compose/compose.release.yaml` uses the `!reset` YAML tag to drop each image's `build:` section, and older Compose versions cannot read it.
 
+The host runs the crestiaOS edge: the external Docker network `edge` exists (`compose/compose.edge.yaml`).
+
+## How to run compose
+
+Every command below runs from the unpacked bundle directory (`bos-release-{{tag}}`), in a root shell (`sudo -i`; plain `sudo` drops the exported variable). The production env file lives outside the bundle, owned by root, mode 0600:
+
+```sh
+export BOS_ENV_FILE=/etc/bos/bos.env
+DC="scripts/bos-dc.sh"
+```
+
+`scripts/bos-dc.sh` refuses an unset, missing or group/other-readable `BOS_ENV_FILE`, and adds no profile: each step names its own `--profile`. It is the same as:
+
+```sh
+docker compose --env-file "$BOS_ENV_FILE" -f "$PWD/compose/compose.yaml" -f "$PWD/compose/compose.prod.yaml" -f "$PWD/compose/compose.edge.yaml" -f "$PWD/compose/compose.release.yaml"
+```
+
+## First install
+
+Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "First start") explains each step.
+
+1. Verify and unpack, in the download directory:
+
+   ```sh
+   sha256sum -c SHA256SUMS
+   tar -xzf bos-release-{{tag}}.tar.gz
+   cd bos-release-{{tag}}
+   ```
+
+2. Make the env file on install day: the bootstrap service account's PAT (`admin.pat`) is valid for 30 days from this run. The runtime directory holds the edge CA and the bootstrap outputs. Add `--entry-host`, `--auth-host` and the other host flags when they differ from the defaults (the flag list is at the top of `scripts/make-prod-env.sh`).
+
+   ```sh
+   install -d -m 700 /etc/bos
+   scripts/make-prod-env.sh --out "$BOS_ENV_FILE" --runtime-dir /var/lib/bos/runtime --smtp-url-file <file holding the SMTP URL>
+   ```
+
+3. Start core:
+
+   ```sh
+   $DC --profile core pull
+   $DC --profile core up -d --wait
+   ```
+
+4. Export the edge CA. The app containers mount this file with `create_host_path: false`, so it must exist before the app profile starts:
+
+   ```sh
+   scripts/export-ca.sh --out /var/lib/bos/runtime/caddy-root.crt
+   ```
+
+5. Migrate:
+
+   ```sh
+   $DC --profile core --profile app run --rm migrate
+   ```
+
+6. Bootstrap, run 1. Add `BOS_FIRST_ADMIN_EMAIL`, `BOS_FIRST_ADMIN_GIVEN_NAME` and `BOS_FIRST_ADMIN_FAMILY_NAME` to the env file first. Give the first admin's password on stdin (or as `BOS_FIRST_ADMIN_PASSWORD` in the env file), never on the command line:
+
+   ```sh
+   $DC --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
+   ```
+
+   Back up `bootstrap-prod.state`, `zitadel.env`, `zitadel-api.env` and `zitadel-portal.env` from the runtime directory: finalize needs the state file.
+
+7. Start the app:
+
+   ```sh
+   $DC --profile core --profile app --profile files up -d --wait
+   ```
+
+8. Bootstrap, run 2. It registers the Actions webhook now that api is up:
+
+   ```sh
+   $DC --profile core --profile tools run --rm bootstrap-prod
+   ```
+
+9. Recreate api and worker, so they read the new signing key and provisioner PAT from `zitadel-api.env`:
+
+   ```sh
+   $DC --profile core --profile app --profile files up -d --wait --force-recreate api worker
+   ```
+
+10. The first admin signs in once on the public auth host, including TOTP enrolment. Record the time and the account: it is required handoff evidence, and after finalize no other admin account is left to recover with.
+
+11. Receive the invite email: invite a staff user from the workspace and confirm the email arrives. Record it.
+
+12. Finalize. Keep `BOS_FIRST_ADMIN_EMAIL` in the env file. If any bootstrap run since step 9 re-minted the provisioner PAT, repeat step 9 first:
+
+    ```sh
+    $DC --profile core --profile tools run --rm bootstrap-prod node dist/bootstrap-prod.js --finalize --api-recreated
+    ```
+
+    Then delete the `BOS_FIRST_ADMIN_PASSWORD` line from the env file, if you used it.
+
+13. Back up the runtime directory and the env file together, off this host. They hold `ZITADEL_MASTERKEY`, the backup passphrases and the provisioner PAT; no backup restores without them:
+
+    ```sh
+    tar -czf bos-secrets-$(date +%F).tar.gz -C / etc/bos/bos.env var/lib/bos/runtime
+    ```
+
+14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Set `RESTORE_RUNBOOK` to the restore runbook to check it too:
+
+    ```sh
+    bash backup/restore-drill.sh
+    ```
+
+## Upgrade
+
+Not yet run on a real server. Run every step from the new bundle's directory. Keep the old bundle directory: the rollback uses it.
+
+1. Verify and unpack the new bundle beside the old one (as in first install, step 1). Read "Environment keys" above; if keys were added, re-run `scripts/make-prod-env.sh --out "$BOS_ENV_FILE"`, which only fills in missing keys.
+
+2. Take a pre-deploy dump of both databases:
+
+   ```sh
+   install -d -m 700 /var/backups/bos
+   for db in bos zitadel; do
+     $DC --profile core exec -T -u postgres postgres pg_dump -Fc --create -d "$db" > "/var/backups/bos/pre-{{tag}}-$db.dump"
+   done
+   ```
+
+3. Pull the new images:
+
+   ```sh
+   $DC --profile core --profile app --profile files pull
+   ```
+
+4. Deploy. migrate runs first, as a dependency of api and worker:
+
+   ```sh
+   $DC --profile core --profile app --profile files up -d --wait
+   ```
+
 ## Images
 
 Pinned by digest in `compose/compose.release.yaml`.
@@ -31,3 +163,15 @@ Standing step, on the first release only: set each `ghcr.io/techrida/bos-*` pack
 ## Rollback
 
 Deploy the previous release tag and restore the pre-deploy database dump. Migrations only go forward; rolling the images back without the dump leaves a newer schema.
+
+Not yet run on a real server. From the new bundle's directory, stop everything that holds a database connection, then replace both databases with the dumps from upgrade step 2:
+
+```sh
+$DC --profile core --profile app --profile files stop api worker workspace portal zitadel-api zitadel-login backup-scheduler
+for db in bos zitadel; do
+  $DC --profile core exec -T -u postgres postgres dropdb --force --if-exists "$db"
+  $DC --profile core exec -T -u postgres postgres pg_restore --create -d postgres < "/var/backups/bos/pre-{{tag}}-$db.dump"
+done
+```
+
+Then, from the old bundle's directory, start the previous release with its own compose files: `$DC --profile core --profile app --profile files up -d --wait` if it ships `scripts/bos-dc.sh`, else the raw `docker compose` line above with its paths.
