@@ -450,4 +450,15 @@ describe('Change request detail', () => {
     await render(await DetailPage({ params, searchParams }));
     expect(document.body.textContent).toContain('Attachment unavailable');
   });
+  it('formats the amount with digit grouping', async () => {
+    setupDetail('assessing');
+    mocks.detail.mockResolvedValue({
+      ...filled('1500000'),
+      id: crId,
+      projectId,
+      status: 'approved',
+    });
+    await render(await DetailPage({ params, searchParams }));
+    expect(document.body.textContent).toContain('1,500,000.00');
+  });
 });
