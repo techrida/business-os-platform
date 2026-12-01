@@ -27,7 +27,9 @@ function secretNames() {
 function renderEnv(runtime) {
   const vars = new Set();
   for (const f of files) {
-    for (const m of readFileSync(join(composeDir, f), 'utf8').matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)/g)) {
+    for (const m of readFileSync(join(composeDir, f), 'utf8').matchAll(
+      /\$\{([A-Za-z_][A-Za-z0-9_]*)/g,
+    )) {
       vars.add(m[1]);
     }
   }
@@ -82,7 +84,10 @@ test(
       const services = JSON.parse(result.stdout).services;
       assert.ok(services.valkey && services['valkey-oidc'], 'both valkey services render');
       // The sentinel must reach the render somewhere, or the check below would pass vacuously.
-      assert.ok(result.stdout.includes(sentinels.get('VALKEY_PASSWORD')), 'VALKEY_PASSWORD is used');
+      assert.ok(
+        result.stdout.includes(sentinels.get('VALKEY_PASSWORD')),
+        'VALKEY_PASSWORD is used',
+      );
       const leaks = [];
       for (const [name, service] of Object.entries(services)) {
         const exposed = {
@@ -101,7 +106,8 @@ test(
       // Valkey reads its password from a secret file: not from its environment, which `docker inspect` shows.
       for (const name of ['valkey', 'valkey-oidc']) {
         const env = JSON.stringify(services[name].environment ?? {});
-        if (env.includes(sentinels.get('VALKEY_PASSWORD'))) leaks.push(`${name} environment holds VALKEY_PASSWORD`);
+        if (env.includes(sentinels.get('VALKEY_PASSWORD')))
+          leaks.push(`${name} environment holds VALKEY_PASSWORD`);
       }
       assert.deepEqual(leaks, []);
     } finally {

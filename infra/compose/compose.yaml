@@ -238,7 +238,11 @@ services:
     healthcheck:
       # Authenticated through the check's own environment, read from the secret (no -a on argv): without it the
       # server answers NOAUTH, so a plain ping would never turn healthy.
-      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG']
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG',
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -272,7 +276,11 @@ services:
       - --save
       - ''
     healthcheck:
-      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG']
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG',
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
