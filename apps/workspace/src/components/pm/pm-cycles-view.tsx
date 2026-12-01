@@ -13,7 +13,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input } from '@/components/ui/field';
 import { PageHeader } from '@/components/ui/page';
 import { Panel } from '@/components/ui/panel';
-import { TabNav } from '@/components/ui/tab-nav';
 import { Tooltip } from '@/components/ui/tooltip';
 import {
   archivePmCycle,
@@ -237,15 +236,8 @@ export function PmCyclesView({
   return (
     <div className={styles.view}>
       <PageHeader
-        title={`${project.code} · ${project.name}`}
-        status={
-          <Badge>
-            {project.status === 'uat'
-              ? 'UAT'
-              : project.status.charAt(0).toUpperCase() +
-                project.status.slice(1).replaceAll('_', ' ')}
-          </Badge>
-        }
+        title="Cycles"
+        headingLevel={2}
         actions={
           <CycleButton
             primary
@@ -254,15 +246,6 @@ export function PmCyclesView({
             onClick={() => setAction({ kind: 'create' })}
           />
         }
-      />
-      <TabNav
-        label="Project navigation"
-        activeHref={`${base}/cycles`}
-        items={[
-          { label: 'Board', href: `${base}/board` },
-          { label: 'Milestones', href: `${base}/milestones` },
-          { label: 'Cycles', href: `${base}/cycles` },
-        ]}
       />
       {readOnly && (
         <Alert tone="info" role="status">

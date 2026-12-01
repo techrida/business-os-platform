@@ -1,0 +1,44 @@
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.currency {
+  max-width: 240px;
+}
+.line {
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  padding: 12px;
+  margin: 0;
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(150px, 2fr) repeat(2, minmax(140px, 1fr)) auto;
+  gap: 12px;
+  align-items: start;
+}
+.fields > button {
+  margin-top: 24px;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.amount {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1000px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fields > button {
+    margin-top: 0;
+  }
+}

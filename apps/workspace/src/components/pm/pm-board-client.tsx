@@ -4,11 +4,9 @@ import type { UpdatePmWorkItemBody } from '@bos/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
-import { TabNav } from '@/components/ui/tab-nav';
+import { PageHeader } from '@/components/ui/page';
 import { Tooltip } from '@/components/ui/tooltip';
 import { PmCalendarView } from './pm-calendar-view';
 import {
@@ -247,25 +245,11 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
     readonlyReason,
     onSelectItem: select,
   };
-  const base = '/projects/' + project.id;
-  const projectLabel = project.code + ' · ' + project.name;
-  const tabs = ['Board', 'Milestones', 'Cycles'].map((label) => ({
-    label,
-    href: base + '/' + label.toLowerCase(),
-  }));
   return (
-    <Page>
-      <Breadcrumb items={[{ label: projectLabel }, { label: 'Board' }]} />
+    <div className={styles.view}>
       <PageHeader
-        title={projectLabel}
-        status={
-          <Badge>
-            {project.status === 'uat'
-              ? 'UAT'
-              : project.status.charAt(0).toUpperCase() +
-                project.status.slice(1).replaceAll('_', ' ')}
-          </Badge>
-        }
+        title="Board"
+        headingLevel={2}
         actions={
           <Tooltip content={canCreate ? null : createReason}>
             <span className={styles.action} tabIndex={canCreate ? undefined : 0}>
@@ -276,7 +260,6 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
           </Tooltip>
         }
       />
-      <TabNav label="Project navigation" activeHref={base + '/board'} items={tabs} />
       {!capabilities.projectEditable && (
         <Alert tone="info">This project is {project.status}. Work items are read-only.</Alert>
       )}
@@ -376,6 +359,6 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
           onConflict={recoverConflict}
         />
       )}
-    </Page>
+    </div>
   );
 }

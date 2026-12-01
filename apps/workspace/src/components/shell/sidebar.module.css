@@ -141,6 +141,22 @@
   border-top: var(--border-width-thin) solid var(--border-default);
 }
 
+.sourceLink {
+  display: block;
+  margin-top: 8px;
+  padding: 4px 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  text-align: center;
+  text-decoration: underline;
+}
+
+.sourceLink:hover,
+.sourceLink:focus-visible {
+  color: var(--text-primary);
+}
+
 .userCard {
   display: flex;
   align-items: center;
@@ -219,6 +235,10 @@
     justify-content: center;
     min-height: 44px;
     padding: 0;
+  }
+
+  .sourceLink {
+    overflow-wrap: anywhere;
   }
 
   .userCard {
