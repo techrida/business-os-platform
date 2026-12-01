@@ -2,6 +2,7 @@
 # Backs up the uploaded-files volume with restic, and proves the backup can be restored.
 #
 #   bash infra/backup/files-backup.sh [backup|check|restore-check]      (default: backup)
+#   bash backup/files-backup.sh [backup|check|restore-check]            (release bundle, BOS_ENV_FILE exported)
 #
 #   backup         take a snapshot of the clean/ folder, then run the restore check below
 #   check          verify the repository's structure (restic check); fast
@@ -18,7 +19,7 @@
 # pgBackRest repository (see "What this does not cover yet" in the runbook: same disk is not offsite).
 # To use another repository (for example S3), set RESTIC_REPOSITORY (and its credentials) in .env.
 #
-# Needs: docker, and RESTIC_PASSWORD in .env (or in the environment). Losing that password makes the repository
+# Needs: docker, and RESTIC_PASSWORD in the env file (.env, or BOS_ENV_FILE in a bundle) or the environment. Losing that password makes the repository
 # unreadable, so keep it with ZITADEL_MASTERKEY. Nothing here prints the password.
 #
 # restic runs from the image restic/restic:0.18.1, pinned by digest (the multi-arch index digest; infra/scripts/
@@ -34,7 +35,19 @@ case "$MODE" in
   *) echo "usage: files-backup.sh [backup|check|restore-check]" >&2; exit 2 ;;
 esac
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+# A repository checkout has this script at infra/backup/ and its env file at the repo root. An unpacked release bundle
+# mirrors infra/ at its own root (backup/, compose/, scripts/) and reads the production env file from BOS_ENV_FILE.
+if [[ "$(basename "$(dirname "$script_dir")")" == infra ]]; then
+  cd "$script_dir/../.."
+  ENV_FILE=.env
+else
+  [[ -n "${BOS_ENV_FILE:-}" ]] || {
+    echo "[files-backup] BOS_ENV_FILE is not set. export BOS_ENV_FILE=<production env file> first (see RELEASE.md)." >&2
+    exit 1
+  }
+  ENV_FILE=$BOS_ENV_FILE
+fi
 
 # Compose project name is `bos` (infra/compose/compose.yaml), so the volume `files` is `bos_files`.
 FILES_VOLUME="${FILES_VOLUME:-bos_files}"
@@ -44,18 +57,21 @@ log() { echo "[files-backup] $*" >&2; }
 
 command -v docker >/dev/null || { log "docker is not installed"; exit 1; }
 
-# Read RESTIC_PASSWORD (and an optional RESTIC_REPOSITORY) from .env without sourcing the whole file:
-# .env is not shell syntax guaranteed, and sourcing it would also export every other secret.
+# Read RESTIC_PASSWORD (and an optional RESTIC_REPOSITORY) from the env file without sourcing the whole file:
+# it is not shell syntax guaranteed, and sourcing it would also export every other secret.
 env_value() {
   local name="$1" line
-  line="$(grep -E "^${name}=" .env 2>/dev/null | tail -n 1 || true)"
+  line="$(grep -E "^${name}=" "$ENV_FILE" 2>/dev/null | tail -n 1 || true)"
   line="${line#*=}"
   line="${line%\"}"; line="${line#\"}"
+  # make-prod-env.sh writes values single-quoted (compose reads those literally).
+  local sq="'"
+  line="${line%"$sq"}"; line="${line#"$sq"}"
   printf '%s' "$line"
 }
 RESTIC_PASSWORD="${RESTIC_PASSWORD:-$(env_value RESTIC_PASSWORD)}"
 RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-$(env_value RESTIC_REPOSITORY)}"
-[[ -n "$RESTIC_PASSWORD" ]] || { log "RESTIC_PASSWORD is not set. Add it to .env (a long random string) and keep a copy next to ZITADEL_MASTERKEY."; exit 1; }
+[[ -n "$RESTIC_PASSWORD" ]] || { log "RESTIC_PASSWORD is not set. Add it to $ENV_FILE (a long random string) and keep a copy next to ZITADEL_MASTERKEY."; exit 1; }
 RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-/repo}"
 
 docker volume inspect "$FILES_VOLUME" >/dev/null 2>&1 || {
