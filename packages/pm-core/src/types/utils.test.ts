@@ -24,7 +24,9 @@ describe('SingleOrArray', () => {
     const onlyFalse: SingleOrArray<false> = [true];
     // @ts-expect-error The same holds through `toFilterArray`.
     const viaValues = toFilterArray<true>([false]);
-    expect([onlyTrue, onlyFalse, viaValues]).toEqual([[false], [true], [false]]);
+    // @ts-expect-error `SingleOrArray` takes one type argument, so callers cannot widen it.
+    const widened: SingleOrArray<true, boolean> = [false];
+    expect([onlyTrue, onlyFalse, viaValues, widened]).toEqual([[false], [true], [false], [false]]);
   });
 
   it('keeps nullable scalars and one item type per list', () => {
