@@ -103,9 +103,13 @@ describe('project API client', () => {
       items: [project],
       total: 1,
     });
-    expect(fetchMock).toHaveBeenCalledWith(session, '/v1/projects?status=draft%2Cactive', {
-      method: 'GET',
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      session,
+      '/v1/projects?status=draft%2Cactive&limit=25&offset=0',
+      {
+        method: 'GET',
+      },
+    );
   });
 
   it('parses the handover page and its count', async () => {
