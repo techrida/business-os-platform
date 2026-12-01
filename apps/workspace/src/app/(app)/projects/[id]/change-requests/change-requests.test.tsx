@@ -73,6 +73,7 @@ const cr = {
   timelineImpactDays: null,
   budgetImpact: null,
   approvalRequestId: null,
+  revisedQuotationId: null,
   customerDecision: null,
   customerDecidedAt: null,
   documentIds: [],
@@ -147,7 +148,7 @@ describe('change request workflow', () => {
     await click(button('Save assessment'));
     expect(mocks.save).not.toHaveBeenCalled();
   });
-  it('saves a valid signed NPR assessment, with hidden costs set to null', async () => {
+  it('saves a valid signed NPR assessment without the hidden cost fields', async () => {
     mocks.save.mockResolvedValueOnce({ id: 'cr' });
     await render(
       <AssessmentForm
@@ -165,13 +166,12 @@ describe('change request workflow', () => {
       'project',
       'assess',
       'cr',
-      expect.objectContaining({
-        amount: '-150000',
-        nprEquivalent: '-150000',
-        internalCostImpactNpr: null,
-        marginImpactPct: null,
-      }),
+      expect.objectContaining({ amount: '-150000', nprEquivalent: '-150000' }),
     );
+    const sent = mocks.save.mock.calls[0]![3] as Record<string, unknown>;
+    expect(sent).not.toHaveProperty('internalCostImpactNpr');
+    expect(sent).not.toHaveProperty('marginImpactPct');
+    expect(sent).not.toHaveProperty('revisedQuotationId');
   });
   it.each([
     ['150000', true],

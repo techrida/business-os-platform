@@ -81,7 +81,8 @@ export function AssessmentForm({
   const [equivalent, setEquivalent] = useState(request.nprEquivalent ?? '');
   const [cost, setCost] = useState(request.internalCostImpactNpr ?? '');
   const [margin, setMargin] = useState(request.marginImpactPct ?? '');
-  const [quotation, setQuotation] = useState('');
+  const storedQuotation = request.revisedQuotationId ?? '';
+  const [quotation, setQuotation] = useState(storedQuotation);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const priced = pricing === 'priced';
@@ -107,9 +108,10 @@ export function AssessmentForm({
     currency: priced && currency ? currency : null,
     amount: priced && amount ? amount : null,
     nprEquivalent: priced && npr ? npr : null,
-    internalCostImpactNpr: canReadCost && cost ? cost : null,
-    marginImpactPct: canReadCost && margin ? margin : null,
-    ...(quotation ? { revisedQuotationId: quotation } : {}),
+    ...(canReadCost
+      ? { internalCostImpactNpr: cost || null, marginImpactPct: margin || null }
+      : {}),
+    ...(quotation !== storedQuotation ? { revisedQuotationId: quotation || null } : {}),
   });
   const errors = { ...missing };
   if (!parsed.success)

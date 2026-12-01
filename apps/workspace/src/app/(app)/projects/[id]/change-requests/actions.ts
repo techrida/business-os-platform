@@ -70,10 +70,8 @@ export async function writeChangeRequest(
       case 'assess': {
         const parsed = ChangeRequestAssessmentSchema.safeParse(body);
         if (!parsed.success) return { error: 'Check the impact assessment fields.' };
-        await assessChangeRequest(session, id, {
-          ...parsed.data,
-          ...(!access.canReadCost ? { internalCostImpactNpr: null, marginImpactPct: null } : {}),
-        });
+        const { internalCostImpactNpr: _cost, marginImpactPct: _margin, ...visible } = parsed.data;
+        await assessChangeRequest(session, id, access.canReadCost ? parsed.data : visible);
         break;
       }
       case 'submit': {
