@@ -269,6 +269,9 @@ export interface PersonaState {
   hasTotp: boolean;
 }
 
+/** The roles a customer org's project grant holds: the portal user and, from P5, the customer admin (D-P5-13). */
+export const CUSTOMER_ORG_ROLES: readonly RoleKey[] = ['customer_user', 'customer_admin'];
+
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((x) => b.includes(x));
 
@@ -412,25 +415,28 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
     }
   }
 
-  // --- Project grants: customer and vendor orgs may only use their own role. ---
+  // --- Project grants: customer and vendor orgs may only use their own portal roles. ---
+  // A customer org holds both customer roles (D-P5-13), so its admin can be given customer_admin; an older grant
+  // with customer_user alone is widened on the next run.
   const grants = await api.listProjectGrants(projectId);
-  const grantTargets: { orgId: string; name: string; role: RoleKey }[] = [
-    { orgId: orgIds.customer, name: ORG_NAMES.customer, role: 'customer_user' },
-    { orgId: orgIds.vendor, name: ORG_NAMES.vendor, role: 'vendor_user' },
+  const grantTargets: { orgId: string; name: string; roles: readonly RoleKey[] }[] = [
+    { orgId: orgIds.customer, name: ORG_NAMES.customer, roles: CUSTOMER_ORG_ROLES },
+    { orgId: orgIds.vendor, name: ORG_NAMES.vendor, roles: ['vendor_user'] },
     ...EXTRA_VENDORS.map((v) => ({
       orgId: orgIdOf(v.key),
       name: v.orgName,
-      role: 'vendor_user' as const,
+      roles: ['vendor_user'] as const,
     })),
   ];
-  for (const { orgId, name, role } of grantTargets) {
+  for (const { orgId, name, roles } of grantTargets) {
     const existing = grants.find((g) => g.grantedOrgId === orgId);
+    const label = roles.join(', ');
     if (!existing) {
-      await api.createProjectGrant(projectId, orgId, [role]);
-      changed(`granted project to ${name} with role ${role}`);
-    } else if (!sameSet(existing.roleKeys, [role])) {
-      await api.updateProjectGrant(projectId, orgId, [role]);
-      changed(`updated project grant of ${name} to role ${role}`);
+      await api.createProjectGrant(projectId, orgId, [...roles]);
+      changed(`granted project to ${name} with role ${label}`);
+    } else if (!sameSet(existing.roleKeys, roles)) {
+      await api.updateProjectGrant(projectId, orgId, [...roles]);
+      changed(`updated project grant of ${name} to role ${label}`);
     }
   }
 

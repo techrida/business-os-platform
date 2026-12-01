@@ -26,6 +26,8 @@ export const PROJECT_ROLES = [
   'operations_officer',
   // D50: Marketing creates and hands off leads. Its dev users are the Marketing department personas below.
   'marketing',
+  // P5 (D-P5-13): the customer's own portal administrator. Granted to the customer org beside customer_user.
+  'customer_admin',
 ] as const;
 export type RoleKey = (typeof PROJECT_ROLES)[number];
 
