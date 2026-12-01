@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { CurrencySchema, DecimalString } from '../money.js';
 
-export const p5Id = z.guid();
+export const p5Id = z.guid().toLowerCase();
 export const p5Date = z.iso.date();
 export const p5DateTime = z.iso.datetime({ offset: true });
 

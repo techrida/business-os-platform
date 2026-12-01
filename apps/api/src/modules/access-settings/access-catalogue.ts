@@ -1287,6 +1287,7 @@ export function isScopeAllowedForRole(
 export const PROJECT_BUDGET_DOCUMENT_TYPE = 'project_budget';
 export const CHANGE_REQUEST_DOCUMENT_TYPE = 'change_request';
 export const UAT_WAIVER_DOCUMENT_TYPE = 'uat_waiver';
+export const PROJECT_CANCELLATION_DOCUMENT_TYPE = 'project_cancellation';
 export const TIMESHEET_ENTRY_DOCUMENT_TYPE = 'timesheet_entry';
 
 const MANAGEMENT_ABOVE = P5_MANAGEMENT_THRESHOLD_NPR;
@@ -1414,6 +1415,26 @@ export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
 };
 
 /**
+ * P5-U3: cancelling a project (draft, planned, active, on hold or awaiting the customer). Management approves every
+ * cancellation, at any amount, so there are no rules; migration 0226 seeds it (not 0224). Facts: projectId,
+ * requesterIsFounder.
+ */
+export const PROJECT_CANCELLATION_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: PROJECT_CANCELLATION_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management approves every project cancellation',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/**
  * D-P5-11: per entry, the line manager (the head of the employee's department, from the `departmentId` fact) and
  * then the project's Project Manager (the `projectManagerUserId` fact), two different people, neither the employee.
  * A stage whose person is missing, is the employee, or (for the Project Manager) already approved stage 1 falls back
@@ -1449,8 +1470,9 @@ export interface P5WorkflowSeed {
 }
 
 /**
- * The P5 workflows, in order: 0224 seeds the first three, 0227 the timesheet one, for entities that existed before;
- * tools/seed-zitadel seeds all four for new ones (its parity tests pin the copies to these).
+ * The P5 workflows, in order: 0224 seeds the first three, 0226 project_cancellation and 0227 the timesheet one, for
+ * entities that existed before; tools/seed-zitadel seeds all five for new ones (its parity tests pin the copies to
+ * these).
  */
 export const P5_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
   { key: PROJECT_BUDGET_DOCUMENT_TYPE, name: 'Project budget', spec: PROJECT_BUDGET_WORKFLOW_SPEC },
@@ -1459,6 +1481,11 @@ export const P5_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
     key: UAT_WAIVER_DOCUMENT_TYPE,
     name: 'Acceptance testing waiver',
     spec: UAT_WAIVER_WORKFLOW_SPEC,
+  },
+  {
+    key: PROJECT_CANCELLATION_DOCUMENT_TYPE,
+    name: 'Project cancellation',
+    spec: PROJECT_CANCELLATION_WORKFLOW_SPEC,
   },
   {
     key: TIMESHEET_ENTRY_DOCUMENT_TYPE,

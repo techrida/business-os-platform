@@ -124,24 +124,99 @@ describe('malformed amounts are refused, never thrown', () => {
 });
 
 describe('project lifecycle (D-P5-02, D-P5-10)', () => {
-  it('moves Draft -> Planned -> Active -> On Hold -> Active -> Completed, and nothing leaves Completed', () => {
-    expect(projects.canMoveProject('draft', 'planned')).toBe(true);
-    expect(projects.canMoveProject('planned', 'active')).toBe(true);
-    expect(projects.canMoveProject('active', 'on_hold')).toBe(true);
-    expect(projects.canMoveProject('on_hold', 'active')).toBe(true);
-    expect(projects.canMoveProject('active', 'completed')).toBe(true);
-    expect(projects.canMoveProject('draft', 'active')).toBe(false);
-    expect(projects.canMoveProject('on_hold', 'completed')).toBe(false);
-    for (const to of projects.PROJECT_STATUSES) {
-      expect(projects.canMoveProject('completed', to)).toBe(false);
+  // The lead's move table (DESIGN 0), written out here so the test does not echo the implementation.
+  const expectedMoves: Record<string, readonly string[]> = {
+    draft: ['planned', 'cancelled'],
+    planned: ['active', 'on_hold', 'cancelled'],
+    active: ['on_hold', 'awaiting_customer', 'uat', 'cancelled'],
+    on_hold: ['active', 'cancelled'],
+    awaiting_customer: ['active', 'cancelled'],
+    uat: ['active', 'completed'],
+    completed: [],
+    cancelled: [],
+  };
+
+  it('has the eight statuses, in order (D-P5-02)', () => {
+    expect(projects.PROJECT_STATUSES).toEqual([
+      'draft',
+      'planned',
+      'active',
+      'on_hold',
+      'awaiting_customer',
+      'uat',
+      'completed',
+      'cancelled',
+    ]);
+  });
+
+  it('allows exactly the moves of the lifecycle table, for all 64 pairs', () => {
+    expect(projects.PROJECT_STATUS_TRANSITIONS).toEqual(expectedMoves);
+    for (const from of projects.PROJECT_STATUSES) {
+      for (const to of projects.PROJECT_STATUSES) {
+        expect(projects.canMoveProject(from, to), `${from} -> ${to}`).toBe(
+          expectedMoves[from]!.includes(to),
+        );
+      }
     }
   });
 
-  it('has Completed as the only terminal status', () => {
+  it('completes only from UAT, and cancels only from the open statuses', () => {
+    expect(projects.canMoveProject('uat', 'completed')).toBe(true);
+    expect(projects.canMoveProject('active', 'completed')).toBe(false);
+    expect(projects.canMoveProject('on_hold', 'completed')).toBe(false);
+    expect(projects.canMoveProject('awaiting_customer', 'completed')).toBe(false);
+    expect(projects.canMoveProject('uat', 'cancelled')).toBe(false);
+    expect(projects.canMoveProject('on_hold', 'uat')).toBe(false);
+    expect(projects.canMoveProject('awaiting_customer', 'uat')).toBe(false);
+    expect(projects.canMoveProject('draft', 'active')).toBe(false);
+    expect(projects.canMoveProject('uat', 'active')).toBe(true);
+    for (const from of ['draft', 'planned', 'active', 'on_hold', 'awaiting_customer'] as const) {
+      expect(projects.canMoveProject(from, 'cancelled'), from).toBe(true);
+    }
+  });
+
+  it('has Completed and Cancelled as the only terminal statuses', () => {
     const terminal = projects.PROJECT_STATUSES.filter(
       (s) => projects.PROJECT_STATUS_TRANSITIONS[s].length === 0,
     );
-    expect(terminal).toEqual(['completed']);
+    expect(terminal).toEqual(['completed', 'cancelled']);
+    for (const to of projects.PROJECT_STATUSES) {
+      expect(projects.canMoveProject('completed', to)).toBe(false);
+      expect(projects.canMoveProject('cancelled', to)).toBe(false);
+    }
+  });
+
+  it.each([
+    ['AwaitCustomerBodySchema', projects.AwaitCustomerBodySchema],
+    ['RevertProjectFromUatBodySchema', projects.RevertProjectFromUatBodySchema],
+    ['RequestProjectCancellationBodySchema', projects.RequestProjectCancellationBodySchema],
+  ] as const)('%s needs a reason, trimmed', (_name, schema) => {
+    expect(schema.safeParse({ expectedVersion: 1 }).success).toBe(false);
+    expect(schema.safeParse({ expectedVersion: 1, reason: '   ' }).success).toBe(false);
+    const parsed = schema.safeParse({ expectedVersion: 2, reason: '  Waiting on site access  ' });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.reason).toBe('Waiting on site access');
+    expect(schema.safeParse({ expectedVersion: 0, reason: 'Late' }).success).toBe(false);
+  });
+
+  it.each([
+    ['ResumeFromCustomerBodySchema', projects.ResumeFromCustomerBodySchema],
+    ['MoveProjectToUatBodySchema', projects.MoveProjectToUatBodySchema],
+  ] as const)('%s carries only the version', (_name, schema) => {
+    expect(schema.safeParse({ expectedVersion: 1 }).success).toBe(true);
+    expect(schema.safeParse({}).success).toBe(false);
+    expect(schema.safeParse({ expectedVersion: 1, reason: 'extra' }).success).toBe(false);
+  });
+
+  it('carries the plan version and the cancellation on the project', () => {
+    const shape = projects.ProjectDtoSchema.shape;
+    expect(shape.planVersion.safeParse(1).success).toBe(true);
+    expect(shape.planVersion.safeParse(0).success).toBe(false);
+    expect(shape.planVersion.safeParse(1.5).success).toBe(false);
+    expect(shape.cancelledAt.safeParse(null).success).toBe(true);
+    expect(shape.cancelledAt.safeParse(now).success).toBe(true);
+    expect(shape.cancelReason.safeParse(null).success).toBe(true);
+    expect(shape.cancelReason.safeParse('Customer withdrew').success).toBe(true);
   });
 
   const entry = (
@@ -1037,6 +1112,26 @@ describe('portal allowlists (US-217 to US-219, D-P5-13)', () => {
         portal.PortalProjectSummarySchema.safeParse({ ...summary, [key]: '1' }).success,
         key,
       ).toBe(false);
+    }
+  });
+
+  it('maps every staff status to a portal status, keeping Draft and Cancelled out (US-218)', () => {
+    expect(Object.keys(portal.PORTAL_STATUS_BY_PROJECT_STATUS).sort()).toEqual(
+      [...projects.PROJECT_STATUSES].sort(),
+    );
+    expect(portal.portalProjectStatusOf('awaiting_customer')).toBe('in_progress');
+    expect(portal.portalProjectStatusOf('uat')).toBe('in_progress');
+    expect(portal.portalProjectStatusOf('cancelled')).toBeNull();
+    expect(portal.portalProjectStatusOf('draft')).toBeNull();
+    expect(portal.portalProjectStatusOf('planned')).toBe('planned');
+    expect(portal.portalProjectStatusOf('active')).toBe('in_progress');
+    expect(portal.portalProjectStatusOf('on_hold')).toBe('on_hold');
+    expect(portal.portalProjectStatusOf('completed')).toBe('completed');
+    for (const status of projects.PROJECT_STATUSES) {
+      const shown = portal.portalProjectStatusOf(status);
+      if (shown !== null) {
+        expect(portal.PortalProjectStatusSchema.safeParse(shown).success, status).toBe(true);
+      }
     }
   });
 

@@ -19,6 +19,7 @@ export default defineConfig({
       '@bos/db': source('../../packages/db/src/index.ts'),
       '@bos/locale': source('../../packages/locale/src/index.ts'),
       '@bos/money-rules': source('../../packages/money-rules/src/index.ts'),
+      '@bos/pm-core': source('../../packages/pm-core/src/index.ts'),
     },
   },
   test: {

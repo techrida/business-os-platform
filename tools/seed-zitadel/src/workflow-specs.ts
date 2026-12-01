@@ -590,6 +590,22 @@ export const UAT_WAIVER_WORKFLOW_SPEC: unknown = {
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
 };
 
+/** Copy of PROJECT_CANCELLATION_WORKFLOW_SPEC (P5-U3; migration 0226 seeds it). */
+export const PROJECT_CANCELLATION_WORKFLOW_SPEC: unknown = {
+  documentType: 'project_cancellation',
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management approves every project cancellation',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
 /** Copy of TIMESHEET_ENTRY_WORKFLOW_SPEC (D-P5-11); migration 0227 seeds it for entities that existed before. */
 export const TIMESHEET_ENTRY_WORKFLOW_SPEC: unknown = {
   documentType: 'timesheet_entry',

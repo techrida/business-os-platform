@@ -1,26 +1,44 @@
 // Projects (US-206, US-207, US-216): the lifecycle, the closure checklist, creating a project (D-P5-01), activating
-// it (D-P5-10), putting it on hold and handing it to another Project Manager (D-P5-15).
+// it (D-P5-10), putting it on hold, waiting on the customer, UAT, cancelling it through an approval and handing it
+// to another Project Manager (D-P5-15).
 import { z } from 'zod';
 
 import { CurrencySchema, DecimalString } from '../money.js';
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5Date, p5DateTime, p5Id } from './common.js';
 
 /**
- * Draft -> Planned -> Active -> On Hold -> Completed (D-P5-02: Completed is the only terminal status, reached through
- * the closure checklist). On Hold returns to Active.
+ * The eight project statuses (D-P5-02): Draft -> Planned -> Active -> UAT -> Completed, with On Hold and Awaiting
+ * Customer as pauses that return to Active. Completed (the only terminal success) and Cancelled are terminal.
  */
-export const PROJECT_STATUSES = ['draft', 'planned', 'active', 'on_hold', 'completed'] as const;
+export const PROJECT_STATUSES = [
+  'draft',
+  'planned',
+  'active',
+  'on_hold',
+  'awaiting_customer',
+  'uat',
+  'completed',
+  'cancelled',
+] as const;
 export const ProjectStatusSchema = z.enum(PROJECT_STATUSES);
 export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
 
-/** The moves the lifecycle allows, from each status. Completed allows none. */
+/**
+ * The moves the lifecycle allows, from each status. Completed and Cancelled allow none.
+ *
+ * Cancelled is reached only through an approved `project_cancellation` request, never by a direct write. Completed is
+ * reached only from UAT, through the closure checklist (D-P5-02); Active can no longer complete directly.
+ */
 export const PROJECT_STATUS_TRANSITIONS: Readonly<Record<ProjectStatus, readonly ProjectStatus[]>> =
   {
-    draft: ['planned'],
-    planned: ['active', 'on_hold'],
-    active: ['on_hold', 'completed'],
-    on_hold: ['active'],
+    draft: ['planned', 'cancelled'],
+    planned: ['active', 'on_hold', 'cancelled'],
+    active: ['on_hold', 'awaiting_customer', 'uat', 'cancelled'],
+    on_hold: ['active', 'cancelled'],
+    awaiting_customer: ['active', 'cancelled'],
+    uat: ['active', 'completed'],
     completed: [],
+    cancelled: [],
   };
 
 export function canMoveProject(from: ProjectStatus, to: ProjectStatus): boolean {
@@ -149,6 +167,11 @@ export const ProjectDtoSchema = z.strictObject({
   marginPct: z.string().optional(),
   /** Set when Management approved the baseline budget; the PM may activate only after it (D-P5-10). */
   baselineBudgetApprovedAt: p5DateTime.nullable(),
+  /** Starts at 1; bumped when an approved change request changes the plan. */
+  planVersion: z.number().int().min(1),
+  /** Set when an approved `project_cancellation` request cancelled the project; otherwise null. */
+  cancelledAt: p5DateTime.nullable(),
+  cancelReason: z.string().nullable(),
   team: z.array(ProjectTeamMemberSchema),
   closure: ClosureChecklistSchema,
   version: z.number().int().min(1),
@@ -210,14 +233,51 @@ export const ActivateProjectBodySchema = z.strictObject({
   expectedVersion: P5ExpectedVersionSchema,
 });
 
-/** Active or Planned -> On Hold, and On Hold -> Active. A hold needs a reason. */
+/** Planned or Active -> On Hold. A hold needs a reason. */
 export const HoldProjectBodySchema = z.strictObject({
   expectedVersion: P5ExpectedVersionSchema,
   reason: P5ReasonSchema,
 });
+/** On Hold -> Active. */
 export const ResumeProjectBodySchema = z.strictObject({
   expectedVersion: P5ExpectedVersionSchema,
 });
+
+/** Active -> Awaiting Customer: work waits on the customer. The reason says what for. */
+export const AwaitCustomerBodySchema = z.strictObject({
+  expectedVersion: P5ExpectedVersionSchema,
+  reason: P5ReasonSchema,
+});
+export type AwaitCustomerBody = z.infer<typeof AwaitCustomerBodySchema>;
+
+/** Awaiting Customer -> Active. */
+export const ResumeFromCustomerBodySchema = z.strictObject({
+  expectedVersion: P5ExpectedVersionSchema,
+});
+export type ResumeFromCustomerBody = z.infer<typeof ResumeFromCustomerBodySchema>;
+
+/** Active -> UAT: the delivery is ready for the customer's acceptance testing. */
+export const MoveProjectToUatBodySchema = z.strictObject({
+  expectedVersion: P5ExpectedVersionSchema,
+});
+export type MoveProjectToUatBody = z.infer<typeof MoveProjectToUatBodySchema>;
+
+/** UAT -> Active: testing sent the work back. A revert needs a reason. */
+export const RevertProjectFromUatBodySchema = z.strictObject({
+  expectedVersion: P5ExpectedVersionSchema,
+  reason: P5ReasonSchema,
+});
+export type RevertProjectFromUatBody = z.infer<typeof RevertProjectFromUatBodySchema>;
+
+/**
+ * Ask to cancel the project (Draft, Planned, Active, On Hold or Awaiting Customer). This opens a
+ * `project_cancellation` approval request; the project becomes Cancelled only when that request is approved.
+ */
+export const RequestProjectCancellationBodySchema = z.strictObject({
+  expectedVersion: P5ExpectedVersionSchema,
+  reason: P5ReasonSchema,
+});
+export type RequestProjectCancellationBody = z.infer<typeof RequestProjectCancellationBodySchema>;
 
 /** D-P5-15: PMO or Management hand the project to another Project Manager, with a reason. */
 export const ReassignProjectManagerBodySchema = z.strictObject({
@@ -234,7 +294,7 @@ export const CompleteClosureItemBodySchema = z.strictObject({
   note: z.string().max(2000).optional(),
 });
 
-/** Active -> Completed: refused unless the closure checklist is complete (D-P5-02). */
+/** UAT -> Completed: refused unless the closure checklist is complete (D-P5-02). */
 export const CompleteProjectBodySchema = z.strictObject({
   expectedVersion: P5ExpectedVersionSchema,
 });

@@ -20,6 +20,7 @@ import {
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
+  PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
@@ -36,6 +37,7 @@ export {
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
+  PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
@@ -1165,6 +1167,7 @@ export async function seedKernelRows(
   const projectBudgetSpec = WorkflowSpecSchema.parse(PROJECT_BUDGET_WORKFLOW_SPEC);
   const changeRequestSpec = WorkflowSpecSchema.parse(CHANGE_REQUEST_WORKFLOW_SPEC);
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
+  const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC);
   // A missing persona fails here, before BEGIN, like a bad spec.
   if (personas && personas.length > 0) devPeople(personas);
@@ -1307,6 +1310,15 @@ export async function seedKernelRows(
       documentType: 'uat_waiver',
       spec: uatWaiverSpec,
     });
+    // P5-U3: Management approves every project cancellation. Migration 0226 adds the same v1 to entities that
+    // existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'project_cancellation',
+      name: 'Project cancellation',
+      documentType: 'project_cancellation',
+      spec: projectCancellationSpec,
+    });
+    // P5-U5: line manager, then Project Manager. Migration 0227 adds the same v1 to entities that existed before it.
     changed += await seedWorkflow(client, scope, {
       key: 'timesheet_entry',
       name: 'Timesheet entry',

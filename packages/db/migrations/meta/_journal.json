@@ -888,6 +888,13 @@
       "idx": 126,
       "version": "7",
       "when": 1783000000172,
+      "tag": "0226_p5_project_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1783000000173,
       "tag": "0227_p5_timesheet_workflow",
       "breakpoints": true
     }
