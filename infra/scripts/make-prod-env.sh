@@ -36,7 +36,8 @@
 #     network's gateway (compose.prod.yaml), which is the peer Caddy sees for the host edge's connections
 #   --runtime-dir <dir> [BOS_RUNTIME_DIR from the existing .env, else ${XDG_STATE_HOME:-~/.local/state}/bos/runtime]:
 #     production passes /var/lib/bos/runtime; the default, under the home directory, is for trying things out
-#   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
+#   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT. The 30 days
+#     count from this run, not from the first start, so make the .env on install day (the date is printed)
 #   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
 #   --smtp-url-file <path> [none]: read SMTP_URL (it holds the SMTP password) from the first line of a file; `-`
 #     reads it from a piped stdin (refused on a terminal, where it would echo; use the prompt). Without it, a run
@@ -494,6 +495,10 @@ else
   echo "make-prod-env: $out: set ${added[*]}"
 fi
 echo "make-prod-env: BOS_RUNTIME_DIR is $runtime_dir (it holds secrets: the bootstrap's env files)"
+# The date counts from when this .env was made, not from the first start: a .env made days early shortens the window.
+pat_expires=$(unquote "${final[ZITADEL_PAT_EXPIRATION]}")
+echo "make-prod-env: NOTE: the bootstrap's admin.pat expires at $pat_expires (ZITADEL_PAT_EXPIRATION)." \
+  "Make the .env on install day: bootstrap and finalize must finish before $pat_expires."
 under_home() {
   local home
   [[ $1 != /home/* ]] || return 0
