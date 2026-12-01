@@ -23,11 +23,20 @@ import {
   type InvoiceDetail,
   type PortalCompanyUser,
   ChainVerifyDtoSchema,
+  PortalProjectSummarySchema,
+  PortalProjectMilestoneSchema,
+  PortalProjectCommentSchema,
+  PortalSharedDocumentSchema,
+  PortalChangeRequestSchema,
+  PortalUatSessionSchema,
+  DocumentVersionDtoSchema,
+  SignedLinkDtoSchema,
 } from '@bos/contracts';
 import { createDepartment, createParty, createStaffUser, departments, userRoles } from '@bos/db';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { FakePortalZitadel } from '../../src/modules/portal-access/test/portal-company-users.fake';
 import { ZitadelAdminClient } from '../../src/platform/users/zitadel-admin.client';
@@ -76,12 +85,75 @@ const PM = () => '/v1/pm/projects/' + project.id;
 const portal = () => '/v1/portal/projects/' + project.id;
 const times = '/v1/timesheets';
 
+const internalKeys =
+  /"(?:cost_delta|costDelta|effort_hours_delta|effortHoursDelta|margin_impact_percent|marginImpactPercent|internal_approval_request_id|internalApprovalRequestId|internalCostImpactNpr|marginImpactPct|effortHours|budgetImpact|scopeImpact|approvalRequestId|workItems|work_items|pm_work_item_comments|workItemComments|costRates|cost_rates|costRate|frozenCostRate|computedCost|budget|budgets|budgetCostNpr|actualCostNpr|marginPct|margin)"\s*:/i;
+
+function assertPortalBody(path: string, schema: z.ZodType, raw: unknown) {
+  // Parse the raw HTTP body, not a DTO already stripped of unknown fields.
+  const result = schema.safeParse(raw);
+  expect(result.success, path + ' violates the strict portal response contract').toBe(true);
+  const serialized = JSON.stringify(raw);
+  for (const sentinel of [
+    itemName,
+    internalComment,
+    costDelta,
+    hourlyRate,
+    budgetTotal,
+    '1098888.88',
+    '123.45',
+    '12.3456',
+  ])
+    expect(serialized.includes(sentinel), path + ' exposes an internal sentinel').toBe(false);
+  expect(internalKeys.test(serialized), path + ' exposes an internal field').toBe(false);
+}
+
+const createdUploadSchema = z.strictObject({
+  documentId: z.guid(),
+  versionId: z.guid(),
+  uploadPath: z.string().min(1),
+});
+function assertPortalResponse(method: string, path: string, raw: unknown) {
+  if (path === '/v1/portal/projects') {
+    assertPortalBody(path, PortalProjectSummarySchema.array(), raw);
+    return;
+  }
+  if (!path.startsWith(portal())) return;
+  const suffix = path.slice(portal().length);
+  const routes: [string, RegExp, z.ZodType][] = [
+    ['get', /^$/, PortalProjectSummarySchema],
+    ['get', /^\/milestones$/, PortalProjectMilestoneSchema.array()],
+    ['get', /^\/comments$/, PortalProjectCommentSchema.array()],
+    ['get', /^\/documents$/, PortalSharedDocumentSchema.array()],
+    ['get', /^\/documents\/[^/]+\/link$/, SignedLinkDtoSchema.strict()],
+    ['get', /^\/change-requests$/, PortalChangeRequestSchema.array()],
+    ['get', /^\/change-requests\/[^/]+$/, PortalChangeRequestSchema],
+    ['get', /^\/uat$/, PortalUatSessionSchema.array()],
+    ['get', /^\/uat\/[^/]+$/, PortalUatSessionSchema],
+    ['post', /^\/change-requests(?:\/[^/]+\/decision)?$/, PortalChangeRequestSchema],
+    ['post', /^\/comments$/, PortalProjectCommentSchema],
+    ['post', /^\/documents$/, PortalSharedDocumentSchema],
+    ['post', /^\/files\/[^/]+\/[^/]+$/, createdUploadSchema],
+    ['post', /^\/milestones\/[^/]+\/sign-off$/, PortalProjectMilestoneSchema],
+    ['post', /^\/uat\/[^/]+\/observations$/, PortalUatSessionSchema.shape.observations.element],
+    ['post', /^\/uat\/[^/]+\/sign-off$/, PortalUatSessionSchema],
+    [
+      'put',
+      /^\/files\/[^/]+\/[^/]+\/[^/]+\/versions\/[^/]+\/content$/,
+      DocumentVersionDtoSchema.strict(),
+    ],
+  ];
+  const schema = routes.find(([verb, pattern]) => verb === method && pattern.test(suffix))?.[2];
+  if (!schema) throw new Error('Missing portal response contract for ' + method + ' ' + path);
+  assertPortalBody(path, schema, raw);
+}
+
 async function call<T>(
   method: 'get' | 'post' | 'put' | 'patch',
   path: string,
   who: string,
   body?: object,
   status = method === 'post' ? 201 : 200,
+  expectedPortalRecord?: object,
 ): Promise<T> {
   const http = t.http();
   const req = http[method](path)
@@ -99,6 +171,20 @@ async function call<T>(
     );
   const res = await req;
   expect(res.status, `${method} ${path}: ${JSON.stringify(res.body)}`).toBe(status);
+  if (res.status < 300 && path.startsWith('/v1/portal/projects')) {
+    if (expectedPortalRecord) {
+      if (Array.isArray(expectedPortalRecord)) {
+        expect(res.body).toEqual(
+          expect.arrayContaining(
+            expectedPortalRecord.map((entry) => expect.objectContaining(entry)),
+          ),
+        );
+      } else {
+        expect(res.body).toMatchObject(expectedPortalRecord);
+      }
+    }
+    assertPortalResponse(method, path, res.body);
+  }
   return res.body as T;
 }
 const get = <T>(path: string, who: string) => call<T>('get', path, who);
@@ -124,13 +210,54 @@ async function approve(id: string, who: string, status = 200) {
 function tx<T>(fn: Parameters<typeof withTx<T>>[3]) {
   return withTx(drizzle({ client: world.pool }), scope, systemActor('e2e-p5-prerequisite'), fn);
 }
+async function deliveryState() {
+  const tables = [
+    'projects',
+    'project_change_requests',
+    'project_portal_comments',
+    'project_shared_documents',
+    'documents',
+    'document_versions',
+    'project_milestones',
+    'uat_sessions',
+    'uat_observations',
+    'billing_schedule_lines',
+  ];
+  return Promise.all(
+    tables.map(
+      async (table) =>
+        (
+          await world.pool.query('SELECT * FROM app.' + table + ' WHERE tenant_id=$1 ORDER BY id', [
+            scope.tenantId,
+          ])
+        ).rows,
+    ),
+  );
+}
+async function foreignMutation(path: string, body: object) {
+  const before = await deliveryState();
+  await post(path, 'other', body, 404);
+  expect(await deliveryState(), 'foreign mutation changed delivery state: ' + path).toEqual(before);
+}
+
 async function upload(path: string, who: string, filename: string) {
   const pdf = minimalPdf();
-  const created = await post<{ documentId: string; uploadPath: string }>(path, who, {
-    filename,
-    declaredMime: 'application/pdf',
-    sizeBytes: pdf.length,
-  });
+  const body = { filename, declaredMime: 'application/pdf', sizeBytes: pdf.length };
+  const isPortal = path.startsWith('/v1/portal/projects/');
+  if (isPortal) await foreignMutation(path, body);
+  const created = await post<{ documentId: string; uploadPath: string }>(path, who, body);
+  if (isPortal) {
+    const before = await deliveryState();
+    const refused = await t
+      .http()
+      .put(created.uploadPath)
+      .set('authorization', tokens.other!)
+      .set('content-type', 'application/pdf')
+      .set('content-length', String(pdf.length))
+      .send(pdf);
+    expect(refused.status).toBe(404);
+    expect(await deliveryState()).toEqual(before);
+  }
   const res = await t
     .http()
     .put(created.uploadPath)
@@ -139,6 +266,7 @@ async function upload(path: string, who: string, filename: string) {
     .set('content-length', String(pdf.length))
     .send(pdf);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
+  if (isPortal) assertPortalResponse('put', created.uploadPath, res.body);
   expect(res.body).toMatchObject({ status: 'clean', scannedAt: null });
   const version = await world.pool.query(
     'SELECT status, scan_engine FROM app.document_versions WHERE document_id=$1',
@@ -612,11 +740,13 @@ describe('P5 projects and delivery lifecycle', () => {
   });
 
   it('4. Customer raises CR; approvals and application amend the order and create a budget revision', async () => {
-    cr = await post<PortalChangeRequest>(portal() + '/change-requests', 'user', {
+    const submission = {
       title: 'Additional reporting',
       description: 'Add a dashboard',
       reason: 'Business requirement',
-    });
+    };
+    await foreignMutation(portal() + '/change-requests', submission);
+    cr = await post<PortalChangeRequest>(portal() + '/change-requests', 'user', submission);
     const path = '/v1/change-requests/' + cr.id;
     let assessed = await post<ChangeRequestDto>(path + '/assess', 'pm', {
       expectedVersion: cr.version,
@@ -742,7 +872,9 @@ describe('P5 projects and delivery lifecycle', () => {
       documentId: sharedDoc,
       kind: 'acceptance_evidence',
     });
-    await post(portal() + '/comments', 'user', { body: 'Preview reviewed by the customer' });
+    const comment = { body: 'Preview reviewed by the customer' };
+    await foreignMutation(portal() + '/comments', comment);
+    await post(portal() + '/comments', 'user', comment);
     expect(await get(portal() + '/comments', 'admin')).toContainEqual(
       expect.objectContaining({ body: 'Preview reviewed by the customer' }),
     );
@@ -754,6 +886,9 @@ describe('P5 projects and delivery lifecycle', () => {
     ).rows[0]!;
     expect(pending.status).toBe('planned');
     await post('/v1/invoices/from-schedule', 'finance', { scheduleLineId: pending.id }, 409);
+    await foreignMutation(portal() + '/milestones/' + milestone.id + '/sign-off', {
+      signoffDocumentId: sharedDoc,
+    });
     const signed = await post<MilestoneDto>(
       portal() + '/milestones/' + milestone.id + '/sign-off',
       'admin',
@@ -825,11 +960,13 @@ describe('P5 projects and delivery lifecycle', () => {
       'admin',
       'UAT signed acceptance.pdf',
     );
-    uat = await post<PortalUatSession>(path + '/sign-off', 'admin', {
+    const decision = {
       expectedVersion: uat.version,
       decision: 'accept_with_observations',
       signedDocumentId: signed,
-    });
+    };
+    await foreignMutation(path + '/sign-off', decision);
+    uat = await post<PortalUatSession>(path + '/sign-off', 'admin', decision);
     expect(uat.status).toBe('accepted_with_observations');
     const line = (
       await world.pool.query<{ id: string; status: string }>(
@@ -905,36 +1042,47 @@ describe('P5 projects and delivery lifecycle', () => {
     expect(project.status).toBe('completed');
   });
 
-  it('8. Portal views hide internal data and another customer cannot read the project', async () => {
-    const paths = [
-      '/v1/portal/projects',
-      portal(),
-      portal() + '/milestones',
-      portal() + '/comments',
-      portal() + '/documents',
-      portal() + '/documents/' + sharedDoc + '/link',
-      portal() + '/change-requests',
-      portal() + '/change-requests/' + cr.id,
-      portal() + '/uat',
-      portal() + '/uat/' + uat.id,
+  it('8. Both portal roles receive only strict customer DTOs; another customer cannot read the project', async () => {
+    const records = [
+      { path: '/v1/portal/projects', expected: [{ id: project.id }] },
+      { path: portal(), expected: { id: project.id } },
+      {
+        path: portal() + '/milestones',
+        expected: [
+          {
+            id: milestone.id,
+            deliverables: expect.arrayContaining([
+              expect.objectContaining({ title: 'Website preview' }),
+            ]),
+          },
+        ],
+      },
+      { path: portal() + '/comments', expected: [{ body: 'Preview reviewed by the customer' }] },
+      { path: portal() + '/documents', expected: [{ documentId: sharedDoc }] },
+      {
+        path: portal() + '/documents/' + sharedDoc + '/link',
+        expected: { url: expect.any(String), expiresAt: expect.any(String) },
+      },
+      { path: portal() + '/change-requests', expected: [{ id: cr.id }] },
+      { path: portal() + '/change-requests/' + cr.id, expected: { id: cr.id } },
+      { path: portal() + '/uat', expected: [{ id: uat.id }] },
+      {
+        path: portal() + '/uat/' + uat.id,
+        expected: {
+          id: uat.id,
+          testCases: [{ title: 'Verify reporting' }],
+          observations: [{ description: 'Critical reporting issue' }],
+        },
+      },
     ];
-    const internalKeys =
-      /"(?:cost_delta|costDelta|effort_hours_delta|effortHoursDelta|margin_impact_percent|marginImpactPercent|internal_approval_request_id|internalApprovalRequestId|internalCostImpactNpr|marginImpactPct|effortHours|budgetImpact|scopeImpact|approvalRequestId|workItems|work_items|costRates|cost_rates|frozenCostRate|computedCost|budget|budgets|budgetCostNpr|margin)"\s*:/i;
-    for (const path of paths) {
-      const own = JSON.stringify(await get(path, 'admin'));
-      for (const secret of [
-        itemName,
-        internalComment,
-        costDelta,
-        hourlyRate,
-        budgetTotal,
-        '1098888.88',
-      ])
-        expect(own).not.toContain(secret);
-      expect(own).not.toMatch(internalKeys);
+    for (const { path, expected } of records) {
+      for (const who of ['admin', 'user']) {
+        await call('get', path, who, undefined, 200, expected);
+      }
       if (path === '/v1/portal/projects') {
-        expect(own).toContain(project.id);
-        expect(JSON.stringify(await get(path, 'other'))).not.toContain(project.id);
+        expect(await get(path, 'other')).not.toContainEqual(
+          expect.objectContaining({ id: project.id }),
+        );
       } else await call('get', path, 'other', undefined, 404);
     }
   });
