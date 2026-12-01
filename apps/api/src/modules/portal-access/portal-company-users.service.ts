@@ -132,7 +132,7 @@ export class PortalCompanyUsersService {
         ) {
           throw new ConflictException('The company must keep an active customer admin');
         }
-        // Recheck the actor under the company lock. The previous request may have demoted/disabled them.
+        // Recheck the actor under the tenant identity lease. The previous request may have demoted/disabled them.
         await this.assertStillAdmin(caller, company, users);
         const remote = await this.zitadel.getUser(user.zitadelUserId);
         if (!remote || remote.orgId !== company.org.zitadelOrgId) throw companyUserNotFound();

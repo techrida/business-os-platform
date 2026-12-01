@@ -1,3 +1,10 @@
+// Company-user mutations share the existing tenant identity lease with identity sync and admin
+// operations. The lease serializes preflight, provider calls and the mirror across API instances
+// without holding a database connection or transaction during ZITADEL calls. A busy lease returns
+// 409; the mirror transaction fences out a holder that lost its lease. Unsettled Founder removals
+// must be handled by the identity reconciler (this path refuses them rather than clearing them).
+// The service rechecks the acting admin in both the mirror and ZITADEL under the lease, so any
+// permitted removal of another active admin leaves the acting admin active even if the mirror lags.
 import type { CustomerPortalRoleKey, PortalCompanyUser } from '@bos/contracts';
 import { idempotencyKeys, idpOrgs, userRoles, users } from '@bos/db';
 import {
@@ -8,15 +15,18 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Pool } from 'pg';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import { DB, PG_POOL, type Db, type DbTransaction } from '../../platform/db/db.module';
+import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { withTx } from '../../platform/db/tx';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
+import {
+  assertFounderLeaseHeld,
+  withFounderRemovalLease,
+} from '../../platform/users/identity-reconcile';
 import { UsersStore } from '../../platform/users/users.store';
+import { lockAccessRevision } from '../access-settings/access-revision';
 import type { MirroredStatus } from '../../platform/users/zitadel-admin.client';
 import type { PortalAccessCallerInfo } from './portal-access.caller';
 import type { PortalAccessStep } from './portal-access.types';
@@ -36,13 +46,12 @@ const COMMAND = 'portal.company_user.invite';
 export class PortalCompanyUsersStore {
   constructor(
     @Inject(DB) private readonly db: Db,
-    @Inject(PG_POOL) private readonly pool: Pool,
     private readonly usersStore: UsersStore,
     private readonly audit: AuditService,
   ) {}
 
-  async company(caller: PortalAccessCallerInfo, db = this.db): Promise<CompanyUsersSession> {
-    const [org] = await db
+  async company(caller: PortalAccessCallerInfo): Promise<CompanyUsersSession> {
+    const [org] = await this.db
       .select({ idpOrgId: idpOrgs.id, zitadelOrgId: idpOrgs.zitadelOrgId })
       .from(idpOrgs)
       .where(
@@ -53,44 +62,21 @@ export class PortalCompanyUsersStore {
         ),
       );
     if (!org || org.idpOrgId !== caller.principal.idpOrgId) throw companyUserNotFound();
-    return new CompanyUsersSession(db, this.usersStore, this.audit, caller, org);
+    return new CompanyUsersSession(this.db, this.usersStore, this.audit, caller, org);
   }
 
-  /**
-   * Serialize changes for a company across API instances, without a transaction across ZITADEL calls.
-   * Use the same checked-out connection for short DB transactions, and refuse rather than queue a contender.
-   */
   async mutate<T>(
     caller: PortalAccessCallerInfo,
     fn: (session: CompanyUsersSession) => Promise<T>,
   ): Promise<T> {
-    const client = await this.pool.connect();
-    const lock = `portal.company_users:${caller.principal.tenantId}:${caller.principal.partyId}`;
-    let acquired = false;
-    let discard = false;
-    try {
-      const result = await client.query<{ acquired: boolean }>(
-        'SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired',
-        [lock],
-      );
-      acquired = result.rows[0]?.acquired === true;
-      if (!acquired)
-        throw new ConflictException('Another company user change is in progress; retry');
-      return await fn(await this.company(caller, drizzle({ client })));
-    } finally {
-      if (acquired) {
-        try {
-          const result = await client.query<{ released: boolean }>(
-            'SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS released',
-            [lock],
-          );
-          discard = result.rows[0]?.released !== true;
-        } catch {
-          discard = true;
-        }
-      }
-      client.release(discard);
-    }
+    return withFounderRemovalLease(
+      this.usersStore,
+      caller.scope.tenantId,
+      async () => fn(await this.company(caller)),
+      undefined,
+      undefined,
+      0, // Preserve the fail-fast contention behavior of company-user management.
+    );
   }
 }
 
@@ -197,8 +183,10 @@ export class CompanyUsersSession {
     },
   ): Promise<{ status: number; response: PortalCompanyUser }> {
     const { scope, actor } = this.caller;
-    return withTx(this.db, scope, actor, (tx) =>
-      withIdempotency(tx, { command: COMMAND, key, body }, async (q) => {
+    return withTx(this.db, scope, actor, async (tx) => {
+      await lockAccessRevision(tx, scope.tenantId);
+      await assertFounderLeaseHeld(tx);
+      return withIdempotency(tx, { command: COMMAND, key, body }, async (q) => {
         const existing = await this.usersStore.findByZitadelId(q, input.zitadelUserId, true);
         if (existing && existing.idpOrgId !== this.org.idpOrgId) throw companyUserNotFound();
         const id =
@@ -208,8 +196,8 @@ export class CompanyUsersSession {
         await this.usersStore.bumpAuthzVersion(q, scope);
         await this.steps(q, id, input.steps);
         return { status: 201, response: await this.dto(q, id) };
-      }),
-    );
+      });
+    });
   }
 
   async finishUpdate(
@@ -220,6 +208,8 @@ export class CompanyUsersSession {
   ): Promise<PortalCompanyUser> {
     const { scope, actor } = this.caller;
     return withTx(this.db, scope, actor, async (q) => {
+      await lockAccessRevision(q, scope.tenantId);
+      await assertFounderLeaseHeld(q);
       const existing = await this.usersStore.findById(q, scope, user.dto.id, true);
       if (!existing || existing.idpOrgId !== this.org.idpOrgId) throw companyUserNotFound();
       await this.usersStore.updateUser(q, existing.id, {

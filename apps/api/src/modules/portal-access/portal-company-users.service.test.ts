@@ -89,21 +89,18 @@ beforeEach(() => {
   }
   session = {
     org,
-    list: vi.fn(async () => records),
-    replay: vi.fn(async () => null),
-    requested: vi.fn(async () => {}),
-    isMirrored: vi.fn(async (id: string) => records.some((r) => r.zitadelUserId === id)),
-    finishInvite: vi.fn(async () => ({ status: 201, response: { id: 'new' } })),
-    finishUpdate: vi.fn(
-      async (_user: CompanyUser, role: PortalCompanyUser['role'], status: string) => ({
-        role,
-        status,
-      }),
+    list: vi.fn(() => Promise.resolve(records)),
+    replay: vi.fn(() => Promise.resolve(null)),
+    requested: vi.fn(() => Promise.resolve()),
+    isMirrored: vi.fn((id: string) => Promise.resolve(records.some((r) => r.zitadelUserId === id))),
+    finishInvite: vi.fn(() => Promise.resolve({ status: 201, response: { id: 'new' } })),
+    finishUpdate: vi.fn((_user: CompanyUser, role: PortalCompanyUser['role'], status: string) =>
+      Promise.resolve({ role, status }),
     ),
   };
   const store = {
-    company: vi.fn(async () => session),
-    mutate: vi.fn(async (_caller: unknown, fn: (s: CompanyUsersSession) => Promise<unknown>) =>
+    company: vi.fn(() => Promise.resolve(session)),
+    mutate: vi.fn((_caller: unknown, fn: (s: CompanyUsersSession) => Promise<unknown>) =>
       fn(session as unknown as CompanyUsersSession),
     ),
   } as unknown as PortalCompanyUsersStore;

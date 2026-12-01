@@ -11,7 +11,12 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { DEFAULT_ROLE_PERMISSIONS, type Permission, type Scope } from '@bos/contracts';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  PortalCompanyUserSchema,
+  type Permission,
+  type Scope,
+} from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -115,7 +120,7 @@ beforeAll(async () => {
       {
         provide: PortalCompanyUsersService,
         useValue: new PortalCompanyUsersService(
-          new PortalCompanyUsersStore(db, appPool, new SqlUsersStore(db), audit),
+          new PortalCompanyUsersStore(db, new SqlUsersStore(db), audit),
           zitadel.asClient(),
           caller,
         ),
@@ -372,7 +377,7 @@ describe('customer company user management', () => {
   };
   const invite = (body = inviteBody, key = randomUUID()) =>
     request(baseUrl).post(endpoint).set('Idempotency-Key', key).send(body);
-  const update = (id: string, body: unknown) =>
+  const update = (id: string, body: object) =>
     request(baseUrl).patch(`${endpoint}/${id}`).send(body);
 
   async function adminCompany(): Promise<Principal> {
@@ -478,7 +483,10 @@ describe('customer company user management', () => {
       ]),
     );
     expect(
-      (await request(baseUrl).get(endpoint)).body.map((u: { id: string }) => u.id).sort(),
+      PortalCompanyUserSchema.array()
+        .parse((await request(baseUrl).get(endpoint)).body)
+        .map((u) => u.id)
+        .sort(),
     ).toEqual([admin.userId, user.id].sort());
 
     // Accept the invite before testing ZITADEL's active -> inactive transition.
@@ -499,6 +507,73 @@ describe('customer company user management', () => {
     portalPrincipal = null;
   });
 
+  it('serializes competing admin removals across the provider call and mirror', async () => {
+    const a = await adminCompany();
+    portalPrincipal = a;
+    const invited = await invite({ ...inviteBody, role: 'customer_admin' });
+    expect(invited.status).toBe(201);
+    const user = PortalCompanyUserSchema.parse(invited.body);
+    const [row] = await rows<{ zitadel_user_id: string }>(
+      'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+      [user.id],
+    );
+    const b = { ...a, userId: user.id, zitadelUserId: row!.zitadel_user_id };
+    zitadel.users.get(b.zitadelUserId)!.status = 'active';
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${b.userId}`),
+    );
+
+    // A separate identity operation already owns the tenant lease. The portal must refuse
+    // rather than mutate the provider behind that operation's back.
+    const usersStore = new SqlUsersStore(db);
+    const leaseId = randomUUID();
+    expect(await usersStore.claimFounderLease(scope.tenantId, leaseId, 300, 1000)).toBe(true);
+    try {
+      const count = zitadel.statusCalls.length;
+      expect((await update(b.userId, { status: 'disabled' })).status).toBe(409);
+      expect(zitadel.statusCalls).toHaveLength(count);
+    } finally {
+      await usersStore.releaseFounderLease(scope.tenantId, leaseId);
+    }
+
+    // Hold A's provider call before the mirror commits, then let B request the opposite removal.
+    let entered!: () => void;
+    let release!: () => void;
+    const insideProvider = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const pause = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const deactivate = zitadel.deactivateUser.bind(zitadel);
+    const spy = vi.spyOn(zitadel, 'deactivateUser').mockImplementationOnce(async (id) => {
+      entered();
+      await pause;
+      await deactivate(id);
+    });
+    const first = update(b.userId, { status: 'disabled' }).then((res) => res);
+    try {
+      await insideProvider;
+      portalPrincipal = b;
+      expect((await update(a.userId, { status: 'disabled' })).status).toBe(409);
+    } finally {
+      release();
+      await first;
+      spy.mockRestore();
+    }
+    expect((await first).status).toBe(200);
+    // B's stale principal must still not remove the company's only active admin.
+    expect((await update(a.userId, { status: 'disabled' })).status).toBe(409);
+    expect(zitadel.users.get(a.zitadelUserId)?.status).toBe('active');
+    expect(zitadel.users.get(b.zitadelUserId)?.status).toBe('inactive');
+    portalPrincipal = a;
+    const list = PortalCompanyUserSchema.array().parse((await request(baseUrl).get(endpoint)).body);
+    expect(
+      list.filter((u) => u.role === 'customer_admin' && u.status === 'active').map((u) => u.id),
+    ).toEqual([a.userId]);
+    portalPrincipal = null;
+  });
+
   it('hides other company and staff users, protects self, and refuses strict-body violations', async () => {
     const a = await adminCompany();
     const b = await adminCompany();
@@ -508,11 +583,15 @@ describe('customer company user management', () => {
     for (const id of [b.userId, founder]) {
       const result = await update(id, { role: 'customer_user' });
       expect(result.status).toBe(404);
-      expect(result.body.error.message).toBe(hidden.body.error.message);
+      expect((result.body as { error: { message: string } }).error.message).toBe(
+        (hidden.body as { error: { message: string } }).error.message,
+      );
     }
-    expect((await request(baseUrl).get(endpoint)).body.map((u: { id: string }) => u.id)).toEqual([
-      a.userId,
-    ]);
+    expect(
+      PortalCompanyUserSchema.array()
+        .parse((await request(baseUrl).get(endpoint)).body)
+        .map((u) => u.id),
+    ).toEqual([a.userId]);
     expect((await update(a.userId, { role: 'customer_user' })).status).toBe(409);
     expect((await update(a.userId, { status: 'disabled' })).status).toBe(409);
     // A second request can retain the principal built before the other administrator lost access.
