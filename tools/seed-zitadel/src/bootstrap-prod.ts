@@ -1179,6 +1179,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     const state = parseEnv(await new DevDir(requiredEnv('BOS_RUNTIME_DIR')).read(STATE_FILE));
+    if (state[STATE_FINALIZED] && !argv.includes('--finalize')) {
+      throw new Error(
+        `bootstrap-prod refused: already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}), ` +
+          `and ${patFile} is gone. A bootstrap run after finalize needs a fresh admin.pat for a reactivated ` +
+          'bos-bootstrap-sa (the token renewal procedure in the runbook).',
+      );
+    }
     if (state[STATE_FINALIZED]) {
       console.log(
         `already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}): ` +
