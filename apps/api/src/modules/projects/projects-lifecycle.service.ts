@@ -1043,7 +1043,7 @@ export class ProjectsLifecycleService {
         salesOrderId: row.salesOrderId,
         handoverId: row.handoverId,
       },
-      meta: input.manualReason ? { reason: input.manualReason, source: input.origin } : null,
+      ...(input.manualReason ? { meta: { reason: input.manualReason, source: input.origin } } : {}),
     });
     return row;
   }

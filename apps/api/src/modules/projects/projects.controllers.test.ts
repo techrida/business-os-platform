@@ -177,14 +177,16 @@ const ROUTES: [ControllerClass, string, RequestMethod, string, string][] = [
  * [name, call with a good body, service, method, expected args, bad bodies]. The good call passes key 'key-1'
  * where the route takes one; expected args are what the service must receive after parsing.
  */
-const COMMANDS: [
+type CommandRow = [
   string,
   (c: Ctx, body: unknown, key: string | undefined) => unknown,
   unknown,
   (c: Ctx) => ReturnType<typeof vi.fn>,
   unknown[],
   unknown[],
-][] = [
+];
+
+const COMMANDS: CommandRow[] = [
   [
     'handover create',
     (c, b) => c.handoversController.create(b),
@@ -289,23 +291,20 @@ const COMMANDS: [
         { projectManagerUserId: VID, ...REASON_PARSED },
       ],
     ] as const
-  ).map(
-    ([method, body, parsed]) =>
-      [
-        `project ${method}`,
-        (c: Ctx, b: unknown) =>
-          (c.projectsController[method] as (id: string, b: unknown) => unknown).call(
-            c.projectsController,
-            ID,
-            b,
-          ),
-        body,
-        (c: Ctx) => c.lifecycle[method],
-        [ID, parsed],
-        // A missing version, a reason where none is read or a blank one, and an unknown key.
-        [{}, { ...body, expectedVersion: 0 }, { ...body, extra: true }],
-      ] as const,
-  ),
+  ).map(([method, body, parsed]): CommandRow => [
+    `project ${method}`,
+    (c: Ctx, b: unknown) =>
+      (c.projectsController[method] as (id: string, b: unknown) => unknown).call(
+        c.projectsController,
+        ID,
+        b,
+      ),
+    body,
+    (c: Ctx) => c.lifecycle[method],
+    [ID, parsed],
+    // A missing version, a reason where none is read or a blank one, and an unknown key.
+    [{}, { ...body, expectedVersion: 0 }, { ...body, extra: true }],
+  ]),
   [
     'project updatePlan',
     (c, b) => c.projectsController.updatePlan(ID, b),
@@ -396,7 +395,7 @@ describe('projects controllers', () => {
   });
 
   it.each(ROUTES)('%o.%s is %s %s under %s', (controller, handler, verb, path, permission) => {
-    const fn = (controller.prototype as unknown as Record<string, object>)[handler];
+    const fn = (controller.prototype as unknown as Record<string, object>)[handler] as object;
     expect(fn, handler).toBeTypeOf('function');
     expect(Reflect.getMetadata(METHOD_METADATA, fn)).toBe(verb);
     expect(Reflect.getMetadata(PATH_METADATA, fn)).toBe(path);
