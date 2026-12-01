@@ -149,7 +149,7 @@ Then restore the databases from the backups and start core as in first install s
 
 Not yet run on a real server. Run every step from the new bundle's directory. Keep the old bundle directory: the rollback uses it.
 
-1. Verify and unpack the new bundle beside the old one (as in first install, step 1). Read "Environment keys" and "Manual steps" below. If keys were added, re-run `scripts/make-prod-env.sh --out "$BOS_ENV_FILE"`, which only fills in missing keys. Do each manual step at the point it names.
+1. Verify and unpack the new bundle beside the old one (as in first install, step 1). Read "Environment keys" and "Manual steps" below. If keys were added, re-run `scripts/make-prod-env.sh --out "$BOS_ENV_FILE"`, which only fills in missing keys. On an instance installed before this release, whose env file has no `ZITADEL_SMTP_HOST`, add `--no-zitadel-smtp`: ZITADEL applies its SMTP settings only when it first creates the instance, so new values would change nothing (set the provider in the ZITADEL console instead). To record the provider the instance already uses, pass its values with `--zitadel-smtp-host` and the other `--zitadel-smtp-*` flags instead. Do each manual step at the point it names.
 
 2. Pull the new images. Nothing is stopped yet:
 
