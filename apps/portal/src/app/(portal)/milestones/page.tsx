@@ -95,7 +95,7 @@ export default async function MilestonesPage() {
             session.roles.includes('customer_admin')
           }
           canUpload={
-            me?.permissions?.some((grant) => grant.permission === 'portal.document.upload') ?? true
+            me?.permissions?.some((grant) => grant.permission === 'portal.document.upload') ?? false
           }
         />
       </Suspense>
