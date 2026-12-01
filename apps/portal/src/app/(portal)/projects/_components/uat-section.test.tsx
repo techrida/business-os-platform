@@ -45,6 +45,7 @@ const base = `/api/projects/${projectId}`;
 const fetchMock = vi.fn<typeof fetch>();
 let host: HTMLDivElement;
 let root: Root;
+let replaceSession: (next: PortalUatSession) => void = () => {};
 
 function interact(action: () => void) {
   return act(() => Promise.resolve(action()));
@@ -80,6 +81,7 @@ afterEach(async () => {
 async function mount(canSignOff = true, completed = false) {
   function Example() {
     const [current, setCurrent] = useState(session);
+    replaceSession = setCurrent;
     return (
       <UatSection
         sessions={[current]}
@@ -150,16 +152,12 @@ function latestBody() {
   return JSON.parse(init.body) as Record<string, unknown>;
 }
 
-it('posts evidence and a linked observation, then signs the incremented session version', async () => {
-  const signed = {
-    ...session,
-    version: 7,
-    observations: [observation],
-    status: 'accepted_with_observations',
-  };
+it('posts evidence and a linked observation, then signs the version the server returned', async () => {
+  const observed = { ...session, version: 8, observations: [observation] };
+  const signed = { ...observed, version: 9, status: 'accepted_with_observations' };
   fetchMock
     .mockResolvedValueOnce(Response.json(uploaded))
-    .mockResolvedValueOnce(Response.json(observation))
+    .mockResolvedValueOnce(Response.json(observed))
     .mockResolvedValueOnce(Response.json(signed));
   await mount();
   for (const text of [
@@ -198,11 +196,24 @@ it('posts evidence and a linked observation, then signs the incremented session 
   await pick('Decision', 'accept_with_observations');
   await click('Save decision');
   expect(latestBody()).toMatchObject({
-    expectedVersion: 6,
+    expectedVersion: 8,
     decision: 'accept_with_observations',
     observations: [],
   });
   expect(host.textContent).toContain('With notes');
+});
+
+it('refuses to record a decision on a package that changed after the dialog opened', async () => {
+  await mount();
+  await click('Record UAT decision');
+  await interact(() =>
+    replaceSession({ ...session, version: 6, observations: [observation] }),
+  );
+  await click('Save decision');
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    'This UAT package changed while you were reviewing it.',
+  );
 });
 
 it('clears observation rows on Accept and displays the billing refusal until proof is supplied', async () => {
