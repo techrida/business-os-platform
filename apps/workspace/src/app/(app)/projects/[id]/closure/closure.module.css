@@ -1,0 +1,9 @@
+.content {
+  display: grid;
+  gap: 16px;
+}
+.verification {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
