@@ -82,7 +82,9 @@ export class DevDir implements DevFiles {
       });
       if (current === stamp) await rm(path, { force: true });
     } catch (error) {
-      console.error(`bootstrap-prod: could not remove the lock ${path}: ${(error as Error).message}`);
+      console.error(
+        `bootstrap-prod: could not remove the lock ${path}: ${(error as Error).message}`,
+      );
     }
   }
 
