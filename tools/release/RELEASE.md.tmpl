@@ -101,11 +101,20 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
     Then delete the `BOS_FIRST_ADMIN_PASSWORD` line from the env file, if you used it.
 
-13. Back up the runtime directory and the env file together, then copy the archive off this host. They hold `ZITADEL_MASTERKEY`, the backup passphrases and the provisioner PAT; no backup restores without them. Never write it into the bundle, which the next release replaces:
+13. Back up the runtime directory, the env file and the login client's PAT together, then copy the archive off this host. They hold `ZITADEL_MASTERKEY`, the backup passphrases and the provisioner PAT; no backup restores without them. `login-client.pat` lives only in the `bos_zitadel-bootstrap` Docker volume, and zitadel-api writes it only when it first creates the instance, so the archive carries a copy under `zitadel-bootstrap/`. Never write the archive into the bundle, which the next release replaces:
 
     ```sh
-    install -d -m 700 /var/backups/bos
-    (umask 077 && tar -czf /var/backups/bos/bos-secrets-$(date +%F).tar.gz -C / etc/bos/bos.env var/lib/bos/runtime)
+    (
+      set -e
+      umask 077
+      install -d -m 700 /var/backups/bos
+      stage=$(mktemp -d)
+      trap 'rm -rf "$stage"' EXIT
+      mkdir "$stage/zitadel-bootstrap"
+      $DC --profile core exec -T zitadel-login cat /zitadel/bootstrap/login-client.pat > "$stage/zitadel-bootstrap/login-client.pat"
+      test -s "$stage/zitadel-bootstrap/login-client.pat"
+      tar -czf "/var/backups/bos/bos-secrets-$(date +%F).tar.gz" -C / etc/bos/bos.env var/lib/bos/runtime -C "$stage" zitadel-bootstrap
+    )
     ```
 
 14. Run the restore drill. It takes an incremental backup, restores it into a scratch volume and prints one JSON line, `{"result":"pass",...}` on success. Set `RESTORE_RUNBOOK` to the restore runbook to check it too:
@@ -113,6 +122,28 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
     ```sh
     bash backup/restore-drill.sh
     ```
+
+### Restoring the secrets archive
+
+Not yet run on a real server. On a host that has neither `/etc/bos/bos.env` nor `/var/lib/bos/runtime`, after first install step 3's pull and before core starts: zitadel-login cannot reach ZITADEL without `login-client.pat`, and a restored instance never writes it again. The file goes back into the `bos_zitadel-bootstrap` volume owned by the login image's user (uid 1001), mode 0600: zitadel-login does not run as root, so it must own the file it reads. Replace `<archive>` with the archive's path:
+
+```sh
+(
+  set -e
+  umask 077
+  restore=$(mktemp -d)
+  trap 'rm -rf "$restore"' EXIT
+  tar -xzf <archive> -C "$restore"
+  install -d -m 700 /etc/bos /var/lib/bos
+  cp -a "$restore/etc/bos/bos.env" /etc/bos/bos.env
+  cp -a "$restore/var/lib/bos/runtime" /var/lib/bos/runtime
+  $DC --profile core run --rm --no-deps -T --user 0 --entrypoint sh -v bos_zitadel-bootstrap:/restore zitadel-login \
+    -c 'umask 077 && cat > /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat && chmod 0600 /restore/login-client.pat' \
+    < "$restore/zitadel-bootstrap/login-client.pat"
+)
+```
+
+Then restore the databases from the backups and start core as in first install step 3.
 
 ## Upgrade
 
