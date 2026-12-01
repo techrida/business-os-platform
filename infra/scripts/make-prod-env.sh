@@ -30,9 +30,9 @@
 #   --pat-expiration <rfc3339> [30 days from now, UTC midnight]: the bootstrap service account's PAT
 #   --login-pat-expiration <rfc3339> [365 days from now, UTC midnight]: the Login UI's PAT, which stays in use
 #   --smtp-url-file <path> [none]: read SMTP_URL (it holds the SMTP password) from the first line of a file; `-`
-#     reads it from stdin. Without it or --smtp-url, a run on a terminal prompts for it (hidden) when the .env has
-#     no SMTP_URL yet; otherwise SMTP_URL stays empty and compose refuses to start until it is set.
-#   --smtp-url <url>: still accepted, with a warning: the password lands in the shell history and the process list.
+#     reads it from stdin. Without it, a run on a terminal prompts for it (hidden) when the .env has no SMTP_URL
+#     yet; otherwise SMTP_URL stays empty and compose refuses to start until it is set.
+#   --smtp-url <url> is refused: the password would land in the shell history and the process list.
 #   --mail-from <addr> ['Business OS <no-reply@bos.techrida.com>']
 #   --admin-username <name> [bootstrap-admin@bos.techrida.com]
 #   --allow-any-host (no value): accept host names outside bos.techrida.com. Without it every host (from the flags or
@@ -59,7 +59,6 @@ pat_expiration=
 login_pat_expiration=
 smtp_url=
 smtp_url_file=
-smtp_url_argv=
 mail_from='Business OS <no-reply@bos.techrida.com>'
 admin_username=bootstrap-admin@bos.techrida.com
 allow_any_host=
@@ -76,6 +75,11 @@ while [ $# -gt 0 ]; do
     shift
     continue
   fi
+  # Refused before its value is looked at: by now the URL (with its password) is already in argv and the history.
+  [ "$flag" != --smtp-url ] ||
+    die "--smtp-url is refused: the SMTP password would sit in the shell history and the process list." \
+      "Use --smtp-url-file <path>, or run on a terminal without an SMTP flag for a hidden prompt." \
+      "Remove the command from your shell history and rotate the SMTP password if it was a real one."
   [ $# -ge 2 ] || die "missing value for $flag"
   # The value itself is never echoed: it may be a password inside a URL.
   [[ $2 != *$'\n'* && $2 != *$'\r'* ]] || die "the value of $flag contains a newline"
@@ -93,10 +97,6 @@ while [ $# -gt 0 ]; do
     --runtime-dir) runtime_dir=$2 ;;
     --pat-expiration) pat_expiration=$2 ;;
     --login-pat-expiration) login_pat_expiration=$2 ;;
-    --smtp-url)
-      smtp_url=$2
-      smtp_url_argv=1
-      ;;
     --smtp-url-file) smtp_url_file=$2 ;;
     --mail-from) mail_from=$2 ;;
     --admin-username) admin_username=$2 ;;
@@ -105,9 +105,8 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 
-smtp_flag=--smtp-url
+smtp_flag='the SMTP URL'
 if [ -n "$smtp_url_file" ]; then
-  [ -z "$smtp_url_argv" ] || die "pass --smtp-url or --smtp-url-file, not both"
   smtp_flag=--smtp-url-file
   # $(...) drops the trailing newlines; one trailing CR (a CRLF file) is dropped too. Never echoed. `-` reads fd 0
   # directly: opening /dev/stdin fails when stdin is a socket.
@@ -119,9 +118,6 @@ if [ -n "$smtp_url_file" ]; then
   fi
   smtp_url=${smtp_url%$'\r'}
   [[ $smtp_url != *$'\n'* && $smtp_url != *$'\r'* ]] || die "the value of --smtp-url-file contains a newline"
-elif [ -n "$smtp_url_argv" ]; then
-  echo "make-prod-env: warning: --smtp-url leaves the SMTP password in the shell history and the process list;" \
-    "use --smtp-url-file <path> (or - for stdin) instead" >&2
 fi
 
 command -v openssl >/dev/null || die "openssl is required"
@@ -186,7 +182,7 @@ if [ -z "$allow_any_host" ]; then
 fi
 
 # No SMTP flag, no SMTP_URL in the .env, and a person at a terminal: ask for it, without echoing what is typed.
-if [ -z "$smtp_url_file" ] && [ -z "$smtp_url_argv" ] && [ -z "$(unquote "${have[SMTP_URL]:-}")" ] && [ -t 0 ]; then
+if [ -z "$smtp_url_file" ] && [ -z "$(unquote "${have[SMTP_URL]:-}")" ] && [ -t 0 ]; then
   read -rs -p 'make-prod-env: SMTP_URL (smtps://user:pass@host:465; empty to set it later): ' smtp_url || smtp_url=
   echo >&2
   [[ $smtp_url != *$'\r'* ]] || die "the SMTP_URL typed contains a carriage return"
