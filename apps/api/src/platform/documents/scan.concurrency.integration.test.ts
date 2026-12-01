@@ -43,10 +43,12 @@ describe('docs.scan queue concurrency', () => {
 
   it('scans six files that take 200 ms each in about two rounds, three at a time', async () => {
     const declared = Reflect.getMetadata(WORKER_METADATA, ScanProcessor) as Partial<WorkerOptions>;
+    // scanVersion is replaced below, so the dependencies are never used; a clamav-mode processor still needs a
+    // clamd client object to be built at all.
     const processor = new ScanProcessor(
       null as never,
       null as never,
-      null as never,
+      {} as never,
       null as never,
       null as never,
     );

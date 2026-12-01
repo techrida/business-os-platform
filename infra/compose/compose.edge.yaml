@@ -1,0 +1,28 @@
+# crestiaOS edge overlay: use on top of compose.yaml + compose.prod.yaml when the host's own edge Caddy runs on the
+# external Docker network `edge` (172.30.0.0/24, edge proxy at the fixed address 172.30.0.2, owning host :443).
+#   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.prod.yaml -f infra/compose/compose.edge.yaml --profile core --profile app --profile files up -d --wait
+#
+# - caddy publishes no host port: the edge proxy reaches it over the external network as bos-caddy:443.
+# - CADDY_TLS stays internal: the edge pins BOS's internal root CA (see `export-ca.sh` in compose.prod.yaml).
+# - The edge proxy's connections arrive from 172.30.0.2, so that is the only trusted proxy; this literal wins over
+#   CADDY_TRUSTED_PROXIES in .env (which is the compose.prod.yaml default for the published-port setup).
+# - The external network has its own key (crestia-edge). The project's own `edge` network keeps compose's
+#   `<project>_edge` name (bos_edge), so the two never clash; never give the project network `name: edge`.
+# - compose.prod.yaml pins the project networks to 172.30.10.0/24 and 172.30.20.0/24, clear of 172.30.0.0/24.
+# The external network must exist before `up` (crestiaOS creates it); `config` does not check that.
+
+services:
+  caddy:
+    ports: !reset []
+    networks:
+      crestia-edge:
+        aliases:
+          - bos-caddy
+    environment:
+      CADDY_TLS: internal
+      CADDY_TRUSTED_PROXIES: 172.30.0.2/32
+
+networks:
+  crestia-edge:
+    external: true
+    name: edge

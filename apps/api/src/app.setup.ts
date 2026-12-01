@@ -51,7 +51,10 @@ export function bodyParserErrorHandler(
  *   process buffer megabytes before any guard has looked at the request.
  * - Body-parser errors: mapped to the ErrorBody shape (see bodyParserErrorHandler).
  * - Trust proxy: Caddy sits in front, so `req.ip` and `X-Forwarded-*` come from one hop we
- *   control. `1` trusts exactly one proxy; `true` would let a client spoof its address.
+ *   control. `1` trusts exactly one proxy, so `req.ip` is the rightmost `X-Forwarded-For` entry;
+ *   `true` would take the leftmost and let a client spoof its address. Caddy sends that header as
+ *   exactly `{client_ip}`, resolved with `trusted_proxies_strict` against `CADDY_TRUSTED_PROXIES`,
+ *   so behind a trusted edge `req.ip` is the real visitor and a made-up leftmost entry is dropped.
  * - No global prefix: controllers spell out `v1/...` themselves and the health routes have none.
  * - Shutdown hooks: SIGTERM closes the HTTP server, the DB pool and the metrics server cleanly.
  */

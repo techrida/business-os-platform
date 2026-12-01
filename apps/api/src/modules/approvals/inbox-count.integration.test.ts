@@ -296,6 +296,7 @@ describe('inbox count on pending requests of four workflow versions', () => {
       expect(s).not.toContain('"result"');
     }
   });
+  // Seeding 2,500 requests took over 30 s on loaded CI runners. The test counts queries, not time.
   it('returns one SQL page at 2,500 waiting, with matching count and age buckets', async () => {
     asAccountant();
     const extra = 2500 - requestIds.length;
@@ -329,7 +330,7 @@ describe('inbox count on pending requests of four workflow versions', () => {
         { documentType: 'test_memo', state: 'pending', age: 'under_day', count: requestIds.length },
       ]),
     );
-  }, 30000);
+  }, 120_000);
 });
 
 describe('directoryViewOf: the active-user set stays the answer one spec alone would get', () => {

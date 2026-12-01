@@ -34,7 +34,7 @@ export const NO_RECORD_WORDS =
   'Your roles do not include recording payments. Ask an administrator if you need to.';
 
 export const INVALID_PROOF_MESSAGE =
-  'A proof file is not ready yet. Files are checked for viruses before a payment can use them. Wait a moment, then press Record payment again. If it keeps happening, remove the file and add it again.';
+  'A proof file is not ready yet. Files are checked before a payment can use them. Wait a moment, then press Record payment again. If it keeps happening, remove the file and add it again.';
 
 export const NOT_FOUND_MESSAGE =
   'We could not find that customer. Reload the page and choose the customer again.';

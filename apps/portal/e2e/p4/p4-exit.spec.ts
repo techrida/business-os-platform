@@ -134,7 +134,7 @@ test('vendor quotation and invoice uploads reach the actual workspace inboxes wi
       }).toPass({ timeout: 120_000 });
       await expect(row).toHaveCount(1);
       await expect(row).toContainText('Against an order');
-      await expect(row).toContainText('Scanned clean');
+      await expect(row).toContainText('Checks passed');
     });
   } finally {
     await Promise.all(opened.map(({ context }) => context.close()));

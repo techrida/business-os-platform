@@ -12,8 +12,6 @@ lap() { echo "qa-up: $1 at +$(( $(date +%s) - t0 )) s"; }
 
 step "env, hosts"
 bash infra/scripts/make-dev-env.sh
-# The example line for the Postal webhook secret is empty and config validation refuses an empty value.
-sed -i "s/^POSTAL_WEBHOOK_SECRET=\$/POSTAL_WEBHOOK_SECRET=$(openssl rand -hex 16)/" .env
 # Node and curl resolve *.localhost through /etc/hosts here; Chromium does it by itself.
 echo "127.0.0.1 app.localhost auth.localhost api.localhost mail.localhost portal.localhost" | sudo tee -a /etc/hosts >/dev/null
 mkdir -p .dev

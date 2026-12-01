@@ -835,7 +835,7 @@ export function PaymentForm({
 
         <Panel
           title={<SectionTitle eyebrow="02 · The proof">Proof of payment</SectionTitle>}
-          description={`A bank slip or receipt, as a PDF or a picture, up to ${MAX_PROOFS} files. Each file is checked for viruses before the payment can use it.`}
+          description={`A bank slip or receipt, as a PDF or a picture, up to ${MAX_PROOFS} files. Each file is checked before the payment can use it.`}
         >
           <Field
             label="Add proof files"
