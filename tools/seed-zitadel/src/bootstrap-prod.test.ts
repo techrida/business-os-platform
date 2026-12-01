@@ -1170,6 +1170,26 @@ describe('finalizeProdBootstrap', () => {
     expect(removed).toEqual([]);
   });
 
+  it('retires the recorded first-instance admin even when ZITADEL_ADMIN_USERNAME now names the service account', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    await finalizeProdBootstrap({ ...deps, adminUsername: BOOTSTRAP_SA_USER });
+    expect(api.deactivated.has(api.userIdOf(ADMIN_USERNAME))).toBe(true);
+    expect(removed).toEqual(['/zitadel/admin/admin.pat']);
+  });
+
+  it('refuses without a recorded first-instance admin even when ZITADEL_ADMIN_USERNAME names the service account', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    await expect(
+      finalizeProdBootstrap({
+        ...deps,
+        adminUsername: BOOTSTRAP_SA_USER,
+        bootstrap: { ...deps.bootstrap, firstInstanceAdminUserId: undefined },
+      }),
+    ).rejects.toThrow(/--admin-already-retired/);
+    expect(api.deactivated.size).toBe(0);
+    expect(removed).toEqual([]);
+  });
+
   it('has a role list that still contains the founder role', () => {
     expect(PROJECT_ROLES).toContain(FIRST_ADMIN_ROLE);
   });
