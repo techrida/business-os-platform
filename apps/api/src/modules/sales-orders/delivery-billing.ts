@@ -52,10 +52,9 @@ import type { Actor, TxScope } from '../../platform/db/tx';
 import { newestNonRejected } from '../../platform/documents/documents.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import type { NotifyService } from '../../platform/notify/notify.service';
+import { UAT_WAIVER_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import type { LedgerService } from '../ledger/ledger.service';
 
-/** The approval document type whose approved request stands in for sign-off evidence (trigger `waiver_approved`). */
-export const UAT_WAIVER_DOCUMENT_TYPE = 'uat_waiver';
 const AUDIT_ENTITY = 'sales_orders';
 const AUDIT_ACTION = 'sales_order.line_billable_from_delivery';
 /** The key record: one audit row per key, entity id = the canonical key. */
@@ -356,9 +355,10 @@ async function assertBillingMilestone(
  * Every id is a document of this entity that is not removed and whose newest non-rejected version is not infected
  * (a file with no version yet or still scanning passes: the invoice step keeps its own clean-file rule). One 422 for
  * each failure, so nothing is learned about files of another entity. Ids are matched lower-cased and versions are
- * grouped by the ids the database answers, so a case variant of an infected file's id cannot slip past.
+ * grouped by the ids the database answers, so a case variant of an infected file's id cannot slip past. The projects
+ * handover submit uses it too (the same X8 rule).
  */
-async function assertLiveCleanDocuments(
+export async function assertLiveCleanDocuments(
   tx: DbTransaction,
   scope: TxScope,
   documentIds: readonly string[],

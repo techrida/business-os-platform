@@ -29,14 +29,7 @@ import {
   type Permission,
   type SaveHandoverBody,
 } from '@bos/contracts';
-import {
-  documentVersions,
-  documents,
-  projectHandovers,
-  quotations,
-  salesOrders,
-  scoped,
-} from '@bos/db';
+import { projectHandovers, quotations, salesOrders, scoped } from '@bos/db';
 import {
   BadRequestException,
   ConflictException,
@@ -47,7 +40,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -56,11 +49,11 @@ import { type Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
-import { newestNonRejected } from '../../platform/documents/documents.service';
 import { NotifyService } from '../../platform/notify/notify.service';
+import { assertLiveCleanDocuments } from '../sales-orders/delivery-billing';
 import { withProjectTx } from './project-lock';
 import { ProjectsCaller } from './projects.caller';
-import { ProjectsLifecycleService } from './projects-lifecycle.service';
+import { assertActiveMember, ProjectsLifecycleService } from './projects-lifecycle.service';
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const HANDOVERS_CLOCK = Symbol('HANDOVERS_CLOCK');
@@ -89,11 +82,6 @@ const forbidden = (reason: string) =>
   new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason });
 const staleVersion = () =>
   new ConflictException('This record was changed by someone else; reload it and try again');
-const invalidEvidence = () =>
-  unprocessable(
-    'invalid_evidence_document',
-    'An evidence file is not a live, clean document of this entity',
-  );
 const notEditable = () =>
   conflict('handover_not_editable', 'The handover can change only while it is a draft or returned');
 const notSubmitted = () =>
@@ -293,7 +281,7 @@ export class HandoversService {
           ? row.proposedProjectManagerUserId
           : body.proposedProjectManagerUserId;
       if (proposed !== null && proposed !== row.proposedProjectManagerUserId) {
-        await this.assertActiveStaff(tx, scope, proposed);
+        await assertActiveMember(tx, scope, proposed);
       }
       const updated = await updateVersioned(tx, projectHandovers, row.id, row.version, {
         checklist: body.checklist,
@@ -351,7 +339,7 @@ export class HandoversService {
       if (pm === null) {
         throw unprocessable('project_manager_required', 'Propose a Project Manager first');
       }
-      await this.assertActiveStaff(tx, scope, pm);
+      await assertActiveMember(tx, scope, pm);
       const updated = await updateVersioned(tx, projectHandovers, row.id, row.version, {
         status: 'submitted',
         submittedAt: now,
@@ -447,7 +435,7 @@ export class HandoversService {
           'This person is already the proposed Project Manager',
         );
       }
-      await this.assertActiveStaff(tx, scope, body.projectManagerUserId);
+      await assertActiveMember(tx, scope, body.projectManagerUserId);
       const updated = await updateVersioned(tx, projectHandovers, row.id, row.version, {
         proposedProjectManagerUserId: body.projectManagerUserId,
         updatedAt: now,
@@ -580,8 +568,9 @@ export class HandoversService {
     const order = await this.loadOrder(tx, scope, row.salesOrderId);
     if (order === undefined) throw orderNotFound();
     const pm = row.proposedProjectManagerUserId;
-    if (pm === null)
+    if (pm === null) {
       throw unprocessable('project_manager_required', 'Propose a Project Manager first');
+    }
     const customerPartyId = row.customerPartyId;
     if (customerPartyId === null) throw new Error('handover customer is null');
     const checklist = checklistOf(row);
@@ -739,65 +728,5 @@ export class HandoversService {
     );
     const name = r.rows[0]?.legal_name?.trim();
     return name === undefined || name.length === 0 ? null : name;
-  }
-
-  /** The proposed PM must be an active staff member of this entity (the lifecycle service's rule). */
-  private async assertActiveStaff(
-    tx: DbTransaction,
-    scope: TxScope,
-    userId: string,
-  ): Promise<void> {
-    const rows = await tx.execute<{ ok: number }>(
-      sql`SELECT 1 AS ok FROM app.user_entities ue
-            JOIN app.users u ON u.tenant_id = ue.tenant_id AND u.id = ue.user_id
-           WHERE ue.tenant_id = ${scope.tenantId} AND ue.organization_id = ${scope.organizationId}
-             AND ue.user_id = ${userId} AND u.status = 'active'`,
-    );
-    if (rows.rows.length === 0) {
-      throw unprocessable(
-        'invalid_project_manager',
-        'The Project Manager must be an active staff member of this entity',
-      );
-    }
-  }
-}
-
-/**
- * Every id is a document of this entity that is not removed and whose newest non-rejected version is not infected.
- * Copied from sales-orders/delivery-billing.ts (not exported there), the same X8 rule; one 422 for each failure, so
- * nothing is learned about files of another entity. Ids are compared in canonical (lowercase) form: Postgres reads
- * a uuid in any case and returns it lowercase, so a mixed-case id must not slip past the version check.
- */
-async function assertLiveCleanDocuments(
-  tx: DbTransaction,
-  scope: TxScope,
-  documentIds: readonly string[],
-): Promise<void> {
-  const ids = [...new Set(documentIds.map((id) => id.toLowerCase()))];
-  if (ids.length === 0) return;
-  const live = await tx
-    .select({ id: documents.id })
-    .from(documents)
-    .where(
-      scoped(scope).where(documents, and(inArray(documents.id, ids), isNull(documents.removedAt))),
-    );
-  const liveIds = new Set(live.map((d) => d.id.toLowerCase()));
-  if (!ids.every((id) => liveIds.has(id))) throw invalidEvidence();
-  const versions = await tx
-    .select({
-      documentId: documentVersions.documentId,
-      version: documentVersions.version,
-      status: documentVersions.status,
-    })
-    .from(documentVersions)
-    .where(scoped(scope).where(documentVersions, inArray(documentVersions.documentId, ids)));
-  const byDocument = new Map<string, typeof versions>();
-  for (const v of versions) {
-    const key = v.documentId.toLowerCase();
-    byDocument.set(key, [...(byDocument.get(key) ?? []), v]);
-  }
-  for (const id of ids) {
-    const newest = newestNonRejected(byDocument.get(id) ?? []);
-    if (newest?.status === 'infected') throw invalidEvidence();
   }
 }

@@ -18,13 +18,11 @@ import type { AuditService } from '../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import { readTxContext } from '../../platform/documents/tx-context';
+import { PROJECT_CANCELLATION_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import type { ApprovalSubject } from '../approvals/requests.service';
 import { mapProjectDbError } from './pg-errors';
 import { lockProject } from './project-lock';
-import {
-  PROJECT_CANCELLATION_DOCUMENT_TYPE,
-  type ProjectsLifecycleService,
-} from './projects-lifecycle.service';
+import type { ProjectsLifecycleService } from './projects-lifecycle.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AUDIT_ENTITY = 'projects';

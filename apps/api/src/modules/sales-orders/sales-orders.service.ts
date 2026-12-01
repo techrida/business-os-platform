@@ -212,7 +212,8 @@ export class SalesOrdersService {
   /**
    * P5 delivery billing (D-P5-06): a customer sign-off or an approved UAT waiver makes the order's schedule line
    * `scheduleLineSeq` billable, in the CALLER's transaction (no withTx, no retry; see delivery-billing.ts for the
-   * rules and error codes). Idempotent on `input.idempotencyKey`. Any actor, a system or portal one included.
+   * rules and error codes). Idempotent on `input.idempotencyKey` alone (any actor, any order; the same key with
+   * another body is 422), serialised by an advisory lock on the key. Any actor, a system or portal one included.
    */
   async markBillableFromDelivery(
     tx: DbTransaction,
@@ -232,7 +233,8 @@ export class SalesOrdersService {
   /**
    * P5 change-request amendment (S2): applies an approved CR's PRE-VAT price delta to a confirmed order, in the
    * CALLER's transaction (no withTx, no retry; see cr-amendment.ts for the modes and error codes). Idempotent on the
-   * change request id, per actor: apply a CR as one stable actor. Any actor, a system one included.
+   * change request id alone (any actor, any order; a CR amends one order once), serialised by an advisory lock on the
+   * change request. Any actor, a system one included.
    */
   async applyChangeRequestAmendment(
     tx: DbTransaction,

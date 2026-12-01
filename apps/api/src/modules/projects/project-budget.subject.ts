@@ -15,12 +15,9 @@ import type { AuditService } from '../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
 import { readTxContext } from '../../platform/documents/tx-context';
+import { PROJECT_BUDGET_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import type { ApprovalSubject } from '../approvals/requests.service';
-import {
-  applyBudgetDecision,
-  PROJECT_BUDGET_DOCUMENT_TYPE,
-  type BudgetOutcome,
-} from './budget-writes';
+import { applyBudgetDecision, type BudgetOutcome } from './budget-writes';
 import { mapProjectDbError } from './pg-errors';
 import type { ProjectsLifecycleService } from './projects-lifecycle.service';
 

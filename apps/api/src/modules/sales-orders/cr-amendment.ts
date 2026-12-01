@@ -53,11 +53,10 @@ import { loadTaxCodePeriods } from '../quotations/pricing/tax-codes.resolver';
 import type { DeliveryBillingDeps } from './delivery-billing';
 
 /** The per-order audit action every application writes (the business record, meta {changeRequestId, mode, ...}). */
-export const CR_AMENDED_ACTION = 'sales_order.cr_amended';
-const AUDIT_ACTION = CR_AMENDED_ACTION;
+const AUDIT_ACTION = 'sales_order.cr_amended';
 const AUDIT_ENTITY = 'sales_orders';
 /** The CR-scoped audit row every application writes once: meta {salesOrderId, requestHash, result}, the replay record. */
-export const CR_APPLIED_ACTION = 'change_request.sales_order_amended';
+const CR_APPLIED_ACTION = 'change_request.sales_order_amended';
 const CR_AUDIT_ENTITY = 'change_request';
 /** One page of the CR's audit rows: only this function writes them, one per CR. */
 const CR_AUDIT_PAGE = 50;
@@ -242,7 +241,7 @@ async function priorApplication(
 }
 
 /** The bucket's VAT on `base`, rounded once per tax code (money-rules' computeTaxBuckets). */
-export function bucketVat(base: Dec, taxCode: TaxCode): Dec {
+function bucketVat(base: Dec, taxCode: TaxCode): Dec {
   return computeTaxBuckets([{ taxable: base, taxCode }]).buckets[0]!.vat;
 }
 
@@ -389,8 +388,9 @@ async function writeOrder(
     .set({ base: money(newBase), tax: money(newTax) })
     .where(scoped(scope).where(salesOrderTaxSummary, eq(salesOrderTaxSummary.id, row.id)))
     .returning({ id: salesOrderTaxSummary.id });
-  if (moved.length === 0)
+  if (moved.length === 0) {
     throw new Error(`tax summary row ${row.id} vanished under the order lock`);
+  }
   await updateVersioned(tx, salesOrders, order.id, order.version, {
     subtotal: money(totals.subtotal),
     taxableAmount: money(totals.taxable),

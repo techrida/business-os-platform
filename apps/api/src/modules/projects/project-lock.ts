@@ -12,9 +12,10 @@ import { projects, scoped } from '@bos/db';
 import { NotFoundException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 
+import { dbBusyKindOf } from '../../platform/db/busy';
 import { type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
-import { mapProjectDbError, projectPgError } from './pg-errors';
+import { mapProjectDbError } from './pg-errors';
 
 export type ProjectRow = typeof projects.$inferSelect;
 
@@ -59,7 +60,7 @@ export async function withProjectTx<T>(
     try {
       return await withTx(db, scope, actor, fn, { audit: 'lazy' });
     } catch (error) {
-      if (projectPgError(error)?.code === '40P01' && attempt < PROJECT_TX_TRIES) continue;
+      if (dbBusyKindOf(error) === 'deadlock' && attempt < PROJECT_TX_TRIES) continue;
       mapProjectDbError(error);
     }
   }

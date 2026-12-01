@@ -24,7 +24,7 @@ import {
 } from '@bos/contracts';
 import { projectBudgetLines, projectBudgets, scoped } from '@bos/db';
 import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, ne, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../../platform/audit/audit.service';
 import type { DbTransaction } from '../../platform/db/db.module';
@@ -33,8 +33,6 @@ import { PROJECT_BUDGET_DOCUMENT_TYPE } from '../access-settings/access-catalogu
 import type { ApprovalsService } from '../approvals/requests.service';
 import { lockProject, type ProjectRow } from './project-lock';
 import type { ProjectsLifecycleService } from './projects-lifecycle.service';
-
-export { PROJECT_BUDGET_DOCUMENT_TYPE };
 
 export type BudgetRow = typeof projectBudgets.$inferSelect;
 export type BudgetLineRow = typeof projectBudgetLines.$inferSelect;
@@ -671,24 +669,15 @@ export async function applyBudgetDecision(
   return approved;
 }
 
-/** The ids of the given project's budget versions in `statuses` (reads for the DTO's variance). */
+/** Every budget version of the project, in revision order. */
 export function budgetsOfProject(
   tx: DbTransaction,
   scope: TxScope,
   projectId: string,
-  statuses?: BudgetRow['status'][],
 ): Promise<BudgetRow[]> {
   return tx
     .select()
     .from(projectBudgets)
-    .where(
-      scoped(scope).where(
-        projectBudgets,
-        and(
-          eq(projectBudgets.projectId, projectId),
-          statuses === undefined ? undefined : inArray(projectBudgets.status, statuses),
-        ),
-      ),
-    )
+    .where(scoped(scope).where(projectBudgets, eq(projectBudgets.projectId, projectId)))
     .orderBy(asc(projectBudgets.revisionNo));
 }

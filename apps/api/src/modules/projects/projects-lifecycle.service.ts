@@ -72,9 +72,6 @@ import { ProjectsCaller } from './projects.caller';
 /** Injection token for a test clock; production falls back to the system time. */
 export const PROJECTS_CLOCK = Symbol('PROJECTS_CLOCK');
 
-/** The approval document type that cancels a project (0226), re-exported for the projects module's callers. */
-export { PROJECT_CANCELLATION_DOCUMENT_TYPE };
-
 /** The numbering series of projects: PRJ-2083/84-00001. */
 export const PROJECT_SERIES = 'PRJ';
 /** The team role of the project's manager (H8). */
@@ -239,7 +236,8 @@ export class ProjectsLifecycleService {
     @Optional()
     @Inject(PROJECTS_CLOCK)
     private readonly clock: () => Date = () => new Date(),
-    // Optional and last: only requestCancellation needs the engine, and positional constructions keep compiling.
+    // Optional and last: only requestCancellation and applyApprovedCrPlanAndBudgetRevision (when it is given a
+    // budget) need the engine, and positional constructions keep compiling.
     @Optional() private readonly approvals?: ApprovalsService,
   ) {}
 
@@ -481,7 +479,7 @@ export class ProjectsLifecycleService {
       if (row.projectManagerUserId === projectManagerUserId) {
         throw conflict('project_manager_unchanged', 'This person already manages the project');
       }
-      await this.assertActiveMember(tx, scope, projectManagerUserId);
+      await assertActiveMember(tx, scope, projectManagerUserId);
       const updated = await updateVersioned(tx, projects, row.id, row.version, {
         projectManagerUserId,
         updatedAt: now,
@@ -607,12 +605,12 @@ export class ProjectsLifecycleService {
         tx,
         { command: 'project.create_manual', key: idempotencyKey, body },
         async () => {
-          const reason = (body.reason as string | undefined)?.trim() ?? '';
+          const reason = body.reason.trim();
           if (reason.length === 0) {
             throw unprocessable('reason_required', 'A project made by hand needs a reason');
           }
-          // Lower-cased here, not before withIdempotency, so the stored request body stays as sent. The order's
-          // customer is compared as a string below; the other ids reach Postgres uuid columns, which ignore case.
+          // The contract lower-cases ids at parse; lower-cased again here for a caller that skips the parse. The
+          // order's customer is compared as a string below; the other ids reach Postgres uuid columns, which ignore case.
           const customerPartyId = body.customerPartyId.toLowerCase();
           const projectManagerUserId = body.projectManagerUserId.toLowerCase();
           let quotationId: string | null = null;
@@ -646,7 +644,7 @@ export class ProjectsLifecycleService {
             customerPartyId,
             body.customerContactId ?? null,
           );
-          await this.assertActiveMember(tx, scope, projectManagerUserId);
+          await assertActiveMember(tx, scope, projectManagerUserId);
           const row = await this.createProjectRows(tx, scope, actor, {
             name: body.name,
             type: body.type,
@@ -1102,8 +1100,9 @@ export class ProjectsLifecycleService {
     },
   ): Promise<ProjectRow> {
     if (row.version !== expectedVersion) throw staleVersion();
-    if (spec.skipPendingCancellation !== true)
+    if (spec.skipPendingCancellation !== true) {
       await this.assertNoPendingCancellation(tx, scope, row.id);
+    }
     if (!spec.from.includes(row.status) || !canMoveProject(row.status, spec.to)) {
       throw conflict(
         'invalid_transition',
@@ -1171,7 +1170,8 @@ export class ProjectsLifecycleService {
    * The stored result of an earlier revision for this change request, from the meta of its project.plan_revised
    * audit row, or null. bos_app reads the audit trail only through audit.read_events (forward pages by id, filtered
    * by entity), so the pages are walked here and the action and change request matched in code. Runs in the
-   * caller's transaction, so it also sees a revision made earlier in the same transaction.
+   * caller's transaction, so it also sees a revision made earlier in the same transaction. `changeRequestId` comes
+   * lower-cased from its one caller; the stored one is lower-cased here.
    */
   private async planRevisionOf(
     tx: DbTransaction,
@@ -1197,7 +1197,7 @@ export class ProjectsLifecycleService {
         } | null;
         if (
           typeof meta?.changeRequestId === 'string' &&
-          meta.changeRequestId.toLowerCase() === changeRequestId.toLowerCase() &&
+          meta.changeRequestId.toLowerCase() === changeRequestId &&
           meta.result !== undefined
         ) {
           return meta.result;
@@ -1300,27 +1300,6 @@ export class ProjectsLifecycleService {
     return row;
   }
 
-  /** The person must be an active staff member of this entity to manage its project (or, with a code, to join it). */
-  private async assertActiveMember(
-    tx: DbTransaction,
-    scope: TxScope,
-    userId: string,
-    refusal: { code: string; message: string } = {
-      code: 'invalid_project_manager',
-      message: 'The Project Manager must be an active staff member of this entity',
-    },
-  ): Promise<void> {
-    const rows = await tx.execute<{ ok: number }>(
-      sql`SELECT 1 AS ok FROM app.user_entities ue
-            JOIN app.users u ON u.tenant_id = ue.tenant_id AND u.id = ue.user_id
-           WHERE ue.tenant_id = ${scope.tenantId} AND ue.organization_id = ${scope.organizationId}
-             AND ue.user_id = ${userId} AND u.status = 'active'`,
-    );
-    if (rows.rows.length === 0) {
-      throw unprocessable(refusal.code, refusal.message);
-    }
-  }
-
   /** The project's team as the DTO shows it, oldest member first. */
   private async teamOf(
     tx: DbTransaction,
@@ -1359,7 +1338,7 @@ export class ProjectsLifecycleService {
       );
     }
     for (const member of team) {
-      await this.assertActiveMember(tx, scope, member.userId, {
+      await assertActiveMember(tx, scope, member.userId, {
         code: 'invalid_team_member',
         message: 'Every team member must be an active staff member of this entity',
       });
@@ -1445,11 +1424,6 @@ export class ProjectsLifecycleService {
   }
 
   private async dto(tx: DbTransaction, scope: TxScope, row: ProjectRow): Promise<ProjectDto> {
-    const team = await tx
-      .select()
-      .from(projectTeamMembers)
-      .where(scoped(scope).where(projectTeamMembers, eq(projectTeamMembers.projectId, row.id)))
-      .orderBy(asc(projectTeamMembers.joinedOn), asc(projectTeamMembers.createdAt));
     return {
       id: row.id,
       code: row.code,
@@ -1474,15 +1448,35 @@ export class ProjectsLifecycleService {
       planVersion: row.planVersion,
       cancelledAt: row.cancelledAt?.toISOString() ?? null,
       cancelReason: row.cancelReason,
-      team: team.map((m) => ({
-        userId: m.userId,
-        projectRole: m.projectRole,
-        joinedOn: m.joinedOn,
-      })),
+      team: await this.teamOf(tx, scope, row.id),
       closure: await this.closure(tx, scope, row.id),
       version: row.version,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
+  }
+}
+
+/**
+ * The person must be an active staff member of this entity to manage its project (or, with a code, to join it).
+ * The handover applies the same rule to its proposed Project Manager.
+ */
+export async function assertActiveMember(
+  tx: DbTransaction,
+  scope: TxScope,
+  userId: string,
+  refusal: { code: string; message: string } = {
+    code: 'invalid_project_manager',
+    message: 'The Project Manager must be an active staff member of this entity',
+  },
+): Promise<void> {
+  const rows = await tx.execute<{ ok: number }>(
+    sql`SELECT 1 AS ok FROM app.user_entities ue
+          JOIN app.users u ON u.tenant_id = ue.tenant_id AND u.id = ue.user_id
+         WHERE ue.tenant_id = ${scope.tenantId} AND ue.organization_id = ${scope.organizationId}
+           AND ue.user_id = ${userId} AND u.status = 'active'`,
+  );
+  if (rows.rows.length === 0) {
+    throw unprocessable(refusal.code, refusal.message);
   }
 }
