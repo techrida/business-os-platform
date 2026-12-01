@@ -91,7 +91,7 @@ async function signedDocument(sessionId: string) {
   return documentId;
 }
 
-async function sent(billing = true, trigger: 'uat' | 'delivery' = 'uat') {
+async function sent(billing = true, trigger: 'uat' | 'delivery' = 'uat', customerVisible = false) {
   f.as('pmo');
   const customerPartyId = await f.seedCustomer();
   const order = billing ? await f.seedConfirmedSalesOrder(customerPartyId) : null;
@@ -117,6 +117,7 @@ async function sent(billing = true, trigger: 'uat' | 'delivery' = 'uat') {
         projectId,
         seq: 1,
         title: 'Delivery',
+        customerVisible,
         salesOrderId: order.salesOrderId,
         salesOrderScheduleLineSeq: 2,
         billingStatus: 'pending',
@@ -463,21 +464,25 @@ it('requires signed evidence when critical observations defer billable acceptanc
     observations: [],
   });
 });
-it('returns only portal contract fields for observations and decisions', async () => {
-  const s = await sent();
-  const observation = await addCritical(s);
-  expect(PortalUatSessionSchema.shape.observations.element.parse(observation)).toEqual(observation);
-  const decision = await decide(
-    { ...s, expectedVersion: s.expectedVersion + 1 },
-    'accept_with_observations',
-    [obs('minor')],
-  );
-  expect(PortalUatSessionSchema.parse(decision)).toEqual(decision);
-  expect(decision.milestoneTitle).toBe('Delivery');
-  expect(decision.observations).toContainEqual(observation);
-});
-it('bills a second milestone by waiver and the first by its signed acceptance', async () => {
-  const a = await sent();
+it.each([false, true])(
+  'returns portal fields and respects customerVisible=%s in decision titles',
+  async (customerVisible) => {
+    const s = await sent(true, 'uat', customerVisible);
+    const observation = await addCritical(s);
+    expect(PortalUatSessionSchema.shape.observations.element.parse(observation)).toEqual(
+      observation,
+    );
+    const decision = await decide(
+      { ...s, expectedVersion: s.expectedVersion + 1 },
+      'accept_with_observations',
+      [obs('minor')],
+    );
+    expect(PortalUatSessionSchema.parse(decision)).toEqual(decision);
+    expect(decision.milestoneTitle).toBe(customerVisible ? 'Delivery' : null);
+    expect(decision.observations).toContainEqual(observation);
+  },
+);
+async function addSecondBillingMilestone(a: Sent) {
   const salesOrderId = (await milestone(a.milestoneId))!.salesOrderId!;
   const milestoneId = randomUUID();
   await f.systemTx(async (tx) => {
@@ -498,6 +503,53 @@ it('bills a second milestone by waiver and the first by its signed acceptance', 
       billingStatus: 'pending',
     });
   });
+  return milestoneId;
+}
+it.each(['unsigned', 'signed'] as const)(
+  'resolves the last observation without billing a later milestone for %s project acceptance',
+  async (signature) => {
+    const project = await sent(true, 'delivery');
+    const session = await anotherSession(project);
+    const decision = await decide(
+      { ...session, signedDocumentId: signature === 'signed' ? session.signedDocumentId : null },
+      'accept_with_observations',
+      [obs()],
+    );
+    const later = await addSecondBillingMilestone(project);
+    const bill = vi.spyOn(sales, 'markBillableFromDelivery');
+    const resolved = await service.resolveObservation(
+      session.sessionId,
+      decision.observations[0]!.id,
+      'fixed',
+      (await service.get(session.sessionId)).version,
+    );
+    expect(resolved.observations[0]?.status).toBe('fixed');
+    expect(bill).not.toHaveBeenCalled();
+    expect(await milestone(later)).toMatchObject({ billingStatus: 'pending' });
+  },
+);
+it('approves a waiver and bills the newer signed session after an unsigned project acceptance', async () => {
+  const project = await sent(true, 'delivery');
+  const observation = await addCritical(project);
+  const older = await anotherSession(project);
+  await decide({ ...older, signedDocumentId: null }, 'accept');
+  const later = await addSecondBillingMilestone(project);
+  const newer = await anotherSession(project, later);
+  await decide(newer, 'accept');
+  const waiver = await request(project, [observation.id]);
+  const bill = vi.spyOn(sales, 'markBillableFromDelivery');
+  await act(waiver.approvalRequestId, 'approve');
+  expect(bill).toHaveBeenCalledTimes(1);
+  expect(bill.mock.calls[0]?.[3]).toMatchObject({
+    milestoneId: later,
+    evidenceDocumentIds: [newer.signedDocumentId],
+    idempotencyKey: `uat-sign-off:${newer.sessionId}:${later}`,
+  });
+  expect(await milestone(later)).toMatchObject({ billingStatus: 'billable' });
+});
+it('bills a second milestone by waiver and the first by its signed acceptance', async () => {
+  const a = await sent();
+  const milestoneId = await addSecondBillingMilestone(a);
   const b = await anotherSession(a, milestoneId);
   const decision = await decide(b, 'accept_with_observations', [obs()]);
   await decide(a, 'accept');
