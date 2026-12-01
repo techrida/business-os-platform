@@ -11,7 +11,6 @@ import { randomUUID } from 'node:crypto';
 import { type ProjectBudgetDraft } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -21,7 +20,6 @@ import {
   PROJECT_BUDGET_WORKFLOW_SPEC,
 } from '../access-settings/access-catalogue';
 import { ProjectBudgetSubject } from './project-budget.subject';
-import { lockProject } from './project-lock';
 import {
   PROJECT_CANCELLATION_DOCUMENT_TYPE,
   type CrPlanAndBudgetRevisionInput,
@@ -90,15 +88,24 @@ const revision: ProjectBudgetDraft = {
   totalNpr: '1250.00',
 };
 
-/** An active project (approved baseline) planned from 2026-12-01 to 2027-01-31. */
+/**
+ * An active project (approved baseline) planned from 2026-12-01 to 2027-01-31: the PM sets the dates through
+ * updatePlan while it is Planned (the only way after creation), then it is activated like seedProject('active').
+ */
 async function activeProjectWithPlan(): Promise<string> {
-  const { projectId } = await f.seedProject('active');
-  await f.projectTx(async (tx) => {
-    await lockProject(tx, f.scope, projectId);
-    await tx.execute(sql`UPDATE app.projects
-        SET planned_start = '2026-12-01', planned_end = '2027-01-31', version = version + 1
-        WHERE id = ${projectId}`);
+  const { projectId } = await f.seedProject('planned');
+  f.as('pm');
+  const v = async () => (await f.readProject(projectId)).version;
+  await f.lifecycle.updatePlan(projectId, {
+    expectedVersion: await v(),
+    plannedStart: '2026-12-01',
+    plannedEnd: '2027-01-31',
   });
+  await f.seedApprovedBaseline(projectId);
+  await f.projectTx((tx) =>
+    f.lifecycle.recordBaselineApproved(tx, f.scope, { projectId, at: new Date() }),
+  );
+  await f.lifecycle.activate(projectId, { expectedVersion: await v() });
   return projectId;
 }
 

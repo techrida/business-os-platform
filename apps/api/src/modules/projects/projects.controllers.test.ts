@@ -48,6 +48,7 @@ function mocks() {
       createManual: fn(),
       get: fn(),
       markPlanned: fn(),
+      updatePlan: fn(),
       activate: fn(),
       hold: fn(),
       resume: fn(),
@@ -111,6 +112,7 @@ const ROUTES: [ControllerClass, string, RequestMethod, string, string][] = [
   [ProjectsController, 'createManual', RequestMethod.POST, '/', 'project.create'],
   [ProjectsController, 'detail', RequestMethod.GET, ':id', 'project.read'],
   [ProjectsController, 'markPlanned', RequestMethod.POST, ':id/plan', 'project.write'],
+  [ProjectsController, 'updatePlan', RequestMethod.PATCH, ':id/plan', 'project.write'],
   [ProjectsController, 'activate', RequestMethod.POST, ':id/activate', 'project.activate'],
   [ProjectsController, 'hold', RequestMethod.POST, ':id/hold', 'project.hold'],
   [ProjectsController, 'resume', RequestMethod.POST, ':id/resume', 'project.hold'],
@@ -304,6 +306,42 @@ const COMMANDS: [
         [{}, { ...body, expectedVersion: 0 }, { ...body, extra: true }],
       ] as const,
   ),
+  [
+    'project updatePlan',
+    (c, b) => c.projectsController.updatePlan(ID, b),
+    {
+      expectedVersion: 2,
+      name: ' Site upgrade ',
+      plannedStart: '2026-12-01',
+      plannedEnd: '2027-01-31',
+      team: [{ userId: VID, projectRole: 'Engineer', joinedOn: '2026-12-01' }],
+    },
+    (c) => c.lifecycle.updatePlan,
+    [
+      ID,
+      {
+        expectedVersion: 2,
+        name: 'Site upgrade',
+        plannedStart: '2026-12-01',
+        plannedEnd: '2027-01-31',
+        team: [{ userId: VID, projectRole: 'Engineer', joinedOn: '2026-12-01' }],
+      },
+    ],
+    // A missing version, an end before the start, a bad date, a person twice and an unknown key.
+    [
+      { plannedStart: '2026-12-01' },
+      { expectedVersion: 1, plannedStart: '2027-01-31', plannedEnd: '2026-12-01' },
+      { expectedVersion: 1, plannedEnd: '31/01/2027' },
+      {
+        expectedVersion: 1,
+        team: [
+          { userId: VID, projectRole: 'Engineer', joinedOn: '2026-12-01' },
+          { userId: VID, projectRole: 'Lead', joinedOn: '2026-12-01' },
+        ],
+      },
+      { expectedVersion: 1, plannedStatus: 'active' },
+    ],
+  ],
   [
     'project requestCancellation',
     (c, b, k) => c.projectsController.requestCancellation(ID, k, b),
