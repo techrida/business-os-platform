@@ -34,7 +34,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { waitForWaiters } from '../../../test/support/race';
+import { outcomeOf, waitForWaiters } from '../../../test/support/race';
 import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
@@ -478,6 +478,15 @@ const amendAudits = async (orderId: string) =>
     )
   ).rows;
 
+/** The CR-scoped replay rows of one change request (entity 'change_request'). */
+const crAudits = async (crId: string) =>
+  (
+    await ownerPool.query<{ action: string; meta: Record<string, unknown> }>(
+      `SELECT action, meta FROM audit.audit_events WHERE entity_type = 'change_request' AND entity_id = $1`,
+      [crId],
+    )
+  ).rows;
+
 const creditNoteNotices = (crId: string) =>
   notify.notifyRole.mock.calls.filter((call) => {
     const n = (call as unknown[])[2] as { dedupeKey?: string } | undefined;
@@ -632,6 +641,68 @@ describe('SalesOrdersService.applyChangeRequestAmendment: increase', () => {
       ),
     ).toEqual({ mode: 'credit_note_required', salesOrderId: orderId, replayed: true });
     expect(creditNoteNotices(descope.changeRequestId)).toHaveLength(1);
+  });
+
+  it('replays a CR named with its order and CR ids in upper case: the first result, no second line or schedule line', async () => {
+    const orderId = await confirmedOrderId();
+    const cr = amendment(orderId);
+    const first = await amend(cr);
+    expect(first).toMatchObject({ mode: 'appended', scheduleLineSeq: 4, replayed: false });
+    const before = await orderRow(orderId);
+    expect(
+      await amend({
+        ...cr,
+        salesOrderId: orderId.toUpperCase(),
+        changeRequestId: cr.changeRequestId.toUpperCase(),
+      }),
+    ).toEqual({ ...first, replayed: true });
+    expect(await soLines(orderId)).toHaveLength(2);
+    expect(await lineRows(orderId)).toHaveLength(4);
+    expect(await orderRow(orderId)).toEqual(before);
+    expect(await amendAudits(orderId)).toHaveLength(1);
+    expect(await crAudits(cr.changeRequestId)).toHaveLength(1);
+  });
+
+  it('amends one order per CR: the same CR naming a second order is 422 change_request_reused and leaves that order unchanged', async () => {
+    const orderA = await confirmedOrderId();
+    const orderB = await confirmedOrderId();
+    const cr = amendment(orderA);
+    const first = await amend(cr);
+    expect(first).toMatchObject({ mode: 'appended', salesOrderId: orderA, replayed: false });
+    const before = {
+      order: await orderRow(orderB),
+      lines: await lineRows(orderB),
+      soLines: await soLines(orderB),
+      tax: await taxRows(orderB),
+    };
+    expect(await statusOf(amend({ ...cr, salesOrderId: orderB }))).toEqual({
+      status: 422,
+      code: 'change_request_reused',
+    });
+    expect(
+      await statusOf(
+        amend({
+          ...cr,
+          salesOrderId: orderB.toUpperCase(),
+          changeRequestId: cr.changeRequestId.toUpperCase(),
+        }),
+      ),
+    ).toEqual({ status: 422, code: 'change_request_reused' });
+    expect({
+      order: await orderRow(orderB),
+      lines: await lineRows(orderB),
+      soLines: await soLines(orderB),
+      tax: await taxRows(orderB),
+    }).toEqual(before);
+    expect(await amendAudits(orderB)).toHaveLength(0);
+    expect(await crAudits(cr.changeRequestId)).toEqual([
+      {
+        action: 'change_request.sales_order_amended',
+        meta: expect.objectContaining({ salesOrderId: orderA }) as unknown,
+      },
+    ]);
+    // The order it was applied to still answers the replay.
+    expect(await amend(cr)).toEqual({ ...first, replayed: true });
   });
 
   it('keeps bucket-level VAT rounding: 13% on 100.04 + 10.04 is 14.31 on the bucket (+1.30, not a standalone 1.31), and the invoices close it exactly', async () => {
@@ -871,10 +942,10 @@ describe('SalesOrdersService.applyChangeRequestAmendment: descope', () => {
 });
 
 /**
- * `first` is applied in a transaction that stays open (holding the order lock) until `second`, in a transaction of
- * its own, is seen waiting on a lock; then `first` commits and `second` goes on. Both run with `audit: 'lazy'`, so the
- * tenant audit-chain lock (taken at the first audited write) cannot serialise them before the order lock does: the
- * order row lock is what orders the two.
+ * `first` is applied in a transaction that stays open (holding its order lock and its CR advisory lock) until
+ * `second`, in a transaction of its own, is seen waiting on a lock; then `first` commits and `second` goes on. Both
+ * run with `audit: 'lazy'`, so the tenant audit-chain lock (taken at the first audited write) cannot serialise them
+ * before the order lock (same order) or the CR advisory lock (same CR, two orders) does.
  */
 async function firstHoldsOrder(
   first: ChangeRequestAmendmentInput,
@@ -969,5 +1040,26 @@ describe('SalesOrdersService.applyChangeRequestAmendment: two amendments on one 
     expect(await orderRow(orderId)).toMatchObject({ total: '5158450.00', version: version + 1 });
     expect(await liveLineSum(orderId)).toBe('5158450.00');
     expect(creditNoteNotices(descope.changeRequestId)).toHaveLength(1);
+  });
+});
+
+describe('SalesOrdersService.applyChangeRequestAmendment: one change request on two orders at once', () => {
+  it('the CR advisory lock serialises them: exactly one order is amended, the other application is 422 change_request_reused', async () => {
+    const orderA = await confirmedOrderId();
+    const orderB = await confirmedOrderId();
+    const crOnA = amendment(orderA);
+    const beforeB = { order: await orderRow(orderB), lines: await lineRows(orderB) };
+    const r = await firstHoldsOrder(crOnA, { ...crOnA, salesOrderId: orderB });
+    expect(r.waited).toBe(true);
+    expect(r.a).toMatchObject({
+      status: 'fulfilled',
+      value: { mode: 'appended', salesOrderId: orderA, scheduleLineSeq: 4, replayed: false },
+    });
+    expect(outcomeOf(r.b)).toBe('http-422:change_request_reused');
+    expect(await lineRows(orderA)).toHaveLength(4);
+    expect({ order: await orderRow(orderB), lines: await lineRows(orderB) }).toEqual(beforeB);
+    expect(await amendAudits(orderA)).toHaveLength(1);
+    expect(await amendAudits(orderB)).toHaveLength(0);
+    expect(await crAudits(crOnA.changeRequestId)).toHaveLength(1);
   });
 });
