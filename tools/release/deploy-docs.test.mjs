@@ -267,6 +267,13 @@ test('the rollback reads both dumps back with pg_restore --list before the first
   assert.match(restore[0], /--exit-on-error/, 'pg_restore stops at its first error');
 });
 
+test('RELEASE.md requires the Compose version bos-dc.sh checks for, 2.24.4', () => {
+  const req = section('Requirements');
+  assert.match(req, /Docker Compose v?2\.24\.4 or later/);
+  assert.doesNotMatch(req, /2\.24\.0/);
+  assert.match(req, /!override/);
+});
+
 // zitadel-api writes login-client.pat into the bos_zitadel-bootstrap volume only when it first creates the
 // instance, so a host rebuilt from backups never gets it again unless the archive carries it.
 test('the secrets archive carries login-client.pat, and RELEASE.md says how to put it back for zitadel-login', () => {
