@@ -1413,7 +1413,7 @@ describe('finalizeProdBootstrap', () => {
         () => undefined,
         (e: unknown) => e,
       );
-      expect(String(error)).toMatch(/--finalize refused: the saved provisioner PAT/);
+      expect(String(error)).toMatch(/saved provisioner PAT .* does not authenticate as/);
       expect(String(error)).not.toContain(value);
       expect(api.mutations).toBe(before);
       expect(api.deactivated.size).toBe(0);

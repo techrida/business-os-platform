@@ -128,8 +128,8 @@ describe('DevDir', () => {
     const temp = join(dir, `.zitadel-api.env.${process.pid}.tmp`);
     const target = join(dir, 'zitadel-api.env');
     const expected = [`sync ${temp}`, `rename ${temp} -> ${target}`];
-    // Some platforms (Windows) refuse to fsync a directory; Linux, where production runs, does not.
-    if (process.platform === 'linux') expected.push(`sync ${dir}`);
+    // Windows refuses to fsync a directory; Linux, where production runs, does not.
+    if (process.platform !== 'win32') expected.push(`sync ${dir}`);
     expect(fsEvents).toEqual(expected);
     expect(await readFile(target, 'utf8')).toBe('A=1\n');
   });
