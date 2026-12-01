@@ -315,6 +315,9 @@ describe('inbox count on pending requests of four workflow versions', () => {
       from app.approval_steps s cross join added where s.request_id=${requestIds[0]} and s.seq=1
     `),
     );
+    // Refresh planner statistics as autovacuum would after a bulk load; without it the planner still estimates one
+    // row per tenant and nests the rule-matching count, which alone took longer than this test's timeout on CI.
+    await ownerPool.query('analyze app.approval_requests, app.approval_steps');
     const sent = await capture(async () => {
       const page = await counted.inboxPage({ limit: 10, offset: 20 });
       expect(page.items).toHaveLength(10);
