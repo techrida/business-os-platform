@@ -429,6 +429,8 @@ export interface SweepResult {
   reset: number;
   /** DOCUMENTS_SCAN_MODE=off only: versions finished unscanned (engine 'none') instead of re-queued. */
   finished: number;
+  /** DOCUMENTS_SCAN_MODE=off only: versions whose file was in neither folder, now a final scan_failed. */
+  missing: number;
 }
 
 type VersionRow = typeof documentVersions.$inferSelect;
@@ -499,7 +501,7 @@ export class ScanSweepProcessor extends WorkerHost {
       ),
     );
     if (incomplete.length === 0 && stale.length === 0 && failed.length === 0)
-      return { requeued: 0, reset: 0, finished: 0 };
+      return { requeued: 0, reset: 0, finished: 0, missing: 0 };
     if (this.scanMode === 'off') return this.finishAllUnscanned(now, incomplete, stale, failed);
 
     // A version that is waiting out a backoff has a delayed job, so it is live and left alone. Matching is by
@@ -510,7 +512,7 @@ export class ScanSweepProcessor extends WorkerHost {
         .map((j) => (j.data as ScanJobData).versionId),
     );
 
-    const result: SweepResult = { requeued: 0, reset: 0, finished: 0 };
+    const result: SweepResult = { requeued: 0, reset: 0, finished: 0, missing: 0 };
     const failures: string[] = [];
     const attempt = async (v: VersionRow, resetFirst: boolean) => {
       if (live.has(v.id)) return;
@@ -556,7 +558,7 @@ export class ScanSweepProcessor extends WorkerHost {
     const audit = this.audit;
     if (audit === null)
       throw new Error('DOCUMENTS_SCAN_MODE is off but the scan sweeper has no audit port');
-    const result: SweepResult = { requeued: 0, reset: 0, finished: 0 };
+    const result: SweepResult = { requeued: 0, reset: 0, finished: 0, missing: 0 };
     const failures: string[] = [];
     const finish = async (v: VersionRow, resetFirst: boolean) => {
       try {
@@ -565,8 +567,19 @@ export class ScanSweepProcessor extends WorkerHost {
           if (!(await this.resetToQuarantined(scope, v.id))) return;
           result.reset += 1;
         }
-        const done = await finishUnscanned({ db: this.db, storage: this.storage, audit }, scope, v);
-        if (done !== null) result.finished += 1;
+        try {
+          const done = await finishUnscanned(
+            { db: this.db, storage: this.storage, audit },
+            scope,
+            v,
+          );
+          if (done !== null) result.finished += 1;
+        } catch (error) {
+          // Bytes in neither quarantine nor clean storage: the same final scan_failed the processor records, so a
+          // lost file is not listed again and never holds up the versions behind it. Other errors are retried.
+          if (!isNotFound(error)) throw error;
+          if (await this.markMissing(scope, v.id)) result.missing += 1;
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         this.logger.error(`could not finish version ${v.id} with the scan off: ${message}`);
@@ -578,7 +591,7 @@ export class ScanSweepProcessor extends WorkerHost {
 
     await this.rejectIncomplete(now, incomplete, failures);
     this.logger.log(
-      `scan sweep (scan off): ${result.finished} finished unscanned (${result.reset} were scan_failed), ${failures.length} failed`,
+      `scan sweep (scan off): ${result.finished} finished unscanned (${result.reset} were scan_failed), ${result.missing} missing their file, ${failures.length} failed`,
     );
     // A version reset but not finished is quarantined again: the next sweep finds it as stale.
     if (failures.length > 0) throw new Error(`scan sweep: ${failures.join('; ')}`);
@@ -653,6 +666,25 @@ export class ScanSweepProcessor extends WorkerHost {
       .orderBy(asc(documentVersions.updatedAt))
       .limit(SWEEP_BATCH);
     return rows.map((r) => r.v);
+  }
+
+  /** A final scan_failed (no infrastructure marker, so it is not retried) for a version whose file is gone. */
+  private async markMissing(
+    scope: { tenantId: string; organizationId: string },
+    versionId: string,
+  ): Promise<boolean> {
+    const s = scoped(scope);
+    const applied = await withTx(this.db, scope, systemActor('docs.scan.sweep'), async (tx) => {
+      const updated = await tx
+        .update(documentVersions)
+        .set({ status: 'scan_failed', updatedAt: new Date() })
+        .where(s.where(documentVersions, stillQuarantined(versionId)))
+        .returning({ id: documentVersions.id });
+      return updated.length > 0;
+    });
+    if (applied)
+      this.logger.error(`version ${versionId} is now scan_failed: file missing from quarantine`);
+    return applied;
   }
 
   private resetToQuarantined(
