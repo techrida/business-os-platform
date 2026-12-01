@@ -15,6 +15,8 @@ import { getApprovalRequest } from '@/lib/api-kernel';
 import { getPmDocument, latestPmFile, listPortalComments } from '@/lib/api-pm';
 import { getProject } from '@/lib/api-projects';
 import { requireStaffSession } from '@/lib/bff';
+import { getNumberSystems } from '@/lib/display-settings';
+import { money } from '@/lib/kernel-format';
 import { projectAccess } from '../access';
 import { AssessmentForm } from '../_components/assessment-form';
 import { ApplyDialog, SubmitDialog, WithdrawDialog } from '../_components/request-dialogs';
@@ -57,7 +59,7 @@ export default async function ChangeRequestPage({
         ...(request.signedAddendumDocumentId ? [request.signedAddendumDocumentId] : []),
       ]),
     ];
-    const [documents, approval, quotes, order] = await Promise.all([
+    const [documents, approval, quotes, order, numberSystems] = await Promise.all([
       Promise.all(
         ids.map((documentId) =>
           unlessHidden(getPmDocument(session, documentId)).then((doc) =>
@@ -83,6 +85,7 @@ export default async function ChangeRequestPage({
       project.salesOrderId
         ? getSalesOrder(session, project.salesOrderId)
         : null,
+      getNumberSystems(),
     ]);
     loaded = {
       project,
@@ -95,6 +98,7 @@ export default async function ChangeRequestPage({
       quotes,
       access,
       order,
+      numberSystems,
     };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
@@ -106,7 +110,8 @@ export default async function ChangeRequestPage({
       </Alert>
     );
   }
-  const { project, request, documents, approval, quotes, access, comments, order } = loaded;
+  const { project, request, documents, approval, quotes, access, comments, order, numberSystems } =
+    loaded;
   const { budgetImpact, ...withoutBudget } = request;
   const { internalCostImpactNpr, marginImpactPct, ...publicRequest } = withoutBudget;
   const visibleRequest = {
@@ -275,12 +280,18 @@ export default async function ChangeRequestPage({
                 <div>
                   <dt>Amount</dt>
                   <dd>
-                    {request.currency} {request.amount}
+                    {request.amount && request.currency
+                      ? money(request.amount, request.currency, numberSystems)
+                      : '—'}
                   </dd>
                 </div>
                 <div>
                   <dt>NPR equivalent</dt>
-                  <dd>{request.nprEquivalent}</dd>
+                  <dd>
+                    {request.nprEquivalent
+                      ? money(request.nprEquivalent, 'NPR', numberSystems)
+                      : '—'}
+                  </dd>
                 </div>
               </>
             )}
@@ -288,7 +299,11 @@ export default async function ChangeRequestPage({
               <>
                 <div>
                   <dt>Internal cost impact (NPR)</dt>
-                  <dd>{internalCostImpactNpr ?? '—'}</dd>
+                  <dd>
+                    {internalCostImpactNpr
+                      ? money(internalCostImpactNpr, 'NPR', numberSystems)
+                      : '—'}
+                  </dd>
                 </div>
                 <div>
                   <dt>Margin impact (%)</dt>
