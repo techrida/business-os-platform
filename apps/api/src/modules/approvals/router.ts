@@ -5,6 +5,7 @@
 // in sodUserIds, such as the requester, can never be an approver of their own document).
 import {
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
+  type RoleKey,
   type RoutePlan,
   type StepSpec,
   type WorkflowSpec,
@@ -33,7 +34,8 @@ export interface StepDecision {
   deciders: readonly string[];
 }
 
-interface Placed {
+/** A step of the route in plan order (its seq is its index + 1), with the reason the approver is shown. */
+export interface PlacedStep {
   spec: StepSpec;
   reason: string;
 }
@@ -47,6 +49,38 @@ interface Placed {
  *   late is safer than dropping them.
  * A rule-added step carries the rule's reason ("Founder approval because ..."): it says why the step
  * was added, which is what the approver and the audit trail need.
+ * Same spec and facts, same order: the service reads a stored step's spec id back from it.
+ */
+export function placeSteps(spec: WorkflowSpec, facts: Record<string, unknown>): PlacedStep[] {
+  const placed: PlacedStep[] = spec.steps.map((s) => ({
+    spec: s,
+    reason: fillReason(s.reason, facts),
+  }));
+  // For each anchor X, the id of the last step inserted after it (initially X itself).
+  const tailAfter = new Map<string, string>();
+
+  for (const rule of spec.rules) {
+    if (!evaluate(rule.when, facts)) continue;
+    const entry: PlacedStep = { spec: rule.add, reason: fillReason(rule.reason, facts) };
+    if (rule.position === 'end') {
+      placed.push(entry);
+      continue;
+    }
+    const anchor = rule.position.after;
+    const tailId = tailAfter.get(anchor) ?? anchor;
+    const index = placed.findIndex((p) => p.spec.id === tailId);
+    if (index === -1) {
+      placed.push(entry);
+    } else {
+      placed.splice(index + 1, 0, entry);
+      tailAfter.set(anchor, rule.add.id);
+    }
+  }
+  return placed;
+}
+
+/**
+ * The ordered steps of an approval (see placeSteps for the order), each resolved to who may approve it.
  *
  * `decisions` are the steps of this request already decided (rerouting an open request). Under
  * `distinctApprovers` the people who decided an earlier step, and their delegates acting for them, are
@@ -64,46 +98,30 @@ export function route(
   sodUserIds: readonly string[],
   decisions: readonly StepDecision[] = [],
 ): RoutePlan {
-  const placed: Placed[] = spec.steps.map((s) => ({
-    spec: s,
-    reason: fillReason(s.reason, facts),
-  }));
-  // For each anchor X, the id of the last step inserted after it (initially X itself).
-  const tailAfter = new Map<string, string>();
-
-  for (const rule of spec.rules) {
-    if (!evaluate(rule.when, facts)) continue;
-    const entry: Placed = { spec: rule.add, reason: fillReason(rule.reason, facts) };
-    if (rule.position === 'end') {
-      placed.push(entry);
-      continue;
-    }
-    const anchor = rule.position.after;
-    const tailId = tailAfter.get(anchor) ?? anchor;
-    const index = placed.findIndex((p) => p.spec.id === tailId);
-    if (index === -1) {
-      placed.push(entry);
-    } else {
-      placed.splice(index + 1, 0, entry);
-      tailAfter.set(anchor, rule.add.id);
-    }
-  }
-
+  const placed = placeSteps(spec, facts);
   const sod = new Set(sodUserIds);
-  const steps: RoutePlan['steps'] = placed.map((p, i) => {
+  const decided = new Set(decisions.map((d) => d.seq));
+  const steps: RoutePlan['steps'] = [];
+  for (const [i, p] of placed.entries()) {
     const earlier = new Set(
       spec.distinctApprovers
         ? decisions.filter((d) => d.seq < i + 1).flatMap((d) => [...d.deciders])
         : [],
     );
-    // A department_head step is planned as the user or role step it resolves to; the plan keeps the
-    // kind and carries the resolved head (userId) or fallback role (roleKey).
-    const target = resolveTarget(p.spec, facts, dir, sod);
-    const eligibleUserIds = [...new Set(dir.eligible(target, earlier))].filter(
-      (id) => !sod.has(id) && !earlier.has(id),
-    );
+    // A department_head or fact_user step is planned as the user or role step it resolves to; the plan
+    // keeps the kind and carries the resolved person (userId) or fallback role (roleKey).
+    const target =
+      p.spec.fallbackRoles === undefined
+        ? resolveTarget(p.spec, facts, dir, sod)
+        : escalatingTarget(p.spec, p.spec.fallbackRoles, facts, dir, sod, {
+            earlier,
+            planned: steps,
+            decided,
+            distinct: spec.distinctApprovers,
+          });
+    const eligibleUserIds = eligibleFor(target, dir, sod, earlier);
     const groupId = target.group === undefined ? undefined : dir.groupIdOf?.(target.group);
-    return {
+    steps.push({
       seq: i + 1,
       kind: p.spec.kind,
       ...(target.kind === 'role' && target.role !== undefined ? { roleKey: target.role } : {}),
@@ -112,8 +130,8 @@ export function route(
       reason: p.reason,
       eligibleUserIds,
       blocked: eligibleUserIds.length === 0,
-    };
-  });
+    });
+  }
 
   if (steps.length === 0) {
     // Nothing to approve would mean "approved by nobody": refuse instead of auto-approving.
@@ -153,6 +171,15 @@ export function route(
 function firstUnassignable<S extends { eligibleUserIds: readonly string[] }>(
   steps: readonly S[],
 ): S | undefined {
+  return unassignable(steps)[0];
+}
+
+/**
+ * Every step left without its own person, in seq order. A step placed once keeps a person when later
+ * steps are placed (an augmenting path only moves it to another), so a step is in the list exactly when
+ * it cannot be placed after the steps before it.
+ */
+function unassignable<S extends { eligibleUserIds: readonly string[] }>(steps: readonly S[]): S[] {
   const holder = new Map<string, number>();
   const assign = (step: number, seen: Set<string>): boolean => {
     for (const user of steps[step]!.eligibleUserIds) {
@@ -166,7 +193,7 @@ function firstUnassignable<S extends { eligibleUserIds: readonly string[] }>(
     }
     return false;
   };
-  return steps.find((_, i) => !assign(i, new Set()));
+  return steps.filter((_, i) => !assign(i, new Set()));
 }
 
 /**
@@ -261,13 +288,7 @@ export function resolveTarget(
   sod: ReadonlySet<string>,
 ): StepSpec {
   if (step.kind !== 'department_head') return step;
-  const departmentId = Object.prototype.hasOwnProperty.call(facts, 'departmentId')
-    ? facts['departmentId']
-    : undefined;
-  const head =
-    typeof departmentId === 'string' && departmentId !== ''
-      ? dir.departmentHead?.(departmentId)
-      : undefined;
+  const head = departmentHeadOf(facts, dir);
   const base = { id: step.id, reason: step.reason };
   if (head !== undefined && !sod.has(head)) return { ...base, kind: 'user', user: head };
   return {
@@ -277,9 +298,94 @@ export function resolveTarget(
   };
 }
 
+/**
+ * The user or role step a department_head or fact_user step with `fallbackRoles` stands for (D-P5-11).
+ * - department_head: the head, on resolveTarget's terms (active, not an SoD person). A head is never moved
+ *   for a collision with another step: of two colliding steps the later one moves.
+ * - fact_user: the user the `fact` fact names, unless nobody can take the step for them (missing, an SoD
+ *   person, not active) or, under distinctApprovers, they collide with an earlier step: an earlier step
+ *   resolved to them, they decided an earlier step, or this step cannot get its own person alongside the
+ *   open steps planned so far.
+ * Otherwise the first fallback role with someone outside SoD and the earlier deciders who, under
+ * distinctApprovers, gives this step its own person alongside the open steps planned so far (AD8). When
+ * no role qualifies, the last one, so the plan blocks exactly as an empty role step does.
+ */
+function escalatingTarget(
+  step: StepSpec,
+  fallbackRoles: readonly RoleKey[],
+  facts: Record<string, unknown>,
+  dir: ApproverDirectory,
+  sod: ReadonlySet<string>,
+  ctx: {
+    earlier: ReadonlySet<string>;
+    planned: readonly RoutePlan['steps'][number][];
+    decided: ReadonlySet<number>;
+    distinct: boolean;
+  },
+): StepSpec {
+  const base = { id: step.id, reason: step.reason };
+  // Decided steps are left out, as in route's final check: their deciders are already in `earlier`.
+  const open = ctx.planned.filter((s) => !ctx.decided.has(s.seq));
+  // Only whether this step gets its own person: a step planned so far that has nobody blocks the plan
+  // by itself, and must not push this one off its person too.
+  const fits = (target: StepSpec): boolean => {
+    const step = { eligibleUserIds: eligibleFor(target, dir, sod, ctx.earlier) };
+    return (
+      step.eligibleUserIds.length > 0 &&
+      (!ctx.distinct || !unassignable([...open, step]).includes(step))
+    );
+  };
+  if (step.kind === 'department_head') {
+    const head = departmentHeadOf(facts, dir);
+    if (head !== undefined && !sod.has(head)) return { ...base, kind: 'user', user: head };
+  } else {
+    const named = step.fact === undefined ? undefined : ownString(facts, step.fact);
+    if (named !== undefined && !sod.has(named)) {
+      const user: StepSpec = { ...base, kind: 'user', user: named };
+      const collides =
+        ctx.distinct && (ctx.earlier.has(named) || ctx.planned.some((s) => s.userId === named));
+      if (!collides && fits(user)) return user;
+    }
+  }
+  const roles = fallbackRoles.map((role): StepSpec => ({ ...base, kind: 'role', role }));
+  return roles.find(fits) ?? roles[roles.length - 1]!;
+}
+
+/** Who may approve `target`: its eligible people (delegates included) minus SoD and earlier deciders. */
+function eligibleFor(
+  target: StepSpec,
+  dir: ApproverDirectory,
+  sod: ReadonlySet<string>,
+  earlier: ReadonlySet<string>,
+): string[] {
+  return [...new Set(dir.eligible(target, earlier))].filter(
+    (id) => !sod.has(id) && !earlier.has(id),
+  );
+}
+
+/** The active head of the department in the `departmentId` fact, if the request names one and it has one. */
+function departmentHeadOf(
+  facts: Record<string, unknown>,
+  dir: Pick<ApproverDirectory, 'departmentHead'>,
+): string | undefined {
+  const departmentId = ownString(facts, 'departmentId');
+  return departmentId === undefined ? undefined : dir.departmentHead?.(departmentId);
+}
+
+/** `facts[key]` when it is the request's own non-empty string (never an inherited `constructor`). */
+function ownString(facts: Record<string, unknown>, key: string): string | undefined {
+  const value = Object.prototype.hasOwnProperty.call(facts, key) ? facts[key] : undefined;
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
 function describe(step: StepSpec): string {
   if (step.kind === 'department_head') {
-    return `department head, fallback role ${step.fallbackRole ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE}`;
+    return step.fallbackRoles === undefined
+      ? `department head, fallback role ${step.fallbackRole ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE}`
+      : `department head, fallback roles ${step.fallbackRoles.join(', ')}`;
+  }
+  if (step.kind === 'fact_user') {
+    return `user in fact ${step.fact ?? '?'}, fallback roles ${(step.fallbackRoles ?? []).join(', ')}`;
   }
   if (step.kind === 'role') return `role ${step.role ?? '?'}`;
   if (step.kind === 'group') return `group ${step.group ?? '?'}`;
