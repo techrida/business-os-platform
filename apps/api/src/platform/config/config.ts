@@ -287,20 +287,21 @@ const PUBLIC_PEM =
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /**
- * An RSA public key from a PEM labelled `PUBLIC KEY` or `RSA PUBLIC KEY`, from the base64 of its SPKI DER (as Postal
- * shows it), or from a DKIM-style `v=DKIM1; ... p=<base64>;` record. Undefined for anything else, including any
- * private key: Node's createPublicKey would derive a public key from one, so a pasted signing key must never pass.
- * Only the DER is handed to Node, with its type fixed by the label, and the key must re-encode to exactly that DER:
- * Node also reads a PKCS#1 private key as `pkcs1` and ignores trailing bytes. Never throws.
+ * An RSA public key from a PEM labelled `PUBLIC KEY` or `RSA PUBLIC KEY`, from the base64 of its SPKI or PKCS#1 DER
+ * (Postal shows SPKI), or from a DKIM-style `v=DKIM1; ... p=<base64>;` record. Undefined for anything else, including
+ * any private key: Node's createPublicKey would derive a public key from one, so a pasted signing key must never pass.
+ * Only the DER is handed to Node, with its type fixed by the label (bare base64 tries SPKI, then PKCS#1), and the key
+ * must re-encode to exactly that DER: Node also reads a PKCS#1 private key as `pkcs1` and ignores trailing bytes.
+ * Never throws.
  */
 export function parseRsaPublicKey(raw: string): KeyObject | undefined {
   const text = raw.trim();
   if (/PRIVATE KEY/i.test(text)) return undefined;
   let der: Buffer;
-  let type: 'spki' | 'pkcs1' = 'spki';
+  let types: readonly ('spki' | 'pkcs1')[] = ['spki', 'pkcs1'];
   const pem = PUBLIC_PEM.exec(text);
   if (pem) {
-    if (pem[1] !== undefined) type = 'pkcs1';
+    types = pem[1] === undefined ? ['spki'] : ['pkcs1'];
     der = Buffer.from((pem[2] ?? '').replace(/\s+/g, ''), 'base64');
   } else {
     if (text.includes('-----')) return undefined;
@@ -308,13 +309,16 @@ export function parseRsaPublicKey(raw: string): KeyObject | undefined {
     if (!BASE64.test(b64)) return undefined;
     der = Buffer.from(b64, 'base64');
   }
-  try {
-    const key = createPublicKey({ key: der, format: 'der', type });
-    if (key.type !== 'public' || key.asymmetricKeyType !== 'rsa') return undefined;
-    return key.export({ type, format: 'der' }).equals(der) ? key : undefined;
-  } catch {
-    return undefined;
+  for (const type of types) {
+    try {
+      const key = createPublicKey({ key: der, format: 'der', type });
+      if (key.type !== 'public' || key.asymmetricKeyType !== 'rsa') continue;
+      if (key.export({ type, format: 'der' }).equals(der)) return key;
+    } catch {
+      // Not this encoding; try the next.
+    }
   }
+  return undefined;
 }
 
 /** An optional value where blank means unset, as compose writes `${VAR:-}` for an unset variable. */
