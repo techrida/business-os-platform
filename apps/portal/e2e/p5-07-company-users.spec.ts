@@ -58,10 +58,12 @@ test.describe('Company administrator', () => {
       await expect(row.getByRole('cell', { name: 'Disabled', exact: true })).toBeVisible();
     } finally {
       await page.reload();
-      if (await button('Reactivate').count()) await change('Reactivate');
+      const status = row.getByRole('cell', { name: /^(Active|Disabled)$/ });
+      await expect(status).toBeVisible();
+      if ((await status.innerText()) === 'Disabled') await change('Reactivate');
+      await page.reload();
+      await expect(row.getByRole('cell', { name: 'Active', exact: true })).toBeVisible();
     }
-    await page.reload();
-    await expect(row.getByRole('cell', { name: 'Active', exact: true })).toBeVisible();
   });
 
   test('an invitation persists as an invited customer user', async ({ page }) => {
