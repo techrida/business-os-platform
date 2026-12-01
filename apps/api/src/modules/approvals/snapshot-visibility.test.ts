@@ -172,8 +172,11 @@ describe('requestVisibleTo', () => {
       const r = request({ documentType: 'change_request', snapshot: CHANGE_REQUEST_SNAPSHOT });
       const before = canonicalSha256(r.snapshot);
       const out = requestVisibleTo(viewer, r);
-      const { internalCostImpactNpr: _cost, marginImpactPct: _margin, ...rest } =
-        CHANGE_REQUEST_SNAPSHOT;
+      const {
+        internalCostImpactNpr: _cost,
+        marginImpactPct: _margin,
+        ...rest
+      } = CHANGE_REQUEST_SNAPSHOT;
       expect(out.snapshot).toEqual(rest);
       expect(out.snapshot).not.toHaveProperty('internalCostImpactNpr');
       expect(out.snapshot).not.toHaveProperty('marginImpactPct');

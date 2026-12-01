@@ -42,7 +42,10 @@ export function withoutCostKeys(documentType: string, snapshot: unknown): unknow
 /** Request as p may see it: unchanged with its matching staff permission, otherwise without cost figures. */
 export function requestVisibleTo(p: Principal, request: ApprovalRequestDto): ApprovalRequestDto {
   const visibility = COST_VISIBILITY_BY_DOCUMENT_TYPE.get(request.documentType);
-  if (visibility === undefined || (p.orgKind === 'staff' && can(p, visibility.permission).allowed)) {
+  if (
+    visibility === undefined ||
+    (p.orgKind === 'staff' && can(p, visibility.permission).allowed)
+  ) {
     return request;
   }
   const snapshot = withoutCostKeys(request.documentType, request.snapshot);
