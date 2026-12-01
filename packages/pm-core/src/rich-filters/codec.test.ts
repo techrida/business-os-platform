@@ -460,6 +460,38 @@ describe('numeric decoding and allowed values', () => {
     ).toEqual({ n__exact: 1 });
   });
 
+  it('checks allowedValues against both range bounds in both directions', () => {
+    const schema: TFilterSchema = {
+      n: { operators: ['range'], valueKind: 'number', allowedValues: ['1', '2'] },
+      d: { operators: ['range'], valueKind: 'date', allowedValues: ['2024-01-01', '2024-01-05'] },
+    };
+    expect(() => toInternalFilter({ n__range: '1,3' }, { schema })).toThrow(FilterCodecError);
+    expect(() => toInternalFilter({ n__range: '0,2' }, { schema })).toThrow(FilterCodecError);
+    expect(() => toInternalFilter({ d__range: '2024-01-02,2024-01-03' }, { schema })).toThrow(
+      FilterCodecError,
+    );
+    expect(() =>
+      toExternalFilter(createConditionNode({ property: 'n', operator: 'range', value: [2, 3] }), {
+        schema,
+      }),
+    ).toThrow(FilterCodecError);
+    expect(() =>
+      toExternalFilter(
+        createConditionNode({
+          property: 'd',
+          operator: 'range',
+          value: ['2024-01-01', '2024-01-03'],
+        }),
+        { schema },
+      ),
+    ).toThrow(FilterCodecError);
+    expect(decodedValue({ n__range: '1,2.0' }, schema)).toEqual([1, 2]);
+    expect(decodedValue({ d__range: '2024-01-01,2024-01-05' }, schema)).toEqual([
+      '2024-01-01',
+      '2024-01-05',
+    ]);
+  });
+
   it('checks allowedValues of a boolean property', () => {
     const schema: TFilterSchema = {
       done: { operators: ['exact'], valueKind: 'boolean', allowedValues: ['true'] },
