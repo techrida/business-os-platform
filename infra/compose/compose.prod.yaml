@@ -48,6 +48,8 @@
 #      admin (ZITADEL_ADMIN_USERNAME), deactivates bos-bootstrap-sa (which stops all its tokens from authenticating),
 #      tries to revoke that account's PATs (best effort: after the deactivation ZITADEL may refuse), and deletes
 #      admin.pat. The Login UI's own PAT (ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION) stays: zitadel-login needs it.
+#      Then delete the BOS_FIRST_ADMIN_PASSWORD line from .env: the bootstrap reads it only when it creates the first
+#      admin, and left there it is a standing copy of an IAM_OWNER password. Keep BOS_FIRST_ADMIN_EMAIL.
 #   bootstrap-prod runs tools/seed-zitadel/dist from the repo mount: build it (with packages/contracts) first.
 #   bootstrap-prod, api and worker reach ZITADEL on the internal network (http://zitadel-api:8080 with the public
 #   auth host as the Host header, ZITADEL_HOST_HEADER), never through Caddy, so the public auth host stays restricted

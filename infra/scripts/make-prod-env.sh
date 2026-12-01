@@ -12,7 +12,9 @@
 #     interpolated. A value with a single quote, a newline, a carriage return or a trailing backslash is refused.
 #   - The runtime directory is refused inside this repository checkout, where a `COPY . .` build or a `git add`
 #     could pick up its secrets.
-# Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE.
+# Never writes the dev-only keys SMTP_ALLOW_PLAINTEXT, BOS_DEV_LOGIN_RATE_LIMIT or BOS_DEV_PERSONAS_FILE, nor
+# BOS_FIRST_ADMIN_PASSWORD: the operator adds that for the first bootstrap run and deletes it from the .env after
+# --finalize (the bootstrap reads it only when it creates the first admin; see compose.prod.yaml, step 6).
 #
 # Usage (repo root):
 #   bash infra/scripts/make-prod-env.sh --smtp-url-file <path> [--out .env] ...
