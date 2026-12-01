@@ -2,8 +2,9 @@ import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import * as bootstrapProd from './bootstrap-prod.js';
 import {
   DEV_PARTY_CODES,
   FIRST_ADMIN_IAM_ROLE,
@@ -12,6 +13,7 @@ import {
   STAFF_LOGIN_POLICY,
   assertProdTarget,
   finalizeProdBootstrap,
+  main,
   passwordProblem,
   runProdBootstrap,
   type DevResidue,
@@ -1170,5 +1172,63 @@ describe('finalizeProdBootstrap', () => {
 
   it('has a role list that still contains the founder role', () => {
     expect(PROJECT_ROLES).toContain(FIRST_ADMIN_ROLE);
+  });
+});
+
+describe('first admin password on the command line', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses --admin-password before reading any file or calling ZITADEL', async () => {
+    vi.stubEnv('OIDC_ISSUER', 'https://auth.bos.techrida.com');
+    vi.stubEnv('WORKSPACE_PUBLIC_URL', 'https://app.bos.techrida.com');
+    vi.stubEnv('PORTAL_PUBLIC_URL', 'https://portal.bos.techrida.com');
+    vi.stubEnv('ZITADEL_ADMIN_PAT_FILE', '/nonexistent/admin.pat');
+    vi.stubEnv('BOS_FIRST_ADMIN_EMAIL', ADMIN_EMAIL);
+    for (const argv of [
+      ['--admin-password', ADMIN_PASSWORD],
+      [`--admin-password=${ADMIN_PASSWORD}`],
+    ]) {
+      const error = await main(argv).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(String(error)).toMatch(/--admin-password is no longer accepted/);
+      expect(String(error)).not.toContain(ADMIN_PASSWORD);
+    }
+  });
+
+  it('reads --admin-password-file (trailing newline trimmed, - for stdin), else BOS_FIRST_ADMIN_PASSWORD', async () => {
+    const read = (bootstrapProd as Record<string, unknown>)['firstAdminFromCli'];
+    expect(read).toBeTypeOf('function');
+    const firstAdminFromCli = read as typeof bootstrapProd.firstAdminFromCli;
+    const env = {
+      BOS_FIRST_ADMIN_EMAIL: ADMIN_EMAIL,
+      BOS_FIRST_ADMIN_GIVEN_NAME: 'Kuu',
+      BOS_FIRST_ADMIN_FAMILY_NAME: 'Admin',
+      BOS_FIRST_ADMIN_PASSWORD: 'From-Env-1!',
+    };
+    const reads: string[] = [];
+    const readText = (path: string) => {
+      reads.push(path);
+      return Promise.resolve(`${ADMIN_PASSWORD}\n`);
+    };
+    expect(
+      await firstAdminFromCli(['--admin-password-file', '/run/secrets/admin'], env, readText),
+    ).toEqual({
+      email: ADMIN_EMAIL,
+      givenName: 'Kuu',
+      familyName: 'Admin',
+      password: ADMIN_PASSWORD,
+    });
+    expect((await firstAdminFromCli(['--admin-password-file=-'], env, readText))?.password).toBe(
+      ADMIN_PASSWORD,
+    );
+    expect(reads).toEqual(['/run/secrets/admin', '-']);
+    expect((await firstAdminFromCli([], env, readText))?.password).toBe('From-Env-1!');
+    await expect(firstAdminFromCli(['--admin-password', 'x'], env, readText)).rejects.toThrow(
+      /--admin-password-file/,
+    );
   });
 });
