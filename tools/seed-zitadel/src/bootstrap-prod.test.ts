@@ -1426,6 +1426,62 @@ describe('finalizeProdBootstrap', () => {
     expect(Object.values(parseEnv(await files.read(STATE_FILE)))).not.toContain(savedId);
   });
 
+  describe('with no record of the mint (state from an older release, a restored backup, or overlapping runs)', () => {
+    async function afterUnrecordedMint(extraPats: { id: string }[]) {
+      const ctx = setup();
+      const first = await runProdBootstrap(ctx.deps);
+      expect(first.provisionerTokenMinted).toBe(true);
+      // Nothing in the state file says the saved PAT is newer than what api and worker hold.
+      const state = parseEnv(await ctx.files.read(STATE_FILE));
+      delete state['PROVISIONER_PAT_ID_PENDING_RECREATE'];
+      await ctx.files.write(STATE_FILE, renderEnv(state));
+      const provisionerId = ctx.api.userIdOf(PROVISIONER_USER);
+      ctx.api.pats.set(provisionerId, [...extraPats, ...(ctx.api.pats.get(provisionerId) ?? [])]);
+      const second = await runProdBootstrap(ctx.deps);
+      expect(second.provisionerTokenMinted).toBe(false);
+      const removed: string[] = [];
+      const finalize = (apiRecreated: boolean) =>
+        finalizeProdBootstrap({
+          api: ctx.api,
+          bootstrap: second,
+          adminUsername: ADMIN_USERNAME,
+          apiRecreated,
+          files: ctx.files,
+          patFile: '/zitadel/admin/admin.pat',
+          retireWaitMs: 0,
+          removeFile: (path: string) => {
+            removed.push(path);
+            return Promise.resolve();
+          },
+          log: (line: string) => ctx.logs.push(line),
+        });
+      return { ...ctx, provisionerId, removed, finalize };
+    }
+
+    it('refuses to revoke another provisioner PAT without --api-recreated', async () => {
+      const { api, removed, finalize } = await afterUnrecordedMint([{ id: 'pat-held-by-api' }]);
+      const refusal = await finalize(false).then(
+        () => '',
+        (error: Error) => error.message,
+      );
+      expect(refusal).toMatch(/up -d --force-recreate api worker/);
+      expect(refusal).toMatch(/--api-recreated/);
+      expect(api.removedPats).toEqual([]);
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    });
+
+    it('revokes it with --api-recreated, and needs no flag when there is nothing to revoke', async () => {
+      const held = await afterUnrecordedMint([{ id: 'pat-held-by-api' }]);
+      expect(await held.finalize(true)).toContain(`revoked 1 old PAT(s) of ${PROVISIONER_USER}`);
+      const alone = await afterUnrecordedMint([]);
+      expect(await alone.finalize(false)).not.toContainEqual(
+        expect.stringMatching(/revoked .* old PAT/),
+      );
+      expect(alone.removed).toEqual(['/zitadel/admin/admin.pat']);
+    });
+  });
+
   it('refuses to revoke provisioner PATs when the saved one is not among them', async () => {
     const { api, removed, deps } = await finalizeDeps();
     api.pats.set(api.userIdOf(PROVISIONER_USER), [{ id: 'someone-elses-pat' }]);
