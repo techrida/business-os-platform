@@ -148,6 +148,7 @@ export function UatSection({
                         previewUrl={url + '/preview'}
                         downloadUrl={url + '/download'}
                         label="Preview"
+                        ariaLabel={`Preview ${file.fileName}`}
                       />
                     </li>
                   );

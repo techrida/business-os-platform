@@ -340,6 +340,10 @@ it('lists the package files with a preview beside the decision, even after the d
     'test-plan.pdfNot scannedPreview',
     'screens.pngPreview',
   ]);
+  expect(rows.map((row) => row.querySelector('button')?.getAttribute('aria-label'))).toEqual([
+    'Preview test-plan.pdf',
+    'Preview screens.png',
+  ]);
   expect(host.textContent).not.toMatch(/virus|scanned clean|safe/i);
   expect(button('Record UAT decision')).toBeDefined();
   await interact(() => rows[1]!.querySelector('button')!.click());
