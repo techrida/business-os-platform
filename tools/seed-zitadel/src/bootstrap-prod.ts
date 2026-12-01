@@ -878,25 +878,42 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
   // By the recorded id, whatever ZITADEL_ADMIN_USERNAME says now: a changed setting must not skip the retirement.
   const recordedId = bootstrap.firstInstanceAdminUserId;
   const admin = recordedId ? await api.findUserById(recordedId) : undefined;
-  if (!admin) {
-    if (!deps.adminAlreadyRetired) {
-      throw new Error(
-        (recordedId
-          ? `--finalize refused: the first-instance admin recorded in ${STATE_FILE} (id ${recordedId}) was not found. `
-          : `--finalize refused: no id of the first-instance admin ${adminUsername} is recorded in ${STATE_FILE}. `) +
-          'Make sure that account is deactivated or deleted in the ZITADEL console, then run finalize again with ' +
-          '--admin-already-retired.',
-      );
-    }
-    // The flag is the operator's word only: check that no other person can still administer the instance.
+  if (!admin && !deps.adminAlreadyRetired) {
+    throw new Error(
+      (recordedId
+        ? `--finalize refused: the first-instance admin recorded in ${STATE_FILE} (id ${recordedId}) was not found. `
+        : `--finalize refused: no id of the first-instance admin ${adminUsername} is recorded in ${STATE_FILE}. `) +
+        'Make sure that account is deactivated or deleted in the ZITADEL console, then run finalize again with ' +
+        '--admin-already-retired.',
+    );
+  }
+  if (deps.adminAlreadyRetired) {
+    // The flag is the operator's word only: before anything changes, check that no other person can still
+    // administer the instance. Skipped: the first admin bootstrap-prod made, the account admin.pat is (checked
+    // above), and the recorded first-instance admin when it was found (retired and re-read below).
     const allowed = bootstrap.recordedFirstAdminUserId;
     const stillOwners: string[] = [];
+    const unchecked: string[] = [];
     for (const member of await api.listIamMembers()) {
       if (!member.roles.includes(FIRST_ADMIN_IAM_ROLE)) continue;
-      if (member.userId === allowed || member.userId === me.id) continue;
-      const user = await api.findUserById(member.userId);
-      if (!user || user.kind === 'machine' || user.state === INACTIVE_STATE) continue;
-      stillOwners.push(user.preferredLoginName || user.id);
+      if (member.userId === allowed || member.userId === me.id || member.userId === admin?.id)
+        continue;
+      let user: UserInfo | undefined;
+      try {
+        user = await api.findUserById(member.userId);
+      } catch {
+        user = undefined;
+      }
+      if (!user) unchecked.push(member.userId);
+      else if (user.kind !== 'machine' && user.state !== INACTIVE_STATE) {
+        stillOwners.push(user.preferredLoginName || user.id);
+      }
+    }
+    if (unchecked.length > 0) {
+      throw new Error(
+        `--finalize refused: --admin-already-retired was given, but the ${FIRST_ADMIN_IAM_ROLE} member(s) ` +
+          `${unchecked.join(', ')} could not be looked up, so they cannot be shown retired.`,
+      );
     }
     if (stillOwners.length > 0) {
       throw new Error(
@@ -908,6 +925,8 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
           'Deactivate them or remove their IAM_OWNER role in the ZITADEL console first.',
       );
     }
+  }
+  if (!admin) {
     log(
       `finalize: first-instance admin not found; --admin-already-retired given, nothing to retire`,
     );
