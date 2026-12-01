@@ -911,6 +911,50 @@ describe('runProdBootstrap', () => {
     expect(after['ZITADEL_PROVISIONER_TOKEN_ID']).not.toBe(saved['ZITADEL_PROVISIONER_TOKEN_ID']);
   });
 
+  it.each([
+    ['no record of a mint', () => ({})],
+    [
+      'a record of another mint',
+      () => ({ PROVISIONER_TOKEN_ID: 'pat-other', PROVISIONER_TOKEN_SHA256: sha256('other') }),
+    ],
+  ])(
+    'mints and records a fresh provisioner PAT instead of reusing a live saved one with %s while the provisioner has other PATs',
+    async (_label, record) => {
+      const { api, files, deps } = setup();
+      await runProdBootstrap(deps);
+      const forget = async (patch: Record<string, string>) => {
+        const {
+          PROVISIONER_TOKEN_ID: _id,
+          PROVISIONER_TOKEN_SHA256: _sha,
+          ...rest
+        } = parseEnv(await files.read(STATE_FILE));
+        await files.write(STATE_FILE, renderEnv({ ...rest, ...patch }));
+      };
+      await forget(record());
+      const provisionerId = api.userIdOf(PROVISIONER_USER);
+      api.pats.set(provisionerId, [{ id: 'pat-held-by-api' }, ...(api.pats.get(provisionerId) ?? [])]);
+      const before = parseEnv(await files.read(API_ENV_FILE));
+      const run = await runProdBootstrap(deps);
+      expect(run.provisionerTokenMinted).toBe(true);
+      const after = parseEnv(await files.read(API_ENV_FILE));
+      expect(after['ZITADEL_PROVISIONER_TOKEN_ID']).not.toBe(before['ZITADEL_PROVISIONER_TOKEN_ID']);
+      expect(parseEnv(await files.read(STATE_FILE))).toMatchObject({
+        PROVISIONER_TOKEN_ID: after['ZITADEL_PROVISIONER_TOKEN_ID'],
+        PROVISIONER_TOKEN_SHA256: sha256(after['ZITADEL_PROVISIONER_TOKEN'] ?? ''),
+      });
+
+      // Alone, an unrecorded saved PAT is reused: nothing else could be revoked in its place.
+      await forget({});
+      api.pats.set(
+        provisionerId,
+        (api.pats.get(provisionerId) ?? []).filter(
+          (p) => p.id === after['ZITADEL_PROVISIONER_TOKEN_ID'],
+        ),
+      );
+      expect((await runProdBootstrap(deps)).provisionerTokenMinted).toBe(false);
+    },
+  );
+
   it('mints a fresh provisioner PAT when the saved one has expired', async () => {
     const { api, files, deps } = setup();
     await runProdBootstrap(deps);
