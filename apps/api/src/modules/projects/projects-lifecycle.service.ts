@@ -21,6 +21,7 @@ import {
   type ClosureChecklistItem,
   type CreateManualProjectBody,
   type Permission,
+  type ListProjectsQuery,
   type ProjectBudgetDraft,
   type ProjectDto,
   type ProjectStatus,
@@ -50,7 +51,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { can } from '../../platform/authz/can';
@@ -58,6 +59,7 @@ import { type Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { exactMatch } from '../../platform/list';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import {
@@ -661,6 +663,50 @@ export class ProjectsLifecycleService {
       );
       return result.response;
     });
+  }
+
+  /** Same visibility as get(): the acting entity, with the PM as the only record owner. */
+  async list(filter: ListProjectsQuery): Promise<{ items: ProjectDto[]; total: number }> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    assertGrant(p, 'project.read');
+    // refOf supplies no department or assignee; department reach is therefore own, as in get().
+    const grant = p.grants.get('project.read');
+    const conditions: SQL[] = [];
+    if (p.tenantId !== scope.tenantId || p.organizationId !== scope.organizationId) {
+      return { items: [], total: 0 };
+    }
+    if (grant === 'own' || grant === 'department') {
+      conditions.push(eq(projects.projectManagerUserId, p.userId));
+    } else if (grant !== 'all') {
+      return { items: [], total: 0 };
+    }
+    if (filter.status?.length) conditions.push(inArray(projects.status, filter.status));
+    if (filter.projectManagerUserId !== undefined) {
+      conditions.push(eq(projects.projectManagerUserId, filter.projectManagerUserId));
+    }
+    if (filter.customerPartyId !== undefined) {
+      conditions.push(eq(projects.customerPartyId, filter.customerPartyId));
+    }
+    if (filter.q) conditions.push(exactMatch(filter.q, [projects.code, projects.name]));
+    const where = scoped(scope).where(projects, and(...conditions));
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const total = await tx.$count(projects, where);
+        const rows = await tx
+          .select()
+          .from(projects)
+          .where(where)
+          .orderBy(desc(projects.updatedAt), desc(projects.id))
+          .limit(filter.limit)
+          .offset(filter.offset);
+        return { items: await Promise.all(rows.map((row) => this.dto(tx, scope, row))), total };
+      },
+      READ_ONLY,
+    );
   }
 
   /** The project as staff read it: team and closure checklist, no cost fields. */
