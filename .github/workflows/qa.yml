@@ -444,7 +444,11 @@ jobs:
           cd "$RUNNER_TEMP/timings"
           find . -name page.jsonl -exec cat {} + > ../pages.jsonl
           find . -name api.jsonl -exec cat {} + > ../api.jsonl
-          test -s ../pages.jsonl && test -s ../api.jsonl || { echo "::error::no page or API timings were downloaded"; exit 1; }
+          # Portal-only specs record no flow timings. Unit pull requests only report, so an empty run is noted, not failed.
+          if ! test -s ../pages.jsonl || ! test -s ../api.jsonl; then
+            echo "No flow timings in this run (the specs that ran record none)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           node "$GITHUB_WORKSPACE/.github/qa/flow-summary.mjs" ../pages.jsonl ../api.jsonl >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate combined page and API timings

@@ -209,3 +209,16 @@ test('release and main pull requests run CI, QA and security checks', () => {
     assert.match(workflow, /\n {2}pull_request:\n {4}branches: \[main, 'kuu\/release-\*'\]/, name);
   }
 });
+
+test('a unit pull request with no flow timings (portal-only specs) passes the report step; the release gate still needs them', () => {
+  const stepOf = (name) => {
+    const step = text.slice(text.indexOf(`- name: ${name}`));
+    return step.slice(0, step.indexOf('\n      - ', 10));
+  };
+  const report = stepOf('Report combined page and API timings');
+  assert.doesNotMatch(report, /exit 1/);
+  assert.match(report, /No flow timings in this run/);
+  assert.match(report, /exit 0/);
+  const gate = stepOf('Gate combined page and API timings');
+  assert.match(gate, /no page or API timings were downloaded"; exit 1/);
+});
