@@ -108,7 +108,8 @@ async function listPage<T>(
   if (!parsed.success) throw new ApiError(400, 'Invalid list query.', parsed.error.issues);
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(parsed.data as Record<string, unknown>)) {
-    if (value !== undefined) params.set(name, String(value));
+    if (typeof value === 'string') params.set(name, value);
+    else if (typeof value === 'number') params.set(name, String(value));
   }
   const search = params.toString();
   const res = await apiFetch(session, search ? `${path}?${search}` : path, { method: 'GET' });
@@ -128,7 +129,7 @@ export function listProjects(session: Session, query: ProjectListQuery = {}) {
   return listPage(session, '/v1/projects', query, ProjectListQuerySchema, ProjectDtoSchema);
 }
 
-export function createHandover(session: Session, body: z.input<typeof CreateHandoverBodySchema>) {
+export function createHandover(session: Session, body: unknown) {
   return command(
     session,
     '/v1/handovers',
@@ -146,7 +147,7 @@ export async function getHandover(session: Session, id: string) {
 export async function saveHandover(
   session: Session,
   id: string,
-  body: z.input<typeof SaveHandoverBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -161,7 +162,7 @@ export async function saveHandover(
 export async function submitHandover(
   session: Session,
   id: string,
-  body: z.input<typeof SubmitHandoverBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -176,7 +177,7 @@ export async function submitHandover(
 export async function decideHandover(
   session: Session,
   id: string,
-  body: z.input<typeof DecideHandoverBodySchema>,
+  body: unknown,
   idempotencyKey: string,
 ) {
   return command(
@@ -193,7 +194,7 @@ export async function decideHandover(
 export async function reassignHandoverPm(
   session: Session,
   id: string,
-  body: z.input<typeof ReassignProjectManagerBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -207,7 +208,7 @@ export async function reassignHandoverPm(
 
 export function createManualProject(
   session: Session,
-  body: z.input<typeof CreateManualProjectBodySchema>,
+  body: unknown,
   idempotencyKey: string,
 ) {
   return command(
@@ -228,7 +229,7 @@ export async function getProject(session: Session, id: string) {
 export async function updateProjectPlan(
   session: Session,
   id: string,
-  body: z.input<typeof UpdateProjectPlanBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -243,7 +244,7 @@ export async function updateProjectPlan(
 export async function markProjectPlanned(
   session: Session,
   id: string,
-  body: z.input<typeof MarkProjectPlannedBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -258,7 +259,7 @@ export async function markProjectPlanned(
 export async function activateProject(
   session: Session,
   id: string,
-  body: z.input<typeof ActivateProjectBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -273,7 +274,7 @@ export async function activateProject(
 export async function holdProject(
   session: Session,
   id: string,
-  body: z.input<typeof HoldProjectBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -288,7 +289,7 @@ export async function holdProject(
 export async function resumeProject(
   session: Session,
   id: string,
-  body: z.input<typeof ResumeProjectBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -303,7 +304,7 @@ export async function resumeProject(
 export async function awaitCustomerProject(
   session: Session,
   id: string,
-  body: z.input<typeof AwaitCustomerBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -318,7 +319,7 @@ export async function awaitCustomerProject(
 export async function resumeFromCustomerProject(
   session: Session,
   id: string,
-  body: z.input<typeof ResumeFromCustomerBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -333,7 +334,7 @@ export async function resumeFromCustomerProject(
 export async function moveProjectToUat(
   session: Session,
   id: string,
-  body: z.input<typeof MoveProjectToUatBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -348,7 +349,7 @@ export async function moveProjectToUat(
 export async function revertProjectFromUat(
   session: Session,
   id: string,
-  body: z.input<typeof RevertProjectFromUatBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -363,7 +364,7 @@ export async function revertProjectFromUat(
 export async function completeProject(
   session: Session,
   id: string,
-  body: z.input<typeof CompleteProjectBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -378,7 +379,7 @@ export async function completeProject(
 export async function completeClosureItem(
   session: Session,
   id: string,
-  body: z.input<typeof CompleteClosureItemBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -393,7 +394,7 @@ export async function completeClosureItem(
 export async function reassignProjectPm(
   session: Session,
   id: string,
-  body: z.input<typeof ReassignProjectManagerBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -408,7 +409,7 @@ export async function reassignProjectPm(
 export async function requestProjectCancellation(
   session: Session,
   id: string,
-  body: z.input<typeof RequestProjectCancellationBodySchema>,
+  body: unknown,
   idempotencyKey: string,
 ) {
   return command(
@@ -429,7 +430,7 @@ export async function listProjectBudgets(session: Session, projectId: string) {
 export async function createProjectBudget(
   session: Session,
   projectId: string,
-  body: z.input<typeof CreateProjectBudgetBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -448,7 +449,7 @@ export async function getProjectBudget(session: Session, budgetId: string) {
 export async function updateProjectBudget(
   session: Session,
   budgetId: string,
-  body: z.input<typeof UpdateProjectBudgetBodySchema>,
+  body: unknown,
 ) {
   return command(
     session,
@@ -463,7 +464,7 @@ export async function updateProjectBudget(
 export async function submitProjectBudget(
   session: Session,
   budgetId: string,
-  body: z.input<typeof SubmitProjectBudgetBodySchema>,
+  body: unknown,
   idempotencyKey: string,
 ) {
   return command(

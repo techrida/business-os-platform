@@ -18,7 +18,7 @@ export async function PATCH(
   const session = await routeSession();
   if (session instanceof Response) return session;
   const { id } = await params;
-  let body: Parameters<typeof updateProjectPlan>[2];
+  let body: unknown;
   try {
     body = await req.json();
   } catch {
@@ -39,7 +39,7 @@ export async function POST(
   const session = await routeSession();
   if (session instanceof Response) return session;
   const { id } = await params;
-  let body: Parameters<typeof markProjectPlanned>[2];
+  let body: unknown;
   try {
     body = await req.json();
   } catch {

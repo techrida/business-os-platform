@@ -62,10 +62,10 @@ vi.mock('@/lib/api-kernel', () => ({
     message: 'Unable to load projects',
   }),
 }));
-vi.mock('@/lib/grants', () => ({ getGrants: async () => new Map(), hasGrant: () => false }));
+vi.mock('@/lib/grants', () => ({ getGrants: () => Promise.resolve(new Map()), hasGrant: () => false }));
 vi.mock('../_lib/directory', () => ({
-  projectPeople: async () => [],
-  projectCustomers: async () => [],
+  projectPeople: () => Promise.resolve([]),
+  projectCustomers: () => Promise.resolve([]),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),

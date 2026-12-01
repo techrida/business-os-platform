@@ -26,7 +26,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!isSameOrigin(req)) return forbiddenOrigin();
   const session = await routeSession();
   if (session instanceof Response) return session;
-  let body: Parameters<typeof createManualProject>[1];
+  let body: unknown;
   try {
     body = await req.json();
   } catch {

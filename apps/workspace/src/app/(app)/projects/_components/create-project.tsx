@@ -60,7 +60,7 @@ export function CreateProject({
           id="create-project"
           className={styles.stack}
           noValidate
-          onSubmit={async (event) => {
+          onSubmit={(event) => {
             event.preventDefault();
             const fields = Object.fromEntries(new FormData(event.currentTarget));
             const parsed = CreateManualProjectBodySchema.safeParse({
@@ -71,24 +71,26 @@ export function CreateProject({
               setError(parsed.error.issues.map((i) => i.message).join('. '));
               return;
             }
-            setBusy(true);
-            setError('');
-            try {
-              const created = await projectCommand(
-                '/api/projects',
-                'POST',
-                parsed.data,
-                key.current,
-              );
-              toast.success('Project created');
-              setOpen(false);
-              router.push(`/projects/${created.id}`);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Could not create project.');
-              toast.error('Could not create project');
-            } finally {
-              setBusy(false);
-            }
+            void (async () => {
+              setBusy(true);
+              setError('');
+              try {
+                const created = await projectCommand(
+                  '/api/projects',
+                  'POST',
+                  parsed.data,
+                  key.current,
+                );
+                toast.success('Project created');
+                setOpen(false);
+                router.push(`/projects/${created.id}`);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Could not create project.');
+                toast.error('Could not create project');
+              } finally {
+                setBusy(false);
+              }
+            })();
           }}
         >
           {error && (

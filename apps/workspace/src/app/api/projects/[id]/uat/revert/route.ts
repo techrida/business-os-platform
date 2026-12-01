@@ -18,7 +18,7 @@ export async function POST(
   const session = await routeSession();
   if (session instanceof Response) return session;
   const { id } = await params;
-  let body: Parameters<typeof revertProjectFromUat>[2];
+  let body: unknown;
   try {
     body = await req.json();
   } catch {

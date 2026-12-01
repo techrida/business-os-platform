@@ -32,7 +32,7 @@ export async function PUT(
   const session = await routeSession();
   if (session instanceof Response) return session;
   const { id } = await params;
-  let body: Parameters<typeof saveHandover>[2];
+  let body: unknown;
   try {
     body = await req.json();
   } catch {

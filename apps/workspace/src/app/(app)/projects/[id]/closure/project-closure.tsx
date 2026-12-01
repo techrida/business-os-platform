@@ -3,11 +3,13 @@
 import {
   CLOSURE_CHECKLIST_ITEMS,
   closureComplete,
+  ProjectDtoSchema,
   type ClosureChecklistItem,
   type ProjectDto,
 } from '@bos/contracts';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { z } from 'zod';
 
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -64,10 +66,12 @@ export function ProjectClosure({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ expectedVersion: current.version, ...body }),
       });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.error?.message ?? 'The project could not be updated.');
-      setCurrent(result);
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const error = z.object({ error: z.object({ message: z.string() }) }).safeParse(result);
+        throw new Error(error.data?.error.message ?? 'The project could not be updated.');
+      }
+      setCurrent(ProjectDtoSchema.parse(result));
       toast.success(success);
       router.refresh();
       return true;
@@ -180,16 +184,15 @@ export function ProjectClosure({
             </Button>
             <Button
               disabled={busy}
-              onClick={async () => {
-                if (
-                  item &&
-                  (await command(
+              onClick={() => {
+                if (item)
+                  void command(
                     'closure-items',
                     { item, ...(note.trim() ? { note: note.trim() } : {}) },
                     'Closure item verified',
-                  ))
-                )
-                  setItem(null);
+                  ).then((saved) => {
+                    if (saved) setItem(null);
+                  });
               }}
             >
               Mark done

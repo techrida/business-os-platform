@@ -6,6 +6,7 @@ import {
   CreateProjectBudgetBodySchema,
   DecimalString,
   ProjectBudgetDraftSchema,
+  ProjectBudgetDtoSchema,
   budgetApprovalBand,
   decimalToHundredths,
   type BudgetKind,
@@ -16,6 +17,7 @@ import {
 import { formatMoney } from '@bos/locale';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { z } from 'zod';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -143,10 +145,12 @@ export function ProjectBudget({
         headers: { 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
         body: JSON.stringify(body),
       });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.error?.message ?? 'The budget could not be updated.');
-      const saved: ProjectBudgetDto = result;
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const error = z.object({ error: z.object({ message: z.string() }) }).safeParse(result);
+        throw new Error(error.data?.error.message ?? 'The budget could not be updated.');
+      }
+      const saved = ProjectBudgetDtoSchema.parse(result);
       setVersions((previous) => [...previous.filter((budget) => budget.id !== saved.id), saved]);
       setNewRevision(false);
       toast.success(success);
@@ -374,8 +378,9 @@ function DraftForm({
       }
     >
       <form
+        noValidate
         className={styles.stack}
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
           const parsed = ProjectBudgetDraftSchema.safeParse(budget);
           if (!parsed.success) {
@@ -395,7 +400,7 @@ function DraftForm({
             toast.error('Enter a reason for the revision.');
             return;
           }
-          await onSave(parsed.data, reason.trim());
+          void onSave(parsed.data, reason.trim());
         }}
       >
         <div className={styles.currency}>

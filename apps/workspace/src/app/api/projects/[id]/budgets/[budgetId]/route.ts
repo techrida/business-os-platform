@@ -40,7 +40,7 @@ export async function PUT(
   if (!p5Id.safeParse(id).success) {
     return jsonResponse({ error: { message: 'Invalid project id.' } }, 400);
   }
-  let body: Parameters<typeof updateProjectBudget>[2];
+  let body: unknown;
   try {
     body = await req.json();
   } catch {

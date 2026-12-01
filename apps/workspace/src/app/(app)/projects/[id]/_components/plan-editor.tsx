@@ -56,7 +56,7 @@ export function PlanEditor({
             id="project-plan"
             className={styles.stack}
             noValidate
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
               const fields = Object.fromEntries(new FormData(event.currentTarget));
               const parsed = UpdateProjectPlanBodySchema.safeParse({
@@ -71,18 +71,20 @@ export function PlanEditor({
                 setError(parsed.error.issues.map((i) => i.message).join('. '));
                 return;
               }
-              setBusy(true);
-              setError('');
-              try {
-                await projectCommand(`/api/projects/${project.id}/plan`, 'PATCH', parsed.data);
-                toast.success('Plan saved');
-                router.refresh();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : 'Could not save plan.');
-                toast.error('Could not save plan');
-              } finally {
-                setBusy(false);
-              }
+              void (async () => {
+                setBusy(true);
+                setError('');
+                try {
+                  await projectCommand(`/api/projects/${project.id}/plan`, 'PATCH', parsed.data);
+                  toast.success('Plan saved');
+                  router.refresh();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Could not save plan.');
+                  toast.error('Could not save plan');
+                } finally {
+                  setBusy(false);
+                }
+              })();
             }}
           >
             {error && (

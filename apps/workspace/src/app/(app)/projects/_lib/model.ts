@@ -1,4 +1,5 @@
-import type { ProjectStatus, ProjectDto } from '@bos/contracts';
+import { ProjectDtoSchema, type ProjectStatus, type ProjectDto } from '@bos/contracts';
+import { z } from 'zod';
 
 export const STATUS_LABEL: Record<ProjectStatus, string> = {
   draft: 'Draft',
@@ -37,7 +38,10 @@ export async function projectCommand(
     headers: { 'content-type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
     body: JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data?.error?.message ?? 'The project could not be saved.');
-  return data;
+  const data: unknown = await response.json();
+  if (!response.ok) {
+    const error = z.object({ error: z.object({ message: z.string() }) }).safeParse(data);
+    throw new Error(error.data?.error.message ?? 'The project could not be saved.');
+  }
+  return ProjectDtoSchema.parse(data);
 }

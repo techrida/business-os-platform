@@ -15,8 +15,8 @@ afterEach(async () => {
 });
 
 const baseline: ProjectBudgetDto = {
-  id: 'budget-1',
-  projectId: 'project-1',
+  id: '11111111-1111-4111-8111-111111111111',
+  projectId: '33333333-3333-4333-8333-333333333333',
   kind: 'baseline',
   revisionNo: 0,
   status: 'approved',
@@ -33,13 +33,13 @@ const baseline: ProjectBudgetDto = {
     },
   ],
   approvedAt: '2026-11-01T00:00:00Z',
-  approvalRequestId: 'approval-1',
+  approvalRequestId: '44444444-4444-4444-8444-444444444444',
   reason: null,
   version: 3,
 };
 const draft: ProjectBudgetDto = {
   ...baseline,
-  id: 'budget-2',
+  id: '22222222-2222-4222-8222-222222222222',
   kind: 'revision',
   revisionNo: 1,
   status: 'draft',
@@ -63,7 +63,7 @@ const draft: ProjectBudgetDto = {
 describe('Project budget', () => {
   it('shows the immutable baseline and revision history with signed variance', async () => {
     view = await mountForm(
-      <ProjectBudget projectId="project-1" budgets={[baseline, draft]} canWrite canSubmit />,
+      <ProjectBudget projectId={baseline.projectId} budgets={[baseline, draft]} canWrite canSubmit />,
     );
     const card = [...view.container.querySelectorAll('section')].find((section) =>
       section.textContent?.includes('Baseline budget · v1.0'),
@@ -86,13 +86,10 @@ describe('Project budget', () => {
 
   it('creates a baseline with exact summed hundredths and synced NPR amounts', async () => {
     const fetchMock = vi
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        json: async () => ({ ...baseline, status: 'draft', version: 1 }),
-      });
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ ...baseline, status: 'draft', version: 1 }));
     vi.stubGlobal('fetch', fetchMock);
-    view = await mountForm(<ProjectBudget projectId="project-1" budgets={[]} canWrite canSubmit />);
+    view = await mountForm(<ProjectBudget projectId={baseline.projectId} budgets={[]} canWrite canSubmit />);
     await click(
       [...view.container.querySelectorAll('button')].find(
         (button) => button.textContent === 'Add line',
@@ -105,25 +102,26 @@ describe('Project budget', () => {
       await typeKeys(line.querySelector('input[inputmode="decimal"]:not([readonly])'), amount);
     }
     await submit(view.container);
-    const body = JSON.parse(fetchMock.mock.calls[0]?.[1].body);
-    expect(CreateProjectBudgetBodySchema.safeParse(body).success).toBe(true);
+    const raw = fetchMock.mock.calls[0]?.[1]?.body;
+    if (typeof raw !== 'string') throw new Error('Expected a JSON request body.');
+    const payload: unknown = JSON.parse(raw);
+    const body = CreateProjectBudgetBodySchema.parse(payload);
     expect(body.budget.total).toBe('0.30');
     expect(body.budget.totalNpr).toBe('0.30');
-    expect(body.budget.lines.map((line: { nprEquivalent: string }) => line.nprEquivalent)).toEqual([
+    expect(body.budget.lines.map((line) => line.nprEquivalent)).toEqual([
       '0.1',
       '0.2',
     ]);
   });
 
   it('confirms submission with the approval band, version and fresh idempotency key', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ...draft, status: 'pending_approval', version: 2 }),
-    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 2 }));
     vi.stubGlobal('fetch', fetchMock);
     view = await mountForm(
       <ProjectBudget
-        projectId="project-1"
+        projectId={baseline.projectId}
         budgets={[baseline, draft]}
         canWrite={false}
         canSubmit
@@ -141,11 +139,11 @@ describe('Project budget', () => {
         (button) => button.textContent === 'Submit for approval',
       ) ?? null,
     );
-    expect(fetchMock).toHaveBeenCalledWith('/api/projects/project-1/budgets/budget-2/submit', {
+    expect(fetchMock).toHaveBeenCalledWith(`/api/projects/${baseline.projectId}/budgets/${draft.id}/submit`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Idempotency-Key': expect.stringMatching(/^[0-9a-f-]{36}$/),
+        'Idempotency-Key': expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
       },
       body: JSON.stringify({ expectedVersion: 1 }),
     });

@@ -297,6 +297,7 @@ export function HandoverDetail({
         </Alert>
       )}
       <form
+        noValidate
         ref={formRef}
         className={styles.stack}
         onSubmit={(event) => {
@@ -478,6 +479,7 @@ export function HandoverDetail({
         }
       >
         <form
+          noValidate
           id="handover-decision"
           className={styles.stack}
           onSubmit={(event) => {

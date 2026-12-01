@@ -23,7 +23,7 @@ export async function POST(
   if (!p5Id.safeParse(id).success) {
     return jsonResponse({ error: { message: 'Invalid project id.' } }, 400);
   }
-  let body: Parameters<typeof submitProjectBudget>[2];
+  let body: unknown;
   try {
     body = await req.json();
   } catch {
