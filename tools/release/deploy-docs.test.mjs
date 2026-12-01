@@ -249,3 +249,19 @@ test('the upgrade dumps stop the app writers, run under set -e and umask 077, an
   assert.ok(listAt > dumpAt, 'the dump is checked with pg_restore --list');
   assert.ok(mvAt > listAt, 'the checked dump is then renamed to its final name');
 });
+
+test('the rollback reads both dumps back with pg_restore --list before the first dropdb, and stops on any error', () => {
+  const rb = section('Rollback');
+  const dropAt = rb.indexOf('dropdb');
+  assert.ok(dropAt >= 0, 'the rollback drops the databases');
+  const before = rb.slice(0, dropAt);
+  assert.match(
+    before,
+    /for db in bos zitadel; do\n[^\n]*pg_restore --list[^\n]*\n\s*done\n/,
+    'both dumps are listed, in a loop that ends before the first dropdb',
+  );
+  assert.match(before, /^\s*set -e$/m, 'the rollback runs under set -e');
+  const restore = rb.slice(dropAt).match(/^[^\n]*pg_restore (?!--list)[^\n]*$/m);
+  assert.ok(restore, 'the rollback restores with pg_restore');
+  assert.match(restore[0], /--exit-on-error/, 'pg_restore stops at its first error');
+});
