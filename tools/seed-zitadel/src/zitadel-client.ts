@@ -1205,7 +1205,7 @@ export class ZitadelClient
         headers,
       );
       const page = parse(schema, data, what).result;
-      const total = parse(ListDetailsOnly, data, what).details?.totalResult;
+      const reported = parse(ListDetailsOnly, data, what).details?.totalResult;
       for (const item of page) {
         const key = keyOf(item);
         if (seen.has(key))
@@ -1215,12 +1215,15 @@ export class ZitadelClient
       }
       if (
         firstTotal !== undefined &&
-        (total === undefined || Number(total) !== Number(firstTotal))
+        reported !== undefined &&
+        Number(reported) !== Number(firstTotal)
       ) {
         throw new Error(
-          `${what} is incomplete: an earlier page reported ${firstTotal} item(s), a later one ${total ?? 'no total'}`,
+          `${what} is incomplete: an earlier page reported ${firstTotal} item(s), a later one ${reported}`,
         );
       }
+      // A later page may leave the total out; the one an earlier page reported still holds.
+      const total = reported ?? firstTotal;
       if (total === undefined) {
         if (page.length < PAGE_SIZE) return items;
         throw new Error(
