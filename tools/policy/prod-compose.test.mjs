@@ -709,7 +709,7 @@ test('make-prod-env.sh refuses hosts outside bos.techrida.com unless --allow-any
       const runtime = join(dir, `runtime-${i}`);
       const result = spawnScript(['--out', out, '--runtime-dir', runtime, flag, host], { dir });
       assert.notEqual(result.status, 0, `${flag} ${host} was accepted`);
-      assert.match(result.stderr, /bos\.techrida\.com/);
+      assert.match(result.stderr, /must be .* pass --allow-any-host/s);
       assert.equal(existsSync(out), false, `${flag} ${host}: a file was written`);
       assert.equal(existsSync(runtime), false, `${flag} ${host}: a runtime dir was created`);
     }
@@ -778,8 +778,8 @@ test('make-prod-env.sh reads SMTP_URL from a file or stdin', () => {
     assert.equal(parseEnv(readWithMode(fromStdin).text).SMTP_URL, SMTP_WITH_DOLLAR);
 
     for (const [i, [content, message]] of [
-      ["smtps://user:it's@smtp.example.com:465\n", /single quote/],
-      ['smtps://user:pa\nss@smtp.example.com:465\n', /newline/],
+      ["smtps://user:never-echoed'1@smtp.example.com:465\n", /single quote/],
+      ['smtps://user:never-echoed\n2@smtp.example.com:465\n', /newline/],
     ].entries()) {
       const bad = join(dir, `bad-${i}`);
       writeFileSync(bad, content, { mode: 0o600 });
@@ -787,7 +787,7 @@ test('make-prod-env.sh reads SMTP_URL from a file or stdin', () => {
       const result = spawnScript(['--out', out, '--smtp-url-file', bad], { dir });
       assert.equal(result.status, 2, `${JSON.stringify(content)} was accepted`);
       assert.match(result.stderr, message);
-      assert.equal(result.stderr.includes('smtp.example.com'), false, 'the value was echoed');
+      assert.equal(result.stderr.includes('never-echoed'), false, 'the value was echoed');
       assert.equal(existsSync(out), false);
     }
     const missing = spawnScript(
