@@ -659,6 +659,65 @@ test('make-prod-env.sh writes operator values literally and refuses newlines and
   }
 });
 
+test('make-prod-env.sh refuses hosts outside bos.techrida.com unless --allow-any-host is passed', () => {
+  // The Caddyfile sends HSTS with includeSubDomains for a year: on the apex it would pin every techrida.com name.
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const refused = [
+      ['--entry-host', 'techrida.com'],
+      ['--auth-host', 'evilbos.techrida.com'],
+      ['--app-host', 'app.bos.techrida.com.evil.com'],
+      ['--mail-host', 'mail.example.com'],
+    ];
+    for (const [i, [flag, host]] of refused.entries()) {
+      const out = join(dir, `host-${i}.env`);
+      const runtime = join(dir, `runtime-${i}`);
+      const result = spawnScript(['--out', out, '--runtime-dir', runtime, flag, host], { dir });
+      assert.notEqual(result.status, 0, `${flag} ${host} was accepted`);
+      assert.match(result.stderr, /bos\.techrida\.com/);
+      assert.equal(existsSync(out), false, `${flag} ${host}: a file was written`);
+      assert.equal(existsSync(runtime), false, `${flag} ${host}: a runtime dir was created`);
+    }
+
+    // A host already in the .env counts too.
+    const existing = join(dir, 'existing.env');
+    writeFileSync(existing, 'ENTRY_HOST=techrida.com\n', { mode: 0o600 });
+    const kept = spawnScript(['--out', existing, '--runtime-dir', join(dir, 'runtime-e')], { dir });
+    assert.notEqual(kept.status, 0, 'ENTRY_HOST=techrida.com in the .env was accepted');
+    assert.equal(readWithMode(existing).text, 'ENTRY_HOST=techrida.com\n');
+
+    const override = join(dir, 'override.env');
+    runScript(
+      [
+        '--out',
+        override,
+        '--runtime-dir',
+        join(dir, 'runtime-o'),
+        '--entry-host',
+        'techrida.com',
+        '--allow-any-host',
+      ],
+      { dir },
+    );
+    assert.equal(parseEnv(readWithMode(override).text).ENTRY_HOST, 'techrida.com');
+
+    // The defaults and an upper-case spelling of an allowed name pass.
+    runScript(
+      [
+        '--out',
+        join(dir, 'ok.env'),
+        '--runtime-dir',
+        join(dir, 'runtime-ok'),
+        '--api-host',
+        'API.bos.techrida.com',
+      ],
+      { dir },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------- pinned networks
 
 /** An IPv4 address as a 32-bit unsigned number, and back. */
