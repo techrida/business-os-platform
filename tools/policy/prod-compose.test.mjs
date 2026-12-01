@@ -353,13 +353,27 @@ test('api and worker reach ZITADEL internally with the public Host, and the publ
   );
 });
 
-test('prod api receives POSTAL_WEBHOOK_SECRET, so a signed Postal bounce is not refused with 401', () => {
-  // bounce.controller.ts fails closed without the secret; make-prod-env.sh generates it into the host .env.
-  assert.match(
-    String(svc(prod, 'api').environment?.POSTAL_WEBHOOK_SECRET ?? ''),
-    /^\$\{POSTAL_WEBHOOK_SECRET:\?[^}]+\}$/,
-  );
-  assert.ok(SECRET_KEYS.includes('POSTAL_WEBHOOK_SECRET'));
+test('prod api takes the optional Postal public key; nothing generates a Postal secret', () => {
+  // Postal signs its bounce webhook with its own RSA key; the api verifies it with the public half, pasted from
+  // Postal by the operator. Optional, so a deploy without Postal starts (the hook then answers 401).
+  const env = svc(prod, 'api').environment ?? {};
+  assert.equal(env.POSTAL_WEBHOOK_PUBLIC_KEY, '${POSTAL_WEBHOOK_PUBLIC_KEY:-}');
+  assert.equal('POSTAL_WEBHOOK_SECRET' in env, false, 'the HMAC secret is gone');
+  assert.equal('POSTAL_WEBHOOK_PUBLIC_KEY' in (svc(prod, 'worker').environment ?? {}), false);
+  assert.match(prodText, /POSTAL_WEBHOOK_PUBLIC_KEY/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const out = join(dir, '.env');
+    const output = runScript(['--out', out, '--runtime-dir', join(dir, 'runtime')], { dir });
+    const env = parseEnv(readWithMode(out).text);
+    // A random value is not a key: the api would refuse to start on it.
+    assert.equal('POSTAL_WEBHOOK_SECRET' in env, false, 'make-prod-env.sh writes POSTAL_WEBHOOK_SECRET');
+    assert.equal('POSTAL_WEBHOOK_PUBLIC_KEY' in env, false, 'make-prod-env.sh writes the Postal key');
+    assert.match(output, /POSTAL_WEBHOOK_PUBLIC_KEY/, 'the next steps name the Postal key');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('mailpit is not defined in compose.yaml or compose.prod.yaml', () => {
@@ -384,7 +398,6 @@ const SECRET_KEYS = [
   'FIELD_ENC_KEYS',
   'SESSION_ENC_KEY',
   'PORTAL_SESSION_ENC_KEY',
-  'POSTAL_WEBHOOK_SECRET',
 ];
 const REQUIRED_KEYS = [
   ...SECRET_KEYS,
