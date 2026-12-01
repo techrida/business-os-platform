@@ -1185,6 +1185,66 @@ describe('listIamMembers', () => {
   });
 });
 
+describe('complete inventories (every page, or refuse)', () => {
+  const offsetOf = (call: { body: unknown }): number =>
+    Number((call.body as { query?: { offset?: number } }).query?.offset ?? 0);
+  const members = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ userId: `u${from + i}`, roles: ['IAM_ORG_MANAGER'] }));
+
+  it('lists IAM members past the first page and finds an owner on page 2', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listIamMembers]: (call: { body: unknown }) =>
+        offsetOf(call) === 0
+          ? { details: { totalResult: '101' }, result: members(0, 100) }
+          : {
+              details: { totalResult: '101' },
+              result: [{ userId: 'owner-p2', roles: ['IAM_OWNER'] }],
+            },
+    });
+    const all = await client(transport).listIamMembers();
+    expect(all).toHaveLength(101);
+    expect(all).toContainEqual({ userId: 'owner-p2', roles: ['IAM_OWNER'] });
+    expect(calls.map((c) => c.body)).toEqual([
+      { query: { offset: 0, limit: 100 } },
+      { query: { offset: 100, limit: 100 } },
+    ]);
+  });
+
+  it('refuses an IAM member list it cannot prove complete', async () => {
+    const fullPageNoTotal = recording({
+      [ENDPOINTS.listIamMembers]: { result: members(0, 100) },
+    });
+    await expect(client(fullPageNoTotal.transport).listIamMembers()).rejects.toThrow(/incomplete/);
+    const shortOfTotal = recording({
+      [ENDPOINTS.listIamMembers]: (call: { body: unknown }) =>
+        offsetOf(call) === 0
+          ? { details: { totalResult: '5' }, result: members(0, 2) }
+          : { details: { totalResult: '5' } },
+    });
+    await expect(client(shortOfTotal.transport).listIamMembers()).rejects.toThrow(/incomplete/);
+  });
+
+  it('lists every PAT of a user, including one on page 2', async () => {
+    const pats = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: `t${from + i}` }));
+    const { transport, calls } = recording({
+      [ENDPOINTS.searchPats('u1')]: (call: { body: unknown }) =>
+        offsetOf(call) === 0
+          ? { details: { totalResult: '101' }, result: pats(0, 100) }
+          : { details: { totalResult: '101' }, result: [{ id: 'old-on-page-2' }] },
+    });
+    const c = client(transport) as unknown as Record<string, (...a: string[]) => Promise<unknown>>;
+    expect(c['listAllPats']).toBeTypeOf('function');
+    const all = (await c['listAllPats']!.call(c, 'u1', 'org1')) as { id: string }[];
+    expect(all.map((p) => p.id)).toContain('old-on-page-2');
+    expect(all).toHaveLength(101);
+    expect(calls[1]).toMatchObject({
+      body: { query: { offset: 100, limit: 100 } },
+      headers: { 'x-zitadel-orgid': 'org1' },
+    });
+  });
+});
+
 describe('findUser', () => {
   it('reports the kind, state and email ListUsers returns', async () => {
     const { transport } = recording({

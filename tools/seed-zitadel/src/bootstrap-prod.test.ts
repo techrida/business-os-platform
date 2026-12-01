@@ -370,6 +370,9 @@ class FakeProdZitadel implements ProdApi {
     this.pats.set(userId, [...(this.pats.get(userId) ?? []), { id: tokenId, expirationDate }]);
     return Promise.resolve({ tokenId, token: `pat-token-secret-${tokenId}` });
   }
+  listAllPats(userId: string): Promise<PatInfo[]> {
+    return this.listPats(userId);
+  }
   listPats(userId: string): Promise<PatInfo[]> {
     return Promise.resolve(this.pats.get(userId) ?? []);
   }
