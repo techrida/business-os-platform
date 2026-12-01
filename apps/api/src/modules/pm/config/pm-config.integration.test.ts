@@ -36,6 +36,7 @@ import {
   seedPmProject,
   seedPmStaffUser,
 } from '../testing/pm.fixture';
+import { PmWorkItemsModule } from '../work-items/pm-work-items.module';
 import {
   PmCyclesController,
   PmLabelsController,
@@ -151,7 +152,12 @@ beforeAll(async () => {
   bMember = pmPrincipal('operations_officer', { scope: a.scope, userId: b.memberUserIds[0] });
 
   callerState = pmCallerState(pmo);
-  testApp = await buildPmTestApp({ db, callerState, imports: [PmConfigModule] });
+  // The work-items routes too, to show what a label delete does to a client holding an item.
+  testApp = await buildPmTestApp({
+    db,
+    callerState,
+    imports: [PmConfigModule, PmWorkItemsModule],
+  });
 });
 
 afterAll(async () => {
@@ -351,6 +357,52 @@ describe('labels', () => {
       name: 'Form fields',
     });
   });
+
+  const label = async (name: string, parentId: string | null) => {
+    const res = await api(pmo).post(base(a, 'labels')).send({ name, color: '#22C55E', parentId });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return PmLabelDtoSchema.parse(res.body);
+  };
+
+  it('refuses a parent cycle named by an upper-case id (422 label_parent_cycle)', async () => {
+    const infra = await label('Infra', null);
+    const servers = await label('Servers', infra.id);
+    const res = await api(pmo)
+      .patch(`${base(a, 'labels')}/${infra.id}`)
+      .send({ parentId: servers.id.toUpperCase() });
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(ruleOf(res.body)).toBe('label_parent_cycle');
+    expect(
+      await count(
+        a.scope,
+        sql`SELECT count(*)::int AS n FROM app.pm_labels WHERE id = ${infra.id}::uuid AND parent_id IS NULL`,
+      ),
+    ).toBe(1);
+  });
+
+  it('gives each item that loses a deleted label a new version, so an edit made before is 409', async () => {
+    const obsolete = await label('Obsolete', null);
+    const itemId = await insertWorkItem(a, a.states.unstarted);
+    await inTx(a.scope, (tx) =>
+      tx.execute(sql`INSERT INTO app.pm_work_item_labels
+          (tenant_id, organization_id, project_id, work_item_id, label_id)
+        VALUES (${a.scope.tenantId}::uuid, ${a.scope.organizationId}::uuid, ${a.projectId}::uuid,
+          ${itemId}::uuid, ${obsolete.id}::uuid)`),
+    );
+    const versionOf = () =>
+      count(a.scope, sql`SELECT version AS n FROM app.pm_work_items WHERE id = ${itemId}::uuid`);
+    const before = await versionOf();
+
+    const removed = await api(pmo).delete(`${base(a, 'labels')}/${obsolete.id}`);
+    expect(removed.status, JSON.stringify(removed.body)).toBe(204);
+    expect(await versionOf()).toBe(before + 1);
+
+    const stale = await api(pmo)
+      .patch(`${base(a, 'work-items')}/${itemId}`)
+      .send({ expectedVersion: before, priority: 'high' });
+    expect(stale.status, JSON.stringify(stale.body)).toBe(409);
+    expect(await versionOf()).toBe(before + 1);
+  });
 });
 
 describe('cycles', () => {
@@ -500,6 +552,83 @@ describe('saved views', () => {
 
     const ownerDelete = await api(pmo).delete(`${base(a, 'views')}/${board.id}`);
     expect(ownerDelete.status, JSON.stringify(ownerDelete.body)).toBe(204);
+  });
+
+  it('lets another view writer change a shared view until its owner locks it, then refuses them (403)', async () => {
+    const isLocked = async (viewId: string) =>
+      (
+        await inTx(a.scope, (tx) =>
+          tx.execute<{ is_locked: boolean }>(
+            sql`SELECT is_locked FROM app.pm_saved_views WHERE id = ${viewId}::uuid`,
+          ),
+        )
+      ).rows[0]?.is_locked;
+    const board = await create(pmo, 'Sprint board', true);
+
+    // pmo2 holds pm.view.write and reaches the project, but does not own the view.
+    const teamEdit = await api(pmo2)
+      .patch(`${base(a, 'views')}/${board.id}`)
+      .send({ expectedVersion: 1, name: 'Sprint board (team)' });
+    expect(teamEdit.status, JSON.stringify(teamEdit.body)).toBe(200);
+    expect(PmSavedViewDtoSchema.parse(teamEdit.body)).toMatchObject({
+      name: 'Sprint board (team)',
+      version: 2,
+    });
+
+    // Locking (and sharing) stay with the owner, so a writer cannot lock the team out of a view.
+    const lockByOther = await api(pmo2)
+      .patch(`${base(a, 'views')}/${board.id}`)
+      .send({ expectedVersion: 2, isLocked: true });
+    expect(lockByOther.status, JSON.stringify(lockByOther.body)).toBe(403);
+    expect(await isLocked(board.id)).toBe(false);
+
+    const locked = await api(pmo)
+      .patch(`${base(a, 'views')}/${board.id}`)
+      .send({ expectedVersion: 2, isLocked: true });
+    expect(locked.status, JSON.stringify(locked.body)).toBe(200);
+    expect(PmSavedViewDtoSchema.parse(locked.body).version).toBe(3);
+    expect(await isLocked(board.id)).toBe(true);
+
+    // The current version, so this 403 is the lock and not a stale write.
+    const lockedEdit = await api(pmo2)
+      .patch(`${base(a, 'views')}/${board.id}`)
+      .send({ expectedVersion: 3, name: 'Sprint board (mine)' });
+    expect(lockedEdit.status, JSON.stringify(lockedEdit.body)).toBe(403);
+    expect((await api(pmo2).delete(`${base(a, 'views')}/${board.id}`)).status).toBe(403);
+
+    // An unlocked shared view can be deleted by another writer too.
+    const scratch = await create(pmo, 'Scratch', true);
+    expect((await api(pmo2).delete(`${base(a, 'views')}/${scratch.id}`)).status).toBe(204);
+  });
+
+  it('refuses unusable filters with 422 invalid_filter on create and update, saving nothing', async () => {
+    const viewCount = () =>
+      count(
+        a.scope,
+        sql`SELECT count(*)::int AS n FROM app.pm_saved_views WHERE project_id = ${a.projectId}::uuid`,
+      );
+    const before = await viewCount();
+    for (const filters of [{ state: ['not-a-uuid'] }, { target_date: ['2026-01-01'] }]) {
+      const res = await api(pmo)
+        .post(base(a, 'views'))
+        .send({ name: 'Broken', filters, displayFilters: DISPLAY, shared: true });
+      expect(res.status, JSON.stringify(filters)).toBe(422);
+      expect(ruleOf(res.body), JSON.stringify(filters)).toBe('invalid_filter');
+    }
+    expect(await viewCount()).toBe(before);
+
+    const view = await create(pmo, 'Fine for now', true);
+    const res = await api(pmo)
+      .patch(`${base(a, 'views')}/${view.id}`)
+      .send({ expectedVersion: 1, filters: { assignees: ['someone'] } });
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(ruleOf(res.body)).toBe('invalid_filter');
+    const stored = await inTx(a.scope, (tx) =>
+      tx.execute<{ version: number; filters: unknown }>(
+        sql`SELECT version, filters FROM app.pm_saved_views WHERE id = ${view.id}::uuid`,
+      ),
+    );
+    expect(stored.rows).toEqual([{ version: 1, filters: { priority: ['high'] } }]);
   });
 });
 
