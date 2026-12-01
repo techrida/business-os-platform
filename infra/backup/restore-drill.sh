@@ -84,7 +84,8 @@ fi
 
 # ---- 0. the runbook must list what a restore cannot recreate ------------------------------------------------------
 # A restore of the database alone cannot log anyone in without ZITADEL_MASTERKEY (it decrypts ZITADEL's data),
-# and .env holds the rest of the secrets. If the written procedure forgets them, the drill fails.
+# .env holds the rest of the secrets, and BOS_RUNTIME_DIR holds the provisioner PAT and bootstrap-prod.state (api
+# and finalize need them). If the written procedure forgets any of them, the drill fails.
 # The runbook lives outside the repo (Kuu's KB), so its path comes from RESTORE_RUNBOOK. Unset: the check is skipped.
 STEP="runbook-check"
 RUNBOOK="${RESTORE_RUNBOOK:-}"
@@ -93,7 +94,7 @@ if [[ -z "$RUNBOOK" ]]; then
 else
   [[ -f "$RUNBOOK" ]] || { log "$RUNBOOK is missing"; exit 1; }
   BACKUP_ITEMS="$(awk '/^## /{inside = ($0 ~ /^## What to back up/)} inside' "$RUNBOOK")"
-  for item in ZITADEL_MASTERKEY '.env'; do
+  for item in ZITADEL_MASTERKEY '.env' BOS_RUNTIME_DIR; do
     grep -Fq -- "$item" <<<"$BACKUP_ITEMS" || {
       log "$RUNBOOK has no '$item' in its \"What to back up\" section"
       exit 1
