@@ -127,7 +127,7 @@ if [[ $bos_clamav == off ]]; then
       *) args+=("$1"); shift ;;
     esac
   done
-  set -- "${args[@]}"
+  set -- ${args[@]+"${args[@]}"}
 
   # If not inherited, Compose would read COMPOSE_PROFILES from the env file. Override that too, even if empty.
   setting COMPOSE_PROFILES ""
