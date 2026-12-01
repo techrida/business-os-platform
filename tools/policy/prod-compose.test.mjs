@@ -909,6 +909,36 @@ test(
   },
 );
 
+test('make-prod-env.sh runs from an unpacked release bundle with no git checkout', () => {
+  // The bundle mirrors infra/: compose/, scripts/, caddy/ ... at its root, one level above the script, not two.
+  const dir = mkdtempSync(join(tmpdir(), 'bos-prod-env-'));
+  try {
+    const bundle = join(dir, 'bos-release-v0.0.1');
+    mkdirSync(join(bundle, 'scripts'), { recursive: true });
+    mkdirSync(join(bundle, 'compose'), { recursive: true });
+    writeFileSync(join(bundle, 'compose', 'compose.yaml'), 'services: {}\n');
+    const script = join(bundle, 'scripts', 'make-prod-env.sh');
+    writeFileSync(script, readFileSync(join(repo, 'infra/scripts/make-prod-env.sh')), { mode: 0o755 });
+    const runBundled = (args) =>
+      spawnSync('bash', [script, ...args], { cwd: bundle, env: scriptEnv(dir), encoding: 'utf8' });
+
+    // A runtime dir next to the bundle (its parent is not a checkout) is fine.
+    const ok = runBundled(['--out', join(bundle, '.env'), '--runtime-dir', join(dir, 'runtime')]);
+    assert.equal(ok.status, 0, `make-prod-env.sh failed from a bundle: ${ok.stderr}`);
+    assert.equal(parseEnv(readWithMode(join(bundle, '.env')).text).BOS_RUNTIME_DIR, realpathSync(join(dir, 'runtime')));
+    // The CA hint names the bundle's own copy of export-ca.sh.
+    assert.match(ok.stderr, /bash scripts\/export-ca\.sh --out /);
+
+    // Inside the bundle it is refused: a new release replaces the directory, and the secrets would go with it.
+    const inside = runBundled(['--out', join(dir, 'in.env'), '--runtime-dir', join(bundle, 'runtime')]);
+    assert.equal(inside.status, 2, 'a runtime dir inside the bundle was accepted');
+    assert.match(inside.stderr, /inside the release bundle/);
+    assert.equal(existsSync(join(bundle, 'runtime')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------- pinned networks
 
 /** An IPv4 address as a 32-bit unsigned number, and back. */

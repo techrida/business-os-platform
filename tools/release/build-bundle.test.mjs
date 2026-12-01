@@ -135,6 +135,9 @@ before(() => {
   write('infra/compose/local.conf', 'x=1\n');
   write('.env.example', ENV_EXAMPLE);
   write('infra/scripts/make-prod-env.sh', MAKE_PROD_ENV);
+  fs.chmodSync(path.join(repo, 'infra/scripts/make-prod-env.sh'), 0o755);
+  write('infra/scripts/export-ca.sh', '#!/bin/sh\necho ca\n');
+  fs.chmodSync(path.join(repo, 'infra/scripts/export-ca.sh'), 0o755);
   write('packages/db/migrations/0000_a.sql', 'select 1;\n');
   write('packages/db/migrations/meta/_journal.json', '{"entries":[]}\n');
   write('perf/k6/x.js', '');
@@ -181,8 +184,15 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     'compose/local.conf',
     'env.example',
     'RELEASE.md',
+    'scripts/make-prod-env.sh',
+    'scripts/export-ca.sh',
   ]) {
     assert.ok(files.includes(f), `bundle has ${f}`);
+  }
+  // The server runbook runs both scripts from the unpacked bundle, so they ship executable.
+  for (const f of ['scripts/make-prod-env.sh', 'scripts/export-ca.sh']) {
+    const line = listing.find((l) => l.endsWith(`bos-release-v0.1.0/${f}`));
+    assert.match(line ?? '', /^-rwxr-xr-x /, `${f} is executable in the tarball`);
   }
   for (const f of ['compose/compose.dev.yaml', 'postgres/init-dbs.sh', 'postgres/Dockerfile'])
     assert.ok(!files.includes(f), `bundle lacks ${f}`);
