@@ -3,13 +3,20 @@
 // running its own transaction, so this runs in the caller's `tx` (no withTx) and never retries; a deadlock (40P01)
 // is the caller's to retry with the whole transaction.
 // Serves the NFRs:
-// - "no double effects": withIdempotency on the caller's key, and, because withIdempotency keys are per actor, the
-//   audit row of the first application (its meta carries the key and the body hash), read under the order lock: a
-//   replay with the same body by ANY actor returns the first answer without a second version bump, audit row or
-//   notice; the same key with another body is 422; a second key on a line already billable is 409. Ids and a
-//   UUID-shaped key are compared lower-cased;
+// - "no double effects": one record per key, whoever sends it. The first application writes an audit row with
+//   entity type `delivery_billing_key` and entity id the key (meta: order, line seq, body hash, result), read back
+//   with one audit.read_events call under the key lock below. The key's scope is (tenant, entity, key): the actor
+//   plays no part, so a replay with the same body by ANY actor returns the first answer without a second version
+//   bump, audit row or notice, and the same key with another body (another order or line included) is 422
+//   `idempotency_key_reused` for every actor. A second key on a line already billable is 409. Ids and a UUID-shaped
+//   key are compared lower-cased. withIdempotency is not used: its record is per actor. No compatibility path for
+//   records of an older shape: this command never ran outside tests;
 // - "lock order": the sales order, then its schedule line (LedgerService.lockForMoneyCommand), as markBillable and
-//   InvoiceDraftingService.draftFromSchedule take them;
+//   InvoiceDraftingService.draftFromSchedule take them, then the transaction-scoped advisory lock
+//   hashtextextended('delivery_billing:' || tenant || ':' || key, 0), taken before the key record is read. Nothing
+//   else takes that lock. It is per tenant, coarser than the key's scope, which costs only an extra wait. A caller in
+//   withTx's default mode already holds the tenant audit-chain lock ahead of all three; a 'lazy' caller takes it at
+//   the first audit write, after them;
 // - "deny by default": every read is scoped to the transaction's entity, so another entity's order, line, evidence
 //   or waiver is a 404 / 422; the milestone must be the project's billing milestone on exactly this order's line,
 //   and a waiver must be of that project (and of that milestone's UAT when its session names a milestone).
@@ -40,21 +47,22 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../../platform/audit/audit.service';
 import type { DbTransaction } from '../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
+import { updateVersioned } from '../../platform/db/idempotency';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import { newestNonRejected } from '../../platform/documents/documents.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import type { NotifyService } from '../../platform/notify/notify.service';
 import type { LedgerService } from '../ledger/ledger.service';
 
-/** The idempotency command name: the projects module's key is unique within it. */
-export const MARK_BILLABLE_FROM_DELIVERY_COMMAND = 'sales_order.mark_billable_from_delivery';
 /** The approval document type whose approved request stands in for sign-off evidence (trigger `waiver_approved`). */
 export const UAT_WAIVER_DOCUMENT_TYPE = 'uat_waiver';
 const AUDIT_ENTITY = 'sales_orders';
 const AUDIT_ACTION = 'sales_order.line_billable_from_delivery';
-/** audit.read_events answers at most this many events per call. */
-const AUDIT_PAGE = 500;
+/** The key record: one audit row per key, entity id = the canonical key. */
+const KEY_ENTITY = 'delivery_billing_key';
+const KEY_ACTION = 'delivery_billing.key_used';
+/** One key has one record; the read is bounded all the same. */
+const KEY_READ_LIMIT = 50;
 const UUID_SHAPED = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface MarkBillableFromDeliveryResult {
@@ -74,8 +82,6 @@ export interface DeliveryBillingDeps {
 }
 
 type FirstResult = Omit<MarkBillableFromDeliveryResult, 'replayed'>;
-/** What withIdempotency stores; `appliedBefore` marks an answer taken from another actor's first application. */
-type StoredResult = FirstResult & { appliedBefore?: true };
 
 const notFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Sales order or schedule line not found' });
@@ -129,9 +135,9 @@ function normalise(input: MarkBillableFromDelivery): MarkBillableFromDelivery {
  * `milestone_not_linked` when `milestoneId` is not a milestone of `projectId` naming this order's line
  * `scheduleLineSeq`; 422 `invalid_evidence_document` for an evidence id that is not a live, non-infected document of
  * this entity; 422 `waiver_not_approved` when the waiver trigger names no approved `uat_waiver` request of this entity
- * whose waiver is of `projectId` (and of `milestoneId`'s UAT when its session names a milestone); 422 when the key
- * was used with another body (`idempotency_key_reused` when another actor used it). Works with any actor (staff,
- * portal or system); a replay by another actor answers the first result.
+ * whose waiver is of `projectId` (and of `milestoneId`'s UAT when its session names a milestone); 422
+ * `idempotency_key_reused` when the key was used with another body (another order or line included), by any actor.
+ * Works with any actor (staff, portal or system); a replay by any actor answers the first result.
  */
 export async function markBillableFromDelivery(
   deps: DeliveryBillingDeps,
@@ -141,27 +147,6 @@ export async function markBillableFromDelivery(
   raw: MarkBillableFromDelivery,
 ): Promise<MarkBillableFromDeliveryResult> {
   const input = normalise(parseInput(raw));
-  const done = await withIdempotency<StoredResult>(
-    tx,
-    { command: MARK_BILLABLE_FROM_DELIVERY_COMMAND, key: input.idempotencyKey, body: input },
-    async () => ({ status: 200, response: await markLine(deps, tx, scope, actor, input) }),
-  );
-  const { salesOrderId, scheduleLineSeq, status, appliedBefore } = done.response;
-  return {
-    salesOrderId,
-    scheduleLineSeq,
-    status,
-    replayed: done.replayed || appliedBefore === true,
-  };
-}
-
-async function markLine(
-  deps: DeliveryBillingDeps,
-  tx: DbTransaction,
-  scope: TxScope,
-  actor: Actor,
-  input: MarkBillableFromDelivery,
-): Promise<StoredResult> {
   const orderId = input.salesOrderId;
   const [peekOrder] = await tx
     .select({ id: salesOrders.id })
@@ -192,9 +177,13 @@ async function markLine(
     .from(salesOrders)
     .where(scoped(scope).where(salesOrders, eq(salesOrders.id, orderId)));
   if (order === undefined) throw notFound();
-  // Under the order lock, so a first application by another actor has committed (or rolled back) by now.
+  // Lock order: the sales order and its line (above), then the key. Under the key lock a first application of this
+  // key, on any order and by any actor, has committed (or rolled back) before the record is read.
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended('delivery_billing:' || ${scope.tenantId}::uuid::text || ':' || ${input.idempotencyKey}::text, 0))`,
+  );
   const requestHash = canonicalSha256(input).toString('hex');
-  const previous = await firstApplicationOf(tx, scope, order.id, input.idempotencyKey);
+  const previous = await keyRecordOf(tx, scope, input.idempotencyKey);
   if (previous !== null) {
     if (previous.requestHash !== requestHash) {
       throw unprocessable(
@@ -202,7 +191,7 @@ async function markLine(
         'This idempotency key was already used for a different delivery billing request',
       );
     }
-    return { ...previous.result, appliedBefore: true };
+    return { ...previous.result, replayed: true };
   }
   if (order.status !== 'confirmed') {
     throw conflict(
@@ -279,6 +268,15 @@ async function markLine(
       milestoneId: input.milestoneId,
       trigger: input.trigger,
       idempotencyKey: input.idempotencyKey,
+    },
+  });
+  await deps.audit.record(tx, {
+    action: KEY_ACTION,
+    entityType: KEY_ENTITY,
+    entityId: input.idempotencyKey,
+    meta: {
+      salesOrderId: order.id,
+      scheduleLineSeq: line.seq,
       requestHash,
       result,
     },
@@ -291,50 +289,34 @@ async function markLine(
       dedupeKey: `sales_order.delivery_billable:${line.id}`,
     });
   }
-  return result;
+  return { ...result, replayed: false };
 }
 
 /**
- * The key, body hash and result of this order's earlier delivery billing under `idempotencyKey` (by any actor), from
- * the meta of its audit row, or null. bos_app reads the audit trail only through audit.read_events (forward pages by
- * id, filtered by entity), so the pages are walked here and the action and key matched in code. Runs in the caller's
- * transaction, so it also sees an application made earlier in the same transaction.
+ * The body hash and result recorded for `idempotencyKey` in this entity (by any actor, on any order), or null. bos_app
+ * reads the audit trail only through audit.read_events; the key record is the one `delivery_billing_key` row whose
+ * entity id is the key, so one small read finds it. Runs in the caller's transaction, so it also sees an application
+ * made earlier in the same transaction.
  */
-async function firstApplicationOf(
+async function keyRecordOf(
   tx: DbTransaction,
   scope: TxScope,
-  orderId: string,
   idempotencyKey: string,
 ): Promise<{ requestHash: string; result: FirstResult } | null> {
-  let cursor: string | null = null;
-  for (;;) {
-    const page: { rows: { id: string; action: string; meta: unknown }[] } = await tx.execute<{
-      id: string;
-      action: string;
-      meta: unknown;
-    }>(sql`SELECT id::text AS id, action, meta
-             FROM audit.read_events(${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
-                  ${AUDIT_ENTITY}::text, ${orderId}::text, NULL::timestamptz, NULL::timestamptz,
-                  ${cursor}::bigint, ${AUDIT_PAGE}::integer)`);
-    for (const event of page.rows) {
-      if (event.action !== AUDIT_ACTION) continue;
-      const meta = event.meta as {
-        idempotencyKey?: unknown;
-        requestHash?: unknown;
-        result?: FirstResult;
-      } | null;
-      if (
-        meta?.idempotencyKey === idempotencyKey &&
-        typeof meta.requestHash === 'string' &&
-        meta.result !== undefined
-      ) {
-        return { requestHash: meta.requestHash, result: meta.result };
-      }
+  const { rows } = await tx.execute<{ action: string; meta: unknown }>(
+    sql`SELECT action, meta
+          FROM audit.read_events(${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
+               ${KEY_ENTITY}::text, ${idempotencyKey}::text, NULL::timestamptz, NULL::timestamptz,
+               NULL::bigint, ${KEY_READ_LIMIT}::integer)`,
+  );
+  for (const event of rows) {
+    if (event.action !== KEY_ACTION) continue;
+    const meta = event.meta as { requestHash?: unknown; result?: FirstResult } | null;
+    if (typeof meta?.requestHash === 'string' && meta.result !== undefined) {
+      return { requestHash: meta.requestHash, result: meta.result };
     }
-    const last = page.rows.at(-1);
-    if (page.rows.length < AUDIT_PAGE || last === undefined) return null;
-    cursor = last.id;
   }
+  return null;
 }
 
 /**
