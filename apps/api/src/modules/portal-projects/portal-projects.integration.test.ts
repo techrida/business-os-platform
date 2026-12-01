@@ -555,6 +555,13 @@ it('allows a regular customer to add an observation once', async () => {
     decision: 'accept_with_observations',
     expectedVersion: 1,
   }).expect(422);
+  // A rejection, too, rests on an observation: a comment alone does not reject a session that has none.
+  const bare = await http(projectId, '/uat/' + id + '/sign-off', {
+    decision: 'reject',
+    expectedVersion: 1,
+    comment: 'Not ready',
+  }).expect(422);
+  expect(JSON.stringify(bare.body)).toContain('Add an observation before rejecting');
   role = 'customer_user';
   try {
     const path = '/uat/' + id + '/observations',
@@ -568,6 +575,12 @@ it('allows a regular customer to add an observation once', async () => {
   } finally {
     role = 'customer_admin';
   }
+  // A plain accept still refuses while an observation is open.
+  const open = await http(projectId, '/uat/' + id + '/sign-off', {
+    expectedVersion: 2,
+    decision: 'accept',
+  }).expect(422);
+  expect(JSON.stringify(open.body)).toContain('Resolve outstanding observations');
   const signed = await http(projectId, '/uat/' + id + '/sign-off', {
     expectedVersion: 2,
     decision: 'accept_with_observations',

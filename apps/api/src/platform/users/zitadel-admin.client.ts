@@ -337,6 +337,8 @@ function toUser(u: UserShape): ZitadelUser {
 const ROLE_KEY_SET: ReadonlySet<string> = new Set(ROLE_KEYS);
 
 const PAGE_SIZE = 100;
+/** The most grant pages ensureProjectGrant reads looking for one org (100 000 orgs). */
+const GRANT_PAGES_MAX = 1000;
 
 @Injectable()
 export class ZitadelAdminClient {
@@ -487,13 +489,7 @@ export class ZitadelAdminClient {
       await this.post(ZITADEL_ENDPOINTS.createProjectGrant, grant);
     } catch (error) {
       if (!(error instanceof ZitadelHttpError && error.status === 409)) throw error;
-      const existing = parse(
-        ProjectGrantList,
-        await this.post(ZITADEL_ENDPOINTS.listProjectGrants, {
-          filters: [{ inProjectIdsFilter: { ids: [grant.projectId] } }],
-        }),
-        'ListProjectGrants',
-      ).projectGrants.find((g) => g.grantedOrganizationId === zitadelOrgId);
+      const existing = await this.findProjectGrant(grant.projectId, zitadelOrgId);
       // A duplicate alone does not prove what the grant contains. Refuse if it cannot be read.
       if (!existing) throw error;
       if (grant.roleKeys.every((role) => existing.grantedRoleKeys.includes(role))) return;
@@ -503,6 +499,32 @@ export class ZitadelAdminClient {
         roleKeys: [...new Set([...existing.grantedRoleKeys, ...grant.roleKeys])].sort(),
       });
     }
+  }
+
+  /**
+   * The project's grant to `zitadelOrgId`, read a page at a time: every customer and vendor org holds a grant on the
+   * one project, so the first page alone can miss this org. UNVERIFIED: the v2 `pagination` field (offset, limit,
+   * asc). Should ZITADEL ignore it and answer the same page again, the walk stops at the first page that brings no
+   * grant it has not seen, and it never reads more than GRANT_PAGES_MAX pages.
+   */
+  private async findProjectGrant(projectId: string, zitadelOrgId: string) {
+    const seen = new Set<string>();
+    for (let page = 0; page < GRANT_PAGES_MAX; page++) {
+      const grants = parse(
+        ProjectGrantList,
+        await this.post(ZITADEL_ENDPOINTS.listProjectGrants, {
+          pagination: { offset: String(page * PAGE_SIZE), limit: PAGE_SIZE, asc: true },
+          filters: [{ inProjectIdsFilter: { ids: [projectId] } }],
+        }),
+        'ListProjectGrants',
+      ).projectGrants;
+      const found = grants.find((g) => g.grantedOrganizationId === zitadelOrgId);
+      if (found) return found;
+      const fresh = grants.filter((g) => !seen.has(g.grantedOrganizationId));
+      if (grants.length < PAGE_SIZE || fresh.length === 0) return undefined;
+      for (const g of fresh) seen.add(g.grantedOrganizationId);
+    }
+    return undefined;
   }
 
   /** The user of `zitadelOrgId` whose username is exactly `username`, or null. */
