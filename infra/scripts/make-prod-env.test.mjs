@@ -176,6 +176,48 @@ test('an existing ZITADEL SMTP password with a $ outside single quotes is refuse
     assert.equal(run(dir, []).status, 0);
   }));
 
+// ZITADEL's first-instance setup takes a user and a password together; one without the other is a broken login to
+// the mail server, fixed for good once the instance exists. A value already in the .env counts.
+test('the ZITADEL SMTP user and password are given both or neither, counting the existing .env', () =>
+  withDir((dir) => {
+    const args = smtpArgs(dir);
+    const base = args.slice(0, 4);
+    const user = args.slice(
+      args.indexOf('--zitadel-smtp-user'),
+      args.indexOf('--zitadel-smtp-user') + 2,
+    );
+    const pass = args.slice(args.indexOf('--zitadel-smtp-password-file'));
+    const smtp =
+      "ZITADEL_SMTP_HOST='smtp.example.com:587'\nZITADEL_SMTP_FROM='login@example.com'\n";
+    for (const [seed, flags] of [
+      ['', [...base, ...user]],
+      ['', [...base, ...pass]],
+      [`${smtp}ZITADEL_SMTP_USER='mailer'\n`, []],
+      [`${smtp}ZITADEL_SMTP_PASSWORD='${SMTP_PASSWORD}'\n`, []],
+    ]) {
+      rmSync(join(dir, '.env'), { force: true });
+      if (seed) writeFileSync(join(dir, '.env'), seed, { mode: 0o600 });
+      const r = run(dir, flags);
+      const what = `${JSON.stringify(seed)} ${flags.join(' ')}`;
+      assert.equal(r.status, 2, `${what}: ${r.output}`);
+      assert.match(r.stderr, /ZITADEL_SMTP_USER and ZITADEL_SMTP_PASSWORD/, what);
+      assert.equal(r.output.includes(SMTP_PASSWORD), false, 'the password was printed');
+      if (seed) assert.equal(readEnv(dir), seed, `${what}: the .env changed`);
+      else assert.equal(existsSync(join(dir, '.env')), false, `${what}: an .env was written`);
+    }
+    for (const [seed, flags] of [
+      [`${smtp}ZITADEL_SMTP_USER='mailer'\n`, pass],
+      [`${smtp}ZITADEL_SMTP_PASSWORD='${SMTP_PASSWORD}'\n`, user],
+    ]) {
+      writeFileSync(join(dir, '.env'), seed, { mode: 0o600 });
+      const r = run(dir, flags);
+      assert.equal(r.status, 0, `${JSON.stringify(seed)}: ${r.output}`);
+      assert.match(readEnv(dir), /^ZITADEL_SMTP_USER='mailer'$/m);
+      assert.ok(readEnv(dir).includes(`ZITADEL_SMTP_PASSWORD='${SMTP_PASSWORD}'\n`));
+      assert.equal(r.output.includes(SMTP_PASSWORD), false, 'the password was printed');
+    }
+  }));
+
 test('the release bundle marks the ZITADEL SMTP host, sender, name and TLS required, not user or password', () => {
   const keys = parseMakeProdEnvKeys(readFileSync(script, 'utf8'));
   for (const k of [
