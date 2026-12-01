@@ -38,17 +38,28 @@ mode=$(stat -L -c %a "$BOS_ENV_FILE")
 
 # Read only the named setting, never execute the secrets file. Last assignment wins; these settings are literals.
 # The scan is quote-aware: a line inside a multi-line quoted value of another key (a PEM key, for example) is data,
-# not an assignment, so text like "BOS_CLAMAV=off" there is never read as the switch. Returns 1 when the key is not
-# set, and 3 when the key itself has a multi-line value; `setting` below refuses that, so an unreadable switch fails
-# closed instead of falling back to a default.
+# not an assignment, so text like "BOS_CLAMAV=off" there is never read as the switch. Inside double quotes a
+# backslash escapes the next character (\" does not close the value); single quotes have no escapes. Returns 1 when the
+# key is not set, and 3 when the key itself has a multi-line value; `setting` below refuses that, so an unreadable
+# switch fails closed instead of falling back to a default.
 read_setting() {
   local line value
   line=$(awk -v key="$1" '
+    # Whether s holds a quote character q that closes the value (one not escaped by a backslash inside double quotes).
+    function closes(s, q,   i, c) {
+      if (q == "\047") return index(s, q) > 0
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\") { i++; continue }
+        if (c == q) return 1
+      }
+      return 0
+    }
     {
       sub(/\r$/, "")
       if (open != "") {
         # A continuation line of a multi-line quoted value: data until the closing quote.
-        if (index($0, open) > 0) open = ""
+        if (closes($0, open)) open = ""
         next
       }
       if (!match($0, /^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=/)) next
@@ -59,7 +70,7 @@ read_setting() {
       value = rest
       sub(/^[[:space:]]+/, "", value)
       quote = substr(value, 1, 1)
-      if ((quote == "\"" || quote == "\047") && index(substr(value, 2), quote) == 0) {
+      if ((quote == "\"" || quote == "\047") && !closes(substr(value, 2), quote)) {
         open = quote
         if (head == key) { found = 1; multiline = 1 }
         next
@@ -85,13 +96,14 @@ read_setting() {
 }
 
 # The named setting's value, or $2 when the env file does not set it. Runs in the main shell (not in $(...)), so a
-# refusal stops the script. The value is left in $setting_value.
+# refusal stops the script. The value is left in $setting_value, and $setting_found says whether the file sets it.
 setting() {
   local status=0
+  setting_found=1
   setting_value=$(read_setting "$1") || status=$?
   case $status in
     0) ;;
-    1) setting_value=$2 ;;
+    1) setting_found=0; setting_value=$2 ;;
     *) die "$1 in the env file has a multi-line value: give it one plain value on one line" ;;
   esac
 }
@@ -103,10 +115,11 @@ case $bos_clamav in
   off) scan_mode=off ;;
   *) die "BOS_CLAMAV in the env file must be on or off" ;;
 esac
+# An explicit DOCUMENTS_SCAN_MODE, even an empty one, must equal the mode BOS_CLAMAV gives; only an absent one is
+# filled in. An empty value would otherwise be replaced here and never reach the services' boot check.
 setting DOCUMENTS_SCAN_MODE ""
-configured_mode=$setting_value
-if [[ -n $configured_mode ]]; then
-  [[ $configured_mode == "$scan_mode" ]] ||
+if ((setting_found)); then
+  [[ $setting_value == "$scan_mode" ]] ||
     die "DOCUMENTS_SCAN_MODE in the env file must agree with BOS_CLAMAV (expected $scan_mode)"
 fi
 # Shell environment takes precedence over --env-file in Compose interpolation: always export the consistent mode.

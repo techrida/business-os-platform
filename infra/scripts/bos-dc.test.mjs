@@ -148,6 +148,8 @@ test('invalid BOS_CLAMAV and mismatched explicit scan modes refuse before compos
     ['BOS_CLAMAV=\n', /BOS_CLAMAV/],
     ['BOS_CLAMAV=off\nDOCUMENTS_SCAN_MODE=clamav\n', /DOCUMENTS_SCAN_MODE/],
     ['DOCUMENTS_SCAN_MODE=off\n', /DOCUMENTS_SCAN_MODE/],
+    ['DOCUMENTS_SCAN_MODE=\n', /DOCUMENTS_SCAN_MODE/],
+    ['BOS_CLAMAV=off\nDOCUMENTS_SCAN_MODE=""\n', /DOCUMENTS_SCAN_MODE/],
   ]) {
     const r = run('2.40.3', { envText });
     assert.equal(r.status, 2);
@@ -196,6 +198,20 @@ test("a BOS_CLAMAV line inside another key's multi-line quoted value is data, no
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.calls.length, 1);
   assert.match(r.calls[0], /--profile files ps \| mode=clamav /);
+});
+
+test('an escaped double quote does not end a multi-line value, so a BOS_CLAMAV line after it is still data', () => {
+  for (const opening of ['"-----BEGIN \\"KEY\\"', '"-----BEGIN \\"']) {
+    const envText =
+      `POSTAL_WEBHOOK_PUBLIC_KEY=${opening}\n` +
+      'abc\\"def\n' +
+      'BOS_CLAMAV=off\n' +
+      '-----END PUBLIC KEY-----"\n';
+    const r = run('2.40.3', { envText, args: ['--profile', 'files', 'ps'] });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.calls.length, 1);
+    assert.match(r.calls[0], /--profile files ps \| mode=clamav /);
+  }
 });
 
 test('a multi-line value of BOS_CLAMAV itself is refused before compose runs', () => {
