@@ -318,8 +318,8 @@ export function WaiverDialog({ pkg, run }: { pkg: UatSessionDto; run: RunCommand
           )}
         </Field>
         <p className={styles.note}>
-          Management approves; the Founder too when the billing it unblocks is above NPR 1,000,000.
-          An approved waiver unblocks closure and UAT billing.
+          Management approves; the Founder too when the project's contract value is above NPR
+          1,000,000. An approved waiver unblocks closure and UAT billing.
         </p>
       </div>
     </Dialog>
