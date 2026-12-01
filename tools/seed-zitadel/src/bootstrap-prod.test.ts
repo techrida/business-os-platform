@@ -1448,6 +1448,29 @@ describe('finalizeProdBootstrap', () => {
     ]);
   });
 
+  it('keeps the service account and admin.pat when the saved provisioner PAT fails its re-check after the revocation', async () => {
+    const { api, removed, deps } = await finalizeDeps();
+    const provisionerId = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(provisionerId, [...(api.pats.get(provisionerId) ?? []), { id: 'old-pat-1' }]);
+    let checks = 0;
+    const error = await finalizeProdBootstrap({
+      ...deps,
+      whoAmIWithToken: (token: string) =>
+        ++checks === 1
+          ? api.whoAmIWithToken(token)
+          : Promise.reject(new ZitadelError('/auth/v1/users/me', 401, 'unauthenticated')),
+    }).then(
+      () => '',
+      (e: Error) => e.message,
+    );
+    expect(checks).toBe(2);
+    expect(error).toMatch(/no longer authenticates as/);
+    expect(error).toMatch(/admin\.pat (is|are) kept/);
+    expect(api.removedPats).toEqual(['old-pat-1']);
+    expect(api.deactivated.has(api.userIdOf(BOOTSTRAP_SA_USER))).toBe(false);
+    expect(removed).toEqual([]);
+  });
+
   it.each([
     ['the state file records the kept PAT', false],
     ['the state file records no mint', true],
