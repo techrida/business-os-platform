@@ -30,6 +30,7 @@ import {
   type EvidenceKind,
   type EvidencePolicy,
   type MarkBillableBody,
+  type MarkBillableFromDelivery,
   type Permission,
   type ReleaseDeliveryBody,
   type SalesOrderDeliveryRelease,
@@ -91,6 +92,7 @@ import {
   EVIDENCE_OWNER_TYPE,
 } from '../../platform/documents/evidence-document';
 import { searchPage, type SearchColumn } from '../../platform/list';
+import { NotifyService } from '../../platform/notify/notify.service';
 import { deliveryHoldThresholdNpr } from '../../platform/settings/delivery-hold';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
@@ -98,6 +100,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import { creditPosition, overrideCovers } from '../opportunities/credit-hold';
 import { missingEvidence } from '../quotations/outcome/evidence-policy';
 import { readEvidenceState } from '../quotations/outcome/evidence-state';
+import { markBillableFromDelivery, type MarkBillableFromDeliveryResult } from './delivery-billing';
 import { insertDraftOrder, liveOrderOf, planDraftOrder } from './draft-order';
 import { SalesOrdersCaller } from './sales-orders.caller';
 
@@ -194,7 +197,32 @@ export class SalesOrdersService {
     // The small-team rule reads who else may release (F1-Q11 a). AuthzModule is global, so Nest injects the one
     // RoleCache; a test that builds the service by hand gets a fresh one on the same database.
     @Optional() private readonly roleCache: RoleCache = new RoleCache(db),
+    // Bell notices of the in-transaction seams other modules call (P5: delivery billable -> Finance). Last and
+    // optional, so the tests that build the service by position keep compiling; absent there, nobody is notified.
+    @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
   ) {}
+
+  // ------------------------------------------------------------------- seams for other modules (in their tx)
+
+  /**
+   * P5 delivery billing (D-P5-06): a customer sign-off or an approved UAT waiver makes the order's schedule line
+   * `scheduleLineSeq` billable, in the CALLER's transaction (no withTx, no retry; see delivery-billing.ts for the
+   * rules and error codes). Idempotent on `input.idempotencyKey`. Any actor, a system or portal one included.
+   */
+  async markBillableFromDelivery(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: MarkBillableFromDelivery,
+  ): Promise<MarkBillableFromDeliveryResult> {
+    return markBillableFromDelivery(
+      { ledger: this.ledger, audit: this.audit, notify: this.notify, clock: this.clock },
+      tx,
+      scope,
+      actor,
+      input,
+    );
+  }
 
   // ------------------------------------------------------------------------------------------- reads
 
