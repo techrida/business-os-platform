@@ -32,7 +32,7 @@ import { NotifyService } from '../../platform/notify/notify.service';
 import { ChangeRequestsService } from '../change-requests/change-requests.service';
 import { dto } from '../change-requests/change-request-state';
 import { portalChangeRequest } from '../change-requests/portal-change-request';
-import { UatService, portalUatSession } from '../uat/uat.service';
+import { UatService, portalUatSession, uatPackageFiles } from '../uat/uat.service';
 import { PmMilestonesService } from '../pm/milestones/pm-milestones.service';
 import { ProjectSharedDocumentsService } from '../pm/milestones/shared-documents/project-shared-documents.service';
 import { checkProjectDocument } from '../pm/milestones/project-document.check';
@@ -314,11 +314,22 @@ export class PortalProjectsService {
     };
     await visible();
     try {
-      const link = await this.files.issueCustomerLink(scope, {
-        projectId: id,
-        documentId,
-        customerPartyId: partyId,
-      });
+      const link = await this.files
+        .issueCustomerLink(scope, { projectId: id, documentId, customerPartyId: partyId })
+        .catch(async (error: unknown) => {
+          if (!(error instanceof NotFoundException)) throw error;
+          // Not shared on the project: it may be a file of a UAT package sent to this customer.
+          const owner = await this.readProject(id, async (tx, w, p) => {
+            for (const session of await sessions(tx, w.scope, p.id)) {
+              const file = (await uatPackageFiles(tx, w.scope, session)).find(
+                (f) => f.documentId === documentId.toLowerCase(),
+              );
+              if (file) return { ownerType: file.ownerType, ownerId: file.ownerId };
+            }
+            throw hidden();
+          });
+          return this.uploads.issueLinkForOwner(scope, owner, documentId);
+        });
       await visible(); // Cancellation or transfer during signing must hide the link.
       return link;
     } catch (error) {
