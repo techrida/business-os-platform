@@ -826,6 +826,50 @@ describe('runProdBootstrap', () => {
     expect(third.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
   });
 
+  it.each([
+    [
+      'a restored token whose id ZITADEL no longer lists',
+      () => 'ZITADEL_PROVISIONER_TOKEN=revoked-old-token\nZITADEL_PROVISIONER_TOKEN_ID=pat-old\n',
+    ],
+    ['a token saved without its id', () => 'ZITADEL_PROVISIONER_TOKEN=revoked-old-token\n'],
+  ])('mints a fresh provisioner PAT instead of reusing %s', async (_label, content) => {
+    const { files, deps } = setup();
+    await runProdBootstrap(deps);
+    await files.write(API_ENV_FILE, content());
+    const run = await runProdBootstrap(deps);
+    expect(run.changes).toContain(`issued a PAT for ${PROVISIONER_USER} (expires 2027-11-30)`);
+    const saved = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+    expect(saved).toMatch(/^pat-token-secret-/);
+  });
+
+  it('mints a fresh provisioner PAT when the saved one has expired', async () => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    const token = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+    const id = api.userIdOf(PROVISIONER_USER);
+    api.pats.set(
+      id,
+      (api.pats.get(id) ?? []).map((p) => ({ ...p, expirationDate: '2026-11-01T00:00:00Z' })),
+    );
+    await runProdBootstrap(deps);
+    expect(parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN']).not.toBe(token);
+  });
+
+  it('saves a minted provisioner PAT with its id before a later step can fail', async () => {
+    const { api, files, deps } = setup();
+    api.createTarget = () => Promise.reject(new Error('not reached'));
+    const addIamMember = api.addIamMember.bind(api);
+    api.addIamMember = (userId, roles) =>
+      roles.includes(FIRST_ADMIN_IAM_ROLE)
+        ? Promise.reject(new ZitadelError('/admin/v1/members', 503, 'unavailable'))
+        : addIamMember(userId, roles);
+    await expect(runProdBootstrap(deps)).rejects.toThrow(/503/);
+    const [pat] = api.pats.get(api.userIdOf(PROVISIONER_USER)) ?? [];
+    const saved = parseEnv(await files.read(API_ENV_FILE));
+    expect(saved['ZITADEL_PROVISIONER_TOKEN']).toBe(`pat-token-secret-${pat?.id}`);
+    expect(saved['ZITADEL_PROVISIONER_TOKEN_ID']).toBe(pat?.id);
+  });
+
   it('adds a missing redirect URI without removing the ones already there', async () => {
     const { api, deps } = setup();
     await runProdBootstrap(deps);
