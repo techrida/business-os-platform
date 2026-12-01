@@ -1400,6 +1400,46 @@ describe('finalizeProdBootstrap', () => {
   });
 
   it.each([
+    ['the state file records the kept PAT', false],
+    ['the state file records no mint', true],
+  ])(
+    'refuses, revoking nothing and keeping admin.pat, when the saved value is the live PAT it would revoke and %s',
+    async (_label, forgetMint) => {
+      const { api, files, removed, deps } = await finalizeDeps();
+      const provisionerId = api.userIdOf(PROVISIONER_USER);
+      // Two live PATs for the provisioner: the saved value is an earlier mint's, the saved id the newer one.
+      const stale = await api.addPat(provisionerId, '2027-11-01T00:00:00Z');
+      await files.write(
+        API_ENV_FILE,
+        renderEnv({
+          ...parseEnv(await files.read(API_ENV_FILE)),
+          ZITADEL_PROVISIONER_TOKEN: stale.token,
+        }),
+      );
+      if (forgetMint) {
+        const {
+          PROVISIONER_TOKEN_ID: _id,
+          PROVISIONER_TOKEN_SHA256: _sha,
+          ...rest
+        } = parseEnv(await files.read(STATE_FILE));
+        await files.write(STATE_FILE, renderEnv(rest));
+      }
+      const before = api.mutations;
+      const error = await finalizeProdBootstrap(deps).then(
+        () => '',
+        (e: Error) => e.message,
+      );
+      expect(error).toMatch(/run bootstrap-prod again/i);
+      expect(error).toMatch(/Nothing was retired or revoked/);
+      expect(error).not.toContain(stale.token);
+      expect(api.mutations).toBe(before);
+      expect(api.removedPats).toEqual([]);
+      expect(api.deactivated.size).toBe(0);
+      expect(removed).toEqual([]);
+    },
+  );
+
+  it.each([
     ['a value ZITADEL rejects (401)', (_api: FakeProdZitadel) => 'hand-repaired-wrong-value'],
     [
       'a value that authenticates as another account',
