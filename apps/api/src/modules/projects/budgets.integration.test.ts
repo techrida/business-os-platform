@@ -497,7 +497,7 @@ describe('B5 revisions', () => {
     expect(rows[0]?.n).toBe('1');
   });
 
-  it('returned goes back to an editable draft; rejected is final', async () => {
+  it('returned goes back to an editable draft; rejected reopens on edit', async () => {
     const { projectId } = await plannedWithApprovedBaseline('1000.00');
     const revision = dto(
       await service.create(projectId, {
@@ -523,13 +523,40 @@ describe('B5 revisions', () => {
     await decide(revision.id, 'reject');
     const rejected = await budgetRow(revision.id);
     expect(rejected?.status).toBe('rejected');
+    const reopened = dto(
+      await service.update(revision.id, {
+        expectedVersion: edited.version + 2,
+        budget: nprDraft('1.00'),
+      }),
+    );
+    expect(reopened).toMatchObject({ status: 'draft', total: '1.00', approvalRequestId: null });
+  });
+
+  it('a rejected revision overtaken by a later one cannot be reopened', async () => {
+    const { projectId } = await plannedWithApprovedBaseline('1000.00');
+    const first = dto(
+      await service.create(projectId, {
+        kind: 'revision',
+        budget: nprDraft('900.00'),
+        reason: 'Descoped reporting',
+      }),
+    );
+    await service.submit(first.id, { expectedVersion: 1 }, randomUUID());
+    await decide(first.id, 'reject');
+    await service.create(projectId, {
+      kind: 'revision',
+      budget: nprDraft('950.00'),
+      reason: 'Smaller descope',
+    });
+    const rejected = dto(await service.get(first.id));
     expect(
       await refusal(
-        service.update(revision.id, {
-          expectedVersion: edited.version + 2,
+        service.update(first.id, {
+          expectedVersion: rejected.version,
           budget: nprDraft('1.00'),
         }),
       ),
-    ).toMatchObject({ status: 409, code: 'budget_not_editable' });
+    ).toMatchObject({ status: 409, code: 'budget_out_of_date' });
+    expect((await budgetRow(first.id))?.status).toBe('rejected');
   });
 });
