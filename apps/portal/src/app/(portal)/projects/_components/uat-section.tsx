@@ -375,7 +375,7 @@ function UatDialog({
         </>
       }
     >
-      <form id={formId} onSubmit={(event) => void submit(event)}>
+      <form id={formId} noValidate onSubmit={(event) => void submit(event)}>
         <fieldset className={styles.fields} disabled={saving}>
           {!observing && (
             <Field label="Decision">
