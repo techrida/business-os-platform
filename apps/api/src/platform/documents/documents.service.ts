@@ -15,6 +15,8 @@
 //                     -> rejected           wrong type or too big (file deleted)
 //                     -> awaiting_content   interrupted upload, safe to retry
 //   scan processor    -> clean | infected | scan_failed
+//   With DOCUMENTS_SCAN_MODE=off (no scanner in the deployment) receiveContent queues nothing: after the same checks
+//   the version goes straight to `clean` with scan_engine 'none' (finish-unscanned.ts), never labelled as scanned.
 //
 // Generated files (a quotation PDF a job rendered) take the same road under the system actor, minus the scan
 // (decision D28: bytes the system rendered itself are not scanned; uploads always are):
@@ -58,6 +60,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   PayloadTooLargeException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -67,6 +70,7 @@ import { and, asc, desc, eq, inArray, isNull, max, or } from 'drizzle-orm';
 import type { Queue } from 'bullmq';
 import { z } from 'zod';
 
+import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { readDefaultEntityProfile } from '../settings/company-branding';
 import { READ_ONLY, withTx, requestTx, type Actor, type TxScope } from '../db/tx';
@@ -82,6 +86,7 @@ import {
   AUTHZ_PORT,
   COUNTERPARTY_KINDS,
   DOCS_SCAN_JOB,
+  DOCS_SCAN_MODE,
   DOCS_SCAN_QUEUE,
   type AuditPort,
   type AuthzPort,
@@ -90,6 +95,7 @@ import {
   type DocumentOwnerPolicy,
   type ScanJobData,
 } from './documents.ports';
+import { finishUnscanned } from './finish-unscanned';
 import { isTenantWideImageOwner, TENANT_WIDE_IMAGE_OWNERS } from './image-scope';
 import { GENERATED_ENGINE, markVersionClean, stillQuarantined } from './mark-version-clean';
 import { ScanQueueDeferredError } from './scan-queue-deferred.error';
@@ -293,6 +299,10 @@ export class DocumentsService {
     @InjectQueue(DOCS_SCAN_QUEUE) private readonly queue: Queue,
     @Inject(AUTHZ_PORT) private readonly authz: AuthzPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    // Last and optional: tests build this service by hand, and absent means today's behaviour (scan every upload).
+    @Optional()
+    @Inject(DOCS_SCAN_MODE)
+    private readonly scanMode: DocumentsScanMode = 'clamav',
   ) {}
 
   /** A module that owns records with attachments registers how to authorize them (U8: 'test_memo'). */
@@ -947,6 +957,9 @@ export class DocumentsService {
     // Step 5 for a generated file (D28): no scan. Promote, then mark clean.
     if (flags.skipScan) return this.finishGenerated(who, updated);
 
+    // Step 5 with DOCUMENTS_SCAN_MODE=off: no scanner in this deployment. Nothing is queued and clamd is never asked.
+    if (this.scanMode === 'off') return this.finishWithScanOff(who, updated);
+
     // Step 5: queue the scan AFTER the commit, so the worker always finds the row.
     const job: ScanJobData = {
       versionId,
@@ -983,6 +996,34 @@ export class DocumentsService {
       throw new ScanQueueDeferredError(toVersionDto(updated));
     }
     return toVersionDto(updated);
+  }
+
+  /**
+   * Finishes a received upload when the deployment runs without a scanner (finish-unscanned.ts): clean, with
+   * scan_engine 'none' and the audit result 'skipped_scan_disabled'. If that fails, the bytes stay in quarantine and
+   * the version stays `quarantined` (never rejected: it is the user's file); the sweeper finishes it later.
+   */
+  private async finishWithScanOff(
+    who: { scope: TxScope; actor: Actor },
+    received: VersionRow,
+  ): Promise<DocumentVersionDto> {
+    let clean: VersionRow | null;
+    try {
+      clean = await finishUnscanned(
+        { db: this.db, storage: this.storage, audit: this.audit },
+        who.scope,
+        received,
+      );
+    } catch (error) {
+      this.logger.error(
+        `could not finish version ${received.id} with the scan off, the sweeper will: ${describe(error)}`,
+      );
+      return toVersionDto(received);
+    }
+    if (clean !== null) return toVersionDto(clean);
+    // Null: another run finished it first, or its document was removed. Report what is stored.
+    const found = await this.loadVersion(this.db, who.scope, received.id, received.documentId);
+    return toVersionDto(found.version);
   }
 
   private async removeStaged(versionId: string, stageKey: string): Promise<void> {
@@ -1122,6 +1163,8 @@ export class DocumentsService {
     who: { scope: TxScope; actor: Actor },
     received: VersionRow,
   ): Promise<void> {
+    // No scanner (DOCUMENTS_SCAN_MODE=off): nothing to queue; the sweeper finishes a version left quarantined.
+    if (this.scanMode === 'off') return;
     try {
       await queueCallWithin(() =>
         this.queue.add(

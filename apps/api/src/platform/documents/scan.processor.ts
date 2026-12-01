@@ -3,6 +3,9 @@
 // the scan, D28, and are marked clean by DocumentsService.receiveGenerated) and Availability (a down
 // scanner means retries over about half an hour, then `scan_failed`; it never means "treat as clean"; a
 // sweeper keeps trying versions the retries gave up on, ADR 0022).
+// With DOCUMENTS_SCAN_MODE=off the deployment has no clamd: no ClamdClient exists, a job still queued from before the
+// switch finishes its version unscanned (finish-unscanned.ts, scan_engine 'none'), and the sweeper does the same for
+// versions left quarantined or scan_failed (scanner unreachable) instead of queueing scans that could never run.
 //
 // Decision, infected files: the file is DELETED from quarantine, not kept. The row keeps the SHA-256 and the
 // signature name, which is the evidence anyone needs. Keeping live malware on the volume buys nothing and
@@ -13,22 +16,25 @@ import { stat } from 'node:fs/promises';
 
 import { documents, documentVersions, scoped } from '@bos/db';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
-import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import { and, asc, eq, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
 import type { Job, Queue } from 'bullmq';
 
+import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db } from '../db/db.module';
 import { systemActor, withTx } from '../db/tx';
 import { ClamdClient } from './clamd.client';
 import {
   AUDIT_PORT,
   DOCS_SCAN_JOB,
+  DOCS_SCAN_MODE,
   DOCS_SCAN_QUEUE,
   NOTIFY_PORT,
   type AuditPort,
   type NotifyPort,
   type ScanJobData,
 } from './documents.ports';
+import { finishUnscanned } from './finish-unscanned';
 import { GENERATED_ENGINE, markVersionClean, stillQuarantined } from './mark-version-clean';
 import {
   STAGING_ABANDONED_MS,
@@ -75,15 +81,28 @@ export type ScanOutcome = 'clean' | 'infected' | 'scan_failed' | 'skipped' | 're
 @Processor(DOCS_SCAN_QUEUE, { concurrency: 3 })
 export class ScanProcessor extends WorkerHost {
   private readonly logger = new Logger(ScanProcessor.name);
+  /** The scanner this deployment has: clamd, or none at all (DOCUMENTS_SCAN_MODE=off). */
+  private readonly scanner: { mode: 'clamav'; clamd: ClamdClient } | { mode: 'off' };
 
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(STORAGE_ADAPTER) private readonly storage: StorageAdapter,
-    private readonly clamd: ClamdClient,
+    // Null exactly when the scan is off: the worker module builds no client then.
+    @Inject(ClamdClient) clamd: ClamdClient | null,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(NOTIFY_PORT) private readonly notify: NotifyPort,
+    // Last and optional: tests build this processor by hand, and absent means today's behaviour (scan with clamd).
+    @Optional() @Inject(DOCS_SCAN_MODE) scanMode: DocumentsScanMode = 'clamav',
   ) {
     super();
+    if (scanMode === 'off') {
+      this.scanner = { mode: 'off' };
+    } else if (clamd === null) {
+      // A wiring mistake must stop the worker at boot, never turn into "nothing scans".
+      throw new Error('DOCUMENTS_SCAN_MODE is clamav but no clamd client was provided');
+    } else {
+      this.scanner = { mode: 'clamav', clamd };
+    }
   }
 
   async process(job: Job<ScanJobData>): Promise<ScanOutcome> {
@@ -119,6 +138,9 @@ export class ScanProcessor extends WorkerHost {
       this.logger.warn(`scan skipped for version ${v.id}: its document was removed`);
       return 'skipped';
     }
+    // No scanner in this deployment: a job queued before the switch finishes its version unscanned.
+    if (this.scanner.mode === 'off') return this.finishWithScanOff(scope, v);
+    const clamd = this.scanner.clamd;
 
     const path = this.storage.quarantinePath(v.storageKey);
     if (!(await exists(path))) {
@@ -137,22 +159,22 @@ export class ScanProcessor extends WorkerHost {
       // is finished as such, with the generated label, never with the scanner's name.
       const applied = (await this.isGenerated(s, v))
         ? await this.markClean(scope, v, { result: GENERATED_ENGINE, engine: GENERATED_ENGINE })
-        : await this.markClean(scope, v, { result: 'clean', engine: await this.engine() });
+        : await this.markClean(scope, v, { result: 'clean', engine: await this.engine(clamd) });
       return applied ? 'clean' : 'skipped';
     }
 
     const stream = createReadStream(path);
-    const result = await this.clamd.scan(stream).finally(() => stream.destroy());
+    const result = await clamd.scan(stream).finally(() => stream.destroy());
 
     if (result.verdict === 'clean') {
       await this.storage.promote(v.storageKey);
-      return (await this.markClean(scope, v, { result: 'clean', engine: await this.engine() }))
+      return (await this.markClean(scope, v, { result: 'clean', engine: await this.engine(clamd) }))
         ? 'clean'
         : 'skipped';
     }
 
     if (result.verdict === 'infected') {
-      const engine = await this.engine();
+      const engine = await this.engine(clamd);
       const linkPath = await this.noticeLink(s, v.documentId);
       const applied = await withTx(this.db, scope, systemActor('docs.scan'), async (tx) => {
         const updated = await tx
@@ -222,6 +244,29 @@ export class ScanProcessor extends WorkerHost {
     return applied ? 'scan_failed' : 'skipped';
   }
 
+  /**
+   * DOCUMENTS_SCAN_MODE=off: finish the version without a scanner (engine 'none'). Bytes in neither quarantine nor
+   * clean storage are the same `scan_failed` verdict as with clamd; any other error propagates so BullMQ retries.
+   */
+  private async finishWithScanOff(
+    scope: { tenantId: string; organizationId: string },
+    v: typeof documentVersions.$inferSelect,
+  ): Promise<ScanOutcome> {
+    try {
+      const finished = await finishUnscanned(
+        { db: this.db, storage: this.storage, audit: this.audit },
+        scope,
+        v,
+      );
+      if (finished === null) this.noOp(v.id, 'unscanned finish');
+      return finished === null ? 'skipped' : 'clean';
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+      const applied = await this.markFailed(scope, v.id, 'file missing from quarantine', false);
+      return applied ? 'scan_failed' : 'skipped';
+    }
+  }
+
   private noOp(versionId: string, what: string): void {
     this.logger.warn(
       `${what} for version ${versionId} was not applied: it is no longer quarantined (another run or a state change got there first)`,
@@ -276,9 +321,9 @@ export class ScanProcessor extends WorkerHost {
   }
 
   /** The scanner's version string for the audit trail; a failure here must not fail a good scan. */
-  private async engine(): Promise<string> {
+  private async engine(clamd: ClamdClient): Promise<string> {
     try {
-      return (await this.clamd.version()).slice(0, 120);
+      return (await clamd.version()).slice(0, 120);
     } catch {
       return 'clamd';
     }
@@ -370,8 +415,10 @@ export const LIVE_STATES = [
 export interface SweepResult {
   /** Jobs added to the scan queue. */
   requeued: number;
-  /** Of those, versions moved from scan_failed back to quarantined first. */
+  /** Versions moved from scan_failed back to quarantined first (re-queued, or finished when the scan is off). */
   reset: number;
+  /** DOCUMENTS_SCAN_MODE=off only: versions finished unscanned (engine 'none') instead of re-queued. */
+  finished: number;
 }
 
 type VersionRow = typeof documentVersions.$inferSelect;
@@ -388,6 +435,9 @@ class UploadStillActive extends Error {}
  * Versions of a removed document are never touched (their bytes are gone). Versions are listed across
  * tenants on purpose (this is the system, not a request); each state change then runs in its own tenant's
  * scope through withTx.
+ * With DOCUMENTS_SCAN_MODE=off it queues nothing: the same two lists are finished unscanned (engine 'none', after
+ * the reset for scan_failed ones), whether or not a job of theirs is still waiting (both finishes are idempotent).
+ * A scan_failed version that clamd itself answered with an error is not retried in either mode.
  */
 @Processor(DOCS_SCAN_SWEEP_QUEUE)
 export class ScanSweepProcessor extends WorkerHost {
@@ -397,8 +447,15 @@ export class ScanSweepProcessor extends WorkerHost {
     @Inject(DB) private readonly db: Db,
     @InjectQueue(DOCS_SCAN_QUEUE) private readonly scanQueue: Queue,
     @Inject(STORAGE_ADAPTER) private readonly storage: StorageAdapter,
+    // Last and optional: tests build the sweeper by hand; absent means today's behaviour (re-queue scans).
+    @Optional() @Inject(DOCS_SCAN_MODE) private readonly scanMode: DocumentsScanMode = 'clamav',
+    // Needed only with the scan off, for the `document.scanned` audit of an unscanned finish.
+    @Optional() @Inject(AUDIT_PORT) private readonly audit: AuditPort | null = null,
   ) {
     super();
+    if (scanMode === 'off' && audit === null) {
+      throw new Error('DOCUMENTS_SCAN_MODE is off but the scan sweeper has no audit port');
+    }
   }
 
   async process(job: Job): Promise<SweepResult> {
@@ -432,7 +489,8 @@ export class ScanSweepProcessor extends WorkerHost {
       ),
     );
     if (incomplete.length === 0 && stale.length === 0 && failed.length === 0)
-      return { requeued: 0, reset: 0 };
+      return { requeued: 0, reset: 0, finished: 0 };
+    if (this.scanMode === 'off') return this.finishAllUnscanned(now, incomplete, stale, failed);
 
     // A version that is waiting out a backoff has a delayed job, so it is live and left alone. Matching is by
     // the job's data, not its id: a re-queued job's id is not the version id.
@@ -442,7 +500,7 @@ export class ScanSweepProcessor extends WorkerHost {
         .map((j) => (j.data as ScanJobData).versionId),
     );
 
-    const result: SweepResult = { requeued: 0, reset: 0 };
+    const result: SweepResult = { requeued: 0, reset: 0, finished: 0 };
     const failures: string[] = [];
     const attempt = async (v: VersionRow, resetFirst: boolean) => {
       if (live.has(v.id)) return;
@@ -468,6 +526,62 @@ export class ScanSweepProcessor extends WorkerHost {
     for (const v of stale) await attempt(v, false);
     for (const v of failed) await attempt(v, true);
 
+    await this.rejectIncomplete(now, incomplete, failures);
+    this.logger.log(
+      `scan sweep: ${result.requeued} re-queued (${result.reset} were scan_failed), ${failures.length} failed`,
+    );
+    // A version whose reset committed but whose add() failed is quarantined with no job: the next sweep finds
+    // it as stale, so failing the job here is for visibility, not for recovery.
+    if (failures.length > 0) throw new Error(`scan sweep: ${failures.join('; ')}`);
+    return result;
+  }
+
+  /** The scan-off sweep: the stale and scanner-failed versions are finished unscanned here, nothing is queued. */
+  private async finishAllUnscanned(
+    now: Date,
+    incomplete: VersionRow[],
+    stale: VersionRow[],
+    failed: VersionRow[],
+  ): Promise<SweepResult> {
+    const audit = this.audit;
+    if (audit === null)
+      throw new Error('DOCUMENTS_SCAN_MODE is off but the scan sweeper has no audit port');
+    const result: SweepResult = { requeued: 0, reset: 0, finished: 0 };
+    const failures: string[] = [];
+    const finish = async (v: VersionRow, resetFirst: boolean) => {
+      try {
+        const scope = { tenantId: v.tenantId, organizationId: v.organizationId };
+        if (resetFirst) {
+          if (!(await this.resetToQuarantined(scope, v.id))) return;
+          result.reset += 1;
+        }
+        const done = await finishUnscanned({ db: this.db, storage: this.storage, audit }, scope, v);
+        if (done !== null) result.finished += 1;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`could not finish version ${v.id} with the scan off: ${message}`);
+        failures.push(`${v.id}: ${message}`);
+      }
+    };
+    for (const v of stale) await finish(v, false);
+    for (const v of failed) await finish(v, true);
+
+    await this.rejectIncomplete(now, incomplete, failures);
+    this.logger.log(
+      `scan sweep (scan off): ${result.finished} finished unscanned (${result.reset} were scan_failed), ${failures.length} failed`,
+    );
+    // A version reset but not finished is quarantined again: the next sweep finds it as stale.
+    if (failures.length > 0) throw new Error(`scan sweep: ${failures.join('; ')}`);
+    return result;
+  }
+
+  /** Uploads that never finished arriving (no sha256) past the cutoff are refused and their bytes deleted. */
+  private async rejectIncomplete(
+    now: Date,
+    incomplete: VersionRow[],
+    failures: string[],
+  ): Promise<void> {
+    const cutoff = new Date(now.getTime() - SWEEP_STALE_MS);
     for (const v of incomplete) {
       try {
         const scope = { tenantId: v.tenantId, organizationId: v.organizationId };
@@ -505,13 +619,6 @@ export class ScanSweepProcessor extends WorkerHost {
         if (!(error instanceof UploadStillActive)) failures.push(`${v.id}: ${String(error)}`);
       }
     }
-    this.logger.log(
-      `scan sweep: ${result.requeued} re-queued (${result.reset} were scan_failed), ${failures.length} failed`,
-    );
-    // A version whose reset committed but whose add() failed is quarantined with no job: the next sweep finds
-    // it as stale, so failing the job here is for visibility, not for recovery.
-    if (failures.length > 0) throw new Error(`scan sweep: ${failures.join('; ')}`);
-    return result;
   }
 
   /** Staged bytes no live upload can still own: a crash mid-stream, or between staging and the commit's rename. */

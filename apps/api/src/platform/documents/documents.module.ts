@@ -11,7 +11,7 @@ import { AuthzModule } from '../authz/authz.module';
 import { AuthzService } from '../authz/authz.service';
 import { AppConfig } from '../config/config';
 import { DocumentsController } from './documents.controller';
-import { AUDIT_PORT, AUTHZ_PORT, DOCS_SCAN_QUEUE } from './documents.ports';
+import { AUDIT_PORT, AUTHZ_PORT, DOCS_SCAN_MODE, DOCS_SCAN_QUEUE } from './documents.ports';
 import { DocumentsService } from './documents.service';
 import { FilesController } from './files.controller';
 import { SignedLinks } from './signed-link';
@@ -38,6 +38,11 @@ import { ValkeyLinkStore } from './valkey-link-store';
       // DOCS_LINK_SECRET may be undefined outside production: SignedLinks then refuses to issue or accept.
       useFactory: (config: AppConfig, store: ValkeyLinkStore) =>
         new SignedLinks(config.DOCS_LINK_SECRET, store),
+    },
+    {
+      provide: DOCS_SCAN_MODE,
+      inject: [AppConfig],
+      useFactory: (c: AppConfig) => c.DOCUMENTS_SCAN_MODE,
     },
     { provide: AUTHZ_PORT, useExisting: AuthzService },
     { provide: AUDIT_PORT, useExisting: AuditService },
