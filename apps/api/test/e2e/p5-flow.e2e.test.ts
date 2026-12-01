@@ -599,6 +599,8 @@ describe('P5 projects and delivery lifecycle', () => {
           [item.id],
         )
       ).rows;
+    // GAP: the scope has the team member reorder the Kanban card, but /move requires pm.work_item.write
+    // (pm-work-item-activity.controller.ts:62), so only the PM can move it. This pins today's behaviour.
     expect(await post(path + '/' + item.id + '/move', 'employee', move, 403)).toMatchObject({
       error: { code: 'forbidden' },
     });
@@ -808,21 +810,23 @@ describe('P5 projects and delivery lifecycle', () => {
     expect(prior.plan).toEqual([{ plan_version: 1 }]);
     await post(path + '/apply', 'finance', { expectedVersion: cr.version }, 409);
     expect(await amendmentState()).toEqual(prior);
-    // Omission reuses the signed document already required at internal submission; explicit null refuses it.
+    // An explicit null drops the signed addendum, so the approval is refused.
     await post(
       portal() + '/change-requests/' + cr.id + '/decision',
       'admin',
       { expectedVersion: cr.version, decision: 'approve', signedAddendumDocumentId: null },
       422,
     );
+    const approval = {
+      expectedVersion: cr.version,
+      decision: 'approve',
+      signedAddendumDocumentId: addendum,
+    };
+    await foreignMutation(portal() + '/change-requests/' + cr.id + '/decision', approval);
     cr = await post<PortalChangeRequest>(
       portal() + '/change-requests/' + cr.id + '/decision',
       'admin',
-      {
-        expectedVersion: cr.version,
-        decision: 'approve',
-        signedAddendumDocumentId: addendum,
-      },
+      approval,
     );
     expect(cr.status).toBe('approved');
     const before = await readProject();
@@ -870,10 +874,9 @@ describe('P5 projects and delivery lifecycle', () => {
       'admin',
       'Milestone acceptance.pdf',
     );
-    await post(portal() + '/documents', 'admin', {
-      documentId: sharedDoc,
-      kind: 'acceptance_evidence',
-    });
+    const evidence = { documentId: sharedDoc, kind: 'acceptance_evidence' };
+    await foreignMutation(portal() + '/documents', evidence);
+    await post(portal() + '/documents', 'admin', evidence);
     const comment = { body: 'Preview reviewed by the customer' };
     await foreignMutation(portal() + '/comments', comment);
     await post(portal() + '/comments', 'user', comment);
@@ -939,10 +942,9 @@ describe('P5 projects and delivery lifecycle', () => {
     const path = portal() + '/uat/' + session.id;
     uat = await get<PortalUatSession>(path, 'admin');
     const stale = uat.version;
-    const observed = await post<{ id: string }>(path + '/observations', 'user', {
-      severity: 'critical',
-      description: 'Critical reporting issue',
-    });
+    const observation = { severity: 'critical', description: 'Critical reporting issue' };
+    await foreignMutation(path + '/observations', observation);
+    const observed = await post<{ id: string }>(path + '/observations', 'user', observation);
     uat = await get<PortalUatSession>(path, 'admin');
     expect(uat.version).toBe(stale + 1);
     await post(
