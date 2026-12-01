@@ -174,9 +174,12 @@
 	}
 }
 
-# Mailpit web UI (dev only: in prod there is no mailpit container, so this host answers 502)
+# Mailpit web UI (dev only: prod has no mailpit container)
 {$MAIL_HOST:mail.localhost} {
 	import site_tls
+	# Prod only: compose.prod.yaml mounts infra/caddy/mail-disabled.caddy here, which answers 404 for every path.
+	# Dev mounts nothing, so this imports nothing and the proxy below serves Mailpit.
+	import /etc/caddy/mail.d/*
 	reverse_proxy {$MAIL_UPSTREAM:mailpit:8025} {
 		header_up X-Forwarded-For {client_ip}
 	}

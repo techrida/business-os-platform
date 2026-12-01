@@ -295,6 +295,13 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # The mail host answers 404: there is no mailpit in prod (the Caddyfile imports /etc/caddy/mail.d/*).
+      - type: bind
+        source: ../caddy/mail-disabled.caddy
+        target: /etc/caddy/mail.d/disabled.caddy
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       # In prod the apps run as containers, never on the host.
       WORKSPACE_UPSTREAM: workspace:3000
