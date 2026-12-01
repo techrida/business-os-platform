@@ -80,6 +80,11 @@ const INACTIVE_STATE = 'USER_STATE_INACTIVE';
 export const STATE_FILE = 'bootstrap-prod.state';
 const STATE_FIRST_INSTANCE_ADMIN = 'FIRST_INSTANCE_ADMIN_USER_ID';
 const STATE_FIRST_ADMIN = 'FIRST_ADMIN_USER_ID';
+/**
+ * Set when finalize has retired the bootstrap accounts, just before it deletes admin.pat. A later run that finds
+ * admin.pat gone and this set has nothing left to do; gone without it, something else removed the file.
+ */
+export const STATE_FINALIZED = 'FINALIZED_AT';
 /** A saved provisioner PAT with less than this left is replaced rather than reused. */
 const PROVISIONER_PAT_RENEW_MS = 30 * 24 * 60 * 60 * 1000;
 /**
@@ -846,6 +851,7 @@ export interface ProdFinalizeDeps {
  * it refuses unless `--admin-already-retired` is given. It revokes the provisioner's other PATs only with
  * `--api-recreated`, and never in the run that minted the saved one. Before the first change it signs in with the
  * saved provisioner PAT value and refuses unless that is the provisioner: afterwards no PAT could be minted again.
+ * Just before deleting admin.pat it sets STATE_FINALIZED in STATE_FILE, so a later run without admin.pat is a no-op.
  */
 export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<string[]> {
   const { api, bootstrap, adminUsername, patFile, removeFile, log } = deps;
@@ -1063,6 +1069,7 @@ export async function finalizeProdBootstrap(deps: ProdFinalizeDeps): Promise<str
       );
     }
   }
+  await mergeEnvFile(deps.files, STATE_FILE, { [STATE_FINALIZED]: new Date().toISOString() });
   await removeFile(patFile);
   done.push(`deleted ${patFile}`);
   return done;
@@ -1166,7 +1173,26 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     path === '-' ? text(process.stdin) : readFile(path, 'utf8'),
   );
   const patFile = env['ZITADEL_ADMIN_PAT_FILE'] ?? '/zitadel/admin/admin.pat';
-  const pat = (await readFile(patFile, 'utf8')).trim();
+  let pat: string;
+  try {
+    pat = (await readFile(patFile, 'utf8')).trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    const state = parseEnv(await new DevDir(requiredEnv('BOS_RUNTIME_DIR')).read(STATE_FILE));
+    if (state[STATE_FINALIZED]) {
+      console.log(
+        `already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}): ` +
+          `${patFile} was deleted by that finalize, so there is nothing left to do`,
+      );
+      return;
+    }
+    throw new Error(
+      `bootstrap-prod refused: the admin PAT file ${patFile} is missing, and ${STATE_FILE} records no finalize. ` +
+        'Check ZITADEL_ADMIN_PAT_FILE ' +
+        'and that the ZITADEL admin volume is mounted where it points; ZITADEL writes admin.pat there only on the ' +
+        "instance's first start.",
+    );
+  }
   if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
 
   const internalUrl = env['ZITADEL_INTERNAL_URL'] ?? 'http://zitadel-api:8080';
