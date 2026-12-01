@@ -8,6 +8,8 @@
 // depend on the process time zone, DST transitions, or the `Date.UTC` rule that maps years 0-99 to
 // 1900-1999. Adjacent calendar days always differ by exactly one.
 
+import { trimTrailingZeros } from '../utils/digits.js';
+
 /** Integer count of days since 1970-01-01 (proleptic Gregorian). */
 export type DayNumber = number;
 
@@ -184,7 +186,7 @@ export const parseTimestamp = (value: string): ParsedTimestamp | null => {
   return {
     date,
     secondOfDay: hours * 3600 + minutes * 60 + seconds,
-    fractionDigits: (fraction ?? '').replace(/0+$/, ''),
+    fractionDigits: trimTrailingZeros(fraction ?? ''),
     offsetMinutes,
   };
 };

@@ -10,7 +10,10 @@
 // Array holes are rejected in values and group children; duplicate `in` values are found by their
 // encoded form (exact decimal value for `number` properties); numeric bounds are compared as exact
 // decimals and timestamps to any fractional-second precision, so precision loss cannot hide an
-// inverted range.
+// inverted range. A numeric string whose decimal point position is not a safe integer is malformed.
+// `allowedValues` applies to every value kind, compared by the kind's canonical value (exact decimal
+// for `number`). `toExactNumber` converts only when the double's exact value and its printed form
+// both equal the input, and integers only within the safe-integer range.
 
 import { STATE_GROUP_KEYS } from '../constants/state.js';
 import { compareTimestamps, parseTimestamp } from '../gantt/calendar-date.js';
@@ -32,6 +35,7 @@ import type {
 } from '../types/rich-filters.js';
 import type { SingleOrArray } from '../types/utils.js';
 import type { TWorkItemFilterProperty } from '../types/view-props.js';
+import { trimLeadingZeros, trimTrailingZeros } from '../utils/digits.js';
 import { getGroupChildren, isConditionNode, isGroupNode } from './guards.js';
 
 // -------- PLANE HELPERS --------
@@ -179,7 +183,8 @@ export interface TExactDecimal {
 
 /**
  * The exact decimal value of a finite number, or of a string in plain decimal notation whose number is
- * finite; `null` otherwise. A string such as `"9007199254740993"` keeps every digit.
+ * finite and whose decimal point position is a safe integer; `null` otherwise. A string such as
+ * `"9007199254740993"` keeps every digit.
  */
 export const parseExactDecimal = (value: unknown): TExactDecimal | null => {
   let text: string;
@@ -199,11 +204,28 @@ export const parseExactDecimal = (value: unknown): TExactDecimal | null => {
   // `1e-99999999999999999999` is a finite number (0) but its exponent cannot be represented exactly.
   if (!Number.isSafeInteger(exponent)) return null;
   const allDigits = integer + fraction;
-  const significant = allDigits.replace(/^0+/, '');
-  const digits = significant.replace(/0+$/, '');
+  const significant = trimLeadingZeros(allDigits);
+  const digits = trimTrailingZeros(significant);
   if (digits === '') return { negative: false, digits: '', pointIndex: 0 };
   const leadingZeros = allDigits.length - significant.length;
-  return { negative: sign === '-', digits, pointIndex: integer.length + exponent - leadingZeros };
+  // The small part is added to the exponent last, so a result in the safe range is computed exactly;
+  // `0.01e-9007199254740991` and `0.001e-9007199254740991` would otherwise round to one position.
+  const pointIndex = integer.length - leadingZeros + exponent;
+  if (!Number.isSafeInteger(pointIndex)) return null;
+  return { negative: sign === '-', digits, pointIndex };
+};
+
+/** The exact decimal value of a finite double: its binary value written out in full. */
+const exactDecimalOfDouble = (value: number): TExactDecimal | null => {
+  // Doubling is exact for a finite non-integer, and at most 1074 doublings make it an integer.
+  let scaled = value;
+  let halvings = 0;
+  while (!Number.isInteger(scaled)) {
+    scaled *= 2;
+    halvings += 1;
+  }
+  const mantissa = BigInt(scaled) * 5n ** BigInt(halvings);
+  return parseExactDecimal(halvings === 0 ? String(mantissa) : `${String(mantissa)}e-${halvings}`);
 };
 
 /** Negative, zero or positive as `a` is less than, equal to or greater than `b`, exactly. */
@@ -228,15 +250,24 @@ const exactDecimalKey = (decimal: TExactDecimal): string =>
     : `${decimal.negative ? '-' : ''}0.${decimal.digits}e${String(decimal.pointIndex)}`;
 
 /**
- * The number a numeric string stands for when the conversion loses nothing (`"1.50"` gives `1.5`),
- * else `null` (`"9007199254740993"` is not exactly representable).
+ * The number a numeric string stands for when the conversion loses nothing, else `null`. The double's
+ * exact value and its printed form must both equal the input, and an integer must be a safe integer:
+ * `"1.50"` gives `1.5`, but `"0.1"` (not exactly a double), `"1000000000000000100"` (exactly
+ * 1000000000000000128) and `"1000000000000000128"` (printed as 1000000000000000100) give `null`.
  */
 export const toExactNumber = (value: string): number | null => {
   const decimal = parseExactDecimal(value);
   if (!decimal) return null;
   const number = Number(value);
-  const roundTrip = parseExactDecimal(number);
-  return roundTrip && compareExactDecimals(decimal, roundTrip) === 0 ? number : null;
+  if (Number.isInteger(number) && !Number.isSafeInteger(number)) return null;
+  const printed = parseExactDecimal(number);
+  const exact = exactDecimalOfDouble(number);
+  return printed &&
+    exact &&
+    compareExactDecimals(decimal, printed) === 0 &&
+    compareExactDecimals(decimal, exact) === 0
+    ? number
+    : null;
 };
 
 /** A parsed `range` bound: a timestamp, or an exact decimal number. */
@@ -278,7 +309,20 @@ const encodedItemKey = (item: unknown, kind: TFilterValueKind | undefined): stri
 const describe = (value: unknown): string =>
   value instanceof Date ? 'a Date object' : value === null ? 'null' : typeof value;
 
-const validateScalar = (
+/**
+ * The value a property of `kind` compares by: an exact decimal key for `number` (so `"1"`, `"1.0"`
+ * and `1` match), `"true"`/`"false"` for `boolean`, else the string. `null` when it has none.
+ */
+const canonicalValue = (value: unknown, kind: TFilterValueKind): string | null => {
+  if (kind === 'number') {
+    const decimal = parseExactDecimal(value);
+    return decimal ? exactDecimalKey(decimal) : null;
+  }
+  if (kind === 'boolean') return String(value);
+  return typeof value === 'string' ? value : null;
+};
+
+const validateScalarKind = (
   value: unknown,
   path: string,
   schema: TFilterPropertySchema | undefined,
@@ -301,15 +345,9 @@ const validateScalar = (
       if (typeof value === 'number' && Number.isFinite(value)) return [];
       return [issue(path, 'invalid-value', `Value is ${describe(value)}, not a filter value`)];
     case 'string':
-      if (typeof value !== 'string') {
-        return [issue(path, 'invalid-value', `Value is ${describe(value)}, expected a string`)];
-      }
-      if (schema?.allowedValues && !schema.allowedValues.includes(value)) {
-        return [
-          issue(path, 'value-not-allowed', `${JSON.stringify(value)} is not an allowed value`),
-        ];
-      }
-      return [];
+      return typeof value === 'string'
+        ? []
+        : [issue(path, 'invalid-value', `Value is ${describe(value)}, expected a string`)];
     case 'number':
       return parseExactDecimal(value) === null
         ? [issue(path, 'invalid-value', 'Value is not a finite number')]
@@ -329,6 +367,23 @@ const validateScalar = (
             ),
           ];
   }
+};
+
+const validateScalar = (
+  value: unknown,
+  path: string,
+  schema: TFilterPropertySchema | undefined,
+): TFilterValidationIssue[] => {
+  const issues = validateScalarKind(value, path, schema);
+  if (issues.length > 0 || !schema?.allowedValues) return issues;
+  const kind = schema.valueKind;
+  const canonical = canonicalValue(value, kind);
+  const allowed = schema.allowedValues.some(
+    (entry) => canonical !== null && canonicalValue(entry, kind) === canonical,
+  );
+  return allowed
+    ? []
+    : [issue(path, 'value-not-allowed', `${JSON.stringify(value)} is not an allowed value`)];
 };
 
 const validateRange = (

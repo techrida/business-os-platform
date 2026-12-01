@@ -24,20 +24,33 @@ export interface TBuildFilterOptions<P extends string = string> extends TNodeFac
 /**
  * One filter tree from complete conditions: `null` for none, the condition itself for one, an AND
  * group otherwise. Every condition is validated strictly (no empty values, no `null`/`undefined`
- * range bounds, no inverted ranges); any problem throws `FilterValidationError`.
+ * range bounds, no inverted ranges, no holes in a sparse list); any problem throws
+ * `FilterValidationError`.
  */
 export const buildFilterExpression = <P extends TFilterProperty, V extends TFilterValue>(
   conditions: readonly TFilterConditionForBuild<P, V>[],
   options: TBuildFilterOptions<P> = {},
 ): TFilterExpression<P> | null => {
-  const issues: TFilterValidationIssue[] = conditions.flatMap((condition, index) =>
-    validateFilterCondition(
-      { ...condition, operator: getOperatorForPayload(condition.operator).operator },
-      options.schema ? { schema: options.schema as TFilterSchema } : {},
-      `conditions[${index}]`,
-    ),
-  );
+  const issues: TFilterValidationIssue[] = [];
+  // An index loop, not flatMap: flatMap skips the holes of a sparse array, which would drop the
+  // conditions around them from the filter without a word.
+  for (let index = 0; index < conditions.length; index += 1) {
+    const path = `conditions[${index}]`;
+    const condition = conditions[index];
+    if (!(index in conditions) || condition === undefined) {
+      issues.push({ path, code: 'invalid-node', message: 'Condition is missing (array hole)' });
+      continue;
+    }
+    issues.push(
+      ...validateFilterCondition(
+        { ...condition, operator: getOperatorForPayload(condition.operator).operator },
+        options.schema ? { schema: options.schema } : {},
+        path,
+      ),
+    );
+  }
   if (issues.length > 0) throw new FilterValidationError(issues);
+  if (conditions.length === 0) return null;
 
   const factory: TNodeFactoryOptions =
     options.generateId === undefined ? {} : { generateId: options.generateId };
@@ -52,8 +65,7 @@ export const buildFilterExpression = <P extends TFilterProperty, V extends TFilt
     ),
   );
   const [first] = nodes;
-  if (!first) return null;
-  return nodes.length === 1 ? first : createAndGroupNode<P>(nodes, factory);
+  return nodes.length === 1 && first ? first : createAndGroupNode<P>(nodes, factory);
 };
 
 /** `buildFilterExpression`, then the adapter's external form. */

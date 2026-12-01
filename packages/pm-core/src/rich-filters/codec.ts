@@ -16,7 +16,7 @@
 // Encoding validates the whole expression first (optionally against a schema; the adapter always uses
 // the work-item schema), so a malformed value such as a `[null, null]` range is rejected instead of
 // being pruned as unset. With a schema, decoding turns `number` and `boolean` items back into numbers
-// (when no precision is lost) and booleans.
+// (only when the double is exactly the decimal written, see `toExactNumber`) and booleans.
 // A server that reads these filters must decode them with this codec, not a plain split(',').
 
 import { LOGICAL_OPERATOR } from '../types/rich-filters.js';
@@ -126,17 +126,17 @@ export const encodeFilterValue = (
 
 /**
  * Decoded items in the type their property holds: for a `boolean` property, `"true"`/`"false"` become
- * booleans; for a `number` property, numeric text becomes numbers when no precision is lost. All items
- * convert or none do (they then stay strings, for validation to accept or reject), so an array never
- * mixes types and a bound such as `"9007199254740993"` keeps every digit.
+ * booleans; for a `number` property, numeric text becomes numbers when no precision is lost (see
+ * `toExactNumber`). All items convert or none do (they then stay strings, for validation to accept
+ * or reject), so an array never mixes types and a bound such as `"9007199254740993"` keeps every
+ * digit.
  */
 const coerceDecodedItems = (
   items: string[],
   kind: TFilterValueKind | undefined,
-): string[] | number[] | true[] => {
+): string[] | number[] | boolean[] => {
   if (kind === 'boolean' && items.every((item) => item === 'true' || item === 'false')) {
-    // `SingleOrArray` distributes over `true | false`, so a list that holds both needs this cast.
-    return items.map((item) => item === 'true') as true[];
+    return items.map((item) => item === 'true');
   }
   if (kind === 'number') {
     const numbers = items.map(toExactNumber);
@@ -236,11 +236,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const splitConditionKey = (key: string): { property: string; operator: string } | null => {
   const index = key.lastIndexOf(CONDITION_KEY_SEPARATOR);
-  if (index <= 0 || index === key.length - CONDITION_KEY_SEPARATOR.length) return null;
-  return {
-    property: key.substring(0, index),
-    operator: key.substring(index + CONDITION_KEY_SEPARATOR.length),
-  };
+  if (index < 1) return null;
+  const operator = key.slice(index + CONDITION_KEY_SEPARATOR.length);
+  return operator === '' ? null : { property: key.slice(0, index), operator };
 };
 
 /**
