@@ -16,11 +16,13 @@ import {
   DEFAULT_PM_STATES,
   canMoveProject,
   closureComplete,
+  WorkflowSpecSchema,
   type ClosureChecklistEntry,
   type ClosureChecklistItem,
   type Permission,
   type ProjectDto,
   type ProjectStatus,
+  type RequestProjectCancellationBody,
 } from '@bos/contracts';
 import {
   approvalRequests,
@@ -36,6 +38,7 @@ import {
   Inject,
   Injectable,
   Optional,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
@@ -44,7 +47,7 @@ import { AuditService } from '../../platform/audit/audit.service';
 import { can } from '../../platform/authz/can';
 import { type Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { updateVersioned } from '../../platform/db/idempotency';
+import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
@@ -52,6 +55,7 @@ import {
   PROJECT_CANCELLATION_DOCUMENT_TYPE,
   UAT_WAIVER_DOCUMENT_TYPE,
 } from '../access-settings/access-catalogue';
+import { ApprovalsService } from '../approvals/requests.service';
 import { lockProject, projectNotFound, withProjectTx, type ProjectRow } from './project-lock';
 import { ProjectsCaller } from './projects.caller';
 
@@ -66,6 +70,14 @@ export const PROJECT_SERIES = 'PRJ';
 /** The team role of the project's manager (H8). */
 export const PROJECT_MANAGER_TEAM_ROLE = 'Project Manager';
 const AUDIT_ENTITY = 'projects';
+/** The statuses a project_cancellation request may be opened from, and its approval may cancel. */
+const CANCELLABLE: readonly ProjectStatus[] = [
+  'draft',
+  'planned',
+  'active',
+  'on_hold',
+  'awaiting_customer',
+];
 
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
 const unprocessable = (code: string, message: string) =>
@@ -175,6 +187,8 @@ export class ProjectsLifecycleService {
     @Optional()
     @Inject(PROJECTS_CLOCK)
     private readonly clock: () => Date = () => new Date(),
+    // Optional and last: only requestCancellation needs the engine, and positional constructions keep compiling.
+    @Optional() private readonly approvals?: ApprovalsService,
   ) {}
 
   // ------------------------------------------------------------------------------------------- HTTP-facing
@@ -376,6 +390,78 @@ export class ProjectsLifecycleService {
     });
   }
 
+  /**
+   * Asks Management to cancel the project (P5, US-207): submits a project_cancellation request (documentId = the
+   * project id; facts {projectId, requesterIsFounder}; the requester in separation of duties). The project itself
+   * does not change (no version bump): it becomes Cancelled only when the request is approved
+   * (ProjectCancellationSubject -> cancelFromApproval), and meanwhile every other status move is refused 409
+   * cancellation_pending (X2). Idempotent on the key; every state check runs inside withIdempotency so a replay
+   * answers the stored project instead of meeting its own pending request. 409 invalid_transition from a status that
+   * cannot be cancelled, 409 cancellation_pending when a request is already open, 422 no_eligible_approver when
+   * nobody may approve it (the transaction rolls back, so no request is left), 503 without the approvals engine.
+   */
+  async requestCancellation(
+    projectId: string,
+    body: RequestProjectCancellationBody,
+    idempotencyKey: string,
+  ): Promise<ProjectDto> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    assertGrant(p, 'project.hold');
+    const approvals = this.approvals;
+    if (approvals === undefined) {
+      throw new ServiceUnavailableException({
+        code: 'approvals_unavailable',
+        message: 'Cancellation requests cannot be submitted right now',
+      });
+    }
+    return withProjectTx(this.db, scope, actor, async (tx) => {
+      const row = await lockProject(tx, scope, projectId);
+      assertOnProject(p, 'project.hold', row);
+      const result = await withIdempotency(
+        tx,
+        {
+          command: 'project.cancellation_request',
+          key: idempotencyKey,
+          body: { projectId, ...body },
+        },
+        async () => {
+          if (row.version !== body.expectedVersion) throw staleVersion();
+          if (!CANCELLABLE.includes(row.status) || !canMoveProject(row.status, 'cancelled')) {
+            throw conflict('invalid_transition', `A ${row.status} project cannot be cancelled`);
+          }
+          await this.assertNoPendingCancellation(tx, scope, row.id);
+          const request = await approvals.submit(tx, {
+            documentType: PROJECT_CANCELLATION_DOCUMENT_TYPE,
+            documentId: row.id,
+            documentNumber: row.code,
+            title: `Cancel ${row.code} ${row.name}`,
+            snapshot: { projectId: row.id, code: row.code, reason: body.reason },
+            facts: {
+              projectId: row.id,
+              requesterIsFounder: await this.holdsFounder(approvals, tx, scope, p.userId),
+            },
+            requesterUserId: p.userId,
+            sodUserIds: [p.userId],
+          });
+          if (request.status === 'blocked') {
+            throw unprocessable('no_eligible_approver', 'Nobody may approve this cancellation');
+          }
+          await this.audit.record(tx, {
+            action: 'project.cancellation_requested',
+            entityType: AUDIT_ENTITY,
+            entityId: row.id,
+            before: snapshot(row),
+            after: snapshot(row),
+            meta: { reason: body.reason, approvalRequestId: request.requestId },
+          });
+          return { status: 200, response: await this.dto(tx, scope, row) };
+        },
+      );
+      return result.response;
+    });
+  }
+
   /** The project as staff read it: team and closure checklist, no cost fields. */
   async get(projectId: string): Promise<ProjectDto> {
     const { scope, actor, principal: p } = this.caller.current();
@@ -558,7 +644,7 @@ export class ProjectsLifecycleService {
   ): Promise<ProjectRow> {
     const row = await lockProject(tx, scope, input.projectId);
     return this.applyMove(tx, scope, row, row.version, {
-      from: ['draft', 'planned', 'active', 'on_hold', 'awaiting_customer'],
+      from: CANCELLABLE,
       to: 'cancelled',
       action: 'project.cancelled',
       reason: input.reason,
@@ -766,6 +852,21 @@ export class ProjectsLifecycleService {
         'A cancellation request for this project is waiting for a decision',
       );
     }
+  }
+
+  /** Whether the user holds the Founder role in the acting entity, read from the engine's own directory. */
+  private async holdsFounder(
+    approvals: ApprovalsService,
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+  ): Promise<boolean> {
+    const probe = WorkflowSpecSchema.parse({
+      documentType: PROJECT_CANCELLATION_DOCUMENT_TYPE,
+      steps: [{ id: 'probe', kind: 'role', role: 'founder', reason: 'role lookup' }],
+    });
+    const data = await approvals.loadDirectory(tx, scope, probe);
+    return (data.roleMembers.get('founder') ?? []).includes(userId);
   }
 
   /** The closure checklist changes until the project completes; a cancelled project's checklist is closed too. */
