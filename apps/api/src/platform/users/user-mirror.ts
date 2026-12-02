@@ -1335,15 +1335,18 @@ function readReopenProgress(marker: string | null): {
       parsed !== null &&
       typeof parsed === 'object' &&
       'passes' in parsed &&
-      typeof parsed.passes === 'number' &&
       'failures' in parsed &&
       typeof parsed.failures === 'object' &&
       parsed.failures !== null
     ) {
-      return {
-        passes: parsed.passes,
-        failures: { ...(parsed.failures as Record<string, number>) },
-      };
+      // Whole counts no larger than the passes made: anything else (a hand edit, a bug) starts afresh.
+      const passes = parsed.passes;
+      const counts = Object.entries(parsed.failures as Record<string, unknown>);
+      const isCount = (n: unknown): n is number =>
+        typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= REOPEN_INVITES_MAX_PASSES;
+      if (isCount(passes) && counts.every(([, n]) => isCount(n) && n <= passes)) {
+        return { passes, failures: Object.fromEntries(counts) as Record<string, number> };
+      }
     }
   } catch {
     // Not JSON: start afresh.
