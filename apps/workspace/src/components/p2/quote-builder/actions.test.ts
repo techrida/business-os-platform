@@ -280,3 +280,10 @@ it('rotates the create key after line classification fails', async () => {
   expect(result).toMatchObject({ ok: false, key: expect.any(String) });
   expect(result).not.toMatchObject({ key: KEY });
 });
+
+it('returns line-specific classification errors on submission', async () => {
+  api.submitVersion.mockRejectedValueOnce(classificationError());
+  expect(await submitQuoteAction({ ...submit, values: values() })).toMatchObject({
+    fieldErrors: { 'lines.1.hsCode': 'Choose an HS code.' },
+  });
+});
