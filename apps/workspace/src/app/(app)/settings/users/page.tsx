@@ -332,6 +332,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                               canSendPasswordReset: summary.ok && summary.data.canSendPasswordReset,
                               canChangeStatus,
                               canCancelInvite: summary.ok && summary.data.canCancelInvite === true,
+                              canCancelInviteWithRoles:
+                                summary.ok && summary.data.canCancelInviteWithRoles === true,
                               meId: me?.id ?? null,
                             }}
                           />

@@ -35,6 +35,8 @@ export interface RowCapabilities {
   canChangeStatus: boolean;
   /** The summary's `canCancelInvite`. */
   canCancelInvite: boolean;
+  /** The summary's `canCancelInviteWithRoles`: may also cancel an invitation that gives roles. */
+  canCancelInviteWithRoles: boolean;
   /** The caller's own user id, whose row takes no status action. */
   meId: string | null;
 }
@@ -182,7 +184,7 @@ export function RowActions({
 
   const cancel = !can.canCancelInvite ? (
     <Slot id="cancel" />
-  ) : user.status === 'invited' ? (
+  ) : user.status === 'invited' && (user.roles.length === 0 || can.canCancelInviteWithRoles) ? (
     <Slot id="cancel">
       <CancelInvite userId={user.id} name={user.displayName ?? user.email ?? name} label={label} />
     </Slot>
@@ -190,7 +192,11 @@ export function RowActions({
     <Muted
       id="cancel"
       name={`Cancel invitation for ${label}`}
-      reason="Only invitations that haven’t been accepted can be cancelled."
+      reason={
+        user.status === 'invited'
+          ? 'Only someone who can change roles can cancel an invitation that gives roles.'
+          : 'Only invitations that haven’t been accepted can be cancelled.'
+      }
     >
       <Icon name="x-circle" size={20} />
     </Muted>

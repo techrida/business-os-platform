@@ -331,6 +331,7 @@ it('a role without a permission sees no muted hint for it, but its slot stays re
     canSendPasswordReset: false,
     canChangeStatus: false,
     canCancelInvite: false,
+    canCancelInviteWithRoles: false,
     meId: ME,
   });
   expect(ids(none)).toEqual([...ROW_SLOTS]);
