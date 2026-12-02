@@ -2,10 +2,17 @@
 # The one compose invocation for an unpacked release bundle. Every production step in RELEASE.md runs through it:
 #   export BOS_ENV_FILE=/etc/bos/bos.env
 #   scripts/bos-dc.sh --profile core up -d --wait
-# With the default BOS_CLAMAV=on, it runs
+# With the default BOS_CLAMAV=on and BOS_EDGE_MODE=edge, it runs
 #   docker compose --env-file "$BOS_ENV_FILE" -f <bundle>/compose/compose.yaml -f <bundle>/compose/compose.prod.yaml \
 #     -f <bundle>/compose/compose.edge.yaml -f <bundle>/compose/compose.release.yaml "$@"
-# with absolute -f paths, so it works from any working directory. It adds no profile: each step names its own, so a
+# with absolute -f paths, so it works from any working directory. BOS_EDGE_MODE in the env file picks the third file:
+#   edge (the default when the key is absent): compose.edge.yaml, Caddy behind the crestiaOS edge on the external
+#     Docker network `edge`, no host port.
+#   proxy: no third file. Caddy publishes BIND_ADDR:CADDY_HTTPS_PORT (127.0.0.1:8443) for a front proxy you run on
+#     the same host, with its internal CA and CADDY_TRUSTED_PROXIES from the env file.
+#   standalone: compose.standalone.yaml. Caddy publishes 0.0.0.0:80 and :443 and gets public ACME certificates for
+#     CADDY_ACME_EMAIL, on a VPS with nothing else in front.
+# Any other value, an empty one included, is refused. It adds no profile: each step names its own, so a
 # command never starts more than that step asks for. BOS_CLAMAV=off in the env file omits the files profile and sets
 # DOCUMENTS_SCAN_MODE=off; otherwise it sets clamav. An explicit DOCUMENTS_SCAN_MODE must agree. Explicitly
 # targeting clamav (stop or rm) still works: Compose activates the named service's profile.
@@ -108,6 +115,29 @@ setting() {
   esac
 }
 
+# Where the public traffic comes from; see the header. Read before the Compose version check, like BOS_CLAMAV, so a
+# bad value fails before anything runs.
+setting BOS_EDGE_MODE edge
+case $setting_value in
+  edge) edge_file=(-f "$compose_dir/compose.edge.yaml") ;;
+  proxy) edge_file=() ;;
+  standalone) edge_file=(-f "$compose_dir/compose.standalone.yaml") ;;
+  *) die "BOS_EDGE_MODE in the env file must be edge, proxy or standalone (absent means edge)" ;;
+esac
+# Proxy mode trusts the edge-network gateway (CADDY_TRUSTED_PROXIES). An empty or IPv6 BIND_ADDR publishes on IPv6
+# too, and on a host without Docker IPv6 those visitors arrive through Docker's userland proxy from that very gateway,
+# so their own X-Forwarded-For would be believed. One IPv4 address only. The shell's value wins in Compose, as here.
+if [[ $setting_value == proxy ]]; then
+  setting BIND_ADDR 127.0.0.1
+  bind_addr=${BIND_ADDR-$setting_value}
+  # A literal dotted quad only: Compose expands ${...} in the env file after this check, so a reference could still
+  # turn into an IPv6 or empty address.
+  octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  [[ $bind_addr =~ ^$octet\.$octet\.$octet\.$octet$ ]] ||
+    die "BIND_ADDR must be one literal IPv4 address in proxy mode (default 127.0.0.1): an empty, IPv6 or \${...}" \
+      "address could let IPv6 visitors arrive as the trusted edge gateway and set their own X-Forwarded-For"
+fi
+
 setting BOS_CLAMAV on
 bos_clamav=$setting_value
 case $bos_clamav in
@@ -171,6 +201,6 @@ found=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${B
 exec docker compose --env-file "$BOS_ENV_FILE" \
   -f "$compose_dir/compose.yaml" \
   -f "$compose_dir/compose.prod.yaml" \
-  -f "$compose_dir/compose.edge.yaml" \
+  ${edge_file[@]+"${edge_file[@]}"} \
   -f "$compose_dir/compose.release.yaml" \
   "$@"

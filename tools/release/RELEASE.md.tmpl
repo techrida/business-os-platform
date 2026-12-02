@@ -8,13 +8,34 @@
 
 Docker Compose v2.24.4 or later (`docker compose version --short`; `scripts/bos-dc.sh` refuses anything older). `compose/compose.prod.yaml` uses the `!override` YAML tag to replace each app's `env_file` list, and `compose/compose.release.yaml` uses `!reset` to drop each image's `build:` section; older Compose versions cannot read them.
 
-The host runs the crestiaOS edge: the external Docker network `edge` exists (`compose/compose.edge.yaml`).
+Choose the edge mode before you make the env file (next section).
 
 For GitHub Container Registry (GHCR), set each `ghcr.io/techrida/bos-*` package public or give the host pull credentials for every image. Install GnuPG (`gpg`) and use an interactive root shell for secrets archive operations.
+
+## Choose the edge mode
+
+One key in the production env file, `BOS_EDGE_MODE`, says where public traffic comes from. `scripts/make-prod-env.sh --mode <mode>` writes it; `scripts/bos-dc.sh` reads it and picks the compose files. Every `$DC` command in this document stays the same in all three modes.
+
+- `edge` (the default; an env file without the key is `edge`): the host runs the crestiaOS edge, and the external Docker network `edge` must exist. Caddy publishes no host port; the edge proxy reaches it on that network and is its only trusted proxy. Adds `compose/compose.edge.yaml`.
+- `proxy`: a front proxy you run yourself on the same host (nginx, Caddy) terminates public TLS and forwards to `BIND_ADDR:CADDY_HTTPS_PORT` (127.0.0.1:8443). Caddy uses its internal CA, which your proxy must trust, and believes `X-Forwarded-For` only from `CADDY_TRUSTED_PROXIES` (default 172.30.10.1/32, the gateway of the pinned edge network, where connections to the published port arrive from). Your proxy must therefore replace or append to `X-Forwarded-For` with the address it received the connection from, never pass the visitor's header through unchanged; otherwise a visitor picks their own IP and the login rate limits and audit IPs believe it. nginx: `proxy_set_header X-Forwarded-For $remote_addr;` (or `$proxy_add_x_forwarded_for`); a Caddy `reverse_proxy` does this by default. `BIND_ADDR` must be one IPv4 address (`scripts/bos-dc.sh` refuses an empty or IPv6 one). No third compose file.
+- `standalone`: a plain VPS with nothing in front. Caddy publishes `0.0.0.0:80` and `0.0.0.0:443` and gets a public certificate for each host from Let's Encrypt (ZeroSSL as the fallback), with `CADDY_ACME_EMAIL` as the ACME account. It trusts no proxy unless `STANDALONE_TRUSTED_PROXIES` is set; set that only when the VPS sits behind Cloudflare, to Cloudflare's published IP ranges. Adds `compose/compose.standalone.yaml` in place of `compose.edge.yaml`. There is no internal CA to export. See "Fresh VPS (standalone)".
+
+`make-prod-env.sh` refuses a `--mode` that differs from the `BOS_EDGE_MODE` already in the env file: edit the file to change modes.
 
 ## Known gaps
 
 v0.5.0 supports recovery on the same host only. Before storing real data, keep independent off-host copies of both repositories (`bos_pgbackrest-repo` and `bos_files-restic-repo`) and rehearse a physical restore with the encrypted secrets archive. The default repository volumes share the database host and disk. The scratch drill alone does not prove recovery after losing that disk.
+
+bootstrap-prod sets ZITADEL's notification texts so that no email logs its reset code in the `zitadel-api` log (a `missing translation` warning). An upgrade does not run bootstrap-prod, so an install finalized before that change still logs the codes until bootstrap-prod runs once more. That run needs the bootstrap service account back, and it must end with finalize, which deactivates the account again and deletes its token; never stop halfway:
+
+1. As the first admin, open the ZITADEL console through a private route (the public auth host serves no console; for example a loopback-only Caddy on the project's `edge` network, reached over an SSH tunnel). Reactivate `bos-bootstrap-sa` and give it a personal access token with a short expiry.
+2. Write that token as `admin.pat` into the `bos_zitadel-admin` volume (owner root, mode 0600), as `zitadel-api` wrote the first one.
+3. `$DC --profile core --profile tools run --rm bootstrap-prod`. It sets the notification texts; read its output.
+4. Recreate api and worker, as in first install step 9 (always: the run may have minted a new provisioner token), and sign in once as the first admin to confirm.
+5. `$DC --profile core --profile tools run --rm bootstrap-prod node dist/bootstrap-prod.js --finalize --api-recreated --admin-already-retired` (the first-instance admin is already gone). It deactivates `bos-bootstrap-sa` and deletes `admin.pat`.
+6. Redo the secrets archive (first install step 13).
+
+ZITADEL logs the template arguments of any failed text lookup, so a lookup that fails for another reason (for example a database error while it reads the texts) can still log a code. Restrict who can read the `zitadel-api` container log. If that log is ever shipped off this host (a log service or collector), set ZITADEL's log level to `error` first.
 
 ## How to run compose
 
@@ -25,7 +46,7 @@ export BOS_ENV_FILE=/etc/bos/bos.env
 DC="scripts/bos-dc.sh"
 ```
 
-`scripts/bos-dc.sh` refuses an unset, missing or group/other-readable `BOS_ENV_FILE`, and adds no profile: each step names its own `--profile`. With the default scanner mode, it is the same as:
+`scripts/bos-dc.sh` refuses an unset, missing or group/other-readable `BOS_ENV_FILE`, and adds no profile: each step names its own `--profile`. With the default scanner mode and the default `edge` mode, it is the same as the line below; `proxy` leaves out `compose.edge.yaml`, and `standalone` puts `compose.standalone.yaml` in its place:
 
 ```sh
 docker compose --env-file "$BOS_ENV_FILE" -f "$PWD/compose/compose.yaml" -f "$PWD/compose/compose.prod.yaml" -f "$PWD/compose/compose.edge.yaml" -f "$PWD/compose/compose.release.yaml"
@@ -54,6 +75,34 @@ $DC --profile core --profile app --profile files up -d --wait --force-recreate a
 
 Re-enabling scanning does not retroactively scan files accepted while it was off.
 
+## Fresh VPS (standalone)
+
+A quick start for a plain VPS with its own domain. Run it in a root shell with `BOS_ENV_FILE` and `DC` set as in "How to run compose". Not yet run end to end on a real server.
+
+1. DNS: create A records (IPv4) pointing at the VPS for all six hosts: entry, auth, app, api, portal and mail. Caddy asks a certificate for each one, mail included (it answers 404). Put them under a subdomain kept for Business OS, such as `bos.example.com` and `auth.bos.example.com`, never directly under an apex domain: Caddy sends HSTS with `includeSubDomains` for a year, which on `example.com` would force HTTPS on every name in that domain. Create no AAAA records: Caddy is published on IPv4 only, because on a Docker host without IPv6 an IPv6 visitor would arrive from the Docker bridge gateway and every such visitor would share one address.
+2. Firewall: open TCP 80 and 443 to the internet. Port 80 only redirects to HTTPS and answers the ACME HTTP-01 challenge.
+3. Install Docker Engine with the Compose plugin, 2.24.4 or later (`docker compose version --short`).
+4. Verify and unpack the bundle (first install, step 1). Then make the env file with your own hosts. `--allow-any-host` accepts hosts outside `bos.techrida.com`.
+
+   ```sh
+   install -d -m 700 /etc/bos
+   scripts/make-prod-env.sh --out "$BOS_ENV_FILE" --runtime-dir /var/lib/bos/runtime \
+     --mode standalone --acme-email <your email> --allow-any-host \
+     --entry-host bos.example.com --auth-host auth.bos.example.com --app-host app.bos.example.com \
+     --api-host api.bos.example.com --portal-host portal.bos.example.com --mail-host mail.bos.example.com \
+     --smtp-url-file <file holding the SMTP URL> --mail-from 'Business OS <no-reply@bos.example.com>' \
+     --zitadel-smtp-host <host:port> --zitadel-smtp-from <sender address> \
+     --zitadel-smtp-user <user> --zitadel-smtp-password-file <file holding the SMTP password>
+   ```
+
+   `--mail-from` is the sender of the app's own mail (the API and worker); `--zitadel-smtp-from` is ZITADEL's. Use addresses your mail relay accepts for both: the default `MAIL_FROM` is on `bos.techrida.com`, which a relay that checks senders rejects.
+
+   The SMTP URL file holds one line, `smtp://user:pass@smtp.example.com:587?requireTLS=true` (STARTTLS on 587) or `smtps://user:pass@smtp.example.com:465` (TLS on 465); production refuses plain SMTP. Percent-encode any character of the user or password that has a meaning in a URL (`@` `:` `/` `?` `#` `%` and the like; `p@ss` becomes `p%40ss`): the mailer decodes it back.
+
+5. Start: first install steps 3, 5, 6 and 7. Skip step 4: in standalone mode there is no internal CA to export, and the app containers do not mount one. Once core is up, `$DC --profile core logs caddy` shows each certificate Caddy obtains, or why it could not.
+6. First admin and handoff: first install steps 8 to 12 (the first admin signs in on `https://<auth host>`).
+7. Backups: first install steps 13 and 14. To restore the secrets archive, follow "Restoring the secrets archive" and skip its edge CA steps.
+
 ## First install
 
 Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "First start") explains each step.
@@ -66,7 +115,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
    cd bos-release-{{tag}}
    ```
 
-2. Make the env file on install day: the bootstrap service account's PAT (`admin.pat`) is valid for 30 days from this run. The runtime directory holds the edge CA, the provisioner PAT and the bootstrap state, so it is root-only (0700) and backed up with the env file (step 13). ZITADEL's own mail provider (staff invites, password resets) is applied only when ZITADEL first starts, so give it now; the script refuses an env file without `--zitadel-smtp-host` and `--zitadel-smtp-from`, and a `--zitadel-smtp-user` without `--zitadel-smtp-password-file` or the reverse (drop both for a mail server without login). Passwords come from files, never from the command line. Add `--entry-host`, `--auth-host` and the other host flags when they differ from the defaults (the flag list is at the top of `scripts/make-prod-env.sh`).
+2. Make the env file on install day: the bootstrap service account's PAT (`admin.pat`) is valid for 30 days from this run. The runtime directory holds the edge CA, the provisioner PAT and the bootstrap state, so it is root-only (0700) and backed up with the env file (step 13). ZITADEL's own mail provider (staff invites, password resets) is applied only when ZITADEL first starts, so give it now; the script refuses an env file without `--zitadel-smtp-host` and `--zitadel-smtp-from`, and a `--zitadel-smtp-user` without `--zitadel-smtp-password-file` or the reverse (drop both for a mail server without login). Passwords come from files, never from the command line. Add `--entry-host`, `--auth-host` and the other host flags when they differ from the defaults (the flag list is at the top of `scripts/make-prod-env.sh`), and `--mode proxy` or `--mode standalone` when the host does not run the crestiaOS edge (see "Choose the edge mode"; standalone has its own quick start above). The SMTP URL file holds `smtps://user:pass@host:465` or `smtp://user:pass@host:587?requireTLS=true`, with special characters in the user or password percent-encoded.
 
    ```sh
    install -d -m 700 /etc/bos
@@ -83,7 +132,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
    $DC --profile core up -d --wait
    ```
 
-4. Export the edge CA. The app containers mount this file with `create_host_path: false`, so it must exist before the app profile starts:
+4. Edge and proxy modes only (standalone has no internal CA: skip this step). Export the edge CA. The app containers mount this file with `create_host_path: false`, so it must exist before the app profile starts:
 
    ```sh
    scripts/export-ca.sh --out /var/lib/bos/runtime/caddy-root.crt
@@ -99,6 +148,12 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
 
    ```sh
    $DC --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
+   ```
+
+   The password file holds exactly one line. Never let `sudo -S` share that stdin: when sudo's credentials are still cached, `sudo -S` reads nothing, and the container receives both lines, so the admin password would become your sudo password plus the intended one. bootstrap-prod refuses a password with a line break or any other control character. If you run this through sudo from a non-root shell, refresh sudo first on its own (`sudo -v` asks on the terminal; in a script, `sudo -S -v < <sudo password file>`), then run without a prompt:
+
+   ```sh
+   sudo -v && sudo -n env BOS_ENV_FILE="$BOS_ENV_FILE" scripts/bos-dc.sh --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
    ```
 
    Back up `bootstrap-prod.state`, `zitadel.env`, `zitadel-api.env` and `zitadel-portal.env` from the runtime directory: finalize needs the state file.
@@ -224,14 +279,14 @@ Same-host rebuild only. Use stopped services, empty recovery volumes for the dat
      )
      ```
 
-5. Start core after the database restore. When its data volume is empty, the bundled Caddy generates a new signing key. Replace the archived CA certificate with its new public root:
+5. Start core after the database restore. In standalone mode, run only the first command below and skip step 6: Caddy gets new public certificates by itself. In edge and proxy modes: when its data volume is empty, the bundled Caddy generates a new signing key. Replace the archived CA certificate with its new public root:
 
    ```sh
    $DC --profile core up -d --wait
    scripts/export-ca.sh --out /var/lib/bos/runtime/caddy-root.crt
    ```
 
-6. Update the **outer edge** trust file and reload its configuration. For a containerized Caddy edge, set `EDGE_TRUST_FILE` to the host file mounted at the edge's configured trust path, and `EDGE_CONTAINER` to the outer edge container name. Write the file in place so an existing single-file bind mount sees the new contents. If the edge uses a different Caddyfile path, substitute it below:
+6. Edge and proxy modes only. Update the **outer edge** trust file (in proxy mode, your front proxy's) and reload its configuration. For a containerized Caddy edge, set `EDGE_TRUST_FILE` to the host file mounted at the edge's configured trust path, and `EDGE_CONTAINER` to the outer edge container name. Write the file in place so an existing single-file bind mount sees the new contents. If the edge uses a different Caddyfile path, substitute it below:
 
    ```sh
    cp /var/lib/bos/runtime/caddy-root.crt "${EDGE_TRUST_FILE:?set outer edge trust file}" &&
@@ -299,6 +354,8 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
    ```sh
    $DC --profile core --profile app --profile files up -d --wait
    ```
+
+5. If this release changes the ZITADEL image ("Images" below): the notification texts bootstrap-prod stored are those of the ZITADEL version it ran against, and a language the new version adds has none, so its emails log their codes. Run the notification-text procedure in "Known gaps" once.
 
 ## Images
 
