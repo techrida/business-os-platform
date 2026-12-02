@@ -523,8 +523,11 @@ describe('customer company user management', () => {
         .sort(),
     ).toEqual([admin.userId, user.id].sort());
 
-    // Accept the invite before testing ZITADEL's active -> inactive transition.
+    // Accept the invite before testing ZITADEL's active -> inactive transition: the first sign-in opens the row.
     zitadel.users.get(mirror!.zitadel_user_id)!.status = 'active';
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${user.id}`),
+    );
     const changed = await update(user.id, { role: 'customer_admin', status: 'disabled' });
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     expect(changed.body).toMatchObject({ role: 'customer_admin', status: 'disabled' });
