@@ -265,7 +265,7 @@ describe('(d) Kanban move', () => {
     expect(column.find((i) => i.id === z1.id)?.version).toBe(z1.version);
   });
 
-  it('renumbers the target column on an exact sort-order tie, the moved item before the one it hit', async () => {
+  it('puts a card that ties with another just before it, in the gap, renumbering nobody', async () => {
     const pm = pmOf(k);
     const p = await createItem(k, { name: 'P', stateId: k.states.backlog });
     const q = await createItem(k, { name: 'Q', stateId: k.states.backlog });
@@ -276,13 +276,13 @@ describe('(d) Kanban move', () => {
       .send({ expectedVersion: r.version, stateId: k.states.backlog, sortOrder: q.sortOrder });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const moved = PmWorkItemDtoSchema.parse(res.body);
-    // The move itself and then the renumbering: two item writes.
-    expect(moved.version).toBe(r.version + 2);
+    expect(moved.version).toBe(r.version + 1);
+    expect(moved.sortOrder).toBeGreaterThan(p.sortOrder);
+    expect(moved.sortOrder).toBeLessThan(q.sortOrder);
 
     const column = (await list(k, pm)).filter((i) => i.stateId === k.states.backlog);
     expect(column.map((i) => i.id)).toEqual([p.id, r.id, q.id]);
-    expect(column.map((i) => i.sortOrder)).toEqual(rebalanceSortOrders(3));
-    expect(column.find((i) => i.id === moved.id)?.sortOrder).toBe(moved.sortOrder);
+    expect(column.map((i) => i.version)).toEqual([p.version, moved.version, q.version]);
   });
 
   it('answers a stale version with 409 and someone off the team with 403, changing nothing', async () => {
@@ -360,6 +360,18 @@ describe('(d3) Kanban column ordering', () => {
       .post(items(o, `/${item.id}/move`))
       .send({ expectedVersion: item.version, ...body });
   }
+
+  it('renumbers the column when a tie leaves no room before the card it hit, the moved card before it', async () => {
+    const [a, b] = await seedColumn(o.states.backlog, [1000, 1000 + 1e-9]);
+    const [mover] = await seedColumn(o.states.cancelled, [SORT_ORDER_STEP]);
+    const res = await move(mover!, { stateId: o.states.backlog, sortOrder: b!.sortOrder });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    // The move itself and then the renumbering: two item writes, which tells the board to reload the column.
+    expect(PmWorkItemDtoSchema.parse(res.body).version).toBe(mover!.version + 2);
+    const after = await column(o.states.backlog);
+    expect(after.map((i) => i.id)).toEqual([a!.id, mover!.id, b!.id]);
+    expect(after.map((i) => i.sortOrder)).toEqual(rebalanceSortOrders(3));
+  });
 
   it('reads only the moved card, not its whole column, when the new order ties with no other card', async () => {
     const cards = await seedColumn(
