@@ -267,6 +267,28 @@ export function HandoverDetail({
         description="Sales-to-delivery checklist and Project Manager review."
         actions={
           <>
+            {editable && (
+              <>
+                {/* Outside the form in the DOM, so it names the form to submit it through the same save handler. */}
+                <Button
+                  variant="secondary"
+                  type="submit"
+                  form="handover-checklist"
+                  disabled={busy || blocked}
+                >
+                  Save Draft
+                </Button>
+                {canSubmit && (
+                  <Tooltip content={submitReason}>
+                    <span tabIndex={submitReason ? 0 : undefined}>
+                      <Button disabled={busy || !!submitReason} onClick={() => void submit()}>
+                        Submit for PM Review
+                      </Button>
+                    </span>
+                  </Tooltip>
+                )}
+              </>
+            )}
             {review && (
               <>
                 <Button variant="secondary" disabled={busy} onClick={() => openDialog('return')}>
@@ -306,6 +328,7 @@ export function HandoverDetail({
       )}
       <form
         noValidate
+        id="handover-checklist"
         ref={formRef}
         className={styles.stack}
         onSubmit={(event) => {
@@ -443,22 +466,6 @@ export function HandoverDetail({
             </div>
           ))}
         </Panel>
-        {editable && (
-          <div className={styles.actions}>
-            <Button variant="secondary" type="submit" disabled={busy || blocked}>
-              Save Draft
-            </Button>
-            {canSubmit && (
-              <Tooltip content={submitReason}>
-                <span tabIndex={submitReason ? 0 : undefined}>
-                  <Button disabled={busy || !!submitReason} onClick={() => void submit()}>
-                    Submit for PM Review
-                  </Button>
-                </span>
-              </Tooltip>
-            )}
-          </div>
-        )}
       </form>
       <Dialog
         open={dialog !== null}
