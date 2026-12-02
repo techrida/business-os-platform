@@ -4,7 +4,7 @@ import type { AnchorHTMLAttributes, ComponentProps, ButtonHTMLAttributes } from 
 import styles from './button.module.css';
 import { linkKind } from './link-kind';
 
-type Variant = 'primary' | 'secondary' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'destructive';
 type Size = 'small' | 'medium' | 'large';
 
 interface Look {
@@ -16,7 +16,7 @@ function classes({ variant = 'primary', size = 'medium' }: Look, extra?: string)
   return [styles.button, styles[variant], styles[size], extra].filter(Boolean).join(' ');
 }
 
-/** Figma Button: Primary / Secondary / Ghost, Small 36 / Medium 40 / Large 48. */
+/** Figma Button: Primary / Secondary / Ghost / Destructive, Small 36 / Medium 40 / Large 48. */
 export function Button({
   variant,
   size,
