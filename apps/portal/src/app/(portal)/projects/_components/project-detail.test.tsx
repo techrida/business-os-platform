@@ -313,3 +313,30 @@ it('hides create and sign-off actions on a completed project', async () => {
     expect(host.querySelector('[role=tabpanel]:not([hidden])')?.textContent).not.toContain(action);
   }
 });
+
+it.each([
+  ['Milestones', 'Sign off', 'canSignOff'],
+  ['Files', 'Share file', 'canUpload'],
+  ['Change requests', 'Submit change request', 'canSubmitCr'],
+  ['Change requests', 'Approve or reject', 'canApproveCr'],
+] as const)(
+  'closes the %s dialog opened by %s when a refresh takes away %s',
+  async (section, opener, capability) => {
+    const awaiting = { ...data.requests[0]!, status: 'awaiting_your_approval' as const };
+    const props = { ...data, requests: [awaiting] };
+    await interact(() => root.render(<ProjectDetailView {...props} />));
+    await openTab(section);
+    const panel = host.querySelector('[role=tabpanel]:not([hidden])')!;
+    await interact(() => button(opener, panel).click());
+    expect(host.querySelector('dialog')).not.toBeNull();
+    await interact(() =>
+      root.render(
+        <ProjectDetailView
+          {...props}
+          capabilities={{ ...data.capabilities, [capability]: false }}
+        />,
+      ),
+    );
+    expect(host.querySelector('dialog')).toBeNull();
+  },
+);

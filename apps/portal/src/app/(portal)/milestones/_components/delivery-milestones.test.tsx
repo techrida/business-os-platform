@@ -249,3 +249,14 @@ it('redirects an expired session found by the payment schedule read', async () =
   api.orders.mockRejectedValue(new ApiError(401, 'Expired'));
   await expect(MilestonesPage()).rejects.toThrow('/auth/login?returnTo=%2Fmilestones');
 });
+it.each([
+  ['Sign off', 'portal.document.upload'],
+  ['Upload evidence', 'portal.uat.sign_off'],
+] as const)('closes the %s dialog when a refresh takes the grant away', async (opener, kept) => {
+  await render();
+  await click(opener);
+  expect(host.querySelector('dialog')).not.toBeNull();
+  api.me.mockResolvedValue({ permissions: [{ permission: kept }] });
+  await render();
+  expect(host.querySelector('dialog')).toBeNull();
+});
