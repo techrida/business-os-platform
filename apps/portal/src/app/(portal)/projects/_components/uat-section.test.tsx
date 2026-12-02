@@ -301,15 +301,11 @@ it('requires at least one observation for reject and accept with observations wh
   expect(host.textContent).toContain('Rejected');
 });
 
-it('keeps observation entry available to a customer user and explains disabled sign-off on focus', async () => {
+it('keeps observation entry available to a customer user and hides the UAT decision', async () => {
   await mount(false);
   expect(button('Add observation').disabled).toBe(false);
-  const decide = button('Record UAT decision');
-  expect(decide.disabled).toBe(true);
-  await interact(() => decide.parentElement!.focus());
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
-    'Only a company administrator can record a UAT decision.',
-  );
+  expect(host.textContent).not.toContain('Record UAT decision');
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
 });
 
 it('hides both write actions on a completed project', async () => {

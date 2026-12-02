@@ -198,14 +198,12 @@ it('requires evidence and confirmation before showing the accepted milestone', a
   expect(host.textContent).toContain('100% complete');
   expect(host.textContent).toContain('Milestone signed off.');
 });
-it('explains disabled sign-off for a customer user', async () => {
+it('shows no sign-off to a customer user without the grant', async () => {
   api.me.mockResolvedValue({ permissions: [{ permission: 'portal.document.upload' }] });
   await render();
-  expect(button('Sign off').disabled).toBe(true);
-  await interact(() => button('Sign off').parentElement!.focus());
-  expect(document.querySelector('[role=tooltip]')?.textContent).toBe(
-    'Only a company administrator can sign off milestones.',
-  );
+  expect(host.textContent).toContain(milestone.title);
+  expect(host.textContent).not.toContain('Sign off');
+  expect(document.querySelector('[role=tooltip]')).toBeNull();
 });
 it('keeps billing available when projects are forbidden', async () => {
   api.projects.mockRejectedValue(new ApiError(403, 'Denied'));

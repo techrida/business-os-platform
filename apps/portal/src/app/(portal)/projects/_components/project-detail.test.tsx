@@ -274,20 +274,16 @@ it('keeps a confirmed UAT decision when an earlier refresh returns', async () =>
   expect(host.textContent).not.toContain('Record UAT decision');
 });
 
-it('explains restricted milestone sign-off to a keyboard user', async () => {
+it('shows no milestone sign-off to a customer without the sign-off grant', async () => {
   await interact(() =>
     root.render(
       <ProjectDetailView {...data} capabilities={{ ...data.capabilities, canSignOff: false }} />,
     ),
   );
-  const signOff = button('Sign off');
-  expect(signOff.getAttribute('aria-disabled')).toBe('true');
-  await interact(() => signOff.focus());
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
-    'Only a company administrator can sign off milestones.',
-  );
-  await interact(() => signOff.click());
-  expect(host.querySelector('dialog')).toBeNull();
+  const panel = host.querySelector('[role=tabpanel]:not([hidden])');
+  expect(panel?.textContent).toContain('Milestones');
+  expect(panel?.textContent).not.toContain('Sign off');
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
 });
 
 it('shows no UAT observation control to a customer without the comment grant', async () => {
