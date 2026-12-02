@@ -4,8 +4,8 @@ import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
 
 /**
  * Hands the requested path and query to the server layouts, so a signed-out visitor who opened a deep link comes
- * back to it after sign-in. The value is the request's own URL: a header the browser sent under the same name is
- * replaced, never trusted.
+ * back to it after sign-in. The value is the request's own URL and replaces any header the client sent under the
+ * same name. Requests with a body never reach the proxy (see `config`), so the layouts still check the value.
  */
 export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
