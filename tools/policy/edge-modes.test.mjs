@@ -217,3 +217,81 @@ test('an invalid BOS_EDGE_MODE makes bos-dc.sh exit 2 before compose runs', { sk
     assert.match(r.stderr, /BOS_EDGE_MODE in the env file must be edge, proxy or standalone/);
   }
 });
+
+// The rendered Caddy settings, parsed by the real Caddy binary of the pinned image (`caddy adapt`, no network): the
+// compose render alone cannot show that `tls <email>` means ACME or that an empty trusted list trusts nobody.
+function adapt(caddy) {
+  const binds = (caddy.volumes ?? [])
+    .filter((v) => v.type === 'bind')
+    .flatMap((v) => ['-v', `${v.source}:${v.target}:ro`]);
+  const env = Object.entries(caddy.environment ?? {}).flatMap(([k, v]) => [
+    '-e',
+    `${k}=${v ?? ''}`,
+  ]);
+  const r = spawnSync(
+    'docker',
+    [
+      'run',
+      '--rm',
+      '--network',
+      'none',
+      ...env,
+      ...binds,
+      caddy.image,
+      'caddy',
+      'adapt',
+      '--config',
+      '/etc/caddy/Caddyfile',
+    ],
+    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+  );
+  assert.equal(r.status, 0, `caddy adapt failed:\n${r.stderr}`);
+  return JSON.parse(r.stdout);
+}
+
+test(
+  'caddy adapt reads each mode as intended: trusted proxies and the certificate issuer',
+  { skip },
+  () => {
+    for (const [mode, want] of Object.entries(MODES)) {
+      const caddy = render(makeEnv(`adapt-${mode}`, want.args)).services.caddy;
+      const config = adapt(caddy);
+      const servers = Object.values(config.apps.http.servers);
+      assert.ok(servers.length > 0, mode);
+      for (const server of servers) {
+        assert.equal(server.trusted_proxies?.source, 'static', mode);
+        assert.deepEqual(
+          server.trusted_proxies?.ranges ?? [],
+          want.trusted ? [want.trusted] : [],
+          mode,
+        );
+      }
+      const issuers = (config.apps.tls?.automation?.policies ?? []).flatMap((p) => p.issuers ?? []);
+      if (want.tls === 'internal') {
+        assert.ok(issuers.length > 0, mode);
+        assert.ok(
+          issuers.every((i) => i.module === 'internal'),
+          `${mode}: only the internal issuer`,
+        );
+      } else {
+        const acme = issuers.filter((i) => i.module === 'acme');
+        assert.ok(acme.length > 0, `${mode}: an ACME issuer`);
+        assert.ok(
+          acme.every((i) => i.email === want.tls),
+          `${mode}: every ACME issuer has the email`,
+        );
+        const subjects = config.apps.tls.automation.policies.flatMap((p) => p.subjects ?? []);
+        for (const host of [
+          'ENTRY_HOST',
+          'AUTH_HOST',
+          'APP_HOST',
+          'API_HOST',
+          'PORTAL_HOST',
+          'MAIL_HOST',
+        ]) {
+          assert.ok(subjects.includes(caddy.environment[host]), `${mode}: certificate for ${host}`);
+        }
+      }
+    }
+  },
+);
