@@ -13,7 +13,7 @@ export function limitFrom(value) {
     : DEFAULT_P95_LIMIT_MS;
 }
 
-/** `ok: false` when samples are missing or their p95 exceeds the limit. */
+/** `ok: false` when samples are missing or their p95 exceeds the limit. Reported only; the job does not fail on it. */
 export function verdict(samples, limitMs = DEFAULT_P95_LIMIT_MS) {
   const worked = samples.filter((s) => s.ok).map((s) => s.ms);
   const p95 = percentile(worked, 95);
@@ -42,13 +42,16 @@ export function parseTimings(text) {
   return out;
 }
 
+const REPORT_ONLY =
+  'Report only: approve-step-1 in the combined flow timings gates Approve, with the same limit and p95 on at least 60 samples. This check sees only the few Approves of one job, timed less precisely.';
+
 function verdictLine({ ok, p95, limitMs }) {
   if (p95 === undefined)
     return `No successful Approve to judge against the ${limitMs} ms p95 limit.`;
   const shown = `${Math.round(p95)} ms`;
   return ok
     ? `p95 ${shown} is within the limit of ${limitMs} ms.`
-    : `**p95 ${shown} is over the limit of ${limitMs} ms: the job fails.**`;
+    : `**p95 ${shown} is over the limit of ${limitMs} ms.** ${REPORT_ONLY}`;
 }
 
 /** p50, p95 and max are of the Approves that worked; the failures are counted on their own. */
@@ -96,9 +99,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!result.ok) {
     console.error(
       result.p95 === undefined
-        ? '::error::No successful Approve was timed'
-        : `::error::Approve p95 ${Math.round(result.p95)} ms is over the limit of ${limitMs} ms`,
+        ? '::warning::No successful Approve was timed'
+        : `::warning::Approve p95 ${Math.round(result.p95)} ms is over the limit of ${limitMs} ms`,
     );
-    process.exitCode = 1;
   }
 }

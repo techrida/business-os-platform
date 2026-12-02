@@ -215,9 +215,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). The job fails when the p95 of the
-      # successful Approves is over the configured page limit; the repository variable QA_APPROVE_P95_LIMIT_MS overrides
-      # the limit without a commit.
+      # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). Report only: the summary flags a p95 of
+      # the successful Approves over the configured page limit (the repository variable QA_APPROVE_P95_LIMIT_MS overrides
+      # it) but the job does not fail; approve-step-1 in the combined flow timings gates Approve on at least 60 samples.
       - name: Approve to decided page
         if: ${{ !cancelled() && (github.base_ref == 'main' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
         env:
@@ -492,9 +492,9 @@ jobs:
             workspace "p5-uat-pass-$pass" p5-11-uat-closure.spec.ts
           done
 
-      # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). The job fails when the p95 of the
-      # successful Approves is over the configured page limit; the repository variable QA_APPROVE_P95_LIMIT_MS overrides
-      # the limit without a commit.
+      # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). Report only: the summary flags a p95 of
+      # the successful Approves over the configured page limit (the repository variable QA_APPROVE_P95_LIMIT_MS overrides
+      # it) but the job does not fail; approve-step-1 in the combined flow timings gates Approve on at least 60 samples.
       - name: Approve to decided page
         if: ${{ needs.fixtures.result == 'skipped' && !cancelled() && (github.base_ref == 'main' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') }}
         env:
