@@ -178,6 +178,7 @@ beforeAll(async () => {
   };
   await runMigrations(testDb.ownerUrl, await folderOf('before-classification', index));
 
+  await app.query("INSERT INTO app.tenants (id) VALUES ($1)", [randomUUID()]);
   scope = await newScope();
   other = await newScope();
   quote = await insertQuote(scope);
