@@ -149,21 +149,15 @@ function RowActions({ list, row }: { list: List; row: Row }) {
     </div>
   );
 }
-function SuggestionActions({ id }: { id: string }) {
+function SuggestionActions({ id, title }: { id: string; title: string }) {
   const { run, pending } = useWrite();
   return (
     <div className={styles.actions}>
-      {(['clear', 'promote'] as const).map((op) => (
-        <Button
-          key={op}
-          size="small"
-          variant="secondary"
-          disabled={pending}
-          onClick={() => void run({ table: 'suggestions', id, op })}
-        >
-          {op === 'clear' ? 'Clear' : 'Add'}
-        </Button>
-      ))}
+      <ConfirmDialog title={'Clear ' + title + '?'} description="Remove this suggestion from the list."
+        destructive confirmLabel="Clear" trigger={<Button size="small" variant="secondary" disabled={pending}>Clear</Button>}
+        onConfirm={async () => (await run({ table: 'suggestions', id, op: 'clear' })).kind === 'ok'} />
+      <Button size="small" variant="secondary" disabled={pending}
+        onClick={() => void run({ table: 'suggestions', id, op: 'promote' })}>Add</Button>
     </div>
   );
 }
@@ -252,7 +246,7 @@ export function ReferenceEditor({
                   <Td>{row.hsCode && formatHsCode(row.hsCode)}</Td>
                   <Td>{row.unit}</Td>
                   <Td pinned>
-                    <SuggestionActions id={row.id} />
+                    <SuggestionActions id={row.id} title={row.title} />
                   </Td>
                 </tr>
               ))}
