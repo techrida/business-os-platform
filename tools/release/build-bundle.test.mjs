@@ -67,6 +67,12 @@ const COMPOSE_EDGE = `services:
   caddy:
     environment: { EDGE_HOST: '\${ENTRY_HOST}' }
 `;
+// The standalone overlay ships beside the edge one and is checked as its own model (base + prod + standalone).
+const COMPOSE_STANDALONE = `services:
+  caddy:
+    ports: ['0.0.0.0:443:443']
+    environment: { ACME: '\${STANDALONE_ONLY_KEY:?set it}' }
+`;
 const ENV_EXAMPLE = `# Superuser password.
 POSTGRES_PASSWORD=
 # Log level.
@@ -74,6 +80,8 @@ LOG_LEVEL=info
 # Runtime dir.
 # BOS_RUNTIME_DIR=/srv/bos
 # BOS_IMAGE_TAG=dev
+# Standalone only.
+# STANDALONE_ONLY_KEY=
 `;
 const MAKE_PROD_ENV = `set_key ENTRY_HOST "$entry_host"
 set_key BOS_RUNTIME_DIR "$(literal "$runtime_dir")"
@@ -125,6 +133,7 @@ before(() => {
   write('infra/compose/compose.yaml', COMPOSE);
   write('infra/compose/compose.prod.yaml', COMPOSE_PROD);
   write('infra/compose/compose.edge.yaml', COMPOSE_EDGE);
+  write('infra/compose/compose.standalone.yaml', COMPOSE_STANDALONE);
   write('infra/compose/compose.dev.yaml', 'services:\n  mailpit: { image: axllent/mailpit }\n');
   write('infra/postgres/Dockerfile', 'FROM postgres:16\n');
   write('infra/postgres/pgbackrest.conf', '[global]\n');
@@ -179,6 +188,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     'compose/compose.yaml',
     'compose/compose.prod.yaml',
     'compose/compose.edge.yaml',
+    'compose/compose.standalone.yaml',
     'compose/compose.release.yaml',
     'postgres/pgbackrest.conf',
     'backup/backup.sh',
@@ -436,4 +446,39 @@ test('usage errors exit 2', () => {
     run('--tag', 'v1.2.3', '--digests', digestsPath, '--out', outDir('u1'), '--bypass').code,
     2,
   );
+});
+
+test('the standalone overlay ships, its keys are optional, and its own model gets the release checks', () => {
+  const good = run('--tag', 'v0.1.0', '--digests', digestsPath, '--out', outDir('out-sa'));
+  assert.equal(good.code, 0, good.stderr);
+  const stage = path.join(outDir('out-sa'), 'bos-release-v0.1.0');
+  assert.equal(
+    fs.readFileSync(path.join(stage, 'compose', 'compose.standalone.yaml'), 'utf8'),
+    COMPOSE_STANDALONE,
+  );
+  const lines = fs.readFileSync(path.join(stage, 'env.example'), 'utf8').split('\n');
+  assert.equal(lines[lines.indexOf('STANDALONE_ONLY_KEY=') - 1], '# optional');
+
+  write(
+    'infra/compose/compose.standalone.yaml',
+    `${COMPOSE_STANDALONE}  api:
+    environment: { SEED: '../../.dev/seed.json' }
+  sidecar:
+    image: acme/sidecar
+    build: { context: ../sidecar }
+`,
+  );
+  try {
+    const r = run('--tag', 'v0.1.0', '--digests', digestsPath, '--out', outDir('out-sa-bad'));
+    assert.equal(r.code, 1);
+    for (const re of [
+      /standalone: service api: environment\.SEED refers to dev-only content/,
+      /standalone: staged bundle: service sidecar image "acme\/sidecar" is not pinned/,
+      /standalone: staged bundle: service sidecar has build:/,
+    ]) {
+      assert.match(r.stderr, re);
+    }
+  } finally {
+    write('infra/compose/compose.standalone.yaml', COMPOSE_STANDALONE);
+  }
 });

@@ -420,6 +420,23 @@ export function collectEnvUsage(model) {
 const ASSIGN_RE = /^\s*#?\s*([A-Z_][A-Z0-9_]*)=/;
 const SECTION_RE = /^#\s*-{3,}/;
 
+// Union of the env usage of several compose models (the bundle ships edge and standalone as alternatives). A key is
+// required only when every model uses it and requires it: a `${X:?...}` that only the standalone overlay reads is
+// required in standalone mode alone, so for the bundle as a whole it is optional.
+export function mergeEnvUsage(usages) {
+  const out = new Map();
+  for (const usage of usages) {
+    for (const [name, u] of usage) {
+      const m = out.get(name) ?? { required: true, users: new Set() };
+      m.required &&= u.required;
+      for (const user of u.users) m.users.add(user);
+      out.set(name, m);
+    }
+  }
+  for (const [name, m] of out) if (usages.some((usage) => !usage.has(name))) m.required = false;
+  return out;
+}
+
 // Root .env.example -> Map key -> { comments: [...lines], commented: bool }.
 // A key's comment is the nearest block of plain `#` lines above it, skipping commented-out assignments
 // (so grouped keys share their group's comment). Assignment lines are never kept as comments.
@@ -460,12 +477,26 @@ export function parseMakeProdEnvKeys(text) {
   return keys;
 }
 
+// Optional keys infra/scripts/make-prod-env.sh writes: `optional_key NAME ...` calls. They reach env.example marked
+// optional even when no compose file interpolates them (BOS_EDGE_MODE is read by scripts/bos-dc.sh only).
+export function parseMakeProdEnvOptionalKeys(text) {
+  const keys = new Set();
+  for (const m of text.matchAll(/^\s*optional_key\s+([A-Z_][A-Z0-9_]*)\b/gm)) keys.add(m[1]);
+  return keys;
+}
+
 // Prose form of DEV_REF_RE: `.dev` as a word or path segment, not inside a host name (app.dev.example.com) or
 // a longer name (.devcontainer).
 const DEV_COMMENT_RE = /mailpit|personas|(^|[^\w.])\.dev(?![\w.-]*\w)/i;
 
 // env.example text for the bundle. Never contains a value.
-export function buildEnvExample({ usage, exampleKeys, prodEnvKeys, tag }) {
+export function buildEnvExample({
+  usage,
+  exampleKeys,
+  prodEnvKeys,
+  optionalEnvKeys = new Set(),
+  tag,
+}) {
   const violations = [];
   for (const name of [...usage.keys()].sort()) {
     if (!exampleKeys.has(name) && !prodEnvKeys.has(name)) {
@@ -474,7 +505,9 @@ export function buildEnvExample({ usage, exampleKeys, prodEnvKeys, tag }) {
       );
     }
   }
-  const all = [...new Set([...usage.keys(), ...prodEnvKeys])].filter((k) => KEY_RE.test(k)).sort();
+  const all = [...new Set([...usage.keys(), ...prodEnvKeys, ...optionalEnvKeys])]
+    .filter((k) => KEY_RE.test(k))
+    .sort();
   const out = [
     `# Business OS ${tag}: environment contract for this release. Copy to .env and fill in every value.`,
     '# This file never holds values. Each key has a marker line: required, optional, or never-change-after-install',
@@ -492,7 +525,8 @@ export function buildEnvExample({ usage, exampleKeys, prodEnvKeys, tag }) {
     if (!comments) {
       const where = [];
       if (u) where.push(`Used by ${[...u.users].sort().join(', ')}.`);
-      if (prodEnvKeys.has(key)) where.push('Set by infra/scripts/make-prod-env.sh.');
+      if (prodEnvKeys.has(key) || optionalEnvKeys.has(key))
+        where.push('Set by infra/scripts/make-prod-env.sh.');
       comments = [`# ${where.join(' ')}`];
     }
     let marker = '# optional';
@@ -508,6 +542,7 @@ export function envKeySet(envExampleText, makeProdEnvText) {
   return new Set([
     ...parseEnvExample(envExampleText ?? '').keys(),
     ...parseMakeProdEnvKeys(makeProdEnvText ?? ''),
+    ...parseMakeProdEnvOptionalKeys(makeProdEnvText ?? ''),
   ]);
 }
 

@@ -479,3 +479,51 @@ test('upgrade locks before preflight and publishes a unique validated temp witho
     /flock -[a-z]*x[^]*\[ ! -e "\$dump"[^]*mktemp [^]*pg_dump[^]*pg_restore -f \/dev\/null[^]*ln "\$tmp" "\$dump"/,
   );
 });
+
+test('RELEASE.md explains the three edge modes and the key that picks them', () => {
+  const modes = section('Choose the edge mode');
+  assert.match(modes, /BOS_EDGE_MODE/);
+  assert.match(
+    modes,
+    /`edge` \(the default; an env file without the key is `edge`\)[^\n]*compose\.edge\.yaml/,
+  );
+  assert.match(modes, /`proxy`[^\n]*127\.0\.0\.1:8443/);
+  assert.match(
+    modes,
+    /`standalone`[^\n]*0\.0\.0\.0:80[^\n]*0\.0\.0\.0:443[^\n]*compose\.standalone\.yaml/,
+  );
+  assert.match(modes, /STANDALONE_TRUSTED_PROXIES[^\n]*Cloudflare/);
+  assert.match(section('Requirements'), /Choose the edge mode/);
+  assert.doesNotMatch(section('Requirements'), /The host runs the crestiaOS edge/);
+});
+
+test('the fresh VPS quick start covers DNS, firewall, Compose, the standalone env file, SMTP and the CA skip', () => {
+  const vps = section('Fresh VPS (standalone)');
+  assert.match(vps, /A records[^\n]*entry, auth, app, api, portal and mail/);
+  assert.match(vps, /no AAAA/i);
+  assert.match(vps, /TCP 80 and 443/);
+  assert.match(vps, /2\.24\.4/);
+  const block = vps.match(/```sh\n([\s\S]*?)```/)?.[1] ?? '';
+  for (const flag of [
+    '--mode standalone',
+    '--acme-email',
+    '--allow-any-host',
+    '--entry-host',
+    '--auth-host',
+    '--app-host',
+    '--api-host',
+    '--portal-host',
+    '--mail-host',
+    '--runtime-dir /var/lib/bos/runtime',
+  ]) {
+    assert.ok(block.includes(flag), `the standalone make-prod-env.sh command passes ${flag}`);
+  }
+  assert.match(vps, /smtp:\/\/user:pass@[^\s`]+:587\?requireTLS=true/);
+  assert.match(vps, /smtps:\/\/user:pass@[^\s`]+:465/);
+  assert.match(vps, /[Pp]ercent-encode/);
+  assert.match(vps, /Skip step 4/);
+  assert.match(vps, /steps 13 and 14/);
+  const install = section('First install');
+  assert.match(install, /\n4\. Edge and proxy modes only[^\n]*\n[^]*scripts\/export-ca\.sh/);
+  assert.match(freshHostRestore(), /\n6\. Edge and proxy modes only/);
+});

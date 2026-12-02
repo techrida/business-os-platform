@@ -28,6 +28,9 @@
 #   bash infra/scripts/make-prod-env.sh --runtime-dir /var/lib/bos/runtime --smtp-url-file <path> \
 #     --zitadel-smtp-host <host:port> --zitadel-smtp-from <addr> [--zitadel-smtp-user <user> \
 #     --zitadel-smtp-password-file <path>] ...
+# A plain VPS with nothing in front (standalone mode, public certificates), from an unpacked release bundle:
+#   scripts/make-prod-env.sh --mode standalone --acme-email <addr> --allow-any-host --entry-host bos.example.com \
+#     --auth-host auth.bos.example.com ... (all six host flags) --runtime-dir /var/lib/bos/runtime ...
 # Flags (defaults in brackets):
 #   --out <path> [.env]                    --entry-host <host> [bos.techrida.com]
 #   --auth-host <host> [auth.bos.techrida.com]      --app-host <host> [app.bos.techrida.com]
@@ -60,6 +63,15 @@
 #   --allow-any-host (no value): accept host names outside bos.techrida.com. Without it every host (from the flags or
 #     the existing .env) must be bos.techrida.com or end in .bos.techrida.com: the Caddyfile sends HSTS with
 #     includeSubDomains for a year, which on an apex such as techrida.com would force HTTPS on every techrida.com name.
+#     With it, put the hosts under a subdomain kept for Business OS (bos.example.com, auth.bos.example.com ...), never
+#     an apex.
+#   --mode <edge|proxy|standalone> [BOS_EDGE_MODE from the existing .env, else edge]: where public traffic comes from,
+#     read by scripts/bos-dc.sh. edge: the crestiaOS edge on the external Docker network `edge`. proxy: a front proxy
+#     you run on this host forwards to BIND_ADDR:CADDY_HTTPS_PORT. standalone: a plain VPS, Caddy owns ports 80 and
+#     443 and gets public certificates (needs --acme-email). An existing .env without BOS_EDGE_MODE is edge and stays
+#     as it is unless --mode is given; a --mode that differs from BOS_EDGE_MODE in the .env is refused.
+#   --acme-email <addr> [CADDY_ACME_EMAIL from the existing .env]: the ACME account email for standalone mode's public
+#     certificates (Let's Encrypt, ZeroSSL as the fallback). One address, no spaces or quotes.
 set -euo pipefail
 umask 077
 
@@ -95,6 +107,8 @@ smtp_url_file=
 mail_from='Business OS <no-reply@bos.techrida.com>'
 admin_username=bootstrap-admin@bos.techrida.com
 allow_any_host=
+edge_mode=
+acme_email=
 zitadel_smtp_host=
 zitadel_smtp_from=
 zitadel_smtp_from_name='Business OS'
@@ -116,7 +130,7 @@ flag_name() {
   case ${1%%=*} in
     --out | --entry-host | --auth-host | --app-host | --api-host | --portal-host | --mail-host | --bind-addr | \
       --https-port | --trusted-proxies | --runtime-dir | --pat-expiration | --login-pat-expiration | \
-      --smtp-url | --smtp-url-file | --mail-from | --admin-username | --allow-any-host | \
+      --smtp-url | --smtp-url-file | --mail-from | --admin-username | --allow-any-host | --mode | --acme-email | \
       --zitadel-smtp-host | --zitadel-smtp-from | --zitadel-smtp-from-name | --zitadel-smtp-tls | \
       --zitadel-smtp-user | --zitadel-smtp-password | --zitadel-smtp-password-file | --no-zitadel-smtp)
       printf '%s' "${1%%=*}"
@@ -174,6 +188,8 @@ while [ $# -gt 0 ]; do
     --smtp-url-file) smtp_url_file=$2 ;;
     --mail-from) mail_from=$2 ;;
     --admin-username) admin_username=$2 ;;
+    --mode) edge_mode=$2 ;;
+    --acme-email) acme_email=$2 ;;
     --zitadel-smtp-host) zitadel_smtp_host=$2 ;;
     --zitadel-smtp-from) zitadel_smtp_from=$2 ;;
     --zitadel-smtp-from-name) zitadel_smtp_from_name=$2 ;;
@@ -283,6 +299,51 @@ if [ -z "$allow_any_host" ]; then
         "pass --allow-any-host to use another host"
     fi
   done
+fi
+
+# This script reads and rewrites only plain KEY=value lines, while bos-dc.sh also reads `export KEY=...`, spaces
+# around `=` and a trailing ` # comment`. For the two edge-mode keys, any other spelling would be invisible here: a
+# second line would be appended and bos-dc.sh would take the last one, switching the mode silently. Refuse it.
+for key in BOS_EDGE_MODE CADDY_ACME_EMAIL; do
+  for line in ${existing[@]+"${existing[@]}"}; do
+    if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?$key[[:space:]]*= ]] &&
+      [[ ! $line =~ ^$key=[^[:space:]\#]*$ ]]; then
+      die "$key in $out must be written as one plain $key=<value> line (no export, spaces or comment)," \
+        "which is how bos-dc.sh and this script both read it; edit $out and run again"
+    fi
+  done
+done
+
+# The edge mode (BOS_EDGE_MODE, read by scripts/bos-dc.sh). An existing value wins, as for every key, but a different
+# --mode is refused: silently keeping the old mode would hide the mistake. Checked before anything is created.
+case $edge_mode in
+  '' | edge | proxy | standalone) ;;
+  *) die "--mode must be edge, proxy or standalone" ;;
+esac
+existing_mode=$(unquote "${have[BOS_EDGE_MODE]:-}")
+case $existing_mode in
+  '' | edge | proxy | standalone) ;;
+  *) die "BOS_EDGE_MODE in $out must be edge, proxy or standalone" ;;
+esac
+if [ -n "$existing_mode" ] && [ -n "$edge_mode" ] && [ "$edge_mode" != "$existing_mode" ]; then
+  die "--mode $edge_mode differs from BOS_EDGE_MODE=$existing_mode in $out; edit $out to change the mode"
+fi
+# The mode this .env ends up with: the existing value, else the flag, else edge (bos-dc.sh reads an absent key as edge).
+mode=${existing_mode:-${edge_mode:-edge}}
+# Caddy reads `tls a b` as a certificate and a key file, so the email must be one token; it is written unquoted.
+[ -z "$acme_email" ] || [[ $acme_email =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] ||
+  die "--acme-email must be one email address (letters, digits and ._%+- before the @), with no spaces or quotes"
+existing_email=$(unquote "${have[CADDY_ACME_EMAIL]:-}")
+if [ -n "$existing_email" ] && [ -n "$acme_email" ] && [ "$acme_email" != "$existing_email" ]; then
+  die "--acme-email differs from CADDY_ACME_EMAIL in $out; edit $out to change it"
+fi
+if [ "$mode" = standalone ]; then
+  email=$existing_email
+  email=${email:-$acme_email}
+  [ -n "$email" ] ||
+    die "standalone mode needs CADDY_ACME_EMAIL, the ACME account email for the public certificates: pass --acme-email"
+  [[ $email =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] ||
+    die "CADDY_ACME_EMAIL in $out must be one email address, with no spaces or quotes"
 fi
 
 # ZITADEL reads its mail provider only when the first start creates the instance: a first start without one leaves
@@ -428,6 +489,15 @@ set_key ZITADEL_SMTP_TLS "$zitadel_smtp_tls"
 optional_key() { set_key "$@"; }
 optional_key ZITADEL_SMTP_USER "$(literal "$zitadel_smtp_user")"
 optional_key ZITADEL_SMTP_PASSWORD "$(literal "$zitadel_smtp_password")"
+# Read by scripts/bos-dc.sh and compose.standalone.yaml. Written only with a value: a fresh .env records the mode it
+# was made for (an empty line is filled), but a re-run without --mode leaves an existing .env without BOS_EDGE_MODE
+# as it is (absent means edge).
+if [ ${#existing[@]} -eq 0 ] || [ -n "$edge_mode" ] || [ -n "${have[BOS_EDGE_MODE]+set}" ]; then
+  optional_key BOS_EDGE_MODE "$mode"
+fi
+if [ -n "$acme_email" ] || [ -n "$(unquote "${have[CADDY_ACME_EMAIL]:-}")" ]; then
+  optional_key CADDY_ACME_EMAIL "$acme_email"
+fi
 
 # Secrets: a generator per key, run only when the key needs a value. Hex wherever the value sits in a URL.
 # ZITADEL_MASTERKEY must be exactly 32 characters (hex 16).
@@ -537,7 +607,8 @@ if [ -z "$(unquote "${final[ZITADEL_SMTP_HOST]}")" ] || [ -z "$(unquote "${final
   echo "make-prod-env: WARNING: no ZITADEL mail provider (--no-zitadel-smtp). ZITADEL will never send invites or" \
     "password resets until a provider is added in its console (Instance settings, Email Providers)." >&2
 fi
-case $(unquote "${final[CADDY_TRUSTED_PROXIES]}") in
+# Standalone ignores CADDY_TRUSTED_PROXIES (compose.standalone.yaml reads STANDALONE_TRUSTED_PROXIES instead).
+[ "$mode" = standalone ] || case $(unquote "${final[CADDY_TRUSTED_PROXIES]}") in
   '127.0.0.1/8 ::1/128' | 127.0.0.1/8 | 127.0.0.1/32)
     echo "make-prod-env: CADDY_TRUSTED_PROXIES in $out trusts loopback only, but the host edge reaches Caddy from" \
       "the edge network gateway; set it to $trusted_proxies (see compose.prod.yaml)" >&2
@@ -547,6 +618,13 @@ esac
 [ -n "$(unquote "${have[POSTAL_WEBHOOK_PUBLIC_KEY]:-}")" ] ||
   echo "make-prod-env: bounces from Postal need POSTAL_WEBHOOK_PUBLIC_KEY in $out: paste Postal's public key" \
     "(the p= value of its default DKIM record, or a PEM, single-quoted); until then the bounce webhook answers 401" >&2
-[ -f "$runtime_dir/caddy-root.crt" ] ||
+if [ "$mode" = standalone ]; then
+  # No internal CA in standalone mode: Caddy gets public certificates, so there is nothing to export.
+  echo "make-prod-env: standalone: before the first start, point DNS A records (IPv4 only, no AAAA) for" \
+    "$(unquote "${final[ENTRY_HOST]}") $(unquote "${final[AUTH_HOST]}") $(unquote "${final[APP_HOST]}")" \
+    "$(unquote "${final[API_HOST]}") $(unquote "${final[PORTAL_HOST]}") $(unquote "${final[MAIL_HOST]}")" \
+    "at this VPS and open TCP ports 80 and 443: Caddy asks a public certificate for each host" >&2
+elif [ ! -f "$runtime_dir/caddy-root.crt" ]; then
   echo "make-prod-env: once core is up, export the edge CA before starting the app profile:" \
     "bash $export_ca --out $runtime_dir/caddy-root.crt" >&2
+fi

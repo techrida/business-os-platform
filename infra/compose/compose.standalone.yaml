@@ -1,0 +1,49 @@
+# Standalone overlay: use on top of compose.yaml + compose.prod.yaml on a plain VPS with no other proxy in front, where
+# this Caddy owns the host's ports 80 and 443 and gets public certificates itself.
+#   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.prod.yaml -f infra/compose/compose.standalone.yaml --profile core --profile app --profile files up -d --wait
+# A release bundle selects it with BOS_EDGE_MODE=standalone in the env file (scripts/bos-dc.sh).
+#
+# - caddy publishes 0.0.0.0:80 and 0.0.0.0:443, IPv4 only, on purpose. On a Docker host without IPv6 enabled, an IPv6
+#   visitor is relayed by Docker's userland proxy and reaches Caddy from the bridge gateway, so every IPv6 visitor
+#   would share one address. Publish A records only (no AAAA) for the six hosts. Port 80 only redirects to HTTPS and
+#   answers the ACME HTTP-01 challenge.
+# - CADDY_TLS is the ACME account email: the Caddyfile's `tls {$CADDY_TLS:internal}` becomes `tls <email>`, and Caddy
+#   gets a public certificate for every host (Let's Encrypt, with ZeroSSL as the fallback). The value must be one
+#   token: `tls a b` would be read as a certificate and a key file.
+# - CADDY_TRUSTED_PROXIES comes from STANDALONE_TRUSTED_PROXIES, a separate key on purpose. make-prod-env.sh writes
+#   CADDY_TRUSTED_PROXIES='172.30.10.1/32' (the edge-network gateway the published-port setup sees), and here that
+#   gateway is exactly the address a userland-proxied visitor arrives from: trusting it would let anyone set their
+#   own X-Forwarded-For. Unset or empty, Caddy trusts no proxy. Set it only when the VPS sits behind Cloudflare, to
+#   Cloudflare's published IP ranges (space-separated CIDRs).
+# - No internal CA exists in ACME mode (no /data/caddy/pki), so export-ca.sh has nothing to export and the CA bind
+#   mount of compose.prod.yaml (create_host_path: false) would keep the app profile from starting. api, worker,
+#   workspace and portal drop that mount and NODE_EXTRA_CA_CERTS: they reach the public hosts through Caddy's network
+#   aliases and get the public certificate, which Node trusts by default. Their other volumes are kept as rendered
+#   from compose.yaml + compose.prod.yaml (api and worker keep the uploads volume).
+
+services:
+  caddy:
+    ports: !override
+      - '0.0.0.0:80:80'
+      - '0.0.0.0:443:443'
+    environment:
+      CADDY_TLS: ${CADDY_ACME_EMAIL:?set CADDY_ACME_EMAIL in .env (the ACME account email; make-prod-env.sh --acme-email)}
+      CADDY_TRUSTED_PROXIES: ${STANDALONE_TRUSTED_PROXIES:-}
+  api:
+    environment:
+      NODE_EXTRA_CA_CERTS: ''
+    volumes: !override
+      - files:/var/lib/bos/files
+  worker:
+    environment:
+      NODE_EXTRA_CA_CERTS: ''
+    volumes: !override
+      - files:/var/lib/bos/files
+  workspace:
+    environment:
+      NODE_EXTRA_CA_CERTS: ''
+    volumes: !override []
+  portal:
+    environment:
+      NODE_EXTRA_CA_CERTS: ''
+    volumes: !override []
