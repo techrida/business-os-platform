@@ -53,6 +53,9 @@ import {
 } from './personas.js';
 import { totpCode } from './totp.js';
 import {
+  EMAIL_LOGO,
+  type ZitadelBrandingApi,
+  type ZitadelMessageTextApi,
   FORCE_MFA_POLICY,
   PORTAL_LOGIN_POLICY,
   ZitadelClient,
@@ -131,7 +134,11 @@ export const API_SECRET_KEYS = [
 ] as const;
 
 /** Everything the seed calls on ZITADEL: the P0 surface plus the P1 and K8 additions. */
-export type SeedApi = ZitadelApi & ZitadelP1Api & ZitadelInstanceApi;
+export type SeedApi = ZitadelApi &
+  ZitadelP1Api &
+  ZitadelInstanceApi &
+  ZitadelMessageTextApi &
+  ZitadelBrandingApi;
 
 /** A legal entity (`app.organizations`, ADR 0027 section 2). The seed upserts it on (tenant, code). */
 export interface EntitySeed {
@@ -772,6 +779,13 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
     }))
   ) {
     changed('activated the Mailpit email provider');
+  }
+  // The same email wording and look as production (bootstrap-prod), so local mail matches what customers get.
+  if (deps.configureDevMailpit) {
+    const texts = await api.ensureMessageTexts();
+    if (texts.length > 0) changed(`configured ${texts.length} notification message text(s)`);
+    for (const change of await api.ensureLabelPolicy(EMAIL_LOGO))
+      changed(`email branding: ${change}`);
   }
 
   // --- Env file for the API and the workspace. Steps add keys to this record; one write at the end.

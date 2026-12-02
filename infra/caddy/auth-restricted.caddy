@@ -22,6 +22,12 @@
 #
 # Caddy matches on the cleaned path (dot segments and doubled slashes resolved), so /oauth/v2/../../ui/console is
 # judged as /ui/console and refused.
+# Two ZITADEL emails link to pages this host does not serve, and ZITADEL has no setting for those links: "password
+# changed" points at the console (/ui/console) and "domain claimed" at the v1 login (/ui/login). Send both to the
+# workspace, which starts a normal sign-in, instead of a 404. `redir` runs before the `handle` below.
+@email_links path /ui/console /ui/console/* /ui/login /ui/login/*
+redir @email_links https://{$APP_HOST}/ 302
+
 @auth_denied not path /.well-known/* /oauth/v2/* /oidc/v1/* /ui/v2/login /ui/v2/login/* /assets/v1/*
 handle @auth_denied {
 	respond 404
