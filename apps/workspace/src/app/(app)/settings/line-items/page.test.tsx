@@ -32,7 +32,7 @@ it('renders four catalogs and suggestions for an editor', async () => {
 });
 it('checks section access before loading tenant data', async () => {
   load.mockClear();
-  can.mockImplementation((permission) => permission === 'access.manage');
+  can.mockImplementation((permission) => permission === 'admin.users.read');
   expect(renderToStaticMarkup(await Page())).toContain("You don&#x27;t have access to Line items");
   expect(load).not.toHaveBeenCalled();
 });
