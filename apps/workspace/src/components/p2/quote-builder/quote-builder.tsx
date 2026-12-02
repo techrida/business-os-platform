@@ -542,12 +542,13 @@ export function QuoteBuilder({
     try {
       const res = await saveDraftAction(
         target.mode === 'create'
-          ? { mode: 'create', opportunityId: target.opportunityId, idempotencyKey: key, values }
+          ? { mode: 'create', opportunityId: target.opportunityId, idempotencyKey: key, values, hsMode: options?.hsMode }
           : {
               mode: 'update',
               quotationId: target.quotationId,
               versionId: target.versionId,
               expectedVersion: rowVersion,
+              hsMode: options?.hsMode,
               values,
             },
       );

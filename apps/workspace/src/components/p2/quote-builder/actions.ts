@@ -125,9 +125,9 @@ export async function previewQuoteAction(input: {
 // Save the draft (explicit)
 // ---------------------------------------------------------------------------------------------
 
-export type SaveInput =
+export type SaveInput = (
   | { mode: 'create'; opportunityId: string; idempotencyKey: string; values: BuilderValues }
-  | (Ref & { mode: 'update'; expectedVersion: number; values: BuilderValues });
+  | (Ref & { mode: 'update'; expectedVersion: number; values: BuilderValues })) & { hsMode?: 'off' | 'optional' | 'required' | undefined };
 
 /**
  * A saved draft. A create also returns the new quotation's id, and the builder moves to its editor once
@@ -152,7 +152,7 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
   const blocked = scheduleFailure(input.values);
   if (blocked) return withKey(blocked);
 
-  const content = toContent(input.values, input.mode);
+  const content = toContent(input.values, input.mode, input.hsMode);
 
   if (input.mode === 'create') {
     const parsed = CreateQuotationBodySchema.safeParse({
