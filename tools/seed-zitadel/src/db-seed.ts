@@ -356,7 +356,7 @@ const TAX_CODE_EFFECTIVE_FROM = '2020-01-01';
 async function seedSalesReferences(client: pg.ClientBase, scope: SeedScope): Promise<number> {
   const units = await client.query(
     `INSERT INTO app.sales_units (tenant_id, code)
-     SELECT $1::uuid, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+     SELECT $1::uuid, unnest($2::text[]) WHERE NOT EXISTS (SELECT 1 FROM app.sales_units WHERE tenant_id=$1) ON CONFLICT DO NOTHING`,
     [
       scope.tenantId,
       [
@@ -384,6 +384,7 @@ async function seedSalesReferences(client: pg.ClientBase, scope: SeedScope): Pro
        ('84713000', 'Portable computers'), ('84716000', 'Input/output units'),
        ('84433200', 'Printers'), ('85176200', 'Network equipment'),
        ('85044000', 'Static converters and UPS')) AS hardware(code, description)
+     WHERE NOT EXISTS (SELECT 1 FROM app.hs_codes WHERE tenant_id=$1)
      ON CONFLICT (tenant_id, code) DO NOTHING`,
     [scope.tenantId],
   );
