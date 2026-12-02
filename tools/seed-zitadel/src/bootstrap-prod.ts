@@ -51,6 +51,7 @@ import {
   personaUsername,
 } from './personas.js';
 import {
+  EMAIL_LOGO,
   FORCE_MFA_POLICY,
   ZitadelClient,
   ZitadelError,
@@ -60,6 +61,7 @@ import {
   type UserInfo,
   type ZitadelIdentityApi,
   type ZitadelMessageTextApi,
+  type ZitadelBrandingApi,
   type ZitadelPatRevokeApi,
   type ZitadelUserByIdApi,
 } from './zitadel-client.js';
@@ -159,7 +161,8 @@ export type ProdApi = Pick<
   ZitadelPatRevokeApi &
   ZitadelUserByIdApi &
   ZitadelIdentityApi &
-  ZitadelMessageTextApi;
+  ZitadelMessageTextApi &
+  ZitadelBrandingApi;
 
 /** What is left of the dev seed in Postgres, if anything. */
 export interface DevResidue {
@@ -551,10 +554,13 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     changed(`set OIDC access-token lifetime to ${ACCESS_TOKEN_LIFETIME}`);
   }
   // Every key a notification looks up gets a value: ZITADEL logs a missed one with the reset code or OTP in it.
+  // The texts and the label policy (colours, logo) are the Business OS look of every email ZITADEL sends.
   const messageTexts = await api.ensureMessageTexts();
   if (messageTexts.length > 0) {
     changed(`configured ${messageTexts.length} notification message text(s)`);
   }
+  for (const change of await api.ensureLabelPolicy(EMAIL_LOGO))
+    changed(`email branding: ${change}`);
 
   // --- The workspace and portal OIDC apps (public PKCE clients, JWT access tokens). ---
   const ensureApp = async (name: string, origin: string): Promise<AppInfo> => {

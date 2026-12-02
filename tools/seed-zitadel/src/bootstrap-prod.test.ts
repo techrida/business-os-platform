@@ -64,6 +64,7 @@ import {
   type TargetInfo,
   type TargetSpec,
   type UserInfo,
+  type UploadFile,
 } from './zitadel-client.js';
 
 const NOW = new Date('2026-11-30T10:00:00Z');
@@ -387,6 +388,13 @@ class FakeProdZitadel implements ProdApi {
     }
     return Promise.resolve(missing.map((type) => `${type}/en`));
   }
+  labelPolicy: { logo?: string; active: boolean } = { active: false };
+  ensureLabelPolicy(logo: UploadFile): Promise<string[]> {
+    if (this.labelPolicy.active) return Promise.resolve([]);
+    this.mutate();
+    this.labelPolicy = { logo: logo.name, active: true };
+    return Promise.resolve(['set the email colours', 'uploaded the email logo']);
+  }
   addPat(userId: string, expirationDate: string): Promise<CreatedPat> {
     this.mutate();
     const tokenId = this.id('pat');
@@ -641,6 +649,8 @@ describe('runProdBootstrap', () => {
     expect(first.changes).toContain(
       `configured ${MESSAGE_TEXT_TYPES.length} notification message text(s)`,
     );
+    expect(api.labelPolicy).toEqual({ logo: 'business-os-email-logo.png', active: true });
+    expect(first.changes).toContain('email branding: uploaded the email logo');
     expect([...api.apps.keys()].sort()).toEqual([APP_NAME, PORTAL_APP_NAME].sort());
     expect(api.apps.get(APP_NAME)?.redirectUris).toEqual([
       'https://app.bos.techrida.com/auth/callback',
