@@ -270,9 +270,10 @@ describe('saveDraftAction', () => {
   });
 });
 
-const classificationError = () => new ApiError(422, 'invalid lines', {
-  error: { code: 'line_classification', issues: [{ lineNo: 2, code: 'hs_code_required' }] },
-});
+const classificationError = () =>
+  new ApiError(422, 'invalid lines', {
+    error: { code: 'line_classification', issues: [{ lineNo: 2, code: 'hs_code_required' }] },
+  });
 
 it('rotates the create key after line classification fails', async () => {
   api.createQuotation.mockRejectedValueOnce(classificationError());
@@ -293,6 +294,12 @@ it('omits a saved goods HS code when updating under the off policy', async () =>
   draft.supplyType = 'goods';
   draft.lines[0]!.hsCode = '85176200';
   api.updateDraft.mockResolvedValueOnce({ version: 4 });
-  await saveDraftAction({ ...ref, mode: 'update', expectedVersion: 3, values: draft, hsMode: 'off' });
+  await saveDraftAction({
+    ...ref,
+    mode: 'update',
+    expectedVersion: 3,
+    values: draft,
+    hsMode: 'off',
+  });
   expect(api.updateDraft.mock.calls[0]?.[3].lines[0]).not.toHaveProperty('hsCode');
 });

@@ -62,7 +62,9 @@ describe('submitInvoiceAction', () => {
   });
 
   it('explains a 422 as "nobody can approve" and rotates the key (a final answer)', async () => {
-    mocks.apiFetch.mockImplementation(() => answer(422, { error: { code: 'NO_ELIGIBLE_APPROVER' } }));
+    mocks.apiFetch.mockImplementation(() =>
+      answer(422, { error: { code: 'NO_ELIGIBLE_APPROVER' } }),
+    );
     const state = await submitInvoiceAction(prev, form(base()));
     expect(state.error).toMatch(/no one can approve/i);
     expect(state.key).not.toBe(KEY);
@@ -383,9 +385,17 @@ describe('every action', () => {
   });
 });
 
-it.each([submitInvoiceAction, issueInvoiceAction])('shows the line number and reason for a classification refusal', async (action) => {
-  mocks.apiFetch.mockImplementation(() => answer(422, { error: {
-    code: 'line_classification', issues: [{ lineNo: 2, code: 'hs_code_required' }],
-  } }));
-  expect((await action(prev, form(base()))).error).toBe('Line 2: Choose an HS code.');
-});
+it.each([submitInvoiceAction, issueInvoiceAction])(
+  'shows the line number and reason for a classification refusal',
+  async (action) => {
+    mocks.apiFetch.mockImplementation(() =>
+      answer(422, {
+        error: {
+          code: 'line_classification',
+          issues: [{ lineNo: 2, code: 'hs_code_required' }],
+        },
+      }),
+    );
+    expect((await action(prev, form(base()))).error).toBe('Line 2: Choose an HS code.');
+  },
+);

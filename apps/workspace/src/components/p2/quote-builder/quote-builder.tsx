@@ -546,7 +546,13 @@ export function QuoteBuilder({
     try {
       const res = await saveDraftAction(
         target.mode === 'create'
-          ? { mode: 'create', opportunityId: target.opportunityId, idempotencyKey: key, values, hsMode: options?.hsMode }
+          ? {
+              mode: 'create',
+              opportunityId: target.opportunityId,
+              idempotencyKey: key,
+              values,
+              hsMode: options?.hsMode,
+            }
           : {
               mode: 'update',
               quotationId: target.quotationId,
@@ -747,7 +753,9 @@ export function QuoteBuilder({
         ) : null}
 
         <Card className={styles.contextCard}>
-          {frozenUntyped ? <small>Not classified</small> : lockedType ? (
+          {frozenUntyped ? (
+            <small>Not classified</small>
+          ) : lockedType ? (
             <small>{supplyLabels[lockedType]}</small>
           ) : (
             <SupplyTypePicker

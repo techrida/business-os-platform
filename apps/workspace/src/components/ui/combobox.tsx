@@ -163,7 +163,10 @@ export function Combobox({
   const freeText = inputValue !== undefined;
   const base = useId();
   const listId = `${base}-list`;
-  const optionIndices = useMemo(() => new Map(options.map((option, index) => [option.id, index])), [options]);
+  const optionIndices = useMemo(
+    () => new Map(options.map((option, index) => [option.id, index])),
+    [options],
+  );
   const optionId = (id: string) => `${base}-o-${optionIndices.get(id) ?? 'add'}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);

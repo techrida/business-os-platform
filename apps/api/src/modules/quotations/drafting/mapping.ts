@@ -296,7 +296,9 @@ export function toQuotationDetail(parts: QuotationDetailParts): QuotationDetail 
     );
   }
   return {
-    classificationEligible: quotation.supplyType === null && parts.hasSalesOrder === false &&
+    classificationEligible:
+      quotation.supplyType === null &&
+      parts.hasSalesOrder === false &&
       versions.every(({ version }) => version.status === 'draft' || version.status === 'returned'),
     quotation: toQuotationDto(quotation, current.version.status),
     versions: versions.map((p) => toQuotationVersionDto({ ...p, quotation })),

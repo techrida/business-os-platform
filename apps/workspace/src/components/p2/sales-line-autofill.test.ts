@@ -16,8 +16,14 @@ it('matches without case and replaces only empty or still-autofilled fields', ()
 });
 
 it('clears stale defaults while preserving a manually changed unit', () => {
-  expect(fillFromDefault(
-    { description: 'Router', hsCode: '85176200', uom: 'box' },
-    { hsCode: '85176200', uom: 'pcs' }, [], 'description', 'Cable', true,
-  )).toEqual({ description: 'Cable', hsCode: '' });
+  expect(
+    fillFromDefault(
+      { description: 'Router', hsCode: '85176200', uom: 'box' },
+      { hsCode: '85176200', uom: 'pcs' },
+      [],
+      'description',
+      'Cable',
+      true,
+    ),
+  ).toEqual({ description: 'Cable', hsCode: '' });
 });

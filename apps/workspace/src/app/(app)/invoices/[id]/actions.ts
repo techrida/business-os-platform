@@ -105,10 +105,14 @@ async function run(
 }
 
 function classificationMessage(err: unknown) {
-  return Object.entries(salesLineErrors(err)).map(([field, message]) => {
-    const index = /^lines\.(\d+)\./.exec(field)?.[1];
-    return index === undefined ? message : `Line ${Number(index) + 1}: ${message}`;
-  }).join(' ') || undefined;
+  return (
+    Object.entries(salesLineErrors(err))
+      .map(([field, message]) => {
+        const index = /^lines\.(\d+)\./.exec(field)?.[1];
+        return index === undefined ? message : `Line ${Number(index) + 1}: ${message}`;
+      })
+      .join(' ') || undefined
+  );
 }
 
 /** `POST /v1/invoices/:id/submit`: send a draft or returned invoice to the approvers. */
@@ -123,9 +127,12 @@ export async function submitInvoiceAction(
       await submitInvoice(c.session, c.id, { expectedVersion: c.expectedVersion }, key);
       return 'Submitted for approval.';
     },
-    (err) => err instanceof ApiError && err.status === 422 &&
+    (err) =>
+      err instanceof ApiError &&
+      err.status === 422 &&
       (err.body as { error?: { code?: string } })?.error?.code === 'NO_ELIGIBLE_APPROVER'
-      ? NO_APPROVER_MESSAGE : classificationMessage(err),
+        ? NO_APPROVER_MESSAGE
+        : classificationMessage(err),
   );
 }
 

@@ -705,13 +705,21 @@ export class DraftingService {
           ...statusHistory.map((h) => h.actorId),
         ]);
         const lead = await this.leadOf(tx, scope, principal, quotation.opportunityId);
-        const orders = quotation.supplyType === null && versionRows.every(v => v.status === 'draft' || v.status === 'returned')
-          ? await tx.select({ id: salesOrders.id }).from(salesOrders).where(and(
-              eq(salesOrders.tenantId, quotation.tenantId),
-              eq(salesOrders.organizationId, quotation.organizationId),
-              eq(salesOrders.quotationId, quotation.id),
-            )).limit(1)
-          : [];
+        const orders =
+          quotation.supplyType === null &&
+          versionRows.every((v) => v.status === 'draft' || v.status === 'returned')
+            ? await tx
+                .select({ id: salesOrders.id })
+                .from(salesOrders)
+                .where(
+                  and(
+                    eq(salesOrders.tenantId, quotation.tenantId),
+                    eq(salesOrders.organizationId, quotation.organizationId),
+                    eq(salesOrders.quotationId, quotation.id),
+                  ),
+                )
+                .limit(1)
+            : [];
         const answer = toQuotationDetail({
           hasSalesOrder: orders.length > 0,
           quotation,

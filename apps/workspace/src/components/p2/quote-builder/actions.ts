@@ -127,7 +127,8 @@ export async function previewQuoteAction(input: {
 
 export type SaveInput = (
   | { mode: 'create'; opportunityId: string; idempotencyKey: string; values: BuilderValues }
-  | (Ref & { mode: 'update'; expectedVersion: number; values: BuilderValues })) & { hsMode?: 'off' | 'optional' | 'required' | undefined };
+  | (Ref & { mode: 'update'; expectedVersion: number; values: BuilderValues })
+) & { hsMode?: 'off' | 'optional' | 'required' | undefined };
 
 /**
  * A saved draft. A create also returns the new quotation's id, and the builder moves to its editor once

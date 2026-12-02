@@ -480,9 +480,16 @@ describe('toQuotationDetail', () => {
 
   it('exposes classification eligibility only for untyped editable history without an order', () => {
     const parts = detailParts();
-    const eligible = { ...parts, versions: parts.versions.map(p => ({ ...p, version: { ...p.version, status: 'draft' as const } })) };
+    const eligible = {
+      ...parts,
+      versions: parts.versions.map((p) => ({
+        ...p,
+        version: { ...p.version, status: 'draft' as const },
+      })),
+    };
     const mapped = (input: typeof eligible | typeof parts, hasSalesOrder: boolean) =>
-      QuotationDetailSchema.parse(toQuotationDetail({ ...input, hasSalesOrder })).classificationEligible;
+      QuotationDetailSchema.parse(toQuotationDetail({ ...input, hasSalesOrder }))
+        .classificationEligible;
     expect(mapped(eligible, false)).toBe(true);
     expect(mapped(parts, false)).toBe(false);
     expect(mapped(eligible, true)).toBe(false);

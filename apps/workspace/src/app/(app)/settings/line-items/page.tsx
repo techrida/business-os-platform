@@ -12,9 +12,15 @@ export default async function LineItemsPage() {
   const section = settingsSection('line-items');
   const session = await requireSession(section.href);
   if (!canOpenSection(section, await getPermissionCheck(session))) {
-    return <Page><BackToSettings /><PageHeader title="Line items" />
-      <EmptyState title="You don't have access to Line items">Ask a finance settings editor for help.</EmptyState>
-    </Page>;
+    return (
+      <Page>
+        <BackToSettings />
+        <PageHeader title="Line items" />
+        <EmptyState title="You don't have access to Line items">
+          Ask a finance settings editor for help.
+        </EmptyState>
+      </Page>
+    );
   }
   const [catalog, policy] = await Promise.all([
     loadCatalog(session),

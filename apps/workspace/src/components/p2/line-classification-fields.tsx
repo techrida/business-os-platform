@@ -104,8 +104,14 @@ export function LineClassificationFields({
                   change({ kind, hsCode: null });
                   return;
                 }
-                const { hsCode } = fillFromDefault(line, auto.current, options?.defaults ?? [],
-                  'description', line.description, true);
+                const { hsCode } = fillFromDefault(
+                  line,
+                  auto.current,
+                  options?.defaults ?? [],
+                  'description',
+                  line.description,
+                  true,
+                );
                 if (hsCode !== undefined) auto.current.hsCode = hsCode;
                 change(hsCode === undefined ? { kind } : { kind, hsCode });
               }}

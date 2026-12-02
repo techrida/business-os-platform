@@ -327,7 +327,11 @@ export function discountAboveThreshold(pct: string): boolean {
  * any key it is not sent, so leaving it out would keep the saved value and a cleared field would
  * come back on reload.
  */
-export function toContent(v: BuilderValues, mode: 'create' | 'update' = 'create', hsMode?: 'off' | 'optional' | 'required') {
+export function toContent(
+  v: BuilderValues,
+  mode: 'create' | 'update' = 'create',
+  hsMode?: 'off' | 'optional' | 'required',
+) {
   const opt = (s: string): string | undefined => (s.trim() === '' ? undefined : s.trim());
   const blank = mode === 'update' ? null : undefined;
   const discount =
@@ -357,7 +361,9 @@ export function toContent(v: BuilderValues, mode: 'create' | 'update' = 'create'
     discount: discount ?? blank,
     lines: v.lines.map((l) => ({
       ...(v.supplyType === 'mixed' && l.kind ? { kind: l.kind } : {}),
-      ...(hsMode !== 'off' && (v.supplyType === 'goods' || (v.supplyType === 'mixed' && l.kind === 'goods')) && l.hsCode
+      ...(hsMode !== 'off' &&
+      (v.supplyType === 'goods' || (v.supplyType === 'mixed' && l.kind === 'goods')) &&
+      l.hsCode
         ? { hsCode: l.hsCode }
         : {}),
       description: l.description.trim(),

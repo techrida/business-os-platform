@@ -55,7 +55,19 @@ function useWrite() {
   }
   return { run, pending };
 }
-function EntryForm({ list, row, close, formId, write }: { list: List; row?: Row; close?: () => void; formId?: string; write?: ReturnType<typeof useWrite> }) {
+function EntryForm({
+  list,
+  row,
+  close,
+  formId,
+  write,
+}: {
+  list: List;
+  row?: Row;
+  close?: () => void;
+  formId?: string;
+  write?: ReturnType<typeof useWrite>;
+}) {
   const localWrite = useWrite();
   const { pending, run } = write ?? localWrite;
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
@@ -90,12 +102,7 @@ function EntryForm({ list, row, close, formId, write }: { list: List; row?: Row;
   return (
     <form noValidate id={formId} onSubmit={submit} className={styles.form}>
       {lists[list].fields.map((key) => (
-        <Field
-          key={key}
-          label={label(list, key)}
-          optional={key === 'hsCode'}
-          error={errors[key]}
-        >
+        <Field key={key} label={label(list, key)} optional={key === 'hsCode'} error={errors[key]}>
           {(control) => (
             <Input
               {...control}
@@ -116,7 +123,11 @@ function EntryForm({ list, row, close, formId, write }: { list: List; row?: Row;
           )}
         </Field>
       ))}
-      {!row && <Button type="submit" disabled={pending}>Add</Button>}
+      {!row && (
+        <Button type="submit" disabled={pending}>
+          Add
+        </Button>
+      )}
     </form>
   );
 }
@@ -130,7 +141,11 @@ function RowActions({ list, row }: { list: List; row: Row }) {
     <div className={styles.actions}>
       <Dialog
         title={'Edit ' + name}
-        footer={<Button type="submit" form={formId} disabled={write.pending}>Save</Button>}
+        footer={
+          <Button type="submit" form={formId} disabled={write.pending}>
+            Save
+          </Button>
+        }
         open={editing}
         onOpenChange={setEditing}
         trigger={
@@ -139,7 +154,13 @@ function RowActions({ list, row }: { list: List; row: Row }) {
           </Button>
         }
       >
-        <EntryForm formId={formId} write={write} list={list} row={row} close={() => setEditing(false)} />
+        <EntryForm
+          formId={formId}
+          write={write}
+          list={list}
+          row={row}
+          close={() => setEditing(false)}
+        />
       </Dialog>
       <ConfirmDialog
         title={'Delete ' + name + '?'}
@@ -163,11 +184,26 @@ function SuggestionActions({ id, title }: { id: string; title: string }) {
   const { run, pending } = useWrite();
   return (
     <div className={styles.actions}>
-      <ConfirmDialog title={'Clear ' + title + '?'} description="Remove this suggestion from the list."
-        destructive confirmLabel="Clear" trigger={<Button size="small" variant="secondary" disabled={pending}>Clear</Button>}
-        onConfirm={async () => (await run({ table: 'suggestions', id, op: 'clear' })).kind === 'ok'} />
-      <Button size="small" variant="secondary" disabled={pending}
-        onClick={() => void run({ table: 'suggestions', id, op: 'promote' })}>Add</Button>
+      <ConfirmDialog
+        title={'Clear ' + title + '?'}
+        description="Remove this suggestion from the list."
+        destructive
+        confirmLabel="Clear"
+        trigger={
+          <Button size="small" variant="secondary" disabled={pending}>
+            Clear
+          </Button>
+        }
+        onConfirm={async () => (await run({ table: 'suggestions', id, op: 'clear' })).kind === 'ok'}
+      />
+      <Button
+        size="small"
+        variant="secondary"
+        disabled={pending}
+        onClick={() => void run({ table: 'suggestions', id, op: 'promote' })}
+      >
+        Add
+      </Button>
     </div>
   );
 }
