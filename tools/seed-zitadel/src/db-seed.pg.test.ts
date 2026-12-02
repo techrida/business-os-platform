@@ -448,6 +448,10 @@ describe('company bank and expense accounts on Postgres', () => {
         inr_peg: 1,
         memo_workflow: 1,
       });
+      await asFounder(scope, async (client) => {
+        await client.query("DELETE FROM app.sales_units WHERE tenant_id=$1 AND code='pcs'", [scope.tenantId]);
+        await client.query("UPDATE app.hs_codes SET code='8471' WHERE tenant_id=$1 AND code='84713000'", [scope.tenantId]);
+      });
       expect(await seed(scope)).toBe(0);
     },
     TEST_TIMEOUT,
