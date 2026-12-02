@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { formatHsCode } from '@bos/contracts';
 import type { loadCatalog } from '@/lib/api-master-data';
 import { Button } from '@/components/ui/button';
@@ -55,13 +55,22 @@ function useWrite() {
   }
   return { run, pending };
 }
-function EntryForm({ list, row, close }: { list: List; row?: Row; close?: () => void }) {
-  const { pending, run } = useWrite();
-  const [error, setError] = useState('');
+function EntryForm({ list, row, close, formId, write }: { list: List; row?: Row; close?: () => void; formId?: string; write?: ReturnType<typeof useWrite> }) {
+  const localWrite = useWrite();
+  const { pending, run } = write ?? localWrite;
+  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    setError('');
+    const data = new FormData(form);
+    const missing: Partial<Record<FieldName, string>> = {};
+    for (const key of lists[list].fields) {
+      if (key !== 'hsCode' && !String(data.get(key) ?? '').trim()) {
+        missing[key] = 'Enter a ' + label(list, key).toLowerCase() + '.';
+      }
+    }
+    setErrors(missing);
+    if (Object.keys(missing).length) return;
     const result = await run(
       {
         table: list,
@@ -69,9 +78,9 @@ function EntryForm({ list, row, close }: { list: List; row?: Row; close?: () => 
         id: row?.id ?? '',
         version: String(row?.version ?? ''),
       },
-      new FormData(form),
+      data,
     );
-    if (result.kind === 'duplicate') setError(result.message);
+    if (result.kind === 'duplicate') setErrors({ [lists[list].fields[0]]: result.message });
     if (result.kind === 'ok') {
       form.reset();
       close?.();
@@ -79,13 +88,13 @@ function EntryForm({ list, row, close }: { list: List; row?: Row; close?: () => 
     if (result.kind === 'stale') close?.();
   }
   return (
-    <form onSubmit={submit} className={styles.form}>
-      {lists[list].fields.map((key, i) => (
+    <form noValidate id={formId} onSubmit={submit} className={styles.form}>
+      {lists[list].fields.map((key) => (
         <Field
           key={key}
           label={label(list, key)}
           optional={key === 'hsCode'}
-          error={i === 0 ? error : undefined}
+          error={errors[key]}
         >
           {(control) => (
             <Input
@@ -107,20 +116,21 @@ function EntryForm({ list, row, close }: { list: List; row?: Row; close?: () => 
           )}
         </Field>
       ))}
-      <Button type="submit" disabled={pending}>
-        {row ? 'Save' : 'Add'}
-      </Button>
+      {!row && <Button type="submit" disabled={pending}>Add</Button>}
     </form>
   );
 }
 function RowActions({ list, row }: { list: List; row: Row }) {
   const [editing, setEditing] = useState(false);
-  const { run } = useWrite();
+  const write = useWrite();
+  const { run } = write;
+  const formId = useId();
   const name = row.title ?? row.display ?? row.code;
   return (
     <div className={styles.actions}>
       <Dialog
         title={'Edit ' + name}
+        footer={<Button type="submit" form={formId} disabled={write.pending}>Save</Button>}
         open={editing}
         onOpenChange={setEditing}
         trigger={
@@ -129,7 +139,7 @@ function RowActions({ list, row }: { list: List; row: Row }) {
           </Button>
         }
       >
-        <EntryForm list={list} row={row} close={() => setEditing(false)} />
+        <EntryForm formId={formId} write={write} list={list} row={row} close={() => setEditing(false)} />
       </Dialog>
       <ConfirmDialog
         title={'Delete ' + name + '?'}
