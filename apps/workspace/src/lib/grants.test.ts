@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hasPermission } from '@/components/p2/customers/permissions';
 
 import { __resetEnvForTests } from './env';
-import { getGrants, grantScope, hasGrant } from './grants';
+import { canMoveWorkItems, getGrants, grantScope, type Grants, hasGrant } from './grants';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));
@@ -89,4 +89,26 @@ describe('getGrants', () => {
     const grants = await getGrants(session());
     expect([...grants.entries()]).toEqual([['customer.read', 'own']]);
   });
+});
+
+describe('canMoveWorkItems (D3 Kanban moves)', () => {
+  const grants = (entries: [string, string][]) => new Map(entries) as unknown as Grants;
+  it.each([
+    ['a team member with progress at own', [['pm.work_item.progress', 'own']], true, true],
+    ['the same user off the project', [['pm.work_item.progress', 'own']], false, false],
+    ['progress at all off the project', [['pm.work_item.progress', 'all']], false, false],
+    ['a writer at all off the project', [['pm.work_item.write', 'all']], false, true],
+    [
+      'a writer at own on the project, without progress',
+      [['pm.work_item.write', 'own']],
+      true,
+      true,
+    ],
+    ['read only on the project', [['pm.work_item.read', 'all']], true, false],
+  ] as [string, [string, string][], boolean, boolean][])(
+    '%s',
+    (_, entries, onProject, expected) => {
+      expect(canMoveWorkItems(grants(entries), onProject)).toBe(expected);
+    },
+  );
 });
