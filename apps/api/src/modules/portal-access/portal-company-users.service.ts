@@ -171,6 +171,12 @@ export class PortalCompanyUsersService {
             'The identity provider cannot change this user’s status until their lock or invitation is resolved',
           );
         }
+        // A colleague disabled before they accepted has no sign-in method: enabled, they are an open invite again, so the
+        // row goes back to invited (and their invitation can still be cancelled). Read before ZITADEL changes.
+        const reopensInvite =
+          body.status === 'active' &&
+          status !== remote.status &&
+          !(await this.zitadel.hasSignInMethod(user.zitadelUserId));
         await company.requested('portal.company_user.update_requested', { userId: id, ...body });
         const steps: PortalAccessStep[] = [];
         let appliedRole: CustomerPortalRoleKey = remoteRoles.includes('customer_admin')
@@ -184,7 +190,7 @@ export class PortalCompanyUsersService {
             if (status === 'inactive') await this.zitadel.deactivateUser(user.zitadelUserId);
             else await this.zitadel.reactivateUser(user.zitadelUserId);
           }
-          appliedStatus = status;
+          appliedStatus = reopensInvite ? 'invited' : status;
           steps.push({
             action: 'portal.company_user.status_changed',
             meta: { zitadelUserId: user.zitadelUserId, status },
@@ -213,7 +219,7 @@ export class PortalCompanyUsersService {
           }
           throw error;
         }
-        return company.finishUpdate(user, role, status, steps);
+        return company.finishUpdate(user, role, appliedStatus, steps);
       }),
     );
   }
