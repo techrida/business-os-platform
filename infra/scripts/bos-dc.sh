@@ -130,9 +130,12 @@ esac
 if [[ $setting_value == proxy ]]; then
   setting BIND_ADDR 127.0.0.1
   bind_addr=${BIND_ADDR-$setting_value}
-  [[ -n $bind_addr && $bind_addr != *:* ]] ||
-    die "BIND_ADDR must be one IPv4 address in proxy mode (default 127.0.0.1): an empty or IPv6 address would let" \
-      "IPv6 visitors arrive as the trusted edge gateway and set their own X-Forwarded-For"
+  # A literal dotted quad only: Compose expands ${...} in the env file after this check, so a reference could still
+  # turn into an IPv6 or empty address.
+  octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  [[ $bind_addr =~ ^$octet\.$octet\.$octet\.$octet$ ]] ||
+    die "BIND_ADDR must be one literal IPv4 address in proxy mode (default 127.0.0.1): an empty, IPv6 or \${...}" \
+      "address could let IPv6 visitors arrive as the trusted edge gateway and set their own X-Forwarded-For"
 fi
 
 setting BOS_CLAMAV on
