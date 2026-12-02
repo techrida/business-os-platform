@@ -310,7 +310,9 @@ it('keeps the Add option mounted and clickable when the title opens near the vie
   };
   mounted = await mountForm(<Title />);
   const input = mounted.container.querySelector('textarea')!;
-  const rect = vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 60, 180, 24));
+  const rect = vi
+    .spyOn(input, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(24, 60, 180, 24));
   await act(() => Promise.resolve(input.focus()));
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, title);
   await act(() => {
@@ -321,7 +323,10 @@ it('keeps the Add option mounted and clickable when the title opens near the vie
   const panel = document.querySelector('[role="listbox"]')!.parentElement!;
   const previousTop = panel.style.top;
   rect.mockReturnValue(new DOMRect(24, 32, 180, 24));
-  await act(() => { input.dispatchEvent(new Event('scroll')); });
+  await act(() => {
+    input.dispatchEvent(new Event('scroll'));
+    return Promise.resolve();
+  });
   expect(panel.style.top).toBe(previousTop);
   // Chromium delivers the focus-induced document scroll after the list opens.
   await act(() => {
@@ -347,9 +352,13 @@ it('keeps the Add option mounted and clickable when the title opens near the vie
 it('repositions when new results resize the open panel', async () => {
   const callbacks = new Map<Element, () => void>();
   class Observer {
-    constructor(private callback: () => void) {}
-    observe(node: Element) { callbacks.set(node, this.callback); }
-    unobserve(node: Element) { callbacks.delete(node); }
+    constructor(private callback: (entries: { target: Element }[]) => void) {}
+    observe(node: Element) {
+      callbacks.set(node, () => this.callback([{ target: node }]));
+    }
+    unobserve(node: Element) {
+      callbacks.delete(node);
+    }
     disconnect() {}
   }
   vi.stubGlobal('ResizeObserver', Observer);
@@ -357,7 +366,19 @@ it('repositions when new results resize the open panel', async () => {
     function Results() {
       const [options, setOptions] = useState(PEOPLE.slice(0, 1));
       const [open, setOpen] = useState(false);
-      return <><button onClick={() => setOptions([...PEOPLE])}>Load</button><Combobox label="Owner" value="" onChange={() => {}} options={options} open={open} onOpenChange={setOpen} /></>;
+      return (
+        <>
+          <button onClick={() => setOptions([...PEOPLE])}>Load</button>
+          <Combobox
+            label="Owner"
+            value=""
+            onChange={() => {}}
+            options={options}
+            open={open}
+            onOpenChange={setOpen}
+          />
+        </>
+      );
     }
     mounted = await mountForm(<Results />);
     const trigger = mounted.container.querySelector('input')!;
@@ -366,7 +387,7 @@ it('repositions when new results resize the open panel', async () => {
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(3);
     const panel = document.querySelector('[role="listbox"]')!.parentElement!;
     const measure = vi.spyOn(trigger, 'getBoundingClientRect');
-    await act(() => callbacks.get(panel)?.());
+    await act(() => Promise.resolve(callbacks.get(panel)?.()));
     expect(measure).toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();
@@ -377,17 +398,33 @@ it('commits inline text when its trigger scrolls outside its container', async (
   const commitText = vi.fn();
   function Editor() {
     const [open, setOpen] = useState(false);
-    return <section style={{ overflowY: 'auto' }}><Combobox label="Title" value="" onChange={() => {}} options={[]} open={open} onOpenChange={setOpen} inlineEdit={{ text: '', onType: commitText }} /></section>;
+    return (
+      <section style={{ overflowY: 'auto' }}>
+        <Combobox
+          label="Title"
+          value=""
+          onChange={() => {}}
+          options={[]}
+          open={open}
+          onOpenChange={setOpen}
+          inlineEdit={{ text: '', onType: commitText }}
+        />
+      </section>
+    );
   }
   mounted = await mountForm(<Editor />);
   const input = mounted.container.querySelector('input')!;
   await fill(input, 'Draft');
   const section = mounted.container.querySelector('section')!;
+  Object.defineProperty(section, 'clientHeight', { value: 100 });
   vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 300, 100));
   vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 150, 100, 20));
   expect(document.querySelector('[role="listbox"]')).toBeTruthy();
   commitText.mockClear();
-  await act(() => { section.dispatchEvent(new Event('scroll')); });
+  await act(() => {
+    section.dispatchEvent(new Event('scroll'));
+    return Promise.resolve();
+  });
   expect(document.querySelector('[role="listbox"]')).toBeNull();
   expect(commitText).toHaveBeenCalledWith('Draft');
 });

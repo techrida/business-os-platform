@@ -11,8 +11,10 @@ import {
   useLayoutEffect,
   type KeyboardEvent,
   type Ref,
+  type RefObject,
+  type ReactNode,
 } from 'react';
-import { Overlay, useOverlayPosition } from 'react-aria';
+import { DismissButton, Overlay, useOverlayPosition } from 'react-aria';
 
 import {
   ADD_OPTION_ID,
@@ -175,37 +177,6 @@ export function Combobox({
   const popoverRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const container = usePopoverContainer();
-  const position = useOverlayPosition({
-    ...dropdownPopoverProps(container),
-    targetRef: triggerRef,
-    overlayRef: popoverRef,
-    isOpen: open,
-  });
-  useLayoutEffect(() => {
-    const trigger = triggerRef.current;
-    const panel = popoverRef.current;
-    if (!open || !trigger || !panel) return;
-    const syncWidth = () =>
-      panel.style.setProperty('--trigger-width', `${trigger.getBoundingClientRect().width}px`);
-    syncWidth();
-    const observer = new ResizeObserver(syncWidth);
-    observer.observe(trigger);
-    return () => observer.disconnect();
-  }, [open]);
-  // Focusing an offscreen field can deliver an ancestor scroll after typing has opened its list.
-  useEffect(() => {
-    if (!open) return;
-    const reposition = (event: Event) => {
-      if (
-        event.target === window ||
-        (event.target instanceof Node && event.target.contains(triggerRef.current))
-      ) {
-        position.updatePosition();
-      }
-    };
-    window.addEventListener('scroll', reposition, true);
-    return () => window.removeEventListener('scroll', reposition, true);
-  }, [open, position]);
   useImperativeHandle<HTMLInputElement | null, HTMLInputElement | null>(
     inputRef,
     () => internalInputRef.current,
@@ -264,7 +235,7 @@ export function Combobox({
     const list = listRef.current;
     const option = document.getElementById(optionId(live));
     if (!list || !option) return;
-    // Scrolling a trigger ancestor dismisses the popover. Move only the list.
+    // Keep the active row visible without scrolling the trigger’s ancestors.
     const bounds = list.getBoundingClientRect();
     const row = option.getBoundingClientRect();
     if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
@@ -276,6 +247,10 @@ export function Combobox({
     onOpenChange(false);
     setQuery(null);
     setActiveId(null);
+  };
+  const dismiss = () => {
+    if (inlineEdit && searching !== null) inlineEdit.onType(searching);
+    close();
   };
   const choose = (id: string) => {
     if (id === ADD_OPTION_ID) {
@@ -391,8 +366,7 @@ export function Combobox({
         ) {
           return;
         }
-        if (inlineEdit && searching !== null) inlineEdit.onType(searching);
-        if (open || query !== null) close();
+        if (open || query !== null) dismiss();
         if (value === '' && text === '') onBlurEmpty?.();
       }}
     >
@@ -460,15 +434,7 @@ export function Combobox({
       </div>
       {open && (
         <Overlay {...(container && { portalContainer: container })}>
-          <div
-            ref={popoverRef}
-            data-placement={position.placement}
-            className={`${selectStyles.popover ?? ''} ${styles.popover ?? ''}`}
-            style={{
-              ...position.overlayProps.style,
-              ...(container && { position: 'absolute' }),
-            }}
-          >
+          <ComboboxPanel triggerRef={triggerRef} popoverRef={popoverRef} onDismiss={dismiss}>
             <div
               ref={listRef}
               id={listId}
@@ -529,9 +495,110 @@ export function Combobox({
               })}
             </div>
             {message ? <p className={styles.message}>{message}</p> : null}
-          </div>
+          </ComboboxPanel>
         </Overlay>
       )}
+    </div>
+  );
+}
+
+function triggerIsClipped(trigger: HTMLElement) {
+  const rect = trigger.getBoundingClientRect();
+  let left = 0,
+    top = 0,
+    right = window.innerWidth,
+    bottom = window.innerHeight;
+  for (
+    let parent = trigger.parentElement;
+    parent && parent !== document.documentElement;
+    parent = parent.parentElement
+  ) {
+    const style = getComputedStyle(parent);
+    const clipsX = /^(auto|scroll|hidden|clip|overlay)$/.test(style.overflowX || style.overflow);
+    const clipsY = /^(auto|scroll|hidden|clip|overlay)$/.test(style.overflowY || style.overflow);
+    if (!clipsX && !clipsY) continue;
+    const bounds = parent.getBoundingClientRect();
+    if (clipsX) {
+      left = Math.max(left, bounds.left + parent.clientLeft);
+      right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+    }
+    if (clipsY) {
+      top = Math.max(top, bounds.top + parent.clientTop);
+      bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+    }
+  }
+  return (
+    Math.min(rect.right, right) <= Math.max(rect.left, left) ||
+    Math.min(rect.bottom, bottom) <= Math.max(rect.top, top)
+  );
+}
+
+function ComboboxPanel({
+  triggerRef,
+  popoverRef,
+  onDismiss,
+  children,
+}: {
+  triggerRef: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
+  popoverRef: RefObject<HTMLDivElement | null>;
+  onDismiss: () => void;
+  children: ReactNode;
+}) {
+  const container = usePopoverContainer();
+  // React Aria returns updatePosition as a standalone callback.
+  // eslint-disable-next-line @typescript-eslint/unbound-method
+  const { placement, overlayProps, updatePosition } = useOverlayPosition({
+    ...dropdownPopoverProps(container),
+    targetRef: triggerRef,
+    overlayRef: popoverRef,
+  });
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current;
+    const panel = popoverRef.current;
+    if (!trigger || !panel) return;
+    const syncWidth = () =>
+      panel.style.setProperty('--trigger-width', `${trigger.getBoundingClientRect().width}px`);
+    syncWidth();
+    const observer = new ResizeObserver(syncWidth);
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [triggerRef, popoverRef]);
+  const dismissRef = useRef(onDismiss);
+  useLayoutEffect(() => {
+    dismissRef.current = onDismiss;
+  }, [onDismiss]);
+  useEffect(() => {
+    const reposition = (event: Event) => {
+      const trigger = triggerRef.current;
+      if (
+        !trigger ||
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement
+      )
+        return;
+      if (
+        event.target !== window &&
+        !(event.target instanceof Node && event.target.contains(trigger))
+      )
+        return;
+      if (triggerIsClipped(trigger)) dismissRef.current();
+      else updatePosition();
+    };
+    window.addEventListener('scroll', reposition, true);
+    return () => window.removeEventListener('scroll', reposition, true);
+  }, [triggerRef, updatePosition]);
+  return (
+    <div
+      ref={popoverRef}
+      data-placement={placement}
+      className={`${selectStyles.popover ?? ''} ${styles.popover ?? ''}`}
+      style={{
+        ...overlayProps.style,
+        ...(container && { position: 'absolute' }),
+      }}
+    >
+      {children}
+      <DismissButton onDismiss={onDismiss} />
     </div>
   );
 }
