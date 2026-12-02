@@ -200,7 +200,8 @@ export function RowActions({
         </LinkButton>
       </Tooltip>
     </Slot>
-  ) : user.status === 'invited' && (user.roles.length === 0 || can.canCancelInviteWithRoles) ? (
+  ) : user.status === 'invited' &&
+    ((user.roles.length === 0 && user.department === null) || can.canCancelInviteWithRoles) ? (
     <Slot id="cancel">
       <CancelInvite userId={user.id} name={user.displayName ?? user.email ?? name} label={label} />
     </Slot>
