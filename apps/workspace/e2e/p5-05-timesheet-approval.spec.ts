@@ -55,6 +55,9 @@ test('sales submits half-day and hourly entries for department head and project 
       await sales.getByRole('button', { name: 'Save draft' }).click();
       const row = sales.getByRole('row').filter({ hasText: marker + ' ' + unit });
       await expect(row).toContainText(unit === 'hours' ? '2.50 h' : '4.00 h');
+      // Saving swaps in a fresh Log time form; typing before the swap lands in the form that is about to go.
+      await expect(sales.getByLabel('Description', { exact: true })).toHaveValue('');
+      await expect(sales.getByRole('combobox', { name: 'Project', exact: true })).toBeEnabled();
     }
     for (const row of await sales.getByRole('row').filter({ hasText: marker }).all())
       await row.getByRole('checkbox').check();

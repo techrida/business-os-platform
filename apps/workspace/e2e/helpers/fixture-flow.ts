@@ -82,7 +82,11 @@ export function recordFixtureIds(add: Record<string, string | string[]>): void {
   writeFileSync(file, JSON.stringify({ ...known, ...add }, null, 2));
 }
 
-/** Picks a record in a search-as-you-type combobox: types `search`, clicks the first option that shows `optionText`. */
+/**
+ * Picks a record in a search-as-you-type combobox: types `search`, clicks the first option that shows `optionText`.
+ * A form that re-renders or resets while the search is typed takes the text with it and the list never opens, so the
+ * fill and the pick are retried together, each click bounded, until the box holds a choice.
+ */
 export async function pickFromCombobox(
   page: Page,
   label: string,
@@ -90,7 +94,11 @@ export async function pickFromCombobox(
   optionText: string,
 ): Promise<void> {
   const box = page.getByRole('combobox', { name: label, exact: true });
-  await box.click();
-  await box.fill(search);
-  await page.getByRole('option').filter({ hasText: optionText }).first().click();
+  const option = page.getByRole('option').filter({ hasText: optionText }).first();
+  await expect(async () => {
+    await box.click({ timeout: 5_000 });
+    await box.fill(search, { timeout: 5_000 });
+    await option.click({ timeout: 7_500 });
+    await expect(box).not.toHaveValue('', { timeout: 1_000 });
+  }).toPass({ timeout: 40_000 });
 }
