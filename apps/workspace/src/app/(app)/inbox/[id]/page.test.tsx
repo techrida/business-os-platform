@@ -291,6 +291,39 @@ describe('inbox detail page', () => {
   });
 });
 
+it('tells a Finance reader the credit note waits on the Accountant step first', async () => {
+  const note = {
+    ...request,
+    documentType: 'credit_note',
+    documentNumber: 'Draft credit_note 135bea10',
+    snapshot: { kind: 'credit_note', customerName: 'Dev Customer Co' },
+    steps: [
+      { ...request.steps[0], kind: 'role', roleKey: 'accountant', userId: null },
+      {
+        ...request.steps[1],
+        kind: 'role',
+        roleKey: 'finance',
+        groupId: null,
+        groupName: undefined,
+      },
+    ],
+  };
+  fetchMock.mockImplementation((input) => {
+    const path = new URL(input as URL | string).pathname;
+    if (path === `/v1/approvals/requests/${RID}`) return Promise.resolve(json(200, note));
+    // Not in this reader's inbox: the active step is not theirs.
+    if (path === '/v1/approvals/inbox') return Promise.resolve(json(200, []));
+    return Promise.resolve(json(403, { error: { code: 'forbidden', message: 'Forbidden' } }));
+  });
+  const html = renderToStaticMarkup(
+    await InboxDetailPage({ params: Promise.resolve({ id: RID }) }),
+  );
+  expect(html).toContain(
+    'This request is waiting for a different approver: step 1 of 2, anyone with the accountant role.',
+  );
+  expect(html).not.toContain('<form');
+});
+
 it('lists an unnumbered credit note by its kind, without its internal id', async () => {
   fetchMock.mockImplementation((input) => {
     const path = new URL(input as URL | string).pathname;
