@@ -75,7 +75,20 @@ export function layoutOptions(
   keepOrder = false,
   normalize?: (text: string) => string,
 ): OptionLayout {
-  const matching = options.filter((option) => matchesQuery(option, query, normalize));
+  // An option equal to the query in canonical form is the one meant: word matches would only let Enter take another.
+  const canonical = normalize === undefined ? '' : fold(normalize(query.trim()));
+  const exact =
+    canonical === ''
+      ? []
+      : options.filter(
+          (option) =>
+            option.id !== ADD_OPTION_ID &&
+            [option.label, option.searchText].some(
+              (part) => part !== undefined && fold(normalize!(part.trim())) === canonical,
+            ),
+        );
+  const matching =
+    exact.length > 0 ? exact : options.filter((option) => matchesQuery(option, query, normalize));
   // A list with its own meaningful order (a tenant's lost reasons) keeps it; the default is by name.
   const visible = keepOrder
     ? matching
@@ -124,6 +137,7 @@ export function addOptionFor(
   if (text === '') return null;
   const key = (value: string) => fold((normalize ?? String)(value.trim()));
   const wanted = key(text);
+  if (wanted === '') return null;
   const taken = (o: ComboboxOption) =>
     key(o.label) === wanted ||
     (normalize !== undefined && o.searchText !== undefined && key(o.searchText) === wanted);
