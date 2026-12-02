@@ -620,7 +620,11 @@ export class ZitadelAdminClient {
     assertWithinOperationDeadline();
     await this.post(ZITADEL_ENDPOINTS.createInviteCode, {
       userId: zitadelUserId,
-      sendCode: { urlTemplate: this.loginV2Link(LOGIN_V2_INVITE_PATH) },
+      sendCode: {
+        // ZITADEL substitutes "ZITADEL" for {{.ApplicationName}} when this is left out.
+        applicationName: 'Business OS',
+        urlTemplate: this.loginV2Link(LOGIN_V2_INVITE_PATH),
+      },
     });
   }
 
