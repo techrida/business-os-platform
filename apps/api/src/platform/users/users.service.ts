@@ -19,7 +19,7 @@ import { UserDirectory } from '../authz/user-directory';
 import { AuditService } from '../audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { type Actor, READ_ONLY, type TxOptions, type TxScope, withTx } from '../db/tx';
-import { isOpenInvite } from './open-invite';
+import { deleteOpenInvite, inviteAccepted, isOpenInvite } from './open-invite';
 import { type InvitedUser, type InviteInput, type ResolvedUser, UserMirror } from './user-mirror';
 import {
   assertFounderLeaseHeld,
@@ -392,6 +392,85 @@ export class UsersService extends UserDirectory {
           after: { reviewRequired: false, status: plan.next.status },
           meta: { zitadel: { status: plan.read.status, locked: plan.read.locked === true } },
         });
+      },
+      AFTER_ACCESS_LOCK,
+    );
+  }
+
+  /**
+   * Cancels the invite of a person who has not accepted it, under the tenant's identity lease:
+   *   (A) short READ_ONLY tx: the row is a staff user of the tenant (404) and still `invited` (409 invite_accepted).
+   *   (B) ZITADEL, no tx open: deletes the user unless they already have a sign-in method (409).
+   *   (C) short tx: re-reads the row under its lock, then deletes it with its roles and memberships (or closes it when a
+   *       record points at the person), audited, and bumps the authz version.
+   * A retry after a partial failure finishes the job: (B) treats a missing ZITADEL user as done, (C) a missing row. The
+   * caller invalidates authz after this resolves.
+   */
+  async cancelInvite(
+    scope: TxScope,
+    actor: Actor,
+    userId: string,
+    assertAccess?: (tx: DbTransaction) => Promise<void>,
+  ): Promise<void> {
+    return withFounderRemovalLease(
+      this.store,
+      scope.tenantId,
+      () => this.cancelInviteOnce(scope, actor, userId, assertAccess),
+      undefined,
+      this.mirror.settleOutstandingRemoval(scope, actor),
+    );
+  }
+
+  private async cancelInviteOnce(
+    scope: TxScope,
+    actor: Actor,
+    userId: string,
+    assertAccess?: (tx: DbTransaction) => Promise<void>,
+  ): Promise<void> {
+    const target = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        await lockAccessRevision(tx, scope.tenantId);
+        if (assertAccess) await assertAccess(tx);
+        const org = await this.store.staffIdpOrgOf(scope.tenantId, tx);
+        const found = await this.store.findById(tx, scope, userId);
+        if (!org || !found || found.idpOrgId !== org.idpOrgId) {
+          throw new NotFoundException('User not found');
+        }
+        if (found.status !== 'invited') throw inviteAccepted();
+        return found;
+      },
+      READ_ONLY,
+    );
+
+    await deleteOpenInvite(this.zitadel, target.zitadelUserId);
+
+    await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        await lockAccessRevision(tx, scope.tenantId);
+        await assertFounderLeaseHeld(tx);
+        if (assertAccess) await assertAccess(tx);
+        const current = await this.store.findById(tx, scope, userId, true);
+        if (!current || current.idpOrgId !== target.idpOrgId) return;
+        if (current.status !== 'invited') {
+          this.logger.warn(
+            `Cancelled invite ${userId}: the ZITADEL user is deleted but the row is ${current.status}`,
+          );
+          throw inviteAccepted();
+        }
+        const removed = await this.store.removeInvitedUser(tx, scope, current);
+        await this.audit.record(tx, {
+          action: 'users.invite_cancelled',
+          entityType: 'users',
+          entityId: current.id,
+          meta: { userId: current.id, zitadelUserId: current.zitadelUserId, removed },
+        });
+        await this.store.bumpAuthzVersion(tx, scope);
       },
       AFTER_ACCESS_LOCK,
     );
