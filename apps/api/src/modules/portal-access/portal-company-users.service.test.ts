@@ -324,4 +324,17 @@ describe('company user management', () => {
       },
     );
   });
+
+  it('keeps an active user active when only their role changes', async () => {
+    const result = await service.update(colleague.dto.id, { role: 'customer_admin' });
+
+    expect(z.statusCalls).toEqual([]);
+    expect(session.finishUpdate).toHaveBeenCalledWith(
+      colleague,
+      'customer_admin',
+      'active',
+      expect.any(Array),
+    );
+    expect(result).toMatchObject({ role: 'customer_admin', status: 'active' });
+  });
 });
