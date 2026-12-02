@@ -13,6 +13,7 @@ import {
   AdminPaymentTermSchema,
   AdminTaxCodeSchema,
   ErrorBodySchema,
+  SalesLineOptionsSchema,
   PaymentTermSchema,
   TaxCodeSchema,
 } from '@bos/contracts';
@@ -30,6 +31,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../../../app.setup';
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
+import * as transactions from '../../../platform/db/tx';
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { ErrorBodyFilter } from '../../../platform/tenancy/error-body.filter';
 import { startHarness, type Harness } from '../../leads/test/harness';
@@ -371,6 +373,26 @@ it('promotes a suggestion once, updates its default and clears a separate sugges
     hsCode: '85176200',
     version: 2,
   });
+  const requestScope = vi.spyOn(transactions, 'requestTx').mockReturnValue(h.caller.current());
+  try {
+    const response = await request(baseUrl).get('/v1/sales-line-options').expect(200);
+    const options = SalesLineOptionsSchema.parse(response.body);
+    expect(options.titles[0]).toBe('Network hardware');
+    expect(options.units.slice(0, 2)).toEqual(['pack', 'roll']);
+    expect(options.hsCodes[0]).toEqual({
+      code: '85176200',
+      display: '8517.62.00',
+      description: 'Network hardware',
+    });
+    expect(options.defaults[0]).toEqual({
+      title: 'NETWORK HARDWARE',
+      unit: 'pack',
+      hsCode: '85176200',
+    });
+    expect(options.hsMode).toBe('optional');
+  } finally {
+    requestScope.mockRestore();
+  }
   const third = await insert('Cable', 'box');
   await request(baseUrl)
     .delete(base + '/' + third)
