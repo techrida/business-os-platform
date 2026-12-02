@@ -328,3 +328,18 @@ describe('the discount percent and amount', () => {
     expect(box('Discount %').value).toBe('');
   });
 });
+
+describe('saving an incomplete invoice', () => {
+  it('names the missing customer and reason alongside the line problems, without posting', async () => {
+    const action = vi.fn();
+    const { container } = await mount(action);
+    await submit(container);
+    await settle();
+
+    expect(action).not.toHaveBeenCalled();
+    const text = container.textContent ?? '';
+    expect(text).toContain('Choose the customer.');
+    expect(text).toContain('Say why this invoice is raised without a sales order.');
+    expect(text).toContain('Choose a line type.');
+  });
+});
