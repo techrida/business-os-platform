@@ -83,6 +83,8 @@ const LOGIN_V2_INVITE_PATH =
   '/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true';
 const LOGIN_V2_PASSWORD_SET_PATH =
   '/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}';
+/** ZITADEL v4.20.8 proto user.proto / password.proto: url_template max_len. */
+const URL_TEMPLATE_MAX_LENGTH = 200;
 
 /** The org lockout-policy settings a caller pins (management v1 field names). */
 export interface OrgLockoutPolicy {
@@ -623,7 +625,7 @@ export class ZitadelAdminClient {
       sendCode: {
         // ZITADEL substitutes "ZITADEL" for {{.ApplicationName}} when this is left out.
         applicationName: 'Business OS',
-        urlTemplate: this.loginV2Link(LOGIN_V2_INVITE_PATH),
+        ...this.loginV2Link(LOGIN_V2_INVITE_PATH),
       },
     });
   }
@@ -694,7 +696,7 @@ export class ZitadelAdminClient {
       userId: zitadelUserId,
       sendLink: {
         notificationType: 'NOTIFICATION_TYPE_Email',
-        urlTemplate: this.loginV2Link(LOGIN_V2_PASSWORD_SET_PATH),
+        ...this.loginV2Link(LOGIN_V2_PASSWORD_SET_PATH),
       },
     });
   }
@@ -702,15 +704,17 @@ export class ZitadelAdminClient {
   /**
    * A mail link template on the public auth host's Login V2. ZITADEL's own fallback is the v1 /ui/login page for an
    * invite whatever the instance's loginV2 feature says (v4.20.8 user_notifier.go inviteCodeTemplate), and for a reset
-   * whenever the feature is not required; the production auth host answers /ui/login with 404.
+   * whenever the feature is not required; the production auth host answers /ui/login with 404. A template over
+   * ZITADEL's 200-character limit (a very long auth hostname) is left out, as before, rather than failing the request.
    */
-  private loginV2Link(pathAndQuery: string): string {
+  private loginV2Link(pathAndQuery: string): { urlTemplate?: string } {
     const hostHeader = this.config.ZITADEL_HOST_HEADER;
     const origin =
       hostHeader === undefined
         ? new URL(this.config.ZITADEL_API_URL).origin
         : `https://${hostHeader}`;
-    return `${origin}${LOGIN_V2_BASE_PATH}${pathAndQuery}`;
+    const urlTemplate = `${origin}${LOGIN_V2_BASE_PATH}${pathAndQuery}`;
+    return urlTemplate.length <= URL_TEMPLATE_MAX_LENGTH ? { urlTemplate } : {};
   }
 
   private async authorizations(zitadelUserId: string) {
