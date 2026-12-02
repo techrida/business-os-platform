@@ -2173,8 +2173,9 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     expect(no.canCancelInvite).toBe(false);
   });
 
-  it('lets a holder of a narrower admin.users.invite grant cancel, as it lets them invite', async () => {
+  it('lets a holder of a narrower admin.users.invite grant cancel an invite with no roles, as it lets them invite', async () => {
     addInvitee();
+    store.roles.set(INVITEE, []);
     const error = await runWithRequestStore('corr-12345678', () => {
       bindIdentity({
         tenantId: TENANT,
