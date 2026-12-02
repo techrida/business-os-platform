@@ -41,7 +41,8 @@ export const ZITADEL_ENDPOINTS = {
   listUsers: '/zitadel.user.v2.UserService/ListUsers',
   // VERIFIED (seed createHumanUser), minus the password: an invited user sets their own.
   createUser: '/zitadel.user.v2.UserService/CreateUser',
-  // UNVERIFIED: user v2 CreateInviteCode; body { userId, sendCode: { urlTemplate } } makes ZITADEL send the mail.
+  // VERIFIED at v4.20.8 (2026-12-03, local instance): user v2 CreateInviteCode with body { userId, sendCode: { urlTemplate } }
+  // mails the invite with that link.
   createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
   listAuthorizations: '/zitadel.authorization.v2.AuthorizationService/ListAuthorizations',

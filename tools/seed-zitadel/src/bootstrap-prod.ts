@@ -554,7 +554,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   }
   // The compose DefaultInstance settings apply only when ZITADEL creates the instance; an older instance may lack them,
   // and then ZITADEL's own reset and verification links go to the v1 /ui/login pages the auth host answers with 404.
-  const loginV2BaseUri = `${deps.issuer.replace(/\/+$/, '')}/ui/v2/login/`;
+  const loginV2BaseUri = `${deps.issuer}/ui/v2/login/`;
   if (await api.ensureLoginV2(loginV2BaseUri)) {
     changed(`required Login V2 at ${loginV2BaseUri} for the instance`);
   }

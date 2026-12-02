@@ -81,7 +81,7 @@ export const ENDPOINTS = {
   messageText: (type: MessageTextType, language: string) =>
     `/admin/v1/text/message/${type}/${encodeURIComponent(language)}`,
 
-  // feature v2 (Connect). At tag v4.20.8 proto/zitadel/feature/v2: GetInstanceFeatures { inheritance } answers the
+  // feature v2 (Connect). Verified on a local v4.20.8 instance (2026-12-03): GetInstanceFeatures { inheritance } answers the
   // effective flags (loginV2 { required, baseUri, source }); SetInstanceFeatures changes only the fields it is sent.
   getInstanceFeatures: '/zitadel.feature.v2.FeatureService/GetInstanceFeatures',
   setInstanceFeatures: '/zitadel.feature.v2.FeatureService/SetInstanceFeatures',
