@@ -40,7 +40,7 @@ async function draftInvoice(page: Page, customer: string, reason: string): Promi
   await page.getByLabel('Title (line 1)').fill('QA fixture training');
   await page.getByRole('option', { name: 'Add "QA fixture training"', exact: true }).click();
   await page.getByRole('combobox', { name: 'Unit (line 1)', exact: true }).fill('hour');
-  await page.getByRole('option', { name: 'Add \"hour\"', exact: true }).click();
+  await page.getByRole('option', { name: 'Add "hour"', exact: true }).click();
   await page.getByLabel('Quantity (line 1)').fill('2');
   await page.getByLabel('Unit price (NPR) (line 1)').fill('125.00');
   await chooseOption(selectByLabel(page, 'Tax code (line 1)'), { index: 1 });

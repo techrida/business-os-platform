@@ -17,7 +17,7 @@ vi.mock('@/lib/bff', () => ({
 
 const api = vi.hoisted(() => ({
   createQuotation: vi.fn(),
-  updateDraft: vi.fn(),
+  updateDraft: vi.fn<typeof import('./api').updateDraft>(),
   previewVersion: vi.fn(),
   submitVersion: vi.fn(),
 }));
@@ -278,7 +278,8 @@ const classificationError = () =>
 it('rotates the create key after line classification fails', async () => {
   api.createQuotation.mockRejectedValueOnce(classificationError());
   const result = await saveDraftAction({ ...create, values: values() });
-  expect(result).toMatchObject({ ok: false, key: expect.any(String) });
+  expect(result.ok).toBe(false);
+  expect('key' in result && typeof result.key).toBe('string');
   expect(result).not.toMatchObject({ key: KEY });
 });
 
@@ -301,5 +302,5 @@ it('omits a saved goods HS code when updating under the off policy', async () =>
     values: draft,
     hsMode: 'off',
   });
-  expect(api.updateDraft.mock.calls[0]?.[3].lines[0]).not.toHaveProperty('hsCode');
+  expect(api.updateDraft.mock.calls[0]?.[3].lines?.[0]).not.toHaveProperty('hsCode');
 });

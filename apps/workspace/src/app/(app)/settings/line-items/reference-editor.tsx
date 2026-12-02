@@ -77,7 +77,8 @@ function EntryForm({
     const data = new FormData(form);
     const missing: Partial<Record<FieldName, string>> = {};
     for (const key of lists[list].fields) {
-      if (key !== 'hsCode' && !String(data.get(key) ?? '').trim()) {
+      const value = data.get(key);
+      if (key !== 'hsCode' && (typeof value !== 'string' || !value.trim())) {
         missing[key] = 'Enter a ' + label(list, key).toLowerCase() + '.';
       }
     }
@@ -100,7 +101,7 @@ function EntryForm({
     if (result.kind === 'stale') close?.();
   }
   return (
-    <form noValidate id={formId} onSubmit={submit} className={styles.form}>
+    <form noValidate id={formId} onSubmit={(event) => void submit(event)} className={styles.form}>
       {lists[list].fields.map((key) => (
         <Field key={key} label={label(list, key)} optional={key === 'hsCode'} error={errors[key]}>
           {(control) => (

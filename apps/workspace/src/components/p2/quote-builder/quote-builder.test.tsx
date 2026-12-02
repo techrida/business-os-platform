@@ -8,7 +8,7 @@ import { emptyValues, type BuilderValues, type Currency } from './model';
 import { QuoteBuilder, type BuilderTarget } from './quote-builder';
 
 const mocks = vi.hoisted(() => ({
-  saveDraftAction: vi.fn(),
+  saveDraftAction: vi.fn<typeof import('./actions').saveDraftAction>(),
   previewQuoteAction: vi.fn(),
   submitQuoteAction: vi.fn(),
   error: vi.fn(),
@@ -275,7 +275,7 @@ it.each([false, true])(
       enabled: ['NPR'],
       legacyEligible: eligible,
     });
-    const picker = container.querySelector('input[name="supplyType"][value="goods"]');
+    const picker = container.querySelector('[role="radio"][value="goods"]');
     if (eligible) {
       expect(picker).toBeTruthy();
       await click(saveButton(container));
@@ -290,6 +290,6 @@ it.each([false, true])(
     expect(mocks.saveDraftAction.mock.calls[0]?.[0].values.supplyType).toBe(
       eligible ? 'goods' : '',
     );
-    expect(container.querySelector('input[name="supplyType"]')).toBeNull();
+    expect(container.querySelector('[role="radiogroup"][aria-label="Supply type"]')).toBeNull();
   },
 );

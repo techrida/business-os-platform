@@ -10,7 +10,10 @@ import { lists, conflictKind, modeFor, type List } from './model';
 
 export async function saveReference(data: FormData) {
   const session = await requireSection('line-items');
-  const get = (name: string) => String(data.get(name) ?? '').trim();
+  const get = (name: string) => {
+    const value = data.get(name);
+    return typeof value === 'string' ? value.trim() : '';
+  };
   const table = get('table'),
     id = get('id'),
     op = get('op');

@@ -36,8 +36,10 @@ it('opens all units, filters, navigates to Add, and restores on Escape', async (
   try {
     const unit = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Unit"]')!;
     const key = (key: string) =>
-      act(async () => {
-        unit.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      act(() => {
+        return Promise.resolve(
+          unit.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
+        );
       });
     const options = () =>
       [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
@@ -87,15 +89,15 @@ it('fills HS when a mixed line becomes goods and preserves a typed unit on later
     mounted.container.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!;
   const pick = async (name: string, text: string, choice: string) => {
     const input = field(name);
-    await act(async () => input.focus());
+    await act(() => Promise.resolve(input.focus()));
     await click(input);
     if (input.tagName === 'TEXTAREA') {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
         input,
         text,
       );
-      await act(async () => {
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+      await act(() => {
+        return Promise.resolve(input.dispatchEvent(new Event('input', { bubbles: true })));
       });
     } else await fill(input, text);
     await click(
@@ -103,7 +105,7 @@ it('fills HS when a mixed line becomes goods and preserves a typed unit on later
         o.textContent?.startsWith(choice),
       )!,
     );
-    await act(async () => input.blur());
+    await act(() => Promise.resolve(input.blur()));
   };
   try {
     await pick('Title', 'Net', 'Network switch');

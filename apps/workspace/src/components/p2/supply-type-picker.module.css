@@ -12,25 +12,25 @@
   position: relative;
   cursor: pointer;
 }
-.group label span {
+.group label > span {
   border: 1px solid var(--border-default);
   padding: 0.55rem 0.8rem;
 }
-.group label:first-of-type span {
+.group label:first-of-type > span {
   border-radius: 0.5rem 0 0 0.5rem;
 }
-.group label:last-of-type span {
+.group label:last-of-type > span {
   border-radius: 0 0.5rem 0.5rem 0;
 }
-.group input {
+.group [role='radio'] {
   position: absolute;
   opacity: 0;
 }
-.group input:checked + span {
+.group label:has([aria-checked='true']) > span {
   background: var(--text-primary);
   color: var(--surface-default, white);
 }
-.group input:focus-visible + span {
+.group label:has([role='radio']:focus-visible) > span {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }

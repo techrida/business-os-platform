@@ -9,13 +9,13 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 const { can, load } = vi.hoisted(() => ({
   can: vi.fn((permission: string) => permission === 'settings.finance.write'),
-  load: vi.fn(async () => ({ titles: [], hs: [], units: [], defaults: [], suggestions: [] })),
+  load: vi.fn().mockResolvedValue({ titles: [], hs: [], units: [], defaults: [], suggestions: [] }),
 }));
-vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: async () => can }));
-vi.mock('@/lib/session', () => ({ getSession: async () => ({ orgKind: 'staff' }) }));
+vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: () => Promise.resolve(can) }));
+vi.mock('@/lib/session', () => ({ getSession: () => Promise.resolve({ orgKind: 'staff' }) }));
 vi.mock('@/lib/api-master-data', () => ({ loadCatalog: load }));
 vi.mock('@/lib/api-admin', () => ({
-  getSetting: async () => ({ value: { mode: 'optional' }, version: null }),
+  getSetting: () => Promise.resolve({ value: { mode: 'optional' }, version: null }),
 }));
 import Page from './page';
 it('renders four catalogs and suggestions for an editor', async () => {

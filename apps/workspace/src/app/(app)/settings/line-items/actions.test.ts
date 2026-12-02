@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
-vi.mock('../guard', () => ({ requireSection: vi.fn(async () => ({})) }));
+vi.mock('../guard', () => ({ requireSection: vi.fn().mockResolvedValue({}) }));
 const { call } = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('@/lib/api-procurement', () => ({ call, seg: encodeURIComponent }));
 import { saveReference } from './actions';

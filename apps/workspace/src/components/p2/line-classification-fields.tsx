@@ -1,5 +1,5 @@
 import type { SalesLineOptions, SupplyKind, SupplyType } from '@bos/contracts';
-import { useRef } from 'react';
+import { useState } from 'react';
 import { fillFromDefault, type LineText, type TextField } from './sales-line-autofill';
 import { Combobox, useExclusiveOpen } from '@/components/ui/combobox';
 import { Field, Select } from '@/components/ui/field';
@@ -24,7 +24,7 @@ export function LineClassificationFields({
   suffix?: string;
 }) {
   const menus = useExclusiveOpen();
-  const auto = useRef<Partial<LineText>>({});
+  const [auto, setAuto] = useState<Partial<LineText>>({});
   const goods = supplyType === 'goods' || (supplyType === 'mixed' && line.kind === 'goods');
   function field(
     key: TextField,
@@ -35,14 +35,15 @@ export function LineClassificationFields({
     function pick(value: string) {
       const patch = fillFromDefault(
         line,
-        auto.current,
+        auto,
         options?.defaults ?? [],
         key,
         value,
         goods && options?.hsMode !== 'off',
       );
-      Object.assign(auto.current, patch);
-      delete auto.current[key];
+      const next = { ...auto, ...patch };
+      delete next[key];
+      setAuto(next);
       change(patch);
     }
     return (
@@ -77,7 +78,9 @@ export function LineClassificationFields({
               text: line[key] ?? '',
               multiline: key === 'description',
               onType: (value) => {
-                delete auto.current[key];
+                const next = { ...auto };
+                delete next[key];
+                setAuto(next);
                 change({ [key]: value });
               },
             }}
@@ -100,19 +103,21 @@ export function LineClassificationFields({
               onChange={(e) => {
                 const kind = e.target.value === 'goods' ? 'goods' : 'service';
                 if (kind === 'service' || options?.hsMode === 'off') {
-                  delete auto.current.hsCode;
+                  const next = { ...auto };
+                  delete next.hsCode;
+                  setAuto(next);
                   change({ kind, hsCode: null });
                   return;
                 }
                 const { hsCode } = fillFromDefault(
                   line,
-                  auto.current,
+                  auto,
                   options?.defaults ?? [],
                   'description',
                   line.description,
                   true,
                 );
-                if (hsCode !== undefined) auto.current.hsCode = hsCode;
+                if (hsCode !== undefined) setAuto({ ...auto, hsCode });
                 change(hsCode === undefined ? { kind } : { kind, hsCode });
               }}
             >
