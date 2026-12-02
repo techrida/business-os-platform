@@ -301,6 +301,19 @@ if [ -z "$allow_any_host" ]; then
   done
 fi
 
+# This script reads and rewrites only plain KEY=value lines, while bos-dc.sh also reads `export KEY=...`, spaces
+# around `=` and a trailing ` # comment`. For the two edge-mode keys, any other spelling would be invisible here: a
+# second line would be appended and bos-dc.sh would take the last one, switching the mode silently. Refuse it.
+for key in BOS_EDGE_MODE CADDY_ACME_EMAIL; do
+  for line in ${existing[@]+"${existing[@]}"}; do
+    if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?$key[[:space:]]*= ]] &&
+      [[ ! $line =~ ^$key=[^[:space:]\#]*$ ]]; then
+      die "$key in $out must be written as one plain $key=<value> line (no export, spaces or comment)," \
+        "which is how bos-dc.sh and this script both read it; edit $out and run again"
+    fi
+  done
+done
+
 # The edge mode (BOS_EDGE_MODE, read by scripts/bos-dc.sh). An existing value wins, as for every key, but a different
 # --mode is refused: silently keeping the old mode would hide the mistake. Checked before anything is created.
 case $edge_mode in
@@ -320,8 +333,12 @@ mode=${existing_mode:-${edge_mode:-edge}}
 # Caddy reads `tls a b` as a certificate and a key file, so the email must be one token; it is written unquoted.
 [ -z "$acme_email" ] || [[ $acme_email =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] ||
   die "--acme-email must be one email address (letters, digits and ._%+- before the @), with no spaces or quotes"
+existing_email=$(unquote "${have[CADDY_ACME_EMAIL]:-}")
+if [ -n "$existing_email" ] && [ -n "$acme_email" ] && [ "$acme_email" != "$existing_email" ]; then
+  die "--acme-email differs from CADDY_ACME_EMAIL in $out; edit $out to change it"
+fi
 if [ "$mode" = standalone ]; then
-  email=$(unquote "${have[CADDY_ACME_EMAIL]:-}")
+  email=$existing_email
   email=${email:-$acme_email}
   [ -n "$email" ] ||
     die "standalone mode needs CADDY_ACME_EMAIL, the ACME account email for the public certificates: pass --acme-email"
