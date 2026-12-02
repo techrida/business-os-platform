@@ -22,8 +22,9 @@ import {
   pmWorkItems,
   scoped,
 } from '@bos/db';
+import { sortOrderBetween } from '@bos/pm-core';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lt, ne, type SQL, sql } from 'drizzle-orm';
 
 import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
@@ -187,10 +188,11 @@ export class PmWorkItemActivityService {
   }
 
   /**
-   * Kanban drag: the posted sort order (and state, when given) is stored as is. Only an exact tie with another live
-   * item of the target state renumbers that column, since the client computed the midpoint of its neighbours and a
-   * tie means the column ran out of room or the client's view was stale. Writers, the PM and the project's team move
-   * cards (D3, assertCanMoveWorkItem). The body carries no other field, so every other edit stays with writers.
+   * Kanban drag: the posted sort order (and state, when given) is stored as is, unless it ties with another live item
+   * of the target state. The client computed the midpoint of its neighbours, so a tie means its view was stale or the
+   * column ran out of room there: the card goes just before the item it hit, in the gap above that item when there is
+   * one, else by renumbering the column. Writers, the PM and the project's team move cards (D3,
+   * assertCanMoveWorkItem). The body carries no other field, so every other edit stays with writers.
    */
   async move(
     projectId: string,
@@ -208,17 +210,6 @@ export class PmWorkItemActivityService {
         this.items.assertWritable(item, body.expectedVersion);
 
         const targetStateId = body.stateId ?? item.stateId;
-        const set: WorkItemUpdate = { sortOrder: body.sortOrder };
-        if (targetStateId !== item.stateId) {
-          const to = await this.items.stateInProject(tx, scope, projectId, targetStateId);
-          const from = await this.items.stateInProject(tx, scope, projectId, item.stateId);
-          set.stateId = to.id;
-          const completedAt = completedAtFor(from.group, to.group);
-          if (completedAt !== undefined) set.completedAt = completedAt;
-        }
-        // The item must already sit in the target column: rebalanceState selects the column by state.
-        await this.items.bumpVersion(tx, scope, item, set);
-
         const otherCards = (where?: SQL) =>
           scoped(scope).where(
             pmWorkItems,
@@ -230,13 +221,38 @@ export class PmWorkItemActivityService {
               where,
             ),
           );
-        // One indexed probe (0225's tenant, organization, project, state, sort order index) instead of the column.
+        // Indexed probes (0225's tenant, organization, project, state, sort order index), not the whole column.
+        let sortOrder = body.sortOrder;
+        let renumber = false;
         const [tie] = await tx
           .select({ id: pmWorkItems.id })
           .from(pmWorkItems)
           .where(otherCards(eq(pmWorkItems.sortOrder, body.sortOrder)))
           .limit(1);
         if (tie !== undefined) {
+          const [above] = await tx
+            .select({ sortOrder: pmWorkItems.sortOrder })
+            .from(pmWorkItems)
+            .where(otherCards(lt(pmWorkItems.sortOrder, body.sortOrder)))
+            .orderBy(desc(pmWorkItems.sortOrder))
+            .limit(1);
+          // Sort orders are positive, so the top of the column is the gap above 0.
+          const gap = sortOrderBetween(above?.sortOrder ?? 0, body.sortOrder);
+          if (gap.ok) sortOrder = gap.sortOrder;
+          else renumber = true;
+        }
+
+        const set: WorkItemUpdate = { sortOrder };
+        if (targetStateId !== item.stateId) {
+          const to = await this.items.stateInProject(tx, scope, projectId, targetStateId);
+          const from = await this.items.stateInProject(tx, scope, projectId, item.stateId);
+          set.stateId = to.id;
+          const completedAt = completedAtFor(from.group, to.group);
+          if (completedAt !== undefined) set.completedAt = completedAt;
+        }
+        // The item must already sit in the target column: rebalanceState selects the column by state.
+        await this.items.bumpVersion(tx, scope, item, set);
+        if (renumber) {
           const others = await tx
             .select({ id: pmWorkItems.id, sortOrder: pmWorkItems.sortOrder })
             .from(pmWorkItems)
