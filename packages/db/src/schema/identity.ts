@@ -132,6 +132,12 @@ export const users = appSchema.table(
      */
     identityReviewRequired: boolean('identity_review_required').notNull().default(false),
     identityReviewAt: timestamp('identity_review_at', { withTimezone: true }),
+    /**
+     * When a cancelled invitation closed this row instead of deleting it (a record points at the person; migration
+     * 0234). The ZITADEL user is gone, so the row is never reactivated: the person is invited again. Cleared when the
+     * status leaves inactive.
+     */
+    inviteCancelledAt: timestamp('invite_cancelled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

@@ -925,6 +925,13 @@
       "when": 1783000000177,
       "tag": "0231_sales_supply_type",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1783000000178,
+      "tag": "0234_users_invite_cancelled",
+      "breakpoints": true
     }
   ]
 }
