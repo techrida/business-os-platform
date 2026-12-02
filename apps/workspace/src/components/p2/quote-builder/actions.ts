@@ -174,7 +174,7 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
       const f = describeQuoteFailure(err, 'save');
       const fieldErrors = salesLineErrors(err);
       if (Object.keys(fieldErrors).length)
-        return withKey(invalid('Check the highlighted fields.', fieldErrors));
+        return { ...invalid('Check the highlighted fields.', fieldErrors), key: nextKey(err, key) };
       return { ok: false, kind: f.kind, message: f.message, key: nextKey(err, key) };
     }
     revalidatePath('/quotations');
