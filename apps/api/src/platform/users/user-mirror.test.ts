@@ -574,6 +574,43 @@ describe('UserMirror.resolve on an accepted invite', () => {
   });
 });
 
+describe('A ZITADEL read never opens an invited row; only the first sign-in does', () => {
+  // ZITADEL v4.20.8 reports a user made by v2 CreateUser as USER_STATE_ACTIVE before they accept the invite.
+  beforeEach(async () => {
+    zitadel.users.set('z1', zUser('z1'));
+    await mirror.syncUser('z1');
+    store.users[0]!.status = 'invited';
+  });
+
+  it('keeps the row invited on a sync', async () => {
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]?.status).toBe('invited');
+  });
+
+  it('keeps the row invited on a reconcile pass', async () => {
+    await mirror.reconcile();
+
+    expect(store.users[0]?.status).toBe('invited');
+  });
+
+  it('keeps a flagged invited row invited when an admin resolves it', async () => {
+    const row = { ...store.users[0]!, identityReviewRequired: true };
+
+    const plan = await mirror.prepareResolve(store.orgs[0]!, row);
+
+    expect(plan.next.status).toBe('invited');
+  });
+
+  it('still closes an invited row ZITADEL deactivated', async () => {
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
+
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]?.status).toBe('inactive');
+  });
+});
+
 describe('UserMirror status changes are re-read behind the row lock (F1-Q5)', () => {
   /** getUser answers `stale` once (the read before the row lock), then whatever ZITADEL now holds. */
   const staleOnce = (stale: ReturnType<typeof zUser>) => {
