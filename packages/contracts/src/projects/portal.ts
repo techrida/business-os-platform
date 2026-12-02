@@ -4,6 +4,7 @@
 // their own company's portal users; `customer_user` reads, comments, uploads and submits change requests.
 import { z } from 'zod';
 
+import { EmailSchema } from '../crm.js';
 import { CurrencySchema, DecimalString } from '../money.js';
 import { P5ExpectedVersionSchema, p5Date, p5DateTime, p5Id } from './common.js';
 import { MilestoneStatusSchema } from './milestones.js';
@@ -250,7 +251,7 @@ export type PortalCompanyUser = z.infer<typeof PortalCompanyUserSchema>;
 export const InvitePortalCompanyUserBodySchema = z.strictObject({
   givenName: z.string().trim().min(1).max(100),
   familyName: z.string().trim().min(1).max(100),
-  email: z.email().max(254),
+  email: EmailSchema,
   role: CustomerPortalRoleKeySchema,
 });
 export type InvitePortalCompanyUserBody = z.infer<typeof InvitePortalCompanyUserBodySchema>;
