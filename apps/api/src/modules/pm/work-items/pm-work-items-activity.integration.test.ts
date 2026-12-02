@@ -12,7 +12,7 @@ import { rebalanceSortOrders, SORT_ORDER_STEP } from '@bos/pm-core';
 import { Reflector } from '@nestjs/core';
 import { type SQL, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import pg, { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -48,8 +48,12 @@ let db: Db;
 let testApp: PmTestApp;
 let callerState: PmCallerState;
 
-/** `k` for the Kanban moves, `f` for the filters and views, `a` for progress, relations and comments. */
+/**
+ * `k` for the Kanban moves, `o` for the column ordering cases (cards seeded at the ordering limits), `f` for the
+ * filters and views, `a` for progress, relations and comments.
+ */
 let k: PmSeededProject;
+let o: PmSeededProject;
 let f: PmSeededProject;
 let a: PmSeededProject;
 
@@ -187,6 +191,7 @@ beforeAll(async () => {
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   db = drizzle({ client: appPool });
   k = await seedPmProject(appPool, db, { name: 'Kanban' });
+  o = await seedPmProject(appPool, db, { scope: k.scope, name: 'Ordering' });
   f = await seedPmProject(appPool, db, { scope: k.scope, name: 'Filters' });
   a = await seedPmProject(appPool, db, { scope: k.scope, name: 'Activity' });
   callerState = pmCallerState(pmOf(k));
@@ -293,6 +298,89 @@ describe('(d) Kanban move', () => {
     const after = (await list(k, pmOf(k))).find((i) => i.id === item.id);
     expect(after?.sortOrder).toBe(item.sortOrder);
     expect(after?.version).toBe(item.version);
+  });
+});
+
+describe('(d3) Kanban column ordering', () => {
+  /** Tests only: a column of `orders.length` cards in `stateId`, inserted directly so any sort order can be set up. */
+  async function seedColumn(stateId: string, orders: readonly number[]): Promise<PmWorkItemDto[]> {
+    const { tenantId, organizationId } = o.scope;
+    const ids: string[] = [];
+    for (const sortOrder of orders) {
+      const result = await inTx(o.scope, (tx) =>
+        tx.execute<{ id: string }>(sql`INSERT INTO app.pm_work_items
+            (tenant_id, organization_id, project_id, sequence_id, name, state_id, sort_order)
+          SELECT ${tenantId}::uuid, ${organizationId}::uuid, ${o.projectId}::uuid,
+            COALESCE(MAX(sequence_id), 0) + 1, 'Card', ${stateId}::uuid, ${sortOrder}::float8
+          FROM app.pm_work_items WHERE project_id = ${o.projectId}::uuid
+          RETURNING id`),
+      );
+      ids.push(result.rows[0]!.id);
+    }
+    const all = await list(o, pmOf(o));
+    return ids.map((id) => all.find((i) => i.id === id)!);
+  }
+
+  async function column(stateId: string): Promise<PmWorkItemDto[]> {
+    return (await list(o, pmOf(o))).filter((i) => i.stateId === stateId);
+  }
+
+  /** The most rows any one SELECT on pm_work_items returned while `fn` ran. */
+  async function largestWorkItemRead(fn: () => Promise<unknown>): Promise<number> {
+    const query = pg.Client.prototype.query;
+    let largest = 0;
+    const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (
+      this: pg.Client,
+      ...args: unknown[]
+    ) {
+      const first = args[0] as string | { text?: string };
+      const text = typeof first === 'string' ? first : (first.text ?? '');
+      const result = (query as (...a: unknown[]) => unknown).apply(this, args);
+      if (
+        !/^select\b[\s\S]*from "app"\."pm_work_items"/i.test(text) ||
+        !(result instanceof Promise)
+      ) {
+        return result;
+      }
+      return result.then((res: pg.QueryResult) => {
+        largest = Math.max(largest, res.rows.length);
+        return res;
+      });
+    });
+    try {
+      await fn();
+    } finally {
+      spy.mockRestore();
+    }
+    return largest;
+  }
+
+  function move(item: PmWorkItemDto, body: Record<string, unknown>) {
+    return api(pmOf(o))
+      .post(items(o, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, ...body });
+  }
+
+  it('reads only the moved card, not its whole column, when the new order ties with no other card', async () => {
+    const cards = await seedColumn(
+      o.states.started,
+      Array.from({ length: 40 }, (_, i) => (i + 1) * SORT_ORDER_STEP),
+    );
+    const between = (cards[20]!.sortOrder + cards[21]!.sortOrder) / 2;
+    const rows = await largestWorkItemRead(async () => {
+      const res = await move(cards[0]!, { sortOrder: between });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    });
+    expect(rows).toBeLessThanOrEqual(1);
+    // Control: a tie with no room before the card it hit renumbers, so it does read the column.
+    const [a, b] = await seedColumn(o.states.unstarted, [1000, 1000 + 1e-9]);
+    const mover = cards[1]!;
+    const tie = await largestWorkItemRead(async () => {
+      const res = await move(mover, { stateId: o.states.unstarted, sortOrder: b!.sortOrder });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    });
+    expect(tie).toBeGreaterThanOrEqual(2);
+    expect((await column(o.states.unstarted)).map((i) => i.id)).toEqual([a!.id, mover.id, b!.id]);
   });
 });
 
