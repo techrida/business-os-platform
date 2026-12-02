@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  CreateManualInvoiceBodySchema,
   InvoiceDetailSchema,
   InvoiceListItemSchema,
   IssueInvoiceResultSchema,
@@ -880,10 +881,11 @@ it('enforces changes to HS policy on authored lines and proforma issue', async (
 
 it('defaults an authored manual invoice to mixed', async () => {
   const { supplyType, ...body } = manualBody();
-  const draft = await drafting.draftManual(
-    { ...body, lines: body.lines.map((line) => ({ ...line, kind: 'service' })) },
-    key(),
-  );
+  const legacy = { ...body, lines: body.lines.map((line) => ({ ...line, kind: 'service' as const })) };
+  const requestKey = key();
+  const draft = await drafting.draftManual(legacy, requestKey);
+  const replay = await drafting.draftManual(CreateManualInvoiceBodySchema.parse(legacy), requestKey);
+  expect(replay).toEqual(draft);
   expect(draft.invoice.supplyType).toBe('mixed');
   expect(draft.lines[0]?.kind).toBe('service');
 });
