@@ -631,6 +631,11 @@ describe('lead detail page composition (U14 D39, D41, D48)', () => {
     expect(logPanel.parentElement).toBe(followUps.parentElement);
     expect(logPanel.parentElement?.firstElementChild).toBe(logPanel);
     expect(logPanel.parentElement).not.toBe(history.parentElement);
+    // The side column comes first in the markup, so Tab and screen readers reach the actions
+    // before the history on a phone, where the columns stack in that order.
+    expect(
+      logPanel.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('reads the progression from the stage history, asked for on its own', async () => {
