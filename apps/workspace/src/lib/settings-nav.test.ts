@@ -24,7 +24,7 @@ const labels = (can: ((p: string) => boolean) | undefined) =>
   visibleSettingsGroups(can).flatMap((g) => g.sections.map((s) => s.label));
 
 describe('SETTINGS_GROUPS', () => {
-  it('lists the sixteen sub-tabs across four left-hand sections in order', () => {
+  it('lists the seventeen sub-tabs across four left-hand sections in order', () => {
     expect(SETTINGS_GROUPS.map((g) => [g.id, g.label, g.href])).toEqual([
       ['company-setup', 'Company', '/settings/company-setup'],
       ['organisation', 'Organisation', '/settings/organisation'],
@@ -42,6 +42,7 @@ describe('SETTINGS_GROUPS', () => {
       '/settings/workflows',
       '/settings/email-delivery',
       '/settings/currencies',
+      '/settings/line-items',
       '/settings/tax',
       '/settings/numbering',
       '/settings/company-accounts',
@@ -143,10 +144,11 @@ describe('finance settings opened by live grants (F1-Q48)', () => {
   const accountant = live('settings.finance.write', 'invoice.read');
   const founderOnly = live('admin.settings.write');
 
-  it('opens Currencies for an exchange-rate grant, and Tax, Numbering, Bank and expense accounts and Saved terms for a finance-settings grant', () => {
+  it('opens Currencies for an exchange-rate grant, and Line items, Tax, Numbering, Bank and expense accounts and Saved terms for a finance-settings grant', () => {
     expect(labels(finance)).toEqual([
       'Saved terms',
       'Currencies and exchange rates',
+      'Line items',
       'Tax',
       'Document numbering',
       'Bank and expense accounts',
@@ -155,9 +157,10 @@ describe('finance settings opened by live grants (F1-Q48)', () => {
     expect(canOpenSection(settingsSection('sales'), finance)).toBe(false);
   });
 
-  it('opens Numbering, Bank and expense accounts and Saved terms but not Currencies for the Accountant', () => {
+  it('opens Line items, Numbering, Bank and expense accounts and Saved terms but not Currencies for the Accountant', () => {
     expect(labels(accountant)).toEqual([
       'Saved terms',
+      'Line items',
       'Tax',
       'Document numbering',
       'Bank and expense accounts',
@@ -165,7 +168,7 @@ describe('finance settings opened by live grants (F1-Q48)', () => {
     expect(canOpenSection(settingsSection('company-accounts'), accountant)).toBe(true);
     expect(canOpenSection(settingsSection('currencies'), accountant)).toBe(false);
     expect(firstAllowedSection(accountant)?.href).toBe('/settings/terms');
-    expect(firstAllowedInGroup('finance', accountant)?.href).toBe('/settings/tax');
+    expect(firstAllowedInGroup('finance', accountant)?.href).toBe('/settings/line-items');
   });
 
   it('opens Currencies alone for an exchange-rate grant without the finance-settings grant', () => {
