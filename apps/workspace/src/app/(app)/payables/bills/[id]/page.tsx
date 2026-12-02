@@ -397,10 +397,14 @@ export default async function BillPage({
           </Panel>
         ) : null}
         <div className={styles.columns}>
+          {/* The lines and the match fill the main column, so a tall approval history beside them leaves no gap.
+              Their tables scroll sideways inside their own wrappers where seven or eight columns do not fit. */}
           <div className={styles.stack}>
             <Panel title="Bill">
               <FactList facts={facts} />
             </Panel>
+            <Lines numberSystems={numberSystems} bill={bill} accounts={accounts} />
+            <MatchPanel numberSystems={numberSystems} bill={bill} />
           </div>
           <aside className={styles.stack}>
             <Panel title="Totals" description="Worked out by the platform from the lines.">
@@ -409,9 +413,6 @@ export default async function BillPage({
             {approval !== null ? <ApprovalHistory approval={approval} /> : null}
           </aside>
         </div>
-        {/* The line tables run the full width: seven or eight columns do not fit beside the totals. */}
-        <Lines numberSystems={numberSystems} bill={bill} accounts={accounts} />
-        <MatchPanel numberSystems={numberSystems} bill={bill} />
       </div>
     </Page>
   );
