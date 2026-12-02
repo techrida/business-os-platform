@@ -893,16 +893,12 @@ type LabelPolicy = z.infer<typeof LabelPolicySchema>;
 const LabelPolicyResponse = z.object({ policy: LabelPolicySchema });
 const LABEL_POLICY_FIELDS = Object.keys(LabelPolicySchema.shape) as (keyof LabelPolicy)[];
 
-/** The fields where the preview differs from the active policy in a way bootstrap did not make. */
+/**
+ * The fields where the preview differs from the active policy. Nothing shows who staged a difference (a logo or a
+ * Business OS colour could be an admin's as well as an interrupted bootstrap's), so every one counts as a draft.
+ */
 function labelPolicyDraftFields(active: LabelPolicy, preview: LabelPolicy): string[] {
-  return LABEL_POLICY_FIELDS.filter((key) => {
-    if ((active[key] ?? '') === (preview[key] ?? '')) return false;
-    if (key in BOS_LABEL_COLORS) {
-      return String(preview[key]).toLowerCase() !== BOS_LABEL_COLORS[key as LabelColor];
-    }
-    if (key === 'logoUrl') return active.logoUrl !== '';
-    return true;
-  });
+  return LABEL_POLICY_FIELDS.filter((key) => (active[key] ?? '') !== (preview[key] ?? ''));
 }
 
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
@@ -1612,9 +1608,9 @@ export class ZitadelClient
     let preview = await read(ENDPOINTS.labelPolicyPreview);
     const active = await read(ENDPOINTS.labelPolicy);
 
-    // An unpublished draft someone made in the console is theirs to publish: writing on top of it and activating would
-    // publish it too. Only a difference bootstrap itself leaves behind (a run that stopped before activating) is
-    // finished here: a Business OS colour, or a logo where the active policy has none.
+    // An unpublished draft in the console is someone's to publish: writing on top of it and activating would publish
+    // it too. That includes one an interrupted bootstrap left (the message says to publish it). The PUT carries no
+    // revision, so a draft staged while this runs can still be overwritten: the release notes say not to do that.
     const foreign = labelPolicyDraftFields(active, preview);
     if (foreign.length > 0) {
       return [
