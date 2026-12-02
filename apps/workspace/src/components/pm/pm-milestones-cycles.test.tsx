@@ -536,6 +536,16 @@ it('creates an internal milestone with sign-off and a deliverable, then restrict
   expect(options).not.toContain('Accepted');
 });
 
+it('blocks the customer-shared upload for someone who may upload work-item files but not share project files', async () => {
+  mounted = await mountForm(
+    <PmMilestonesView
+      {...milestoneProps}
+      capabilities={{ ...capabilities, canUploadDocuments: true, canShareDocuments: false }}
+    />,
+  );
+  expect(blocked(button(/choose files or drop them here/i))).toBe(true);
+});
+
 it('opens a previously published image in the version-specific preview and disables revocation without milestone write permission', async () => {
   const image = {
     ...file,
