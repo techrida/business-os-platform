@@ -1739,6 +1739,20 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
     );
   });
 
+  it('refuses 409 invite_cancelled to reactivate a row whose invitation was cancelled, before ZITADEL', async () => {
+    addUser(STAFF, { status: 'inactive', roles: [] });
+    Object.assign(store.users.find((u) => u.id === STAFF)!, { inviteCancelled: true });
+    zitadel.users.delete(`z-${STAFF}`);
+
+    const error = await act('reactivate', STAFF);
+
+    expect((error as ConflictException).getResponse()).toEqual({
+      code: 'invite_cancelled',
+      message: 'Invitation was cancelled; invite them again.',
+    });
+    expect(zitadel.statusCalls).toEqual([]);
+  });
+
   it('reactivates a deactivated user and audits it', async () => {
     addUser(STAFF, { status: 'inactive' });
     const record = vi.spyOn(audit, 'record');
@@ -2889,6 +2903,7 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
 
     // A notification already points at this person: the delete would break its foreign key, so the row is closed.
     const referenced = await invite('referenced');
+    const clean2 = await invite('untouched');
     await withTx(db, scope, systemActor('test'), (tx) =>
       tx.insert(notifications).values({
         tenantId,
@@ -2901,10 +2916,23 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
       }),
     );
     expect(await remove(referenced)).toBe('closed');
-    expect(await sqlStore.findById(db, scope, referenced)).toMatchObject({ status: 'inactive' });
+    expect(await sqlStore.findById(db, scope, referenced)).toMatchObject({
+      status: 'inactive',
+      inviteCancelled: true,
+    });
     expect(await sqlStore.rolesOf(db, tenantId, referenced)).toEqual([]);
     expect(await sqlStore.membershipsOf(db, tenantId, referenced)).toEqual([]);
 
+    // A row used again (its status leaves inactive) is no longer a cancelled invitation.
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      sqlStore.updateUser(tx, referenced, {
+        email: 'referenced@techrida.test',
+        displayName: 'referenced',
+        status: 'invited',
+      }),
+    );
+    expect(await sqlStore.findById(db, scope, referenced)).toMatchObject({ inviteCancelled: false });
+    expect(await sqlStore.findById(db, scope, clean2)).toMatchObject({ inviteCancelled: false });
   });
 
   it('places an invitee in a department at a level on the real membership row (F1-Q50)', async () => {
