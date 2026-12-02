@@ -75,6 +75,13 @@ export function UatSection({
   ...actions
 }: Props) {
   const [open, setOpen] = useState<{ id: string; mode: DialogMode } | null>(null);
+  const openSession = open === null ? undefined : sessions.find((s) => s.id === open.id);
+  const openAllowed =
+    openSession?.status === 'sent_to_customer' &&
+    !completed &&
+    (open?.mode === 'observe' ? canObserve : canSignOff);
+  // Closed for good once its grant goes: a later refresh that restores the grant does not reopen it, empty.
+  if (open !== null && !openAllowed) setOpen(null);
   const { day } = displayFormat(display);
   if (!sessions.length) return <EmptyState title="No UAT packages yet" headingLevel={3} />;
 
@@ -179,18 +186,16 @@ export function UatSection({
                 </ul>
               </section>
             )}
-            {awaiting &&
-              open?.id === session.id &&
-              (open.mode === 'observe' ? canObserve : canSignOff) && (
-                <UatDialog
-                  key={open.mode}
-                  session={session}
-                  mode={open.mode}
-                  onClose={() => setOpen(null)}
-                  projectId={projectId}
-                  {...actions}
-                />
-              )}
+            {open?.id === session.id && (
+              <UatDialog
+                key={open.mode}
+                session={session}
+                mode={open.mode}
+                onClose={() => setOpen(null)}
+                projectId={projectId}
+                {...actions}
+              />
+            )}
           </Card>
         );
       })}
@@ -374,6 +379,7 @@ function UatDialog({
   return (
     <PortalDialog
       open
+      closeOnOutsideClick={false}
       title={observing ? 'Add observation' : 'Record UAT decision'}
       description={session.title}
       onClose={close}

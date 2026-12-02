@@ -81,6 +81,7 @@ function SignoffForm({
   return (
     <PortalDialog
       open
+      closeOnOutsideClick={false}
       onClose={close}
       title="Sign off milestone"
       description={`Confirm that you accept “${milestone.title}” for ${projectName}.`}

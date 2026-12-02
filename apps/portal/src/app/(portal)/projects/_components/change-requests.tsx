@@ -51,6 +51,9 @@ export function ChangeRequests({
   display,
 }: Props) {
   const [open, setOpen] = useState<'submit' | PortalChangeRequest | null>(null);
+  const openAllowed = open === 'submit' ? canSubmitCr && !completed : canApproveCr;
+  // Closed for good once its grant goes: a later refresh that restores the grant does not reopen it, empty.
+  if (open !== null && !openAllowed) setOpen(null);
   const { money } = displayFormat(display);
   return (
     <div className={styles.stack}>
@@ -104,7 +107,7 @@ export function ChangeRequests({
           </Card>
         );
       })}
-      {(open === 'submit' ? canSubmitCr && !completed : open !== null && canApproveCr) && (
+      {open !== null && (
         <ChangeRequestDialog
           projectId={projectId}
           request={open === 'submit' ? null : open}
@@ -197,6 +200,7 @@ function ChangeRequestDialog({
   return (
     <PortalDialog
       open
+      closeOnOutsideClick={false}
       onClose={close}
       title={request ? 'Approve or reject change request' : 'Submit change request'}
       description={request ? `${request.number} · ${request.title}` : undefined}

@@ -16,6 +16,8 @@ interface PortalDialogProps {
   children: ReactNode;
   footer?: ReactNode;
   size?: 'default' | 'wide';
+  /** Set false for a dialog holding input, so a stray click on the backdrop cannot discard it. Escape still closes. */
+  closeOnOutsideClick?: boolean;
 }
 
 export function PortalDialog({ open, ...props }: PortalDialogProps) {
@@ -29,6 +31,7 @@ function OpenDialog({
   children,
   footer,
   size = 'default',
+  closeOnOutsideClick = true,
 }: Omit<PortalDialogProps, 'open'>) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
@@ -60,7 +63,7 @@ function OpenDialog({
         if (!event.currentTarget.open) onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (closeOnOutsideClick && event.target === event.currentTarget) onClose();
       }}
     >
       <div ref={setPanel} className={styles.panel}>

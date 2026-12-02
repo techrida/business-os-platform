@@ -72,6 +72,7 @@ function ShareFile({
   return (
     <PortalDialog
       open
+      closeOnOutsideClick={false}
       onClose={() => {
         if (!pending.current) close();
       }}
@@ -131,6 +132,8 @@ export function ProjectFiles({
   onShared: (item: PortalSharedDocument) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Closed for good once its grant goes: a later refresh that restores the grant does not reopen it, empty.
+  if (open && !canShare) setOpen(false);
   return (
     <div className={s.stack}>
       <div className={s.heading}>
@@ -163,9 +166,7 @@ export function ProjectFiles({
           </Card>
         );
       })}
-      {open && canShare && (
-        <ShareFile projectId={projectId} close={() => setOpen(false)} onShared={onShared} />
-      )}
+      {open && <ShareFile projectId={projectId} close={() => setOpen(false)} onShared={onShared} />}
     </div>
   );
 }
