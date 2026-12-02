@@ -671,6 +671,27 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     expect(result.checked).toBe(0);
   });
 
+  it.each([
+    ['made Founder', (id: string) => store.roles.set(id, ['founder'])],
+    ['signed in', (id: string) => store.signedIn.add(id)],
+  ] as const)(
+    'leaves alone a person %s after the candidates were listed',
+    async (_label, change) => {
+      await seed('z-changing');
+      const id = store.users.find((u) => u.zitadelUserId === 'z-changing')!.id;
+      const real = zitadel.hasSignInMethod.bind(zitadel);
+      vi.spyOn(zitadel, 'hasSignInMethod').mockImplementationOnce(async (zid: string) => {
+        change(id);
+        return real(zid);
+      });
+
+      const result = await mirror.reopenUnacceptedInvites();
+
+      expect(statusOf('z-changing')).toBe('active');
+      expect(result).toMatchObject({ reopened: 0, skipped: { changed_meanwhile: 1 } });
+    },
+  );
+
   it('leaves alone a person who signed in, has a sign-in method, is a service user, flagged, locked or inactive in ZITADEL', async () => {
     await seed('z-signed-in');
     store.signedIn.add(store.users.find((u) => u.zitadelUserId === 'z-signed-in')!.id);
