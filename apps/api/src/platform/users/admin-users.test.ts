@@ -1741,7 +1741,10 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
 
   it('refuses 409 invite_cancelled to reactivate a row whose invitation was cancelled, before ZITADEL', async () => {
     addUser(STAFF, { status: 'inactive', roles: [] });
-    Object.assign(store.users.find((u) => u.id === STAFF)!, { inviteCancelled: true });
+    Object.assign(
+      store.users.find((u) => u.id === STAFF)!,
+      { inviteCancelled: true },
+    );
     zitadel.users.delete(`z-${STAFF}`);
 
     const error = await act('reactivate', STAFF);
@@ -2931,7 +2934,9 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
         status: 'invited',
       }),
     );
-    expect(await sqlStore.findById(db, scope, referenced)).toMatchObject({ inviteCancelled: false });
+    expect(await sqlStore.findById(db, scope, referenced)).toMatchObject({
+      inviteCancelled: false,
+    });
     expect(await sqlStore.findById(db, scope, clean2)).toMatchObject({ inviteCancelled: false });
   });
 
