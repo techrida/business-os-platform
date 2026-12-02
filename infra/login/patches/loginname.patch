@@ -1,16 +1,18 @@
 diff --git i/apps/login/src/lib/actions/loginname.ts w/apps/login/src/lib/actions/loginname.ts
-index 331e7ee..c988df2 100644
+index 331e7ee..3e78fd5 100644
 --- i/apps/login/src/lib/actions/loginname.ts
 +++ w/apps/login/src/lib/actions/loginname.ts
-@@ -42,7 +42,10 @@ export type SendLoginnameCommand = {
+@@ -42,7 +42,12 @@ export type SendLoginnameCommand = {
  
  const ORG_SUFFIX_REGEX = /(?<=@)(.+)/;
  
 -export async function sendLoginname(command: SendLoginnameCommand) {
 +export async function sendLoginname(input: SendLoginnameCommand) {
 +  // A pasted login name often carries a space or line break around it; ZITADEL matches it exactly. Trim it once
-+  // here, so the lookup, the session and every redirect use the same value. Characters inside are kept.
-+  const command = { ...input, loginName: input.loginName.trim() };
++  // here, so the lookup, the session and every redirect use the same value. Characters inside are kept. A name of
++  // only whitespace is looked up as sent, never as an empty search.
++  const trimmed = input.loginName.trim();
++  const command = { ...input, loginName: trimmed === "" ? input.loginName : trimmed };
    const _headers = await headers();
    const { serviceConfig } = getServiceConfig(_headers);
  
