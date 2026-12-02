@@ -650,4 +650,20 @@ describe('email links go to Login V2 (PROD-U18)', () => {
     ]);
   });
 
+  it('sends the password reset with a Login V2 password/set link on the auth host', async () => {
+    await publicClient().sendPasswordReset('u-1');
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.passwordReset,
+        body: {
+          userId: 'u-1',
+          sendLink: {
+            notificationType: 'NOTIFICATION_TYPE_Email',
+            urlTemplate:
+              'https://auth.example.test/ui/v2/login/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}',
+          },
+        },
+      },
+    ]);
+  });
 });
