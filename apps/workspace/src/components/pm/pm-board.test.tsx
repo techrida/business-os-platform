@@ -394,11 +394,30 @@ it('switches among five layouts and renders the work item in each', async () => 
 });
 
 async function dropOutlineBeforePublish() {
+  await dropOutlineOnPublish('top');
+}
+
+async function dropOutlineOnReviewColumn() {
+  const source = adapter.sources.get(button('Write outline').closest('article')!)!();
+  const column = document.querySelector<HTMLElement>('section[aria-label="Review"]')!;
+  const target = adapter.targets.get(column)!({ input: { clientX: 0, clientY: 0 } });
+  await act(() => {
+    for (const drop of [...adapter.monitors])
+      drop({
+        source: { data: source },
+        location: { current: { dropTargets: [{ data: target }] } },
+      });
+    return Promise.resolve();
+  });
+}
+
+async function dropOutlineOnPublish(edge: 'top' | 'bottom') {
   const sourceCard = button('Write outline').closest('article')!;
   const targetCard = button('Publish notes').closest('article')!;
   vi.spyOn(targetCard, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 100, 80));
   const source = adapter.sources.get(sourceCard)!();
-  const target = adapter.targets.get(targetCard)!({ input: { clientX: 50, clientY: 101 } });
+  const clientY = edge === 'top' ? 101 : 179;
+  const target = adapter.targets.get(targetCard)!({ input: { clientX: 50, clientY } });
   await act(() => {
     for (const drop of [...adapter.monitors])
       drop({
@@ -421,6 +440,24 @@ it('posts the midpoint and current version when a card drops between two items i
     'Write outline',
   );
 });
+
+it.each([
+  ['drops below the last card', () => dropOutlineOnPublish('bottom')],
+  ['drops on the column below its cards', dropOutlineOnReviewColumn],
+] as const)(
+  'asks for the end of the column when a card %s, even past Number.MAX_SAFE_INTEGER',
+  async (_, drop) => {
+    const data = board();
+    data.workItems[2]!.sortOrder = Number.MAX_SAFE_INTEGER;
+    await mount(data);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 196605, version: 9 }),
+    );
+    fetchMock.mockResolvedValueOnce(Response.json(data.workItems));
+    await drop();
+    checkPost('move', { expectedVersion: 7, stateId: reviewId, position: 'end' });
+  },
+);
 
 it('explains the disabled assignee picker on keyboard focus for a non-manager and prevents assignment', async () => {
   await mount(board(false));
