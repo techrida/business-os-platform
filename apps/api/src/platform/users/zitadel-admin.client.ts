@@ -41,7 +41,7 @@ export const ZITADEL_ENDPOINTS = {
   listUsers: '/zitadel.user.v2.UserService/ListUsers',
   // VERIFIED (seed createHumanUser), minus the password: an invited user sets their own.
   createUser: '/zitadel.user.v2.UserService/CreateUser',
-  // UNVERIFIED: user v2 CreateInviteCode; body { userId, sendCode: {} } makes ZITADEL send the mail.
+  // UNVERIFIED: user v2 CreateInviteCode; body { userId, sendCode: { urlTemplate } } makes ZITADEL send the mail.
   createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
   listAuthorizations: '/zitadel.authorization.v2.AuthorizationService/ListAuthorizations',
@@ -71,6 +71,15 @@ export const ZITADEL_ENDPOINTS = {
   // holds policy.write on the staff org.
   orgLockoutPolicy: '/management/v1/policies/lockout',
 } as const;
+
+/** Where the login container serves Login V2 (infra/login/Dockerfile NEXT_PUBLIC_BASE_PATH). */
+const LOGIN_V2_BASE_PATH = '/ui/v2/login';
+/**
+ * The pages and query names the Login V2 app itself mails (ZITADEL v4.20.8 apps/login: verification-email.ts for the
+ * invite). Built by concatenation: URL would percent-encode the {{.X}} placeholders.
+ */
+const LOGIN_V2_INVITE_PATH =
+  '/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true';
 
 /** The org lockout-policy settings a caller pins (management v1 field names). */
 export interface OrgLockoutPolicy {
@@ -606,7 +615,10 @@ export class ZitadelAdminClient {
   /** Asks ZITADEL to mail the invite link (the user then sets a password and enrols TOTP). */
   async sendInviteCode(zitadelUserId: string): Promise<void> {
     assertWithinOperationDeadline();
-    await this.post(ZITADEL_ENDPOINTS.createInviteCode, { userId: zitadelUserId, sendCode: {} });
+    await this.post(ZITADEL_ENDPOINTS.createInviteCode, {
+      userId: zitadelUserId,
+      sendCode: { urlTemplate: this.loginV2Link(LOGIN_V2_INVITE_PATH) },
+    });
   }
 
   /** Shuts the user out of every sign-in (state INACTIVE) until reactivated. */
@@ -675,6 +687,20 @@ export class ZitadelAdminClient {
       userId: zitadelUserId,
       sendLink: { notificationType: 'NOTIFICATION_TYPE_Email' },
     });
+  }
+
+  /**
+   * A mail link template on the public auth host's Login V2. ZITADEL's own fallback is the v1 /ui/login page for an
+   * invite whatever the instance's loginV2 feature says (v4.20.8 user_notifier.go inviteCodeTemplate); the production
+   * auth host answers /ui/login with 404.
+   */
+  private loginV2Link(pathAndQuery: string): string {
+    const hostHeader = this.config.ZITADEL_HOST_HEADER;
+    const origin =
+      hostHeader === undefined
+        ? new URL(this.config.ZITADEL_API_URL).origin
+        : `https://${hostHeader}`;
+    return `${origin}${LOGIN_V2_BASE_PATH}${pathAndQuery}`;
   }
 
   private async authorizations(zitadelUserId: string) {
