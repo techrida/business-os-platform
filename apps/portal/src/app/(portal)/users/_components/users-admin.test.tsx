@@ -189,7 +189,7 @@ it('offers Cancel invitation on an invited row only, with the reason on any othe
   expect(off!.disabled).toBe(true);
   await interact(() => off!.parentElement!.focus());
   expect(document.querySelector('[role=tooltip]')?.textContent).toBe(
-    'Only invitations that haven’t been accepted can be cancelled',
+    'Only invitations that haven’t been accepted can be cancelled.',
   );
 });
 it('asks before cancelling an invitation, then removes the row and confirms', async () => {
@@ -200,7 +200,7 @@ it('asks before cancelling an invitation, then removes the row and confirms', as
   expect(dialog.textContent).toContain(
     'Jan Rai won’t be able to use their invitation link. You can invite them again later.',
   );
-  expect(button('Cancel', dialog)).toBeTruthy();
+  expect(button('Keep invitation', dialog)).toBeTruthy();
   expect(fetchMock).not.toHaveBeenCalled();
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
   await click('Cancel invitation', host.querySelector('dialog footer')!);

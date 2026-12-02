@@ -97,7 +97,7 @@ it('an active person with an email shows every action live, each in its own slot
   );
 });
 
-const NOT_INVITED = 'Only invitations that haven’t been accepted can be cancelled';
+const NOT_INVITED = 'Only invitations that haven’t been accepted can be cancelled.';
 
 const MUTED: {
   name: string;
@@ -375,7 +375,7 @@ it('Cancel invitation asks first, then cancels, toasts and closes', async () => 
     'Asha won’t be able to use their invitation link. You can invite them again later.',
   );
   expect(actions.cancelInviteAction).not.toHaveBeenCalled();
-  expect(buttonNamed(dialog!, 'Cancel')).not.toBeNull();
+  expect(buttonNamed(dialog!, 'Keep invitation')).not.toBeNull();
 
   await click(buttonNamed(dialog!, 'Cancel invitation'));
 
