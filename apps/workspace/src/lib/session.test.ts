@@ -716,16 +716,14 @@ describe('safeReturnTo', () => {
     expect(safeReturnTo(path)).toBe(path);
   });
 
-  it.each([
-    ['/search?q=50%25'],
-    ['/files/100%25'],
-    ['/search?q=50%'],
-    ['/a/../b?q=%25'],
-  ])('is stable when applied again to its own answer for %s', (raw) => {
-    const once = safeReturnTo(raw);
-    expect(once).not.toBe('/');
-    expect(safeReturnTo(once)).toBe(once);
-  });
+  it.each([['/search?q=50%25'], ['/files/100%25'], ['/search?q=50%'], ['/a/../b?q=%25']])(
+    'is stable when applied again to its own answer for %s',
+    (raw) => {
+      const once = safeReturnTo(raw);
+      expect(once).not.toBe('/');
+      expect(safeReturnTo(once)).toBe(once);
+    },
+  );
 
   it('is stable for a long path that normalising makes longer than the limit', () => {
     // Normalising percent-encodes spaces and non-ASCII, so 1,503 characters can come back as 4,503.
