@@ -9,6 +9,7 @@ import { __resetEnvForTests } from './env';
 import {
   __resetOidcForTests,
   __setOidcRedisForTests,
+  awaitLoginOutcome,
   beginLogin,
   completeLogin,
   endSessionUrl,
@@ -22,6 +23,7 @@ import {
   SIGNED_IN_COOKIE,
   SIGNED_OUT_COOKIE,
   SIGNED_OUT_COOKIE_MAX_AGE,
+  settleLogin,
   StaleSignInError,
 } from './oidc';
 import { __setRedisForTests } from './session';
@@ -440,6 +442,83 @@ describe('completeLogin', () => {
 
 // ZITADEL v4.20.1 checks prompt=login only in its login UI. Its server links any live session to the request, so
 // a session picked from the account list would come back here with the old auth_time.
+describe('awaitLoginOutcome', () => {
+  const SESSION_ID = 's'.repeat(43);
+
+  async function claimed(): Promise<{ state: string; binding: string; callback: URL }> {
+    const { url, binding } = await beginLogin({ returnTo: '/orders' });
+    const state = url.searchParams.get('state') ?? '';
+    const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
+    vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
+      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
+    );
+    await completeLogin(callback, binding);
+    return { state, binding, callback };
+  }
+
+  it('hands a twin in the same browser the outcome its winner settled, session included', async () => {
+    const { state, binding } = await claimed();
+    await settleLogin(state, binding, {
+      signedIn: true,
+      location: '/orders',
+      sessionId: SESSION_ID,
+    });
+
+    expect(await awaitLoginOutcome(state, binding)).toEqual({
+      signedIn: true,
+      location: '/orders',
+      sessionId: SESSION_ID,
+    });
+    // CR-13: the raw session id never sits in Valkey.
+    expect(await redis.get(`pt:oidc:redeem:${state}`)).not.toContain(SESSION_ID);
+  });
+
+  it('waits while the winner is still running', async () => {
+    const { state, binding } = await claimed();
+    const twin = awaitLoginOutcome(state, binding);
+    setTimeout(() => {
+      void settleLogin(state, binding, { signedIn: true, location: '/orders' });
+    }, 150);
+    expect(await twin).toEqual({ signedIn: true, location: '/orders' });
+  });
+
+  it('gives up when the winner never settles', async () => {
+    const { state, binding } = await claimed();
+    expect(await awaitLoginOutcome(state, binding, 250)).toBeNull();
+  });
+
+  it('gives nothing to a browser without that login cookie, or with another one', async () => {
+    const { state, binding } = await claimed();
+    await settleLogin(state, binding, {
+      signedIn: true,
+      location: '/orders',
+      sessionId: SESSION_ID,
+    });
+
+    expect(await awaitLoginOutcome(state, undefined)).toBeNull();
+    expect(await awaitLoginOutcome(state, 'x'.repeat(43))).toBeNull();
+  });
+
+  it('answers at once for an unknown, missing or malformed state', async () => {
+    const started = performance.now();
+    expect(await awaitLoginOutcome('a'.repeat(43), 'b'.repeat(43))).toBeNull();
+    expect(await awaitLoginOutcome(null, 'b'.repeat(43))).toBeNull();
+    expect(await awaitLoginOutcome('bad state!', 'b'.repeat(43))).toBeNull();
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it('records a failed redemption for its twin, with no location and not signed in', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/orders' });
+    const state = url.searchParams.get('state') ?? '';
+    vi.mocked(client.authorizationCodeGrant).mockRejectedValue(new Error('nonce mismatch'));
+    await expect(
+      completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), binding),
+    ).rejects.toThrow('nonce mismatch');
+
+    expect(await awaitLoginOutcome(state, binding)).toEqual({ signedIn: false });
+  });
+});
+
 describe('completeLogin after a freshSignIn login', () => {
   const NOW = T0 / 1000;
 
