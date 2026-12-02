@@ -285,6 +285,30 @@ beforeEach(() => {
 });
 
 describe('UserMirror.apply against Postgres', () => {
+  it('reopens an active row with no request recorded whose ZITADEL user has no sign-in method, and only that one', async () => {
+    const flipped = await fixture('active');
+    const seen = await fixture('active');
+    await store.recordActivity(seen.scope, adminActor(seen.userId));
+    const zitadel = new FakeZitadel();
+    for (const f of [flipped, seen]) {
+      zitadel.users.set(f.zitadelUserId, zUser(f.zitadelUserId, { orgId: f.zitadelOrgId }));
+    }
+    const mirror = new UserMirror(
+      db,
+      store,
+      zitadel.asClient(),
+      fakeQueue() as unknown as Queue<UsersSyncData>,
+    );
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    expect(await store.findById(db, flipped.scope, flipped.userId)).toMatchObject({
+      status: 'invited',
+    });
+    expect(await store.findById(db, seen.scope, seen.userId)).toMatchObject({ status: 'active' });
+    expect(result.complete).toBe(true);
+  }, 60_000);
+
   it('re-reads ZITADEL with no transaction open and does not write over an admin lock that committed meanwhile', async () => {
     // Reactivated in the console: ZITADEL says active, the row says inactive.
     const f = await fixture('inactive');
