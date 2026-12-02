@@ -219,7 +219,9 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
           (other) =>
             other.id !== item.id && other.stateId === stateId && other.sortOrder === drop.sortOrder,
         );
-        changed(moved, moved.version > item.version + 1 || collided);
+        // A different stored order means the server met a tie this board has not seen.
+        const placedElsewhere = moved.sortOrder !== drop.sortOrder;
+        changed(moved, moved.version > item.version + 1 || collided || placedElsewhere);
       },
     );
   }

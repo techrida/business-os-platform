@@ -295,8 +295,9 @@ it('loads priority groups and keeps saved target-date order when switching to Ka
   };
   await dropOnColumn('To do');
   expect(fetchMock).not.toHaveBeenCalled();
+  // Not ordered by sort order, so the card goes to the end: one step past Publish notes (220).
   fetchMock.mockResolvedValueOnce(
-    Response.json({ ...data.workItems[0], stateId: reviewId, version: 8 }),
+    Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 65755, version: 8 }),
   );
   await dropOnColumn('Review');
   expect(fetchMock.mock.calls[0]?.[0]).toBe(workPath + '/draft/move');
