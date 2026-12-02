@@ -785,6 +785,24 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     expect(list).not.toHaveBeenCalled();
   });
 
+  it('starts afresh from a marker with impossible progress (negative or fractional passes, non-integer counts)', async () => {
+    await seed('z-stuck');
+    vi.spyOn(zitadel, 'hasSignInMethod').mockRejectedValue(new Error('ZITADEL 503'));
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    for (const marker of [
+      '{"passes":-100,"failures":{}}',
+      '{"passes":2.5,"failures":{}}',
+      '{"passes":1,"failures":{"z-stuck":"2"}}',
+    ]) {
+      store.cursors.set(REOPEN_INVITES_DONE, marker);
+      await mirror.reopenUnacceptedInvitesOnce();
+      expect(JSON.parse(store.cursors.get(REOPEN_INVITES_DONE)!)).toEqual({
+        passes: 1,
+        failures: { 'z-stuck': 1 },
+      });
+    }
+  });
+
   it('runs again once an admin clears the gave-up marker', async () => {
     await seed('z-flipped');
     store.cursors.set(REOPEN_INVITES_DONE, 'gave-up');
