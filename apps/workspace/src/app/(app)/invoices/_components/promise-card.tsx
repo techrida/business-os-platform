@@ -96,7 +96,8 @@ export function PromiseCard({
             <CappedList
               title="Earlier promises to pay"
               limit={HISTORY_SHOWN}
-              className={styles.clamped}
+              // Notes are cut short only where View all shows them in full.
+              className={history.length > HISTORY_SHOWN ? styles.clamped : undefined}
               items={history.map((p) => {
                 const status = STATUS[p.status as keyof typeof STATUS];
                 return {
