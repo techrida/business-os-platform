@@ -209,6 +209,7 @@ export function UserDialog({
           <Button
             type="submit"
             form={formId}
+            variant={action.kind === 'cancel' ? 'destructive' : 'primary'}
             disabled={saving || (action.kind === 'role' && role === action.user.role)}
           >
             {saving ? (action.kind === 'cancel' ? 'Cancelling…' : 'Saving…') : submitLabel}
