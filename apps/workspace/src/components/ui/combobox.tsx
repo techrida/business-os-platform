@@ -8,10 +8,11 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  useLayoutEffect,
   type KeyboardEvent,
   type Ref,
 } from 'react';
-import { Popover } from 'react-aria-components';
+import { Overlay, useOverlayPosition } from 'react-aria';
 
 import {
   ADD_OPTION_ID,
@@ -169,11 +170,42 @@ export function Combobox({
   );
   const optionId = (id: string) => `${base}-o-${optionIndices.get(id) ?? 'add'}`;
   const rootRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const triggerRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const internalInputRef = useRef<HTMLInputElement>(null);
-  const popoverRef = useRef<HTMLElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const container = usePopoverContainer();
+  const position = useOverlayPosition({
+    ...dropdownPopoverProps(container),
+    targetRef: triggerRef,
+    overlayRef: popoverRef,
+    isOpen: open,
+  });
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current;
+    const panel = popoverRef.current;
+    if (!open || !trigger || !panel) return;
+    const syncWidth = () =>
+      panel.style.setProperty('--trigger-width', `${trigger.getBoundingClientRect().width}px`);
+    syncWidth();
+    const observer = new ResizeObserver(syncWidth);
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [open]);
+  // Focusing an offscreen field can deliver an ancestor scroll after typing has opened its list.
+  useEffect(() => {
+    if (!open) return;
+    const reposition = (event: Event) => {
+      if (
+        event.target === window ||
+        (event.target instanceof Node && event.target.contains(triggerRef.current))
+      ) {
+        position.updatePosition();
+      }
+    };
+    window.addEventListener('scroll', reposition, true);
+    return () => window.removeEventListener('scroll', reposition, true);
+  }, [open, position]);
   useImperativeHandle<HTMLInputElement | null, HTMLInputElement | null>(
     inputRef,
     () => internalInputRef.current,
@@ -367,7 +399,7 @@ export function Combobox({
       <Control
         ref={(node: HTMLInputElement | HTMLTextAreaElement | null) => {
           internalInputRef.current = node instanceof HTMLInputElement ? node : null;
-          textareaRef.current = node instanceof HTMLTextAreaElement ? node : null;
+          triggerRef.current = node;
         }}
         id={id}
         maxLength={maxLength}
@@ -426,79 +458,80 @@ export function Combobox({
       <div className="sr-only" role="status" aria-live="polite">
         {announcement}
       </div>
-      <Popover
-        ref={popoverRef}
-        triggerRef={inlineEdit?.multiline ? textareaRef : internalInputRef}
-        isOpen={open}
-        onOpenChange={(next) => {
-          if (!next) {
-            if (inlineEdit && searching !== null) inlineEdit.onType(searching);
-            close();
-          }
-        }}
-        isNonModal
-        className={`${selectStyles.popover ?? ''} ${styles.popover ?? ''}`}
-        {...dropdownPopoverProps(container)}
-      >
-        <div
-          ref={listRef}
-          id={listId}
-          role="listbox"
-          aria-label={label}
-          aria-labelledby={labelledBy}
-          className={styles.list}
-          // Clicking an option must not blur the input, or the list would close before the click lands.
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {layout.groups.map((group) => {
-            const items = group.options.map((o) => (
-              <div
-                key={o.id}
-                id={optionId(o.id)}
-                role="option"
-                aria-selected={o.id === value}
-                aria-disabled={o.disabled || undefined}
-                className={[styles.option, o.id === live ? styles.active : undefined]
-                  .filter(Boolean)
-                  .join(' ')}
-                onMouseMove={() => {
-                  if (!o.disabled && o.id !== live) setActiveId(o.id);
-                }}
-                onClick={() => {
-                  if (!o.disabled) choose(o.id);
-                }}
-              >
-                <span className={styles.optionText}>
-                  <span className={styles.name}>{o.label}</span>
-                  {o.description ? <span className={styles.meta}>{o.description}</span> : null}
-                  {o.disabled && o.disabledReason ? (
-                    <span className={styles.meta}>{o.disabledReason}</span>
-                  ) : null}
-                </span>
-                {o.id === value ? <Icon name="check" size={20} className={styles.check} /> : null}
-              </div>
-            ));
-            return group.label === null || group.label === '' ? (
-              <div key="flat" role="presentation" className={styles.groupItems}>
-                {items}
-              </div>
-            ) : (
-              <div
-                key={group.key}
-                role="group"
-                aria-labelledby={`${base}-g-${group.key}`}
-                className={styles.groupItems}
-              >
-                <div id={`${base}-g-${group.key}`} role="presentation" className={styles.group}>
-                  {group.label}
-                </div>
-                {items}
-              </div>
-            );
-          })}
-        </div>
-        {message ? <p className={styles.message}>{message}</p> : null}
-      </Popover>
+      {open && (
+        <Overlay {...(container && { portalContainer: container })}>
+          <div
+            ref={popoverRef}
+            data-placement={position.placement}
+            className={`${selectStyles.popover ?? ''} ${styles.popover ?? ''}`}
+            style={{
+              ...position.overlayProps.style,
+              ...(container && { position: 'absolute' }),
+            }}
+          >
+            <div
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              aria-label={label}
+              aria-labelledby={labelledBy}
+              className={styles.list}
+              // Clicking an option must not blur the input, or the list would close before the click lands.
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              {layout.groups.map((group) => {
+                const items = group.options.map((o) => (
+                  <div
+                    key={o.id}
+                    id={optionId(o.id)}
+                    role="option"
+                    aria-selected={o.id === value}
+                    aria-disabled={o.disabled || undefined}
+                    className={[styles.option, o.id === live ? styles.active : undefined]
+                      .filter(Boolean)
+                      .join(' ')}
+                    onMouseMove={() => {
+                      if (!o.disabled && o.id !== live) setActiveId(o.id);
+                    }}
+                    onClick={() => {
+                      if (!o.disabled) choose(o.id);
+                    }}
+                  >
+                    <span className={styles.optionText}>
+                      <span className={styles.name}>{o.label}</span>
+                      {o.description ? <span className={styles.meta}>{o.description}</span> : null}
+                      {o.disabled && o.disabledReason ? (
+                        <span className={styles.meta}>{o.disabledReason}</span>
+                      ) : null}
+                    </span>
+                    {o.id === value ? (
+                      <Icon name="check" size={20} className={styles.check} />
+                    ) : null}
+                  </div>
+                ));
+                return group.label === null || group.label === '' ? (
+                  <div key="flat" role="presentation" className={styles.groupItems}>
+                    {items}
+                  </div>
+                ) : (
+                  <div
+                    key={group.key}
+                    role="group"
+                    aria-labelledby={`${base}-g-${group.key}`}
+                    className={styles.groupItems}
+                  >
+                    <div id={`${base}-g-${group.key}`} role="presentation" className={styles.group}>
+                      {group.label}
+                    </div>
+                    {items}
+                  </div>
+                );
+              })}
+            </div>
+            {message ? <p className={styles.message}>{message}</p> : null}
+          </div>
+        </Overlay>
+      )}
     </div>
   );
 }
