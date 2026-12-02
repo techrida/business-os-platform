@@ -224,6 +224,7 @@ export function toCustomerInvoiceView(
   extras: CustomerInvoiceExtras,
 ): CustomerInvoiceView {
   return CustomerInvoiceViewSchema.parse({
+    supplyType: invoice.supplyType,
     id: invoice.id,
     kind: invoice.kind,
     number: invoice.number,
@@ -238,6 +239,9 @@ export function toCustomerInvoiceView(
       .map((l) => ({
         lineNo: l.lineNo,
         description: l.description,
+        kind: l.supplyKind,
+        hsCode: l.hsCode,
+        hsDescription: l.hsDescription,
         uom: l.uom,
         quantity: trimZeros(l.quantity),
         unitPrice: l.unitPrice,

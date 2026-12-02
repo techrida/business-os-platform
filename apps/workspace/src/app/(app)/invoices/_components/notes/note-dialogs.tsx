@@ -1,5 +1,10 @@
 'use client';
+import { documentLine } from '../../new/lines';
 
+import { validateSalesLines } from '@/lib/sales-line-validation';
+import { formatHsCode } from '@bos/contracts';
+import { supplyLabels } from '@/components/p2/supply-type-picker';
+import type { ClassificationProps } from '@/components/p2/line-classification-fields';
 import type { Currency, TaxCode } from '@bos/contracts';
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
@@ -147,6 +152,7 @@ export interface CreditLineSource {
   lineNo: number;
   description: string;
   uom: string;
+  hsCode?: string | null;
   quantity: string;
 }
 
@@ -203,7 +209,8 @@ function CreditLines({
         <li key={line.lineNo} className={styles.creditLine}>
           <div className={styles.creditText}>
             <span className={styles.creditName}>
-              {line.lineNo}. {line.description}
+              {line.lineNo}. {line.description}{' '}
+              {line.hsCode && <small>HS code {formatHsCode(line.hsCode)}</small>}
             </span>
             <span
               className={styles.creditHeld}
@@ -265,10 +272,13 @@ function CreditQuantity({
 export function DebitNoteDialog({
   name,
   currency,
+  options,
+  supplyType,
   taxCodes,
   ...rest
-}: NoteProps & { currency: Currency; taxCodes: readonly TaxCode[] | null }) {
+}: NoteProps & ClassificationProps & { currency: Currency; taxCodes: readonly TaxCode[] | null }) {
   const { lines, setLine, add, remove } = useLines(1);
+  const validationErrors = validateSalesLines(lines, supplyType, options);
   return (
     <NoteForm
       {...rest}
@@ -276,22 +286,30 @@ export function DebitNoteDialog({
       title={`Debit note for ${name}`}
       description="Add the items that were undercharged. Finance issues the note after review."
       action={createDebitNoteAction}
-      lines={lines}
+      lines={lines.map((line) => documentLine(line, supplyType, options?.hsMode !== 'off'))}
       confirmLabel="Create debit note"
       pendingWords="Creating"
       reasonHint="Kept on the note and shown to the approvers."
-      disabled={taxCodes === null || taxCodes.length === 0}
+      disabled={
+        taxCodes === null || taxCodes.length === 0 || Object.keys(validationErrors).length > 0
+      }
     >
       {(state) => (
-        <LinesEditor
-          lines={lines}
-          currency={currency}
-          taxCodes={taxCodes}
-          errors={state.errors}
-          onChange={setLine}
-          onAdd={add}
-          onRemove={remove}
-        />
+        <>
+          {' '}
+          {supplyType && <small>{supplyLabels[supplyType]}</small>}
+          <LinesEditor
+            options={options}
+            supplyType={supplyType}
+            lines={lines}
+            currency={currency}
+            taxCodes={taxCodes}
+            errors={{ ...validationErrors, ...state.errors }}
+            onChange={setLine}
+            onAdd={add}
+            onRemove={remove}
+          />
+        </>
       )}
     </NoteForm>
   );

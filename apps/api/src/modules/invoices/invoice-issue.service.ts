@@ -1,3 +1,5 @@
+import { SalesClassificationService } from '../sales-classification/classification.service';
+import { lineTail, headerTail } from '../sales-classification/hash-tail';
 // InvoiceIssueService: THE issue entry point of an invoice (P3 units U10 and U6). The route is
 // `POST /v1/invoices/:id/issue` and needs `invoice.issue`. It locks the invoice, then switches on its kind:
 // - `proforma` (U10, plan A12): draft -> issued with a PI number, no approval, no open item, no posting event;
@@ -574,8 +576,12 @@ export class InvoiceIssueService {
       .from(invoiceLines)
       .where(child(invoiceLines))
       .orderBy(asc(invoiceLines.lineNo));
+    if (invoice.kind === 'proforma' && invoice.status === 'draft') {
+      await SalesClassificationService.assertGate(tx, scope, 'authored', lines);
+    }
     const tax = await tx.select().from(invoiceTaxSummary).where(child(invoiceTaxSummary));
     return canonicalSha256({
+      ...headerTail(invoice),
       kind: invoice.kind,
       number: issued.number,
       issueDate: issued.issueDate,
@@ -593,6 +599,7 @@ export class InvoiceIssueService {
         l.gross,
         l.discountAlloc,
         l.taxable,
+        ...lineTail(l),
       ]),
       taxSummary: tax
         .map((t) => [t.taxCodeId, t.label, t.rate, t.base, t.tax])

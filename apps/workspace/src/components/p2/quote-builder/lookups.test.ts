@@ -53,6 +53,7 @@ describe('loadLookups', () => {
   it('keeps a failed tax lookup distinct from an empty list without losing other lookups', async () => {
     tax.listTaxCodes.mockRejectedValue(new Error('unavailable'));
     expect(await loadLookups(session, 'customer')).toEqual({
+      options: null,
       taxCodes: null,
       paymentTerms: [],
       contacts: [],

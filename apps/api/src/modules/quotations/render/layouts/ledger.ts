@@ -42,7 +42,7 @@ export const ledger: LayoutRenderer = (ctx) => {
   <div class="pad top">
     <section class="masthead">
       ${brandMark(ctx)}
-      <div class="doc">${title()}<p class="number">${docRef(ctx.view)}</p>${statusBadge(ctx.view)}</div>
+      <div class="doc">${title(ctx)}<p class="number">${docRef(ctx.view)}</p>${statusBadge(ctx.view)}</div>
     </section>
     <section class="trio">
       <div><h2>Quotation by</h2>${issuerParty(ctx)}</div>

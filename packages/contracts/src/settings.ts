@@ -1,6 +1,7 @@
 // The settings an admin may change, each with the schema its value must satisfy.
 // Serves the NFR "configuration changes are versioned": the API validates against SETTINGS before
 // writing a new row, so a bad value can never become the current one.
+import { HsCodePolicySchema } from './sales-classification.js';
 import { z } from 'zod';
 
 import { SlaSpecSchema } from './approvals.js';
@@ -81,6 +82,7 @@ export const DELIVERY_HOLD_SETTING_DEFAULTS = {
 };
 
 export const SETTINGS = {
+  'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
   'approvals.sla_defaults': SlaSpecSchema,
   /** Currencies a document may use. NPR is the books' currency, so it can never be switched off. */
@@ -187,6 +189,7 @@ export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]>;
  */
 export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } = {
   'currency.enabled': ['NPR', 'INR', 'USD'],
+  'tax.hs_code': { mode: 'optional' },
   'tax.vat_rate': '13',
   'numbering.memo_prefix': 'MEMO',
   // The schema fills in its own defaults (24 h, 72 h, founder), so the two never drift apart.

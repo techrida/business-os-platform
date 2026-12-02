@@ -182,7 +182,8 @@ test('the accountant can save, reopen, and submit a manual invoice', async ({
 
     const description = `Invoice draft workflow ${Date.now()}`;
     await page.getByLabel('Why is there no sales order?').fill('One-time staff training');
-    await page.getByLabel('Description (line 1)').fill(description);
+    await page.getByRole('combobox', { name: 'Title (line 1)', exact: true }).fill(description);
+    await chooseOption(selectByLabel(page, 'Type (line 1)'), 'service');
     await page.getByLabel('Unit (line 1)').fill('hr');
     await page.getByLabel('Quantity (line 1)').fill('2');
     await page.getByLabel('Unit price (NPR) (line 1)').fill('125.00');

@@ -47,6 +47,7 @@ async function mount(
     <ManualInvoiceForm
       action={action}
       customers={customers}
+      options={{ titles: [], defaults: [], units: ['pcs'], hsMode: 'off', hsCodes: [] }}
       taxCodes={[]}
       enabledCurrencies={['NPR']}
       idempotencyKey="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -298,6 +299,9 @@ describe('the discount percent and amount', () => {
       });
     });
     const { box, form, container } = await mount(action);
+    await click(container.querySelector('[role="radio"][value="service"]'));
+    await fill(box('Unit (line'), 'pcs');
+    await blur(box('Unit (line'));
     await fill(box('Unit price (NPR)'), '5000');
     await fill(box('Discount %'), '10');
     await submit(container);
@@ -322,5 +326,42 @@ describe('the discount percent and amount', () => {
     expect(box('Discount amount (NPR)').getAttribute('aria-invalid')).toBe('true');
     // No percentage over 100 is shown for it.
     expect(box('Discount %').value).toBe('');
+  });
+});
+
+describe('saving an incomplete invoice', () => {
+  const refuse = (errors: Record<string, string>) =>
+    vi.fn((_prev: InvoiceFormState, _data: FormData) =>
+      Promise.resolve<InvoiceFormState>({ key: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', errors }),
+    );
+
+  it('lets the action name the rest of the form and adds the missing line type', async () => {
+    const action = refuse({
+      customerId: 'Choose the customer.',
+      manualReason:
+        'Say why this invoice is raised without a sales order. It stays on the invoice.',
+    });
+    const { container } = await mount(action);
+    await submit(container);
+    await settle();
+
+    expect(action).toHaveBeenCalledTimes(1);
+    const text = container.textContent ?? '';
+    expect(text).toContain('Choose the customer.');
+    expect(text).toContain('Say why this invoice is raised without a sales order.');
+    expect(text).toContain('Choose a line type.');
+  });
+
+  it("keeps the action's wording for an empty unit", async () => {
+    const action = refuse({ 'lines.0.uom': 'Enter the unit, such as pcs or hrs.' });
+    const { container, box } = await mount(action);
+    await fill(box('Unit (line'), '');
+    await blur(box('Unit (line'));
+    await submit(container);
+    await settle();
+
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Enter the unit, such as pcs or hrs.');
+    expect(container.textContent).not.toContain('Enter a unit of up to 20 characters.');
   });
 });

@@ -185,6 +185,7 @@ async function issuedInvoice(): Promise<string> {
     {
       customerId: f.customerPartyId,
       currency: 'NPR',
+      supplyType: 'service' as const,
       manualReason: 'Consulting delivered without a sales order',
       lines: [
         {
@@ -217,6 +218,7 @@ async function issuedTwoLineInvoice(): Promise<string> {
     {
       customerId: f.customerPartyId,
       currency: 'NPR',
+      supplyType: 'service' as const,
       manualReason: 'Two equal lines',
       lines: [line('Design'), line('Build')],
     },
@@ -624,6 +626,7 @@ describe('credit-note issue: a foreign-currency invoice credited in tiny steps (
         {
           customerId: f.customerPartyId,
           currency: 'INR',
+          supplyType: 'service' as const,
           manualReason: 'Sub-cent foreign-currency invoice',
           lines: [
             {

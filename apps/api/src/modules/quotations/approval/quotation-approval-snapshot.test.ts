@@ -231,10 +231,28 @@ describe('materialFieldsOf and the content hash', () => {
 
   it('hashes the same input to the same 32 bytes', () => {
     const a = contentSha256(material());
+    expect(a.toString('hex')).toBe(
+      '880195ac5b89d8d4612fc3ea3c3c12baf244405bba1b483627b34ea9148e6ce8',
+    );
     const b = contentSha256(material(versionRowOf(golden()), golden()));
     expect(Buffer.isBuffer(a)).toBe(true);
     expect(a).toHaveLength(32);
     expect(a.equals(b)).toBe(true);
+  });
+
+  it('hashes the stored goods classification and omits null legacy columns', () => {
+    const hash = (supplyKind: 'goods' | null, hsDescription: string | null) => {
+      const lines = priced.lines.map((line) => ({
+        ...line,
+        supplyKind,
+        hsCode: supplyKind ? '84713000' : null,
+        hsDescription,
+      }));
+      return contentSha256(materialFieldsOf(versionRowOf(priced), lines, priced.taxSummary));
+    };
+    expect(hash(null, null)).toEqual(contentSha256(material()));
+    expect(hash('goods', 'Portable computers')).not.toEqual(hash(null, null));
+    expect(hash('goods', 'Portable computers')).not.toEqual(hash('goods', 'Computers'));
   });
 
   it('does not depend on the order of lines or tax summary rows', () => {

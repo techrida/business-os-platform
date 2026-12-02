@@ -1,3 +1,4 @@
+import { formatHsCode } from '@bos/contracts';
 import { randomUUID } from 'node:crypto';
 
 import type { SalesOrderDetail, ScheduleLineStatus } from '@bos/contracts';
@@ -108,8 +109,13 @@ function deliveryFact(data: SalesOrderDetail, reloadHref: string): Fact['value']
   );
 }
 
+const supplyLabels = { goods: 'Goods', service: 'Services', mixed: 'Goods and services' };
+
 function summaryFacts(order: Order, delivery: Fact['value']): Fact[] {
   return [
+    ...(order.supplyType
+      ? [{ key: 'supplyType', label: 'Supply type', value: supplyLabels[order.supplyType] }]
+      : []),
     {
       key: 'customer',
       label: 'Customer',
@@ -170,6 +176,7 @@ function NprSnapshot({ order, numberSystems }: { order: Order; numberSystems: Nu
 }
 
 function Lines({ data, numberSystems }: { data: SalesOrderDetail; numberSystems: NumberSystems }) {
+  const showHs = data.lines.some((line) => line.hsCode);
   const { currency } = data.order;
   return (
     <Panel title="Order lines" description="Items from the accepted quotation.">
@@ -181,6 +188,7 @@ function Lines({ data, numberSystems }: { data: SalesOrderDetail; numberSystems:
             <tr>
               <Th align="end">No.</Th>
               <Th>Item</Th>
+              {showHs && <Th>HS code</Th>}
               <Th align="end">Quantity</Th>
               <Th align="end">Unit price</Th>
               <Th align="end">Gross</Th>
@@ -197,6 +205,7 @@ function Lines({ data, numberSystems }: { data: SalesOrderDetail; numberSystems:
                 <Td>
                   <div className={local.description}>{line.description}</div>
                 </Td>
+                {showHs && <Td>{line.hsCode ? formatHsCode(line.hsCode) : '—'}</Td>}
                 <Td align="end" nowrap>
                   {line.quantity} {line.uom}
                 </Td>

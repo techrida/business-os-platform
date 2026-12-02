@@ -81,3 +81,5 @@ export * from './schema/projects.js';
 export * from './schema/pm.js';
 
 export * from './schema/verification-review.js';
+
+export * from './schema/sales-reference.js';

@@ -1,3 +1,11 @@
+import {
+  AdminUnitSchema,
+  AdminHsCodeSchema,
+  AdminSalesLineTitleSchema,
+  AdminSalesLineDefaultSchema,
+  SalesLineSuggestionsSchema,
+  SalesLineOptionsSchema,
+} from '@bos/contracts';
 import 'server-only';
 
 import {
@@ -19,7 +27,7 @@ import type { Session } from './session';
 // Tax codes and payment terms as Settings edits them (F1-Q49): settings.finance.write or admin.settings.write. Every
 // call carries the staff session and every answer is parsed with the contracts' schemas.
 
-const json = (method: 'POST' | 'PATCH', body: unknown): RequestInit => ({
+const json = (method: 'POST' | 'PATCH' | 'DELETE', body: unknown): RequestInit => ({
   method,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
@@ -83,5 +91,49 @@ export function updatePaymentTerm(
     `/v1/admin/payment-terms/${seg(id)}`,
     AdminPaymentTermSchema,
     json('PATCH', body),
+  );
+}
+
+export function listSalesLineOptions(session: Session) {
+  return call(session, '/v1/sales-line-options', SalesLineOptionsSchema);
+}
+
+const lists = {
+  titles: { path: 'sales-line-titles', schema: AdminSalesLineTitleSchema },
+  hs: { path: 'hs-codes', schema: AdminHsCodeSchema },
+  units: { path: 'units', schema: AdminUnitSchema },
+  defaults: { path: 'sales-line-defaults', schema: AdminSalesLineDefaultSchema },
+};
+export async function loadCatalog(session: Session) {
+  const [titles, hs, units, defaults, suggestions] = await Promise.all([
+    call(session, '/v1/admin/' + lists.titles.path, lists.titles.schema.array()),
+    call(session, '/v1/admin/' + lists.hs.path, lists.hs.schema.array()),
+    call(session, '/v1/admin/' + lists.units.path, lists.units.schema.array()),
+    call(session, '/v1/admin/' + lists.defaults.path, lists.defaults.schema.array()),
+    call(session, '/v1/admin/sales-line-suggestions', SalesLineSuggestionsSchema),
+  ]);
+  return { titles, hs, units, defaults, suggestions };
+}
+export async function writeCatalog(
+  session: Session,
+  table: keyof typeof lists,
+  id: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  body: unknown,
+) {
+  const { path, schema } = lists[table];
+  await call<unknown>(
+    session,
+    '/v1/admin/' + path + (id ? '/' + seg(id) : ''),
+    method === 'DELETE' ? z.undefined() : schema,
+    json(method, body),
+  );
+}
+export async function resolveSuggestion(session: Session, id: string, promote: boolean) {
+  await call(
+    session,
+    '/v1/admin/sales-line-suggestions/' + seg(id) + (promote ? '/add' : ''),
+    z.undefined(),
+    json(promote ? 'POST' : 'DELETE', {}),
   );
 }

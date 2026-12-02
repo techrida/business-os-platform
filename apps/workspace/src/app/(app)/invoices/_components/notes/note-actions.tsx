@@ -1,3 +1,4 @@
+import type { SalesLineOptions } from '@bos/contracts';
 import { randomUUID } from 'node:crypto';
 
 import type { Currency, InvoiceDto, InvoiceLineDto, TaxCode } from '@bos/contracts';
@@ -16,21 +17,27 @@ import { CreditNoteDialog, DebitNoteDialog } from './note-dialogs';
 export function InvoiceNoteActions({
   invoice,
   lines,
+  options,
   taxCodes,
   gates,
 }: {
-  invoice: Pick<InvoiceDto, 'id' | 'number'> & { currency: Currency };
+  invoice: Pick<InvoiceDto, 'id' | 'number'> & {
+    currency: Currency;
+    supplyType?: InvoiceDto['supplyType'];
+  };
   /** The original invoice's lines: a credit note names them and a quantity each. */
   lines: readonly InvoiceLineDto[];
   /** null when the list failed to load: the debit note then says so and cannot be created. */
+  options?: SalesLineOptions | null | undefined;
   taxCodes: readonly TaxCode[] | null;
   gates: InvoiceGates;
 }) {
   if (!gates.notes) return null;
   // Project data on the server; functions from a client module cannot be called here.
-  const creditLines = lines.map(({ lineNo, description, uom, quantity }) => ({
+  const creditLines = lines.map(({ lineNo, description, uom, hsCode, quantity }) => ({
     lineNo,
     description,
+    hsCode,
     uom,
     quantity,
   }));
@@ -45,6 +52,8 @@ export function InvoiceNoteActions({
       <DebitNoteDialog
         {...ids}
         currency={invoice.currency}
+        options={options}
+        supplyType={invoice.supplyType}
         taxCodes={taxCodes}
         idempotencyKey={randomUUID()}
       />

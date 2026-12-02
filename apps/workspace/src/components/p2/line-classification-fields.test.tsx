@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { act, useState } from 'react';
+import { expect, it, vi } from 'vitest';
+import { click, fill, mountForm } from '@/test/form-interactions';
+import { LineClassificationFields, type LineClassification } from './line-classification-fields';
+
+it('opens all units, filters, navigates to Add, and restores on Escape', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  function Host() {
+    const [line, setLine] = useState<LineClassification>({ description: '', uom: 'pcs' });
+    return (
+      <LineClassificationFields
+        line={line}
+        change={(patch) => setLine({ ...line, ...patch })}
+        error={() => undefined}
+        supplyType="goods"
+        options={{
+          titles: [],
+          defaults: [],
+          hsCodes: [],
+          hsMode: 'optional',
+          units: ['pcs', 'pack', 'box'],
+        }}
+      />
+    );
+  }
+  const mounted = await mountForm(<Host />);
+  try {
+    const unit = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Unit"]')!;
+    const key = (key: string) =>
+      act(() => {
+        return Promise.resolve(
+          unit.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
+        );
+      });
+    const options = () =>
+      [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+    await click(unit);
+    expect(options()).toContain('box');
+    await fill(unit, 'pa');
+    expect(options()).toEqual(['pack', 'Add "pa"']);
+    await key('ArrowDown');
+    await key('ArrowUp');
+    await key('ArrowDown');
+    expect(document.getElementById(unit.getAttribute('aria-activedescendant')!)?.textContent).toBe(
+      'Add "pa"',
+    );
+    await key('Enter');
+    expect(unit.value).toBe('pa');
+    await fill(unit, 'other');
+    await key('Escape');
+    expect(unit.value).toBe('pa');
+  } finally {
+    await mounted.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('fills HS when a mixed line becomes goods and preserves a typed unit on later picks', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  function Host() {
+    const [line, setLine] = useState<LineClassification>({ description: '', uom: '' });
+    return (
+      <LineClassificationFields
+        line={line}
+        supplyType="mixed"
+        error={() => undefined}
+        change={(patch) => setLine((previous) => ({ ...previous, ...patch }))}
+        options={{
+          titles: ['Network switch'],
+          units: ['pcs'],
+          hsMode: 'optional',
+          hsCodes: [{ code: '85176200', display: '8517.62.00', description: 'Switch' }],
+          defaults: [{ title: 'Network switch', hsCode: '85176200', unit: 'pcs' }],
+        }}
+      />
+    );
+  }
+  const mounted = await mountForm(<Host />);
+  const field = (name: string) =>
+    mounted.container.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!;
+  const pick = async (name: string, text: string, choice: string) => {
+    const input = field(name);
+    await act(() => Promise.resolve(input.focus()));
+    await click(input);
+    if (input.tagName === 'TEXTAREA') {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        input,
+        text,
+      );
+      await act(() => {
+        return Promise.resolve(input.dispatchEvent(new Event('input', { bubbles: true })));
+      });
+    } else await fill(input, text);
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find((o) =>
+        o.textContent?.startsWith(choice),
+      )!,
+    );
+    await act(() => Promise.resolve(input.blur()));
+  };
+  try {
+    await pick('Title', 'Net', 'Network switch');
+    await fill(mounted.container.querySelector('select'), 'goods');
+    expect(field('HS code').value).toBe('85176200');
+    await pick('Unit', 'box', 'Add');
+    await pick('HS code', '8517', '8517.62.00');
+    expect(field('Unit').value).toBe('box');
+    expect(field('Title').value).toBe('Network switch');
+  } finally {
+    await mounted.unmount();
+    vi.unstubAllGlobals();
+  }
+});

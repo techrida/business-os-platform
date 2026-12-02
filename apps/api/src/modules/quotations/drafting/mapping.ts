@@ -126,6 +126,9 @@ function toLineDto(l: QuotationLineRow): QuotationLineDto {
     lineNo: l.lineNo,
     catalogItemId: l.catalogItemId,
     description: l.description,
+    kind: l.supplyKind,
+    hsCode: l.hsCode,
+    hsDescription: l.hsDescription,
     uom: l.uom,
     quantity: l.quantity,
     unitPrice: l.unitPrice,
@@ -212,6 +215,7 @@ export function toQuotationDto(q: QuotationRow, currentStatus: QuotationStatus):
     id: q.id,
     number: q.number,
     customerId: customerOf(q),
+    supplyType: q.supplyType,
     opportunityId: q.opportunityId,
     currentVersionId: currentVersionOf(q),
     ownerUserId: q.ownerUserId,
@@ -265,6 +269,7 @@ function toContact(c: QuotationContactRow): QuotationContact {
 }
 
 export interface QuotationDetailParts {
+  hasSalesOrder?: boolean;
   quotation: QuotationRow;
   /** Every version, Superseded included, each with its own lines, tax summary and scan status. */
   versions: readonly Omit<QuotationVersionParts, 'quotation'>[];
@@ -291,6 +296,10 @@ export function toQuotationDetail(parts: QuotationDetailParts): QuotationDetail 
     );
   }
   return {
+    classificationEligible:
+      quotation.supplyType === null &&
+      parts.hasSalesOrder === false &&
+      versions.every(({ version }) => version.status === 'draft' || version.status === 'returned'),
     quotation: toQuotationDto(quotation, current.version.status),
     versions: versions.map((p) => toQuotationVersionDto({ ...p, quotation })),
     statusHistory: [...parts.statusHistory]

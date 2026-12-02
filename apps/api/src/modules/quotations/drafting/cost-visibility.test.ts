@@ -52,6 +52,9 @@ function withCostGrant(p: Principal, granted: boolean): Principal {
 
 const line = (lineNo: number, unitCost: string | null) => ({
   lineNo,
+  kind: null,
+  hsCode: null,
+  hsDescription: null,
   catalogItemId: null,
   description: `Line ${lineNo}`,
   uom: 'lot',

@@ -30,9 +30,12 @@ test('save, reopen, edit, price and submit a quotation', async ({ browser, baseU
     await expect(totals.getByText('Save the draft to see the totals.')).toBeVisible();
     await expect(submit).toHaveCount(0);
     await expect(save).toHaveCount(1);
+    await page.getByRole('radio', { name: 'Services', exact: true }).check();
     await page.getByRole('button', { name: 'Add line', exact: true }).click();
-    await add.getByLabel('Description').fill('HRMS implementation');
-    await add.getByLabel('Unit', { exact: true }).fill('lot');
+    await add.getByLabel('Title').fill('HRMS implementation');
+    await page.getByRole('option', { name: 'Add "HRMS implementation"', exact: true }).click();
+    await add.getByRole('combobox', { name: 'Unit', exact: true }).fill('lot');
+    await page.getByRole('option', { name: 'Add "lot"', exact: true }).click();
     await add.getByRole('spinbutton', { name: 'Quantity' }).fill('1');
     await add.getByRole('textbox', { name: /^Rate \(/ }).fill('200000');
     // Tax code is required, so its list has no empty option: index 0 is the first tax code.
@@ -52,9 +55,10 @@ test('save, reopen, edit, price and submit a quotation', async ({ browser, baseU
     await page.setViewportSize({ width: 1440, height: 900 });
     const editFirst = page.getByRole('button', { name: /^Edit line 1:/ });
     await editFirst.click();
-    await expect(edit.getByLabel('Description')).toHaveValue('HRMS implementation');
+    await expect(edit.getByLabel('Title')).toHaveValue('HRMS implementation');
     await expect(edit.getByRole('spinbutton', { name: 'Quantity' })).toHaveValue(/^1(?:\.0+)?$/);
-    await edit.getByLabel('Description').fill('Discard this change');
+    await edit.getByLabel('Title').fill('Discard this change');
+    await page.getByRole('option', { name: 'Add "Discard this change"', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(edit).toBeHidden();
     await expect(editFirst).toBeFocused();
@@ -62,7 +66,10 @@ test('save, reopen, edit, price and submit a quotation', async ({ browser, baseU
     await expect(page.getByText('All changes saved')).toBeVisible();
 
     await editFirst.click();
-    await edit.getByLabel('Description').fill('HRMS implementation and training');
+    await edit.getByLabel('Title').fill('HRMS implementation and training');
+    await page
+      .getByRole('option', { name: 'Add "HRMS implementation and training"', exact: true })
+      .click();
     await edit.getByRole('button', { name: 'Save line' }).click();
     await expect(page.getByText('Unsaved changes')).toBeVisible();
     await save.click();

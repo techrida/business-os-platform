@@ -45,6 +45,7 @@ export async function createManualInvoiceAction(
     {
       customerId: textOf(form, 'customerId'),
       currency: textOf(form, 'currency') as 'NPR',
+      supplyType: textOf(form, 'supplyType'),
       manualReason: textOf(form, 'manualReason'),
       dueDate: textOf(form, 'dueDate'),
       discountMode: textOf(form, 'discountMode'),

@@ -153,6 +153,7 @@ export default async function NewQuotationPage({
               }
             : null
         }
+        options={lookups.options}
         taxCodes={lookups.taxCodes}
         paymentTerms={lookups.paymentTerms}
         termPresets={lookups.termPresets}

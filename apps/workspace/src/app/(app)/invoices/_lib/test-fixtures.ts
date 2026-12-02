@@ -30,6 +30,7 @@ export function invoiceDetail(
     invoice: {
       id: ID,
       kind: 'tax_invoice',
+      supplyType: null,
       status: 'draft',
       number: null,
       fiscalYear: null,
@@ -68,6 +69,9 @@ export function invoiceDetail(
     lines: rest.lines ?? [
       {
         lineNo: 1,
+        kind: null,
+        hsCode: null,
+        hsDescription: null,
         catalogItemId: null,
         description: 'Advance 40% of the website build',
         uom: 'lot',

@@ -40,6 +40,7 @@ export function toInvoiceDto(row: InvoiceRow): InvoiceDto {
   if (row.customerPartyId === null) throw new Error(`invoice ${row.id} has no customer`);
   return {
     id: row.id,
+    supplyType: row.supplyType,
     kind: row.kind,
     status: row.status,
     number: row.number,
@@ -98,6 +99,9 @@ export function toLineDtos(
     // invoice_lines has no catalog item column: the link is not kept on an invoice.
     catalogItemId: null,
     description: l.description,
+    kind: l.supplyKind,
+    hsCode: l.hsCode,
+    hsDescription: l.hsDescription,
     uom: l.uom,
     quantity: l.quantity,
     unitPrice: l.unitPrice,

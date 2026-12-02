@@ -81,6 +81,7 @@ const item = {
   validUntil: '2026-12-08',
   ownerName: null,
   canEdit: true,
+  supplyType: null,
 } satisfies QuotationListItem;
 
 const SUMMARY = {

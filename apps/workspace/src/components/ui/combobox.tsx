@@ -8,10 +8,13 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  useLayoutEffect,
   type KeyboardEvent,
   type Ref,
+  type RefObject,
+  type ReactNode,
 } from 'react';
-import { Popover } from 'react-aria-components';
+import { DismissButton, Overlay, useOverlayPosition } from 'react-aria';
 
 import {
   ADD_OPTION_ID,
@@ -71,7 +74,8 @@ export interface ComboboxProps {
   id?: string;
   /** A search icon inside the box, right-aligned: the cue that this field searches (UIP-FORM-009). */
   searchIcon?: boolean;
-  maxLength?: number;
+  inlineEdit?: { text: string; onType: (text: string) => void; multiline?: boolean };
+  maxLength?: number | undefined;
   /** Keep the options in the order given instead of sorting them by name. */
   keepOrder?: boolean;
   /**
@@ -143,6 +147,7 @@ export function Combobox({
   invalid,
   id,
   searchIcon = false,
+  inlineEdit,
   maxLength,
   name,
   keepOrder = false,
@@ -161,10 +166,15 @@ export function Combobox({
   const freeText = inputValue !== undefined;
   const base = useId();
   const listId = `${base}-list`;
-  const optionId = (id: string) => `${base}-o-${id}`;
+  const optionIndices = useMemo(
+    () => new Map(options.map((option, index) => [option.id, index])),
+    [options],
+  );
+  const optionId = (id: string) => `${base}-o-${optionIndices.get(id) ?? 'add'}`;
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const internalInputRef = useRef<HTMLInputElement>(null);
-  const popoverRef = useRef<HTMLElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const container = usePopoverContainer();
   useImperativeHandle<HTMLInputElement | null, HTMLInputElement | null>(
@@ -222,17 +232,25 @@ export function Combobox({
   // Keep the highlighted option in view as the arrows move.
   useEffect(() => {
     if (!open || live === null) return;
-    listRef.current
-      ?.querySelector<HTMLElement>(`[id="${optionId(live)}"]`)
-      ?.scrollIntoView?.({ block: 'nearest' });
-    // optionId is a pure function of base and the id.
+    const list = listRef.current;
+    const option = document.getElementById(optionId(live));
+    if (!list || !option) return;
+    // Keep the active row visible without scrolling the trigger’s ancestors.
+    const bounds = list.getBoundingClientRect();
+    const row = option.getBoundingClientRect();
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, live]);
+  }, [open, live, optionIndices]);
 
   const close = () => {
     onOpenChange(false);
     setQuery(null);
     setActiveId(null);
+  };
+  const dismiss = () => {
+    if (inlineEdit && searching !== null) inlineEdit.onType(searching);
+    close();
   };
   const choose = (id: string) => {
     if (id === ADD_OPTION_ID) {
@@ -250,7 +268,7 @@ export function Combobox({
     onOpenChange(true);
   };
 
-  function onInput(e: ChangeEvent<HTMLInputElement>) {
+  function onInput(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const text = e.target.value;
     setQuery(text);
     onInputChange?.(text);
@@ -268,10 +286,10 @@ export function Combobox({
     setActiveId(text.trim() === '' || defaultActive === 'add' ? null : first);
     onOpenChange(true);
     // An emptied box means "nobody", not "keep the old name hidden behind a blank".
-    if (text === '' && value !== '') onChange('');
+    if (!inlineEdit && text === '' && value !== '') onChange('');
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
     switch (e.key) {
       case 'ArrowDown':
@@ -298,6 +316,7 @@ export function Combobox({
         }
         break;
       case 'Enter':
+        if (inlineEdit?.multiline && (e.shiftKey || !open)) return;
         // Swallowed while the list is open (and always, outside free-text mode): Enter in a field must not submit
         // the form behind the list. A free-text field with its list closed submits as a plain input does.
         if (open || !freeText) e.preventDefault();
@@ -312,6 +331,7 @@ export function Combobox({
         }
         break;
       case 'Tab':
+        if (inlineEdit && searching !== null) inlineEdit.onType(searching);
         if (open) close();
         break;
       default:
@@ -321,7 +341,11 @@ export function Combobox({
   const closedRole = showDescriptionWhenClosed && !focused ? selected?.description : undefined;
   const text = freeText
     ? inputValue
-    : (query ?? (closedRole ? `${selected?.label ?? ''} ${closedRole}` : (selected?.label ?? '')));
+    : (query ??
+      (closedRole
+        ? `${selected?.label ?? ''} ${closedRole}`
+        : (inlineEdit?.text ?? selected?.label ?? '')));
+  const Control = inlineEdit?.multiline ? 'textarea' : 'input';
   const announcement = open
     ? resultsAnnouncement(layout.flat.length, options.length, {
         empty: emptyText,
@@ -342,18 +366,24 @@ export function Combobox({
         ) {
           return;
         }
-        if (open || query !== null) close();
+        if (open || query !== null) dismiss();
         if (value === '' && text === '') onBlurEmpty?.();
       }}
     >
-      <input
-        ref={internalInputRef}
-        type="text"
+      <Control
+        ref={(node: HTMLInputElement | HTMLTextAreaElement | null) => {
+          internalInputRef.current = node instanceof HTMLInputElement ? node : null;
+          triggerRef.current = node;
+        }}
         id={id}
         maxLength={maxLength}
         name={freeText ? name : undefined}
         role="combobox"
-        className={[styles.input, closedRole ? styles.inputOverlaid : undefined]
+        className={[
+          styles.input,
+          inlineEdit || searchIcon ? styles.withIcon : undefined,
+          closedRole ? styles.inputOverlaid : undefined,
+        ]
           .filter(Boolean)
           .join(' ')}
         value={text}
@@ -382,7 +412,13 @@ export function Combobox({
           if (!open) openList(null, selected && ids.includes(selected.id) ? selected.id : null);
         }}
       />
-      {searchIcon ? <Icon name="search" size={18} className={styles.searchIcon} /> : null}
+      {searchIcon || inlineEdit ? (
+        <Icon
+          name={inlineEdit ? 'chevron-down' : 'search'}
+          size={18}
+          className={styles.searchIcon}
+        />
+      ) : null}
       {closedRole ? (
         // The same words as the box, with the role muted (an input cannot style part of its text).
         <span className={styles.overlay} aria-hidden="true">
@@ -391,81 +427,178 @@ export function Combobox({
         </span>
       ) : null}
       {name && !freeText ? (
-        <input type="hidden" name={name} value={value} disabled={disabled} />
+        <input type="hidden" name={name} value={inlineEdit?.text ?? value} disabled={disabled} />
       ) : null}
       <div className="sr-only" role="status" aria-live="polite">
         {announcement}
       </div>
-      <Popover
-        ref={popoverRef}
-        triggerRef={internalInputRef}
-        isOpen={open}
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-        isNonModal
-        className={`${selectStyles.popover ?? ''} ${styles.popover ?? ''}`}
-        {...dropdownPopoverProps(container)}
-      >
-        <div
-          ref={listRef}
-          id={listId}
-          role="listbox"
-          aria-label={label}
-          aria-labelledby={labelledBy}
-          className={styles.list}
-          // Clicking an option must not blur the input, or the list would close before the click lands.
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {layout.groups.map((group) => {
-            const items = group.options.map((o) => (
-              <div
-                key={o.id}
-                id={optionId(o.id)}
-                role="option"
-                aria-selected={o.id === value}
-                aria-disabled={o.disabled || undefined}
-                className={[styles.option, o.id === live ? styles.active : undefined]
-                  .filter(Boolean)
-                  .join(' ')}
-                onMouseMove={() => {
-                  if (!o.disabled && o.id !== live) setActiveId(o.id);
-                }}
-                onClick={() => {
-                  if (!o.disabled) choose(o.id);
-                }}
-              >
-                <span className={styles.optionText}>
-                  <span className={styles.name}>{o.label}</span>
-                  {o.description ? <span className={styles.meta}>{o.description}</span> : null}
-                  {o.disabled && o.disabledReason ? (
-                    <span className={styles.meta}>{o.disabledReason}</span>
-                  ) : null}
-                </span>
-                {o.id === value ? <Icon name="check" size={20} className={styles.check} /> : null}
-              </div>
-            ));
-            return group.label === null || group.label === '' ? (
-              <div key="flat" role="presentation" className={styles.groupItems}>
-                {items}
-              </div>
-            ) : (
-              <div
-                key={group.key}
-                role="group"
-                aria-labelledby={`${base}-g-${group.key}`}
-                className={styles.groupItems}
-              >
-                <div id={`${base}-g-${group.key}`} role="presentation" className={styles.group}>
-                  {group.label}
-                </div>
-                {items}
-              </div>
-            );
-          })}
-        </div>
-        {message ? <p className={styles.message}>{message}</p> : null}
-      </Popover>
+      {open && (
+        <Overlay {...(container && { portalContainer: container })}>
+          <ComboboxPanel triggerRef={triggerRef} popoverRef={popoverRef} onDismiss={dismiss}>
+            <div
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              aria-label={label}
+              aria-labelledby={labelledBy}
+              className={styles.list}
+              // Clicking an option must not blur the input, or the list would close before the click lands.
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              {layout.groups.map((group) => {
+                const items = group.options.map((o) => (
+                  <div
+                    key={o.id}
+                    id={optionId(o.id)}
+                    role="option"
+                    aria-selected={o.id === value}
+                    aria-disabled={o.disabled || undefined}
+                    className={[styles.option, o.id === live ? styles.active : undefined]
+                      .filter(Boolean)
+                      .join(' ')}
+                    onMouseMove={() => {
+                      if (!o.disabled && o.id !== live) setActiveId(o.id);
+                    }}
+                    onClick={() => {
+                      if (!o.disabled) choose(o.id);
+                    }}
+                  >
+                    <span className={styles.optionText}>
+                      <span className={styles.name}>{o.label}</span>
+                      {o.description ? <span className={styles.meta}>{o.description}</span> : null}
+                      {o.disabled && o.disabledReason ? (
+                        <span className={styles.meta}>{o.disabledReason}</span>
+                      ) : null}
+                    </span>
+                    {o.id === value ? (
+                      <Icon name="check" size={20} className={styles.check} />
+                    ) : null}
+                  </div>
+                ));
+                return group.label === null || group.label === '' ? (
+                  <div key="flat" role="presentation" className={styles.groupItems}>
+                    {items}
+                  </div>
+                ) : (
+                  <div
+                    key={group.key}
+                    role="group"
+                    aria-labelledby={`${base}-g-${group.key}`}
+                    className={styles.groupItems}
+                  >
+                    <div id={`${base}-g-${group.key}`} role="presentation" className={styles.group}>
+                      {group.label}
+                    </div>
+                    {items}
+                  </div>
+                );
+              })}
+            </div>
+            {message ? <p className={styles.message}>{message}</p> : null}
+          </ComboboxPanel>
+        </Overlay>
+      )}
+    </div>
+  );
+}
+
+function triggerIsClipped(trigger: HTMLElement) {
+  const rect = trigger.getBoundingClientRect();
+  let left = 0,
+    top = 0,
+    right = window.innerWidth,
+    bottom = window.innerHeight;
+  for (
+    let parent = trigger.parentElement;
+    parent && parent !== document.documentElement;
+    parent = parent.parentElement
+  ) {
+    const style = getComputedStyle(parent);
+    const clipsX = /^(auto|scroll|hidden|clip|overlay)$/.test(style.overflowX || style.overflow);
+    const clipsY = /^(auto|scroll|hidden|clip|overlay)$/.test(style.overflowY || style.overflow);
+    if (!clipsX && !clipsY) continue;
+    const bounds = parent.getBoundingClientRect();
+    if (clipsX) {
+      left = Math.max(left, bounds.left + parent.clientLeft);
+      right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+    }
+    if (clipsY) {
+      top = Math.max(top, bounds.top + parent.clientTop);
+      bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+    }
+  }
+  return (
+    Math.min(rect.right, right) <= Math.max(rect.left, left) ||
+    Math.min(rect.bottom, bottom) <= Math.max(rect.top, top)
+  );
+}
+
+function ComboboxPanel({
+  triggerRef,
+  popoverRef,
+  onDismiss,
+  children,
+}: {
+  triggerRef: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
+  popoverRef: RefObject<HTMLDivElement | null>;
+  onDismiss: () => void;
+  children: ReactNode;
+}) {
+  const container = usePopoverContainer();
+  // React Aria returns updatePosition as a standalone callback.
+  // eslint-disable-next-line @typescript-eslint/unbound-method
+  const { placement, overlayProps, updatePosition } = useOverlayPosition({
+    ...dropdownPopoverProps(container),
+    targetRef: triggerRef,
+    overlayRef: popoverRef,
+  });
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current;
+    const panel = popoverRef.current;
+    if (!trigger || !panel) return;
+    const syncWidth = () =>
+      panel.style.setProperty('--trigger-width', `${trigger.getBoundingClientRect().width}px`);
+    syncWidth();
+    const observer = new ResizeObserver(syncWidth);
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [triggerRef, popoverRef]);
+  const dismissRef = useRef(onDismiss);
+  useLayoutEffect(() => {
+    dismissRef.current = onDismiss;
+  }, [onDismiss]);
+  useEffect(() => {
+    const reposition = (event: Event) => {
+      const trigger = triggerRef.current;
+      if (
+        !trigger ||
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement
+      )
+        return;
+      if (
+        event.target !== window &&
+        !(event.target instanceof Node && event.target.contains(trigger))
+      )
+        return;
+      if (triggerIsClipped(trigger)) dismissRef.current();
+      else updatePosition();
+    };
+    window.addEventListener('scroll', reposition, true);
+    return () => window.removeEventListener('scroll', reposition, true);
+  }, [triggerRef, updatePosition]);
+  return (
+    <div
+      ref={popoverRef}
+      data-placement={placement}
+      className={`${selectStyles.popover ?? ''} ${styles.popover ?? ''}`}
+      style={{
+        ...overlayProps.style,
+        ...(container && { position: 'absolute' }),
+      }}
+    >
+      {children}
+      <DismissButton onDismiss={onDismiss} />
     </div>
   );
 }

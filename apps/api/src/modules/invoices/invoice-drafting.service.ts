@@ -1,3 +1,8 @@
+import {
+  SalesClassificationService,
+  inheritedType,
+} from '../sales-classification/classification.service';
+import { lumpLine } from '../sales-classification/classification';
 // InvoiceDraftingService (P3 unit U10): list, detail, the three ways to start a draft (a billable schedule line, a
 // manual tax invoice, a proforma), the due-date edit and discard. Serves the NFRs:
 // - "amounts are exact": every figure comes from @bos/money-rules (`priceInvoice`, `priceSlice`), never from the client;
@@ -111,6 +116,7 @@ const SETTLEMENT_KINDS = ['tax_invoice', 'debit_note'] as const;
 const CUSTOMER_OPTIONS_MAX = 500;
 
 interface TypedDraft {
+  supplyType?: CreateManualInvoiceBody['supplyType'] | undefined;
   kind: 'tax_invoice' | 'proforma';
   customerId: string;
   currency: Currency;
@@ -552,15 +558,21 @@ export class InvoiceDraftingService {
       .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, draft.customerId)))
       .limit(1);
     if (customer === undefined) throw badRequest('customerId is not a customer');
+    let supplyType: NonNullable<CreateManualInvoiceBody['supplyType']> | null =
+      draft.supplyType ?? 'mixed';
     if (draft.salesOrderId !== undefined) {
       const [order] = await tx
-        .select({ customerPartyId: salesOrders.customerPartyId })
+        .select({
+          customerPartyId: salesOrders.customerPartyId,
+          supplyType: salesOrders.supplyType,
+        })
         .from(salesOrders)
         .where(scoped(scope).where(salesOrders, eq(salesOrders.id, draft.salesOrderId)))
         .limit(1);
       if (order === undefined) {
         throw invoiceNotFoundOrder();
       }
+      supplyType = inheritedType(order.supplyType, draft.supplyType);
       if (order.customerPartyId !== draft.customerId) {
         throw badRequest('The sales order belongs to another customer');
       }
@@ -589,7 +601,18 @@ export class InvoiceDraftingService {
           : 'The invoice total must be above zero',
       );
     }
-    const id = await this.insertInvoice(tx, scope, actor, priced, {
+    const classified = await SalesClassificationService.classifyAuthored(
+      tx,
+      scope,
+      supplyType,
+      draft.lines,
+    );
+    const authored = {
+      ...priced,
+      lines: priced.lines.map((line) => ({ ...line, ...classified[line.lineNo - 1] })),
+    };
+    const id = await this.insertInvoice(tx, scope, actor, authored, {
+      supplyType,
       kind: draft.kind,
       customerPartyId: draft.customerId,
       salesOrderId: draft.salesOrderId ?? null,
@@ -693,7 +716,12 @@ export class InvoiceDraftingService {
         periods,
       ),
     );
-    const invoiceId = await this.insertInvoice(tx, scope, actor, priced, {
+    const derived = {
+      ...priced,
+      lines: priced.lines.map((line) => ({ ...line, ...lumpLine(order.supplyType) })),
+    };
+    const invoiceId = await this.insertInvoice(tx, scope, actor, derived, {
+      supplyType: order.supplyType,
       kind: 'tax_invoice',
       customerPartyId: order.customerPartyId,
       salesOrderId: order.id,
@@ -808,6 +836,7 @@ export class InvoiceDraftingService {
     actor: Actor,
     priced: PricedInvoice,
     head: {
+      supplyType: NonNullable<CreateManualInvoiceBody['supplyType']> | null;
       kind: 'tax_invoice' | 'proforma';
       customerPartyId: string;
       salesOrderId: string | null;

@@ -565,7 +565,11 @@ export function drizzleRenderStore(db: Db): RenderStore {
       const { documentStyle, ...version } = found;
 
       const [quotation] = await tx
-        .select({ number: quotations.number, customerPartyId: quotations.customerPartyId })
+        .select({
+          supplyType: quotations.supplyType,
+          number: quotations.number,
+          customerPartyId: quotations.customerPartyId,
+        })
         .from(quotations)
         .where(
           and(
@@ -618,6 +622,9 @@ export function drizzleRenderStore(db: Db): RenderStore {
         .select({
           lineNo: quotationLines.lineNo,
           description: quotationLines.description,
+          kind: quotationLines.supplyKind,
+          hsCode: quotationLines.hsCode,
+          hsDescription: quotationLines.hsDescription,
           uom: quotationLines.uom,
           quantity: quotationLines.quantity,
           unitPrice: quotationLines.unitPrice,
@@ -657,7 +664,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
 
       return {
         version,
-        quotation: { number: quotation.number },
+        quotation: { number: quotation.number, supplyType: quotation.supplyType },
         customer,
         contact,
         paymentTerm,

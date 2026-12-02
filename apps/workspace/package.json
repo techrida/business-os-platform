@@ -41,6 +41,7 @@
     "openid-client": "catalog:",
     "pdfkit": "catalog:",
     "react": "catalog:",
+    "react-aria": "catalog:",
     "react-aria-components": "catalog:",
     "react-dom": "catalog:",
     "server-only": "catalog:",

@@ -890,3 +890,67 @@ describe('cancelling an unsent revision gives the replaced version back', () => 
     expect(await versionRow(v1Id)).toMatchObject({ status: 'superseded' });
   });
 });
+
+it('copies the HS snapshot when repricing a revision after catalog deletion', async () => {
+  const body = goldenCreateBody(f);
+  await withTx(db, scopeA, systemActor('test'), (tx) =>
+    tx.execute(sql`
+    insert into app.hs_codes(tenant_id,code,description) values(${f.tenantId},'85176200','Network devices')`),
+  );
+  const q = await drafting.create(
+    {
+      ...body,
+      supplyType: 'goods',
+      lines: body.lines.map((line) => ({ ...line, hsCode: '85176200' })),
+    },
+    randomUUID(),
+  );
+  const expectedVersion = await advance(q.currentVersionId, 'approved');
+  await withTx(db, scopeA, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`delete from app.hs_codes where tenant_id=${f.tenantId} and code='85176200'`,
+    );
+    await tx.execute(sql`delete from app.sales_line_suggestions where tenant_id=${f.tenantId}`);
+  });
+  const revision = await service.revise(q.id, { reason: REASON, expectedVersion }, randomUUID());
+  for (const line of revision.lines)
+    expect(line).toMatchObject({
+      kind: 'goods',
+      hsCode: '85176200',
+      hsDescription: 'Network devices',
+    });
+  expect(
+    (await db.execute(sql`select id from app.sales_line_suggestions where tenant_id=${f.tenantId}`))
+      .rows,
+  ).toEqual([]);
+});
+
+it('refuses classification of revision two after sending an untyped quotation', async () => {
+  const q = await createQuotation();
+  await asAdminWithoutTriggers('UPDATE app.quotations SET supply_type=NULL WHERE id=$1', [q.id]);
+  const expectedVersion = await advance(q.currentVersionId, 'sent');
+  const revision = await service.revise(q.id, { reason: REASON, expectedVersion }, randomUUID());
+  await expect(
+    drafting.updateDraft(q.id, revision.id, {
+      expectedVersion: revision.version,
+      supplyType: 'mixed',
+    }),
+  ).rejects.toMatchObject({ status: 422, response: { code: 'supply_type_mismatch' } });
+});
+
+it('allows a legacy first draft to be classified once', async () => {
+  const q = await createQuotation();
+  await asAdminWithoutTriggers('UPDATE app.quotations SET supply_type=NULL WHERE id=$1', [q.id]);
+  const { version } = await versionRow(q.currentVersionId);
+  const saved = await drafting.updateDraft(q.id, q.currentVersionId, {
+    expectedVersion: version,
+    supplyType: 'mixed',
+  });
+  expect((await parentRow(q.id)).supplyType).toBe('mixed');
+  await expect(
+    drafting.updateDraft(q.id, q.currentVersionId, {
+      expectedVersion: saved.version,
+      supplyType: 'goods',
+    }),
+  ).rejects.toMatchObject({ status: 422, response: { code: 'supply_type_mismatch' } });
+});

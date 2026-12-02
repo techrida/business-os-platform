@@ -1,3 +1,5 @@
+import { renderInvoiceHtml } from './invoice-html';
+import { toInvoiceRenderView } from './invoice-view';
 // The invoice render sweeper and the document route against real Postgres (P3 unit U11). The real store, the real
 // GotenbergClient talking over HTTP to a fake Gotenberg (a node:http server that answers one fixed PDF), the real
 // DocumentsService on a temp dir with the real InvoiceOwnerPolicy registered as `invoice`, and the real ScanProcessor
@@ -309,6 +311,7 @@ async function newScope(): Promise<TestScope> {
 let seq = 0;
 
 interface SeedOptions {
+  hardware?: boolean;
   kind?: 'tax_invoice' | 'proforma';
   /** `draft` leaves the invoice unissued: no number, no snapshots. */
   status?: 'draft' | 'issued';
@@ -330,20 +333,25 @@ async function seedInvoice(scope: TestScope, options: SeedOptions = {}): Promise
   const number = `${kind === 'proforma' ? 'PI' : 'INV'}-2083/84-${String(n).padStart(5, '0')}`;
   const { tenantId, organizationId } = scope;
   const invoiceId = await withTx(db, scope, seedActor(), async (tx) => {
+    if (options.hardware)
+      await tx.execute(sql`
+      INSERT INTO app.hs_codes (tenant_id, code, description)
+      VALUES (${tenantId}::uuid, '84713000', 'Portable computers')`);
     const inserted = await tx.execute<{ id: string }>(sql`
       INSERT INTO app.invoices
         (tenant_id, organization_id, kind, customer_party_id, manual_reason, currency, subtotal,
-         discount_amount, taxable_vat_amount, total, tax_amount, due_date)
+         discount_amount, taxable_vat_amount, total, tax_amount, due_date, supply_type)
       VALUES (${tenantId}::uuid, ${organizationId}::uuid, ${kind}, ${scope.customerId}::uuid,
               ${kind === 'tax_invoice' ? 'integration test' : null}, 'NPR', 1880000, 94000, 1786000,
-              2018180, 232180, '2026-12-09') RETURNING id`);
+              2018180, 232180, '2026-12-09', ${options.hardware ? 'goods' : null}) RETURNING id`);
     const id = first(inserted.rows).id;
     await tx.execute(sql`
       INSERT INTO app.invoice_lines
         (tenant_id, organization_id, invoice_id, line_no, description, uom, quantity, unit_price,
-         tax_code_id, gross, discount_alloc, taxable)
+         tax_code_id, gross, discount_alloc, taxable, supply_kind, hs_code, hs_description)
       VALUES (${tenantId}::uuid, ${organizationId}::uuid, ${id}::uuid, 1, 'Solar panel array', 'set', 1,
-              1880000, ${scope.taxCodeId}::uuid, 1880000, 94000, 1786000)`);
+              1880000, ${scope.taxCodeId}::uuid, 1880000, 94000, 1786000, ${options.hardware ? 'goods' : null},
+              ${options.hardware ? '84713000' : null}, ${options.hardware ? 'Portable computers' : null})`);
     await tx.execute(sql`
       INSERT INTO app.invoice_tax_summary
         (tenant_id, organization_id, invoice_id, tax_code_id, label, rate, base, tax)
@@ -521,6 +529,28 @@ describe('invoice render', () => {
     const docs = await documentRows(inv.invoiceId);
     expect(docs).toHaveLength(1);
     expect(first(docs).status).toBe('clean');
+  });
+
+  it('keeps the issued HTML after the HS entry is edited and deleted', async () => {
+    const scope = await newScope();
+    const inv = await seedInvoice(scope, { hardware: true });
+    const render = async () => {
+      const source = await withTx(db, scope, renderActor(), (tx) => store.load(tx, inv));
+      if (!source) throw new Error('missing issued invoice');
+      return renderInvoiceHtml(toInvoiceRenderView({ ...source, printNo: 1 }));
+    };
+    const before = await render();
+    expect(before).toContain('8471.30.00');
+    await withTx(db, scope, seedActor(), (tx) =>
+      tx.execute(sql`
+      UPDATE app.hs_codes SET description = 'Edited'
+      WHERE tenant_id = ${scope.tenantId}::uuid AND code = '84713000'`),
+    );
+    await withTx(db, scope, seedActor(), (tx) =>
+      tx.execute(sql`
+      DELETE FROM app.hs_codes WHERE tenant_id=${scope.tenantId} AND code='84713000'`),
+    );
+    expect(await render()).toBe(before);
   });
 
   it('prints the golden invoice as NPR 20,18,180.00 and stores a clean PDF owned by the invoice', async () => {

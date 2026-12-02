@@ -983,4 +983,30 @@ describe('P3 model: a seeded walk of money commands keeps the receivables invari
       expect(refused, `seed ${SEED}: refusals`).toBeGreaterThanOrEqual(15);
     }
   }, 600_000);
+
+  it('stores legacy manual invoices as mixed and refuses HS codes on unclassified lines', async () => {
+    const line = { description: 'Installation', uom: 'job', quantity: '1', unitPrice: '100.00' };
+    const draft = {
+      customerId: customers[0],
+      currency: 'NPR',
+      manualReason: 'Legacy client draft',
+    };
+    const rejected = await post('preparer', '/v1/invoices', {
+      ...draft,
+      lines: [{ ...line, hsCode: '1234', taxCodeId: vat13 }],
+    });
+    expect(rejected.status, show(rejected)).toBe(422);
+    expect(rejected.body).toMatchObject({
+      error: { code: 'line_classification', issues: [{ lineNo: 1, code: 'hs_code_not_allowed' }] },
+    });
+    const created = await post('preparer', '/v1/invoices', {
+      ...draft,
+      lines: [{ ...line, taxCodeId: vat13 }],
+    });
+    expect(created.status, show(created)).toBe(201);
+    expect(created.body).toMatchObject({
+      invoice: { supplyType: 'mixed' },
+      lines: [{ kind: null }],
+    });
+  });
 });

@@ -1,3 +1,4 @@
+import { listSalesLineOptions } from '@/lib/api-master-data';
 import type { InvoiceDetail, SettlementStatus } from '@bos/contracts';
 import type { NumberSystems } from '@bos/locale';
 import type { Metadata } from 'next';
@@ -200,7 +201,8 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const kind = kindMeta(invoice.kind).label;
   // Only a debit note needs the tax codes, and only the people who may write one are shown the button.
   // A list that fails to load degrades the dialog (it says so); it never fails the page.
-  const [taxCodes, approval, promises] = await Promise.all([
+  const [options, taxCodes, approval, promises] = await Promise.all([
+    gates.notes ? listSalesLineOptions(session).catch(() => null) : null,
     gates.notes ? listTaxCodes(session).catch((): null => null) : Promise.resolve(null),
     // The approval's own read, as this person; a refused or failed read leaves the panel out.
     loadApproval(session, invoice.approvalRequestId),
@@ -286,6 +288,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                     <InvoiceNoteActions
                       invoice={invoice}
                       lines={detail.lines}
+                      options={options}
                       taxCodes={taxCodes}
                       gates={gates}
                     />

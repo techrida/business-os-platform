@@ -42,6 +42,7 @@ const T0 = new Date('2026-11-01T08:00:00.000Z');
 const T1 = new Date('2026-11-02T09:30:00.000Z');
 
 const quotation = (over: Partial<QuotationRow> = {}): QuotationRow => ({
+  supplyType: null,
   id: QUOTATION,
   tenantId: TENANT,
   organizationId: ORG,
@@ -121,6 +122,9 @@ const version = (over: Partial<VersionRow> = {}): VersionRow => ({
 });
 
 const line = (lineNo: number, over: Partial<LineRow> = {}): LineRow => ({
+  supplyKind: null,
+  hsCode: null,
+  hsDescription: null,
   id: id(100 + lineNo),
   tenantId: TENANT,
   organizationId: ORG,
@@ -472,6 +476,23 @@ describe('toQuotationDetail', () => {
       { id: id(61), fullName: 'Ram Thapa', emailNorm: null },
     ],
     capabilities: { canEdit: false, canRevise: true },
+  });
+
+  it('exposes classification eligibility only for untyped editable history without an order', () => {
+    const parts = detailParts();
+    const eligible = {
+      ...parts,
+      versions: parts.versions.map((p) => ({
+        ...p,
+        version: { ...p.version, status: 'draft' as const },
+      })),
+    };
+    const mapped = (input: typeof eligible | typeof parts, hasSalesOrder: boolean) =>
+      QuotationDetailSchema.parse(toQuotationDetail({ ...input, hasSalesOrder }))
+        .classificationEligible;
+    expect(mapped(eligible, false)).toBe(true);
+    expect(mapped(parts, false)).toBe(false);
+    expect(mapped(eligible, true)).toBe(false);
   });
 
   it('parses with the contract schema and derives the parent status from the current version', () => {

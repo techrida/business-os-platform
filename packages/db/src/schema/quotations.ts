@@ -229,6 +229,7 @@ export const quotations = appSchema.table(
   'quotations',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    supplyType: text('supply_type').$type<'goods' | 'service' | 'mixed'>(),
     tenantId: uuid('tenant_id')
       .notNull()
       .references(() => tenants.id),
@@ -254,6 +255,7 @@ export const quotations = appSchema.table(
     ...timestamps,
   },
   (t): PgTableExtraConfigValue[] => [
+    check('quotations_supply_type_check', sql`${t.supplyType} IN ('goods','service','mixed')`),
     unique('quotations_tenant_id_unique').on(t.tenantId, t.id),
     unique('quotations_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     unique('quotations_tenant_org_number_unique').on(t.tenantId, t.organizationId, t.number),
@@ -580,6 +582,9 @@ export const quotationLines = appSchema.table(
     /** No FK until a catalogue table exists. */
     catalogItemId: uuid('catalog_item_id'),
     description: text('description').notNull(),
+    supplyKind: text('supply_kind').$type<'goods' | 'service'>(),
+    hsCode: text('hs_code'),
+    hsDescription: text('hs_description'),
     uom: text('uom').notNull(),
     quantity: numeric('quantity', { precision: 18, scale: 4 }).notNull(),
     unitPrice: money('unit_price').notNull(),
@@ -592,6 +597,16 @@ export const quotationLines = appSchema.table(
     ...timestamps,
   },
   (t) => [
+    check('quotation_lines_supply_kind_check', sql`${t.supplyKind} IN ('goods','service')`),
+    check(
+      'quotation_lines_hs_tuple_check',
+      sql`${t.hsDescription} IS NULL OR ${t.hsCode} IS NOT NULL`,
+    ),
+    check(
+      'quotation_lines_hs_kind_check',
+      sql`${t.hsCode} IS NULL OR ${t.supplyKind} IS NOT DISTINCT FROM 'goods'`,
+    ),
+    index('quotation_lines_tenant_hs_code_idx').on(t.tenantId, t.hsCode),
     unique('quotation_lines_tenant_id_unique').on(t.tenantId, t.id),
     unique('quotation_lines_tenant_version_line_no_unique').on(t.tenantId, t.versionId, t.lineNo),
     foreignKey({
