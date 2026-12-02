@@ -26,6 +26,8 @@ One key in the production env file, `BOS_EDGE_MODE`, says where public traffic c
 
 v0.5.0 supports recovery on the same host only. Before storing real data, keep independent off-host copies of both repositories (`bos_pgbackrest-repo` and `bos_files-restic-repo`) and rehearse a physical restore with the encrypted secrets archive. The default repository volumes share the database host and disk. The scratch drill alone does not prove recovery after losing that disk.
 
+bootstrap-prod sets ZITADEL's notification texts so that no email logs its reset code in the `zitadel-api` log (a `missing translation` warning). An upgrade does not run bootstrap-prod, so an install finalized before that change still logs the codes until bootstrap-prod runs once more with a fresh `admin.pat` for a reactivated `bos-bootstrap-sa` (the token renewal procedure in the runbook).
+
 ## How to run compose
 
 Every command below runs from the unpacked bundle directory (`bos-release-{{tag}}`), in a root shell (`sudo -i`; plain `sudo` drops the exported variable). The production env file lives outside the bundle, owned by root, mode 0600:
