@@ -376,6 +376,15 @@ export class FakeUsersStore extends UsersStore {
     this.cursors.delete(`users.invite-pending:${zitadelUserId}`);
     return Promise.resolve();
   }
+  removeInvitedUser(_tx: DbTransaction, s: TxScope, user: UserRow) {
+    this.roles.delete(user.id);
+    this.memberships = this.memberships.filter(
+      (m) => !(m.tenantId === s.tenantId && m.userId === user.id),
+    );
+    this.cursors.delete(`users.invite-pending:${user.zitadelUserId}`);
+    this.users = this.users.filter((u) => u.id !== user.id);
+    return Promise.resolve('deleted' as const);
+  }
   isInvitePending(zitadelUserId: string) {
     return Promise.resolve(this.cursors.get(`users.invite-pending:${zitadelUserId}`) === 'pending');
   }

@@ -275,6 +275,16 @@ export abstract class UsersStore {
    */
   abstract markInvitePending(zitadelUserId: string): Promise<void>;
   abstract clearInvitePending(tx: DbTransaction, zitadelUserId: string): Promise<void>;
+  /**
+   * Removes a person whose invite was cancelled: their roles, memberships and invite-pending marker, then the row. When
+   * a record already points at the person (a foreign key), the row is closed instead: inactive, with no roles and no
+   * memberships. The caller holds the user row lock and bumps the authz version.
+   */
+  abstract removeInvitedUser(
+    tx: DbTransaction,
+    scope: TxScope,
+    user: UserRow,
+  ): Promise<'deleted' | 'closed'>;
   abstract isInvitePending(zitadelUserId: string): Promise<boolean>;
   /**
    * Active, unflagged, unlocked people with no request recorded (last_active_at is null) who hold no Founder role (the
@@ -374,6 +384,12 @@ export function parseFounderRemoval(
 
 export function encodeFounderRemoval(removal: PendingFounderRemoval): string {
   return `${FOUNDER_REMOVAL_SEPARATOR}${JSON.stringify(removal)}`;
+}
+
+/** Postgres 23503, also when drizzle wraps the pg error (DrizzleQueryError.cause). */
+function isForeignKeyViolation(error: unknown): boolean {
+  const e = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  return (e?.code ?? e?.cause?.code) === '23503';
 }
 
 const invitePendingName = (zitadelUserId: string) => `users.invite-pending:${zitadelUserId}`;
@@ -902,6 +918,35 @@ export class SqlUsersStore extends UsersStore {
     await tx.execute(
       sql`UPDATE ops.sync_cursors SET cursor = 'done', updated_at = now() WHERE name = ${invitePendingName(zitadelUserId)}`,
     );
+  }
+  async removeInvitedUser(
+    tx: DbTransaction,
+    scope: TxScope,
+    user: UserRow,
+  ): Promise<'deleted' | 'closed'> {
+    await tx.execute(
+      sql`DELETE FROM app.user_roles WHERE tenant_id = ${scope.tenantId} AND user_id = ${user.id}`,
+    );
+    await tx.execute(
+      sql`DELETE FROM app.user_entities WHERE tenant_id = ${scope.tenantId} AND user_id = ${user.id}`,
+    );
+    await this.clearInvitePending(tx, user.zitadelUserId);
+    try {
+      // A savepoint: a foreign-key violation rolls back only the delete, not the writes above.
+      await tx.transaction((sp) =>
+        sp.execute(sql`DELETE FROM app.users WHERE tenant_id = ${scope.tenantId} AND id = ${user.id}`),
+      );
+      return 'deleted';
+    } catch (error) {
+      if (!isForeignKeyViolation(error)) throw error;
+    }
+    await this.updateUser(tx, user.id, {
+      email: user.email,
+      displayName: user.displayName,
+      status: 'inactive',
+      lock: null,
+    });
+    return 'closed';
   }
   async isInvitePending(zitadelUserId: string): Promise<boolean> {
     return (await this.getCursor(invitePendingName(zitadelUserId))) === 'pending';
