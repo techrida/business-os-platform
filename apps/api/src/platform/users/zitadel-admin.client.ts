@@ -76,10 +76,12 @@ export const ZITADEL_ENDPOINTS = {
 const LOGIN_V2_BASE_PATH = '/ui/v2/login';
 /**
  * The pages and query names the Login V2 app itself mails (ZITADEL v4.20.8 apps/login: verification-email.ts for the
- * invite). Built by concatenation: URL would percent-encode the {{.X}} placeholders.
+ * invite, actions/password.ts for the reset). Built by concatenation: URL would percent-encode the {{.X}} placeholders.
  */
 const LOGIN_V2_INVITE_PATH =
   '/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true';
+const LOGIN_V2_PASSWORD_SET_PATH =
+  '/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}';
 
 /** The org lockout-policy settings a caller pins (management v1 field names). */
 export interface OrgLockoutPolicy {
@@ -685,14 +687,17 @@ export class ZitadelAdminClient {
   async sendPasswordReset(zitadelUserId: string): Promise<void> {
     await this.post(ZITADEL_ENDPOINTS.passwordReset, {
       userId: zitadelUserId,
-      sendLink: { notificationType: 'NOTIFICATION_TYPE_Email' },
+      sendLink: {
+        notificationType: 'NOTIFICATION_TYPE_Email',
+        urlTemplate: this.loginV2Link(LOGIN_V2_PASSWORD_SET_PATH),
+      },
     });
   }
 
   /**
    * A mail link template on the public auth host's Login V2. ZITADEL's own fallback is the v1 /ui/login page for an
-   * invite whatever the instance's loginV2 feature says (v4.20.8 user_notifier.go inviteCodeTemplate); the production
-   * auth host answers /ui/login with 404.
+   * invite whatever the instance's loginV2 feature says (v4.20.8 user_notifier.go inviteCodeTemplate), and for a reset
+   * whenever the feature is not required; the production auth host answers /ui/login with 404.
    */
   private loginV2Link(pathAndQuery: string): string {
     const hostHeader = this.config.ZITADEL_HOST_HEADER;
