@@ -738,7 +738,7 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
 
     await mirror.reopenUnacceptedInvitesOnce();
     expect(statusOf('z-flipped')).toBe('active');
-    expect(store.cursors.get(REOPEN_INVITES_DONE)).toBeUndefined();
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).not.toBe('done');
 
     await mirror.reopenUnacceptedInvitesOnce();
     expect(statusOf('z-flipped')).toBe('invited');
@@ -747,6 +747,52 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     const list = vi.spyOn(store, 'listReopenCandidates');
     await mirror.reopenUnacceptedInvitesOnce();
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it('gives up after 6 incomplete passes: marks gave-up, warns once with the failures per person, then checks nothing', async () => {
+    await seed('z-flipped');
+    await seed('z-stuck');
+    await seed('z-flaky');
+    let flakyCalls = 0;
+    const real = zitadel.hasSignInMethod.bind(zitadel);
+    vi.spyOn(zitadel, 'hasSignInMethod').mockImplementation((id: string) => {
+      if (id === 'z-stuck') return Promise.reject(new Error('ZITADEL 503'));
+      if (id === 'z-flaky' && (flakyCalls += 1) <= 2) return Promise.reject(new Error('ZITADEL 503'));
+      return real(id);
+    });
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    for (let pass = 1; pass <= 5; pass += 1) {
+      await mirror.reopenUnacceptedInvitesOnce();
+      expect(store.cursors.get(REOPEN_INVITES_DONE)).not.toBe('gave-up');
+    }
+    await mirror.reopenUnacceptedInvitesOnce();
+
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).toBe('gave-up');
+    const gaveUp = warn.mock.calls.map(([line]) => String(line)).filter((l) => l.includes('gave up'));
+    expect(gaveUp).toEqual([
+      'users.reopen-invites gave up after 6 incomplete passes; failures=z-flaky:2,z-stuck:6',
+    ]);
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(statusOf('z-flaky')).toBe('invited');
+    expect(statusOf('z-stuck')).toBe('active');
+
+    const list = vi.spyOn(store, 'listReopenCandidates');
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('runs again once an admin clears the gave-up marker', async () => {
+    await seed('z-flipped');
+    store.cursors.set(REOPEN_INVITES_DONE, 'gave-up');
+
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(statusOf('z-flipped')).toBe('active');
+
+    store.cursors.delete(REOPEN_INVITES_DONE);
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).toBe('done');
   });
 
   it('changes nothing on a second run', async () => {
