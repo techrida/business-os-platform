@@ -459,6 +459,12 @@ describe('hasSignInMethod', () => {
     ]);
   });
 
+  it('is true for a user who can sign in only through an external identity provider', async () => {
+    answers.push({ status: 200, body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_IDP'] } });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(true);
+  });
+
   it('is false for an invitee with no method (ZITADEL leaves the list out)', async () => {
     answers.push({ status: 200, body: { details: { totalResult: '0' } } });
 

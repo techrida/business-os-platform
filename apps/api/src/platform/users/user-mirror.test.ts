@@ -624,7 +624,51 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     const result = await mirror.reopenUnacceptedInvites();
 
     expect(statusOf('z-flipped')).toBe('invited');
-    expect(result).toEqual({ checked: 1, reopened: 1, complete: true });
+    expect(result).toMatchObject({ checked: 1, reopened: 1, complete: true });
+  });
+
+  it('audits each row it reopens and logs one summary line with the skip reasons', async () => {
+    const record = vi.spyOn(AuditService.prototype, 'record').mockResolvedValue(undefined);
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    await seed('z-flipped');
+    await seed('z-enrolled');
+    zitadel.enrolled.add('z-enrolled');
+    const flippedId = store.users.find((u) => u.zitadelUserId === 'z-flipped')!.id;
+
+    await mirror.reopenUnacceptedInvitesOnce();
+
+    expect(record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'users.invite_reopened',
+        entityType: 'users',
+        entityId: flippedId,
+      }),
+    );
+    expect(log).toHaveBeenCalledWith(
+      'users.reopen-invites checked=2 reopened=1 skipped=has_sign_in_method:1 complete=true',
+    );
+  });
+
+  it('never reopens someone who can sign in only through an external identity provider', async () => {
+    // ListAuthenticationMethodTypes lists IDP for an IdP link: hasSignInMethod is true (zitadel-admin.client.test).
+    await seed('z-idp-only');
+    zitadel.enrolled.add('z-idp-only');
+
+    await mirror.reopenUnacceptedInvites();
+
+    expect(statusOf('z-idp-only')).toBe('active');
+  });
+
+  it('never reopens a Founder (the first admin bootstrap or the seed made)', async () => {
+    await seed('z-founder');
+    const founderId = store.users.find((u) => u.zitadelUserId === 'z-founder')!.id;
+    store.roles.set(founderId, ['founder']);
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    expect(statusOf('z-founder')).toBe('active');
+    expect(result.checked).toBe(0);
   });
 
   it('leaves alone a person who signed in, has a sign-in method, is a service user, flagged, locked or inactive in ZITADEL', async () => {
@@ -663,7 +707,7 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
 
     expect(statusOf('z-flipped')).toBe('invited');
     expect(statusOf('z-unreadable')).toBe('active');
-    expect(result).toEqual({ checked: 2, reopened: 1, complete: false });
+    expect(result).toMatchObject({ checked: 2, reopened: 1, complete: false });
   });
 
   it('runs once: marked done after a complete run, never after an incomplete one', async () => {
@@ -688,7 +732,7 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     await seed('z-flipped');
     await mirror.reopenUnacceptedInvites();
 
-    expect(await mirror.reopenUnacceptedInvites()).toEqual({
+    expect(await mirror.reopenUnacceptedInvites()).toMatchObject({
       checked: 0,
       reopened: 0,
       complete: true,

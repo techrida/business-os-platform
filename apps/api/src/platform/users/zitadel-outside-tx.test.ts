@@ -309,6 +309,27 @@ describe('UserMirror.apply against Postgres', () => {
     expect(result.complete).toBe(true);
   }, 60_000);
 
+  it('never reopens a Founder, against Postgres', async () => {
+    const founder = await fixture('active', { roles: ['founder'] });
+    const zitadel = new FakeZitadel();
+    zitadel.users.set(
+      founder.zitadelUserId,
+      zUser(founder.zitadelUserId, { orgId: founder.zitadelOrgId }),
+    );
+    const mirror = new UserMirror(
+      db,
+      store,
+      zitadel.asClient(),
+      fakeQueue() as unknown as Queue<UsersSyncData>,
+    );
+
+    await mirror.reopenUnacceptedInvites();
+
+    expect(await store.findById(db, founder.scope, founder.userId)).toMatchObject({
+      status: 'active',
+    });
+  }, 60_000);
+
   it('re-reads ZITADEL with no transaction open and does not write over an admin lock that committed meanwhile', async () => {
     // Reactivated in the console: ZITADEL says active, the row says inactive.
     const f = await fixture('inactive');
