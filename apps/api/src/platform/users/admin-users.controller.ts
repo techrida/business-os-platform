@@ -147,6 +147,7 @@ export class AdminUsersController {
       canSendPasswordReset: canSendPasswordReset(),
       canChangeStatus: canChangeStatus(),
       canCancelInvite: canCancelInvite(),
+      canCancelInviteWithRoles: canCancelInvite() && principal().grants.has('admin.roles.write'),
     };
   }
 
