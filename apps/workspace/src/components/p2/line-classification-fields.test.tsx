@@ -61,3 +61,40 @@ it('opens all units, filters, navigates to Add, and restores on Escape', async (
     vi.unstubAllGlobals();
   }
 });
+
+it('fills HS when a mixed line becomes goods and preserves a typed unit on later picks', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  function Host() {
+    const [line, setLine] = useState<LineClassification>({ description: '', uom: '' });
+    return <LineClassificationFields line={line} supplyType="mixed" error={() => undefined}
+      change={(patch) => setLine((previous) => ({ ...previous, ...patch }))}
+      options={{ titles: ['Network switch'], units: ['pcs'], hsMode: 'optional',
+        hsCodes: [{ code: '85176200', display: '8517.62.00', description: 'Switch' }],
+        defaults: [{ title: 'Network switch', hsCode: '85176200', unit: 'pcs' }] }} />;
+  }
+  const mounted = await mountForm(<Host />);
+  const field = (name: string) => mounted.container.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!;
+  const pick = async (name: string, text: string, choice: string) => {
+    const input = field(name);
+    await act(async () => input.focus());
+    await click(input);
+    if (input.tagName === 'TEXTAREA') {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, text);
+      await act(async () => { input.dispatchEvent(new Event('input', { bubbles: true })); });
+    } else await fill(input, text);
+    await click([...document.querySelectorAll('[role="option"]')].find(o => o.textContent?.startsWith(choice))!);
+    await act(async () => input.blur());
+  };
+  try {
+    await pick('Title', 'Net', 'Network switch');
+    await fill(mounted.container.querySelector('select'), 'goods');
+    expect(field('HS code').value).toBe('85176200');
+    await pick('Unit', 'box', 'Add');
+    await pick('HS code', '8517', '8517.62.00');
+    expect(field('Unit').value).toBe('box');
+    expect(field('Title').value).toBe('Network switch');
+  } finally {
+    await mounted.unmount();
+    vi.unstubAllGlobals();
+  }
+});
