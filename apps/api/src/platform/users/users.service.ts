@@ -450,7 +450,12 @@ export class UsersService extends UserDirectory {
           throw new NotFoundException('User not found');
         }
         // Role sets take the same lease, so the roles read here still hold in (C).
-        const carriesRoles = (await this.store.rolesOf(tx, scope.tenantId, userId)).length > 0;
+        const carriesRoles =
+          (await this.store.rolesOf(tx, scope.tenantId, userId)).length > 0 ||
+          // A department or level shapes access as roles do, and sending it needs the same grant (D50).
+          (await this.store.membershipsOf(tx, scope.tenantId, userId)).some(
+            (m) => m.departmentId !== null || (m.level !== undefined && m.level !== 'staff'),
+          );
         if (assertAccess) await assertAccess(tx, { carriesRoles });
         // An active row is an open invite only if the invite repair would take it too: never a request, a flag or a
         // Founder role. A seeded Founder may have no sign-in method yet must never be cancelled.
