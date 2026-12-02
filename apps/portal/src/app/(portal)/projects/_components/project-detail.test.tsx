@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { DEFAULT_PORTAL_DISPLAY } from '@/lib/display';
-import { ProjectDetailView } from './project-detail-view';
+import { ProjectDetailView, type ProjectCapabilities } from './project-detail-view';
 
 vi.mock('@bos/pdf-viewer', () => ({ PdfPages: () => null }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -52,7 +52,7 @@ const comment = {
   body: 'Ready to review.',
   createdAt: date,
 };
-const data: ComponentProps<typeof ProjectDetailView> = {
+const data: ComponentProps<typeof ProjectDetailView> & { capabilities: ProjectCapabilities } = {
   project,
   display: DEFAULT_PORTAL_DISPLAY,
   milestones: [milestone],
