@@ -62,6 +62,7 @@ const capabilities: PmCapabilities = {
   canWriteMilestones: true,
   canWriteCycles: true,
   canUploadDocuments: true,
+  canShareDocuments: true,
 };
 const cycle: PmCycleDto = {
   id: id(5),

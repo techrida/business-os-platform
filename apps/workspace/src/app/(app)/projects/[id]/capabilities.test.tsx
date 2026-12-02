@@ -81,7 +81,10 @@ async function capabilitiesOn(
       : page === 'milestones'
         ? await MilestonesPage({ params })
         : await CyclesPage({ params })
-  ) as ReactElement<{ capabilities?: PmCapabilities; initialData?: { capabilities: PmCapabilities } }>;
+  ) as ReactElement<{
+    capabilities?: PmCapabilities;
+    initialData?: { capabilities: PmCapabilities };
+  }>;
   const capabilities = element.props.capabilities ?? element.props.initialData?.capabilities;
   if (!capabilities) throw new Error(`${page} rendered no capabilities`);
   return capabilities;
