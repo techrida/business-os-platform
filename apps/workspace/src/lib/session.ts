@@ -641,7 +641,7 @@ const ESCAPE_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
  * goes, such a run is data (`?q=50%25cash` decodes to `?q=50%cash`, whose `%ca` is not an escape); only its
  * ASCII escapes are decoded, so a control character or `/` hidden in it is still seen.
  */
-export function decodePercentLayer(value: string): string | null {
+function decodePercentLayer(value: string): string | null {
   const cut = value.search(/[?#]/);
   const path = cut === -1 ? value : value.slice(0, cut);
   const rest = cut === -1 ? '' : value.slice(cut);
@@ -675,20 +675,35 @@ function normalisedPath(value: string): string | null {
 }
 
 /**
- * `isLocalPath` holds for the value and for each percent-decoded layer of it, each as written and as normalised.
- * A layer is normalised too because a separator that appears only after decoding can meet a `..`: the layer
- * `/a/..//evil` (from `/a/..%2f%2fevil`) normalises to `//evil`.
+ * True when `ok` holds for every form a later decoder or URL parser could make of the value: each percent-decoded
+ * layer and each normalised one, reached in any order. Order matters: `/x%252fy/%252e%252e/%252f%252fevil` stays
+ * local when decoded twice and then normalised, but decode, normalise, decode gives `//evil`. False too when a path
+ * escape is not valid UTF-8, a form leaves the fixed base, or decoding has not settled after `MAX_DECODE_ROUNDS`.
  */
-function isLocalPathAtEveryDecoding(value: string): boolean {
-  let layer = value;
-  for (let round = 0; ; round++) {
-    if (!isLocalPath(layer)) return false;
-    const normal = normalisedPath(layer);
-    if (normal === null || !isLocalPath(normal)) return false;
-    const decoded = decodePercentLayer(layer);
-    if (decoded === null) return false;
-    if (decoded === layer) return true;
-    if (round >= MAX_DECODE_ROUNDS) return false;
-    layer = decoded;
+export function everyReachableForm(value: string, ok: (form: string) => boolean): boolean {
+  const seen = new Set<string>();
+  let frontier = [value];
+  for (let round = 0; frontier.length > 0; round++) {
+    const next: string[] = [];
+    for (const form of frontier) {
+      const normal = normalisedPath(form);
+      if (normal === null) return false;
+      for (const shape of [form, normal]) {
+        if (!ok(shape)) return false;
+        if (seen.has(shape)) continue;
+        seen.add(shape);
+        const decoded = decodePercentLayer(shape);
+        if (decoded === null) return false;
+        if (decoded !== shape) next.push(decoded);
+      }
+    }
+    if (next.length > 0 && round >= MAX_DECODE_ROUNDS) return false;
+    frontier = next;
   }
+  return true;
+}
+
+/** `isLocalPath` holds for every decoded and normalised form of the value (`everyReachableForm`). */
+function isLocalPathAtEveryDecoding(value: string): boolean {
+  return everyReachableForm(value, isLocalPath);
 }

@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { devToolsEnabled } from '@/dev/enabled';
 import { beginLogin } from '@/lib/oidc';
-import { decodePercentLayer, safeReturnTo } from '@/lib/session';
+import { everyReachableForm, safeReturnTo } from '@/lib/session';
 
 // BOS_DEV_ACCOUNT_SERVICE: privileged local test entry, never imported by production routes.
 // Only operator-configured exact HTTPS origins extend the local development boundary.
@@ -115,20 +115,14 @@ const NO_RETURN = ['/auth', '/dev', '/no-access', '/staff-only'];
 /** The page to open after a switch: a same-origin path and query (safeReturnTo), else Overview. */
 export function devSwitchReturnTo(raw: FormDataEntryValue | null): string {
   const path = safeReturnTo(typeof raw === 'string' ? raw : null);
-  // Compared at every decoded layer, normalised, as the router may match it: `/%61uth/login` is `/auth/login`,
-  // and `/x/..%2fauth/login` is too once decoded. The decoded text, not its re-encoded pathname, feeds the next
-  // round, so a space (`%20`) beside a literal `%` cannot keep the loop going. safeReturnTo has already refused
-  // anything whose layers do not decode within its limit.
-  let layer = new URL(path, 'https://return.invalid').pathname;
-  for (let round = 0; ; round++) {
-    const pathname = new URL(layer, 'https://return.invalid').pathname;
-    if (NO_RETURN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return '/';
-    const decoded = decodePercentLayer(layer);
-    if (decoded === null) return '/';
-    if (decoded === layer) return path;
-    if (round >= 5) return '/';
-    layer = decoded;
-  }
+  // Compared at every decoded and normalised form, in any order, as a router may match it: `/%61uth/login` is
+  // `/auth/login`, and so is `/x%252fy/%252e%252e/%2561uth/login` once decoded, normalised and decoded again.
+  // safeReturnTo has already refused anything whose forms do not settle within its limit.
+  const returnsThere = (form: string) => {
+    const { pathname } = new URL(form, 'https://return.invalid');
+    return NO_RETURN.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  };
+  return everyReachableForm(path, (form) => !returnsThere(form)) ? path : '/';
 }
 
 export async function switchDevelopmentAccount(
