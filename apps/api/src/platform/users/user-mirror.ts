@@ -48,6 +48,7 @@ import {
 } from './identity-reconcile';
 import {
   lockoutPinnedCursor,
+  REOPEN_INVITES_DONE,
   USERS_QUEUE,
   USERS_SYNC_JOB,
   type UsersSyncData,
@@ -284,6 +285,16 @@ export class UserMirror implements OnApplicationShutdown {
    * wrong guess heals itself: the person's first sign-in opens the row again (resolve). Idempotent. `complete` is false
    * when someone could not be checked (ZITADEL or the lease did not answer); the caller runs it again later.
    */
+  /** Runs reopenUnacceptedInvites until one run completes, then never again (the reconcile job calls it each pass). */
+  async reopenUnacceptedInvitesOnce(): Promise<void> {
+    if ((await this.store.getCursor(REOPEN_INVITES_DONE)) === 'done') return;
+    const result = await this.reopenUnacceptedInvites();
+    this.logger.log(
+      `users.reopen-invites checked=${result.checked} reopened=${result.reopened} complete=${result.complete}`,
+    );
+    if (result.complete) await this.store.setCursor(REOPEN_INVITES_DONE, 'done');
+  }
+
   async reopenUnacceptedInvites(): Promise<{
     checked: number;
     reopened: number;
