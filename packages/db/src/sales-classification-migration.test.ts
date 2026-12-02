@@ -195,7 +195,7 @@ beforeAll(async () => {
   );
   const tax = await insertTaxCode(scope);
   for (const [i, [table, parent]] of tables.entries()) {
-    for (const [j, uom] of units.slice(i * 2, i * 2 + 2).entries()) {
+    for (const [j, uom] of [...units.slice(i * 2, i * 2 + 2), ['ream','drum','coil'][i]].entries()) {
       await exec(
         scope,
         `INSERT INTO app.${table}(tenant_id,organization_id,${parent},line_no,description,uom,quantity,unit_price,tax_code_id,gross,taxable) VALUES($1,$2,$3,$4,'Legacy',$5,1,1,$6,1,1)`,
@@ -219,7 +219,7 @@ it('backfills exact units by tenant without rewriting legacy snapshots', async (
     const rows = (
       await app.query('SELECT code FROM app.sales_units WHERE tenant_id=$1', [org.tenantId])
     ).rows;
-    expect(rows.map((row) => row.code).sort()).toEqual([...seeds].sort());
+    expect(rows.map((row) => row.code).sort()).toEqual((org === scope ? [...seeds, 'ream','drum','coil'] : [...seeds]).sort());
   }
   const audits = async () =>
     Number(
@@ -229,12 +229,12 @@ it('backfills exact units by tenant without rewriting legacy snapshots', async (
         )
       ).rows[0].count,
     );
-  expect(await audits()).toBe(30);
+  expect(await audits()).toBe(33);
   const sql = await readFile(join(MIGRATIONS_FOLDER, TAG + '.sql'), 'utf8');
   await inTx(scope.organizationId, async (c) => {
     await c.query(sql);
   });
-  expect(await audits()).toBe(30);
+  expect(await audits()).toBe(33);
 });
 it('preserves document types and reference identities and enforces the HS tuple', async () => {
   const reject = async (sql: string, params: unknown[] = []) =>
