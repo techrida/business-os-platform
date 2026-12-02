@@ -147,6 +147,8 @@ for (const [mode, want] of Object.entries(MODES)) {
     { skip },
     () => {
       const envFile = makeEnv(mode, want.args);
+      // Every mode starts from the default CADDY_TRUSTED_PROXIES; standalone must ignore it.
+      assert.match(readFileSync(envFile, 'utf8'), /^CADDY_TRUSTED_PROXIES='172\.30\.10\.1\/32'$/m);
       const config = render(envFile);
       const caddy = config.services.caddy;
       assert.deepEqual(portsOf(caddy).sort(), [...want.ports].sort());
@@ -166,6 +168,11 @@ for (const [mode, want] of Object.entries(MODES)) {
         } else {
           assert.deepEqual(caMounts(service), [], `${name} mounts no CA`);
           assert.ok(!service.environment.NODE_EXTRA_CA_CERTS, `${name} NODE_EXTRA_CA_CERTS is set`);
+          assert.equal(
+            JSON.stringify(service).includes('/certs/'),
+            false,
+            `${name} refers to /certs/`,
+          );
         }
       }
       for (const name of ['api', 'worker']) {
@@ -206,7 +213,7 @@ test('an invalid BOS_EDGE_MODE makes bos-dc.sh exit 2 before compose runs', { sk
     chmodSync(envFile, 0o600);
     const r = bosDc(envFile, '--profile', 'core', 'config', '--format', 'json');
     assert.equal(r.status, 2, JSON.stringify(value));
-    assert.equal(r.stdout, '', 'nothing rendered');
+    assert.equal(r.stdout.length, 0, 'nothing rendered');
     assert.match(r.stderr, /BOS_EDGE_MODE in the env file must be edge, proxy or standalone/);
   }
 });
