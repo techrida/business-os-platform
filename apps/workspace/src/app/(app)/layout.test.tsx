@@ -32,7 +32,13 @@ vi.mock('@/lib/api-kernel', () => ({
   getInboxCount: () => getInboxCount(),
   getUnreadCount: () => getUnreadCount(),
 }));
-vi.mock('@/components/shell/header', () => ({ Header: () => null }));
+const headerProps = vi.fn<(props: { roles: readonly string[]; name: string | null }) => void>();
+vi.mock('@/components/shell/header', () => ({
+  Header: (props: { roles: readonly string[]; name: string | null }) => {
+    headerProps(props);
+    return null;
+  },
+}));
 type CountsProps = { initialInbox?: number; initialNotifications?: number; children: ReactNode };
 const countsProps = vi.fn<(props: Omit<CountsProps, 'children'>) => void>();
 vi.mock('@/components/shell/shell-counts', () => ({
@@ -138,6 +144,16 @@ describe('the account picture in the sidebar', () => {
       name: 'Amanda Rai',
       detail: 'Finance, Sales',
       imageDocumentId: PICTURE,
+    });
+  });
+
+  it('gives the header the same name, so a dev account switch shows who is signed in now', async () => {
+    getSession.mockResolvedValue(staff);
+    getMe.mockResolvedValue({ avatarDocumentId: null, displayName: ' Dev Finance Two ' });
+    renderToStaticMarkup((await AppLayout({ children: <p>page</p> })) as ReactElement);
+    expect(headerProps.mock.calls.at(-1)?.[0]).toEqual({
+      roles: ['finance'],
+      name: 'Dev Finance Two',
     });
   });
 

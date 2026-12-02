@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { devToolsEnabled } from '@/dev/enabled';
 import { beginLogin } from '@/lib/oidc';
+import { safeReturnTo } from '@/lib/session';
 
 // BOS_DEV_ACCOUNT_SERVICE: privileged local test entry, never imported by production routes.
 // Only operator-configured exact HTTPS origins extend the local development boundary.
@@ -108,12 +109,36 @@ export async function developmentAccounts(): Promise<
   return accounts;
 }
 
+// Sign-in plumbing, the dev pages and the no-access screens: a switch made there goes to Overview.
+const NO_RETURN = ['/auth', '/dev', '/no-access', '/staff-only'];
+
+/** The page to open after a switch: a same-origin path and query (safeReturnTo), else Overview. */
+export function devSwitchReturnTo(raw: FormDataEntryValue | null): string {
+  const path = safeReturnTo(typeof raw === 'string' ? raw : null);
+  // Compared decoded, as the router matches it: `/%61uth/login` is `/auth/login`. safeReturnTo has
+  // already refused anything whose layers do not decode within its limit.
+  let pathname = new URL(path, 'https://return.invalid').pathname;
+  for (let round = 0; ; round++) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(pathname);
+    } catch {
+      return '/';
+    }
+    if (decoded === pathname) break;
+    if (round >= 5) return '/';
+    pathname = new URL(decoded, 'https://return.invalid').pathname;
+  }
+  return NO_RETURN.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ? '/' : path;
+}
+
 export async function switchDevelopmentAccount(
   id: string,
+  returnTo = '/',
 ): Promise<{ callback: URL; binding: string }> {
   if (!(await developmentAccounts()).some((account) => account.id === id))
     throw new Error('Unavailable account');
-  const { url, binding } = await beginLogin({ prompt: 'login', returnTo: '/' });
+  const { url, binding } = await beginLogin({ prompt: 'login', returnTo });
   let target = url;
   let requestId: string | null = null;
   for (let hop = 0; hop < 6; hop++) {

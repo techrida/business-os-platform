@@ -250,10 +250,14 @@ function mount(): () => void {
       for (const account of data.accounts) {
         const form = el('form', { method: 'post', action: '/dev/api/accounts' });
         const input = el('input', { type: 'hidden', name: 'account', value: account.id });
+        const returnTo = el('input', { type: 'hidden', name: 'returnTo', value: '/' });
         const entry = button('action', account.label, { title: account.login });
         entry.type = 'submit';
-        form.append(input, entry);
+        form.append(input, returnTo, entry);
         form.addEventListener('submit', () => {
+          // Read at submit, not when the list was built: client navigation moves the page since.
+          // The server checks it again (devSwitchReturnTo).
+          returnTo.value = location.pathname + location.search;
           list.querySelectorAll('button').forEach((node) => {
             node.disabled = true;
           });

@@ -637,6 +637,32 @@ describe('notes outside the entity and approval', () => {
     expect((await invoiceRow(note)).status).toBe('submitted');
   });
 
+  it.each(['credit_note', 'debit_note'] as const)(
+    'a %s: a second Finance user waits for the Accountant step, the creator is refused at the Finance step, and the second Finance user approves it',
+    async (kind) => {
+      const original = await issuedInvoice();
+      as(U.fin, 'finance');
+      const id =
+        kind === 'credit_note'
+          ? (await credit(original, '1')).invoice.id
+          : (await notes.draftDebitNote(debitBody(original), key())).invoice.id;
+      await submit(id, U.fin, 'finance');
+      const request = (await requestOf(kind, id))!;
+      // Step 1 is the Accountant's: a second Finance user cannot act on it yet.
+      expect(await act(U.fin2, 'finance', request.id).catch((e: unknown) => e)).toBeInstanceOf(
+        ForbiddenException,
+      );
+      await act(U.acc2, 'accountant', request.id);
+      // Separation of duties: the note's creator holds the finance role but may not approve it.
+      expect(await act(U.fin, 'finance', request.id).catch((e: unknown) => e)).toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect((await invoiceRow(id)).status).toBe('submitted');
+      await act(U.fin2, 'finance', request.id);
+      expect((await invoiceRow(id)).status).toBe('approved');
+    },
+  );
+
   it('a debit note drafted, submitted, approved by Accountant then Finance and issued opens one receivable debit and one event', async () => {
     const original = await issuedInvoice();
     as(U.fin, 'finance');
