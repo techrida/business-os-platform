@@ -25,6 +25,7 @@ import { PmSpreadsheetView } from './pm-spreadsheet-view';
 import type { PmBoardInitialData, PmWorkItemDto } from './pm-types';
 import {
   canProgressWorkItem,
+  type KanbanDrop,
   matchesSearchQuery,
   parsePmFilterSearchParams,
   PM_ONLY_CREATE_REASON,
@@ -204,13 +205,15 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
       'Work item updated.',
     );
   }
-  async function move(item: PmWorkItemDto, stateId: string, sortOrder: number) {
+  async function move(item: PmWorkItemDto, stateId: string, drop: KanbanDrop) {
     if (!capabilities.projectEditable || !capabilities.canMoveWorkItems) return;
+    const { sortOrder } = drop;
+    const target = drop.position ? { position: drop.position } : { sortOrder };
     await mutate(
       item,
       { stateId, sortOrder },
       () =>
-        moveWorkItem(project.id, item.id, { expectedVersion: item.version, stateId, sortOrder }),
+        moveWorkItem(project.id, item.id, { expectedVersion: item.version, stateId, ...target }),
       'Work item moved.',
       (moved) => {
         const collided = items.some(

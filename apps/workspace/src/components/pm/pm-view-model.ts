@@ -235,12 +235,22 @@ export function sortWorkItems(items: readonly PmWorkItemDto[], orderBy: PmFilter
   });
 }
 
+/**
+ * Where a Kanban drop puts a card. `sortOrder` also orders the optimistic preview. A drop below the last card asks
+ * for the end of the column (`position: 'end'`): past Number.MAX_SAFE_INTEGER there is no order to post, and the
+ * last card's own order would put the card above it (a tie inserts before).
+ */
+export interface KanbanDrop {
+  sortOrder: number;
+  position?: 'end';
+}
+
 export function computeKanbanDropOrder(
   columnItems: readonly Pick<PmWorkItemDto, 'id' | 'sortOrder'>[],
   draggedId: string,
   targetId: string | null,
   edge: 'top' | 'bottom' | null,
-): number | undefined {
+): KanbanDrop | undefined {
   if (targetId === draggedId) return undefined;
   const column = columnItems.filter((item) => item.id !== draggedId);
   const orders = new Map(column.map((item) => [item.id, item.sortOrder]));
@@ -253,21 +263,24 @@ export function computeKanbanDropOrder(
   if (index < 0) return undefined;
   const insertion = targetId !== null && edge === 'bottom' ? index + 1 : index;
   const next = column[insertion];
-  const last = column.at(-1);
-  const result =
-    !targetId && edge !== 'top' && last
-      ? sortOrderAfter(last.sortOrder, SORT_ORDER_STEP)
-      : getSortOrderForDrop({
-          destinationIds: [...orders.keys()],
-          destinationId: targetId ?? undefined,
-          getSortOrder: (id) => orders.get(id),
-          canAddBelow: edge === 'bottom',
-          shouldAddAtTop: edge === 'top',
-        });
-  if (result?.ok && result.sortOrder > 0) return result.sortOrder;
-  if (result?.ok && next) return next.sortOrder / 2 || next.sortOrder;
-  if (result && !result.ok && result.reason === 'rebalance-required')
-    return (next ?? last)?.sortOrder;
+  if (!next) {
+    const last = column.at(-1);
+    const after = last && sortOrderAfter(last.sortOrder, SORT_ORDER_STEP);
+    const sortOrder = after?.ok ? after.sortOrder : (last?.sortOrder ?? SORT_ORDER_STEP);
+    return { sortOrder, position: 'end' };
+  }
+  const result = getSortOrderForDrop({
+    destinationIds: [...orders.keys()],
+    destinationId: targetId ?? undefined,
+    getSortOrder: (id) => orders.get(id),
+    canAddBelow: edge === 'bottom',
+    shouldAddAtTop: edge === 'top',
+  });
+  if (result?.ok && result.sortOrder > 0) return { sortOrder: result.sortOrder };
+  if (result?.ok) return { sortOrder: next.sortOrder / 2 || next.sortOrder };
+  if (result && !result.ok && result.reason === 'rebalance-required') {
+    return { sortOrder: next.sortOrder };
+  }
   return undefined;
 }
 
