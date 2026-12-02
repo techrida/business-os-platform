@@ -281,6 +281,11 @@ describe('the page a dev account switch returns to', () => {
       '/%2F%2Fevil.test?q=50%25',
       '/x/..%2fauth/login',
       '/x/..%252fdev/personas',
+      // Reached only by decoding, normalising and decoding again.
+      '/x%252fy/%252e%252e/%2561uth/login',
+      '/x%252fy/%252e%252e/%2564ev/personas',
+      '/x%252fy/%252e%252e/no%252daccess',
+      '/x%252fy/%252e%252e/staff%252donly',
     ]) {
       expect(devSwitchReturnTo(unsafe), String(unsafe)).toBe('/');
     }

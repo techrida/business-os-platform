@@ -798,6 +798,9 @@ describe('safeReturnTo', () => {
     ['/a/%2e%2e%2f%2fevil.example'],
     ['/a/b/..%2f..%2f%2fevil.example'],
     ['/a/..%252f%252fevil.example'],
+    // Decode, normalise, decode again: `/x%2fy/%2e%2e/%2f%2fevil` normalises to `/%2f%2fevil`, then `//evil`.
+    ['/x%252fy/%252e%252e/%252f%252fevil.example'],
+    ['/x%252fy/%252e%252e/%255c%255cevil.example'],
     // Control characters inside a query escape run that is not valid UTF-8 are still seen.
     ['/x?q=%ca%0d%0aSet-Cookie:x=1'],
     ['/' + 'a'.repeat(2048)],
