@@ -355,6 +355,8 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
    $DC --profile core --profile app --profile files up -d --wait
    ```
 
+5. If this release changes the ZITADEL image ("Images" below): the notification texts bootstrap-prod stored are those of the ZITADEL version it ran against, and a language the new version adds has none, so its emails log their codes. Run the notification-text procedure in "Known gaps" once.
+
 ## Images
 
 Pinned by digest in `compose/compose.release.yaml`.
