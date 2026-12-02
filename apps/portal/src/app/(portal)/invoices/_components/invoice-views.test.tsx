@@ -437,3 +437,10 @@ describe('InvoiceList', () => {
     expect(forbiddenIn(html)).toEqual([]);
   });
 });
+
+it('labels each HS cell in the responsive invoice layout', () => {
+  const view = sampleInvoice();
+  const lines = view.lines.map((line) => ({ ...line, hsCode: '85176200' }));
+  const html = renderToStaticMarkup(<InvoiceView view={{ ...view, lines }} settlement={sampleSettlement()} />);
+  expect(html).toMatch(/<td><span[^>]*>HS code<\/span>/);
+});
