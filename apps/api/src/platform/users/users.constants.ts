@@ -26,3 +26,6 @@ export const USERS_LOCK_EXPIRY_EVERY_MS = 60_000;
 export interface UsersSyncData {
   zitadelUserId: string;
 }
+
+/** ops.sync_cursors marker: set to 'done' after one complete UserMirror.reopenUnacceptedInvites run. */
+export const REOPEN_INVITES_DONE = 'users.reopen-invites:v1';

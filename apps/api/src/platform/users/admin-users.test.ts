@@ -9,7 +9,15 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { AdminUserSchema, type Permission, type RoleKey } from '@bos/contracts';
-import { departments, idpOrgs, organizations, parties, tenants, userEntities } from '@bos/db';
+import {
+  departments,
+  idpOrgs,
+  notifications,
+  organizations,
+  parties,
+  tenants,
+  userEntities,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import {
   BadRequestException,
@@ -68,6 +76,18 @@ class RepairableZitadel {
   failSetGrantsOnce = false;
   pageSize = 1; // one user per page, so finding the user has to walk the pages
   private seq = 0;
+  /** Users with a password, passkey, second factor or IdP link (ListAuthenticationMethodTypes is not empty). */
+  enrolled = new Set<string>();
+  hasSignInMethod(id: string) {
+    return Promise.resolve(this.enrolled.has(id));
+  }
+  /** Ids DeleteUser was called with; an unknown id resolves, as the client turns ZITADEL's 404 into "already gone". */
+  deleted: string[] = [];
+  deleteUser(id: string) {
+    this.deleted.push(id);
+    this.users.delete(id);
+    return Promise.resolve();
+  }
 
   createHuman(orgId: string, input: CreateHumanInput) {
     this.createCalls += 1;
@@ -711,6 +731,25 @@ describe('POST /v1/admin/users/invite with a pasted email', () => {
 describe('inviting again after a half-finished invite', () => {
   const both: Permission[] = ['admin.users.invite', 'admin.roles.write'];
 
+  it('keeps the grants of an open invite when someone without admin.roles.write invites the address again', async () => {
+    zitadel.users.set('z-open', {
+      id: 'z-open',
+      orgId: STAFF_ZORG,
+      email: NEW_USER.email,
+      displayName: 'Asha Rai',
+      // ZITADEL v4.20.8 reports a new v2 user active before they accept.
+      status: 'active',
+      createdAt: null,
+    });
+    zitadel.grants.set('z-open', ['finance']);
+    zitadel.grantOrgs.set('z-open', STAFF_ZORG);
+
+    await asAdmin(['admin.users.invite'], () => controller.invite({ ...NEW_USER, roles: [] }));
+
+    expect(zitadel.users.size).toBe(1);
+    expect(zitadel.grants.get('z-open')).toEqual(['finance']);
+  });
+
   it('flags the ZITADEL user created by the failed attempt; a retry reuses it and the flag keeps the person closed (round 3)', async () => {
     zitadel.failSetGrantsOnce = true;
     await expect(
@@ -766,6 +805,7 @@ describe('inviting again after a half-finished invite', () => {
       status: 'active',
       createdAt: null,
     });
+    zitadel.enrolled.add('z-active');
 
     await expect(
       asAdmin(both, () => controller.invite({ ...NEW_USER, roles: ['founder'] })),
@@ -1890,6 +1930,267 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
   });
 });
 
+describe('POST /v1/admin/users/:id/cancel-invite', () => {
+  const INVITEE = '00000000-0000-4000-9000-000000000301';
+
+  const addInvitee = (
+    over: Partial<{ status: 'active' | 'invited' | 'inactive'; idpOrgId: string }> = {},
+  ) => {
+    store.users.push({
+      id: INVITEE,
+      tenantId: TENANT,
+      idpOrgId: over.idpOrgId ?? STAFF_IDP,
+      zitadelUserId: `z-${INVITEE}`,
+      email: 'mina@techrida.test',
+      displayName: 'Mina Gurung',
+      status: over.status ?? 'invited',
+    });
+    store.roles.set(INVITEE, ['sales']);
+    store.memberships.push({
+      tenantId: TENANT,
+      userId: INVITEE,
+      organizationId: STAFF_ORG,
+      isDefault: true,
+      roleKeys: null,
+      departmentId: null,
+    });
+    zitadel.users.set(`z-${INVITEE}`, {
+      id: `z-${INVITEE}`,
+      orgId: STAFF_ZORG,
+      email: 'mina@techrida.test',
+      displayName: 'Mina Gurung',
+      // ZITADEL v4.20.8 reports a new v2 user active before they accept.
+      status: 'active',
+      createdAt: null,
+    });
+  };
+
+  const cancel = (permissions: Permission[] = ['admin.users.invite']) =>
+    asAdmin(permissions, () => controller.cancelInvite(INVITEE)).then(
+      () => null,
+      (e: unknown) => e,
+    );
+
+  it('deletes the ZITADEL user, then the row with its roles and memberships, audited, bumping and invalidating authz', async () => {
+    addInvitee();
+    store.cursors.set(`users.invite-pending:z-${INVITEE}`, 'pending');
+    const record = vi.spyOn(audit, 'record');
+
+    expect(await cancel()).toBeNull();
+
+    expect(zitadel.deleted).toEqual([`z-${INVITEE}`]);
+    expect(zitadel.users.has(`z-${INVITEE}`)).toBe(false);
+    expect(store.users.find((u) => u.id === INVITEE)).toBeUndefined();
+    expect(store.roles.get(INVITEE) ?? []).toEqual([]);
+    expect(store.memberships.filter((m) => m.userId === INVITEE)).toEqual([]);
+    expect(await store.isInvitePending(`z-${INVITEE}`)).toBe(false);
+    expect(store.authzBumps).toBe(1);
+    expect(authz.invalidations).toBe(1);
+    expect(record).toHaveBeenCalledWith(expect.anything(), {
+      action: 'users.invite_cancelled',
+      entityType: 'users',
+      entityId: INVITEE,
+      meta: { userId: INVITEE, zitadelUserId: `z-${INVITEE}`, removed: 'deleted' },
+    });
+  });
+
+  it('cancels a flagged invited row too', async () => {
+    addInvitee();
+    store.users.find((u) => u.id === INVITEE)!.identityReviewRequired = true;
+
+    expect(await cancel()).toBeNull();
+    expect(store.users.find((u) => u.id === INVITEE)).toBeUndefined();
+  });
+
+  it('refuses 403 a caller without admin.users.invite, and one whose live grant is gone, before ZITADEL', async () => {
+    addInvitee();
+    expect(await cancel(['admin.users.read'])).toBeInstanceOf(ForbiddenException);
+
+    const error = await asAdmin(['admin.users.invite'], () => {
+      // The token still says admin.users.invite; the role cache no longer does.
+      liveAdminGrants = new Map();
+      return controller.cancelInvite(INVITEE);
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenException);
+
+    expect(zitadel.deleted).toEqual([]);
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('invited');
+  });
+
+  it.each(['active', 'inactive'] as const)(
+    'refuses 409 invite_accepted for an %s row without touching ZITADEL',
+    async (status) => {
+      addInvitee({ status });
+
+      const error = await cancel();
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toEqual({
+        code: 'invite_accepted',
+        message: 'This person has already accepted their invitation.',
+      });
+      expect(zitadel.deleted).toEqual([]);
+      expect(store.users.find((u) => u.id === INVITEE)?.status).toBe(status);
+    },
+  );
+
+  it('refuses 409 an invited row whose ZITADEL user already has a sign-in method, deleting nothing', async () => {
+    addInvitee();
+    zitadel.enrolled.add(`z-${INVITEE}`);
+
+    const error = await cancel();
+
+    expect((error as ConflictException).getResponse()).toMatchObject({ code: 'invite_accepted' });
+    expect(zitadel.deleted).toEqual([]);
+    expect(zitadel.users.has(`z-${INVITEE}`)).toBe(true);
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('invited');
+    expect(store.roles.get(INVITEE)).toEqual(['sales']);
+  });
+
+  it('finishes on retry when the write failed after ZITADEL deleted the user', async () => {
+    addInvitee();
+    const remove = vi
+      .spyOn(store, 'removeInvitedUser')
+      .mockRejectedValueOnce(new Error('connection reset'));
+
+    expect(await cancel()).toBeInstanceOf(Error);
+    expect(zitadel.users.has(`z-${INVITEE}`)).toBe(false);
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('invited');
+
+    expect(await cancel()).toBeNull();
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(store.users.find((u) => u.id === INVITEE)).toBeUndefined();
+  });
+
+  it('answers 204 when the row is already gone between the read and the write', async () => {
+    addInvitee();
+    const original = zitadel.deleteUser.bind(zitadel);
+    vi.spyOn(zitadel, 'deleteUser').mockImplementationOnce(async (id: string) => {
+      await original(id);
+      store.users = store.users.filter((u) => u.id !== INVITEE);
+    });
+
+    expect(await cancel()).toBeNull();
+    expect(store.authzBumps).toBe(0);
+  });
+
+  it('answers 204 again for a row an earlier cancel closed (a record pointed at the person)', async () => {
+    addInvitee({ status: 'inactive' });
+    zitadel.users.delete(`z-${INVITEE}`);
+
+    expect(await cancel()).toBeNull();
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('inactive');
+  });
+
+  it('keeps the identity of a person who enrolls while the invite is being cancelled', async () => {
+    addInvitee();
+    const id = `z-${INVITEE}`;
+    // ZITADEL reads "no sign-in method", then the person sets their password before DeleteUser.
+    vi.spyOn(zitadel, 'hasSignInMethod').mockImplementationOnce(() => {
+      zitadel.enrolled.add(id);
+      return Promise.resolve(false);
+    });
+
+    const error = await cancel();
+
+    expect((error as ConflictException).getResponse()).toMatchObject({ code: 'invite_accepted' });
+    expect(zitadel.deleted).toEqual([]);
+    expect(zitadel.users.get(id)?.status).toBe('active');
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('invited');
+  });
+
+  it('shuts the person out of sign-in before it deletes them', async () => {
+    addInvitee();
+    const id = `z-${INVITEE}`;
+    const original = zitadel.deleteUser.bind(zitadel);
+    let stateAtDelete: string | null | undefined;
+    vi.spyOn(zitadel, 'deleteUser').mockImplementationOnce(async (userId: string) => {
+      stateAtDelete = zitadel.users.get(userId)?.status;
+      await original(userId);
+    });
+
+    expect(await cancel()).toBeNull();
+    expect(stateAtDelete).toBe('inactive');
+    expect(zitadel.deleted).toEqual([id]);
+  });
+
+  it('finishes on retry when an earlier attempt deactivated the user but did not delete them', async () => {
+    addInvitee();
+    const id = `z-${INVITEE}`;
+    vi.spyOn(zitadel, 'deleteUser').mockRejectedValueOnce(new Error('connection reset'));
+
+    expect(await cancel()).toBeInstanceOf(Error);
+    expect(zitadel.users.get(id)?.status).toBe('inactive');
+
+    expect(await cancel()).toBeNull();
+    expect(zitadel.users.has(id)).toBe(false);
+    expect(store.users.find((u) => u.id === INVITEE)).toBeUndefined();
+  });
+
+  it('answers 404 for a portal user and for an unknown id', async () => {
+    addInvitee({ idpOrgId: CUST_IDP });
+    expect(await cancel()).toBeInstanceOf(NotFoundException);
+    store.users = [];
+    expect(await cancel()).toBeInstanceOf(NotFoundException);
+    expect(zitadel.deleted).toEqual([]);
+  });
+
+  it('reports canCancelInvite in the summary to any holder of admin.users.invite', async () => {
+    const yes = await asAdmin(['admin.users.read', 'admin.users.invite'], () =>
+      controller.summary(),
+    );
+    expect(yes.canCancelInvite).toBe(true);
+    const no = await asAdmin(['admin.users.read'], () => controller.summary());
+    expect(no.canCancelInvite).toBe(false);
+  });
+
+  it('lets a holder of a narrower admin.users.invite grant cancel, as it lets them invite', async () => {
+    addInvitee();
+    const error = await runWithRequestStore('corr-12345678', () => {
+      bindIdentity({
+        tenantId: TENANT,
+        organizationId: STAFF_ORG,
+        orgKind: 'staff',
+        partyId: null,
+        idpOrgId: STAFF_IDP,
+        userId: 'zitadel-admin',
+        roles: [],
+        departmentId: null,
+        tokenExp: 1_900_000_000,
+      });
+      bindPrincipal({
+        userId: ADMIN,
+        zitadelUserId: 'zitadel-admin',
+        tenantId: TENANT,
+        organizationId: STAFF_ORG,
+        orgKind: 'staff',
+        partyId: null,
+        idpOrgId: STAFF_IDP,
+        roles: [],
+        departmentId: null,
+        status: 'active',
+        grants: new Map([['admin.users.invite', 'own']]),
+      });
+      liveAdminGrants = new Map([['admin.users.invite', 'all']]);
+      return controller.cancelInvite(INVITEE);
+    }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeNull();
+    expect(zitadel.deleted).toEqual([`z-${INVITEE}`]);
+  });
+
+  it('answers 404 and deletes nothing when the ZITADEL user sits in another org', async () => {
+    addInvitee();
+    zitadel.users.get(`z-${INVITEE}`)!.orgId = 'some-other-org';
+
+    expect(await cancel()).toBeInstanceOf(NotFoundException);
+    expect(zitadel.deleted).toEqual([]);
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('invited');
+  });
+});
+
 describe('SqlUsersStore.emailOf', () => {
   let testDb: TestDatabase;
   let pool: Pool;
@@ -2433,6 +2734,87 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
       await owner.end();
     }
   }, 60_000);
+
+  it('removes a cancelled invitee: deletes the row, or closes it when a record points at the person', async () => {
+    const tenantId = randomUUID();
+    const entityId = randomUUID();
+    const idpOrgId = randomUUID();
+    const departmentId = randomUUID();
+    const scope = { tenantId, organizationId: entityId };
+    await withTx(db, scope, systemActor('test'), async (tx) => {
+      await tx.insert(tenants).values({ id: tenantId });
+      await tx.insert(organizations).values({
+        id: entityId,
+        tenantId,
+        organizationId: entityId,
+        code: 'TR',
+        name: 'Techrida',
+        legalName: 'Techrida Pvt. Ltd.',
+        isDefault: true,
+      });
+      await tx.insert(idpOrgs).values({
+        id: idpOrgId,
+        tenantId,
+        zitadelOrgId: `z-${tenantId}`,
+        kind: 'staff',
+        name: 'Techrida staff',
+      });
+      await tx.insert(departments).values({
+        id: departmentId,
+        tenantId,
+        organizationId: entityId,
+        name: 'Sales',
+      });
+    });
+    const invite = (z: string) =>
+      withTx(db, scope, systemActor('test'), async (tx) => {
+        const id = await sqlStore.insertUser(tx, scope, {
+          zitadelUserId: `${z}-${tenantId}`,
+          idpOrgId,
+          email: `${z}@techrida.test`,
+          displayName: z,
+          status: 'invited',
+        });
+        await sqlStore.ensureDefaultMembership(tx, tenantId, entityId, id);
+        await sqlStore.replaceRoles(tx, scope, id, ['sales']);
+        return id;
+      });
+    const remove = (id: string) =>
+      withTx(db, scope, systemActor('test'), async (tx) => {
+        const row = await sqlStore.findById(tx, scope, id, true);
+        return sqlStore.removeInvitedUser(tx, scope, row!);
+      });
+
+    // Invited as the head of a department: the membership trigger clears the head, so nothing blocks the delete.
+    const clean = await invite('clean');
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      sqlStore.placeMembership(tx, tenantId, entityId, clean, { departmentId, level: 'head' }),
+    );
+    await sqlStore.markInvitePending(`clean-${tenantId}`);
+    expect(await remove(clean)).toBe('deleted');
+    expect(await sqlStore.findById(db, scope, clean)).toBeNull();
+    expect(await sqlStore.rolesOf(db, tenantId, clean)).toEqual([]);
+    expect(await sqlStore.membershipsOf(db, tenantId, clean)).toEqual([]);
+    expect(await sqlStore.isInvitePending(`clean-${tenantId}`)).toBe(false);
+
+    // A notification already points at this person: the delete would break its foreign key, so the row is closed.
+    const referenced = await invite('referenced');
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.insert(notifications).values({
+        tenantId,
+        organizationId: entityId,
+        userId: referenced,
+        title: 'Welcome',
+        body: 'Hello',
+        link: '/inbox',
+        dedupeKey: 'welcome',
+      }),
+    );
+    expect(await remove(referenced)).toBe('closed');
+    expect(await sqlStore.findById(db, scope, referenced)).toMatchObject({ status: 'inactive' });
+    expect(await sqlStore.rolesOf(db, tenantId, referenced)).toEqual([]);
+    expect(await sqlStore.membershipsOf(db, tenantId, referenced)).toEqual([]);
+  });
 
   it('places an invitee in a department at a level on the real membership row (F1-Q50)', async () => {
     const f = await directoryFixture('P');

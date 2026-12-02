@@ -46,6 +46,7 @@ import {
 
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
+import { isOpenInvite } from '../../platform/users/open-invite';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import {
   PORTAL_LOGIN_POLICY,
@@ -230,7 +231,7 @@ export async function provisionPortalAdmin(
     user = found;
   } else {
     try {
-      // A new human is in ZITADEL's initial state until the invite is accepted. No re-read: the
+      // A new human has not accepted the invite yet (ZITADEL itself reports them active). No re-read: the
       // user list is a projection that can lag a moment behind the write.
       user = {
         id: await zitadel.createHuman(zitadelOrgId, { email: i.email, ...names }),
@@ -257,7 +258,8 @@ export async function provisionPortalAdmin(
     meta: { zitadelUserId: user.id, roles: i.roles },
   });
 
-  const inviteSent = created || (user.status === 'invited' && !(await ports.isMirrored(user.id)));
+  const open = created || (await isOpenInvite(zitadel, user));
+  const inviteSent = created || (open && !(await ports.isMirrored(user.id)));
   if (inviteSent) {
     await zitadel.sendInviteCode(user.id);
     steps.push({ action: 'portal_access.invite_sent', meta: { zitadelUserId: user.id } });
@@ -267,7 +269,8 @@ export async function provisionPortalAdmin(
     zitadelUserId: user.id,
     inviteSent,
     steps,
-    status: user.status === 'active' || user.status === 'inactive' ? user.status : 'invited',
+    status:
+      !open && (user.status === 'active' || user.status === 'inactive') ? user.status : 'invited',
   };
 }
 

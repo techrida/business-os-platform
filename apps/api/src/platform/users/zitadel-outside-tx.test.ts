@@ -185,7 +185,7 @@ class RecordingZitadel {
       orgId,
       email: input.email,
       displayName: `${input.givenName} ${input.familyName}`,
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     return id;
@@ -199,6 +199,12 @@ class RecordingZitadel {
 
   async sendInviteCode(userId: string): Promise<void> {
     await this.observe('sendInviteCode', userId);
+  }
+
+  /** Users with a password, passkey, second factor or IdP link (ListAuthenticationMethodTypes is not empty). */
+  enrolled = new Set<string>();
+  hasSignInMethod(userId: string): Promise<boolean> {
+    return Promise.resolve(this.enrolled.has(userId));
   }
 
   async deleteUser(userId: string): Promise<void> {
@@ -279,8 +285,54 @@ beforeEach(() => {
 });
 
 describe('UserMirror.apply against Postgres', () => {
+  it('reopens an active row with no request recorded whose ZITADEL user has no sign-in method, and only that one', async () => {
+    const flipped = await fixture('active');
+    const seen = await fixture('active');
+    await store.recordActivity(seen.scope, adminActor(seen.userId));
+    const zitadel = new FakeZitadel();
+    for (const f of [flipped, seen]) {
+      zitadel.users.set(f.zitadelUserId, zUser(f.zitadelUserId, { orgId: f.zitadelOrgId }));
+    }
+    const mirror = new UserMirror(
+      db,
+      store,
+      zitadel.asClient(),
+      fakeQueue() as unknown as Queue<UsersSyncData>,
+    );
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    expect(await store.findById(db, flipped.scope, flipped.userId)).toMatchObject({
+      status: 'invited',
+    });
+    expect(await store.findById(db, seen.scope, seen.userId)).toMatchObject({ status: 'active' });
+    expect(result.complete).toBe(true);
+  }, 60_000);
+
+  it('never reopens a Founder, against Postgres', async () => {
+    const founder = await fixture('active', { roles: ['founder'] });
+    const zitadel = new FakeZitadel();
+    zitadel.users.set(
+      founder.zitadelUserId,
+      zUser(founder.zitadelUserId, { orgId: founder.zitadelOrgId }),
+    );
+    const mirror = new UserMirror(
+      db,
+      store,
+      zitadel.asClient(),
+      fakeQueue() as unknown as Queue<UsersSyncData>,
+    );
+
+    await mirror.reopenUnacceptedInvites();
+
+    expect(await store.findById(db, founder.scope, founder.userId)).toMatchObject({
+      status: 'active',
+    });
+  }, 60_000);
+
   it('re-reads ZITADEL with no transaction open and does not write over an admin lock that committed meanwhile', async () => {
-    const f = await fixture('invited');
+    // Reactivated in the console: ZITADEL says active, the row says inactive.
+    const f = await fixture('inactive');
     const zitadel = new FakeZitadel();
     zitadel.users.set(f.zitadelUserId, zUser(f.zitadelUserId, { orgId: f.zitadelOrgId }));
     const mirror = new UserMirror(
@@ -1034,7 +1086,7 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       orgId: f.zitadelOrgId,
       email: 'repair@techrida.test',
       displayName: 'Repair Person',
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     const repaired = await users.invite(f.scope, adminActor(f.adminId), {
@@ -1103,9 +1155,8 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       'createHuman:rollback@techrida.test',
       `setGrants:sales:${zId}`,
       `sendInviteCode:${zId}`,
-      // The close: deactivate is refused for an invited identity, so it is locked instead (best effort).
-      `getUser:${zId}`,
-      `lock:${zId}`,
+      // The close: ZITADEL reports the new identity active, so it is deactivated.
+      `deactivate:${zId}`,
     ]);
     // A flagged, role-less row stands in for the failed invite: the person cannot be opened by a sync or a sign-in.
     const row = await store.findByZitadelId(db, zId);
@@ -1124,7 +1175,7 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       orgId: f.zitadelOrgId,
       email: 'reuse-invited@techrida.test',
       displayName: 'Reuse Invited',
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     zitadel.grants.set('z-reuse-invited', ['accountant']);
@@ -1159,7 +1210,7 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       orgId: f.zitadelOrgId,
       email: 'reuse-active@techrida.test',
       displayName: 'Reuse Active',
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     zitadel.grants.set('z-reuse-active', ['accountant']);
@@ -1551,7 +1602,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       orgId: f.zitadelOrgId,
       email: 'reuse-founder@techrida.test',
       displayName: 'Reuse Founder',
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     zitadel.grants.set('z-reuse-founder', ['accountant']);
@@ -1717,10 +1768,10 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     ).rejects.toThrow('placement boom');
 
     const zId = `z-new-${f.zitadelOrgId}-1`;
-    expect(zitadel.users.get(zId)).toMatchObject({ status: 'inactive', locked: true });
+    expect(zitadel.users.get(zId)).toMatchObject({ status: 'inactive' });
     expect(zitadel.grants.get(zId)).toEqual(['sales']);
     // An admin puts the identity back as an open invite in the console; the retry then reuses it.
-    Object.assign(zitadel.users.get(zId)!, { status: 'invited', locked: false });
+    Object.assign(zitadel.users.get(zId)!, { status: 'active', locked: false });
     expect(zitadel.calls.filter((c) => c.startsWith('deleteUser'))).toEqual([]);
     expect(await store.findByZitadelId(db, zId)).toMatchObject({ identityReviewRequired: true });
 
@@ -2856,7 +2907,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
           orgId: f.zitadelOrgId,
           email: input.email,
           displayName: 'Lost Id',
-          status: 'invited',
+          status: 'active',
           createdAt: new Date(),
         });
         await withTx(db, f.scope, systemActor('test'), async (tx) => {

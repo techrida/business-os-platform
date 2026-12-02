@@ -79,6 +79,12 @@ class FakeZitadel {
       this.users.find((u) => u.orgId === orgId && u.email === username) ?? null,
     );
   }
+  /** Users with a password, passkey, second factor or IdP link. */
+  enrolled = new Set<string>();
+  hasSignInMethod(userId: string): Promise<boolean> {
+    return Promise.resolve(this.enrolled.has(userId));
+  }
+  // Like ZITADEL v4.20.8: a user made by v2 CreateUser is USER_STATE_ACTIVE before they accept the invite.
   createHuman(orgId: string, input: CreateHumanInput): Promise<string> {
     this.calls.push('createHuman');
     const id = `z-user-${this.users.length + 1}`;
@@ -87,7 +93,7 @@ class FakeZitadel {
       orgId,
       email: input.email,
       displayName: `${input.givenName} ${input.familyName}`,
-      status: 'invited',
+      status: 'active',
       createdAt: null,
     });
     return Promise.resolve(id);
@@ -497,6 +503,7 @@ describe('retries', () => {
       status: 'active',
       createdAt: null,
     });
+    zitadel.enrolled.add('z-u');
     const result = await grant();
     expect(zitadel.calls).not.toContain('sendInviteCode');
     expect(result.response.inviteSent).toBe(false);
@@ -517,7 +524,7 @@ describe('retries', () => {
         orgId,
         email: 'ana@acme.test',
         displayName: 'Ana',
-        status: 'invited',
+        status: 'active',
         createdAt: null,
       });
       return Promise.reject(new ZitadelHttpError('/CreateUser', 409, 'already_exists'));

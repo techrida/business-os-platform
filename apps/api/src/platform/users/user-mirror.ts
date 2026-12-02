@@ -48,6 +48,7 @@ import {
 } from './identity-reconcile';
 import {
   lockoutPinnedCursor,
+  REOPEN_INVITES_DONE,
   USERS_QUEUE,
   USERS_SYNC_JOB,
   type UsersSyncData,
@@ -65,6 +66,14 @@ import {
   ZitadelNotConfiguredError,
   type ZitadelUser,
 } from './zitadel-admin.client';
+
+/** Why reopenUnacceptedInvites left a checked person as they are. */
+type ReopenSkip =
+  | 'not_in_zitadel'
+  | 'service_user'
+  | 'not_active_in_zitadel'
+  | 'has_sign_in_method'
+  | 'changed_meanwhile';
 
 /** The audit actor for everything that arrives from ZITADEL (hook, sync, reconcile, JIT). */
 const zitadelActor = () => systemActor('zitadel');
@@ -211,6 +220,7 @@ export async function holdsFounder(
 export class UserMirror implements OnApplicationShutdown {
   private readonly logger = new Logger(UserMirror.name);
   private readonly reconciler: IdentityReconciler;
+  private readonly audit: AuditService;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -218,7 +228,8 @@ export class UserMirror implements OnApplicationShutdown {
     private readonly zitadel: ZitadelAdminClient,
     @InjectQueue(USERS_QUEUE) private readonly queue: Queue<UsersSyncData>,
   ) {
-    this.reconciler = new IdentityReconciler(db, store, zitadel, new AuditService(db));
+    this.audit = new AuditService(db);
+    this.reconciler = new IdentityReconciler(db, store, zitadel, this.audit);
   }
 
   /** Frees the tenant leases this process holds (see releaseHeldFounderLeases), so a restart does not wait out the TTL. */
@@ -275,6 +286,102 @@ export class UserMirror implements OnApplicationShutdown {
       const roles = await this.zitadel.listGrants(zitadelUserId, org.zitadelOrgId);
       return this.apply(org, user, roles);
     });
+  }
+
+  /** Runs reopenUnacceptedInvites until one run completes, then never again (the reconcile job calls it each pass). */
+  async reopenUnacceptedInvitesOnce(): Promise<void> {
+    if ((await this.store.getCursor(REOPEN_INVITES_DONE)) === 'done') return;
+    const result = await this.reopenUnacceptedInvites();
+    const skipped =
+      Object.entries(result.skipped)
+        .map(([reason, n]) => `${reason}:${n}`)
+        .join(',') || 'none';
+    this.logger.log(
+      `users.reopen-invites checked=${result.checked} reopened=${result.reopened} skipped=${skipped} complete=${result.complete}`,
+    );
+    if (result.complete) await this.store.setCursor(REOPEN_INVITES_DONE, 'done');
+  }
+
+  /**
+   * A sync used to open an invited row as soon as ZITADEL said active, which v4.20.8 says for every invitee. This puts
+   * such rows back to invited: active, unflagged, unlocked, no request ever recorded (only staff requests record one,
+   * so for a portal user the ZITADEL check is the only guard), and ZITADEL holds a human with no sign-in method (no
+   * password, passkey, second factor or IdP link), so they cannot have signed in. A wrong guess heals itself: the
+   * person's first sign-in opens the row again (resolve). Idempotent. `complete` is false when someone could not be
+   * checked (ZITADEL or the lease did not answer); the caller runs it again later.
+   */
+  async reopenUnacceptedInvites(): Promise<{
+    checked: number;
+    reopened: number;
+    /** Why a checked person was left as they are, with a count per reason. */
+    skipped: Partial<Record<ReopenSkip, number>>;
+    complete: boolean;
+  }> {
+    let checked = 0;
+    let reopened = 0;
+    let complete = true;
+    const skipped: Partial<Record<ReopenSkip, number>> = {};
+    for (const row of await this.store.listReopenCandidates()) {
+      checked += 1;
+      try {
+        const outcome = await this.underLease(
+          row.tenantId,
+          row.zitadelUserId,
+          async (): Promise<ReopenSkip | 'reopened'> => {
+            const read = await this.zitadel.getUser(row.zitadelUserId);
+            if (!read) return 'not_in_zitadel';
+            if (read.machine === true) return 'service_user';
+            if (read.status !== 'active') return 'not_active_in_zitadel';
+            if (await this.zitadel.hasSignInMethod(row.zitadelUserId)) return 'has_sign_in_method';
+            const scope = await this.entityScope(row.tenantId);
+            return withTx(
+              this.db,
+              scope,
+              zitadelActor(),
+              async (tx) => {
+                await lockAccessRevision(tx, row.tenantId);
+                await assertFounderLeaseHeld(tx);
+                const current = await this.store.findByZitadelId(tx, row.zitadelUserId, true);
+                if (
+                  current?.status !== 'active' ||
+                  current.version !== row.version ||
+                  // A Founder role or a first request changes other rows or columns than the version covers.
+                  !(await this.store.isReopenCandidate(tx, current.id))
+                ) {
+                  return 'changed_meanwhile';
+                }
+                await this.store.updateUser(tx, current.id, {
+                  email: current.email,
+                  displayName: current.displayName,
+                  status: 'invited',
+                });
+                await this.audit.record(tx, {
+                  action: 'users.invite_reopened',
+                  entityType: 'users',
+                  entityId: current.id,
+                  meta: {
+                    zitadelUserId: current.zitadelUserId,
+                    reason: 'never signed in and no sign-in method in ZITADEL',
+                  },
+                });
+                await this.store.bumpAuthzVersion(tx, scope);
+                return 'reopened';
+              },
+              LOCKS_USER_ROW,
+            );
+          },
+        );
+        if (outcome === 'reopened') reopened += 1;
+        else skipped[outcome] = (skipped[outcome] ?? 0) + 1;
+      } catch (error) {
+        // Nothing was written for this person (the write is one transaction): the run stays not done.
+        complete = false;
+        this.logger.warn(
+          `users.reopen-invites: ${row.zitadelUserId} left for the next run (${(error as Error).name})`,
+        );
+      }
+    }
+    return { checked, reopened, skipped, complete };
   }
 
   /**
@@ -888,7 +995,7 @@ export class UserMirror implements OnApplicationShutdown {
     strict = false,
   ): Promise<NextState> {
     let user = read;
-    let status = readStatus;
+    let status = keepInvited(existing, readStatus);
     let lockConfirmed = true;
     if (
       existing &&
@@ -908,7 +1015,7 @@ export class UserMirror implements OnApplicationShutdown {
       }
       if (fresh?.status) {
         user = fresh;
-        status = fresh.status;
+        status = keepInvited(existing, fresh.status);
       } else {
         // Unconfirmed: the stored lock stays as it is.
         lockConfirmed = false;
@@ -1179,4 +1286,12 @@ export class UserMirror implements OnApplicationShutdown {
     if (!entityId) throw new Error(`tenant ${scope.tenantId} has no default entity`);
     await this.store.ensureDefaultMembership(tx, scope.tenantId, entityId, userId);
   }
+}
+
+/**
+ * ZITADEL v4.20.8 reports a user made by v2 CreateUser as USER_STATE_ACTIVE before they accept the invite, so a read
+ * never opens an invited row. Only the first sign-in does (UserMirror.resolve). A read may still close it.
+ */
+function keepInvited(existing: UserRow | null, read: MirroredStatus): MirroredStatus {
+  return existing?.status === 'invited' && read === 'active' ? 'invited' : read;
 }

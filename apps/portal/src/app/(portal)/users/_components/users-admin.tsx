@@ -21,6 +21,7 @@ const statuses = {
   disabled: ['Disabled', 'neutral'],
 } as const;
 const lastAdminReason = 'Your company must keep at least one active administrator.';
+const notInvitedReason = 'Only invitations that haven’t been accepted can be cancelled.';
 
 function RowAction({
   label,
@@ -130,6 +131,11 @@ export function UsersAdmin({
                           reason={statusReason}
                           onClick={() => setAction({ kind: 'status', user })}
                         />
+                        <RowAction
+                          label="Cancel invitation"
+                          reason={user.status === 'invited' ? '' : notInvitedReason}
+                          onClick={() => setAction({ kind: 'cancel', user })}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -155,6 +161,15 @@ export function UsersAdmin({
             );
             setAction(null);
             addToast('success', message);
+          }}
+          onCancelled={(result) => {
+            if (!result.ok) {
+              addToast('error', result.message);
+              return;
+            }
+            setUsers((current) => current.filter((u) => u.id !== result.userId));
+            setAction(null);
+            addToast('success', 'Invitation cancelled');
           }}
         />
       )}

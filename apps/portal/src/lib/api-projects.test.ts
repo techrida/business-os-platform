@@ -133,6 +133,19 @@ describe('portal project contracts', () => {
     expect(JSON.parse(init.body as string)).toEqual(body);
   });
 
+  it('cancels an invitation with a bodyless POST and keeps a refusal readable', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(client.cancelPortalCompanyUserInvite(session, ID)).resolves.toBeUndefined();
+    expect(callOf(fetchMock).init.method).toBe('POST');
+    expect(callOf(fetchMock).url).toBe(`http://api:3001/v1/portal/users/${ID}/cancel-invite`);
+
+    const message = 'This person has already accepted their invitation.';
+    fetchMock.mockResolvedValueOnce(json({ error: { code: 'invite_accepted', message } }, 409));
+    const err = await client.cancelPortalCompanyUserInvite(session, ID).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 409 });
+    expect(client.extractApiErrorMessage(err, 'Unavailable')).toBe(message);
+  });
+
   it('preserves an upstream refusal and updates a user with PATCH', async () => {
     const message = 'The company must keep an active customer admin';
     fetchMock.mockResolvedValueOnce(json({ error: { message } }, 409));

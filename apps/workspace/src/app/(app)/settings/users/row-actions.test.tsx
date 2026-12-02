@@ -10,11 +10,14 @@ import { OWN_ACCOUNT, ROW_SLOTS, RowActions, type RowCapabilities } from './row-
 
 vi.mock('server-only', () => ({}));
 const actions = vi.hoisted(() => ({
+  cancelInviteAction: vi.fn(),
   changeUserStatusAction: vi.fn(),
   sendPasswordResetAction: vi.fn(),
   setRolesAction: vi.fn(),
 }));
 vi.mock('./actions', () => actions);
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('@/components/ui/toast', () => ({ toast: toasts }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
@@ -43,6 +46,7 @@ const ALL: RowCapabilities = {
   canCheckAccess: true,
   canSendPasswordReset: true,
   canChangeStatus: true,
+  canCancelInvite: true,
   meId: ME,
 };
 
@@ -86,8 +90,14 @@ it('an active person with an email shows every action live, each in its own slot
   expect(html).toContain('aria-label="Deactivate Asha · asha@example.test"');
   // Keep locked has no slot of its own: it lives in the Unlock dialog of a person locked after failed sign-ins.
   expect(html).not.toContain('Keep locked');
-  expect(html).not.toContain('aria-disabled');
+  // Only Cancel invitation is off: an active person has no open invitation.
+  expect(html.split('data-slot="cancel"')[0]).not.toContain('aria-disabled');
+  expect(slot(html, 'cancel')).toContain(
+    'aria-label="Cancel invitation for Asha · asha@example.test (unavailable)"',
+  );
 });
+
+const NOT_INVITED = 'Only invitations that haven’t been accepted can be cancelled.';
 
 const MUTED: {
   name: string;
@@ -138,6 +148,20 @@ const MUTED: {
     slot: 'toggle',
     reason: 'Can’t deactivate a user who hasn’t accepted their invitation yet',
     label: 'Deactivate',
+  },
+  {
+    name: 'an active person has no invitation to cancel',
+    row: {},
+    slot: 'cancel',
+    reason: NOT_INVITED,
+    label: 'Cancel invitation for',
+  },
+  {
+    name: 'a deactivated person has no invitation to cancel',
+    row: { status: 'inactive' },
+    slot: 'cancel',
+    reason: NOT_INVITED,
+    label: 'Cancel invitation for',
   },
   {
     name: 'your own row: lock',
@@ -195,6 +219,7 @@ it.each(MUTED)('muted: $name', async ({ row, can, slot: id, reason, label }) => 
   await click(button);
   expect(actions.changeUserStatusAction).not.toHaveBeenCalled();
   expect(actions.sendPasswordResetAction).not.toHaveBeenCalled();
+  expect(actions.cancelInviteAction).not.toHaveBeenCalled();
 });
 
 it('a live action opens its confirmation dialog while a muted one never does', async () => {
@@ -212,7 +237,7 @@ it('a locked person has Unlock in the lock slot and no Keep locked button in the
     const html = render(user({ id: '00000000-0000-4000-9000-0000000000a3', lockReason }));
     expect(slot(html, 'lock')).toContain('aria-label="Unlock Asha');
     expect(html).not.toContain('Keep locked');
-    expect(html).not.toContain('aria-disabled');
+    expect(html.split('data-slot="cancel"')[0]).not.toContain('aria-disabled');
   }
 });
 
@@ -296,10 +321,11 @@ it('a role without a permission sees no muted hint for it, but its slot stays re
     canCheckAccess: false,
     canSendPasswordReset: false,
     canChangeStatus: false,
+    canCancelInvite: false,
     meId: ME,
   });
   expect(ids(none)).toEqual([...ROW_SLOTS]);
-  for (const id of ['access', 'reset', 'lock', 'toggle']) {
+  for (const id of ['access', 'reset', 'lock', 'toggle', 'cancel']) {
     expect(
       slot(none, id).split(`data-slot="${ROW_SLOTS[ROW_SLOTS.indexOf(id as never) + 1]}"`)[0],
     ).toMatch(new RegExp(`^${id}"[^>]*></span>`));
@@ -315,4 +341,61 @@ it('every row of a mixed page has the same slots in the same order', () => {
     user({ id: '00000000-0000-4000-9000-0000000000b3', lockReason: 'failed_sign_ins' }),
   ].map((u) => ids(render(u)));
   for (const row of rows) expect(row).toEqual([...ROW_SLOTS]);
+});
+
+it('an invited person has Cancel invitation live; without the grant its slot stays empty', () => {
+  const invited = user({ id: '00000000-0000-4000-9000-0000000000d1', status: 'invited' });
+  const html = render(invited);
+  const cell = slot(html, 'cancel');
+  expect(cell).toContain('aria-label="Cancel invitation for Asha · asha@example.test"');
+  expect(cell).not.toContain('aria-disabled');
+
+  const hidden = render(invited, { ...ALL, canCancelInvite: false });
+  expect(ids(hidden)).toEqual([...ROW_SLOTS]);
+  expect(slot(hidden, 'cancel')).toMatch(/^cancel"[^>]*><\/span>/);
+  expect(hidden).not.toContain('Cancel invitation');
+});
+
+async function openCancel() {
+  const u = user({ id: '00000000-0000-4000-9000-0000000000d2', status: 'invited' });
+  const view = await mountRaw(
+    <RowActions user={u} name="Asha" label="Asha · asha@example.test" can={ALL} />,
+  );
+  views.push(view);
+  await click(view.container.querySelector('[data-slot="cancel"] button'));
+  return document.body.querySelector('[role="alertdialog"], [role="dialog"]');
+}
+
+it('Cancel invitation asks first, then cancels, toasts and closes', async () => {
+  actions.cancelInviteAction.mockResolvedValue({ status: 'ok', message: 'Invitation cancelled' });
+  const dialog = await openCancel();
+  expect(dialog).not.toBeNull();
+  expect(dialog!.textContent).toContain('Cancel invitation?');
+  expect(dialog!.textContent).toContain(
+    'Asha won’t be able to use their invitation link. You can invite them again later.',
+  );
+  expect(actions.cancelInviteAction).not.toHaveBeenCalled();
+  expect(buttonNamed(dialog!, 'Keep invitation')).not.toBeNull();
+
+  await click(buttonNamed(dialog!, 'Cancel invitation'));
+
+  expect(actions.cancelInviteAction).toHaveBeenCalledExactlyOnceWith(
+    '00000000-0000-4000-9000-0000000000d2',
+  );
+  expect(toasts.success).toHaveBeenCalledWith('Invitation cancelled');
+  expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+});
+
+it('a refused Cancel invitation toasts the API message and keeps the dialog open', async () => {
+  actions.cancelInviteAction.mockResolvedValue({
+    status: 'error',
+    message: 'This person has already accepted their invitation.',
+  });
+  const dialog = await openCancel();
+
+  await click(buttonNamed(dialog!, 'Cancel invitation'));
+
+  expect(toasts.error).toHaveBeenCalledWith('This person has already accepted their invitation.');
+  expect(toasts.success).not.toHaveBeenCalled();
+  expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).not.toBeNull();
 });

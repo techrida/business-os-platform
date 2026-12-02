@@ -295,6 +295,7 @@ it('offers Lock, Deactivate, Unlock and Reactivate to a company-wide admin, neve
     departments: [],
     canSendPasswordReset: false,
     canChangeStatus,
+    canCancelInvite: canChangeStatus,
   });
   let canChange = true;
   const request = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
@@ -366,6 +367,12 @@ it('offers Lock, Deactivate, Unlock and Reactivate to a company-wide admin, neve
     expect(html).not.toContain('Keep locked');
     expect(html.match(/>Locked</g)).toHaveLength(2);
     expect(html).toContain('dateTime="2026-11-20T10:15:00.000Z"');
+    // Only the invite can be cancelled; every other row shows the slot muted.
+    expect(html).toContain('aria-label="Cancel invitation for Chandra · chandra@example.test"');
+    expect(html).toContain(
+      'aria-label="Cancel invitation for Asha · asha@example.test (unavailable)"',
+    );
+    expect(html.match(/data-slot="cancel"/g)).toHaveLength(6);
 
     canChange = false;
     const plain = renderToStaticMarkup(await UsersPage({ searchParams: Promise.resolve({}) }));
@@ -373,6 +380,8 @@ it('offers Lock, Deactivate, Unlock and Reactivate to a company-wide admin, neve
     // No status grant: nothing about those actions shows (no muted hint either), but their slots stay reserved.
     expect(plain).not.toContain('data-tooltip');
     expect(plain.match(/data-slot="toggle"/g)).toHaveLength(6);
+    expect(plain).not.toContain('Cancel invitation');
+    expect(plain.match(/data-slot="cancel"/g)).toHaveLength(6);
   } finally {
     request.mockRestore();
   }

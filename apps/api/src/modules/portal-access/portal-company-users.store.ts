@@ -11,6 +11,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -25,6 +26,7 @@ import {
   assertFounderLeaseHeld,
   withFounderRemovalLease,
 } from '../../platform/users/identity-reconcile';
+import { inviteAccepted } from '../../platform/users/open-invite';
 import { UsersStore } from '../../platform/users/users.store';
 import { lockAccessRevision } from '../access-settings/access-revision';
 import type { MirroredStatus } from '../../platform/users/zitadel-admin.client';
@@ -217,6 +219,35 @@ export class CompanyUsersSession {
       await this.usersStore.bumpAuthzVersion(q, scope);
       await this.steps(q, existing.id, steps);
       return this.dto(q, existing.id);
+    });
+  }
+
+  /**
+   * The database half of a cancelled invitation, after ZITADEL deleted the user: removes the row with its role and
+   * memberships (or closes it when a record points at the person), audited, and bumps the authz version. A row already
+   * gone is done (a retry); one no longer invited is 409, though the ZITADEL user is already deleted.
+   */
+  async finishCancelInvite(user: CompanyUser): Promise<void> {
+    const { scope, actor } = this.caller;
+    await withTx(this.db, scope, actor, async (q) => {
+      await lockAccessRevision(q, scope.tenantId);
+      await assertFounderLeaseHeld(q);
+      const existing = await this.usersStore.findById(q, scope, user.dto.id, true);
+      if (!existing || existing.idpOrgId !== this.org.idpOrgId) return;
+      if (existing.status !== 'invited') {
+        new Logger(CompanyUsersSession.name).warn(
+          `Cancelled invite ${existing.id}: the ZITADEL user is deleted but the row is ${existing.status}`,
+        );
+        throw inviteAccepted();
+      }
+      const removed = await this.usersStore.removeInvitedUser(q, scope, existing);
+      await this.audit.record(q, {
+        action: 'portal.company_user.invite_cancelled',
+        entityType: 'customer',
+        entityId: this.caller.principal.partyId!,
+        meta: { userId: existing.id, zitadelUserId: existing.zitadelUserId, removed },
+      });
+      await this.usersStore.bumpAuthzVersion(q, scope);
     });
   }
 

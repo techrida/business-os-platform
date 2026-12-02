@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import {
+  cancelUserInvite,
   changeUserStatus,
   inviteUser,
   resolveUserIdentity,
@@ -144,6 +145,21 @@ export async function changeUserStatusAction(
   }
   revalidatePath(PATH);
   return ok(STATUS_DONE[action].done);
+}
+
+/** Cancels an invitation nobody accepted; a 409 (they accepted meanwhile) comes back as the API's message. */
+export async function cancelInviteAction(userId: string): Promise<ActionState> {
+  const session = await requireSection('users');
+  const parsed = z.uuid().safeParse(userId);
+  if (!parsed.success) return fail('Missing user.');
+
+  try {
+    await cancelUserInvite(session, parsed.data);
+  } catch (error) {
+    return fail(describeError(error, 'cancel invitations'));
+  }
+  revalidatePath(PATH);
+  return ok('Invitation cancelled');
 }
 
 /** Clears a flag after the API reads the identity provider again; a 503 or 409 comes back as the message. */

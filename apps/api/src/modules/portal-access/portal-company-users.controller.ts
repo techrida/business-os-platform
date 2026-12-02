@@ -8,6 +8,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -53,5 +54,13 @@ export class PortalCompanyUsersController {
     @Body() body: unknown,
   ): Promise<PortalCompanyUser> {
     return this.users.update(id, parseOr400(UpdatePortalCompanyUserBodySchema, body));
+  }
+
+  /** Cancels an invitation the colleague has not accepted: 204, or 409 invite_accepted once they have. */
+  @Post(':id/cancel-invite')
+  @HttpCode(204)
+  @Can('portal.users.manage')
+  cancelInvite(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.users.cancelInvite(id);
   }
 }

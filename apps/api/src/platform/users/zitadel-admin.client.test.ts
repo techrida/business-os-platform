@@ -443,6 +443,70 @@ describe('lockUser and unlockUser (F1-Q5)', () => {
   });
 });
 
+describe('hasSignInMethod', () => {
+  it('posts { userId } to ListAuthenticationMethodTypes and is true when ZITADEL lists any method', async () => {
+    answers.push({
+      status: 200,
+      body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_PASSWORD'] },
+    });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(true);
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/ListAuthenticationMethodTypes',
+        body: { userId: 'u-1' },
+      },
+    ]);
+  });
+
+  it('is true for a user who can sign in only through an external identity provider', async () => {
+    answers.push({ status: 200, body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_IDP'] } });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(true);
+  });
+
+  it('is false for an invitee with no method (ZITADEL leaves the list out)', async () => {
+    answers.push({ status: 200, body: { details: { totalResult: '0' } } });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(false);
+  });
+});
+
+describe('deleteUser (cancel invitation)', () => {
+  it('posts { userId } to DeleteUser', async () => {
+    await client().deleteUser('u-1');
+
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/DeleteUser', body: { userId: 'u-1' } },
+    ]);
+    expect(sent[0]?.method).toBe('POST');
+  });
+
+  it('resolves when ZITADEL answers 404: the user is already gone', async () => {
+    answers.push({ status: 404, body: { code: 'not_found', message: 'User could not be found' } });
+
+    await expect(client().deleteUser('u-1')).resolves.toBeUndefined();
+  });
+
+  it('throws any other refusal as a ZitadelHttpError with the status', async () => {
+    answers.push({ status: 403, body: { code: 'permission_denied', message: 'no' } });
+
+    await expect(client().deleteUser('u-1')).rejects.toBeInstanceOf(ZitadelHttpError);
+    answers.push({ status: 500, body: {} });
+    await expect(client().deleteUser('u-1')).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('starts no request once the operation deadline has passed', async () => {
+    await expect(
+      runWithOperationDeadline(5, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        return client().deleteUser('u-1');
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('ensureOrgLockoutPolicy (F1-Q4)', () => {
   const WANT = { maxPasswordAttempts: 5, maxOtpAttempts: 5 };
   const PATH = '/management/v1/policies/lockout';

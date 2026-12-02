@@ -89,6 +89,8 @@ export const AdminUsersSummarySchema = z.object({
   canSendPasswordReset: z.boolean(),
   /** Whether the caller may deactivate, reactivate, lock and unlock people (F1-Q5); absent from an older API. */
   canChangeStatus: z.boolean().optional(),
+  /** Whether the caller may cancel invitations nobody accepted yet; absent from an older API. */
+  canCancelInvite: z.boolean().optional(),
 });
 export type AdminUsersSummary = z.infer<typeof AdminUsersSummarySchema>;
 

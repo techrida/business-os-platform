@@ -47,6 +47,7 @@ export class UsersProcessor extends WorkerHost {
       await this.locks.ensureLockoutPolicies();
       const result = await this.mirror.reconcile();
       this.logger.log(`users.reconcile scanned=${result.scanned} changed=${result.changed}`);
+      await this.mirror.reopenUnacceptedInvitesOnce();
       return result;
     }
     // An unknown job name is a bug; failing keeps it visible.

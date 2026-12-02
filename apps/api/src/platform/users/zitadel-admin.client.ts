@@ -44,6 +44,12 @@ export const ZITADEL_ENDPOINTS = {
   // VERIFIED at v4.20.8 (2026-12-03, local instance): user v2 CreateInviteCode with body { userId, sendCode: { urlTemplate } }
   // mails the invite with that link.
   createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
+  // UNVERIFIED with this client's PAT: user v2 ListAuthenticationMethodTypes, body { userId }, response
+  // { authMethodTypes }. At v4.20.8 the list holds PASSWORD once a password is set, each passkey or second factor,
+  // and IDP for each identity-provider link; a human who never accepted the invite has none.
+  listAuthenticationMethodTypes: '/zitadel.user.v2.UserService/ListAuthenticationMethodTypes',
+  // UNVERIFIED with this client's PAT: user v2 DeleteUser, body { userId }. An unknown id answers 404.
+  deleteUser: '/zitadel.user.v2.UserService/DeleteUser',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
   listAuthorizations: '/zitadel.authorization.v2.AuthorizationService/ListAuthorizations',
   createAuthorization: '/zitadel.authorization.v2.AuthorizationService/CreateAuthorization',
@@ -135,6 +141,8 @@ export interface ZitadelUser {
   changedAt?: Date | null;
   /** When ZITADEL created the user (`details.creationDate`), or null when it did not say. */
   createdAt: Date | null;
+  /** A service (machine) user, not a person. Absent means a human. */
+  machine?: boolean;
 }
 
 export interface ZitadelUserPage {
@@ -292,6 +300,8 @@ const CARRY_OVER = [
 ] as const;
 const ErrorShape = z.object({ code: Str.optional(), message: Str.optional() });
 
+const AuthMethodTypesResponse = z.object({ authMethodTypes: z.array(Str).default([]) });
+
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
   if (!result.success) {
@@ -350,6 +360,7 @@ function toUser(u: UserShape): ZitadelUser {
     locked: u.state === 'USER_STATE_LOCKED',
     createdAt: dateOrNull(u.details.creationDate),
     changedAt: dateOrNull(u.details.changeDate),
+    ...(u.machine ? { machine: true } : {}),
   };
 }
 
@@ -378,6 +389,20 @@ export class ZitadelAdminClient {
       if (error instanceof ZitadelHttpError && error.status === 404) return null;
       throw error;
     }
+  }
+
+  /**
+   * Whether the user can sign in some way: a password, a passkey or second factor, or an identity-provider link.
+   * False for an invited human who never accepted. ZITADEL's user state cannot tell: v2 CreateUser makes a user
+   * USER_STATE_ACTIVE at once.
+   */
+  async hasSignInMethod(zitadelUserId: string): Promise<boolean> {
+    const res = parse(
+      AuthMethodTypesResponse,
+      await this.post(ZITADEL_ENDPOINTS.listAuthenticationMethodTypes, { userId: zitadelUserId }),
+      'ListAuthenticationMethodTypes',
+    );
+    return res.authMethodTypes.length > 0;
   }
 
   /**
@@ -640,6 +665,17 @@ export class ZitadelAdminClient {
   async reactivateUser(zitadelUserId: string): Promise<void> {
     assertWithinOperationDeadline();
     await this.post(ZITADEL_ENDPOINTS.reactivateUser, { userId: zitadelUserId });
+  }
+
+  /** Deletes the user (cancels an invite). A 404 means it is already gone, which is the outcome wanted. */
+  async deleteUser(zitadelUserId: string): Promise<void> {
+    assertWithinOperationDeadline();
+    try {
+      await this.post(ZITADEL_ENDPOINTS.deleteUser, { userId: zitadelUserId });
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return;
+      throw error;
+    }
   }
 
   /** Shuts the user out of every sign-in (state LOCKED) until unlocked. */
