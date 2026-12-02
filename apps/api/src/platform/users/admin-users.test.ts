@@ -2086,9 +2086,9 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     addInvitee();
     const id = `z-${INVITEE}`;
     // ZITADEL reads "no sign-in method", then the person sets their password before DeleteUser.
-    vi.spyOn(zitadel, 'hasSignInMethod').mockImplementationOnce(async () => {
+    vi.spyOn(zitadel, 'hasSignInMethod').mockImplementationOnce(() => {
       zitadel.enrolled.add(id);
-      return false;
+      return Promise.resolve(false);
     });
 
     const error = await cancel();

@@ -136,7 +136,9 @@ export class FakeUsersStore extends UsersStore {
     );
   }
   listReopenCandidates() {
-    return Promise.resolve(this.users.filter((u) => this.reopenCandidate(u)).map((u) => ({ ...u })));
+    return Promise.resolve(
+      this.users.filter((u) => this.reopenCandidate(u)).map((u) => ({ ...u })),
+    );
   }
   isReopenCandidate(_tx: DbTransaction, userId: string) {
     const u = this.users.find((x) => x.id === userId);
