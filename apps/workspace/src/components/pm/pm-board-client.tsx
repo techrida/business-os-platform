@@ -207,18 +207,17 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
   }
   async function move(item: PmWorkItemDto, stateId: string, drop: KanbanDrop) {
     if (!capabilities.projectEditable || !capabilities.canMoveWorkItems) return;
-    const { sortOrder } = drop;
-    const target = drop.position ? { position: drop.position } : { sortOrder };
+    const target = drop.position ? { position: drop.position } : { sortOrder: drop.sortOrder };
     await mutate(
       item,
-      { stateId, sortOrder },
+      { stateId, sortOrder: drop.sortOrder },
       () =>
         moveWorkItem(project.id, item.id, { expectedVersion: item.version, stateId, ...target }),
       'Work item moved.',
       (moved) => {
         const collided = items.some(
           (other) =>
-            other.id !== item.id && other.stateId === stateId && other.sortOrder === sortOrder,
+            other.id !== item.id && other.stateId === stateId && other.sortOrder === drop.sortOrder,
         );
         changed(moved, moved.version > item.version + 1 || collided);
       },
