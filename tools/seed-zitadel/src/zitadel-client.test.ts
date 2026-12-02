@@ -6,11 +6,15 @@ import { describe, expect, it } from 'vitest';
 import {
   ENDPOINTS,
   FORCE_MFA_POLICY,
+  MESSAGE_FOOTER,
+  MESSAGE_TEXT_FIELDS,
+  MESSAGE_TEXT_TYPES,
   PORTAL_LOGIN_POLICY,
   ZitadelClient,
   ZitadelError,
   createFetchTransport,
   createInternalHttpTransport,
+  type MessageText,
   type Transport,
 } from './zitadel-client.js';
 
@@ -1365,5 +1369,129 @@ describe('findUser', () => {
       hasSecret: true,
       kind: 'machine',
     });
+  });
+});
+
+/**
+ * The admin v1 message-text endpoints as ZITADEL v4.20.1 behaves: GET custom returns the stored text, or the
+ * built-in one (with isDefault) when none is stored; a PUT stores exactly the seven fields it is sent, so a field
+ * sent empty is removed. Built-in texts have no footer, as in internal/notification/static/i18n/*.yaml.
+ */
+function messageTextZitadel(languages: string[]) {
+  const builtIn = (type: string, language: string): Omit<MessageText, 'footerText'> => ({
+    title: `${type} title ${language}`,
+    preHeader: `${type} preheader ${language}`,
+    subject: `${type} subject ${language}`,
+    greeting: `Hello {{.DisplayName}} ${language},`,
+    text: `${type} text (Code {{.Code}}) ${language}`,
+    buttonText: `${type} button ${language}`,
+  });
+  const stored = new Map<string, Partial<MessageText>>();
+  const puts: string[] = [];
+  const route = (path: string): { kind: 'default' | 'custom'; type: string; language: string } => {
+    const match = /^\/admin\/v1\/text\/(default\/)?message\/([a-z_]+)\/([a-z]+)$/.exec(path);
+    if (!match?.[2] || !match[3]) throw new Error(`unexpected path ${path}`);
+    return { kind: match[1] ? 'default' : 'custom', type: match[2], language: match[3] };
+  };
+  const transport: Transport = {
+    post: (path) => Promise.reject(new Error(`unexpected POST ${path}`)),
+    get: (path) => {
+      if (path === ENDPOINTS.languages) return Promise.resolve({ languages });
+      const { kind, type, language } = route(path);
+      const custom = stored.get(`${type}/${language}`);
+      if (kind === 'custom' && custom)
+        return Promise.resolve({ customText: { details: {}, ...custom } });
+      return Promise.resolve({
+        customText: {
+          details: {},
+          ...builtIn(type, language),
+          ...(kind === 'custom' && { isDefault: true }),
+        },
+      });
+    },
+    put: (path, body) => {
+      const { kind, type, language } = route(path);
+      if (kind !== 'custom') return Promise.reject(new Error(`unexpected PUT ${path}`));
+      const sent = body as Partial<MessageText>;
+      const next: Partial<MessageText> = {};
+      for (const field of MESSAGE_TEXT_FIELDS) if (sent[field]) next[field] = sent[field];
+      stored.set(`${type}/${language}`, next);
+      puts.push(`${type}/${language}`);
+      return Promise.resolve({ details: {} });
+    },
+  };
+  return { transport, stored, puts, builtIn };
+}
+
+describe('ensureMessageTexts', () => {
+  it('gives every message in every language all seven keys, the built-in text plus the product footer', async () => {
+    const zitadel = messageTextZitadel(['en', 'de']);
+    const written = await client(zitadel.transport).ensureMessageTexts();
+
+    const pairs = ['en', 'de'].flatMap((language) =>
+      MESSAGE_TEXT_TYPES.map((type) => `${type}/${language}`),
+    );
+    expect(written).toEqual(pairs);
+    expect([...zitadel.stored.keys()].sort()).toEqual([...pairs].sort());
+    for (const language of ['en', 'de']) {
+      for (const type of MESSAGE_TEXT_TYPES) {
+        expect(zitadel.stored.get(`${type}/${language}`)).toEqual({
+          ...zitadel.builtIn(type, language),
+          footerText: MESSAGE_FOOTER,
+        });
+      }
+    }
+  });
+
+  it('covers the proto paths, including password_change and invite_user, and leaves verifysmsotp alone', () => {
+    expect(MESSAGE_TEXT_TYPES).toEqual([
+      'init',
+      'passwordreset',
+      'verifyemail',
+      'verifyphone',
+      'verifyemailotp',
+      'domainclaimed',
+      'passwordless_registration',
+      'password_change',
+      'invite_user',
+    ]);
+  });
+
+  it('a second run writes nothing', async () => {
+    const zitadel = messageTextZitadel(['en', 'de']);
+    await client(zitadel.transport).ensureMessageTexts();
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
+    expect(zitadel.puts).toEqual([]);
+  });
+
+  it('keeps text set in the console and fills only the empty fields', async () => {
+    const zitadel = messageTextZitadel(['en']);
+    zitadel.stored.set('passwordreset/en', {
+      subject: 'Reset your Business OS password',
+      text: 'Your code: {{.Code}}',
+      footerText: 'Techrida',
+    });
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('passwordreset/en')).toEqual({
+      ...zitadel.builtIn('passwordreset', 'en'),
+      subject: 'Reset your Business OS password',
+      text: 'Your code: {{.Code}}',
+      footerText: 'Techrida',
+    });
+  });
+
+  it('refuses to store a message with no text rather than one without its code', async () => {
+    const zitadel = messageTextZitadel(['en']);
+    const get = zitadel.transport.get;
+    zitadel.transport.get = async (path, headers) => {
+      const answer = (await get(path, headers)) as { customText?: Record<string, unknown> };
+      if (path.endsWith('/passwordreset/en')) delete answer.customText?.['text'];
+      return answer;
+    };
+    await expect(client(zitadel.transport).ensureMessageTexts()).rejects.toThrow(
+      /no built-in text for the passwordreset message in en/,
+    );
+    expect(zitadel.stored.has('passwordreset/en')).toBe(false);
   });
 });
