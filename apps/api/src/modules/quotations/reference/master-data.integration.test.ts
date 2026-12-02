@@ -301,3 +301,22 @@ describe('payment terms', () => {
     expect(restored.status).toBe(200);
   });
 });
+
+describe('sales classification lists', () => {
+  it('checks active unit uniqueness and versions retirement and restoration', async () => {
+    const units = '/v1/admin/units';
+    const created = await request(baseUrl).post(units).send({ code: 'pallet' }).expect(201);
+    await request(baseUrl).post(units).send({ code: 'PALLET' }).expect(409);
+    const path = units + '/' + created.body.id;
+    const retired = await request(baseUrl).patch(path).send({ retired: true, expectedVersion: 1 }).expect(200);
+    expect(retired.body).toMatchObject({ code: 'pallet', retired: true, version: 2 });
+    await request(baseUrl).patch(path).send({ retired: false, expectedVersion: 1 }).expect(409);
+    await request(baseUrl).patch(path).send({ retired: false, expectedVersion: 2 }).expect(200);
+    const codes = '/v1/admin/hs-codes';
+    const hs = await request(baseUrl).post(codes).send({ code: '8471.30.00', description: 'Computers' }).expect(201);
+    expect(hs.body).toMatchObject({ code: '84713000', display: '8471.30.00', version: 1 });
+    const changed = await request(baseUrl).patch(codes + '/' + hs.body.id)
+      .send({ description: 'Portable computers', retired: true, expectedVersion: 1 }).expect(200);
+    expect(changed.body).toMatchObject({ retired: true, version: 2, description: 'Portable computers' });
+  });
+});
