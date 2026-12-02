@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Tooltip } from '@/components/ui/tooltip';
 import { displayFormat } from '@/lib/display';
 
 import { MilestoneSignoffDialog } from './milestone-signoff-dialog';
@@ -77,21 +76,14 @@ export function ProjectMilestones({
             </ul>
           )}
           {!completed &&
+            canSignOff &&
             item.requiresCustomerSignOff &&
             item.status !== 'accepted' &&
             item.status !== 'cancelled' && (
               <div>
-                {canSignOff ? (
-                  <Button size="small" onClick={() => setSelected(item.id)}>
-                    Sign off
-                  </Button>
-                ) : (
-                  <Tooltip content="Only a company administrator can sign off milestones.">
-                    <Button size="small" variant="secondary" aria-disabled="true">
-                      Sign off
-                    </Button>
-                  </Tooltip>
-                )}
+                <Button size="small" onClick={() => setSelected(item.id)}>
+                  Sign off
+                </Button>
               </div>
             )}
         </Card>

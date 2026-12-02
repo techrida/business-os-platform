@@ -13,7 +13,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Tooltip } from '@/components/ui/tooltip';
 import { displayFormat } from '@/lib/display';
 
 import styles from './change-requests.module.css';
@@ -92,23 +91,16 @@ export function ChangeRequests({
               )}
             </dl>
             {cr.requiresSignedAddendum && <Badge tone="warning">Signed addendum required</Badge>}
-            {cr.status === 'awaiting_your_approval' &&
-              (canApproveCr ? (
-                <Button
-                  size="small"
-                  variant="secondary"
-                  aria-haspopup="dialog"
-                  onClick={() => setOpen(cr)}
-                >
-                  Approve or reject
-                </Button>
-              ) : (
-                <Tooltip content="Only a company administrator can approve or reject change requests.">
-                  <Button size="small" variant="secondary" aria-disabled="true">
-                    Approve or reject
-                  </Button>
-                </Tooltip>
-              ))}
+            {cr.status === 'awaiting_your_approval' && canApproveCr && (
+              <Button
+                size="small"
+                variant="secondary"
+                aria-haspopup="dialog"
+                onClick={() => setOpen(cr)}
+              >
+                Approve or reject
+              </Button>
+            )}
           </Card>
         );
       })}

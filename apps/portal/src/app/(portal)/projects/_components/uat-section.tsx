@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/select';
-import { Tooltip } from '@/components/ui/tooltip';
 import { displayFormat } from '@/lib/display';
 
 import { DirectFileUpload, type UploadedFileItem } from './direct-file-upload';
@@ -170,16 +169,10 @@ export function UatSection({
                     Add observation
                   </Button>
                 )}
-                {canSignOff ? (
+                {canSignOff && (
                   <Button onClick={() => setOpen({ id: session.id, mode: 'decide' })}>
                     Record UAT decision
                   </Button>
-                ) : (
-                  <Tooltip content="Only a company administrator can record a UAT decision.">
-                    <span tabIndex={0}>
-                      <Button disabled>Record UAT decision</Button>
-                    </span>
-                  </Tooltip>
                 )}
               </div>
               {open?.id === session.id && (open.mode === 'observe' ? canObserve : canSignOff) && (

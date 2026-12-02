@@ -13,7 +13,6 @@ import { Alert } from '@/components/portal/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Tooltip } from '@/components/ui/tooltip';
 import { displayFormat } from '@/lib/display';
 
 import { MilestoneSignoffDialog } from '../../projects/_components/milestone-signoff-dialog';
@@ -99,22 +98,14 @@ function DeliveryProject({
                 {m.dueDate ? `Due ${displayFormat(display).day(m.dueDate)}` : 'No due date'}
               </span>
               {active &&
+                canSignOff &&
                 m.requiresCustomerSignOff &&
                 m.status !== 'accepted' &&
-                m.status !== 'cancelled' &&
-                (canSignOff ? (
+                m.status !== 'cancelled' && (
                   <Button size="small" variant="secondary" onClick={() => setSigning(m)}>
                     Sign off
                   </Button>
-                ) : (
-                  <Tooltip content="Only a company administrator can sign off milestones.">
-                    <span tabIndex={0}>
-                      <Button size="small" variant="secondary" disabled>
-                        Sign off
-                      </Button>
-                    </span>
-                  </Tooltip>
-                ))}
+                )}
             </div>
             {m.deliverables.length > 0 && (
               <ul className={styles.deliverables} aria-label="Deliverables">
