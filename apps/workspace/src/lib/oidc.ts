@@ -451,16 +451,18 @@ export interface LoginOutcome {
 }
 
 /**
- * The callback names an issuer (RFC 9207 `iss`) other than ours, or more than one. A fresh code exchange already
+ * The callback names an issuer (RFC 9207 `iss`) other than ours, or more than one, or names none although the
+ * provider advertises `authorization_response_iss_parameter_supported`. A fresh code exchange already
  * refuses that inside openid-client; a callback that never reaches the exchange (state already used or missing)
  * must refuse it too, rather than finish like its twin or send a signed-in browser home.
  */
 export async function foreignIssuer(callbackUrl: URL): Promise<boolean> {
   const named = callbackUrl.searchParams.getAll('iss');
-  if (named.length === 0) return false;
   if (named.length > 1) return true;
-  const config = await getOidcConfig();
-  return named[0] !== config.serverMetadata().issuer;
+  const metadata = (await getOidcConfig()).serverMetadata();
+  // Same rule as a fresh exchange: a provider that promises `iss` must send it.
+  if (named.length === 0) return metadata.authorization_response_iss_parameter_supported === true;
+  return named[0] !== metadata.issuer;
 }
 
 /** AES-256-GCM key for a sealed session id. An HMAC of the cookie, so the stored SHA-256 of it does not give it. */
