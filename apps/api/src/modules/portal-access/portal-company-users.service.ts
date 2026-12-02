@@ -156,11 +156,15 @@ export class PortalCompanyUsersService {
         ) {
           throw new ConflictException('The identity provider user role is unknown');
         }
-        const status = body.status === 'disabled' ? 'inactive' : (body.status ?? remote.status);
+        // ZITADEL reports an invited user as active before they accept (v2 CreateUser makes them
+        // USER_STATE_ACTIVE). This update never opens an invited row; the first sign-in does (UserMirror.resolve).
+        const current =
+          user.status === 'invited' && remote.status === 'active' ? 'invited' : remote.status;
+        const status = body.status === 'disabled' ? 'inactive' : (body.status ?? current);
         if (
           body.status &&
-          status !== remote.status &&
-          (remote.locked || remote.status === 'invited')
+          status !== current &&
+          (remote.locked || current === 'invited' || user.status === 'invited')
         ) {
           throw new ConflictException(
             'The identity provider cannot change this user’s status until their lock or invitation is resolved',
@@ -173,7 +177,7 @@ export class PortalCompanyUsersService {
           : remoteRoles.includes('customer_user')
             ? 'customer_user'
             : user.dto.role;
-        let appliedStatus = remote.status;
+        let appliedStatus = current;
         const applyStatus = async () => {
           if (status !== remote.status) {
             if (status === 'inactive') await this.zitadel.deactivateUser(user.zitadelUserId);

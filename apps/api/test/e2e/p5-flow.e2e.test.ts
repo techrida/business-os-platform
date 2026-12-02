@@ -1171,9 +1171,12 @@ describe('P5 projects and delivery lifecycle', () => {
         email: input.email,
       });
       expect(fake.invites).toHaveLength(1);
-      // The invitee accepts their invitation at the external IdP before their status can change.
+      // The invitee accepts their invitation before their status can change: the first sign-in opens the row.
       const remote = fake.users.get(fake.invites[0]!)!;
       remote.status = 'active';
+      await tx((db) =>
+        db.execute(sql`UPDATE app.users SET status='active' WHERE id=${colleague.id}`),
+      );
       await call('patch', path + '/' + colleague.id, 'user', { status: 'disabled' }, 403);
       expect(
         await call('patch', path + '/' + colleague.id, 'admin', { status: 'disabled' }),
