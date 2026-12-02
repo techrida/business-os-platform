@@ -29,6 +29,7 @@ import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { READ_ONLY, type TxScope, withTx } from '../../../platform/db/tx';
 import {
+  assertCanMoveWorkItem,
   assertProjectEditable,
   assertProjectReach,
   lockProject,
@@ -188,9 +189,8 @@ export class PmWorkItemActivityService {
   /**
    * Kanban drag: the posted sort order (and state, when given) is stored as is. Only an exact tie with another live
    * item of the target state renumbers that column, since the client computed the midpoint of its neighbours and a
-   * tie means the column ran out of room or the client's view was stale. Moving is open to the PM and the project's
-   * team members (D3): `pm.work_item.progress` reach, which a grant below `all` has only on a project the caller
-   * manages or is on the team of. The body carries no other field, so every other edit stays with writers.
+   * tie means the column ran out of room or the client's view was stale. Writers, the PM and the project's team move
+   * cards (D3, assertCanMoveWorkItem). The body carries no other field, so every other edit stays with writers.
    */
   async move(
     projectId: string,
@@ -202,9 +202,7 @@ export class PmWorkItemActivityService {
     try {
       return await withPmTx(this.db, scope, actor, async (tx) => {
         const project = await lockProject(tx, scope, projectId);
-        await assertProjectReach(tx, scope, principal, 'pm.work_item.progress', project, {
-          onDeny: 'forbidden',
-        });
+        await assertCanMoveWorkItem(tx, scope, principal, project);
         assertProjectEditable(project);
         const item = await this.items.lockWorkItem(tx, scope, principal, project, workItemId);
         this.items.assertWritable(item, body.expectedVersion);

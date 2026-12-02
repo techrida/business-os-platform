@@ -111,6 +111,31 @@ export async function assertProjectReach(
 }
 
 /**
+ * Who may move a card on the Kanban board (D3): anyone with `pm.work_item.write` reach on the project, as before, and
+ * also THE PM or a member of the project's team who holds `pm.work_item.progress` at any scope. A progress grant
+ * alone, even at `all`, does not reach a project the caller is not on. 403 for anyone else.
+ */
+export async function assertCanMoveWorkItem(
+  tx: DbTransaction,
+  scope: TxScope,
+  principal: Principal,
+  project: PmProject,
+): Promise<void> {
+  const write = can(principal, 'pm.work_item.write');
+  if (write.allowed && write.scope === 'all') return;
+  const mayMove = write.allowed || can(principal, 'pm.work_item.progress').allowed;
+  if (mayMove) {
+    if (principal.userId === project.projectManagerUserId) return;
+    if (await isTeamMember(tx, scope, project.id, principal.userId)) return;
+  }
+  throw new ForbiddenException({
+    code: 'forbidden',
+    message: 'Forbidden',
+    reason: mayMove ? 'out_of_scope' : 'no_permission',
+  });
+}
+
+/**
  * The work-item read rule, as a predicate over `pm_work_items` for a caller who already has read reach on the
  * project. authz.ts gives team members `pm.work_item.read` at `own`, and `own` on a work item is one assigned to the
  * caller, so only a grant at `all`, or being THE project's PM, shows every item; anyone else sees the items assigned

@@ -200,13 +200,13 @@ afterAll(async () => {
 });
 
 describe('route metadata', () => {
-  it('guards progress, move and comment writes with progress, relations with write, reads with read', () => {
+  it('guards progress and comment writes with progress, relations with write, move and reads with read', () => {
     const reflector = new Reflector();
     const activity = PmWorkItemActivityController.prototype;
     const views = PmWorkItemViewsController.prototype;
     const routes: [(...args: never[]) => unknown, Permission][] = [
       [activity.progress, 'pm.work_item.progress'],
-      [activity.move, 'pm.work_item.progress'],
+      [activity.move, 'pm.work_item.read'],
       [activity.setRelation, 'pm.work_item.write'],
       [activity.removeRelation, 'pm.work_item.write'],
       [activity.listComments, 'pm.work_item.read'],
