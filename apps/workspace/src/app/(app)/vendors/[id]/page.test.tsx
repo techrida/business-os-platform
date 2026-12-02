@@ -177,6 +177,14 @@ describe('vendor detail: pending bank decisions at the top right', () => {
       'You proposed this account, so another person must verify it.',
     );
   });
+
+  it('without per-account capabilities (an older API) keeps offering Verify by the role grant', async () => {
+    session.roles = ['finance'];
+    api.listBankAccounts.mockResolvedValue([bank(1, { status: 'proposed', verifiedAt: null })]);
+    const doc = await render();
+    expect(buttons(card(doc, 'Bank accounts to verify')!, 'Verify account')).toHaveLength(1);
+    expect(doc.body.textContent).not.toContain('You proposed this account');
+  });
 });
 
 describe('vendor detail: long lists are capped with View all', () => {
