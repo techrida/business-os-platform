@@ -170,6 +170,7 @@ function board(
       canWriteMilestones: manager,
       canWriteCycles: manager,
       canUploadDocuments: true,
+      canShareDocuments: true,
     },
   };
 }

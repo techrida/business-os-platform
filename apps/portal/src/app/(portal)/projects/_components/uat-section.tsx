@@ -60,6 +60,8 @@ interface Props {
   onChange: (session: PortalUatSession) => void;
   completed: boolean;
   canSignOff: boolean;
+  /** Holds `portal.project.comment`, which the observation route needs. */
+  canObserve: boolean;
   notify: (message: string) => void;
   display: PortalDisplay;
 }
@@ -68,6 +70,7 @@ export function UatSection({
   projectId,
   sessions,
   canSignOff,
+  canObserve,
   completed,
   display,
   ...actions
@@ -159,12 +162,14 @@ export function UatSection({
           {session.status === 'sent_to_customer' && !completed && (
             <>
               <div className={styles.line}>
-                <Button
-                  variant="secondary"
-                  onClick={() => setOpen({ id: session.id, mode: 'observe' })}
-                >
-                  Add observation
-                </Button>
+                {canObserve && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setOpen({ id: session.id, mode: 'observe' })}
+                  >
+                    Add observation
+                  </Button>
+                )}
                 {canSignOff ? (
                   <Button onClick={() => setOpen({ id: session.id, mode: 'decide' })}>
                     Record UAT decision
@@ -177,7 +182,7 @@ export function UatSection({
                   </Tooltip>
                 )}
               </div>
-              {open?.id === session.id && (open.mode === 'observe' || canSignOff) && (
+              {open?.id === session.id && (open.mode === 'observe' ? canObserve : canSignOff) && (
                 <UatDialog
                   key={open.mode}
                   session={session}

@@ -105,6 +105,8 @@ describe('canMoveWorkItems (D3 Kanban moves)', () => {
       true,
     ],
     ['read only on the project', [['pm.work_item.read', 'all']], true, false],
+    ['write at assigned on the project', [['pm.work_item.write', 'assigned']], true, false],
+    ['progress at assigned on the project', [['pm.work_item.progress', 'assigned']], true, false],
   ] as [string, [string, string][], boolean, boolean][])(
     '%s',
     (_, entries, onProject, expected) => {

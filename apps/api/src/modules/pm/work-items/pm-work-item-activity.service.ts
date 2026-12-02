@@ -201,8 +201,8 @@ export class PmWorkItemActivityService {
    * column ran out of room there: the card goes just before the item it hit, in the gap above that item when there is
    * one, else by renumbering the column. A drop below the last card posts `position: 'end'` instead, since past
    * Number.MAX_SAFE_INTEGER there is no order to post: the card goes one step past the last item, or last in a
-   * renumbered column. Writers, the PM and the project's team move cards (D3, assertCanMoveWorkItem). The body
-   * carries no other field, so every other edit stays with writers.
+   * renumbered column. The route has already required `pm.work_item.read`; writers, the PM and the project's team
+   * move cards (D3, assertCanMoveWorkItem). The body carries no other field, so every other edit stays with writers.
    */
   async move(
     projectId: string,
