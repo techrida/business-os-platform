@@ -169,6 +169,71 @@ test('CLI reads the paired files and still exits successfully when the limits ar
   }
 });
 
+/** Runs the CLI gate on one gated browser flow whose samples have the given page and backend times. */
+function gateOn(samples) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'flow-gate-'));
+  try {
+    const timing = path.join(dir, 'timing.jsonl');
+    const log = path.join(dir, 'api.log');
+    const config = path.join(dir, 'limits.json');
+    writeFileSync(
+      timing,
+      samples
+        .map(({ pageMs }, i) =>
+          JSON.stringify({ name: 'approve-step-1', pageMs, ok: true, requestIds: [`r-${i}`] }),
+        )
+        .join('\n'),
+    );
+    writeFileSync(
+      log,
+      samples
+        .map(({ backendMs }, i) =>
+          JSON.stringify({
+            msg: 'request completed',
+            req: { id: `r-${i}`, method: 'POST', url: '/v1/approvals/requests/a/actions' },
+            responseTime: backendMs,
+          }),
+        )
+        .join('\n'),
+    );
+    writeFileSync(
+      config,
+      JSON.stringify({
+        'approve-step-1': {
+          source: 'browser',
+          page: { good: 400, gate: 500, poor: 1000 },
+          backend: { good: 50, poor: 80 },
+        },
+      }),
+    );
+    const script = fileURLToPath(new URL('./flow-summary.mjs', import.meta.url));
+    return spawnSync(process.execPath, [script, '--gate', timing, log, config], {
+      encoding: 'utf8',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** `count` samples at 200 ms page and 30 ms backend, of which the last `slow` are slow on both. */
+const samplesWithSlow = (count, slow, pageMs = 600, backendMs = 96) =>
+  Array.from({ length: count }, (_, i) =>
+    i >= count - slow ? { pageMs, backendMs } : { pageMs: 200, backendMs: 30 },
+  );
+
+test('at the minimum sample count, three slow runner moments do not fail the gate but 10% slow does', () => {
+  // The noise seen on CI: one to three slow samples (page 527-546 ms, backend 96 ms). With at least 60 samples
+  // nearest-rank p95 is the 57th, so the slowest three cannot decide a flow.
+  let result = gateOn(samplesWithSlow(MIN_SAMPLES, 3));
+  assert.equal(result.status, 0, result.stdout);
+  assert.match(result.stdout, /\| approve-step-1 \| \d+ \| 0 \| 200 \| 200 \|/);
+  // A real regression: a tenth of the samples over the page gate and the backend poor line.
+  result = gateOn(samplesWithSlow(MIN_SAMPLES, Math.ceil(MIN_SAMPLES / 10)));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /400 \/ 1000 \| over gate \(500 ms\) \|/);
+  assert.match(result.stdout, /50 \/ 80 \| poor \|/);
+});
+
 test('k6 flow tags have the configured backend fail lines', async () => {
   globalThis.__ENV = {};
   try {
