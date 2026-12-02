@@ -9,11 +9,12 @@ export type SupplyKind = z.infer<typeof SupplyKindSchema>;
 export const UnitCodeSchema = z.string().trim().min(1).max(20);
 export const HsCodeInputSchema = z
   .string()
-  .trim()
-  .regex(/^\d{4}(\.?\d{2}){0,2}$/)
-  .transform((code) => code.replaceAll('.', ''));
+  .transform((code) => code.replace(/[. ]/g, ''))
+  .pipe(z.string().regex(/^\d{4,10}$/));
 export function formatHsCode(digits: string): string {
-  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)].filter(Boolean).join('.');
+  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8), digits.slice(8)]
+    .filter(Boolean)
+    .join('.');
 }
 export const HsCodePolicySchema = z.strictObject({ mode: z.enum(['off', 'optional', 'required']) });
 export const LineClassificationIssueSchema = z.object({

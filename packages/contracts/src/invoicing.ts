@@ -321,7 +321,7 @@ export type DraftFromScheduleBody = z.infer<typeof DraftFromScheduleBodySchema>;
 
 /** A tax invoice with no sales order (plan A11): the reason is required. */
 export const CreateManualInvoiceBodySchema = z.strictObject({
-  supplyType: SupplyTypeSchema,
+  supplyType: SupplyTypeSchema.default('mixed'),
   customerId: z.guid(),
   currency: CurrencySchema,
   manualReason: text(1000),
@@ -341,14 +341,9 @@ export const CreateProformaBodySchema = z
     dueDate: isoDate.optional(),
     lines: z.array(InvoiceLineInputSchema).min(1).max(200),
   })
-  .superRefine((data, ctx) => {
-    if (!data.salesOrderId && !data.supplyType)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['supplyType'],
-        message: 'Required for a standalone proforma',
-      });
-  });
+  .transform((data) =>
+    data.salesOrderId ? data : { ...data, supplyType: data.supplyType ?? ('mixed' as const) },
+  );
 export type CreateProformaBody = z.infer<typeof CreateProformaBodySchema>;
 
 /** Edit a draft or returned invoice. Dates, number and totals are not editable: the server computes them. */
