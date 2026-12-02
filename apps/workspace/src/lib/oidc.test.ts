@@ -433,8 +433,6 @@ describe('completeLogin', () => {
   });
 });
 
-// ZITADEL v4.20.1 checks prompt=login only in its login UI. Its server links any live session to the request, so
-// a session picked from the account list would come back here with the old auth_time.
 describe('awaitLoginOutcome', () => {
   const SESSION_ID = 's'.repeat(43);
 
@@ -512,6 +510,8 @@ describe('awaitLoginOutcome', () => {
   });
 });
 
+// ZITADEL v4.20.1 checks prompt=login only in its login UI. Its server links any live session to the request, so
+// a session picked from the account list would come back here with the old auth_time.
 describe('completeLogin after a freshSignIn login', () => {
   const NOW = T0 / 1000;
 

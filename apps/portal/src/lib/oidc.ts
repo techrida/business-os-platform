@@ -356,9 +356,15 @@ export async function completeLogin(
   try {
     return await redeem(callbackUrl, state, pending, bindingCookie);
   } catch (err) {
-    // A twin of this callback shows the same failure instead of quietly signing in again over it. Best effort:
-    // without the record the marker expires and a twin starts over, which still accepts nothing.
-    await storeOutcome(state, { h: pending.bindingHash, signedIn: false }).catch(() => undefined);
+    // A twin of this callback shows the same failure instead of quietly signing in again over it. Not for a
+    // foreign request (no or the wrong login cookie): its failure is not the real browser's, so that browser's own
+    // callback finds no outcome and starts over. Best effort: without the record the marker expires and a twin
+    // starts over, which still accepts nothing.
+    const record =
+      err instanceof LoginBindingError
+        ? redis.del(redeemKey(state))
+        : storeOutcome(state, { h: pending.bindingHash, signedIn: false });
+    await record.catch(() => undefined);
     throw err;
   }
 }
@@ -505,7 +511,8 @@ export async function awaitLoginOutcome(
   if (outcome.sealed !== undefined && sessionId === undefined) return null;
   return {
     signedIn: outcome.signedIn,
-    ...(outcome.location !== undefined && { location: outcome.location }),
+    // Read back from Valkey: same-origin paths only, like every other redirect target.
+    ...(outcome.location !== undefined && { location: safeReturnTo(outcome.location) }),
     ...(sessionId !== undefined && { sessionId }),
   };
 }
