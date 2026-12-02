@@ -220,3 +220,47 @@ test('a multi-line value of BOS_CLAMAV itself is refused before compose runs', (
   assert.match(r.stderr, /BOS_CLAMAV in the env file has a multi-line value/);
   assert.deepEqual(r.calls, []);
 });
+
+// The compose files of one logged call, by file name, in order.
+const composeFilesOf = (call) =>
+  [...call.matchAll(/ -f \S*\/compose\/(compose(?:\.[a-z]+)?\.yaml)/g)].map((m) => m[1]);
+
+test('BOS_EDGE_MODE picks the third compose file; absent is edge', () => {
+  const base = ['compose.yaml', 'compose.prod.yaml'];
+  for (const [envText, third] of [
+    ['', ['compose.edge.yaml']],
+    ['BOS_EDGE_MODE=edge\n', ['compose.edge.yaml']],
+    ["BOS_EDGE_MODE='proxy'\n", []],
+    [
+      'BOS_EDGE_MODE=edge\nexport BOS_EDGE_MODE="standalone" # fresh VPS\n',
+      ['compose.standalone.yaml'],
+    ],
+  ]) {
+    const r = run('2.40.3', { envText });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.calls.length, 1);
+    assert.deepEqual(
+      composeFilesOf(r.calls[0]),
+      [...base, ...third, 'compose.release.yaml'],
+      JSON.stringify(envText),
+    );
+  }
+});
+
+test('an unknown, empty or multi-line BOS_EDGE_MODE is refused before compose runs', () => {
+  for (const [envText, message] of [
+    ['BOS_EDGE_MODE=vps\n', /BOS_EDGE_MODE in the env file must be edge, proxy or standalone/],
+    ['BOS_EDGE_MODE=\n', /BOS_EDGE_MODE in the env file must be edge, proxy or standalone/],
+    [
+      'BOS_EDGE_MODE=Standalone\n',
+      /BOS_EDGE_MODE in the env file must be edge, proxy or standalone/,
+    ],
+    ['BOS_EDGE_MODE="proxy\nstandalone"\n', /BOS_EDGE_MODE in the env file has a multi-line value/],
+  ]) {
+    const r = run('2.40.3', { envText });
+    assert.equal(r.status, 2, JSON.stringify(envText));
+    assert.match(r.stderr, message);
+    assert.deepEqual(r.calls, []);
+    assert.equal(r.versionQueried, false);
+  }
+});
