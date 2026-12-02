@@ -35,6 +35,7 @@ import { convertLeadAction, moveLeadStageAction, unlinkLeadCustomerAction } from
 import styles from '../leads.module.css';
 import { QualifyLead } from '../qualify-lead';
 
+import layout from './lead-detail.module.css';
 import { LeadAddressField } from './lead-address-field';
 import { LeadContactField } from './lead-contact-field';
 import { LeadCustomerField } from './lead-customer-field';
@@ -552,17 +553,16 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               />
             )}
           </Panel>
-
-          <Panel title="Log activity" className={styles.detailPanel}>
-            {canEdit ? (
-              <ActivityForm action={logActivityAction} subjectKind="leadId" subjectId={lead.id} />
-            ) : (
-              <p className={styles.quiet}>You have read-only access to this lead.</p>
-            )}
-          </Panel>
         </div>
 
-        <div className={styles.detailStack}>
+        {/* Actions and pending items: the right column on desktop, ahead of the history on a phone. */}
+        <div className={`${styles.detailStack} ${layout.sideFirst}`}>
+          {canEdit ? (
+            <Panel title="Log activity" className={styles.detailPanel}>
+              <ActivityForm action={logActivityAction} subjectKind="leadId" subjectId={lead.id} />
+            </Panel>
+          ) : null}
+
           {lead.convertedOpportunityId ? (
             <Panel
               id="lead-conversion"

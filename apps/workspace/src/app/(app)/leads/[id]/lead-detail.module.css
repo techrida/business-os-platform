@@ -1,0 +1,6 @@
+/* One column on a phone (leads.module.css): the side column, with Log activity and the follow-ups, leads. */
+@media (max-width: 767.98px) {
+  .sideFirst {
+    order: -1;
+  }
+}
