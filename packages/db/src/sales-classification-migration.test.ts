@@ -239,12 +239,20 @@ it('backfills exact units by tenant without rewriting legacy snapshots', async (
 it('preserves document types and reference identities and enforces the HS tuple', async () => {
   const reject = async (sql: string, params: unknown[] = []) =>
     expect(exec(scope, sql, params)).rejects.toMatchObject({ code: '23514' });
+  const classify = (id: string) =>
+    exec(scope, "UPDATE app.quotations SET supply_type='goods' WHERE id=$1", [id]);
+  await expect(classify(quote.quotationId)).rejects.toThrow('supply_type_mismatch');
+  const frozen = await insertQuote(scope);
+  await exec(scope, `UPDATE app.quotation_versions SET status='cancelled', cancel_reason='Duplicate',
+    cancelled_at=now() WHERE id=$1`, [frozen.versionId]);
+  await expect(classify(frozen.quotationId)).rejects.toThrow('supply_type_mismatch');
+  const editable = await insertQuote(scope);
   await exec(scope, "UPDATE app.quotations SET supply_type='goods' WHERE id=$1", [
-    quote.quotationId,
+    editable.quotationId,
   ]);
   for (const value of ['service', null])
     await reject('UPDATE app.quotations SET supply_type=$2 WHERE id=$1', [
-      quote.quotationId,
+      editable.quotationId,
       value,
     ]);
   await reject(
