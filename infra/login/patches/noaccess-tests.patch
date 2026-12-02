@@ -1,8 +1,8 @@
 diff --git i/apps/login/src/lib/server/oidc.test.ts w/apps/login/src/lib/server/oidc.test.ts
-index 8e5729d..96774c8 100644
+index 8e5729d..c53fffe 100644
 --- i/apps/login/src/lib/server/oidc.test.ts
 +++ w/apps/login/src/lib/server/oidc.test.ts
-@@ -288,4 +288,40 @@ describe("loginWithOIDCAndSession", () => {
+@@ -288,4 +288,41 @@ describe("loginWithOIDCAndSession", () => {
        expect(result.redirect).toContain("/signedin");
      }
    });
@@ -10,12 +10,13 @@ index 8e5729d..96774c8 100644
 +  it.each([
 +    ["GrantRequired", "[permission_denied] Errors.User.GrantRequired (OIDC-foSyH49RvL)"],
 +    ["ProjectRequired", "[permission_denied] Errors.User.ProjectRequired (OIDC-foSyH49RvL)"],
++    ["a translated message", "[permission_denied] User has no grant (OIDC-foSyH49RvL)"],
 +  ])("should send a user refused with %s to the no-access page", async (_, message) => {
 +    vi.mocked(sessionModule.isSessionValid).mockResolvedValue(true);
 +    vi.mocked(zitadelModule.createCallback).mockRejectedValue({ code: 7, message });
 +
 +    const result = await loginWithOIDCAndSession({
-+      serviceUrl: mockServiceUrl,
++      serviceConfig: { baseUrl: mockServiceUrl } as any,
 +      authRequest: mockAuthRequest,
 +      sessionId: mockSessionId,
 +      sessions: mockSessions,
@@ -33,7 +34,7 @@ index 8e5729d..96774c8 100644
 +    vi.mocked(zitadelModule.createCallback).mockRejectedValue(error);
 +
 +    const result = await loginWithOIDCAndSession({
-+      serviceUrl: mockServiceUrl,
++      serviceConfig: { baseUrl: mockServiceUrl } as any,
 +      authRequest: mockAuthRequest,
 +      sessionId: mockSessionId,
 +      sessions: mockSessions,
@@ -44,20 +45,21 @@ index 8e5729d..96774c8 100644
 +  });
  });
 diff --git i/apps/login/src/lib/server/saml.test.ts w/apps/login/src/lib/server/saml.test.ts
-index b5ddd02..98523d7 100644
+index b5ddd02..d542aaf 100644
 --- i/apps/login/src/lib/server/saml.test.ts
 +++ w/apps/login/src/lib/server/saml.test.ts
-@@ -113,4 +113,28 @@ describe("loginWithSAMLAndSession", () => {
+@@ -113,4 +113,29 @@ describe("loginWithSAMLAndSession", () => {
      expect(loginnameModule.sendLoginname).not.toHaveBeenCalled();
      expect(zitadelModule.createResponse).not.toHaveBeenCalled();
    });
 +
-+  it("should send a user refused with GrantRequired to the no-access page", async () => {
++  it.each([
++    ["GrantRequired", "[permission_denied] Errors.User.GrantRequired (SAML-foSyH49RvL)"],
++    ["ProjectRequired", "[permission_denied] Errors.User.ProjectRequired (SAML-foSyH49RvL)"],
++    ["a translated message", "[permission_denied] User has no grant (SAML-foSyH49RvL)"],
++  ])("should send a user refused with %s to the no-access page", async (_, message) => {
 +    vi.mocked(sessionModule.isSessionValid).mockResolvedValue(true);
-+    vi.mocked(zitadelModule.createResponse).mockRejectedValue({
-+      code: 7,
-+      message: "[permission_denied] Errors.User.GrantRequired (SAML-foSyH49RvL)",
-+    });
++    vi.mocked(zitadelModule.createResponse).mockRejectedValue({ code: 7, message });
 +
 +    const result = await login();
 +
