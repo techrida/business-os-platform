@@ -260,3 +260,10 @@ it('points to a whitespace-free option ID for Network switch', async () => {
   expect(id).not.toMatch(/\s/);
   expect(document.getElementById(id)?.textContent).toContain('Network switch');
 });
+
+it('announces the Add row in an empty catalog', async () => {
+  mounted = await mountForm(<Combobox label="Title" open onOpenChange={() => {}}
+    value="" onChange={() => {}} options={[]} addOption={{ always: true, onAdd: () => {} }} />);
+  await fill(mounted.container.querySelector('input')!, 'Cable');
+  expect(document.querySelector('[role="status"]')?.textContent).toBe('1 result available');
+});
