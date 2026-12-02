@@ -26,6 +26,7 @@ export type SettingsSectionId =
   | 'email-delivery'
   | 'currencies'
   | 'tax'
+  | 'line-items'
   | 'numbering'
   | 'company-accounts'
   | 'cost-rates'
@@ -188,6 +189,15 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         icon: 'repeat',
         description: 'Which currencies documents may use, and the NPR rate for each.',
         permission: FX_RATE_PERMISSION,
+        ready: true,
+      },
+      {
+        id: 'line-items',
+        label: 'Line items',
+        href: '/settings/line-items',
+        icon: 'hash',
+        description: 'Titles, HS codes, units and defaults for sales documents.',
+        permission: FINANCE_SETTINGS_PERMISSION,
         ready: true,
       },
       {
