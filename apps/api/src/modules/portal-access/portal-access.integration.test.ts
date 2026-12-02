@@ -786,6 +786,19 @@ describe('customer company user management', () => {
       expect(zitadel.users.has(zId)).toBe(true);
     });
 
+    it('refuses 409 an active colleague who has made a request, even with no sign-in method left, deleting nothing', async () => {
+      const { id, zId } = await invitedColleague();
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        tx.execute(
+          sql`UPDATE app.users SET status = 'active', last_active_at = now() WHERE id = ${id}`,
+        ),
+      );
+
+      expect((await cancelInvite(id)).status).toBe(409);
+      expect(zitadel.users.has(zId)).toBe(true);
+      expect(zitadel.deleted).not.toContain(zId);
+    });
+
     it('cancels an active colleague who never enrolled (disabled, then enabled before accepting)', async () => {
       const { id, zId } = await invitedColleague();
       await withTx(db, scope, systemActor('test'), (tx) =>
