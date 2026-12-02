@@ -9,20 +9,30 @@ import { test } from 'node:test';
 const MINIMUM = [4, 20, 8];
 
 const compose = readFileSync(new URL('../../infra/compose/compose.yaml', import.meta.url), 'utf8');
-const loginDockerfile = readFileSync(new URL('../../infra/login/Dockerfile', import.meta.url), 'utf8');
+const loginDockerfile = readFileSync(
+  new URL('../../infra/login/Dockerfile', import.meta.url),
+  'utf8',
+);
 
 function zitadelImage() {
-  const refs = [...compose.matchAll(/^\s*image:\s*(ghcr\.io\/zitadel\/zitadel:\S+)\s*$/gm)].map((m) => m[1]);
-  assert.equal(refs.length, 1, `expected one ghcr.io/zitadel/zitadel image in compose.yaml, found ${refs.length}`);
+  const refs = [...compose.matchAll(/^\s*image:\s*(ghcr\.io\/zitadel\/zitadel:\S+)\s*$/gm)].map(
+    (m) => m[1],
+  );
+  assert.equal(
+    refs.length,
+    1,
+    `expected one ghcr.io/zitadel/zitadel image in compose.yaml, found ${refs.length}`,
+  );
   const m = /^ghcr\.io\/zitadel\/zitadel:v(\d+)\.(\d+)\.(\d+)@sha256:[0-9a-f]{64}$/.exec(refs[0]);
   assert.ok(m, `zitadel image must be pinned as :vX.Y.Z@sha256:<digest>, got ${refs[0]}`);
   return { ref: refs[0], version: m.slice(1, 4).map(Number) };
 }
 
 function loginSourceTag() {
-  const m = /git clone --depth=1 --branch v(\d+)\.(\d+)\.(\d+) https:\/\/github\.com\/zitadel\/zitadel\.git/.exec(
-    loginDockerfile,
-  );
+  const m =
+    /git clone --depth=1 --branch v(\d+)\.(\d+)\.(\d+) https:\/\/github\.com\/zitadel\/zitadel\.git/.exec(
+      loginDockerfile,
+    );
   assert.ok(m, 'infra/login/Dockerfile must clone zitadel at a vX.Y.Z tag');
   return m.slice(1, 4).map(Number);
 }

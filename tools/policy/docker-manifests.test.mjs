@@ -32,7 +32,9 @@ for (const file of DOCKERFILES) {
     // Only manifests copied in the same stage, before the install, reach it.
     const stage = text.lastIndexOf('\nFROM ', install);
     const beforeInstall = text.slice(stage, install);
-    const copied = new Set([...beforeInstall.matchAll(/^COPY (\S+\/package\.json) \1$/gm)].map((m) => m[1]));
+    const copied = new Set(
+      [...beforeInstall.matchAll(/^COPY (\S+\/package\.json) \1$/gm)].map((m) => m[1]),
+    );
     const missing = workspaceManifests().filter((m) => !copied.has(m));
     assert.deepEqual(missing, [], `${file} does not copy ${missing.join(', ')}`);
   });
