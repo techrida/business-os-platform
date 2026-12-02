@@ -80,6 +80,30 @@ function slot(html: string, id: string): string {
 
 const ids = (html: string) => [...html.matchAll(/data-slot="([a-z]+)"/g)].map((m) => m[1]);
 
+it('offers Invite again, prefilled with the name and email, on a row whose invitation was cancelled', () => {
+  const html = render(
+    user({
+      id: '00000000-0000-4000-9000-0000000000c1',
+      displayName: 'Asha Rai',
+      status: 'inactive',
+      inviteCancelled: true,
+    }),
+  );
+  expect(ids(html)).toEqual([...ROW_SLOTS]);
+  const cell = slot(html, 'cancel');
+  expect(cell).toContain('aria-label="Invite Asha Rai · asha@example.test again"');
+  expect(cell).toContain(
+    'href="/settings/users/new?givenName=Asha&amp;familyName=Rai&amp;email=asha%40example.test"',
+  );
+  expect(cell).not.toContain('aria-disabled');
+
+  const noInvite = render(
+    user({ id: '00000000-0000-4000-9000-0000000000c2', status: 'inactive', inviteCancelled: true }),
+    { ...ALL, canCancelInvite: false },
+  );
+  expect(slot(noInvite, 'cancel')).not.toContain('href=');
+});
+
 it('an active person with an email shows every action live, each in its own slot', () => {
   const html = render(user({ id: '00000000-0000-4000-9000-0000000000a2' }));
   expect(ids(html)).toEqual([...ROW_SLOTS]);
@@ -108,6 +132,13 @@ const MUTED: {
   reason: string;
   label: string;
 }[] = [
+  {
+    name: 'a row whose invitation was cancelled cannot be reactivated',
+    row: { status: 'inactive', inviteCancelled: true },
+    slot: 'toggle',
+    reason: 'Invitation was cancelled; invite them again.',
+    label: 'Reactivate',
+  },
   {
     name: 'an invitation with roles needs admin.roles.write to cancel',
     row: { status: 'invited', roles: ['sales'] },
