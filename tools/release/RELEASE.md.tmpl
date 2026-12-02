@@ -17,7 +17,7 @@ For GitHub Container Registry (GHCR), set each `ghcr.io/techrida/bos-*` package 
 One key in the production env file, `BOS_EDGE_MODE`, says where public traffic comes from. `scripts/make-prod-env.sh --mode <mode>` writes it; `scripts/bos-dc.sh` reads it and picks the compose files. Every `$DC` command in this document stays the same in all three modes.
 
 - `edge` (the default; an env file without the key is `edge`): the host runs the crestiaOS edge, and the external Docker network `edge` must exist. Caddy publishes no host port; the edge proxy reaches it on that network and is its only trusted proxy. Adds `compose/compose.edge.yaml`.
-- `proxy`: a front proxy you run yourself on the same host (nginx, Caddy) terminates public TLS and forwards to `BIND_ADDR:CADDY_HTTPS_PORT` (127.0.0.1:8443). Caddy uses its internal CA, which your proxy must trust, and believes `X-Forwarded-For` only from `CADDY_TRUSTED_PROXIES` (default 172.30.10.1/32, the gateway of the pinned edge network, where connections to the published port arrive from). No third compose file.
+- `proxy`: a front proxy you run yourself on the same host (nginx, Caddy) terminates public TLS and forwards to `BIND_ADDR:CADDY_HTTPS_PORT` (127.0.0.1:8443). Caddy uses its internal CA, which your proxy must trust, and believes `X-Forwarded-For` only from `CADDY_TRUSTED_PROXIES` (default 172.30.10.1/32, the gateway of the pinned edge network, where connections to the published port arrive from). Your proxy must therefore replace or append to `X-Forwarded-For` with the address it received the connection from, never pass the visitor's header through unchanged; otherwise a visitor picks their own IP and the login rate limits and audit IPs believe it. nginx: `proxy_set_header X-Forwarded-For $remote_addr;` (or `$proxy_add_x_forwarded_for`); a Caddy `reverse_proxy` does this by default. `BIND_ADDR` must be one IPv4 address (`scripts/bos-dc.sh` refuses an empty or IPv6 one). No third compose file.
 - `standalone`: a plain VPS with nothing in front. Caddy publishes `0.0.0.0:80` and `0.0.0.0:443` and gets a public certificate for each host from Let's Encrypt (ZeroSSL as the fallback), with `CADDY_ACME_EMAIL` as the ACME account. It trusts no proxy unless `STANDALONE_TRUSTED_PROXIES` is set; set that only when the VPS sits behind Cloudflare, to Cloudflare's published IP ranges. Adds `compose/compose.standalone.yaml` in place of `compose.edge.yaml`. There is no internal CA to export. See "Fresh VPS (standalone)".
 
 `make-prod-env.sh` refuses a `--mode` that differs from the `BOS_EDGE_MODE` already in the env file: edit the file to change modes.
@@ -81,10 +81,12 @@ A quick start for a plain VPS with its own domain. Run it in a root shell with `
      --mode standalone --acme-email <your email> --allow-any-host \
      --entry-host bos.example.com --auth-host auth.bos.example.com --app-host app.bos.example.com \
      --api-host api.bos.example.com --portal-host portal.bos.example.com --mail-host mail.bos.example.com \
-     --smtp-url-file <file holding the SMTP URL> \
+     --smtp-url-file <file holding the SMTP URL> --mail-from 'Business OS <no-reply@bos.example.com>' \
      --zitadel-smtp-host <host:port> --zitadel-smtp-from <sender address> \
      --zitadel-smtp-user <user> --zitadel-smtp-password-file <file holding the SMTP password>
    ```
+
+   `--mail-from` is the sender of the app's own mail (the API and worker); `--zitadel-smtp-from` is ZITADEL's. Use addresses your mail relay accepts for both: the default `MAIL_FROM` is on `bos.techrida.com`, which a relay that checks senders rejects.
 
    The SMTP URL file holds one line, `smtp://user:pass@smtp.example.com:587?requireTLS=true` (STARTTLS on 587) or `smtps://user:pass@smtp.example.com:465` (TLS on 465); production refuses plain SMTP. Percent-encode any character of the user or password that has a meaning in a URL (`@` `:` `/` `?` `#` `%` and the like; `p@ss` becomes `p%40ss`): the mailer decodes it back.
 
@@ -139,10 +141,10 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
    $DC --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
    ```
 
-   The password file holds exactly one line. Never let `sudo -S` share that stdin: when sudo's credentials are still cached, `sudo -S` reads nothing, and the container receives both lines, so the admin password would become your sudo password plus the intended one. bootstrap-prod refuses a password with a line break or any other control character. If you run this through sudo from a non-root shell, refresh sudo first from its own input, then run without a prompt:
+   The password file holds exactly one line. Never let `sudo -S` share that stdin: when sudo's credentials are still cached, `sudo -S` reads nothing, and the container receives both lines, so the admin password would become your sudo password plus the intended one. bootstrap-prod refuses a password with a line break or any other control character. If you run this through sudo from a non-root shell, refresh sudo first on its own (`sudo -v` asks on the terminal; in a script, `sudo -S -v < <sudo password file>`), then run without a prompt:
 
    ```sh
-   sudo -S -v < <sudo password file> && sudo -n env BOS_ENV_FILE="$BOS_ENV_FILE" scripts/bos-dc.sh --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
+   sudo -v && sudo -n env BOS_ENV_FILE="$BOS_ENV_FILE" scripts/bos-dc.sh --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
    ```
 
    Back up `bootstrap-prod.state`, `zitadel.env`, `zitadel-api.env` and `zitadel-portal.env` from the runtime directory: finalize needs the state file.
