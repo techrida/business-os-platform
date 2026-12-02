@@ -144,6 +144,8 @@ export type ErrorCode =
   | 'BILL_HAS_ALLOCATIONS'
   | 'BILL_KIND_NOT_SUPPORTED'
   | 'CURRENCY_NOT_SUPPORTED'
+  | 'line_classification'
+  | 'supply_type_mismatch'
   | 'CURRENCY_NOT_ENABLED'
   | 'BILL_HAS_PAYMENT_REQUEST'
   | 'SUBMISSION_NOT_RECEIVED'
@@ -323,6 +325,8 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   BILL_HAS_ALLOCATIONS: 'Part of this bill is already paid or settled, so it cannot be voided',
   BILL_KIND_NOT_SUPPORTED: 'Only bills can be keyed in for now',
   CURRENCY_NOT_SUPPORTED: 'Only NPR bills can be keyed in for now',
+  line_classification: 'Check the classification of the listed lines',
+  supply_type_mismatch: 'Supply type differs from the original document',
   CURRENCY_NOT_ENABLED: 'This currency is not enabled for this company',
   BILL_HAS_PAYMENT_REQUEST:
     'A payment request waiting for approval or already approved is on this bill, so it cannot be voided',
@@ -570,6 +574,8 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   // PO, line or code it cannot find).
   'BILL_KIND_NOT_SUPPORTED',
   'CURRENCY_NOT_SUPPORTED',
+  'line_classification',
+  'supply_type_mismatch',
   'CURRENCY_NOT_ENABLED',
   // FX6: an invoice dated after today in Kathmandu (bill entry, a converted or a new portal submission).
   'BILL_DATE_IN_FUTURE',
@@ -782,6 +788,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
     let details: Record<string, string | number> | undefined;
     let duplicates: DuplicateCandidate[] | undefined;
     let warnings: AccessWarning[] | undefined;
+    let issues: ErrorBody['error']['issues'];
     let fieldErrors: Record<string, string> | undefined;
     let busy: DbBusyKind | undefined;
     if (exception instanceof HttpException) {
@@ -806,6 +813,13 @@ export class ErrorBodyFilter implements ExceptionFilter {
       else if (status === 400) {
         const reasonCode = detailsOf(exception)?.assignmentReason;
         if (typeof reasonCode === 'string') details = { assignmentReason: reasonCode };
+      }
+      if (conflictCode === 'line_classification') {
+        const response = exception.getResponse();
+        if (typeof response === 'object' && 'issues' in response) {
+          const parsed = ErrorBodySchema.shape.error.shape.issues.safeParse(response.issues);
+          if (parsed.success) issues = parsed.data;
+        }
       }
       if (conflictCode === 'duplicate_found') duplicates = duplicatesOf(exception);
       if (conflictCode === 'confirmation_required' || conflictCode === 'unprocessable') {
@@ -887,6 +901,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
         correlationId,
         ...(reason === undefined ? {} : { reason }),
         ...(details === undefined ? {} : { details }),
+        ...(issues === undefined ? {} : { issues }),
         ...(duplicates === undefined ? {} : { duplicates }),
         ...(warnings === undefined ? {} : { warnings }),
         ...(fieldErrors === undefined ? {} : { fieldErrors }),
