@@ -5,6 +5,7 @@ vi.mock('@/lib/oidc', () => ({ beginLogin: vi.fn() }));
 import { beginLogin } from '@/lib/oidc';
 import {
   developmentAccounts,
+  devSwitchReturnTo,
   localDevelopmentRequest,
   switchDevelopmentAccount,
 } from './accounts.server';
@@ -203,5 +204,38 @@ describe('development identity boundary', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(switchDevelopmentAccount('123')).rejects.toThrow('Unexpected login origin');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the page a dev account switch returns to', () => {
+  it('keeps a same-origin path and query, and sends anything else to Overview', () => {
+    expect(devSwitchReturnTo('/inbox/ee82db59-bb56-4d73-898c-d0c1827d91ae?tab=history')).toBe(
+      '/inbox/ee82db59-bb56-4d73-898c-d0c1827d91ae?tab=history',
+    );
+    expect(devSwitchReturnTo('/invoices?status=draft&page=2')).toBe(
+      '/invoices?status=draft&page=2',
+    );
+    for (const unsafe of [
+      null,
+      '',
+      'inbox',
+      '//evil.test/x',
+      'https://evil.test/x',
+      'javascript:alert(1)',
+      '/\\evil.test',
+      '/%2F%2Fevil.test',
+      '/%252F%252Fevil.test',
+      '/%5Cevil.test',
+      '/a/..//evil.test',
+      '/\t/evil.test',
+      // Pages a switch must not land on: sign-in plumbing, the dev pages and the no-access screens.
+      '/auth/logout',
+      '/auth/callback?code=x',
+      '/dev/personas',
+      '/no-access',
+      '/staff-only',
+    ]) {
+      expect(devSwitchReturnTo(unsafe), String(unsafe)).toBe('/');
+    }
   });
 });
