@@ -1495,3 +1495,53 @@ describe('ensureMessageTexts', () => {
     expect(zitadel.stored.has('passwordreset/en')).toBe(false);
   });
 });
+
+describe('ensureLoginV2 (instance feature, PROD-U18)', () => {
+  const BASE = 'https://auth.example.com/ui/v2/login/';
+
+  it('reads the effective feature and requires Login V2 at the base URI when it is off', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.getInstanceFeatures]: { loginV2: { source: 'SOURCE_SYSTEM' } },
+    });
+    expect(await client(transport).ensureLoginV2(BASE)).toBe(true);
+    expect(calls).toEqual([
+      expect.objectContaining({
+        method: 'POST',
+        path: ENDPOINTS.getInstanceFeatures,
+        body: { inheritance: true },
+      }),
+      expect.objectContaining({
+        method: 'POST',
+        path: ENDPOINTS.setInstanceFeatures,
+        body: { loginV2: { required: true, baseUri: BASE } },
+      }),
+    ]);
+  });
+
+  it('sets the base URI when Login V2 is required elsewhere', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.getInstanceFeatures]: {
+        loginV2: { required: true, baseUri: 'https://other.example.com/ui/v2/login/' },
+      },
+    });
+    expect(await client(transport).ensureLoginV2(BASE)).toBe(true);
+    expect(calls.map((c) => c.path)).toEqual([
+      ENDPOINTS.getInstanceFeatures,
+      ENDPOINTS.setInstanceFeatures,
+    ]);
+  });
+
+  it('writes nothing when Login V2 is already required at the base URI', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.getInstanceFeatures]: { loginV2: { required: true, baseUri: BASE } },
+    });
+    expect(await client(transport).ensureLoginV2(BASE)).toBe(false);
+    expect(calls.map((c) => c.path)).toEqual([ENDPOINTS.getInstanceFeatures]);
+  });
+
+  it('treats an answer without loginV2 as off', async () => {
+    const { transport, calls } = recording({ [ENDPOINTS.getInstanceFeatures]: {} });
+    expect(await client(transport).ensureLoginV2(BASE)).toBe(true);
+    expect(calls).toHaveLength(2);
+  });
+});

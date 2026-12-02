@@ -37,6 +37,10 @@ bootstrap-prod sets ZITADEL's notification texts so that no email logs its reset
 
 ZITADEL logs the template arguments of any failed text lookup, so a lookup that fails for another reason (for example a database error while it reads the texts) can still log a code. Restrict who can read the `zitadel-api` container log. If that log is ever shipped off this host (a log service or collector), set ZITADEL's log level to `error` first.
 
+Email links (fixed in v0.5.3). Before v0.5.3, invite emails linked to ZITADEL's old login page (`/ui/login/user/invite`), which the public auth host answers with 404, so an invited person could not join. From v0.5.3 the api asks for Login V2 links (`/ui/v2/login/...`) in staff and portal invites and in password resets. Existing installs get the fixed links once the upgraded api is running. Invites sent before the upgrade still carry the old link: resend each open invite after upgrading. bootstrap-prod also turns on Login V2 for the whole ZITADEL instance when it is off, which fixes the links ZITADEL builds itself (email verification); an upgrade does not run bootstrap-prod. An instance created from this release's compose files already has Login V2 turned on, so it needs no extra bootstrap-prod run for this. The "password changed" email still links to the ZITADEL console (`/ui/console`), which the public auth host does not serve; that email has no setting for its link.
+
+Upgrade before you finalize an install: bootstrap-prod sets the texts; the MFA.AlreadyExists 'missing translation' log line is cosmetic.
+
 ## How to run compose
 
 Every command below runs from the unpacked bundle directory (`bos-release-{{tag}}`), in a root shell (`sudo -i`; plain `sudo` drops the exported variable). The production env file lives outside the bundle, owned by root, mode 0600:

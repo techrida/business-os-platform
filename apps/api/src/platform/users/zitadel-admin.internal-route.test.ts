@@ -64,6 +64,23 @@ function client(apiUrl = `${baseUrl}/`): ZitadelAdminClient {
 }
 
 describe('ZitadelAdminClient on the internal route (ZITADEL_HOST_HEADER set)', () => {
+  const replyEmpty = (res: import('node:http').ServerResponse): void => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{}');
+  };
+
+  it('builds the invite link on the public auth host, never the internal address (PROD-U18)', async () => {
+    reply = replyEmpty;
+    await client().sendInviteCode('u-1');
+    expect(JSON.parse(seen[0]?.body ?? '')).toEqual({
+      userId: 'u-1',
+      sendCode: {
+        applicationName: 'Business OS',
+        urlTemplate: `https://${PUBLIC_HOST}/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true`,
+      },
+    });
+  });
+
   it('sends the public Host, X-Forwarded-Proto https and the bearer token to the internal address', async () => {
     await expect(client().findOrganizationByName('Acme [p-1]')).resolves.toBe('o-1');
 

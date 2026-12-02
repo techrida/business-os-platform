@@ -41,7 +41,8 @@ export const ZITADEL_ENDPOINTS = {
   listUsers: '/zitadel.user.v2.UserService/ListUsers',
   // VERIFIED (seed createHumanUser), minus the password: an invited user sets their own.
   createUser: '/zitadel.user.v2.UserService/CreateUser',
-  // UNVERIFIED: user v2 CreateInviteCode; body { userId, sendCode: {} } makes ZITADEL send the mail.
+  // VERIFIED at v4.20.8 (2026-12-03, local instance): user v2 CreateInviteCode with body { userId, sendCode: { urlTemplate } }
+  // mails the invite with that link.
   createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
   listAuthorizations: '/zitadel.authorization.v2.AuthorizationService/ListAuthorizations',
@@ -71,6 +72,19 @@ export const ZITADEL_ENDPOINTS = {
   // holds policy.write on the staff org.
   orgLockoutPolicy: '/management/v1/policies/lockout',
 } as const;
+
+/** Where the login container serves Login V2 (infra/login/Dockerfile NEXT_PUBLIC_BASE_PATH). */
+const LOGIN_V2_BASE_PATH = '/ui/v2/login';
+/**
+ * The pages and query names the Login V2 app itself mails (ZITADEL v4.20.8 apps/login: verification-email.ts for the
+ * invite, actions/password.ts for the reset). Built by concatenation: URL would percent-encode the {{.X}} placeholders.
+ */
+const LOGIN_V2_INVITE_PATH =
+  '/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true';
+const LOGIN_V2_PASSWORD_SET_PATH =
+  '/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}';
+/** ZITADEL v4.20.8 proto user.proto / password.proto: url_template max_len. */
+const URL_TEMPLATE_MAX_LENGTH = 200;
 
 /** The org lockout-policy settings a caller pins (management v1 field names). */
 export interface OrgLockoutPolicy {
@@ -606,7 +620,14 @@ export class ZitadelAdminClient {
   /** Asks ZITADEL to mail the invite link (the user then sets a password and enrols TOTP). */
   async sendInviteCode(zitadelUserId: string): Promise<void> {
     assertWithinOperationDeadline();
-    await this.post(ZITADEL_ENDPOINTS.createInviteCode, { userId: zitadelUserId, sendCode: {} });
+    await this.post(ZITADEL_ENDPOINTS.createInviteCode, {
+      userId: zitadelUserId,
+      sendCode: {
+        // ZITADEL substitutes "ZITADEL" for {{.ApplicationName}} when this is left out.
+        applicationName: 'Business OS',
+        ...this.loginV2Link(LOGIN_V2_INVITE_PATH),
+      },
+    });
   }
 
   /** Shuts the user out of every sign-in (state INACTIVE) until reactivated. */
@@ -673,8 +694,27 @@ export class ZitadelAdminClient {
   async sendPasswordReset(zitadelUserId: string): Promise<void> {
     await this.post(ZITADEL_ENDPOINTS.passwordReset, {
       userId: zitadelUserId,
-      sendLink: { notificationType: 'NOTIFICATION_TYPE_Email' },
+      sendLink: {
+        notificationType: 'NOTIFICATION_TYPE_Email',
+        ...this.loginV2Link(LOGIN_V2_PASSWORD_SET_PATH),
+      },
     });
+  }
+
+  /**
+   * A mail link template on the public auth host's Login V2. ZITADEL's own fallback is the v1 /ui/login page for an
+   * invite whatever the instance's loginV2 feature says (v4.20.8 user_notifier.go inviteCodeTemplate), and for a reset
+   * whenever the feature is not required; the production auth host answers /ui/login with 404. A template over
+   * ZITADEL's 200-character limit (a very long auth hostname) is left out, as before, rather than failing the request.
+   */
+  private loginV2Link(pathAndQuery: string): { urlTemplate?: string } {
+    const hostHeader = this.config.ZITADEL_HOST_HEADER;
+    const origin =
+      hostHeader === undefined
+        ? new URL(this.config.ZITADEL_API_URL).origin
+        : `https://${hostHeader}`;
+    const urlTemplate = `${origin}${LOGIN_V2_BASE_PATH}${pathAndQuery}`;
+    return urlTemplate.length <= URL_TEMPLATE_MAX_LENGTH ? { urlTemplate } : {};
   }
 
   private async authorizations(zitadelUserId: string) {

@@ -81,6 +81,11 @@ export const ENDPOINTS = {
   messageText: (type: MessageTextType, language: string) =>
     `/admin/v1/text/message/${type}/${encodeURIComponent(language)}`,
 
+  // feature v2 (Connect). Verified on a local v4.20.8 instance (2026-12-03): GetInstanceFeatures { inheritance } answers the
+  // effective flags (loginV2 { required, baseUri, source }); SetInstanceFeatures changes only the fields it is sent.
+  getInstanceFeatures: '/zitadel.feature.v2.FeatureService/GetInstanceFeatures',
+  setInstanceFeatures: '/zitadel.feature.v2.FeatureService/SetInstanceFeatures',
+
   // auth v1 (REST) GetMyUser: the user the calling token authenticates as. Verified at tag v4.20.1
   // (proto/zitadel/auth.proto `get: "/users/me"`, GetMyUserResponse { user: zitadel.user.v1.User }); not yet called
   // against a live instance.
@@ -604,6 +609,16 @@ const MESSAGE_TEXT_FILL: Omit<MessageText, 'text'> = {
   footerText: MESSAGE_FOOTER,
 };
 
+/** Production bootstrap: the instance loginV2 feature. */
+export interface ZitadelLoginV2Api {
+  /**
+   * Requires Login V2 at `baseUri` for the whole instance unless the effective feature already says exactly that.
+   * ZITADEL builds its default reset and email-verification links from this feature; without it they point at the
+   * v1 /ui/login pages. Returns true when it wrote.
+   */
+  ensureLoginV2(baseUri: string): Promise<boolean>;
+}
+
 /** Production bootstrap: instance notification texts with no key left to the built-in files. */
 export interface ZitadelMessageTextApi {
   /**
@@ -784,6 +799,11 @@ const AuthMethodList = z.object({ authMethodTypes: z.array(Str).default([]) });
 const AdminLoginPolicyResponse = z.object({ policy: z.record(z.string(), z.unknown()) });
 const OidcSettingsResponse = z.object({ settings: z.record(z.string(), z.unknown()) });
 const CreatePatResponse = z.object({ tokenId: Str.min(1), token: Str.min(1) });
+const InstanceFeaturesResponse = z.object({
+  loginV2: z
+    .object({ required: z.boolean().default(false), baseUri: Str.optional() })
+    .default({ required: false }),
+});
 const LanguageList = z.object({ languages: z.array(Str.min(1)).min(1) });
 const MessageTextResponse = z.object({
   customText: z.object({
@@ -895,7 +915,8 @@ export class ZitadelClient
     ZitadelPatRevokeApi,
     ZitadelUserByIdApi,
     ZitadelIdentityApi,
-    ZitadelMessageTextApi
+    ZitadelMessageTextApi,
+    ZitadelLoginV2Api
 {
   private readonly transport: Transport;
   private readonly baseUrl: string;
@@ -1479,6 +1500,19 @@ export class ZitadelClient
         'AddEmailProviderSMTP',
       );
     await this.transport.post(ENDPOINTS.activateEmailProvider(provider.id), {});
+    return true;
+  }
+
+  async ensureLoginV2(baseUri: string): Promise<boolean> {
+    const { loginV2 } = parse(
+      InstanceFeaturesResponse,
+      await this.transport.post(ENDPOINTS.getInstanceFeatures, { inheritance: true }),
+      'GetInstanceFeatures',
+    );
+    if (loginV2.required && loginV2.baseUri === baseUri) return false;
+    await this.transport.post(ENDPOINTS.setInstanceFeatures, {
+      loginV2: { required: true, baseUri },
+    });
     return true;
   }
 

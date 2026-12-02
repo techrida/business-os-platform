@@ -615,3 +615,78 @@ describe('operation deadline (round 4)', () => {
     expect(calls.some((x) => /CreateAuthorization/.test(x.path))).toBe(false);
   });
 });
+
+describe('email links go to Login V2 (PROD-U18)', () => {
+  // The public auth host only serves /ui/v2/login; ZITADEL's own fallback for an invite is the v1 /ui/login page.
+  function publicClient(): ZitadelAdminClient {
+    return new ZitadelAdminClient({
+      ZITADEL_API_URL: 'https://auth.example.test/',
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+    } as CoreConfig);
+  }
+  beforeEach(() => {
+    vi.stubGlobal('fetch', (url: string, init: { body?: string }) => {
+      calls.push({
+        path: url.replace('https://auth.example.test', ''),
+        body: init.body === undefined ? {} : (JSON.parse(init.body) as Record<string, unknown>),
+      });
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+  });
+
+  it('sends the invite with a Login V2 verify link (invite=true) on the auth host', async () => {
+    await publicClient().sendInviteCode('u-1');
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.createInviteCode,
+        body: {
+          userId: 'u-1',
+          sendCode: {
+            applicationName: 'Business OS',
+            urlTemplate:
+              'https://auth.example.test/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('sends the password reset with a Login V2 password/set link on the auth host', async () => {
+    await publicClient().sendPasswordReset('u-1');
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.passwordReset,
+        body: {
+          userId: 'u-1',
+          sendLink: {
+            notificationType: 'NOTIFICATION_TYPE_Email',
+            urlTemplate:
+              'https://auth.example.test/ui/v2/login/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('leaves out a link ZITADEL would refuse as over 200 characters, as before', async () => {
+    // ZITADEL v4.20.8 caps url_template at 200 characters; a hostname may be longer than the room that leaves.
+    const host = `${'a'.repeat(60)}.${'b'.repeat(60)}.example.test`;
+    const longHost = new ZitadelAdminClient({
+      ZITADEL_API_URL: `https://${host}/`,
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+    } as CoreConfig);
+    vi.stubGlobal('fetch', (url: string, init: { body?: string }) => {
+      calls.push({
+        path: url.replace(`https://${host}`, ''),
+        body: init.body === undefined ? {} : (JSON.parse(init.body) as Record<string, unknown>),
+      });
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+    await longHost.sendInviteCode('u-1');
+    await longHost.sendPasswordReset('u-1');
+    expect(calls.map((c) => c.body)).toEqual([
+      { userId: 'u-1', sendCode: { applicationName: 'Business OS' } },
+      { userId: 'u-1', sendLink: { notificationType: 'NOTIFICATION_TYPE_Email' } },
+    ]);
+  });
+});
