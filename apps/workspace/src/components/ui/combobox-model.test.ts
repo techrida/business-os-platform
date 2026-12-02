@@ -234,3 +234,20 @@ describe('normalize (an HS code typed with or without dots and spaces)', () => {
     );
   });
 });
+
+describe('normalize: exact canonical matches win and separators alone add nothing', () => {
+  const digits = (text: string) => text.replace(/[. ]/g, '');
+  const codes = [
+    { id: '=85170062', label: '8517.00.62', searchText: '85170062' },
+    { id: '=85176200', label: '8517.62.00', searchText: '85176200' },
+  ];
+
+  it('lists only the canonical match when one exists, so Enter cannot take a word match', () => {
+    const layout = layoutOptions(codes, '8517 62 00', Infinity, '', true, digits);
+    expect(layout.flat.map((o) => o.id)).toEqual(['=85176200']);
+  });
+
+  it('offers no Add for dots or spaces alone', () => {
+    expect(addOptionFor(codes, ' .. . ', (t) => `Add "${t}"`, false, digits)).toBeNull();
+  });
+});
