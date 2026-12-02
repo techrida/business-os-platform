@@ -47,6 +47,7 @@ const ALL: RowCapabilities = {
   canSendPasswordReset: true,
   canChangeStatus: true,
   canCancelInvite: true,
+  canCancelInviteWithRoles: true,
   meId: ME,
 };
 
@@ -107,6 +108,14 @@ const MUTED: {
   reason: string;
   label: string;
 }[] = [
+  {
+    name: 'an invitation with roles needs admin.roles.write to cancel',
+    row: { status: 'invited', roles: ['sales'] },
+    can: { canCancelInviteWithRoles: false },
+    slot: 'cancel',
+    reason: 'Only someone who can change roles can cancel an invitation that gives roles.',
+    label: 'Cancel invitation for',
+  },
   {
     name: 'no email address',
     row: { email: null },
