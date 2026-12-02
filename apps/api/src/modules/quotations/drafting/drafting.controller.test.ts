@@ -79,7 +79,7 @@ describe('DraftingController', () => {
   it('creates from the parsed body and the Idempotency-Key', async () => {
     const { service, controller } = await setup();
     await controller.create('key-1', CREATE_BODY);
-    expect(service.create).toHaveBeenCalledWith({ ...CREATE_BODY, supplyType: 'mixed' }, 'key-1');
+    expect(service.create).toHaveBeenCalledWith(CREATE_BODY, 'key-1');
   });
 
   it('answers 400, without calling the service, to a missing or bad key and to a bad create body', async () => {
