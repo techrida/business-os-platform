@@ -100,6 +100,8 @@ const mid = randomUUID(),
   draftSession = randomUUID(),
   crId = randomUUID();
 let role: 'customer_admin' | 'customer_user' = 'customer_admin';
+/** A custom customer role's grants; unset, the caller holds `role`'s defaults. */
+let customGrants: Map<Permission, AccessScope> | undefined;
 function identity() {
   const base = f.caller.current();
   if (staff) return base;
@@ -112,10 +114,9 @@ function identity() {
       orgKind: 'customer' as const,
       partyId: party,
       roles: [role],
-      grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<
-        Permission,
-        AccessScope
-      >,
+      grants:
+        customGrants ??
+        (new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, AccessScope>),
     },
     actor: { kind: 'user' as const, id: customerUserId, correlationId: 'portal-test' },
   };
@@ -580,6 +581,61 @@ it('allows a regular customer to add an observation once', async () => {
   }).expect(201);
   expect(signed.body).toMatchObject({ status: 'accepted_with_observations' });
   await assertInformed(id, 'portal.uat.signed');
+});
+it('refuses a UAT observation from a read-only customer role, writing nothing', async () => {
+  const id = randomUUID();
+  await f.systemTx((tx) =>
+    tx.insert(uatSessions).values({
+      ...f.scope,
+      projectId,
+      id,
+      title: 'Read-only check',
+      status: 'sent_to_customer',
+      sentAt: new Date(),
+      sentBy: f.users.pm,
+    }),
+  );
+  customGrants = new Map([['portal.project.read', 'customer_org']]);
+  try {
+    await http(projectId, '/uat/' + id).expect(200);
+    await http(projectId, '/uat/' + id + '/observations', {
+      description: 'Looks off',
+      severity: 'minor',
+    }).expect(403);
+  } finally {
+    customGrants = undefined;
+  }
+  const rows = await owner.query('SELECT id FROM app.uat_observations WHERE uat_session_id=$1', [
+    id,
+  ]);
+  expect(rows.rows).toEqual([]);
+});
+it('refuses a UAT observation from a customer role that may comment but not read the project', async () => {
+  const id = randomUUID();
+  await f.systemTx((tx) =>
+    tx.insert(uatSessions).values({
+      ...f.scope,
+      projectId,
+      id,
+      title: 'Comment-only check',
+      status: 'sent_to_customer',
+      sentAt: new Date(),
+      sentBy: f.users.pm,
+    }),
+  );
+  customGrants = new Map([['portal.project.comment', 'customer_org']]);
+  try {
+    await http(projectId, '/uat/' + id + '/observations', {
+      description: 'Looks off',
+      severity: 'minor',
+    }).expect(403);
+  } finally {
+    customGrants = undefined;
+  }
+  const rows = await owner.query('SELECT id FROM app.uat_observations WHERE uat_session_id=$1', [
+    id,
+  ]);
+  expect(rows.rows).toEqual([]);
 });
 it('submits and decides through the CR domain and enforces both sign-off permissions', async () => {
   const created = await http(projectId, '/change-requests', {

@@ -17,6 +17,7 @@ import {
 } from '@bos/db';
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -28,6 +29,7 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { withTx, READ_ONLY, type DbTransaction as Tx, type TxScope } from '../../platform/db/tx';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { AuditService } from '../../platform/audit/audit.service';
+import { can } from '../../platform/authz/can';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { ChangeRequestsService } from '../change-requests/change-requests.service';
 import { dto } from '../change-requests/change-request-state';
@@ -550,7 +552,18 @@ export class PortalProjectsService {
       });
     });
   }
+  /**
+   * The route asks for `portal.project.comment`. An observation is written on a UAT package the caller must be able to
+   * read, so `portal.project.read` is checked here as well: a route names one permission.
+   */
   observe(id: string, sessionId: string, body: contracts.UatObservationInput, key: string) {
+    const read = can(this.customer().principal, 'portal.project.read');
+    if (!read.allowed)
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: read.reason,
+      });
     return this.writeProject(id, async (tx, w, p) => {
       one(await sessions(tx, w.scope, p.id, sessionId));
       return (

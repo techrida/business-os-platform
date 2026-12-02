@@ -15,12 +15,15 @@ import {
 } from '@bos/contracts';
 import { createParty, createStaffUser, createTenantWithEntity, type FixturePool } from '@bos/db';
 import type { DynamicModule, INestApplication, Provider, Type } from '@nestjs/common';
-import { Module } from '@nestjs/common';
+import { ForbiddenException, Module } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { type SQL, sql } from 'drizzle-orm';
 
 import { configureApp } from '../../../app.setup';
 import { AuditService } from '../../../platform/audit/audit.service';
+import { can } from '../../../platform/authz/can';
+import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../../platform/authz/decorators';
 import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { type Actor, systemActor, type TxScope, withTx } from '../../../platform/db/tx';
@@ -278,7 +281,8 @@ export interface PmTestApp {
  * A listening Nest app with the production setup (configureApp, ErrorBodyFilter). DB, AuditService and PmCaller (the
  * fake over `callerState`) are global here, so modules passed in `imports` see them too; PmCaller is also overridden
  * wherever a sub-module provides its own. `globalProviders` adds more tokens every module can see. The route policy
- * (@Can, enforced by TenancyInterceptor in the real app) does not run here: assert route metadata with Reflector.
+ * (@Can, enforced by TenancyInterceptor in the real app) runs only with `routePolicy`; otherwise assert route metadata
+ * with Reflector.
  */
 export async function buildPmTestApp(options: {
   db: Db;
@@ -287,6 +291,8 @@ export async function buildPmTestApp(options: {
   controllers?: Type[];
   providers?: Provider[];
   globalProviders?: Provider[];
+  /** Enforce @Can / @AnyAuthenticated on every request with TenancyInterceptor's route-level decision. */
+  routePolicy?: boolean;
 }): Promise<PmTestApp> {
   const caller = fakePmCaller(options.callerState);
   const globalProviders: Provider[] = [
@@ -313,6 +319,28 @@ export async function buildPmTestApp(options: {
   const app = moduleRef.createNestApplication({ rawBody: true, logger: false });
   configureApp(app);
   app.useGlobalFilters(new ErrorBodyFilter());
+  if (options.routePolicy) {
+    const reflector = app.get(Reflector);
+    const forbidden = (reason: string) =>
+      new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason });
+    app.useGlobalGuards({
+      canActivate: (context) => {
+        const targets = [context.getHandler(), context.getClass()];
+        const principal = options.callerState.principal;
+        const action = reflector.getAllAndOverride<Permission | undefined>(CAN_KEY, targets);
+        if (action !== undefined) {
+          const decision = can(principal, action);
+          if (!decision.allowed) throw forbidden(decision.reason);
+          return true;
+        }
+        if (reflector.getAllAndOverride<boolean | undefined>(ANY_AUTHENTICATED_KEY, targets)) {
+          if (principal.status !== 'active') throw forbidden('inactive_user');
+          return true;
+        }
+        throw forbidden('no_permission');
+      },
+    });
+  }
   await app.listen(0, '127.0.0.1');
   const { port } = (app.getHttpServer() as Server).address() as AddressInfo;
   return { app, moduleRef, baseUrl: `http://127.0.0.1:${port}`, close: () => app.close() };
