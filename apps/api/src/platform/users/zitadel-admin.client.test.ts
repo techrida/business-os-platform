@@ -615,3 +615,39 @@ describe('operation deadline (round 4)', () => {
     expect(calls.some((x) => /CreateAuthorization/.test(x.path))).toBe(false);
   });
 });
+
+describe('email links go to Login V2 (PROD-U18)', () => {
+  // The public auth host only serves /ui/v2/login; ZITADEL's own fallback for an invite is the v1 /ui/login page.
+  function publicClient(): ZitadelAdminClient {
+    return new ZitadelAdminClient({
+      ZITADEL_API_URL: 'https://auth.example.test/',
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+    } as CoreConfig);
+  }
+  beforeEach(() => {
+    vi.stubGlobal('fetch', (url: string, init: { body?: string }) => {
+      calls.push({
+        path: url.replace('https://auth.example.test', ''),
+        body: init.body === undefined ? {} : (JSON.parse(init.body) as Record<string, unknown>),
+      });
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+  });
+
+  it('sends the invite with a Login V2 verify link (invite=true) on the auth host', async () => {
+    await publicClient().sendInviteCode('u-1');
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.createInviteCode,
+        body: {
+          userId: 'u-1',
+          sendCode: {
+            urlTemplate:
+              'https://auth.example.test/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true',
+          },
+        },
+      },
+    ]);
+  });
+
+});
