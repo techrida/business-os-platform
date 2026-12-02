@@ -71,7 +71,7 @@ A quick start for a plain VPS with its own domain. Run it in a root shell with `
 1. DNS: create A records (IPv4) pointing at the VPS for all six hosts: entry, auth, app, api, portal and mail. Caddy asks a certificate for each one, mail included (it answers 404). Put them under a subdomain kept for Business OS, such as `bos.example.com` and `auth.bos.example.com`, never directly under an apex domain: Caddy sends HSTS with `includeSubDomains` for a year, which on `example.com` would force HTTPS on every name in that domain. Create no AAAA records: Caddy is published on IPv4 only, because on a Docker host without IPv6 an IPv6 visitor would arrive from the Docker bridge gateway and every such visitor would share one address.
 2. Firewall: open TCP 80 and 443 to the internet. Port 80 only redirects to HTTPS and answers the ACME HTTP-01 challenge.
 3. Install Docker Engine with the Compose plugin, 2.24.4 or later (`docker compose version --short`).
-4. Verify and unpack the bundle (first install, step 1). Then make the env file with your own hosts. `--allow-any-host` accepts hosts outside `bos.techrida.com`. The ACME email receives certificate expiry notices.
+4. Verify and unpack the bundle (first install, step 1). Then make the env file with your own hosts. `--allow-any-host` accepts hosts outside `bos.techrida.com`.
 
    ```sh
    install -d -m 700 /etc/bos
@@ -86,7 +86,7 @@ A quick start for a plain VPS with its own domain. Run it in a root shell with `
 
    The SMTP URL file holds one line, `smtp://user:pass@smtp.example.com:587?requireTLS=true` (STARTTLS on 587) or `smtps://user:pass@smtp.example.com:465` (TLS on 465); production refuses plain SMTP. Percent-encode any character of the user or password that has a meaning in a URL (`@` `:` `/` `?` `#` `%` and the like; `p@ss` becomes `p%40ss`): the mailer decodes it back.
 
-5. Start: first install steps 3, 5, 6 and 7. Skip step 4: in standalone mode there is no internal CA to export, and the app containers do not mount one. Caddy gets the certificates in the first minute after core starts; `$DC --profile core logs caddy` shows each one.
+5. Start: first install steps 3, 5, 6 and 7. Skip step 4: in standalone mode there is no internal CA to export, and the app containers do not mount one. Once core is up, `$DC --profile core logs caddy` shows each certificate Caddy obtains, or why it could not.
 6. First admin and handoff: first install steps 8 to 12 (the first admin signs in on `https://<auth host>`).
 7. Backups: first install steps 13 and 14. To restore the secrets archive, follow "Restoring the secrets archive" and skip its edge CA steps.
 
