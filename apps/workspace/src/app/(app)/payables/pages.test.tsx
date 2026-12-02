@@ -513,8 +513,22 @@ describe('bill detail', () => {
   });
 
   it('reads facts, then totals and approval, then the line tables and the match', async () => {
-    api.getBill.mockResolvedValue({ ...header, lines: [line] });
+    api.getBill.mockResolvedValue({
+      ...header,
+      status: 'pending_approval',
+      approvalRequestId: SUB,
+      lines: [line],
+    });
+    api.getApprovalRequest.mockResolvedValue({
+      status: 'pending',
+      decidedAt: null,
+      steps: [{ seq: 1, reason: 'Finance approves vendor bills', status: 'pending' }],
+    });
     const out = await html(BillPage({ params: Promise.resolve({ id: BILL }) }));
+    const approval = out.indexOf('Approval history');
+    expect(out.indexOf('Totals')).toBeLessThan(approval);
+    expect(approval).toBeGreaterThan(-1);
+    expect(approval).toBeLessThan(out.indexOf('Bill lines'));
     const facts = out.indexOf('>Bill<');
     const side = out.indexOf('<aside');
     const lines = out.indexOf('Bill lines');
