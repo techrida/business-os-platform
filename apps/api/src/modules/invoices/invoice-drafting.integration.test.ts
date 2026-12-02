@@ -894,10 +894,9 @@ it('defaults an authored manual invoice to mixed', async () => {
   );
   const stored = { ...draft, invoice, lines };
   await withTx(db, scopeA, caller.current().actor, (tx) =>
-    withIdempotency(tx, { command: 'invoice.create_manual', key: requestKey, body }, async () => ({
-      status: 201,
-      response: stored,
-    })),
+    withIdempotency(tx, { command: 'invoice.create_manual', key: requestKey, body }, () =>
+      Promise.resolve({ status: 201, response: stored }),
+    ),
   );
   const replay = await drafting.draftManual(CreateManualInvoiceBodySchema.parse(body), requestKey);
   expect(replay).toEqual(stored);

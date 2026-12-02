@@ -410,7 +410,7 @@ describe('P3 exit: quote to cash over HTTP', () => {
       .get(`/v1/quotations/${q.id}/versions/${q.currentVersionId}`)
       .set('authorization', sales);
     expect(version.status, show(version)).toBe(200);
-    expect(version.body.lines).toMatchObject([{ kind: null }]);
+    expect(QuotationVersionDtoSchema.parse(version.body).lines).toMatchObject([{ kind: null }]);
     s.quotationId = q.id;
     s.versionId = q.currentVersionId;
   });

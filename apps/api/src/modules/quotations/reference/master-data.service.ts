@@ -640,7 +640,7 @@ export class MasterDataService {
           ...changes,
           updatedAt: new Date(),
         });
-        const { tenantId, updatedAt, ...result } = row!;
+        const { tenantId, updatedAt, ...result } = row;
         await this.audit.record(tx, {
           action: 'sales-line-titles.updated',
           entityType: 'sales-line-titles',
@@ -709,7 +709,7 @@ export class MasterDataService {
           hsCode: changes.hsCode === undefined ? before.hsCode : changes.hsCode,
           updatedAt: new Date(),
         });
-        const { tenantId, updatedAt, ...result } = row!;
+        const { tenantId, updatedAt, ...result } = row;
         await this.audit.record(tx, {
           action: 'sales-line-defaults.updated',
           entityType: 'sales-line-defaults',

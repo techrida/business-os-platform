@@ -305,12 +305,16 @@ describe('payment terms', () => {
   });
 });
 
+const Row = z.object({ id: z.string() }).passthrough();
+const Rows = z.array(Row);
+const rows = (body: unknown) => Rows.parse(body);
+
 describe('sales classification lists', () => {
   it('edits and deletes catalog codes with version checks', async () => {
     const units = '/v1/admin/units';
     const created = await request(baseUrl).post(units).send({ code: 'pallet' }).expect(201);
     await request(baseUrl).post(units).send({ code: 'PALLET' }).expect(409);
-    const path = units + '/' + created.body.id;
+    const path = units + '/' + Row.parse(created.body).id;
     const retired = await request(baseUrl)
       .patch(path)
       .send({ code: 'crate', expectedVersion: 1 })
@@ -325,7 +329,7 @@ describe('sales classification lists', () => {
       .expect(201);
     expect(hs.body).toMatchObject({ code: '84713000', display: '8471.30.00', version: 1 });
     const changed = await request(baseUrl)
-      .patch(codes + '/' + hs.body.id)
+      .patch(codes + '/' + Row.parse(hs.body).id)
       .send({ description: 'Portable computers', code: '12345', expectedVersion: 1 })
       .expect(200);
     expect(changed.body).toMatchObject({
@@ -353,7 +357,7 @@ it('promotes a suggestion once, updates its default and clears a separate sugges
     );
   const base = '/v1/admin/sales-line-suggestions';
   const first = await insert('Network hardware', 'roll');
-  expect((await request(baseUrl).get(base).expect(200)).body[0].id).toBe(first);
+  expect(rows((await request(baseUrl).get(base).expect(200)).body)[0]?.id).toBe(first);
   await request(baseUrl)
     .post(base + '/' + first + '/add')
     .expect(204);
@@ -365,9 +369,10 @@ it('promotes a suggestion once, updates its default and clears a separate sugges
     .post(base + '/' + second + '/add')
     .expect(204);
   const defs = '/v1/admin/sales-line-defaults';
-  const list = await request(baseUrl).get(defs).expect(200);
-  expect(list.body).toHaveLength(1);
-  expect(list.body[0]).toMatchObject({
+  const list = rows((await request(baseUrl).get(defs).expect(200)).body);
+  expect(list).toHaveLength(1);
+  const def = list[0]!;
+  expect(def).toMatchObject({
     title: 'NETWORK HARDWARE',
     unit: 'pack',
     hsCode: '85176200',
@@ -399,9 +404,11 @@ it('promotes a suggestion once, updates its default and clears a separate sugges
     .expect(204);
   expect((await request(baseUrl).get(base).expect(200)).body).toEqual([]);
   const titles = '/v1/admin/sales-line-titles';
-  const row = (await request(baseUrl).post(titles).send({ title: 'Printer' }).expect(201)).body;
+  const row = Row.parse(
+    (await request(baseUrl).post(titles).send({ title: 'Printer' }).expect(201)).body,
+  );
   await request(baseUrl).post(titles).send({ title: 'PRINTER' }).expect(409);
-  expect((await request(baseUrl).get(titles).expect(200)).body[0].id).toBe(row.id);
+  expect(rows((await request(baseUrl).get(titles).expect(200)).body)[0]?.id).toBe(row.id);
   await request(baseUrl)
     .patch(titles + '/' + row.id)
     .send({ title: 'Printer rental', expectedVersion: 1 })
@@ -411,11 +418,11 @@ it('promotes a suggestion once, updates its default and clears a separate sugges
     .send({ expectedVersion: 2 })
     .expect(204);
   await request(baseUrl)
-    .patch(defs + '/' + list.body[0].id)
+    .patch(defs + '/' + def.id)
     .send({ hsCode: null, expectedVersion: 2 })
     .expect(200);
   await request(baseUrl)
-    .delete(defs + '/' + list.body[0].id)
+    .delete(defs + '/' + def.id)
     .send({ expectedVersion: 3 })
     .expect(204);
 });
@@ -442,9 +449,7 @@ it('isolates catalog updates, deletes and suggestion promotion by tenant', async
   await request(baseUrl).patch(path).send({ title: 'Renamed', expectedVersion: 1 }).expect(404);
   await request(baseUrl).delete(path).send({ expectedVersion: 1 }).expect(404);
   expect(
-    (await request(baseUrl).get('/v1/admin/sales-line-titles')).body.map(
-      (row: { id: string }) => row.id,
-    ),
+    rows((await request(baseUrl).get('/v1/admin/sales-line-titles')).body).map((row) => row.id),
   ).not.toContain(foreignTitle);
   await request(baseUrl)
     .post('/v1/admin/sales-line-suggestions/' + foreignSuggestion + '/add')
@@ -469,6 +474,10 @@ it('promotes the complete 500-character document title', async () => {
   await request(baseUrl)
     .post('/v1/admin/sales-line-suggestions/' + suggestion!.id + '/add')
     .expect(204);
-  expect((await request(baseUrl).get('/v1/admin/sales-line-titles')).body[0].title).toBe(title);
-  expect((await request(baseUrl).get('/v1/admin/sales-line-defaults')).body[0].title).toBe(title);
+  expect(rows((await request(baseUrl).get('/v1/admin/sales-line-titles')).body)[0]?.title).toBe(
+    title,
+  );
+  expect(rows((await request(baseUrl).get('/v1/admin/sales-line-defaults')).body)[0]?.title).toBe(
+    title,
+  );
 });
