@@ -257,8 +257,6 @@ export function ManualInvoiceForm({
           setLocalErrors({});
           return;
         }
-        // The save never reaches the action, so name the rest of the form's problems here too.
-        event.preventDefault();
         const data = new FormData(event.currentTarget);
         const text = (name: string) => {
           const value = data.get(name);
@@ -277,8 +275,16 @@ export function ManualInvoiceForm({
           },
           enabledCurrencies,
         );
-        // The form's own wording wins where both check a field; the line type and HS code are only checked here.
-        setLocalErrors(parsed.ok ? next : { ...next, ...parsed.errors });
+        if (parsed.ok) {
+          // Only the line type or HS code is wrong: the server would take the draft, so stop here.
+          event.preventDefault();
+          setLocalErrors(next);
+          return;
+        }
+        // The action refuses the same form and names every field in its own words; keep only what it does not check.
+        setLocalErrors(
+          Object.fromEntries(Object.entries(next).filter(([field]) => !(field in parsed.errors))),
+        );
       }}
       ref={formRef}
       action={formAction}
