@@ -163,7 +163,8 @@ export function Combobox({
   const freeText = inputValue !== undefined;
   const base = useId();
   const listId = `${base}-list`;
-  const optionId = (id: string) => `${base}-o-${id}`;
+  const optionIndices = useMemo(() => new Map(options.map((option, index) => [option.id, index])), [options]);
+  const optionId = (id: string) => `${base}-o-${optionIndices.get(id) ?? 'add'}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const internalInputRef = useRef<HTMLInputElement>(null);
@@ -226,9 +227,8 @@ export function Combobox({
   useEffect(() => {
     if (!open || live === null) return;
     document.getElementById(optionId(live))?.scrollIntoView?.({ block: 'nearest' });
-    // optionId is a pure function of base and the id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, live]);
+  }, [open, live, optionIndices]);
 
   const close = () => {
     onOpenChange(false);
