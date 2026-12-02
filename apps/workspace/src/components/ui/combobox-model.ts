@@ -38,10 +38,23 @@ const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: tr
 /** Lower-cased, composed form used for matching, so "José" typed either way finds "José". */
 const fold = (value: string): string => value.normalize('NFC').toLowerCase();
 
-/** Every whitespace-separated word of the query must appear somewhere in the option's text. */
-export function matchesQuery(option: ComboboxOption, query: string): boolean {
+/**
+ * Every whitespace-separated word of the query must appear somewhere in the option's text. With `normalize`, the
+ * whole query in that canonical form may instead appear in the option's label or search text in the same form.
+ */
+export function matchesQuery(
+  option: ComboboxOption,
+  query: string,
+  normalize?: (text: string) => string,
+): boolean {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
+  if (normalize !== undefined) {
+    const wanted = fold(normalize(query.trim()));
+    const canonical = [option.label, option.searchText].filter((part) => part !== undefined);
+    if (wanted !== '' && canonical.some((part) => fold(normalize(part)).includes(wanted)))
+      return true;
+  }
   const haystack = fold(
     [option.label, option.description, option.group, option.searchText]
       .filter((part): part is string => typeof part === 'string')
@@ -60,8 +73,9 @@ export function layoutOptions(
   groupThreshold: number = DEFAULT_GROUP_THRESHOLD,
   ungroupedLabel: string = UNGROUPED_LABEL,
   keepOrder = false,
+  normalize?: (text: string) => string,
 ): OptionLayout {
-  const matching = options.filter((option) => matchesQuery(option, query));
+  const matching = options.filter((option) => matchesQuery(option, query, normalize));
   // A list with its own meaningful order (a tenant's lost reasons) keeps it; the default is by name.
   const visible = keepOrder
     ? matching

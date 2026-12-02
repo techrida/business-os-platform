@@ -10,6 +10,9 @@ export type ClassificationProps = {
 };
 export type LineClassification = LineText & { kind?: SupplyKind | null };
 
+/** An HS code as the API stores it: digits only, whatever dots or spaces were typed. */
+const hsDigits = (text: string) => text.replace(/[. ]/g, '');
+
 export function LineClassificationFields({
   options,
   supplyType,
@@ -73,10 +76,8 @@ export function LineClassificationFields({
             keepOrder
             groupThreshold={Infinity}
             onChange={(id) => pick(id.slice(1))}
-            addOption={{
-              onAdd: pick,
-              ...(key === 'hsCode' && { normalize: (text) => text.replace(/[. ]/g, '') }),
-            }}
+            addOption={{ onAdd: key === 'hsCode' ? (text) => pick(hsDigits(text)) : pick }}
+            {...(key === 'hsCode' && { normalize: hsDigits })}
             inlineEdit={{
               text: line[key] ?? '',
               multiline: key === 'description',
