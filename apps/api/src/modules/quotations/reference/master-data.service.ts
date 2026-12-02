@@ -16,9 +16,16 @@ import {
   type RetireTaxCodeBody,
   TAX_RATE_KIND_MESSAGE,
   taxRateFitsKind,
+  formatHsCode,
+  type AdminUnit,
+  type CreateUnitBody,
+  type UpdateUnitBody,
+  type AdminHsCode,
+  type CreateHsCodeBody,
+  type UpdateHsCodeBody,
   type UpdatePaymentTermBody,
 } from '@bos/contracts';
-import { paymentTerms, taxCodes } from '@bos/db';
+import { hsCodes, salesUnits, paymentTerms, taxCodes } from '@bos/db';
 import {
   BadRequestException,
   ConflictException,
@@ -41,6 +48,21 @@ import {
   summariseTaxCodes,
   type TaxCodePeriodRow,
 } from './tax-code-periods';
+
+function toUnit(row: typeof salesUnits.$inferSelect): AdminUnit {
+  return { id: row.id, code: row.code, retired: row.retiredAt !== null, version: row.version };
+}
+
+function toHsCode(row: typeof hsCodes.$inferSelect): AdminHsCode {
+  return {
+    id: row.id,
+    code: row.code,
+    description: row.description,
+    display: formatHsCode(row.code),
+    retired: row.retiredAt !== null,
+    version: row.version,
+  };
+}
 
 const periodColumns = {
   id: taxCodes.id,
@@ -89,6 +111,12 @@ function pgError(error: unknown): { code?: string; constraint?: string } {
     ...(typeof source?.code === 'string' ? { code: source.code } : {}),
     ...(typeof source?.constraint === 'string' ? { constraint: source.constraint } : {}),
   };
+}
+
+function referenceConflict(error: unknown): unknown {
+  return pgError(error).code === '23505'
+    ? new ConflictException({ code: 'conflict', message: 'The reference code already exists' })
+    : error;
 }
 
 function refused(refusal: PeriodRefusal): Error {
@@ -409,6 +437,138 @@ export class MasterDataService {
         code: 'conflict',
         message: `A payment term named "${name}" already exists.`,
       });
+    }
+  }
+
+  async listUnits(): Promise<AdminUnit[]> {
+    this.caller.assertEditor();
+    const { scope } = this.caller.current();
+    const rows = await this.db
+      .select()
+      .from(salesUnits)
+      .where(eq(salesUnits.tenantId, scope.tenantId))
+      .orderBy(asc(salesUnits.code));
+    return rows.map(toUnit);
+  }
+
+  async createUnit(body: CreateUnitBody): Promise<AdminUnit> {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const [row] = await tx
+          .insert(salesUnits)
+          .values({ tenantId: scope.tenantId, ...body })
+          .returning();
+        const created = toUnit(row!);
+        await this.audit.record(tx, {
+          action: 'sales_unit.created',
+          entityType: 'sales_units',
+          entityId: created.id,
+          after: created,
+        });
+        return created;
+      });
+    } catch (error) {
+      throw referenceConflict(error);
+    }
+  }
+
+  async updateUnit(id: string, body: UpdateUnitBody): Promise<AdminUnit> {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(salesUnits)
+          .where(and(eq(salesUnits.tenantId, scope.tenantId), eq(salesUnits.id, id)))
+          .for('update');
+        if (!row)
+          throw new NotFoundException({ code: 'not_found', message: 'Reference code not found' });
+        const set: Partial<typeof salesUnits.$inferInsert> = { updatedAt: new Date() };
+        if (body.retired !== undefined)
+          set.retiredAt = body.retired ? (row.retiredAt ?? new Date()) : null;
+
+        const updated = toUnit(
+          await updateVersioned(tx, salesUnits, id, body.expectedVersion, set),
+        );
+        await this.audit.record(tx, {
+          action: 'sales_unit.updated',
+          entityType: 'sales_units',
+          entityId: id,
+          before: toUnit(row),
+          after: updated,
+        });
+        return updated;
+      });
+    } catch (error) {
+      throw referenceConflict(error);
+    }
+  }
+
+  async listHsCodes(): Promise<AdminHsCode[]> {
+    this.caller.assertEditor();
+    const { scope } = this.caller.current();
+    const rows = await this.db
+      .select()
+      .from(hsCodes)
+      .where(eq(hsCodes.tenantId, scope.tenantId))
+      .orderBy(asc(hsCodes.code));
+    return rows.map(toHsCode);
+  }
+
+  async createHsCode(body: CreateHsCodeBody): Promise<AdminHsCode> {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const [row] = await tx
+          .insert(hsCodes)
+          .values({ tenantId: scope.tenantId, ...body })
+          .returning();
+        const created = toHsCode(row!);
+        await this.audit.record(tx, {
+          action: 'hs_code.created',
+          entityType: 'hs_codes',
+          entityId: created.id,
+          after: created,
+        });
+        return created;
+      });
+    } catch (error) {
+      throw referenceConflict(error);
+    }
+  }
+
+  async updateHsCode(id: string, body: UpdateHsCodeBody): Promise<AdminHsCode> {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(hsCodes)
+          .where(and(eq(hsCodes.tenantId, scope.tenantId), eq(hsCodes.id, id)))
+          .for('update');
+        if (!row)
+          throw new NotFoundException({ code: 'not_found', message: 'Reference code not found' });
+        const set: Partial<typeof hsCodes.$inferInsert> = { updatedAt: new Date() };
+        if (body.retired !== undefined)
+          set.retiredAt = body.retired ? (row.retiredAt ?? new Date()) : null;
+        if (body.description !== undefined) set.description = body.description;
+        const updated = toHsCode(await updateVersioned(tx, hsCodes, id, body.expectedVersion, set));
+        await this.audit.record(tx, {
+          action: 'hs_code.updated',
+          entityType: 'hs_codes',
+          entityId: id,
+          before: toHsCode(row),
+          after: updated,
+        });
+        return updated;
+      });
+    } catch (error) {
+      throw referenceConflict(error);
     }
   }
 }

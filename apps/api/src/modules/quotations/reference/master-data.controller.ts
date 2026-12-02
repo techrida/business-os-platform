@@ -9,6 +9,12 @@ import {
   RetireTaxCodeBodySchema,
   TaxCodeCodeSchema,
   UpdatePaymentTermBodySchema,
+  CreateUnitBodySchema,
+  UpdateUnitBodySchema,
+  type AdminUnit,
+  CreateHsCodeBodySchema,
+  UpdateHsCodeBodySchema,
+  type AdminHsCode,
   type AdminPaymentTerm,
   type AdminTaxCode,
 } from '@bos/contracts';
@@ -100,5 +106,48 @@ export class MasterDataController {
   ): Promise<AdminPaymentTerm> {
     this.masterData.assertEditor();
     return this.masterData.updatePaymentTerm(id, parseOr400(UpdatePaymentTermBodySchema, body));
+  }
+
+  @Get('units')
+  @AnyAuthenticated()
+  listUnits(): Promise<AdminUnit[]> {
+    return this.masterData.listUnits();
+  }
+
+  @Post('units')
+  @AnyAuthenticated()
+  createUnit(@Body() body: unknown): Promise<AdminUnit> {
+    this.masterData.assertEditor();
+    return this.masterData.createUnit(parseOr400(CreateUnitBodySchema, body));
+  }
+
+  @Patch('units/:id')
+  @AnyAuthenticated()
+  updateUnit(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<AdminUnit> {
+    this.masterData.assertEditor();
+    return this.masterData.updateUnit(id, parseOr400(UpdateUnitBodySchema, body));
+  }
+
+  @Get('hs-codes')
+  @AnyAuthenticated()
+  listHsCodes(): Promise<AdminHsCode[]> {
+    return this.masterData.listHsCodes();
+  }
+
+  @Post('hs-codes')
+  @AnyAuthenticated()
+  createHsCode(@Body() body: unknown): Promise<AdminHsCode> {
+    this.masterData.assertEditor();
+    return this.masterData.createHsCode(parseOr400(CreateHsCodeBodySchema, body));
+  }
+
+  @Patch('hs-codes/:id')
+  @AnyAuthenticated()
+  updateHsCode(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<AdminHsCode> {
+    this.masterData.assertEditor();
+    return this.masterData.updateHsCode(id, parseOr400(UpdateHsCodeBodySchema, body));
   }
 }
