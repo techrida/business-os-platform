@@ -126,14 +126,19 @@ export class FakeUsersStore extends UsersStore {
   }
   /** Ids of users the tenancy interceptor recorded a request for (app.users.last_active_at is set). */
   signedIn = new Set<string>();
-  private reopenCandidate(u: UserRow): boolean {
+  private neverSignedIn(u: UserRow): boolean {
     return (
-      u.status === 'active' &&
       !this.signedIn.has(u.id) &&
       u.identityReviewRequired !== true &&
-      !u.lockReason &&
       !(this.roles.get(u.id) ?? []).includes('founder')
     );
+  }
+  private reopenCandidate(u: UserRow): boolean {
+    return u.status === 'active' && !u.lockReason && this.neverSignedIn(u);
+  }
+  mayReopenAsInvite(_tx: DbTransaction, userId: string) {
+    const u = this.users.find((x) => x.id === userId);
+    return Promise.resolve(u !== undefined && this.neverSignedIn(u));
   }
   listReopenCandidates() {
     return Promise.resolve(

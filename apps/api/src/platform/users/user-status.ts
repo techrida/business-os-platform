@@ -236,7 +236,7 @@ export class UserStatusService {
     action: UserStatusAction,
     assertAccess?: (tx: DbTransaction) => Promise<void>,
   ): Promise<void> {
-    const { target, plan, idpOrgId, removesFounder } = await withTx(
+    const { target, plan, idpOrgId, removesFounder, mayReopen } = await withTx(
       this.db,
       scope,
       actor,
@@ -257,15 +257,16 @@ export class UserStatusService {
           plan: planned,
           idpOrgId: org.idpOrgId,
           removesFounder: founder,
+          mayReopen: action === 'reactivate' && (await this.store.mayReopenAsInvite(tx, found.id)),
         };
       },
       READ_ONLY,
     );
 
     // A person deactivated before they accepted their invite has no sign-in method: reactivated, they are an open invite
-    // again, so the row goes back to invited (and their invitation can still be cancelled). Read before ZITADEL changes.
-    const reopensInvite =
-      action === 'reactivate' && !(await this.zitadel.hasSignInMethod(target.zitadelUserId));
+    // again, so the row goes back to invited (and their invitation can still be cancelled). Never a Founder or anyone
+    // who has made a request. Read before ZITADEL changes.
+    const reopensInvite = mayReopen && !(await this.zitadel.hasSignInMethod(target.zitadelUserId));
 
     await this.runSteps(scope, actor, plan, target, action, removesFounder);
 

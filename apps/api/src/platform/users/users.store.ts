@@ -299,7 +299,12 @@ export abstract class UsersStore {
    */
   abstract listReopenCandidates(): Promise<UserRow[]>;
   /** Whether one user is still such a candidate, read in `tx` (the repair checks again under the row lock). */
-  abstract isReopenCandidate(tx: DbTransaction, userId: string): Promise<boolean>;
+  abstract isReopenCandidate(q: Queryable, userId: string): Promise<boolean>;
+  /**
+   * Whether a person being reactivated may go back to invited when they have no sign-in method: never a request, a
+   * flag or a Founder role (any status).
+   */
+  abstract mayReopenAsInvite(tx: DbTransaction, userId: string): Promise<boolean>;
   abstract getCursor(name: string): Promise<string | null>;
   abstract setCursor(name: string, cursor: string): Promise<void>;
 
@@ -426,10 +431,12 @@ const USER_COLUMNS = sql`u.id, u.tenant_id AS "tenantId", u.idp_org_id AS "idpOr
 
 const FOUND_USER_COLUMNS = sql`${USER_COLUMNS}, u.updated_at::text AS "version"`;
 
-/** The people UserMirror.reopenUnacceptedInvites may turn back to invited (`u` is app.users). */
-const REOPEN_CANDIDATE = sql`u.status = 'active' AND u.last_active_at IS NULL
-  AND NOT u.identity_review_required AND u.lock_reason IS NULL
+/** Someone who has never signed in to the app and holds no Founder role (`u` is app.users). */
+const NEVER_SIGNED_IN = sql`u.last_active_at IS NULL AND NOT u.identity_review_required
   AND NOT EXISTS (SELECT 1 FROM app.user_roles r WHERE r.user_id = u.id AND r.role_key = 'founder')`;
+
+/** The people UserMirror.reopenUnacceptedInvites may turn back to invited (`u` is app.users). */
+const REOPEN_CANDIDATE = sql`u.status = 'active' AND u.lock_reason IS NULL AND ${NEVER_SIGNED_IN}`;
 
 const STAFF_USERS = sql`FROM app.users u
   JOIN app.idp_orgs io ON io.id = u.idp_org_id AND io.tenant_id = u.tenant_id AND io.kind = 'staff'`;
@@ -977,9 +984,17 @@ export class SqlUsersStore extends UsersStore {
     );
   }
 
-  async isReopenCandidate(tx: DbTransaction, userId: string): Promise<boolean> {
+  async mayReopenAsInvite(tx: DbTransaction, userId: string): Promise<boolean> {
     const [row] = await rows<{ yes: boolean }>(
       tx,
+      sql`SELECT EXISTS (SELECT 1 FROM app.users u WHERE u.id = ${userId} AND ${NEVER_SIGNED_IN}) AS "yes"`,
+    );
+    return row?.yes === true;
+  }
+
+  async isReopenCandidate(q: Queryable, userId: string): Promise<boolean> {
+    const [row] = await rows<{ yes: boolean }>(
+      q,
       sql`SELECT EXISTS (SELECT 1 FROM app.users u WHERE u.id = ${userId} AND ${REOPEN_CANDIDATE}) AS "yes"`,
     );
     return row?.yes === true;
