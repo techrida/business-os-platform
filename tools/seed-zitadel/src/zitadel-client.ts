@@ -884,9 +884,26 @@ const LabelPolicySchema = z.object({
   disableWatermark: z.boolean().default(false),
   themeMode: Str.optional(),
   logoUrl: Str.default(''),
+  logoUrlDark: Str.default(''),
+  iconUrl: Str.default(''),
+  iconUrlDark: Str.default(''),
+  fontUrl: Str.default(''),
 });
 type LabelPolicy = z.infer<typeof LabelPolicySchema>;
 const LabelPolicyResponse = z.object({ policy: LabelPolicySchema });
+const LABEL_POLICY_FIELDS = Object.keys(LabelPolicySchema.shape) as (keyof LabelPolicy)[];
+
+/** The fields where the preview differs from the active policy in a way bootstrap did not make. */
+function labelPolicyDraftFields(active: LabelPolicy, preview: LabelPolicy): string[] {
+  return LABEL_POLICY_FIELDS.filter((key) => {
+    if ((active[key] ?? '') === (preview[key] ?? '')) return false;
+    if (key in BOS_LABEL_COLORS) {
+      return String(preview[key]).toLowerCase() !== BOS_LABEL_COLORS[key as LabelColor];
+    }
+    if (key === 'logoUrl') return active.logoUrl !== '';
+    return true;
+  });
+}
 
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
@@ -1593,6 +1610,18 @@ export class ZitadelClient
       parse(LabelPolicyResponse, await this.transport.get(path), path).policy;
     const changes: string[] = [];
     let preview = await read(ENDPOINTS.labelPolicyPreview);
+    const active = await read(ENDPOINTS.labelPolicy);
+
+    // An unpublished draft someone made in the console is theirs to publish: writing on top of it and activating would
+    // publish it too. Only a difference bootstrap itself leaves behind (a run that stopped before activating) is
+    // finished here: a Business OS colour, or a logo where the active policy has none.
+    const foreign = labelPolicyDraftFields(active, preview);
+    if (foreign.length > 0) {
+      return [
+        `left an unpublished label-policy draft alone (${foreign.join(', ')}); publish or discard it in the ` +
+          'ZITADEL console, then run bootstrap again',
+      ];
+    }
 
     const colors = { ...preview };
     for (const key of Object.keys(BOS_LABEL_COLORS) as LabelColor[]) {
@@ -1627,12 +1656,29 @@ export class ZitadelClient
       await this.transport.upload(ENDPOINTS.labelPolicyLogo, logo);
       changes.push('uploaded the email logo');
     }
-    if (changes.length > 0) preview = await read(ENDPOINTS.labelPolicyPreview);
+    if (changes.length > 0) {
+      // The admin API reads a projection that can lag behind the write: wait until the preview shows it, so the
+      // activation below publishes the new colours and logo rather than skipping or publishing the old preview.
+      const deadline = Date.now() + this.projectionWaitMs;
+      for (;;) {
+        preview = await read(ENDPOINTS.labelPolicyPreview);
+        const caughtUp =
+          (Object.keys(BOS_LABEL_COLORS) as LabelColor[]).every(
+            (key) => preview[key] === colors[key],
+          ) && preview.logoUrl !== '';
+        if (caughtUp) break;
+        if (Date.now() > deadline) {
+          throw new Error(
+            'ZITADEL did not show the new label-policy preview in time; run bootstrap again',
+          );
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
 
-    const active = await read(ENDPOINTS.labelPolicy);
-    const published = (
-      ['primaryColor', 'backgroundColor', 'fontColor', 'warnColor', 'logoUrl'] as const
-    ).every((key) => active[key] === preview[key]);
+    const published = LABEL_POLICY_FIELDS.every(
+      (key) => (active[key] ?? '') === (preview[key] ?? ''),
+    );
     if (!published) {
       await this.transport.post(ENDPOINTS.activateLabelPolicy, {});
       changes.push('activated the label policy');
