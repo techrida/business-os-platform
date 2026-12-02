@@ -269,6 +269,7 @@ function toContact(c: QuotationContactRow): QuotationContact {
 }
 
 export interface QuotationDetailParts {
+  hasSalesOrder?: boolean;
   quotation: QuotationRow;
   /** Every version, Superseded included, each with its own lines, tax summary and scan status. */
   versions: readonly Omit<QuotationVersionParts, 'quotation'>[];
@@ -295,6 +296,8 @@ export function toQuotationDetail(parts: QuotationDetailParts): QuotationDetail 
     );
   }
   return {
+    classificationEligible: quotation.supplyType === null && parts.hasSalesOrder === false &&
+      versions.every(({ version }) => version.status === 'draft' || version.status === 'returned'),
     quotation: toQuotationDto(quotation, current.version.status),
     versions: versions.map((p) => toQuotationVersionDto({ ...p, quotation })),
     statusHistory: [...parts.statusHistory]

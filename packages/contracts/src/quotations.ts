@@ -727,6 +727,7 @@ export type QuotationLead = z.infer<typeof QuotationLeadSchema>;
 
 /** `GET /v1/quotations/:id`: the parent, every version (Superseded included), history and recipients. */
 export const QuotationDetailSchema = z.object({
+  classificationEligible: z.boolean().optional(),
   quotation: QuotationDtoSchema,
   versions: z.array(QuotationVersionDtoSchema),
   statusHistory: z.array(QuotationStatusHistoryDtoSchema),
