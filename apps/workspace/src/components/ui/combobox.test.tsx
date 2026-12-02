@@ -384,3 +384,15 @@ it('commits inline text when its trigger scrolls outside its container', async (
   expect(document.querySelector('[role="listbox"]')).toBeNull();
   expect(commitText).toHaveBeenCalledWith('Draft');
 });
+
+it('dismisses through the hidden button without selecting', async () => {
+  const change = vi.fn();
+  mounted = await mountForm(<Host onChange={change} />);
+  await click(mounted.container.querySelector('input'));
+  const panel = document.querySelector('[role="listbox"]')!.parentElement!;
+  const dismiss = panel.querySelector('button[aria-label="Dismiss"]');
+  expect(dismiss).toBeTruthy();
+  await click(dismiss);
+  expect(panel.isConnected).toBe(false);
+  expect(change).not.toHaveBeenCalled();
+});
