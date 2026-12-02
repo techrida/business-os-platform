@@ -78,7 +78,10 @@ test('the summary says whether the p95 is within the limit, and that Approve is 
   const slow = summarise([ok(50), ok(600)]);
   assert.match(slow, /p95 600 ms is over the limit of 500 ms/);
   assert.doesNotMatch(slow, /the job fails/);
-  assert.match(slow, /Report only: approve-step-1 in the combined flow timings gates Approve/);
+  assert.match(
+    slow,
+    /Report only: on release pull requests, approve-step-1 in the combined flow timings gates Approve against its page gate in flow-limits\.json/,
+  );
   assert.match(summarise([]), /No Approve was timed/);
 });
 

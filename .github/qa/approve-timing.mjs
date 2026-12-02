@@ -43,7 +43,7 @@ export function parseTimings(text) {
 }
 
 const REPORT_ONLY =
-  'Report only: approve-step-1 in the combined flow timings gates Approve, with the same limit and p95 on at least 60 samples. This check sees only the few Approves of one job, timed less precisely.';
+  'Report only: on release pull requests, approve-step-1 in the combined flow timings gates Approve against its page gate in flow-limits.json, by p95 of at least 60 samples. This check sees only the few Approves of one job, timed less precisely.';
 
 function verdictLine({ ok, p95, limitMs }) {
   if (p95 === undefined)
