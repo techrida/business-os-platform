@@ -124,6 +124,21 @@ export class FakeUsersStore extends UsersStore {
     this.users.push(row);
     return Promise.resolve(id);
   }
+  /** Ids of users the tenancy interceptor recorded a request for (app.users.last_active_at is set). */
+  signedIn = new Set<string>();
+  listReopenCandidates() {
+    return Promise.resolve(
+      this.users
+        .filter(
+          (u) =>
+            u.status === 'active' &&
+            !this.signedIn.has(u.id) &&
+            u.identityReviewRequired !== true &&
+            !u.lockReason,
+        )
+        .map((u) => ({ ...u })),
+    );
+  }
   /** Every updateUser call, in order (the lock tests read what was written). */
   updates: { id: string; update: UserUpdate }[] = [];
   updateUser(_tx: DbTransaction, id: string, u: UserUpdate) {

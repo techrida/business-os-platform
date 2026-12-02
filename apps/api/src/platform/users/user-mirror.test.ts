@@ -611,6 +611,73 @@ describe('A ZITADEL read never opens an invited row; only the first sign-in does
   });
 });
 
+describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invite was accepted', () => {
+  const seed = async (id: string, over: Partial<ReturnType<typeof zUser>> = {}) => {
+    zitadel.users.set(id, zUser(id, over));
+    await mirror.syncUser(id);
+  };
+  const statusOf = (id: string) => store.users.find((u) => u.zitadelUserId === id)?.status;
+
+  it('turns an active row back to invited when the person never signed in and ZITADEL has no sign-in method for them', async () => {
+    await seed('z-flipped');
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(result).toEqual({ checked: 1, reopened: 1, complete: true });
+  });
+
+  it('leaves alone a person who signed in, has a sign-in method, is a service user, flagged, locked or inactive in ZITADEL', async () => {
+    await seed('z-signed-in');
+    store.signedIn.add(store.users.find((u) => u.zitadelUserId === 'z-signed-in')!.id);
+    await seed('z-enrolled');
+    zitadel.enrolled.add('z-enrolled');
+    await seed('z-machine', { machine: true });
+    await seed('z-flagged');
+    store.users.find((u) => u.zitadelUserId === 'z-flagged')!.identityReviewRequired = true;
+    await seed('z-locked');
+    store.users.find((u) => u.zitadelUserId === 'z-locked')!.lockReason = 'admin';
+    await seed('z-closed');
+    zitadel.users.set('z-closed', zUser('z-closed', { status: 'inactive' }));
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    for (const id of ['z-signed-in', 'z-enrolled', 'z-machine', 'z-locked']) {
+      expect(statusOf(id)).toBe('active');
+    }
+    expect(statusOf('z-flagged')).not.toBe('invited');
+    expect(statusOf('z-closed')).toBe('active');
+    expect(result).toMatchObject({ reopened: 0, complete: true });
+  });
+
+  it('is not complete when ZITADEL cannot answer for someone, and still repairs the others', async () => {
+    await seed('z-flipped');
+    await seed('z-unreadable');
+    const real = zitadel.hasSignInMethod.bind(zitadel);
+    vi.spyOn(zitadel, 'hasSignInMethod').mockImplementation((id: string) =>
+      id === 'z-unreadable' ? Promise.reject(new Error('ZITADEL 503')) : real(id),
+    );
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(statusOf('z-unreadable')).toBe('active');
+    expect(result).toEqual({ checked: 2, reopened: 1, complete: false });
+  });
+
+  it('changes nothing on a second run', async () => {
+    await seed('z-flipped');
+    await mirror.reopenUnacceptedInvites();
+
+    expect(await mirror.reopenUnacceptedInvites()).toEqual({
+      checked: 0,
+      reopened: 0,
+      complete: true,
+    });
+  });
+});
+
 describe('UserMirror status changes are re-read behind the row lock (F1-Q5)', () => {
   /** getUser answers `stale` once (the read before the row lock), then whatever ZITADEL now holds. */
   const staleOnce = (stale: ReturnType<typeof zUser>) => {
