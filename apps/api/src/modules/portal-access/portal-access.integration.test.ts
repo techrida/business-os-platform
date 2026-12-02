@@ -834,6 +834,17 @@ describe('customer company user management', () => {
       ]);
     });
 
+    it('answers 404 and deletes nothing when the ZITADEL user sits in another org', async () => {
+      const { id, zId } = await invitedColleague();
+      zitadel.users.get(zId)!.orgId = 'some-other-org';
+
+      expect((await cancelInvite(id)).status).toBe(404);
+      expect(zitadel.deleted).not.toContain(zId);
+      expect(await rows('SELECT status FROM app.users WHERE id = $1', [id])).toEqual([
+        { status: 'invited' },
+      ]);
+    });
+
     it('answers 404 for a user of another company and for staff', async () => {
       const other = await invitedColleague();
       portalPrincipal = await adminCompany();

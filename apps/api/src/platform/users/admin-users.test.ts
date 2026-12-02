@@ -2078,13 +2078,59 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     expect(zitadel.deleted).toEqual([]);
   });
 
-  it('reports canCancelInvite in the summary only for a company-wide admin.users.invite', async () => {
+  it('reports canCancelInvite in the summary to any holder of admin.users.invite', async () => {
     const yes = await asAdmin(['admin.users.read', 'admin.users.invite'], () =>
       controller.summary(),
     );
     expect(yes.canCancelInvite).toBe(true);
     const no = await asAdmin(['admin.users.read'], () => controller.summary());
     expect(no.canCancelInvite).toBe(false);
+  });
+
+  it('lets a holder of a narrower admin.users.invite grant cancel, as it lets them invite', async () => {
+    addInvitee();
+    const error = await runWithRequestStore('corr-12345678', () => {
+      bindIdentity({
+        tenantId: TENANT,
+        organizationId: STAFF_ORG,
+        orgKind: 'staff',
+        partyId: null,
+        idpOrgId: STAFF_IDP,
+        userId: 'zitadel-admin',
+        roles: [],
+        departmentId: null,
+        tokenExp: 1_900_000_000,
+      });
+      bindPrincipal({
+        userId: ADMIN,
+        zitadelUserId: 'zitadel-admin',
+        tenantId: TENANT,
+        organizationId: STAFF_ORG,
+        orgKind: 'staff',
+        partyId: null,
+        idpOrgId: STAFF_IDP,
+        roles: [],
+        departmentId: null,
+        status: 'active',
+        grants: new Map([['admin.users.invite', 'own']]),
+      });
+      liveAdminGrants = new Map([['admin.users.invite', 'all']]);
+      return controller.cancelInvite(INVITEE);
+    }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeNull();
+    expect(zitadel.deleted).toEqual([`z-${INVITEE}`]);
+  });
+
+  it('answers 404 and deletes nothing when the ZITADEL user sits in another org', async () => {
+    addInvitee();
+    zitadel.users.get(`z-${INVITEE}`)!.orgId = 'some-other-org';
+
+    expect(await cancel()).toBeInstanceOf(NotFoundException);
+    expect(zitadel.deleted).toEqual([]);
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('invited');
   });
 });
 
