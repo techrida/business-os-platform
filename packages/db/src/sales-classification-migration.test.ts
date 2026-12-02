@@ -136,6 +136,7 @@ const tables = [
 ] as const;
 let scope: Scope;
 let other: Scope;
+const orglessId = randomUUID();
 let quote: Quote;
 let order: string;
 let invoice: string;
@@ -178,7 +179,7 @@ beforeAll(async () => {
   };
   await runMigrations(testDb.ownerUrl, await folderOf('before-classification', index));
 
-  await app.query("INSERT INTO app.tenants (id) VALUES ($1)", [randomUUID()]);
+  await app.query('INSERT INTO app.tenants (id) VALUES ($1)', [orglessId]);
   scope = await newScope();
   other = await newScope();
   quote = await insertQuote(scope);
@@ -195,7 +196,10 @@ beforeAll(async () => {
   );
   const tax = await insertTaxCode(scope);
   for (const [i, [table, parent]] of tables.entries()) {
-    for (const [j, uom] of [...units.slice(i * 2, i * 2 + 2), ['ream','drum','coil'][i]].entries()) {
+    for (const [j, uom] of [
+      ...units.slice(i * 2, i * 2 + 2),
+      ['ream', 'drum', 'coil'][i],
+    ].entries()) {
       await exec(
         scope,
         `INSERT INTO app.${table}(tenant_id,organization_id,${parent},line_no,description,uom,quantity,unit_price,tax_code_id,gross,taxable) VALUES($1,$2,$3,$4,'Legacy',$5,1,1,$6,1,1)`,
@@ -214,12 +218,17 @@ afterAll(async () => {
 });
 it('backfills exact units by tenant without rewriting legacy snapshots', async () => {
   expect(await snapshot()).toEqual(before);
+  expect(
+    (await app.query('SELECT code FROM app.sales_units WHERE tenant_id=$1', [orglessId])).rows,
+  ).toEqual([]);
   const seeds = 'pcs nos set box lot hour day week month year job visit kg m ltr'.split(' ');
   for (const org of [scope, other]) {
     const rows = (
       await app.query('SELECT code FROM app.sales_units WHERE tenant_id=$1', [org.tenantId])
     ).rows;
-    expect(rows.map((row) => row.code).sort()).toEqual((org === scope ? [...seeds, 'ream','drum','coil'] : [...seeds]).sort());
+    expect(rows.map((row) => row.code).sort()).toEqual(
+      (org === scope ? [...seeds, 'ream', 'drum', 'coil'] : [...seeds]).sort(),
+    );
   }
   const audits = async () =>
     Number(
@@ -243,15 +252,37 @@ it('preserves document types and reference identities and enforces the HS tuple'
     exec(scope, "UPDATE app.quotations SET supply_type='goods' WHERE id=$1", [id]);
   await expect(classify(quote.quotationId)).rejects.toThrow('supply_type_mismatch');
   const frozen = await insertQuote(scope);
-  await exec(scope, `UPDATE app.quotation_versions SET status='cancelled', cancel_reason='Duplicate',
-    cancelled_at=now() WHERE id=$1`, [frozen.versionId]);
+  await exec(
+    scope,
+    `UPDATE app.quotation_versions SET status='cancelled', cancel_reason='Duplicate',
+    cancelled_at=now() WHERE id=$1`,
+    [frozen.versionId],
+  );
   await expect(classify(frozen.quotationId)).rejects.toThrow('supply_type_mismatch');
   const editable = await insertQuote(scope);
   await exec(scope, "UPDATE app.quotations SET supply_type='goods' WHERE id=$1", [
     editable.quotationId,
   ]);
-  await expect(exec(scope, 'UPDATE app.sales_orders SET quotation_id=$1 WHERE id=$2',
-    [editable.quotationId, order])).rejects.toMatchObject({ constraint: 'supply_type_match' });
+  await expect(
+    exec(scope, 'UPDATE app.sales_orders SET quotation_id=$1 WHERE id=$2', [
+      editable.quotationId,
+      order,
+    ]),
+  ).rejects.toMatchObject({ constraint: 'supply_type_match' });
+  const draftInvoice = await exec(
+    scope,
+    `INSERT INTO app.invoices(tenant_id,organization_id,customer_party_id,kind,manual_reason,currency,supply_type)
+     VALUES($1,$2,$3,'tax_invoice','Classification test','NPR','goods') RETURNING id`,
+    [scope.tenantId, scope.organizationId, quote.customerPartyId],
+  );
+  for (const [column, parent] of [
+    ['sales_order_id', order],
+    ['original_invoice_id', invoice],
+  ]) {
+    await expect(
+      exec(scope, `UPDATE app.invoices SET ${column}=$1 WHERE id=$2`, [parent, draftInvoice]),
+    ).rejects.toMatchObject({ constraint: 'supply_type_match' });
+  }
   for (const value of ['service', null])
     await reject('UPDATE app.quotations SET supply_type=$2 WHERE id=$1', [
       editable.quotationId,
