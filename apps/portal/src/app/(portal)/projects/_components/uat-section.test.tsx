@@ -356,3 +356,14 @@ it('lists the package files with a preview beside the decision, even after the d
   expect(host.textContent).toContain('test-plan.pdf');
   expect(host.textContent).not.toContain('Record UAT decision');
 });
+
+it('puts the UAT actions in the package header, above the test cases and files', async () => {
+  await mount();
+  const header = host.querySelector('article > header')!;
+  const cases = [...host.querySelectorAll('h4')].find((h) => h.textContent === 'Test cases')!;
+  for (const label of ['Add observation', 'Record UAT decision']) {
+    const action = button(label);
+    expect(header.contains(action)).toBe(true);
+    expect(action.compareDocumentPosition(cases) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+});
