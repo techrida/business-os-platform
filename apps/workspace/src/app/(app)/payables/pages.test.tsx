@@ -512,19 +512,19 @@ describe('bill detail', () => {
     expect(refused).toContain(`/inbox/${SUB}`);
   });
 
-  it('puts the line tables in the main column under the bill facts, with the totals in the side column', async () => {
+  it('reads facts, then totals and approval, then the line tables and the match', async () => {
     api.getBill.mockResolvedValue({ ...header, lines: [line] });
     const out = await html(BillPage({ params: Promise.resolve({ id: BILL }) }));
     const facts = out.indexOf('>Bill<');
-    const lines = out.indexOf('Bill lines');
     const side = out.indexOf('<aside');
-    expect(facts).toBeGreaterThan(-1);
+    const lines = out.indexOf('Bill lines');
     // The match panel's body: there is also a Match button in the page header.
     const match = out.search(/nothing to match it against|Match against the order and receipts/);
-    expect(facts).toBeLessThan(lines);
-    expect(lines).toBeLessThan(match);
-    expect(match).toBeLessThan(side);
+    expect(facts).toBeGreaterThan(-1);
+    expect(facts).toBeLessThan(side);
     expect(side).toBeLessThan(out.indexOf('Totals'));
+    expect(out.indexOf('</aside>')).toBeLessThan(lines);
+    expect(lines).toBeLessThan(match);
   });
 
   it('links Finance to the read-only order, and keeps the order number when that read is refused', async () => {
