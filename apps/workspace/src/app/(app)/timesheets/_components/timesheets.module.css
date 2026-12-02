@@ -1,0 +1,151 @@
+.formGrid,
+.filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-content-gap);
+  align-items: start;
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.actions,
+.rowActions,
+.checkLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.checkLabel {
+  min-height: 40px;
+}
+.preview {
+  align-self: center;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.table {
+  max-width: 100%;
+}
+.table table {
+  table-layout: auto;
+}
+.table table th,
+.table table td {
+  padding: 10px 8px;
+  white-space: normal;
+}
+.table td {
+  overflow-wrap: anywhere;
+}
+.rowActions {
+  gap: 2px;
+}
+.lock {
+  width: 16px;
+  flex: 0 0 16px;
+  color: var(--text-secondary);
+}
+.subline {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.reason {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.flagged > td {
+  background: var(--status-error-subtle);
+}
+@media (max-width: 767px) {
+  .formGrid,
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .table {
+    border: 0;
+    overflow: visible;
+    background: transparent;
+  }
+  .table table,
+  .table tbody,
+  .table tr {
+    display: block;
+    width: 100%;
+  }
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table tr {
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-xl);
+    margin-bottom: 12px;
+    overflow: hidden;
+    background: var(--table-row-bg);
+  }
+  .table table td {
+    display: grid;
+    grid-template-columns: minmax(0, 95px) minmax(0, 1fr);
+    grid-auto-flow: row;
+    align-items: center;
+    gap: 8px;
+    border: none;
+    padding: 8px 12px;
+  }
+  .table td::before {
+    content: attr(data-label);
+    color: var(--table-header-text);
+    font-size: var(--font-size-caption);
+  }
+  .table td > * {
+    min-width: 0;
+  }
+  .table td > .subline,
+  .table td > .reason {
+    grid-column: 2;
+  }
+  .rowActions {
+    flex-wrap: wrap;
+  }
+  .table td[data-label='Outcome'] span {
+    white-space: normal;
+  }
+}
+@media (max-width: 767px) {
+  .approvalTable thead {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .approvalTable thead tr {
+    border: none;
+    background: transparent;
+  }
+  .approvalTable thead th:first-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: transparent;
+    border: none;
+  }
+  .approvalTable thead th:first-child::after {
+    content: 'Select all requests';
+  }
+  .approvalTable thead th:not(:first-child) {
+    display: none;
+  }
+}
+.table td span {
+  white-space: normal;
+}

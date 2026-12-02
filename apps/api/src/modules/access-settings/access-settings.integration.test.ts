@@ -397,7 +397,7 @@ describe('AccessSettingsService integration (real Postgres)', () => {
     expect(pmoRows.rows.every((r) => r.seeded === true)).toBe(true);
 
     // Audit trail captured both domain events with exact Spec 7.5 actions.
-    const events = await env.audit.list(env.scope, { limit: 1000 });
+    const events = await env.audit.list(env.scope, { limit: 500, order: 'desc' });
     const grantEvt = events.find((e) => e.action === 'access.grant.changed');
     expect(grantEvt).toBeDefined();
     expect(grantEvt?.meta).toMatchObject({ note: 'Allow PMO to update their own leads' });
@@ -442,7 +442,7 @@ describe('AccessSettingsService integration (real Postgres)', () => {
     `);
     expect(Number(dbRows.rows[0]?.count ?? '0')).toBe(0);
 
-    const events = await env.audit.list(env.scope, { limit: 1000 });
+    const events = await env.audit.list(env.scope, { limit: 500, order: 'desc' });
     expect(events.some((e) => e.action === 'access.level_rule.changed')).toBe(true);
   });
 
@@ -474,7 +474,7 @@ describe('AccessSettingsService integration (real Postgres)', () => {
     const oppsAssign = saved.assignment.find((a) => a.area === 'opportunities');
     expect(oppsAssign?.handOvers).toHaveLength(1);
 
-    const events = await env.audit.list(env.scope, { limit: 1000 });
+    const events = await env.audit.list(env.scope, { limit: 500, order: 'desc' });
     expect(events.some((e) => e.action === 'access.assignment_rule.changed')).toBe(true);
   });
 
@@ -555,7 +555,7 @@ describe('AccessSettingsService integration (real Postgres)', () => {
     expect(confirmWarnings.some((w) => w.code === 'W4' && w.severity === 'confirm')).toBe(true);
 
     // Zero audit rows written on rejected save.
-    const auditBeforeAck = await env.audit.list(env.scope, { limit: 1000 });
+    const auditBeforeAck = await env.audit.list(env.scope, { limit: 500, order: 'desc' });
     expect(auditBeforeAck.some((e) => e.action === 'access.grant.changed')).toBe(false);
 
     // Re-submit acknowledging W4 -> succeeds and records acknowledged in audit meta.
@@ -566,7 +566,7 @@ describe('AccessSettingsService integration (real Postgres)', () => {
       note: 'Small team override',
     });
     expect(afterAck.revision).toBe('1');
-    const auditAfterAck = await env.audit.list(env.scope, { limit: 1000 });
+    const auditAfterAck = await env.audit.list(env.scope, { limit: 500, order: 'desc' });
     const grantEvt = auditAfterAck.find((e) => e.action === 'access.grant.changed');
     expect(grantEvt?.meta).toMatchObject({ acknowledged: ['W4'], note: 'Small team override' });
 

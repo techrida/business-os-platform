@@ -869,6 +869,41 @@
       "when": 1783000000169,
       "tag": "0223_audit_entity_user_actors",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1783000000170,
+      "tag": "0224_p5_projects_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1783000000171,
+      "tag": "0225_p5_pm_execution",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1783000000172,
+      "tag": "0226_p5_project_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1783000000173,
+      "tag": "0227_p5_timesheet_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1783000000174,
+      "tag": "0228_p5_uat_waiver_freeze",
+      "breakpoints": true
     }
   ]
 }

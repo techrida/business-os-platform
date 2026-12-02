@@ -110,6 +110,16 @@ describe('authentication: GET /v1/me must answer 401', () => {
   });
 });
 
+describe('authentication: timesheets', () => {
+  it('rejects a request to GET /v1/timesheets/cost-rates/people without a token', async () => {
+    expectErrorBody(await t.http().get('/v1/timesheets/cost-rates/people'), 401, 'unauthenticated');
+  });
+
+  it('rejects a request to GET /v1/timesheets/entries without a token', async () => {
+    expectErrorBody(await t.http().get('/v1/timesheets/entries'), 401, 'unauthenticated');
+  });
+});
+
 describe('GET /v1/me with a valid token', () => {
   it('answers 200 for a staff user, with the seeded tenant and org, and echoes x-request-id', async () => {
     const token = await t.token(e2e.staff, { userId: 'user-staff-1', roles: ['founder'] });

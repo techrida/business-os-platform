@@ -28,7 +28,7 @@ const PersonaSchema = z.object({
 });
 export type Persona = z.infer<typeof PersonaSchema>;
 
-/** The twenty personas `pnpm seed` creates (PERSONAS in tools/seed-zitadel/src/personas.ts). */
+/** The 22 personas `pnpm seed` creates (PERSONAS in tools/seed-zitadel/src/personas.ts). */
 export const PERSONA_KEYS = [
   'founder',
   'management',
@@ -50,6 +50,8 @@ export const PERSONA_KEYS = [
   'marketinghead',
   'vendor2',
   'vendorpending',
+  'customer_admin',
+  'foreign_customer',
 ] as const;
 
 /** Playwright runs with `apps/workspace` as the working directory. */

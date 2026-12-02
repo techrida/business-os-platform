@@ -445,6 +445,26 @@ describe('TenancyInterceptor', () => {
     expect(portal.bound.roles).toEqual([]);
   });
 
+  it('keeps customer_admin in a customer org beside customer_user, and drops it in a staff org (D-P5-13)', async () => {
+    // A customer admin granted inside a staff org must not count there: it is not a staff role.
+    const staff = await run(
+      interceptor,
+      auth({ [ZIT_ORG]: ['finance', 'customer_admin'] }),
+      Routes,
+      Routes.prototype.me,
+    );
+    expect(staff.bound.roles).toEqual(['finance']);
+
+    const customerRoles: RoleKey[] = ['customer_user', 'customer_admin'];
+    const portal = await run(
+      buildFor(CUSTOMER),
+      auth({ [ZIT_ORG]: customerRoles }),
+      Routes,
+      Routes.prototype.me,
+    );
+    expect(portal.bound.roles).toEqual(customerRoles);
+  });
+
   it('a method @Can beats a class @AnyAuthenticated', async () => {
     const sales = { [ZIT_ORG]: ['sales'] as RoleKey[] };
     const body = await denial(

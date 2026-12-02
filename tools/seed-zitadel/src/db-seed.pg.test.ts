@@ -172,6 +172,13 @@ describe('dev people step on Postgres', () => {
         return { operationsId };
       });
 
+      const acmeParty = await asFounder(scope, async (client) => {
+        const result = await client.query<{ id: string }>(
+          'INSERT INTO app.parties (tenant_id, kind, code, name) VALUES ($1, $2, $3, $4) RETURNING id',
+          [scope.tenantId, 'customer', DEV_FOREIGN_CUSTOMER.code, DEV_FOREIGN_CUSTOMER.name],
+        );
+        return result.rows[0]!.id;
+      });
       expect(await seed(scope, personas)).toBeGreaterThan(0);
 
       const departments = await owner.query<{ id: string; name: string; head: string | null }>(
@@ -271,6 +278,7 @@ describe('dev people step on Postgres', () => {
         address_city: 'Kathmandu',
       });
       expect(customers.rows[1]).toMatchObject({
+        id: acmeParty,
         number: DEV_FOREIGN_CUSTOMER.code,
         legal_name: DEV_FOREIGN_CUSTOMER.name,
         name_norm: DEV_FOREIGN_CUSTOMER.nameNorm,

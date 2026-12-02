@@ -19,6 +19,7 @@ import {
   type ReferenceName,
   type RoleKey,
   type RoutePlan,
+  type StepKind,
   type StepSpec,
   type WorkflowSpec,
 } from '@bos/contracts';
@@ -77,7 +78,9 @@ import {
 import {
   buildDirectory,
   delegationActive,
+  placeSteps,
   route,
+  UUID_TEXT,
   type BuiltDirectory,
   type DirectoryData,
   type StepDecision,
@@ -91,6 +94,22 @@ export interface ApprovalSubject {
     tx: DbTransaction,
     documentId: string,
     outcome: 'approved' | 'returned' | 'rejected',
+  ): Promise<void>;
+  /**
+   * Optional: a non-final step was approved, so the request goes on to its next step. Runs in the deciding
+   * transaction, before the next step's notices go out, whichever path decided it (an inbox act or a subject's bulk
+   * endpoint, both through act(); the SLA tick and reroute never decide a step). If it throws, the decision rolls
+   * back. Also called when the next step has nobody and the request becomes blocked: the step was still approved.
+   * A final approval, a return and a rejection go to onDecided instead, never here.
+   * - `stepKey` is the spec step id (`line_manager`): the step at `seq` when the request's frozen spec is placed
+   *   over its frozen facts again (router placeSteps), which gives the order the steps were stored in; for an
+   *   explicit route it is `selected-<seq>`.
+   * - `deciderUserId` is who decided, a delegate included (not the approver they acted for).
+   */
+  onStepDecided?(
+    tx: DbTransaction,
+    documentId: string,
+    step: { seq: number; stepKey: string; deciderUserId: string; decidedAt: Date },
   ): Promise<void>;
   /**
    * Optional: the request was cancelled (cancel()). Separate from onDecided because a cancel is not a
@@ -308,7 +327,7 @@ export class ApprovalsService {
     const published = await this.publishedSpec(this.db, scope, documentType);
     const spec =
       explicitSteps === undefined ? published.spec : explicitSpecOf(published.spec, explicitSteps);
-    const data = await this.loadDirectory(this.db, scope, spec);
+    const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, facts));
     const plan = this.plan(spec, facts, data, sodUserIds);
     // Who can approve is the approvers' business: a requester (read only) sees the steps and whether
     // each is blocked, not the people. No resource is passed, so only the permission itself counts.
@@ -337,7 +356,7 @@ export class ApprovalsService {
         throw error;
       },
     );
-    const data = await this.loadDirectory(q, scope, spec);
+    const data = await this.loadDirectory(q, scope, spec, factUserIds(spec, facts));
     return this.plan(spec, facts, data, sodUserIds);
   }
 
@@ -355,7 +374,7 @@ export class ApprovalsService {
     q: Q = this.db,
   ): Promise<{ seq: number; candidates: AssignableApprover[] } | null> {
     const { spec } = await this.publishedSpec(q, scope, documentType);
-    const data = await this.loadDirectory(q, scope, spec);
+    const data = await this.loadDirectory(q, scope, spec, factUserIds(spec, facts));
     return this.assignableFrom(q, scope, spec, facts, data, sodUserIds);
   }
 
@@ -411,7 +430,7 @@ export class ApprovalsService {
       i.explicitSteps === undefined
         ? i.facts
         : { ...i.facts, [EXPLICIT_ROUTE_FACT]: EXPLICIT_ROUTE_VALUE };
-    const data = await this.loadDirectory(tx, scope, spec);
+    const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, routed));
     const plan = this.plan(spec, routed, data, i.sodUserIds);
     if (i.assigneeUserId !== undefined) {
       if (i.explicitSteps !== undefined) {
@@ -598,7 +617,16 @@ export class ApprovalsService {
         if (
           !can(principal, 'approvals.requests.act').allowed &&
           !(await this.prHeadReplay(tx, scope, principal, request, previous, requestHash, now)) &&
-          !(await this.outsideRoleReplay(tx, principal, request, previous, requestHash))
+          !(await this.outsideRoleReplay(tx, principal, request, previous, requestHash)) &&
+          !(await this.fallbackRolesReplay(
+            tx,
+            scope,
+            principal,
+            request,
+            previous,
+            requestHash,
+            now,
+          ))
         ) {
           throw forbidden('out_of_scope', 'You are not an approver for this request');
         }
@@ -619,14 +647,15 @@ export class ApprovalsService {
         await this.frozenSpec(tx, request.workflowVersionId),
         steps,
       );
-      const data = await this.loadDirectory(tx, scope, spec);
+      const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, request.facts));
       if (
         !can(principal, 'approvals.requests.act').allowed &&
         !(
           request.status === 'pending' &&
           current.status === 'active' &&
           (this.prHeadAssignment(principal, request, current, spec, data, now) ||
-            this.outsideRoleAssignment(principal, request, current, data))
+            this.outsideRoleAssignment(principal, request, current, data) ||
+            this.fallbackRolesAssignment(principal, request, current, spec, data, now))
         )
       ) {
         throw forbidden('out_of_scope', 'You are not an approver for the active step');
@@ -826,6 +855,19 @@ export class ApprovalsService {
         },
         meta: { onBehalfOf: who.onBehalfOf },
       });
+      if (!decided) {
+        // Same transaction, like onDecided: a subject that cannot record the step rolls the decision back.
+        await this.subjectOf(request.documentType).onStepDecided?.(tx, request.documentId, {
+          seq: active.seq,
+          // A legacy explicit route (stored before the routing marker) is read through a frozen spec that may
+          // place fewer steps than it stored: its steps past the plan are named like an explicit route's.
+          stepKey:
+            placeSteps(spec, request.facts as Record<string, unknown>)[active.seq - 1]?.spec.id ??
+            `selected-${active.seq}`,
+          deciderUserId: userId,
+          decidedAt: now,
+        });
+      }
       if (decided) {
         // The requester opens the document itself when it has a page (a memo); else the request in the inbox.
         const requesterLink =
@@ -1084,7 +1126,8 @@ export class ApprovalsService {
       !genericApprover &&
       unfilteredCount === 0 &&
       !mayBeNamedOutsideRole(principal) &&
-      !(await this.hasPrHeadDuty(scope, principal))
+      !(await this.hasPrHeadDuty(scope, principal)) &&
+      !(await this.hasFactUserDuty(scope, principal))
     ) {
       throw forbidden('out_of_scope', 'You have no approval assignment');
     }
@@ -1114,11 +1157,12 @@ export class ApprovalsService {
         ? undefined
         : exactMatch(query.q, [r.title, r.documentNumber, s.reason]),
     );
-    // A head without a generic grant must still match today's routing plan. Only that
-    // case needs the full routing facts and separation-of-duties inputs in the key.
-    const head = generic
-      ? sql`false`
-      : sql`${r.documentType}='purchase_request' and ${s.kind}='department_head'`;
+    // A head without a generic grant must still match today's routing plan: a purchase request's head, and a
+    // fallbackRoles department_head step, which must still head the request's department. Only these steps
+    // need the full routing facts and separation-of-duties inputs in the key. A fact_user row is keyed by its
+    // stored target like a user or role step (fallbackRolesAssignment reads no facts for it), and the SQL
+    // below checks separation of duties and earlier deciders per request, as for those.
+    const head = generic ? sql`false` : sql`(${s.kind} = 'department_head')`;
     const facts = sql<Record<
       string,
       unknown
@@ -1142,8 +1186,13 @@ export class ApprovalsService {
       .where(base);
 
     const specs = await this.frozenSpecs(this.db, [...new Set(keys.map((k) => k.version))]);
+    // A fact_user step names its person on the row only (the spec names a fact), like a user step.
     const users = [
-      ...new Set(keys.flatMap((k) => (k.kind === 'user' && k.target ? [k.target] : []))),
+      ...new Set(
+        keys.flatMap((k) =>
+          (k.kind === 'user' || k.kind === 'fact_user') && k.target ? [k.target] : [],
+        ),
+      ),
     ];
     const data = await this.loadDirectoryFor(this.db, scope, [...specs.values()], users);
     const views = new Map([...specs].map(([id, spec]) => [id, directoryViewOf(data, spec, users)]));
@@ -1175,7 +1224,8 @@ export class ApprovalsService {
       if (
         !generic &&
         !this.prHeadAssignment(principal, request, step, spec, view, now) &&
-        !this.outsideRoleAssignment(principal, request, step, view)
+        !this.outsideRoleAssignment(principal, request, step, view) &&
+        !this.fallbackRolesAssignment(principal, request, step, spec, view, now)
       )
         continue;
       const identities = new Set<string>();
@@ -1399,6 +1449,38 @@ export class ApprovalsService {
         }
       }
     }
+    // Whoever a fallbackRoles step resolved to (its person, or a holder of its fallback role) reads the request
+    // while it waits on them, and replays their own decision on it, like a department head on a purchase request.
+    const steps = await this.stepsOf(this.db, request);
+    if (steps.some((s) => resolvedKind(s.kind))) {
+      const current = steps.find((s) => s.seq === request.currentSeq);
+      const spec = await this.frozenSpec(this.db, request.workflowVersionId);
+      const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, request.facts));
+      if (
+        request.status === 'pending' &&
+        current?.status === 'active' &&
+        this.fallbackRolesAssignment(principal, request, current, spec, data, this.clock())
+      ) {
+        return;
+      }
+      if (replay !== undefined) {
+        const previous = await this.ownAction(this.db, scope, requestId, principal.userId, replay);
+        if (
+          previous !== undefined &&
+          (await this.fallbackRolesReplay(
+            this.db,
+            scope,
+            principal,
+            request,
+            previous,
+            canonicalSha256({ requestId, ...replay.action }),
+            this.clock(),
+          ))
+        ) {
+          return;
+        }
+      }
+    }
     throw new NotFoundException('Approval request not found');
   }
 
@@ -1496,6 +1578,28 @@ export class ApprovalsService {
         p.userId,
       )
     );
+  }
+
+  /**
+   * A person a fact_user step of this entity has named (a Project Manager) has an approval duty, as a department
+   * head does: their empty inbox is a list, not a 403. Heads are known from the departments; such a person only from
+   * the steps that named them.
+   */
+  private async hasFactUserDuty(scope: TxScope, p: Principal): Promise<boolean> {
+    if (p.status !== 'active' || p.orgKind !== 'staff') return false;
+    const [named] = await this.db
+      .select({ id: approvalSteps.id })
+      .from(approvalSteps)
+      .where(
+        and(
+          eq(approvalSteps.tenantId, scope.tenantId),
+          eq(approvalSteps.organizationId, scope.organizationId),
+          eq(approvalSteps.kind, 'fact_user'),
+          eq(approvalSteps.userId, p.userId),
+        ),
+      )
+      .limit(1);
+    return named !== undefined;
   }
 
   /**
@@ -1615,6 +1719,88 @@ export class ApprovalsService {
   }
 
   /**
+   * D-P5-11: a department_head or fact_user step that uses `fallbackRoles` (a timesheet's line manager and Project
+   * Manager) is decided without approvals.requests.act by whoever it resolved to, as a purchase request's department
+   * head decides theirs (prHeadAssignment): the resolved person or their delegate, or, for a step that fell back, a
+   * holder of that fallback role (by the token, as act() checks) or their delegate. A step without fallbackRoles grants
+   * nothing here, so every existing workflow keeps its rules. A fact_user row's roles are read without the facts
+   * (factUserFallbackRoles), so the inbox keys it without the request; only a department_head row reads the facts.
+   * The stored row is the router's answer (submit, act and reroute keep it current, decisions counted), so it is not
+   * planned again, except that a resolved department head must still head the request's department: a designation
+   * changed while the request is open moves the step at reroute, and until then the old head may not act.
+   */
+  private fallbackRolesAssignment(
+    p: Principal,
+    request: AssignmentRequest,
+    step: AssignmentStep,
+    spec: WorkflowSpec,
+    data: DirectoryData,
+    now: Date,
+  ): boolean {
+    if (
+      p.status !== 'active' ||
+      p.orgKind !== 'staff' ||
+      p.tenantId !== request.tenantId ||
+      p.organizationId !== request.organizationId ||
+      !resolvedKind(step.kind)
+    ) {
+      return false;
+    }
+    const facts = request.facts as Record<string, unknown>;
+    const fallbackRoles =
+      step.kind === 'fact_user'
+        ? factUserFallbackRoles(spec)
+        : placeSteps(spec, facts)[step.seq - 1]?.spec.fallbackRoles;
+    if (fallbackRoles === undefined) return false;
+    const dir = this.directory(data, now, request.documentType);
+    if (step.userId === null) {
+      if (step.roleKey === null || !(fallbackRoles as readonly string[]).includes(step.roleKey)) {
+        return false;
+      }
+    } else if (step.kind === 'department_head') {
+      const departmentId = facts['departmentId'];
+      if (typeof departmentId !== 'string' || dir.departmentHead?.(departmentId) !== step.userId) {
+        return false;
+      }
+    }
+    const sod = new Set(request.sodUserIds);
+    const who = dir.resolveActor(stepSpecOf(step, data), p.userId, sod);
+    return (
+      who.eligible &&
+      !sod.has(p.userId) &&
+      (who.onBehalfOf === null || !sod.has(who.onBehalfOf)) &&
+      (who.onBehalfOf !== null ||
+        step.roleKey === null ||
+        p.roles.includes(step.roleKey as RoleKey))
+    );
+  }
+
+  /** An exact retry, by whoever fallbackRolesAssignment let decide a step, of the decision they made on it. */
+  private async fallbackRolesReplay(
+    q: Q,
+    scope: TxScope,
+    p: Principal,
+    request: RequestRow,
+    previous: typeof approvalActions.$inferSelect,
+    hash: Buffer,
+    now: Date,
+  ): Promise<boolean> {
+    if (
+      previous.requestId !== request.id ||
+      previous.actorUserId !== p.userId ||
+      !previous.requestHash?.equals(hash) ||
+      previous.stepId === null
+    ) {
+      return false;
+    }
+    const step = (await this.stepsOf(q, request)).find((s) => s.id === previous.stepId);
+    if (step === undefined || !resolvedKind(step.kind)) return false;
+    const spec = await this.frozenSpec(q, request.workflowVersionId);
+    const data = await this.loadDirectory(q, scope, spec, factUserIds(spec, request.facts));
+    return this.fallbackRolesAssignment(p, request, step, spec, data, now);
+  }
+
+  /**
    * Whether `userId` may decide `step`, and for whom. Without a named approver this is the directory's answer
    * for the step. With one (assignee.ts), only they may, or a delegate acting for them when they hold the
    * step's own role; `assigned` says the step was narrowed, for the refusal message.
@@ -1695,7 +1881,7 @@ export class ApprovalsService {
         await this.frozenSpec(tx, request.workflowVersionId),
         steps,
       );
-      const data = await this.loadDirectory(tx, scope, spec);
+      const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, request.facts));
       // The decisions so far go into routing: under distinctApprovers whoever decided an earlier step
       // cannot decide a later one, so a later step with only them left is blocked, not pending forever.
       const plan = this.plan(
@@ -1880,6 +2066,8 @@ export class ApprovalsService {
         ...specs.flatMap((spec) => outsideRoleAssigneeRoles(spec.documentType)),
         ...all.flatMap((s) => {
           if (s.kind === 'role' && s.role !== undefined) return [s.role];
+          // A department_head or fact_user step may resolve to any of its fallback roles (D-P5-11).
+          if (s.fallbackRoles !== undefined) return s.fallbackRoles;
           // A department_head step may resolve to its fallback role (AD11).
           if (s.kind === 'department_head') {
             return [s.fallbackRole ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE];
@@ -1987,8 +2175,13 @@ export class ApprovalsService {
     // No named user: leave the set out (undefined). An empty set would mean "nobody is active", which would
     // silently block a user step the caller did not list (the SLA tick reads an explicit route through the
     // frozen spec, which names no one); the router only consults the set for user and department-head steps.
-    const activeUserIds =
-      named.length === 0 ? undefined : new Set(await this.activeUserIds(q, scope, named));
+    // A spec with fact_user steps always gets the set, empty or not: its person comes from the request
+    // (factUserIds, which lists only uuid-shaped values), and a fact that names no user must escalate, not
+    // pass as an unrestricted user id.
+    const restricted = named.length > 0 || all.some((s) => s.kind === 'fact_user');
+    const activeUserIds = !restricted
+      ? undefined
+      : new Set(named.length === 0 ? [] : await this.activeUserIds(q, scope, named));
     return {
       roleMembers,
       groups,
@@ -2281,7 +2474,8 @@ export function directoryViewOf(
   if (steps.some((s) => s.kind === 'department_head')) {
     for (const head of data.departmentHeads?.values() ?? []) asked.add(head);
   }
-  if (asked.size === 0) {
+  // A fact_user spec stays restricted even with nobody asked, as loadDirectoryFor leaves it.
+  if (asked.size === 0 && !steps.some((s) => s.kind === 'fact_user')) {
     const { activeUserIds: _unrestricted, ...rest } = data;
     return rest;
   }
@@ -2370,14 +2564,14 @@ function earlierDeciders(decisions: readonly StepDecision[], seq: number): Set<s
 }
 
 /**
- * The columns that move a stored department_head step to the head or fallback role `planned` resolved
- * to, or nothing when it already matches (and always nothing for the other kinds, whose target is fixed).
+ * The columns that move a stored department_head or fact_user step to the person or fallback role `planned`
+ * resolved to, or nothing when it already matches (and always nothing for the other kinds, whose target is fixed).
  */
 function retarget(
   row: StepRow,
   planned: RoutePlan['steps'][number] | undefined,
 ): { userId?: string | null; roleKey?: string | null } {
-  if (row.kind !== 'department_head' || planned === undefined) return {};
+  if (!resolvedKind(row.kind) || planned === undefined) return {};
   const userId = planned.userId ?? null;
   const roleKey = planned.roleKey ?? null;
   return row.userId === userId && row.roleKey === roleKey ? {} : { userId, roleKey };
@@ -2405,14 +2599,59 @@ function routingSpecOf(
   );
 }
 
+/** The kinds the router resolves to a person or a fallback role when it plans them. */
+function resolvedKind(kind: StepKind): boolean {
+  return kind === 'department_head' || kind === 'fact_user';
+}
+
+/**
+ * The fallback roles any fact_user step of `spec` (base or rule-added) may resolve to, or undefined when it has
+ * none. Read without the request's facts, so the inbox can key fact_user rows by their stored target: a stored
+ * fact_user row is always the router's answer for one of these steps (each has fallbackRoles, the schema
+ * requires it), so its role, when it fell back, is in this union.
+ */
+function factUserFallbackRoles(spec: WorkflowSpec): readonly RoleKey[] | undefined {
+  const roles = [...spec.steps, ...spec.rules.map((r) => r.add)].flatMap((s) =>
+    s.kind === 'fact_user' ? (s.fallbackRoles ?? []) : [],
+  );
+  return roles.length === 0 ? undefined : [...new Set(roles)];
+}
+
+/**
+ * The users the fact_user steps placed for `facts` name, for the directory's active-user check: a stored user
+ * step names its user, but a fact_user step's person is known only from the request. Only uuid-shaped values
+ * are asked about, lowercased as the router reads them; any other value ("8.00") is no user, so it stays out of
+ * the active set and the step escalates (loadDirectoryFor always restricts a spec with fact_user steps). A rule
+ * that did not fire names nobody. When the rules cannot be evaluated, nobody: routing then reports the condition error itself.
+ */
+function factUserIds(spec: WorkflowSpec, facts: unknown): string[] {
+  if (facts === null || typeof facts !== 'object') return [];
+  const own = facts as Record<string, unknown>;
+  let placed: ReturnType<typeof placeSteps>;
+  try {
+    placed = placeSteps(spec, own);
+  } catch {
+    return [];
+  }
+  return placed.flatMap(({ spec: s }) => {
+    const value =
+      s.kind === 'fact_user' &&
+      s.fact !== undefined &&
+      Object.prototype.hasOwnProperty.call(own, s.fact)
+        ? own[s.fact]
+        : undefined;
+    return typeof value === 'string' && UUID_TEXT.test(value) ? [value.toLowerCase()] : [];
+  });
+}
+
 /** Rebuilds the routing view of a stored step (group id back to its key) for the directory. */
 export function stepSpecOf(step: AssignmentStep, data: DirectoryData): StepSpec {
   const base = { id: `seq-${step.seq}`, reason: step.reason ?? '' };
   if (step.kind === 'role') return { ...base, kind: 'role', role: step.roleKey as RoleKey };
   if (step.kind === 'user') return { ...base, kind: 'user', user: step.userId ?? '' };
-  // A department_head row stores what the router resolved it to: the head (user_id) or the fallback
-  // role (role_key), so it is acted on exactly like that user or role step.
-  if (step.kind === 'department_head') {
+  // A department_head or fact_user row stores what the router resolved it to: the person (user_id) or
+  // the fallback role (role_key), so it is acted on exactly like that user or role step.
+  if (resolvedKind(step.kind)) {
     if (step.userId !== null) return { ...base, kind: 'user', user: step.userId };
     return { ...base, kind: 'role', role: (step.roleKey ?? '') as RoleKey };
   }

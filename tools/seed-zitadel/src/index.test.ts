@@ -613,7 +613,7 @@ describe('@bos/seed-zitadel', () => {
     expect(files.data.get('k6.env')).toContain('K6_CLIENT_ID=bos-loadtest\n');
     expect(files.data.get('k6.env')).toContain(`K6_APPROVER_CLIENT_ID=${LOADTEST_APPROVER_USER}\n`);
     expect(files.data.get('k6.env')).toMatch(/^K6_APPROVER_CLIENT_SECRET=secret-\d+$/m);
-    expect(store.rows.size).toBe(5);
+    expect(store.rows.size).toBe(6);
     // ADR 0027 section 11: one TR entity; the customer and vendor IdP orgs carry their parties.
     expect(store.entity).toEqual({ code: 'TR', name: 'Techrida', legalName: 'Techrida Pvt. Ltd.' });
     expect([...store.rows.values()].map((o) => [o.kind, o.party?.code ?? null])).toEqual([
@@ -622,10 +622,11 @@ describe('@bos/seed-zitadel', () => {
       ['vendor', 'VEND-DEV'],
       ['vendor', 'VEND-DEV2'],
       ['vendor', 'VEND-DEVKYC'],
+      ['customer', 'CUST-US-DEV'],
     ]);
-    expect(PERSONAS).toHaveLength(20);
+    expect(PERSONAS).toHaveLength(22);
     const personas = personasOf(files);
-    expect(personas).toHaveLength(20);
+    expect(personas).toHaveLength(22);
     // The Marketing department people hold the marketing project role.
     const marketingHead = await api.findAuthorization(
       api.userIdOf(personaUsername('marketinghead')),
@@ -658,7 +659,7 @@ describe('@bos/seed-zitadel', () => {
       expect(p.totpSecret).toBe(api.totpIssued.get(userId));
       expect(p.totpSecret).toMatch(/^[A-Z2-7]{32}$/);
     }
-    expect(api.calls.filter((c) => c.startsWith('verifyTotp:'))).toHaveLength(20);
+    expect(api.calls.filter((c) => c.startsWith('verifyTotp:'))).toHaveLength(22);
   });
 
   it('enables forceMfa only after every persona has TOTP, and OTP before any registration', async () => {
@@ -762,22 +763,61 @@ describe('@bos/seed-zitadel', () => {
     expect(api.noRegisterCalls).toEqual([api.staffOrgId, api.staffOrgId]); // asked again, changed nothing
   });
 
-  it('pins the portal login policy on the customer org only, after every persona has TOTP', async () => {
+  it('pins the portal login policy on the customer orgs after every persona has TOTP', async () => {
     const { api, deps } = setup();
     const result = await runSeed(deps);
 
     const customerOrgId = await api.findOrgByName(ORG_NAMES.customer);
     expect(customerOrgId).toBeDefined();
-    expect(api.portalPolicyCalls).toEqual([{ orgId: customerOrgId, patch: PORTAL_LOGIN_POLICY }]);
+    const foreignOrgId = await api.findOrgByName('Acme Robotics Inc');
+    expect(foreignOrgId).toBeTruthy();
+    expect(api.portalPolicyCalls).toEqual(
+      [customerOrgId, foreignOrgId].map((orgId) => ({ orgId, patch: PORTAL_LOGIN_POLICY })),
+    );
+    expect(api.grantRolesOf(foreignOrgId ?? '')).toEqual(['customer_user', 'customer_admin']);
+    for (const [key, id, role] of [
+      ['customer_admin', customerOrgId, 'customer_admin'],
+      ['foreign_customer', foreignOrgId, 'customer_user'],
+    ] as const) {
+      const username = personaUsername(key);
+      expect(api.orgIdOfUser(username)).toBe(id);
+      expect((await api.findAuthorization(api.userIdOf(username)))?.roleKeys).toEqual([role]);
+    }
     expect(PORTAL_LOGIN_POLICY).toEqual({
       allowRegister: false,
       forceMfa: true,
       forceMfaLocalOnly: false,
       mfaInitSkipLifetime: '0s',
     });
-    expect(result.changes).toContain('pinned the portal login policy on the customer org');
+    expect(result.changes).toContainEqual(
+      expect.stringContaining('pinned the portal login policy on customer org'),
+    );
     const pin = api.calls.indexOf(`ensureOrgLoginPolicy:${customerOrgId}`);
     expect(pin).toBeGreaterThan(api.calls.findLastIndex((c) => c.startsWith('verifyTotp:')));
+  });
+
+  it('grants the customer org both customer roles, and widens an older customer_user-only grant (D-P5-13)', async () => {
+    const { api, deps } = setup();
+    await runSeed(deps);
+    const customerOrgId = (await api.findOrgByName(ORG_NAMES.customer)) ?? '';
+    expect([...(api.grantRolesOf(customerOrgId) ?? [])].sort()).toEqual([
+      'customer_admin',
+      'customer_user',
+    ]);
+    // The dev customer persona stays a plain customer user.
+    const auth = await api.findAuthorization(api.userIdOf(personaUsername('customer')));
+    expect(auth?.roleKeys).toEqual(['customer_user']);
+
+    // A stack seeded before P5 holds customer_user alone; the next run widens it and says so.
+    await api.updateProjectGrant('', customerOrgId, ['customer_user']);
+    const rerun = await runSeed(deps);
+    expect([...(api.grantRolesOf(customerOrgId) ?? [])].sort()).toEqual([
+      'customer_admin',
+      'customer_user',
+    ]);
+    expect(rerun.changes).toContain(
+      `updated project grant of ${ORG_NAMES.customer} to role customer_user, customer_admin`,
+    );
   });
 
   it('gives the second approved vendor and the vendor awaiting KYC an org, a project grant, a login and a switcher label each', async () => {
@@ -825,8 +865,10 @@ describe('@bos/seed-zitadel', () => {
 
     api.failVerifyFor = undefined;
     const result = await runSeed(deps);
-    expect(api.portalPolicyCalls).toHaveLength(1);
-    expect(result.changes).toContain('pinned the portal login policy on the customer org');
+    expect(api.portalPolicyCalls).toHaveLength(2);
+    expect(result.changes).toContainEqual(
+      expect.stringContaining('pinned the portal login policy on customer org'),
+    );
   });
 
   it('asks again on a second run but writes nothing', async () => {
@@ -836,7 +878,7 @@ describe('@bos/seed-zitadel', () => {
 
     const second = await runSeed(deps);
 
-    expect(api.portalPolicyCalls).toHaveLength(2);
+    expect(api.portalPolicyCalls).toHaveLength(4);
     expect(api.mutations).toBe(mutations);
     expect(second.changes).toEqual([]);
   });

@@ -28,6 +28,7 @@ export type SettingsSectionId =
   | 'tax'
   | 'numbering'
   | 'company-accounts'
+  | 'cost-rates'
   | 'sales'
   | 'purchasing';
 
@@ -214,6 +215,16 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         icon: 'banknote',
         description: 'The bank accounts payments leave from and the accounts bills are booked to.',
         permission: FINANCE_SETTINGS_PERMISSION,
+        ready: true,
+      },
+      {
+        id: 'cost-rates',
+        label: 'Cost rates',
+        href: '/settings/cost-rates',
+        icon: 'banknote',
+        description:
+          'Hourly cost and billable rates for each person, and the length of a working day.',
+        permission: ['cost_rate.read', 'cost_rate.write'],
         ready: true,
       },
     ],

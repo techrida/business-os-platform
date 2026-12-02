@@ -71,6 +71,15 @@ describe('(portal) layout', () => {
     expect(html).toContain('action="/auth/logout"');
   });
 
+  it.each(['customer_admin', 'customer_user'])('renders the shell for %s', async (role) => {
+    m.getSession.mockResolvedValue({ ...session('customer'), roles: [role] });
+    const html = renderToStaticMarkup(await PortalLayout({ children: <main /> }));
+    expect(html).toContain('href="/projects"');
+    expect(html.includes('href="/users"')).toBe(role === 'customer_admin');
+    expect(html).toContain('Source code (AGPL-3.0)');
+    expect(html.indexOf('<footer')).toBeGreaterThan(html.indexOf('<main'));
+  });
+
   // R6Q20: the company logo is in the header, through the same-origin proxy, with the company name as its alt text.
   it('shows the company logo in the top bar, and the product name when there is none', async () => {
     const tenantId = '11111111-1111-4111-8111-111111111111';

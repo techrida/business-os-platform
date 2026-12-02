@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { HANDOVER_CHECKLIST_ITEMS, type HandoverDto } from '@bos/contracts';
+import { click, mountForm } from '@/test/form-interactions';
+import { HandoverDetail } from './handover-detail';
+
+const id = '11111111-1111-4111-8111-111111111111';
+const projectId = '22222222-2222-4222-8222-222222222222';
+const documentId = '33333333-3333-4333-8333-333333333333';
+const record: HandoverDto = {
+  id,
+  salesOrderId: id,
+  quotationId: null,
+  customerPartyId: id,
+  status: 'submitted',
+  checklist: HANDOVER_CHECKLIST_ITEMS.map((item) => ({
+    item,
+    content: 'Complete',
+    documentIds: item === 'commercial_terms' ? [documentId] : [],
+  })),
+  proposedProjectManagerUserId: id,
+  submittedAt: '2026-12-01T00:00:00Z',
+  submittedByUserId: id,
+  decidedAt: null,
+  decidedByUserId: null,
+  returnReason: null,
+  returnCount: 0,
+  projectId: null,
+  version: 3,
+};
+const fetchMock = vi.fn<typeof fetch>();
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const mount = (handover = record, isProposedPm = true) =>
+  mountForm(
+    <HandoverDetail
+      handover={handover}
+      orderReference="SO-001"
+      people={[{ id, name: 'Mina', role: 'Project Manager' }]}
+      files={[
+        {
+          documentId,
+          versionId: id,
+          filename: 'Contract.pdf',
+          sizeBytes: 100,
+          mimeType: 'application/pdf',
+          status: 'clean',
+        },
+      ]}
+      availableEvidence={[]}
+      canWrite
+      canUploadEvidence
+      canSubmit
+      canDecide
+      isProposedPm={isProposedPm}
+      canReassign
+    />,
+  );
+function button(label: string, root: ParentNode = document) {
+  return Array.from(root.querySelectorAll('button')).find((el) => el.textContent === label) ?? null;
+}
+async function reason(value: string) {
+  const textarea = document.querySelector('[role="dialog"] textarea')!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      textarea,
+      value,
+    );
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
+  });
+}
+it('requires a nonblank return reason and sends the decision with an idempotency key', async () => {
+  const mounted = await mount();
+  try {
+    await click(button('Return Handover'));
+    await click(button('Return handover', document.querySelector('[role="dialog"]')!));
+    expect(document.body.textContent).toContain('Enter a reason.');
+    await reason('   ');
+    await click(button('Return handover', document.querySelector('[role="dialog"]')!));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Enter a reason.');
+    await reason('Clarify payment terms');
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        ...record,
+        status: 'returned',
+        returnReason: 'Clarify payment terms',
+        version: 4,
+      }),
+    );
+    await click(button('Return handover', document.querySelector('[role="dialog"]')!));
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/handovers/' + id + '/decision', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': expect.stringMatching(/^[a-z0-9-]{36}$/i) as unknown,
+      },
+      body: JSON.stringify({
+        decision: 'return',
+        expectedVersion: 3,
+        reason: 'Clarify payment terms',
+      }),
+    });
+  } finally {
+    await mounted.unmount();
+  }
+});
+it('hides decisions from staff who are not the proposed PM', async () => {
+  const mounted = await mount(record, false);
+  try {
+    expect(button('Accept Handover')).toBeNull();
+    expect(button('Return Handover')).toBeNull();
+  } finally {
+    await mounted.unmount();
+  }
+});
+it('reuses the decision key for a retry and renews it after closing', async () => {
+  const mounted = await mount();
+  try {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(Response.json({ error: { message: 'Try again' } }, { status: 503 })),
+    );
+    await click(button('Accept Handover'));
+    const confirm = () => button('Accept handover', document.querySelector('[role="dialog"]')!);
+    await click(confirm());
+    await click(confirm());
+    const key = (index: number) =>
+      new Headers(fetchMock.mock.calls[index]?.[1]?.headers).get('Idempotency-Key');
+    expect(key(0)).toBeTruthy();
+    expect(key(1)).toBe(key(0));
+    await click(button('Cancel', document.querySelector('[role="dialog"]')!));
+    await click(button('Accept Handover'));
+    await click(confirm());
+    expect(key(2)).toBeTruthy();
+    expect(key(2)).not.toBe(key(0));
+  } finally {
+    await mounted.unmount();
+  }
+});
+it('freezes evidence during review and links the accepted draft project', async () => {
+  const mounted = await mount();
+  try {
+    expect(mounted.container.querySelector('input[type="file"]')).toBeNull();
+    expect(button('Remove')).toBeNull();
+    expect(mounted.container.textContent).not.toContain('Upload commercial evidence');
+    expect(mounted.container.textContent).toContain('Contract.pdf');
+    expect(button('View')).not.toBeNull();
+    await click(button('Accept Handover'));
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ ...record, status: 'accepted', projectId, version: 4 }),
+    );
+    await click(button('Accept handover', document.querySelector('[role="dialog"]')!));
+    expect(
+      mounted.container.querySelector('a[href="/projects/' + projectId + '"]')?.textContent,
+    ).toBe('View draft project');
+  } finally {
+    await mounted.unmount();
+  }
+});
+it('disables submission when required checklist content is missing and explains why', async () => {
+  const mounted = await mount({
+    ...record,
+    status: 'draft',
+    checklist: record.checklist.filter((entry) => entry.item !== 'scope'),
+  });
+  try {
+    const submit = button('Submit for PM Review')!;
+    expect(submit.disabled).toBe(true);
+    await click(submit);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await act(() => Promise.resolve(submit.parentElement!.focus()));
+    expect(document.body.textContent).toContain('Complete every checklist item before submitting.');
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+it('saves the checklist before submission and uses the returned version', async () => {
+  const draft: HandoverDto = { ...record, status: 'draft', version: 1 };
+  const mounted = await mount(draft);
+  try {
+    const scope = [...mounted.container.querySelectorAll('textarea')][0]!;
+    await act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        scope,
+        'Updated scope',
+      );
+      scope.dispatchEvent(new Event('input', { bubbles: true }));
+      return Promise.resolve();
+    });
+    expect(button('Submit for PM Review')?.disabled).toBe(true);
+    const saved = {
+      ...draft,
+      checklist: draft.checklist.map((entry) =>
+        entry.item === 'scope' ? { ...entry, content: 'Updated scope' } : entry,
+      ),
+      version: 2,
+    };
+    fetchMock.mockResolvedValueOnce(Response.json(saved));
+    await click(button('Save Draft'));
+    expect(fetchMock).toHaveBeenCalledWith('/api/handovers/' + id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expectedVersion: 1,
+        checklist: saved.checklist,
+        proposedProjectManagerUserId: id,
+      }),
+    });
+    expect(button('Submit for PM Review')?.disabled).toBe(false);
+    fetchMock.mockResolvedValueOnce(Response.json({ ...saved, status: 'submitted', version: 3 }));
+    await click(button('Submit for PM Review'));
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/handovers/' + id + '/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedVersion: 2 }),
+    });
+    expect(mounted.container.querySelector('textarea')).toBeNull();
+    expect(mounted.container.querySelector('input[type="file"]')).toBeNull();
+  } finally {
+    await mounted.unmount();
+  }
+});

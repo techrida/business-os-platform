@@ -116,7 +116,7 @@ test('the committed shard lists cover every dev-project spec file exactly once (
     (f) =>
       !f.startsWith('ui-harness/') &&
       !['prod-no-switcher.spec.ts', 'lcp.spec.ts'].includes(f) &&
-      !/^p4\/qa-fixtures/.test(f),
+      !/^(p4\/qa-fixtures|p5-01-qa-fixtures)/.test(f),
   );
   const seconds = JSON.parse(
     readFileSync(new URL('../.github/qa/spec-seconds.json', import.meta.url)),
@@ -133,9 +133,19 @@ test('the committed shard lists cover every dev-project spec file exactly once (
 });
 
 test('an unmeasured workspace spec enters the lightest shard', () => {
-  const buckets = partition({ 'slow.spec.ts': 100 }, 2, ['slow.spec.ts', 'new.spec.ts']);
+  const buckets = partition({ 'slow.spec.ts': 200 }, 2, ['slow.spec.ts', 'new.spec.ts']);
   assert.deepEqual(
     buckets.map(({ files }) => files),
     [['new.spec.ts'], ['slow.spec.ts']],
   );
+});
+
+test('Phase 5 workspace files stay sorted on the portal shard for every shard count', () => {
+  const files = ['e2e/p5-b.spec.ts', 'e2e/p5-a.spec.ts'];
+  for (let count = 1; count <= 14; count++) {
+    const [portal, ...others] = partition({}, count, files);
+    assert.deepEqual(portal.files, [...files].sort());
+    assert.equal(portal.seconds, 104);
+    assert.ok(others.every((bucket) => !bucket.files.length));
+  }
 });

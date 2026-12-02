@@ -74,6 +74,17 @@ export interface FinishInput {
  * fakes. SqlPortalAccessStore is the real one. Every write runs in `withTx` with the staff caller as actor.
  */
 export abstract class PortalAccessStore {
+  /** Serialize preflight, provider operations and the mirror with other identity changes. */
+  abstract mutate<T>(tenantId: string, fn: () => Promise<T>): Promise<T>;
+
+  abstract replay(
+    scope: TxScope,
+    actor: Actor,
+    customerId: string,
+    contactId: string,
+    key: string,
+  ): Promise<{ status: number; response: PortalAccessDto } | null>;
+
   /** Null when the customer is not in the caller's tenant. */
   abstract loadTarget(
     tenantId: string,
@@ -103,7 +114,7 @@ export abstract class PortalAccessStore {
 
   /**
    * Under the Idempotency-Key: mirrors the user into `app.users` (status invited, or the row already there)
-   * with the role customer_user, writes one audit row per step, and stores the answer for replays.
+   * with the role customer_admin, writes one audit row per step, and stores the answer for replays.
    */
   abstract finish(
     scope: TxScope,

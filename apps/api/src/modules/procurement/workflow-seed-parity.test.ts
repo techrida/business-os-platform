@@ -6,15 +6,21 @@ import { WorkflowSpecSchema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
+  CHANGE_REQUEST_WORKFLOW_SPEC as SEEDED_CHANGE_REQUEST_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC as SEEDED_EMERGENCY_REVIEW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC as SEEDED_MATCH_EXCEPTION_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC as SEEDED_PAYMENT_REQUEST_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC as SEEDED_PO_AMENDMENT_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC as SEEDED_PO_VENDOR_CHANGE_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC as SEEDED_PR_COMMITMENT_SPEC,
+  PROJECT_BUDGET_WORKFLOW_SPEC as SEEDED_PROJECT_BUDGET_SPEC,
+  PROJECT_CANCELLATION_WORKFLOW_SPEC as SEEDED_PROJECT_CANCELLATION_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC as SEEDED_PURCHASE_REQUEST_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC as SEEDED_TIMESHEET_ENTRY_SPEC,
+  UAT_WAIVER_WORKFLOW_SPEC as SEEDED_UAT_WAIVER_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC as SEEDED_VENDOR_BILL_SPEC,
 } from '../../../../../tools/seed-zitadel/src/workflow-specs';
+import { P5_WORKFLOW_SEEDS } from '../access-settings/access-catalogue';
 import {
   MATCH_EXCEPTION_DOCUMENT_TYPE,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
@@ -123,5 +129,26 @@ describe('seed workflow parity', () => {
     expect(WorkflowSpecSchema.parse(SEEDED_PAYMENT_REQUEST_SPEC).documentType).toBe(
       PAYMENT_REQUEST_DOCUMENT_TYPE,
     );
+  });
+
+  // P5: the seed's copies are the API's P5_WORKFLOW_SEEDS, in order (migrations 0224, 0226 and 0227 copy the seed's; the
+  // seed's p5-migration-parity test pins that side).
+  it('seeds the P5 workflows with exactly the specs, keys and names the API publishes', () => {
+    expect(P5_WORKFLOW_SEEDS.map(({ key, name, spec }) => ({ key, name, spec }))).toStrictEqual([
+      { key: 'project_budget', name: 'Project budget', spec: SEEDED_PROJECT_BUDGET_SPEC },
+      { key: 'change_request', name: 'Change request', spec: SEEDED_CHANGE_REQUEST_SPEC },
+      { key: 'uat_waiver', name: 'Acceptance testing waiver', spec: SEEDED_UAT_WAIVER_SPEC },
+      {
+        key: 'project_cancellation',
+        name: 'Project cancellation',
+        spec: SEEDED_PROJECT_CANCELLATION_SPEC,
+      },
+      { key: 'timesheet_entry', name: 'Timesheet entry', spec: SEEDED_TIMESHEET_ENTRY_SPEC },
+    ]);
+    for (const { key, spec } of P5_WORKFLOW_SEEDS) {
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+      // What the seed stores is the parsed form, so the engine must not add a default the literal lacks.
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+    }
   });
 });

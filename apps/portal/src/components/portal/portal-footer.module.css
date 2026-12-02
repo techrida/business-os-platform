@@ -1,0 +1,11 @@
+.footer {
+  padding: 16px var(--margin-page);
+  border-top: var(--border-width-thin) solid var(--border-default);
+  background: var(--surface-subtle);
+  font-size: var(--font-size-body-small);
+}
+
+.footer a {
+  color: var(--text-secondary);
+  text-underline-offset: 0.2em;
+}

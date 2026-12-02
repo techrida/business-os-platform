@@ -1,0 +1,41 @@
+.region {
+  position: fixed;
+  z-index: 120;
+  inset-block-start: calc(var(--bos-header-height) + 12px);
+  inset-inline-end: 16px;
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100% - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  --accent: var(--status-info);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--dropdown-border);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--radius-xl);
+  background: var(--dropdown-bg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-section);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.toast[data-status='success'] {
+  --accent: var(--status-success);
+}
+.toast[data-status='error'] {
+  --accent: var(--status-error);
+}
+.toast[data-status='warning'] {
+  --accent: var(--status-warning);
+}
+
+.icon {
+  color: var(--accent);
+}

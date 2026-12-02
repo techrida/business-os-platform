@@ -2,7 +2,7 @@
 // parsed answer. A 404 or 403 on one order shows the not-found page (no existence leak), no session sends the visitor
 // to sign in, and each milestone shows its label, share, amount, planned date, status word and invoice link.
 import type { PortalSalesOrder } from '@bos/contracts';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
@@ -13,6 +13,9 @@ const INVOICE = '2f8fad5b-d9cb-469f-a165-70867728950e';
 
 const m = vi.hoisted(() => ({
   getSession: vi.fn(),
+  getMe: vi.fn(),
+  listPortalProjects: vi.fn(),
+  listPortalProjectMilestones: vi.fn(),
   listPortalSalesOrders: vi.fn(),
   getPortalSalesOrder: vi.fn(),
   redirect: vi.fn((to: string): never => {
@@ -29,6 +32,15 @@ vi.mock('next/navigation', () => ({
   notFound: () => m.notFound(),
 }));
 vi.mock('@/lib/session', () => ({ getSession: m.getSession }));
+vi.mock('@/lib/api', async (original) => ({
+  ...(await original<typeof import('@/lib/api')>()),
+  getMe: m.getMe,
+}));
+vi.mock('@/lib/api-projects', () => ({
+  listPortalProjects: m.listPortalProjects,
+  listPortalProjectMilestones: m.listPortalProjectMilestones,
+  listPortalProjectDocuments: () => Promise.resolve([]),
+}));
 vi.mock('@/lib/portal-display', () => ({
   getPortalDisplay: () => Promise.resolve(DEFAULT_PORTAL_DISPLAY),
 }));
@@ -74,10 +86,36 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  m.getSession.mockResolvedValue({ accessToken: 'access', orgKind: 'customer' });
+  m.getMe.mockResolvedValue(null);
+  m.listPortalProjects.mockResolvedValue([]);
+  m.listPortalProjectMilestones.mockResolvedValue([]);
+  m.getSession.mockResolvedValue({
+    accessToken: 'access',
+    orgKind: 'customer',
+    roles: ['customer_user'],
+  });
 });
 
 describe('milestones list', () => {
+  it.each(['failed lookup', 'missing permissions', 'upload granted'])(
+    'shows Upload evidence only with permission (%s)',
+    async (scenario) => {
+      if (scenario === 'failed lookup') m.getMe.mockRejectedValue(new Error('Unavailable'));
+      else if (scenario === 'missing permissions') m.getMe.mockResolvedValue({});
+      else m.getMe.mockResolvedValue({ permissions: [{ permission: 'portal.document.upload' }] });
+      m.listPortalSalesOrders.mockResolvedValue([]);
+      m.listPortalProjects.mockResolvedValue([{ id: ORDER, status: 'in_progress' }]);
+      m.listPortalProjectMilestones.mockResolvedValue([
+        { id: INVOICE, title: 'First delivery', status: 'planned', deliverables: [] },
+      ]);
+      const stream = await renderToReadableStream(await MilestonesPage());
+      await stream.allReady;
+      const html = await new Response(stream).text();
+      expect(html).toContain('First delivery');
+      expect(html.includes('Upload evidence')).toBe(scenario === 'upload granted');
+    },
+  );
+
   it('lists each confirmed order with how many milestones are invoiced', async () => {
     m.listPortalSalesOrders.mockResolvedValue([order()]);
     const html = renderToStaticMarkup(await MilestonesPage());

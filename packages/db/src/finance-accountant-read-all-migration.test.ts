@@ -126,6 +126,17 @@ async function grantsOf(tenantId: string): Promise<Record<string, string>> {
   );
 }
 
+/** `role permission` of every row 0224 (the P5 grants) inserted in one tenant, from the audit trail. */
+async function p5GrantKeys(tenantId: string): Promise<Set<string>> {
+  const { rows } = await owner.query<{ role_key: string; permission: string }>(
+    `SELECT after ->> 'role_key' AS role_key, after ->> 'permission' AS permission
+       FROM audit.audit_events
+      WHERE tenant_id = $1 AND actor_id = 'system:migration-0224' AND action = 'role_permissions.insert'`,
+    [tenantId],
+  );
+  return new Set(rows.map((row) => `${row.role_key} ${row.permission}`));
+}
+
 /** Every level row of one tenant as `role permission min_level scope seeded`, sorted. */
 async function levelsOf(tenantId: string): Promise<string[]> {
   const { rows } = await owner.query<{
@@ -302,7 +313,14 @@ describe('0123 Finance and Accountant base reads', () => {
   });
 
   it('changes nothing that no longer holds the 0088 value, seeded or not', async () => {
-    expect(await grantsOf(tenantFounder.tenantId)).toEqual({
+    // 0224 seeds its 201 P5 grants (pinned to the code defaults by tools/seed-zitadel/src/p5-migration-parity.test.ts)
+    // to a tenant that stores grants; they are counted here and left out of the list below.
+    const grants = await grantsOf(tenantFounder.tenantId);
+    const p5 = await p5GrantKeys(tenantFounder.tenantId);
+    expect(p5.size).toBe(201);
+    for (const key of p5) expect(grants[key]).toMatch(/ true$/);
+    const preP5 = Object.fromEntries(Object.entries(grants).filter(([key]) => !p5.has(key)));
+    expect(preP5).toEqual({
       [`finance ${LEAD}`]: 'department true',
       [`finance ${OPP}`]: 'all false',
       [`accountant ${LEAD}`]: 'own false',
@@ -380,11 +398,11 @@ describe('0123 level rows', () => {
 });
 
 describe('0123 tenants and versions', () => {
-  it('bumps the authz version once for each tenant whose rows changed, and only those (0104, 0127, 0128, 0150, 0155, 0175 and 0178 add seven more bumps where they seed rows)', async () => {
-    expect(await authzVersion(tenantSeeded.tenantId)).toBe(11);
-    expect(await authzVersion(tenantMaterialized.tenantId)).toBe(9);
-    expect(await authzVersion(tenantFounder.tenantId)).toBe(9);
-    expect(await authzVersion(tenantOtherRoles.tenantId)).toBe(12);
+  it('bumps the authz version once for each tenant whose rows changed, and only those (0104, 0127, 0128, 0150, 0155, 0175, 0178 and 0224 add eight more bumps where they seed rows)', async () => {
+    expect(await authzVersion(tenantSeeded.tenantId)).toBe(12);
+    expect(await authzVersion(tenantMaterialized.tenantId)).toBe(10);
+    expect(await authzVersion(tenantFounder.tenantId)).toBe(10);
+    expect(await authzVersion(tenantOtherRoles.tenantId)).toBe(13);
   });
 
   it('leaves a tenant with no role rows on the code defaults: no grant, no level row, no version', async () => {

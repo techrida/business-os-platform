@@ -56,6 +56,7 @@ const wantsDev = selected.length === 0 || selected.includes('dev');
 const wantsHttpsProd = selected.length === 0 || selected.includes('prod');
 const tlsOrigins = [
   ...(wantsDev ? [devBaseURL, authOrigin] : []),
+  ...(wantsDev && process.env.PORTAL_E2E_BASE_URL ? [process.env.PORTAL_E2E_BASE_URL] : []),
   ...(wantsHttpsProd && prodBaseURL.startsWith('https:') ? [prodBaseURL, authOrigin] : []),
 ];
 const launchArgs = devCaLaunchArgs([...new Set(tlsOrigins)], caFile);
@@ -108,6 +109,7 @@ export default defineConfig({
         'p2/*.spec.ts',
         'p3/*.spec.ts',
         'p4/*.spec.ts',
+        'p5-*.spec.ts',
         // Repeated timed actions for the release speed gate; they sort after every other dev spec, so run last in a shard.
         'timing/*.spec.ts',
       ],

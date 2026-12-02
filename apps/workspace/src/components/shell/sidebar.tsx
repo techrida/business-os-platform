@@ -69,6 +69,14 @@ export function Sidebar({
             <span className={styles.userDetail}>{user.detail}</span>
           </span>
         </div>
+        <a
+          className={styles.sourceLink}
+          href="https://github.com/techrida/business-os-platform"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Source code (AGPL-3.0)
+        </a>
       </div>
     </div>
   );

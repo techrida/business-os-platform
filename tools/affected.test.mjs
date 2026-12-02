@@ -35,10 +35,21 @@ test('apps/portal only: portal, its build and image, and the portal specs', () =
   assert.equal(r.full, false);
   assert.deepEqual([r.portal, r.web, r.docker, r['qa-portal']], [true, true, true, true]);
   assert.deepEqual([r.api, r.workspace, r.db, r['qa-workspace']], [false, false, false, false]);
-  assert.deepEqual(r.packages, ['@bos/portal']);
   assert.deepEqual(qaMatrix(r).include, [
     { mode: 'specs', id: '1', shard: '1/1', ws: false, portal: true },
   ]);
+});
+
+test('portal changes select workspace unit tests without its build or browser jobs', () => {
+  const r = run('apps/portal/src/app/page.tsx');
+  assert.deepEqual(r.packages, ['@bos/portal', '@bos/workspace']);
+  assert.deepEqual([r.workspace, r['docker-workspace'], r['qa-workspace']], [false, false, false]);
+});
+
+test('portal and workspace changes select each package only once, in workspace order', () => {
+  const r = run('apps/workspace/src/x.ts', 'apps/portal/src/app/page.tsx');
+  assert.deepEqual(r.packages, ['@bos/portal', '@bos/workspace']);
+  assert.deepEqual([r.workspace, r['docker-workspace'], r['qa-workspace']], [true, true, true]);
 });
 
 test('apps/workspace only: workspace and its specs, not the portal or the API tests', () => {

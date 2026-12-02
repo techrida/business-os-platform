@@ -33,20 +33,22 @@ describe('generatePassword', () => {
 });
 
 describe('personas', () => {
-  it('has twenty personas: sixteen staff, one customer, three vendors', () => {
+  it('has 22 personas: sixteen staff, three customers, three vendors', () => {
     expect(PERSONAS.map((p) => p.orgKind).sort()).toEqual([
+      'customer',
+      'customer',
       'customer',
       ...Array.from({ length: 16 }, () => 'staff'),
       'vendor',
       'vendor',
       'vendor',
     ]);
-    expect(new Set(PERSONAS.map((p) => personaUsername(p.key))).size).toBe(20);
+    expect(new Set(PERSONAS.map((p) => personaUsername(p.key))).size).toBe(22);
   });
 
   it('adds a second approved vendor and a vendor awaiting KYC, each in an org of its own, after the staff personas', () => {
-    expect(PERSONAS.slice(-2).map((p) => p.key)).toEqual(['vendor2', 'vendorpending']);
-    const [second, pending] = PERSONAS.slice(-2);
+    expect(PERSONAS.slice(18, 20).map((p) => p.key)).toEqual(['vendor2', 'vendorpending']);
+    const [second, pending] = PERSONAS.slice(18, 20);
     expect([second?.role, pending?.role]).toEqual(['vendor_user', 'vendor_user']);
     // The switcher button is the ZITADEL name (given + family), so that name is the plain role label.
     expect([second, pending].map((p) => `${p?.givenName} ${p?.familyName}`)).toEqual([
@@ -94,6 +96,8 @@ describe('personas', () => {
       'marketinghead',
       'vendor2',
       'vendorpending',
+      'customer_admin',
+      'foreign_customer',
     ]);
   });
 
@@ -105,7 +109,7 @@ describe('personas', () => {
     for (const key of ['marketing', 'marketingmgr', 'marketinghead']) {
       expect(roleOf.get(key), key).toBe('marketing');
     }
-    for (const p of PERSONAS.slice(12, -2)) {
+    for (const p of PERSONAS.slice(12, 18)) {
       expect(p.orgKind, p.key).toBe('staff');
       expect(p.givenName, p.key).toBe('Dev');
     }

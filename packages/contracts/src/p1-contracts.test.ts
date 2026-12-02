@@ -327,7 +327,7 @@ describe('DEFAULT_ROLE_PERMISSIONS', () => {
       const expected =
         role === 'founder'
           ? 'all'
-          : role === 'customer_user' || role === 'vendor_user'
+          : role === 'customer_user' || role === 'customer_admin' || role === 'vendor_user'
             ? undefined
             : 'own';
       expect(DEFAULT_ROLE_PERMISSIONS[role]['profile.avatar.write'], role).toBe(expected);

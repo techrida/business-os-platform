@@ -1,0 +1,91 @@
+.stack {
+  display: grid;
+  gap: var(--spacing-page);
+  min-width: 0;
+}
+.filter {
+  width: min(100%, 240px);
+}
+.panel {
+  display: grid;
+  gap: var(--spacing-page);
+  padding: var(--spacing-page);
+  border: 1px solid var(--border-default);
+  background: var(--surface-default);
+  border-radius: var(--radius-lg);
+  min-width: 0;
+}
+.panel h3 {
+  margin: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-content-gap) var(--spacing-page);
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.muted {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.titleCell {
+  white-space: normal;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+.values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-content-gap);
+  margin: 0;
+}
+.values dt {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.values dd {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+.comments li {
+  border-top: 1px solid var(--border-default);
+  padding-top: var(--spacing-content-gap);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.comments p {
+  margin: 4px 0 0;
+}
+@media (max-width: 600px) {
+  .grid,
+  .values {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.panel h4,
+.panel p {
+  margin-block: 0;
+}
+
+.actions > button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

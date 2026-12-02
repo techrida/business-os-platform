@@ -20,7 +20,7 @@ export function Page({
 }
 
 /**
- * Title block: the page's one `h1`, a status (a Badge), a one-line description and the page's
+ * Title block: the page's one `h1` (or a section's `h2`), a status (a Badge), a one-line description and the page's
  * actions on the right. The description is a `<p>`; the title wraps rather than truncating.
  */
 export function PageHeader({
@@ -28,17 +28,20 @@ export function PageHeader({
   status,
   description,
   actions,
+  headingLevel = 1,
 }: {
   title: ReactNode;
   status?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  headingLevel?: 1 | 2;
 }) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h1';
   return (
     <div className={styles.header}>
       <div className={styles.headText}>
         <div className={styles.titleRow}>
-          <h1 className={styles.title}>{title}</h1>
+          <Heading className={styles.title}>{title}</Heading>
           {status}
         </div>
         {description ? <p className={styles.description}>{description}</p> : null}

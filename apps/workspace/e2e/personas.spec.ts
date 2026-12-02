@@ -39,8 +39,16 @@ test.describe('seeded personas', () => {
   // P1 added the accountant (blueprint base route Accountant -> Finance); P4 added procurement, warehouse,
   // depthead, management2 and finance2; the sales and marketing line added six more; vendor2 and vendorpending are the second approved vendor and the vendor awaiting KYC. A stale file from an older `pnpm seed` fails here, with a clear message,
   // instead of deep inside a ZITADEL login.
-  test('the seed wrote exactly the twenty personas, accountant and the two extra vendors included', () => {
+  test('the seed wrote exactly 22 personas with the Phase 5 customer roles', () => {
     expect(personas.map((p) => p.key).sort()).toEqual([...PERSONA_KEYS].sort());
+    expect(persona('customer_admin')).toMatchObject({
+      role: 'customer_admin',
+      orgKind: 'customer',
+    });
+    expect(persona('foreign_customer')).toMatchObject({
+      role: 'customer_user',
+      orgKind: 'customer',
+    });
     const accountant = persona('accountant');
     expect(accountant.role).toBe('accountant');
     expect(accountant.orgKind).toBe('staff');

@@ -416,3 +416,215 @@ export const EMERGENCY_REVIEW_WORKFLOW_SPEC: unknown = {
   distinctApprovers: true,
   sla: { remindAfterHours: 72, escalateAfterHours: 168, escalateTo: { role: 'founder' } },
 };
+
+// --- P5 (migration 0224 seeds the first three for entities that existed before it, 0227 the timesheet one) ---
+// Copies of P5_WORKFLOW_SEEDS (apps/api/src/modules/access-settings/access-catalogue.ts), with the AD8 split written
+// out: above NPR 1,000,000 the Founder approves, unless the Founder raised the request; then a second Management
+// approver does. `apps/api/src/modules/procurement/workflow-seed-parity.test.ts` pins them to the API's, and
+// `p5-migration-parity.test.ts` pins migration 0224's and 0227's copies to these.
+
+/** Copy of PROJECT_BUDGET_WORKFLOW_SPEC (D-P5-09). */
+export const PROJECT_BUDGET_WORKFLOW_SPEC: unknown = {
+  documentType: 'project_budget',
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management approves every project budget and budget revision',
+    },
+  ],
+  rules: [
+    {
+      id: 'founder',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: false },
+        ],
+      },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: 'Founder approval because the project budget exceeds NPR 1,000,000.00',
+      },
+      position: 'end',
+      reason: 'Project budget of NPR {amountNpr} is above NPR 1,000,000.00',
+    },
+    {
+      id: 'management_second',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: true },
+        ],
+      },
+      add: {
+        id: 'management_second',
+        kind: 'role',
+        role: 'management',
+        reason: 'A second Management approval replaces the Founder, who raised this budget (AD8)',
+      },
+      position: 'end',
+      reason: 'The Founder raised this budget, of NPR {amountNpr}, above NPR 1,000,000.00',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of CHANGE_REQUEST_WORKFLOW_SPEC (US-214, D-P5-08; the band is on the NPR magnitude). */
+export const CHANGE_REQUEST_WORKFLOW_SPEC: unknown = {
+  documentType: 'change_request',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Base route: Finance checks the commercial impact of the change request',
+    },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: { field: 'amountNpr', op: 'gt', value: '100000.00' },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason: 'Management approval because the change request exceeds NPR 100,000.00',
+      },
+      position: 'end',
+      reason: 'Change request of NPR {amountNpr} is above NPR 100,000.00',
+    },
+    {
+      id: 'founder',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: false },
+        ],
+      },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: 'Founder approval because the change request exceeds NPR 1,000,000.00',
+      },
+      position: 'end',
+      reason: 'Change request of NPR {amountNpr} is above NPR 1,000,000.00',
+    },
+    {
+      id: 'management_second',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: true },
+        ],
+      },
+      add: {
+        id: 'management_second',
+        kind: 'role',
+        role: 'management',
+        reason:
+          'A second Management approval replaces the Founder, who raised this change request (AD8)',
+      },
+      position: 'end',
+      reason: 'The Founder raised this change request, of NPR {amountNpr}, above NPR 1,000,000.00',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'management' } },
+};
+
+/** Copy of UAT_WAIVER_WORKFLOW_SPEC (D-P5-12). */
+export const UAT_WAIVER_WORKFLOW_SPEC: unknown = {
+  documentType: 'uat_waiver',
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management decides whether open critical findings may be waived',
+    },
+  ],
+  rules: [
+    {
+      id: 'founder',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: false },
+        ],
+      },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: 'Founder approval because the billing it unblocks exceeds NPR 1,000,000.00',
+      },
+      position: 'end',
+      reason: 'Billing unblocked of NPR {amountNpr} is above NPR 1,000,000.00',
+    },
+    {
+      id: 'management_second',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: true },
+        ],
+      },
+      add: {
+        id: 'management_second',
+        kind: 'role',
+        role: 'management',
+        reason:
+          'A second Management approval replaces the Founder, who asked for this waiver (AD8)',
+      },
+      position: 'end',
+      reason: 'The Founder asked for this waiver, of NPR {amountNpr}, above NPR 1,000,000.00',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of PROJECT_CANCELLATION_WORKFLOW_SPEC (P5-U3; migration 0226 seeds it). */
+export const PROJECT_CANCELLATION_WORKFLOW_SPEC: unknown = {
+  documentType: 'project_cancellation',
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management approves every project cancellation',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of TIMESHEET_ENTRY_WORKFLOW_SPEC (D-P5-11); migration 0227 seeds it for entities that existed before. */
+export const TIMESHEET_ENTRY_WORKFLOW_SPEC: unknown = {
+  documentType: 'timesheet_entry',
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'department_head',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: "Line manager approval: the head of the employee's department",
+    },
+    {
+      id: 'project_manager',
+      kind: 'fact_user',
+      fact: 'projectManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Project Manager approval of time logged on the project',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
+};

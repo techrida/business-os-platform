@@ -1,7 +1,7 @@
 // Run: node --test tools/qa-workflow.test.mjs
 // The required `qa required` check must report on every pull request, so the pull_request trigger has no filter.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const text = readFileSync(new URL('../.github/workflows/qa.yml', import.meta.url), 'utf8');
@@ -207,5 +207,75 @@ test('release and main pull requests run CI, QA and security checks', () => {
       'utf8',
     );
     assert.match(workflow, /\n {2}pull_request:\n {4}branches: \[main, 'kuu\/release-\*'\]/, name);
+  }
+});
+
+test('a unit pull request with no flow timings (portal-only specs) passes the report step; the release gate still needs them', () => {
+  const stepOf = (name) => {
+    const step = text.slice(text.indexOf(`- name: ${name}`));
+    return step.slice(0, step.indexOf('\n      - ', 10));
+  };
+  const report = stepOf('Report combined page and API timings');
+  assert.doesNotMatch(report, /exit 1/);
+  assert.match(report, /No flow timings in this run/);
+  assert.match(report, /exit 0/);
+  const gate = stepOf('Gate combined page and API timings');
+  assert.match(gate, /no page or API timings were downloaded"; exit 1/);
+});
+
+test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
+  const steps = text.split('      - uses: ./.github/actions/qa-fixtures\n').slice(1);
+  assert.equal(steps.length, 2);
+  for (const [index, condition] of [
+    "steps.snapshot.outputs.cache-hit != 'true'",
+    "needs.fixtures.result == 'skipped'",
+  ].entries()) {
+    const step = steps[index].split('\n\n').slice(0, 2).join('\n\n');
+    assert.equal(step.split('if: ' + condition).length, 3);
+    assert.match(step, /Phase 5 browser fixtures \(p5-01\)/);
+    assert.match(step, /BOS_E2E_P5_FIXTURES: '1'/);
+    assert.match(step, /--project=dev --workers=1 p5-01-qa-fixtures.spec.ts/);
+  }
+});
+
+test('Phase 5 runs in order on one worker with scanning restored before UAT', () => {
+  const step = text.split('      - name: Phase 5 browser journey')[1].split('\n      - name:')[0];
+  const journeyFiles = [...step.matchAll(/p5-(\d+)-[\w-]+\.spec\.ts/g)];
+  assert.deepEqual(
+    journeyFiles.map((m) => Number(m[1])),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  );
+  const diskFiles = [
+    ...readdirSync(new URL('../apps/workspace/e2e/', import.meta.url)).filter((f) =>
+      /^p5-.*\.spec\.ts$/.test(f),
+    ),
+    ...readdirSync(new URL('../apps/portal/e2e/', import.meta.url)).filter((f) =>
+      /^p5-.*\.spec\.ts$/.test(f),
+    ),
+  ].sort();
+  assert.deepEqual(journeyFiles.map((m) => m[0]).sort(), diskFiles);
+  assert.match(step, /\[\[ \$REPEAT_EACH =~ \^\[1-9\]\[0-9\]\*\$ \]\]/);
+  assert.match(step, /BOS_E2E_REPORT_DIR="playwright-report\/\$report"/);
+  assert.match(step, /--workers=1 --repeat-each=1/);
+  assert.match(step, /for \(\(pass = 1; pass <= REPEAT_EACH; pass\+\+\)\); do/);
+  assert.match(
+    step,
+    /\(\s+trap "bash \.github\/qa\/scan-mode.sh clamav.*" EXIT\s+bash \.github\/qa\/scan-mode.sh off\s+BOS_E2E_P5_SCAN_OFF=1 portal "p5-scan-off-pass-\$pass" p5-10-\S+\s+\)\s+workspace "p5-uat-pass-\$pass" p5-11-/,
+  );
+  const scanMode = readFileSync(new URL('../.github/qa/scan-mode.sh', import.meta.url), 'utf8');
+  assert.match(scanMode, /WORKER_HEALTH_URL:-http:\/\/127\.0\.0\.1:3339\/health/);
+  assert.match(scanMode, /did not exit after SIGKILL/);
+});
+
+test('Phase 5 exports its required project and three portal sessions', () => {
+  const script = readFileSync(new URL('../.github/qa/export-ids.sh', import.meta.url), 'utf8');
+  assert.match(script, /put BOS_E2E_P5 1/);
+  assert.match(script, /need BOS_E2E_P5_PROJECT_ID "\$\(p5fid projectId\)"/);
+  for (const [key, file] of [
+    ['CUSTOMER_USER', 'customer'],
+    ['CUSTOMER_ADMIN', 'customer-admin'],
+    ['FOREIGN_CUSTOMER', 'foreign-customer'],
+  ]) {
+    assert.ok(script.includes(`need_file PORTAL_E2E_${key}_STATE "$PWD/.dev/portal-${file}.json"`));
   }
 });

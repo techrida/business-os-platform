@@ -42,6 +42,7 @@ import {
 import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
 import {
   APP_NAME,
+  EXTRA_CUSTOMERS,
   EXTRA_VENDORS,
   ORG_NAMES,
   PERSONAS,
@@ -277,6 +278,7 @@ export async function assertNoDevPersonasInZitadel(
   for (const name of [
     ORG_NAMES.customer,
     ORG_NAMES.vendor,
+    ...EXTRA_CUSTOMERS.map((c) => c.orgName),
     ...EXTRA_VENDORS.map((v) => v.orgName),
   ]) {
     if (await api.findOrgByName(name)) found.push(`org "${name}"`);

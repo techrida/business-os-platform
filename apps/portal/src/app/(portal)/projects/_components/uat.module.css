@@ -1,0 +1,58 @@
+.stack,
+.fields {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
+.fields {
+  border: 0;
+  padding: 0;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detail,
+.description {
+  white-space: pre-wrap;
+}
+
+.detail {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.cases,
+.entries {
+  display: grid;
+  gap: 12px;
+  padding-block-start: 8px;
+}
+
+.cases {
+  padding-inline-start: 1.5em;
+}
+
+.entries {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.entries li {
+  display: grid;
+  gap: 4px;
+}
+
+.entries li.file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -16,11 +16,15 @@ import { MeModule } from './modules/me/me.module';
 import { OpportunitiesModule } from './modules/opportunities/opportunities.module';
 import { PaymentProofsModule } from './modules/payment-proofs/payment-proofs.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { ChangeRequestsModule } from './modules/change-requests/change-requests.module';
 import { BillSubmissionsModule } from './modules/payables/bills/bill-submissions.module';
 import { VendorBillsModule } from './modules/payables/bills/vendor-bills.module';
 import { PaymentRequestsModule } from './modules/payables/payment-requests/payment-requests.module';
+import { PmModule } from './modules/pm/pm.module';
+import { ProjectsModule } from './modules/projects/projects.module';
 import { PortalModule } from './modules/portal/portal.module';
 import { PortalAccessModule } from './modules/portal-access/portal-access.module';
+import { PortalProjectsModule } from './modules/portal-projects/portal-projects.module';
 import { PortalBillingModule } from './modules/portal-billing/portal-billing.module';
 import { VendorPortalInboxModule } from './modules/portal-vendor/inbox/portal-vendor-inbox.module';
 import { VendorPortalModule } from './modules/portal-vendor/portal-vendor.module';
@@ -34,6 +38,8 @@ import { ReceivablesModule } from './modules/receivables/receivables.module';
 import { SalesOrdersModule } from './modules/sales-orders/sales-orders.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { TestMemoModule } from './modules/test-memo/test-memo.module';
+import { TimesheetsModule } from './modules/timesheets/timesheets.module';
+import { UatModule } from './modules/uat/uat.module';
 import { VendorBankModule } from './modules/vendors/bank/bank.module';
 import { PartyImportsModule } from './modules/party-imports/party-imports.module';
 import { VendorsModule } from './modules/vendors/vendors.module';
@@ -86,6 +92,11 @@ import { UsersModule } from './platform/users/users.module';
     // P3: the AR/AP subledger writer.
     LedgerModule,
     SalesOrdersModule,
+    ProjectsModule,
+    PmModule,
+    TimesheetsModule,
+    ChangeRequestsModule,
+    UatModule,
     PaymentsModule,
     PaymentProofsModule,
     ReceivablesModule,
@@ -102,6 +113,7 @@ import { UsersModule } from './platform/users/users.module';
     VendorPortalModule,
     VendorPortalInboxModule,
     PortalAccessModule,
+    PortalProjectsModule,
     // P4: procurement master data and requests.
     VendorsModule,
     PartyImportsModule,

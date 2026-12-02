@@ -1,0 +1,26 @@
+.bar,
+.popover,
+.form {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+.row,
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-content-gap);
+}
+.row > * {
+  max-width: 100%;
+}
+.popover {
+  background: var(--dropdown-bg);
+  color: var(--dropdown-text);
+  border: var(--border-width-thin) solid var(--dropdown-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-section);
+  padding: var(--spacing-content-gap);
+  max-height: calc(100dvh - var(--spacing-section));
+  overflow-y: auto;
+}

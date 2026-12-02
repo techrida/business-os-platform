@@ -57,6 +57,10 @@ export const ZITADEL_ENDPOINTS = {
   // VERIFIED path and body (seed createProjectGrant). UNVERIFIED: that a duplicate answers HTTP 409
   // (Connect maps already_exists to 409) and that the provisioner may grant the project.
   createProjectGrant: '/zitadel.project.v2.ProjectService/CreateProjectGrant',
+  // VERIFIED path and body (seed listProjectGrants).
+  listProjectGrants: '/zitadel.project.v2.ProjectService/ListProjectGrants',
+  // VERIFIED path and body (seed updateProjectGrant).
+  updateProjectGrant: '/zitadel.project.v2.ProjectService/UpdateProjectGrant',
   // VERIFIED path and bodies (seed ensureOrgLoginPolicyNoRegister, management v1 at v4.20.1): GET =
   // GetLoginPolicy, POST = AddCustomLoginPolicy, PUT = UpdateCustomLoginPolicy, on the org named by the
   // `x-zitadel-orgid` header. UNVERIFIED with this client's PAT (needs policy.write on the customer org).
@@ -199,6 +203,16 @@ const EQ_QUERY = 'TEXT_QUERY_METHOD_EQUALS';
 const ProjectList = z.object({
   projects: z.array(z.object({ projectId: Str.min(1), name: Str })).default([]),
 });
+const ProjectGrantList = z.object({
+  projectGrants: z
+    .array(
+      z.object({
+        grantedOrganizationId: Str,
+        grantedRoleKeys: z.array(Str).default([]),
+      }),
+    )
+    .default([]),
+});
 // VERIFIED: id and roles[].key (seed). UNVERIFIED: which field names the grant's org.
 const AuthorizationList = z.object({
   authorizations: z
@@ -328,6 +342,8 @@ function toUser(u: UserShape): ZitadelUser {
 const ROLE_KEY_SET: ReadonlySet<string> = new Set(ROLE_KEYS);
 
 const PAGE_SIZE = 100;
+/** The most grant pages ensureProjectGrant reads looking for one org (100 000 orgs). */
+const GRANT_PAGES_MAX = 1000;
 
 @Injectable()
 export class ZitadelAdminClient {
@@ -465,19 +481,55 @@ export class ZitadelAdminClient {
 
   /**
    * Grants our project to `zitadelOrgId` with `roles`, so users of that org can hold those roles (the seed
-   * does the same for its customer and vendor orgs). An existing grant counts as done: it is left as it is.
+   * does the same for its customer and vendor orgs). An older customer grant may allow only customer_user:
+   * widen it to both customer roles on a duplicate instead of assuming it already supports customer_admin.
    */
   async ensureProjectGrant(zitadelOrgId: string, roles: readonly RoleKey[]): Promise<void> {
+    const grant = {
+      projectId: await this.bosProjectId(),
+      grantedOrganizationId: zitadelOrgId,
+      roleKeys: [...new Set(roles)].sort(),
+    };
     try {
-      await this.post(ZITADEL_ENDPOINTS.createProjectGrant, {
-        projectId: await this.bosProjectId(),
-        grantedOrganizationId: zitadelOrgId,
-        roleKeys: [...new Set(roles)].sort(),
-      });
+      await this.post(ZITADEL_ENDPOINTS.createProjectGrant, grant);
     } catch (error) {
-      if (error instanceof ZitadelHttpError && error.status === 409) return;
-      throw error;
+      if (!(error instanceof ZitadelHttpError && error.status === 409)) throw error;
+      const existing = await this.findProjectGrant(grant.projectId, zitadelOrgId);
+      // A duplicate alone does not prove what the grant contains. Refuse if it cannot be read.
+      if (!existing) throw error;
+      if (grant.roleKeys.every((role) => existing.grantedRoleKeys.includes(role))) return;
+      // Widen only: never revoke roles already allowed for the org.
+      await this.post(ZITADEL_ENDPOINTS.updateProjectGrant, {
+        ...grant,
+        roleKeys: [...new Set([...existing.grantedRoleKeys, ...grant.roleKeys])].sort(),
+      });
     }
+  }
+
+  /**
+   * The project's grant to `zitadelOrgId`, read a page at a time: every customer and vendor org holds a grant on the
+   * one project, so the first page alone can miss this org. UNVERIFIED: the v2 `pagination` field (offset, limit,
+   * asc). Should ZITADEL ignore it and answer the same page again, the walk stops at the first page that brings no
+   * grant it has not seen, and it never reads more than GRANT_PAGES_MAX pages.
+   */
+  private async findProjectGrant(projectId: string, zitadelOrgId: string) {
+    const seen = new Set<string>();
+    for (let page = 0; page < GRANT_PAGES_MAX; page++) {
+      const grants = parse(
+        ProjectGrantList,
+        await this.post(ZITADEL_ENDPOINTS.listProjectGrants, {
+          pagination: { offset: String(page * PAGE_SIZE), limit: PAGE_SIZE, asc: true },
+          filters: [{ inProjectIdsFilter: { ids: [projectId] } }],
+        }),
+        'ListProjectGrants',
+      ).projectGrants;
+      const found = grants.find((g) => g.grantedOrganizationId === zitadelOrgId);
+      if (found) return found;
+      const fresh = grants.filter((g) => !seen.has(g.grantedOrganizationId));
+      if (grants.length < PAGE_SIZE || fresh.length === 0) return undefined;
+      for (const g of fresh) seen.add(g.grantedOrganizationId);
+    }
+    return undefined;
   }
 
   /** The user of `zitadelOrgId` whose username is exactly `username`, or null. */

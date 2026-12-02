@@ -124,6 +124,30 @@ describe('route policy sweep on the real AppModule', () => {
       // The count guards against a scan that silently finds no controllers.
       const discovery = new DiscoveryService(moduleRef.get(ModulesContainer, { strict: false }));
       expect(discovery.getControllers().length).toBeGreaterThan(5);
+      const names = discovery.getControllers().map((controller) => controller.metatype?.name);
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'ProjectsController',
+          'HandoversController',
+          'BudgetsController',
+          'PmMilestonesController',
+          'PmWorkItemsController',
+          'PmStatesController',
+          'PmLabelsController',
+          'PmCyclesController',
+          'PmViewsController',
+          'PmWorkItemActivityController',
+          'PmWorkItemViewsController',
+          'PmPortalCommentsController',
+          'TimesheetsController',
+        ]),
+      );
+      const { DELIVERY_BILLING_PORT } =
+        await import('../../modules/pm/milestones/delivery-billing.port');
+      const port = moduleRef.get<
+        import('../../modules/pm/milestones/delivery-billing.port').DeliveryBillingPort
+      >(DELIVERY_BILLING_PORT, { strict: false });
+      expect(typeof port.markBillableFromDelivery).toBe('function');
       expect(findUnmarkedRoutes(moduleRef)).toEqual([]);
       expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
     } finally {
