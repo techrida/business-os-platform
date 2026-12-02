@@ -256,9 +256,21 @@ test('an unknown, empty or multi-line BOS_EDGE_MODE is refused before compose ru
       /BOS_EDGE_MODE in the env file must be edge, proxy or standalone/,
     ],
     ['BOS_EDGE_MODE="proxy\nstandalone"\n', /BOS_EDGE_MODE in the env file has a multi-line value/],
-    ['BOS_EDGE_MODE=proxy\nBIND_ADDR=\n', /BIND_ADDR must be one IPv4 address in proxy mode/],
-    ['BOS_EDGE_MODE=proxy\nBIND_ADDR=::\n', /BIND_ADDR must be one IPv4 address in proxy mode/],
-    ["BOS_EDGE_MODE=proxy\nBIND_ADDR='[::]'\n", /BIND_ADDR must be one IPv4 address in proxy mode/],
+    [
+      'BOS_EDGE_MODE=proxy\nBIND_ADDR=\n',
+      /BIND_ADDR must be one literal IPv4 address in proxy mode/,
+    ],
+    [
+      'BOS_EDGE_MODE=proxy\nBIND_ADDR=::\n',
+      /BIND_ADDR must be one literal IPv4 address in proxy mode/,
+    ],
+    [
+      "BOS_EDGE_MODE=proxy\nBIND_ADDR='[::]'\n",
+      /BIND_ADDR must be one literal IPv4 address in proxy mode/,
+    ],
+    ['BOS_EDGE_MODE=proxy\nBIND_ADDR=${HOST_BIND}\n', /BIND_ADDR must be one literal IPv4 address/],
+    ['BOS_EDGE_MODE=proxy\nBIND_ADDR=127.0.0.256\n', /BIND_ADDR must be one literal IPv4 address/],
+    ['BOS_EDGE_MODE=proxy\nBIND_ADDR=localhost\n', /BIND_ADDR must be one literal IPv4 address/],
   ]) {
     const r = run('2.40.3', { envText });
     assert.equal(r.status, 2, JSON.stringify(envText));
