@@ -613,15 +613,6 @@ function isLocalPath(value: string): boolean {
  * later redirect may decode the value again. The URL-normalised result is checked last, since
  * dot segments can collapse a harmless-looking input (`/a/..//evil`) into `//evil`.
  */
-/**
- * Where a signed-out visitor goes to sign in: the login route, with the page they asked for as `returnTo` when it
- * passes `safeReturnTo`, else `fallback`.
- */
-export function signInPath(requested: string | null, fallback = '/'): string {
-  const path = safeReturnTo(requested);
-  return `/auth/login?returnTo=${encodeURIComponent(path === '/' ? fallback : path)}`;
-}
-
 export function safeReturnTo(raw: string | null | undefined): string {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_RETURN_TO_LENGTH) return '/';
   if (!isLocalPathAtEveryDecoding(raw)) return '/';
@@ -640,6 +631,15 @@ export function safeReturnTo(raw: string | null | undefined): string {
   // Normalising can expose a new prefix: `/.%2e/%2fevil` becomes `/%2fevil`, which decodes to
   // `//evil`. So the output gets the same layered check as the input.
   return isLocalPathAtEveryDecoding(normalised) ? normalised : '/';
+}
+
+/**
+ * Where a signed-out visitor goes to sign in: the login route, with the page they asked for as `returnTo` when it
+ * passes `safeReturnTo`, else `fallback`.
+ */
+export function signInPath(requested: string | null, fallback = '/'): string {
+  const path = safeReturnTo(requested);
+  return `/auth/login?returnTo=${encodeURIComponent(path === '/' ? fallback : path)}`;
 }
 
 const ESCAPE_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
