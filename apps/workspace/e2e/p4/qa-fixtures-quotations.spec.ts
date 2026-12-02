@@ -84,7 +84,7 @@ async function buildQuotation(page: Page, opportunityId: string, submit: boolean
   await add.getByLabel('Title').fill('QA fixture implementation');
   await page.getByRole('option', { name: 'Add "QA fixture implementation"', exact: true }).click();
   await add.getByRole('combobox', { name: 'Unit', exact: true }).fill('lot');
-  await page.getByRole('option', { name: 'Add "lot"', exact: true }).click();
+  await page.getByRole('option', { name: 'lot', exact: true }).click();
   await add.getByRole('spinbutton', { name: 'Quantity' }).fill('1');
   await add.getByRole('textbox', { name: /^Rate \(/ }).fill('50000');
   await chooseOption(selectByLabel(add, 'Tax code'), { index: 0 });
