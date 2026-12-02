@@ -5,10 +5,12 @@ import {
   collectEnvUsage,
   diffKeys,
   envKeySet,
+  mergeEnvUsage,
   migrationChanges,
   parseEnvExample,
   parseInterpolations,
   parseMakeProdEnvKeys,
+  parseMakeProdEnvOptionalKeys,
   releaseNotesVars,
   renderTemplate,
 } from './lib.mjs';
@@ -262,4 +264,55 @@ test('env key diff between releases', () => {
 test('renderTemplate fails on a placeholder without a value', () => {
   assert.equal(renderTemplate('a {{tag}} b', { tag: 'v1' }), 'a v1 b');
   assert.throws(() => renderTemplate('{{nope}}', {}), /nope/);
+});
+
+// The bundle ships two alternative models (edge and standalone): a key only one of them requires is optional overall.
+test('mergeEnvUsage requires a key only when every model requires it, and keeps every user', () => {
+  const edge = collectEnvUsage({
+    services: { api: { environment: { A: '${AUTH_HOST:?set}', T: '${CADDY_TLS:-internal}' } } },
+  });
+  const standalone = collectEnvUsage({
+    services: {
+      api: { environment: { A: '${AUTH_HOST:?set}' } },
+      caddy: {
+        environment: { T: '${CADDY_ACME_EMAIL:?set it}', P: '${STANDALONE_TRUSTED_PROXIES:-}' },
+      },
+    },
+  });
+  const merged = mergeEnvUsage([edge, standalone]);
+  assert.equal(merged.get('AUTH_HOST').required, true);
+  assert.equal(merged.get('CADDY_ACME_EMAIL').required, false);
+  assert.equal(merged.get('STANDALONE_TRUSTED_PROXIES').required, false);
+  assert.equal(merged.get('CADDY_TLS').required, false);
+  assert.deepEqual([...merged.get('CADDY_ACME_EMAIL').users], ['service caddy']);
+  // One model alone keeps its own markers.
+  assert.equal(mergeEnvUsage([standalone]).get('CADDY_ACME_EMAIL').required, true);
+});
+
+test('optional_key keys reach env.example marked optional, even when no compose file reads them', () => {
+  const script = `${MAKE_PROD_ENV}optional_key() { set_key "$@"; }
+optional_key ZITADEL_SMTP_USER "$(literal "$u")"
+if [ -n "$m" ]; then
+  optional_key BOS_EDGE_MODE "$mode"
+fi
+`;
+  const optional = parseMakeProdEnvOptionalKeys(script);
+  assert.deepEqual([...optional].sort(), ['BOS_EDGE_MODE', 'ZITADEL_SMTP_USER']);
+  assert.equal(parseMakeProdEnvKeys(script).has('BOS_EDGE_MODE'), false);
+  const { text, violations } = buildEnvExample({
+    usage: collectEnvUsage({ services: {} }),
+    exampleKeys: parseEnvExample(ENV_EXAMPLE),
+    prodEnvKeys: parseMakeProdEnvKeys(script),
+    optionalEnvKeys: optional,
+    tag: 'v1.0.0',
+  });
+  assert.deepEqual(violations, []);
+  const lines = text.split('\n');
+  assert.equal(lines[lines.indexOf('BOS_EDGE_MODE=') - 1], '# optional');
+  assert.match(
+    lines[lines.indexOf('BOS_EDGE_MODE=') - 2],
+    /Set by infra\/scripts\/make-prod-env\.sh/,
+  );
+  assert.equal(lines[lines.indexOf('AUTH_HOST=') - 1], '# required');
+  assert.ok(envKeySet('', script).has('BOS_EDGE_MODE'), 'release notes diff the optional keys too');
 });
