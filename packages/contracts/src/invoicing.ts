@@ -132,7 +132,7 @@ export type PartySnapshot = z.infer<typeof PartySnapshotSchema>;
  */
 export const InvoiceDtoSchema = z
   .object({
-    supplyType: SupplyTypeSchema.nullish().transform((value) => value ?? null),
+    supplyType: SupplyTypeSchema.nullish().default(null),
     id: z.guid(),
     kind: InvoiceKindSchema,
     status: InvoiceStatusSchema,
@@ -345,8 +345,7 @@ export const CreateProformaBodySchema = z
     salesOrderId: z.guid().optional(),
     dueDate: isoDate.optional(),
     lines: z.array(InvoiceLineInputSchema).min(1).max(200),
-  })
-  ;
+  });
 export type CreateProformaBody = z.infer<typeof CreateProformaBodySchema>;
 
 /** Edit a draft or returned invoice. Dates, number and totals are not editable: the server computes them. */
@@ -426,7 +425,7 @@ export type DebitNoteBody = z.infer<typeof DebitNoteBodySchema>;
  * allocations, so it is read through the settlement view, not stored on the invoice.
  */
 export const CustomerInvoiceViewSchema = z.strictObject({
-  supplyType: SupplyTypeSchema.nullish().transform((value) => value ?? null),
+  supplyType: SupplyTypeSchema.nullish().default(null),
   id: z.guid(),
   kind: z.enum(['tax_invoice', 'credit_note', 'debit_note']),
   number: z.string().min(1).max(40),

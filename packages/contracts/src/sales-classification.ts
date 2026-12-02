@@ -28,7 +28,7 @@ export const LineClassificationInput = {
   hsCode: HsCodeInputSchema.optional(),
 };
 export const LineClassificationDto = {
-  kind: SupplyKindSchema.nullish().transform((value) => value ?? null),
-  hsCode: z.string().nullish().transform((value) => value ?? null),
-  hsDescription: z.string().nullish().transform((value) => value ?? null),
+  kind: SupplyKindSchema.nullish().default(null),
+  hsCode: z.string().nullish().default(null),
+  hsDescription: z.string().nullish().default(null),
 };

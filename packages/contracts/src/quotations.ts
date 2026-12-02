@@ -578,7 +578,7 @@ export type QuotationVersionDto = z.infer<typeof QuotationVersionDtoSchema>;
 
 /** The parent. Its status is derived from the current version, never stored twice (A2 D2). */
 export const QuotationDtoSchema = z.object({
-  supplyType: SupplyTypeSchema.nullish().transform((value) => value ?? null),
+  supplyType: SupplyTypeSchema.nullish().default(null),
   id: z.guid(),
   number: z.string().min(1).max(32),
   customerId: z.guid(),

@@ -155,7 +155,7 @@ export type SalesOrderEvidenceDto = z.infer<typeof SalesOrderEvidenceDtoSchema>;
 /** The order header. Number, fiscal year and confirmation time exist from `confirmed` on. */
 export const SalesOrderDtoSchema = z
   .object({
-    supplyType: SupplyTypeSchema.nullish().transform((value) => value ?? null),
+    supplyType: SupplyTypeSchema.nullish().default(null),
     id: z.guid(),
     number: z.string().min(1).max(40).nullable(),
     fiscalYear: z.string().min(1).nullable(),

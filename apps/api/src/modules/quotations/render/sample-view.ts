@@ -16,6 +16,7 @@ export function sampleQuotationView(): CustomerQuotationView {
   const taxable = '917700.00';
   const vat = '119301.00';
   return {
+    supplyType: null,
     id: '00000000-0000-4000-8000-000000000001',
     number: 'QT-2083/84-00001',
     revisionNo: 1,
