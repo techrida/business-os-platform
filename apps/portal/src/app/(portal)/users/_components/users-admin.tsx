@@ -1,6 +1,10 @@
 'use client';
 
-import type { PortalCompanyUser, PortalDisplay } from '@bos/contracts';
+import {
+  PortalCompanyUserSchema,
+  type PortalCompanyUser,
+  type PortalDisplay,
+} from '@bos/contracts';
 import { useState } from 'react';
 
 import pageStyles from '@/components/portal/page.module.css';
@@ -62,6 +66,17 @@ export function UsersAdmin({
     (u) => u.role === 'customer_admin' && u.status === 'active',
   ).length;
   const { day } = displayFormat(display);
+  // Reload the list after the server says a row changed under us. A failed reload keeps the old list.
+  async function reload() {
+    try {
+      const response = await fetch('/api/users', { cache: 'no-store' });
+      if (!response.ok) return;
+      const parsed = PortalCompanyUserSchema.array().safeParse(await response.json());
+      if (parsed.success) setUsers(parsed.data);
+    } catch {
+      // The error toast already shown is enough.
+    }
+  }
   return (
     <main className={pageStyles.main}>
       <header className={styles.header}>
@@ -165,6 +180,10 @@ export function UsersAdmin({
           onCancelled={(result) => {
             if (!result.ok) {
               addToast('error', result.message);
+              if (result.stale) {
+                setAction(null);
+                void reload();
+              }
               return;
             }
             setUsers((current) => current.filter((u) => u.id !== result.userId));
