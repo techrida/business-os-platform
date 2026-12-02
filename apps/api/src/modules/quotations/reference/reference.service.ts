@@ -9,9 +9,16 @@
 // - "retired options stay retired": an inactive payment term is not offered (a saved quote keeps its FK).
 import { formatHsCode, type SalesLineOptions } from '@bos/contracts';
 import type { PaymentTerm, Permission, TaxCode, WithholdingCode } from '@bos/contracts';
-import { salesUnits, hsCodes, paymentTerms, withholdingCodes } from '@bos/db';
+import {
+  salesLineTitles,
+  salesLineDefaults,
+  salesUnits,
+  hsCodes,
+  paymentTerms,
+  withholdingCodes,
+} from '@bos/db';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
 
 import { readSetting } from '../../../platform/settings/settings.service';
 import { requestTx } from '../../../platform/db/tx';
@@ -48,16 +55,36 @@ export class ReferenceService {
   async salesLineOptions(): Promise<SalesLineOptions> {
     this.assertAnyOf(['quotation.read', 'invoice.read', 'invoice.draft']);
     const { scope } = requestTx();
-    const [units, codes, policy] = await Promise.all([
-      this.db.select({ code: salesUnits.code }).from(salesUnits)
-        .where(and(eq(salesUnits.tenantId, scope.tenantId), isNull(salesUnits.retiredAt)))
-        .orderBy(asc(salesUnits.code)),
-      this.db.select({ code: hsCodes.code, description: hsCodes.description }).from(hsCodes)
-        .where(and(eq(hsCodes.tenantId, scope.tenantId), isNull(hsCodes.retiredAt)))
-        .orderBy(asc(hsCodes.code)),
+    const [titles, defaults, units, codes, policy] = await Promise.all([
+      this.db
+        .select({ title: salesLineTitles.title })
+        .from(salesLineTitles)
+        .where(eq(salesLineTitles.tenantId, scope.tenantId))
+        .orderBy(desc(salesLineTitles.createdAt), desc(salesLineTitles.id)),
+      this.db
+        .select({
+          title: salesLineDefaults.title,
+          hsCode: salesLineDefaults.hsCode,
+          unit: salesLineDefaults.unit,
+        })
+        .from(salesLineDefaults)
+        .where(eq(salesLineDefaults.tenantId, scope.tenantId))
+        .orderBy(desc(salesLineDefaults.createdAt), desc(salesLineDefaults.id)),
+      this.db
+        .select({ code: salesUnits.code })
+        .from(salesUnits)
+        .where(eq(salesUnits.tenantId, scope.tenantId))
+        .orderBy(desc(salesUnits.createdAt), desc(salesUnits.id)),
+      this.db
+        .select({ code: hsCodes.code, description: hsCodes.description })
+        .from(hsCodes)
+        .where(eq(hsCodes.tenantId, scope.tenantId))
+        .orderBy(desc(hsCodes.createdAt), desc(hsCodes.id)),
       readSetting(this.db, scope, 'tax.hs_code'),
     ]);
     return {
+      titles: titles.map((row) => row.title),
+      defaults,
       units: units.map((unit) => unit.code),
       hsCodes: codes.map((row) => ({ ...row, display: formatHsCode(row.code) })),
       hsMode: policy.value.mode,

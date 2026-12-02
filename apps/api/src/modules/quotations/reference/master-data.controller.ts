@@ -3,6 +3,11 @@
 // (settings.finance.write or admin.settings.write), so they carry @AnyAuthenticated and the service checks the
 // grant before reading or writing anything.
 import {
+  DeleteSalesReferenceBodySchema,
+  CreateSalesLineTitleBodySchema,
+  UpdateSalesLineTitleBodySchema,
+  CreateSalesLineDefaultBodySchema,
+  UpdateSalesLineDefaultBodySchema,
   ChangeTaxCodeBodySchema,
   CreatePaymentTermBodySchema,
   CreateTaxCodeBodySchema,
@@ -21,6 +26,7 @@ import {
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   NotFoundException,
@@ -149,5 +155,121 @@ export class MasterDataController {
   ): Promise<AdminHsCode> {
     this.masterData.assertEditor();
     return this.masterData.updateHsCode(id, parseOr400(UpdateHsCodeBodySchema, body));
+  }
+
+  @Delete('units/:id')
+  @HttpCode(204)
+  @AnyAuthenticated()
+  deleteUnit(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.masterData.assertEditor();
+    return this.masterData.deleteReference(
+      'salesUnits',
+      id,
+      parseOr400(DeleteSalesReferenceBodySchema, body).expectedVersion,
+    );
+  }
+
+  @Delete('hs-codes/:id')
+  @HttpCode(204)
+  @AnyAuthenticated()
+  deleteHsCode(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.masterData.assertEditor();
+    return this.masterData.deleteReference(
+      'hsCodes',
+      id,
+      parseOr400(DeleteSalesReferenceBodySchema, body).expectedVersion,
+    );
+  }
+
+  @Post('sales-line-titles')
+  @AnyAuthenticated()
+  createSalesLineTitle(@Body() body: unknown) {
+    this.masterData.assertEditor();
+    return this.masterData.createSalesLineTitle(parseOr400(CreateSalesLineTitleBodySchema, body));
+  }
+
+  @Patch('sales-line-titles/:id')
+  @AnyAuthenticated()
+  updateSalesLineTitle(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.masterData.assertEditor();
+    return this.masterData.updateSalesLineTitle(
+      id,
+      parseOr400(UpdateSalesLineTitleBodySchema, body),
+    );
+  }
+
+  @Get('sales-line-titles')
+  @AnyAuthenticated()
+  listSalesLineTitles() {
+    return this.masterData.listSalesLineTitles();
+  }
+
+  @Delete('sales-line-titles/:id')
+  @HttpCode(204)
+  @AnyAuthenticated()
+  deleteSalesLineTitle(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.masterData.assertEditor();
+    return this.masterData.deleteReference(
+      'salesLineTitles',
+      id,
+      parseOr400(DeleteSalesReferenceBodySchema, body).expectedVersion,
+    );
+  }
+
+  @Post('sales-line-defaults')
+  @AnyAuthenticated()
+  createSalesLineDefault(@Body() body: unknown) {
+    this.masterData.assertEditor();
+    return this.masterData.createSalesLineDefault(
+      parseOr400(CreateSalesLineDefaultBodySchema, body),
+    );
+  }
+
+  @Patch('sales-line-defaults/:id')
+  @AnyAuthenticated()
+  updateSalesLineDefault(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.masterData.assertEditor();
+    return this.masterData.updateSalesLineDefault(
+      id,
+      parseOr400(UpdateSalesLineDefaultBodySchema, body),
+    );
+  }
+
+  @Get('sales-line-defaults')
+  @AnyAuthenticated()
+  listSalesLineDefaults() {
+    return this.masterData.listSalesLineDefaults();
+  }
+
+  @Delete('sales-line-defaults/:id')
+  @HttpCode(204)
+  @AnyAuthenticated()
+  deleteSalesLineDefault(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.masterData.assertEditor();
+    return this.masterData.deleteReference(
+      'salesLineDefaults',
+      id,
+      parseOr400(DeleteSalesReferenceBodySchema, body).expectedVersion,
+    );
+  }
+
+  @Get('sales-line-suggestions')
+  @AnyAuthenticated()
+  listSuggestions() {
+    return this.masterData.listSuggestions();
+  }
+
+  @Delete('sales-line-suggestions/:id')
+  @HttpCode(204)
+  @AnyAuthenticated()
+  clearSuggestion(@Param('id', ParseUUIDPipe) id: string) {
+    return this.masterData.resolveSuggestion(id, false);
+  }
+
+  @Post('sales-line-suggestions/:id/add')
+  @HttpCode(204)
+  @AnyAuthenticated()
+  addSuggestion(@Param('id', ParseUUIDPipe) id: string) {
+    return this.masterData.resolveSuggestion(id, true);
   }
 }

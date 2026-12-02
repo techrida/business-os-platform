@@ -216,10 +216,7 @@ it('backfills exact units by tenant without rewriting legacy snapshots', async (
   const seeds = 'pcs nos set box lot hour day week month year job visit kg m ltr'.split(' ');
   for (const org of [scope, other]) {
     const rows = (
-      await app.query(
-        'SELECT code FROM app.sales_units WHERE tenant_id=$1',
-        [org.tenantId],
-      )
+      await app.query('SELECT code FROM app.sales_units WHERE tenant_id=$1', [org.tenantId])
     ).rows;
     expect(rows.map((row) => row.code).sort()).toEqual([...seeds].sort());
   }
@@ -273,11 +270,18 @@ it('preserves document types and reference identities and enforces the HS tuple'
   );
   for (const table of ['sales_units', 'hs_codes']) {
     const code = table === 'hs_codes' ? '8471' : 'pcs';
-    await exec(scope, `UPDATE app.${table} SET code='1234' WHERE tenant_id=$1 AND code=$2`, [scope.tenantId, code]);
-    await exec(scope, `DELETE FROM app.${table} WHERE tenant_id=$1 AND code='1234'`, [scope.tenantId]);
-
+    await exec(scope, `UPDATE app.${table} SET code='1234' WHERE tenant_id=$1 AND code=$2`, [
+      scope.tenantId,
+      code,
+    ]);
+    await exec(scope, `DELETE FROM app.${table} WHERE tenant_id=$1 AND code='1234'`, [
+      scope.tenantId,
+    ]);
   }
-  await exec(scope, "UPDATE app.quotation_lines SET supply_kind='goods',hs_code='8471',hs_description=NULL");
+  await exec(
+    scope,
+    "UPDATE app.quotation_lines SET supply_kind='goods',hs_code='8471',hs_description=NULL",
+  );
   for (const [kind, code, description] of [
     ['goods', null, 'Computer'],
     ['service', '8471', 'Computer'],

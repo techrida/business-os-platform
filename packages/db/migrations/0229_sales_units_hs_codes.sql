@@ -13,8 +13,7 @@ CREATE TABLE IF NOT EXISTS app.sales_units (
  version integer NOT NULL DEFAULT 1 CHECK (version >= 1),
  created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),
- UNIQUE (tenant_id,id),
- UNIQUE (tenant_id,code)
+ UNIQUE (tenant_id,id)
 );
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.hs_codes (
@@ -37,7 +36,7 @@ SELECT audit.attach('app.hs_codes');
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.sales_line_titles (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL REFERENCES app.tenants(id),
- title text NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 300),
+ title text NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 500),
  created_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1 CHECK (version >= 1), updated_at timestamptz NOT NULL DEFAULT now()
 );
 --> statement-breakpoint
@@ -72,7 +71,7 @@ BEGIN
    PERFORM set_config('bos.organization_id', tenant.entity::text, true);
    INSERT INTO app.sales_units (tenant_id,code)
    SELECT tenant.id, unnest(ARRAY['pcs','nos','set','box','lot','hour','day','week','month','year','job','visit','kg','m','ltr'])
-   ON CONFLICT (tenant_id,code) DO NOTHING;
+   ON CONFLICT DO NOTHING;
 
    WITH legacy(code) AS (
      SELECT uom FROM app.quotation_lines WHERE tenant_id=tenant.id

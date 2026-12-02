@@ -12,15 +12,23 @@ const referenceColumns = () => ({
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const salesUnits = appSchema.table('sales_units', { ...referenceColumns(), code: text('code').notNull() }, (t) => [
-  unique().on(t.tenantId, t.id),
-  unique().on(t.tenantId, t.code),
-  uniqueIndex('sales_units_folded_code_idx').on(t.tenantId, sql`lower(${t.code})`),
-  check('sales_units_version_check', sql`${t.version} >= 1`),
-]);
+export const salesUnits = appSchema.table(
+  'sales_units',
+  { ...referenceColumns(), code: text('code').notNull() },
+  (t) => [
+    unique().on(t.tenantId, t.id),
+    check('sales_units_code_check', sql`length(trim(${t.code})) BETWEEN 1 AND 20`),
+    uniqueIndex('sales_units_folded_code_idx').on(t.tenantId, sql`lower(${t.code})`),
+    check('sales_units_version_check', sql`${t.version} >= 1`),
+  ],
+);
 export const hsCodes = appSchema.table(
   'hs_codes',
-  { ...referenceColumns(), code: text('code').notNull(), description: text('description').notNull() },
+  {
+    ...referenceColumns(),
+    code: text('code').notNull(),
+    description: text('description').notNull(),
+  },
   (t) => [
     unique().on(t.tenantId, t.id),
     unique().on(t.tenantId, t.code),
@@ -30,20 +38,52 @@ export const hsCodes = appSchema.table(
   ],
 );
 
-export const salesLineTitles = appSchema.table('sales_line_titles', {
-  ...referenceColumns(), title: text('title').notNull(),
-}, (t) => [uniqueIndex('sales_line_titles_lookup_idx').on(t.tenantId, sql`lower(${t.title})`)]);
+export const salesLineTitles = appSchema.table(
+  'sales_line_titles',
+  {
+    ...referenceColumns(),
+    title: text('title').notNull(),
+  },
+  (t) => [
+    check('sales_line_titles_title_check', sql`length(trim(${t.title})) BETWEEN 1 AND 500`),
+    check('sales_line_titles_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('sales_line_titles_lookup_idx').on(t.tenantId, sql`lower(${t.title})`),
+  ],
+);
 
 const lineValues = () => ({
-  title: text('title').notNull(), hsCode: text('hs_code'), unit: text('unit').notNull(),
+  title: text('title').notNull(),
+  hsCode: text('hs_code'),
+  unit: text('unit').notNull(),
 });
-export const salesLineDefaults = appSchema.table('sales_line_defaults', {
-  ...referenceColumns(), ...lineValues(),
-}, (t) => [uniqueIndex('sales_line_defaults_lookup_idx').on(t.tenantId, sql`lower(${t.title})`)]);
+export const salesLineDefaults = appSchema.table(
+  'sales_line_defaults',
+  {
+    ...referenceColumns(),
+    ...lineValues(),
+  },
+  (t) => [
+    check('sales_line_defaults_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('sales_line_defaults_lookup_idx').on(t.tenantId, sql`lower(${t.title})`),
+  ],
+);
 
-export const salesLineSuggestions = appSchema.table('sales_line_suggestions', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  ...lineValues(),
-}, (t) => [uniqueIndex('sales_line_suggestions_lookup_idx').on(t.tenantId, sql`lower(${t.title})`, sql`coalesce(${t.hsCode}, '')`, sql`lower(${t.unit})`)]);
+export const salesLineSuggestions = appSchema.table(
+  'sales_line_suggestions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .references(() => tenants.id)
+      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    ...lineValues(),
+  },
+  (t) => [
+    uniqueIndex('sales_line_suggestions_lookup_idx').on(
+      t.tenantId,
+      sql`lower(${t.title})`,
+      sql`coalesce(${t.hsCode}, '')`,
+      sql`lower(${t.unit})`,
+    ),
+  ],
+);

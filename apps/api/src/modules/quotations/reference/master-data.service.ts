@@ -7,6 +7,10 @@
 // - Payment terms: days are fixed at creation, because sales orders, vendor bills and purchase requests read them
 //   from the term. The name can be corrected; a term is retired (no longer offered) or restored, never deleted.
 import {
+  type CreateSalesLineDefaultBody,
+  type UpdateSalesLineDefaultBody,
+  type CreateSalesLineTitleBody,
+  type UpdateSalesLineTitleBody,
   type AdminPaymentTerm,
   type AdminTaxCode,
   type ChangeTaxCodeBody,
@@ -25,7 +29,15 @@ import {
   type UpdateHsCodeBody,
   type UpdatePaymentTermBody,
 } from '@bos/contracts';
-import { hsCodes, salesUnits, paymentTerms, taxCodes } from '@bos/db';
+import {
+  salesLineDefaults,
+  salesLineTitles,
+  salesLineSuggestions,
+  hsCodes,
+  salesUnits,
+  paymentTerms,
+  taxCodes,
+} from '@bos/db';
 import {
   BadRequestException,
   ConflictException,
@@ -33,7 +45,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
@@ -50,7 +62,12 @@ import {
 } from './tax-code-periods';
 
 function toUnit(row: typeof salesUnits.$inferSelect): AdminUnit {
-  return { id: row.id, code: row.code, retired: row.retiredAt !== null, version: row.version };
+  return {
+    id: row.id,
+    code: row.code,
+    createdAt: row.createdAt.toISOString(),
+    version: row.version,
+  };
 }
 
 function toHsCode(row: typeof hsCodes.$inferSelect): AdminHsCode {
@@ -59,7 +76,7 @@ function toHsCode(row: typeof hsCodes.$inferSelect): AdminHsCode {
     code: row.code,
     description: row.description,
     display: formatHsCode(row.code),
-    retired: row.retiredAt !== null,
+    createdAt: row.createdAt.toISOString(),
     version: row.version,
   };
 }
@@ -447,7 +464,7 @@ export class MasterDataService {
       .select()
       .from(salesUnits)
       .where(eq(salesUnits.tenantId, scope.tenantId))
-      .orderBy(asc(salesUnits.code));
+      .orderBy(desc(salesUnits.createdAt), desc(salesUnits.id));
     return rows.map(toUnit);
   }
 
@@ -487,8 +504,7 @@ export class MasterDataService {
         if (!row)
           throw new NotFoundException({ code: 'not_found', message: 'Reference code not found' });
         const set: Partial<typeof salesUnits.$inferInsert> = { updatedAt: new Date() };
-        if (body.retired !== undefined)
-          set.retiredAt = body.retired ? (row.retiredAt ?? new Date()) : null;
+        if (body.code !== undefined) set.code = body.code;
 
         const updated = toUnit(
           await updateVersioned(tx, salesUnits, id, body.expectedVersion, set),
@@ -514,7 +530,7 @@ export class MasterDataService {
       .select()
       .from(hsCodes)
       .where(eq(hsCodes.tenantId, scope.tenantId))
-      .orderBy(asc(hsCodes.code));
+      .orderBy(desc(hsCodes.createdAt), desc(hsCodes.id));
     return rows.map(toHsCode);
   }
 
@@ -554,8 +570,7 @@ export class MasterDataService {
         if (!row)
           throw new NotFoundException({ code: 'not_found', message: 'Reference code not found' });
         const set: Partial<typeof hsCodes.$inferInsert> = { updatedAt: new Date() };
-        if (body.retired !== undefined)
-          set.retiredAt = body.retired ? (row.retiredAt ?? new Date()) : null;
+        if (body.code !== undefined) set.code = body.code;
         if (body.description !== undefined) set.description = body.description;
         const updated = toHsCode(await updateVersioned(tx, hsCodes, id, body.expectedVersion, set));
         await this.audit.record(tx, {
@@ -570,5 +585,211 @@ export class MasterDataService {
     } catch (error) {
       throw referenceConflict(error);
     }
+  }
+
+  async listSalesLineTitles() {
+    this.caller.assertEditor();
+    const { scope } = this.caller.current();
+    const rows = await this.db
+      .select()
+      .from(salesLineTitles)
+      .where(eq(salesLineTitles.tenantId, scope.tenantId))
+      .orderBy(desc(salesLineTitles.createdAt), desc(salesLineTitles.id));
+    return rows.map(({ tenantId, updatedAt, ...row }) => ({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+    }));
+  }
+
+  async createSalesLineTitle(body: CreateSalesLineTitleBody) {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const [row] = await tx
+          .insert(salesLineTitles)
+          .values({ ...body, tenantId: scope.tenantId })
+          .returning();
+        const { tenantId, updatedAt, ...result } = row!;
+        await this.audit.record(tx, {
+          action: 'sales-line-titles.created',
+          entityType: 'sales-line-titles',
+          entityId: result.id,
+          after: result,
+        });
+        return { ...result, createdAt: result.createdAt.toISOString() };
+      });
+    } catch (error) {
+      throw referenceConflict(error);
+    }
+  }
+
+  async updateSalesLineTitle(id: string, body: UpdateSalesLineTitleBody) {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const { expectedVersion, ...changes } = body;
+        const [before] = await tx
+          .select()
+          .from(salesLineTitles)
+          .where(and(eq(salesLineTitles.tenantId, scope.tenantId), eq(salesLineTitles.id, id)))
+          .for('update');
+        if (!before) throw new NotFoundException();
+        const row = await updateVersioned(tx, salesLineTitles, id, expectedVersion, {
+          ...changes,
+          updatedAt: new Date(),
+        });
+        const { tenantId, updatedAt, ...result } = row!;
+        await this.audit.record(tx, {
+          action: 'sales-line-titles.updated',
+          entityType: 'sales-line-titles',
+          entityId: result.id,
+          after: result,
+        });
+        return { ...result, createdAt: result.createdAt.toISOString() };
+      });
+    } catch (error) {
+      throw referenceConflict(error);
+    }
+  }
+
+  async listSalesLineDefaults() {
+    this.caller.assertEditor();
+    const { scope } = this.caller.current();
+    const rows = await this.db
+      .select()
+      .from(salesLineDefaults)
+      .where(eq(salesLineDefaults.tenantId, scope.tenantId))
+      .orderBy(desc(salesLineDefaults.createdAt), desc(salesLineDefaults.id));
+    return rows.map(({ tenantId, updatedAt, ...row }) => ({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+    }));
+  }
+
+  async createSalesLineDefault(body: CreateSalesLineDefaultBody) {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const [row] = await tx
+          .insert(salesLineDefaults)
+          .values({ ...body, tenantId: scope.tenantId })
+          .returning();
+        const { tenantId, updatedAt, ...result } = row!;
+        await this.audit.record(tx, {
+          action: 'sales-line-defaults.created',
+          entityType: 'sales-line-defaults',
+          entityId: result.id,
+          after: result,
+        });
+        return { ...result, createdAt: result.createdAt.toISOString() };
+      });
+    } catch (error) {
+      throw referenceConflict(error);
+    }
+  }
+
+  async updateSalesLineDefault(id: string, body: UpdateSalesLineDefaultBody) {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const { expectedVersion, ...changes } = body;
+        const [before] = await tx
+          .select()
+          .from(salesLineDefaults)
+          .where(and(eq(salesLineDefaults.tenantId, scope.tenantId), eq(salesLineDefaults.id, id)))
+          .for('update');
+        if (!before) throw new NotFoundException();
+        const row = await updateVersioned(tx, salesLineDefaults, id, expectedVersion, {
+          title: changes.title ?? before.title,
+          unit: changes.unit ?? before.unit,
+          hsCode: changes.hsCode === undefined ? before.hsCode : changes.hsCode,
+          updatedAt: new Date(),
+        });
+        const { tenantId, updatedAt, ...result } = row!;
+        await this.audit.record(tx, {
+          action: 'sales-line-defaults.updated',
+          entityType: 'sales-line-defaults',
+          entityId: result.id,
+          after: result,
+        });
+        return { ...result, createdAt: result.createdAt.toISOString() };
+      });
+    } catch (error) {
+      throw referenceConflict(error);
+    }
+  }
+
+  async deleteReference(
+    name: 'salesUnits' | 'hsCodes' | 'salesLineTitles' | 'salesLineDefaults',
+    id: string,
+    version: number,
+  ) {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    const table = { salesUnits, hsCodes, salesLineTitles, salesLineDefaults }[name];
+    await withTx(this.db, scope, actor, async (tx) => {
+      const where = and(eq(table.tenantId, scope.tenantId), eq(table.id, id));
+      const [before] = await tx.select().from(table).where(where).for('update');
+      if (!before) throw new NotFoundException();
+      if (before.version !== version)
+        throw new ConflictException({ code: 'conflict', message: 'The catalog row has changed' });
+      await tx.delete(table).where(where);
+      await this.audit.record(tx, {
+        action: name + '.deleted',
+        entityType: name,
+        entityId: id,
+        before,
+      });
+    });
+  }
+
+  async listSuggestions() {
+    this.caller.assertEditor();
+    const { scope } = this.caller.current();
+    const t = salesLineSuggestions;
+    return this.db
+      .select({ id: t.id, title: t.title, hsCode: t.hsCode, unit: t.unit, createdAt: t.createdAt })
+      .from(t)
+      .where(eq(t.tenantId, scope.tenantId))
+      .orderBy(desc(t.createdAt), desc(t.id));
+  }
+
+  async resolveSuggestion(id: string, add: boolean) {
+    this.caller.assertEditor();
+    const { scope, actor } = this.caller.current();
+    const tenantId = scope.tenantId;
+    await withTx(this.db, scope, actor, async (tx) => {
+      const where = and(
+        eq(salesLineSuggestions.tenantId, tenantId),
+        eq(salesLineSuggestions.id, id),
+      );
+      const [row] = await tx.select().from(salesLineSuggestions).where(where).for('update');
+      if (!row) return;
+      const { title, unit, hsCode } = row;
+      if (add) {
+        await tx.insert(salesLineTitles).values({ tenantId, title }).onConflictDoNothing();
+        await tx.insert(salesUnits).values({ tenantId, code: unit }).onConflictDoNothing();
+        if (hsCode)
+          await tx
+            .insert(hsCodes)
+            .values({ tenantId, code: hsCode, description: title.slice(0, 300) })
+            .onConflictDoNothing();
+        await tx.execute(sql`INSERT INTO app.sales_line_defaults (tenant_id,title,unit,hs_code)
+          VALUES (${tenantId},${title},${unit},${hsCode})
+          ON CONFLICT (tenant_id,lower(title)) DO UPDATE SET title=excluded.title,
+          unit=excluded.unit,hs_code=excluded.hs_code,updated_at=now(),version=sales_line_defaults.version+1`);
+      }
+      await tx.delete(salesLineSuggestions).where(where);
+      await this.audit.record(tx, {
+        action: add ? 'sales_line_suggestion.added' : 'sales_line_suggestion.cleared',
+        entityType: 'sales_line_suggestions',
+        entityId: id,
+        before: row,
+      });
+    });
   }
 }

@@ -17,7 +17,7 @@ import {
   TaxCodeSchema,
 } from '@bos/contracts';
 import { resolveTaxCode } from '@bos/money-rules';
-import { createTenantWithEntity,salesLineSuggestions,taxCodes } from '@bos/db';
+import { createTenantWithEntity, salesLineSuggestions, taxCodes } from '@bos/db';
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { and, eq, sql } from 'drizzle-orm';
@@ -30,7 +30,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../../../app.setup';
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
-import { systemActor,withTx } from '../../../platform/db/tx';
+import { systemActor, withTx } from '../../../platform/db/tx';
 import { ErrorBodyFilter } from '../../../platform/tenancy/error-body.filter';
 import { startHarness, type Harness } from '../../leads/test/harness';
 import { loadTaxCodePeriods } from '../pricing/tax-codes.resolver';
@@ -309,68 +309,144 @@ describe('sales classification lists', () => {
     const created = await request(baseUrl).post(units).send({ code: 'pallet' }).expect(201);
     await request(baseUrl).post(units).send({ code: 'PALLET' }).expect(409);
     const path = units + '/' + created.body.id;
-    const retired = await request(baseUrl).patch(path).send({ code: 'crate', expectedVersion: 1 }).expect(200);
+    const retired = await request(baseUrl)
+      .patch(path)
+      .send({ code: 'crate', expectedVersion: 1 })
+      .expect(200);
     expect(retired.body).toMatchObject({ code: 'crate', version: 2 });
     await request(baseUrl).delete(path).send({ expectedVersion: 1 }).expect(409);
     await request(baseUrl).delete(path).send({ expectedVersion: 2 }).expect(204);
     const codes = '/v1/admin/hs-codes';
-    const hs = await request(baseUrl).post(codes).send({ code: '8471.30.00', description: 'Computers' }).expect(201);
+    const hs = await request(baseUrl)
+      .post(codes)
+      .send({ code: '8471.30.00', description: 'Computers' })
+      .expect(201);
     expect(hs.body).toMatchObject({ code: '84713000', display: '8471.30.00', version: 1 });
-    const changed = await request(baseUrl).patch(codes + '/' + hs.body.id)
-      .send({ description: 'Portable computers', code: '12345', expectedVersion: 1 }).expect(200);
-    expect(changed.body).toMatchObject({ code: '12345', version: 2, description: 'Portable computers' });
+    const changed = await request(baseUrl)
+      .patch(codes + '/' + hs.body.id)
+      .send({ description: 'Portable computers', code: '12345', expectedVersion: 1 })
+      .expect(200);
+    expect(changed.body).toMatchObject({
+      code: '12345',
+      version: 2,
+      description: 'Portable computers',
+    });
   });
 });
 
 it('promotes a suggestion once, updates its default and clears a separate suggestion', async () => {
-  const {scope,actor}=h.caller.current();
-  const insert=(title:string,unit:string)=>withTx(h.db,scope,actor,async tx=>
-    (await tx.insert(salesLineSuggestions).values({tenantId:scope.tenantId,title,unit,hsCode:'85176200'}).returning())[0]!.id);
-  const base='/v1/admin/sales-line-suggestions';
-  const first=await insert('Network hardware','roll');
+  const { scope, actor } = h.caller.current();
+  const insert = (title: string, unit: string) =>
+    withTx(
+      h.db,
+      scope,
+      actor,
+      async (tx) =>
+        (
+          await tx
+            .insert(salesLineSuggestions)
+            .values({ tenantId: scope.tenantId, title, unit, hsCode: '85176200' })
+            .returning()
+        )[0]!.id,
+    );
+  const base = '/v1/admin/sales-line-suggestions';
+  const first = await insert('Network hardware', 'roll');
   expect((await request(baseUrl).get(base).expect(200)).body[0].id).toBe(first);
-  await request(baseUrl).post(base+'/'+first+'/add').expect(204);
-  await request(baseUrl).post(base+'/'+first+'/add').expect(204);
-  const second=await insert('NETWORK HARDWARE','pack');
-  await request(baseUrl).post(base+'/'+second+'/add').expect(204);
-  const defs='/v1/admin/sales-line-defaults';
-  const list=await request(baseUrl).get(defs).expect(200);
+  await request(baseUrl)
+    .post(base + '/' + first + '/add')
+    .expect(204);
+  await request(baseUrl)
+    .post(base + '/' + first + '/add')
+    .expect(204);
+  const second = await insert('NETWORK HARDWARE', 'pack');
+  await request(baseUrl)
+    .post(base + '/' + second + '/add')
+    .expect(204);
+  const defs = '/v1/admin/sales-line-defaults';
+  const list = await request(baseUrl).get(defs).expect(200);
   expect(list.body).toHaveLength(1);
-  expect(list.body[0]).toMatchObject({title:'NETWORK HARDWARE',unit:'pack',hsCode:'85176200',version:2});
-  const third=await insert('Cable','box');
-  await request(baseUrl).delete(base+'/'+third).expect(204);
-  expect((await request(baseUrl).get(base).expect(200)).body).toEqual([]);
-  const titles='/v1/admin/sales-line-titles';
-  const row=(await request(baseUrl).post(titles).send({title:'Printer'}).expect(201)).body;
-  await request(baseUrl).post(titles).send({title:'PRINTER'}).expect(409);
-  expect((await request(baseUrl).get(titles).expect(200)).body[0].id).toBe(row.id);
-  await request(baseUrl).patch(titles+'/'+row.id).send({title:'Printer rental',expectedVersion:1}).expect(200);
-  await request(baseUrl).delete(titles+'/'+row.id).send({expectedVersion:2}).expect(204);
-  await request(baseUrl).patch(defs+'/'+list.body[0].id).send({hsCode:null,expectedVersion:2}).expect(200);
-  await request(baseUrl).delete(defs+'/'+list.body[0].id).send({expectedVersion:3}).expect(204);
-});
-
-it('isolates catalog updates, deletes and suggestion promotion by tenant',async ()=>{
-  const {tenantId,organizationId}=await createTenantWithEntity(h.ownerPool as Pool);
-  const scope={tenantId,organizationId};
-  const [foreignTitle,foreignSuggestion]=await withTx(h.db,scope,systemActor('other'),async tx=>{
-    const title=await tx.execute<{id:string}>(sql`insert into app.sales_line_titles (tenant_id,title) values (${tenantId},'Other tenant') returning id`);
-    const [suggestion]=await tx.insert(salesLineSuggestions).values({tenantId,title:'Other tenant',unit:'can'}).returning();
-    return [title.rows[0]!.id,suggestion!.id] as const;
+  expect(list.body[0]).toMatchObject({
+    title: 'NETWORK HARDWARE',
+    unit: 'pack',
+    hsCode: '85176200',
+    version: 2,
   });
-  const path='/v1/admin/sales-line-titles/'+foreignTitle;
-  await request(baseUrl).patch(path).send({title:'Renamed',expectedVersion:1}).expect(404);
-  await request(baseUrl).delete(path).send({expectedVersion:1}).expect(404);
-  expect((await request(baseUrl).get('/v1/admin/sales-line-titles')).body.map((row:{id:string})=>row.id)).not.toContain(foreignTitle);
-  await request(baseUrl).post('/v1/admin/sales-line-suggestions/'+foreignSuggestion+'/add').expect(204);
-  expect(await h.db.select().from(salesLineSuggestions).where(eq(salesLineSuggestions.id,foreignSuggestion))).toHaveLength(1);
+  const third = await insert('Cable', 'box');
+  await request(baseUrl)
+    .delete(base + '/' + third)
+    .expect(204);
+  expect((await request(baseUrl).get(base).expect(200)).body).toEqual([]);
+  const titles = '/v1/admin/sales-line-titles';
+  const row = (await request(baseUrl).post(titles).send({ title: 'Printer' }).expect(201)).body;
+  await request(baseUrl).post(titles).send({ title: 'PRINTER' }).expect(409);
+  expect((await request(baseUrl).get(titles).expect(200)).body[0].id).toBe(row.id);
+  await request(baseUrl)
+    .patch(titles + '/' + row.id)
+    .send({ title: 'Printer rental', expectedVersion: 1 })
+    .expect(200);
+  await request(baseUrl)
+    .delete(titles + '/' + row.id)
+    .send({ expectedVersion: 2 })
+    .expect(204);
+  await request(baseUrl)
+    .patch(defs + '/' + list.body[0].id)
+    .send({ hsCode: null, expectedVersion: 2 })
+    .expect(200);
+  await request(baseUrl)
+    .delete(defs + '/' + list.body[0].id)
+    .send({ expectedVersion: 3 })
+    .expect(204);
 });
 
-it('promotes the complete 500-character document title',async ()=>{
-  const title='A'.repeat(500);
-  const {scope,actor}=h.caller.current();
-  const [suggestion]=await withTx(h.db,scope,actor,tx=>tx.insert(salesLineSuggestions).values({tenantId:scope.tenantId,title,unit:'sheet'}).returning());
-  await request(baseUrl).post('/v1/admin/sales-line-suggestions/'+suggestion!.id+'/add').expect(204);
+it('isolates catalog updates, deletes and suggestion promotion by tenant', async () => {
+  const { tenantId, organizationId } = await createTenantWithEntity(h.ownerPool as Pool);
+  const scope = { tenantId, organizationId };
+  const [foreignTitle, foreignSuggestion] = await withTx(
+    h.db,
+    scope,
+    systemActor('other'),
+    async (tx) => {
+      const title = await tx.execute<{ id: string }>(
+        sql`insert into app.sales_line_titles (tenant_id,title) values (${tenantId},'Other tenant') returning id`,
+      );
+      const [suggestion] = await tx
+        .insert(salesLineSuggestions)
+        .values({ tenantId, title: 'Other tenant', unit: 'can' })
+        .returning();
+      return [title.rows[0]!.id, suggestion!.id] as const;
+    },
+  );
+  const path = '/v1/admin/sales-line-titles/' + foreignTitle;
+  await request(baseUrl).patch(path).send({ title: 'Renamed', expectedVersion: 1 }).expect(404);
+  await request(baseUrl).delete(path).send({ expectedVersion: 1 }).expect(404);
+  expect(
+    (await request(baseUrl).get('/v1/admin/sales-line-titles')).body.map(
+      (row: { id: string }) => row.id,
+    ),
+  ).not.toContain(foreignTitle);
+  await request(baseUrl)
+    .post('/v1/admin/sales-line-suggestions/' + foreignSuggestion + '/add')
+    .expect(204);
+  expect(
+    await h.db
+      .select()
+      .from(salesLineSuggestions)
+      .where(eq(salesLineSuggestions.id, foreignSuggestion)),
+  ).toHaveLength(1);
+});
+
+it('promotes the complete 500-character document title', async () => {
+  const title = 'A'.repeat(500);
+  const { scope, actor } = h.caller.current();
+  const [suggestion] = await withTx(h.db, scope, actor, (tx) =>
+    tx
+      .insert(salesLineSuggestions)
+      .values({ tenantId: scope.tenantId, title, unit: 'sheet' })
+      .returning(),
+  );
+  await request(baseUrl)
+    .post('/v1/admin/sales-line-suggestions/' + suggestion!.id + '/add')
+    .expect(204);
   expect((await request(baseUrl).get('/v1/admin/sales-line-titles')).body[0].title).toBe(title);
   expect((await request(baseUrl).get('/v1/admin/sales-line-defaults')).body[0].title).toBe(title);
 });
