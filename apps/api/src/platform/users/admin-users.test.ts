@@ -1736,6 +1736,16 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
     },
   );
 
+  it('reactivates a service (machine) user as active, never as an invitation', async () => {
+    addUser(STAFF, { status: 'inactive' });
+    zitadel.enrolled.delete(`z-${STAFF}`);
+    zitadel.users.get(`z-${STAFF}`)!.machine = true;
+
+    expect(await act('reactivate', STAFF)).toBeNull();
+
+    expect(store.users.find((u) => u.id === STAFF)?.status).toBe('active');
+  });
+
   it('reactivates a deactivated person who never enrolled as invited, so their invitation can still be cancelled', async () => {
     addUser(STAFF, { status: 'inactive' });
     zitadel.enrolled.delete(`z-${STAFF}`);
@@ -2214,6 +2224,15 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
 
     expect(await cancel(['admin.users.invite'])).toBeNull();
     expect(zitadel.deleted).toEqual([`z-${INVITEE}`]);
+  });
+
+  it('refuses 403 to cancel an invite with a department placement without admin.roles.write, as sending it would', async () => {
+    addInvitee();
+    store.roles.set(INVITEE, []);
+    store.memberships.find((m) => m.userId === INVITEE)!.departmentId = 'dept-sales';
+
+    expect(await cancel(['admin.users.invite'])).toBeInstanceOf(ForbiddenException);
+    expect(zitadel.deleted).toEqual([]);
   });
 
   it('keeps the identity of a person who enrolls while the invite is being cancelled', async () => {
