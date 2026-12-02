@@ -666,6 +666,42 @@ describe('POST /v1/admin/users/invite with a department and level (F1-Q50)', () 
   });
 });
 
+describe('POST /v1/admin/users/invite with a pasted email', () => {
+  const both: Permission[] = ['admin.users.invite', 'admin.roles.write'];
+
+  it('trims the whitespace around the email before it creates the ZITADEL user and the row', async () => {
+    const { userId } = await asAdmin(both, () =>
+      controller.invite({ ...NEW_USER, email: `  ${NEW_USER.email} \n`, roles: ['finance'] }),
+    );
+
+    expect([...zitadel.users.values()].map((u) => u.email)).toEqual([NEW_USER.email]);
+    expect(store.users).toEqual([expect.objectContaining({ id: userId, email: NEW_USER.email })]);
+  });
+
+  it('finds the open invite of the same address when the email is padded', async () => {
+    zitadel.users.set('z-open', {
+      id: 'z-open',
+      orgId: STAFF_ZORG,
+      email: NEW_USER.email,
+      displayName: 'Asha Rai',
+      status: 'invited',
+      createdAt: null,
+    });
+
+    await asAdmin(both, () => controller.invite({ ...NEW_USER, email: ` ${NEW_USER.email} `, roles: ['finance'] }));
+
+    expect(zitadel.users.size).toBe(1);
+    expect(store.users).toEqual([expect.objectContaining({ zitadelUserId: 'z-open', email: NEW_USER.email })]);
+  });
+
+  it('still refuses an email with a space inside', async () => {
+    await expect(
+      asAdmin(both, () => controller.invite({ ...NEW_USER, email: 'asha @techrida.test', roles: [] })),
+    ).rejects.toThrow('Invalid invite: email');
+    expect(zitadel.createCalls).toBe(0);
+  });
+});
+
 describe('inviting again after a half-finished invite', () => {
   const both: Permission[] = ['admin.users.invite', 'admin.roles.write'];
 
