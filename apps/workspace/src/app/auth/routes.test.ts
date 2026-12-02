@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   beginLogin: vi.fn(),
   completeLogin: vi.fn(),
+  awaitLoginOutcome: vi.fn(),
+  settleLogin: vi.fn(),
   endSessionUrl: vi.fn(),
   getMe: vi.fn(),
   createSession: vi.fn(),
@@ -54,6 +56,8 @@ vi.mock('@/lib/oidc', () => ({
   SIGNED_IN_COOKIE_MAX_AGE: 2_592_000,
   beginLogin: m.beginLogin,
   completeLogin: m.completeLogin,
+  awaitLoginOutcome: m.awaitLoginOutcome,
+  settleLogin: m.settleLogin,
   endSessionUrl: m.endSessionUrl,
   // The login rate limiter (CR-03) runs for real against an in-memory Valkey.
   getOidcRedis: m.getOidcRedis,
@@ -113,6 +117,10 @@ beforeEach(async () => {
   vi.resetAllMocks();
   await redis.flushall(); // every login test shares one client IP bucket
   m.getOidcRedis.mockReturnValue(redis);
+  // No twin outcome and no session unless a test says so.
+  m.awaitLoginOutcome.mockResolvedValue(null);
+  m.settleLogin.mockResolvedValue(undefined);
+  m.getSession.mockResolvedValue(null);
   // Same contract as the real one: a same-origin relative path survives, anything else is '/'.
   m.safeReturnTo.mockImplementation((raw: string | null | undefined) =>
     raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\') ? raw : '/',
@@ -466,6 +474,7 @@ describe('GET /auth/callback', () => {
 
   it('keeps the signed-out marker when the login fails', async () => {
     requestCookies.set(SIGNED_OUT_COOKIE, '1');
+    m.completeLogin.mockRejectedValue(new Error('bad code'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await call('?code=c&state=s');
