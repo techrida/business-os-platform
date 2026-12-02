@@ -234,6 +234,14 @@ test('at the minimum sample count, three slow runner moments do not fail the gat
   assert.match(result.stdout, /50 \/ 80 \| poor \|/);
 });
 
+test('the gate refuses a flow with fewer than 60 samples, however fast', () => {
+  const result = gateOn(samplesWithSlow(59, 0));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /400 \/ 1000 \| not enough samples \(59 of 60\) \|/);
+  assert.match(result.stdout, /50 \/ 80 \| not enough samples \(59 of 60\) \|/);
+  assert.equal(gateOn(samplesWithSlow(60, 0)).status, 0);
+});
+
 test('k6 flow tags have the configured backend fail lines', async () => {
   globalThis.__ENV = {};
   try {
