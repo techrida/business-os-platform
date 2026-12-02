@@ -404,6 +404,18 @@ jobs:
           if [ -z "$quarantine" ]; then echo "Nothing is quarantined."; exit 0; fi
           pnpm exec playwright test --project=dev --timeout=60000 --grep "$quarantine"
 
+      # Portal sessions end after an hour idle. The sign-in states were made before the workspace specs, which can take
+      # longer than that when few runners are free and one shard runs them all.
+      - name: Renew portal sessions before the portal specs
+        if: ${{ !cancelled() && matrix.mode == 'specs' && (matrix.portal || (!matrix.list && matrix.id == '1')) }}
+        env:
+          BOS_E2E_BRANDED_LOGIN: '1'
+          BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
+        working-directory: apps/workspace
+        run: |
+          pnpm exec playwright test --project=dev p4/qa-fixtures.spec --grep 'qa fixtures: portal sign-in state' --fully-parallel --workers=6
+
       - name: Portal specs (they skip themselves without their fixtures)
         # A matrix from the selector of an older base commit has no `portal` flag: its shard 1 ran the portal specs.
         if: ${{ !cancelled() && matrix.mode == 'specs' && (matrix.portal || (!matrix.list && matrix.id == '1')) }}
