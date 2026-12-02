@@ -65,6 +65,7 @@ afterEach(async () => {
 
 async function mountBuilder(opts: {
   target?: BuilderTarget;
+  legacyEligible?: boolean;
   currency: Currency;
   enabled: readonly Currency[];
 }) {
@@ -73,9 +74,10 @@ async function mountBuilder(opts: {
     issueDate: '2026-11-19',
     validUntil: '2026-12-04',
   });
-  initial.supplyType = 'service';
+  initial.supplyType = opts.legacyEligible === undefined ? 'service' : '';
   mounted = await mountForm(
     <QuoteBuilder
+      classificationEligible={opts.legacyEligible}
       target={opts.target ?? { mode: 'create', opportunityId: OPP }}
       title="Quotation"
       cancelHref="/quotations"
@@ -261,4 +263,23 @@ describe('leaving with unsaved edits asks in the design-system dialog, not the b
     await click(link);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
+});
+
+it.each([false, true])('saves an untyped quotation with classification eligibility %s', async (eligible) => {
+  mocks.saveDraftAction.mockResolvedValue({ ok: true, version: 5 });
+  const container = await mountBuilder({ target: EDIT, currency: 'NPR', enabled: ['NPR'], legacyEligible: eligible });
+  const picker = container.querySelector('input[name="supplyType"][value="goods"]');
+  if (eligible) {
+    expect(picker).toBeTruthy();
+    await click(saveButton(container));
+    expect(container.textContent).toContain('Choose a supply type.');
+    expect(mocks.saveDraftAction).not.toHaveBeenCalled();
+    await click(picker);
+  } else {
+    expect(container.textContent).toContain('Not classified');
+    expect(picker).toBeNull();
+  }
+  await click(saveButton(container));
+  expect(mocks.saveDraftAction.mock.calls[0]?.[0].values.supplyType).toBe(eligible ? 'goods' : '');
+  expect(container.querySelector('input[name="supplyType"]')).toBeNull();
 });
