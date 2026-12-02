@@ -179,3 +179,51 @@ it.each([
   expect(document.querySelector('[role=tooltip]')?.textContent).toBe(reason);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+const invitee: PortalCompanyUser = { ...colleague, status: 'invited' };
+it('offers Cancel invitation on an invited row only, with the reason on any other', async () => {
+  await render([invitee, { ...colleague, id: '22222222-2222-4222-8222-222222222222' }]);
+  const [live, off] = [...host.querySelectorAll('tbody tr')].map((row) =>
+    button('Cancel invitation', row),
+  );
+  expect(live!.disabled).toBe(false);
+  expect(off!.disabled).toBe(true);
+  await interact(() => off!.parentElement!.focus());
+  expect(document.querySelector('[role=tooltip]')?.textContent).toBe(
+    'Only invitations that haven’t been accepted can be cancelled',
+  );
+});
+it('asks before cancelling an invitation, then removes the row and confirms', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  const dialog = host.querySelector('dialog')!;
+  expect(dialog.textContent).toContain('Cancel invitation?');
+  expect(dialog.textContent).toContain(
+    'Jan Rai won’t be able to use their invitation link. You can invite them again later.',
+  );
+  expect(button('Cancel', dialog)).toBeTruthy();
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(fetchMock).toHaveBeenCalledWith(
+    `/api/users/${invitee.id}/cancel-invite`,
+    expect.objectContaining({ method: 'POST' }),
+  );
+  expect(host.querySelector('dialog')).toBeNull();
+  expect(host.textContent).not.toContain(invitee.email);
+  expect(host.textContent).toContain('Invitation cancelled');
+});
+it('shows the reason when the invitation can no longer be cancelled', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  fetchMock.mockResolvedValueOnce(
+    Response.json(
+      { error: 'This person has already accepted their invitation.' },
+      { status: 409 },
+    ),
+  );
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(host.querySelector('[role=alert]')?.textContent).toBe(
+    'This person has already accepted their invitation.',
+  );
+  expect(host.querySelector('tbody')?.textContent).toContain(invitee.email);
+});
