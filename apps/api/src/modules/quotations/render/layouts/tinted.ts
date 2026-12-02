@@ -39,7 +39,7 @@ export const tinted: LayoutRenderer = (ctx) => {
 `;
   const body = `
   <header class="band bleed">
-    <div class="band-doc">${title()}<p class="number">${docRef(ctx.view)}</p>${statusBadge(ctx.view)}</div>
+    <div class="band-doc">${title(ctx)}<p class="number">${docRef(ctx.view)}</p>${statusBadge(ctx.view)}</div>
     <div class="band-from"><h2>Quotation by</h2>${issuerParty(ctx)}</div>
     ${brandMark(ctx)}
   </header>

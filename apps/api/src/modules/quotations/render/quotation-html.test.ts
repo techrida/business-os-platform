@@ -50,7 +50,9 @@ const sample = (currency: 'USD' | 'NPR', over: Partial<CustomerQuotationView> = 
     lines: [
       {
         lineNo: 1,
-        kind: null, hsCode: null, hsDescription: null,
+        kind: null,
+        hsCode: null,
+        hsDescription: null,
         description: 'Solar panel 550W',
         uom: 'pcs',
         quantity: '12',
@@ -59,7 +61,9 @@ const sample = (currency: 'USD' | 'NPR', over: Partial<CustomerQuotationView> = 
       },
       {
         lineNo: 2,
-        kind: null, hsCode: null, hsDescription: null,
+        kind: null,
+        hsCode: null,
+        hsDescription: null,
         description: 'Mounting kit',
         uom: 'set',
         quantity: '2.5',
@@ -306,7 +310,9 @@ describe('renderQuotationHtml', () => {
         lines: [
           {
             lineNo: 1,
-            kind: null, hsCode: null, hsDescription: null,
+            kind: null,
+            hsCode: null,
+            hsDescription: null,
             description: `${evil} & "q" 'a'`,
             uom: evil,
             quantity: '1',
@@ -623,7 +629,9 @@ describe.each(CASES)('layout %s in %s', (layout, colour) => {
         lines: [
           {
             lineNo: 1,
-            kind: null, hsCode: null, hsDescription: null,
+            kind: null,
+            hsCode: null,
+            hsDescription: null,
             description: evil,
             uom: 'pcs',
             quantity: '1',
@@ -660,12 +668,18 @@ describe.each(CASES)('layout %s in %s', (layout, colour) => {
 });
 
 it('preserves the legacy document byte for byte', async () => {
-  await expect(renderQuotationHtml(sample('USD'))).toMatchFileSnapshot('./fixtures/legacy-quotation.html');
+  await expect(renderQuotationHtml(sample('USD'))).toMatchFileSnapshot(
+    './fixtures/legacy-quotation.html',
+  );
 });
 
 it('prints the stored classification', () => {
   const legacy = sample('USD');
-  const lines = legacy.lines.map(line => ({ ...line, kind: 'goods' as const, hsCode: '84713000' }));
+  const lines = legacy.lines.map((line) => ({
+    ...line,
+    kind: 'goods' as const,
+    hsCode: '84713000',
+  }));
   const goods = { ...legacy, supplyType: 'goods' as const, lines };
   const html = renderQuotationHtml(goods);
   expect(html).toContain('<th>HS code</th>');
@@ -674,4 +688,21 @@ it('prints the stored classification', () => {
   const service = { ...legacy, supplyType: 'service' as const };
   expect(renderQuotationHtml(service)).toContain('>Services<');
   expect(renderQuotationHtml(service)).not.toContain('<th>HS code</th>');
+});
+
+it('leaves uncoded lines blank on a mixed document', () => {
+  const legacy = sample('USD');
+  const line = legacy.lines[0]!;
+  const mixed = {
+    ...legacy,
+    supplyType: 'mixed' as const,
+    lines: [
+      { ...line, kind: 'goods' as const, hsCode: '84713000' },
+      { ...line, kind: 'service' as const, hsCode: null },
+      { ...line, kind: null, hsCode: null },
+    ],
+  };
+  const html = renderQuotationHtml(mixed);
+  expect(html).toContain('>Goods and services<');
+  expect(html.match(/<td><\/td>/g)).toHaveLength(2);
 });

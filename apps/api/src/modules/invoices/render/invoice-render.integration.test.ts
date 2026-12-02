@@ -333,7 +333,8 @@ async function seedInvoice(scope: TestScope, options: SeedOptions = {}): Promise
   const number = `${kind === 'proforma' ? 'PI' : 'INV'}-2083/84-${String(n).padStart(5, '0')}`;
   const { tenantId, organizationId } = scope;
   const invoiceId = await withTx(db, scope, seedActor(), async (tx) => {
-    if (options.hardware) await tx.execute(sql`
+    if (options.hardware)
+      await tx.execute(sql`
       INSERT INTO app.hs_codes (tenant_id, code, description)
       VALUES (${tenantId}::uuid, '84713000', 'Portable computers')`);
     const inserted = await tx.execute<{ id: string }>(sql`
@@ -534,15 +535,17 @@ describe('invoice render', () => {
     const scope = await newScope();
     const inv = await seedInvoice(scope, { hardware: true });
     const render = async () => {
-      const source = await withTx(db, scope, renderActor(), tx => store.load(tx, inv));
+      const source = await withTx(db, scope, renderActor(), (tx) => store.load(tx, inv));
       if (!source) throw new Error('missing issued invoice');
       return renderInvoiceHtml(toInvoiceRenderView({ ...source, printNo: 1 }));
     };
     const before = await render();
     expect(before).toContain('8471.30.00');
-    await withTx(db, scope, seedActor(), tx => tx.execute(sql`
+    await withTx(db, scope, seedActor(), (tx) =>
+      tx.execute(sql`
       UPDATE app.hs_codes SET description = 'Edited', retired_at = now()
-      WHERE tenant_id = ${scope.tenantId}::uuid AND code = '84713000'`));
+      WHERE tenant_id = ${scope.tenantId}::uuid AND code = '84713000'`),
+    );
     expect(await render()).toBe(before);
   });
 

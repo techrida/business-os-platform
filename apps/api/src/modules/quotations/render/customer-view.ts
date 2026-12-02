@@ -8,6 +8,7 @@ import {
   PrintAddressSchema,
   isCustomerVisibleStatus,
   type CustomerQuotationView,
+  type SupplyType,
   type CustomerVisibleStatus,
   type PortalDisplay,
 } from '@bos/contracts';
@@ -73,17 +74,20 @@ export interface CustomerViewIssuer {
 
 export interface CustomerViewInput {
   version: CustomerViewVersion;
-  quotation: Pick<Row<typeof quotations>, 'number'>;
+  quotation: Pick<Row<typeof quotations>, 'number'> & { supplyType?: SupplyType | null };
   customer: Pick<
     Row<typeof customers>,
     'legalName' | 'panVatNo' | 'country' | 'addressLine' | 'addressCity'
   >;
   contact: Pick<Row<typeof customerContacts>, 'fullName' | 'emailNorm'> | null;
   paymentTerm: Pick<Row<typeof paymentTerms>, 'name'> | null;
-  lines: readonly Pick<
+  lines: readonly (Pick<
     Row<typeof quotationLines>,
     'lineNo' | 'description' | 'uom' | 'quantity' | 'unitPrice' | 'gross'
-  >[];
+  > &
+    Partial<Pick<Row<typeof quotationLines>, 'hsCode' | 'hsDescription'>> & {
+      kind?: Row<typeof quotationLines>['supplyKind'];
+    })[];
   taxSummary: readonly Pick<Row<typeof quotationTaxSummary>, 'label' | 'rate' | 'base' | 'tax'>[];
   issuer: CustomerViewIssuer;
   /**
@@ -141,7 +145,7 @@ export interface CustomerViewOptions {
 export function toCustomerQuotationView(
   input: CustomerViewInput,
   options: CustomerViewOptions = {},
-): CustomerQuotationView {
+): CustomerQuotationView & { supplyType?: SupplyType | null } {
   const { version, quotation, customer, contact, paymentTerm, issuer } = input;
 
   let status: CustomerVisibleStatus;
@@ -180,7 +184,7 @@ export function toCustomerQuotationView(
       : null;
   const issuerAddress = issuerAddressOf(issuer.address);
 
-  return CustomerQuotationViewSchema.parse({
+  const view = CustomerQuotationViewSchema.parse({
     id: version.id,
     number: quotation.number,
     revisionNo: version.revisionNo,
@@ -218,6 +222,9 @@ export function toCustomerQuotationView(
       .map((l) => ({
         lineNo: l.lineNo,
         description: l.description,
+        kind: l.kind ?? null,
+        hsCode: l.hsCode ?? null,
+        hsDescription: l.hsDescription ?? null,
         uom: l.uom,
         quantity: trimZeros(l.quantity),
         unitPrice: l.unitPrice,
@@ -248,4 +255,7 @@ export function toCustomerQuotationView(
     // Sent only when true, so an older portal's strict parser still accepts every document that is not failed.
     ...(input.renderFailed === true && file === null ? { renderFailed: true } : {}),
   });
+  return options.purpose === 'render' && quotation.supplyType
+    ? { ...view, supplyType: quotation.supplyType }
+    : view;
 }

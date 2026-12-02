@@ -285,7 +285,11 @@ it('preserves the legacy document byte for byte', async () => {
 
 it('prints the stored classification', () => {
   const legacy = sample();
-  const lines = legacy.lines.map(line => ({ ...line, kind: 'goods' as const, hsCode: '84713000' }));
+  const lines = legacy.lines.map((line) => ({
+    ...line,
+    kind: 'goods' as const,
+    hsCode: '84713000',
+  }));
   const goods = { ...legacy, supplyType: 'goods' as const, lines };
   const html = renderInvoiceHtml(goods);
   expect(html).toContain('<th>HS code</th>');
@@ -295,4 +299,21 @@ it('prints the stored classification', () => {
   expect(renderInvoiceHtml(service)).toContain('>Services<');
   expect(renderInvoiceHtml(service)).not.toContain('<th>HS code</th>');
   expect(renderInvoiceHtml({ ...goods, kind: 'credit_note' })).toContain('8471.30.00');
+});
+
+it('leaves uncoded lines blank on a mixed document', () => {
+  const legacy = sample();
+  const line = legacy.lines[0]!;
+  const mixed = {
+    ...legacy,
+    supplyType: 'mixed' as const,
+    lines: [
+      { ...line, kind: 'goods' as const, hsCode: '84713000' },
+      { ...line, kind: 'service' as const, hsCode: null },
+      { ...line, kind: null, hsCode: null },
+    ],
+  };
+  const html = renderInvoiceHtml(mixed);
+  expect(html).toContain('>Goods and services<');
+  expect(html.match(/<td><\/td>/g)).toHaveLength(2);
 });

@@ -61,6 +61,7 @@ describe('toInvoiceRenderView', () => {
   it('builds exactly the whitelisted fields, in order, from the frozen row', () => {
     const view = toInvoiceRenderView(input());
     expect(Object.keys(view)).toEqual([
+      'supplyType',
       'kind',
       'number',
       'issueDate',
@@ -89,6 +90,8 @@ describe('toInvoiceRenderView', () => {
     // Lines are ordered by number; padded quantities and rates lose their zeros.
     expect(view.lines.map((l) => l.lineNo)).toEqual([1, 2]);
     expect(view.lines[0]).toEqual({
+      kind: null,
+      hsCode: null,
       lineNo: 1,
       description: 'Solar panel',
       uom: 'pcs',

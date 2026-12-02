@@ -10,7 +10,6 @@ import {
   LogoDataUrlSchema,
   deriveBrandPalette,
   snapshotNumberSystems,
-  type CustomerQuotationView,
   type DocumentLayout,
   type DocumentStyleSnapshot,
 } from '@bos/contracts';
@@ -44,7 +43,7 @@ export const QUOTATION_LAYOUTS: Record<DocumentLayout, LayoutRenderer> = {
 
 /** Returns the full HTML document for a customer quotation. Every text is escaped. */
 export function renderQuotationHtml(
-  view: CustomerQuotationView,
+  view: RenderContext['view'],
   opts: RenderQuotationOptions = {},
 ): string {
   const style = opts.snapshot?.style ?? DEFAULT_DOCUMENT_STYLE;

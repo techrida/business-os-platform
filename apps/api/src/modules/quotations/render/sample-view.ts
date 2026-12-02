@@ -49,6 +49,9 @@ export function sampleQuotationView(): CustomerQuotationView {
     ],
     lines: LINES.map(([description, uom, quantity, unitPrice, amount], i) => ({
       lineNo: i + 1,
+      kind: null,
+      hsCode: null,
+      hsDescription: null,
       description,
       uom,
       quantity,

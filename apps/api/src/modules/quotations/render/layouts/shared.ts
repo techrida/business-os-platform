@@ -7,6 +7,8 @@
 // footer itself is `position: fixed`, so Chromium paints it at the bottom of every page, the last one included,
 // without ever covering a row. The items table repeats its own header; rows and blocks do not split.
 import {
+  formatHsCode,
+  type SupplyType,
   formatAddressLines,
   formatPhoneForPrint,
   richTextToHtml,
@@ -26,9 +28,11 @@ import {
   type NumberSystems,
 } from '@bos/locale';
 
+import { supplyLabel } from '../supply-label';
+
 /** Everything a layout may read. `logo` is set only when it passed the data-URL schema. */
 export interface RenderContext {
-  view: CustomerQuotationView;
+  view: CustomerQuotationView & { supplyType?: SupplyType | null };
   palette: BrandPalette;
   profile: SnapshotCompanyProfile;
   numberSystems: NumberSystems;
@@ -166,7 +170,8 @@ export function brandMark(ctx: RenderContext): string {
   return `<div class="brand brand--word"><span class="wordmark">${esc(brandName(ctx))}</span></div>`;
 }
 
-export const title = (): string => '<h1 class="title">Quotation</h1>';
+export const title = (ctx: RenderContext): string =>
+  `<h1 class="title">Quotation</h1>${supplyLabel(ctx.view.supplyType)}`;
 
 /** The issuing entity. Its PAN/VAT number prints once, in the footer. */
 export const issuerParty = (ctx: RenderContext): string =>
@@ -202,13 +207,14 @@ export const kvTable = (rows: [string, string][]): string =>
 
 export function itemsTable(ctx: RenderContext): string {
   const cur = escapeHtml(ctx.view.currency);
+  const showHs = ctx.view.lines.some((line) => line.hsCode);
   const rows = ctx.view.lines.length
     ? ctx.view.lines
         .map(
           (l) => `
         <tr>
           <td class="no">${l.lineNo}</td>
-          <td class="desc">${esc(l.description)}</td>
+          <td class="desc">${esc(l.description)}</td>${showHs ? `<td>${l.kind === 'goods' && l.hsCode ? escapeHtml(formatHsCode(l.hsCode)) : ''}</td>` : ''}
           <td class="uom">${esc(l.uom)}</td>
           <td class="num">${esc(l.quantity)}</td>
           <td class="num">${figure(ctx, l.unitPrice)}</td>
@@ -219,10 +225,10 @@ export function itemsTable(ctx: RenderContext): string {
     : '<tr><td class="empty" colspan="6">No items on this quotation.</td></tr>';
   return `
     <table class="items">
-      <colgroup><col class="c-no"><col><col class="c-uom"><col class="c-qty"><col class="c-price"><col class="c-amount"></colgroup>
+      <colgroup><col class="c-no"><col>${showHs ? '<col>' : ''}<col class="c-uom"><col class="c-qty"><col class="c-price"><col class="c-amount"></colgroup>
       <thead>
         <tr>
-          <th class="no">#</th><th>Description</th><th>Unit</th>
+          <th class="no">#</th><th>Description</th>${showHs ? '<th>HS code</th>' : ''}<th>Unit</th>
           <th class="num">Qty</th><th class="num">Unit price (${cur})</th><th class="num">Amount (${cur})</th>
         </tr>
       </thead>

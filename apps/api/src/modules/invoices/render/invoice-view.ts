@@ -6,6 +6,7 @@
 // Everything on the page comes from the frozen issued row: seller and buyer from the snapshots taken at issue, the BS
 // date from `issue_date_bs`. Nothing is read from settings or the customer record, so a later change to either
 // cannot alter what a reprint says. Only an issued invoice is drawn: a tax invoice, a proforma, a credit note or a debit note.
+import { SupplyKindSchema, SupplyTypeSchema } from '@bos/contracts';
 import type { invoiceLines, invoices, invoiceTaxSummary } from '@bos/db';
 import { z } from 'zod';
 
@@ -28,6 +29,7 @@ const party = z.strictObject({
 });
 
 export const InvoiceRenderViewSchema = z.strictObject({
+  supplyType: SupplyTypeSchema.nullish(),
   kind: z.enum(RENDERABLE_INVOICE_KINDS),
   number: z.string().min(1),
   issueDate: z.iso.date(),
@@ -45,6 +47,8 @@ export const InvoiceRenderViewSchema = z.strictObject({
     z.strictObject({
       lineNo: z.number().int().min(1),
       description: z.string(),
+      kind: SupplyKindSchema.nullish(),
+      hsCode: z.string().nullish(),
       uom: z.string(),
       quantity: z.string(),
       unitPrice: money,
@@ -89,11 +93,12 @@ export type InvoiceViewHead = Pick<
 >;
 
 export interface InvoiceViewInput {
-  invoice: InvoiceViewHead;
-  lines: readonly Pick<
+  invoice: InvoiceViewHead & Partial<Pick<Row<typeof invoices>, 'supplyType'>>;
+  lines: readonly (Pick<
     Row<typeof invoiceLines>,
     'lineNo' | 'description' | 'uom' | 'quantity' | 'unitPrice' | 'gross'
-  >[];
+  > &
+    Partial<Pick<Row<typeof invoiceLines>, 'supplyKind' | 'hsCode'>>)[];
   taxSummary: readonly Pick<Row<typeof invoiceTaxSummary>, 'label' | 'rate' | 'base' | 'tax'>[];
   /** The number this print will get in `invoice_print_log`: 1 for the original, 2 for the first reprint. */
   printNo: number;
@@ -145,6 +150,7 @@ export function toInvoiceRenderView(input: InvoiceViewInput): InvoiceRenderView 
   };
 
   return InvoiceRenderViewSchema.parse({
+    supplyType: invoice.supplyType ?? null,
     kind: invoice.kind,
     number,
     issueDate,
@@ -159,6 +165,8 @@ export function toInvoiceRenderView(input: InvoiceViewInput): InvoiceRenderView 
       .map((l) => ({
         lineNo: l.lineNo,
         description: l.description,
+        kind: l.supplyKind ?? null,
+        hsCode: l.hsCode ?? null,
         uom: l.uom,
         quantity: trimZeros(l.quantity),
         unitPrice: l.unitPrice,
