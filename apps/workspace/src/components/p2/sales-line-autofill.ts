@@ -18,10 +18,10 @@ export function fillFromDefault(
     (row) => row[keys[field]] && normalize(row[keys[field]]!) === normalize(value),
   );
   const patch: Partial<LineText> = { [field]: value };
-  if (match) {
-    for (const target of ['description', 'hsCode', 'uom'] as const) {
-      if (target === field || (target === 'hsCode' && !goods)) continue;
-      if (!line[target] || line[target] === auto[target]) patch[target] = match[keys[target]] ?? '';
+  for (const target of ['description', 'hsCode', 'uom'] as const) {
+    if (target === field || (target === 'hsCode' && !goods)) continue;
+    if ((match && !line[target]) || (auto[target] !== undefined && line[target] === auto[target])) {
+      patch[target] = match?.[keys[target]] ?? '';
     }
   }
   return patch;
