@@ -26,9 +26,9 @@ import { currencyChoices } from '@/lib/enabled-currencies';
 
 import { DraftSummary } from './draft-summary';
 import type { InvoiceFormState } from './form-state';
-import { type DiscountMode, parseDiscount } from './forms';
+import { type DiscountMode, parseDiscount, parseManualInvoice } from './forms';
 import { LinesEditor, useLines } from './lines-editor';
-import type { LineValues } from './lines';
+import { parseLinesJson, type LineValues } from './lines';
 import styles from './manual-invoice.module.css';
 import type { CustomerOption } from './customer-option';
 
@@ -253,8 +253,32 @@ export function ManualInvoiceForm({
       onSubmit={(event) => {
         const next = validateSalesLines(lines, supplyType, options);
         if (!supplyType) next.supplyType = 'Choose a supply type.';
-        setLocalErrors(next);
-        if (Object.keys(next).length) event.preventDefault();
+        if (Object.keys(next).length === 0) {
+          setLocalErrors({});
+          return;
+        }
+        // The save never reaches the action, so name the rest of the form's problems here too.
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const text = (name: string) => {
+          const value = data.get(name);
+          return typeof value === 'string' ? value : '';
+        };
+        const parsed = parseManualInvoice(
+          {
+            customerId: text('customerId'),
+            currency: text('currency') as 'NPR',
+            supplyType: text('supplyType'),
+            manualReason: text('manualReason'),
+            dueDate: text('dueDate'),
+            discountMode: text('discountMode'),
+            discountValue: text('discountValue'),
+            lines: parseLinesJson(text('lines')) ?? [],
+          },
+          enabledCurrencies,
+        );
+        // The form's own wording wins where both check a field; the line type and HS code are only checked here.
+        setLocalErrors(parsed.ok ? next : { ...next, ...parsed.errors });
       }}
       ref={formRef}
       action={formAction}
