@@ -266,7 +266,11 @@ export class UserStatusService {
     // A person deactivated before they accepted their invite has no sign-in method: reactivated, they are an open invite
     // again, so the row goes back to invited (and their invitation can still be cancelled). Never a Founder or anyone
     // who has made a request. Read before ZITADEL changes.
-    const reopensInvite = mayReopen && !(await this.zitadel.hasSignInMethod(target.zitadelUserId));
+    const reopensInvite =
+      mayReopen &&
+      !(await this.zitadel.hasSignInMethod(target.zitadelUserId)) &&
+      // A service (machine) user never signs in, so it has no method either; it is never an invitation.
+      (await this.zitadel.getUser(target.zitadelUserId))?.machine !== true;
 
     await this.runSteps(scope, actor, plan, target, action, removesFounder);
 
