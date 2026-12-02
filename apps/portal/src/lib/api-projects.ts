@@ -315,6 +315,13 @@ export async function invitePortalCompanyUser(
   );
 }
 
+/** Cancels a colleague's invitation nobody accepted. The API answers 204, or 409 once they accepted. */
+export async function cancelPortalCompanyUserInvite(session: Session, userId: string) {
+  await call(session, `${users}/${segment(userId)}/cancel-invite`, z.undefined(), {
+    method: 'POST',
+  });
+}
+
 export async function updatePortalCompanyUser(session: Session, userId: string, body: unknown) {
   return call(
     session,
