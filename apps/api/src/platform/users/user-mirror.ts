@@ -49,6 +49,7 @@ import {
 import {
   lockoutPinnedCursor,
   REOPEN_INVITES_DONE,
+  REOPEN_INVITES_MAX_PASSES,
   USERS_QUEUE,
   USERS_SYNC_JOB,
   type UsersSyncData,
@@ -288,9 +289,15 @@ export class UserMirror implements OnApplicationShutdown {
     });
   }
 
-  /** Runs reopenUnacceptedInvites until one run completes, then never again (the reconcile job calls it each pass). */
+  /**
+   * Runs reopenUnacceptedInvites until one run completes, then never again (the reconcile job calls it each pass). After
+   * REOPEN_INVITES_MAX_PASSES incomplete runs it gives up with one warning naming who failed how often; deleting the
+   * marker runs it again.
+   */
   async reopenUnacceptedInvitesOnce(): Promise<void> {
-    if ((await this.store.getCursor(REOPEN_INVITES_DONE)) === 'done') return;
+    const marker = await this.store.getCursor(REOPEN_INVITES_DONE);
+    if (marker === 'done' || marker === 'gave-up') return;
+    const progress = readReopenProgress(marker);
     const result = await this.reopenUnacceptedInvites();
     const skipped =
       Object.entries(result.skipped)
@@ -299,7 +306,24 @@ export class UserMirror implements OnApplicationShutdown {
     this.logger.log(
       `users.reopen-invites checked=${result.checked} reopened=${result.reopened} skipped=${skipped} complete=${result.complete}`,
     );
-    if (result.complete) await this.store.setCursor(REOPEN_INVITES_DONE, 'done');
+    if (result.complete) {
+      await this.store.setCursor(REOPEN_INVITES_DONE, 'done');
+      return;
+    }
+    progress.passes += 1;
+    for (const id of result.failed) progress.failures[id] = (progress.failures[id] ?? 0) + 1;
+    if (progress.passes < REOPEN_INVITES_MAX_PASSES) {
+      await this.store.setCursor(REOPEN_INVITES_DONE, JSON.stringify(progress));
+      return;
+    }
+    await this.store.setCursor(REOPEN_INVITES_DONE, 'gave-up');
+    const failures = Object.entries(progress.failures)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([id, n]) => `${id}:${n}`)
+      .join(',');
+    this.logger.warn(
+      `users.reopen-invites gave up after ${progress.passes} incomplete passes; failures=${failures}`,
+    );
   }
 
   /**
@@ -316,7 +340,10 @@ export class UserMirror implements OnApplicationShutdown {
     /** Why a checked person was left as they are, with a count per reason. */
     skipped: Partial<Record<ReopenSkip, number>>;
     complete: boolean;
+    /** The ZITADEL ids of the people who could not be checked. */
+    failed: string[];
   }> {
+    const failed: string[] = [];
     let checked = 0;
     let reopened = 0;
     let complete = true;
@@ -376,12 +403,13 @@ export class UserMirror implements OnApplicationShutdown {
       } catch (error) {
         // Nothing was written for this person (the write is one transaction): the run stays not done.
         complete = false;
+        failed.push(row.zitadelUserId);
         this.logger.warn(
           `users.reopen-invites: ${row.zitadelUserId} left for the next run (${(error as Error).name})`,
         );
       }
     }
-    return { checked, reopened, skipped, complete };
+    return { checked, reopened, skipped, complete, failed };
   }
 
   /**
@@ -1294,4 +1322,31 @@ export class UserMirror implements OnApplicationShutdown {
  */
 function keepInvited(existing: UserRow | null, read: MirroredStatus): MirroredStatus {
   return existing?.status === 'invited' && read === 'active' ? 'invited' : read;
+}
+
+/** The progress an unfinished invite repair kept in its marker; anything unreadable starts afresh. */
+function readReopenProgress(marker: string | null): {
+  passes: number;
+  failures: Record<string, number>;
+} {
+  try {
+    const parsed: unknown = marker ? JSON.parse(marker) : null;
+    if (
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      'passes' in parsed &&
+      typeof parsed.passes === 'number' &&
+      'failures' in parsed &&
+      typeof parsed.failures === 'object' &&
+      parsed.failures !== null
+    ) {
+      return {
+        passes: parsed.passes,
+        failures: { ...(parsed.failures as Record<string, number>) },
+      };
+    }
+  } catch {
+    // Not JSON: start afresh.
+  }
+  return { passes: 0, failures: {} };
 }
