@@ -31,7 +31,7 @@ it('normalizes HS input and validates root document classification', () => {
     [CreateQuotationBodySchema, quote],
     [CreateProformaBodySchema, invoice],
   ] as const) {
-    expect(schema.parse(input).supplyType).toBe('mixed');
+    expect(schema.parse(input)).not.toHaveProperty('supplyType');
     expect(schema.parse({ ...input, supplyType: 'goods' }).supplyType).toBe('goods');
   }
   expect(
