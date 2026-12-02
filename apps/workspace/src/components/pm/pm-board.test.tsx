@@ -552,22 +552,27 @@ it('writes a selected filter to the URL immediately and fetches the same filter 
 });
 
 it.each([
-  ['a rebalanced version', 9, 80, 220],
-  ['a colliding order', 8, 1, 1 + Number.EPSILON],
-] as const)('refreshes sibling items after a move with %s', async (_, version, first, last) => {
-  const data = board();
-  data.workItems[1]!.sortOrder = first;
-  data.workItems[2]!.sortOrder = last;
-  await mount(data);
-  fetchMock.mockResolvedValueOnce(
-    Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 150, version }),
-  );
-  await dropOutlineBeforePublish();
-  expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET'])).toEqual([
-    [workPath + '/draft/move', 'POST'],
-    [workPath, 'GET'],
-  ]);
-});
+  ['a rebalanced version', 9, 80, 220, 150],
+  ['a colliding order', 8, 1, 1 + Number.EPSILON, 1],
+  // Another user's card already sat at 150: the server put this one in the gap above it.
+  ['an order the server moved past an unseen tie', 8, 80, 220, 115],
+] as const)(
+  'refreshes sibling items after a move with %s',
+  async (_, version, first, last, stored) => {
+    const data = board();
+    data.workItems[1]!.sortOrder = first;
+    data.workItems[2]!.sortOrder = last;
+    await mount(data);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: stored, version }),
+    );
+    await dropOutlineBeforePublish();
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET'])).toEqual([
+      [workPath + '/draft/move', 'POST'],
+      [workPath, 'GET'],
+    ]);
+  },
+);
 
 it('replaces a conflicting move with the latest work items', async () => {
   const data = board();
