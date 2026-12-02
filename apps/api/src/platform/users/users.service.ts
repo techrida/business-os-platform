@@ -466,7 +466,7 @@ export class UsersService extends UserDirectory {
       throw inviteAccepted();
     }
 
-    await deleteOpenInvite(this.zitadel, target.zitadelUserId, target.zitadelOrgId);
+    await deleteOpenInvite(this.zitadel, target.zitadelUserId, target.zitadelOrgId, target.status);
 
     await withTx(
       this.db,

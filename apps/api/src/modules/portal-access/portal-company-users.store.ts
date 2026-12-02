@@ -227,6 +227,11 @@ export class CompanyUsersSession {
    * memberships (or closes it when a record points at the person), audited, and bumps the authz version. A row already
    * gone is done (a retry); one no longer invited is 409, though the ZITADEL user is already deleted.
    */
+  /** Whether an active colleague may still be an open invite: never a request, a flag or a Founder role. */
+  isOpenInviteCandidate(userId: string): Promise<boolean> {
+    return this.usersStore.isReopenCandidate(this.db, userId);
+  }
+
   async finishCancelInvite(user: CompanyUser): Promise<void> {
     const { scope, actor } = this.caller;
     await withTx(this.db, scope, actor, async (q) => {

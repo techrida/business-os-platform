@@ -173,9 +173,10 @@ export class PortalCompanyUsersService {
         }
         // A colleague disabled before they accepted has no sign-in method: enabled, they are an open invite again, so the
         // row goes back to invited (and their invitation can still be cancelled). Read before ZITADEL changes.
+        // Decided from the row, not ZITADEL: a retry after ZITADEL was already reactivated still reopens the invite.
         const reopensInvite =
           body.status === 'active' &&
-          status !== remote.status &&
+          user.status === 'inactive' &&
           !(await this.zitadel.hasSignInMethod(user.zitadelUserId));
         await company.requested('portal.company_user.update_requested', { userId: id, ...body });
         const steps: PortalAccessStep[] = [];
@@ -238,10 +239,18 @@ export class PortalCompanyUsersService {
         await this.assertStillAdmin(caller, company, users);
         const user = users.find((u) => u.dto.id === id);
         if (!user) throw companyUserNotFound();
-        // An active colleague who never enrolled (disabled, then enabled before accepting) is an open invite too:
-        // deleteOpenInvite decides by the sign-in methods.
+        // An active colleague who never enrolled (disabled, then enabled before accepting) is an open invite too, if
+        // they never made a request and are not flagged: deleteOpenInvite then decides by the sign-in methods.
         if (user.status !== 'invited' && user.status !== 'active') throw inviteAccepted();
-        await deleteOpenInvite(this.zitadel, user.zitadelUserId, company.org.zitadelOrgId);
+        if (user.status === 'active' && !(await company.isOpenInviteCandidate(user.dto.id))) {
+          throw inviteAccepted();
+        }
+        await deleteOpenInvite(
+          this.zitadel,
+          user.zitadelUserId,
+          company.org.zitadelOrgId,
+          user.status,
+        );
         await company.finishCancelInvite(user);
       }),
     );

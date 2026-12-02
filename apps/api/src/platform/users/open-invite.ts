@@ -45,8 +45,11 @@ export async function wasCancelled(
  * is first deactivated (ZITADEL refuses to sign in an inactive user, though it still lets one set a password), then
  * read again: a method that appeared meanwhile means the person accepted, so they are reactivated and keep their
  * account (409). Whatever they enrol after that second read, they could never sign in with, so deleting loses nothing
- * they used. The caller has checked the row is still `invited`, so an inactive user here is one an earlier attempt
- * deactivated: the retry carries on from the second read.
+ * they used.
+ *
+ * An inactive user is one an earlier attempt deactivated only when the row is still `invited` (the retry carries on from
+ * the second read). Behind an active row it is someone an admin closed in ZITADEL: refused (409) and never touched, so
+ * a cancel never re-enables anyone. A service (machine) user is never an invitee (404).
  */
 export async function deleteOpenInvite(
   zitadel: Pick<
@@ -55,13 +58,18 @@ export async function deleteOpenInvite(
   >,
   zitadelUserId: string,
   zitadelOrgId: string,
+  rowStatus: 'invited' | 'active',
 ): Promise<void> {
   const user = await zitadel.getUser(zitadelUserId);
   if (!user) return;
-  if (user.orgId !== zitadelOrgId) throw new NotFoundException('User not found');
+  if (user.orgId !== zitadelOrgId || user.machine === true) {
+    throw new NotFoundException('User not found');
+  }
   if (user.status === 'active') {
     if (await zitadel.hasSignInMethod(zitadelUserId)) throw inviteAccepted();
     await zitadel.deactivateUser(zitadelUserId);
+  } else if (rowStatus !== 'invited') {
+    throw inviteAccepted();
   }
   if (await zitadel.hasSignInMethod(zitadelUserId)) {
     await zitadel.reactivateUser(zitadelUserId);
