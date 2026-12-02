@@ -25,7 +25,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { configureApp } from '../../app.setup';
 import { AuditService } from '../../platform/audit/audit.service';
@@ -413,6 +413,7 @@ describe('customer company user management', () => {
     request(baseUrl).post(endpoint).set('Idempotency-Key', key).send(body);
   const update = (id: string, body: object) =>
     request(baseUrl).patch(`${endpoint}/${id}`).send(body);
+  const cancelInvite = (id: string) => request(baseUrl).post(`${endpoint}/${id}/cancel-invite`);
 
   async function adminCompany(): Promise<Principal> {
     portalPrincipal = null;
@@ -445,7 +446,7 @@ describe('customer company user management', () => {
   }
 
   it('declares portal.users.manage for each HTTP route', () => {
-    for (const handler of ['list', 'invite', 'update'] as const) {
+    for (const handler of ['list', 'invite', 'update', 'cancelInvite'] as const) {
       expect(Reflect.getMetadata(CAN_KEY, PortalCompanyUsersController.prototype[handler])).toBe(
         'portal.users.manage',
       );
@@ -465,6 +466,7 @@ describe('customer company user management', () => {
     expect((await request(baseUrl).get(endpoint)).status).toBe(403);
     expect((await invite()).status).toBe(403);
     expect((await update(portalPrincipal.userId, { status: 'disabled' })).status).toBe(403);
+    expect((await cancelInvite(portalPrincipal.userId)).status).toBe(403);
     portalPrincipal = null;
   });
 
@@ -704,5 +706,140 @@ describe('customer company user management', () => {
       expect((await invite({ ...inviteBody, ...extra })).status).toBe(400);
     }
     portalPrincipal = null;
+  });
+  describe('cancel invitation', () => {
+    /** An admin's company with one invited colleague: the colleague's row id and ZITADEL id. */
+    async function invitedColleague(): Promise<{ admin: Principal; id: string; zId: string }> {
+      const admin = await adminCompany();
+      portalPrincipal = admin;
+      const invited = await invite();
+      expect(invited.status).toBe(201);
+      const { id } = PortalCompanyUserSchema.parse(invited.body);
+      const [mirror] = await rows<{ zitadel_user_id: string }>(
+        'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+        [id],
+      );
+      return { admin, id, zId: mirror!.zitadel_user_id };
+    }
+    const authzVersion = async () =>
+      (
+        await rows<{ version: string }>(
+          'SELECT version FROM app.authz_versions WHERE tenant_id = $1',
+          [scope.tenantId],
+        )
+      )[0]?.version;
+
+    afterEach(() => {
+      portalPrincipal = null;
+    });
+
+    it('deletes the ZITADEL user and the row with its role, audited, and bumps authz', async () => {
+      const { admin, id, zId } = await invitedColleague();
+      const before = await authzVersion();
+
+      const response = await cancelInvite(id);
+
+      expect(response.status, JSON.stringify(response.body)).toBe(204);
+      expect(zitadel.deleted).toContain(zId);
+      expect(zitadel.users.has(zId)).toBe(false);
+      expect(await rows('SELECT id FROM app.users WHERE id = $1', [id])).toEqual([]);
+      expect(await rows('SELECT role_key FROM app.user_roles WHERE user_id = $1', [id])).toEqual(
+        [],
+      );
+      expect(Number(await authzVersion())).toBeGreaterThan(Number(before));
+      const events = await ownerPool.query<{ meta: unknown }>(
+        `SELECT meta FROM audit.audit_events
+          WHERE actor_id = $1 AND entity_id = $2 AND action = 'portal.company_user.invite_cancelled'`,
+        [admin.userId, admin.partyId],
+      );
+      expect(events.rows.map((r) => r.meta)).toEqual([
+        expect.objectContaining({ userId: id, zitadelUserId: zId, removed: 'deleted' }),
+      ]);
+      expect(
+        PortalCompanyUserSchema.array()
+          .parse((await request(baseUrl).get(endpoint)).body)
+          .map((u) => u.id),
+      ).toEqual([admin.userId]);
+    });
+
+    it('refuses 409 invite_accepted for an accepted or disabled colleague, without touching ZITADEL', async () => {
+      const { id, zId } = await invitedColleague();
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${id}`),
+      );
+      const accepted = await cancelInvite(id);
+      expect(accepted.status).toBe(409);
+      expect(accepted.body).toMatchObject({
+        error: {
+          code: 'invite_accepted',
+          message: 'This person has already accepted their invitation.',
+        },
+      });
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        tx.execute(sql`UPDATE app.users SET status = 'inactive' WHERE id = ${id}`),
+      );
+      expect((await cancelInvite(id)).status).toBe(409);
+      expect(zitadel.deleted).not.toContain(zId);
+      expect(zitadel.users.has(zId)).toBe(true);
+    });
+
+    it('refuses 409 an invited colleague who already set a sign-in method, deleting nothing', async () => {
+      const { id, zId } = await invitedColleague();
+      zitadel.enrolled.add(zId);
+
+      const response = await cancelInvite(id);
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'invite_accepted' } });
+      expect(zitadel.deleted).not.toContain(zId);
+      expect(await rows('SELECT status FROM app.users WHERE id = $1', [id])).toEqual([
+        { status: 'invited' },
+      ]);
+    });
+
+    it('finishes on retry after ZITADEL already deleted the user', async () => {
+      const { id, zId } = await invitedColleague();
+      // An earlier attempt deleted the ZITADEL user, then its database write failed.
+      zitadel.users.delete(zId);
+
+      expect((await cancelInvite(id)).status).toBe(204);
+      expect(zitadel.deleted).not.toContain(zId);
+      expect(await rows('SELECT id FROM app.users WHERE id = $1', [id])).toEqual([]);
+    });
+
+    it('closes the row instead when a record already points at the colleague', async () => {
+      const { admin, id } = await invitedColleague();
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        tx.execute(
+          sql`INSERT INTO app.notifications (tenant_id, organization_id, user_id, title, body, link, dedupe_key)
+              VALUES (${scope.tenantId}, ${scope.organizationId}, ${id}, 'Welcome', 'Hello', '/inbox', 'welcome')`,
+        ),
+      );
+
+      expect((await cancelInvite(id)).status).toBe(204);
+
+      expect(await rows('SELECT status FROM app.users WHERE id = $1', [id])).toEqual([
+        { status: 'inactive' },
+      ]);
+      expect(await rows('SELECT role_key FROM app.user_roles WHERE user_id = $1', [id])).toEqual(
+        [],
+      );
+      const events = await ownerPool.query<{ meta: unknown }>(
+        `SELECT meta FROM audit.audit_events
+          WHERE actor_id = $1 AND entity_id = $2 AND action = 'portal.company_user.invite_cancelled'`,
+        [admin.userId, admin.partyId],
+      );
+      expect(events.rows.map((r) => r.meta)).toEqual([
+        expect.objectContaining({ userId: id, removed: 'closed' }),
+      ]);
+    });
+
+    it('answers 404 for a user of another company and for staff', async () => {
+      const other = await invitedColleague();
+      portalPrincipal = await adminCompany();
+      expect((await cancelInvite(other.id)).status).toBe(404);
+      expect((await cancelInvite(founder)).status).toBe(404);
+      expect(zitadel.deleted).not.toContain(other.zId);
+    });
   });
 });

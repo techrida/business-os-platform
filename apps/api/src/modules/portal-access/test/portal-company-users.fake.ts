@@ -13,6 +13,7 @@ export class FakePortalZitadel extends FakeZitadel {
   projectGrants: Array<{ orgId: string; roles: readonly RoleKey[] }> = [];
   policies: Array<{ orgId: string; patch: Readonly<OrgLoginPolicyPatch> }> = [];
   invites: string[] = [];
+  private created = 0;
 
   findOrganizationByName(name: string) {
     this.calls.push('findOrganizationByName');
@@ -48,7 +49,9 @@ export class FakePortalZitadel extends FakeZitadel {
   override createHuman(orgId?: string, input?: CreateHumanInput) {
     if (!orgId || !input) throw new Error('Expected a human in an organization');
     this.calls.push('createHuman');
-    const id = `z-user-${this.users.size + 1}`;
+    // A counter, not the map size: a deleted user must not hand its id to the next one.
+    this.created += 1;
+    const id = `z-user-${this.created}`;
     this.users.set(id, {
       id,
       orgId,
@@ -64,6 +67,15 @@ export class FakePortalZitadel extends FakeZitadel {
   override setGrants(userId: string, orgId: string, roles: RoleKey[]) {
     this.calls.push('setGrants');
     return super.setGrants(userId, orgId, roles);
+  }
+
+  /** Ids DeleteUser was called with; an unknown id resolves, as the client turns ZITADEL's 404 into "already gone". */
+  deleted: string[] = [];
+  deleteUser(userId: string) {
+    this.calls.push('deleteUser');
+    this.deleted.push(userId);
+    this.users.delete(userId);
+    return Promise.resolve();
   }
 
   override sendInviteCode(userId?: string) {
