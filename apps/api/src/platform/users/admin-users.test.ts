@@ -2197,7 +2197,9 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
       controller.summary(),
     );
     expect(yes.canCancelInviteWithRoles).toBe(true);
-    const no = await asAdmin(['admin.users.read', 'admin.users.invite'], () => controller.summary());
+    const no = await asAdmin(['admin.users.read', 'admin.users.invite'], () =>
+      controller.summary(),
+    );
     expect(no.canCancelInviteWithRoles).toBe(false);
   });
 
