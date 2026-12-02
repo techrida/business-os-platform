@@ -287,3 +287,12 @@ it('returns line-specific classification errors on submission', async () => {
     fieldErrors: { 'lines.1.hsCode': 'Choose an HS code.' },
   });
 });
+
+it('omits a saved goods HS code when updating under the off policy', async () => {
+  const draft = values();
+  draft.supplyType = 'goods';
+  draft.lines[0]!.hsCode = '85176200';
+  api.updateDraft.mockResolvedValueOnce({ version: 4 });
+  await saveDraftAction({ ...ref, mode: 'update', expectedVersion: 3, values: draft, hsMode: 'off' });
+  expect(api.updateDraft.mock.calls[0]?.[3].lines[0]).not.toHaveProperty('hsCode');
+});
