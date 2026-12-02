@@ -440,12 +440,12 @@ export class UsersService extends UserDirectory {
           throw new NotFoundException('User not found');
         }
         if (found.status !== 'invited') throw inviteAccepted();
-        return found;
+        return { ...found, zitadelOrgId: org.zitadelOrgId };
       },
       READ_ONLY,
     );
 
-    await deleteOpenInvite(this.zitadel, target.zitadelUserId);
+    await deleteOpenInvite(this.zitadel, target.zitadelUserId, target.zitadelOrgId);
 
     await withTx(
       this.db,

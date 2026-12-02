@@ -233,7 +233,7 @@ export class PortalCompanyUsersService {
         const user = users.find((u) => u.dto.id === id);
         if (!user) throw companyUserNotFound();
         if (user.status !== 'invited') throw inviteAccepted();
-        await deleteOpenInvite(this.zitadel, user.zitadelUserId);
+        await deleteOpenInvite(this.zitadel, user.zitadelUserId, company.org.zitadelOrgId);
         await company.finishCancelInvite(user);
       }),
     );

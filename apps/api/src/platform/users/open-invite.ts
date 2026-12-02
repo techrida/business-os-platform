@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 
 import type { ZitadelAdminClient } from './zitadel-admin.client';
 
@@ -28,13 +28,17 @@ export function inviteAccepted(): ConflictException {
  * Cancels an open invite in ZITADEL by deleting the user. Deleting, not only removing the grants: ZITADEL's
  * VerifyInviteCode needs the user, so the emailed link dies, and the username and email are free for a later invite. The
  * person never enrolled, so nothing of theirs is lost. A user already gone (an earlier attempt deleted it) is done; one
- * with a sign-in method has accepted the invite (409), and their first request opens the row.
+ * in another org than `zitadelOrgId` is never deleted (404); one with a sign-in method has accepted the invite (409),
+ * and their first request opens the row.
  */
 export async function deleteOpenInvite(
   zitadel: Pick<ZitadelAdminClient, 'getUser' | 'hasSignInMethod' | 'deleteUser'>,
   zitadelUserId: string,
+  zitadelOrgId: string,
 ): Promise<void> {
-  if (!(await zitadel.getUser(zitadelUserId))) return;
+  const user = await zitadel.getUser(zitadelUserId);
+  if (!user) return;
+  if (user.orgId !== zitadelOrgId) throw new NotFoundException('User not found');
   if (await zitadel.hasSignInMethod(zitadelUserId)) throw inviteAccepted();
   await zitadel.deleteUser(zitadelUserId);
 }
