@@ -253,15 +253,42 @@ test('make-prod-env.sh prints where BOS_RUNTIME_DIR is and warns when it is unde
     assert.match(r.stderr, /--runtime-dir \/var\/lib\/bos\/runtime/);
   }));
 
-test('a runtime dir outside any home directory is printed without the warning', () =>
-  withDir((dir) => {
-    seedSmtp(dir);
-    const outside = join(dir, 'var-lib-bos', 'runtime');
-    const r = run(dir, ['--runtime-dir', outside]);
-    assert.equal(r.status, 0, r.output);
-    assert.ok(r.output.includes(`BOS_RUNTIME_DIR is ${realpathSync(outside)}`), r.output);
-    assert.doesNotMatch(r.output, /under a home directory/);
-  }));
+/**
+ * A fresh directory surely outside any home directory, whatever TMPDIR says: os.tmpdir() follows TMPDIR, and a
+ * TMPDIR under /home would make the script warn. `home` is the HOME the script runs with (run() sets it), so the real
+ * user's home, which may not exist, never matters. Skips the test when no system temp directory is writable.
+ */
+function withDirOutsideHome(t, home, fn) {
+  const underHome = (path) =>
+    path.startsWith('/home/') || path === home || path.startsWith(`${home}/`);
+  for (const base of ['/tmp', '/var/tmp', '/dev/shm']) {
+    let made;
+    try {
+      made = mkdtempSync(join(base, 'bos-make-prod-env-runtime-'));
+    } catch {
+      continue;
+    }
+    try {
+      const dir = realpathSync(made);
+      if (!underHome(dir)) return fn(dir);
+    } finally {
+      rmSync(made, { recursive: true, force: true });
+    }
+  }
+  t.skip('no writable temp directory outside the home directory');
+}
+
+test('a runtime dir outside any home directory is printed without the warning', (t) =>
+  withDir((dir) =>
+    withDirOutsideHome(t, join(dir, 'home'), (base) => {
+      seedSmtp(dir);
+      const outside = join(base, 'var-lib-bos', 'runtime');
+      const r = run(dir, ['--runtime-dir', outside]);
+      assert.equal(r.status, 0, r.output);
+      assert.ok(r.output.includes(`BOS_RUNTIME_DIR is ${realpathSync(outside)}`), r.output);
+      assert.doesNotMatch(r.output, /under a home directory/);
+    }),
+  ));
 
 test('make-prod-env.sh prints the admin.pat expiry date and says to make the .env on install day', () =>
   withDir((dir) => {

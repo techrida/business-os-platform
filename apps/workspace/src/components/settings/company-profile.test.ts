@@ -1,4 +1,4 @@
-import { EMPTY_COMPANY_PROFILE, type CompanyProfile } from '@bos/contracts';
+import { EMPTY_COMPANY_PROFILE, emailInput, type CompanyProfile } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -235,6 +235,27 @@ describe('parsers', () => {
       ok: false,
       errors: { email: anyString },
     });
+  });
+
+  it('accepts exactly the emails the shared contract accepts, trimmed', () => {
+    const local = 'a'.repeat(64);
+    const at200 = `${local}@${'b'.repeat(200 - local.length - 6)}.test`;
+    const cases = [
+      'accounts@acme.test',
+      '  accounts@acme.test\n',
+      'accounts @acme.test',
+      'nope',
+      at200,
+      `${at200}x`,
+      ` ${at200} `,
+    ];
+    expect(at200).toHaveLength(200);
+    for (const email of cases) {
+      const contract = emailInput(200).safeParse(email);
+      const parsed = parseContact({ phones: [], email, website: '' });
+      expect({ email, ok: parsed.ok }).toEqual({ email, ok: contract.success });
+      if (parsed.ok && contract.success) expect(parsed.value.email).toBe(contract.data);
+    }
   });
 
   it('plans the writes each card asks for', () => {

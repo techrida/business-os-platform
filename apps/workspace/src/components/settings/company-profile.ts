@@ -14,6 +14,7 @@ import {
   NepalPanSchema,
   PanVatNoSchema,
   PrintAddressSchema,
+  emailInput,
   formatAddressLines,
   imagePath,
   isCountryCode,
@@ -23,7 +24,6 @@ import {
   type PartyPhoneInput,
   type PrintAddress,
 } from '@bos/contracts';
-import { z } from 'zod';
 
 import { rawPhoneRows } from '@/components/ui/phone-rows';
 
@@ -319,7 +319,7 @@ export function parseContact(draft: {
   const errors: FieldErrors = checked.ok ? {} : { ...checked.errors };
   const phones = checked.ok ? checked.value : [];
   const email = blank(draft.email);
-  if (email !== null && !z.email().max(200).safeParse(email).success) {
+  if (email !== null && !emailInput(200).safeParse(email).success) {
     errors['email'] = 'Enter an email address such as accounts@example.com.';
   }
   const website = blank(draft.website);
