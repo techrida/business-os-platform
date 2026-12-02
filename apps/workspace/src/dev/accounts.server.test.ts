@@ -208,6 +208,33 @@ describe('development identity boundary', () => {
 });
 
 describe('the page a dev account switch returns to', () => {
+  it('starts the login with the page to return to', async () => {
+    vi.mocked(beginLogin).mockRejectedValue(new Error('stop after beginLogin'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          result: [
+            {
+              userId: '123',
+              username: 'f2',
+              preferredLoginName: 'f2@test',
+              state: 'USER_STATE_ACTIVE',
+              human: {},
+            },
+          ],
+        }),
+      ),
+    );
+    await expect(switchDevelopmentAccount('123', '/inbox/ee82db59?tab=history')).rejects.toThrow(
+      'stop after beginLogin',
+    );
+    expect(beginLogin).toHaveBeenCalledWith({
+      prompt: 'login',
+      returnTo: '/inbox/ee82db59?tab=history',
+    });
+  });
+
   it('keeps a same-origin path and query, and sends anything else to Overview', () => {
     expect(devSwitchReturnTo('/inbox/ee82db59-bb56-4d73-898c-d0c1827d91ae?tab=history')).toBe(
       '/inbox/ee82db59-bb56-4d73-898c-d0c1827d91ae?tab=history',
