@@ -145,4 +145,19 @@ describe('PromiseCard', () => {
     expect(textOf(html)).toContain('Promised for 01 Dec 2026');
     expect(html).not.toContain('Record promise');
   });
+  it('cuts notes short only when View all can show them in full', () => {
+    const long = 'Pays after the harvest sale. '.repeat(30);
+    const few = render(list([item({ status: 'missed', promisedDate: '2026-11-15', note: long })]));
+    expect(few).not.toContain('clamped');
+    expect(few).not.toContain('View all');
+    const many = render(
+      list(
+        ['2026-11-25', '2026-11-20', '2026-11-15', '2026-11-10'].map((d) =>
+          item({ status: 'missed', promisedDate: d, note: long }),
+        ),
+      ),
+    );
+    expect(many).toContain('clamped');
+    expect(many).toContain('View all (4)');
+  });
 });
