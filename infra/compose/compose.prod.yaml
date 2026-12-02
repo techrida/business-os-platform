@@ -54,7 +54,7 @@
 #                 stable path: api, worker, workspace and portal mount it read-only (x-prod-ca-mount below), and the
 #                 host edge pins the same CA (mount a copy of it read-only there). Re-run after the caddy-data volume
 #                 is wiped: Caddy then makes a new CA.
-#   3. migrate:   ... --profile app run --rm migrate
+#   3. migrate:   ... --profile core --profile app run --rm migrate
 #   4. bootstrap: ... --profile tools run --rm bootstrap-prod
 #      (set BOS_FIRST_ADMIN_EMAIL, _GIVEN_NAME and _FAMILY_NAME for the first run, and the first admin's password as
 #      BOS_FIRST_ADMIN_PASSWORD or with `... run --rm -T bootstrap-prod node dist/bootstrap-prod.js
