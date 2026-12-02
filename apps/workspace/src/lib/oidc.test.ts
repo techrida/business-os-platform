@@ -18,6 +18,7 @@ import {
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
   LoginBindingError,
+  LoginRetryLaterError,
   OIDC_SCOPES,
   refreshTokens,
   settleLogin,
@@ -471,6 +472,30 @@ describe('awaitLoginOutcome', () => {
       void settleLogin(state, binding, { signedIn: true, location: '/orders' });
     }, 150);
     expect(await twin).toEqual({ signedIn: true, location: '/orders' });
+  });
+
+  it('refuses a twin with another login cookie at once, without waiting for the winner', async () => {
+    const { state } = await claimed();
+    const started = performance.now();
+    expect(await awaitLoginOutcome(state, 'x'.repeat(43), 1000)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  it('lets at most three twins per state wait in one process; the next one is told to retry', async () => {
+    const { state, binding } = await claimed();
+    const waiting = [1, 2, 3].map(() => awaitLoginOutcome(state, binding, 1000));
+    await expect(awaitLoginOutcome(state, binding, 1000)).rejects.toBeInstanceOf(
+      LoginRetryLaterError,
+    );
+    await settleLogin(state, binding, { signedIn: true, location: '/orders' });
+    for (const twin of await Promise.all(waiting)) {
+      expect(twin).toEqual({ signedIn: true, location: '/orders' });
+    }
+    // The slots are free again.
+    expect(await awaitLoginOutcome(state, binding)).toEqual({
+      signedIn: true,
+      location: '/orders',
+    });
   });
 
   it('gives up when the winner never settles', async () => {
