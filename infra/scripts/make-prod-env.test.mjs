@@ -407,6 +407,49 @@ test('an existing .env without BOS_EDGE_MODE is left byte for byte as it was unl
     assert.equal(readEnv(dir), `${old}BOS_EDGE_MODE=proxy\n`);
   }));
 
+test('an edge-mode key written as bos-dc.sh reads it but this script would not is refused, the .env unchanged', () =>
+  withDir((dir) => {
+    const first = run(dir, ['--no-zitadel-smtp']);
+    assert.equal(first.status, 0, first.output);
+    const base = readEnv(dir).replace(/^BOS_EDGE_MODE=.*\n/m, '');
+    // bos-dc.sh takes each of these as proxy; a plain BOS_EDGE_MODE=standalone appended after it would win there.
+    for (const line of [
+      'export BOS_EDGE_MODE=proxy',
+      ' BOS_EDGE_MODE=proxy',
+      'BOS_EDGE_MODE = proxy',
+      'BOS_EDGE_MODE=proxy # local nginx',
+      'export CADDY_ACME_EMAIL=ops@example.com',
+    ]) {
+      const text = `${base}${line}\n`;
+      writeFileSync(join(dir, '.env'), text, { mode: 0o600 });
+      const r = run(dir, [
+        '--no-zitadel-smtp',
+        '--mode',
+        'standalone',
+        '--acme-email',
+        'ops@example.com',
+      ]);
+      assert.equal(r.status, 2, `${line}: ${r.output}`);
+      assert.match(r.stderr, /must be written as one plain/, line);
+      assert.equal(readEnv(dir), text, line);
+    }
+  }));
+
+test('an --acme-email that differs from CADDY_ACME_EMAIL in the .env is refused, the .env unchanged', () =>
+  withDir((dir) => {
+    const args = ['--no-zitadel-smtp', '--mode', 'standalone', '--acme-email'];
+    const first = run(dir, [...args, 'ops@example.com']);
+    assert.equal(first.status, 0, first.output);
+    const before = readEnv(dir);
+    const r = run(dir, [...args, 'other@example.com']);
+    assert.equal(r.status, 2, r.output);
+    assert.match(r.stderr, /--acme-email differs from CADDY_ACME_EMAIL/);
+    assert.equal(readEnv(dir), before);
+    const same = run(dir, [...args, 'ops@example.com']);
+    assert.equal(same.status, 0, same.output);
+    assert.equal(readEnv(dir), before);
+  }));
+
 test('standalone prints the DNS and port needs instead of the edge CA export', () =>
   withDir((dir) => {
     const edge = run(dir, ['--no-zitadel-smtp']);
