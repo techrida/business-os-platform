@@ -365,3 +365,22 @@ it('repositions when new results resize the open panel', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it('commits inline text when its trigger scrolls outside its container', async () => {
+  const commitText = vi.fn();
+  function Editor() {
+    const [open, setOpen] = useState(false);
+    return <section style={{ overflowY: 'auto' }}><Combobox label="Title" value="" onChange={() => {}} options={[]} open={open} onOpenChange={setOpen} inlineEdit={{ text: '', onType: commitText }} /></section>;
+  }
+  mounted = await mountForm(<Editor />);
+  const input = mounted.container.querySelector('input')!;
+  await fill(input, 'Draft');
+  const section = mounted.container.querySelector('section')!;
+  vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 300, 100));
+  vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 150, 100, 20));
+  expect(document.querySelector('[role="listbox"]')).toBeTruthy();
+  commitText.mockClear();
+  await act(() => { section.dispatchEvent(new Event('scroll')); });
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  expect(commitText).toHaveBeenCalledWith('Draft');
+});
