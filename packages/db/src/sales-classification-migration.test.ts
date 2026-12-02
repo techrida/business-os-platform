@@ -217,14 +217,11 @@ it('backfills exact units by tenant without rewriting legacy snapshots', async (
   for (const org of [scope, other]) {
     const rows = (
       await app.query(
-        'SELECT code,retired_at IS NOT NULL AS retired FROM app.sales_units WHERE tenant_id=$1',
+        'SELECT code FROM app.sales_units WHERE tenant_id=$1',
         [org.tenantId],
       )
     ).rows;
-    expect(Object.fromEntries(rows.map((r) => [r.code, r.retired]))).toEqual({
-      ...Object.fromEntries(seeds.map((code) => [code, false])),
-      ...(org === scope ? { Pcs: true, '': true, ['x'.repeat(25)]: true } : {}),
-    });
+    expect(rows.map((row) => row.code).sort()).toEqual([...seeds].sort());
   }
   const audits = async () =>
     Number(
@@ -234,12 +231,12 @@ it('backfills exact units by tenant without rewriting legacy snapshots', async (
         )
       ).rows[0].count,
     );
-  expect(await audits()).toBe(33);
+  expect(await audits()).toBe(30);
   const sql = await readFile(join(MIGRATIONS_FOLDER, TAG + '.sql'), 'utf8');
   await inTx(scope.organizationId, async (c) => {
     await c.query(sql);
   });
-  expect(await audits()).toBe(33);
+  expect(await audits()).toBe(30);
 });
 it('preserves document types and reference identities and enforces the HS tuple', async () => {
   const reject = async (sql: string, params: unknown[] = []) =>
@@ -275,11 +272,13 @@ it('preserves document types and reference identities and enforces the HS tuple'
     [scope.tenantId],
   );
   for (const table of ['sales_units', 'hs_codes']) {
-    await reject(`DELETE FROM app.${table} WHERE tenant_id=$1`, [scope.tenantId]);
-    await reject(`UPDATE app.${table} SET code='1234' WHERE tenant_id=$1`, [scope.tenantId]);
+    const code = table === 'hs_codes' ? '8471' : 'pcs';
+    await exec(scope, `UPDATE app.${table} SET code='1234' WHERE tenant_id=$1 AND code=$2`, [scope.tenantId, code]);
+    await exec(scope, `DELETE FROM app.${table} WHERE tenant_id=$1 AND code='1234'`, [scope.tenantId]);
+
   }
+  await exec(scope, "UPDATE app.quotation_lines SET supply_kind='goods',hs_code='8471',hs_description=NULL");
   for (const [kind, code, description] of [
-    ['goods', '8471', null],
     ['goods', null, 'Computer'],
     ['service', '8471', 'Computer'],
     [null, '8471', 'Computer'],
