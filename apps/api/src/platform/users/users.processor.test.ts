@@ -22,6 +22,10 @@ function processor() {
       order.push('reconcile');
       return Promise.resolve({ scanned: 0, changed: 0 });
     }),
+    reopenUnacceptedInvitesOnce: vi.fn(() => {
+      order.push('reopen-invites');
+      return Promise.resolve();
+    }),
   };
   const locks = {
     expire: vi.fn(() => Promise.resolve({ unlocked: 1, cleared: 0, postponed: 0 })),
@@ -54,7 +58,7 @@ describe('UsersProcessor', () => {
 
     await run(USERS_RECONCILE_JOB);
 
-    expect(order).toEqual(['policy', 'reconcile']);
+    expect(order).toEqual(['policy', 'reconcile', 'reopen-invites']);
   });
 
   it('registers the reconcile and the one-minute lock expiry as repeatable jobs', async () => {

@@ -15,7 +15,7 @@ import { systemActor, withTx } from '../db/tx';
 import { resetFounderLeaseShutdown, withFounderRemovalLease } from './identity-reconcile';
 import { UserLocks } from './user-locks';
 import { UserMirror, UserSyncContendedError } from './user-mirror';
-import { lockoutPinnedCursor, type UsersSyncData } from './users.constants';
+import { lockoutPinnedCursor, REOPEN_INVITES_DONE, type UsersSyncData } from './users.constants';
 import {
   CUST_IDP,
   CUST_ZORG,
@@ -664,6 +664,24 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     expect(statusOf('z-flipped')).toBe('invited');
     expect(statusOf('z-unreadable')).toBe('active');
     expect(result).toEqual({ checked: 2, reopened: 1, complete: false });
+  });
+
+  it('runs once: marked done after a complete run, never after an incomplete one', async () => {
+    await seed('z-flipped');
+    vi.spyOn(zitadel, 'hasSignInMethod').mockRejectedValueOnce(new Error('ZITADEL 503'));
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(statusOf('z-flipped')).toBe('active');
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).toBeUndefined();
+
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).toBe('done');
+
+    const list = vi.spyOn(store, 'listReopenCandidates');
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(list).not.toHaveBeenCalled();
   });
 
   it('changes nothing on a second run', async () => {
