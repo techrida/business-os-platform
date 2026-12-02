@@ -519,8 +519,11 @@ describe('bill detail', () => {
     const lines = out.indexOf('Bill lines');
     const side = out.indexOf('<aside');
     expect(facts).toBeGreaterThan(-1);
+    // The match panel's body: there is also a Match button in the page header.
+    const match = out.search(/nothing to match it against|Match against the order and receipts/);
     expect(facts).toBeLessThan(lines);
-    expect(lines).toBeLessThan(side);
+    expect(lines).toBeLessThan(match);
+    expect(match).toBeLessThan(side);
     expect(side).toBeLessThan(out.indexOf('Totals'));
   });
 
