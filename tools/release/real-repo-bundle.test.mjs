@@ -108,6 +108,11 @@ test('the v0.5.1 guide does not order the notification-text procedure that its m
   assert.ok(step, 'upgrade step 5 covers a ZITADEL image change');
   // The generic step defers to the release's manual steps instead of ordering the procedure on every image change.
   assert.match(step, /"Manual steps"/);
+  // Silent manual steps still mean run it: a new language without texts logs its codes.
+  assert.match(
+    step,
+    /Run the notification-text procedure in "Known gaps" once if it says so, or if it does not say\./,
+  );
   assert.doesNotMatch(step, /\. Run the notification-text procedure in "Known gaps" once\.$/);
   // The one-time correction for an install that never got the texts stays.
   assert.match(step, /finalized before bootstrap-prod set the texts[^.]*once/);
