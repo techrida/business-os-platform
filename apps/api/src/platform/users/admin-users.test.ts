@@ -2021,6 +2021,8 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     'refuses 409 invite_accepted for an %s row without touching ZITADEL',
     async (status) => {
       addInvitee({ status });
+      // An accepted person has a sign-in method; an inactive row is refused on its status alone.
+      zitadel.enrolled.add(`z-${INVITEE}`);
 
       const error = await cancel();
 
@@ -2033,6 +2035,15 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
       expect(store.users.find((u) => u.id === INVITEE)?.status).toBe(status);
     },
   );
+
+  it('cancels an active row whose person never enrolled (deactivated, then reactivated before accepting)', async () => {
+    addInvitee({ status: 'active' });
+
+    expect(await cancel()).toBeNull();
+
+    expect(zitadel.deleted).toEqual([`z-${INVITEE}`]);
+    expect(store.users.find((u) => u.id === INVITEE)).toBeUndefined();
+  });
 
   it('refuses 409 an invited row whose ZITADEL user already has a sign-in method, deleting nothing', async () => {
     addInvitee();

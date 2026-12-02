@@ -764,6 +764,7 @@ describe('customer company user management', () => {
 
     it('refuses 409 invite_accepted for an accepted or disabled colleague, without touching ZITADEL', async () => {
       const { id, zId } = await invitedColleague();
+      zitadel.enrolled.add(zId);
       await withTx(db, scope, systemActor('test'), (tx) =>
         tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${id}`),
       );
@@ -781,6 +782,17 @@ describe('customer company user management', () => {
       expect((await cancelInvite(id)).status).toBe(409);
       expect(zitadel.deleted).not.toContain(zId);
       expect(zitadel.users.has(zId)).toBe(true);
+    });
+
+    it('cancels an active colleague who never enrolled (disabled, then enabled before accepting)', async () => {
+      const { id, zId } = await invitedColleague();
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${id}`),
+      );
+
+      expect((await cancelInvite(id)).status).toBe(204);
+      expect(zitadel.users.has(zId)).toBe(false);
+      expect(await rows('SELECT id FROM app.users WHERE id = $1', [id])).toEqual([]);
     });
 
     it('refuses 409 an invited colleague who already set a sign-in method, deleting nothing', async () => {
