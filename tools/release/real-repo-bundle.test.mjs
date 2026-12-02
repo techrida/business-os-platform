@@ -41,6 +41,18 @@ test('the real repository builds a release bundle', () => {
       { encoding: 'utf8' },
     );
     assert.equal(r.status, 0, `build-bundle failed:\n${r.stdout}\n${r.stderr}`);
+    const stage = path.join(dir, 'out', 'bos-release-v0.5.0');
+    // Both edge setups ship: bos-dc.sh picks compose.edge.yaml or compose.standalone.yaml by BOS_EDGE_MODE.
+    for (const f of ['compose.edge.yaml', 'compose.standalone.yaml']) {
+      assert.ok(fs.existsSync(path.join(stage, 'compose', f)), `the bundle has compose/${f}`);
+    }
+    // The standalone keys are listed, and optional: an edge or proxy install never sets them.
+    const lines = fs.readFileSync(path.join(stage, 'env.example'), 'utf8').split('\n');
+    for (const key of ['BOS_EDGE_MODE', 'CADDY_ACME_EMAIL', 'STANDALONE_TRUSTED_PROXIES']) {
+      const at = lines.indexOf(`${key}=`);
+      assert.ok(at > 0, `env.example lists ${key}`);
+      assert.equal(lines[at - 1], '# optional', `${key} is optional`);
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
