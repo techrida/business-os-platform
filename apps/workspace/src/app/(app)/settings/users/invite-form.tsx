@@ -11,6 +11,7 @@ import { Panel } from '@/components/ui/panel';
 import { IDLE } from '../action-state';
 import { FormStatus } from '../ui';
 import { inviteUserAction } from './actions';
+import type { InvitePrefill } from './invite-prefill';
 import { RoleCheckboxes } from './role-checkboxes';
 import styles from './users.module.css';
 
@@ -36,15 +37,19 @@ const LEVELS = [
 // itself is the Server Action. The form wraps the page header so its Save button submits the form
 // and is disabled while the request runs.
 // `departments` is null when the person may not place people (no `admin.roles.write`): the fields are left out.
+// `initial` fills the fields of Invite again (the name and email of a cancelled invitation) until the first submit.
 export function InviteForm({
   departments = null,
+  initial = {},
 }: {
   departments?: readonly { id: string; name: string }[] | null;
+  initial?: InvitePrefill;
 }) {
   const [state, formAction, pending] = useActionState(inviteUserAction, IDLE);
   const fields = state.fields ?? {};
   // On success the form clears (React resets it); on an error `fields` puts the values back.
-  const kept = state.status === 'error' ? fields : {};
+  const kept: Record<string, string> =
+    state.status === 'error' ? fields : state.status === 'idle' ? { ...initial } : {};
 
   return (
     <form noValidate action={formAction} className={styles.form}>

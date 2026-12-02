@@ -6,6 +6,7 @@ import { Icon } from '@/components/ui/icon';
 import { Tooltip } from '@/components/ui/tooltip';
 
 import { CancelInvite } from './cancel-invite';
+import { inviteAgainHref } from './invite-prefill';
 import { PasswordReset } from './password-reset';
 import { PictureEditor } from './picture-editor';
 import { RolesEditor } from './roles-editor';
@@ -172,18 +173,33 @@ export function RowActions({
     const toggle =
       locked || user.status === 'active'
         ? live('toggle', 'deactivate')
-        : user.status === 'inactive'
-          ? live('toggle', 'reactivate')
-          : off(
-              'toggle',
-              'Deactivate',
-              'Can’t deactivate a user who hasn’t accepted their invitation yet',
-            );
+        : user.inviteCancelled === true
+          ? off('toggle', 'Reactivate', 'Invitation was cancelled; invite them again.')
+          : user.status === 'inactive'
+            ? live('toggle', 'reactivate')
+            : off(
+                'toggle',
+                'Deactivate',
+                'Can’t deactivate a user who hasn’t accepted their invitation yet',
+              );
     return [lock, toggle];
   })();
 
   const cancel = !can.canCancelInvite ? (
     <Slot id="cancel" />
+  ) : user.inviteCancelled === true ? (
+    <Slot id="cancel">
+      <Tooltip content="Invite again" align="end">
+        <LinkButton
+          href={inviteAgainHref(user)}
+          variant="ghost"
+          size="small"
+          aria-label={`Invite ${label} again`}
+        >
+          <Icon name="mail" size={20} />
+        </LinkButton>
+      </Tooltip>
+    </Slot>
   ) : user.status === 'invited' && (user.roles.length === 0 || can.canCancelInviteWithRoles) ? (
     <Slot id="cancel">
       <CancelInvite userId={user.id} name={user.displayName ?? user.email ?? name} label={label} />
