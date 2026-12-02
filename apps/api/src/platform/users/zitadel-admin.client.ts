@@ -48,6 +48,8 @@ export const ZITADEL_ENDPOINTS = {
   // { authMethodTypes }. At v4.20.8 the list holds PASSWORD once a password is set, each passkey or second factor,
   // and IDP for each identity-provider link; a human who never accepted the invite has none.
   listAuthenticationMethodTypes: '/zitadel.user.v2.UserService/ListAuthenticationMethodTypes',
+  // UNVERIFIED with this client's PAT: user v2 DeleteUser, body { userId }. An unknown id answers 404.
+  deleteUser: '/zitadel.user.v2.UserService/DeleteUser',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
   listAuthorizations: '/zitadel.authorization.v2.AuthorizationService/ListAuthorizations',
   createAuthorization: '/zitadel.authorization.v2.AuthorizationService/CreateAuthorization',
@@ -663,6 +665,17 @@ export class ZitadelAdminClient {
   async reactivateUser(zitadelUserId: string): Promise<void> {
     assertWithinOperationDeadline();
     await this.post(ZITADEL_ENDPOINTS.reactivateUser, { userId: zitadelUserId });
+  }
+
+  /** Deletes the user (cancels an invite). A 404 means it is already gone, which is the outcome wanted. */
+  async deleteUser(zitadelUserId: string): Promise<void> {
+    assertWithinOperationDeadline();
+    try {
+      await this.post(ZITADEL_ENDPOINTS.deleteUser, { userId: zitadelUserId });
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return;
+      throw error;
+    }
   }
 
   /** Shuts the user out of every sign-in (state LOCKED) until unlocked. */
