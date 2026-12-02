@@ -28,6 +28,7 @@ import {
   pmCallerState,
   type PmCallerState,
   pmPrincipal,
+  pmPrincipalWithGrants,
   type PmSeededProject,
   type PmTestApp,
   seedPmProject,
@@ -381,6 +382,44 @@ describe('(d2) Kanban move by a team member (D3)', () => {
       .send({ expectedVersion: item.version, sortOrder: 7 });
     expect(res.status, JSON.stringify(res.body)).toBe(404);
     expect((await position(item.id))?.version).toBe(item.version);
+  });
+
+  it('follows the grants, not the role: progress alone never reaches another project, write alone still moves', async () => {
+    const { item } = await memberCard('Custom grants');
+    const progressEverywhere = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.read', 'all'],
+        ['pm.work_item.progress', 'all'],
+      ],
+      { scope: k.scope, userId: k.outsiderUserId },
+    );
+    const refused = await api(progressEverywhere)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+
+    const writerWithoutProgress = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.read', 'all'],
+        ['pm.work_item.write', 'own'],
+      ],
+      { scope: k.scope, userId: k.memberUserIds[0] },
+    );
+    const moved = await api(writerWithoutProgress)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect((await position(item.id))?.sort_order).toBe(7);
+  });
+
+  it('lets a team member whose role reads every item move any card of the project', async () => {
+    // D3 lets a team member move a work item of the project; a Finance user on the team sees them all.
+    const item = await createItem(k, { name: 'Seen by finance', stateId: k.states.unstarted });
+    const financeOnTeam = pmPrincipal('finance', { scope: k.scope, userId: k.memberUserIds[0] });
+    const res = await api(financeOnTeam)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, stateId: k.states.started, sortOrder: 9 });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 
   it('keeps every other edit with the PM: a member editing fields gets 403, a move with extra fields 400', async () => {
