@@ -21,7 +21,7 @@ test('timing: save new quotation drafts', async ({ browser, baseURL }) => {
       await page.getByRole('button', { name: 'Add line', exact: true }).click();
       const add = page.getByRole('dialog', { name: 'Add line' });
       await add.getByRole('combobox', { name: 'Title', exact: true }).fill(`Timing line ${i + 1}`);
-      await add.getByLabel('Type', { exact: true }).selectOption('service');
+      await chooseOption(selectByLabel(add, 'Type'), 'service');
       await add.getByLabel('Unit', { exact: true }).fill('lot');
       await add.getByRole('spinbutton', { name: 'Quantity' }).fill('1');
       await add.getByRole('textbox', { name: /^Rate \(/ }).fill('50000');
