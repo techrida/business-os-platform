@@ -134,4 +134,19 @@ describe('project page upload controls', () => {
       ]),
     ).toMatchObject({ canUploadDocuments: true, canShareDocuments: true });
   });
+
+  it('treats an assigned-scope grant as no grant on every page, as can() does for PM writes', async () => {
+    const grants: [Permission, AccessScope][] = [
+      ['documents.upload', 'assigned'],
+      ['pm.work_item.write', 'assigned'],
+      ['project.milestone.write', 'assigned'],
+    ];
+    for (const page of ['board', 'milestones', 'cycles'] as const) {
+      expect(await capabilitiesOn(page, MEMBER, grants), page).toMatchObject({
+        canUploadDocuments: false,
+        canWriteWorkItems: false,
+        canWriteMilestones: false,
+      });
+    }
+  });
 });
