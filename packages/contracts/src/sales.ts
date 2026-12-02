@@ -1,3 +1,4 @@
+import { LineClassificationDto, SupplyTypeSchema } from './sales-classification.js';
 // Contracts for sales orders and their billing schedule (P3). Serves the NFR "amounts are exact":
 // money is numeric(18,2) strings. A sales order is the confirmed sale: a frozen copy of an accepted
 // quotation version plus a billing schedule whose live lines add up to the order total (plan A7).
@@ -125,6 +126,7 @@ export const SalesOrderLineDtoSchema = z.object({
   lineNo: z.number().int().min(1),
   catalogItemId: z.guid().nullable(),
   description: z.string(),
+  ...LineClassificationDto,
   uom: z.string(),
   quantity: QuantityString,
   unitPrice: NonNegativeDecimalString,
@@ -153,6 +155,7 @@ export type SalesOrderEvidenceDto = z.infer<typeof SalesOrderEvidenceDtoSchema>;
 /** The order header. Number, fiscal year and confirmation time exist from `confirmed` on. */
 export const SalesOrderDtoSchema = z
   .object({
+    supplyType: SupplyTypeSchema.nullable(),
     id: z.guid(),
     number: z.string().min(1).max(40).nullable(),
     fiscalYear: z.string().min(1).nullable(),

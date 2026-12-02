@@ -904,6 +904,27 @@
       "when": 1783000000174,
       "tag": "0228_p5_uat_waiver_freeze",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1783000000175,
+      "tag": "0229_sales_units_hs_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1783000000176,
+      "tag": "0230_sales_line_classification",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1783000000177,
+      "tag": "0231_sales_supply_type",
+      "breakpoints": true
     }
   ]
 }

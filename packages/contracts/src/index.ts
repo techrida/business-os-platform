@@ -33,6 +33,7 @@ export * from './quotation-evidence.js';
 export * from './receivables.js';
 export * from './payment-promises.js';
 export * from './sales.js';
+export * from './sales-classification.js';
 export * from './settings.js';
 export * from './vendors.js';
 export * from './vitals.js';

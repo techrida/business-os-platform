@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { MIGRATIONS_FOLDER, runMigrations } from './migrate.js';
 import { createParty, createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
-const TAG='0229_sales_units_hs_codes';
+const TAG = '0229_sales_units_hs_codes';
 interface JournalEntry {
   idx: number;
   when: number;
@@ -18,7 +18,7 @@ interface JournalEntry {
 
 let testDb: TestDatabase;
 let app: Pool;
-const folders:string[]=[];
+const folders: string[] = [];
 interface Scope {
   tenantId: string;
   organizationId: string;
@@ -129,20 +129,37 @@ function insertTaxCode(scope: Scope): Promise<string> {
     [scope.tenantId, `VAT13-${randomUUID().slice(0, 8)}`],
   );
 }
-const tables = [['quotation_lines','version_id'],['sales_order_lines','sales_order_id'],['invoice_lines','invoice_id']] as const;
-let scope:Scope;
-let other:Scope;
-let quote:Quote;
-let order:string;
-let invoice:string;
-const units=['pcs','Pcs','lot','visit','','x'.repeat(25)];
+const tables = [
+  ['quotation_lines', 'version_id'],
+  ['sales_order_lines', 'sales_order_id'],
+  ['invoice_lines', 'invoice_id'],
+] as const;
+let scope: Scope;
+let other: Scope;
+let quote: Quote;
+let order: string;
+let invoice: string;
+const units = ['pcs', 'Pcs', 'lot', 'visit', '', 'x'.repeat(25)];
 async function snapshot() {
- return Promise.all(tables.map(async ([table]) => (await app.query(`SELECT xmin::text, to_jsonb(l) - ARRAY['supply_kind','hs_code','hs_description'] AS row FROM app.${table} l ORDER BY id`)).rows));
+  return Promise.all(
+    tables.map(
+      async ([table]) =>
+        (
+          await app.query(
+            `SELECT xmin::text, to_jsonb(l) - ARRAY['supply_kind','hs_code','hs_description'] AS row FROM app.${table} l ORDER BY id`,
+          )
+        ).rows,
+    ),
+  );
 }
 let before: Awaited<ReturnType<typeof snapshot>>;
-beforeAll(async()=>{
- testDb=await createTestDatabase({migrated:false});
- app=new Pool({connectionString:testDb.ownerUrl,options:'-c bos.actor_kind=system -c bos.actor_id=classification-test -c bos.correlation_id=test'});
+beforeAll(async () => {
+  testDb = await createTestDatabase({ migrated: false });
+  app = new Pool({
+    connectionString: testDb.ownerUrl,
+    options:
+      '-c bos.actor_kind=system -c bos.actor_id=classification-test -c bos.correlation_id=test',
+  });
   const journal = JSON.parse(
     await readFile(join(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8'),
   ) as { entries: JournalEntry[] };
@@ -161,49 +178,116 @@ beforeAll(async()=>{
   };
   await runMigrations(testDb.ownerUrl, await folderOf('before-classification', index));
 
-
- scope=await newScope(); other=await newScope();
- quote=await insertQuote(scope);
- const ids=[scope.tenantId,scope.organizationId,quote.customerPartyId];
- order=await exec(scope,`INSERT INTO app.sales_orders(tenant_id,organization_id,customer_party_id,quotation_id,quotation_version_id,currency,subtotal,discount_amount,taxable_amount,tax_amount,total,fx_rate,amount_npr,credit_days) VALUES($1,$2,$3,$4,$5,'NPR',1,0,1,0,1,1,1,30) RETURNING id`,[...ids,quote.quotationId,quote.versionId]);
- invoice=await exec(scope,`INSERT INTO app.invoices(tenant_id,organization_id,customer_party_id,kind,manual_reason,currency,subtotal,discount_amount,taxable_vat_amount,tax_amount,total) VALUES($1,$2,$3,'tax_invoice','Legacy','NPR',1,0,1,0,1) RETURNING id`,ids);
- const tax=await insertTaxCode(scope);
- for(const [i,[table,parent]] of tables.entries()){
- for(const [j,uom] of units.slice(i*2,i*2+2).entries()){
- await exec(scope,`INSERT INTO app.${table}(tenant_id,organization_id,${parent},line_no,description,uom,quantity,unit_price,tax_code_id,gross,taxable) VALUES($1,$2,$3,$4,'Legacy',$5,1,1,$6,1,1)`,[...ids.slice(0,2),[quote.versionId,order,invoice][i],j+1,uom,tax]);
- }}
- await issue(scope,invoice);
- before=await snapshot();
- await runMigrations(testDb.ownerUrl,await folderOf('through-classification',index+3));
-},240000);
-afterAll(async()=>{await app?.end();await testDb?.drop();await Promise.all(folders.map(folder=>rm(folder,{recursive:true,force:true})));});
-it('backfills exact units by tenant without rewriting legacy snapshots',async()=>{
- expect(await snapshot()).toEqual(before);
- const seeds='pcs nos set box lot hour day week month year job visit kg m ltr'.split(' ');
- for(const org of [scope,other]){
- const rows=(await app.query('SELECT code,retired_at IS NOT NULL AS retired FROM app.sales_units WHERE tenant_id=$1',[org.tenantId])).rows;
- expect(Object.fromEntries(rows.map(r=>[r.code,r.retired]))).toEqual({...Object.fromEntries(seeds.map(code=>[code,false])),...(org===scope?{'Pcs':true,'':true,['x'.repeat(25)]:true}:{})});
- }
- const audits=async()=>Number((await app.query("SELECT count(*) FROM audit.audit_events WHERE actor_id='system:migration-0229'")).rows[0].count);
- expect(await audits()).toBe(33);
- const sql=await readFile(join(MIGRATIONS_FOLDER,TAG+'.sql'),'utf8');
- await inTx(scope.organizationId,async c=>{await c.query(sql);});
- expect(await audits()).toBe(33);
+  scope = await newScope();
+  other = await newScope();
+  quote = await insertQuote(scope);
+  const ids = [scope.tenantId, scope.organizationId, quote.customerPartyId];
+  order = await exec(
+    scope,
+    `INSERT INTO app.sales_orders(tenant_id,organization_id,customer_party_id,quotation_id,quotation_version_id,currency,subtotal,discount_amount,taxable_amount,tax_amount,total,fx_rate,amount_npr,credit_days) VALUES($1,$2,$3,$4,$5,'NPR',1,0,1,0,1,1,1,30) RETURNING id`,
+    [...ids, quote.quotationId, quote.versionId],
+  );
+  invoice = await exec(
+    scope,
+    `INSERT INTO app.invoices(tenant_id,organization_id,customer_party_id,kind,manual_reason,currency,subtotal,discount_amount,taxable_vat_amount,tax_amount,total) VALUES($1,$2,$3,'tax_invoice','Legacy','NPR',1,0,1,0,1) RETURNING id`,
+    ids,
+  );
+  const tax = await insertTaxCode(scope);
+  for (const [i, [table, parent]] of tables.entries()) {
+    for (const [j, uom] of units.slice(i * 2, i * 2 + 2).entries()) {
+      await exec(
+        scope,
+        `INSERT INTO app.${table}(tenant_id,organization_id,${parent},line_no,description,uom,quantity,unit_price,tax_code_id,gross,taxable) VALUES($1,$2,$3,$4,'Legacy',$5,1,1,$6,1,1)`,
+        [...ids.slice(0, 2), [quote.versionId, order, invoice][i], j + 1, uom, tax],
+      );
+    }
+  }
+  await issue(scope, invoice);
+  before = await snapshot();
+  await runMigrations(testDb.ownerUrl, await folderOf('through-classification', index + 3));
+}, 240000);
+afterAll(async () => {
+  await app?.end();
+  await testDb?.drop();
+  await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })));
 });
-it('preserves document types and reference identities and enforces the HS tuple',async()=>{
- const reject=async(sql:string,params:unknown[]=[])=>expect(exec(scope,sql,params)).rejects.toMatchObject({code:'23514'});
- await exec(scope,"UPDATE app.quotations SET supply_type='goods' WHERE id=$1",[quote.quotationId]);
- for(const value of ['service',null]) await reject('UPDATE app.quotations SET supply_type=$2 WHERE id=$1',[quote.quotationId,value]);
- await reject("INSERT INTO app.sales_orders(tenant_id, quotation_id, supply_type) VALUES($1,$2,'service')",[scope.tenantId,quote.quotationId]);
- await reject("INSERT INTO app.invoices(tenant_id,sales_order_id,supply_type) VALUES($1,$2,'goods')",[scope.tenantId,order]);
- await reject("INSERT INTO app.invoices(tenant_id,original_invoice_id,supply_type) VALUES($1,$2,'goods')",[scope.tenantId,invoice]);
- for(const [table,id] of [['sales_orders',order],['invoices',invoice]]) await reject(`UPDATE app.${table} SET supply_type='goods' WHERE id=$1`,[id]);
- await exec(scope,"INSERT INTO app.hs_codes(tenant_id,code,description) VALUES($1,'8471','Computers')",[scope.tenantId]);
- for(const table of ['sales_units','hs_codes']){
- await reject(`DELETE FROM app.${table} WHERE tenant_id=$1`,[scope.tenantId]);
- await reject(`UPDATE app.${table} SET code='1234' WHERE tenant_id=$1`,[scope.tenantId]);
- }
- for(const [kind,code,description] of [['goods','8471',null],['goods',null,'Computer'],['service','8471','Computer'],[null,'8471','Computer']]){
- await reject('UPDATE app.quotation_lines SET supply_kind=$1,hs_code=$2,hs_description=$3',[kind,code,description]);
- }
+it('backfills exact units by tenant without rewriting legacy snapshots', async () => {
+  expect(await snapshot()).toEqual(before);
+  const seeds = 'pcs nos set box lot hour day week month year job visit kg m ltr'.split(' ');
+  for (const org of [scope, other]) {
+    const rows = (
+      await app.query(
+        'SELECT code,retired_at IS NOT NULL AS retired FROM app.sales_units WHERE tenant_id=$1',
+        [org.tenantId],
+      )
+    ).rows;
+    expect(Object.fromEntries(rows.map((r) => [r.code, r.retired]))).toEqual({
+      ...Object.fromEntries(seeds.map((code) => [code, false])),
+      ...(org === scope ? { Pcs: true, '': true, ['x'.repeat(25)]: true } : {}),
+    });
+  }
+  const audits = async () =>
+    Number(
+      (
+        await app.query(
+          "SELECT count(*) FROM audit.audit_events WHERE actor_id='system:migration-0229'",
+        )
+      ).rows[0].count,
+    );
+  expect(await audits()).toBe(33);
+  const sql = await readFile(join(MIGRATIONS_FOLDER, TAG + '.sql'), 'utf8');
+  await inTx(scope.organizationId, async (c) => {
+    await c.query(sql);
+  });
+  expect(await audits()).toBe(33);
+});
+it('preserves document types and reference identities and enforces the HS tuple', async () => {
+  const reject = async (sql: string, params: unknown[] = []) =>
+    expect(exec(scope, sql, params)).rejects.toMatchObject({ code: '23514' });
+  await exec(scope, "UPDATE app.quotations SET supply_type='goods' WHERE id=$1", [
+    quote.quotationId,
+  ]);
+  for (const value of ['service', null])
+    await reject('UPDATE app.quotations SET supply_type=$2 WHERE id=$1', [
+      quote.quotationId,
+      value,
+    ]);
+  await reject(
+    "INSERT INTO app.sales_orders(tenant_id, quotation_id, supply_type) VALUES($1,$2,'service')",
+    [scope.tenantId, quote.quotationId],
+  );
+  await reject(
+    "INSERT INTO app.invoices(tenant_id,sales_order_id,supply_type) VALUES($1,$2,'goods')",
+    [scope.tenantId, order],
+  );
+  await reject(
+    "INSERT INTO app.invoices(tenant_id,original_invoice_id,supply_type) VALUES($1,$2,'goods')",
+    [scope.tenantId, invoice],
+  );
+  for (const [table, id] of [
+    ['sales_orders', order],
+    ['invoices', invoice],
+  ])
+    await reject(`UPDATE app.${table} SET supply_type='goods' WHERE id=$1`, [id]);
+  await exec(
+    scope,
+    "INSERT INTO app.hs_codes(tenant_id,code,description) VALUES($1,'8471','Computers')",
+    [scope.tenantId],
+  );
+  for (const table of ['sales_units', 'hs_codes']) {
+    await reject(`DELETE FROM app.${table} WHERE tenant_id=$1`, [scope.tenantId]);
+    await reject(`UPDATE app.${table} SET code='1234' WHERE tenant_id=$1`, [scope.tenantId]);
+  }
+  for (const [kind, code, description] of [
+    ['goods', '8471', null],
+    ['goods', null, 'Computer'],
+    ['service', '8471', 'Computer'],
+    [null, '8471', 'Computer'],
+  ]) {
+    await reject('UPDATE app.quotation_lines SET supply_kind=$1,hs_code=$2,hs_description=$3', [
+      kind,
+      code,
+      description,
+    ]);
+  }
 });

@@ -7,6 +7,7 @@
 // Not modelled here: the guard triggers (G3: an issued invoice is immutable; lines change only in draft or returned),
 // the deferred credit/debit-note trigger, the print log's append-only trigger and privileges, and
 // billing_schedule_lines_invoice_fk (SQL only, so sales.ts does not import this file).
+import { hsCodes } from './sales-reference.js';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -65,6 +66,7 @@ export const invoices = appSchema.table(
   'invoices',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    supplyType: text('supply_type').$type<'goods' | 'service' | 'mixed'>(),
     tenantId: uuid('tenant_id')
       .notNull()
       .references(() => tenants.id),
@@ -121,6 +123,7 @@ export const invoices = appSchema.table(
     updatedAt: updatedAt(),
   },
   (t) => [
+    check('invoices_supply_type_check', sql`${t.supplyType} IN ('goods','service','mixed')`),
     unique('invoices_tenant_id_unique').on(t.tenantId, t.id),
     unique('invoices_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     unique('invoices_tenant_org_order_id_unique').on(
@@ -290,6 +293,9 @@ export const invoiceLines = appSchema.table(
     invoiceId: uuid('invoice_id').notNull(),
     lineNo: integer('line_no').notNull(),
     description: text('description').notNull(),
+    supplyKind: text('supply_kind').$type<'goods' | 'service'>(),
+    hsCode: text('hs_code'),
+    hsDescription: text('hs_description'),
     uom: text('uom').notNull(),
     quantity: numeric('quantity', { precision: 18, scale: 4 }).notNull(),
     unitPrice: money('unit_price').notNull(),
@@ -303,6 +309,20 @@ export const invoiceLines = appSchema.table(
     updatedAt: updatedAt(),
   },
   (t) => [
+    check('invoice_lines_supply_kind_check', sql`${t.supplyKind} IN ('goods','service')`),
+    check(
+      'invoice_lines_hs_tuple_check',
+      sql`(${t.hsCode} IS NULL) = (${t.hsDescription} IS NULL)`,
+    ),
+    check(
+      'invoice_lines_hs_kind_check',
+      sql`${t.hsCode} IS NULL OR ${t.supplyKind} IS NOT DISTINCT FROM 'goods'`,
+    ),
+    foreignKey({
+      columns: [t.tenantId, t.hsCode],
+      foreignColumns: [hsCodes.tenantId, hsCodes.code],
+    }),
+    index('invoice_lines_tenant_hs_code_idx').on(t.tenantId, t.hsCode),
     unique('invoice_lines_tenant_id_unique').on(t.tenantId, t.id),
     unique('invoice_lines_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     unique('invoice_lines_tenant_org_invoice_line_no_unique').on(

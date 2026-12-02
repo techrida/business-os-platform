@@ -7,6 +7,7 @@
 //   document names the period row it was priced with, so its rate stays.
 // - A payment term keeps its days for life (sales orders, vendor bills and purchase requests read them); a
 //   different period is a new term. Its name can be corrected, and it can be retired and restored.
+import { HsCodeInputSchema, HsCodePolicySchema, UnitCodeSchema } from './sales-classification.js';
 import { z } from 'zod';
 
 import { TaxCodeKindSchema } from './quotations.js';
@@ -153,3 +154,44 @@ export const UpdatePaymentTermBodySchema = z
 export type UpdatePaymentTermBody = z.infer<typeof UpdatePaymentTermBodySchema>;
 
 export type TaxCodeKind = z.infer<typeof TaxCodeKindSchema>;
+
+const salesReferenceVersion = z.number().int().min(1);
+const hsDescription = z.string().trim().min(1).max(300);
+const hsOption = z.object({ code: z.string(), display: z.string(), description: hsDescription });
+export const AdminUnitSchema = z.object({
+  id: z.guid(),
+  code: z.string(),
+  retired: z.boolean(),
+  version: salesReferenceVersion,
+});
+export const CreateUnitBodySchema = z.strictObject({ code: UnitCodeSchema });
+export const UpdateUnitBodySchema = z.strictObject({
+  retired: z.boolean(),
+  expectedVersion: salesReferenceVersion,
+});
+export const AdminHsCodeSchema = hsOption.extend({
+  id: z.guid(),
+  retired: z.boolean(),
+  version: salesReferenceVersion,
+});
+export const CreateHsCodeBodySchema = z.strictObject({
+  code: HsCodeInputSchema,
+  description: hsDescription,
+});
+export const UpdateHsCodeBodySchema = z.strictObject({
+  description: hsDescription.optional(),
+  retired: z.boolean().optional(),
+  expectedVersion: salesReferenceVersion,
+});
+export const SalesLineOptionsSchema = z.object({
+  units: z.array(z.string()),
+  hsCodes: z.array(hsOption),
+  hsMode: HsCodePolicySchema.shape.mode,
+});
+export type AdminUnit = z.infer<typeof AdminUnitSchema>;
+export type CreateUnitBody = z.infer<typeof CreateUnitBodySchema>;
+export type UpdateUnitBody = z.infer<typeof UpdateUnitBodySchema>;
+export type AdminHsCode = z.infer<typeof AdminHsCodeSchema>;
+export type CreateHsCodeBody = z.infer<typeof CreateHsCodeBodySchema>;
+export type UpdateHsCodeBody = z.infer<typeof UpdateHsCodeBodySchema>;
+export type SalesLineOptions = z.infer<typeof SalesLineOptionsSchema>;

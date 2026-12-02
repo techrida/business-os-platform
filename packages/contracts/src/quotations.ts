@@ -1,3 +1,9 @@
+import {
+  LineClassificationDto,
+  SupplyTypeSchema,
+  UnitCodeSchema,
+  LineClassificationInput,
+} from './sales-classification.js';
 // Contracts for quotations: a parent with immutable, numbered versions. Serves the NFR "amounts are
 // exact": quantities are numeric(18,4) strings, money is numeric(18,2) strings, never JS numbers.
 // Only Draft and Returned versions are editable; every later change is a revision with a reason.
@@ -212,7 +218,8 @@ export const canCancelOnLost = (s: QuotationStatus): boolean =>
 export const QuotationLineInputSchema = z.strictObject({
   catalogItemId: z.guid().optional(),
   description: text(500),
-  uom: text(20),
+  uom: UnitCodeSchema,
+  ...LineClassificationInput,
   quantity: QuantityString,
   unitPrice: NonNegativeDecimalString,
   unitCost: NonNegativeDecimalString.optional(),
@@ -228,6 +235,7 @@ export const QuotationLineDtoSchema = z.object({
   lineNo: z.number().int().min(1),
   catalogItemId: z.guid().nullable(),
   description: z.string(),
+  ...LineClassificationDto,
   uom: z.string(),
   quantity: QuantityString,
   unitPrice: NonNegativeDecimalString,
@@ -313,7 +321,7 @@ export type QuotationVersionContent = z.infer<typeof QuotationVersionContentSche
 
 /** A new quotation starts as Draft revision 1 on an opportunity; the customer comes from it. */
 export const CreateQuotationBodySchema = contentObject
-  .extend({ opportunityId: z.guid() })
+  .extend({ supplyType: SupplyTypeSchema, opportunityId: z.guid() })
   .superRefine(contentChecks);
 export type CreateQuotationBody = z.infer<typeof CreateQuotationBodySchema>;
 
@@ -325,6 +333,7 @@ export type CreateQuotationBody = z.infer<typeof CreateQuotationBodySchema>;
 export const UpdateQuotationDraftBodySchema = contentObject
   .partial()
   .extend({
+    supplyType: SupplyTypeSchema.optional(),
     contactId: contentObject.shape.contactId.nullable(),
     scope: contentObject.shape.scope.nullable(),
     assumptions: contentObject.shape.assumptions.nullable(),
@@ -567,6 +576,7 @@ export type QuotationVersionDto = z.infer<typeof QuotationVersionDtoSchema>;
 
 /** The parent. Its status is derived from the current version, never stored twice (A2 D2). */
 export const QuotationDtoSchema = z.object({
+  supplyType: SupplyTypeSchema.nullable(),
   id: z.guid(),
   number: z.string().min(1).max(32),
   customerId: z.guid(),

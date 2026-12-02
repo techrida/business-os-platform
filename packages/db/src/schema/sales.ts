@@ -5,6 +5,7 @@
 // the two in step. sales-schema.test.ts compares them. Every table is entity-owned (ADR 0027).
 // Not modelled here: the deferred schedule-sum triggers, and billing_schedule_lines_invoice_fk, which 0021 adds in
 // SQL only (invoices is created there; keeping it out of this file avoids an import cycle with invoicing.ts).
+import { hsCodes } from './sales-reference.js';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -62,6 +63,7 @@ export const salesOrders = appSchema.table(
   'sales_orders',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    supplyType: text('supply_type').$type<'goods' | 'service' | 'mixed'>(),
     tenantId: uuid('tenant_id')
       .notNull()
       .references(() => tenants.id),
@@ -100,6 +102,7 @@ export const salesOrders = appSchema.table(
     updatedAt: updatedAt(),
   },
   (t) => [
+    check('sales_orders_supply_type_check', sql`${t.supplyType} IN ('goods','service','mixed')`),
     unique('sales_orders_tenant_id_unique').on(t.tenantId, t.id),
     unique('sales_orders_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     unique('sales_orders_tenant_org_number_unique').on(t.tenantId, t.organizationId, t.number),
@@ -204,6 +207,9 @@ export const salesOrderLines = appSchema.table(
     salesOrderId: uuid('sales_order_id').notNull(),
     lineNo: integer('line_no').notNull(),
     description: text('description').notNull(),
+    supplyKind: text('supply_kind').$type<'goods' | 'service'>(),
+    hsCode: text('hs_code'),
+    hsDescription: text('hs_description'),
     uom: text('uom').notNull(),
     quantity: numeric('quantity', { precision: 18, scale: 4 }).notNull(),
     unitPrice: money('unit_price').notNull(),
@@ -215,6 +221,20 @@ export const salesOrderLines = appSchema.table(
     updatedAt: updatedAt(),
   },
   (t) => [
+    check('sales_order_lines_supply_kind_check', sql`${t.supplyKind} IN ('goods','service')`),
+    check(
+      'sales_order_lines_hs_tuple_check',
+      sql`(${t.hsCode} IS NULL) = (${t.hsDescription} IS NULL)`,
+    ),
+    check(
+      'sales_order_lines_hs_kind_check',
+      sql`${t.hsCode} IS NULL OR ${t.supplyKind} IS NOT DISTINCT FROM 'goods'`,
+    ),
+    foreignKey({
+      columns: [t.tenantId, t.hsCode],
+      foreignColumns: [hsCodes.tenantId, hsCodes.code],
+    }),
+    index('sales_order_lines_tenant_hs_code_idx').on(t.tenantId, t.hsCode),
     unique('sales_order_lines_tenant_id_unique').on(t.tenantId, t.id),
     unique('sales_order_lines_tenant_org_order_line_no_unique').on(
       t.tenantId,
