@@ -1,6 +1,8 @@
+import type { Permission } from '@bos/contracts';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 
+import { Alert } from '@/components/portal/alert';
 import styles from '@/components/portal/page.module.css';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ApiError, getMe } from '@/lib/api';
@@ -74,12 +76,21 @@ export default async function MilestonesPage() {
     if (error instanceof ApiError && error.status === 403) redirect('/no-access');
     throw error;
   });
+  // When the lookup fails the page offers no action rather than guess grants from the role.
+  const has = (permission: Permission) =>
+    !!me?.permissions?.some((grant) => grant.permission === permission);
 
   return (
     <main className={styles.main}>
       <header className={styles.head}>
         <h1 className={styles.title}>Your milestones</h1>
       </header>
+      {me === null && (
+        <Alert tone="warning" role="status">
+          We could not load your permissions, so this page is read-only. Reload the page to try
+          again.
+        </Alert>
+      )}
       <Suspense
         fallback={
           <p className={styles.lede} role="status">
@@ -90,13 +101,8 @@ export default async function MilestonesPage() {
         <DeliverySection
           delivery={delivery}
           display={display}
-          canSignOff={
-            me?.permissions?.some((grant) => grant.permission === 'portal.uat.sign_off') ??
-            session.roles.includes('customer_admin')
-          }
-          canUpload={
-            me?.permissions?.some((grant) => grant.permission === 'portal.document.upload') ?? false
-          }
+          canSignOff={has('portal.uat.sign_off')}
+          canUpload={has('portal.document.upload')}
         />
       </Suspense>
       <section className={deliveryStyles.section}>
