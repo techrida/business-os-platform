@@ -298,6 +298,34 @@ test('the gate counts distinct attempts: a row recorded twice is one sample', ()
   assert.match(twice, new RegExp(`\\| approve-step-1 \\| ${half} \\| 0 \\|`));
   assert.ok(twice.includes(`400 / 1000 | not enough samples (${half} of ${MIN_SAMPLES}) |`));
   assert.ok(twice.includes(`50 / 80 | not enough samples (${half} of ${MIN_SAMPLES}) |`));
+  // The CLI gate refuses the same doubled file.
+  const dir = mkdtempSync(path.join(tmpdir(), 'flow-twice-'));
+  try {
+    const timing = path.join(dir, 'timing.jsonl');
+    const apiLog = path.join(dir, 'api.log');
+    const config = path.join(dir, 'limits.json');
+    writeFileSync(timing, [...attempts, ...attempts].map((row) => JSON.stringify(row)).join('\n'));
+    writeFileSync(
+      apiLog,
+      attempts
+        .map((_, i) =>
+          JSON.stringify({
+            msg: 'request completed',
+            req: { id: `action-${i}`, method: 'POST', url: '/v1/approvals/requests/a/actions' },
+            responseTime: 30,
+          }),
+        )
+        .join('\n'),
+    );
+    writeFileSync(config, JSON.stringify(gated));
+    const script = fileURLToPath(new URL('./flow-summary.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [script, '--gate', timing, apiLog, config], {
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1, result.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   // Distinct attempts that share an incidental request ID still count one each.
   const distinct = Array.from({ length: MIN_SAMPLES }, (_, i) => ({
     name: 'approve-step-1',
