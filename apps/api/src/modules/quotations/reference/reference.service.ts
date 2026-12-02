@@ -7,11 +7,14 @@
 //   bill entry, so the grant is any of the three permissions, checked before the read; a role holding only one of
 //   the procurement or payables permissions does not get quotation.read (customer quotations);
 // - "retired options stay retired": an inactive payment term is not offered (a saved quote keeps its FK).
+import { formatHsCode, type SalesLineOptions } from '@bos/contracts';
 import type { PaymentTerm, Permission, TaxCode, WithholdingCode } from '@bos/contracts';
-import { paymentTerms, withholdingCodes } from '@bos/db';
+import { salesUnits, hsCodes, paymentTerms, withholdingCodes } from '@bos/db';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
 
+import { readSetting } from '../../../platform/settings/settings.service';
+import { requestTx } from '../../../platform/db/tx';
 import { principal } from '../../../platform/authz/principal';
 import { AuthzService } from '../../../platform/authz/authz.service';
 import { DB, type Db } from '../../../platform/db/db.module';
@@ -41,6 +44,25 @@ export class ReferenceService {
     private readonly caller: ReferenceCaller,
     private readonly authz: AuthzService,
   ) {}
+
+  async salesLineOptions(): Promise<SalesLineOptions> {
+    this.assertAnyOf(['quotation.read', 'invoice.read', 'invoice.draft']);
+    const { scope } = requestTx();
+    const [units, codes, policy] = await Promise.all([
+      this.db.select({ code: salesUnits.code }).from(salesUnits)
+        .where(and(eq(salesUnits.tenantId, scope.tenantId), isNull(salesUnits.retiredAt)))
+        .orderBy(asc(salesUnits.code)),
+      this.db.select({ code: hsCodes.code, description: hsCodes.description }).from(hsCodes)
+        .where(and(eq(hsCodes.tenantId, scope.tenantId), isNull(hsCodes.retiredAt)))
+        .orderBy(asc(hsCodes.code)),
+      readSetting(this.db, scope, 'tax.hs_code'),
+    ]);
+    return {
+      units: units.map((unit) => unit.code),
+      hsCodes: codes.map((row) => ({ ...row, display: formatHsCode(row.code) })),
+      hsMode: policy.value.mode,
+    };
+  }
 
   async listTaxCodes(): Promise<TaxCode[]> {
     this.assertAnyOf(TAX_CODE_READERS);
