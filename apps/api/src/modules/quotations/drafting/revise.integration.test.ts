@@ -924,3 +924,13 @@ it('copies the HS snapshot when repricing a revision after catalog deletion', as
       .rows,
   ).toEqual([]);
 });
+
+it('refuses classification of revision two after sending an untyped quotation', async () => {
+  const q = await createQuotation();
+  await asAdminWithoutTriggers('UPDATE app.quotations SET supply_type=NULL WHERE id=$1', [q.id]);
+  const expectedVersion = await advance(q.currentVersionId, 'sent');
+  const revision = await service.revise(q.id, { reason: REASON, expectedVersion }, randomUUID());
+  await expect(drafting.updateDraft(q.id, revision.id, {
+    expectedVersion: revision.version, supplyType: 'mixed',
+  })).rejects.toMatchObject({ status: 422, response: { code: 'supply_type_mismatch' } });
+});
