@@ -832,6 +832,9 @@ describe('customer company user management', () => {
       expect(events.rows.map((r) => r.meta)).toEqual([
         expect.objectContaining({ userId: id, removed: 'closed' }),
       ]);
+
+      // A retry whose first answer was lost: the closed row and the missing ZITADEL user say it is done.
+      expect((await cancelInvite(id)).status).toBe(204);
     });
 
     it('answers 404 and deletes nothing when the ZITADEL user sits in another org', async () => {

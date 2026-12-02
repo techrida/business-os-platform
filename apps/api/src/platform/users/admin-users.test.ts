@@ -2074,6 +2074,14 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     expect(store.authzBumps).toBe(0);
   });
 
+  it('answers 204 again for a row an earlier cancel closed (a record pointed at the person)', async () => {
+    addInvitee({ status: 'inactive' });
+    zitadel.users.delete(`z-${INVITEE}`);
+
+    expect(await cancel()).toBeNull();
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('inactive');
+  });
+
   it('keeps the identity of a person who enrolls while the invite is being cancelled', async () => {
     addInvitee();
     const id = `z-${INVITEE}`;
