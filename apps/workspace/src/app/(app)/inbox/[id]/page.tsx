@@ -60,14 +60,14 @@ function stepWho(step: Step, names: Map<string, string>): string {
   return `Step ${step.seq}`;
 }
 
-/** `: step 1 of 2, anyone with the accountant role` for the one active step; nothing when it is not one step. */
+/** `: step 1 of 2, an eligible approver with the accountant role` for the one active step; nothing when it is not one step. */
 function waitingOn(steps: readonly Step[], names: Map<string, string>): string {
   const active = steps.filter((step) => step.status === 'active');
   if (active.length !== 1) return '';
   const step = active[0]!;
   const who =
     !step.assigneeUserId && step.kind === 'role' && step.roleKey
-      ? `anyone with the ${step.roleKey} role`
+      ? `an eligible approver with the ${step.roleKey} role`
       : stepWho(step, names);
   return `: step ${step.seq} of ${steps.length}, ${who}`;
 }

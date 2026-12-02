@@ -319,7 +319,7 @@ it('tells a Finance reader the credit note waits on the Accountant step first', 
     await InboxDetailPage({ params: Promise.resolve({ id: RID }) }),
   );
   expect(html).toContain(
-    'This request is waiting for a different approver: step 1 of 2, anyone with the accountant role.',
+    'This request is waiting for a different approver: step 1 of 2, an eligible approver with the accountant role.',
   );
   expect(html).not.toContain('<form');
 });
