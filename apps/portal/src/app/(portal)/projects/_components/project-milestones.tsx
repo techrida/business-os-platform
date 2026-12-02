@@ -45,6 +45,8 @@ export function ProjectMilestones({
   onSignedOff: (item: PortalProjectMilestone) => void;
 }) {
   const [selected, setSelected] = useState<string>();
+  // Closed for good once its grant goes: a later refresh that restores the grant does not reopen it, empty.
+  if (selected !== undefined && !(canSignOff && !completed)) setSelected(undefined);
   const milestone = milestones.find((item) => item.id === selected);
   return (
     <div className={s.stack}>
@@ -88,7 +90,7 @@ export function ProjectMilestones({
             )}
         </Card>
       ))}
-      {milestone && canSignOff && !completed && (
+      {milestone && (
         <MilestoneSignoffDialog
           open
           projectId={projectId}

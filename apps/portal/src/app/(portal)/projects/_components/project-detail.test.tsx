@@ -328,8 +328,10 @@ it.each([
   ['Files', 'Share file', 'canUpload'],
   ['Change requests', 'Submit change request', 'canSubmitCr'],
   ['Change requests', 'Approve or reject', 'canApproveCr'],
+  ['UAT', 'Add observation', 'canComment'],
+  ['UAT', 'Record UAT decision', 'canSignOff'],
 ] as const)(
-  'closes the %s dialog opened by %s when a refresh takes away %s',
+  'closes the %s dialog opened by %s when a refresh takes away %s, and keeps it closed when it returns',
   async (section, opener, capability) => {
     const awaiting = { ...data.requests[0]!, status: 'awaiting_your_approval' as const };
     const props = { ...data, requests: [awaiting] };
@@ -347,5 +349,41 @@ it.each([
       ),
     );
     expect(host.querySelector('dialog')).toBeNull();
+    // A later refresh that gives the grant back does not reopen the dialog the customer never reopened.
+    await interact(() => root.render(<ProjectDetailView {...props} />));
+    expect(host.querySelector('dialog')).toBeNull();
+  },
+);
+
+it.each([
+  ['Milestones', 'Sign off'],
+  ['Files', 'Share file'],
+  ['Change requests', 'Submit change request'],
+  ['Change requests', 'Approve or reject'],
+  ['UAT', 'Add observation'],
+  ['UAT', 'Record UAT decision'],
+] as const)(
+  'keeps the %s dialog opened by %s, and what was typed in it, after a click on the backdrop',
+  async (section, opener) => {
+    const awaiting = { ...data.requests[0]!, status: 'awaiting_your_approval' as const };
+    await interact(() => root.render(<ProjectDetailView {...data} requests={[awaiting]} />));
+    await openTab(section);
+    const panel = host.querySelector('[role=tabpanel]:not([hidden])')!;
+    await interact(() => button(opener, panel).click());
+    const dialog = host.querySelector('dialog')!;
+    // Sign off and Share file have no text box; the dialog staying mounted is what keeps their choices.
+    const field = dialog.querySelector<HTMLTextAreaElement | HTMLInputElement>(
+      'textarea, input:not([type=file]):not([type=hidden]):not([type=radio]):not([type=checkbox])',
+    );
+    if (field) {
+      await interact(() => {
+        const proto = Object.getPrototypeOf(field) as object;
+        Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, 'Draft words');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await interact(() => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(host.querySelector('dialog')).toBe(dialog);
+    if (field) expect(field.value).toBe('Draft words');
   },
 );

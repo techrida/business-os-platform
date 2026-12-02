@@ -242,6 +242,15 @@ describe('the page a dev account switch returns to', () => {
     expect(devSwitchReturnTo('/invoices?status=draft&page=2')).toBe(
       '/invoices?status=draft&page=2',
     );
+    // A literal `%` in the path or query comes back as it was.
+    for (const kept of [
+      '/invoices?q=50%25',
+      '/files/100%25',
+      '/files/100%25?q=50%',
+      '/files/100%25%20complete',
+    ]) {
+      expect(devSwitchReturnTo(kept), kept).toBe(kept);
+    }
     for (const unsafe of [
       null,
       '',
@@ -267,6 +276,16 @@ describe('the page a dev account switch returns to', () => {
       '/auth%2Flogin',
       '/%64ev/personas',
       '/no%2Daccess',
+      '/%25%36%31uth/login',
+      '/%61uth/login?q=50%',
+      '/%2F%2Fevil.test?q=50%25',
+      '/x/..%2fauth/login',
+      '/x/..%252fdev/personas',
+      // Reached only by decoding, normalising and decoding again.
+      '/x%252fy/%252e%252e/%2561uth/login',
+      '/x%252fy/%252e%252e/%2564ev/personas',
+      '/x%252fy/%252e%252e/no%252daccess',
+      '/x%252fy/%252e%252e/staff%252donly',
     ]) {
       expect(devSwitchReturnTo(unsafe), String(unsafe)).toBe('/');
     }

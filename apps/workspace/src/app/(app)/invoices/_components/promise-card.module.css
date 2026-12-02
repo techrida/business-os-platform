@@ -60,6 +60,14 @@
   margin: 0;
 }
 
+.earlierList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* On the card a long note keeps to three lines; View all shows it in full. */
 .clamped .note {
   display: -webkit-box;

@@ -252,11 +252,33 @@ it('redirects an expired session found by the payment schedule read', async () =
 it.each([
   ['Sign off', 'portal.document.upload'],
   ['Upload evidence', 'portal.uat.sign_off'],
-] as const)('closes the %s dialog when a refresh takes the grant away', async (opener, kept) => {
-  await render();
-  await click(opener);
-  expect(host.querySelector('dialog')).not.toBeNull();
-  api.me.mockResolvedValue({ permissions: [{ permission: kept }] });
-  await render();
-  expect(host.querySelector('dialog')).toBeNull();
-});
+] as const)(
+  'closes the %s dialog when a refresh takes the grant away, and keeps it closed when it returns',
+  async (opener, kept) => {
+    await render();
+    await click(opener);
+    expect(host.querySelector('dialog')).not.toBeNull();
+    api.me.mockResolvedValue({ permissions: [{ permission: kept }] });
+    await render();
+    expect(host.querySelector('dialog')).toBeNull();
+    api.me.mockResolvedValue({
+      permissions: [
+        { permission: 'portal.uat.sign_off' },
+        { permission: 'portal.document.upload' },
+      ],
+    });
+    await render();
+    expect(host.querySelector('dialog')).toBeNull();
+  },
+);
+
+it.each(['Sign off', 'Upload evidence'])(
+  'keeps the %s dialog open after a click on the backdrop',
+  async (opener) => {
+    await render();
+    await click(opener);
+    const dialog = host.querySelector('dialog')!;
+    await interact(() => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(host.querySelector('dialog')).toBe(dialog);
+  },
+);

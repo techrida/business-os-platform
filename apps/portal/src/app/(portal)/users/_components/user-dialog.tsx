@@ -197,6 +197,7 @@ export function UserDialog({
   return (
     <PortalDialog
       open
+      closeOnOutsideClick={false}
       title={title}
       description={description}
       onClose={close}

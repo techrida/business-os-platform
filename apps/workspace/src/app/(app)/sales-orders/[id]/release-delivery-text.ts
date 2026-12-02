@@ -7,7 +7,8 @@ import { when } from '@/lib/kernel-format';
  * amount, not the threshold itself, so the copy names roles and never an amount it does not have.
  */
 
-type Blocker = (typeof DELIVERY_RELEASE_BLOCKERS)[number];
+/** The blockers that leave the Release delivery button on the page, off; `permission` hides it (PROD-U16). */
+type ShownBlocker = Extract<(typeof DELIVERY_RELEASE_BLOCKERS)[number], 'requester' | 'amount'>;
 type Can = NonNullable<SalesOrderDetail['can']>;
 type ReleaserRole = NonNullable<Can['releaseDeliveryAllowedRoles']>[number];
 
@@ -45,21 +46,13 @@ export const SOLE_ELIGIBLE_HINT =
 
 /** Why the Release delivery button is off, in one sentence. */
 export function releaseBlockedText(
-  blockedBy: Blocker | null | undefined,
+  blockedBy: ShownBlocker,
   roles: readonly ReleaserRole[] | undefined,
 ): string {
-  switch (blockedBy) {
-    case 'requester':
-      return 'You created this order, so someone else must release it.';
-    case 'amount':
-      return roles !== undefined && roles.length > 0
-        ? `At this order's amount, only ${rolesInWords(roles)} can release it.`
-        : 'Your role cannot release an order of this amount.';
-    case 'permission':
-      return 'Only Finance, Management or the Founder can release a delivery.';
-    default:
-      return 'You cannot release this delivery.';
-  }
+  if (blockedBy === 'requester') return 'You created this order, so someone else must release it.';
+  return roles !== undefined && roles.length > 0
+    ? `At this order's amount, only ${rolesInWords(roles)} can release it.`
+    : 'Your role cannot release an order of this amount.';
 }
 
 /**

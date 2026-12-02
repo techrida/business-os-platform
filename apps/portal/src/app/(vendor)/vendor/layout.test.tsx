@@ -19,7 +19,19 @@ vi.mock('next/navigation', () => ({
   redirect: (to: string) => m.redirect(to),
   usePathname: () => '/vendor',
 }));
-vi.mock('@/lib/session', () => ({ getSession: m.getSession }));
+vi.mock('@/lib/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session')>()),
+  getSession: m.getSession,
+}));
+// The path the proxy says was asked for (REQUESTED_PATH_HEADER); null when no proxy ran.
+let requestedPath: string | null = null;
+vi.mock('next/headers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/headers')>()),
+  headers: () =>
+    Promise.resolve(
+      new Headers(requestedPath === null ? {} : { 'x-bos-requested-path': requestedPath }),
+    ),
+}));
 vi.mock('@/lib/api-branding', () => ({
   getBranding: m.getBranding,
   logoSrc: () => null,
@@ -49,6 +61,22 @@ beforeEach(() => {
 });
 
 describe('(vendor) layout', () => {
+  it.each([
+    ['/vendor/rfqs/r-9', 'NEXT_REDIRECT /auth/login?returnTo=%2Fvendor%2Frfqs%2Fr-9'],
+    [
+      '/vendor/bills?status=open',
+      'NEXT_REDIRECT /auth/login?returnTo=%2Fvendor%2Fbills%3Fstatus%3Dopen',
+    ],
+    ['//evil.example', 'NEXT_REDIRECT /auth/login?returnTo=%2Fvendor'],
+  ])('sends a signed-out visitor to %s through %s', async (path, login) => {
+    requestedPath = path;
+    m.getSession.mockResolvedValue(null);
+    await expect(VendorLayout({ children: <p>vendor page</p> })).rejects.toMatchObject({
+      message: login,
+    });
+    requestedPath = null;
+  });
+
   it('sends a visitor without a session to sign in and back to /vendor', async () => {
     m.getSession.mockResolvedValue(null);
     await expect(VendorLayout({ children: null })).rejects.toThrow(

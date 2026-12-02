@@ -53,7 +53,11 @@ const jar = vi.hoisted(() => {
     },
   };
 });
-vi.mock('next/headers', () => ({ cookies: vi.fn(() => Promise.resolve(jar.store)) }));
+vi.mock('next/headers', () => ({
+  cookies: vi.fn(() => Promise.resolve(jar.store)),
+  // No requested path, as for a request the proxy did not run for: the layout falls back to `/`.
+  headers: vi.fn(() => Promise.resolve(new Headers())),
+}));
 
 const VALKEY_IMAGE =
   'valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b';

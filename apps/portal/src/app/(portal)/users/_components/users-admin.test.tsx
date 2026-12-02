@@ -234,3 +234,13 @@ it('shows the reason when the invitation can no longer be cancelled', async () =
   );
   expect(host.querySelector('tbody')?.textContent).toContain(invitee.email);
 });
+
+it('keeps the invite dialog and what was typed in it after a click on the backdrop', async () => {
+  await render([]);
+  await click('Invite user');
+  inviteDetails();
+  const dialog = host.querySelector('dialog')!;
+  await interact(() => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  expect(host.querySelector('dialog')).toBe(dialog);
+  expect(host.querySelector<HTMLInputElement>('[name=email]')?.value).toBe(colleague.email);
+});
