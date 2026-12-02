@@ -38,10 +38,23 @@ const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: tr
 /** Lower-cased, composed form used for matching, so "José" typed either way finds "José". */
 const fold = (value: string): string => value.normalize('NFC').toLowerCase();
 
-/** Every whitespace-separated word of the query must appear somewhere in the option's text. */
-export function matchesQuery(option: ComboboxOption, query: string): boolean {
+/**
+ * Every whitespace-separated word of the query must appear somewhere in the option's text. With `normalize`, the
+ * whole query in that canonical form may instead appear in the option's label or search text in the same form.
+ */
+export function matchesQuery(
+  option: ComboboxOption,
+  query: string,
+  normalize?: (text: string) => string,
+): boolean {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
+  if (normalize !== undefined) {
+    const wanted = fold(normalize(query.trim()));
+    const canonical = [option.label, option.searchText].filter((part) => part !== undefined);
+    if (wanted !== '' && canonical.some((part) => fold(normalize(part)).includes(wanted)))
+      return true;
+  }
   const haystack = fold(
     [option.label, option.description, option.group, option.searchText]
       .filter((part): part is string => typeof part === 'string')
@@ -60,8 +73,22 @@ export function layoutOptions(
   groupThreshold: number = DEFAULT_GROUP_THRESHOLD,
   ungroupedLabel: string = UNGROUPED_LABEL,
   keepOrder = false,
+  normalize?: (text: string) => string,
 ): OptionLayout {
-  const matching = options.filter((option) => matchesQuery(option, query));
+  // An option equal to the query in canonical form is the one meant: word matches would only let Enter take another.
+  const canonical = normalize === undefined ? '' : fold(normalize(query.trim()));
+  const exact =
+    canonical === ''
+      ? []
+      : options.filter(
+          (option) =>
+            option.id !== ADD_OPTION_ID &&
+            [option.label, option.searchText].some(
+              (part) => part !== undefined && fold(normalize!(part.trim())) === canonical,
+            ),
+        );
+  const matching =
+    exact.length > 0 ? exact : options.filter((option) => matchesQuery(option, query, normalize));
   // A list with its own meaningful order (a tenant's lost reasons) keeps it; the default is by name.
   const visible = keepOrder
     ? matching
@@ -96,17 +123,25 @@ export const ADD_OPTION_ID = '__add__';
  * The row that offers to add what was typed: null while the box is empty or an option already has exactly those
  * words (trimmed, case-insensitive), so the same text is never offered as new next to the option it duplicates.
  * `always` keeps the row even then (a company field where the typed name may match a customer and still be new).
+ * `normalize` compares a canonical form instead, against both the label and the search text (an HS code typed with
+ * or without its dots).
  */
 export function addOptionFor(
   options: readonly ComboboxOption[],
   query: string,
   makeLabel: (text: string) => string,
   always = false,
+  normalize?: (text: string) => string,
 ): ComboboxOption | null {
   const text = query.trim();
   if (text === '') return null;
-  const wanted = fold(text);
-  if (!always && options.some((o) => fold(o.label.trim()) === wanted)) return null;
+  const key = (value: string) => fold((normalize ?? String)(value.trim()));
+  const wanted = key(text);
+  if (wanted === '') return null;
+  const taken = (o: ComboboxOption) =>
+    key(o.label) === wanted ||
+    (normalize !== undefined && o.searchText !== undefined && key(o.searchText) === wanted);
+  if (!always && options.some(taken)) return null;
   return { id: ADD_OPTION_ID, label: makeLabel(text), searchText: text };
 }
 

@@ -14,6 +14,7 @@ export function salesLineErrors(error: unknown): Record<string, string> {
   const data = envelope.success ? envelope.data : body;
   if (data.code === 'supply_type_mismatch')
     return { supplyType: 'Use the supply type of the original document.' };
+  if (data.code === 'supply_type_required') return { supplyType: 'Choose a supply type.' };
   if (data.code !== 'line_classification') return {};
   const details = record.safeParse(data.details);
   const issues = LineClassificationIssueSchema.array().safeParse(

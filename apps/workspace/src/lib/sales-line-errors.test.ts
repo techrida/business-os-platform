@@ -10,3 +10,12 @@ it('puts a rejection on the field of the rejected line', () => {
     }),
   ).toEqual({ 'lines.1.hsCode': 'Choose an HS code.' });
 });
+
+it('puts a submit refused for a missing supply type on the supply type, as save does', () => {
+  expect(
+    salesLineErrors({
+      status: 422,
+      body: { error: { code: 'supply_type_required', details: { field: 'supplyType' } } },
+    }),
+  ).toEqual({ supplyType: 'Choose a supply type.' });
+});

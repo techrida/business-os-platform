@@ -38,7 +38,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService } from '../../../platform/authz/authz.service';
@@ -86,8 +86,20 @@ const conflict = (message: string) => new ConflictException({ code: 'conflict', 
 export interface SubmitHead {
   quotation: Pick<
     QuotationRow,
-    'id' | 'number' | 'tenantId' | 'organizationId' | 'ownerUserId' | 'customerPartyId'
-  >;
+    | 'id'
+    | 'number'
+    | 'tenantId'
+    | 'organizationId'
+    | 'ownerUserId'
+    | 'customerPartyId'
+    | 'supplyType'
+  > & {
+    /**
+     * The type may still be set: every version is draft or returned and no order exists (the rule of 0231's
+     * quotations_guard). An untyped quotation past that point predates supply types and stays untyped.
+     */
+    supplyTypeOpen: boolean;
+  };
   version: QuotationVersionRow;
 }
 
@@ -208,6 +220,14 @@ export class QuotationSubmitStore {
           ownerUserId: quotations.ownerUserId,
           departmentId: quotations.departmentId,
           customerPartyId: quotations.customerPartyId,
+          supplyType: quotations.supplyType,
+          supplyTypeOpen: sql<boolean>`NOT EXISTS (
+            SELECT 1 FROM app.quotation_versions v
+             WHERE v.tenant_id = ${quotations.tenantId} AND v.quotation_id = ${quotations.id}
+               AND v.status NOT IN ('draft', 'returned'))
+            AND NOT EXISTS (
+            SELECT 1 FROM app.sales_orders o
+             WHERE o.tenant_id = ${quotations.tenantId} AND o.quotation_id = ${quotations.id})`,
         },
       })
       .from(quotationVersions)
@@ -394,6 +414,13 @@ export class QuotationSubmitService {
     }
     if (version.version !== i.expectedVersion) {
       throw conflict('This record was changed by someone else; reload it and try again');
+    }
+    if (quotation.supplyType === null && quotation.supplyTypeOpen) {
+      throw new UnprocessableEntityException({
+        code: 'supply_type_required',
+        message: 'Choose a supply type before submitting',
+        details: { field: 'supplyType' },
+      });
     }
     if (quotation.customerPartyId === null) {
       throw conflict('A quotation without a customer cannot be submitted');

@@ -105,6 +105,11 @@ export interface ComboboxProps {
     always?: boolean;
   };
   /**
+   * The canonical form typed text and options are compared in, when it is more than trimmed and case-folded (an HS
+   * code with or without its dots). The list filter and the add row both use it.
+   */
+  normalize?: (text: string) => string;
+  /**
    * Free-text mode (BOS-UI-002): the field owns its text instead of showing the chosen option's label. The text
    * stays in the box after the list closes or the add row is taken, typing reports through `onInputChange`, and
    * choosing an option reports through `onChange` (the caller then sets the text it wants, e.g. the option's name).
@@ -155,6 +160,7 @@ export function Combobox({
   disabled,
   emptyStandsFor,
   addOption,
+  normalize,
   inputValue,
   onInputChange,
   serverFiltered = false,
@@ -207,6 +213,7 @@ export function Combobox({
             text,
             addOption.label ?? ((t) => `Add "${t}"`),
             addOption.always === true,
+            normalize,
           );
     return add === null ? list : [...list, add];
   };
@@ -218,10 +225,20 @@ export function Combobox({
         groupThreshold,
         ungroupedLabel,
         keepOrder,
+        normalize,
       ),
-    // withAdd closes over addOption only.
+    // withAdd closes over addOption and normalize only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [options, query, groupThreshold, ungroupedLabel, keepOrder, addOption, serverFiltered],
+    [
+      options,
+      query,
+      groupThreshold,
+      ungroupedLabel,
+      keepOrder,
+      addOption,
+      normalize,
+      serverFiltered,
+    ],
   );
   const ids = useMemo(() => selectableIds(layout.flat), [layout.flat]);
   // While text is typed, `defaultActive: 'add'` keeps the add row highlighted unless the arrows or the mouse moved off it.
@@ -281,6 +298,7 @@ export function Combobox({
           groupThreshold,
           ungroupedLabel,
           keepOrder,
+          normalize,
         ).flat,
       )[0] ?? null;
     setActiveId(text.trim() === '' || defaultActive === 'add' ? null : first);

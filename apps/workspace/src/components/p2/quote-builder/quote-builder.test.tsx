@@ -293,3 +293,28 @@ it.each([false, true])(
     expect(container.querySelector('[role="radiogroup"][aria-label="Supply type"]')).toBeNull();
   },
 );
+
+it.each([false, true])(
+  'checks the supply type before submitting, as save does (classification eligibility %s)',
+  async (eligible) => {
+    const container = await mountBuilder({
+      target: EDIT,
+      currency: 'NPR',
+      enabled: ['NPR'],
+      legacyEligible: eligible,
+    });
+    const submitButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Submit for approval',
+    );
+    await click(submitButton ?? null);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(mocks.submitQuoteAction).not.toHaveBeenCalled();
+    if (eligible) expect(container.textContent).toContain('Choose a supply type.');
+    else {
+      expect(container.textContent).not.toContain('Choose a supply type.');
+      expect(mocks.error).toHaveBeenCalledWith('Add at least one line before submitting.', {
+        id: 'quotation-action-error',
+      });
+    }
+  },
+);
