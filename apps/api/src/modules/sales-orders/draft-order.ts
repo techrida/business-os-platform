@@ -131,6 +131,7 @@ export async function insertDraftOrder(
     .values({
       tenantId: scope.tenantId,
       organizationId: scope.organizationId,
+      supplyType: quotation.supplyType,
       customerPartyId: plan.customerPartyId,
       quotationId: quotation.id,
       quotationVersionId: version.id,
@@ -162,6 +163,9 @@ export async function insertDraftOrder(
         ...own,
         lineNo: l.lineNo,
         description: l.description,
+        supplyKind: l.supplyKind,
+        hsCode: l.hsCode,
+        hsDescription: l.hsDescription,
         uom: l.uom,
         quantity: l.quantity,
         unitPrice: l.unitPrice,

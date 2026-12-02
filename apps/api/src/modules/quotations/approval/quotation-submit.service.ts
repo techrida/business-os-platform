@@ -1,3 +1,5 @@
+import { preserveLineClassification } from '../../sales-classification/classification';
+import { SalesClassificationService } from '../../sales-classification/classification.service';
 // QuotationSubmitService: a draft or returned version goes to approval (Q2). Serves the NFRs:
 // - "amounts are exact": the version is re-priced from its stored lines by PricingService (the one calculator) inside
 //   the submit transaction, and the approval facts are the unrounded ones (amountNpr, effectiveDiscountPct);
@@ -407,6 +409,7 @@ export class QuotationSubmitService {
     const storedLines = await this.store.lines(tx, quotation.tenantId, version.id);
     if (storedLines.length === 0) throw conflict('A quotation without lines cannot be submitted');
 
+    await SalesClassificationService.assertGate(tx, scope, 'authored', storedLines);
     const priced = await this.pricing.priceVersion(
       tx,
       scope,
@@ -468,7 +471,8 @@ export class QuotationSubmitService {
       ...priced.columns,
       updatedAt: i.now,
     });
-    const stored = await this.store.replacePriced(tx, head, priced);
+    const classified = preserveLineClassification(priced.lines, storedLines);
+    const stored = await this.store.replacePriced(tx, head, { ...priced, lines: classified });
     const contentHash = contentSha256(materialFieldsOf(repriced, stored.lines, stored.taxSummary));
     const snapshot = buildApprovalSnapshot({
       priced,

@@ -1,3 +1,8 @@
+import { isNull } from 'drizzle-orm';
+import {
+  SalesClassificationService,
+  inheritedType,
+} from '../../sales-classification/classification.service';
 // DraftingService: a new quotation and its draft content (P2 unit Q1b-B). Serves the NFRs:
 // - "amounts are exact": every figure stored on a version, its lines and its tax summary comes from
 //   PricingService.priceVersion (the one calculator, @bos/money-rules), never from the client;
@@ -210,6 +215,8 @@ function contentOf(v: QuotationVersionDto): Record<string, unknown> {
       definedOnly({
         catalogItemId: l.catalogItemId,
         description: l.description,
+        kind: l.kind,
+        hsCode: l.hsCode,
         uom: l.uom,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
@@ -359,6 +366,12 @@ export class DraftingService {
       scope,
       pricingWithAllowedCosts(pricingInputOf(body), mayCost, []),
     );
+    const classified = await SalesClassificationService.classifyAuthored(
+      tx,
+      scope,
+      body.supplyType ?? 'mixed',
+      body.lines,
+    );
     const { number } = await this.numbering.issue(tx, QUOTATION_SERIES, now);
     const owned = { tenantId: scope.tenantId, organizationId: scope.organizationId };
 
@@ -369,6 +382,7 @@ export class DraftingService {
         ...owned,
         number,
         customerPartyId,
+        supplyType: body.supplyType ?? 'mixed',
         opportunityId: opportunity.id,
         currentVersionId: null,
         ownerUserId,
@@ -406,9 +420,14 @@ export class DraftingService {
       .returning({ id: quotationVersions.id });
     const versionId = version!.id;
 
-    await tx
-      .insert(quotationLines)
-      .values(priced.lines.map((line) => ({ ...owned, versionId, ...line })));
+    await tx.insert(quotationLines).values(
+      priced.lines.map((line) => ({
+        ...owned,
+        versionId,
+        ...line,
+        ...classified[line.lineNo - 1],
+      })),
+    );
     if (priced.taxSummary.length > 0) {
       await tx
         .insert(quotationTaxSummary)
@@ -435,6 +454,7 @@ export class DraftingService {
       entityId: quotationId,
       after: {
         number,
+        supplyType: body.supplyType ?? 'mixed',
         opportunityId: opportunity.id,
         customerPartyId,
         versionId,
@@ -810,7 +830,24 @@ export class DraftingService {
     const version = await this.findVersion(tx, quotation, versionId, true);
     if (version.status !== 'draft' && version.status !== 'returned') throw notEditable();
 
-    const { expectedVersion, ...patch } = body;
+    const { expectedVersion, supplyType, ...patch } = body;
+    const header = quotation.supplyType ?? supplyType ?? null;
+    inheritedType(header, supplyType);
+    if (quotation.supplyType === null && supplyType !== undefined) {
+      const changed = await tx
+        .update(quotations)
+        .set({ supplyType })
+        .where(
+          and(
+            eq(quotations.tenantId, scope.tenantId),
+            eq(quotations.id, id),
+            isNull(quotations.supplyType),
+          ),
+        )
+        .returning({ id: quotations.id });
+      if (!changed.length)
+        inheritedType((await this.findVisible(tx, principal, id)).supplyType, supplyType);
+    }
     // D44: a changed currency must be switched on; the saved one stays editable even if since switched off.
     if (patch.currency !== undefined && patch.currency !== version.currency) {
       await this.currencies.assertEnabled(scope, patch.currency);
@@ -827,6 +864,12 @@ export class DraftingService {
       throw badRequest(parsed.error.issues.map((i) => i.message).join('; '));
     }
     const content = parsed.data;
+    const classified = await SalesClassificationService.classifyAuthored(
+      tx,
+      scope,
+      header,
+      content.lines,
+    );
     // A null clears the field, so only a sent id is checked.
     if (typeof patch.contactId === 'string' && quotation.customerPartyId !== null) {
       await this.assertContactOf(tx, scope.tenantId, patch.contactId, quotation.customerPartyId);
@@ -858,9 +901,14 @@ export class DraftingService {
           eq(quotationTaxSummary.versionId, versionId),
         ),
       );
-    await tx
-      .insert(quotationLines)
-      .values(priced.lines.map((line) => ({ ...owned, versionId, ...line })));
+    await tx.insert(quotationLines).values(
+      priced.lines.map((line) => ({
+        ...owned,
+        versionId,
+        ...line,
+        ...classified[line.lineNo - 1],
+      })),
+    );
     if (priced.taxSummary.length > 0) {
       await tx
         .insert(quotationTaxSummary)

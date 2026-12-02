@@ -1,3 +1,4 @@
+import { lumpLine } from '../sales-classification/classification';
 // Change-request amendment of a confirmed sales order (P5-U3 S2, lead decision option A: the CR amount is PRE-VAT,
 // like quotation prices). The projects module calls it when a priced change request is approved; no HTTP route, so
 // it runs in the caller's `tx` (no withTx) and never retries; a deadlock (40P01) is the caller's to retry with the
@@ -429,6 +430,7 @@ async function increase(ctx: AmendContext, delta: Dec): Promise<StoredResult> {
     ...own,
     lineNo,
     description: input.label,
+    ...lumpLine(order.supplyType),
     uom: soLines[0]?.uom ?? 'lot',
     quantity: '1.0000',
     unitPrice: money(delta),
