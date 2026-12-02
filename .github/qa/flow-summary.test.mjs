@@ -147,19 +147,31 @@ test('CLI reads the paired files and still exits successfully when the limits ar
       assert.ok(result.stdout.includes(`400 / 1000 | ${grade} |`));
     }
 
-    // 19 fast samples: the gate neither passes nor grades the flow.
+    // One sample short, all fast: the gate neither passes nor grades the flow.
     writeSamples(MIN_SAMPLES - 1, 100, 20);
     let result = gate();
     assert.equal(result.status, 1);
-    assert.ok(result.stdout.includes('400 / 1000 | not enough samples (19 of 20) |'));
-    assert.ok(result.stdout.includes('50 / 80 | not enough samples (19 of 20) |'));
-    // 19 samples with one slow one: still "not enough samples", never "poor".
+    assert.ok(
+      result.stdout.includes(
+        `400 / 1000 | not enough samples (${MIN_SAMPLES - 1} of ${MIN_SAMPLES}) |`,
+      ),
+    );
+    assert.ok(
+      result.stdout.includes(
+        `50 / 80 | not enough samples (${MIN_SAMPLES - 1} of ${MIN_SAMPLES}) |`,
+      ),
+    );
+    // One sample short with one slow one: still "not enough samples", never "poor".
     writeSamples(MIN_SAMPLES - 1, 100, 20, 2000);
     result = gate();
     assert.equal(result.status, 1);
     assert.ok(!result.stdout.includes('| poor |'));
-    assert.ok(result.stdout.includes('400 / 1000 | not enough samples (19 of 20) |'));
-    // 20 samples with one slow one: p95 is the 19th sample, so the slow moment alone does not decide the flow.
+    assert.ok(
+      result.stdout.includes(
+        `400 / 1000 | not enough samples (${MIN_SAMPLES - 1} of ${MIN_SAMPLES}) |`,
+      ),
+    );
+    // Enough samples with one slow one: the slow moment alone does not decide the flow.
     writeSamples(MIN_SAMPLES, 100, 20, 2000);
     result = gate();
     assert.equal(result.status, 0);
