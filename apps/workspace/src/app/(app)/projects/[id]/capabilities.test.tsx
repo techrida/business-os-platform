@@ -148,6 +148,14 @@ describe('project page upload controls', () => {
     }
   });
 
+  it('needs work-item progress for a work-item upload, as the pm_work_item owner rule does', async () => {
+    const caps = await capabilitiesOn('board', MEMBER, [
+      ['project.read', 'own'],
+      ['documents.upload', 'own'],
+    ]);
+    expect(caps.canUploadDocuments).toBe(false);
+  });
+
   it('treats an assigned-scope grant as no grant on every page, as can() does for PM writes', async () => {
     const grants: [Permission, AccessScope][] = [
       ['documents.upload', 'assigned'],
