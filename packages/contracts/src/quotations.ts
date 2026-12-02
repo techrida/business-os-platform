@@ -321,7 +321,7 @@ export type QuotationVersionContent = z.infer<typeof QuotationVersionContentSche
 
 /** A new quotation starts as Draft revision 1 on an opportunity; the customer comes from it. */
 export const CreateQuotationBodySchema = contentObject
-  .extend({ supplyType: SupplyTypeSchema.default('mixed'), opportunityId: z.guid() })
+  .extend({ supplyType: SupplyTypeSchema.optional(), opportunityId: z.guid() })
   .superRefine(contentChecks);
 export type CreateQuotationBody = Omit<z.infer<typeof CreateQuotationBodySchema>, 'supplyType'> & {
   supplyType?: z.infer<typeof SupplyTypeSchema> | undefined;
