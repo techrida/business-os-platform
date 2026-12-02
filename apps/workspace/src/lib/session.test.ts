@@ -709,6 +709,9 @@ describe('safeReturnTo', () => {
     ['/files/100%25/notes?q=50%25&r=%2525'],
     ['/search?q=50%'],
     ['/search?q=%zz'],
+    // A literal `%` followed by two hex digits in the query is still data, not a broken escape.
+    ['/search?q=50%25cash'],
+    ['/search?q=50%25ca%25fe#50%25be'],
   ])('accepts the local path %s', (path) => {
     expect(safeReturnTo(path)).toBe(path);
   });
@@ -768,6 +771,13 @@ describe('safeReturnTo', () => {
     ['/%%32f%%32fevil.example'],
     ['/%%5cevil.example'],
     ['/%%09/evil.example'],
+    // A separator that appears only after decoding, next to `..`, normalises to `//` at that layer.
+    ['/a/..%2f%2fevil.example'],
+    ['/a/%2e%2e%2f%2fevil.example'],
+    ['/a/b/..%2f..%2f%2fevil.example'],
+    ['/a/..%252f%252fevil.example'],
+    // Control characters inside a query escape run that is not valid UTF-8 are still seen.
+    ['/x?q=%ca%0d%0aSet-Cookie:x=1'],
     ['/' + 'a'.repeat(2048)],
   ])('rejects %j', (raw) => {
     expect(safeReturnTo(raw)).toBe('/');

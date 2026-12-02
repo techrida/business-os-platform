@@ -243,7 +243,12 @@ describe('the page a dev account switch returns to', () => {
       '/invoices?status=draft&page=2',
     );
     // A literal `%` in the path or query comes back as it was.
-    for (const kept of ['/invoices?q=50%25', '/files/100%25', '/files/100%25?q=50%']) {
+    for (const kept of [
+      '/invoices?q=50%25',
+      '/files/100%25',
+      '/files/100%25?q=50%',
+      '/files/100%25%20complete',
+    ]) {
       expect(devSwitchReturnTo(kept), kept).toBe(kept);
     }
     for (const unsafe of [
@@ -274,6 +279,8 @@ describe('the page a dev account switch returns to', () => {
       '/%25%36%31uth/login',
       '/%61uth/login?q=50%',
       '/%2F%2Fevil.test?q=50%25',
+      '/x/..%2fauth/login',
+      '/x/..%252fdev/personas',
     ]) {
       expect(devSwitchReturnTo(unsafe), String(unsafe)).toBe('/');
     }
