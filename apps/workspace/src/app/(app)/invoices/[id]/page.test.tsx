@@ -866,7 +866,16 @@ describe('actions above the invoice', () => {
     expect(html).not.toContain('Promise to pay');
     expect(html).not.toContain('Record promise');
     // Adjustments still has its row.
-    expect(html.indexOf(ROW)).toBeLessThan(html.indexOf('>Adjustments<'));
+    const row = html.indexOf(ROW);
+    expect(row).toBeGreaterThan(-1);
+    expect(row).toBeLessThan(html.indexOf('>Adjustments<'));
+  });
+
+  it('keeps the card on a paid invoice, with Record promise off and its reason, for a role that may record', async () => {
+    promisesAnswer({ items: [], can: { record: false, reason: 'invoice_not_open' } });
+    const html = await render();
+    expect(html).toContain('>Promise to pay<');
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Record promise<\/button>/);
   });
 
   it('shows the promises without a Record promise button to a role that may only read them', async () => {
