@@ -261,6 +261,12 @@ describe('the page a dev account switch returns to', () => {
       '/dev/personas',
       '/no-access',
       '/staff-only',
+      // The same pages spelled with percent-encoding, which the router decodes.
+      '/%61uth/login',
+      '/%2561uth/login',
+      '/auth%2Flogin',
+      '/%64ev/personas',
+      '/no%2Daccess',
     ]) {
       expect(devSwitchReturnTo(unsafe), String(unsafe)).toBe('/');
     }
