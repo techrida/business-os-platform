@@ -72,17 +72,20 @@ test('limitFrom reads a positive number and falls back to 500', () => {
   for (const bad of [undefined, '', 'x', '0', '-5']) assert.equal(limitFrom(bad), 500, String(bad));
 });
 
-test('the summary says whether the p95 is within the limit or fails the job', () => {
+test('the summary says whether the p95 is within the limit, and that Approve is gated elsewhere', () => {
   const ok = (ms) => ({ ms, ok: true });
   assert.match(summarise([ok(50), ok(60)]), /p95 60 ms is within the limit of 500 ms/);
+  const slow = summarise([ok(50), ok(600)]);
+  assert.match(slow, /p95 600 ms is over the limit of 500 ms/);
+  assert.doesNotMatch(slow, /the job fails/);
   assert.match(
-    summarise([ok(50), ok(600)]),
-    /p95 600 ms is over the limit of 500 ms: the job fails/,
+    slow,
+    /Report only: on release pull requests, approve-step-1 in the combined flow timings gates Approve against its page gate in flow-limits\.json/,
   );
   assert.match(summarise([]), /No Approve was timed/);
 });
 
-test('the command exits 1 over the limit and 0 within it, and fails with no timings', () => {
+test('the command reports but never fails the job, over the limit or with no timings', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'approve-timing-'));
   const script = fileURLToPath(new URL('../.github/qa/approve-timing.mjs', import.meta.url));
   const run = (rows, env = {}) => {
@@ -96,22 +99,27 @@ test('the command exits 1 over the limit and 0 within it, and fails with no timi
   try {
     assert.equal(run([{ ms: 50, ok: true }]).status, 0);
     const slow = run([{ ms: 600, ok: true }]);
-    assert.equal(slow.status, 1);
+    assert.equal(slow.status, 0);
     assert.match(slow.stdout, /over the limit of 500 ms/);
-    assert.match(slow.stderr, /::error::Approve p95 600 ms is over the limit of 500 ms/);
-    assert.equal(run([{ ms: 600, ok: true }], { BOS_APPROVE_P95_LIMIT_MS: '650' }).status, 0);
-    assert.equal(run([]).status, 1);
-    assert.equal(run([{ ms: 100, ok: false }]).status, 1);
+    assert.match(slow.stderr, /::warning::Approve p95 600 ms is over the limit of 500 ms/);
+    assert.doesNotMatch(slow.stderr, /::error::/);
+    assert.match(
+      run([{ ms: 600, ok: true }], { BOS_APPROVE_P95_LIMIT_MS: '650' }).stdout,
+      /within the limit of 650 ms/,
+    );
+    assert.equal(run([]).status, 0);
+    assert.equal(run([{ ms: 100, ok: false }]).status, 0);
     const missing = spawnSync(process.execPath, [script, path.join(dir, 'nope.jsonl')], {
       encoding: 'utf8',
     });
-    assert.equal(missing.status, 1);
+    assert.equal(missing.status, 0);
+    assert.match(missing.stdout, /No Approve was timed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('the qa workflow prints the summary to the job summary and fails the job over the limit', () => {
+test('the qa workflow prints the Approve summary to the job summary', () => {
   const qa = readFileSync(new URL('../.github/workflows/qa.yml', import.meta.url), 'utf8');
   const start = qa.indexOf('- name: Approve to decided page');
   const step = qa.slice(start).split('\n\n')[0];

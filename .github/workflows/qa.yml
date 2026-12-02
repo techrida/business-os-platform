@@ -215,9 +215,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). The job fails when the p95 of the
-      # successful Approves is over the configured page limit; the repository variable QA_APPROVE_P95_LIMIT_MS overrides
-      # the limit without a commit.
+      # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). Report only: the summary flags a p95 of
+      # the successful Approves over the configured page limit (the repository variable QA_APPROVE_P95_LIMIT_MS overrides
+      # it) but the job does not fail; approve-step-1 in the combined flow timings gates Approve on at least 60 samples.
       - name: Approve to decided page
         if: ${{ !cancelled() && (github.base_ref == 'main' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
         env:
@@ -404,6 +404,18 @@ jobs:
           if [ -z "$quarantine" ]; then echo "Nothing is quarantined."; exit 0; fi
           pnpm exec playwright test --project=dev --timeout=60000 --grep "$quarantine"
 
+      # Portal sessions end after an hour idle. The sign-in states were made before the workspace specs, which can take
+      # longer than that when few runners are free and one shard runs them all.
+      - name: Renew portal sessions before the portal specs
+        if: ${{ !cancelled() && matrix.mode == 'specs' && (matrix.portal || (!matrix.list && matrix.id == '1')) }}
+        env:
+          BOS_E2E_BRANDED_LOGIN: '1'
+          BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
+        working-directory: apps/workspace
+        run: |
+          pnpm exec playwright test --project=dev p4/qa-fixtures.spec --grep 'qa fixtures: portal sign-in state' --fully-parallel --workers=6
+
       - name: Portal specs (they skip themselves without their fixtures)
         # A matrix from the selector of an older base commit has no `portal` flag: its shard 1 ran the portal specs.
         if: ${{ !cancelled() && matrix.mode == 'specs' && (matrix.portal || (!matrix.list && matrix.id == '1')) }}
@@ -492,9 +504,9 @@ jobs:
             workspace "p5-uat-pass-$pass" p5-11-uat-closure.spec.ts
           done
 
-      # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). The job fails when the p95 of the
-      # successful Approves is over the configured page limit; the repository variable QA_APPROVE_P95_LIMIT_MS overrides
-      # the limit without a commit.
+      # The fixtures time every Approve they click (e2e/helpers/fixture-flow.ts). Report only: the summary flags a p95 of
+      # the successful Approves over the configured page limit (the repository variable QA_APPROVE_P95_LIMIT_MS overrides
+      # it) but the job does not fail; approve-step-1 in the combined flow timings gates Approve on at least 60 samples.
       - name: Approve to decided page
         if: ${{ needs.fixtures.result == 'skipped' && !cancelled() && (github.base_ref == 'main' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') }}
         env:

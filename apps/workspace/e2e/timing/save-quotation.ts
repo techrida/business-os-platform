@@ -3,13 +3,13 @@ import { expect, test } from '@playwright/test';
 import { timeAction } from '../helpers/flow-timing';
 import { signInAs } from '../helpers/memo-flow';
 import { chooseOption, selectByLabel } from '../helpers/select';
-import { required, TIMING_SAMPLES } from '../helpers/timing-samples';
+import { required, TIMING_SAMPLES, type TimingArgs } from '../helpers/timing-samples';
 
 /**
- * Timing samples for the release speed gate: Sales saves TIMING_SAMPLES new one-line quotation drafts on the fixture
- * opportunity (save-quotation). Filling the line is not timed.
+ * Timing samples for the release speed gate, run by each `save-quotation-<part>.spec.ts`: Sales saves TIMING_SAMPLES
+ * new one-line quotation drafts on the fixture opportunity (save-quotation). Filling the line is not timed.
  */
-test('timing: save new quotation drafts', async ({ browser, baseURL }) => {
+export async function saveQuotationTiming({ browser, baseURL }: TimingArgs): Promise<void> {
   test.setTimeout(900_000);
   const opportunityId = required('E2E_OPPORTUNITY_ID');
   const { context, page } = await signInAs(browser, baseURL ?? 'https://app.localhost', 'sales');
@@ -43,4 +43,4 @@ test('timing: save new quotation drafts', async ({ browser, baseURL }) => {
   } finally {
     await context.close();
   }
-});
+}

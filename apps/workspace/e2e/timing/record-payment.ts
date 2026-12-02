@@ -4,14 +4,15 @@ import { timeAction } from '../helpers/flow-timing';
 import { pickFromCombobox } from '../helpers/fixture-flow';
 import { signInAs } from '../helpers/memo-flow';
 import { minimalPdf } from '../helpers/pdf-fixture';
-import { required, TIMING_SAMPLES } from '../helpers/timing-samples';
+import { required, TIMING_SAMPLES, type TimingArgs } from '../helpers/timing-samples';
 
 /**
- * Timing samples for the release speed gate: the Accountant records TIMING_SAMPLES payments, each with its own PDF
- * proof (record-payment). Choosing the file and the upload are not timed. A press while the proof's virus scan is
- * still running is a failed sample (kept in the data, not in the percentiles) and is pressed again.
+ * Timing samples for the release speed gate, run by each `record-payment-<part>.spec.ts`: the Accountant records
+ * TIMING_SAMPLES payments, each with its own PDF proof (record-payment). Choosing the file and the upload are not
+ * timed. A press while the proof's virus scan is still running is a failed sample (kept in the data, not in the
+ * percentiles) and is pressed again.
  */
-test('timing: record payments', async ({ browser, baseURL }) => {
+export async function recordPaymentTiming({ browser, baseURL }: TimingArgs): Promise<void> {
   test.setTimeout(900_000);
   const customer = required('BOS_E2E_PAYMENT_CUSTOMER');
   const { context, page } = await signInAs(
@@ -59,4 +60,4 @@ test('timing: record payments', async ({ browser, baseURL }) => {
   } finally {
     await context.close();
   }
-});
+}
