@@ -189,8 +189,9 @@ export class PmWorkItemActivityService {
   /**
    * Kanban drag: the posted sort order (and state, when given) is stored as is. Only an exact tie with another live
    * item of the target state renumbers that column, since the client computed the midpoint of its neighbours and a
-   * tie means the column ran out of room or the client's view was stale. Writers, the PM and the project's team move
-   * cards (D3, assertCanMoveWorkItem). The body carries no other field, so every other edit stays with writers.
+   * tie means the column ran out of room or the client's view was stale. The route has already required
+   * `pm.work_item.read`; writers, the PM and the project's team move cards (D3, assertCanMoveWorkItem). The body
+   * carries no other field, so every other edit stays with writers.
    */
   async move(
     projectId: string,

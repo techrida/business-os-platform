@@ -384,7 +384,7 @@ describe('(d2) Kanban move by a team member (D3)', () => {
     expect((await position(item.id))?.version).toBe(item.version);
   });
 
-  it('follows the grants, not the role: progress alone never reaches another project, write alone still moves', async () => {
+  it('follows the grants, not the role: progress alone never reaches another project, read with write but no progress still moves', async () => {
     const { item } = await memberCard('Custom grants');
     const progressEverywhere = pmPrincipalWithGrants(
       [
