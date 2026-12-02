@@ -21,3 +21,13 @@ it('asks before clearing the named suggestion', async () => {
   expect(document.querySelector('[role="alertdialog"],[role="dialog"]')?.textContent).toContain('Clear Switch?');
   expect(saveReference).not.toHaveBeenCalled();
 });
+
+it('shows a field error when saving an empty edit from the footer', async () => {
+  await openEditor();
+  await click(button('Edit'));
+  await fill(document.querySelector('[role="dialog"] input[name="title"]'), '');
+  await click(button('Save'));
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Enter a title.');
+  expect(button('Save').closest('footer')).toBeTruthy();
+  expect(saveReference).not.toHaveBeenCalled();
+});
