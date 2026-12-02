@@ -8,6 +8,7 @@ import {
   completeLogin,
   foreignIssuer,
   LOGIN_COOKIE,
+  LOGIN_COOKIE_MAX_AGE,
   type LoginOutcome,
   LoginRetryLaterError,
   LoginStateExpiredError,
@@ -71,8 +72,20 @@ async function finish(jar: CookieJar, outcome: LoginOutcome): Promise<Response> 
   return redirectTo(outcome.location ?? CALLBACK_FAILED);
 }
 
-/** A store could not answer. Retryable and uncached; no session or recovery cookie is touched. */
-function retryLater(): Response {
+/**
+ * A store could not answer. Retryable and uncached; no session or recovery cookie is touched, and the login cookie
+ * expired at the top of GET is put back, so the retried callback can still claim the login or read its outcome.
+ */
+function retryLater(jar: CookieJar, binding: string | undefined): Response {
+  if (binding) {
+    jar.set(LOGIN_COOKIE, binding, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: LOGIN_COOKIE_MAX_AGE,
+    });
+  }
   return new Response(SESSION_UNAVAILABLE_MESSAGE, {
     status: 503,
     headers: {
@@ -147,7 +160,7 @@ export async function GET(req: Request): Promise<Response> {
     if (err instanceof LoginStateExpiredError) {
       return alreadyUsed(jar, callbackUrl, binding);
     }
-    if (err instanceof LoginRetryLaterError) return retryLater();
+    if (err instanceof LoginRetryLaterError) return retryLater(jar, binding);
     // A refused stale sign-in gets its own event: a ZITADEL clock running behind ours would look like this too.
     logFailure(err instanceof StaleSignInError ? 'auth.stale_sign_in' : 'auth.callback_failed');
     return redirectTo(CALLBACK_FAILED);
@@ -238,7 +251,7 @@ async function alreadyUsed(
   try {
     twin = await awaitLoginOutcome(callbackUrl.searchParams.get('state'), binding);
   } catch (err) {
-    if (err instanceof LoginRetryLaterError) return retryLater();
+    if (err instanceof LoginRetryLaterError) return retryLater(jar, binding);
     throw err;
   }
   if (twin) return finish(jar, twin);
@@ -248,7 +261,7 @@ async function alreadyUsed(
     session = await getSession({ slide: false });
   } catch (err) {
     // The store could not say. Not a miss: keep the recovery attempt for a confirmed one.
-    if (err instanceof SessionUnavailableError) return retryLater();
+    if (err instanceof SessionUnavailableError) return retryLater(jar, binding);
     session = null;
   }
   if (session) return redirectTo(session.orgKind === 'vendor' ? VENDOR_HOME : '/');
