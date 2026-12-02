@@ -525,8 +525,10 @@ describe('customer company user management', () => {
         .sort(),
     ).toEqual([admin.userId, user.id].sort());
 
-    // Accept the invite before testing ZITADEL's active -> inactive transition: the first sign-in opens the row.
+    // Accept the invite before testing ZITADEL's active -> inactive transition: the person sets a sign-in method, and
+    // the first sign-in opens the row.
     zitadel.users.get(mirror!.zitadel_user_id)!.status = 'active';
+    zitadel.enrolled.add(mirror!.zitadel_user_id);
     await withTx(db, scope, systemActor('test'), (tx) =>
       tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${user.id}`),
     );
