@@ -41,6 +41,23 @@ export function canProgressWorkItem(
   );
 }
 
+export function canUploadToWorkItem(
+  capabilities: PmCapabilities,
+  item: Pick<PmWorkItemDto, 'assigneeUserIds'>,
+): boolean {
+  if (!capabilities.projectEditable) return false;
+  switch (capabilities.workItemUploads) {
+    case 'every_item':
+      return true;
+    case 'own_items':
+      return (
+        capabilities.isProjectManager || item.assigneeUserIds.includes(capabilities.currentUserId)
+      );
+    case 'none':
+      return false;
+  }
+}
+
 export const DEFAULT_DISPLAY_PROPERTIES: PmDisplayProperties = {
   key: true,
   state: true,
