@@ -1,7 +1,7 @@
 // The upload controls of the board, milestones and cycles pages come from the grants the API checks: a work-item file
 // needs `documents.upload` (POST /v1/documents), and a customer-shared project file also needs the
 // `project.milestone.write` owner rule (pm-document-owner.policies.ts).
-import type { AccessScope, Permission } from '@bos/contracts';
+import { type AccessScope, DEFAULT_ROLE_PERMISSIONS, type Permission } from '@bos/contracts';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -136,6 +136,16 @@ describe('project page upload controls', () => {
         ['project.milestone.write', 'all'],
       ]),
     ).toMatchObject({ canUploadDocuments: true, canShareDocuments: true });
+  });
+
+  it('keeps default PMO uploads on a project they are not on: the upload grant is route-level only', async () => {
+    const pmo = Object.entries(DEFAULT_ROLE_PERMISSIONS.pmo) as [Permission, AccessScope][];
+    for (const page of ['board', 'milestones', 'cycles'] as const) {
+      expect(await capabilitiesOn(page, OUTSIDER, pmo), page).toMatchObject({
+        canUploadDocuments: true,
+        canShareDocuments: true,
+      });
+    }
   });
 
   it('treats an assigned-scope grant as no grant on every page, as can() does for PM writes', async () => {
