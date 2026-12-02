@@ -9,7 +9,15 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { AdminUserSchema, type Permission, type RoleKey } from '@bos/contracts';
-import { departments, idpOrgs, organizations, parties, tenants, userEntities } from '@bos/db';
+import {
+  departments,
+  idpOrgs,
+  notifications,
+  organizations,
+  parties,
+  tenants,
+  userEntities,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import {
   BadRequestException,
@@ -2623,6 +2631,87 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
       await owner.end();
     }
   }, 60_000);
+
+  it('removes a cancelled invitee: deletes the row, or closes it when a record points at the person', async () => {
+    const tenantId = randomUUID();
+    const entityId = randomUUID();
+    const idpOrgId = randomUUID();
+    const departmentId = randomUUID();
+    const scope = { tenantId, organizationId: entityId };
+    await withTx(db, scope, systemActor('test'), async (tx) => {
+      await tx.insert(tenants).values({ id: tenantId });
+      await tx.insert(organizations).values({
+        id: entityId,
+        tenantId,
+        organizationId: entityId,
+        code: 'TR',
+        name: 'Techrida',
+        legalName: 'Techrida Pvt. Ltd.',
+        isDefault: true,
+      });
+      await tx.insert(idpOrgs).values({
+        id: idpOrgId,
+        tenantId,
+        zitadelOrgId: `z-${tenantId}`,
+        kind: 'staff',
+        name: 'Techrida staff',
+      });
+      await tx.insert(departments).values({
+        id: departmentId,
+        tenantId,
+        organizationId: entityId,
+        name: 'Sales',
+      });
+    });
+    const invite = (z: string) =>
+      withTx(db, scope, systemActor('test'), async (tx) => {
+        const id = await sqlStore.insertUser(tx, scope, {
+          zitadelUserId: `${z}-${tenantId}`,
+          idpOrgId,
+          email: `${z}@techrida.test`,
+          displayName: z,
+          status: 'invited',
+        });
+        await sqlStore.ensureDefaultMembership(tx, tenantId, entityId, id);
+        await sqlStore.replaceRoles(tx, scope, id, ['sales']);
+        return id;
+      });
+    const remove = (id: string) =>
+      withTx(db, scope, systemActor('test'), async (tx) => {
+        const row = await sqlStore.findById(tx, scope, id, true);
+        return sqlStore.removeInvitedUser(tx, scope, row!);
+      });
+
+    // Invited as the head of a department: the membership trigger clears the head, so nothing blocks the delete.
+    const clean = await invite('clean');
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      sqlStore.placeMembership(tx, tenantId, entityId, clean, { departmentId, level: 'head' }),
+    );
+    await sqlStore.markInvitePending(`clean-${tenantId}`);
+    expect(await remove(clean)).toBe('deleted');
+    expect(await sqlStore.findById(db, scope, clean)).toBeNull();
+    expect(await sqlStore.rolesOf(db, tenantId, clean)).toEqual([]);
+    expect(await sqlStore.membershipsOf(db, tenantId, clean)).toEqual([]);
+    expect(await sqlStore.isInvitePending(`clean-${tenantId}`)).toBe(false);
+
+    // A notification already points at this person: the delete would break its foreign key, so the row is closed.
+    const referenced = await invite('referenced');
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.insert(notifications).values({
+        tenantId,
+        organizationId: entityId,
+        userId: referenced,
+        title: 'Welcome',
+        body: 'Hello',
+        link: '/inbox',
+        dedupeKey: 'welcome',
+      }),
+    );
+    expect(await remove(referenced)).toBe('closed');
+    expect(await sqlStore.findById(db, scope, referenced)).toMatchObject({ status: 'inactive' });
+    expect(await sqlStore.rolesOf(db, tenantId, referenced)).toEqual([]);
+    expect(await sqlStore.membershipsOf(db, tenantId, referenced)).toEqual([]);
+  });
 
   it('places an invitee in a department at a level on the real membership row (F1-Q50)', async () => {
     const f = await directoryFixture('P');
