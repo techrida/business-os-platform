@@ -1269,6 +1269,11 @@ export async function firstAdminFromCli(
       'bootstrap-prod refused: admin password contains a line break or control character; pass exactly one line',
     );
   }
+  // A given password must hold something. compose.prod.yaml always sets BOS_FIRST_ADMIN_PASSWORD, empty when unset,
+  // and the later runs give none on purpose, so only an empty variable means "none given"; a file never does.
+  if ((passwordFile !== undefined || password !== '') && password.trim() === '') {
+    throw new Error('bootstrap-prod refused: admin password is empty or only whitespace');
+  }
   return {
     email,
     givenName: argValue(argv, '--admin-given-name') ?? env['BOS_FIRST_ADMIN_GIVEN_NAME'] ?? '',
