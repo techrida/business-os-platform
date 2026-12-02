@@ -311,5 +311,17 @@ describe('company user management', () => {
       );
       expect(result).toMatchObject({ role: 'customer_admin', status: 'invited' });
     });
+
+    it.each(['active', 'disabled'] as const)(
+      'refuses status %s until they accept the invite, and calls ZITADEL for nothing',
+      async (status) => {
+        await expect(service.update(invitee.dto.id, { status })).rejects.toBeInstanceOf(
+          ConflictException,
+        );
+        expect(z.statusCalls).toEqual([]);
+        expect(z.setGrantsCalls).toEqual([]);
+        expect(session.finishUpdate).not.toHaveBeenCalled();
+      },
+    );
   });
 });
