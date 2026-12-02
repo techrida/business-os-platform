@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Panel } from '@/components/ui/panel';
 import { toast } from '@/components/ui/toast';
+import { ViewAllDialog } from '@/components/ui/view-all-dialog';
 import { when } from '@/lib/kernel-format';
 
 import { followUpActionsFor, hasFollowUpActions, subjectOf } from './follow-up-subject';
@@ -47,6 +48,8 @@ export interface FollowUpsCardProps {
   currentUserId?: string | null | undefined;
   /** The time overdue is measured against. Default: now. */
   now?: Date | undefined;
+  /** List only the earliest this many in place, with View all for the rest. Default: every one. */
+  limit?: number | undefined;
   className?: string | undefined;
 }
 
@@ -285,9 +288,12 @@ export function FollowUpsCard({
   schedule,
   canEdit = true,
   now,
+  limit,
   className,
 }: FollowUpsCardProps) {
   const at = now ?? new Date();
+  const planned = sortFollowUps(items);
+  const shown = limit === undefined ? planned : planned.slice(0, limit);
   const scheduleFor = schedule === false || !canEdit ? undefined : leadId;
   return (
     <Panel
@@ -307,7 +313,7 @@ export function FollowUpsCard({
       }
     >
       <FollowUpList
-        items={items}
+        items={shown}
         owners={owners}
         now={at}
         empty={
@@ -318,6 +324,11 @@ export function FollowUpsCard({
           </EmptyState>
         }
       />
+      {shown.length < planned.length ? (
+        <ViewAllDialog title="Follow-ups" count={planned.length}>
+          <FollowUpList items={planned} owners={owners} now={at} empty={null} />
+        </ViewAllDialog>
+      ) : null}
     </Panel>
   );
 }

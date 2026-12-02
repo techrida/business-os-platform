@@ -13,7 +13,12 @@ import { MarkContactedDialog } from '@/components/p2/crm/mark-contacted-dialog';
 import { MarkLostDialog } from '@/components/p2/crm/mark-lost-dialog';
 import { loadPeople } from '@/components/p2/crm/people';
 import { PutOnHoldDialog } from '@/components/p2/crm/put-on-hold-dialog';
-import { ActivityList, LoadProblem, StageBadge } from '@/components/p2/crm/server-bits';
+import {
+  ActivityList,
+  historyItems,
+  LoadProblem,
+  StageBadge,
+} from '@/components/p2/crm/server-bits';
 import { StageConfirmDialog } from '@/components/p2/crm/stage-confirm-dialog';
 import { resolvedMoves, resumeMove, stageLabel, stagesBefore } from '@/components/p2/crm/stages';
 import { Alert } from '@/components/ui/alert';
@@ -23,6 +28,7 @@ import { Icon } from '@/components/ui/icon';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { StatusTimeline, type TimelineStep } from '@/components/ui/status-timeline';
+import { ViewAllDialog } from '@/components/ui/view-all-dialog';
 import { listLeadLostReasonChoices } from '@/lib/api-lead-lost-reasons';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -42,6 +48,9 @@ import { LeadCustomerField } from './lead-customer-field';
 import { LeadOwnerField } from './lead-owner-field';
 
 export const metadata: Metadata = { title: 'Lead · Business OS' };
+
+/** How many follow-ups and history rows the cards list in place; View all opens the rest. */
+const LIST_LIMIT = 3;
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -315,6 +324,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const plannedProblem =
     plannedResult.status === 'rejected' ? failureOf(plannedResult.reason).message : null;
   const logged = loggedResult.status === 'fulfilled' ? loggedResult.value : null;
+  const historyRows = historyItems(logged ?? []);
   const loggedProblem =
     loggedResult.status === 'rejected' ? failureOf(loggedResult.reason).message : null;
   // Owners feed the owner editor and the follow-up choices; every name shown comes from its own record (D46).
@@ -552,6 +562,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               canEdit={canEdit}
               currentUserId={currentUserId}
               now={now}
+              limit={LIST_LIMIT}
               className={styles.detailPanel}
             />
           )}
@@ -601,15 +612,22 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 {loggedProblem}
               </Alert>
             ) : (
-              <ActivityList
-                items={logged ?? []}
-                record="lead"
-                empty={
-                  canEdit
-                    ? 'Use Log activity to record a call, meeting, email or note.'
-                    : 'Calls, meetings, emails and notes logged on this lead show here.'
-                }
-              />
+              <>
+                <ActivityList
+                  items={historyRows.slice(0, LIST_LIMIT)}
+                  record="lead"
+                  empty={
+                    canEdit
+                      ? 'Use Log activity to record a call, meeting, email or note.'
+                      : 'Calls, meetings, emails and notes logged on this lead show here.'
+                  }
+                />
+                {historyRows.length > LIST_LIMIT ? (
+                  <ViewAllDialog title="History" count={historyRows.length}>
+                    <ActivityList items={historyRows} record="lead" empty={null} />
+                  </ViewAllDialog>
+                ) : null}
+              </>
             )}
           </Panel>
         </div>
