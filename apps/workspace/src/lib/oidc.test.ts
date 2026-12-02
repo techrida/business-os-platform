@@ -654,7 +654,7 @@ describe('OIDC state Valkey', () => {
       2,
       `ws:oidc:${state}`,
       `ws:oidc:redeem:${state}`,
-      'redeeming',
+      'redeeming:',
       30,
     );
     for (const spy of sessionCalls) expect(spy).not.toHaveBeenCalled();

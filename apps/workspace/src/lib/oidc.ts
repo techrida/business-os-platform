@@ -79,7 +79,14 @@ const LOGIN_BINDING_BYTES = 32;
 const oidcKey = (state: string) => `ws:oidc:${state}`;
 /** What happened to a claimed state: the in-progress marker, then the outcome (see completeLogin). */
 const redeemKey = (state: string) => `ws:oidc:redeem:${state}`;
-const REDEEMING = 'redeeming';
+/** The in-progress marker: this prefix plus the SHA-256 of the login cookie, so a foreign twin is refused at once. */
+const REDEEMING = 'redeeming:';
+/**
+ * Twins of one state that may wait at once in this process. A double submit makes one; the cap keeps a flood of
+ * repeats (each holding the right cookie, so from the real browser) from tying up the process for TWIN_WAIT_MS.
+ */
+const MAX_TWINS_PER_STATE = 3;
+const waitingTwins = new Map<string, number>();
 /** Longer than a callback takes; short enough that a callback that died frees its twins quickly. */
 const REDEEM_MARKER_SECONDS = 30;
 /** How long a finished callback's outcome waits for a twin that raced it. */
@@ -93,10 +100,14 @@ const TWIN_POLL_MS = 100;
 
 /**
  * Takes the pending login and leaves the in-progress marker in one step, so a second callback for the same state
- * can tell "being redeemed right now" from "never existed or long gone".
+ * can tell "being redeemed right now" from "never existed or long gone". The marker carries the stored binding
+ * hash (JSON written by beginLogin, so the pattern always finds it; without it the marker matches no cookie).
  */
 const CLAIM_SCRIPT = `local v = redis.call('GETDEL', KEYS[1])
-if v then redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2]) end
+if v then
+  local h = string.match(v, '"bindingHash":"(%x+)"') or ''
+  redis.call('SET', KEYS[2], ARGV[1] .. h, 'EX', ARGV[2])
+end
 return v`;
 
 /**
@@ -147,6 +158,17 @@ export class StaleSignInError extends Error {
   constructor() {
     super('oidc: prompt=login came back without a fresh sign-in');
     this.name = 'StaleSignInError';
+  }
+}
+
+/**
+ * The login store could not answer, or too many twins of one state are already waiting. Not a miss: the caller
+ * answers with a retryable 503 and leaves its session and recovery cookies alone.
+ */
+export class LoginRetryLaterError extends Error {
+  constructor() {
+    super('oidc: login store unavailable, retry');
+    this.name = 'LoginRetryLaterError';
   }
 }
 
@@ -503,13 +525,26 @@ export async function awaitLoginOutcome(
 ): Promise<LoginOutcome | null> {
   if (!state || !STATE_PATTERN.test(state) || !bindingCookie) return null;
   const redis = await whenReady(getOidcRedis());
-  const deadline = performance.now() + waitMs;
   let raw = await redis.get(redeemKey(state));
-  while (raw === REDEEMING && performance.now() < deadline) {
-    await sleep(TWIN_POLL_MS);
-    raw = await redis.get(redeemKey(state));
+  if (raw?.startsWith(REDEEMING)) {
+    // Refused before any wait: only the browser that started the login may wait for it.
+    if (!bindingMatches(bindingCookie, raw.slice(REDEEMING.length))) return null;
+    const waiting = waitingTwins.get(state) ?? 0;
+    if (waiting >= MAX_TWINS_PER_STATE) throw new LoginRetryLaterError();
+    waitingTwins.set(state, waiting + 1);
+    try {
+      const deadline = performance.now() + waitMs;
+      while (raw?.startsWith(REDEEMING) && performance.now() < deadline) {
+        await sleep(TWIN_POLL_MS);
+        raw = await redis.get(redeemKey(state));
+      }
+    } finally {
+      const left = (waitingTwins.get(state) ?? 1) - 1;
+      if (left > 0) waitingTwins.set(state, left);
+      else waitingTwins.delete(state);
+    }
   }
-  if (raw === null || raw === REDEEMING) return null;
+  if (raw === null || raw.startsWith(REDEEMING)) return null;
 
   let outcome: z.infer<typeof OutcomeSchema>;
   try {

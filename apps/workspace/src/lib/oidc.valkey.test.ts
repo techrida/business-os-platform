@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import { Redis } from 'ioredis';
 import * as client from 'openid-client';
@@ -149,7 +149,10 @@ describe.skipIf(!enabled)('login-state claim on a real Valkey', () => {
 
     // The in-progress marker has its own short TTL, not the ten-minute login one.
     const probe = clients[1] as Redis;
-    expect(await probe.get(`ws:oidc:redeem:${state}`)).toBe('redeeming');
+    // It carries the binding hash, so a twin with another cookie is refused without waiting.
+    expect(await probe.get(`ws:oidc:redeem:${state}`)).toBe(
+      `redeeming:${createHash('sha256').update(binding).digest('hex')}`,
+    );
     expect(await probe.ttl(`ws:oidc:redeem:${state}`)).toBeLessThanOrEqual(30);
 
     __setOidcRedisForTests(probe);
