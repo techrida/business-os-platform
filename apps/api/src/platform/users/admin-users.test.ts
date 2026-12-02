@@ -1965,7 +1965,7 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     });
   };
 
-  const cancel = (permissions: Permission[] = ['admin.users.invite']) =>
+  const cancel = (permissions: Permission[] = ['admin.users.invite', 'admin.roles.write']) =>
     asAdmin(permissions, () => controller.cancelInvite(INVITEE)).then(
       () => null,
       (e: unknown) => e,
@@ -2080,6 +2080,35 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
 
     expect(await cancel()).toBeNull();
     expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('inactive');
+  });
+
+  it('refuses 403 to cancel an invite that carries roles without admin.roles.write, as sending it would', async () => {
+    addInvitee();
+
+    expect(await cancel(['admin.users.invite'])).toBeInstanceOf(ForbiddenException);
+
+    expect(zitadel.deleted).toEqual([]);
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('invited');
+    expect(store.roles.get(INVITEE)).toEqual(['sales']);
+  });
+
+  it('refuses 403 when the live role cache no longer holds admin.roles.write', async () => {
+    addInvitee();
+    const error = await asAdmin(['admin.users.invite', 'admin.roles.write'], () => {
+      liveAdminGrants = new Map([['admin.users.invite', 'all']]);
+      return controller.cancelInvite(INVITEE);
+    }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect(zitadel.deleted).toEqual([]);
+  });
+
+  it('cancels an invite with no roles for a holder of admin.users.invite alone', async () => {
+    addInvitee();
+    store.roles.set(INVITEE, []);
+
+    expect(await cancel(['admin.users.invite'])).toBeNull();
+    expect(zitadel.deleted).toEqual([`z-${INVITEE}`]);
   });
 
   it('keeps the identity of a person who enrolls while the invite is being cancelled', async () => {
