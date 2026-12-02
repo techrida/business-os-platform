@@ -135,7 +135,7 @@ export function resultsAnnouncement(
   totalOptions: number,
   texts: { empty: string; noMatch: string },
 ): string {
-  if (totalOptions === 0) return texts.empty;
+  if (count === 0 && totalOptions === 0) return texts.empty;
   if (count === 0) return texts.noMatch;
   return count === 1 ? '1 result available' : `${count} results available`;
 }
