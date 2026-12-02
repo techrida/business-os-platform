@@ -281,7 +281,7 @@ it('announces the Add row in an empty catalog', async () => {
       addOption={{ always: true, onAdd: () => {} }}
     />,
   );
-  await fill(mounted.container.querySelector('input')!, 'Cable');
+  await fill(mounted.container.querySelector('input'), 'Cable');
   expect(document.querySelector('[role="status"]')?.textContent).toBe('1 result available');
 });
 
@@ -310,10 +310,11 @@ it('keeps the Add option mounted and clickable when the title opens near the vie
   };
   mounted = await mountForm(<Title />);
   const input = mounted.container.querySelector('textarea')!;
-  await act(async () => input.focus());
+  await act(() => Promise.resolve(input.focus()));
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, title);
-  await act(async () => {
+  await act(() => {
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
   });
   const option = document.querySelector('[role="option"]')!;
   expect(option.textContent).toBe('Add "' + title + '"');

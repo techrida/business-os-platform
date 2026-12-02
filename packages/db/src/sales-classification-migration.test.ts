@@ -148,7 +148,7 @@ async function snapshot() {
     tables.map(
       async ([table]) =>
         (
-          await app.query(
+          await app.query<{ xmin: string; row: Record<string, unknown> }>(
             `SELECT xmin::text, to_jsonb(l) - ARRAY['supply_kind','hs_code','hs_description'] AS row FROM app.${table} l ORDER BY id`,
           )
         ).rows,
@@ -221,12 +221,18 @@ afterAll(async () => {
 it('backfills exact units by tenant without rewriting legacy snapshots', async () => {
   expect(await snapshot()).toEqual(before);
   expect(
-    (await app.query('SELECT code FROM app.sales_units WHERE tenant_id=$1', [orglessId])).rows,
+    (
+      await app.query<{ code: string }>('SELECT code FROM app.sales_units WHERE tenant_id=$1', [
+        orglessId,
+      ])
+    ).rows,
   ).toEqual([]);
   const seeds = 'pcs nos set box lot hour day week month year job visit kg m ltr'.split(' ');
   for (const org of [scope, other]) {
     const rows = (
-      await app.query('SELECT code FROM app.sales_units WHERE tenant_id=$1', [org.tenantId])
+      await app.query<{ code: string }>('SELECT code FROM app.sales_units WHERE tenant_id=$1', [
+        org.tenantId,
+      ])
     ).rows;
     expect(rows.map((row) => row.code).sort()).toEqual(
       (org === scope ? [...seeds, 'ream', 'drum', 'coil'] : [...seeds]).sort(),
@@ -235,10 +241,10 @@ it('backfills exact units by tenant without rewriting legacy snapshots', async (
   const audits = async () =>
     Number(
       (
-        await app.query(
+        await app.query<{ count: string }>(
           "SELECT count(*) FROM audit.audit_events WHERE actor_id='system:migration-0229'",
         )
-      ).rows[0].count,
+      ).rows[0]?.count,
     );
   expect(await audits()).toBe(33);
   const sql = await readFile(join(MIGRATIONS_FOLDER, TAG + '.sql'), 'utf8');
