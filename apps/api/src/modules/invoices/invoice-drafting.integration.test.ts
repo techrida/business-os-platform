@@ -39,7 +39,7 @@ import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import type { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
-import type { SettingsService } from '../../platform/settings/settings.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import { LedgerService } from '../ledger/ledger.service';
 import {
   seedOtherStaffUser,
@@ -560,7 +560,7 @@ describe('list and cross-entity isolation', () => {
       {
         customerId: f.customerPartyId,
         currency: 'NPR',
-        lines: manualBody('10.00').lines,
+        lines: manualBody('10.00').lines.map(line=>({...line,kind:'service'})),
       },
       key(),
     );
@@ -806,4 +806,29 @@ it('stores inline units and unknown HS codes on authored goods lines', async () 
     ...body, supplyType: 'goods', lines: [{ ...body.lines[0]!, uom: 'roll', hsCode: '85176200' }],
   }, key());
   expect(detail.lines[0]).toMatchObject({ kind: 'goods', uom: 'roll', hsCode: '85176200', hsDescription: null });
+  const original=body.lines[0]!;
+  await drafting.draftManual({...body,supplyType:'goods',lines:[{...original,description:original.description.toUpperCase(),uom:'ROLL',hsCode:'85176200'}]},key());
+  const suggestions=await db.execute(sql`select title,hs_code,unit from app.sales_line_suggestions
+    where tenant_id=${f.tenantId} and hs_code='85176200' and lower(unit)='roll'`);
+  expect(suggestions.rows).toEqual([{title:original.description,hs_code:'85176200',unit:'roll'}]);
+});
+
+it('enforces changes to HS policy on authored lines and proforma issue',async ()=>{
+  const service=new SettingsService(db);
+  const set=(mode:'required'|'optional'|'off') => withTx(db,scopeA,systemActor('policy'),tx=>service.set(tx,'tax.hs_code',{mode}));
+  const body=manualBody();
+  const line=body.lines[0]!;
+  const draft=await drafting.draftProforma({...body,supplyType:'goods'},key());
+  try {
+    await set('required');
+    const error=(code:string)=>({response:{code:'line_classification',issues:[{lineNo:1,code}]}});
+    await expect(drafting.draftManual({...body,supplyType:'goods'},key())).rejects.toMatchObject(error('hs_code_required'));
+    current.role='finance';
+    await expect(issuing.issue(draft.invoice.id,{expectedVersion:draft.invoice.version},key())).rejects.toMatchObject(error('hs_code_required'));
+    current.role='accountant';
+    await set('off');
+    await expect(drafting.draftManual({...body,supplyType:'goods',lines:[{...line,hsCode:'8471'}]},key())).rejects.toMatchObject(error('hs_code_not_allowed'));
+    await set('optional');
+    await expect(drafting.draftManual({...body,supplyType:'service',lines:[{...line,hsCode:'8471'}]},key())).rejects.toMatchObject(error('hs_code_not_allowed'));
+  } finally {await set('optional');}
 });
