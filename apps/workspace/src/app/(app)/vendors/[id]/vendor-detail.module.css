@@ -15,7 +15,3 @@
     grid-area: pending;
   }
 }
-
-.viewAll {
-  justify-self: start;
-}

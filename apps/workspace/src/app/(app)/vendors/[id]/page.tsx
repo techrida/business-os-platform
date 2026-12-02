@@ -14,7 +14,6 @@ import {
   type VerificationCaseDto,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -23,10 +22,10 @@ import { isGuid, VERIFICATION_STATUS_LABEL } from '@/components/p2/customers/for
 import { Alert } from '@/components/ui/alert';
 import { SuccessNotice } from '@/components/p4/success-notice';
 import { Badge } from '@/components/ui/badge';
-import { Button, LinkButton } from '@/components/ui/button';
+import { LinkButton } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ViewAllDialog } from '@/components/ui/view-all-dialog';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
@@ -78,36 +77,6 @@ const BANK_STATUS: Record<
 
 /** How many entries a card lists in place; View all opens the rest. */
 const LIST_LIMIT = 3;
-
-/** The whole list in a dialog, for a card that shows only its first entries. It only reads; actions stay on the page. */
-function ViewAll({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count: number;
-  children: ReactNode;
-}) {
-  return (
-    <Dialog
-      title={title}
-      size="large"
-      trigger={
-        <Button variant="tertiary" size="small" className={layout.viewAll}>
-          View all ({count})
-        </Button>
-      }
-      footer={
-        <DialogClose asChild>
-          <Button variant="secondary">Close</Button>
-        </DialogClose>
-      }
-    >
-      {children}
-    </Dialog>
-  );
-}
 
 /** A panel that could not load: its own words and its own way back, never the whole page. */
 function PanelProblem({
@@ -223,9 +192,9 @@ function Contacts({
         <>
           <ContactTable rows={result.value.slice(0, LIST_LIMIT)} />
           {result.value.length > LIST_LIMIT ? (
-            <ViewAll title="Contacts" count={result.value.length}>
+            <ViewAllDialog title="Contacts" count={result.value.length}>
               <ContactTable rows={result.value} />
-            </ViewAll>
+            </ViewAllDialog>
           ) : null}
         </>
       )}
@@ -304,9 +273,9 @@ function Accounts({
         <>
           <TermsTable rows={result.value.slice(0, LIST_LIMIT)} />
           {result.value.length > LIST_LIMIT ? (
-            <ViewAll title="Terms by legal entity" count={result.value.length}>
+            <ViewAllDialog title="Terms by legal entity" count={result.value.length}>
               <TermsTable rows={result.value} />
-            </ViewAll>
+            </ViewAllDialog>
           ) : null}
         </>
       )}
@@ -477,9 +446,9 @@ function Banks({
         <>
           <BankList rows={result.value.slice(0, LIST_LIMIT)} />
           {result.value.length > LIST_LIMIT ? (
-            <ViewAll title="Bank accounts" count={result.value.length}>
+            <ViewAllDialog title="Bank accounts" count={result.value.length}>
               <BankList rows={result.value} />
-            </ViewAll>
+            </ViewAllDialog>
           ) : null}
         </>
       )}
