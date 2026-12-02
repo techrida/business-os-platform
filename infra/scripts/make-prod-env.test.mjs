@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { parseMakeProdEnvKeys } from '../../tools/release/lib.mjs';
+import { parseMakeProdEnvKeys, parseMakeProdEnvOptionalKeys } from '../../tools/release/lib.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'make-prod-env.sh');
 
@@ -316,3 +316,170 @@ test('make-prod-env.sh falls back to a bare sync where sync takes no file argume
     const calls = runWithSyncLog(dir, true);
     assert.deepEqual(calls, ['bare', 'bare']);
   }));
+
+// ---------------------------------------------------------------- edge mode (--mode, --acme-email)
+
+const envKey = (text, key) => text.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1];
+
+test('--mode and --acme-email land in a fresh .env; without --mode a fresh .env records edge', () =>
+  withDir((dir) => {
+    for (const [args, mode, email] of [
+      [[], 'edge', undefined],
+      [['--mode', 'proxy'], 'proxy', undefined],
+      [
+        ['--mode', 'standalone', '--acme-email', 'ops+bos@example.com'],
+        'standalone',
+        'ops+bos@example.com',
+      ],
+    ]) {
+      rmSync(join(dir, '.env'), { force: true });
+      const r = run(dir, ['--no-zitadel-smtp', ...args]);
+      assert.equal(r.status, 0, r.output);
+      const env = readEnv(dir);
+      assert.equal(envKey(env, 'BOS_EDGE_MODE'), mode);
+      assert.equal(envKey(env, 'CADDY_ACME_EMAIL'), email);
+    }
+  }));
+
+test('standalone without an ACME email is refused and writes no .env', () =>
+  withDir((dir) => {
+    const r = run(dir, ['--no-zitadel-smtp', '--mode', 'standalone']);
+    assert.equal(r.status, 2, r.output);
+    assert.match(r.stderr, /standalone mode needs CADDY_ACME_EMAIL/);
+    assert.match(r.stderr, /--acme-email/);
+    assert.equal(existsSync(join(dir, '.env')), false);
+  }));
+
+test('an ACME email that is not one plain address, or an unknown mode, is refused and writes no .env', () =>
+  withDir((dir) => {
+    for (const email of [
+      'ops@example.com other',
+      "o'ps@example.com",
+      'ops"@example.com',
+      'ops.example.com',
+      '',
+    ]) {
+      const r = run(dir, ['--no-zitadel-smtp', '--mode', 'standalone', '--acme-email', email]);
+      assert.equal(r.status, 2, JSON.stringify(email));
+      assert.equal(existsSync(join(dir, '.env')), false, JSON.stringify(email));
+    }
+    const r = run(dir, ['--no-zitadel-smtp', '--mode', 'vps']);
+    assert.equal(r.status, 2, r.output);
+    assert.match(r.stderr, /--mode must be edge, proxy or standalone/);
+    assert.equal(existsSync(join(dir, '.env')), false);
+  }));
+
+test('a --mode that differs from BOS_EDGE_MODE in the .env is refused and the .env is left as it was', () =>
+  withDir((dir) => {
+    const first = run(dir, [
+      '--no-zitadel-smtp',
+      '--mode',
+      'standalone',
+      '--acme-email',
+      'ops@example.com',
+    ]);
+    assert.equal(first.status, 0, first.output);
+    const before = readEnv(dir);
+    const r = run(dir, ['--no-zitadel-smtp', '--mode', 'proxy']);
+    assert.equal(r.status, 2, r.output);
+    assert.match(r.stderr, /--mode proxy differs from BOS_EDGE_MODE=standalone/);
+    assert.equal(readEnv(dir), before);
+    // The same mode again, or no --mode, is a plain re-run.
+    for (const args of [['--mode', 'standalone'], []]) {
+      const again = run(dir, ['--no-zitadel-smtp', ...args]);
+      assert.equal(again.status, 0, again.output);
+      assert.equal(readEnv(dir), before);
+    }
+  }));
+
+test('an existing .env without BOS_EDGE_MODE is left byte for byte as it was unless --mode is given', () =>
+  withDir((dir) => {
+    const first = run(dir, ['--no-zitadel-smtp']);
+    assert.equal(first.status, 0, first.output);
+    // An env file made before the key existed (v0.5.0).
+    const old = readEnv(dir).replace(/^BOS_EDGE_MODE=.*\n/m, '');
+    writeFileSync(join(dir, '.env'), old, { mode: 0o600 });
+    const r = run(dir, ['--no-zitadel-smtp']);
+    assert.equal(r.status, 0, r.output);
+    assert.equal(readEnv(dir), old);
+    const proxy = run(dir, ['--no-zitadel-smtp', '--mode', 'proxy']);
+    assert.equal(proxy.status, 0, proxy.output);
+    assert.equal(readEnv(dir), `${old}BOS_EDGE_MODE=proxy\n`);
+  }));
+
+test('an edge-mode key written as bos-dc.sh reads it but this script would not is refused, the .env unchanged', () =>
+  withDir((dir) => {
+    const first = run(dir, ['--no-zitadel-smtp']);
+    assert.equal(first.status, 0, first.output);
+    const base = readEnv(dir).replace(/^BOS_EDGE_MODE=.*\n/m, '');
+    // bos-dc.sh takes each of these as proxy; a plain BOS_EDGE_MODE=standalone appended after it would win there.
+    for (const line of [
+      'export BOS_EDGE_MODE=proxy',
+      ' BOS_EDGE_MODE=proxy',
+      'BOS_EDGE_MODE = proxy',
+      'BOS_EDGE_MODE=proxy # local nginx',
+      'export CADDY_ACME_EMAIL=ops@example.com',
+    ]) {
+      const text = `${base}${line}\n`;
+      writeFileSync(join(dir, '.env'), text, { mode: 0o600 });
+      const r = run(dir, [
+        '--no-zitadel-smtp',
+        '--mode',
+        'standalone',
+        '--acme-email',
+        'ops@example.com',
+      ]);
+      assert.equal(r.status, 2, `${line}: ${r.output}`);
+      assert.match(r.stderr, /must be written as one plain/, line);
+      assert.equal(readEnv(dir), text, line);
+    }
+  }));
+
+test('an --acme-email that differs from CADDY_ACME_EMAIL in the .env is refused, the .env unchanged', () =>
+  withDir((dir) => {
+    const args = ['--no-zitadel-smtp', '--mode', 'standalone', '--acme-email'];
+    const first = run(dir, [...args, 'ops@example.com']);
+    assert.equal(first.status, 0, first.output);
+    const before = readEnv(dir);
+    const r = run(dir, [...args, 'other@example.com']);
+    assert.equal(r.status, 2, r.output);
+    assert.match(r.stderr, /--acme-email differs from CADDY_ACME_EMAIL/);
+    assert.equal(readEnv(dir), before);
+    const same = run(dir, [...args, 'ops@example.com']);
+    assert.equal(same.status, 0, same.output);
+    assert.equal(readEnv(dir), before);
+  }));
+
+test('standalone prints the DNS and port needs instead of the edge CA export', () =>
+  withDir((dir) => {
+    const edge = run(dir, ['--no-zitadel-smtp']);
+    assert.match(edge.stderr, /export the edge CA/);
+    rmSync(join(dir, '.env'));
+    const r = run(dir, [
+      '--no-zitadel-smtp',
+      '--mode',
+      'standalone',
+      '--acme-email',
+      'ops@example.com',
+      '--allow-any-host',
+      '--entry-host',
+      'bos.example.com',
+      '--auth-host',
+      'auth.bos.example.com',
+    ]);
+    assert.equal(r.status, 0, r.output);
+    assert.doesNotMatch(r.output, /export the edge CA|export-ca/);
+    assert.match(r.stderr, /DNS A records/);
+    assert.match(r.stderr, /bos\.example\.com auth\.bos\.example\.com app\.bos\.techrida\.com/);
+    assert.match(r.stderr, /ports 80 and 443/);
+  }));
+
+test('the release bundle lists BOS_EDGE_MODE and CADDY_ACME_EMAIL as optional keys, never required', () => {
+  const text = readFileSync(script, 'utf8');
+  const optional = parseMakeProdEnvOptionalKeys(text);
+  const required = parseMakeProdEnvKeys(text);
+  for (const k of ['BOS_EDGE_MODE', 'CADDY_ACME_EMAIL']) {
+    assert.ok(optional.has(k), `${k} is not an optional key`);
+    assert.equal(required.has(k), false, `${k} would be marked required`);
+  }
+});

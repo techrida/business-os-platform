@@ -156,13 +156,29 @@ const merged = composeConfig(
 const model = merged.model ?? { services: {} };
 if (merged.error) violations.push(merged.error);
 
+// compose.standalone.yaml replaces compose.edge.yaml (bos-dc.sh picks one by BOS_EDGE_MODE), so it is never merged
+// into the model above: the two conflict on caddy's ports and trust. It ships too, and its own model (base + prod +
+// standalone) gets the same pin, dev-service, dev-reference and mount checks below.
+const STANDALONE = 'compose.standalone.yaml';
+const hasStandalone = fs.existsSync(path.join(repoRoot, lib.COMPOSE_DIR, STANDALONE));
+const standaloneFiles = hasStandalone ? ['compose.yaml', 'compose.prod.yaml', STANDALONE] : [];
+let standaloneModel = null;
+if (hasStandalone && merged.model) {
+  const r = composeConfig(
+    repoRoot,
+    standaloneFiles.map((f) => `${lib.COMPOSE_DIR}/${f}`),
+  );
+  if (r.error) violations.push(`standalone: ${r.error}`);
+  else standaloneModel = r.model;
+}
+
 // ---------------------------------------------------------------- stage
 fs.mkdirSync(outDir, { recursive: true });
 for (const p of [stage, tarPath, sumsPath, imagesPath])
   fs.rmSync(p, { recursive: true, force: true });
 fs.mkdirSync(path.join(stage, 'compose'), { recursive: true });
 
-for (const f of composeFiles)
+for (const f of [...composeFiles, ...(hasStandalone ? [STANDALONE] : [])])
   copyInto(path.join(repoRoot, lib.COMPOSE_DIR, f), path.join(stage, 'compose', f), `compose/${f}`);
 
 const overlay = lib.buildReleaseOverlay(model, digests, { registry, tag, commit });
@@ -190,8 +206,39 @@ if (merged.model) {
 violations.push(...lib.devServiceViolations(stagedModel ?? model));
 violations.push(...lib.devReferenceViolations(model));
 
-const mounts = lib.collectMounts(model);
-violations.push(...lib.mountViolations(mounts));
+// The standalone model with the same compose.release.yaml applied: every image pinned as in the edge model.
+let stagedStandaloneModel = null;
+if (standaloneModel) {
+  const staged = composeConfig(path.join(stage, 'compose'), [
+    ...standaloneFiles,
+    'compose.release.yaml',
+  ]);
+  if (staged.error) violations.push(`staged standalone bundle: ${staged.error}`);
+  else {
+    stagedStandaloneModel = staged.model;
+    violations.push(
+      ...lib
+        .verifyPinnedModel(
+          stagedStandaloneModel,
+          lib.expectedPins(standaloneModel, digests, registry),
+        )
+        .map((v) => `standalone: ${v}`),
+      ...lib.stagedPinViolations(stagedStandaloneModel, registry).map((v) => `standalone: ${v}`),
+    );
+  }
+  violations.push(
+    ...lib
+      .devServiceViolations(stagedStandaloneModel ?? standaloneModel)
+      .map((v) => `standalone: ${v}`),
+    ...lib.devReferenceViolations(standaloneModel).map((v) => `standalone: ${v}`),
+  );
+}
+
+const mounts = [
+  ...lib.collectMounts(model),
+  ...(standaloneModel ? lib.collectMounts(standaloneModel) : []),
+];
+violations.push(...new Set(lib.mountViolations(mounts)));
 for (const rel of lib.copyList(mounts)) {
   const src = path.join(repoRoot, 'infra', rel);
   if (!fs.existsSync(src)) {
@@ -218,9 +265,15 @@ if (envExampleText === null) violations.push('missing .env.example at the repo r
 if (makeProdEnvText === null) violations.push('missing infra/scripts/make-prod-env.sh');
 const env = lib.buildEnvExample({
   // If the staged config failed, that is already a violation; the source model still gives a useful env.example.
-  usage: lib.collectEnvUsage(stagedModel ?? model),
+  // Both shipped models: keys only standalone reads (CADDY_ACME_EMAIL) are listed, as optional.
+  usage: lib.mergeEnvUsage(
+    [stagedModel ?? model, stagedStandaloneModel ?? standaloneModel]
+      .filter(Boolean)
+      .map(lib.collectEnvUsage),
+  ),
   exampleKeys: lib.parseEnvExample(envExampleText ?? ''),
   prodEnvKeys: lib.parseMakeProdEnvKeys(makeProdEnvText ?? ''),
+  optionalEnvKeys: lib.parseMakeProdEnvOptionalKeys(makeProdEnvText ?? ''),
   tag,
 });
 violations.push(...env.violations);

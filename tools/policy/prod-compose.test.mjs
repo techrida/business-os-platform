@@ -215,6 +215,18 @@ test('compose.prod.yaml has no .dev reference, in its text or its mounts and env
   }
 });
 
+// The release builder runs `docker compose config --no-interpolate`. Older compose versions (the GitHub runner's)
+// then split a short-syntax volume on every colon, including the ones inside `${VAR:?message}`, and refuse it.
+test('compose.prod.yaml interpolates mount paths only in long-syntax volumes', () => {
+  for (const [name, s] of Object.entries(prod.services ?? {})) {
+    for (const v of s.volumes ?? []) {
+      if (typeof v === 'string') {
+        assert.doesNotMatch(v, /\$\{/, `${name} uses a short-syntax volume with a variable: ${v}`);
+      }
+    }
+  }
+});
+
 test('the four app services mount the edge CA from the runtime directory in prod', () => {
   const mount = prod['x-prod-ca-mount'];
   assert.equal(mount?.source, '${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}/caddy-root.crt');
@@ -308,9 +320,13 @@ test('bootstrap-prod is a backend-only tool that reaches ZITADEL internally with
   assert.equal(String(s.restart), 'no');
   const volumes = (s.volumes ?? []).map(volumeText);
   assert.deepEqual(volumes, [
-    '${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}:/runtime:rw',
+    '${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}',
     'zitadel-admin:/zitadel/admin:rw',
   ]);
+  const runtime = s.volumes[0];
+  assert.equal(runtime.type, 'bind');
+  assert.equal(runtime.target, '/runtime');
+  assert.equal(String(runtime.read_only), 'false');
   for (const v of volumes) assert.doesNotMatch(v, /\.dev\b/);
   assert.equal(s.deploy?.resources?.limits?.memory, '256M');
 });

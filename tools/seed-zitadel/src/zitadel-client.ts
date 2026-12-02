@@ -72,6 +72,15 @@ export const ENDPOINTS = {
   addEmailProviderSmtp: '/admin/v1/email/smtp',
   activateEmailProvider: (id: string) => `/admin/v1/email/${encodeURIComponent(id)}/_activate`,
 
+  // admin v1 (REST) instance notification texts. Verified live on v4.20.1: GET /languages lists every language
+  // ZITADEL ships; GET text/default/... is the built-in text; GET text/message/... is the stored custom text, or the
+  // built-in text with `isDefault` when none is stored; PUT replaces all seven fields (an empty one is removed).
+  languages: '/admin/v1/languages',
+  defaultMessageText: (type: MessageTextType, language: string) =>
+    `/admin/v1/text/default/message/${type}/${encodeURIComponent(language)}`,
+  messageText: (type: MessageTextType, language: string) =>
+    `/admin/v1/text/message/${type}/${encodeURIComponent(language)}`,
+
   // auth v1 (REST) GetMyUser: the user the calling token authenticates as. Verified at tag v4.20.1
   // (proto/zitadel/auth.proto `get: "/users/me"`, GetMyUserResponse { user: zitadel.user.v1.User }); not yet called
   // against a live instance.
@@ -549,6 +558,62 @@ export interface ZitadelInstanceApi {
   addIamMember(userId: string, roles: string[]): Promise<void>;
 }
 
+/**
+ * The URL segment of each admin v1 message-text endpoint (proto/zitadel/admin.proto at v4.20.1). Not `verifysmsotp`:
+ * its PUT keeps only `text` (SetVerifySMSOTPCustomTextToDomain), so its other six keys cannot be set and still miss.
+ * BOS configures no SMS provider, so that message is never sent.
+ */
+export const MESSAGE_TEXT_TYPES = [
+  'init',
+  'passwordreset',
+  'verifyemail',
+  'verifyphone',
+  'verifyemailotp',
+  'domainclaimed',
+  'passwordless_registration',
+  'password_change',
+  'invite_user',
+] as const;
+export type MessageTextType = (typeof MESSAGE_TEXT_TYPES)[number];
+
+/** Every key ZITADEL's TemplateData.Translate looks up, for emails and SMS alike. */
+export const MESSAGE_TEXT_FIELDS = [
+  'title',
+  'preHeader',
+  'subject',
+  'greeting',
+  'text',
+  'buttonText',
+  'footerText',
+] as const;
+export type MessageText = Record<(typeof MESSAGE_TEXT_FIELDS)[number], string>;
+
+export const MESSAGE_FOOTER = 'Business OS';
+
+/**
+ * Values for keys ZITADEL ships no text for (no message has a Footer). A key lookup that misses logs "missing
+ * translation" with every template argument, the reset code or OTP included. `text` has no stand-in: a message
+ * without its code or link would be useless.
+ */
+const MESSAGE_TEXT_FILL: Omit<MessageText, 'text'> = {
+  title: MESSAGE_FOOTER,
+  preHeader: MESSAGE_FOOTER,
+  subject: MESSAGE_FOOTER,
+  greeting: 'Hello {{.DisplayName}},',
+  buttonText: MESSAGE_FOOTER,
+  footerText: MESSAGE_FOOTER,
+};
+
+/** Production bootstrap: instance notification texts with no key left to the built-in files. */
+export interface ZitadelMessageTextApi {
+  /**
+   * For every message type and every language ZITADEL ships: fills each empty field of the instance's custom text
+   * from the built-in text, or MESSAGE_TEXT_FILL where there is none. Texts set in the console stay. Returns the
+   * `type/language` pairs it wrote.
+   */
+  ensureMessageTexts(): Promise<string[]>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Response parsing. Protobuf JSON omits empty arrays and false booleans, so default them.
 
@@ -719,6 +784,18 @@ const AuthMethodList = z.object({ authMethodTypes: z.array(Str).default([]) });
 const AdminLoginPolicyResponse = z.object({ policy: z.record(z.string(), z.unknown()) });
 const OidcSettingsResponse = z.object({ settings: z.record(z.string(), z.unknown()) });
 const CreatePatResponse = z.object({ tokenId: Str.min(1), token: Str.min(1) });
+const LanguageList = z.object({ languages: z.array(Str.min(1)).min(1) });
+const MessageTextResponse = z.object({
+  customText: z.object({
+    title: Str.default(''),
+    preHeader: Str.default(''),
+    subject: Str.default(''),
+    greeting: Str.default(''),
+    text: Str.default(''),
+    buttonText: Str.default(''),
+    footerText: Str.default(''),
+  }),
+});
 // v1 list answers (proto/zitadel/object.proto at v4.20.1): ListDetails.total_result is a uint64, so proto3 JSON sends
 // it as a string, and leaves it out when it is 0. Requests page with ListQuery { offset, limit }.
 const ListDetailsOnly = z.object({
@@ -817,7 +894,8 @@ export class ZitadelClient
     ZitadelInstanceApi,
     ZitadelPatRevokeApi,
     ZitadelUserByIdApi,
-    ZitadelIdentityApi
+    ZitadelIdentityApi,
+    ZitadelMessageTextApi
 {
   private readonly transport: Transport;
   private readonly baseUrl: string;
@@ -1401,6 +1479,43 @@ export class ZitadelClient
         'AddEmailProviderSMTP',
       );
     await this.transport.post(ENDPOINTS.activateEmailProvider(provider.id), {});
+    return true;
+  }
+
+  async ensureMessageTexts(): Promise<string[]> {
+    const { languages } = parse(
+      LanguageList,
+      await this.transport.get(ENDPOINTS.languages),
+      'GetSupportedLanguages',
+    );
+    // One at a time: every text is an event on the instance aggregate, and parallel PUTs fail live with a
+    // duplicate events2_pkey.
+    const written: string[] = [];
+    for (const language of languages) {
+      for (const type of MESSAGE_TEXT_TYPES) {
+        if (await this.ensureMessageText(type, language)) written.push(`${type}/${language}`);
+      }
+    }
+    return written;
+  }
+
+  private async ensureMessageText(type: MessageTextType, language: string): Promise<boolean> {
+    const read = async (path: string): Promise<MessageText> =>
+      parse(MessageTextResponse, await this.transport.get(path), path).customText;
+    const current = await read(ENDPOINTS.messageText(type, language));
+    if (MESSAGE_TEXT_FIELDS.every((field) => current[field] !== '')) return false;
+
+    const builtIn = await read(ENDPOINTS.defaultMessageText(type, language));
+    const fill: Partial<MessageText> = MESSAGE_TEXT_FILL;
+    const next = { ...current };
+    for (const field of MESSAGE_TEXT_FIELDS) {
+      next[field] = current[field] || builtIn[field] || fill[field] || '';
+      if (!next[field]) {
+        throw new Error(`ZITADEL has no built-in ${field} for the ${type} message in ${language}`);
+      }
+    }
+    // The PUT removes every field it is sent empty, so it always carries all seven.
+    await this.transport.put(ENDPOINTS.messageText(type, language), next);
     return true;
   }
 

@@ -58,6 +58,7 @@ import {
   type OrgLoginPolicyPatch,
   type UserInfo,
   type ZitadelIdentityApi,
+  type ZitadelMessageTextApi,
   type ZitadelPatRevokeApi,
   type ZitadelUserByIdApi,
 } from './zitadel-client.js';
@@ -156,7 +157,8 @@ export type ProdApi = Pick<
 > &
   ZitadelPatRevokeApi &
   ZitadelUserByIdApi &
-  ZitadelIdentityApi;
+  ZitadelIdentityApi &
+  ZitadelMessageTextApi;
 
 /** What is left of the dev seed in Postgres, if anything. */
 export interface DevResidue {
@@ -545,6 +547,11 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   }
   if (await api.updateOidcSettings({ accessTokenLifetime: ACCESS_TOKEN_LIFETIME })) {
     changed(`set OIDC access-token lifetime to ${ACCESS_TOKEN_LIFETIME}`);
+  }
+  // Every key a notification looks up gets a value: ZITADEL logs a missed one with the reset code or OTP in it.
+  const messageTexts = await api.ensureMessageTexts();
+  if (messageTexts.length > 0) {
+    changed(`configured ${messageTexts.length} notification message text(s)`);
   }
 
   // --- The workspace and portal OIDC apps (public PKCE clients, JWT access tokens). ---
@@ -1249,10 +1256,25 @@ export async function firstAdminFromCli(
   const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
   if (!email) return undefined;
   const passwordFile = argValue(argv, '--admin-password-file');
+  // A file's one trailing newline (LF or CRLF) ends the line and is not part of the password.
   const password =
     passwordFile === undefined
       ? (env['BOS_FIRST_ADMIN_PASSWORD'] ?? '')
       : (await readText(passwordFile)).replace(/\r?\n$/, '');
+  // Anything else unprintable would land in a password nobody can type at sign-in. Seen on crestiaOS: a warm sudo
+  // cache left `sudo -S` its stdin line unread, so the password became "<sudo password>\n<admin password>".
+  // Unicode control characters (C0, DEL, C1) and the line and paragraph separators.
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(password)) {
+    throw new Error(
+      'bootstrap-prod refused: admin password contains a line break or control character; pass exactly one line',
+    );
+  }
+  // A given password must hold something. compose.prod.yaml always sets BOS_FIRST_ADMIN_PASSWORD, empty when unset,
+  // and the later runs give none on purpose, so only an empty variable means "none given"; a file never does.
+  if ((passwordFile !== undefined || password !== '') && password.trim() === '') {
+    throw new Error('bootstrap-prod refused: admin password is empty or only whitespace');
+  }
   return {
     email,
     givenName: argValue(argv, '--admin-given-name') ?? env['BOS_FIRST_ADMIN_GIVEN_NAME'] ?? '',

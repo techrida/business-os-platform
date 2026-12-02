@@ -29,6 +29,12 @@
 #   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.prod.yaml -f infra/compose/compose.edge.yaml --profile core --profile app --profile files up -d --wait
 # Use the same three -f files for every command below (run, cp, down) on such a host.
 #
+# Standalone (a plain VPS, nothing in front): add infra/compose/compose.standalone.yaml as the third file instead.
+# caddy then publishes 0.0.0.0:80 and 0.0.0.0:443, gets public ACME certificates for CADDY_ACME_EMAIL, trusts only
+# STANDALONE_TRUSTED_PROXIES (default nobody), and the four app services drop the CA mount below (no internal CA
+# exists, so step 2 of "First start" is skipped). A release bundle picks one of the three setups with BOS_EDGE_MODE
+# (edge, proxy for the published-port setup above, or standalone); see scripts/bos-dc.sh.
+#
 # Networks: prod pins the edge subnet (see `networks:` below), because the host edge reaches Caddy through the
 # published port and Caddy sees the edge network's bridge gateway (172.30.10.1) as the peer, never 127.0.0.1. So
 # CADDY_TRUSTED_PROXIES defaults to 172.30.10.1/32 here (make-prod-env.sh writes the same); with loopback the edge's
@@ -421,7 +427,12 @@ services:
       BOS_ENTITY_NAME: ${BOS_ENTITY_NAME:-Techrida}
       BOS_ENTITY_LEGAL_NAME: ${BOS_ENTITY_LEGAL_NAME:-Techrida Pvt. Ltd.}
     volumes:
-      - ${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}:/runtime:rw
+      # Long syntax: the release builder reads this file with --no-interpolate, and older compose versions split a
+      # short-syntax volume on the colons inside ${VAR:?message}.
+      - type: bind
+        source: ${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}
+        target: /runtime
+        read_only: false
       # rw so that --finalize can delete admin.pat.
       - zitadel-admin:/zitadel/admin:rw
     # backend only: zitadel-api and postgres are both there, and the public auth host is never needed.

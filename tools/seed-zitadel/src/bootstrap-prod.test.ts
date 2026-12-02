@@ -37,6 +37,8 @@ import {
 import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
 import { APP_NAME, EXTRA_VENDORS, ORG_NAMES, PROJECT_ROLES, personaUsername } from './personas.js';
 import {
+  MESSAGE_FOOTER,
+  MESSAGE_TEXT_TYPES,
   ZitadelError,
   type AppInfo,
   type AuthorizationInfo,
@@ -96,6 +98,8 @@ class FakeProdZitadel implements ProdApi {
   readonly apps = new Map<string, AppInfo>();
   loginPolicy: LoginPolicy = { forceMfa: false };
   oidc: OidcSettings = { accessTokenLifetime: '43200s' };
+  /** The instance's custom footer per notification message type (one language stands for all). */
+  readonly messageFooters = new Map<string, string>();
   readonly secondFactors = new Set<string>();
   /** Custom org login policies; an org without one inherits the instance policy. */
   readonly orgPolicies = new Map<string, FakeOrgPolicy>();
@@ -368,6 +372,14 @@ class FakeProdZitadel implements ProdApi {
     this.oidc = { ...this.oidc, ...patch };
     return Promise.resolve(true);
   }
+  ensureMessageTexts(): Promise<string[]> {
+    const missing = MESSAGE_TEXT_TYPES.filter((type) => !this.messageFooters.has(type));
+    for (const type of missing) {
+      this.mutate();
+      this.messageFooters.set(type, MESSAGE_FOOTER);
+    }
+    return Promise.resolve(missing.map((type) => `${type}/en`));
+  }
   addPat(userId: string, expirationDate: string): Promise<CreatedPat> {
     this.mutate();
     const tokenId = this.id('pat');
@@ -614,6 +626,12 @@ describe('runProdBootstrap', () => {
 
     expect(api.loginPolicy['forceMfa']).toBe(true);
     expect(api.oidc['accessTokenLifetime']).toBe('900s');
+    expect(Object.fromEntries(api.messageFooters)).toEqual(
+      Object.fromEntries(MESSAGE_TEXT_TYPES.map((type) => [type, MESSAGE_FOOTER])),
+    );
+    expect(first.changes).toContain(
+      `configured ${MESSAGE_TEXT_TYPES.length} notification message text(s)`,
+    );
     expect([...api.apps.keys()].sort()).toEqual([APP_NAME, PORTAL_APP_NAME].sort());
     expect(api.apps.get(APP_NAME)?.redirectUris).toEqual([
       'https://app.bos.techrida.com/auth/callback',
@@ -1884,6 +1902,92 @@ describe('first admin password on the command line', () => {
     await expect(firstAdminFromCli(['--admin-password', 'x'], env, readText)).rejects.toThrow(
       /--admin-password-file/,
     );
+  });
+
+  it('refuses a password file that still holds a line break after the one trailing newline', async () => {
+    const env = { BOS_FIRST_ADMIN_EMAIL: ADMIN_EMAIL };
+    const fromFile = (content: string) =>
+      bootstrapProd.firstAdminFromCli(['--admin-password-file', '-'], env, () =>
+        Promise.resolve(content),
+      );
+    expect((await fromFile(`${ADMIN_PASSWORD}\r\n`))?.password).toBe(ADMIN_PASSWORD);
+    for (const content of [
+      `${ADMIN_PASSWORD}\n\n`,
+      `${ADMIN_PASSWORD}\r`,
+      `${ADMIN_PASSWORD}\r\n\r\n`,
+      `\n${ADMIN_PASSWORD}`,
+      `${ADMIN_PASSWORD}\nsecond line`,
+    ]) {
+      const error = await fromFile(content).then(
+        () => undefined,
+        (e: unknown) => e as Error,
+      );
+      expect(error?.message).toMatch(/line break/);
+      // The refusal never shows the password.
+      expect(error?.message).not.toContain(ADMIN_PASSWORD);
+    }
+  });
+
+  it('refuses a two-line admin password from a file or the environment, and any control character', async () => {
+    const message =
+      'admin password contains a line break or control character; pass exactly one line';
+    const env = { BOS_FIRST_ADMIN_EMAIL: ADMIN_EMAIL };
+    // A warm sudo cache leaves `sudo -S` its stdin line unread: the container then gets "<sudo pw>\n<admin pw>\n".
+    await expect(
+      bootstrapProd.firstAdminFromCli(['--admin-password-file', '-'], env, () =>
+        Promise.resolve('a\nb\n'),
+      ),
+    ).rejects.toThrow(message);
+    await expect(
+      bootstrapProd.firstAdminFromCli(['--admin-password-file', '-'], env, () =>
+        Promise.resolve(`${ADMIN_PASSWORD}\t\n`),
+      ),
+    ).rejects.toThrow(message);
+    for (const bad of [
+      'a\nb',
+      `${ADMIN_PASSWORD}\n`,
+      `${ADMIN_PASSWORD}\u0000`,
+      `${ADMIN_PASSWORD}\u007f`,
+      `${ADMIN_PASSWORD}\u0085x`,
+      `${ADMIN_PASSWORD}\u2028x`,
+      `${ADMIN_PASSWORD}\u2029x`,
+    ]) {
+      await expect(
+        bootstrapProd.firstAdminFromCli([], { ...env, BOS_FIRST_ADMIN_PASSWORD: bad }, () =>
+          Promise.reject(new Error('no file read expected')),
+        ),
+      ).rejects.toThrow(message);
+    }
+  });
+
+  it('refuses an empty or whitespace-only admin password from a file, stdin or the environment', async () => {
+    const message = 'bootstrap-prod refused: admin password is empty or only whitespace';
+    const env = { BOS_FIRST_ADMIN_EMAIL: ADMIN_EMAIL };
+    const noRead = () => Promise.reject(new Error('no file read expected'));
+    for (const path of ['/run/secrets/admin', '-']) {
+      for (const content of ['', '\n', '\r\n', '   \n', ' ']) {
+        const error = await bootstrapProd
+          .firstAdminFromCli(['--admin-password-file', path], env, () => Promise.resolve(content))
+          .then(
+            () => undefined,
+            (e: unknown) => e as Error,
+          );
+        // Only the rule is named: nothing about the value, not even its length.
+        expect(error?.message, JSON.stringify(content)).toBe(message);
+      }
+    }
+    for (const bad of [' ', '   ', ' ']) {
+      await expect(
+        bootstrapProd.firstAdminFromCli([], { ...env, BOS_FIRST_ADMIN_PASSWORD: bad }, noRead),
+      ).rejects.toThrow(message);
+    }
+    // compose.prod.yaml always passes BOS_FIRST_ADMIN_PASSWORD, empty when unset: later runs (webhook, finalize) give
+    // no password on purpose, so an empty variable still means "none given".
+    expect(
+      (await bootstrapProd.firstAdminFromCli([], { ...env, BOS_FIRST_ADMIN_PASSWORD: '' }, noRead))
+        ?.password,
+    ).toBe('');
+    expect((await bootstrapProd.firstAdminFromCli([], env, noRead))?.password).toBe('');
   });
 });
 
