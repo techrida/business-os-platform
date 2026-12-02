@@ -116,6 +116,39 @@ describe('milestones list', () => {
     },
   );
 
+  it.each([
+    ['fails', false],
+    ['answers', true],
+  ] as const)(
+    'offers an administrator sign-off only when the permission lookup answers (lookup %s)',
+    async (_, answers) => {
+      m.getSession.mockResolvedValue({
+        accessToken: 'access',
+        orgKind: 'customer',
+        roles: ['customer_admin'],
+      });
+      if (answers) m.getMe.mockResolvedValue({ permissions: [{ permission: 'portal.uat.sign_off' }] });
+      else m.getMe.mockRejectedValue(new ApiError(503, 'GET /v1/me failed with 503', null));
+      m.listPortalSalesOrders.mockResolvedValue([]);
+      m.listPortalProjects.mockResolvedValue([{ id: ORDER, status: 'in_progress' }]);
+      m.listPortalProjectMilestones.mockResolvedValue([
+        {
+          id: INVOICE,
+          title: 'First delivery',
+          status: 'delivered',
+          requiresCustomerSignOff: true,
+          deliverables: [],
+        },
+      ]);
+      const stream = await renderToReadableStream(await MilestonesPage());
+      await stream.allReady;
+      const html = text(await new Response(stream).text());
+      expect(html).toContain('First delivery');
+      expect(html.includes('Sign off')).toBe(answers);
+      expect(html.includes('We could not load your permissions')).toBe(!answers);
+    },
+  );
+
   it('lists each confirmed order with how many milestones are invoiced', async () => {
     m.listPortalSalesOrders.mockResolvedValue([order()]);
     const html = renderToStaticMarkup(await MilestonesPage());
