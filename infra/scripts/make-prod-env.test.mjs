@@ -255,23 +255,24 @@ test('make-prod-env.sh prints where BOS_RUNTIME_DIR is and warns when it is unde
 
 /**
  * A fresh directory surely outside any home directory, whatever TMPDIR says: os.tmpdir() follows TMPDIR, and a
- * TMPDIR under /home would make the script warn. Skips the test when no system temp directory is writable.
+ * TMPDIR under /home would make the script warn. `home` is the HOME the script runs with (run() sets it), so the real
+ * user's home, which may not exist, never matters. Skips the test when no system temp directory is writable.
  */
-function withDirOutsideHome(t, fn) {
-  const home = realpathSync(process.env.HOME ?? '/');
+function withDirOutsideHome(t, home, fn) {
   const underHome = (path) =>
     path.startsWith('/home/') || path === home || path.startsWith(`${home}/`);
   for (const base of ['/tmp', '/var/tmp', '/dev/shm']) {
-    let dir;
+    let made;
     try {
-      dir = realpathSync(mkdtempSync(join(base, 'bos-make-prod-env-runtime-')));
+      made = mkdtempSync(join(base, 'bos-make-prod-env-runtime-'));
     } catch {
       continue;
     }
     try {
+      const dir = realpathSync(made);
       if (!underHome(dir)) return fn(dir);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(made, { recursive: true, force: true });
     }
   }
   t.skip('no writable temp directory outside the home directory');
@@ -279,7 +280,7 @@ function withDirOutsideHome(t, fn) {
 
 test('a runtime dir outside any home directory is printed without the warning', (t) =>
   withDir((dir) =>
-    withDirOutsideHome(t, (base) => {
+    withDirOutsideHome(t, join(dir, 'home'), (base) => {
       seedSmtp(dir);
       const outside = join(base, 'var-lib-bos', 'runtime');
       const r = run(dir, ['--runtime-dir', outside]);
