@@ -731,6 +731,25 @@ describe('POST /v1/admin/users/invite with a pasted email', () => {
 describe('inviting again after a half-finished invite', () => {
   const both: Permission[] = ['admin.users.invite', 'admin.roles.write'];
 
+  it('keeps the grants of an open invite when someone without admin.roles.write invites the address again', async () => {
+    zitadel.users.set('z-open', {
+      id: 'z-open',
+      orgId: STAFF_ZORG,
+      email: NEW_USER.email,
+      displayName: 'Asha Rai',
+      // ZITADEL v4.20.8 reports a new v2 user active before they accept.
+      status: 'active',
+      createdAt: null,
+    });
+    zitadel.grants.set('z-open', ['finance']);
+    zitadel.grantOrgs.set('z-open', STAFF_ZORG);
+
+    await asAdmin(['admin.users.invite'], () => controller.invite({ ...NEW_USER, roles: [] }));
+
+    expect(zitadel.users.size).toBe(1);
+    expect(zitadel.grants.get('z-open')).toEqual(['finance']);
+  });
+
   it('flags the ZITADEL user created by the failed attempt; a retry reuses it and the flag keeps the person closed (round 3)', async () => {
     zitadel.failSetGrantsOnce = true;
     await expect(
