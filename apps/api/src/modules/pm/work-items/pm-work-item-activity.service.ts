@@ -22,8 +22,9 @@ import {
   pmWorkItems,
   scoped,
 } from '@bos/db';
+import { SORT_ORDER_STEP, sortOrderAfter, sortOrderBetween } from '@bos/pm-core';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lt, ne, type SQL, sql } from 'drizzle-orm';
 
 import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
@@ -59,10 +60,18 @@ export interface PmWorkItemProgressInput {
   comment?: string | undefined;
 }
 
-export interface MovePmWorkItemInput {
+export type MovePmWorkItemInput = {
   expectedVersion: number;
   stateId?: string | undefined;
+} & ({ sortOrder: number } | { position: 'end' });
+
+/**
+ * The sort order a move stores. With `renumberBefore`, no order fits where the card goes: the column is renumbered
+ * with the card just before the first other item whose sort order is at least that value (last, for Infinity).
+ */
+interface MovePlacement {
   sortOrder: number;
+  renumberBefore?: number;
 }
 
 export interface PmRelationInput {
@@ -187,11 +196,13 @@ export class PmWorkItemActivityService {
   }
 
   /**
-   * Kanban drag: the posted sort order (and state, when given) is stored as is. Only an exact tie with another live
-   * item of the target state renumbers that column, since the client computed the midpoint of its neighbours and a
-   * tie means the column ran out of room or the client's view was stale. The route has already required
-   * `pm.work_item.read`; writers, the PM and the project's team move cards (D3, assertCanMoveWorkItem). The body
-   * carries no other field, so every other edit stays with writers.
+   * Kanban drag: the posted sort order (and state, when given) is stored as is, unless it ties with another live item
+   * of the target state. The client computed the midpoint of its neighbours, so a tie means its view was stale or the
+   * column ran out of room there: the card goes just before the item it hit, in the gap above that item when there is
+   * one, else by renumbering the column. A drop below the last card posts `position: 'end'` instead, since past
+   * Number.MAX_SAFE_INTEGER there is no order to post: the card goes one step past the last item, or last in a
+   * renumbered column. The route has already required `pm.work_item.read`; writers, the PM and the project's team
+   * move cards (D3, assertCanMoveWorkItem). The body carries no other field, so every other edit stays with writers.
    */
   async move(
     projectId: string,
@@ -209,7 +220,24 @@ export class PmWorkItemActivityService {
         this.items.assertWritable(item, body.expectedVersion);
 
         const targetStateId = body.stateId ?? item.stateId;
-        const set: WorkItemUpdate = { sortOrder: body.sortOrder };
+        const otherCards = (where?: SQL) =>
+          scoped(scope).where(
+            pmWorkItems,
+            and(
+              eq(pmWorkItems.projectId, projectId),
+              eq(pmWorkItems.stateId, targetStateId),
+              isNull(pmWorkItems.archivedAt),
+              ne(pmWorkItems.id, item.id),
+              where,
+            ),
+          );
+        // Indexed probes (0225's tenant, organization, project, state, sort order index), not the whole column.
+        const placement =
+          'position' in body
+            ? await this.placeAtEnd(tx, otherCards)
+            : await this.placeAt(tx, otherCards, body.sortOrder);
+
+        const set: WorkItemUpdate = { sortOrder: placement.sortOrder };
         if (targetStateId !== item.stateId) {
           const to = await this.items.stateInProject(tx, scope, projectId, targetStateId);
           const from = await this.items.stateInProject(tx, scope, projectId, item.stateId);
@@ -219,28 +247,18 @@ export class PmWorkItemActivityService {
         }
         // The item must already sit in the target column: rebalanceState selects the column by state.
         await this.items.bumpVersion(tx, scope, item, set);
-
-        const others = await tx
-          .select({ id: pmWorkItems.id, sortOrder: pmWorkItems.sortOrder })
-          .from(pmWorkItems)
-          .where(
-            scoped(scope).where(
-              pmWorkItems,
-              and(
-                eq(pmWorkItems.projectId, projectId),
-                eq(pmWorkItems.stateId, targetStateId),
-                isNull(pmWorkItems.archivedAt),
-                ne(pmWorkItems.id, item.id),
-              ),
-            ),
-          )
-          .orderBy(asc(pmWorkItems.sortOrder), asc(pmWorkItems.sequenceId));
-        if (others.some((other) => other.sortOrder === body.sortOrder)) {
+        const { renumberBefore } = placement;
+        if (renumberBefore !== undefined) {
+          const others = await tx
+            .select({ id: pmWorkItems.id, sortOrder: pmWorkItems.sortOrder })
+            .from(pmWorkItems)
+            .where(otherCards())
+            .orderBy(asc(pmWorkItems.sortOrder), asc(pmWorkItems.sequenceId));
           // The whole column is passed: rebalanceState leaves out any id it is not given, and such a row would keep
           // its old, possibly colliding, sort order.
           const ordered = others.map((other) => other.id);
-          const at = others.findIndex((other) => other.sortOrder >= body.sortOrder);
-          ordered.splice(at, 0, item.id);
+          const at = others.findIndex((other) => other.sortOrder >= renumberBefore);
+          ordered.splice(at === -1 ? ordered.length : at, 0, item.id);
           await this.items.rebalanceState(tx, scope, projectId, targetStateId, ordered);
         }
         return this.items.loadDto(tx, scope, projectId, item.id);
@@ -248,6 +266,47 @@ export class PmWorkItemActivityService {
     } catch (error) {
       throw referenceErrorOr(error);
     }
+  }
+
+  /** Where a move to `sortOrder` lands: there, or in the gap just above the item it ties with, or by renumbering. */
+  private async placeAt(
+    tx: DbTransaction,
+    otherCards: (where?: SQL) => SQL | undefined,
+    sortOrder: number,
+  ): Promise<MovePlacement> {
+    const [tie] = await tx
+      .select({ id: pmWorkItems.id })
+      .from(pmWorkItems)
+      .where(otherCards(eq(pmWorkItems.sortOrder, sortOrder)))
+      .limit(1);
+    if (tie === undefined) return { sortOrder };
+    const [above] = await tx
+      .select({ sortOrder: pmWorkItems.sortOrder })
+      .from(pmWorkItems)
+      .where(otherCards(lt(pmWorkItems.sortOrder, sortOrder)))
+      .orderBy(desc(pmWorkItems.sortOrder))
+      .limit(1);
+    // Sort orders are positive, so the top of the column is the gap above 0.
+    const gap = sortOrderBetween(above?.sortOrder ?? 0, sortOrder);
+    return gap.ok ? { sortOrder: gap.sortOrder } : { sortOrder, renumberBefore: sortOrder };
+  }
+
+  /** Where a move to the end of the column lands: one step past its last item, or last after renumbering. */
+  private async placeAtEnd(
+    tx: DbTransaction,
+    otherCards: (where?: SQL) => SQL | undefined,
+  ): Promise<MovePlacement> {
+    const [last] = await tx
+      .select({ sortOrder: pmWorkItems.sortOrder })
+      .from(pmWorkItems)
+      .where(otherCards())
+      .orderBy(desc(pmWorkItems.sortOrder))
+      .limit(1);
+    if (last === undefined) return { sortOrder: SORT_ORDER_STEP };
+    const after = sortOrderAfter(last.sortOrder);
+    return after.ok
+      ? { sortOrder: after.sortOrder }
+      : { sortOrder: last.sortOrder, renumberBefore: Number.POSITIVE_INFINITY };
   }
 
   // ---------------------------------------------------------------------------------------------------------------

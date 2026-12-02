@@ -296,8 +296,9 @@ it('loads priority groups and keeps saved target-date order when switching to Ka
   };
   await dropOnColumn('To do');
   expect(fetchMock).not.toHaveBeenCalled();
+  // Not ordered by sort order, so the card goes to the end: one step past Publish notes (220).
   fetchMock.mockResolvedValueOnce(
-    Response.json({ ...data.workItems[0], stateId: reviewId, version: 8 }),
+    Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 65755, version: 8 }),
   );
   await dropOnColumn('Review');
   expect(fetchMock.mock.calls[0]?.[0]).toBe(workPath + '/draft/move');
@@ -395,11 +396,30 @@ it('switches among five layouts and renders the work item in each', async () => 
 });
 
 async function dropOutlineBeforePublish() {
+  await dropOutlineOnPublish('top');
+}
+
+async function dropOutlineOnReviewColumn() {
+  const source = adapter.sources.get(button('Write outline').closest('article')!)!();
+  const column = document.querySelector<HTMLElement>('section[aria-label="Review"]')!;
+  const target = adapter.targets.get(column)!({ input: { clientX: 0, clientY: 0 } });
+  await act(() => {
+    for (const drop of [...adapter.monitors])
+      drop({
+        source: { data: source },
+        location: { current: { dropTargets: [{ data: target }] } },
+      });
+    return Promise.resolve();
+  });
+}
+
+async function dropOutlineOnPublish(edge: 'top' | 'bottom') {
   const sourceCard = button('Write outline').closest('article')!;
   const targetCard = button('Publish notes').closest('article')!;
   vi.spyOn(targetCard, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 100, 80));
   const source = adapter.sources.get(sourceCard)!();
-  const target = adapter.targets.get(targetCard)!({ input: { clientX: 50, clientY: 101 } });
+  const clientY = edge === 'top' ? 101 : 179;
+  const target = adapter.targets.get(targetCard)!({ input: { clientX: 50, clientY } });
   await act(() => {
     for (const drop of [...adapter.monitors])
       drop({
@@ -422,6 +442,24 @@ it('posts the midpoint and current version when a card drops between two items i
     'Write outline',
   );
 });
+
+it.each([
+  ['drops below the last card', () => dropOutlineOnPublish('bottom')],
+  ['drops on the column below its cards', dropOutlineOnReviewColumn],
+] as const)(
+  'asks for the end of the column when a card %s, even past Number.MAX_SAFE_INTEGER',
+  async (_, drop) => {
+    const data = board();
+    data.workItems[2]!.sortOrder = Number.MAX_SAFE_INTEGER;
+    await mount(data);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 196605, version: 9 }),
+    );
+    fetchMock.mockResolvedValueOnce(Response.json(data.workItems));
+    await drop();
+    checkPost('move', { expectedVersion: 7, stateId: reviewId, position: 'end' });
+  },
+);
 
 it('explains the disabled assignee picker on keyboard focus for a non-manager and prevents assignment', async () => {
   await mount(board(false));
@@ -516,22 +554,27 @@ it('writes a selected filter to the URL immediately and fetches the same filter 
 });
 
 it.each([
-  ['a rebalanced version', 9, 80, 220],
-  ['a colliding order', 8, 1, 1 + Number.EPSILON],
-] as const)('refreshes sibling items after a move with %s', async (_, version, first, last) => {
-  const data = board();
-  data.workItems[1]!.sortOrder = first;
-  data.workItems[2]!.sortOrder = last;
-  await mount(data);
-  fetchMock.mockResolvedValueOnce(
-    Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 150, version }),
-  );
-  await dropOutlineBeforePublish();
-  expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET'])).toEqual([
-    [workPath + '/draft/move', 'POST'],
-    [workPath, 'GET'],
-  ]);
-});
+  ['a rebalanced version', 9, 80, 220, 150],
+  ['a colliding order', 8, 1, 1 + Number.EPSILON, 1],
+  // Another user's card already sat at 150: the server put this one in the gap above it.
+  ['an order the server moved past an unseen tie', 8, 80, 220, 115],
+] as const)(
+  'refreshes sibling items after a move with %s',
+  async (_, version, first, last, stored) => {
+    const data = board();
+    data.workItems[1]!.sortOrder = first;
+    data.workItems[2]!.sortOrder = last;
+    await mount(data);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: stored, version }),
+    );
+    await dropOutlineBeforePublish();
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET'])).toEqual([
+      [workPath + '/draft/move', 'POST'],
+      [workPath, 'GET'],
+    ]);
+  },
+);
 
 it('replaces a conflicting move with the latest work items', async () => {
   const data = board();
