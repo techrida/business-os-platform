@@ -1909,6 +1909,35 @@ describe('first admin password on the command line', () => {
       expect(error?.message).not.toContain(ADMIN_PASSWORD);
     }
   });
+
+  it('refuses a two-line admin password from a file or the environment, and any control character', async () => {
+    const message =
+      'admin password contains a line break or control character; pass exactly one line';
+    const env = { BOS_FIRST_ADMIN_EMAIL: ADMIN_EMAIL };
+    // A warm sudo cache leaves `sudo -S` its stdin line unread: the container then gets "<sudo pw>\n<admin pw>\n".
+    await expect(
+      bootstrapProd.firstAdminFromCli(['--admin-password-file', '-'], env, () =>
+        Promise.resolve('a\nb\n'),
+      ),
+    ).rejects.toThrow(message);
+    await expect(
+      bootstrapProd.firstAdminFromCli(['--admin-password-file', '-'], env, () =>
+        Promise.resolve(`${ADMIN_PASSWORD}\t\n`),
+      ),
+    ).rejects.toThrow(message);
+    for (const bad of [
+      'a\nb',
+      `${ADMIN_PASSWORD}\n`,
+      `${ADMIN_PASSWORD}\u0000`,
+      `${ADMIN_PASSWORD}\u007f`,
+    ]) {
+      await expect(
+        bootstrapProd.firstAdminFromCli([], { ...env, BOS_FIRST_ADMIN_PASSWORD: bad }, () =>
+          Promise.reject(new Error('no file read expected')),
+        ),
+      ).rejects.toThrow(message);
+    }
+  });
 });
 
 describe('main after a finalize', () => {
