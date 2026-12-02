@@ -145,7 +145,7 @@ export interface CustomerViewOptions {
 export function toCustomerQuotationView(
   input: CustomerViewInput,
   options: CustomerViewOptions = {},
-): CustomerQuotationView & { supplyType?: SupplyType | null } {
+): CustomerQuotationView {
   const { version, quotation, customer, contact, paymentTerm, issuer } = input;
 
   let status: CustomerVisibleStatus;
@@ -185,6 +185,7 @@ export function toCustomerQuotationView(
   const issuerAddress = issuerAddressOf(issuer.address);
 
   const view = CustomerQuotationViewSchema.parse({
+    supplyType: quotation.supplyType ?? null,
     id: version.id,
     number: quotation.number,
     revisionNo: version.revisionNo,
@@ -255,7 +256,5 @@ export function toCustomerQuotationView(
     // Sent only when true, so an older portal's strict parser still accepts every document that is not failed.
     ...(input.renderFailed === true && file === null ? { renderFailed: true } : {}),
   });
-  return options.purpose === 'render' && quotation.supplyType
-    ? { ...view, supplyType: quotation.supplyType }
-    : view;
+  return view;
 }

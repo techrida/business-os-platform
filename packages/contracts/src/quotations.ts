@@ -323,7 +323,9 @@ export type QuotationVersionContent = z.infer<typeof QuotationVersionContentSche
 export const CreateQuotationBodySchema = contentObject
   .extend({ supplyType: SupplyTypeSchema.default('mixed'), opportunityId: z.guid() })
   .superRefine(contentChecks);
-export type CreateQuotationBody = z.infer<typeof CreateQuotationBodySchema>;
+export type CreateQuotationBody = Omit<z.infer<typeof CreateQuotationBodySchema>, 'supplyType'> & {
+  supplyType?: z.infer<typeof SupplyTypeSchema> | undefined;
+};
 
 /**
  * PUT is a partial update: an absent key keeps the saved value, and `null` on one of these optional

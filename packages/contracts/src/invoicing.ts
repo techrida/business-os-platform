@@ -330,7 +330,12 @@ export const CreateManualInvoiceBodySchema = z.strictObject({
   discount: DiscountSchema.optional(),
   lines: z.array(InvoiceLineInputSchema).min(1).max(200),
 });
-export type CreateManualInvoiceBody = z.infer<typeof CreateManualInvoiceBodySchema>;
+export type CreateManualInvoiceBody = Omit<
+  z.infer<typeof CreateManualInvoiceBodySchema>,
+  'supplyType'
+> & {
+  supplyType?: z.infer<typeof SupplyTypeSchema> | undefined;
+};
 
 export const CreateProformaBodySchema = z
   .strictObject({
@@ -423,6 +428,7 @@ export type DebitNoteBody = z.infer<typeof DebitNoteBodySchema>;
  * allocations, so it is read through the settlement view, not stored on the invoice.
  */
 export const CustomerInvoiceViewSchema = z.strictObject({
+  supplyType: SupplyTypeSchema.nullish(),
   id: z.guid(),
   kind: z.enum(['tax_invoice', 'credit_note', 'debit_note']),
   number: z.string().min(1).max(40),

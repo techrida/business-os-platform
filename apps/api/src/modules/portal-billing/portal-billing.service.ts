@@ -224,6 +224,7 @@ export function toCustomerInvoiceView(
   extras: CustomerInvoiceExtras,
 ): CustomerInvoiceView {
   return CustomerInvoiceViewSchema.parse({
+    supplyType: invoice.supplyType,
     id: invoice.id,
     kind: invoice.kind,
     number: invoice.number,

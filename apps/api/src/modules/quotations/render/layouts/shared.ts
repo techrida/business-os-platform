@@ -8,7 +8,6 @@
 // without ever covering a row. The items table repeats its own header; rows and blocks do not split.
 import {
   formatHsCode,
-  type SupplyType,
   formatAddressLines,
   formatPhoneForPrint,
   richTextToHtml,
@@ -32,7 +31,7 @@ import { supplyLabel } from '../supply-label';
 
 /** Everything a layout may read. `logo` is set only when it passed the data-URL schema. */
 export interface RenderContext {
-  view: CustomerQuotationView & { supplyType?: SupplyType | null };
+  view: CustomerQuotationView;
   palette: BrandPalette;
   profile: SnapshotCompanyProfile;
   numberSystems: NumberSystems;

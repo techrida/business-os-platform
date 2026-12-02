@@ -299,6 +299,7 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
         tenantId: quotationVersions.tenantId,
         organizationId: quotationVersions.organizationId,
         number: quotations.number,
+        supplyType: quotations.supplyType,
         customerPartyId: quotations.customerPartyId,
       })
       .from(quotationVersions)
@@ -387,7 +388,7 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
 
     return {
       version: head.version,
-      quotation: { number: head.number },
+      quotation: { number: head.number, supplyType: head.supplyType },
       customer,
       contact,
       paymentTerm,
