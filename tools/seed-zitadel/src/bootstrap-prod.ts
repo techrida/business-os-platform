@@ -1249,17 +1249,18 @@ export async function firstAdminFromCli(
   const email = argValue(argv, '--admin-email') ?? env['BOS_FIRST_ADMIN_EMAIL'] ?? '';
   if (!email) return undefined;
   const passwordFile = argValue(argv, '--admin-password-file');
-  let password = env['BOS_FIRST_ADMIN_PASSWORD'] ?? '';
-  if (passwordFile !== undefined) {
-    // Exactly one trailing newline (LF or CRLF) is the end of the line, not part of the password. Any other line
-    // break would become part of a password nobody can type at the sign-in page, so it is refused.
-    password = (await readText(passwordFile)).replace(/\r?\n$/, '');
-    if (/[\r\n]/.test(password)) {
-      throw new Error(
-        'bootstrap-prod refused: the first admin password file still holds a line break after its one trailing ' +
-          'newline (a blank line, a lone carriage return or a second line). Write the password on one line.',
-      );
-    }
+  // A file's one trailing newline (LF or CRLF) ends the line and is not part of the password.
+  const password =
+    passwordFile === undefined
+      ? (env['BOS_FIRST_ADMIN_PASSWORD'] ?? '')
+      : (await readText(passwordFile)).replace(/\r?\n$/, '');
+  // Anything else unprintable would land in a password nobody can type at sign-in. Seen on crestiaOS: a warm sudo
+  // cache left `sudo -S` its stdin line unread, so the password became "<sudo password>\n<admin password>".
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  if (/[\u0000-\u001f\u007f]/.test(password)) {
+    throw new Error(
+      'bootstrap-prod refused: admin password contains a line break or control character; pass exactly one line',
+    );
   }
   return {
     email,
