@@ -1,8 +1,8 @@
 diff --git i/apps/login/src/components/login-otp.test.tsx w/apps/login/src/components/login-otp.test.tsx
-index deb0964f2..63be22e6e 100644
+index deb0964f2..c47dd8781 100644
 --- i/apps/login/src/components/login-otp.test.tsx
 +++ w/apps/login/src/components/login-otp.test.tsx
-@@ -35,24 +35,72 @@ describe("LoginOTP", () => {
+@@ -35,24 +35,120 @@ describe("LoginOTP", () => {
      expect(getByTestId("code-text-input")).toHaveFocus();
    });
  
@@ -42,6 +42,54 @@ index deb0964f2..63be22e6e 100644
 +    expect(input).toHaveAttribute("aria-invalid", "true");
 +    fireEvent.change(input, { target: { value: "1" } });
 +    expect(screen.queryByRole("alert")).toBeNull();
++  });
++
++  test("checks the code and completes the auth request once when the form is submitted twice", async () => {
++    const { completeFlowOrGetUrl } = await import("@/lib/actions/flow");
++    mockUpdateOrCreateSession.mockResolvedValueOnce({
++      sessionId: "session",
++      factors: { user: { loginName: "person", organizationId: "org" } },
++    });
++    vi.mocked(completeFlowOrGetUrl).mockResolvedValueOnce({ redirect: "/login?authRequest=oidc_1" });
++
++    render(<LoginOTP method="time-based" requestId="oidc_1" sessionId="session" />);
++    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "verify.labels.code" });
++    // the sixth digit submits on its own, Enter and the button submit again
++    fireEvent.change(input, { target: { value: "012345" } });
++    fireEvent.submit(input.form!);
++    fireEvent.submit(input.form!);
++
++    await waitFor(() => expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1), { timeout: 4000 });
++    fireEvent.submit(input.form!);
++    expect(mockUpdateOrCreateSession).toHaveBeenCalledTimes(1);
++    expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1);
++  });
++
++  test("ignores a submit, a click and Enter during the verified wait and completes the auth request once", async () => {
++    const { completeFlowOrGetUrl } = await import("@/lib/actions/flow");
++    mockUpdateOrCreateSession.mockResolvedValueOnce({
++      sessionId: "session",
++      factors: { user: { loginName: "person", organizationId: "org" } },
++    });
++    vi.mocked(completeFlowOrGetUrl).mockResolvedValueOnce({ redirect: "/login?authRequest=oidc_1" });
++
++    render(<LoginOTP method="time-based" requestId="oidc_1" sessionId="session" />);
++    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "verify.labels.code" });
++    fireEvent.change(input, { target: { value: "012345" } });
++    fireEvent.submit(input.form!);
++
++    // the code is checked and the page waits 2 s before it completes the auth request
++    const button = screen.getByTestId("submit-button");
++    await waitFor(() => expect(button).toHaveTextContent("verified"));
++    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
++    fireEvent.submit(input.form!);
++    fireEvent.keyDown(input, { key: "Enter" });
++    fireEvent.click(button);
++
++    await waitFor(() => expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1), { timeout: 4000 });
++    await new Promise((resolve) => setTimeout(resolve, 100));
++    expect(mockUpdateOrCreateSession).toHaveBeenCalledTimes(1);
++    expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1);
 +  });
 +
 +  test("verifies formatted paste through the same TOTP check", async () => {
@@ -89,18 +137,132 @@ index deb0964f2..63be22e6e 100644
  
    test("should display translated fallback error when OTP challenge request rejects", async () => {
 diff --git i/apps/login/src/components/totp-register.test.tsx w/apps/login/src/components/totp-register.test.tsx
-index 3acced174..6e8bb5789 100644
+index 3acced174..231bb67e8 100644
 --- i/apps/login/src/components/totp-register.test.tsx
 +++ w/apps/login/src/components/totp-register.test.tsx
-@@ -1,4 +1,6 @@
+@@ -1,9 +1,18 @@
 -import { cleanup, render } from "@testing-library/react";
+-import { afterEach, describe, expect, test, vi } from "vitest";
 +import { completeFlowOrGetUrl } from "@/lib/actions/flow";
++import { updateOrCreateSession } from "@/lib/actions/session";
 +import { verifyTOTP } from "@/lib/actions/verify";
-+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
- import { afterEach, describe, expect, test, vi } from "vitest";
++import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
  import { TotpRegister } from "./totp-register";
  
-@@ -30,4 +32,17 @@ describe("TotpRegister", () => {
++const { push } = vi.hoisted(() => ({ push: vi.fn() }));
++
+ vi.mock("next/navigation", () => ({
+-  useRouter: () => ({ push: vi.fn() }),
++  useRouter: () => ({ push }),
++}));
++
++vi.mock("@/lib/actions/session", () => ({
++  updateOrCreateSession: vi.fn(),
+ }));
+ 
+ vi.mock("next-intl", () => ({
+@@ -24,10 +33,117 @@ vi.mock("qrcode.react", () => ({
+ }));
+ 
+ describe("TotpRegister", () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++  });
++
+   afterEach(cleanup);
+ 
++  function enterCode(code: string) {
++    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "set.labels.code" });
++    fireEvent.change(input, { target: { value: code } });
++    return input;
++  }
++
++  test("checks the session with the enrolment code and continues the auth request without a second prompt", async () => {
++    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
++    vi.mocked(updateOrCreateSession).mockResolvedValueOnce({
++      sessionId: "session-1",
++      factors: { user: { loginName: "person", organizationId: "org" } },
++    } as any);
++    vi.mocked(completeFlowOrGetUrl).mockResolvedValueOnce({ redirect: "/login?authRequest=oidc_1" });
++
++    render(
++      <TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" requestId="oidc_1" checkAfter />,
++    );
++    fireEvent.submit(enterCode("000123").form!);
++
++    await waitFor(() => expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1), { timeout: 4000 });
++    // ZITADEL verifies the code for the session as well: the session is never marked checked without it
++    expect(updateOrCreateSession).toHaveBeenCalledExactlyOnceWith(
++      expect.objectContaining({
++        loginName: "person",
++        requestId: "oidc_1",
++        checks: expect.objectContaining({ totp: expect.objectContaining({ code: "000123" }) }),
++      }),
++    );
++    expect(completeFlowOrGetUrl).toHaveBeenCalledWith({ sessionId: "session-1", requestId: "oidc_1", organization: "org" }, undefined);
++    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/login?authRequest=oidc_1"));
++  });
++
++  test("ignores submits during the wait after the enrolment check and completes the auth request once", async () => {
++    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
++    vi.mocked(updateOrCreateSession).mockResolvedValueOnce({
++      sessionId: "session-1",
++      factors: { user: { loginName: "person", organizationId: "org" } },
++    } as any);
++    vi.mocked(completeFlowOrGetUrl).mockResolvedValueOnce({ redirect: "/login?authRequest=oidc_1" });
++
++    render(
++      <TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" requestId="oidc_1" checkAfter />,
++    );
++    const input = enterCode("000123");
++    fireEvent.submit(input.form!);
++    await waitFor(() => expect(updateOrCreateSession).toHaveBeenCalledTimes(1));
++    // the session check has answered: now inside the 2 s wait before the completion
++    await new Promise((resolve) => setTimeout(resolve, 300));
++    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
++    fireEvent.submit(input.form!);
++    fireEvent.click(screen.getByTestId("submit-button"));
++
++    await waitFor(() => expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1), { timeout: 4000 });
++    await new Promise((resolve) => setTimeout(resolve, 100));
++    expect(verifyTOTP).toHaveBeenCalledTimes(1);
++    expect(updateOrCreateSession).toHaveBeenCalledTimes(1);
++    expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1);
++  });
++
++  test("asks for a fresh code on the check page when ZITADEL refuses the enrolment code for the session", async () => {
++    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
++    vi.mocked(updateOrCreateSession).mockResolvedValueOnce({ error: "Code was already used" });
++
++    render(
++      <TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" requestId="oidc_1" checkAfter />,
++    );
++    fireEvent.submit(enterCode("000123").form!);
++
++    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
++    expect(push).toHaveBeenCalledWith("/otp/time-based?loginName=person&requestId=oidc_1&organization=org");
++    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
++  });
++
++  test("sends one enrolment request when the form is submitted twice", async () => {
++    let finishVerification!: (value: unknown) => void;
++    vi.mocked(verifyTOTP).mockImplementationOnce(() => new Promise((resolve) => (finishVerification = resolve)) as any);
++
++    render(<TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" />);
++    const input = enterCode("000123");
++    fireEvent.submit(input.form!);
++    await waitFor(() => expect(verifyTOTP).toHaveBeenCalledTimes(1));
++    // Enter and the button while the first request is in flight
++    fireEvent.submit(input.form!);
++    expect(screen.getByTestId("submit-button")).toBeDisabled();
++    finishVerification({ error: "Enrollment was rejected" });
++
++    expect(await screen.findByRole("alert")).toHaveTextContent("Enrollment was rejected");
++    expect(verifyTOTP).toHaveBeenCalledTimes(1);
++  });
++
+   test("should autofocus the code input on mount", () => {
      const { getByTestId } = render(<TotpRegister uri="otpauth://totp/test" secret="SECRET" />);
      expect(getByTestId("code-text-input")).toHaveFocus();
    });

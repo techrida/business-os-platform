@@ -3517,10 +3517,10 @@ index b6ae68215..04cfb2fa2 100644
  export function StateBadge({ state = BadgeState.Success, evenPadding = false, children }: StateBadgeProps) {
    return <span className={`${getBadgeClasses(state, evenPadding)}`}>{children}</span>;
 diff --git i/apps/login/src/components/totp-register.tsx w/apps/login/src/components/totp-register.tsx
-index b7813baa0..d01859daa 100644
+index 940529629..aeffee528 100644
 --- i/apps/login/src/components/totp-register.tsx
 +++ w/apps/login/src/components/totp-register.tsx
-@@ -104,12 +104,12 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -137,12 +137,12 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
    const submit = handleSubmit(continueWithCode);
  
    return (
@@ -3537,7 +3537,7 @@ index b7813baa0..d01859daa 100644
                {uri}
              </Link>
  
-@@ -134,21 +134,19 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -167,21 +167,19 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
              />
  
              {error && (
