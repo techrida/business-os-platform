@@ -45,7 +45,7 @@ export interface PmCapabilities {
   canWriteViews: boolean;
   canWriteMilestones: boolean;
   canWriteCycles: boolean;
-  /** Upload a file to a work item: `documents.upload` on the project. */
+  /** Upload a file to a work item: `documents.upload` and `pm.work_item.progress` on the project. */
   canUploadDocuments: boolean;
   /** Upload a project file to share with the customer: also the `project.milestone.write` owner rule. */
   canShareDocuments: boolean;

@@ -120,6 +120,7 @@ describe('project page upload controls', () => {
   it('lets only the PM (or an all-scope milestone writer) share project files with the customer', async () => {
     const own: [Permission, AccessScope][] = [
       ['documents.upload', 'own'],
+      ['pm.work_item.progress', 'own'],
       ['project.milestone.write', 'own'],
     ];
     expect(await capabilitiesOn('milestones', PM, own)).toMatchObject({
@@ -133,6 +134,7 @@ describe('project page upload controls', () => {
     expect(
       await capabilitiesOn('milestones', OUTSIDER, [
         ['documents.upload', 'all'],
+        ['pm.work_item.progress', 'all'],
         ['project.milestone.write', 'all'],
       ]),
     ).toMatchObject({ canUploadDocuments: true, canShareDocuments: true });
