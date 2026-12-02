@@ -1948,6 +1948,9 @@ describe('first admin password on the command line', () => {
       `${ADMIN_PASSWORD}\n`,
       `${ADMIN_PASSWORD}\u0000`,
       `${ADMIN_PASSWORD}\u007f`,
+      `${ADMIN_PASSWORD}\u0085x`,
+      `${ADMIN_PASSWORD}\u2028x`,
+      `${ADMIN_PASSWORD}\u2029x`,
     ]) {
       await expect(
         bootstrapProd.firstAdminFromCli([], { ...env, BOS_FIRST_ADMIN_PASSWORD: bad }, () =>
