@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { devToolsEnabled } from '@/dev/enabled';
 import { beginLogin } from '@/lib/oidc';
-import { safeReturnTo } from '@/lib/session';
+import { everyReachableForm, safeReturnTo } from '@/lib/session';
 
 // BOS_DEV_ACCOUNT_SERVICE: privileged local test entry, never imported by production routes.
 // Only operator-configured exact HTTPS origins extend the local development boundary.
@@ -115,21 +115,14 @@ const NO_RETURN = ['/auth', '/dev', '/no-access', '/staff-only'];
 /** The page to open after a switch: a same-origin path and query (safeReturnTo), else Overview. */
 export function devSwitchReturnTo(raw: FormDataEntryValue | null): string {
   const path = safeReturnTo(typeof raw === 'string' ? raw : null);
-  // Compared decoded, as the router matches it: `/%61uth/login` is `/auth/login`. safeReturnTo has
-  // already refused anything whose layers do not decode within its limit.
-  let pathname = new URL(path, 'https://return.invalid').pathname;
-  for (let round = 0; ; round++) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(pathname);
-    } catch {
-      return '/';
-    }
-    if (decoded === pathname) break;
-    if (round >= 5) return '/';
-    pathname = new URL(decoded, 'https://return.invalid').pathname;
-  }
-  return NO_RETURN.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ? '/' : path;
+  // Compared at every decoded and normalised form, in any order, as a router may match it: `/%61uth/login` is
+  // `/auth/login`, and so is `/x%252fy/%252e%252e/%2561uth/login` once decoded, normalised and decoded again.
+  // safeReturnTo has already refused anything whose forms do not settle within its limit.
+  const returnsThere = (form: string) => {
+    const { pathname } = new URL(form, 'https://return.invalid');
+    return NO_RETURN.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  };
+  return everyReachableForm(path, (form) => !returnsThere(form)) ? path : '/';
 }
 
 export async function switchDevelopmentAccount(

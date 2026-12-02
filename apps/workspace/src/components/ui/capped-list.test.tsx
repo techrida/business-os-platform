@@ -20,33 +20,45 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-const items = (count: number) =>
-  Array.from({ length: count }, (_, i) => ({ key: `k${i + 1}`, content: `Item ${i + 1}` }));
+const rows = (count: number) => Array.from({ length: count }, (_, i) => `Row ${i + 1}`);
 
-const texts = (root: ParentNode) =>
-  Array.from(root.querySelectorAll('li')).map((li) => li.textContent);
+const cells = (root: ParentNode) =>
+  Array.from(root.querySelectorAll('td')).map((td) => td.textContent);
 const viewAll = () =>
   Array.from(document.querySelectorAll('button')).find((b) =>
     b.textContent?.startsWith('View all'),
   ) ?? null;
 
+/** The caller renders its own markup (here a table) for the slice it is given. */
 async function mount(count: number, limit = 3) {
   mounted = await mountForm(
-    <CappedList items={items(count)} limit={limit} title="Earlier promises" />,
+    <CappedList items={rows(count)} limit={limit} title="Contacts">
+      {(shown) => (
+        <table>
+          <tbody>
+            {shown.map((row) => (
+              <tr key={row}>
+                <td>{row}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </CappedList>,
   );
   return mounted.container;
 }
 
 describe('CappedList', () => {
-  it('shows the first items up to the limit and opens every item in a dialog from View all', async () => {
-    const list = await mount(5);
-    expect(texts(list)).toEqual(['Item 1', 'Item 2', 'Item 3']);
+  it('renders the first items the caller’s way and every item in a dialog from View all', async () => {
+    const card = await mount(5);
+    expect(cells(card)).toEqual(['Row 1', 'Row 2', 'Row 3']);
     expect(viewAll()?.textContent).toBe('View all (5)');
 
     await click(viewAll());
     const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain('Earlier promises');
-    expect(texts(dialog as Element)).toEqual(['Item 1', 'Item 2', 'Item 3', 'Item 4', 'Item 5']);
+    expect(dialog?.textContent).toContain('Contacts');
+    expect(cells(dialog as Element)).toEqual(['Row 1', 'Row 2', 'Row 3', 'Row 4', 'Row 5']);
     // The dialog's only action is Close, in its fixed footer (UIP-DLG-001).
     expect(
       Array.from(dialog?.querySelectorAll('footer button') ?? []).map((b) => b.textContent),
@@ -54,19 +66,24 @@ describe('CappedList', () => {
   });
 
   it('offers no View all when every item fits', async () => {
-    const list = await mount(3);
-    expect(texts(list)).toEqual(['Item 1', 'Item 2', 'Item 3']);
+    const card = await mount(3);
+    expect(cells(card)).toEqual(['Row 1', 'Row 2', 'Row 3']);
     expect(viewAll()).toBeNull();
   });
 
   it('offers View all one item past the limit', async () => {
-    const list = await mount(4);
-    expect(texts(list)).toHaveLength(3);
+    const card = await mount(4);
+    expect(cells(card)).toHaveLength(3);
     expect(viewAll()?.textContent).toBe('View all (4)');
   });
 
-  it('renders nothing for an empty list', async () => {
-    const list = await mount(0);
-    expect(list.innerHTML).toBe('');
+  it('leaves an empty list to the caller, who may show its own empty text', async () => {
+    mounted = await mountForm(
+      <CappedList items={[]} limit={3} title="History">
+        {(shown) => (shown.length === 0 ? <p>Nothing logged yet.</p> : null)}
+      </CappedList>,
+    );
+    expect(mounted.container.textContent).toBe('Nothing logged yet.');
+    expect(viewAll()).toBeNull();
   });
 });

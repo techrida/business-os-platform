@@ -96,25 +96,36 @@ export function PromiseCard({
             <CappedList
               title="Earlier promises to pay"
               limit={HISTORY_SHOWN}
-              // Notes are cut short only where View all shows them in full.
-              className={history.length > HISTORY_SHOWN ? styles.clamped : undefined}
-              items={history.map((p) => {
-                const status = STATUS[p.status as keyof typeof STATUS];
-                return {
-                  key: p.id,
-                  content: (
-                    <div className={styles.item}>
-                      <div className={styles.itemHead}>
-                        <Badge tone={status.tone}>{status.label}</Badge>
-                        <span>Promised for {day(p.promisedDate)}</span>
-                      </div>
-                      {p.note !== null ? <p className={styles.note}>{p.note}</p> : null}
-                      <p className={styles.meta}>{recorded(p, dateFormat)}</p>
-                    </div>
-                  ),
-                };
-              })}
-            />
+              size="medium"
+              items={history}
+            >
+              {(shown, inDialog) => (
+                <ul
+                  className={
+                    // Notes are cut short only where View all shows them in full.
+                    !inDialog && history.length > HISTORY_SHOWN
+                      ? `${styles.earlierList} ${styles.clamped}`
+                      : styles.earlierList
+                  }
+                >
+                  {shown.map((p) => {
+                    const status = STATUS[p.status as keyof typeof STATUS];
+                    return (
+                      <li key={p.id}>
+                        <div className={styles.item}>
+                          <div className={styles.itemHead}>
+                            <Badge tone={status.tone}>{status.label}</Badge>
+                            <span>Promised for {day(p.promisedDate)}</span>
+                          </div>
+                          {p.note !== null ? <p className={styles.note}>{p.note}</p> : null}
+                          <p className={styles.meta}>{recorded(p, dateFormat)}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </CappedList>
           </section>
         ) : null}
       </div>

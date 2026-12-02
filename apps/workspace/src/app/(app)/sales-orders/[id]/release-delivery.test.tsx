@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { click, mountForm } from '@/test/form-interactions';
 
-import { releasedText } from './release-delivery-text';
+import { releaseBlockedText, releasedText } from './release-delivery-text';
 
 // The real release action runs behind the dialog: only the API, the session and Next are faked.
 vi.mock('server-only', () => ({}));
@@ -169,6 +169,22 @@ describe('the Release delivery button for a role without the permission', () => 
     );
     expect(mounted.container.innerHTML).toBe('');
     await mounted.unmount();
+  });
+});
+
+describe('releaseBlockedText', () => {
+  it('words only the blockers that leave the button on the page', () => {
+    expect(releaseBlockedText('requester', ['finance'])).toBe(
+      'You created this order, so someone else must release it.',
+    );
+    expect(releaseBlockedText('amount', [])).toBe(
+      'Your role cannot release an order of this amount.',
+    );
+    // A caller without the permission, or with no blocker named, sees no button, so there is nothing to explain.
+    // @ts-expect-error 'permission' hides the button
+    releaseBlockedText('permission', undefined);
+    // @ts-expect-error no blocker hides the button
+    releaseBlockedText(null, undefined);
   });
 });
 

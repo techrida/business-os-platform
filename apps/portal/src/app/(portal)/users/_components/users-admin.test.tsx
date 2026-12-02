@@ -179,3 +179,13 @@ it.each([
   expect(document.querySelector('[role=tooltip]')?.textContent).toBe(reason);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+it('keeps the invite dialog and what was typed in it after a click on the backdrop', async () => {
+  await render([]);
+  await click('Invite user');
+  inviteDetails();
+  const dialog = host.querySelector('dialog')!;
+  await interact(() => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  expect(host.querySelector('dialog')).toBe(dialog);
+  expect(host.querySelector<HTMLInputElement>('[name=email]')?.value).toBe(colleague.email);
+});

@@ -17,7 +17,19 @@ vi.mock('next/navigation', () => ({
   redirect: (to: string) => m.redirect(to),
   usePathname: () => '/',
 }));
-vi.mock('@/lib/session', () => ({ getSession: m.getSession }));
+vi.mock('@/lib/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session')>()),
+  getSession: m.getSession,
+}));
+// The path the proxy says was asked for (REQUESTED_PATH_HEADER); null when no proxy ran.
+let requestedPath: string | null = null;
+vi.mock('next/headers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/headers')>()),
+  headers: () =>
+    Promise.resolve(
+      new Headers(requestedPath === null ? {} : { 'x-bos-requested-path': requestedPath }),
+    ),
+}));
 vi.mock('@/lib/api-branding', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-branding')>()),
   getBranding: m.getBranding,
@@ -46,6 +58,19 @@ beforeEach(() => {
 });
 
 describe('(portal) layout', () => {
+  it.each([
+    ['/projects/7?tab=files', 'NEXT_REDIRECT /auth/login?returnTo=%2Fprojects%2F7%3Ftab%3Dfiles'],
+    ['/invoices/inv-1', 'NEXT_REDIRECT /auth/login?returnTo=%2Finvoices%2Finv-1'],
+    ['/quotations?q=50%25', 'NEXT_REDIRECT /auth/login?returnTo=%2Fquotations%3Fq%3D50%2525'],
+    ['//evil.example', 'NEXT_REDIRECT /auth/login?returnTo=%2F'],
+    ['/%5cevil.example', 'NEXT_REDIRECT /auth/login?returnTo=%2F'],
+  ])('sends a signed-out visitor to %s through %s', async (path, login) => {
+    requestedPath = path;
+    m.getSession.mockResolvedValue(null);
+    await expect(PortalLayout({ children: <p>page</p> })).rejects.toMatchObject({ message: login });
+    requestedPath = null;
+  });
+
   it('sends a visitor without a session to sign in', async () => {
     m.getSession.mockResolvedValue(null);
     await expect(PortalLayout({ children: null })).rejects.toThrow(

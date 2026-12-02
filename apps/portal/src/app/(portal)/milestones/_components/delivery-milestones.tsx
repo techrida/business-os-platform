@@ -69,6 +69,9 @@ function DeliveryProject({
   const [signing, setSigning] = useState<PortalProjectMilestone | null>(null);
   const [upload, setUpload] = useState(false);
   const active = project.status !== 'completed';
+  // Each dialog is closed for good once its grant goes: a later refresh that restores it does not reopen it, empty.
+  if (signing !== null && !(canSignOff && active)) setSigning(null);
+  if (upload && !(canUpload && active)) setUpload(false);
   function signed(updated: PortalProjectMilestone) {
     const next = milestones.map((m) => (m.id === updated.id ? updated : m));
     setMilestones(next);
@@ -151,7 +154,7 @@ function DeliveryProject({
             : 'No files shared yet.'}
         </p>
       )}
-      {signing && canSignOff && active && (
+      {signing && (
         <MilestoneSignoffDialog
           open
           projectId={project.id}
@@ -161,7 +164,7 @@ function DeliveryProject({
           onSignedOff={signed}
         />
       )}
-      {upload && canUpload && active && (
+      {upload && (
         <EvidenceDialog
           projectId={project.id}
           projectName={project.name}

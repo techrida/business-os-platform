@@ -41,7 +41,7 @@ export function ReleaseDelivery({
           Release delivery
         </Button>
         <span className={local.meta}>
-          {releaseBlockedText(can?.releaseDeliveryBlockedBy, can?.releaseDeliveryAllowedRoles)}
+          {releaseBlockedText(blockedBy, can?.releaseDeliveryAllowedRoles)}
         </span>
       </span>
     );

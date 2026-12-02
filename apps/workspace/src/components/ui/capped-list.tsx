@@ -1,45 +1,35 @@
-'use client';
-
 import type { ReactNode } from 'react';
 
 import { Button } from './button';
-import { Dialog, DialogClose } from './dialog';
+import { Dialog, DialogClose, type DialogSize } from './dialog';
 import styles from './capped-list.module.css';
-
-export interface CappedListItem {
-  key: string;
-  content: ReactNode;
-}
 
 /**
  * A list that shows its first `limit` items in place and the whole list in a dialog behind "View all (n)", so a
- * card above a document keeps a bounded height however long its history grows. The dialog only reads; actions stay
- * on the card. Renders nothing for an empty list.
+ * card keeps a bounded height however long its history grows. The caller renders the items its own way (a table,
+ * a list) through `children`, once for the slice on the card and once for every item in the dialog. The dialog
+ * only reads; actions stay on the card.
+ *
+ * No `'use client'`: a server page can pass `children` as a function because this renders on its side.
  */
-export function CappedList({
+export function CappedList<T>({
   items,
   limit,
   title,
-  className,
+  size = 'large',
+  children,
 }: {
-  items: readonly CappedListItem[];
+  items: readonly T[];
   limit: number;
-  /** The dialog's heading. */
+  /** The dialog's heading, usually the card's title. */
   title: string;
-  /** For the in-place list only; the dialog shows each item in full. */
-  className?: string | undefined;
+  size?: DialogSize | undefined;
+  /** Renders a slice: `inDialog` is false for the items on the card and true for every item in the dialog. */
+  children: (shown: readonly T[], inDialog: boolean) => ReactNode;
 }) {
-  if (items.length === 0) return null;
-  const list = (shown: readonly CappedListItem[], cls: string | undefined) => (
-    <ul className={[styles.list, cls].filter(Boolean).join(' ')}>
-      {shown.map((item) => (
-        <li key={item.key}>{item.content}</li>
-      ))}
-    </ul>
-  );
   return (
     <>
-      {list(items.slice(0, limit), className)}
+      {children(items.slice(0, limit), false)}
       {items.length > limit ? (
         <Dialog
           trigger={
@@ -48,13 +38,14 @@ export function CappedList({
             </Button>
           }
           title={title}
+          size={size}
           footer={
             <DialogClose asChild>
               <Button variant="secondary">Close</Button>
             </DialogClose>
           }
         >
-          {list(items, undefined)}
+          {children(items, true)}
         </Dialog>
       ) : null}
     </>
