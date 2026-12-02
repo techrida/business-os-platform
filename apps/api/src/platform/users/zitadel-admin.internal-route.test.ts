@@ -75,6 +75,7 @@ describe('ZitadelAdminClient on the internal route (ZITADEL_HOST_HEADER set)', (
     expect(JSON.parse(seen[0]?.body ?? '')).toEqual({
       userId: 'u-1',
       sendCode: {
+        applicationName: 'Business OS',
         urlTemplate: `https://${PUBLIC_HOST}/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true`,
       },
     });

@@ -642,6 +642,7 @@ describe('email links go to Login V2 (PROD-U18)', () => {
         body: {
           userId: 'u-1',
           sendCode: {
+            applicationName: 'Business OS',
             urlTemplate:
               'https://auth.example.test/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true',
           },
