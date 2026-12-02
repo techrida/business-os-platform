@@ -215,6 +215,16 @@ export type VerifyBankAccountBody = z.infer<typeof VerifyBankAccountBodySchema>;
 export const RejectBankAccountBodySchema = z.strictObject({ reason: text(500) });
 export type RejectBankAccountBody = z.infer<typeof RejectBankAccountBodySchema>;
 
+/**
+ * What the caller may do on one account now. `verifyBlockedBySod`: the caller holds `vendor.bank.verify` but
+ * proposed the account, so another person must verify it (the API answers 403 `separation_of_duties`).
+ */
+export const BankAccountCapabilitiesSchema = z.strictObject({
+  verify: z.boolean(),
+  verifyBlockedBySod: z.boolean(),
+});
+export type BankAccountCapabilities = z.infer<typeof BankAccountCapabilitiesSchema>;
+
 /** The internal view of an account: last four digits only, never the number, its ciphertext or its fingerprint. */
 export const VendorBankAccountDtoSchema = z.strictObject({
   id: z.guid(),
@@ -226,5 +236,7 @@ export const VendorBankAccountDtoSchema = z.strictObject({
   status: BankAccountStatusSchema,
   proposedVia: BankProposedViaSchema,
   verifiedAt: isoDateTime.nullable(),
+  /** Set on the staff list and read only; absent on write responses and on the portal. */
+  can: BankAccountCapabilitiesSchema.optional(),
 });
 export type VendorBankAccountDto = z.infer<typeof VendorBankAccountDtoSchema>;
