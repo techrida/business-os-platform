@@ -132,7 +132,7 @@ export type PartySnapshot = z.infer<typeof PartySnapshotSchema>;
  */
 export const InvoiceDtoSchema = z
   .object({
-    supplyType: SupplyTypeSchema.nullable(),
+    supplyType: SupplyTypeSchema.nullish().transform((value) => value ?? null),
     id: z.guid(),
     kind: InvoiceKindSchema,
     status: InvoiceStatusSchema,
@@ -426,7 +426,7 @@ export type DebitNoteBody = z.infer<typeof DebitNoteBodySchema>;
  * allocations, so it is read through the settlement view, not stored on the invoice.
  */
 export const CustomerInvoiceViewSchema = z.strictObject({
-  supplyType: SupplyTypeSchema.nullish(),
+  supplyType: SupplyTypeSchema.nullish().transform((value) => value ?? null),
   id: z.guid(),
   kind: z.enum(['tax_invoice', 'credit_note', 'debit_note']),
   number: z.string().min(1).max(40),

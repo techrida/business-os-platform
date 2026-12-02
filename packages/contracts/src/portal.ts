@@ -96,7 +96,7 @@ export function defaultPortalDisplay(): PortalDisplay {
  * field from the internal version; nothing is spread into it.
  */
 export const CustomerQuotationViewSchema = z.strictObject({
-  supplyType: SupplyTypeSchema.nullish(),
+  supplyType: SupplyTypeSchema.nullish().transform((value) => value ?? null),
   /** The version id; the portal checks it against the customer's own party before answering. */
   id: z.guid(),
   /** The parent number; a version shows as "<number> Rev <revisionNo>". */
