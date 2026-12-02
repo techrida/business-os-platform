@@ -206,14 +206,14 @@ describe('customer project detail route', () => {
     }
   });
 
-  it.each([
-    ['customer_admin', true],
-    ['customer_user', false],
-  ] as const)('uses the %s role when grants are unavailable', async (role, allowed) => {
-    m.getSession.mockResolvedValue({ ...session, roles: [role] });
-    m.getMe.mockRejectedValue(new ApiError(503, 'Unavailable'));
-    const view = await detail();
-    expect(view.props.capabilities.canSignOff).toBe(allowed);
-    expect(view.props.capabilities.canApproveCr).toBe(allowed);
-  });
+  it.each(['customer_admin', 'customer_user'])(
+    'guesses no grant for a %s when the profile lookup fails',
+    async (role) => {
+      m.getSession.mockResolvedValue({ ...session, roles: [role] });
+      m.getMe.mockRejectedValue(new ApiError(503, 'Unavailable'));
+      const view = await detail();
+      expect(view.props.capabilities).toBeNull();
+      expect(view.props.project).toEqual(project);
+    },
+  );
 });

@@ -5,8 +5,11 @@ import { matchBackend, parseApiLog, parseTimings, readOptional } from './flow-ba
 import { percentile } from '../../perf/k6/percentile.cjs';
 export { percentile };
 
-/** Below 20 samples nearest-rank p95 is the slowest sample, so one noisy runner moment would decide a gated flow. */
-export const MIN_SAMPLES = 20;
+/**
+ * A gated flow needs at least 60 samples: then nearest-rank p95 is the 57th or later, so the slowest three samples (a
+ * slow runner moment) cannot decide it, while a real regression (more than 5% of samples over the limit) still does.
+ */
+export const MIN_SAMPLES = 60;
 const tooFew = (n) => `not enough samples (${n} of ${MIN_SAMPLES})`;
 
 const shown = (value) => (value === undefined ? 'n/a' : Number(value.toFixed(2)));
