@@ -48,11 +48,16 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr);
   }
 
-  .historyStack {
-    grid-area: 1 / 1;
+  /* Quotation detail: the revision with its line items in a wide main column, the history side as a right rail. */
+  .mainAndRail {
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
   }
 
   .revisionStack {
+    grid-area: 1 / 1;
+  }
+
+  .historyStack {
     grid-area: 1 / 2;
   }
 }
