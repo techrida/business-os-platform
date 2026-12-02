@@ -505,6 +505,22 @@ describe('awaitLoginOutcome', () => {
     });
   });
 
+  it('tells a twin to retry when the login store cannot answer, rather than report a miss', async () => {
+    const { state, binding } = await claimed();
+    vi.spyOn(redis, 'get').mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(awaitLoginOutcome(state, binding)).rejects.toBeInstanceOf(LoginRetryLaterError);
+  });
+
+  it('tells a callback to retry when the claim cannot reach the login store', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/orders' });
+    const state = url.searchParams.get('state') ?? '';
+    vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(
+      completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), binding),
+    ).rejects.toBeInstanceOf(LoginRetryLaterError);
+    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
+  });
+
   it('gives up when the winner never settles', async () => {
     const { state, binding } = await claimed();
     expect(await awaitLoginOutcome(state, binding, 250)).toBeNull();

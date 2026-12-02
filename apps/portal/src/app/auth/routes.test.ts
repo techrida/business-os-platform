@@ -666,6 +666,27 @@ describe('GET /auth/callback', () => {
       'https://portal.localhost/auth/error?code=callback_failed',
     );
   });
+  it('answers 503 when the login store cannot say what became of a used state, before any session fallback', async () => {
+    m.completeLogin.mockRejectedValue(new LoginStateExpiredError());
+    m.awaitLoginOutcome.mockRejectedValue(new LoginRetryLaterError());
+    const res = await callbackGET(
+      new Request('http://0.0.0.0:3000/auth/callback?code=c&state=used'),
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(m.getSession).not.toHaveBeenCalled();
+    expect(m.cookieSet.mock.calls.map((c) => String(c[0]))).not.toContain(
+      '__Host-bos_portal_login_recovery',
+    );
+  });
+
+  it('answers 503 when the claim cannot reach the login store, not the callback error', async () => {
+    m.completeLogin.mockRejectedValue(new LoginRetryLaterError());
+    const res = await callbackGET(new Request('http://0.0.0.0:3000/auth/callback?code=c&state=s'));
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('1');
+  });
+
   it('answers 503 for an already used state while the session store cannot say, keeping the recovery attempt', async () => {
     const { SessionUnavailableError } = await import('@/lib/session-unavailable');
     m.completeLogin.mockRejectedValue(new LoginStateExpiredError());
