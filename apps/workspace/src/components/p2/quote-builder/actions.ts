@@ -240,6 +240,10 @@ export async function submitQuoteAction(
     );
   } catch (err) {
     const f = describeQuoteFailure(err, 'submit');
+    const fields = salesLineErrors(err);
+    if (Object.keys(fields).length) {
+      return { ...invalid('Check the highlighted fields.', fields), key: nextKey(err, key) };
+    }
     return {
       ok: false,
       kind: f.kind,
