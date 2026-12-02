@@ -127,7 +127,8 @@ describe('milestones list', () => {
         orgKind: 'customer',
         roles: ['customer_admin'],
       });
-      if (answers) m.getMe.mockResolvedValue({ permissions: [{ permission: 'portal.uat.sign_off' }] });
+      if (answers)
+        m.getMe.mockResolvedValue({ permissions: [{ permission: 'portal.uat.sign_off' }] });
       else m.getMe.mockRejectedValue(new ApiError(503, 'GET /v1/me failed with 503', null));
       m.listPortalSalesOrders.mockResolvedValue([]);
       m.listPortalProjects.mockResolvedValue([{ id: ORDER, status: 'in_progress' }]);
