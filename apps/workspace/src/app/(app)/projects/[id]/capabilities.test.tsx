@@ -107,7 +107,7 @@ describe('project page upload controls', () => {
     }
   });
 
-  it('lets a team member with documents.upload but no milestone write upload work-item files on the cycles page', async () => {
+  it('gives a team member with documents.upload but no milestone write the work-item upload capability on the cycles page', async () => {
     const caps = await capabilitiesOn('cycles', MEMBER, [
       ['project.read', 'own'],
       ['documents.upload', 'own'],
