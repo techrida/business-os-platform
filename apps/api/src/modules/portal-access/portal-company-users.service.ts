@@ -232,7 +232,9 @@ export class PortalCompanyUsersService {
         await this.assertStillAdmin(caller, company, users);
         const user = users.find((u) => u.dto.id === id);
         if (!user) throw companyUserNotFound();
-        if (user.status !== 'invited') throw inviteAccepted();
+        // An active colleague who never enrolled (disabled, then enabled before accepting) is an open invite too:
+        // deleteOpenInvite decides by the sign-in methods.
+        if (user.status !== 'invited' && user.status !== 'active') throw inviteAccepted();
         await deleteOpenInvite(this.zitadel, user.zitadelUserId, company.org.zitadelOrgId);
         await company.finishCancelInvite(user);
       }),

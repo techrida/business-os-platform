@@ -234,7 +234,7 @@ export class CompanyUsersSession {
       await assertFounderLeaseHeld(q);
       const existing = await this.usersStore.findById(q, scope, user.dto.id, true);
       if (!existing || existing.idpOrgId !== this.org.idpOrgId) return;
-      if (existing.status !== 'invited') {
+      if (existing.status !== 'invited' && existing.status !== 'active') {
         new Logger(CompanyUsersSession.name).warn(
           `Cancelled invite ${existing.id}: the ZITADEL user is deleted but the row is ${existing.status}`,
         );

@@ -405,7 +405,9 @@ export class UsersService extends UserDirectory {
 
   /**
    * Cancels the invite of a person who has not accepted it, under the tenant's identity lease:
-   *   (A) short READ_ONLY tx: the row is a staff user of the tenant (404) and still `invited` (409 invite_accepted).
+   *   (A) short READ_ONLY tx: the row is a staff user of the tenant (404), invited or active, not inactive (409
+   *       invite_accepted). An active row is an open invite too when its person never enrolled (deactivated, then
+   *       reactivated before accepting): (B) decides by the sign-in methods.
    *       `assertAccess` learns whether the invite carries roles: cancelling those needs the grant that sent them.
    *   (B) ZITADEL, no tx open: deletes the user unless they already have a sign-in method (409).
    *   (C) short tx: re-reads the row under its lock, then deletes it with its roles and memberships (or closes it when a
@@ -454,7 +456,7 @@ export class UsersService extends UserDirectory {
       },
       READ_ONLY,
     );
-    if (target.status !== 'invited') {
+    if (target.status !== 'invited' && target.status !== 'active') {
       if (await wasCancelled(this.zitadel, target)) return;
       throw inviteAccepted();
     }
@@ -471,7 +473,7 @@ export class UsersService extends UserDirectory {
         if (assertAccess) await assertAccess(tx, { carriesRoles: target.carriesRoles });
         const current = await this.store.findById(tx, scope, userId, true);
         if (!current || current.idpOrgId !== target.idpOrgId) return;
-        if (current.status !== 'invited') {
+        if (current.status !== 'invited' && current.status !== 'active') {
           this.logger.warn(
             `Cancelled invite ${userId}: the ZITADEL user is deleted but the row is ${current.status}`,
           );
