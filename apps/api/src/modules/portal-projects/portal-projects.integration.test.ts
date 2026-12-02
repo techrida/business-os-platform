@@ -610,6 +610,33 @@ it('refuses a UAT observation from a read-only customer role, writing nothing', 
   ]);
   expect(rows.rows).toEqual([]);
 });
+it('refuses a UAT observation from a customer role that may comment but not read the project', async () => {
+  const id = randomUUID();
+  await f.systemTx((tx) =>
+    tx.insert(uatSessions).values({
+      ...f.scope,
+      projectId,
+      id,
+      title: 'Comment-only check',
+      status: 'sent_to_customer',
+      sentAt: new Date(),
+      sentBy: f.users.pm,
+    }),
+  );
+  customGrants = new Map([['portal.project.comment', 'customer_org']]);
+  try {
+    await http(projectId, '/uat/' + id + '/observations', {
+      description: 'Looks off',
+      severity: 'minor',
+    }).expect(403);
+  } finally {
+    customGrants = undefined;
+  }
+  const rows = await owner.query('SELECT id FROM app.uat_observations WHERE uat_session_id=$1', [
+    id,
+  ]);
+  expect(rows.rows).toEqual([]);
+});
 it('submits and decides through the CR domain and enforces both sign-off permissions', async () => {
   const created = await http(projectId, '/change-requests', {
     title: 'Requested change',
