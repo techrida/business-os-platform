@@ -56,10 +56,14 @@ export class PmWorkItemActivityController {
     return this.activity.progress(projectId, id, parseOr400(PmWorkItemProgressBodySchema, body));
   }
 
-  /** 200 with the item at its new state and sort order. 403 without write reach, 409 stale version. */
+  /**
+   * 200 with the item at its new state and sort order. Writers, and the PM or a team member holding progress (D3);
+   * the service decides between the two grants, so the route needs only read. 403 for anyone else, 404 for an item
+   * the caller may not see, 409 stale version.
+   */
   @Post(':id/move')
   @HttpCode(200)
-  @Can('pm.work_item.write')
+  @Can('pm.work_item.read')
   move(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Param('id', ParseUUIDPipe) id: string,

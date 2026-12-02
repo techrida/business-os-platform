@@ -28,6 +28,7 @@ import {
   pmCallerState,
   type PmCallerState,
   pmPrincipal,
+  pmPrincipalWithGrants,
   type PmSeededProject,
   type PmTestApp,
   seedPmProject,
@@ -42,6 +43,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 let testDb: TestDatabase;
 let appPool: Pool;
+let ownerPool: Pool;
 let db: Db;
 let testApp: PmTestApp;
 let callerState: PmCallerState;
@@ -86,6 +88,14 @@ function memberOf(project: PmSeededProject, index: 0 | 1): Principal {
   return pmPrincipal('operations_officer', {
     scope: project.scope,
     userId: project.memberUserIds[index],
+  });
+}
+
+/** operations_officer (own scope) on the same tenant but not on the project's team. */
+function outsiderOf(project: PmSeededProject): Principal {
+  return pmPrincipal('operations_officer', {
+    scope: project.scope,
+    userId: project.outsiderUserId,
   });
 }
 
@@ -174,6 +184,7 @@ async function insertView(
 beforeAll(async () => {
   testDb = await createTestDatabase();
   appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   db = drizzle({ client: appPool });
   k = await seedPmProject(appPool, db, { name: 'Kanban' });
   f = await seedPmProject(appPool, db, { scope: k.scope, name: 'Filters' });
@@ -185,17 +196,18 @@ beforeAll(async () => {
 afterAll(async () => {
   await testApp?.close();
   await appPool?.end();
+  await ownerPool?.end();
   await testDb?.drop();
 });
 
 describe('route metadata', () => {
-  it('guards progress and comment writes with progress, move and relations with write, reads with read', () => {
+  it('guards progress and comment writes with progress, relations with write, move and reads with read', () => {
     const reflector = new Reflector();
     const activity = PmWorkItemActivityController.prototype;
     const views = PmWorkItemViewsController.prototype;
     const routes: [(...args: never[]) => unknown, Permission][] = [
       [activity.progress, 'pm.work_item.progress'],
-      [activity.move, 'pm.work_item.write'],
+      [activity.move, 'pm.work_item.read'],
       [activity.setRelation, 'pm.work_item.write'],
       [activity.removeRelation, 'pm.work_item.write'],
       [activity.listComments, 'pm.work_item.read'],
@@ -268,19 +280,163 @@ describe('(d) Kanban move', () => {
     expect(column.find((i) => i.id === moved.id)?.sortOrder).toBe(moved.sortOrder);
   });
 
-  it('answers a stale version with 409 and a member without write with 403, changing nothing', async () => {
+  it('answers a stale version with 409 and someone off the team with 403, changing nothing', async () => {
     const item = await createItem(k, { name: 'Stale', stateId: k.states.unstarted });
     const stale = await api(pmOf(k))
       .post(items(k, `/${item.id}/move`))
       .send({ expectedVersion: item.version + 1, sortOrder: 5 });
     expect(stale.status).toBe(409);
-    const member = await api(memberOf(k, 0))
+    const outsider = await api(outsiderOf(k))
       .post(items(k, `/${item.id}/move`))
       .send({ expectedVersion: item.version, sortOrder: 5 });
-    expect(member.status).toBe(403);
+    expect(outsider.status).toBe(403);
     const after = (await list(k, pmOf(k))).find((i) => i.id === item.id);
     expect(after?.sortOrder).toBe(item.sortOrder);
     expect(after?.version).toBe(item.version);
+  });
+});
+
+describe('(d2) Kanban move by a team member (D3)', () => {
+  /** The member's own card: their `own` read grant shows them only the items assigned to them. */
+  async function memberCard(name: string): Promise<{ member: Principal; item: PmWorkItemDto }> {
+    const member = memberOf(k, 1);
+    const item = await createItem(k, {
+      name,
+      stateId: k.states.unstarted,
+      assigneeUserIds: [member.userId],
+    });
+    return { member, item };
+  }
+
+  async function position(id: string) {
+    const { rows } = await ownerPool.query<{
+      state_id: string;
+      sort_order: number;
+      version: number;
+    }>('SELECT state_id, sort_order, version FROM app.pm_work_items WHERE id = $1', [id]);
+    return rows[0];
+  }
+
+  it('lets a team member move their card to another state and order, audited under their id', async () => {
+    const { member, item } = await memberCard('Member drag');
+    const res = await api(member)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, stateId: k.states.started, sortOrder: 42.5 });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const moved = PmWorkItemDtoSchema.parse(res.body);
+    expect(moved).toMatchObject({ stateId: k.states.started, sortOrder: 42.5 });
+    expect(await position(item.id)).toEqual({
+      state_id: k.states.started,
+      sort_order: 42.5,
+      version: item.version + 1,
+    });
+
+    const audit = await ownerPool.query<{ actor_kind: string; actor_id: string }>(
+      `SELECT actor_kind, actor_id FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'pm_work_items' AND entity_id = $2 AND action = 'pm_work_items.update'`,
+      [k.scope.tenantId, item.id],
+    );
+    expect(audit.rows).toEqual([{ actor_kind: 'user', actor_id: member.userId }]);
+  });
+
+  it('refuses someone off the team with 403, even with a read-every-project grant', async () => {
+    const { item } = await memberCard('Not theirs');
+    const finance = pmPrincipal('finance', { scope: k.scope, userId: k.outsiderUserId });
+    for (const who of [outsiderOf(k), finance]) {
+      const res = await api(who)
+        .post(items(k, `/${item.id}/move`))
+        .send({ expectedVersion: item.version, stateId: k.states.started, sortOrder: 7 });
+      expect(res.status, `${who.roles.join()} ${JSON.stringify(res.body)}`).toBe(403);
+    }
+    expect(await position(item.id)).toEqual({
+      state_id: k.states.unstarted,
+      sort_order: item.sortOrder,
+      version: item.version,
+    });
+  });
+
+  it('answers a member of another project with 403 and another tenant with 404', async () => {
+    const { item } = await memberCard('Other projects');
+    const elsewhere = memberOf(a, 0);
+    const otherProject = await api(elsewhere)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(otherProject.status, JSON.stringify(otherProject.body)).toBe(403);
+
+    const foreign = await seedPmProject(appPool, db, { name: 'Foreign tenant' });
+    const foreignMember = pmPrincipal('operations_officer', {
+      scope: foreign.scope,
+      userId: foreign.memberUserIds[0],
+    });
+    const otherTenant = await api(foreignMember)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(otherTenant.status, JSON.stringify(otherTenant.body)).toBe(404);
+    expect((await position(item.id))?.version).toBe(item.version);
+  });
+
+  it('hides a card the member is not assigned to (404), as their board does', async () => {
+    const item = await createItem(k, { name: 'Unassigned', stateId: k.states.unstarted });
+    const res = await api(memberOf(k, 1))
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(res.status, JSON.stringify(res.body)).toBe(404);
+    expect((await position(item.id))?.version).toBe(item.version);
+  });
+
+  it('follows the grants, not the role: progress alone never reaches another project, write alone still moves', async () => {
+    const { item } = await memberCard('Custom grants');
+    const progressEverywhere = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.read', 'all'],
+        ['pm.work_item.progress', 'all'],
+      ],
+      { scope: k.scope, userId: k.outsiderUserId },
+    );
+    const refused = await api(progressEverywhere)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+
+    const writerWithoutProgress = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.read', 'all'],
+        ['pm.work_item.write', 'own'],
+      ],
+      { scope: k.scope, userId: k.memberUserIds[0] },
+    );
+    const moved = await api(writerWithoutProgress)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect((await position(item.id))?.sort_order).toBe(7);
+  });
+
+  it('lets a team member whose role reads every item move any card of the project', async () => {
+    // D3 lets a team member move a work item of the project; a Finance user on the team sees them all.
+    const item = await createItem(k, { name: 'Seen by finance', stateId: k.states.unstarted });
+    const financeOnTeam = pmPrincipal('finance', { scope: k.scope, userId: k.memberUserIds[0] });
+    const res = await api(financeOnTeam)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, stateId: k.states.started, sortOrder: 9 });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+  });
+
+  it('keeps every other edit with the PM: a member editing fields gets 403, a move with extra fields 400', async () => {
+    const { member, item } = await memberCard('Fields stay PM-only');
+    const rename = await api(member)
+      .patch(items(k, `/${item.id}`))
+      .send({ expectedVersion: item.version, name: 'Renamed by member' });
+    expect(rename.status, JSON.stringify(rename.body)).toBe(403);
+    const smuggled = await api(member)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7, name: 'Renamed by move' });
+    expect(smuggled.status, JSON.stringify(smuggled.body)).toBe(400);
+    expect(await position(item.id)).toEqual({
+      state_id: k.states.unstarted,
+      sort_order: item.sortOrder,
+      version: item.version,
+    });
   });
 });
 

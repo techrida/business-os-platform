@@ -168,7 +168,7 @@ export function PmKanbanView(props: KanbanProps) {
   const ref = useRef<HTMLDivElement>(null);
   const boardId = useId();
   const data = useViewData(props);
-  const writable = props.capabilities.projectEditable && props.capabilities.canWriteWorkItems;
+  const writable = props.capabilities.projectEditable && props.capabilities.canMoveWorkItems;
   const [error, setError] = useState(false);
   const { items, states, onMoveItem, orderBy = 'sort_order' } = props;
   const move = useCallback(
