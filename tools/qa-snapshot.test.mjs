@@ -106,3 +106,19 @@ esac
   assert.ok(!existsSync(join(other, 'apps')));
   assert.ok(!existsSync(join(other, 'packages')));
 });
+
+test('the portal shard renews portal sessions right before the portal specs', () => {
+  // Portal sessions end after an hour idle (apps/portal/src/lib/session.ts IDLE_SECONDS). The sign-in states are made
+  // before the workspace specs, which take longer than that when few runners are free and one shard runs them all.
+  const qa = readFileSync(new URL('../.github/workflows/qa.yml', import.meta.url), 'utf8');
+  const steps = qa.split(/\n(?=      - (?:name|uses): )/);
+  const portal = steps.findIndex((step) =>
+    step.includes('- name: Portal specs (they skip themselves without their fixtures)'),
+  );
+  assert.ok(portal > 0);
+  const renew = steps[portal - 1];
+  assert.match(renew, /- name: Renew portal sessions before the portal specs/);
+  assert.match(renew, /--grep 'qa fixtures: portal sign-in state'/);
+  const condition = (step) => /\n\s+if: (.*)/.exec(step)?.[1];
+  assert.equal(condition(renew), condition(steps[portal]));
+});
