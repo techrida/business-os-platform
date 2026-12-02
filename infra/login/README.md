@@ -1,6 +1,6 @@
 # Business OS Login V2
 
-This image builds ZITADEL Login V2 v4.20.1 with the Business OS shell and form styles. Build it from the repository root with `docker build -f infra/login/Dockerfile .`. The `test` target runs the Login V2 unit tests against the same source patches and overlay.
+This image builds ZITADEL Login V2 v4.20.8 with the Business OS shell and form styles. Build it from the repository root with `docker build -f infra/login/Dockerfile .`. The `test` target runs the Login V2 unit tests against the same source patches and overlay.
 
 ## Password recovery
 

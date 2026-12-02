@@ -1,8 +1,8 @@
-diff --git c/apps/login/src/lib/server/password.test.ts w/apps/login/src/lib/server/password.test.ts
-index 87f43ff..3ecaa3f 100644
---- c/apps/login/src/lib/server/password.test.ts
-+++ w/apps/login/src/lib/server/password.test.ts
-@@ -606,6 +606,23 @@ describe("resetPassword", () => {
+diff --git i/apps/login/src/lib/actions/password.test.ts w/apps/login/src/lib/actions/password.test.ts
+index b37739636..59930a8ff 100644
+--- i/apps/login/src/lib/actions/password.test.ts
++++ w/apps/login/src/lib/actions/password.test.ts
+@@ -664,6 +664,23 @@ describe("resetPassword", () => {
      expect(mockPasswordReset).not.toHaveBeenCalled();
    });
  
