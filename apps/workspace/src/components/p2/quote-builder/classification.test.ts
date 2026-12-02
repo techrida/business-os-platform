@@ -9,3 +9,7 @@ it('sends mixed line classification and omits kind on goods quotations', () => {
   });
   expect(toContent({ ...values, supplyType: 'goods' }).lines[0]).not.toHaveProperty('kind');
 });
+
+it('starts new quotations with goods and services selected', () => {
+  expect(emptyValues().supplyType).toBe('mixed');
+});
