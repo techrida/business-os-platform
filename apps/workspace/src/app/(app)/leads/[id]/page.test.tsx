@@ -489,10 +489,8 @@ describe('lead detail page composition (U14 D39, D41, D48)', () => {
     expect(card(doc, 'Stage').textContent).toContain('You have read-only access to this lead.');
     // No Convert for a read-only viewer: not in the header, and no side panel left to explain it.
     expect(doc.body.textContent).not.toContain('Convert to opportunity');
-    expect(card(doc, 'Log activity').textContent).toContain(
-      'You have read-only access to this lead.',
-    );
-    expect(card(doc, 'Log activity').querySelector('form')).toBeNull();
+    // No Log activity card at all: no form, and no read-only box standing in for one.
+    expect(() => card(doc, 'Log activity')).toThrow();
     expect(card(doc, 'Lead overview').textContent).not.toContain('Save owner');
     const followUps = card(doc, 'Follow-ups');
     expect(followUps.textContent).not.toContain('Schedule follow-up');
@@ -620,17 +618,19 @@ describe('lead detail page composition (U14 D39, D41, D48)', () => {
     expect(headerButtons(doc)).toContain('Mark lost');
   });
 
-  it('has no Log activity header button or link; the form sits in the main column', async () => {
+  it('has no Log activity header button or link; the form tops the side column, not the history column', async () => {
     const doc = await render();
     expect(headerButtons(doc)).not.toContain('Log activity');
     expect(doc.getElementById('lead-activity-form')).toBeNull();
     expect(doc.querySelector('a[href="#lead-activity-form"]')).toBeNull();
     const logPanel = card(doc, 'Log activity');
     const history = card(doc, 'History');
-    expect(logPanel.parentElement).toBe(history.parentElement);
-    expect(
-      history.compareDocumentPosition(logPanel) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const followUps = card(doc, 'Follow-ups');
+    expect(logPanel.querySelector('form')).not.toBeNull();
+    // First in the side column, so it sits at the top right, never under up to 100 history rows.
+    expect(logPanel.parentElement).toBe(followUps.parentElement);
+    expect(logPanel.parentElement?.firstElementChild).toBe(logPanel);
+    expect(logPanel.parentElement).not.toBe(history.parentElement);
   });
 
   it('reads the progression from the stage history, asked for on its own', async () => {
