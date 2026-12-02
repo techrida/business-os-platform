@@ -253,15 +253,41 @@ test('make-prod-env.sh prints where BOS_RUNTIME_DIR is and warns when it is unde
     assert.match(r.stderr, /--runtime-dir \/var\/lib\/bos\/runtime/);
   }));
 
-test('a runtime dir outside any home directory is printed without the warning', () =>
-  withDir((dir) => {
-    seedSmtp(dir);
-    const outside = join(dir, 'var-lib-bos', 'runtime');
-    const r = run(dir, ['--runtime-dir', outside]);
-    assert.equal(r.status, 0, r.output);
-    assert.ok(r.output.includes(`BOS_RUNTIME_DIR is ${realpathSync(outside)}`), r.output);
-    assert.doesNotMatch(r.output, /under a home directory/);
-  }));
+/**
+ * A fresh directory surely outside any home directory, whatever TMPDIR says: os.tmpdir() follows TMPDIR, and a
+ * TMPDIR under /home would make the script warn. Skips the test when no system temp directory is writable.
+ */
+function withDirOutsideHome(t, fn) {
+  const home = realpathSync(process.env.HOME ?? '/');
+  const underHome = (path) =>
+    path.startsWith('/home/') || path === home || path.startsWith(`${home}/`);
+  for (const base of ['/tmp', '/var/tmp', '/dev/shm']) {
+    let dir;
+    try {
+      dir = realpathSync(mkdtempSync(join(base, 'bos-make-prod-env-runtime-')));
+    } catch {
+      continue;
+    }
+    try {
+      if (!underHome(dir)) return fn(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  t.skip('no writable temp directory outside the home directory');
+}
+
+test('a runtime dir outside any home directory is printed without the warning', (t) =>
+  withDir((dir) =>
+    withDirOutsideHome(t, (base) => {
+      seedSmtp(dir);
+      const outside = join(base, 'var-lib-bos', 'runtime');
+      const r = run(dir, ['--runtime-dir', outside]);
+      assert.equal(r.status, 0, r.output);
+      assert.ok(r.output.includes(`BOS_RUNTIME_DIR is ${realpathSync(outside)}`), r.output);
+      assert.doesNotMatch(r.output, /under a home directory/);
+    }),
+  ));
 
 test('make-prod-env.sh prints the admin.pat expiry date and says to make the .env on install day', () =>
   withDir((dir) => {
