@@ -179,6 +179,7 @@ export function QuoteBuilder({
   initial,
   context,
   contacts,
+  classificationEligible = false,
   createContact = null,
   options,
   taxCodes,
@@ -190,6 +191,7 @@ export function QuoteBuilder({
   savedNotice = false,
 }: {
   target: BuilderTarget;
+  classificationEligible?: boolean | undefined;
   title: string;
   description?: string;
   status?: ReactNode;
@@ -525,8 +527,10 @@ export function QuoteBuilder({
     return true;
   }
 
+  const frozenUntyped = target.mode === 'edit' && !lockedType && !classificationEligible;
+
   async function save() {
-    if (!values.supplyType) {
+    if (!values.supplyType && !frozenUntyped) {
       setErrors({ supplyType: 'Choose a supply type.' });
       return;
     }
@@ -743,7 +747,7 @@ export function QuoteBuilder({
         ) : null}
 
         <Card className={styles.contextCard}>
-          {lockedType ? (
+          {frozenUntyped ? <small>Not classified</small> : lockedType ? (
             <small>{supplyLabels[lockedType]}</small>
           ) : (
             <SupplyTypePicker

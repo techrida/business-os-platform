@@ -335,7 +335,7 @@ export function toContent(v: BuilderValues, mode: 'create' | 'update' = 'create'
       ? undefined
       : ({ mode: v.discountMode, value: plainNumber(v.discountValue) } as const);
   const content = {
-    supplyType: v.supplyType || undefined,
+    ...(v.supplyType ? { supplyType: v.supplyType } : {}),
     contactId: opt(v.contactId) ?? blank,
     currency: v.currency,
     issueDate: v.issueDate,
