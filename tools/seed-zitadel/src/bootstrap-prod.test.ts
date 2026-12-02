@@ -1885,6 +1885,30 @@ describe('first admin password on the command line', () => {
       /--admin-password-file/,
     );
   });
+
+  it('refuses a password file that still holds a line break after the one trailing newline', async () => {
+    const env = { BOS_FIRST_ADMIN_EMAIL: ADMIN_EMAIL };
+    const fromFile = (content: string) =>
+      bootstrapProd.firstAdminFromCli(['--admin-password-file', '-'], env, () =>
+        Promise.resolve(content),
+      );
+    expect((await fromFile(`${ADMIN_PASSWORD}\r\n`))?.password).toBe(ADMIN_PASSWORD);
+    for (const content of [
+      `${ADMIN_PASSWORD}\n\n`,
+      `${ADMIN_PASSWORD}\r`,
+      `${ADMIN_PASSWORD}\r\n\r\n`,
+      `\n${ADMIN_PASSWORD}`,
+      `${ADMIN_PASSWORD}\nsecond line`,
+    ]) {
+      const error = await fromFile(content).then(
+        () => undefined,
+        (e: unknown) => e as Error,
+      );
+      expect(error?.message).toMatch(/line break/);
+      // The refusal never shows the password.
+      expect(error?.message).not.toContain(ADMIN_PASSWORD);
+    }
+  });
 });
 
 describe('main after a finalize', () => {
