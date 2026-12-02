@@ -190,7 +190,7 @@ export function RowActions({
     <Muted
       id="cancel"
       name={`Cancel invitation for ${label}`}
-      reason="Only invitations that haven’t been accepted can be cancelled"
+      reason="Only invitations that haven’t been accepted can be cancelled."
     >
       <Icon name="x-circle" size={20} />
     </Muted>

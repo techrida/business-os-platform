@@ -32,6 +32,7 @@ export function CancelInvite({
       title="Cancel invitation?"
       description={`${name} won’t be able to use their invitation link. You can invite them again later.`}
       confirmLabel="Cancel invitation"
+      cancelLabel="Keep invitation"
       destructive
       onConfirm={async () => {
         try {

@@ -203,7 +203,7 @@ export function UserDialog({
       footer={
         <>
           <Button variant="secondary" onClick={close} disabled={saving}>
-            Cancel
+            {action.kind === 'cancel' ? 'Keep invitation' : 'Cancel'}
           </Button>
           <Button
             type="submit"

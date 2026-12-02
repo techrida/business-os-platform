@@ -21,7 +21,7 @@ const statuses = {
   disabled: ['Disabled', 'neutral'],
 } as const;
 const lastAdminReason = 'Your company must keep at least one active administrator.';
-const notInvitedReason = 'Only invitations that haven’t been accepted can be cancelled';
+const notInvitedReason = 'Only invitations that haven’t been accepted can be cancelled.';
 
 function RowAction({
   label,
