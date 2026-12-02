@@ -1,4 +1,3 @@
-import { isNull } from 'drizzle-orm';
 import {
   SalesClassificationService,
   inheritedType,
@@ -840,19 +839,10 @@ export class DraftingService {
     const header = quotation.supplyType ?? supplyType ?? null;
     inheritedType(header, supplyType);
     if (quotation.supplyType === null && supplyType !== undefined) {
-      const changed = await tx
+      await tx
         .update(quotations)
         .set({ supplyType })
-        .where(
-          and(
-            eq(quotations.tenantId, scope.tenantId),
-            eq(quotations.id, id),
-            isNull(quotations.supplyType),
-          ),
-        )
-        .returning({ id: quotations.id });
-      if (!changed.length)
-        inheritedType((await this.findVisible(tx, principal, id)).supplyType, supplyType);
+        .where(and(eq(quotations.tenantId, scope.tenantId), eq(quotations.id, id)));
     }
     // D44: a changed currency must be switched on; the saved one stays editable even if since switched off.
     if (patch.currency !== undefined && patch.currency !== version.currency) {
@@ -970,7 +960,12 @@ export class DraftingService {
    * The quotation, when the caller may read it: the same scopeWhereFor() rule as the list, so another entity's
    * quotation, or another owner's under `own` scope, is a 404 rather than a 403 that would confirm it exists.
    */
-  private async findVisible(tx: DbTransaction, p: Principal, id: string, forUpdate = false): Promise<QuotationRow> {
+  private async findVisible(
+    tx: DbTransaction,
+    p: Principal,
+    id: string,
+    forUpdate = false,
+  ): Promise<QuotationRow> {
     const query = tx
       .select()
       .from(quotations)

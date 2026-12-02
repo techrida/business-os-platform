@@ -930,7 +930,27 @@ it('refuses classification of revision two after sending an untyped quotation', 
   await asAdminWithoutTriggers('UPDATE app.quotations SET supply_type=NULL WHERE id=$1', [q.id]);
   const expectedVersion = await advance(q.currentVersionId, 'sent');
   const revision = await service.revise(q.id, { reason: REASON, expectedVersion }, randomUUID());
-  await expect(drafting.updateDraft(q.id, revision.id, {
-    expectedVersion: revision.version, supplyType: 'mixed',
-  })).rejects.toMatchObject({ status: 422, response: { code: 'supply_type_mismatch' } });
+  await expect(
+    drafting.updateDraft(q.id, revision.id, {
+      expectedVersion: revision.version,
+      supplyType: 'mixed',
+    }),
+  ).rejects.toMatchObject({ status: 422, response: { code: 'supply_type_mismatch' } });
+});
+
+it('allows a legacy first draft to be classified once', async () => {
+  const q = await createQuotation();
+  await asAdminWithoutTriggers('UPDATE app.quotations SET supply_type=NULL WHERE id=$1', [q.id]);
+  const { version } = await versionRow(q.currentVersionId);
+  const saved = await drafting.updateDraft(q.id, q.currentVersionId, {
+    expectedVersion: version,
+    supplyType: 'mixed',
+  });
+  expect((await parentRow(q.id)).supplyType).toBe('mixed');
+  await expect(
+    drafting.updateDraft(q.id, q.currentVersionId, {
+      expectedVersion: saved.version,
+      supplyType: 'goods',
+    }),
+  ).rejects.toMatchObject({ status: 422, response: { code: 'supply_type_mismatch' } });
 });

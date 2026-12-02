@@ -36,6 +36,7 @@ import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
+import { withIdempotency } from '../../platform/db/idempotency';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
@@ -881,11 +882,26 @@ it('enforces changes to HS policy on authored lines and proforma issue', async (
 
 it('defaults an authored manual invoice to mixed', async () => {
   const { supplyType, ...body } = manualBody();
-  const legacy = { ...body, lines: body.lines.map((line) => ({ ...line, kind: 'service' as const })) };
+  const legacy = {
+    ...body,
+    lines: body.lines.map((line) => ({ ...line, kind: 'service' as const })),
+  };
+  const draft = await drafting.draftManual(legacy, key());
   const requestKey = key();
-  const draft = await drafting.draftManual(legacy, requestKey);
-  const replay = await drafting.draftManual(CreateManualInvoiceBodySchema.parse(legacy), requestKey);
-  expect(replay).toEqual(draft);
+  const { supplyType: _type, ...invoice } = draft.invoice;
+  const lines = draft.lines.map(
+    ({ kind: _kind, hsCode: _code, hsDescription: _description, ...line }) => line,
+  );
+  const stored = { ...draft, invoice, lines };
+  await withTx(db, scopeA, caller.current().actor, (tx) =>
+    withIdempotency(tx, { command: 'invoice.create_manual', key: requestKey, body }, async () => ({
+      status: 201,
+      response: stored,
+    })),
+  );
+  const replay = await drafting.draftManual(CreateManualInvoiceBodySchema.parse(body), requestKey);
+  expect(replay).toEqual(stored);
+  expect(InvoiceDetailSchema.parse(replay).invoice.supplyType).toBeNull();
   expect(draft.invoice.supplyType).toBe('mixed');
   expect(draft.lines[0]?.kind).toBe('service');
 });
