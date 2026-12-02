@@ -7,29 +7,43 @@ const referenceColumns = () => ({
   tenantId: uuid('tenant_id')
     .references(() => tenants.id)
     .notNull(),
-  code: text('code').notNull(),
-  retiredAt: timestamp('retired_at', { withTimezone: true }),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const salesUnits = appSchema.table('sales_units', referenceColumns(), (t) => [
+export const salesUnits = appSchema.table('sales_units', { ...referenceColumns(), code: text('code').notNull() }, (t) => [
   unique().on(t.tenantId, t.id),
   unique().on(t.tenantId, t.code),
-  uniqueIndex('sales_units_active_code_idx')
-    .on(t.tenantId, sql`lower(${t.code})`)
-    .where(sql`${t.retiredAt} IS NULL`),
+  uniqueIndex('sales_units_folded_code_idx').on(t.tenantId, sql`lower(${t.code})`),
   check('sales_units_version_check', sql`${t.version} >= 1`),
 ]);
 export const hsCodes = appSchema.table(
   'hs_codes',
-  { ...referenceColumns(), description: text('description').notNull() },
+  { ...referenceColumns(), code: text('code').notNull(), description: text('description').notNull() },
   (t) => [
     unique().on(t.tenantId, t.id),
     unique().on(t.tenantId, t.code),
     check('hs_codes_version_check', sql`${t.version} >= 1`),
-    check('hs_codes_code_check', sql`${t.code} ~ '^[0-9]{4}([0-9]{2}){0,2}$'`),
+    check('hs_codes_code_check', sql`${t.code} ~ '^[0-9]{4,10}$'`),
     check('hs_codes_description_check', sql`length(trim(${t.description})) BETWEEN 1 AND 300`),
   ],
 );
+
+export const salesLineTitles = appSchema.table('sales_line_titles', {
+  ...referenceColumns(), title: text('title').notNull(),
+}, (t) => [uniqueIndex('sales_line_titles_lookup_idx').on(t.tenantId, sql`lower(${t.title})`)]);
+
+const lineValues = () => ({
+  title: text('title').notNull(), hsCode: text('hs_code'), unit: text('unit').notNull(),
+});
+export const salesLineDefaults = appSchema.table('sales_line_defaults', {
+  ...referenceColumns(), ...lineValues(),
+}, (t) => [uniqueIndex('sales_line_defaults_lookup_idx').on(t.tenantId, sql`lower(${t.title})`)]);
+
+export const salesLineSuggestions = appSchema.table('sales_line_suggestions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  ...lineValues(),
+}, (t) => [uniqueIndex('sales_line_suggestions_lookup_idx').on(t.tenantId, sql`lower(${t.title})`, sql`coalesce(${t.hsCode}, '')`, sql`lower(${t.unit})`)]);

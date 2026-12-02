@@ -5,7 +5,6 @@
 // the two in step. sales-schema.test.ts compares them. Every table is entity-owned (ADR 0027).
 // Not modelled here: the deferred schedule-sum triggers, and billing_schedule_lines_invoice_fk, which 0021 adds in
 // SQL only (invoices is created there; keeping it out of this file avoids an import cycle with invoicing.ts).
-import { hsCodes } from './sales-reference.js';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -224,16 +223,12 @@ export const salesOrderLines = appSchema.table(
     check('sales_order_lines_supply_kind_check', sql`${t.supplyKind} IN ('goods','service')`),
     check(
       'sales_order_lines_hs_tuple_check',
-      sql`(${t.hsCode} IS NULL) = (${t.hsDescription} IS NULL)`,
+      sql`${t.hsDescription} IS NULL OR ${t.hsCode} IS NOT NULL`,
     ),
     check(
       'sales_order_lines_hs_kind_check',
       sql`${t.hsCode} IS NULL OR ${t.supplyKind} IS NOT DISTINCT FROM 'goods'`,
     ),
-    foreignKey({
-      columns: [t.tenantId, t.hsCode],
-      foreignColumns: [hsCodes.tenantId, hsCodes.code],
-    }),
     index('sales_order_lines_tenant_hs_code_idx').on(t.tenantId, t.hsCode),
     unique('sales_order_lines_tenant_id_unique').on(t.tenantId, t.id),
     unique('sales_order_lines_tenant_org_order_line_no_unique').on(

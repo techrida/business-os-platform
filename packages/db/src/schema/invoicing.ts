@@ -7,7 +7,6 @@
 // Not modelled here: the guard triggers (G3: an issued invoice is immutable; lines change only in draft or returned),
 // the deferred credit/debit-note trigger, the print log's append-only trigger and privileges, and
 // billing_schedule_lines_invoice_fk (SQL only, so sales.ts does not import this file).
-import { hsCodes } from './sales-reference.js';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -312,16 +311,12 @@ export const invoiceLines = appSchema.table(
     check('invoice_lines_supply_kind_check', sql`${t.supplyKind} IN ('goods','service')`),
     check(
       'invoice_lines_hs_tuple_check',
-      sql`(${t.hsCode} IS NULL) = (${t.hsDescription} IS NULL)`,
+      sql`${t.hsDescription} IS NULL OR ${t.hsCode} IS NOT NULL`,
     ),
     check(
       'invoice_lines_hs_kind_check',
       sql`${t.hsCode} IS NULL OR ${t.supplyKind} IS NOT DISTINCT FROM 'goods'`,
     ),
-    foreignKey({
-      columns: [t.tenantId, t.hsCode],
-      foreignColumns: [hsCodes.tenantId, hsCodes.code],
-    }),
     index('invoice_lines_tenant_hs_code_idx').on(t.tenantId, t.hsCode),
     unique('invoice_lines_tenant_id_unique').on(t.tenantId, t.id),
     unique('invoice_lines_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),

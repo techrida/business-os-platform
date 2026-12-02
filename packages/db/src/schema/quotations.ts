@@ -8,7 +8,6 @@
 // Not modelled here: the EXCLUDE constraint tax_codes_no_overlap (Drizzle 0.45 has no EXCLUDE), the freeze
 // triggers, and the three FKs 0016 adds to S1 tables (party_accounts, opportunities, activities), which live in
 // SQL only so that crm.ts keeps mirroring 0015.
-import { hsCodes } from './sales-reference.js';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -601,16 +600,12 @@ export const quotationLines = appSchema.table(
     check('quotation_lines_supply_kind_check', sql`${t.supplyKind} IN ('goods','service')`),
     check(
       'quotation_lines_hs_tuple_check',
-      sql`(${t.hsCode} IS NULL) = (${t.hsDescription} IS NULL)`,
+      sql`${t.hsDescription} IS NULL OR ${t.hsCode} IS NOT NULL`,
     ),
     check(
       'quotation_lines_hs_kind_check',
       sql`${t.hsCode} IS NULL OR ${t.supplyKind} IS NOT DISTINCT FROM 'goods'`,
     ),
-    foreignKey({
-      columns: [t.tenantId, t.hsCode],
-      foreignColumns: [hsCodes.tenantId, hsCodes.code],
-    }),
     index('quotation_lines_tenant_hs_code_idx').on(t.tenantId, t.hsCode),
     unique('quotation_lines_tenant_id_unique').on(t.tenantId, t.id),
     unique('quotation_lines_tenant_version_line_no_unique').on(t.tenantId, t.versionId, t.lineNo),
