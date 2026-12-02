@@ -40,12 +40,14 @@ const { ApiError } = vi.hoisted(() => ({
 /** The request's cookies, as `cookies().get()` sees them. Reset per test. */
 let requestCookies = new Map<string, string>();
 
-const { LoginStateExpiredError, StaleSignInError } = vi.hoisted(() => ({
+const { LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } = vi.hoisted(() => ({
+  LoginRetryLaterError: class extends Error {},
   LoginStateExpiredError: class extends Error {},
   StaleSignInError: class extends Error {},
 }));
 
 vi.mock('@/lib/oidc', () => ({
+  LoginRetryLaterError,
   LoginStateExpiredError,
   StaleSignInError,
   // Pinned to the literal here and in oidc.test.ts, so a renamed constant fails one of them.

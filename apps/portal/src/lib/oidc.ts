@@ -355,15 +355,15 @@ export async function completeLogin(
   const state = callbackUrl.searchParams.get('state');
   if (!state || !STATE_PATTERN.test(state)) throw new LoginStateExpiredError();
 
-  const redis = await whenReady(getOidcRedis());
-  const raw = await redis.eval(
-    CLAIM_SCRIPT,
-    2,
-    oidcKey(state),
-    redeemKey(state),
-    REDEEMING,
-    REDEEM_MARKER_SECONDS,
-  );
+  const redis = await whenReady(getOidcRedis()).catch(() => {
+    throw new LoginRetryLaterError();
+  });
+  const raw = await redis
+    .eval(CLAIM_SCRIPT, 2, oidcKey(state), redeemKey(state), REDEEMING, REDEEM_MARKER_SECONDS)
+    .catch(() => {
+      // Only our own error: ioredis errors carry the command arguments.
+      throw new LoginRetryLaterError();
+    });
   if (typeof raw !== 'string') throw new LoginStateExpiredError();
 
   let pending: z.infer<typeof PendingLoginSchema>;
@@ -501,7 +501,8 @@ export async function settleLogin(
  * For a callback whose state was already claimed (LoginStateExpiredError): waits while the claiming callback is
  * still running, then returns its outcome. Null when there is none to share: the state is missing, malformed,
  * unknown or long gone, the wait ran out, or the browser does not hold that login's cookie (a replay after the
- * login finished, or someone else's link).
+ * login finished, or someone else's link). Throws LoginRetryLaterError when the store cannot answer or too many
+ * twins of this state already wait.
  */
 export async function awaitLoginOutcome(
   state: string | null,
@@ -509,8 +510,16 @@ export async function awaitLoginOutcome(
   waitMs: number = TWIN_WAIT_MS,
 ): Promise<LoginOutcome | null> {
   if (!state || !STATE_PATTERN.test(state) || !bindingCookie) return null;
-  const redis = await whenReady(getOidcRedis());
-  let raw = await redis.get(redeemKey(state));
+  // A store that cannot answer is not a miss: a miss would send the twin to session recovery, past a recorded
+  // failure such as a refused stale sign-in.
+  const read = async () => {
+    try {
+      return await (await whenReady(getOidcRedis())).get(redeemKey(state));
+    } catch {
+      throw new LoginRetryLaterError();
+    }
+  };
+  let raw = await read();
   if (raw?.startsWith(REDEEMING)) {
     // Refused before any wait: only the browser that started the login may wait for it.
     if (!bindingMatches(bindingCookie, raw.slice(REDEEMING.length))) return null;
@@ -521,7 +530,7 @@ export async function awaitLoginOutcome(
       const deadline = performance.now() + waitMs;
       while (raw?.startsWith(REDEEMING) && performance.now() < deadline) {
         await sleep(TWIN_POLL_MS);
-        raw = await redis.get(redeemKey(state));
+        raw = await read();
       }
     } finally {
       const left = (waitingTwins.get(state) ?? 1) - 1;

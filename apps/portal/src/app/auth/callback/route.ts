@@ -9,6 +9,7 @@ import {
   foreignIssuer,
   LOGIN_COOKIE,
   type LoginOutcome,
+  LoginRetryLaterError,
   LoginStateExpiredError,
   settleLogin,
   SIGNED_IN_COOKIE,
@@ -68,6 +69,18 @@ async function finish(jar: CookieJar, outcome: LoginOutcome): Promise<Response> 
     }
   }
   return redirectTo(outcome.location ?? CALLBACK_FAILED);
+}
+
+/** A store could not answer. Retryable and uncached; no session or recovery cookie is touched. */
+function retryLater(): Response {
+  return new Response(SESSION_UNAVAILABLE_MESSAGE, {
+    status: 503,
+    headers: {
+      'cache-control': 'no-store',
+      'retry-after': '1',
+      'content-type': 'text/plain; charset=utf-8',
+    },
+  });
 }
 
 /** Log a correlation id only. Errors from the OIDC library can contain the code, state or tokens. */
@@ -134,6 +147,7 @@ export async function GET(req: Request): Promise<Response> {
     if (err instanceof LoginStateExpiredError) {
       return alreadyUsed(jar, callbackUrl, binding);
     }
+    if (err instanceof LoginRetryLaterError) return retryLater();
     // A refused stale sign-in gets its own event: a ZITADEL clock running behind ours would look like this too.
     logFailure(err instanceof StaleSignInError ? 'auth.stale_sign_in' : 'auth.callback_failed');
     return redirectTo(CALLBACK_FAILED);
@@ -220,9 +234,13 @@ async function alreadyUsed(
     logFailure('auth.callback_failed');
     return redirectTo(CALLBACK_FAILED);
   }
-  const twin = await awaitLoginOutcome(callbackUrl.searchParams.get('state'), binding).catch(
-    () => null,
-  );
+  let twin;
+  try {
+    twin = await awaitLoginOutcome(callbackUrl.searchParams.get('state'), binding);
+  } catch (err) {
+    if (err instanceof LoginRetryLaterError) return retryLater();
+    throw err;
+  }
   if (twin) return finish(jar, twin);
 
   let session;
@@ -230,16 +248,7 @@ async function alreadyUsed(
     session = await getSession({ slide: false });
   } catch (err) {
     // The store could not say. Not a miss: keep the recovery attempt for a confirmed one.
-    if (err instanceof SessionUnavailableError) {
-      return new Response(SESSION_UNAVAILABLE_MESSAGE, {
-        status: 503,
-        headers: {
-          'cache-control': 'no-store',
-          'retry-after': '1',
-          'content-type': 'text/plain; charset=utf-8',
-        },
-      });
-    }
+    if (err instanceof SessionUnavailableError) return retryLater();
     session = null;
   }
   if (session) return redirectTo(session.orgKind === 'vendor' ? VENDOR_HOME : '/');
