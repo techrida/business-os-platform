@@ -250,4 +250,26 @@ describe('GET /auth/callback, raced and repeated', () => {
     expect(b.writes.has(SESSION_COOKIE)).toBe(false);
     expect(await sessionRecords()).toHaveLength(0);
   });
+
+  it('refuses a callback naming another issuer, even when its state was already redeemed in this browser', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { state, binding } = await startLogin('/orders');
+    const done = await callback(`?code=c1&state=${state}`, { [LOGIN_COOKIE]: binding });
+    const sessionId = done.writes.get(SESSION_COOKIE) as string;
+
+    const twin = await callback(`?code=c1&state=${state}&iss=https%3A%2F%2Fevil.example`, {
+      [LOGIN_COOKIE]: binding,
+    });
+    const stateless = await callback('?code=c1&iss=https%3A%2F%2Fevil.example', {
+      [SESSION_COOKIE]: sessionId,
+    });
+    const ours = await callback('?code=c1&iss=https%3A%2F%2Fauth.test', {
+      [SESSION_COOKIE]: sessionId,
+    });
+
+    expect(twin.location).toBe(`${ORIGIN}/auth/error?code=callback_failed`);
+    expect(twin.writes.has(SESSION_COOKIE)).toBe(false);
+    expect(stateless.location).toBe(`${ORIGIN}/auth/error?code=callback_failed`);
+    expect(ours.location).not.toContain('/auth/error');
+  });
 });
