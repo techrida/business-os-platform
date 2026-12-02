@@ -35,7 +35,7 @@ test('save, reopen, edit, price and submit a quotation', async ({ browser, baseU
     await add.getByLabel('Title').fill('HRMS implementation');
     await page.getByRole('option', { name: 'Add "HRMS implementation"', exact: true }).click();
     await add.getByRole('combobox', { name: 'Unit', exact: true }).fill('lot');
-    await page.getByRole('option', { name: 'Add "lot"', exact: true }).click();
+    await page.getByRole('option', { name: 'lot', exact: true }).click();
     await add.getByRole('spinbutton', { name: 'Quantity' }).fill('1');
     await add.getByRole('textbox', { name: /^Rate \(/ }).fill('200000');
     // Tax code is required, so its list has no empty option: index 0 is the first tax code.

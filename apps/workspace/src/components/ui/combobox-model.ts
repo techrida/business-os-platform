@@ -96,17 +96,24 @@ export const ADD_OPTION_ID = '__add__';
  * The row that offers to add what was typed: null while the box is empty or an option already has exactly those
  * words (trimmed, case-insensitive), so the same text is never offered as new next to the option it duplicates.
  * `always` keeps the row even then (a company field where the typed name may match a customer and still be new).
+ * `normalize` compares a canonical form instead, against both the label and the search text (an HS code typed with
+ * or without its dots).
  */
 export function addOptionFor(
   options: readonly ComboboxOption[],
   query: string,
   makeLabel: (text: string) => string,
   always = false,
+  normalize?: (text: string) => string,
 ): ComboboxOption | null {
   const text = query.trim();
   if (text === '') return null;
-  const wanted = fold(text);
-  if (!always && options.some((o) => fold(o.label.trim()) === wanted)) return null;
+  const key = (value: string) => fold((normalize ?? String)(value.trim()));
+  const wanted = key(text);
+  const taken = (o: ComboboxOption) =>
+    key(o.label) === wanted ||
+    (normalize !== undefined && o.searchText !== undefined && key(o.searchText) === wanted);
+  if (!always && options.some(taken)) return null;
   return { id: ADD_OPTION_ID, label: makeLabel(text), searchText: text };
 }
 

@@ -147,6 +147,7 @@ export type ErrorCode =
   | 'CURRENCY_NOT_SUPPORTED'
   | 'line_classification'
   | 'supply_type_mismatch'
+  | 'supply_type_required'
   | 'CURRENCY_NOT_ENABLED'
   | 'BILL_HAS_PAYMENT_REQUEST'
   | 'SUBMISSION_NOT_RECEIVED'
@@ -329,6 +330,7 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   CURRENCY_NOT_SUPPORTED: 'Only NPR bills can be keyed in for now',
   line_classification: 'Check the classification of the listed lines',
   supply_type_mismatch: 'Supply type differs from the original document',
+  supply_type_required: 'Choose a supply type before submitting',
   CURRENCY_NOT_ENABLED: 'This currency is not enabled for this company',
   BILL_HAS_PAYMENT_REQUEST:
     'A payment request waiting for approval or already approved is on this bill, so it cannot be voided',
@@ -580,6 +582,7 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   'CURRENCY_NOT_SUPPORTED',
   'line_classification',
   'supply_type_mismatch',
+  'supply_type_required',
   'CURRENCY_NOT_ENABLED',
   // FX6: an invoice dated after today in Kathmandu (bill entry, a converted or a new portal submission).
   'BILL_DATE_IN_FUTURE',

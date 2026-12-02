@@ -529,11 +529,15 @@ export function QuoteBuilder({
 
   const frozenUntyped = target.mode === 'edit' && !lockedType && !classificationEligible;
 
+  /** Save and submit refuse the same untyped quotation: one the type can still be set on. */
+  function supplyTypeMissing() {
+    if (values.supplyType || frozenUntyped) return false;
+    setErrors({ supplyType: 'Choose a supply type.' });
+    return true;
+  }
+
   async function save() {
-    if (!values.supplyType && !frozenUntyped) {
-      setErrors({ supplyType: 'Choose a supply type.' });
-      return;
-    }
+    if (supplyTypeMissing()) return;
     const classificationErrors = validateSalesLines(values.lines, values.supplyType, options);
     if (Object.keys(classificationErrors).length) {
       setErrors(classificationErrors);
@@ -623,7 +627,7 @@ export function QuoteBuilder({
       setConfirming(false);
       return;
     }
-    if (busy || !checkCurrency() || !checkSchedule()) return;
+    if (busy || supplyTypeMissing() || !checkCurrency() || !checkSchedule()) return;
     const blocker = submitBlocker(values, { dirty });
     if (blocker) {
       toast.error(blocker, { id: 'quotation-action-error' });

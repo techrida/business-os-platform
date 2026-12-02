@@ -968,3 +968,23 @@ it('checks the current HS policy when submitting a previously saved goods invoic
     await policy('optional');
   }
 });
+
+it('issues an untyped invoice drafted before supply types existed, keeping it untyped (PROD-U25)', async () => {
+  const id = await draftManual();
+  const superPool = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  try {
+    const client = await superPool.connect();
+    try {
+      await client.query(`SET session_replication_role = replica`);
+      await client.query(`UPDATE app.invoices SET supply_type = NULL WHERE id = $1`, [id]);
+    } finally {
+      client.release();
+    }
+  } finally {
+    await superPool.end();
+  }
+  await approveFully(id);
+  const result = await issueAs(id, (await invoiceRow(id)).version);
+  expect(result).toMatchObject({ kind: 'issued', invoiceId: id });
+  expect(await invoiceRow(id)).toMatchObject({ status: 'issued', supplyType: null });
+});
