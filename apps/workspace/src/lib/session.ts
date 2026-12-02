@@ -630,17 +630,26 @@ export function safeReturnTo(raw: string | null | undefined): string {
   return isLocalPathAtEveryDecoding(normalised) ? normalised : '/';
 }
 
+/**
+ * One layer of percent-decoding that keeps a literal `%` (one not followed by two hex digits, such as the
+ * `%` that `%25` decodes to) as it is. Each run of escapes decodes as UTF-8; null when a run is not valid
+ * UTF-8 (`%E0%A4`, `%C0%AF`), so such a value is refused rather than guessed at.
+ */
+export function decodePercentLayer(value: string): string | null {
+  try {
+    return value.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => decodeURIComponent(run));
+  } catch {
+    return null;
+  }
+}
+
 /** `isLocalPath` holds for the value and for each percent-decoded layer of it. */
 function isLocalPathAtEveryDecoding(value: string): boolean {
   let layer = value;
   for (let round = 0; ; round++) {
     if (!isLocalPath(layer)) return false;
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(layer);
-    } catch {
-      return false; // malformed escape such as `%E0%A4`
-    }
+    const decoded = decodePercentLayer(layer);
+    if (decoded === null) return false;
     if (decoded === layer) return true;
     if (round >= MAX_DECODE_ROUNDS) return false;
     layer = decoded;

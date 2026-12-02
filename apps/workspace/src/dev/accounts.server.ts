@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { devToolsEnabled } from '@/dev/enabled';
 import { beginLogin } from '@/lib/oidc';
-import { safeReturnTo } from '@/lib/session';
+import { decodePercentLayer, safeReturnTo } from '@/lib/session';
 
 // BOS_DEV_ACCOUNT_SERVICE: privileged local test entry, never imported by production routes.
 // Only operator-configured exact HTTPS origins extend the local development boundary.
@@ -119,12 +119,8 @@ export function devSwitchReturnTo(raw: FormDataEntryValue | null): string {
   // already refused anything whose layers do not decode within its limit.
   let pathname = new URL(path, 'https://return.invalid').pathname;
   for (let round = 0; ; round++) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(pathname);
-    } catch {
-      return '/';
-    }
+    const decoded = decodePercentLayer(pathname);
+    if (decoded === null) return '/';
     if (decoded === pathname) break;
     if (round >= 5) return '/';
     pathname = new URL(decoded, 'https://return.invalid').pathname;
