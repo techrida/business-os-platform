@@ -246,6 +246,18 @@ test('at the minimum sample count, three slow runner moments do not fail the gat
   assert.match(result.stdout, /50 \/ 80 \| poor \|/);
 });
 
+test('at the minimum sample count, 10% slow on the page alone or on the backend alone fails the gate', () => {
+  const tenth = Math.ceil(MIN_SAMPLES / 10);
+  let result = gateOn(samplesWithSlow(MIN_SAMPLES, tenth, 600, 30));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /400 \/ 1000 \| over gate \(500 ms\) \|/);
+  assert.match(result.stdout, /50 \/ 80 \| good \|/);
+  result = gateOn(samplesWithSlow(MIN_SAMPLES, tenth, 200, 96));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /400 \/ 1000 \| good \|/);
+  assert.match(result.stdout, /50 \/ 80 \| poor \|/);
+});
+
 test('the gate refuses a flow with fewer than 60 samples, however fast', () => {
   const result = gateOn(samplesWithSlow(59, 0));
   assert.equal(result.status, 1);
