@@ -667,4 +667,26 @@ describe('email links go to Login V2 (PROD-U18)', () => {
       },
     ]);
   });
+
+  it('leaves out a link ZITADEL would refuse as over 200 characters, as before', async () => {
+    // ZITADEL v4.20.8 caps url_template at 200 characters; a hostname may be longer than the room that leaves.
+    const host = `${'a'.repeat(60)}.${'b'.repeat(60)}.example.test`;
+    const longHost = new ZitadelAdminClient({
+      ZITADEL_API_URL: `https://${host}/`,
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+    } as CoreConfig);
+    vi.stubGlobal('fetch', (url: string, init: { body?: string }) => {
+      calls.push({
+        path: url.replace(`https://${host}`, ''),
+        body: init.body === undefined ? {} : (JSON.parse(init.body) as Record<string, unknown>),
+      });
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+    await longHost.sendInviteCode('u-1');
+    await longHost.sendPasswordReset('u-1');
+    expect(calls.map((c) => c.body)).toEqual([
+      { userId: 'u-1', sendCode: { applicationName: 'Business OS' } },
+      { userId: 'u-1', sendLink: { notificationType: 'NOTIFICATION_TYPE_Email' } },
+    ]);
+  });
 });
