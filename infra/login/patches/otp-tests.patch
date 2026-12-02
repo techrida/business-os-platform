@@ -1,19 +1,35 @@
 diff --git i/apps/login/src/components/login-otp.test.tsx w/apps/login/src/components/login-otp.test.tsx
-index deb0964f2..c47dd8781 100644
+index deb0964f2..974dbd785 100644
 --- i/apps/login/src/components/login-otp.test.tsx
 +++ w/apps/login/src/components/login-otp.test.tsx
-@@ -35,24 +35,120 @@ describe("LoginOTP", () => {
-     expect(getByTestId("code-text-input")).toHaveFocus();
-   });
+@@ -40,19 +40,130 @@ describe("LoginOTP", () => {
  
--  test("should display translated fallback error when OTP verification request rejects", async () => {
--    mockUpdateOrCreateSession.mockRejectedValueOnce(new Error("network down"));
+     render(<LoginOTP method="time-based" />);
+ 
+-    const input = screen.getByTestId("code-text-input");
++    const input = screen.getByTestId("code-text-input") as HTMLInputElement;
+     fireEvent.change(input, { target: { value: "123456" } });
+-
+-    const submitButton = screen.getByTestId("submit-button");
+-    await waitFor(() => {
+-      expect(submitButton).not.toBeDisabled();
+-    });
+-
+-    fireEvent.click(submitButton);
++    fireEvent.submit(input.form!);
+ 
+     await waitFor(() => {
+       expect(screen.getByText("errors.couldNotVerifyCode")).toBeInTheDocument();
+     });
++    expect(mockUpdateOrCreateSession).toHaveBeenCalledTimes(1);
++  });
++
 +  test("completes the real numeric field and sends one check even if the form is also submitted", async () => {
 +    let rejectVerification!: (reason: Error) => void;
 +    mockUpdateOrCreateSession.mockImplementationOnce(
 +      () => new Promise((_, reject) => { rejectVerification = reject; }),
 +    );
- 
++
 +    render(<LoginOTP method="time-based" requestId="request" sessionId="session" />);
 +    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "verify.labels.code" });
 +    const form = input.form!;
@@ -94,24 +110,16 @@ index deb0964f2..c47dd8781 100644
 +
 +  test("verifies formatted paste through the same TOTP check", async () => {
 +    mockUpdateOrCreateSession.mockResolvedValueOnce({ error: "Expired code" });
-     render(<LoginOTP method="time-based" />);
--
--    const input = screen.getByTestId("code-text-input");
--    fireEvent.change(input, { target: { value: "123456" } });
--
--    const submitButton = screen.getByTestId("submit-button");
--    await waitFor(() => {
--      expect(submitButton).not.toBeDisabled();
++    render(<LoginOTP method="time-based" />);
 +    fireEvent.paste(screen.getByTestId("code-text-input"), {
 +      clipboardData: { getData: () => "Your code is 012-345." },
-     });
++    });
 +    expect(await screen.findByRole("alert")).toHaveTextContent("Expired code");
 +    expect(mockUpdateOrCreateSession).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
 +      checks: expect.objectContaining({ totp: expect.objectContaining({ code: "012345" }) }),
 +    }));
 +  });
- 
--    fireEvent.click(submitButton);
++
 +  test("retains variable-length alphanumeric email codes and the resend action", async () => {
 +    mockUpdateOrCreateSession.mockResolvedValueOnce({}).mockResolvedValueOnce({}).mockResolvedValueOnce({ error: "Expired code" });
 +    render(<LoginOTP method="email" />);
@@ -120,10 +128,7 @@ index deb0964f2..c47dd8781 100644
 +    fireEvent.click(resend);
 +    await waitFor(() => expect(mockUpdateOrCreateSession).toHaveBeenCalledTimes(2));
 +    await waitFor(() => expect(resend).toBeEnabled());
- 
--    await waitFor(() => {
--      expect(screen.getByText("errors.couldNotVerifyCode")).toBeInTheDocument();
--    });
++
 +    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "verify.labels.code" });
 +    fireEvent.change(input, { target: { value: "AB-43cd89" } });
 +    expect(input).toHaveValue("AB-43cd89");
@@ -137,7 +142,7 @@ index deb0964f2..c47dd8781 100644
  
    test("should display translated fallback error when OTP challenge request rejects", async () => {
 diff --git i/apps/login/src/components/totp-register.test.tsx w/apps/login/src/components/totp-register.test.tsx
-index 3acced174..231bb67e8 100644
+index 3acced174..79006046a 100644
 --- i/apps/login/src/components/totp-register.test.tsx
 +++ w/apps/login/src/components/totp-register.test.tsx
 @@ -1,9 +1,18 @@
@@ -162,7 +167,7 @@ index 3acced174..231bb67e8 100644
  }));
  
  vi.mock("next-intl", () => ({
-@@ -24,10 +33,117 @@ vi.mock("qrcode.react", () => ({
+@@ -24,10 +33,144 @@ vi.mock("qrcode.react", () => ({
  }));
  
  describe("TotpRegister", () => {
@@ -202,6 +207,33 @@ index 3acced174..231bb67e8 100644
 +    );
 +    expect(completeFlowOrGetUrl).toHaveBeenCalledWith({ sessionId: "session-1", requestId: "oidc_1", organization: "org" }, undefined);
 +    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/login?authRequest=oidc_1"));
++  });
++
++  // the factor is active once the enrolment succeeded: the setup form would only be refused (AlreadyReady) on a retry
++  test.each([
++    ["returns an error", () => Promise.resolve({ error: "Could not complete the request" })],
++    ["returns nothing", () => Promise.resolve(undefined)],
++    ["throws", () => Promise.reject(new Error("network down"))],
++  ])("continues on the check page when completing the auth request after enrolment %s", async (_name, completion) => {
++    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
++    vi.mocked(updateOrCreateSession).mockResolvedValueOnce({
++      sessionId: "session-1",
++      factors: { user: { loginName: "person", organizationId: "org" } },
++    } as any);
++    vi.mocked(completeFlowOrGetUrl).mockImplementationOnce(completion as any);
++
++    render(
++      <TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" requestId="oidc_1" checkAfter />,
++    );
++    const input = enterCode("000123");
++    fireEvent.submit(input.form!);
++
++    await waitFor(() => expect(push).toHaveBeenCalledTimes(1), { timeout: 4000 });
++    expect(push).toHaveBeenCalledWith("/otp/time-based?loginName=person&requestId=oidc_1&organization=org");
++    fireEvent.submit(input.form!);
++    await new Promise((resolve) => setTimeout(resolve, 100));
++    expect(verifyTOTP).toHaveBeenCalledTimes(1);
++    expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1);
 +  });
 +
 +  test("ignores submits during the wait after the enrolment check and completes the auth request once", async () => {

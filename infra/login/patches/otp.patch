@@ -261,7 +261,7 @@ index 410b79fc0..da19108a4 100644
          </div>
        </form>
 diff --git i/apps/login/src/components/totp-register.tsx w/apps/login/src/components/totp-register.tsx
-index 246773944..940529629 100644
+index 246773944..f9d8f215f 100644
 --- i/apps/login/src/components/totp-register.tsx
 +++ w/apps/login/src/components/totp-register.tsx
 @@ -1,20 +1,23 @@
@@ -303,7 +303,7 @@ index 246773944..940529629 100644
      mode: "onChange",
      defaultValues: {
        code: "",
-@@ -48,87 +53,121 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -48,87 +53,137 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
    const t = useTranslations("otp");
  
    async function continueWithCode(values: Inputs) {
@@ -327,6 +327,8 @@ index 246773944..940529629 100644
 -            params.append("organization", organization);
 -          }
 +    let navigating = false;
++    // once the factor is active, a retry here would only be refused (AlreadyReady), so never re-enable this form
++    let enrolled = false;
 +    function fail(message: string) {
 +      setError(message);
 +      resetField("code", { defaultValue: "" });
@@ -346,14 +348,14 @@ index 246773944..940529629 100644
 -                loginSettings?.defaultRedirectUri,
 -              ),
 -            );
-+    async function complete(flow: Parameters<typeof completeFlowOrGetUrl>[0]) {
-+      const callbackResponse = await runAction(() => completeFlowOrGetUrl(flow, loginSettings?.defaultRedirectUri));
-+      let callbackFailed = false;
-+      navigating =
-+        handleServerActionResponse(callbackResponse, router, (message) => {
-+          callbackFailed = true;
-+          fail(message);
-+        }) && !callbackFailed;
++    // the check page asks for a fresh code and continues the sign-in from there
++    function continueOnCheckPage() {
++      const params = new URLSearchParams({});
++      if (loginName) params.append("loginName", loginName);
++      if (requestId) params.append("requestId", requestId);
++      if (organization) params.append("organization", organization);
++      router.push(`/otp/time-based?` + params);
++      navigating = true;
 +    }
  
 -            handleServerActionResponse(callbackResponse, router, setError);
@@ -367,7 +369,18 @@ index 246773944..940529629 100644
 -                loginSettings?.defaultRedirectUri,
 -              ),
 -            );
--
++    async function complete(flow: Parameters<typeof completeFlowOrGetUrl>[0]) {
++      const callbackResponse = await runAction(() => completeFlowOrGetUrl(flow, loginSettings?.defaultRedirectUri));
++      let callbackFailed = false;
++      navigating =
++        handleServerActionResponse(callbackResponse, router, () => {
++          callbackFailed = true;
++        }) && !callbackFailed;
++      if (!navigating) {
++        continueOnCheckPage();
++      }
++    }
+ 
 -            handleServerActionResponse(callbackResponse, router, setError);
 -          }
 -        }
@@ -382,13 +395,14 @@ index 246773944..940529629 100644
 -      })
 -      .finally(() => {
 +      }
++      enrolled = true;
 +
 +      // if attribute is set, validate MFA after it is setup, otherwise proceed as usual (when mfa is enforced to login)
 +      if (checkAfter) {
 +        // Business OS: the code just entered also checks the session's TOTP factor, so the user is not
 +        // asked for a second code right after the setup. ZITADEL verifies the code again against the
 +        // now active secret (a setup verification is not recorded as a used code). If it refuses, the
-+        // check page below asks for a fresh code as before.
++        // check page asks for a fresh code as before.
 +        const checked = await runAction(() =>
 +          updateOrCreateSession({
 +            loginName,
@@ -411,12 +425,7 @@ index 246773944..940529629 100644
 +          return;
 +        }
 +
-+        const params = new URLSearchParams({});
-+        if (loginName) params.append("loginName", loginName);
-+        if (requestId) params.append("requestId", requestId);
-+        if (organization) params.append("organization", organization);
-+        router.push(`/otp/time-based?` + params);
-+        navigating = true;
++        continueOnCheckPage();
 +        return;
 +      }
 +
@@ -424,9 +433,15 @@ index 246773944..940529629 100644
 +        requestId && sessionId ? { sessionId, requestId, organization } : loginName ? { loginName, organization } : undefined;
 +      if (flow) {
 +        await complete(flow);
++      } else {
++        continueOnCheckPage();
 +      }
 +    } catch {
-+      fail(t("errors.couldNotVerifyCode"));
++      if (enrolled) {
++        continueOnCheckPage();
++      } else {
++        fail(t("errors.couldNotVerifyCode"));
++      }
 +    } finally {
 +      if (!navigating) {
 +        verifying.current = false;
@@ -486,7 +501,7 @@ index 246773944..940529629 100644
                  <Alert>{error}</Alert>
                </div>
              )}
-@@ -140,7 +179,6 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -140,7 +195,6 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
                  className="self-end"
                  variant={ButtonVariants.Primary}
                  disabled={loading || !formState.isValid}
