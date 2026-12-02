@@ -833,8 +833,8 @@ describe('customer company user management', () => {
         expect.objectContaining({ userId: id, removed: 'closed' }),
       ]);
 
-      // A retry whose first answer was lost: the closed row and the missing ZITADEL user say it is done.
-      expect((await cancelInvite(id)).status).toBe(204);
+      // A retry whose first answer was lost: the closed row has no portal role, so it is no longer a company user.
+      expect((await cancelInvite(id)).status).toBe(404);
     });
 
     it('answers 404 and deletes nothing when the ZITADEL user sits in another org', async () => {
