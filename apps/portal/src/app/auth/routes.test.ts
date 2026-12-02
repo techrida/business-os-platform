@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   beginLogin: vi.fn(),
   completeLogin: vi.fn(),
   awaitLoginOutcome: vi.fn(),
+  foreignIssuer: vi.fn(),
   settleLogin: vi.fn(),
   endSessionUrl: vi.fn(),
   getMe: vi.fn(),
@@ -57,6 +58,7 @@ vi.mock('@/lib/oidc', () => ({
   beginLogin: m.beginLogin,
   completeLogin: m.completeLogin,
   awaitLoginOutcome: m.awaitLoginOutcome,
+  foreignIssuer: m.foreignIssuer,
   settleLogin: m.settleLogin,
   endSessionUrl: m.endSessionUrl,
   // The login rate limiter (CR-03) runs for real against an in-memory Valkey.
@@ -122,6 +124,7 @@ beforeEach(async () => {
   m.getOidcRedis.mockReturnValue(redis);
   // No twin outcome and no session unless a test says so.
   m.awaitLoginOutcome.mockResolvedValue(null);
+  m.foreignIssuer.mockResolvedValue(false);
   m.settleLogin.mockResolvedValue(undefined);
   m.getSession.mockResolvedValue(null);
   // Same contract as the real one: a same-origin relative path survives, anything else is '/'.
@@ -659,6 +662,19 @@ describe('GET /auth/callback', () => {
     const res = await call('?code=c&state=used');
     expect(res.headers.get('location')).toBe(
       'https://portal.localhost/auth/error?code=callback_failed',
+    );
+  });
+  it('answers 503 for an already used state while the session store cannot say, keeping the recovery attempt', async () => {
+    const { SessionUnavailableError } = await import('@/lib/session-unavailable');
+    m.completeLogin.mockRejectedValue(new LoginStateExpiredError());
+    m.getSession.mockRejectedValue(new SessionUnavailableError());
+    const res = await callbackGET(
+      new Request('http://0.0.0.0:3000/auth/callback?code=c&state=used'),
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('1');
+    expect(m.cookieSet.mock.calls.map((c) => String(c[0]))).not.toContain(
+      '__Host-bos_portal_login_recovery',
     );
   });
 });
