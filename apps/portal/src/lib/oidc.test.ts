@@ -505,6 +505,16 @@ describe('awaitLoginOutcome', () => {
     expect(performance.now() - started).toBeLessThan(100);
   });
 
+  it('leaves no failure for the real browser when a callback without its login cookie burns the state', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/orders' });
+    const state = url.searchParams.get('state') ?? '';
+    const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
+    await expect(completeLogin(callback, undefined)).rejects.toBeInstanceOf(LoginBindingError);
+
+    expect(await redis.exists(`pt:oidc:redeem:${state}`)).toBe(0);
+    expect(await awaitLoginOutcome(state, binding)).toBeNull();
+  });
+
   it('records a failed redemption for its twin, with no location and not signed in', async () => {
     const { url, binding } = await beginLogin({ returnTo: '/orders' });
     const state = url.searchParams.get('state') ?? '';
