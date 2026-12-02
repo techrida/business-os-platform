@@ -40,7 +40,19 @@ describe('the proxy', () => {
     '/auth/login',
     '/auth/callback?code=x',
     '/favicon.ico',
+    '/api/files/f-1',
   ])('skips %s', (path) => {
     expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(false);
   });
+
+  // Next buffers the body of a request the proxy runs for and cuts it off past 10 MiB, so an
+  // upload must never reach the proxy, whichever route receives it.
+  it.each([{ 'content-length': '15728640' }, { 'transfer-encoding': 'chunked' }])(
+    'leaves a request with a body alone (%o)',
+    (headers) => {
+      expect(unstable_doesMiddlewareMatch({ config, url: '/vendor/bills/new/file', headers })).toBe(
+        false,
+      );
+    },
+  );
 });
