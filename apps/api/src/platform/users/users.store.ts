@@ -289,7 +289,8 @@ export abstract class UsersStore {
   /**
    * Active, unflagged, unlocked people with no request recorded (last_active_at is null) who hold no Founder role (the
    * first admin bootstrap or the seed made), across tenants: the rows a sync may have opened before the invite was
-   * accepted (see UserMirror.reopenUnacceptedInvites).
+   * accepted (see UserMirror.reopenUnacceptedInvites). Only staff requests record last_active_at, so every active portal
+   * user is a candidate: for them the ZITADEL sign-in-method check is the only guard.
    */
   abstract listReopenCandidates(): Promise<UserRow[]>;
   /** Whether one user is still such a candidate, read in `tx` (the repair checks again under the row lock). */

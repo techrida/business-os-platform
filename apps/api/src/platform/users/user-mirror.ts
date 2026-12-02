@@ -288,13 +288,6 @@ export class UserMirror implements OnApplicationShutdown {
     });
   }
 
-  /**
-   * A sync used to open an invited row as soon as ZITADEL said active, which v4.20.8 says for every invitee.
-   * This puts such rows back to invited: active, unflagged, unlocked, no request ever recorded, and ZITADEL holds a
-   * human with no sign-in method (no password, passkey, second factor or IdP link), so they cannot have signed in. A
-   * wrong guess heals itself: the person's first sign-in opens the row again (resolve). Idempotent. `complete` is false
-   * when someone could not be checked (ZITADEL or the lease did not answer); the caller runs it again later.
-   */
   /** Runs reopenUnacceptedInvites until one run completes, then never again (the reconcile job calls it each pass). */
   async reopenUnacceptedInvitesOnce(): Promise<void> {
     if ((await this.store.getCursor(REOPEN_INVITES_DONE)) === 'done') return;
@@ -309,6 +302,14 @@ export class UserMirror implements OnApplicationShutdown {
     if (result.complete) await this.store.setCursor(REOPEN_INVITES_DONE, 'done');
   }
 
+  /**
+   * A sync used to open an invited row as soon as ZITADEL said active, which v4.20.8 says for every invitee. This puts
+   * such rows back to invited: active, unflagged, unlocked, no request ever recorded (only staff requests record one,
+   * so for a portal user the ZITADEL check is the only guard), and ZITADEL holds a human with no sign-in method (no
+   * password, passkey, second factor or IdP link), so they cannot have signed in. A wrong guess heals itself: the
+   * person's first sign-in opens the row again (resolve). Idempotent. `complete` is false when someone could not be
+   * checked (ZITADEL or the lease did not answer); the caller runs it again later.
+   */
   async reopenUnacceptedInvites(): Promise<{
     checked: number;
     reopened: number;
