@@ -336,3 +336,32 @@ it('keeps the Add option mounted and clickable when the title opens near the vie
     mounted.container.querySelector<HTMLInputElement>('input[name="description"]')?.value,
   ).toBe(title);
 });
+
+it('repositions when new results resize the open panel', async () => {
+  const callbacks = new Map<Element, () => void>();
+  class Observer {
+    constructor(private callback: () => void) {}
+    observe(node: Element) { callbacks.set(node, this.callback); }
+    unobserve(node: Element) { callbacks.delete(node); }
+    disconnect() {}
+  }
+  vi.stubGlobal('ResizeObserver', Observer);
+  try {
+    function Results() {
+      const [options, setOptions] = useState(PEOPLE.slice(0, 1));
+      const [open, setOpen] = useState(false);
+      return <><button onClick={() => setOptions([...PEOPLE])}>Load</button><Combobox label="Owner" value="" onChange={() => {}} options={options} open={open} onOpenChange={setOpen} /></>;
+    }
+    mounted = await mountForm(<Results />);
+    const trigger = mounted.container.querySelector('input')!;
+    await click(trigger);
+    await click(mounted.container.querySelector('button'));
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(3);
+    const panel = document.querySelector('[role="listbox"]')!.parentElement!;
+    const measure = vi.spyOn(trigger, 'getBoundingClientRect');
+    await act(() => callbacks.get(panel)?.());
+    expect(measure).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
