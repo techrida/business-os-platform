@@ -3,10 +3,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CompanyProfileInputSchema,
   CompanyProfileSchema,
   CreateContactBodySchema,
   EMPTY_COMPANY_PROFILE,
   EmailSchema,
+  SETTINGS,
+  documentSellerContact,
   InvitePortalCompanyUserBodySchema,
   LeadIngestBodySchema,
   VendorContactBodySchema,
@@ -51,18 +54,21 @@ describe('email write input', () => {
     ).toBe('sita@example.test');
   });
 
-  it('trims the company profile email', () => {
-    expect(CompanyProfileSchema.parse({ ...EMPTY_COMPANY_PROFILE, email: ' accounts@example.test ' }).email).toBe(
-      'accounts@example.test',
-    );
+  it('trims the company profile email on save, and reads a stored profile as it is', () => {
+    const padded = { ...EMPTY_COMPANY_PROFILE, email: ' accounts@example.test ' };
+    expect(SETTINGS['entity.profile']).toBe(CompanyProfileInputSchema);
+    expect(CompanyProfileInputSchema.parse(padded).email).toBe('accounts@example.test');
+    // A stored row is not rewritten on read: a padded one stays invalid, so a document prints no contact block.
+    expect(CompanyProfileSchema.safeParse(padded).success).toBe(false);
+    expect(documentSellerContact(padded)).toBeNull();
   });
 
   it('refuses a blank optional email exactly as it refuses an empty one, and accepts it left out', () => {
     for (const email of ['', '   ', '\n']) {
       expect(CreateContactBodySchema.safeParse({ ...contact, email }).success).toBe(false);
-      expect(CompanyProfileSchema.safeParse({ ...EMPTY_COMPANY_PROFILE, email }).success).toBe(false);
+      expect(CompanyProfileInputSchema.safeParse({ ...EMPTY_COMPANY_PROFILE, email }).success).toBe(false);
     }
     expect(CreateContactBodySchema.parse(contact).email).toBeUndefined();
-    expect(CompanyProfileSchema.parse(EMPTY_COMPANY_PROFILE).email).toBeNull();
+    expect(CompanyProfileInputSchema.parse(EMPTY_COMPANY_PROFILE).email).toBeNull();
   });
 });
