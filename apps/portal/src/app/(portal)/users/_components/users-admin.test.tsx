@@ -247,6 +247,24 @@ it('shows the reason when the invitation can no longer be cancelled', async () =
   );
   expect(host.querySelector('tbody')?.textContent).toContain(invitee.email);
 });
+it('reloads the list after a 409 so the accepted invitee shows as active', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  fetchMock
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: 'This person has already accepted their invitation.' },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(Response.json([{ ...invitee, status: 'active' }]));
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/users', expect.anything());
+  const row = host.querySelector('tbody tr')!;
+  expect(row.textContent).toContain('Active');
+  expect(row.textContent).not.toContain('Invited');
+  expect(button('Cancel invitation', row).disabled).toBe(true);
+});
 
 it('keeps the invite dialog and what was typed in it after a click on the backdrop', async () => {
   await render([]);
