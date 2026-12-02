@@ -103,6 +103,8 @@ export interface ComboboxProps {
     label?: (text: string) => string;
     /** Offer the row even when an option has exactly the typed name (the typed name may still be a new record). */
     always?: boolean;
+    /** The canonical form two texts are compared in, when it is more than trimmed and case-folded. */
+    normalize?: (text: string) => string;
   };
   /**
    * Free-text mode (BOS-UI-002): the field owns its text instead of showing the chosen option's label. The text
@@ -207,6 +209,7 @@ export function Combobox({
             text,
             addOption.label ?? ((t) => `Add "${t}"`),
             addOption.always === true,
+            addOption.normalize,
           );
     return add === null ? list : [...list, add];
   };

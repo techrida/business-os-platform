@@ -73,7 +73,10 @@ export function LineClassificationFields({
             keepOrder
             groupThreshold={Infinity}
             onChange={(id) => pick(id.slice(1))}
-            addOption={{ always: true, onAdd: pick }}
+            addOption={{
+              onAdd: pick,
+              ...(key === 'hsCode' && { normalize: (text) => text.replace(/[. ]/g, '') }),
+            }}
             inlineEdit={{
               text: line[key] ?? '',
               multiline: key === 'description',
