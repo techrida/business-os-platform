@@ -666,7 +666,9 @@ describe('GET /auth/callback', () => {
     );
     expect(res.status).toBe(503);
     expect(res.headers.get('retry-after')).toBe('1');
-    expect(m.cookieSet.mock.calls.map((c) => String(c[0]))).not.toContain('__Host-bos_login_recovery');
+    expect(m.cookieSet.mock.calls.map((c) => String(c[0]))).not.toContain(
+      '__Host-bos_login_recovery',
+    );
   });
 });
 
