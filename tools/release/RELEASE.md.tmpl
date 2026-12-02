@@ -35,7 +35,7 @@ bootstrap-prod sets ZITADEL's notification texts so that no email logs its reset
 5. `$DC --profile core --profile tools run --rm bootstrap-prod node dist/bootstrap-prod.js --finalize --api-recreated --admin-already-retired` (the first-instance admin is already gone). It deactivates `bos-bootstrap-sa` and deletes `admin.pat`.
 6. Redo the secrets archive (first install step 13).
 
-ZITADEL logs the template arguments of any failed text lookup, so a lookup that fails for another reason (for example a database error while it reads the texts) can still log a code. Restrict who can read the `zitadel-api` container log.
+ZITADEL logs the template arguments of any failed text lookup, so a lookup that fails for another reason (for example a database error while it reads the texts) can still log a code. Restrict who can read the `zitadel-api` container log. If that log is ever shipped off this host (a log service or collector), set ZITADEL's log level to `error` first.
 
 ## How to run compose
 
