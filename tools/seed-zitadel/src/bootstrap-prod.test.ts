@@ -1956,6 +1956,36 @@ describe('first admin password on the command line', () => {
       ).rejects.toThrow(message);
     }
   });
+
+  it('refuses an empty or whitespace-only admin password from a file, stdin or the environment', async () => {
+    const message = 'bootstrap-prod refused: admin password is empty or only whitespace';
+    const env = { BOS_FIRST_ADMIN_EMAIL: ADMIN_EMAIL };
+    const noRead = () => Promise.reject(new Error('no file read expected'));
+    for (const path of ['/run/secrets/admin', '-']) {
+      for (const content of ['', '\n', '\r\n', '   \n', ' ']) {
+        const error = await bootstrapProd
+          .firstAdminFromCli(['--admin-password-file', path], env, () => Promise.resolve(content))
+          .then(
+            () => undefined,
+            (e: unknown) => e as Error,
+          );
+        // Only the rule is named: nothing about the value, not even its length.
+        expect(error?.message, JSON.stringify(content)).toBe(message);
+      }
+    }
+    for (const bad of [' ', '   ', ' ']) {
+      await expect(
+        bootstrapProd.firstAdminFromCli([], { ...env, BOS_FIRST_ADMIN_PASSWORD: bad }, noRead),
+      ).rejects.toThrow(message);
+    }
+    // compose.prod.yaml always passes BOS_FIRST_ADMIN_PASSWORD, empty when unset: later runs (webhook, finalize) give
+    // no password on purpose, so an empty variable still means "none given".
+    expect(
+      (await bootstrapProd.firstAdminFromCli([], { ...env, BOS_FIRST_ADMIN_PASSWORD: '' }, noRead))
+        ?.password,
+    ).toBe('');
+    expect((await bootstrapProd.firstAdminFromCli([], env, noRead))?.password).toBe('');
+  });
 });
 
 describe('main after a finalize', () => {
