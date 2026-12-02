@@ -139,6 +139,8 @@ export interface ZitadelUser {
   changedAt?: Date | null;
   /** When ZITADEL created the user (`details.creationDate`), or null when it did not say. */
   createdAt: Date | null;
+  /** A service (machine) user, not a person. Absent means a human. */
+  machine?: boolean;
 }
 
 export interface ZitadelUserPage {
@@ -356,6 +358,7 @@ function toUser(u: UserShape): ZitadelUser {
     locked: u.state === 'USER_STATE_LOCKED',
     createdAt: dateOrNull(u.details.creationDate),
     changedAt: dateOrNull(u.details.changeDate),
+    ...(u.machine ? { machine: true } : {}),
   };
 }
 

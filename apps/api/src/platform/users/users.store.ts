@@ -276,6 +276,11 @@ export abstract class UsersStore {
   abstract markInvitePending(zitadelUserId: string): Promise<void>;
   abstract clearInvitePending(tx: DbTransaction, zitadelUserId: string): Promise<void>;
   abstract isInvitePending(zitadelUserId: string): Promise<boolean>;
+  /**
+   * Active, unflagged, unlocked people with no request recorded (last_active_at is null), across tenants: the rows a
+   * sync may have opened before the invite was accepted (see UserMirror.reopenUnacceptedInvites).
+   */
+  abstract listReopenCandidates(): Promise<UserRow[]>;
   abstract getCursor(name: string): Promise<string | null>;
   abstract setCursor(name: string, cursor: string): Promise<void>;
 
@@ -899,6 +904,16 @@ export class SqlUsersStore extends UsersStore {
   }
   async isInvitePending(zitadelUserId: string): Promise<boolean> {
     return (await this.getCursor(invitePendingName(zitadelUserId))) === 'pending';
+  }
+
+  listReopenCandidates(): Promise<UserRow[]> {
+    return rows<UserRecord>(
+      this.db,
+      sql`SELECT ${FOUND_USER_COLUMNS} FROM app.users u
+          WHERE u.status = 'active' AND u.last_active_at IS NULL
+            AND NOT u.identity_review_required AND u.lock_reason IS NULL
+          ORDER BY u.created_at, u.id`,
+    );
   }
 
   async getCursor(name: string): Promise<string | null> {

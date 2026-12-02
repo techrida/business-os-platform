@@ -278,6 +278,60 @@ export class UserMirror implements OnApplicationShutdown {
   }
 
   /**
+   * A sync used to open an invited row as soon as ZITADEL said active, which v4.20.8 says for every invitee.
+   * This puts such rows back to invited: active, unflagged, unlocked, no request ever recorded, and ZITADEL holds a
+   * human with no sign-in method (no password, passkey, second factor or IdP link), so they cannot have signed in. A
+   * wrong guess heals itself: the person's first sign-in opens the row again (resolve). Idempotent. `complete` is false
+   * when someone could not be checked (ZITADEL or the lease did not answer); the caller runs it again later.
+   */
+  async reopenUnacceptedInvites(): Promise<{
+    checked: number;
+    reopened: number;
+    complete: boolean;
+  }> {
+    let checked = 0;
+    let reopened = 0;
+    let complete = true;
+    for (const row of await this.store.listReopenCandidates()) {
+      checked += 1;
+      try {
+        const done = await this.underLease(row.tenantId, row.zitadelUserId, async () => {
+          const read = await this.zitadel.getUser(row.zitadelUserId);
+          if (!read || read.machine === true || read.status !== 'active') return false;
+          if (await this.zitadel.hasSignInMethod(row.zitadelUserId)) return false;
+          const scope = await this.entityScope(row.tenantId);
+          return withTx(
+            this.db,
+            scope,
+            zitadelActor(),
+            async (tx) => {
+              await lockAccessRevision(tx, row.tenantId);
+              await assertFounderLeaseHeld(tx);
+              const current = await this.store.findByZitadelId(tx, row.zitadelUserId, true);
+              if (current?.status !== 'active' || current.version !== row.version) return false;
+              await this.store.updateUser(tx, current.id, {
+                email: current.email,
+                displayName: current.displayName,
+                status: 'invited',
+              });
+              await this.store.bumpAuthzVersion(tx, scope);
+              return true;
+            },
+            LOCKS_USER_ROW,
+          );
+        });
+        if (done) reopened += 1;
+      } catch (error) {
+        complete = false;
+        this.logger.warn(
+          `users.reopen-invites: ${row.zitadelUserId} left for the next run (${(error as Error).name})`,
+        );
+      }
+    }
+    return { checked, reopened, complete };
+  }
+
+  /**
    * Runs a mirror write that must not interleave with an admin identity change (deactivate, lock, role set, invite,
    * resolve): under the tenant's identity lease, the same one those take. A lease that cannot be had in time (another
    * change in progress, a takeover) counts as contention, like a row that keeps changing: the sync job is retried and a
