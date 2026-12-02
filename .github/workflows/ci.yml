@@ -371,12 +371,72 @@ jobs:
           cache-from: type=gha,scope=login
           cache-to: type=gha,scope=login,mode=max
 
+  # The workspace `ui` Playwright project (apps/workspace/e2e/ui-harness): the shell's real CSS and components in a
+  # hermetic page built with Vite. No stack, no ZITADEL, no CA. Runs beside the other jobs, so it adds no wall time
+  # unless it outlasts `checks`.
+  ui:
+    name: ui (workspace harness, Playwright)
+    needs: changes
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.workspace == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Read installed Playwright version
+        id: playwright
+        working-directory: apps/workspace
+        run: node -p '"version=" + require("@playwright/test/package.json").version' >> "$GITHUB_OUTPUT"
+
+      # Same key as the qa workflow's browser cache, so either workflow can reuse the other's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: qa-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+
+      # apt mirrors on hosted runners fail now and then (see .github/actions/qa-cache), so retry.
+      - name: Install Chromium and operating system dependencies
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @bos/workspace exec playwright install --with-deps chromium && exit 0
+            echo "::warning::playwright install failed (attempt $attempt), retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
+      - name: Playwright (workspace, ui project)
+        run: pnpm --filter @bos/workspace exec playwright test --project=ui
+
+      # Failure screenshots only; the harness has no sign-in, so they hold no password.
+      - name: Keep failure screenshots
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-test-results
+          path: apps/workspace/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # The one required check. It always runs, so a skipped job never leaves a pull request waiting; it fails when
   # any job failed or was cancelled, and passes when every job succeeded or was skipped.
   ci-required:
     name: ci required
     if: ${{ always() }}
-    needs: [changes, checks, secrets, e2e, web, docker]
+    needs: [changes, checks, secrets, e2e, web, docker, ui]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
