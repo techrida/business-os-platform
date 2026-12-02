@@ -302,6 +302,47 @@ it('loads priority groups and keeps saved target-date order when switching to Ka
   expect(button('Write outline').closest('section')?.getAttribute('aria-label')).toBe('Review');
 });
 
+it('gives a project team member drag handles and the column move, but nobody off the team', async () => {
+  const member = board(false);
+  member.workItems = member.workItems.map((entry) => ({ ...entry, assigneeUserIds: ['staff'] }));
+  expect(member.capabilities.canWriteWorkItems).toBe(false);
+  await mount(member);
+  const card = button('Write outline').closest('article')!;
+  expect(card.getAttribute('data-draggable')).toBe('true');
+  expect(adapter.sources.has(card)).toBe(true);
+  expect(button(/new work item/i).disabled).toBe(true);
+
+  expect(card.querySelector('[aria-label="Move column for Write outline"]')).not.toBeNull();
+
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ ...member.workItems[0], stateId: reviewId, version: 8 }),
+  );
+  const column = document.querySelector<HTMLElement>('section[aria-label="Review"]')!;
+  const source = adapter.sources.get(card)!();
+  const target = adapter.targets.get(column)!({ input: { clientX: 0, clientY: 0 } });
+  await act(() => {
+    for (const drop of adapter.monitors)
+      drop({
+        source: { data: source },
+        location: { current: { dropTargets: [{ data: target }] } },
+      });
+    return Promise.resolve();
+  });
+  const [path, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!;
+  expect(path).toBe(workPath + '/draft/move');
+  expect(jsonBody(init)).toMatchObject({ expectedVersion: 7, stateId: reviewId });
+  await mounted?.unmount();
+  mounted = undefined;
+  fetchMock.mockReset();
+
+  const outsider = board(false);
+  outsider.capabilities.canProgressWorkItems = false;
+  await mount(outsider);
+  expect(document.querySelector('article[data-draggable="true"]')).toBeNull();
+  expect(adapter.sources.size).toBe(0);
+  expect(document.querySelector('[aria-label^="Move column"]')).toBeNull();
+});
+
 it('renders the final calendar day at every timeline zoom', async () => {
   const data = board();
   mounted = await mountForm(
