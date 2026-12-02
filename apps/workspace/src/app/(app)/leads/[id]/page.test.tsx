@@ -304,6 +304,41 @@ describe('lead detail page composition (U14 D39, D41, D48)', () => {
     expect(history).toContain('Anil Karki');
   });
 
+  it('lists 3 follow-ups and 3 history rows in place, with View all for the rest', async () => {
+    const many = (planned: boolean) =>
+      Array.from({ length: 5 }, (_, i) =>
+        activity(`33333333-3333-4333-8333-3333333334${planned ? 1 : 2}${i}`, {
+          subject: `${planned ? 'Planned' : 'Logged'} ${i + 1}`,
+          planned,
+          ...(planned ? { dueAt: `2026-12-1${i}T05:00:00.000Z` } : {}),
+        }),
+      );
+    mocks.listActivities.mockImplementation((_s: unknown, opts: { status?: string }) =>
+      Promise.resolve(
+        opts.status === 'planned' ? many(true) : opts.status === 'logged' ? many(false) : [],
+      ),
+    );
+    const doc = await render();
+    for (const [title, word] of [
+      ['Follow-ups', 'Planned'],
+      ['History', 'Logged'],
+    ] as const) {
+      const box = card(doc, title);
+      const shown = [...box.querySelectorAll('li')].filter((li) =>
+        li.textContent?.includes(word),
+      );
+      expect(shown, title).toHaveLength(3);
+      const buttons = [...box.querySelectorAll('button')].map((b) => b.textContent?.trim());
+      expect(buttons, title).toContain('View all (5)');
+    }
+  });
+
+  it('offers no View all when a lead has 3 follow-ups and 3 history rows or fewer', async () => {
+    const doc = await render();
+    expect(card(doc, 'Follow-ups').textContent).not.toContain('View all');
+    expect(card(doc, 'History').textContent).not.toContain('View all');
+  });
+
   it('offers Schedule follow-up on the Follow-ups card', async () => {
     const doc = await render();
     const buttons = [...card(doc, 'Follow-ups').querySelectorAll('button')].map((b) =>
