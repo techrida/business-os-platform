@@ -148,6 +148,18 @@ const MUTED: {
     label: 'Cancel invitation for',
   },
   {
+    name: 'an invitation that places someone in a department needs admin.roles.write to cancel',
+    row: {
+      status: 'invited',
+      roles: [],
+      department: { id: '00000000-0000-4000-8000-0000000000d1', name: 'Sales' },
+    },
+    can: { canCancelInviteWithRoles: false },
+    slot: 'cancel',
+    reason: 'Only someone who can change roles can cancel an invitation that gives roles.',
+    label: 'Cancel invitation for',
+  },
+  {
     name: 'no email address',
     row: { email: null },
     slot: 'reset',
