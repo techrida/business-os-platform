@@ -12,3 +12,9 @@ it('renders four catalogs and suggestions for an editor',async()=>{
  const html=renderToStaticMarkup(await Page());
  for(const name of ['Titles','HS codes','Units','Line-item defaults','Suggestions','No suggestions yet'])expect(html).toContain(name);
 });
+it('checks section access before loading tenant data',async()=>{
+ load.mockClear();guard.mockRejectedValueOnce(new Error('redirect to denied'));
+ await expect(Page()).rejects.toThrow('redirect to denied');
+ expect(guard).toHaveBeenCalledWith('line-items');
+ expect(load).not.toHaveBeenCalled();
+});
