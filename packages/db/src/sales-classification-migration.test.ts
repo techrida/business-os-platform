@@ -250,6 +250,8 @@ it('preserves document types and reference identities and enforces the HS tuple'
   await exec(scope, "UPDATE app.quotations SET supply_type='goods' WHERE id=$1", [
     editable.quotationId,
   ]);
+  await expect(exec(scope, 'UPDATE app.sales_orders SET quotation_id=$1 WHERE id=$2',
+    [editable.quotationId, order])).rejects.toMatchObject({ constraint: 'supply_type_match' });
   for (const value of ['service', null])
     await reject('UPDATE app.quotations SET supply_type=$2 WHERE id=$1', [
       editable.quotationId,
