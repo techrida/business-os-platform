@@ -229,7 +229,14 @@ export function Combobox({
   // Keep the highlighted option in view as the arrows move.
   useEffect(() => {
     if (!open || live === null) return;
-    document.getElementById(optionId(live))?.scrollIntoView?.({ block: 'nearest' });
+    const list = listRef.current;
+    const option = document.getElementById(optionId(live));
+    if (!list || !option) return;
+    // Scrolling a trigger ancestor dismisses the popover. Move only the list.
+    const bounds = list.getBoundingClientRect();
+    const row = option.getBoundingClientRect();
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, live, optionIndices]);
 
