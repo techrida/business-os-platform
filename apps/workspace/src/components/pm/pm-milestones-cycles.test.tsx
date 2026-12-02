@@ -56,6 +56,7 @@ const capabilities: PmCapabilities = {
   projectEditable: true,
   canWriteWorkItems: true,
   canProgressWorkItems: true,
+  canMoveWorkItems: true,
   canAssignWorkItems: true,
   canWriteViews: true,
   canWriteMilestones: true,

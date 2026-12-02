@@ -164,6 +164,7 @@ function board(
       projectEditable: status === 'active',
       canWriteWorkItems: manager,
       canProgressWorkItems: true,
+      canMoveWorkItems: true,
       canAssignWorkItems: true,
       canWriteViews: true,
       canWriteMilestones: manager,
@@ -336,7 +337,7 @@ it('gives a project team member drag handles and the column move, but nobody off
   fetchMock.mockReset();
 
   const outsider = board(false);
-  outsider.capabilities.canProgressWorkItems = false;
+  outsider.capabilities.canMoveWorkItems = false;
   await mount(outsider);
   expect(document.querySelector('article[data-draggable="true"]')).toBeNull();
   expect(adapter.sources.size).toBe(0);

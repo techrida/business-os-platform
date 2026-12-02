@@ -168,8 +168,7 @@ export function PmKanbanView(props: KanbanProps) {
   const ref = useRef<HTMLDivElement>(null);
   const boardId = useId();
   const data = useViewData(props);
-  // Moving a card is open to the PM and the project's team (D3), the same reach as progressing an item.
-  const writable = props.capabilities.projectEditable && props.capabilities.canProgressWorkItems;
+  const writable = props.capabilities.projectEditable && props.capabilities.canMoveWorkItems;
   const [error, setError] = useState(false);
   const { items, states, onMoveItem, orderBy = 'sort_order' } = props;
   const move = useCallback(

@@ -14,7 +14,7 @@ import {
   resolveProjectTeam,
 } from '@/lib/api-pm';
 import { requireStaffSession } from '@/lib/bff';
-import { getGrants, grantScope } from '@/lib/grants';
+import { canMoveWorkItems, getGrants, grantScope } from '@/lib/grants';
 import { getMeOrNull } from '@/lib/live-permissions';
 
 export const dynamic = 'force-dynamic';
@@ -58,6 +58,7 @@ export default async function CyclesPage({ params }: { params: Promise<{ id: str
       projectEditable: isProjectEditable(project.status),
       canWriteWorkItems: hasProjectGrant('pm.work_item.write'),
       canProgressWorkItems: hasProjectGrant('pm.work_item.progress'),
+      canMoveWorkItems: canMoveWorkItems(grants, onProject),
       canAssignWorkItems: isProjectManager && hasProjectGrant('pm.work_item.assign'),
       canWriteViews: hasProjectGrant('pm.view.write'),
       canWriteMilestones: hasProjectGrant('project.milestone.write'),
