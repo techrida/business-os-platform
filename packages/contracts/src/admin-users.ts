@@ -69,6 +69,8 @@ export const AdminUserSchema = z.object({
   department: DepartmentSchema.nullable(),
   createdAt: z.iso.datetime(),
   lastActiveAt: z.iso.datetime().nullable(),
+  /** A cancelled invitation closed this row: it cannot be reactivated, only invited again. Absent from an older API. */
+  inviteCancelled: z.boolean().optional(),
 });
 export type AdminUser = z.infer<typeof AdminUserSchema>;
 

@@ -56,6 +56,11 @@ export interface UserRow {
    */
   identityReviewRequired?: boolean;
   /**
+   * A cancelled invitation closed this row (0234): the ZITADEL user is gone, so it is never reactivated. The SQL store
+   * always returns it; fakes may leave it out.
+   */
+  inviteCancelled?: boolean;
+  /**
    * `updated_at` as text, from findById and findByZitadelId only: the row version a sync compares under the row lock
    * before it writes what it read from ZITADEL outside the transaction.
    */
@@ -416,6 +421,7 @@ async function rows<T extends Record<string, unknown>>(q: Queryable, query: SQL)
 const USER_COLUMNS = sql`u.id, u.tenant_id AS "tenantId", u.idp_org_id AS "idpOrgId",
   u.zitadel_user_id AS "zitadelUserId", u.email, u.display_name AS "displayName", u.status,
   u.lock_reason AS "lockReason", u.identity_review_required AS "identityReviewRequired",
+  u.invite_cancelled_at IS NOT NULL AS "inviteCancelled",
   to_char(u.locked_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "lockedUntil"`;
 
 const FOUND_USER_COLUMNS = sql`${USER_COLUMNS}, u.updated_at::text AS "version"`;
@@ -556,6 +562,7 @@ export class SqlUsersStore extends UsersStore {
     await tx.execute(
       sql`UPDATE app.users SET email = ${u.email}, display_name = ${u.displayName},
             status = ${u.status}, last_synced_at = now(), updated_at = now() ${lockSet}
+            ${u.status === 'inactive' ? sql`` : sql`, invite_cancelled_at = NULL`}
           WHERE id = ${userId}`,
     );
   }
@@ -956,6 +963,7 @@ export class SqlUsersStore extends UsersStore {
       status: 'inactive',
       lock: null,
     });
+    await tx.execute(sql`UPDATE app.users SET invite_cancelled_at = now() WHERE id = ${user.id}`);
     return 'closed';
   }
   async isInvitePending(zitadelUserId: string): Promise<boolean> {

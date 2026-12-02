@@ -352,6 +352,13 @@ export class UserStatusService {
         message: `You cannot ${VERBS[action]} your own account.`,
       });
     }
+    // A cancelled invitation deleted the ZITADEL user and kept this row closed: there is no one to reactivate.
+    if (action === 'reactivate' && target.inviteCancelled === true) {
+      throw new ConflictException({
+        code: 'invite_cancelled',
+        message: 'Invitation was cancelled; invite them again.',
+      });
+    }
     if (!plan) {
       throw new ConflictException({ code: 'wrong_status', message: WRONG_STATE[action] });
     }
