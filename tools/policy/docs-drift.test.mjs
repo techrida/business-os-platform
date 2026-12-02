@@ -1,7 +1,7 @@
 // Policy test: docs that describe the current stack agree with the code and pins they describe.
 // Run: node --test tools/policy/docs-drift.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -38,4 +38,34 @@ test('the portal and workspace end-session URL builders carry the same doc comme
     docComment('apps/portal/src/lib/oidc.ts', 'endSessionUrl'),
     docComment('apps/workspace/src/lib/oidc.ts', 'endSessionUrl'),
   );
+});
+
+test('getting-started lists every package pnpm build compiles, each after the packages it depends on', () => {
+  const sentence = read('docs/getting-started.md')
+    .split('\n')
+    .find((line) => line.startsWith('`pnpm build` compiles '));
+  assert.ok(sentence, 'docs/getting-started.md says what `pnpm build` compiles');
+  const listed = [...sentence.matchAll(/`(@bos\/[a-z0-9-]+)`/g)].map((m) => m[1]);
+
+  const workspace = read('pnpm-workspace.yaml');
+  assert.match(workspace, /packages:\n {2}- apps\/\*\n {2}- packages\/\*\n {2}- tools\/\*\n/);
+  const manifests = ['apps', 'packages', 'tools'].flatMap((dir) =>
+    readdirSync(new URL(`../../${dir}/`, import.meta.url), { withFileTypes: true })
+      .filter(
+        (e) =>
+          e.isDirectory() &&
+          existsSync(new URL(`../../${dir}/${e.name}/package.json`, import.meta.url)),
+      )
+      .map((e) => JSON.parse(read(`${dir}/${e.name}/package.json`))),
+  );
+  const built = manifests.filter((m) => m.scripts?.build);
+  assert.deepEqual([...listed].sort(), built.map((m) => m.name).sort());
+
+  for (const m of built) {
+    const deps = Object.keys({ ...m.dependencies, ...m.devDependencies }).filter((d) =>
+      listed.includes(d),
+    );
+    for (const d of deps)
+      assert.ok(listed.indexOf(d) < listed.indexOf(m.name), `${m.name} is listed after ${d}`);
+  }
 });
