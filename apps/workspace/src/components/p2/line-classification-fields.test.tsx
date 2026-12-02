@@ -120,3 +120,66 @@ it('fills HS when a mixed line becomes goods and preserves a typed unit on later
     vi.unstubAllGlobals();
   }
 });
+
+it('offers Add only when the typed title, HS code or unit matches no existing option', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  function Host() {
+    const [line, setLine] = useState<LineClassification>({ description: '', uom: '' });
+    return (
+      <LineClassificationFields
+        line={line}
+        supplyType="goods"
+        error={() => undefined}
+        change={(patch) => setLine((previous) => ({ ...previous, ...patch }))}
+        options={{
+          titles: ['Network switch'],
+          units: ['pcs', 'box'],
+          hsMode: 'optional',
+          hsCodes: [{ code: '85176200', display: '8517.62.00', description: 'Switch' }],
+          defaults: [],
+        }}
+      />
+    );
+  }
+  const mounted = await mountForm(<Host />);
+  const field = (name: string) =>
+    mounted.container.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!;
+  const offered = async (name: string, text: string) => {
+    const input = field(name);
+    await act(() => Promise.resolve(input.focus()));
+    await click(input);
+    if (input.tagName === 'TEXTAREA') {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        input,
+        text,
+      );
+      await act(() => {
+        return Promise.resolve(input.dispatchEvent(new Event('input', { bubbles: true })));
+      });
+    } else await fill(input, text);
+    const rows = [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+    await act(() => Promise.resolve(input.blur()));
+    return rows;
+  };
+  try {
+    expect(await offered('Unit', 'box')).toEqual(['box']);
+    expect(await offered('Unit', ' BOX ')).toEqual(['box']);
+    expect(await offered('Unit', 'bo')).toEqual(['box', 'Add "bo"']);
+    expect(await offered('Title', 'network SWITCH ')).not.toContain('Add "network SWITCH"');
+    expect(await offered('Title', 'Network')).toContain('Add "Network"');
+    expect((await offered('HS code', '8517.62.00')).some((r) => r?.startsWith('Add'))).toBe(false);
+    expect((await offered('HS code', '85176200')).some((r) => r?.startsWith('Add'))).toBe(false);
+    expect(await offered('HS code', '8517')).toContain('Add "8517"');
+  } finally {
+    await mounted.unmount();
+    vi.unstubAllGlobals();
+  }
+});
