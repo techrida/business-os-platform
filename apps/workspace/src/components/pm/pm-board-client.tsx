@@ -25,6 +25,7 @@ import { PmSpreadsheetView } from './pm-spreadsheet-view';
 import type { PmBoardInitialData, PmWorkItemDto } from './pm-types';
 import {
   canProgressWorkItem,
+  type KanbanDrop,
   matchesSearchQuery,
   parsePmFilterSearchParams,
   PM_ONLY_CREATE_REASON,
@@ -204,20 +205,23 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
       'Work item updated.',
     );
   }
-  async function move(item: PmWorkItemDto, stateId: string, sortOrder: number) {
+  async function move(item: PmWorkItemDto, stateId: string, drop: KanbanDrop) {
     if (!capabilities.projectEditable || !capabilities.canMoveWorkItems) return;
+    const target = drop.position ? { position: drop.position } : { sortOrder: drop.sortOrder };
     await mutate(
       item,
-      { stateId, sortOrder },
+      { stateId, sortOrder: drop.sortOrder },
       () =>
-        moveWorkItem(project.id, item.id, { expectedVersion: item.version, stateId, sortOrder }),
+        moveWorkItem(project.id, item.id, { expectedVersion: item.version, stateId, ...target }),
       'Work item moved.',
       (moved) => {
         const collided = items.some(
           (other) =>
-            other.id !== item.id && other.stateId === stateId && other.sortOrder === sortOrder,
+            other.id !== item.id && other.stateId === stateId && other.sortOrder === drop.sortOrder,
         );
-        changed(moved, moved.version > item.version + 1 || collided);
+        // A different stored order means the server met a tie this board has not seen.
+        const placedElsewhere = moved.sortOrder !== drop.sortOrder;
+        changed(moved, moved.version > item.version + 1 || collided || placedElsewhere);
       },
     );
   }

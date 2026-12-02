@@ -61,7 +61,8 @@ const capabilities: PmCapabilities = {
   canWriteViews: true,
   canWriteMilestones: true,
   canWriteCycles: true,
-  canUploadDocuments: true,
+  workItemUploads: 'every_item',
+  canShareDocuments: true,
 };
 const cycle: PmCycleDto = {
   id: id(5),
@@ -534,6 +535,16 @@ it('creates an internal milestone with sign-off and a deliverable, then restrict
   const options = Array.from(document.querySelectorAll('[role=option]'), (opt) => opt.textContent);
   expect(options).toContain('Delivered');
   expect(options).not.toContain('Accepted');
+});
+
+it('blocks the customer-shared upload for someone who may upload work-item files but not share project files', async () => {
+  mounted = await mountForm(
+    <PmMilestonesView
+      {...milestoneProps}
+      capabilities={{ ...capabilities, workItemUploads: 'every_item', canShareDocuments: false }}
+    />,
+  );
+  expect(blocked(button(/choose files or drop them here/i))).toBe(true);
 });
 
 it('opens a previously published image in the version-specific preview and disables revocation without milestone write permission', async () => {

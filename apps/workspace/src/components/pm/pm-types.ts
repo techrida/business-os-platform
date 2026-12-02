@@ -45,7 +45,14 @@ export interface PmCapabilities {
   canWriteViews: boolean;
   canWriteMilestones: boolean;
   canWriteCycles: boolean;
-  canUploadDocuments: boolean;
+  /**
+   * Which work items take this user's files (`documents.upload`, then the pm_work_item owner rule): every item for a
+   * `pm.work_item.progress` grant at `all`; for a narrower one, only items of a project they manage or items they are
+   * assigned to. Decide one item with `canUploadToWorkItem`.
+   */
+  workItemUploads: 'every_item' | 'own_items' | 'none';
+  /** Upload a project file to share with the customer: also the `project.milestone.write` owner rule. */
+  canShareDocuments: boolean;
 }
 
 export interface PmDisplayProperties {

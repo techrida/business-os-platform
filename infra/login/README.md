@@ -6,6 +6,10 @@ This image builds ZITADEL Login V2 v4.20.8 with the Business OS shell and form s
 
 The login name step trims spaces, tabs and line breaks around what was typed or pasted before it looks the user up, so a copied address with a trailing space still signs in. Characters inside the name are kept, and the password is never trimmed. `patches/loginname.patch` holds the change and `patches/loginname-tests.patch` its tests.
 
+## No access
+
+ZITADEL refuses to finish sign-in when the project checks roles and the account has none (`Errors.User.GrantRequired`), or when the account's organization has no access to the project (`Errors.User.ProjectRequired`). Instead of "Unknown error occurred", Login V2 opens `/no-access`, which says the account doesn't have access to Business OS yet and to ask an administrator for a role. Its **Sign in with a different account** link goes back to the sign-in name step for the same sign-in request. The copy is in `locales/en.json` and `locales/de.json` under `noAccess`; other languages show the English text. `patches/noaccess.patch` holds the change, the page is `overlay/src/app/(login)/no-access/page.tsx`, and `patches/noaccess-tests.patch` and `overlay/src/components/auth/no-access-notice.test.tsx` hold its tests. Other errors are unchanged.
+
 ## Password recovery
 
 From the password step, **Forgot password?** asks ZITADEL to send its password-reset notification. Open the link in that email to set a new password and continue signing in. The link includes a one-time code. ZITADEL verifies the code, checks password policy, and runs the normal sign-in and multi-factor steps.

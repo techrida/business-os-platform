@@ -12,9 +12,9 @@ import { rebalanceSortOrders, SORT_ORDER_STEP } from '@bos/pm-core';
 import { Reflector } from '@nestjs/core';
 import { type SQL, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import pg, { Pool } from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { CAN_KEY } from '../../../platform/authz/decorators';
@@ -260,7 +260,7 @@ describe('(d) Kanban move', () => {
     expect(column.find((i) => i.id === z1.id)?.version).toBe(z1.version);
   });
 
-  it('renumbers the target column on an exact sort-order tie, the moved item before the one it hit', async () => {
+  it('puts a card that ties with another just before it, in the gap, renumbering nobody', async () => {
     const pm = pmOf(k);
     const p = await createItem(k, { name: 'P', stateId: k.states.backlog });
     const q = await createItem(k, { name: 'Q', stateId: k.states.backlog });
@@ -271,13 +271,13 @@ describe('(d) Kanban move', () => {
       .send({ expectedVersion: r.version, stateId: k.states.backlog, sortOrder: q.sortOrder });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const moved = PmWorkItemDtoSchema.parse(res.body);
-    // The move itself and then the renumbering: two item writes.
-    expect(moved.version).toBe(r.version + 2);
+    expect(moved.version).toBe(r.version + 1);
+    expect(moved.sortOrder).toBeGreaterThan(p.sortOrder);
+    expect(moved.sortOrder).toBeLessThan(q.sortOrder);
 
     const column = (await list(k, pm)).filter((i) => i.stateId === k.states.backlog);
     expect(column.map((i) => i.id)).toEqual([p.id, r.id, q.id]);
-    expect(column.map((i) => i.sortOrder)).toEqual(rebalanceSortOrders(3));
-    expect(column.find((i) => i.id === moved.id)?.sortOrder).toBe(moved.sortOrder);
+    expect(column.map((i) => i.version)).toEqual([p.version, moved.version, q.version]);
   });
 
   it('answers a stale version with 409 and someone off the team with 403, changing nothing', async () => {
@@ -293,6 +293,159 @@ describe('(d) Kanban move', () => {
     const after = (await list(k, pmOf(k))).find((i) => i.id === item.id);
     expect(after?.sortOrder).toBe(item.sortOrder);
     expect(after?.version).toBe(item.version);
+  });
+});
+
+describe('(d3) Kanban column ordering', () => {
+  /** A project of its own per case, so cards seeded at the ordering limits never reach another case's column. */
+  let o: PmSeededProject;
+  beforeEach(async () => {
+    o = await seedPmProject(appPool, db, { scope: k.scope, name: 'Ordering' });
+  });
+
+  /** Tests only: a column of `orders.length` cards in `stateId`, inserted directly so any sort order can be set up. */
+  async function seedColumn(stateId: string, orders: readonly number[]): Promise<PmWorkItemDto[]> {
+    const { tenantId, organizationId } = o.scope;
+    const ids: string[] = [];
+    for (const sortOrder of orders) {
+      const result = await inTx(o.scope, (tx) =>
+        tx.execute<{ id: string }>(sql`INSERT INTO app.pm_work_items
+            (tenant_id, organization_id, project_id, sequence_id, name, state_id, sort_order)
+          SELECT ${tenantId}::uuid, ${organizationId}::uuid, ${o.projectId}::uuid,
+            COALESCE(MAX(sequence_id), 0) + 1, 'Card', ${stateId}::uuid, ${sortOrder}::float8
+          FROM app.pm_work_items WHERE project_id = ${o.projectId}::uuid
+          RETURNING id`),
+      );
+      ids.push(result.rows[0]!.id);
+    }
+    const all = await list(o, pmOf(o));
+    return ids.map((id) => all.find((i) => i.id === id)!);
+  }
+
+  async function column(stateId: string): Promise<PmWorkItemDto[]> {
+    return (await list(o, pmOf(o))).filter((i) => i.stateId === stateId);
+  }
+
+  /** The most rows any one SELECT on pm_work_items returned while `fn` ran. */
+  async function largestWorkItemRead(fn: () => Promise<unknown>): Promise<number> {
+    const query = pg.Client.prototype.query;
+    let largest = 0;
+    const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (
+      this: pg.Client,
+      ...args: unknown[]
+    ) {
+      const first = args[0] as string | { text?: string };
+      const text = typeof first === 'string' ? first : (first.text ?? '');
+      const result = (query as (...a: unknown[]) => unknown).apply(this, args);
+      if (
+        !/^select\b[\s\S]*from "app"\."pm_work_items"/i.test(text) ||
+        !(result instanceof Promise)
+      ) {
+        return result;
+      }
+      return result.then((res: pg.QueryResult) => {
+        largest = Math.max(largest, res.rows.length);
+        return res;
+      });
+    });
+    try {
+      await fn();
+    } finally {
+      spy.mockRestore();
+    }
+    return largest;
+  }
+
+  function move(item: PmWorkItemDto, body: Record<string, unknown>) {
+    return api(pmOf(o))
+      .post(items(o, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, ...body });
+  }
+
+  it('renumbers the column when a tie leaves no room before the card it hit, the moved card before it', async () => {
+    const [a, b] = await seedColumn(o.states.backlog, [1000, 1000 + 1e-9]);
+    const [mover] = await seedColumn(o.states.cancelled, [SORT_ORDER_STEP]);
+    const res = await move(mover!, { stateId: o.states.backlog, sortOrder: b!.sortOrder });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    // The move itself and then the renumbering: two item writes, which tells the board to reload the column.
+    expect(PmWorkItemDtoSchema.parse(res.body).version).toBe(mover!.version + 2);
+    const after = await column(o.states.backlog);
+    expect(after.map((i) => i.id)).toEqual([a!.id, mover!.id, b!.id]);
+    expect(after.map((i) => i.sortOrder)).toEqual(rebalanceSortOrders(3));
+  });
+
+  it('appends below a card at Number.MAX_SAFE_INTEGER when the drop asks for the end of the column', async () => {
+    const [a, b] = await seedColumn(o.states.started, [SORT_ORDER_STEP, Number.MAX_SAFE_INTEGER]);
+    const [mover] = await seedColumn(o.states.backlog, [SORT_ORDER_STEP]);
+    // No order fits past the last card, so the column is renumbered with the moved card last.
+    const res = await move(mover!, { stateId: o.states.started, position: 'end' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(PmWorkItemDtoSchema.parse(res.body).version).toBe(mover!.version + 2);
+    const after = await column(o.states.started);
+    expect(after.map((i) => i.id)).toEqual([a!.id, b!.id, mover!.id]);
+    expect(after.map((i) => i.sortOrder)).toEqual(rebalanceSortOrders(3));
+  });
+
+  it('appends one step past the last card with a single write when there is room', async () => {
+    const [a] = await seedColumn(o.states.started, [SORT_ORDER_STEP]);
+    const [mover] = await seedColumn(o.states.backlog, [SORT_ORDER_STEP]);
+    const res = await move(mover!, { stateId: o.states.started, position: 'end' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const moved = PmWorkItemDtoSchema.parse(res.body);
+    expect([moved.sortOrder, moved.version]).toEqual([2 * SORT_ORDER_STEP, mover!.version + 1]);
+    expect((await column(o.states.started)).map((i) => [i.id, i.version])).toEqual([
+      [a!.id, a!.version],
+      [mover!.id, moved.version],
+    ]);
+  });
+
+  it('moves a card to the end of its own column, past a card at Number.MAX_SAFE_INTEGER', async () => {
+    const [a, b] = await seedColumn(o.states.started, [1, Number.MAX_SAFE_INTEGER]);
+    const res = await move(a!, { position: 'end' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await column(o.states.started)).map((i) => i.id)).toEqual([b!.id, a!.id]);
+  });
+
+  it('puts a card first when the top drop ties with a card at the smallest sort order', async () => {
+    // The client halves the first order for a top drop; at Number.MIN_VALUE that is 0, so it posts the tie.
+    const [a, b] = await seedColumn(o.states.started, [Number.MIN_VALUE, 1]);
+    const [mover] = await seedColumn(o.states.backlog, [SORT_ORDER_STEP]);
+    const res = await move(mover!, { stateId: o.states.started, sortOrder: Number.MIN_VALUE });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await column(o.states.started)).map((i) => i.id)).toEqual([mover!.id, a!.id, b!.id]);
+  });
+
+  it('answers 400 for a move with both a sort order and a position, or with neither', async () => {
+    const [card] = await seedColumn(o.states.started, [SORT_ORDER_STEP]);
+    for (const body of [{ sortOrder: 5, position: 'end' }, {}, { position: 'start' }]) {
+      const res = await move(card!, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await column(o.states.started)).map((i) => [i.sortOrder, i.version])).toEqual([
+      [card!.sortOrder, card!.version],
+    ]);
+  });
+
+  it('reads only the moved card, not its whole column, when the new order ties with no other card', async () => {
+    const cards = await seedColumn(
+      o.states.started,
+      Array.from({ length: 40 }, (_, i) => (i + 1) * SORT_ORDER_STEP),
+    );
+    const between = (cards[20]!.sortOrder + cards[21]!.sortOrder) / 2;
+    const rows = await largestWorkItemRead(async () => {
+      const res = await move(cards[0]!, { sortOrder: between });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    });
+    expect(rows).toBeLessThanOrEqual(1);
+    // Control: a tie with no room before the card it hit renumbers, so it does read the column.
+    const [a, b] = await seedColumn(o.states.unstarted, [1000, 1000 + 1e-9]);
+    const mover = cards[1]!;
+    const tie = await largestWorkItemRead(async () => {
+      const res = await move(mover, { stateId: o.states.unstarted, sortOrder: b!.sortOrder });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    });
+    expect(tie).toBeGreaterThanOrEqual(2);
+    expect((await column(o.states.unstarted)).map((i) => i.id)).toEqual([a!.id, mover.id, b!.id]);
   });
 });
 
@@ -384,7 +537,7 @@ describe('(d2) Kanban move by a team member (D3)', () => {
     expect((await position(item.id))?.version).toBe(item.version);
   });
 
-  it('follows the grants, not the role: progress alone never reaches another project, write alone still moves', async () => {
+  it('follows the grants, not the role: progress alone never reaches another project, read with write but no progress still moves', async () => {
     const { item } = await memberCard('Custom grants');
     const progressEverywhere = pmPrincipalWithGrants(
       [
@@ -437,6 +590,55 @@ describe('(d2) Kanban move by a team member (D3)', () => {
       sort_order: item.sortOrder,
       version: item.version,
     });
+  });
+});
+
+describe('(d3) the move route needs work-item read (route policy on)', () => {
+  let guarded: PmTestApp;
+
+  beforeAll(async () => {
+    guarded = await buildPmTestApp({
+      db,
+      callerState,
+      imports: [PmWorkItemsModule],
+      routePolicy: true,
+    });
+  });
+
+  afterAll(async () => {
+    await guarded?.close();
+  });
+
+  function guardedApi(who: Principal) {
+    actAs(callerState, who);
+    return request(guarded.baseUrl);
+  }
+
+  it('refuses the PM a move with work-item write but no work-item read (403), and moves once read is added', async () => {
+    const item = await createItem(k, { name: 'Write without read', stateId: k.states.unstarted });
+    const who = { scope: k.scope, userId: k.pmUserId };
+    const writeOnly = pmPrincipalWithGrants([['pm.work_item.write', 'own']], who);
+    const refused = await guardedApi(writeOnly)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    const { rows } = await ownerPool.query<{ version: number }>(
+      'SELECT version FROM app.pm_work_items WHERE id = $1',
+      [item.id],
+    );
+    expect(rows[0]?.version).toBe(item.version);
+
+    const readAndWrite = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.read', 'own'],
+        ['pm.work_item.write', 'own'],
+      ],
+      who,
+    );
+    const moved = await guardedApi(readAndWrite)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
   });
 });
 
