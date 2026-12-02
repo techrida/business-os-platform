@@ -370,6 +370,7 @@ async function draftQuotation(
   const opportunityId = await seedOpportunity(customerId);
   return drafting.create(
     {
+      supplyType: 'service',
       opportunityId,
       currency: 'NPR',
       issueDate: GOLDEN_ISSUE_DATE,

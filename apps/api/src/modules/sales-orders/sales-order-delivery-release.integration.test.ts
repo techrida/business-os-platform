@@ -274,6 +274,7 @@ async function acceptedQuotation(): Promise<QuotationDto> {
   );
   const q = await drafting.create(
     {
+      supplyType: 'service',
       opportunityId: deal!.id,
       currency: 'NPR',
       issueDate: GOLDEN_ISSUE_DATE,

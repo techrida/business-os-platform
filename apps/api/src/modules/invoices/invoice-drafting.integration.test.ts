@@ -198,6 +198,7 @@ const lineRow = async (id: string) =>
 const manualBody = (unitPrice = '1880000.00') => ({
   customerId: f.customerPartyId,
   currency: 'NPR' as const,
+  supplyType: 'service' as const,
   manualReason: 'Consulting delivered without a sales order',
   lines: [
     {
@@ -275,6 +276,7 @@ describe('manual invoice (done check 1, golden case)', () => {
       issueDate: null,
       npr: null,
       salesOrderId: null,
+      supplyType: 'service' as const,
       manualReason: 'Consulting delivered without a sales order',
       totals: {
         subtotal: '1880000.00',

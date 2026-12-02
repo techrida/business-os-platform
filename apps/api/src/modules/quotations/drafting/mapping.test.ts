@@ -42,6 +42,7 @@ const T0 = new Date('2026-11-01T08:00:00.000Z');
 const T1 = new Date('2026-11-02T09:30:00.000Z');
 
 const quotation = (over: Partial<QuotationRow> = {}): QuotationRow => ({
+  supplyType: null,
   id: QUOTATION,
   tenantId: TENANT,
   organizationId: ORG,
@@ -121,6 +122,9 @@ const version = (over: Partial<VersionRow> = {}): VersionRow => ({
 });
 
 const line = (lineNo: number, over: Partial<LineRow> = {}): LineRow => ({
+  supplyKind: null,
+  hsCode: null,
+  hsDescription: null,
   id: id(100 + lineNo),
   tenantId: TENANT,
   organizationId: ORG,

@@ -136,6 +136,9 @@ const head = (over: Partial<QuotationVersionRow> = {}): SubmitHead => ({
 
 /** Rows exactly as Postgres returns them: numeric at full column scale. */
 const storedLine = (over: Partial<QuotationLineRow> = {}): QuotationLineRow => ({
+  supplyKind: null,
+  hsCode: null,
+  hsDescription: null,
   id: id(100),
   tenantId: TENANT,
   organizationId: ORG,

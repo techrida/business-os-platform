@@ -368,6 +368,7 @@ async function draft(
   discount?: Discount,
 ): Promise<{ quotationId: string; versionId: string; rowVersion: number }> {
   const body: CreateQuotationBody = {
+    supplyType: 'service',
     opportunityId: f.opportunityId,
     currency: 'NPR',
     issueDate: GOLDEN_ISSUE_DATE,
@@ -594,6 +595,7 @@ describe('quotation approval: submit', () => {
     const tiny = async (unitPrice: string) => {
       const created = await drafting.create(
         {
+          supplyType: 'service',
           opportunityId: f.opportunityId,
           currency: 'NPR',
           issueDate: GOLDEN_ISSUE_DATE,

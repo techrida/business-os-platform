@@ -223,6 +223,7 @@ const statusOf = (e: unknown): number => (e as HttpException).getStatus();
 const manualBody = (currency: 'NPR' | 'USD' = 'NPR') => ({
   customerId: f.customerPartyId,
   currency,
+  supplyType: 'service' as const,
   manualReason: 'Consulting delivered without a sales order',
   lines: [
     {

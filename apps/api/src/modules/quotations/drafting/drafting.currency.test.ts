@@ -130,6 +130,7 @@ const refuse = (_scope: unknown, currency: string | null | undefined) =>
 const allow = () => Promise.resolve();
 
 const createBody = (currency: CreateQuotationBody['currency']): CreateQuotationBody => ({
+  supplyType: 'service',
   opportunityId: OPPORTUNITY,
   currency,
   issueDate: '2026-11-19',

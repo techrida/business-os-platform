@@ -71,6 +71,7 @@ const line = {
 const manualBody = (currency: 'NPR' | 'INR' | 'USD') => ({
   customerId: '40000000-0000-4000-8000-000000000001',
   currency,
+  supplyType: 'service' as const,
   manualReason: 'One-off work',
   lines: [line],
 });

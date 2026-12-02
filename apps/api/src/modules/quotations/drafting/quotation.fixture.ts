@@ -196,6 +196,7 @@ export function goldenCreateBody(
   overrides: Partial<CreateQuotationBody> = {},
 ): CreateQuotationBody {
   return {
+    supplyType: 'service',
     opportunityId: f.opportunityId,
     currency: 'NPR',
     issueDate: GOLDEN_ISSUE_DATE,

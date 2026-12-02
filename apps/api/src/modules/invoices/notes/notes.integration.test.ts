@@ -190,6 +190,7 @@ async function issuedInvoice(): Promise<string> {
     {
       customerId: f.customerPartyId,
       currency: 'NPR',
+      supplyType: 'service' as const,
       manualReason: 'Consulting delivered without a sales order',
       lines: [
         {
@@ -229,7 +230,7 @@ const typedLine = (description: string, quantity: string, unitPrice: string, tax
 async function issuedInvoiceOf(lines: TypedLine[]): Promise<string> {
   as(U.acc, 'accountant');
   const draft = await drafting.draftManual(
-    { customerId: f.customerPartyId, currency: 'NPR', manualReason: 'Several lines', lines },
+    { supplyType: 'service', customerId: f.customerPartyId, currency: 'NPR', manualReason: 'Several lines', lines },
     key(),
   );
   const id = draft.invoice.id;
@@ -456,6 +457,7 @@ describe('credit notes: the credit cap (done check 7)', () => {
       {
         customerId: f.customerPartyId,
         currency: 'NPR',
+        supplyType: 'service' as const,
         manualReason: 'Not issued yet',
         lines: [
           {
@@ -737,6 +739,7 @@ describe("debit notes fall due on the customer's payment terms (TR-Q12c)", () =>
         {
           customerId: f.customerPartyId,
           currency: 'NPR',
+          supplyType: 'service' as const,
           manualReason: 'Consulting on 30 days credit',
           dueDate,
           lines: [typedLine('Implementation', '1', '250.00', f.taxCodeVat13Id)],
@@ -876,6 +879,7 @@ describe('the creator of a note may not issue it (TR-Q12f)', () => {
         {
           customerId: f.customerPartyId,
           currency: 'NPR',
+          supplyType: 'service' as const,
           manualReason: 'Drafted and issued by Finance',
           lines: [typedLine('Support', '1', '100.00', f.taxCodeVat13Id)],
         },
