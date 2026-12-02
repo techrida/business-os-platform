@@ -60,6 +60,7 @@ import { CurrencyEnabledService } from '../../platform/settings/currency-enabled
 import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
+import { NoteDraftingService } from '../invoices/notes/note-drafting.service';
 import { InvoiceDraftingService } from '../invoices/invoice-drafting.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { LeadLostReasonsService } from '../leads/lost-reasons.service';
@@ -2073,6 +2074,7 @@ describe('SalesOrdersService.detail held invoices (audit #7)', () => {
       const [row] = await tx
         .insert(invoices)
         .values({
+          supplyType: detail.order.supplyType,
           tenantId: scopeA.tenantId,
           organizationId: scopeA.organizationId,
           kind: 'tax_invoice',
@@ -2246,6 +2248,177 @@ describe('saved reach on sales orders (U20a phase 2)', () => {
 });
 
 // --------------------------------------------------------------------------------------- lock order
+
+it('carries classification through acceptance, the schedule invoice and its credit with identical totals', async () => {
+  const audit = new AuditService(db);
+  const auth = authz as unknown as AuthzService;
+  const ledger = new LedgerService();
+  const invoicing = new InvoiceDraftingService(
+    db,
+    auth,
+    audit,
+    caller,
+    ledger,
+    new CurrencyEnabledService(settings),
+    () => NOW,
+  );
+  const notes = new NoteDraftingService(db, auth, audit, caller, ledger, invoicing, () => NOW);
+  const totals = [];
+  for (const supplyType of [null, 'mixed', 'goods'] as const) {
+    current.grants = grantsOf('sales');
+    const line = {
+      description: 'Hardware',
+      uom: 'roll',
+      quantity: '1',
+      unitPrice: '1000',
+      taxCodeId: f.taxCodeVat13Id,
+    };
+    const opportunityId = await seedOpportunity();
+    let q: QuotationDto;
+    if (supplyType === null) {
+      // A pre-classification draft has no type. Save its lines through the normal draft editor.
+      const [id, vid] = await withTx(db, scopeA, systemActor('legacy'), async (tx) => {
+        const [head] = await tx
+          .insert(quotations)
+          .values({
+            ...scopeA,
+            number: 'QT-' + randomUUID(),
+            customerPartyId: f.customerPartyId,
+            opportunityId,
+            ownerUserId: f.ownerUserId,
+          })
+          .returning();
+        const [version] = await tx
+          .insert(quotationVersions)
+          .values({
+            ...scopeA,
+            quotationId: head!.id,
+            revisionNo: 1,
+            currency: 'NPR',
+            issueDate: GOLDEN_ISSUE_DATE,
+            validUntil: '2026-12-09',
+          })
+          .returning();
+        await tx
+          .update(quotations)
+          .set({ currentVersionId: version!.id })
+          .where(eq(quotations.id, head!.id));
+        return [head!.id, version!.id] as const;
+      });
+      await drafting.updateDraft(id, vid, {
+        expectedVersion: 1,
+        lines: [line, { ...line, description: 'Installation' }],
+      });
+      q = (await drafting.detail(id)).quotation;
+    } else
+      q = await drafting.create(
+        {
+          opportunityId,
+          currency: 'NPR',
+          issueDate: GOLDEN_ISSUE_DATE,
+          validUntil: '2026-12-09',
+          ...(supplyType === 'mixed' ? {} : { supplyType }),
+          lines: [
+            { ...line, kind: 'goods', hsCode: '84713000' },
+            {
+              ...line,
+              description: 'Installation',
+              ...(supplyType === 'mixed' ? { kind: 'service' } : {}),
+            },
+          ],
+        },
+        randomUUID(),
+      );
+    expect(q.supplyType).toBe(supplyType);
+    const quotationTotals = (await drafting.detail(q.id)).versions[0]!.totals;
+    const version = await sendQuotation(q);
+    await recorder.record(
+      q.id,
+      q.currentVersionId,
+      {
+        outcome: 'accepted',
+        decidedOn: DECIDED_ON,
+        evidenceKinds: ['signed_quote'],
+        expectedVersion: version,
+      },
+      randomUUID(),
+    );
+    current.grants = grantsOf('accountant');
+    const so = await confirm(q);
+    expect(so.order.supplyType).toBe(supplyType);
+    expect(so.lines[0]?.hsCode).toBe(supplyType === null ? null : '84713000');
+    const suggestions = () =>
+      db
+        .execute<{ id: string }>(
+          sql`select id from app.sales_line_suggestions where tenant_id=${f.tenantId} order by id`,
+        )
+        .then((r) => r.rows);
+    const before = await suggestions();
+    const policy = (mode: 'required' | 'optional') =>
+      withTx(db, scopeA, systemActor('hs-policy'), (tx) =>
+        settings.set(tx, 'tax.hs_code', { mode }),
+      );
+    await policy('required');
+    const invoice = await invoicing.draftFromSchedule(
+      { scheduleLineId: so.schedule[0]!.id },
+      randomUUID(),
+    );
+    const lump = { kind: supplyType === 'mixed' ? null : supplyType, hsCode: null };
+    expect(invoice.invoice.supplyType).toBe(supplyType);
+    expect(invoice.lines[0]).toMatchObject(lump);
+    const id = invoice.invoice.id;
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      await tx.execute(
+        sql`update app.invoices set status='approved',version=version+1 where id=${id}`,
+      );
+      await tx.execute(sql`update app.invoices set status='issued',number=${'INV-' + id},seq=${70000 + totals.length},fiscal_year='2083/84',
+        issue_date='2026-11-20',issue_date_bs='2083-08-05',due_date='2026-12-20',fx_rate=1,amount_npr=total,
+        seller_snapshot='{}',buyer_snapshot='{}',content_hash=sha256('test'::bytea),issued_at=now(),version=version+1 where id=${id}`);
+    });
+    current.grants = grantsOf('finance');
+    const credit = await notes.draftCreditNote(
+      { originalInvoiceId: id, reason: 'Return', lines: [{ originalLineNo: 1, quantity: '1' }] },
+      randomUUID(),
+    );
+    expect(credit.invoice.supplyType).toBe(supplyType);
+    expect(credit.lines[0]).toMatchObject(lump);
+    expect(await suggestions()).toEqual(before);
+    current.grants = grantsOf('accountant');
+    totals.push(
+      JSON.stringify([
+        quotationTotals,
+        so.order.totals,
+        invoice.invoice.totals,
+        credit.invoice.totals,
+      ]),
+    );
+    await policy('optional');
+    if (supplyType === null) continue;
+    const proformaBody = {
+      customerId: f.customerPartyId,
+      currency: 'NPR' as const,
+      salesOrderId: so.order.id,
+      lines: [
+        { ...line, kind: supplyType === 'goods' ? ('goods' as const) : ('service' as const) },
+      ],
+    };
+    const proforma = await invoicing.draftProforma(proformaBody, randomUUID());
+    expect(proforma.invoice.supplyType).toBe(supplyType);
+    await expect(
+      invoicing.draftProforma(
+        { ...proformaBody, supplyType: supplyType === 'goods' ? 'service' : 'goods' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ status: 422, response: { code: 'supply_type_mismatch' } });
+    current.grants = grantsOf('finance');
+    const debit = await notes.draftDebitNote(
+      { originalInvoiceId: id, reason: 'Extra work', lines: proformaBody.lines },
+      randomUUID(),
+    );
+    expect(debit.invoice.supplyType).toBe(supplyType);
+  }
+  expect(new Set(totals).size).toBe(1);
+});
 
 describe('confirm and a draft of the advance line at once (lock order)', () => {
   it('serialises on the sales order: the confirm commits, then the advance invoice is drafted', async () => {
@@ -2734,9 +2907,9 @@ describe('credit hold at the hand-over to a sales order (F1-Q20, F1-Q26)', () =>
       await withTx(db, scopeA, systemActor('test'), async (tx) => {
         await tx.execute(sql`
           INSERT INTO app.invoices (id, tenant_id, organization_id, kind, status, customer_party_id, sales_order_id,
-                                    currency, subtotal, taxable_vat_amount, tax_amount, total)
+                                    currency, subtotal, taxable_vat_amount, tax_amount, total, supply_type)
           VALUES (${invoiceId}, ${f.tenantId}, ${scopeA.organizationId}, 'tax_invoice', 'draft', ${party},
-                  ${orderId}, ${currency}, ${subtotal}, ${subtotal}, ${tax}, ${total})`);
+                  ${orderId}, ${currency}, ${subtotal}, ${subtotal}, ${tax}, ${total}, 'service')`);
         await tx.execute(
           sql`UPDATE app.invoices SET status = 'approved', version = version + 1 WHERE id = ${invoiceId}`,
         );
