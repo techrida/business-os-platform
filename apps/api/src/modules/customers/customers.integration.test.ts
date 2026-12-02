@@ -827,6 +827,21 @@ describe('a caller from another tenant', () => {
 });
 
 describe('contacts', () => {
+  it('stores a pasted e-mail without the whitespace around it', async () => {
+    const customer = await createCustomer();
+    const post = await request(baseUrl)
+      .post(`/v1/customers/${customer.id}/contacts`)
+      .set('Idempotency-Key', newKey())
+      .send({ country: 'NP', fullName: 'Anil Shrestha', email: ' Anil@Example.COM \n' });
+    expect(post.status, JSON.stringify(post.body)).toBe(201);
+    expect(ContactDtoSchema.parse(post.body).email).toBe('anil@example.com');
+    const [row] = await db
+      .select({ emailNorm: customerContacts.emailNorm })
+      .from(customerContacts)
+      .where(eq(customerContacts.id, (post.body as { id: string }).id));
+    expect(row).toEqual({ emailNorm: 'anil@example.com' });
+  });
+
   it('creates a contact with a lower-cased e-mail and lists it, the primary one first', async () => {
     const customer = await createCustomer();
     const post = (body: object) =>
