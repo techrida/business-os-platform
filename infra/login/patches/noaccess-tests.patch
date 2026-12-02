@@ -1,0 +1,78 @@
+diff --git i/apps/login/src/lib/server/oidc.test.ts w/apps/login/src/lib/server/oidc.test.ts
+index 8e5729d..96774c8 100644
+--- i/apps/login/src/lib/server/oidc.test.ts
++++ w/apps/login/src/lib/server/oidc.test.ts
+@@ -288,4 +288,40 @@ describe("loginWithOIDCAndSession", () => {
+       expect(result.redirect).toContain("/signedin");
+     }
+   });
++
++  it.each([
++    ["GrantRequired", "[permission_denied] Errors.User.GrantRequired (OIDC-foSyH49RvL)"],
++    ["ProjectRequired", "[permission_denied] Errors.User.ProjectRequired (OIDC-foSyH49RvL)"],
++  ])("should send a user refused with %s to the no-access page", async (_, message) => {
++    vi.mocked(sessionModule.isSessionValid).mockResolvedValue(true);
++    vi.mocked(zitadelModule.createCallback).mockRejectedValue({ code: 7, message });
++
++    const result = await loginWithOIDCAndSession({
++      serviceUrl: mockServiceUrl,
++      authRequest: mockAuthRequest,
++      sessionId: mockSessionId,
++      sessions: mockSessions,
++      sessionCookies: mockCookies,
++    });
++
++    expect(result).toEqual({ redirect: "/no-access?requestId=oidc_auth-123" });
++  });
++
++  it.each([
++    ["another permission error", { code: 7, message: "[permission_denied] Errors.PermissionDenied (AUTH-5mWD2)" }],
++    ["the grant key with another code", { code: 13, message: "[internal] Errors.User.GrantRequired (OIDC-foSyH49RvL)" }],
++  ])("should keep the unknown error for %s", async (_, error) => {
++    vi.mocked(sessionModule.isSessionValid).mockResolvedValue(true);
++    vi.mocked(zitadelModule.createCallback).mockRejectedValue(error);
++
++    const result = await loginWithOIDCAndSession({
++      serviceUrl: mockServiceUrl,
++      authRequest: mockAuthRequest,
++      sessionId: mockSessionId,
++      sessions: mockSessions,
++      sessionCookies: mockCookies,
++    });
++
++    expect(result).toEqual({ error: "Unknown error occurred" });
++  });
+ });
+diff --git i/apps/login/src/lib/server/saml.test.ts w/apps/login/src/lib/server/saml.test.ts
+index b5ddd02..98523d7 100644
+--- i/apps/login/src/lib/server/saml.test.ts
++++ w/apps/login/src/lib/server/saml.test.ts
+@@ -113,4 +113,28 @@ describe("loginWithSAMLAndSession", () => {
+     expect(loginnameModule.sendLoginname).not.toHaveBeenCalled();
+     expect(zitadelModule.createResponse).not.toHaveBeenCalled();
+   });
++
++  it("should send a user refused with GrantRequired to the no-access page", async () => {
++    vi.mocked(sessionModule.isSessionValid).mockResolvedValue(true);
++    vi.mocked(zitadelModule.createResponse).mockRejectedValue({
++      code: 7,
++      message: "[permission_denied] Errors.User.GrantRequired (SAML-foSyH49RvL)",
++    });
++
++    const result = await login();
++
++    expect(result).toEqual({ redirect: "/no-access?requestId=saml_saml-123" });
++  });
++
++  it("should keep the unknown error for another permission error", async () => {
++    vi.mocked(sessionModule.isSessionValid).mockResolvedValue(true);
++    vi.mocked(zitadelModule.createResponse).mockRejectedValue({
++      code: 7,
++      message: "[permission_denied] Errors.PermissionDenied (AUTH-5mWD2)",
++    });
++
++    const result = await login();
++
++    expect(result).toEqual({ error: "Unknown error occurred" });
++  });
+ });
