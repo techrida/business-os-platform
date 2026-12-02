@@ -299,7 +299,7 @@ describe('the discount percent and amount', () => {
       });
     });
     const { box, form, container } = await mount(action);
-    await click(container.querySelector('input[value="service"]'));
+    await click(container.querySelector('[role="radio"][value="service"]'));
     await fill(box('Unit (line'), 'pcs');
     await blur(box('Unit (line'));
     await fill(box('Unit price (NPR)'), '5000');
