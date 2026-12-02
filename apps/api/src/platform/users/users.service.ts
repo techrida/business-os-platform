@@ -46,6 +46,12 @@ const FLAG_AUDIT_SKEW_MS = 60_000;
 /** At most this many 500-row pages of audit rows are read for the flag reasons; past it the rest show no reason. */
 const FLAG_REASON_MAX_PAGES = 20;
 
+/** Checks the caller may cancel this invite, in the given transaction; `carriesRoles` when the invite grants roles. */
+export type CancelAccessCheck = (
+  tx: DbTransaction,
+  invite: { carriesRoles: boolean },
+) => Promise<void>;
+
 @Injectable()
 export class UsersService extends UserDirectory {
   private readonly logger = new Logger(UsersService.name);
@@ -400,6 +406,7 @@ export class UsersService extends UserDirectory {
   /**
    * Cancels the invite of a person who has not accepted it, under the tenant's identity lease:
    *   (A) short READ_ONLY tx: the row is a staff user of the tenant (404) and still `invited` (409 invite_accepted).
+   *       `assertAccess` learns whether the invite carries roles: cancelling those needs the grant that sent them.
    *   (B) ZITADEL, no tx open: deletes the user unless they already have a sign-in method (409).
    *   (C) short tx: re-reads the row under its lock, then deletes it with its roles and memberships (or closes it when a
    *       record points at the person), audited, and bumps the authz version.
@@ -411,7 +418,7 @@ export class UsersService extends UserDirectory {
     scope: TxScope,
     actor: Actor,
     userId: string,
-    assertAccess?: (tx: DbTransaction) => Promise<void>,
+    assertAccess?: CancelAccessCheck,
   ): Promise<void> {
     return withFounderRemovalLease(
       this.store,
@@ -426,7 +433,7 @@ export class UsersService extends UserDirectory {
     scope: TxScope,
     actor: Actor,
     userId: string,
-    assertAccess?: (tx: DbTransaction) => Promise<void>,
+    assertAccess?: CancelAccessCheck,
   ): Promise<void> {
     const target = await withTx(
       this.db,
@@ -434,13 +441,16 @@ export class UsersService extends UserDirectory {
       actor,
       async (tx) => {
         await lockAccessRevision(tx, scope.tenantId);
-        if (assertAccess) await assertAccess(tx);
         const org = await this.store.staffIdpOrgOf(scope.tenantId, tx);
         const found = await this.store.findById(tx, scope, userId);
         if (!org || !found || found.idpOrgId !== org.idpOrgId) {
+          if (assertAccess) await assertAccess(tx, { carriesRoles: false });
           throw new NotFoundException('User not found');
         }
-        return { ...found, zitadelOrgId: org.zitadelOrgId };
+        // Role sets take the same lease, so the roles read here still hold in (C).
+        const carriesRoles = (await this.store.rolesOf(tx, scope.tenantId, userId)).length > 0;
+        if (assertAccess) await assertAccess(tx, { carriesRoles });
+        return { ...found, zitadelOrgId: org.zitadelOrgId, carriesRoles };
       },
       READ_ONLY,
     );
@@ -458,7 +468,7 @@ export class UsersService extends UserDirectory {
       async (tx) => {
         await lockAccessRevision(tx, scope.tenantId);
         await assertFounderLeaseHeld(tx);
-        if (assertAccess) await assertAccess(tx);
+        if (assertAccess) await assertAccess(tx, { carriesRoles: target.carriesRoles });
         const current = await this.store.findById(tx, scope, userId, true);
         if (!current || current.idpOrgId !== target.idpOrgId) return;
         if (current.status !== 'invited') {

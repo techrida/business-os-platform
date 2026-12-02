@@ -234,8 +234,13 @@ export class AdminUsersController {
     if (!canCancelInvite()) throw new ForbiddenException('Forbidden');
     const { scope, actor } = requestTx();
     await zitadelCall(() =>
-      this.users.cancelInvite(scope, actor, id, async (tx) => {
+      this.users.cancelInvite(scope, actor, id, async (tx, { carriesRoles }) => {
         await assertLiveGrant(tx, this.liveGrants, scope, actor, INVITE_PERMISSION);
+        // Sending an invite with roles needs admin.roles.write, so cancelling one does too.
+        if (carriesRoles) {
+          this.authz.assert('admin.roles.write');
+          await assertLiveGrant(tx, this.liveGrants, scope, actor, 'admin.roles.write');
+        }
       }),
     );
     await this.authz.invalidate(scope.tenantId, scope.organizationId);
