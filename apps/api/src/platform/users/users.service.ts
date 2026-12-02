@@ -19,6 +19,7 @@ import { UserDirectory } from '../authz/user-directory';
 import { AuditService } from '../audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { type Actor, READ_ONLY, type TxOptions, type TxScope, withTx } from '../db/tx';
+import { isOpenInvite } from './open-invite';
 import { type InvitedUser, type InviteInput, type ResolvedUser, UserMirror } from './user-mirror';
 import {
   assertFounderLeaseHeld,
@@ -543,7 +544,7 @@ export class UsersService extends UserDirectory {
     do {
       const page = await this.zitadel.listUsers(zitadelOrgId, cursor);
       const hit = page.users.find((u) => u.email?.toLowerCase() === wanted);
-      if (hit) return hit.status === 'invited' ? hit : null;
+      if (hit) return (await isOpenInvite(this.zitadel, hit)) ? hit : null;
       cursor = page.nextCursor;
     } while (cursor !== null);
     return null;

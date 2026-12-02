@@ -1110,9 +1110,8 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       'createHuman:rollback@techrida.test',
       `setGrants:sales:${zId}`,
       `sendInviteCode:${zId}`,
-      // The close: deactivate is refused for an invited identity, so it is locked instead (best effort).
-      `getUser:${zId}`,
-      `lock:${zId}`,
+      // The close: ZITADEL reports the new identity active, so it is deactivated.
+      `deactivate:${zId}`,
     ]);
     // A flagged, role-less row stands in for the failed invite: the person cannot be opened by a sync or a sign-in.
     const row = await store.findByZitadelId(db, zId);
@@ -1724,7 +1723,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     ).rejects.toThrow('placement boom');
 
     const zId = `z-new-${f.zitadelOrgId}-1`;
-    expect(zitadel.users.get(zId)).toMatchObject({ status: 'inactive', locked: true });
+    expect(zitadel.users.get(zId)).toMatchObject({ status: 'inactive' });
     expect(zitadel.grants.get(zId)).toEqual(['sales']);
     // An admin puts the identity back as an open invite in the console; the retry then reuses it.
     Object.assign(zitadel.users.get(zId)!, { status: 'active', locked: false });

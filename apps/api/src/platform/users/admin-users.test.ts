@@ -68,6 +68,11 @@ class RepairableZitadel {
   failSetGrantsOnce = false;
   pageSize = 1; // one user per page, so finding the user has to walk the pages
   private seq = 0;
+  /** Users with a password, passkey, second factor or IdP link (ListAuthenticationMethodTypes is not empty). */
+  enrolled = new Set<string>();
+  hasSignInMethod(id: string) {
+    return Promise.resolve(this.enrolled.has(id));
+  }
 
   createHuman(orgId: string, input: CreateHumanInput) {
     this.createCalls += 1;
@@ -766,6 +771,7 @@ describe('inviting again after a half-finished invite', () => {
       status: 'active',
       createdAt: null,
     });
+    zitadel.enrolled.add('z-active');
 
     await expect(
       asAdmin(both, () => controller.invite({ ...NEW_USER, roles: ['founder'] })),

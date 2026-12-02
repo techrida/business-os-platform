@@ -44,6 +44,10 @@ export const ZITADEL_ENDPOINTS = {
   // VERIFIED at v4.20.8 (2026-12-03, local instance): user v2 CreateInviteCode with body { userId, sendCode: { urlTemplate } }
   // mails the invite with that link.
   createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
+  // UNVERIFIED with this client's PAT: user v2 ListAuthenticationMethodTypes, body { userId }, response
+  // { authMethodTypes }. At v4.20.8 the list holds PASSWORD once a password is set, each passkey or second factor,
+  // and IDP for each identity-provider link; a human who never accepted the invite has none.
+  listAuthenticationMethodTypes: '/zitadel.user.v2.UserService/ListAuthenticationMethodTypes',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
   listAuthorizations: '/zitadel.authorization.v2.AuthorizationService/ListAuthorizations',
   createAuthorization: '/zitadel.authorization.v2.AuthorizationService/CreateAuthorization',
@@ -292,6 +296,8 @@ const CARRY_OVER = [
 ] as const;
 const ErrorShape = z.object({ code: Str.optional(), message: Str.optional() });
 
+const AuthMethodTypesResponse = z.object({ authMethodTypes: z.array(Str).default([]) });
+
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
   if (!result.success) {
@@ -378,6 +384,20 @@ export class ZitadelAdminClient {
       if (error instanceof ZitadelHttpError && error.status === 404) return null;
       throw error;
     }
+  }
+
+  /**
+   * Whether the user can sign in some way: a password, a passkey or second factor, or an identity-provider link.
+   * False for an invited human who never accepted. ZITADEL's user state cannot tell: v2 CreateUser makes a user
+   * USER_STATE_ACTIVE at once.
+   */
+  async hasSignInMethod(zitadelUserId: string): Promise<boolean> {
+    const res = parse(
+      AuthMethodTypesResponse,
+      await this.post(ZITADEL_ENDPOINTS.listAuthenticationMethodTypes, { userId: zitadelUserId }),
+      'ListAuthenticationMethodTypes',
+    );
+    return res.authMethodTypes.length > 0;
   }
 
   /**
