@@ -2045,6 +2045,23 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     expect(store.users.find((u) => u.id === INVITEE)).toBeUndefined();
   });
 
+  it.each([
+    ['holds Founder', () => store.roles.set(INVITEE, ['founder'])],
+    ['made a request', () => store.signedIn.add(INVITEE)],
+  ] as const)(
+    'refuses 409 an active row that %s, even with no sign-in method, without touching ZITADEL',
+    async (_label, mark) => {
+      addInvitee({ status: 'active' });
+      mark();
+
+      expect(((await cancel()) as ConflictException).getResponse()).toMatchObject({
+        code: 'invite_accepted',
+      });
+      expect(zitadel.deleted).toEqual([]);
+      expect(zitadel.statusCalls).toEqual([]);
+    },
+  );
+
   it('refuses 409 an invited row whose ZITADEL user already has a sign-in method, deleting nothing', async () => {
     addInvitee();
     zitadel.enrolled.add(`z-${INVITEE}`);
