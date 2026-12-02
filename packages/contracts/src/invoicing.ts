@@ -337,15 +337,14 @@ export type CreateManualInvoiceBody = Omit<
   supplyType?: z.infer<typeof SupplyTypeSchema> | undefined;
 };
 
-export const CreateProformaBodySchema = z
-  .strictObject({
-    supplyType: SupplyTypeSchema.optional(),
-    customerId: z.guid(),
-    currency: CurrencySchema,
-    salesOrderId: z.guid().optional(),
-    dueDate: isoDate.optional(),
-    lines: z.array(InvoiceLineInputSchema).min(1).max(200),
-  });
+export const CreateProformaBodySchema = z.strictObject({
+  supplyType: SupplyTypeSchema.optional(),
+  customerId: z.guid(),
+  currency: CurrencySchema,
+  salesOrderId: z.guid().optional(),
+  dueDate: isoDate.optional(),
+  lines: z.array(InvoiceLineInputSchema).min(1).max(200),
+});
 export type CreateProformaBody = z.infer<typeof CreateProformaBodySchema>;
 
 /** Edit a draft or returned invoice. Dates, number and totals are not editable: the server computes them. */
