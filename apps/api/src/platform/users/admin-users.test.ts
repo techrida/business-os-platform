@@ -1720,6 +1720,22 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
     });
   });
 
+  it.each([
+    ['a Founder', () => store.roles.set(STAFF, ['founder'])],
+    ['someone who made a request', () => store.signedIn.add(STAFF)],
+  ] as const)(
+    'reactivates %s with no sign-in method as active, never as a cancellable invitation',
+    async (_label, mark) => {
+      addUser(STAFF, { status: 'inactive' });
+      zitadel.enrolled.delete(`z-${STAFF}`);
+      mark();
+
+      expect(await act('reactivate', STAFF)).toBeNull();
+
+      expect(store.users.find((u) => u.id === STAFF)?.status).toBe('active');
+    },
+  );
+
   it('reactivates a deactivated person who never enrolled as invited, so their invitation can still be cancelled', async () => {
     addUser(STAFF, { status: 'inactive' });
     zitadel.enrolled.delete(`z-${STAFF}`);
@@ -2073,6 +2089,29 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
       expect(store.users.find((u) => u.id === INVITEE)?.status).toBe(status);
     },
   );
+
+  it('never re-enables an identity an admin disabled in ZITADEL: an active row with an inactive, enrolled user is refused untouched', async () => {
+    addInvitee({ status: 'active' });
+    zitadel.users.get(`z-${INVITEE}`)!.status = 'inactive';
+    zitadel.enrolled.add(`z-${INVITEE}`);
+
+    expect(((await cancel()) as ConflictException).getResponse()).toMatchObject({
+      code: 'invite_accepted',
+    });
+    expect(zitadel.statusCalls).toEqual([]);
+    expect(zitadel.users.get(`z-${INVITEE}`)?.status).toBe('inactive');
+    expect(zitadel.deleted).toEqual([]);
+  });
+
+  it('never cancels a service (machine) user, whatever its sign-in methods', async () => {
+    addInvitee({ status: 'active' });
+    zitadel.users.get(`z-${INVITEE}`)!.machine = true;
+
+    expect(await cancel()).toBeInstanceOf(NotFoundException);
+    expect(zitadel.deleted).toEqual([]);
+    expect(zitadel.statusCalls).toEqual([]);
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('active');
+  });
 
   it('cancels an active row whose person never enrolled (deactivated, then reactivated before accepting)', async () => {
     addInvitee({ status: 'active' });
