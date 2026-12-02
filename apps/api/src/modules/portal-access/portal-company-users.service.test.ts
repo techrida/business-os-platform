@@ -271,4 +271,45 @@ describe('company user management', () => {
     });
     expect(z.statusCalls).toEqual([]);
   });
+
+  describe('an invited user ZITADEL already reports as active', () => {
+    // ZITADEL v4.20.8 projects a user made by v2 CreateUser as USER_STATE_ACTIVE from the start; nothing marks an
+    // open invite in its state. Only the local row knows the person has not signed in yet.
+    const invitee = {
+      dto: {
+        ...colleague.dto,
+        id: 'invitee',
+        email: 'invitee@acme.test',
+        status: 'invited',
+      },
+      zitadelUserId: 'z-invitee',
+      status: 'invited',
+    } satisfies CompanyUser;
+
+    beforeEach(() => {
+      records = [admin, colleague, invitee];
+      z.users.set(invitee.zitadelUserId, {
+        id: invitee.zitadelUserId,
+        orgId: org.zitadelOrgId,
+        email: invitee.dto.email,
+        status: 'active',
+        displayName: invitee.dto.displayName,
+        createdAt: null,
+      });
+      z.grants.set(invitee.zitadelUserId, ['customer_user']);
+    });
+
+    it('keeps them invited when their role changes', async () => {
+      const result = await service.update(invitee.dto.id, { role: 'customer_admin' });
+
+      expect(z.grants.get(invitee.zitadelUserId)).toEqual(['customer_admin']);
+      expect(session.finishUpdate).toHaveBeenCalledWith(
+        invitee,
+        'customer_admin',
+        'invited',
+        expect.any(Array),
+      );
+      expect(result).toMatchObject({ role: 'customer_admin', status: 'invited' });
+    });
+  });
 });
