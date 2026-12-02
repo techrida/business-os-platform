@@ -2164,6 +2164,15 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     expect(zitadel.deleted).toEqual([]);
   });
 
+  it('reports canCancelInviteWithRoles in the summary only with admin.roles.write as well', async () => {
+    const yes = await asAdmin(['admin.users.read', 'admin.users.invite', 'admin.roles.write'], () =>
+      controller.summary(),
+    );
+    expect(yes.canCancelInviteWithRoles).toBe(true);
+    const no = await asAdmin(['admin.users.read', 'admin.users.invite'], () => controller.summary());
+    expect(no.canCancelInviteWithRoles).toBe(false);
+  });
+
   it('reports canCancelInvite in the summary to any holder of admin.users.invite', async () => {
     const yes = await asAdmin(['admin.users.read', 'admin.users.invite'], () =>
       controller.summary(),
