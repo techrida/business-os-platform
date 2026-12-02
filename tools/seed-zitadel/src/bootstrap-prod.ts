@@ -1263,8 +1263,9 @@ export async function firstAdminFromCli(
       : (await readText(passwordFile)).replace(/\r?\n$/, '');
   // Anything else unprintable would land in a password nobody can type at sign-in. Seen on crestiaOS: a warm sudo
   // cache left `sudo -S` its stdin line unread, so the password became "<sudo password>\n<admin password>".
+  // Unicode control characters (C0, DEL, C1) and the line and paragraph separators.
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  if (/[\u0000-\u001f\u007f]/.test(password)) {
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(password)) {
     throw new Error(
       'bootstrap-prod refused: admin password contains a line break or control character; pass exactly one line',
     );
