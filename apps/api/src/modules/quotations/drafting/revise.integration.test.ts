@@ -890,3 +890,37 @@ describe('cancelling an unsent revision gives the replaced version back', () => 
     expect(await versionRow(v1Id)).toMatchObject({ status: 'superseded' });
   });
 });
+
+it('copies the HS snapshot when repricing a revision after catalog deletion', async () => {
+  const body = goldenCreateBody(f);
+  await withTx(db, scopeA, systemActor('test'), (tx) =>
+    tx.execute(sql`
+    insert into app.hs_codes(tenant_id,code,description) values(${f.tenantId},'85176200','Network devices')`),
+  );
+  const q = await drafting.create(
+    {
+      ...body,
+      supplyType: 'goods',
+      lines: body.lines.map((line) => ({ ...line, hsCode: '85176200' })),
+    },
+    randomUUID(),
+  );
+  const expectedVersion = await advance(q.currentVersionId, 'approved');
+  await withTx(db, scopeA, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`delete from app.hs_codes where tenant_id=${f.tenantId} and code='85176200'`,
+    );
+    await tx.execute(sql`delete from app.sales_line_suggestions where tenant_id=${f.tenantId}`);
+  });
+  const revision = await service.revise(q.id, { reason: REASON, expectedVersion }, randomUUID());
+  for (const line of revision.lines)
+    expect(line).toMatchObject({
+      kind: 'goods',
+      hsCode: '85176200',
+      hsDescription: 'Network devices',
+    });
+  expect(
+    (await db.execute(sql`select id from app.sales_line_suggestions where tenant_id=${f.tenantId}`))
+      .rows,
+  ).toEqual([]);
+});
