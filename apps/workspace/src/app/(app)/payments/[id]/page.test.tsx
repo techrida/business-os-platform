@@ -243,6 +243,18 @@ describe('allocate panel on the detail page', () => {
     );
   });
 
+  it('sits under the payment overview, before the proof of payment and the NPR value', async () => {
+    asAccountant();
+    mocks.getPayment.mockResolvedValue(verifiedPayment());
+    const html = await render();
+    const overview = html.indexOf('>Payment overview<');
+    const allocate = html.indexOf('>Allocate this payment<');
+    expect(overview).toBeGreaterThan(-1);
+    expect(overview).toBeLessThan(allocate);
+    expect(allocate).toBeLessThan(html.indexOf('>Proof of payment<'));
+    expect(allocate).toBeLessThan(html.indexOf('>Value in NPR<'));
+  });
+
   it('follows the live grants: shown to a role granted payment.allocate, hidden from one it was taken from', async () => {
     mocks.getPayment.mockResolvedValue(verifiedPayment());
     mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['management'] });
