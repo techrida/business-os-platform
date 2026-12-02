@@ -269,3 +269,14 @@ describe('saveDraftAction', () => {
     });
   });
 });
+
+const classificationError = () => new ApiError(422, 'invalid lines', {
+  error: { code: 'line_classification', issues: [{ lineNo: 2, code: 'hs_code_required' }] },
+});
+
+it('rotates the create key after line classification fails', async () => {
+  api.createQuotation.mockRejectedValueOnce(classificationError());
+  const result = await saveDraftAction({ ...create, values: values() });
+  expect(result).toMatchObject({ ok: false, key: expect.any(String) });
+  expect(result).not.toMatchObject({ key: KEY });
+});
