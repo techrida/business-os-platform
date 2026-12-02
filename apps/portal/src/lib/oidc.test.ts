@@ -553,9 +553,10 @@ describe('OIDC state Valkey', () => {
       vi.spyOn(sessionRedis, 'set'),
       vi.spyOn(sessionRedis, 'get'),
       vi.spyOn(sessionRedis, 'getdel'),
+      vi.spyOn(sessionRedis, 'eval'),
     ];
     const oidcSet = vi.spyOn(redis, 'set');
-    const oidcGetdel = vi.spyOn(redis, 'getdel');
+    const oidcEval = vi.spyOn(redis, 'eval');
 
     const { url } = await beginLogin({ returnTo: '/' });
     const state = url.searchParams.get('state') as string;
@@ -565,7 +566,14 @@ describe('OIDC state Valkey', () => {
       new URL(`https://app.test/auth/callback?code=c&state=${state}`),
       'not-the-binding',
     ).catch(() => undefined);
-    expect(oidcGetdel).toHaveBeenCalledWith(`pt:oidc:${state}`);
+    expect(oidcEval).toHaveBeenCalledWith(
+      expect.any(String),
+      2,
+      `pt:oidc:${state}`,
+      `pt:oidc:redeem:${state}`,
+      'redeeming',
+      30,
+    );
     for (const spy of sessionCalls) expect(spy).not.toHaveBeenCalled();
   });
 
