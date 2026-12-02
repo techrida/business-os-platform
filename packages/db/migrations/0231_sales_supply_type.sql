@@ -39,8 +39,17 @@ LANGUAGE plpgsql SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE expected text;
 BEGIN
  IF TG_OP='UPDATE' THEN
-   expected := OLD.supply_type;
- ELSIF TG_TABLE_NAME='sales_orders' THEN
+   IF NEW.supply_type IS DISTINCT FROM OLD.supply_type THEN
+     RAISE EXCEPTION 'Document supply type mismatch' USING ERRCODE='check_violation', CONSTRAINT='supply_type_match';
+   END IF;
+   IF TG_TABLE_NAME='sales_orders' THEN
+     IF OLD.quotation_id IS NOT DISTINCT FROM NEW.quotation_id THEN RETURN NEW; END IF;
+   ELSIF OLD.sales_order_id IS NOT DISTINCT FROM NEW.sales_order_id
+     AND OLD.original_invoice_id IS NOT DISTINCT FROM NEW.original_invoice_id THEN
+     RETURN NEW;
+   END IF;
+ END IF;
+ IF TG_TABLE_NAME='sales_orders' THEN
    SELECT supply_type INTO expected FROM app.quotations WHERE tenant_id=NEW.tenant_id AND id=NEW.quotation_id FOR SHARE;
  ELSIF NEW.original_invoice_id IS NOT NULL THEN
    SELECT supply_type INTO expected FROM app.invoices WHERE tenant_id=NEW.tenant_id AND id=NEW.original_invoice_id;
