@@ -796,3 +796,17 @@ describe('detail settlement (no ar.read needed)', () => {
     expect(onDraft.openAmount).toBeNull();
   });
 });
+
+it('refuses a manual invoice unit outside the active list and stores its canonical spelling', async () => {
+  await withTx(db, scopeA, systemActor('unit-fixture'), tx => tx.execute(sql`insert into app.sales_units (tenant_id, code) values (${f.tenantId}, 'pcs') on conflict do nothing`));
+  const body = manualBody();
+  const create = (uom: string) => drafting.draftManual({
+    ...body, supplyType: 'goods', lines: [{ ...body.lines[0]!, uom }],
+  }, key());
+  await expect(create('parsec')).rejects.toMatchObject({
+    response: { code: 'line_classification', issues: [{ lineNo: 1, code: 'unit_not_in_list' }] },
+  });
+  const detail = await create('PCS');
+  expect(detail.invoice.supplyType).toBe('goods');
+  expect(detail.lines[0]).toMatchObject({ kind: 'goods', uom: 'pcs', hsCode: null });
+});
