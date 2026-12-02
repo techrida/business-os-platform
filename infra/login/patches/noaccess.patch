@@ -1,0 +1,77 @@
+diff --git i/apps/login/locales/de.json w/apps/login/locales/de.json
+index 7848d87..c0877ee 100644
+--- i/apps/login/locales/de.json
++++ w/apps/login/locales/de.json
+@@ -496,5 +496,11 @@
+     "couldNotClearSession": "Die Sitzung konnte nicht beendet werden. Bitte versuchen Sie es erneut.",
+     "secondFactorRequired": "Bestätigen Sie zuerst Ihren zweiten Faktor, um eine neue Authentifizierungsmethode einzurichten.",
+     "authenticatorNotAllowed": "Diese Authentifizierungsmethode ist für Ihre Organisation nicht erlaubt."
++  },
++  "noAccess": {
++    "title": "Kein Zugriff",
++    "heading": "Sie haben noch keinen Zugriff",
++    "description": "Ihr Konto hat noch keinen Zugriff auf Business OS. Bitten Sie Ihre Administration, Ihnen eine Rolle zuzuweisen.",
++    "switchAccount": "Mit einem anderen Konto anmelden"
+   }
+ }
+diff --git i/apps/login/locales/en.json w/apps/login/locales/en.json
+index 4179162..7593d0d 100644
+--- i/apps/login/locales/en.json
++++ w/apps/login/locales/en.json
+@@ -497,5 +497,11 @@
+     "couldNotClearSession": "Could not end the session. Please try again.",
+     "secondFactorRequired": "Verify your second factor first to set up a new authentication method.",
+     "authenticatorNotAllowed": "This authentication method is not allowed for your organization."
++  },
++  "noAccess": {
++    "title": "No access",
++    "heading": "You don't have access yet",
++    "description": "Your account doesn't have access to Business OS yet. Ask your administrator to give you a role.",
++    "switchAccount": "Sign in with a different account"
+   }
+ }
+diff --git i/apps/login/src/lib/server/oidc.ts w/apps/login/src/lib/server/oidc.ts
+index d36613c..2e29095 100644
+--- i/apps/login/src/lib/server/oidc.ts
++++ w/apps/login/src/lib/server/oidc.ts
+@@ -2,6 +2,7 @@ import "server-only";
+ 
+ import { isSafeRedirectUri } from "@/lib/client-utils";
+ import { Cookie } from "@/lib/server/cookies";
++import { isNoAccessError, noAccessUrl } from "@/lib/no-access";
+ import { isClassifiedError } from "@/lib/server/grpc/interceptors/error-classification";
+ import { reauthenticate } from "@/lib/server/reauthenticate";
+ import { isSessionValid } from "@/lib/server/session";
+@@ -70,6 +71,9 @@ export async function loginWithOIDCAndSession({
+       } catch (error: unknown) {
+         // handle already handled gracefully as these could come up if old emails with requestId are used (reset password, register emails etc.)
+         console.error(error);
++        if (isNoAccessError(error)) {
++          return { redirect: noAccessUrl(`oidc_${authRequest}`) };
++        }
+         if (isClassifiedError(error) && error.code === Code.FailedPrecondition) {
+           const loginSettings = await getLoginSettings({
+             serviceConfig,
+diff --git i/apps/login/src/lib/server/saml.ts w/apps/login/src/lib/server/saml.ts
+index 205e2ce..4a1775d 100644
+--- i/apps/login/src/lib/server/saml.ts
++++ w/apps/login/src/lib/server/saml.ts
+@@ -2,6 +2,7 @@ import "server-only";
+ 
+ import { isSafeRedirectUri } from "@/lib/client-utils";
+ import { Cookie } from "@/lib/server/cookies";
++import { isNoAccessError, noAccessUrl } from "@/lib/no-access";
+ import { isClassifiedError } from "@/lib/server/grpc/interceptors/error-classification";
+ import { reauthenticate } from "@/lib/server/reauthenticate";
+ import { isSessionValid } from "@/lib/server/session";
+@@ -87,6 +88,10 @@ export async function loginWithSAMLAndSession({
+         // handle already handled gracefully as these could come up if old emails with requestId are used (reset password, register emails etc.)
+         console.error(error);
+ 
++        if (isNoAccessError(error)) {
++          return { redirect: noAccessUrl(`saml_${samlRequest}`) };
++        }
++
+         if (isClassifiedError(error) && error.code === Code.FailedPrecondition) {
+           const loginSettings = await getLoginSettings({
+             serviceConfig,
