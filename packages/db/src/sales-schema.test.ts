@@ -5,6 +5,7 @@
 // (SQL only, like 0016's FKs onto S1 tables) and is asserted by sales.test.ts on Postgres.
 // No database needed: this reads 0020 and the billing-percent changes in 0042.
 // Run with: pnpm --filter @bos/db exec vitest run src/sales-schema.test.ts
+import { addClassificationShape } from './testing/classification-shape.js';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
@@ -107,6 +108,7 @@ function parseSql(text: string): Map<string, Shape> {
   )) {
     shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
   }
+  addClassificationShape(tables);
   return tables;
 }
 

@@ -3,6 +3,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { getTableConfig } from 'drizzle-orm/pg-core';
+import * as references from './schema/sales-reference.js';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
@@ -336,3 +338,32 @@ it('preserves document types and reference identities and enforces the HS tuple'
     ]);
   }
 });
+
+it.each(Object.values(references).map((table) => getTableConfig(table)))(
+  'matches the migrated columns, constraints and indexes for $name',
+  async (config) => {
+    const relation = [`app.${config.name}`];
+    const names = async (query: string) =>
+      (await app.query<{ name: string }>(query, relation)).rows.map((row) => row.name).sort();
+    expect(
+      await names(
+        'SELECT attname AS name FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped',
+      ),
+    ).toEqual(config.columns.map((column) => column.name).sort());
+    expect(
+      await names('SELECT conname AS name FROM pg_constraint WHERE conrelid=$1::regclass'),
+    ).toEqual(
+      [
+        `${config.name}_pkey`,
+        ...config.foreignKeys.map((key) => key.getName()),
+        ...config.uniqueConstraints.map((key) => key.getName()),
+        ...config.checks.map((check) => check.name),
+      ].sort(),
+    );
+    expect(
+      await names(
+        'SELECT c.relname AS name FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid=$1::regclass AND NOT EXISTS (SELECT FROM pg_constraint k WHERE k.conindid=i.indexrelid)',
+      ),
+    ).toEqual(config.indexes.map((index) => index.config.name).sort());
+  },
+);
