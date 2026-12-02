@@ -210,7 +210,7 @@ export function UserDialog({
             form={formId}
             disabled={saving || (action.kind === 'role' && role === action.user.role)}
           >
-            {saving ? 'Saving…' : submitLabel}
+            {saving ? (action.kind === 'cancel' ? 'Cancelling…' : 'Saving…') : submitLabel}
           </Button>
         </>
       }
