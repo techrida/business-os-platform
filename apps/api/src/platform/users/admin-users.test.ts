@@ -1168,6 +1168,8 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
       locked: over.lockReason !== undefined,
       createdAt: null,
     });
+    // Anyone past the invite has signed in at some point, so ZITADEL lists a sign-in method for them.
+    if ((over.status ?? 'active') !== 'invited') zitadel.enrolled.add(`z-${id}`);
   };
 
   const act = (
@@ -1716,6 +1718,25 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
       status: 'inactive',
       lockReason: 'admin',
     });
+  });
+
+  it('reactivates a deactivated person who never enrolled as invited, so their invitation can still be cancelled', async () => {
+    addUser(STAFF, { status: 'inactive' });
+    zitadel.enrolled.delete(`z-${STAFF}`);
+    const record = vi.spyOn(audit, 'record');
+
+    expect(await act('reactivate', STAFF)).toBeNull();
+
+    expect(zitadel.statusCalls).toEqual([`reactivate:z-${STAFF}`]);
+    expect(store.users.find((u) => u.id === STAFF)?.status).toBe('invited');
+    expect(record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'users.reactivated',
+        entityId: STAFF,
+        after: { status: 'invited', lockReason: null },
+      }),
+    );
   });
 
   it('reactivates a deactivated user and audits it', async () => {
@@ -2883,6 +2904,7 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
     expect(await sqlStore.findById(db, scope, referenced)).toMatchObject({ status: 'inactive' });
     expect(await sqlStore.rolesOf(db, tenantId, referenced)).toEqual([]);
     expect(await sqlStore.membershipsOf(db, tenantId, referenced)).toEqual([]);
+
   });
 
   it('places an invitee in a department at a level on the real membership row (F1-Q50)', async () => {
