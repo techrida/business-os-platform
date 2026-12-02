@@ -6,6 +6,7 @@ import {
   AccessLevelSchema,
   AdminUsersQuerySchema,
   RoleKeySchema,
+  emailInput,
 } from '@bos/contracts';
 import {
   BadRequestException,
@@ -56,7 +57,7 @@ function canChangeStatus(): boolean {
 
 const Roles = z.array(RoleKeySchema).max(20);
 const InviteBody = z.object({
-  email: z.email().max(320),
+  email: emailInput(320),
   givenName: z.string().trim().min(1).max(200),
   familyName: z.string().trim().min(1).max(200),
   roles: Roles,

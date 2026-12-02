@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { CountryCodeSchema } from './countries.js';
-import { NepalPanSchema, PanVatNoSchema } from './crm.js';
+import { emailInput, NepalPanSchema, PanVatNoSchema } from './crm.js';
 import { formatPartyPhoneForPrint, PhoneLabelSchema, phoneProblem } from './phones.js';
 import { CURRENCIES, type Currency } from './money.js';
 import { richTextSchema } from './rich-text.js';
@@ -227,7 +227,7 @@ export type CompanyPhone = z.infer<typeof CompanyPhoneSchema>;
 export const CompanyProfileSchema = z.strictObject({
   displayName: text(120).nullable(),
   phones: z.array(CompanyPhoneSchema).max(MAX_COMPANY_PHONES),
-  email: z.email().max(200).nullable(),
+  email: emailInput(200).nullable(),
   website: text(200).nullable(),
   /** Printed with the footer next to the address; the PAN/VAT number is its own setting (`entity.pan_vat_no`). */
   panVatNo: NepalPanSchema.nullable(),

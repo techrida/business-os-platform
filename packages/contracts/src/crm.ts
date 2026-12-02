@@ -38,7 +38,13 @@ export const PhoneSchema = z
     const problem = nepalPhoneProblem(phone);
     if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });
   });
-export const EmailSchema = z.email().max(254);
+/**
+ * An email address a person typed or pasted. Whitespace around it (a pasted trailing space or line break) is trimmed
+ * before the check, so it never fails validation or a lookup; characters inside are kept, so an inner space is still
+ * refused. Use it for write input only: read schemas return the address as stored.
+ */
+export const emailInput = (max: number) => z.string().trim().pipe(z.email().max(max));
+export const EmailSchema = emailInput(254);
 
 // ---------------------------------------------------------------------------------------------
 // Customers and contacts
