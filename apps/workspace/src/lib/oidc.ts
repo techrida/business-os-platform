@@ -1,6 +1,14 @@
 import 'server-only';
 
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Redis } from 'ioredis';
 import * as client from 'openid-client';
@@ -69,6 +77,50 @@ export const SIGNED_IN_COOKIE_MAX_AGE = SIGNED_OUT_COOKIE_MAX_AGE;
 const LOGIN_BINDING_BYTES = 32;
 
 const oidcKey = (state: string) => `ws:oidc:${state}`;
+/** What happened to a claimed state: the in-progress marker, then the outcome (see completeLogin). */
+const redeemKey = (state: string) => `ws:oidc:redeem:${state}`;
+/** The in-progress marker: this prefix plus the SHA-256 of the login cookie, so a foreign twin is refused at once. */
+const REDEEMING = 'redeeming:';
+/**
+ * Twins of one state that may wait at once in this process. A double submit makes one; the cap keeps a flood of
+ * repeats (each holding the right cookie, so from the real browser) from tying up the process for TWIN_WAIT_MS.
+ */
+const MAX_TWINS_PER_STATE = 3;
+const waitingTwins = new Map<string, number>();
+/** Longer than a callback takes; short enough that a callback that died frees its twins quickly. */
+const REDEEM_MARKER_SECONDS = 30;
+/** How long a finished callback's outcome waits for a twin that raced it. */
+const OUTCOME_SECONDS = 60;
+/**
+ * How long a twin waits for the callback that claimed its state: past the winner's slowest healthy path (the
+ * token request, then /v1/me with its 15 s header deadline), and inside REDEEM_MARKER_SECONDS.
+ */
+const TWIN_WAIT_MS = 25_000;
+const TWIN_POLL_MS = 100;
+
+/**
+ * Takes the pending login and leaves the in-progress marker in one step, so a second callback for the same state
+ * can tell "being redeemed right now" from "never existed or long gone". The marker carries the stored binding
+ * hash (JSON written by beginLogin, so the pattern always finds it; without it the marker matches no cookie).
+ */
+const CLAIM_SCRIPT = `local v = redis.call('GETDEL', KEYS[1])
+if v then
+  local h = string.match(v, '"bindingHash":"(%x+)"') or ''
+  redis.call('SET', KEYS[2], ARGV[1] .. h, 'EX', ARGV[2])
+end
+return v`;
+
+/**
+ * The outcome a finished callback leaves for its twins. `h` is the SHA-256 of the login cookie: only the browser
+ * that started the login may use it. `sealed` is the new session id, encrypted with a key only that cookie gives
+ * (the raw id never sits in Valkey, CR-13). No `location` means the sign-in itself failed.
+ */
+const OutcomeSchema = z.object({
+  h: z.string().regex(/^[0-9a-f]{64}$/),
+  signedIn: z.boolean(),
+  location: z.string().optional(),
+  sealed: z.string().optional(),
+});
 
 const PendingLoginSchema = z.object({
   codeVerifier: z.string().min(43),
@@ -109,7 +161,21 @@ export class StaleSignInError extends Error {
   }
 }
 
-/** No pending transaction remains. Never exchange the old authorization code. */
+/**
+ * The login store could not answer, or too many twins of one state are already waiting. Not a miss: the caller
+ * answers with a retryable 503 and leaves its session and recovery cookies alone.
+ */
+export class LoginRetryLaterError extends Error {
+  constructor() {
+    super('oidc: login store unavailable, retry');
+    this.name = 'LoginRetryLaterError';
+  }
+}
+
+/**
+ * No pending transaction remains, or the state is missing or malformed: another callback already used it, it
+ * expired, or it never existed. Never exchange the code. The caller asks awaitLoginOutcome what became of it.
+ */
 export class LoginStateExpiredError extends Error {
   constructor() {
     super('oidc: unknown, expired or already used state');
@@ -276,8 +342,9 @@ export async function beginLogin(o: {
 /**
  * Finishes a login from the callback URL.
  *
- * The stored state is read with GETDEL, so it works once: a replayed or forged callback finds
- * nothing and fails. `bindingCookie` is the LOGIN_COOKIE value from the request; if it is
+ * The stored state is claimed atomically (CLAIM_SCRIPT), so it works once: a replayed, raced or forged callback
+ * finds nothing and gets LoginStateExpiredError. The claim leaves an in-progress marker that the caller replaces
+ * with the outcome (settleLogin), and a failure here records one itself. `bindingCookie` is the LOGIN_COOKIE value from the request; if it is
  * missing or does not match the one set by beginLogin, this throws LoginBindingError before
  * any token request (the state is consumed all the same). The code exchange then checks the
  * PKCE verifier, state and ID token nonce.
@@ -301,19 +368,50 @@ export async function completeLogin(
   }
 
   const state = callbackUrl.searchParams.get('state');
-  if (!state || !STATE_PATTERN.test(state)) throw new Error('oidc: missing or malformed state');
+  if (!state || !STATE_PATTERN.test(state)) throw new LoginStateExpiredError();
 
-  const redis = await whenReady(getOidcRedis());
-  const raw = await redis.getdel(oidcKey(state));
-  if (raw === null) throw new LoginStateExpiredError();
+  const redis = await whenReady(getOidcRedis()).catch(() => {
+    throw new LoginRetryLaterError();
+  });
+  const raw = await redis
+    .eval(CLAIM_SCRIPT, 2, oidcKey(state), redeemKey(state), REDEEMING, REDEEM_MARKER_SECONDS)
+    .catch(() => {
+      // Only our own error: ioredis errors carry the command arguments.
+      throw new LoginRetryLaterError();
+    });
+  if (typeof raw !== 'string') throw new LoginStateExpiredError();
 
   let pending: z.infer<typeof PendingLoginSchema>;
   try {
     pending = PendingLoginSchema.parse(JSON.parse(raw));
   } catch {
+    // Nobody can match a binding to a corrupt record, so twins find no outcome and start over.
+    await redis.del(redeemKey(state));
     throw new Error('oidc: corrupt login state');
   }
 
+  try {
+    return await redeem(callbackUrl, state, pending, bindingCookie);
+  } catch (err) {
+    // A twin of this callback shows the same failure instead of quietly signing in again over it. Not for a
+    // foreign request (no or the wrong login cookie): its failure is not the real browser's, so that browser's own
+    // callback finds no outcome and starts over. Best effort: without the record the marker expires and a twin
+    // starts over, which still accepts nothing.
+    const record =
+      err instanceof LoginBindingError
+        ? redis.del(redeemKey(state))
+        : storeOutcome(state, { h: pending.bindingHash, signedIn: false });
+    await record.catch(() => undefined);
+    throw err;
+  }
+}
+
+async function redeem(
+  callbackUrl: URL,
+  state: string,
+  pending: z.infer<typeof PendingLoginSchema>,
+  bindingCookie: string | undefined,
+): Promise<{ tokens: OidcTokens; sub: string; returnTo: string }> {
   // CR-01: only the browser that started this login may finish it.
   if (!bindingMatches(bindingCookie, pending.bindingHash)) throw new LoginBindingError();
 
@@ -336,6 +434,148 @@ export async function completeLogin(
   }
 
   return { tokens: toTokens(response), sub, returnTo: safeReturnTo(pending.returnTo) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Raced and repeated callbacks
+// ---------------------------------------------------------------------------------------------
+
+/** Where the callback that claimed a state sent its browser. */
+export interface LoginOutcome {
+  /** ZITADEL signed this browser in (the callback sets SIGNED_IN_COOKIE). */
+  signedIn: boolean;
+  /** Where it redirected. Undefined: the sign-in failed, show the callback error. */
+  location?: string;
+  /** The session it created, if any. */
+  sessionId?: string;
+}
+
+/**
+ * The callback names an issuer (RFC 9207 `iss`) other than ours, or more than one, or names none although the
+ * provider advertises `authorization_response_iss_parameter_supported`. A fresh code exchange already
+ * refuses that inside openid-client; a callback that never reaches the exchange (state already used or missing)
+ * must refuse it too, rather than finish like its twin or send a signed-in browser home.
+ */
+export async function foreignIssuer(callbackUrl: URL): Promise<boolean> {
+  const named = callbackUrl.searchParams.getAll('iss');
+  if (named.length > 1) return true;
+  const metadata = (await getOidcConfig()).serverMetadata();
+  // Same rule as a fresh exchange: a provider that promises `iss` must send it.
+  if (named.length === 0) return metadata.authorization_response_iss_parameter_supported === true;
+  return named[0] !== metadata.issuer;
+}
+
+/** AES-256-GCM key for a sealed session id. An HMAC of the cookie, so the stored SHA-256 of it does not give it. */
+function outcomeKey(binding: string): Buffer {
+  return createHmac('sha256', binding).update('bos login outcome v1').digest();
+}
+
+function sealSessionId(binding: string, state: string, sessionId: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', outcomeKey(binding), iv);
+  cipher.setAAD(Buffer.from(state, 'utf8'));
+  const body = Buffer.concat([cipher.update(sessionId, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
+}
+
+function unsealSessionId(binding: string, state: string, sealed: string): string | undefined {
+  try {
+    const buf = Buffer.from(sealed, 'base64url');
+    const decipher = createDecipheriv('aes-256-gcm', outcomeKey(binding), buf.subarray(0, 12));
+    decipher.setAAD(Buffer.from(state, 'utf8'));
+    decipher.setAuthTag(buf.subarray(12, 28));
+    return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+async function storeOutcome(state: string, outcome: z.infer<typeof OutcomeSchema>): Promise<void> {
+  const redis = await whenReady(getOidcRedis());
+  await redis.set(redeemKey(state), JSON.stringify(outcome), 'EX', OUTCOME_SECONDS);
+}
+
+/**
+ * Records where the callback that won `state` (completeLogin returned) sent its browser, for a twin that raced it.
+ * Call it on every exit after completeLogin, success or not. `binding` is the login cookie completeLogin accepted.
+ */
+export async function settleLogin(
+  state: string,
+  binding: string,
+  outcome: LoginOutcome,
+): Promise<void> {
+  await storeOutcome(state, {
+    h: sha256(binding).toString('hex'),
+    signedIn: outcome.signedIn,
+    ...(outcome.location !== undefined && { location: outcome.location }),
+    ...(outcome.sessionId !== undefined && {
+      sealed: sealSessionId(binding, state, outcome.sessionId),
+    }),
+  });
+}
+
+/**
+ * For a callback whose state was already claimed (LoginStateExpiredError): waits while the claiming callback is
+ * still running, then returns its outcome. Null when there is none to share: the state is missing, malformed,
+ * unknown or long gone, the wait ran out, or the browser does not hold that login's cookie (a replay after the
+ * login finished, or someone else's link). Throws LoginRetryLaterError when the store cannot answer or too many
+ * twins of this state already wait.
+ */
+export async function awaitLoginOutcome(
+  state: string | null,
+  bindingCookie: string | undefined,
+  waitMs: number = TWIN_WAIT_MS,
+): Promise<LoginOutcome | null> {
+  if (!state || !STATE_PATTERN.test(state) || !bindingCookie) return null;
+  // A store that cannot answer is not a miss: a miss would send the twin to session recovery, past a recorded
+  // failure such as a refused stale sign-in.
+  const read = async () => {
+    try {
+      return await (await whenReady(getOidcRedis())).get(redeemKey(state));
+    } catch {
+      throw new LoginRetryLaterError();
+    }
+  };
+  let raw = await read();
+  if (raw?.startsWith(REDEEMING)) {
+    // Refused before any wait: only the browser that started the login may wait for it.
+    if (!bindingMatches(bindingCookie, raw.slice(REDEEMING.length))) return null;
+    const waiting = waitingTwins.get(state) ?? 0;
+    if (waiting >= MAX_TWINS_PER_STATE) throw new LoginRetryLaterError();
+    waitingTwins.set(state, waiting + 1);
+    try {
+      const deadline = performance.now() + waitMs;
+      while (raw?.startsWith(REDEEMING) && performance.now() < deadline) {
+        await sleep(TWIN_POLL_MS);
+        raw = await read();
+      }
+    } finally {
+      const left = (waitingTwins.get(state) ?? 1) - 1;
+      if (left > 0) waitingTwins.set(state, left);
+      else waitingTwins.delete(state);
+    }
+  }
+  if (raw === null || raw.startsWith(REDEEMING)) return null;
+
+  let outcome: z.infer<typeof OutcomeSchema>;
+  try {
+    outcome = OutcomeSchema.parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+  if (!bindingMatches(bindingCookie, outcome.h)) return null;
+  const sessionId =
+    outcome.sealed === undefined
+      ? undefined
+      : unsealSessionId(bindingCookie, state, outcome.sealed);
+  // A seal that does not open is no outcome: never hand out a location without its session.
+  if (outcome.sealed !== undefined && sessionId === undefined) return null;
+  return {
+    signedIn: outcome.signedIn,
+    // Read back from Valkey: same-origin paths only, like every other redirect target.
+    ...(outcome.location !== undefined && { location: safeReturnTo(outcome.location) }),
+    ...(sessionId !== undefined && { sessionId }),
+  };
 }
 
 /** Exchanges a refresh token. ZITADEL may rotate it; the new one, if sent, replaces the old. */
