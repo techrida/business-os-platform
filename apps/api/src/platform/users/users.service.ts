@@ -452,6 +452,11 @@ export class UsersService extends UserDirectory {
         // Role sets take the same lease, so the roles read here still hold in (C).
         const carriesRoles = (await this.store.rolesOf(tx, scope.tenantId, userId)).length > 0;
         if (assertAccess) await assertAccess(tx, { carriesRoles });
+        // An active row is an open invite only if the invite repair would take it too: never a request, a flag or a
+        // Founder role. A seeded Founder may have no sign-in method yet must never be cancelled.
+        if (found.status === 'active' && !(await this.store.isReopenCandidate(tx, userId))) {
+          throw inviteAccepted();
+        }
         return { ...found, zitadelOrgId: org.zitadelOrgId, carriesRoles };
       },
       READ_ONLY,
