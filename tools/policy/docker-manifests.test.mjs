@@ -49,7 +49,8 @@ for (const file of DOCKERFILES) {
     const install = text.indexOf('pnpm install --frozen-lockfile');
     assert.ok(install >= 0, `${file} has no frozen install`);
     // Only manifests copied in the same stage, before the install, reach it.
-    const stage = text.lastIndexOf('\nFROM ', install);
+    // -1 when the stage's FROM is the file's first line: the stage then starts at 0.
+    const stage = Math.max(0, text.lastIndexOf('\nFROM ', install));
     const beforeInstall = text.slice(stage, install);
     const copied = new Set(
       [...beforeInstall.matchAll(/^COPY (\S+\/package\.json) \1$/gm)].map((m) => m[1]),
