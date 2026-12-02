@@ -272,4 +272,24 @@ describe('GET /auth/callback, raced and repeated', () => {
     expect(stateless.location).toBe(`${ORIGIN}/auth/error?code=callback_failed`);
     expect(ours.location).not.toContain('/auth/error');
   });
+
+  it('refuses a state-less callback without iss when the provider promises one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.mocked(client.discovery).mockResolvedValue(
+      new client.Configuration(
+        {
+          issuer: 'https://auth.test',
+          authorization_endpoint: 'https://auth.test/oauth/v2/authorize',
+          token_endpoint: 'https://auth.test/oauth/v2/token',
+          jwks_uri: 'https://auth.test/oauth/v2/keys',
+          authorization_response_iss_parameter_supported: true,
+        },
+        'client-123',
+        undefined,
+        client.None(),
+      ),
+    );
+    const res = await callback('?code=c1', {});
+    expect(res.location).toBe(`${ORIGIN}/auth/error?code=callback_failed`);
+  });
 });

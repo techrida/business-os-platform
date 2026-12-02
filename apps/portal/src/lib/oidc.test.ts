@@ -13,6 +13,7 @@ import {
   beginLogin,
   completeLogin,
   endSessionUrl,
+  foreignIssuer,
   getOidcConfig,
   getOidcRedis,
   LOGIN_COOKIE,
@@ -565,6 +566,38 @@ describe('awaitLoginOutcome', () => {
     ).rejects.toThrow('nonce mismatch');
 
     expect(await awaitLoginOutcome(state, binding)).toEqual({ signedIn: false });
+  });
+});
+
+describe('foreignIssuer', () => {
+  const callback = (query: string) => new URL(`https://app.test/auth/callback?code=c${query}`);
+  const advertising = new client.Configuration(
+    {
+      issuer: 'https://auth.test',
+      authorization_endpoint: 'https://auth.test/oauth/v2/authorize',
+      token_endpoint: 'https://auth.test/oauth/v2/token',
+      jwks_uri: 'https://auth.test/oauth/v2/keys',
+      authorization_response_iss_parameter_supported: true,
+    },
+    'client-123',
+    undefined,
+    client.None(),
+  );
+
+  it('refuses another issuer, or several', async () => {
+    expect(await foreignIssuer(callback('&iss=https%3A%2F%2Fevil.example'))).toBe(true);
+    expect(
+      await foreignIssuer(callback('&iss=https%3A%2F%2Fauth.test&iss=https%3A%2F%2Fauth.test')),
+    ).toBe(true);
+    expect(await foreignIssuer(callback('&iss=https%3A%2F%2Fauth.test'))).toBe(false);
+  });
+
+  it('accepts a missing iss only from a provider that does not promise one', async () => {
+    expect(await foreignIssuer(callback(''))).toBe(false);
+    __resetOidcForTests();
+    vi.mocked(client.discovery).mockResolvedValue(advertising);
+    expect(await foreignIssuer(callback(''))).toBe(true);
+    expect(await foreignIssuer(callback('&iss=https%3A%2F%2Fauth.test'))).toBe(false);
   });
 });
 
