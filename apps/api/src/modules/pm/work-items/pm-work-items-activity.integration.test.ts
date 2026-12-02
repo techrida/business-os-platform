@@ -14,7 +14,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg, { Pool } from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { CAN_KEY } from '../../../platform/authz/decorators';
@@ -48,12 +48,8 @@ let db: Db;
 let testApp: PmTestApp;
 let callerState: PmCallerState;
 
-/**
- * `k` for the Kanban moves, `o` for the column ordering cases (cards seeded at the ordering limits), `f` for the
- * filters and views, `a` for progress, relations and comments.
- */
+/** `k` for the Kanban moves, `f` for the filters and views, `a` for progress, relations and comments. */
 let k: PmSeededProject;
-let o: PmSeededProject;
 let f: PmSeededProject;
 let a: PmSeededProject;
 
@@ -191,7 +187,6 @@ beforeAll(async () => {
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   db = drizzle({ client: appPool });
   k = await seedPmProject(appPool, db, { name: 'Kanban' });
-  o = await seedPmProject(appPool, db, { scope: k.scope, name: 'Ordering' });
   f = await seedPmProject(appPool, db, { scope: k.scope, name: 'Filters' });
   a = await seedPmProject(appPool, db, { scope: k.scope, name: 'Activity' });
   callerState = pmCallerState(pmOf(k));
@@ -302,6 +297,12 @@ describe('(d) Kanban move', () => {
 });
 
 describe('(d3) Kanban column ordering', () => {
+  /** A project of its own per case, so cards seeded at the ordering limits never reach another case's column. */
+  let o: PmSeededProject;
+  beforeEach(async () => {
+    o = await seedPmProject(appPool, db, { scope: k.scope, name: 'Ordering' });
+  });
+
   /** Tests only: a column of `orders.length` cards in `stateId`, inserted directly so any sort order can be set up. */
   async function seedColumn(stateId: string, orders: readonly number[]): Promise<PmWorkItemDto[]> {
     const { tenantId, organizationId } = o.scope;
@@ -371,6 +372,58 @@ describe('(d3) Kanban column ordering', () => {
     const after = await column(o.states.backlog);
     expect(after.map((i) => i.id)).toEqual([a!.id, mover!.id, b!.id]);
     expect(after.map((i) => i.sortOrder)).toEqual(rebalanceSortOrders(3));
+  });
+
+  it('appends below a card at Number.MAX_SAFE_INTEGER when the drop asks for the end of the column', async () => {
+    const [a, b] = await seedColumn(o.states.started, [SORT_ORDER_STEP, Number.MAX_SAFE_INTEGER]);
+    const [mover] = await seedColumn(o.states.backlog, [SORT_ORDER_STEP]);
+    // No order fits past the last card, so the column is renumbered with the moved card last.
+    const res = await move(mover!, { stateId: o.states.started, position: 'end' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(PmWorkItemDtoSchema.parse(res.body).version).toBe(mover!.version + 2);
+    const after = await column(o.states.started);
+    expect(after.map((i) => i.id)).toEqual([a!.id, b!.id, mover!.id]);
+    expect(after.map((i) => i.sortOrder)).toEqual(rebalanceSortOrders(3));
+  });
+
+  it('appends one step past the last card with a single write when there is room', async () => {
+    const [a] = await seedColumn(o.states.started, [SORT_ORDER_STEP]);
+    const [mover] = await seedColumn(o.states.backlog, [SORT_ORDER_STEP]);
+    const res = await move(mover!, { stateId: o.states.started, position: 'end' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const moved = PmWorkItemDtoSchema.parse(res.body);
+    expect([moved.sortOrder, moved.version]).toEqual([2 * SORT_ORDER_STEP, mover!.version + 1]);
+    expect((await column(o.states.started)).map((i) => [i.id, i.version])).toEqual([
+      [a!.id, a!.version],
+      [mover!.id, moved.version],
+    ]);
+  });
+
+  it('moves a card to the end of its own column, past a card at Number.MAX_SAFE_INTEGER', async () => {
+    const [a, b] = await seedColumn(o.states.started, [1, Number.MAX_SAFE_INTEGER]);
+    const res = await move(a!, { position: 'end' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await column(o.states.started)).map((i) => i.id)).toEqual([b!.id, a!.id]);
+  });
+
+  it('puts a card first when the top drop ties with a card at the smallest sort order', async () => {
+    // The client halves the first order for a top drop; at Number.MIN_VALUE that is 0, so it posts the tie.
+    const [a, b] = await seedColumn(o.states.started, [Number.MIN_VALUE, 1]);
+    const [mover] = await seedColumn(o.states.backlog, [SORT_ORDER_STEP]);
+    const res = await move(mover!, { stateId: o.states.started, sortOrder: Number.MIN_VALUE });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await column(o.states.started)).map((i) => i.id)).toEqual([mover!.id, a!.id, b!.id]);
+  });
+
+  it('answers 400 for a move with both a sort order and a position, or with neither', async () => {
+    const [card] = await seedColumn(o.states.started, [SORT_ORDER_STEP]);
+    for (const body of [{ sortOrder: 5, position: 'end' }, {}, { position: 'start' }]) {
+      const res = await move(card!, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await column(o.states.started)).map((i) => [i.sortOrder, i.version])).toEqual([
+      [card!.sortOrder, card!.version],
+    ]);
   });
 
   it('reads only the moved card, not its whole column, when the new order ties with no other card', async () => {
