@@ -61,7 +61,7 @@ const capabilities: PmCapabilities = {
   canWriteViews: true,
   canWriteMilestones: true,
   canWriteCycles: true,
-  canUploadDocuments: true,
+  workItemUploads: 'every_item',
   canShareDocuments: true,
 };
 const cycle: PmCycleDto = {
@@ -541,7 +541,7 @@ it('blocks the customer-shared upload for someone who may upload work-item files
   mounted = await mountForm(
     <PmMilestonesView
       {...milestoneProps}
-      capabilities={{ ...capabilities, canUploadDocuments: true, canShareDocuments: false }}
+      capabilities={{ ...capabilities, workItemUploads: 'every_item', canShareDocuments: false }}
     />,
   );
   expect(blocked(button(/choose files or drop them here/i))).toBe(true);

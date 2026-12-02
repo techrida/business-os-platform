@@ -25,10 +25,18 @@ export function pmCapabilities(grants: Grants, caller: PmCaller): PmCapabilities
     return scope === 'all' || (scope !== undefined && scope !== 'assigned' && onProject);
   }
   // A file upload is POST /v1/documents, which checks `documents.upload` at the route only, then the owner type's rule
-  // on the record (pm-document-owner.policies.ts). A work item's rule is `pm.work_item.progress` (the PM or an
-  // assignee); a customer-shared project file's is `project.milestone.write` at `all`, or else the PM alone.
+  // on the record (pm-document-owner.policies.ts). A work item's rule is `pm.work_item.progress` at `all`, or else the
+  // PM or an assignee of that item (a project ref has no department, so `department` acts as `own`); a
+  // customer-shared project file's is `project.milestone.write` at `all`, or else the PM alone.
   const uploadScope = grantScope(grants, 'documents.upload');
   const uploads = uploadScope !== undefined && uploadScope !== 'assigned';
+  const progressScope = grantScope(grants, 'pm.work_item.progress');
+  const workItemUploads =
+    !uploads || progressScope === undefined || progressScope === 'assigned'
+      ? 'none'
+      : progressScope === 'all'
+        ? 'every_item'
+        : 'own_items';
   const shareScope = grantScope(grants, 'project.milestone.write');
   const sharesAsOwner =
     shareScope === 'all' ||
@@ -42,7 +50,7 @@ export function pmCapabilities(grants: Grants, caller: PmCaller): PmCapabilities
     canWriteViews: reaches('pm.view.write'),
     canWriteMilestones: reaches('project.milestone.write'),
     canWriteCycles: reaches('pm.cycle.write'),
-    canUploadDocuments: uploads && reaches('pm.work_item.progress'),
+    workItemUploads,
     canShareDocuments: uploads && sharesAsOwner,
   };
 }

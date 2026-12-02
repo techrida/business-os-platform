@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 
 const CLI = path.join(import.meta.dirname, 'build-bundle.mjs');
 const REPO = path.join(import.meta.dirname, '..', '..');
@@ -56,4 +56,74 @@ test('the real repository builds a release bundle', () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// v0.5.1 is the first tag with a manual-steps file (tools/release/manual-steps/v0.5.1.md), so its guide shows how the
+// generic template text and the release's own steps read together.
+const guide = (() => {
+  let notes;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bos-real-guide-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return () => {
+    if (notes !== undefined) return notes;
+    const digests = path.join(dir, 'digests.json');
+    fs.writeFileSync(digests, JSON.stringify(DIGESTS));
+    const r = spawnSync(
+      process.execPath,
+      [
+        CLI,
+        '--tag',
+        'v0.5.1',
+        '--digests',
+        digests,
+        '--out',
+        path.join(dir, 'out'),
+        '--prev-tag',
+        'none',
+        '--repo-root',
+        REPO,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(r.status, 0, `build-bundle failed:\n${r.stdout}\n${r.stderr}`);
+    notes = fs.readFileSync(path.join(dir, 'out', 'bos-release-v0.5.1', 'RELEASE.md'), 'utf8');
+    return notes;
+  };
+})();
+
+function section(notes, title) {
+  const start = notes.indexOf(`\n## ${title}\n`);
+  assert.ok(start >= 0, `RELEASE.md has a "## ${title}" section`);
+  const end = notes.indexOf('\n## ', start + 1);
+  return notes.slice(start, end < 0 ? undefined : end);
+}
+
+test('the v0.5.1 guide does not order the notification-text procedure that its manual steps say it does not need', () => {
+  const notes = guide();
+  const manual = section(notes, 'Manual steps');
+  assert.match(manual, /needs no new texts/);
+  const step = section(notes, 'Upgrade').match(
+    /^5\. If this release changes the ZITADEL image.*$/m,
+  )?.[0];
+  assert.ok(step, 'upgrade step 5 covers a ZITADEL image change');
+  // The generic step defers to the release's manual steps instead of ordering the procedure on every image change.
+  assert.match(step, /"Manual steps"/);
+  // Silent manual steps still mean run it: a new language without texts logs its codes.
+  assert.match(
+    step,
+    /Run the notification-text procedure in "Known gaps" once if it says so, or if it does not say\./,
+  );
+  assert.doesNotMatch(step, /\. Run the notification-text procedure in "Known gaps" once\.$/);
+  // The one-time correction for an install that never got the texts stays.
+  assert.match(step, /finalized before bootstrap-prod set the texts[^.]*once/);
+  assert.match(
+    section(notes, 'Known gaps'),
+    /an install finalized before that change still logs the codes/,
+  );
+});
+
+test('the known gaps name the release being installed, not an older one', () => {
+  const gaps = section(guide(), 'Known gaps');
+  assert.match(gaps, /^v0\.5\.1 supports recovery on the same host only\./m);
+  assert.doesNotMatch(gaps, /v0\.5\.0/);
 });

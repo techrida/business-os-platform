@@ -50,6 +50,7 @@ import type {
 } from './pm-types';
 import {
   canProgressWorkItem,
+  canUploadToWorkItem,
   formatWorkItemKey,
   PM_ONLY_ASSIGN_REASON,
   PM_ONLY_CREATE_REASON,
@@ -716,7 +717,7 @@ export function PmWorkItemDrawer({
                   ownerId={item.id}
                   files={files}
                   onFilesChange={changeFiles}
-                  disabled={!projectEditable || !capabilities.canUploadDocuments}
+                  disabled={!canUploadToWorkItem(capabilities, item)}
                 />
               </section>
               <section className={styles.section}>
