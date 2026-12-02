@@ -89,8 +89,11 @@ const REDEEMING = 'redeeming';
 const REDEEM_MARKER_SECONDS = 30;
 /** How long a finished callback's outcome waits for a twin that raced it. */
 const OUTCOME_SECONDS = 60;
-/** How long a twin waits for the callback that claimed its state. */
-const TWIN_WAIT_MS = 10_000;
+/**
+ * How long a twin waits for the callback that claimed its state: past the winner's slowest healthy path (the
+ * token request, then /v1/me with its 15 s header deadline), and inside REDEEM_MARKER_SECONDS.
+ */
+const TWIN_WAIT_MS = 25_000;
 const TWIN_POLL_MS = 100;
 
 /**
@@ -402,6 +405,19 @@ export interface LoginOutcome {
   location?: string;
   /** The session it created, if any. */
   sessionId?: string;
+}
+
+/**
+ * The callback names an issuer (RFC 9207 `iss`) other than ours, or more than one. A fresh code exchange already
+ * refuses that inside openid-client; a callback that never reaches the exchange (state already used or missing)
+ * must refuse it too, rather than finish like its twin or send a signed-in browser home.
+ */
+export async function foreignIssuer(callbackUrl: URL): Promise<boolean> {
+  const named = callbackUrl.searchParams.getAll('iss');
+  if (named.length === 0) return false;
+  if (named.length > 1) return true;
+  const config = await getOidcConfig();
+  return named[0] !== config.serverMetadata().issuer;
 }
 
 /** AES-256-GCM key for a sealed session id. An HMAC of the cookie, so the stored SHA-256 of it does not give it. */

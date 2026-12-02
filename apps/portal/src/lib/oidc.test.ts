@@ -411,14 +411,14 @@ describe('completeLogin', () => {
   });
 
   it('rejects a missing or malformed state before touching Redis', async () => {
-    const getdel = vi.spyOn(redis, 'getdel');
+    const claim = vi.spyOn(redis, 'eval');
     await expect(
       completeLogin(new URL('https://app.test/auth/callback?code=abc'), 'b'),
     ).rejects.toThrow(/state/);
     await expect(
       completeLogin(new URL('https://app.test/auth/callback?code=abc&state=a:b*'), 'b'),
     ).rejects.toThrow(/state/);
-    expect(getdel).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
   });
 
   it('fails closed without an ID token subject or a token expiry', async () => {

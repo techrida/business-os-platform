@@ -5,6 +5,7 @@ import { getEnv } from '@/lib/env';
 import {
   awaitLoginOutcome,
   completeLogin,
+  foreignIssuer,
   LOGIN_COOKIE,
   type LoginOutcome,
   LoginStateExpiredError,
@@ -21,6 +22,7 @@ import {
   SESSION_COOKIE,
   setSessionCookie,
 } from '@/lib/session';
+import { SESSION_UNAVAILABLE_MESSAGE, SessionUnavailableError } from '@/lib/session-unavailable';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -129,7 +131,7 @@ export async function GET(req: Request): Promise<Response> {
     login = await completeLogin(callbackUrl, binding);
   } catch (err) {
     if (err instanceof LoginStateExpiredError) {
-      return alreadyUsed(jar, incoming.searchParams.get('state'), binding);
+      return alreadyUsed(jar, callbackUrl, binding);
     }
     // A refused stale sign-in gets its own event: a ZITADEL clock running behind ours would look like this too.
     logFailure(err instanceof StaleSignInError ? 'auth.stale_sign_in' : 'auth.callback_failed');
@@ -201,13 +203,36 @@ async function signIn(
  */
 async function alreadyUsed(
   jar: CookieJar,
-  state: string | null,
+  callbackUrl: URL,
   binding: string | undefined,
 ): Promise<Response> {
-  const twin = await awaitLoginOutcome(state, binding).catch(() => null);
+  // Fails closed: without discovery the issuer cannot be checked.
+  if (await foreignIssuer(callbackUrl).catch(() => true)) {
+    logFailure('auth.callback_failed');
+    return redirectTo(CALLBACK_FAILED);
+  }
+  const twin = await awaitLoginOutcome(callbackUrl.searchParams.get('state'), binding).catch(
+    () => null,
+  );
   if (twin) return finish(jar, twin);
 
-  const session = await getSession({ slide: false }).catch(() => null);
+  let session;
+  try {
+    session = await getSession({ slide: false });
+  } catch (err) {
+    // The store could not say. Not a miss: keep the recovery attempt for a confirmed one.
+    if (err instanceof SessionUnavailableError) {
+      return new Response(SESSION_UNAVAILABLE_MESSAGE, {
+        status: 503,
+        headers: {
+          'cache-control': 'no-store',
+          'retry-after': '1',
+          'content-type': 'text/plain; charset=utf-8',
+        },
+      });
+    }
+    session = null;
+  }
   if (session) return redirectTo('/');
 
   if (!jar.get(RECOVERY_COOKIE)?.value) {
