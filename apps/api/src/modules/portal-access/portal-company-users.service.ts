@@ -11,6 +11,7 @@ import { ConflictException, ForbiddenException, Injectable, Logger } from '@nest
 import type { z } from 'zod';
 
 import { can } from '../../platform/authz/can';
+import { deleteOpenInvite, inviteAccepted } from '../../platform/users/open-invite';
 import { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
 import { assertCustomerCaller } from '../portal/portal.caller';
 import { PortalAccessCaller, type PortalAccessCallerInfo } from './portal-access.caller';
@@ -213,6 +214,27 @@ export class PortalCompanyUsersService {
           throw error;
         }
         return company.finishUpdate(user, role, status, steps);
+      }),
+    );
+  }
+
+  /**
+   * Cancels a colleague's invitation nobody accepted, under the tenant identity lease: the row must be an invited user of
+   * the caller's company, ZITADEL deletes the user (unless they already have a sign-in method), then the row goes. A retry
+   * after a partial failure finishes the job (see deleteOpenInvite and finishCancelInvite).
+   */
+  async cancelInvite(id: string): Promise<void> {
+    const caller = this.current();
+    await mapIdpErrors(() =>
+      this.store.mutate(caller, async (company) => {
+        const users = await company.list();
+        // Recheck the actor under the tenant identity lease, as update does.
+        await this.assertStillAdmin(caller, company, users);
+        const user = users.find((u) => u.dto.id === id);
+        if (!user) throw companyUserNotFound();
+        if (user.status !== 'invited') throw inviteAccepted();
+        await deleteOpenInvite(this.zitadel, user.zitadelUserId);
+        await company.finishCancelInvite(user);
       }),
     );
   }
