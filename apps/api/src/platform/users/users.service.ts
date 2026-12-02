@@ -569,7 +569,7 @@ export class UsersService extends UserDirectory {
       }
     }
     if (zitadelUserId !== null) {
-      await this.finishInviteSteps(scope, actor, org, b, zitadelUserId);
+      await this.finishInviteSteps(scope, actor, org, b, zitadelUserId, true);
       return { zitadelUserId, created: true };
     }
 
@@ -587,7 +587,7 @@ export class UsersService extends UserDirectory {
 
     // The same steps as a first invite, in the same order. Each one is safe to repeat: setGrants replaces the whole
     // set, and sendInviteCode resends the invite link.
-    await this.finishInviteSteps(scope, actor, org, b, open.id);
+    await this.finishInviteSteps(scope, actor, org, b, open.id, false);
     return { zitadelUserId: open.id, created: false };
   }
 
@@ -601,13 +601,17 @@ export class UsersService extends UserDirectory {
     org: IdpOrgRow,
     b: InviteInput,
     zitadelUserId: string,
+    created: boolean,
   ): Promise<void> {
     try {
       // Marked before the first grant or mail: if every database write of this invite fails, no sign-in can create or
       // activate a row for this identity. Cleared in the transaction that writes the invited row.
       await this.store.markInvitePending(zitadelUserId);
       assertWithinOperationDeadline();
-      await this.zitadel.setGrants(zitadelUserId, org.zitadelOrgId, b.roles);
+      // An invite with no roles needs no admin.roles.write, so it must not strip the grants an open invite already has.
+      if (created || b.roles.length > 0) {
+        await this.zitadel.setGrants(zitadelUserId, org.zitadelOrgId, b.roles);
+      }
       assertWithinOperationDeadline();
       await this.zitadel.sendInviteCode(zitadelUserId);
     } catch (error) {
