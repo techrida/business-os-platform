@@ -396,22 +396,25 @@ export default async function BillPage({
             ) : null}
           </Panel>
         ) : null}
-        <div className={styles.columns}>
-          {/* The lines and the match fill the main column, so a tall approval history beside them leaves no gap.
-              Their tables scroll sideways inside their own wrappers where seven or eight columns do not fit. */}
-          <div className={styles.stack}>
+        {/* Facts, then totals and approval, then the tables: the order below 1200px, so an approver reaches the
+            approval before every bill line. On desktop the tables sit under the facts and the totals and approval
+            run down beside both, so a tall approval history leaves no gap. Wide tables scroll inside their wrappers. */}
+        <div className={styles.billLayout}>
+          <div className={`${styles.stack} ${styles.billFacts}`}>
             <Panel title="Bill">
               <FactList facts={facts} />
             </Panel>
-            <Lines numberSystems={numberSystems} bill={bill} accounts={accounts} />
-            <MatchPanel numberSystems={numberSystems} bill={bill} />
           </div>
-          <aside className={styles.stack}>
+          <aside className={`${styles.stack} ${styles.billRail}`}>
             <Panel title="Totals" description="Worked out by the platform from the lines.">
               <FactList facts={totals} />
             </Panel>
             {approval !== null ? <ApprovalHistory approval={approval} /> : null}
           </aside>
+          <div className={`${styles.stack} ${styles.billTables}`}>
+            <Lines numberSystems={numberSystems} bill={bill} accounts={accounts} />
+            <MatchPanel numberSystems={numberSystems} bill={bill} />
+          </div>
         </div>
       </div>
     </Page>

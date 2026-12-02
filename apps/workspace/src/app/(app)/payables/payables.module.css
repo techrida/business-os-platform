@@ -130,9 +130,39 @@
   overflow-wrap: anywhere;
 }
 
+/* Bill detail: one column below 1200px in markup order (facts, totals and approval, tables). */
+.billLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.billLayout > * {
+  min-width: 0;
+}
+
 @media (min-width: 1200px) {
   .columns {
     grid-template-columns: minmax(0, 1fr) minmax(280px, 32%);
+  }
+
+  /* The rail spans both rows; its extra height goes to the flexible second row, so the facts row stays tight. */
+  .billLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 32%);
+    grid-template-rows: auto 1fr;
+  }
+
+  .billFacts {
+    grid-area: 1 / 1;
+  }
+
+  .billTables {
+    grid-area: 2 / 1;
+  }
+
+  .billRail {
+    grid-area: 1 / 2 / 3 / 3;
   }
 }
 
