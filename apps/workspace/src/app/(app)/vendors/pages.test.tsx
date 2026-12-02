@@ -546,7 +546,9 @@ describe('vendor detail', () => {
     const out = await detail();
     expect(out).not.toContain('Approve vendor');
     expect(out).not.toContain('Edit Details');
-    expect(out).toContain('No status action is open to your current permissions at this status.');
+    // With nothing to act on, the Status aside is left out rather than filled with a placeholder.
+    expect(out).not.toContain('No status action is open');
+    expect(out).not.toContain('>Status<');
     expect(kyb.listVerificationCases).not.toHaveBeenCalled();
   });
 
