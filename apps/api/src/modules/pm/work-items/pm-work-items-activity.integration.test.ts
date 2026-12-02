@@ -89,6 +89,14 @@ function memberOf(project: PmSeededProject, index: 0 | 1): Principal {
   });
 }
 
+/** operations_officer (own scope) on the same tenant but not on the project's team. */
+function outsiderOf(project: PmSeededProject): Principal {
+  return pmPrincipal('operations_officer', {
+    scope: project.scope,
+    userId: project.outsiderUserId,
+  });
+}
+
 function api(who: Principal) {
   actAs(callerState, who);
   return request(testApp.baseUrl);
@@ -189,13 +197,13 @@ afterAll(async () => {
 });
 
 describe('route metadata', () => {
-  it('guards progress and comment writes with progress, move and relations with write, reads with read', () => {
+  it('guards progress, move and comment writes with progress, relations with write, reads with read', () => {
     const reflector = new Reflector();
     const activity = PmWorkItemActivityController.prototype;
     const views = PmWorkItemViewsController.prototype;
     const routes: [(...args: never[]) => unknown, Permission][] = [
       [activity.progress, 'pm.work_item.progress'],
-      [activity.move, 'pm.work_item.write'],
+      [activity.move, 'pm.work_item.progress'],
       [activity.setRelation, 'pm.work_item.write'],
       [activity.removeRelation, 'pm.work_item.write'],
       [activity.listComments, 'pm.work_item.read'],
@@ -268,16 +276,16 @@ describe('(d) Kanban move', () => {
     expect(column.find((i) => i.id === moved.id)?.sortOrder).toBe(moved.sortOrder);
   });
 
-  it('answers a stale version with 409 and a member without write with 403, changing nothing', async () => {
+  it('answers a stale version with 409 and someone off the team with 403, changing nothing', async () => {
     const item = await createItem(k, { name: 'Stale', stateId: k.states.unstarted });
     const stale = await api(pmOf(k))
       .post(items(k, `/${item.id}/move`))
       .send({ expectedVersion: item.version + 1, sortOrder: 5 });
     expect(stale.status).toBe(409);
-    const member = await api(memberOf(k, 0))
+    const outsider = await api(outsiderOf(k))
       .post(items(k, `/${item.id}/move`))
       .send({ expectedVersion: item.version, sortOrder: 5 });
-    expect(member.status).toBe(403);
+    expect(outsider.status).toBe(403);
     const after = (await list(k, pmOf(k))).find((i) => i.id === item.id);
     expect(after?.sortOrder).toBe(item.sortOrder);
     expect(after?.version).toBe(item.version);

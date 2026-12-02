@@ -188,7 +188,9 @@ export class PmWorkItemActivityService {
   /**
    * Kanban drag: the posted sort order (and state, when given) is stored as is. Only an exact tie with another live
    * item of the target state renumbers that column, since the client computed the midpoint of its neighbours and a
-   * tie means the column ran out of room or the client's view was stale.
+   * tie means the column ran out of room or the client's view was stale. Moving is open to the PM and the project's
+   * team members (D3): `pm.work_item.progress` reach, which a grant below `all` has only on a project the caller
+   * manages or is on the team of. The body carries no other field, so every other edit stays with writers.
    */
   async move(
     projectId: string,
@@ -200,7 +202,7 @@ export class PmWorkItemActivityService {
     try {
       return await withPmTx(this.db, scope, actor, async (tx) => {
         const project = await lockProject(tx, scope, projectId);
-        await assertProjectReach(tx, scope, principal, 'pm.work_item.write', project, {
+        await assertProjectReach(tx, scope, principal, 'pm.work_item.progress', project, {
           onDeny: 'forbidden',
         });
         assertProjectEditable(project);

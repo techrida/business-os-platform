@@ -604,16 +604,16 @@ describe('P5 projects and delivery lifecycle', () => {
           [item.id],
         )
       ).rows;
-    // GAP: the scope has the team member reorder the Kanban card, but /move requires pm.work_item.write
-    // (pm-work-item-activity.controller.ts:62), so only the PM can move it. This pins today's behaviour.
-    expect(await post(path + '/' + item.id + '/move', 'employee', move, 403)).toMatchObject({
-      error: { code: 'forbidden' },
-    });
-    expect(await storedPosition()).toEqual([{ state_id: started.id, sort_order: item.sortOrder }]);
-    item = await post<PmWorkItemDto>(path + '/' + item.id + '/move', 'pm', move, 200);
+    // D3: a team member moves their Kanban card; the PM can move it too.
+    item = await post<PmWorkItemDto>(path + '/' + item.id + '/move', 'employee', move, 200);
     expect(item).toMatchObject({ stateId: move.stateId, sortOrder: move.sortOrder });
     expect(await storedPosition()).toEqual([
       { state_id: move.stateId, sort_order: move.sortOrder },
+    ]);
+    const reorder = { expectedVersion: item.version, sortOrder: item.sortOrder + 100 };
+    item = await post<PmWorkItemDto>(path + '/' + item.id + '/move', 'pm', reorder, 200);
+    expect(await storedPosition()).toEqual([
+      { state_id: move.stateId, sort_order: reorder.sortOrder },
     ]);
     expect(JSON.stringify(await get(path + '/' + item.id + '/comments', 'employee'))).toContain(
       internalComment,
