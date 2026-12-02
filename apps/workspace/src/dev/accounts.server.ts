@@ -115,7 +115,20 @@ const NO_RETURN = ['/auth', '/dev', '/no-access', '/staff-only'];
 /** The page to open after a switch: a same-origin path and query (safeReturnTo), else Overview. */
 export function devSwitchReturnTo(raw: FormDataEntryValue | null): string {
   const path = safeReturnTo(typeof raw === 'string' ? raw : null);
-  const { pathname } = new URL(path, 'https://return.invalid');
+  // Compared decoded, as the router matches it: `/%61uth/login` is `/auth/login`. safeReturnTo has
+  // already refused anything whose layers do not decode within its limit.
+  let pathname = new URL(path, 'https://return.invalid').pathname;
+  for (let round = 0; ; round++) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(pathname);
+    } catch {
+      return '/';
+    }
+    if (decoded === pathname) break;
+    if (round >= 5) return '/';
+    pathname = new URL(decoded, 'https://return.invalid').pathname;
+  }
   return NO_RETURN.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ? '/' : path;
 }
 
