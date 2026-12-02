@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>QT-2082-0042 Rev 2</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html { font-size: 9.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: 'Noto Sans', 'Noto Sans Devanagari', sans-serif;
+    color: #111827;
+    line-height: 1.45;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  p { margin: 0; }
+  table.sheet { width: 100%; border-collapse: collapse; }
+  table.sheet > thead { display: table-header-group; }
+  table.sheet > tfoot { display: table-footer-group; }
+  table.sheet > * > tr > td { padding: 0; vertical-align: top; }
+  .sheet-top { height: 12mm; }
+  .sheet-bottom { height: 32mm; }
+  .pad { padding-left: 14mm; padding-right: 14mm; }
+  .bleed { margin-top: -12mm; }
+
+  .title { margin: 0; font-size: 28pt; line-height: 1.05; font-weight: 300; letter-spacing: -0.01em; }
+  h2 {
+    margin: 0 0 4pt; font-size: 7.5pt; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: #4b5563; break-after: avoid;
+  }
+  .muted { color: #4b5563; }
+  .bs { color: #4b5563; font-size: 8pt; white-space: nowrap; }
+  .number { font-weight: 700; }
+  .status {
+    display: inline-block; margin-top: 4pt; padding: 1pt 7pt; border: 0.75pt solid currentColor;
+    border-radius: 8pt; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .legal { font-weight: 700; font-size: 10.5pt; line-height: 1.3; margin-bottom: 2pt; }
+  .party, .party *, .desc, .rich, .kv td, .wordmark, .legal, .words, .sign, .schedule td {
+    overflow-wrap: anywhere;
+  }
+  /* Addresses break at their <wbr> points; splitting a word is the last resort, for one longer than the column. */
+  .party .email, .foot { overflow-wrap: break-word; }
+  .addr { color: #4b5563; }
+  .pan { margin-top: 4pt; }
+  .attn { margin-top: 6pt; }
+  .attn .muted { font-size: 8.5pt; }
+  .brand img { display: block; height: 14mm; width: auto; max-width: 52mm; object-fit: contain; object-position: right center; }
+  .wordmark { display: block; max-width: 70mm; font-size: 15pt; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; color: #1d4ed8; }
+
+  table.kv { border-collapse: collapse; }
+  table.kv th { text-align: left; font-weight: 400; color: #4b5563; padding: 1.5pt 10pt 1.5pt 0; vertical-align: top; white-space: nowrap; }
+  table.kv td { padding: 1.5pt 0; vertical-align: top; font-weight: 600; }
+
+  table.items { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 8mm; }
+  table.items thead { display: table-header-group; }
+  table.items tr { break-inside: avoid; }
+  table.items th { padding: 5pt 6pt; font-size: 8pt; font-weight: 700; text-align: left; vertical-align: bottom; }
+  table.items td { padding: 5pt 6pt; vertical-align: top; border-bottom: 0.5pt solid #e5e7eb; }
+  table.items td.no { color: #4b5563; }
+  col.c-no { width: 9mm; }
+  col.c-uom { width: 15mm; }
+  col.c-qty { width: 15mm; }
+  col.c-price { width: 31mm; }
+  col.c-amount { width: 33mm; }
+  .num { text-align: right; white-space: nowrap; }
+  .desc { white-space: pre-wrap; }
+  .empty { text-align: center; color: #4b5563; padding: 12pt 6pt; }
+
+  .summary { display: flex; gap: 10mm; margin-top: 7mm; align-items: flex-start; break-inside: avoid; }
+  .summary-side { flex: 1 1 0; min-width: 0; }
+  .summary-side .block { margin-top: 0; }
+  .summary-main { flex: 0 0 88mm; min-width: 0; }
+  table.totals { width: 100%; border-collapse: collapse; }
+  table.totals td { padding: 3pt 0; vertical-align: top; }
+  table.totals td.num { padding-left: 8pt; }
+  table.totals .on { display: block; color: #4b5563; font-size: 7.5pt; }
+  table.totals tr.grand td { padding: 7pt 8pt; font-size: 11.5pt; font-weight: 700; }
+  .words { margin-top: 6pt; font-size: 8.5pt; color: #4b5563; }
+  .words strong { color: #111827; font-weight: 600; }
+
+  .block { margin-top: 6mm; break-inside: avoid; }
+  /* Rich wording (D31): paragraphs, lists, bold and italic. A list item never splits across pages. */
+  .rich { max-width: 160mm; }
+  .rich p { margin: 0 0 4pt; orphans: 2; widows: 2; }
+  .rich ul, .rich ol { margin: 0 0 4pt; padding-left: 5mm; }
+  .rich ul { list-style: disc outside; }
+  .rich ol { list-style: decimal outside; }
+  .rich ul ul, .rich ol ul { list-style-type: circle; }
+  .rich ul ul ul, .rich ol ul ul, .rich ul ol ul, .rich ol ol ul { list-style-type: square; }
+  .rich ol ol { list-style-type: lower-alpha; }
+  .rich ol ol ol { list-style-type: lower-roman; }
+  .rich li ul, .rich li ol { margin: 2pt 0 0; }
+  .rich li { margin: 0 0 2pt; padding-left: 1pt; break-inside: avoid; orphans: 2; widows: 2; }
+  .rich > :last-child { margin-bottom: 0; }
+  .rich strong { font-weight: 700; }
+  .rich em { font-style: italic; }
+  table.schedule { border-collapse: collapse; }
+  table.schedule td { padding: 2pt 12pt 2pt 0; vertical-align: top; }
+  table.schedule td:nth-child(2) { font-weight: 600; white-space: nowrap; }
+
+  .closing { margin-top: 2mm; }
+  .sign-keep { break-inside: avoid; }
+  .sign { width: 64mm; margin: 6mm 0 0 auto; text-align: center; break-inside: avoid; }
+  .sign-for { font-size: 8.5pt; color: #4b5563; }
+  .sign-line { height: 12mm; border-bottom: 0.75pt solid #9ca3af; margin-bottom: 4pt; }
+  .sign-name { font-weight: 700; }
+  .sign-title { font-size: 8.5pt; color: #4b5563; }
+
+  .foot {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 24mm; overflow: hidden;
+    display: flex; gap: 7mm; padding: 4.5mm 14mm 0; font-size: 7.5pt; line-height: 1.4; color: #4b5563;
+    background: #ffffff; border-top: 0.5pt solid #e5e7eb;
+  }
+  /* Columns size to their content (an email keeps its line); the address takes what is left and wraps. */
+  .foot-col { flex: 0 1 auto; min-width: 0; display: flex; gap: 5pt; align-items: flex-start; }
+  .foot-col > div { min-width: 0; }
+  .foot-col--tel { max-width: 40mm; }
+  .foot-col--addr { flex: 1 1 0; min-width: 36mm; }
+  .foot-col--mail { max-width: 64mm; }
+  .foot-col--pan { max-width: 34mm; }
+  .foot svg { flex: none; width: 10pt; height: 10pt; margin-top: 0.5pt; color: #1d4ed8; }
+  .foot-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3mm; background: #1d4ed8; }
+
+  .band { display: flex; align-items: flex-start; gap: 9mm; padding: 13mm 14mm 10mm; background: #1d4ed8; color: #ffffff; }
+  .band-doc { flex: 1 1 0; min-width: 0; }
+  .band-doc .number { margin-top: 5pt; font-size: 10.5pt; }
+  .band-from { flex: 0 1 60mm; min-width: 0; font-size: 8.5pt; }
+  .band-from h2, .band-from .addr { color: #ffffff; opacity: 0.86; }
+  .band-from .legal { font-size: 10pt; }
+  .band .brand { flex: none; }
+  .band .brand--logo { background: #ffffff; padding: 2.5mm 3.5mm; border-radius: 1.5mm; }
+  .band .wordmark { color: #ffffff; font-size: 13pt; max-width: 50mm; text-align: right; }
+  .intro { display: flex; justify-content: space-between; gap: 12mm; margin-top: 9mm; }
+  .intro .party-wrap { min-width: 0; flex: 1 1 0; max-width: 90mm; }
+  .intro .details { flex: 0 1 auto; min-width: 0; }
+  .intro h2 { color: #1d4ed8; }
+  table.items th { background: #1d4ed8; color: #ffffff; }
+  table.items tbody tr:nth-child(even) td { background: #edf1fc; }
+  table.totals tr.grand td { background: #1d4ed8; color: #ffffff; }
+  .block h2 { color: #1d4ed8; }
+</style>
+</head>
+<body class="layout-banded">
+<footer class="foot">
+    
+    <div class="foot-col foot-col--addr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><div><div>1 Durbar Marg, Kathmandu, Nepal</div></div></div>
+    
+    <div class="foot-col foot-col--pan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10"/><path d="M7 13h6"/></svg><div><div>PAN/VAT No. 301234567</div></div></div>
+    <div class="foot-bar"></div>
+  </footer>
+<table class="sheet" role="presentation">
+<thead><tr><td><div class="sheet-top"></div></td></tr></thead>
+<tfoot><tr><td><div class="sheet-bottom"></div></td></tr></tfoot>
+<tbody><tr><td>
+
+  <header class="band bleed">
+    <div class="band-doc"><h1 class="title">Quotation</h1><p class="number">QT-2082-0042 Rev 2</p></div>
+    <div class="band-from"><h2>Quotation by</h2><div class="party"><p class="legal">Techrida Pvt. Ltd.</p><div class="addr"><div>1 Durbar Marg</div><div>Kathmandu</div><div>Nepal</div></div></div></div>
+    <div class="brand brand--word"><span class="wordmark">Techrida Pvt. Ltd.</span></div>
+  </header>
+  <div class="pad">
+    <section class="intro">
+      <div class="party-wrap"><h2>Prepared for</h2><div class="party"><p class="legal">Himal Traders Pvt. Ltd.</p><div class="addr"><div>1 Durbar Marg</div><div>Kathmandu</div></div><p class="pan"><span class="muted">PAN/VAT</span> ABC-12345</p><div class="attn"><p><span class="muted">Attention</span> <strong>Sita Rai</strong></p><p class="muted email">sita@<wbr>himal<wbr>.example</p></div></div></div>
+      <div class="details"><h2>Quotation details</h2><table class="kv"><tr><th scope="row">Quotation no.</th><td><span class="number">QT-2082-0042 Rev 2</span></td></tr><tr><th scope="row">Issue date</th><td>08 Nov 2026 <span class="bs">(22 Kartik 2083 BS)</span></td></tr><tr><th scope="row">Valid until</th><td>23 Nov 2026 <span class="bs">(07 Mangsir 2083 BS)</span></td></tr><tr><th scope="row">Payment terms</th><td>Net 30</td></tr></table></div>
+    </section>
+    
+    <table class="items">
+      <colgroup><col class="c-no"><col><col class="c-uom"><col class="c-qty"><col class="c-price"><col class="c-amount"></colgroup>
+      <thead>
+        <tr>
+          <th class="no">#</th><th>Description</th><th>Unit</th>
+          <th class="num">Qty</th><th class="num">Unit price (USD)</th><th class="num">Amount (USD)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="no">1</td>
+          <td class="desc">Solar panel 550W</td>
+          <td class="uom">pcs</td>
+          <td class="num">12</td>
+          <td class="num">45,000.00</td>
+          <td class="num">540,000.00</td>
+        </tr>
+        <tr>
+          <td class="no">2</td>
+          <td class="desc">Mounting kit</td>
+          <td class="uom">set</td>
+          <td class="num">2.5</td>
+          <td class="num">1,250,000.00</td>
+          <td class="num">3,125,000.00</td>
+        </tr>
+      </tbody>
+    </table>
+    <section class="summary"><div class="summary-side"><section class="block"><h2>Payment schedule</h2><table class="schedule"><tr><td>Advance</td><td>60%</td><td class="num">USD 366,120.00</td><td class="muted">On order</td></tr><tr><td>Balance</td><td>40%</td><td class="num">USD 244,080.00</td><td class="muted"></td></tr></table></section></div><div class="summary-main"><table class="totals">
+      <tr><td>Subtotal</td><td class="num">USD 3,665,000.00</td></tr>
+      <tr class="disc"><td>Discount</td><td class="num">&minus; USD 65,000.00</td></tr>
+      <tr><td>Taxable amount</td><td class="num">USD 3,600,000.00</td></tr>
+      <tr><td>VAT (13%) <span class="on">on USD 3,600,000.00</span></td><td class="num">USD 468,000.00</td></tr>
+      <tr class="grand"><td>Total due</td><td class="num">USD 4,068,000.00</td></tr>
+    </table><p class="words"><span class="words-label">Amount in words:</span> <strong>Four Million Sixty Eight Thousand Dollars Only</strong></p></div></section><div class="closing"><section class="block"><h2>Scope</h2><div class="rich"><p>Supply and install 12 panels<br>Includes commissioning</p></div></section><section class="block"><h2>Assumptions</h2><div class="rich"><p>Site access is available</p></div></section><div class="sign-keep"><section class="block"><h2>Delivery timeline</h2><div class="rich"><p>6 weeks</p></div></section><section class="sign">
+      <p class="sign-for">For Techrida Pvt. Ltd.</p>
+      <div class="sign-line"></div>
+      
+      <p class="sign-title">Authorised signatory</p>
+    </section></div></div>
+  </div>
+</td></tr></tbody>
+</table>
+</body>
+</html>

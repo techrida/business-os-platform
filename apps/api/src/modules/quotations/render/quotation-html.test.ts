@@ -50,6 +50,7 @@ const sample = (currency: 'USD' | 'NPR', over: Partial<CustomerQuotationView> = 
     lines: [
       {
         lineNo: 1,
+        kind: null, hsCode: null, hsDescription: null,
         description: 'Solar panel 550W',
         uom: 'pcs',
         quantity: '12',
@@ -58,6 +59,7 @@ const sample = (currency: 'USD' | 'NPR', over: Partial<CustomerQuotationView> = 
       },
       {
         lineNo: 2,
+        kind: null, hsCode: null, hsDescription: null,
         description: 'Mounting kit',
         uom: 'set',
         quantity: '2.5',
@@ -304,6 +306,7 @@ describe('renderQuotationHtml', () => {
         lines: [
           {
             lineNo: 1,
+            kind: null, hsCode: null, hsDescription: null,
             description: `${evil} & "q" 'a'`,
             uom: evil,
             quantity: '1',
@@ -620,6 +623,7 @@ describe.each(CASES)('layout %s in %s', (layout, colour) => {
         lines: [
           {
             lineNo: 1,
+            kind: null, hsCode: null, hsDescription: null,
             description: evil,
             uom: 'pcs',
             quantity: '1',
@@ -653,4 +657,21 @@ describe.each(CASES)('layout %s in %s', (layout, colour) => {
     expect(html).not.toMatch(/<(script|link|iframe|object|embed)\b/i);
     expect(html).not.toContain('11111111-1111-4111-8111-111111111111');
   });
+});
+
+it('preserves the legacy document byte for byte', async () => {
+  await expect(renderQuotationHtml(sample('USD'))).toMatchFileSnapshot('./fixtures/legacy-quotation.html');
+});
+
+it('prints the stored classification', () => {
+  const legacy = sample('USD');
+  const lines = legacy.lines.map(line => ({ ...line, kind: 'goods' as const, hsCode: '84713000' }));
+  const goods = { ...legacy, supplyType: 'goods' as const, lines };
+  const html = renderQuotationHtml(goods);
+  expect(html).toContain('<th>HS code</th>');
+  expect(html).toContain('8471.30.00');
+  expect(html).toContain('>Goods<');
+  const service = { ...legacy, supplyType: 'service' as const };
+  expect(renderQuotationHtml(service)).toContain('>Services<');
+  expect(renderQuotationHtml(service)).not.toContain('<th>HS code</th>');
 });
