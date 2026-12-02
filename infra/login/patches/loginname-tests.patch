@@ -1,8 +1,8 @@
 diff --git i/apps/login/src/lib/actions/loginname.test.ts w/apps/login/src/lib/actions/loginname.test.ts
-index e845dc0..5c87115 100644
+index e845dc0..5d51cfa 100644
 --- i/apps/login/src/lib/actions/loginname.test.ts
 +++ w/apps/login/src/lib/actions/loginname.test.ts
-@@ -190,6 +190,43 @@ describe("sendLoginname", () => {
+@@ -190,6 +190,49 @@ describe("sendLoginname", () => {
      });
    });
  
@@ -40,6 +40,12 @@ index e845dc0..5c87115 100644
 +      await sendLoginname({ loginName: " first last@example.com ", organization: "org123" });
 +
 +      expect(mockSearchUsers).toHaveBeenCalledWith(expect.objectContaining({ searchValue: "first last@example.com" }));
++    });
++
++    test("looks up a name of only whitespace as sent, never as an empty search", async () => {
++      await sendLoginname({ loginName: "   ", organization: "org123" });
++
++      expect(mockSearchUsers).toHaveBeenCalledWith(expect.objectContaining({ searchValue: "   " }));
 +    });
 +  });
 +
