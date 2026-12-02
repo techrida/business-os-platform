@@ -1649,6 +1649,53 @@ describe('ensureLabelPolicy', () => {
     });
   });
 
+  it('leaves an admin draft unpublished: a different logo staged after branding means no writes', async () => {
+    const zitadel = labelPolicyZitadel();
+    await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO);
+    zitadel.writes.length = 0;
+    zitadel.state.preview = {
+      ...zitadel.state.preview,
+      logoUrl: 'instance/policy/label/logo-draft.png',
+    };
+    const changes = await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO);
+    expect(changes).toEqual([
+      expect.stringMatching(/left an unpublished label-policy draft alone \(logoUrl\)/),
+    ]);
+    expect(zitadel.writes).toEqual([]);
+  });
+
+  it('does not write on top of a staged console draft (a theme change) on a fresh instance', async () => {
+    const zitadel = labelPolicyZitadel({ themeMode: 'THEME_MODE_DARK' });
+    const changes = await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO);
+    expect(changes).toEqual([expect.stringMatching(/draft alone \(themeMode\)/)]);
+    expect(zitadel.writes).toEqual([]);
+    expect(zitadel.state.active).toMatchObject({ themeMode: 'THEME_MODE_AUTO' });
+  });
+
+  it('waits for a lagging preview before it activates, so the new branding is what gets published', async () => {
+    const zitadel = labelPolicyZitadel();
+    const get = zitadel.transport.get;
+    let staleReads = 2;
+    let stale: unknown;
+    zitadel.transport.get = async (path, headers) => {
+      const fresh = await get(path, headers);
+      if (path !== ENDPOINTS.labelPolicyPreview) return fresh;
+      if (stale === undefined) stale = fresh; // the first read, before any write
+      if (zitadel.writes.length > 0 && staleReads-- > 0) return stale;
+      return fresh;
+    };
+    const api = new ZitadelClient({
+      transport: zitadel.transport,
+      baseUrl: 'https://auth.localhost',
+      projectionWaitMs: 5_000,
+    });
+    expect(await api.ensureLabelPolicy(EMAIL_LOGO)).toContain('activated the label policy');
+    expect(zitadel.state.active).toMatchObject({
+      ...BOS_LABEL_COLORS,
+      logoUrl: 'instance/policy/label/logo-123.png',
+    });
+  });
+
   it('activates a preview that is already branded but was never activated', async () => {
     const zitadel = labelPolicyZitadel({ ...BOS_LABEL_COLORS, logoUrl: 'instance/logo.png' });
     expect(await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO)).toEqual([
