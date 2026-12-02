@@ -507,56 +507,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       </Card>
 
       <div className={styles.detailColumns}>
-        <div className={styles.detailStack}>
-          <Panel
-            title={
-              <>
-                {/* Figma's card eyebrow, as on the create form. Decoration only. */}
-                <span className={styles.eyebrow} aria-hidden="true">
-                  01 · The basics
-                </span>
-                Lead overview
-              </>
-            }
-            className={styles.detailPanel}
-          >
-            <FactList
-              facts={facts(
-                lead,
-                canEdit && lead.stage !== 'converted' ? owners : [],
-                numberSystems,
-                canEdit && lead.stage !== 'converted',
-              )}
-              className={styles.overviewFacts ?? ''}
-            />
-          </Panel>
-
-          <Panel title="History" className={styles.detailPanel}>
-            {loggedProblem !== null ? (
-              <Alert
-                tone="error"
-                role="alert"
-                title="Activity did not load"
-                actions={<Link href={`/leads/${id}`}>Reload</Link>}
-              >
-                {loggedProblem}
-              </Alert>
-            ) : (
-              <ActivityList
-                items={logged ?? []}
-                record="lead"
-                empty={
-                  canEdit
-                    ? 'Use Log activity to record a call, meeting, email or note.'
-                    : 'Calls, meetings, emails and notes logged on this lead show here.'
-                }
-              />
-            )}
-          </Panel>
-        </div>
-
-        {/* Actions and pending items: the right column on desktop, ahead of the history on a phone. */}
-        <div className={`${styles.detailStack} ${layout.sideFirst}`}>
+        {/* Actions and pending items come first, so keyboard and screen-reader order match a phone; desktop places them on the right. */}
+        <div className={`${styles.detailStack} ${layout.sideColumn}`}>
           {canEdit ? (
             <Panel title="Log activity" className={styles.detailPanel}>
               <ActivityForm action={logActivityAction} subjectKind="leadId" subjectId={lead.id} />
@@ -611,6 +563,54 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             <p className={styles.quiet}>
               {leadStageMessage(lead.stage, canEdit, canReopen, resume?.label ?? null)}
             </p>
+          </Panel>
+        </div>
+
+        <div className={`${styles.detailStack} ${layout.mainColumn}`}>
+          <Panel
+            title={
+              <>
+                {/* Figma's card eyebrow, as on the create form. Decoration only. */}
+                <span className={styles.eyebrow} aria-hidden="true">
+                  01 · The basics
+                </span>
+                Lead overview
+              </>
+            }
+            className={styles.detailPanel}
+          >
+            <FactList
+              facts={facts(
+                lead,
+                canEdit && lead.stage !== 'converted' ? owners : [],
+                numberSystems,
+                canEdit && lead.stage !== 'converted',
+              )}
+              className={styles.overviewFacts ?? ''}
+            />
+          </Panel>
+
+          <Panel title="History" className={styles.detailPanel}>
+            {loggedProblem !== null ? (
+              <Alert
+                tone="error"
+                role="alert"
+                title="Activity did not load"
+                actions={<Link href={`/leads/${id}`}>Reload</Link>}
+              >
+                {loggedProblem}
+              </Alert>
+            ) : (
+              <ActivityList
+                items={logged ?? []}
+                record="lead"
+                empty={
+                  canEdit
+                    ? 'Use Log activity to record a call, meeting, email or note.'
+                    : 'Calls, meetings, emails and notes logged on this lead show here.'
+                }
+              />
+            )}
           </Panel>
         </div>
       </div>
