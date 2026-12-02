@@ -703,8 +703,25 @@ describe('safeReturnTo', () => {
     ['/a/b#section'],
     ['/search?q=a%20b'],
     ['/files/a%2Fb'],
+    // A literal `%`, encoded as `%25` or bare, stays in the path or query.
+    ['/search?q=50%25'],
+    ['/files/100%25'],
+    ['/files/100%25/notes?q=50%25&r=%2525'],
+    ['/search?q=50%'],
+    ['/search?q=%zz'],
   ])('accepts the local path %s', (path) => {
     expect(safeReturnTo(path)).toBe(path);
+  });
+
+  it.each([
+    ['/search?q=50%25'],
+    ['/files/100%25'],
+    ['/search?q=50%'],
+    ['/a/../b?q=%25'],
+  ])('is stable when applied again to its own answer for %s', (raw) => {
+    const once = safeReturnTo(raw);
+    expect(once).not.toBe('/');
+    expect(safeReturnTo(once)).toBe(once);
   });
 
   it.each([
@@ -741,6 +758,16 @@ describe('safeReturnTo', () => {
     ['/%2e%2e/%2fevil.example'],
     ['/a/../%5cevil.example'],
     ['/%E0%A4%A'],
+    ['/%C0%AF%C0%AFevil.example'],
+    // A literal `%` elsewhere in the value does not stop the encoded `//` or `\` being seen.
+    ['/%2f%2fevil.example%'],
+    ['/%2f%2fevil.example?q=50%'],
+    ['/%5cevil.example?q=%zz'],
+    ['/%255c%255cevil.example'],
+    ['/%25%32%66%25%32%66evil.example'],
+    ['/%%32f%%32fevil.example'],
+    ['/%%5cevil.example'],
+    ['/%%09/evil.example'],
     ['/' + 'a'.repeat(2048)],
   ])('rejects %j', (raw) => {
     expect(safeReturnTo(raw)).toBe('/');
