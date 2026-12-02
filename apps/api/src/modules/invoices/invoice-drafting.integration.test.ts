@@ -450,6 +450,7 @@ describe('discard', () => {
 
 describe('proforma (plan A12)', () => {
   const proformaBody = () => ({
+    supplyType: 'service' as const,
     customerId: f.customerPartyId,
     currency: 'NPR' as const,
     lines: manualBody('1786000.00').lines,

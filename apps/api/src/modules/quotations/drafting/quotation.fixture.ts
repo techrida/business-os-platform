@@ -55,6 +55,12 @@ export async function seedQuotationFixture(db: QuotationFixtureDb): Promise<Quot
   const scopeA: TxScope = { tenantId, organizationId: tenant.organizationId };
   const actor = systemActor('quotation-fixture');
 
+  await withTx(db, scopeA, actor, tx => tx.execute(sql`
+    INSERT INTO app.sales_units (tenant_id, code)
+    SELECT ${tenantId}, unnest(ARRAY['lot', 'day', 'pcs', 'job', 'each', 'unit'])
+    ON CONFLICT DO NOTHING
+  `));
+
   const otherEntityId = randomUUID();
   await withTx(db, scopeA, actor, (tx) =>
     tx.execute(
