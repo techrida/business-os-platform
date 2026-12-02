@@ -727,6 +727,14 @@ describe('safeReturnTo', () => {
     expect(safeReturnTo(once)).toBe(once);
   });
 
+  it('is stable for a long path that normalising makes longer than the limit', () => {
+    // Normalising percent-encodes spaces and non-ASCII, so 1,503 characters can come back as 4,503.
+    for (const raw of ['/a' + ' '.repeat(1500) + 'b', '/' + 'é'.repeat(800)]) {
+      const once = safeReturnTo(raw);
+      expect(safeReturnTo(once)).toBe(once);
+    }
+  });
+
   it.each([
     [null],
     [undefined],
@@ -779,6 +787,13 @@ describe('safeReturnTo', () => {
     // Decode, normalise, decode again: `/x%2fy/%2e%2e/%2f%2fevil` normalises to `/%2f%2fevil`, then `//evil`.
     ['/x%252fy/%252e%252e/%252f%252fevil.example'],
     ['/x%252fy/%252e%252e/%255c%255cevil.example'],
+    // A decoder that leaves `%3F`, `%23` or `%2F` encoded (decodeURI, an unreserved-only proxy) sees other forms:
+    // the path refuses escapes that hide structure, and escapes of escapes.
+    ['/a%3f/%252e%252e/%252fevil.example'],
+    ['/a%23/%252e%252e/%252fevil.example'],
+    ['/%25252e/%252f%25252e%25252e'],
+    ['/files/v1%2E0'],
+    ['/files/what%3F'],
     // Control characters inside a query escape run that is not valid UTF-8 are still seen.
     ['/x?q=%ca%0d%0aSet-Cookie:x=1'],
     ['/' + 'a'.repeat(2048)],
