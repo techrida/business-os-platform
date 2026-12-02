@@ -2,6 +2,10 @@
 
 This image builds ZITADEL Login V2 v4.20.8 with the Business OS shell and form styles. Build it from the repository root with `docker build -f infra/login/Dockerfile .`. The `test` target runs the Login V2 unit tests against the same source patches and overlay.
 
+## Sign-in name
+
+The login name step trims spaces, tabs and line breaks around what was typed or pasted before it looks the user up, so a copied address with a trailing space still signs in. Characters inside the name are kept, and the password is never trimmed. `patches/loginname.patch` holds the change and `patches/loginname-tests.patch` its tests.
+
 ## Password recovery
 
 From the password step, **Forgot password?** asks ZITADEL to send its password-reset notification. Open the link in that email to set a new password and continue signing in. The link includes a one-time code. ZITADEL verifies the code, checks password policy, and runs the normal sign-in and multi-factor steps.
