@@ -336,4 +336,33 @@ describe('GET /auth/callback, raced and repeated', () => {
     const res = await callback('?code=c1', {});
     expect(res.location).toBe(`${ORIGIN}/auth/error?code=callback_failed`);
   });
+
+  it('keeps the login cookie on a retryable 503, so the retried callback finishes the sign-in', async () => {
+    const { state, binding } = await startLogin('/orders');
+    const browser = new Map([[LOGIN_COOKIE, binding]]);
+    /** One request from this browser; applies the Set-Cookie changes like a browser would. */
+    const send = async () => {
+      const jar: Jar = { values: new Map(browser), writes: new Map() };
+      const res = await requestJar.run(jar, () =>
+        callbackGET(new Request(`http://0.0.0.0:3000/auth/callback?code=c1&state=${state}`)),
+      );
+      for (const [name, value] of jar.writes) {
+        if (value === '') browser.delete(name);
+        else browser.set(name, value);
+      }
+      return res;
+    };
+
+    // The login store is down for the claim, then back.
+    vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('ECONNRESET'));
+    const first = await send();
+    expect(first.status).toBe(503);
+    expect(browser.get(LOGIN_COOKIE)).toBe(binding);
+
+    const retry = await send();
+    expect(retry.status).toBe(303);
+    expect(retry.headers.get('location')).toBe(`${ORIGIN}/orders`);
+    expect(browser.get(SESSION_COOKIE)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(browser.has(LOGIN_COOKIE)).toBe(false);
+  });
 });
