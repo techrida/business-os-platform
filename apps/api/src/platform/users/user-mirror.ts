@@ -888,7 +888,7 @@ export class UserMirror implements OnApplicationShutdown {
     strict = false,
   ): Promise<NextState> {
     let user = read;
-    let status = readStatus;
+    let status = keepInvited(existing, readStatus);
     let lockConfirmed = true;
     if (
       existing &&
@@ -908,7 +908,7 @@ export class UserMirror implements OnApplicationShutdown {
       }
       if (fresh?.status) {
         user = fresh;
-        status = fresh.status;
+        status = keepInvited(existing, fresh.status);
       } else {
         // Unconfirmed: the stored lock stays as it is.
         lockConfirmed = false;
@@ -1179,4 +1179,12 @@ export class UserMirror implements OnApplicationShutdown {
     if (!entityId) throw new Error(`tenant ${scope.tenantId} has no default entity`);
     await this.store.ensureDefaultMembership(tx, scope.tenantId, entityId, userId);
   }
+}
+
+/**
+ * ZITADEL v4.20.8 reports a user made by v2 CreateUser as USER_STATE_ACTIVE before they accept the invite, so a read
+ * never opens an invited row. Only the first sign-in does (UserMirror.resolve). A read may still close it.
+ */
+function keepInvited(existing: UserRow | null, read: MirroredStatus): MirroredStatus {
+  return existing?.status === 'invited' && read === 'active' ? 'invited' : read;
 }

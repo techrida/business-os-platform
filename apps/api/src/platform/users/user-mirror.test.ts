@@ -840,7 +840,8 @@ describe('UserMirror reads ZITADEL with no transaction open and writes only a ro
   beforeEach(async () => {
     zitadel.users.set('z1', zUser('z1'));
     await mirror.syncUser('z1');
-    store.users[0]!.status = 'invited';
+    // Reactivated in the console: ZITADEL says active, the row says inactive.
+    store.users[0]!.status = 'inactive';
   });
 
   it('re-reads a status change outside any transaction', async () => {
@@ -857,7 +858,7 @@ describe('UserMirror reads ZITADEL with no transaction open and writes only a ro
     expect(store.users[0]?.status).toBe('active');
   });
 
-  it('does not write an accepted invite over an admin lock that committed during the re-read (old code: active, lock gone)', async () => {
+  it('does not write a console reactivation over an admin lock that committed during the re-read (old code: active, lock gone)', async () => {
     const real = zitadel.getUser.bind(zitadel);
     let calls = 0;
     vi.spyOn(zitadel, 'getUser').mockImplementation(async (id: string) => {
@@ -904,7 +905,7 @@ describe('UserMirror reads ZITADEL with no transaction open and writes only a ro
     expect(error).toBeInstanceOf(UserSyncContendedError);
     expect(error).toMatchObject({ zitadelUserId: 'z1' });
     expect(calls).toBe(4);
-    expect(store.users[0]).toMatchObject({ status: 'invited', displayName: 'Renamed 4' });
+    expect(store.users[0]).toMatchObject({ status: 'inactive', displayName: 'Renamed 4' });
   });
 
   it('a reconcile pass logs a contended user and goes on: the others are synced and a missing one is still deactivated', async () => {
@@ -935,7 +936,7 @@ describe('UserMirror reads ZITADEL with no transaction open and writes only a ro
 
     const byZ = (z: string) => store.users.find((u) => u.zitadelUserId === z);
     expect(byZ('z1')?.displayName).not.toBe('Renamed in ZITADEL');
-    expect(byZ('z1')?.status).toBe('invited');
+    expect(byZ('z1')?.status).toBe('inactive');
     expect(byZ('new')?.status).toBe('active');
     expect(byZ('gone')?.status).toBe('inactive');
     expect(result).toEqual({ scanned: 2, changed: 2 }); // new inserted, gone deactivated

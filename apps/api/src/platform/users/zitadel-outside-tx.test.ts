@@ -280,7 +280,8 @@ beforeEach(() => {
 
 describe('UserMirror.apply against Postgres', () => {
   it('re-reads ZITADEL with no transaction open and does not write over an admin lock that committed meanwhile', async () => {
-    const f = await fixture('invited');
+    // Reactivated in the console: ZITADEL says active, the row says inactive.
+    const f = await fixture('inactive');
     const zitadel = new FakeZitadel();
     zitadel.users.set(f.zitadelUserId, zUser(f.zitadelUserId, { orgId: f.zitadelOrgId }));
     const mirror = new UserMirror(
