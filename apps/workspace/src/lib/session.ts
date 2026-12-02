@@ -625,12 +625,17 @@ export function safeReturnTo(raw: string | null | undefined): string {
   }
   if (url.origin !== RETURN_TO_BASE) return '/';
   const normalised = url.pathname + url.search + url.hash;
+  // Normalising percent-encodes spaces and non-ASCII, so the answer can outgrow the limit; refuse it here, or the
+  // callback's second check would refuse it there.
+  if (normalised.length > MAX_RETURN_TO_LENGTH) return '/';
   // Normalising can expose a new prefix: `/.%2e/%2fevil` becomes `/%2fevil`, which decodes to
   // `//evil`. So the output gets the same layered check as the input.
   return isLocalPathAtEveryDecoding(normalised) ? normalised : '/';
 }
 
 const ESCAPE_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
+/** An encoded `#`, `.`, `?` or `\`, or `%25` followed by two hex digits (an escape of an escape). */
+const HIDDEN_STRUCTURE = /%(?:2[3Ee]|3[Ff]|5[Cc])|%25[0-9A-Fa-f]{2}/;
 
 /**
  * One layer of percent-decoding that keeps a literal `%` (one not followed by two hex digits, such as the
@@ -645,6 +650,10 @@ function decodePercentLayer(value: string): string | null {
   const cut = value.search(/[?#]/);
   const path = cut === -1 ? value : value.slice(0, cut);
   const rest = cut === -1 ? '' : value.slice(cut);
+  // Only full decoding is modelled. A decoder that decodes some escapes and not others (decodeURI, a proxy that
+  // decodes unreserved characters only) could turn an encoded `?`, `#`, `.` or `\`, or an escape of an escape,
+  // into structure in an order we never checked. A path has no honest need for those, so they are refused.
+  if (HIDDEN_STRUCTURE.test(path)) return null;
   let decodedPath: string;
   try {
     decodedPath = path.replace(ESCAPE_RUN, (run) => decodeURIComponent(run));
