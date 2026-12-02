@@ -359,6 +359,11 @@ function BankSummary({ account: a }: { account: VendorBankAccountDto }) {
         ) : null}
         {a.proposedVia === 'portal' ? ' · proposed by the vendor' : ''}
       </span>
+      {a.can?.verifyBlockedBySod ? (
+        <span className={styles.note}>
+          You proposed this account, so another person must verify it.
+        </span>
+      ) : null}
     </>
   );
 }
@@ -535,7 +540,8 @@ export default async function VendorPage({
   const contactList = contacts.status === 'fulfilled' ? contacts.value : [];
   const pendingBanks =
     grants.verify && banks.status === 'fulfilled'
-      ? banks.value.filter((a) => a.status === 'proposed')
+      ? // The API says per account whether this caller may decide it: never on one they proposed (SoD).
+        banks.value.filter((a) => a.status === 'proposed' && (a.can?.verify ?? true))
       : [];
   const activationBlock = vendor.can?.activateBlockedBySod
     ? vendor.status === 'suspended'

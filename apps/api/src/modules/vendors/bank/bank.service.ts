@@ -27,7 +27,7 @@ import { randomUUID } from 'node:crypto';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService } from '../../../platform/authz/authz.service';
-import { type Principal } from '../../../platform/authz/can';
+import { can, type Principal } from '../../../platform/authz/can';
 import { FieldCipher } from '../../../platform/crypto/field-cipher';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
@@ -39,6 +39,7 @@ import { vendorRef } from '../vendors.service';
 import {
   BANK_EVIDENCE_OWNER_TYPE,
   bankAccountAad,
+  bankAccountCapabilities,
   evidenceIsClean,
   evidenceNotClean,
   noVerifiedBankAccount,
@@ -87,7 +88,13 @@ export class VendorBankService {
   async list(vendorId: string): Promise<VendorBankAccountDto[]> {
     const { scope, principal } = this.caller.current();
     this.assertStaff(principal);
-    await this.visibleVendor(this.db, scope.tenantId, vendorId, 'vendor.read', principal);
+    const vendor = await this.visibleVendor(
+      this.db,
+      scope.tenantId,
+      vendorId,
+      'vendor.read',
+      principal,
+    );
     const rows = await this.db
       .select()
       .from(vendorBankAccounts)
@@ -98,16 +105,38 @@ export class VendorBankService {
         ),
       )
       .orderBy(desc(vendorBankAccounts.createdAt), desc(vendorBankAccounts.id));
-    return rows.map(toBankAccountDto);
+    return rows.map((row) => this.withCapabilities(row, vendor, principal));
   }
 
   async get(vendorId: string, accountId: string): Promise<VendorBankAccountDto> {
     const { scope, principal } = this.caller.current();
     this.assertStaff(principal);
-    await this.visibleVendor(this.db, scope.tenantId, vendorId, 'vendor.read', principal);
+    const vendor = await this.visibleVendor(
+      this.db,
+      scope.tenantId,
+      vendorId,
+      'vendor.read',
+      principal,
+    );
     const row = await this.findAccount(this.db, scope.tenantId, vendorId, accountId);
     if (row === undefined) throw accountNotFound();
-    return toBankAccountDto(row);
+    return this.withCapabilities(row, vendor, principal);
+  }
+
+  /**
+   * The DTO with what this caller may do on it. Only on reads: write responses are replayed by Idempotency-Key,
+   * where the first caller's capabilities would be wrong for another.
+   */
+  private withCapabilities(
+    row: BankAccountRow,
+    vendor: VendorRow,
+    principal: Principal,
+  ): VendorBankAccountDto {
+    const mayVerify = can(principal, 'vendor.bank.verify', vendorRef(vendor, principal)).allowed;
+    return {
+      ...toBankAccountDto(row),
+      can: bankAccountCapabilities(row, principal.userId, mayVerify),
+    };
   }
 
   /**

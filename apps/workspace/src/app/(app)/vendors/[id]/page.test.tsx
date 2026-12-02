@@ -152,6 +152,39 @@ describe('vendor detail: pending bank decisions at the top right', () => {
     api.listBankAccounts.mockResolvedValue([bank(1)]);
     expect(card(await render(), 'Bank accounts to verify')).toBeNull();
   });
+
+  it('does not offer Verify on an account the viewer proposed, and says another person verifies it', async () => {
+    session.roles = ['finance'];
+    const mine = { verify: false, verifyBlockedBySod: true };
+    const theirs = { verify: true, verifyBlockedBySod: false };
+    api.listBankAccounts.mockResolvedValue([
+      bank(1, { status: 'proposed', verifiedAt: null, can: mine }),
+      bank(2, { status: 'proposed', verifiedAt: null, can: theirs }),
+    ]);
+    let doc = await render();
+    const pending = card(doc, 'Bank accounts to verify');
+    expect(pending!.textContent).toContain('Bank 2');
+    expect(pending!.textContent).not.toContain('Bank 1');
+    expect(buttons(doc, 'Verify account')).toHaveLength(1);
+
+    api.listBankAccounts.mockResolvedValue([
+      bank(1, { status: 'proposed', verifiedAt: null, can: mine }),
+    ]);
+    doc = await render();
+    expect(card(doc, 'Bank accounts to verify')).toBeNull();
+    expect(buttons(doc, 'Verify account')).toHaveLength(0);
+    expect(card(doc, 'Bank accounts')!.textContent).toContain(
+      'You proposed this account, so another person must verify it.',
+    );
+  });
+
+  it('without per-account capabilities (an older API) keeps offering Verify by the role grant', async () => {
+    session.roles = ['finance'];
+    api.listBankAccounts.mockResolvedValue([bank(1, { status: 'proposed', verifiedAt: null })]);
+    const doc = await render();
+    expect(buttons(card(doc, 'Bank accounts to verify')!, 'Verify account')).toHaveLength(1);
+    expect(doc.body.textContent).not.toContain('You proposed this account');
+  });
 });
 
 describe('vendor detail: long lists are capped with View all', () => {

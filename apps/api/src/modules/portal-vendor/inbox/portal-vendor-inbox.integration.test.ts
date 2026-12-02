@@ -895,6 +895,9 @@ describe('bill submissions and bank change requests (PV2b)', () => {
         proposedVia: 'portal',
       });
       expect(replay.id).toBe(first.id);
+      // Staff capabilities never reach the vendor, first time or on replay.
+      expect(first).not.toHaveProperty('can');
+      expect(replay).not.toHaveProperty('can');
       expect(JSON.stringify(first)).not.toContain(digits);
       const rows = await appPool.query<{
         status: string;

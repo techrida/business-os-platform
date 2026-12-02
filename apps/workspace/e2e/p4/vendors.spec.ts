@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 
 import { pickCountry } from '../helpers/country';
-import { minimalPdf } from '../helpers/pdf-fixture';
 import { signInAs, type Signed } from '../helpers/memo-flow';
 import { searchBox } from '../helpers/multi-select';
 
@@ -13,7 +12,7 @@ import { searchBox } from '../helpers/multi-select';
  *
  * (1) The list loads and a search with no match says so, keeping the text.
  * (2) A foreign vendor is created, gets a contact, and starts its KYB review.
- * (3) The proposer cannot verify their own bank account, and the refusal is shown in plain words.
+ * (3) The proposer is not offered Verify on their own bank account, and is told another person verifies it.
  * The bank account shows its last four characters only.
  */
 
@@ -85,26 +84,20 @@ test('a vendor goes from draft to KYB review, and its maker-checker refusals rea
       await page.getByLabel('Account number').fill('5010 0123 4567');
       await page.getByRole('button', { name: 'Propose bank account' }).click();
       await expect(page.getByText(/different person must verify/)).toBeVisible();
-      // A proposed account shows twice: in the "to verify" card at the top and in the Bank accounts list.
-      await expect(page.getByRole('heading', { name: 'Bank accounts to verify' })).toBeVisible();
-      await expect(page.getByText('Account ending')).toHaveCount(2);
+      // The proposer's own account is not "to verify" for them: it shows once, in the Bank accounts list.
+      await expect(page.getByText('Account ending')).toHaveCount(1);
       await expect(page.getByText('4567').first()).toBeVisible();
       await expect(page.getByText('501001234567')).toHaveCount(0);
     });
 
-    await test.step('the proposer verifying their own account is refused in plain words', async () => {
-      await page.getByLabel('Call-back evidence').setInputFiles({
-        name: 'callback.pdf',
-        mimeType: 'application/pdf',
-        buffer: minimalPdf('call-back evidence'),
-      });
-      await page.getByRole('button', { name: 'Verify account' }).click();
-      // The virus scan may still be running (409), or finished (403 for the proposer): both are plain.
+    await test.step('the proposer is not offered Verify on their own account', async () => {
+      // The founder holds vendor.bank.verify, so the missing button is separation of duties, not the grant.
+      // The API still refuses a direct call with 403 separation_of_duties (bank.integration.test.ts).
       await expect(
-        page.getByText(
-          /You proposed this bank account, so someone else must verify it|The call-back evidence must be a file for this account/,
-        ),
-      ).toBeVisible({ timeout: 60_000 });
+        page.getByText('You proposed this account, so another person must verify it.'),
+      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Bank accounts to verify' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Verify account' })).toHaveCount(0);
     });
 
     await test.step('the KYB review starts and the status moves', async () => {
