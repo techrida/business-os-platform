@@ -23,6 +23,15 @@ import { request as httpsRequest } from 'node:https';
 
 import { z } from 'zod';
 
+import {
+  MESSAGE_TEXT_FIELDS,
+  MESSAGE_TEXT_TYPES,
+  PRODUCT_NAME,
+  brandedMessageText,
+  type MessageText,
+  type MessageTextType,
+} from './message-texts.js';
+
 export const ENDPOINTS = {
   listOrgs: '/zitadel.org.v2.OrganizationService/ListOrganizations',
   addOrg: '/zitadel.org.v2.OrganizationService/AddOrganization',
@@ -559,57 +568,22 @@ export interface ZitadelInstanceApi {
 }
 
 /**
- * The URL segment of each admin v1 message-text endpoint (proto/zitadel/admin.proto at v4.20.1). Not `verifysmsotp`:
- * its PUT keeps only `text` (SetVerifySMSOTPCustomTextToDomain), so its other six keys cannot be set and still miss.
- * BOS configures no SMS provider, so that message is never sent.
+ * The message types and fields live in message-texts.ts with the Business OS wording. Not `verifysmsotp`: its PUT keeps
+ * only `text` (SetVerifySMSOTPCustomTextToDomain), so its other six keys cannot be set and still miss. BOS configures
+ * no SMS provider, so that message is never sent.
  */
-export const MESSAGE_TEXT_TYPES = [
-  'init',
-  'passwordreset',
-  'verifyemail',
-  'verifyphone',
-  'verifyemailotp',
-  'domainclaimed',
-  'passwordless_registration',
-  'password_change',
-  'invite_user',
-] as const;
-export type MessageTextType = (typeof MESSAGE_TEXT_TYPES)[number];
+export { MESSAGE_TEXT_FIELDS, MESSAGE_TEXT_TYPES } from './message-texts.js';
+export type { MessageText, MessageTextType } from './message-texts.js';
 
-/** Every key ZITADEL's TemplateData.Translate looks up, for emails and SMS alike. */
-export const MESSAGE_TEXT_FIELDS = [
-  'title',
-  'preHeader',
-  'subject',
-  'greeting',
-  'text',
-  'buttonText',
-  'footerText',
-] as const;
-export type MessageText = Record<(typeof MESSAGE_TEXT_FIELDS)[number], string>;
-
-export const MESSAGE_FOOTER = 'Business OS';
-
-/**
- * Values for keys ZITADEL ships no text for (no message has a Footer). A key lookup that misses logs "missing
- * translation" with every template argument, the reset code or OTP included. `text` has no stand-in: a message
- * without its code or link would be useless.
- */
-const MESSAGE_TEXT_FILL: Omit<MessageText, 'text'> = {
-  title: MESSAGE_FOOTER,
-  preHeader: MESSAGE_FOOTER,
-  subject: MESSAGE_FOOTER,
-  greeting: 'Hello {{.DisplayName}},',
-  buttonText: MESSAGE_FOOTER,
-  footerText: MESSAGE_FOOTER,
-};
+/** What v0.5.2 and earlier wrote into the empty fields; kept for the tests that model that state. */
+export const MESSAGE_FOOTER = PRODUCT_NAME;
 
 /** Production bootstrap: instance notification texts with no key left to the built-in files. */
 export interface ZitadelMessageTextApi {
   /**
-   * For every message type and every language ZITADEL ships: fills each empty field of the instance's custom text
-   * from the built-in text, or MESSAGE_TEXT_FILL where there is none. Texts set in the console stay. Returns the
-   * `type/language` pairs it wrote.
+   * For every message type and every language ZITADEL ships: writes the Business OS text (message-texts.ts) into each
+   * field that is empty, still ZITADEL's built-in, or a value an earlier release wrote. Fields changed in the console
+   * stay. Returns the `type/language` pairs it wrote.
    */
   ensureMessageTexts(): Promise<string[]>;
 }
@@ -1503,17 +1477,9 @@ export class ZitadelClient
     const read = async (path: string): Promise<MessageText> =>
       parse(MessageTextResponse, await this.transport.get(path), path).customText;
     const current = await read(ENDPOINTS.messageText(type, language));
-    if (MESSAGE_TEXT_FIELDS.every((field) => current[field] !== '')) return false;
-
     const builtIn = await read(ENDPOINTS.defaultMessageText(type, language));
-    const fill: Partial<MessageText> = MESSAGE_TEXT_FILL;
-    const next = { ...current };
-    for (const field of MESSAGE_TEXT_FIELDS) {
-      next[field] = current[field] || builtIn[field] || fill[field] || '';
-      if (!next[field]) {
-        throw new Error(`ZITADEL has no built-in ${field} for the ${type} message in ${language}`);
-      }
-    }
+    const next = brandedMessageText(type, current, builtIn);
+    if (MESSAGE_TEXT_FIELDS.every((field) => next[field] === current[field])) return false;
     // The PUT removes every field it is sent empty, so it always carries all seven.
     await this.transport.put(ENDPOINTS.messageText(type, language), next);
     return true;
