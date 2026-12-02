@@ -67,6 +67,14 @@ import {
   type ZitadelUser,
 } from './zitadel-admin.client';
 
+/** Why reopenUnacceptedInvites left a checked person as they are. */
+type ReopenSkip =
+  | 'not_in_zitadel'
+  | 'service_user'
+  | 'not_active_in_zitadel'
+  | 'has_sign_in_method'
+  | 'changed_meanwhile';
+
 /** The audit actor for everything that arrives from ZITADEL (hook, sync, reconcile, JIT). */
 const zitadelActor = () => systemActor('zitadel');
 // For a write that takes the access-revision lock and/or a user row lock before its first audited write:
@@ -212,6 +220,7 @@ export async function holdsFounder(
 export class UserMirror implements OnApplicationShutdown {
   private readonly logger = new Logger(UserMirror.name);
   private readonly reconciler: IdentityReconciler;
+  private readonly audit: AuditService;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -219,7 +228,8 @@ export class UserMirror implements OnApplicationShutdown {
     private readonly zitadel: ZitadelAdminClient,
     @InjectQueue(USERS_QUEUE) private readonly queue: Queue<UsersSyncData>,
   ) {
-    this.reconciler = new IdentityReconciler(db, store, zitadel, new AuditService(db));
+    this.audit = new AuditService(db);
+    this.reconciler = new IdentityReconciler(db, store, zitadel, this.audit);
   }
 
   /** Frees the tenant leases this process holds (see releaseHeldFounderLeases), so a restart does not wait out the TTL. */
@@ -289,8 +299,12 @@ export class UserMirror implements OnApplicationShutdown {
   async reopenUnacceptedInvitesOnce(): Promise<void> {
     if ((await this.store.getCursor(REOPEN_INVITES_DONE)) === 'done') return;
     const result = await this.reopenUnacceptedInvites();
+    const skipped =
+      Object.entries(result.skipped)
+        .map(([reason, n]) => `${reason}:${n}`)
+        .join(',') || 'none';
     this.logger.log(
-      `users.reopen-invites checked=${result.checked} reopened=${result.reopened} complete=${result.complete}`,
+      `users.reopen-invites checked=${result.checked} reopened=${result.reopened} skipped=${skipped} complete=${result.complete}`,
     );
     if (result.complete) await this.store.setCursor(REOPEN_INVITES_DONE, 'done');
   }
@@ -298,48 +312,70 @@ export class UserMirror implements OnApplicationShutdown {
   async reopenUnacceptedInvites(): Promise<{
     checked: number;
     reopened: number;
+    /** Why a checked person was left as they are, with a count per reason. */
+    skipped: Partial<Record<ReopenSkip, number>>;
     complete: boolean;
   }> {
     let checked = 0;
     let reopened = 0;
     let complete = true;
+    const skipped: Partial<Record<ReopenSkip, number>> = {};
     for (const row of await this.store.listReopenCandidates()) {
       checked += 1;
       try {
-        const done = await this.underLease(row.tenantId, row.zitadelUserId, async () => {
-          const read = await this.zitadel.getUser(row.zitadelUserId);
-          if (!read || read.machine === true || read.status !== 'active') return false;
-          if (await this.zitadel.hasSignInMethod(row.zitadelUserId)) return false;
-          const scope = await this.entityScope(row.tenantId);
-          return withTx(
-            this.db,
-            scope,
-            zitadelActor(),
-            async (tx) => {
-              await lockAccessRevision(tx, row.tenantId);
-              await assertFounderLeaseHeld(tx);
-              const current = await this.store.findByZitadelId(tx, row.zitadelUserId, true);
-              if (current?.status !== 'active' || current.version !== row.version) return false;
-              await this.store.updateUser(tx, current.id, {
-                email: current.email,
-                displayName: current.displayName,
-                status: 'invited',
-              });
-              await this.store.bumpAuthzVersion(tx, scope);
-              return true;
-            },
-            LOCKS_USER_ROW,
-          );
-        });
-        if (done) reopened += 1;
+        const outcome = await this.underLease(
+          row.tenantId,
+          row.zitadelUserId,
+          async (): Promise<ReopenSkip | 'reopened'> => {
+            const read = await this.zitadel.getUser(row.zitadelUserId);
+            if (!read) return 'not_in_zitadel';
+            if (read.machine === true) return 'service_user';
+            if (read.status !== 'active') return 'not_active_in_zitadel';
+            if (await this.zitadel.hasSignInMethod(row.zitadelUserId)) return 'has_sign_in_method';
+            const scope = await this.entityScope(row.tenantId);
+            return withTx(
+              this.db,
+              scope,
+              zitadelActor(),
+              async (tx) => {
+                await lockAccessRevision(tx, row.tenantId);
+                await assertFounderLeaseHeld(tx);
+                const current = await this.store.findByZitadelId(tx, row.zitadelUserId, true);
+                if (current?.status !== 'active' || current.version !== row.version) {
+                  return 'changed_meanwhile';
+                }
+                await this.store.updateUser(tx, current.id, {
+                  email: current.email,
+                  displayName: current.displayName,
+                  status: 'invited',
+                });
+                await this.audit.record(tx, {
+                  action: 'users.invite_reopened',
+                  entityType: 'users',
+                  entityId: current.id,
+                  meta: {
+                    zitadelUserId: current.zitadelUserId,
+                    reason: 'never signed in and no sign-in method in ZITADEL',
+                  },
+                });
+                await this.store.bumpAuthzVersion(tx, scope);
+                return 'reopened';
+              },
+              LOCKS_USER_ROW,
+            );
+          },
+        );
+        if (outcome === 'reopened') reopened += 1;
+        else skipped[outcome] = (skipped[outcome] ?? 0) + 1;
       } catch (error) {
+        // Nothing was written for this person (the write is one transaction): the run stays not done.
         complete = false;
         this.logger.warn(
           `users.reopen-invites: ${row.zitadelUserId} left for the next run (${(error as Error).name})`,
         );
       }
     }
-    return { checked, reopened, complete };
+    return { checked, reopened, skipped, complete };
   }
 
   /**

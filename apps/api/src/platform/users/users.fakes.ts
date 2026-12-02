@@ -134,7 +134,8 @@ export class FakeUsersStore extends UsersStore {
             u.status === 'active' &&
             !this.signedIn.has(u.id) &&
             u.identityReviewRequired !== true &&
-            !u.lockReason,
+            !u.lockReason &&
+            !(this.roles.get(u.id) ?? []).includes('founder'),
         )
         .map((u) => ({ ...u })),
     );

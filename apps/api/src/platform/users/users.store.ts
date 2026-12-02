@@ -277,8 +277,9 @@ export abstract class UsersStore {
   abstract clearInvitePending(tx: DbTransaction, zitadelUserId: string): Promise<void>;
   abstract isInvitePending(zitadelUserId: string): Promise<boolean>;
   /**
-   * Active, unflagged, unlocked people with no request recorded (last_active_at is null), across tenants: the rows a
-   * sync may have opened before the invite was accepted (see UserMirror.reopenUnacceptedInvites).
+   * Active, unflagged, unlocked people with no request recorded (last_active_at is null) who hold no Founder role (the
+   * first admin bootstrap or the seed made), across tenants: the rows a sync may have opened before the invite was
+   * accepted (see UserMirror.reopenUnacceptedInvites).
    */
   abstract listReopenCandidates(): Promise<UserRow[]>;
   abstract getCursor(name: string): Promise<string | null>;
@@ -912,6 +913,7 @@ export class SqlUsersStore extends UsersStore {
       sql`SELECT ${FOUND_USER_COLUMNS} FROM app.users u
           WHERE u.status = 'active' AND u.last_active_at IS NULL
             AND NOT u.identity_review_required AND u.lock_reason IS NULL
+            AND NOT EXISTS (SELECT 1 FROM app.user_roles r WHERE r.user_id = u.id AND r.role_key = 'founder')
           ORDER BY u.created_at, u.id`,
     );
   }
