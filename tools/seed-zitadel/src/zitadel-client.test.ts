@@ -1696,12 +1696,11 @@ describe('ensureLabelPolicy', () => {
     });
   });
 
-  it('activates a preview that is already branded but was never activated', async () => {
+  it('leaves a staged logo alone even when the active policy has none: it may be an admin draft', async () => {
     const zitadel = labelPolicyZitadel({ ...BOS_LABEL_COLORS, logoUrl: 'instance/logo.png' });
-    expect(await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO)).toEqual([
-      'activated the label policy',
-    ]);
-    expect(zitadel.writes).toEqual(['activate']);
+    const changes = await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO);
+    expect(changes).toEqual([expect.stringMatching(/draft alone \(.*logoUrl.*\)/)]);
+    expect(zitadel.writes).toEqual([]);
   });
 });
 
