@@ -303,20 +303,20 @@ describe('payment terms', () => {
 });
 
 describe('sales classification lists', () => {
-  it('checks active unit uniqueness and versions retirement and restoration', async () => {
+  it('edits and deletes catalog codes with version checks', async () => {
     const units = '/v1/admin/units';
     const created = await request(baseUrl).post(units).send({ code: 'pallet' }).expect(201);
     await request(baseUrl).post(units).send({ code: 'PALLET' }).expect(409);
     const path = units + '/' + created.body.id;
-    const retired = await request(baseUrl).patch(path).send({ retired: true, expectedVersion: 1 }).expect(200);
-    expect(retired.body).toMatchObject({ code: 'pallet', retired: true, version: 2 });
-    await request(baseUrl).patch(path).send({ retired: false, expectedVersion: 1 }).expect(409);
-    await request(baseUrl).patch(path).send({ retired: false, expectedVersion: 2 }).expect(200);
+    const retired = await request(baseUrl).patch(path).send({ code: 'crate', expectedVersion: 1 }).expect(200);
+    expect(retired.body).toMatchObject({ code: 'crate', version: 2 });
+    await request(baseUrl).delete(path).send({ expectedVersion: 1 }).expect(409);
+    await request(baseUrl).delete(path).send({ expectedVersion: 2 }).expect(204);
     const codes = '/v1/admin/hs-codes';
     const hs = await request(baseUrl).post(codes).send({ code: '8471.30.00', description: 'Computers' }).expect(201);
     expect(hs.body).toMatchObject({ code: '84713000', display: '8471.30.00', version: 1 });
     const changed = await request(baseUrl).patch(codes + '/' + hs.body.id)
-      .send({ description: 'Portable computers', retired: true, expectedVersion: 1 }).expect(200);
-    expect(changed.body).toMatchObject({ retired: true, version: 2, description: 'Portable computers' });
+      .send({ description: 'Portable computers', code: '12345', expectedVersion: 1 }).expect(200);
+    expect(changed.body).toMatchObject({ code: '12345', version: 2, description: 'Portable computers' });
   });
 });
