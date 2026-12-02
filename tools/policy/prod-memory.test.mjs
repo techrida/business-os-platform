@@ -406,7 +406,7 @@ test('prod never pulls the locally built bos/* images', () => {
 
 // ---------------------------------------------------------------- ZITADEL outbound denylist
 
-/** The ZITADEL v4.20.1 `start` default HTTP client denylist (cmd/defaults.yaml) without 172.16.0.0/12 (Docker backend). */
+/** The ZITADEL v4.20.8 `start` default (unchanged since v4.20.1) HTTP client denylist (cmd/defaults.yaml) without 172.16.0.0/12 (Docker backend). */
 const ZITADEL_DENYLIST_WITHOUT_DOCKER = [
   'localhost',
   '0.0.0.0/8',
@@ -434,7 +434,7 @@ test('zitadel-api sets an outbound denylist that allows only the Docker backend 
   assert.deepEqual(
     [...new Set(nonDocker)].sort(),
     [...ZITADEL_DENYLIST_WITHOUT_DOCKER].sort(),
-    'outside 172.16.0.0/12 the denylist must be the v4.20.1 default',
+    'outside 172.16.0.0/12 the denylist must be the ZITADEL `start` default',
   );
   assert.equal(nonDocker.length, ZITADEL_DENYLIST_WITHOUT_DOCKER.length, 'no duplicate entries');
   assert.ok(!ranges.includes('172.16.0.0/12'), 'the denylist must allow the Docker backend range');

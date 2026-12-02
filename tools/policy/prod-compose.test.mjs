@@ -1073,7 +1073,7 @@ const excludeAddress = (net, ip) => {
 };
 const formatCidr = ([start, bits]) => `${intToIpv4(start)}/${bits}`;
 
-/** The v4.20.1 `start` default denylist entries outside 172.16.0.0/12 (prod-memory.test.mjs checks them too). */
+/** The ZITADEL v4.20.8 `start` default (unchanged since v4.20.1) denylist entries outside 172.16.0.0/12 (prod-memory.test.mjs checks them too). */
 const DENYLIST_NON_DOCKER = [
   'localhost',
   '0.0.0.0/8',

@@ -60,7 +60,7 @@ Screenshots will be added once public media assets are published in this reposit
 | Backend API and worker    | NestJS 12, BullMQ, Drizzle ORM, Zod 4, Pino                          |
 | Frontend apps             | Next.js 16, React 19, Radix UI, React Aria, TipTap, pdf.js           |
 | Database and queues       | PostgreSQL 16 (with pgBackRest), Valkey 9.1                          |
-| Identity and edge         | ZITADEL v4.20.1 (OIDC and Login V2), Caddy 2.11                      |
+| Identity and edge         | ZITADEL v4.20.8 (OIDC and Login V2), Caddy 2.11                      |
 | Document and mail tooling | Gotenberg 8.40 (Chromium PDF), ClamAV 1.5, Nodemailer, Mailpit (dev) |
 | Testing and quality       | Vitest, Testcontainers, Playwright, k6, ESLint, Prettier, gitleaks   |
 

@@ -34,3 +34,15 @@ export function hasGrant(grants: Grants, permission: Permission): boolean {
 export function grantScope(grants: Grants, permission: Permission): AccessScope | undefined {
   return grants.get(permission);
 }
+
+/**
+ * Whether the user may move work-item cards on a project's Kanban board (D3), the rule the API's /move applies:
+ * a work-item writer on that project (`all`, or a narrower scope while on the project), or the PM or a team member
+ * who holds `pm.work_item.progress` at any scope. A progress grant alone does not reach a project the user is not on.
+ */
+export function canMoveWorkItems(grants: Grants, onProject: boolean): boolean {
+  const write = grants.get('pm.work_item.write');
+  if (write === 'all') return true;
+  if (!onProject) return false;
+  return write !== undefined || grants.has('pm.work_item.progress');
+}

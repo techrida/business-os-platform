@@ -1,5 +1,5 @@
 diff --git i/apps/login/src/app/(login)/layout.tsx w/apps/login/src/app/(login)/layout.tsx
-index 7edb6fe..4c697b1 100644
+index dded3a144..fa028ccc5 100644
 --- i/apps/login/src/app/(login)/layout.tsx
 +++ w/apps/login/src/app/(login)/layout.tsx
 @@ -7,6 +7,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
@@ -8,8 +8,8 @@ index 7edb6fe..4c697b1 100644
  import { ThemeProvider } from "@/components/theme-provider";
 +import { loginFooterLinks } from "@/lib/login-footer-links";
  import { LANGS, getLanguage } from "@/lib/i18n";
- import { getServiceConfig } from "@/lib/service-url";
- import { getAllowedLanguages } from "@/lib/zitadel";
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { getAllowedLanguages } from "@/lib/server/zitadel";
 @@ -35,6 +36,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
    }
  

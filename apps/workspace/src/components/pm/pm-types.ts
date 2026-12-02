@@ -40,6 +40,7 @@ export interface PmCapabilities {
   projectEditable: boolean;
   canWriteWorkItems: boolean;
   canProgressWorkItems: boolean;
+  canMoveWorkItems: boolean;
   canAssignWorkItems: boolean;
   canWriteViews: boolean;
   canWriteMilestones: boolean;

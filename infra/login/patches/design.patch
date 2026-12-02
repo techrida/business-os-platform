@@ -1,5 +1,5 @@
 diff --git i/apps/login/src/app/(login)/accounts/page.tsx w/apps/login/src/app/(login)/accounts/page.tsx
-index d429e91..81f51d0 100644
+index ba4c93b91..b04815f0a 100644
 --- i/apps/login/src/app/(login)/accounts/page.tsx
 +++ w/apps/login/src/app/(login)/accounts/page.tsx
 @@ -106,7 +106,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
@@ -43,10 +43,10 @@ index d429e91..81f51d0 100644
          </div>
        </div>
 diff --git i/apps/login/src/app/(login)/authenticator/set/page.tsx w/apps/login/src/app/(login)/authenticator/set/page.tsx
-index ebf873e..fe3b818 100644
+index 4102f9230..19b1d53df 100644
 --- i/apps/login/src/app/(login)/authenticator/set/page.tsx
 +++ w/apps/login/src/app/(login)/authenticator/set/page.tsx
-@@ -147,7 +147,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -151,7 +151,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
  
    return (
      <DynamicTheme branding={branding}>
@@ -55,7 +55,7 @@ index ebf873e..fe3b818 100644
          <h1>
            <Translated i18nKey="title" namespace="authenticator" />
          </h1>
-@@ -164,7 +164,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -168,7 +168,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
          ></UserAvatar>
        </div>
  
@@ -64,7 +64,7 @@ index ebf873e..fe3b818 100644
          {loginSettings && (
            <ChooseAuthenticatorToSetup
              authMethods={sessionWithData.authMethods}
-@@ -192,9 +192,8 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -196,9 +196,8 @@ export default async function Page(props: { searchParams: Promise<Record<string
            </>
          )}
  
@@ -76,7 +76,7 @@ index ebf873e..fe3b818 100644
        </div>
      </DynamicTheme>
 diff --git i/apps/login/src/app/(login)/device/consent/page.tsx w/apps/login/src/app/(login)/device/consent/page.tsx
-index 68c4ef0..8605bd5 100644
+index 33a4e0ae5..ff62c486d 100644
 --- i/apps/login/src/app/(login)/device/consent/page.tsx
 +++ w/apps/login/src/app/(login)/device/consent/page.tsx
 @@ -73,7 +73,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
@@ -98,7 +98,7 @@ index 68c4ef0..8605bd5 100644
            userCode={userCode}
            sessionId={sessionFactors.id}
 diff --git i/apps/login/src/app/(login)/device/page.tsx w/apps/login/src/app/(login)/device/page.tsx
-index 0d6d726..23bf380 100644
+index e1bffeef6..7fb81e44d 100644
 --- i/apps/login/src/app/(login)/device/page.tsx
 +++ w/apps/login/src/app/(login)/device/page.tsx
 @@ -34,7 +34,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
@@ -120,7 +120,7 @@ index 0d6d726..23bf380 100644
        </div>
      </DynamicTheme>
 diff --git i/apps/login/src/app/(login)/error.tsx w/apps/login/src/app/(login)/error.tsx
-index d474c69..ed6583f 100644
+index d474c696c..ed6583fc0 100644
 --- i/apps/login/src/app/(login)/error.tsx
 +++ w/apps/login/src/app/(login)/error.tsx
 @@ -1,19 +1,23 @@
@@ -149,10 +149,10 @@ index d474c69..ed6583f 100644
            <Translated i18nKey="tryagain" namespace="error" />
          </Button>
 diff --git i/apps/login/src/app/(login)/idp/[provider]/account-not-found/page.tsx w/apps/login/src/app/(login)/idp/[provider]/account-not-found/page.tsx
-index 5ce906e..59959ef 100644
+index 2f917c3f6..53c68d834 100644
 --- i/apps/login/src/app/(login)/idp/[provider]/account-not-found/page.tsx
 +++ w/apps/login/src/app/(login)/idp/[provider]/account-not-found/page.tsx
-@@ -42,7 +42,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -43,7 +43,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
            <Translated i18nKey="accountNotFound.description" namespace="idp" />
          </p>
  
@@ -162,7 +162,7 @@ index 5ce906e..59959ef 100644
              <Translated i18nKey="accountNotFound.info" namespace="idp" />
            </Alert>
 diff --git i/apps/login/src/app/(login)/idp/[provider]/complete-registration/page.tsx w/apps/login/src/app/(login)/idp/[provider]/complete-registration/page.tsx
-index 9741f4b..1880c9a 100644
+index e07bbd1cf..dea2559f2 100644
 --- i/apps/login/src/app/(login)/idp/[provider]/complete-registration/page.tsx
 +++ w/apps/login/src/app/(login)/idp/[provider]/complete-registration/page.tsx
 @@ -26,7 +26,7 @@ export default async function CompleteRegistrationPage(props: {
@@ -181,13 +181,13 @@ index 9741f4b..1880c9a 100644
 -      <div className="w-full">
 +      <div className="bos-stack">
          <RegisterFormIDPIncomplete
-           idpUserId={idpUserId}
-           idpId={idpId}
+           idpUserName={idpUserName}
+           defaultValues={{
 diff --git i/apps/login/src/app/(login)/idp/[provider]/failure/page.tsx w/apps/login/src/app/(login)/idp/[provider]/failure/page.tsx
-index b47fe92..9ee0b30 100644
+index d3dfb4f7d..f1617e602 100644
 --- i/apps/login/src/app/(login)/idp/[provider]/failure/page.tsx
 +++ w/apps/login/src/app/(login)/idp/[provider]/failure/page.tsx
-@@ -57,13 +57,13 @@ export default async function Page(props: {
+@@ -58,13 +58,13 @@ export default async function Page(props: {
  
    return (
      <DynamicTheme branding={branding}>
@@ -204,10 +204,10 @@ index b47fe92..9ee0b30 100644
            <Translated i18nKey="loginError.description" namespace="idp" />
          </Alert>
 diff --git i/apps/login/src/app/(login)/idp/[provider]/linking-failed/page.tsx w/apps/login/src/app/(login)/idp/[provider]/linking-failed/page.tsx
-index 52fc14f..e82fb2d 100644
+index 672a5eeeb..c0e32e442 100644
 --- i/apps/login/src/app/(login)/idp/[provider]/linking-failed/page.tsx
 +++ w/apps/login/src/app/(login)/idp/[provider]/linking-failed/page.tsx
-@@ -21,7 +21,7 @@ export default async function LinkingFailedPage(props: {
+@@ -22,7 +22,7 @@ export default async function LinkingFailedPage(props: {
  
    return (
      <DynamicTheme branding={branding}>
@@ -217,10 +217,10 @@ index 52fc14f..e82fb2d 100644
            <Translated i18nKey="title" namespace="idp" />
          </h1>
 diff --git i/apps/login/src/app/(login)/idp/[provider]/registration-failed/page.tsx w/apps/login/src/app/(login)/idp/[provider]/registration-failed/page.tsx
-index 6e43fb8..c21bcc4 100644
+index 63152b0f3..ba0f8cf6b 100644
 --- i/apps/login/src/app/(login)/idp/[provider]/registration-failed/page.tsx
 +++ w/apps/login/src/app/(login)/idp/[provider]/registration-failed/page.tsx
-@@ -42,7 +42,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -43,7 +43,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
            <Translated i18nKey="registrationFailed.description" namespace="idp" />
          </p>
  
@@ -230,7 +230,7 @@ index 6e43fb8..c21bcc4 100644
              <Translated i18nKey="registrationFailed.info" namespace="idp" />
            </Alert>
 diff --git i/apps/login/src/app/(login)/idp/ldap/page.tsx w/apps/login/src/app/(login)/idp/ldap/page.tsx
-index fc598c6..93c95c2 100644
+index fb458b427..16df0e561 100644
 --- i/apps/login/src/app/(login)/idp/ldap/page.tsx
 +++ w/apps/login/src/app/(login)/idp/ldap/page.tsx
 @@ -33,7 +33,7 @@ export default async function Page(props: {
@@ -252,7 +252,7 @@ index fc598c6..93c95c2 100644
            idpId={idpId}
            link={link === "true"}
 diff --git i/apps/login/src/app/(login)/idp/page.tsx w/apps/login/src/app/(login)/idp/page.tsx
-index b304409..49468c7 100644
+index 152d360ec..14f4a38c3 100644
 --- i/apps/login/src/app/(login)/idp/page.tsx
 +++ w/apps/login/src/app/(login)/idp/page.tsx
 @@ -29,7 +29,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
@@ -274,7 +274,7 @@ index b304409..49468c7 100644
            <SignInWithIdp
              identityProviders={identityProviders}
 diff --git i/apps/login/src/app/(login)/loginname/page.tsx w/apps/login/src/app/(login)/loginname/page.tsx
-index 7b12c1e..2f0d3ad 100644
+index 72fff97dc..16a67860b 100644
 --- i/apps/login/src/app/(login)/loginname/page.tsx
 +++ w/apps/login/src/app/(login)/loginname/page.tsx
 @@ -1,3 +1,4 @@
@@ -302,14 +302,14 @@ index 7b12c1e..2f0d3ad 100644
        <div className="w-full">
          {loginSettings?.allowLocalAuthentication && (
 diff --git i/apps/login/src/app/(login)/logout/done/page.tsx w/apps/login/src/app/(login)/logout/done/page.tsx
-index a68ba89..9be7125 100644
+index 37ea22cb4..92be05547 100644
 --- i/apps/login/src/app/(login)/logout/done/page.tsx
 +++ w/apps/login/src/app/(login)/logout/done/page.tsx
 @@ -1,3 +1,4 @@
 +import { CheckCircleIcon } from "@/components/auth/icons";
  import { DynamicTheme } from "@/components/dynamic-theme";
  import { Translated } from "@/components/translated";
- import { getServiceConfig } from "@/lib/service-url";
+ import { getServiceConfig } from "@/lib/server/service-url";
 @@ -16,15 +17,18 @@ export default async function Page(props: { searchParams: Promise<any> }) {
  
    return (
@@ -333,7 +333,7 @@ index a68ba89..9be7125 100644
    );
  }
 diff --git i/apps/login/src/app/(login)/logout/page.tsx w/apps/login/src/app/(login)/logout/page.tsx
-index d7a328d..e5e5b22 100644
+index e316dc6c2..dacfa1805 100644
 --- i/apps/login/src/app/(login)/logout/page.tsx
 +++ w/apps/login/src/app/(login)/logout/page.tsx
 @@ -80,7 +80,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
@@ -355,7 +355,7 @@ index d7a328d..e5e5b22 100644
            <SessionsClearList
              sessions={sessions}
 diff --git i/apps/login/src/app/(login)/mfa/page.tsx w/apps/login/src/app/(login)/mfa/page.tsx
-index 0cc2301..2166742 100644
+index a440b3aeb..9e44d7393 100644
 --- i/apps/login/src/app/(login)/mfa/page.tsx
 +++ w/apps/login/src/app/(login)/mfa/page.tsx
 @@ -71,7 +71,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
@@ -388,10 +388,10 @@ index 0cc2301..2166742 100644
        </div>
      </DynamicTheme>
 diff --git i/apps/login/src/app/(login)/mfa/set/page.tsx w/apps/login/src/app/(login)/mfa/set/page.tsx
-index 467004b..be73e5d 100644
+index 7eeb64e2e..7f929aa50 100644
 --- i/apps/login/src/app/(login)/mfa/set/page.tsx
 +++ w/apps/login/src/app/(login)/mfa/set/page.tsx
-@@ -130,7 +130,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -131,7 +131,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
  
    return (
      <DynamicTheme branding={branding}>
@@ -400,7 +400,7 @@ index 467004b..be73e5d 100644
          <h1>
            <Translated i18nKey="set.title" namespace="mfa" />
          </h1>
-@@ -149,8 +149,8 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -150,8 +150,8 @@ export default async function Page(props: { searchParams: Promise<Record<string
          )}
        </div>
  
@@ -411,7 +411,7 @@ index 467004b..be73e5d 100644
            {!(loginName || sessionId) && (
              <Alert>
                <Translated i18nKey="unknownContext" namespace="error" />
-@@ -179,9 +179,8 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -182,9 +182,8 @@ export default async function Page(props: { searchParams: Promise<Record<string
              ></ChooseSecondFactorToSetup>
            )}
  
@@ -423,7 +423,7 @@ index 467004b..be73e5d 100644
          </div>
        </div>
 diff --git i/apps/login/src/app/(login)/otp/[method]/page.tsx w/apps/login/src/app/(login)/otp/[method]/page.tsx
-index 0718de0..12effbd 100644
+index c5cd48d06..a87407e0f 100644
 --- i/apps/login/src/app/(login)/otp/[method]/page.tsx
 +++ w/apps/login/src/app/(login)/otp/[method]/page.tsx
 @@ -1,4 +1,5 @@
@@ -431,8 +431,8 @@ index 0718de0..12effbd 100644
 +import { AuthHeading } from "@/components/auth/auth-heading";
  import { DynamicTheme } from "@/components/dynamic-theme";
  import { LoginOTP } from "@/components/login-otp";
- import { Translated } from "@/components/translated";
-@@ -69,59 +70,45 @@ export default async function Page(props: {
+ import { RestartSignIn } from "@/components/restart-sign-in";
+@@ -62,59 +63,47 @@ export default async function Page(props: {
  
    return (
      <DynamicTheme branding={branding}>
@@ -469,16 +469,20 @@ index 0718de0..12effbd 100644
 -        {!session && (
 -          <div className="py-4">
 -            <Alert>
--              {/* context was provided but the session could not be resolved (cookie missing, invalid or expired) */}
--              <Translated i18nKey={loginName || sessionId ? "sessionExpired" : "unknownContext"} namespace="error" />
+-              {/* context was provided but the session could not be resolved, the reason picks the message */}
+-              <Translated i18nKey={reason ? SESSION_RESOLUTION_MESSAGE_KEYS[reason] : "unknownContext"} namespace="error" />
 -            </Alert>
+-            <RestartSignIn loginName={loginName} organization={organization} requestId={requestId} />
 -          </div>
 -        )}
 +      {!session && (
-+        // context was provided but the session could not be resolved (cookie missing, invalid or expired)
-+        <Alert>
-+          <Translated i18nKey={loginName || sessionId ? "sessionExpired" : "unknownContext"} namespace="error" />
-+        </Alert>
++        <div>
++          <Alert>
++            {/* context was provided but the session could not be resolved, the reason picks the message */}
++            <Translated i18nKey={reason ? SESSION_RESOLUTION_MESSAGE_KEYS[reason] : "unknownContext"} namespace="error" />
++          </Alert>
++          <RestartSignIn loginName={loginName} organization={organization} requestId={requestId} />
++        </div>
 +      )}
  
 -        {session && (
@@ -508,7 +512,6 @@ index 0718de0..12effbd 100644
 -            organization={organization ?? session?.factors?.user?.organizationId}
 -            method={method}
 -            loginSettings={loginSettings}
--            host={host}
 -            code={code}
 -          ></LoginOTP>
 -        )}
@@ -521,7 +524,6 @@ index 0718de0..12effbd 100644
 +          organization={organization ?? session?.factors?.user?.organizationId}
 +          method={method}
 +          loginSettings={loginSettings}
-+          host={host}
 +          code={code}
 +        ></LoginOTP>
 +      )}
@@ -529,17 +531,10 @@ index 0718de0..12effbd 100644
    );
  }
 diff --git i/apps/login/src/app/(login)/otp/[method]/set/page.tsx w/apps/login/src/app/(login)/otp/[method]/set/page.tsx
-index 3f0d4e3..28faa18 100644
+index af431604a..00a6a9e6b 100644
 --- i/apps/login/src/app/(login)/otp/[method]/set/page.tsx
 +++ w/apps/login/src/app/(login)/otp/[method]/set/page.tsx
-@@ -1,6 +1,5 @@
- import { Alert } from "@/components/alert";
- import { BackButton } from "@/components/back-button";
--import { Button, ButtonVariants } from "@/components/button";
- import { DynamicTheme } from "@/components/dynamic-theme";
- import { TotpRegister } from "@/components/totp-register";
- import { Translated } from "@/components/translated";
-@@ -117,7 +116,7 @@ export default async function Page(props: {
+@@ -112,7 +112,7 @@ export default async function Page(props: {
  
    return (
      <DynamicTheme branding={branding}>
@@ -548,8 +543,8 @@ index 3f0d4e3..28faa18 100644
          <h1>
            <Translated i18nKey="set.title" namespace="otp" />
          </h1>
-@@ -137,7 +136,7 @@ export default async function Page(props: {
-         )}
+@@ -128,7 +128,7 @@ export default async function Page(props: {
+         ) : null}
  
          {!session && (
 -          <div className="py-4">
@@ -557,16 +552,16 @@ index 3f0d4e3..28faa18 100644
              <Alert>
                {/* context was provided but the session could not be resolved (cookie missing, invalid or expired) */}
                <Translated i18nKey={loginName || sessionId ? "sessionExpired" : "unknownContext"} namespace="error" />
-@@ -146,7 +145,7 @@ export default async function Page(props: {
+@@ -138,7 +138,7 @@ export default async function Page(props: {
          )}
  
          {error && (
 -          <div className="py-4">
 +          <div>
-             <Alert>{error?.message}</Alert>
-           </div>
-         )}
-@@ -161,7 +160,7 @@ export default async function Page(props: {
+             <Alert>
+               {setupError ? <Translated i18nKey={setupErrorTranslationKey(setupError)} namespace="error" /> : error?.message}
+             </Alert>
+@@ -155,7 +155,7 @@ export default async function Page(props: {
          )}
        </div>
  
@@ -575,26 +570,17 @@ index 3f0d4e3..28faa18 100644
          {totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
            <div>
              <TotpRegister
-@@ -176,14 +175,11 @@ export default async function Page(props: {
-             ></TotpRegister>
-           </div>
+@@ -177,7 +177,7 @@ export default async function Page(props: {
+             checkAfter={checkAfter === "true"}
+           ></OTPAddForm>
          ) : (
 -          <div className="mt-8 flex w-full flex-row items-center">
 +          <div className="bos-step-actions">
              <BackButton />
--            <span className="flex-grow"></span>
- 
--            <Link href={urlToContinue}>
--              <Button type="submit" className="self-end" variant={ButtonVariants.Primary}>
--                <Translated i18nKey="set.submit" namespace="otp" />
--              </Button>
-+            <Link href={urlToContinue} className="bos-btn bos-btn--primary">
-+              <Translated i18nKey="set.submit" namespace="otp" />
-             </Link>
            </div>
          )}
 diff --git i/apps/login/src/app/(login)/passkey/page.tsx w/apps/login/src/app/(login)/passkey/page.tsx
-index eda5093..2781d5c 100644
+index e8844cd0a..e40791b16 100644
 --- i/apps/login/src/app/(login)/passkey/page.tsx
 +++ w/apps/login/src/app/(login)/passkey/page.tsx
 @@ -64,12 +64,12 @@ export default async function Page(props: { searchParams: Promise<Record<string
@@ -622,10 +608,10 @@ index eda5093..2781d5c 100644
            <Alert>
              <Translated i18nKey="unknownContext" namespace="error" />
 diff --git i/apps/login/src/app/(login)/passkey/set/page.tsx w/apps/login/src/app/(login)/passkey/set/page.tsx
-index 05d02c5..1f08d5e 100644
+index ce1e37d07..df0d0b991 100644
 --- i/apps/login/src/app/(login)/passkey/set/page.tsx
 +++ w/apps/login/src/app/(login)/passkey/set/page.tsx
-@@ -52,12 +52,12 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -74,12 +74,12 @@ export default async function Page(props: { searchParams: Promise<Record<string
  
    return (
      <DynamicTheme branding={branding}>
@@ -640,7 +626,7 @@ index 05d02c5..1f08d5e 100644
            <Translated i18nKey="set.description" namespace="passkey" />
          </p>
  
-@@ -78,7 +78,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -100,7 +100,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
          ) : null}
        </div>
  
@@ -649,7 +635,7 @@ index 05d02c5..1f08d5e 100644
          <Alert type={AlertType.INFO}>
            <span>
              <Translated i18nKey="set.info.description" namespace="passkey" />
-@@ -93,7 +93,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -115,7 +115,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
          </Alert>
  
          {!session && !user && (
@@ -659,7 +645,7 @@ index 05d02c5..1f08d5e 100644
                {/* context was provided but the session could not be resolved (cookie missing, invalid or expired) */}
                <Translated i18nKey={loginName || userId ? "sessionExpired" : "unknownContext"} namespace="error" />
 diff --git i/apps/login/src/app/(login)/password/change/page.tsx w/apps/login/src/app/(login)/password/change/page.tsx
-index ad1d765..bee144d 100644
+index 33ad67d35..b3aa4f838 100644
 --- i/apps/login/src/app/(login)/password/change/page.tsx
 +++ w/apps/login/src/app/(login)/password/change/page.tsx
 @@ -1,5 +1,6 @@
@@ -748,7 +734,7 @@ index ad1d765..bee144d 100644
        </div>
      </DynamicTheme>
 diff --git i/apps/login/src/app/(login)/password/page.tsx w/apps/login/src/app/(login)/password/page.tsx
-index 580ded2..26779df 100644
+index f6c1e7149..2df33375e 100644
 --- i/apps/login/src/app/(login)/password/page.tsx
 +++ w/apps/login/src/app/(login)/password/page.tsx
 @@ -1,4 +1,5 @@
@@ -817,7 +803,7 @@ index 580ded2..26779df 100644
  
          {loginName && (
 diff --git i/apps/login/src/app/(login)/password/set/page.tsx w/apps/login/src/app/(login)/password/set/page.tsx
-index 1727c7c..76106ae 100644
+index 5bef89382..fce3e0bc1 100644
 --- i/apps/login/src/app/(login)/password/set/page.tsx
 +++ w/apps/login/src/app/(login)/password/set/page.tsx
 @@ -1,4 +1,6 @@
@@ -936,7 +922,7 @@ index 1727c7c..76106ae 100644
        </div>
      </DynamicTheme>
 diff --git i/apps/login/src/app/(login)/register/page.tsx w/apps/login/src/app/(login)/register/page.tsx
-index ce799e3..e2c8039 100644
+index 2b3b53859..2c2a3570d 100644
 --- i/apps/login/src/app/(login)/register/page.tsx
 +++ w/apps/login/src/app/(login)/register/page.tsx
 @@ -1,4 +1,7 @@
@@ -1053,7 +1039,7 @@ index ce799e3..e2c8039 100644
      </DynamicTheme>
    );
 diff --git i/apps/login/src/app/(login)/register/password/page.tsx w/apps/login/src/app/(login)/register/password/page.tsx
-index 2f36fef..d861b1c 100644
+index daef0f298..1fde19153 100644
 --- i/apps/login/src/app/(login)/register/password/page.tsx
 +++ w/apps/login/src/app/(login)/register/password/page.tsx
 @@ -1,3 +1,4 @@
@@ -1117,7 +1103,7 @@ index 2f36fef..d861b1c 100644
    );
  }
 diff --git i/apps/login/src/app/(login)/signedin/page.tsx w/apps/login/src/app/(login)/signedin/page.tsx
-index 6d6069b..ee5af8e 100644
+index 678967759..4c899bf32 100644
 --- i/apps/login/src/app/(login)/signedin/page.tsx
 +++ w/apps/login/src/app/(login)/signedin/page.tsx
 @@ -1,5 +1,5 @@
@@ -1171,7 +1157,7 @@ index 6d6069b..ee5af8e 100644
            </div>
          )}
 diff --git i/apps/login/src/app/(login)/u2f/page.tsx w/apps/login/src/app/(login)/u2f/page.tsx
-index 04f73b0..064d228 100644
+index 2605b2fcb..c4e448c65 100644
 --- i/apps/login/src/app/(login)/u2f/page.tsx
 +++ w/apps/login/src/app/(login)/u2f/page.tsx
 @@ -46,12 +46,12 @@ export default async function Page(props: { searchParams: Promise<Record<string
@@ -1199,10 +1185,10 @@ index 04f73b0..064d228 100644
            <LoginPasskey
              loginName={loginName}
 diff --git i/apps/login/src/app/(login)/u2f/set/page.tsx w/apps/login/src/app/(login)/u2f/set/page.tsx
-index 468ecdd..7b15df4 100644
+index 268326d52..2db812635 100644
 --- i/apps/login/src/app/(login)/u2f/set/page.tsx
 +++ w/apps/login/src/app/(login)/u2f/set/page.tsx
-@@ -54,7 +54,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -57,7 +57,7 @@ export default async function Page(props: { searchParams: Promise<Record<string
            <Translated i18nKey="set.title" namespace="u2f" />
          </h1>
  
@@ -1211,7 +1197,7 @@ index 468ecdd..7b15df4 100644
            <Translated i18nKey="set.description" namespace="u2f" />
          </p>
  
-@@ -68,9 +68,9 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -71,9 +71,9 @@ export default async function Page(props: { searchParams: Promise<Record<string
          )}
        </div>
  
@@ -1221,10 +1207,10 @@ index 468ecdd..7b15df4 100644
 -          <div className="py-4">
 +          <div>
              <Alert>
-               {/* a loginName was provided but the session could not be resolved (cookie missing, invalid or expired) */}
-               <Translated i18nKey={!sessionFactors && loginName ? "sessionExpired" : "unknownContext"} namespace="error" />
+               {/* the session may not set up U2F, or a loginName was provided but the session could not be resolved (cookie missing, invalid or expired) */}
+               <Translated
 diff --git i/apps/login/src/app/(login)/verify/page.tsx w/apps/login/src/app/(login)/verify/page.tsx
-index 02d7bba..40b4813 100644
+index 564bc7920..3fa4e44e7 100644
 --- i/apps/login/src/app/(login)/verify/page.tsx
 +++ w/apps/login/src/app/(login)/verify/page.tsx
 @@ -1,4 +1,5 @@
@@ -1307,7 +1293,7 @@ index 02d7bba..40b4813 100644
  
          {id && (
 diff --git i/apps/login/src/app/(login)/verify/success/page.tsx w/apps/login/src/app/(login)/verify/success/page.tsx
-index 58db516..e440071 100644
+index cb9e6d2cb..e753f8caa 100644
 --- i/apps/login/src/app/(login)/verify/success/page.tsx
 +++ w/apps/login/src/app/(login)/verify/success/page.tsx
 @@ -1,3 +1,4 @@
@@ -1362,7 +1348,7 @@ index 58db516..e440071 100644
      </DynamicTheme>
    );
 diff --git i/apps/login/src/app/global-error.tsx w/apps/login/src/app/global-error.tsx
-index 5feaef8..7e5f504 100644
+index 5feaef89c..7e5f50440 100644
 --- i/apps/login/src/app/global-error.tsx
 +++ w/apps/login/src/app/global-error.tsx
 @@ -5,6 +5,7 @@ import "@fontsource-variable/outfit";
@@ -1388,7 +1374,7 @@ index 5feaef8..7e5f504 100644
                </div>
              </div>
 diff --git i/apps/login/src/components/address-bar.tsx w/apps/login/src/components/address-bar.tsx
-index eb9bc1d..95d09bc 100644
+index eb9bc1dcd..95d09bc83 100644
 --- i/apps/login/src/components/address-bar.tsx
 +++ w/apps/login/src/components/address-bar.tsx
 @@ -11,8 +11,8 @@ export function AddressBar({ domain }: Props) {
@@ -1421,7 +1407,7 @@ index eb9bc1d..95d09bc 100644
                          {segment}
                        </span>
 diff --git i/apps/login/src/components/alert.tsx w/apps/login/src/components/alert.tsx
-index 9bbc53c..b98a12a 100644
+index 9bbc53c37..b98a12a9a 100644
 --- i/apps/login/src/components/alert.tsx
 +++ w/apps/login/src/components/alert.tsx
 @@ -16,14 +16,14 @@ export function Alert({ children, type = AlertType.ALERT }: Props) {
@@ -1444,7 +1430,7 @@ index 9bbc53c..b98a12a 100644
    );
  }
 diff --git i/apps/login/src/components/authentication-method-radio.tsx w/apps/login/src/components/authentication-method-radio.tsx
-index 165f0e4..9a16acc 100644
+index 165f0e468..9a16acc9d 100644
 --- i/apps/login/src/components/authentication-method-radio.tsx
 +++ w/apps/login/src/components/authentication-method-radio.tsx
 @@ -19,24 +19,18 @@ export function AuthenticationMethodRadio({
@@ -1496,7 +1482,7 @@ index 165f0e4..9a16acc 100644
                        <path d="M17,7H22V17H17V19A1,1 0 0,0 18,20H20V22H17.5C16.95,22 16,21.55 16,21C16,21.55 15.05,22 14.5,22H12V20H14A1,1 0 0,0 15,19V5A1,1 0 0,0 14,4H12V2H14.5C15.05,2 16,2.45 16,3C16,2.45 16.95,2 17.5,2H20V4H18A1,1 0 0,0 17,5V7M2,7H13V9H4V15H13V17H2V7M20,15V9H17V15H20M8.5,12A1.5,1.5 0 0,0 7,10.5A1.5,1.5 0 0,0 5.5,12A1.5,1.5 0 0,0 7,13.5A1.5,1.5 0 0,0 8.5,12M13,10.89C12.39,10.33 11.44,10.38 10.88,11C10.32,11.6 10.37,12.55 11,13.11C11.55,13.63 12.43,13.63 13,13.11V10.89Z" />
                      </svg>
 diff --git i/apps/login/src/components/avatar.tsx w/apps/login/src/components/avatar.tsx
-index 29621f9..cbeed6b 100644
+index 29621f971..cbeed6b41 100644
 --- i/apps/login/src/components/avatar.tsx
 +++ w/apps/login/src/components/avatar.tsx
 @@ -1,7 +1,6 @@
@@ -1557,7 +1543,7 @@ index 29621f9..cbeed6b 100644
      </div>
    );
 diff --git i/apps/login/src/components/button.tsx w/apps/login/src/components/button.tsx
-index 925d721..fc1ccc1 100644
+index 925d7217b..fc1ccc112 100644
 --- i/apps/login/src/components/button.tsx
 +++ w/apps/login/src/components/button.tsx
 @@ -48,6 +48,13 @@ export const getButtonClasses = (
@@ -1575,32 +1561,31 @@ index 925d721..fc1ccc1 100644
      roundnessClasses, // Apply the full roundness classes directly
      appearance, // Apply appearance-specific styling (shadows, borders, etc.)
 diff --git i/apps/login/src/components/change-password-form.tsx w/apps/login/src/components/change-password-form.tsx
-index c352ebf..3cc8dd2 100644
+index 3f581ee6d..0009a4ca1 100644
 --- i/apps/login/src/components/change-password-form.tsx
 +++ w/apps/login/src/components/change-password-form.tsx
-@@ -11,10 +11,11 @@ import { useRouter } from "next/navigation";
+@@ -12,9 +12,10 @@ import { useRouter } from "next/navigation";
  import { useState } from "react";
  import { FieldValues, useForm } from "react-hook-form";
  import { Alert } from "./alert";
 +import { FormStack } from "./auth/form-layout";
 +import { PasswordField } from "./auth/password-field";
- import { AutoSubmitForm } from "./auto-submit-form";
  import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
 -import { TextInput } from "./input";
  import { PasswordComplexity } from "./password-complexity";
  import { Spinner } from "./spinner";
  import { Translated } from "./translated";
-@@ -124,7 +125,7 @@ export function ChangePasswordForm({ passwordComplexitySettings, sessionId, logi
+@@ -127,7 +128,7 @@ export function ChangePasswordForm({ passwordComplexitySettings, sessionId, logi
+   return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        <form className="w-full">
 -        <div className="mb-4 grid grid-cols-1 gap-4 pt-4">
 +        <FormStack>
            <input
              type="text"
              name="username"
-@@ -135,70 +136,63 @@ export function ChangePasswordForm({ passwordComplexitySettings, sessionId, logi
+@@ -138,70 +139,63 @@ export function ChangePasswordForm({ passwordComplexitySettings, sessionId, logi
              aria-hidden="true"
              className="sr-only"
            />
@@ -1726,7 +1711,7 @@ index c352ebf..3cc8dd2 100644
      </>
    );
 diff --git i/apps/login/src/components/checkbox.tsx w/apps/login/src/components/checkbox.tsx
-index 4fc7981..da73fa1 100644
+index 4fc798145..da73fa190 100644
 --- i/apps/login/src/components/checkbox.tsx
 +++ w/apps/login/src/components/checkbox.tsx
 @@ -31,7 +31,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
@@ -1739,7 +1724,7 @@ index 4fc7981..da73fa1 100644
              )}
              {...props}
 diff --git i/apps/login/src/components/choose-authenticator-to-login.tsx w/apps/login/src/components/choose-authenticator-to-login.tsx
-index 34c421b..1305983 100644
+index 34c421ba0..13059833b 100644
 --- i/apps/login/src/components/choose-authenticator-to-login.tsx
 +++ w/apps/login/src/components/choose-authenticator-to-login.tsx
 @@ -17,7 +17,7 @@ export function ChooseAuthenticatorToLogin({ authMethods, params, loginSettings
@@ -1752,7 +1737,7 @@ index 34c421b..1305983 100644
            loginSettings?.allowLocalAuthentication &&
            PASSWORD(false, "/password?" + params)}
 diff --git i/apps/login/src/components/choose-authenticator-to-setup.tsx w/apps/login/src/components/choose-authenticator-to-setup.tsx
-index e89a7af..22eefe6 100644
+index e89a7af87..22eefe6bf 100644
 --- i/apps/login/src/components/choose-authenticator-to-setup.tsx
 +++ w/apps/login/src/components/choose-authenticator-to-setup.tsx
 @@ -19,7 +19,7 @@ export function ChooseAuthenticatorToSetup({ authMethods, params, loginSettings
@@ -1765,28 +1750,28 @@ index e89a7af..22eefe6 100644
            loginSettings.allowLocalAuthentication &&
            PASSWORD(false, "/password/set?" + params)}
 diff --git i/apps/login/src/components/choose-second-factor-to-setup.tsx w/apps/login/src/components/choose-second-factor-to-setup.tsx
-index e5af29f..1464cea 100644
+index b0aedfd8d..545ced94d 100644
 --- i/apps/login/src/components/choose-second-factor-to-setup.tsx
 +++ w/apps/login/src/components/choose-second-factor-to-setup.tsx
-@@ -63,7 +63,7 @@ export function ChooseSecondFactorToSetup({
+@@ -60,7 +60,7 @@ export function ChooseSecondFactorToSetup({
+ 
    return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
 -      <div className="grid w-full grid-cols-1 gap-5 pt-4">
 +      <div className="bos-method-list">
          {loginSettings.secondFactors.map((factor) => {
            switch (factor) {
              case SecondFactorType.OTP:
-@@ -83,7 +83,7 @@ export function ChooseSecondFactorToSetup({
+@@ -80,7 +80,7 @@ export function ChooseSecondFactorToSetup({
        </div>
        {!force && (
          <button
 -          className="hover:text-primary-light-500 dark:hover:text-primary-dark-500 text-sm transition-all"
 +          className="bos-link justify-self-start"
            onClick={async () => {
-             const skipResponse = await skipMFAAndContinueWithNextUrl({
-               userId,
-@@ -102,7 +102,7 @@ export function ChooseSecondFactorToSetup({
+             const skipResponse = await runAction(() =>
+               skipMFAAndContinueWithNextUrl({
+@@ -100,7 +100,7 @@ export function ChooseSecondFactorToSetup({
          </button>
        )}
        {error && (
@@ -1796,7 +1781,7 @@ index e5af29f..1464cea 100644
          </div>
        )}
 diff --git i/apps/login/src/components/choose-second-factor.tsx w/apps/login/src/components/choose-second-factor.tsx
-index f18ad23..e245e50 100644
+index f18ad23e0..e245e5036 100644
 --- i/apps/login/src/components/choose-second-factor.tsx
 +++ w/apps/login/src/components/choose-second-factor.tsx
 @@ -28,7 +28,7 @@ export function ChooseSecondFactor({ loginName, sessionId, requestId, organizati
@@ -1809,7 +1794,7 @@ index f18ad23..e245e50 100644
          return (
            <div key={"method-" + i}>
 diff --git i/apps/login/src/components/consent.tsx w/apps/login/src/components/consent.tsx
-index 4d44305..827cd83 100644
+index e72b6b7e7..8c0dc8420 100644
 --- i/apps/login/src/components/consent.tsx
 +++ w/apps/login/src/components/consent.tsx
 @@ -46,12 +46,12 @@ export function ConsentScreen({
@@ -1893,7 +1878,7 @@ index 4d44305..827cd83 100644
          </Button>
        </div>
 diff --git i/apps/login/src/components/copy-to-clipboard.tsx w/apps/login/src/components/copy-to-clipboard.tsx
-index 3a9c35e..64f9b02 100644
+index 3a9c35e3f..64f9b0277 100644
 --- i/apps/login/src/components/copy-to-clipboard.tsx
 +++ w/apps/login/src/components/copy-to-clipboard.tsx
 @@ -2,6 +2,7 @@
@@ -1932,7 +1917,7 @@ index 3a9c35e..64f9b02 100644
      </div>
    );
 diff --git i/apps/login/src/components/device-code-form.tsx w/apps/login/src/components/device-code-form.tsx
-index ab2919b..8f46df5 100644
+index 5a91f934c..576d71427 100644
 --- i/apps/login/src/components/device-code-form.tsx
 +++ w/apps/login/src/components/device-code-form.tsx
 @@ -60,8 +60,8 @@ export function DeviceCodeForm({ userCode }: { userCode?: string }) {
@@ -1974,16 +1959,15 @@ index ab2919b..8f46df5 100644
          </div>
        </form>
 diff --git i/apps/login/src/components/idp-process-handler.tsx w/apps/login/src/components/idp-process-handler.tsx
-index 6a9afa5..c79c9ab 100644
+index 8b8fa1a59..a1fb45c7f 100644
 --- i/apps/login/src/components/idp-process-handler.tsx
 +++ w/apps/login/src/components/idp-process-handler.tsx
-@@ -94,16 +94,16 @@ export function IdpProcessHandler({
-   }, [provider, id, token, requestId, organization, link, sessionId, linkFingerprint, postErrorRedirectUrl, router, t]);
+@@ -110,15 +110,15 @@ export function IdpProcessHandler({
+   ]);
  
    return (
 -    <div className="flex items-center justify-center">
 +    <div className="bos-center">
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        {loading && (
 -        <div className="flex flex-col items-center space-y-4">
 +        <div className="bos-center__loading" role="status">
@@ -1999,7 +1983,7 @@ index 6a9afa5..c79c9ab 100644
          </div>
        )}
 diff --git i/apps/login/src/components/idps/base-button.tsx w/apps/login/src/components/idps/base-button.tsx
-index 4fb84f4..c585e04 100644
+index 4fb84f404..c585e0484 100644
 --- i/apps/login/src/components/idps/base-button.tsx
 +++ w/apps/login/src/components/idps/base-button.tsx
 @@ -1,6 +1,5 @@
@@ -2051,7 +2035,7 @@ index 4fb84f4..c585e04 100644
      </button>
    );
 diff --git i/apps/login/src/components/idps/sign-in-with-generic.tsx w/apps/login/src/components/idps/sign-in-with-generic.tsx
-index 9c01547..da6b75c 100644
+index 9c01547cb..da6b75c0c 100644
 --- i/apps/login/src/components/idps/sign-in-with-generic.tsx
 +++ w/apps/login/src/components/idps/sign-in-with-generic.tsx
 @@ -5,7 +5,7 @@ import { BaseButton, SignInWithIdentityProviderProps } from "./base-button";
@@ -2064,7 +2048,7 @@ index 9c01547..da6b75c 100644
        <BaseButton {...restProps} ref={ref} className={className}>
          {children ? children : <span className="w-full text-center">{name}</span>}
 diff --git i/apps/login/src/components/input.tsx w/apps/login/src/components/input.tsx
-index bbc30d0..436fac8 100644
+index bbc30d029..436fac852 100644
 --- i/apps/login/src/components/input.tsx
 +++ w/apps/login/src/components/input.tsx
 @@ -72,6 +72,7 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
@@ -2100,10 +2084,10 @@ index bbc30d0..436fac8 100644
          {success && (
            <div className="text-md mt-1 flex flex-row items-center text-green-500">
 diff --git i/apps/login/src/components/ldap-username-password-form.tsx w/apps/login/src/components/ldap-username-password-form.tsx
-index b026169..c574482 100644
+index a5f32092f..eeab24855 100644
 --- i/apps/login/src/components/ldap-username-password-form.tsx
 +++ w/apps/login/src/components/ldap-username-password-form.tsx
-@@ -82,7 +82,7 @@ export function LDAPUsernamePasswordForm({
+@@ -79,7 +79,7 @@ export function LDAPUsernamePasswordForm({
    }
  
    return (
@@ -2112,7 +2096,7 @@ index b026169..c574482 100644
        <TextInput
          type="text"
          autoComplete="username"
-@@ -106,23 +106,21 @@ export function LDAPUsernamePasswordForm({
+@@ -103,23 +103,21 @@ export function LDAPUsernamePasswordForm({
        </div>
  
        {error && (
@@ -2140,22 +2124,22 @@ index b026169..c574482 100644
          </Button>
        </div>
 diff --git i/apps/login/src/components/login-otp.tsx w/apps/login/src/components/login-otp.tsx
-index 08b9bb6..1d2c993 100644
+index da19108a4..a0bdbb37b 100644
 --- i/apps/login/src/components/login-otp.tsx
 +++ w/apps/login/src/components/login-otp.tsx
-@@ -11,7 +11,7 @@ import { useTranslations } from "next-intl";
+@@ -12,7 +12,7 @@ import { useTranslations } from "next-intl";
  import { useRouter } from "next/navigation";
  import { useCallback, useEffect, useId, useRef, useState } from "react";
  import { Controller, useForm } from "react-hook-form";
 -import { Alert, AlertType } from "./alert";
 +import { Alert } from "./alert";
- import { AutoSubmitForm } from "./auto-submit-form";
  import { BackButton } from "./back-button";
  import { AUTHENTICATOR_CODE, AuthenticatorCode } from "./bos-otp-input";
-@@ -219,35 +219,8 @@ export function LoginOTP({ host, loginName, sessionId, requestId, organization,
+ import { Button, ButtonVariants } from "./button";
+@@ -235,38 +235,8 @@ export function LoginOTP({ loginName, sessionId, requestId, organization, method
+ 
    return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
 -      <form className="w-full" onSubmit={submit}>
 -        {["email", "sms"].includes(method) && (
 -          <Alert type={AlertType.INFO}>
@@ -2164,22 +2148,25 @@ index 08b9bb6..1d2c993 100644
 -                <Translated i18nKey="verify.noCodeReceived" namespace="otp" />
 -              </span>
 -              <button
--                aria-label={t("verify.resendCode")}
--                disabled={loading}
+-                disabled={loading || resendCooldown > 0}
 -                type="button"
 -                className="text-primary-light-500 hover:text-primary-light-400 dark:text-primary-dark-500 hover:dark:text-primary-dark-400 ml-4 cursor-pointer disabled:cursor-default disabled:text-gray-400 dark:disabled:text-gray-700"
 -                onClick={async () => {
 -                  if (verifying.current) return;
 -                  setLoading(true);
--                  const response = await updateSessionForOTPChallenge();
--                  if (response?.error) {
--                    setError(response.error);
+-                  const challengeError = await updateSessionForOTPChallenge();
+-                  if (challengeError) {
+-                    setError(challengeError);
 -                  }
 -                  setLoading(false);
 -                }}
 -                data-testid="resend-button"
 -              >
--                <Translated i18nKey="verify.resendCode" namespace="otp" />
+-                {resendCooldown > 0 ? (
+-                  <Translated i18nKey="verify.resendCodeIn" namespace="otp" data={{ seconds: resendCooldown }} />
+-                ) : (
+-                  <Translated i18nKey="verify.resendCode" namespace="otp" />
+-                )}
 -              </button>
 -            </div>
 -          </Alert>
@@ -2190,7 +2177,7 @@ index 08b9bb6..1d2c993 100644
            {isAuthenticator ? (
              <Controller
                control={control}
-@@ -275,25 +248,48 @@ export function LoginOTP({ host, loginName, sessionId, requestId, organization,
+@@ -294,26 +264,52 @@ export function LoginOTP({ loginName, sessionId, requestId, organization, method
                data-testid="code-text-input"
              />
            )}
@@ -2200,22 +2187,25 @@ index 08b9bb6..1d2c993 100644
 +                <Translated i18nKey="verify.noCodeReceived" namespace="otp" />
 +              </span>
 +              <button
-+                aria-label={t("verify.resendCode")}
-+                disabled={loading}
++                disabled={loading || resendCooldown > 0}
 +                type="button"
 +                className="bos-link"
 +                onClick={async () => {
 +                  if (verifying.current) return;
 +                  setLoading(true);
-+                  const response = await updateSessionForOTPChallenge();
-+                  if (response?.error) {
-+                    setError(response.error);
++                  const challengeError = await updateSessionForOTPChallenge();
++                  if (challengeError) {
++                    setError(challengeError);
 +                  }
 +                  setLoading(false);
 +                }}
 +                data-testid="resend-button"
 +              >
-+                <Translated i18nKey="verify.resendCode" namespace="otp" />
++                {resendCooldown > 0 ? (
++                  <Translated i18nKey="verify.resendCodeIn" namespace="otp" data={{ seconds: resendCooldown }} />
++                ) : (
++                  <Translated i18nKey="verify.resendCode" namespace="otp" />
++                )}
 +              </button>
 +            </div>
 +          )}
@@ -2225,6 +2215,7 @@ index 08b9bb6..1d2c993 100644
 -          <div className="py-4" id={errorId} data-testid="error">
 +          <div id={errorId} data-testid="error">
              <Alert>{error}</Alert>
+             {sessionLost && <RestartSignIn loginName={loginName} organization={organization} requestId={requestId} />}
            </div>
          )}
  
@@ -2245,20 +2236,20 @@ index 08b9bb6..1d2c993 100644
            </Button>
          </div>
 diff --git i/apps/login/src/components/login-passkey.tsx w/apps/login/src/components/login-passkey.tsx
-index 18a884e..fc11fde 100644
+index 02fb224d3..4e2fdf54f 100644
 --- i/apps/login/src/components/login-passkey.tsx
 +++ w/apps/login/src/components/login-passkey.tsx
-@@ -186,14 +186,14 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -259,14 +259,14 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
    }
  
    return (
 -    <div className="w-full">
 +    <div className="bos-stack">
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        {error && (
 -        <div className="py-4">
 +        <div>
            <Alert>{error}</Alert>
+           {sessionLost && <RestartSignIn loginName={loginName} organization={organization} requestId={requestId} />}
          </div>
        )}
 -      <div className="mt-8 flex w-full flex-row items-center">
@@ -2266,7 +2257,7 @@ index 18a884e..fc11fde 100644
          {altPassword ? (
            <Button
              type="button"
-@@ -229,10 +229,8 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -304,10 +304,8 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
            <BackButton />
          )}
  
@@ -2276,8 +2267,8 @@ index 18a884e..fc11fde 100644
 -          className="self-end"
            variant={ButtonVariants.Primary}
            disabled={loading}
-           onClick={async () => {
-@@ -260,7 +258,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+           onClick={() => {
+@@ -315,7 +313,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
            }}
            data-testid="submit-button"
          >
@@ -2286,26 +2277,79 @@ index 18a884e..fc11fde 100644
          </Button>
        </div>
      </div>
+diff --git i/apps/login/src/components/otp-add-form.tsx w/apps/login/src/components/otp-add-form.tsx
+index 39239dbf2..e4ec4144e 100644
+--- i/apps/login/src/components/otp-add-form.tsx
++++ w/apps/login/src/components/otp-add-form.tsx
+@@ -49,16 +49,13 @@ export function OTPAddForm({ method, sessionId, urlToContinue, checkAfter }: Pro
+ 
+   if (added) {
+     return (
+-      <div className="flex w-full flex-col space-y-4">
++      <div className="bos-stack">
+         <Alert type={AlertType.INFO}>
+           <Translated i18nKey={method === "email" ? "set.emailAdded" : "set.smsAdded"} namespace="otp" />
+         </Alert>
+-        <div className="mt-8 flex w-full flex-row items-center">
+-          <span className="flex-grow"></span>
+-          <Link href={urlToContinue}>
+-            <Button type="button" className="self-end" variant={ButtonVariants.Primary} data-testid="submit-button">
+-              <Translated i18nKey="set.submit" namespace="otp" />
+-            </Button>
++        <div className="bos-step-actions">
++          <Link href={urlToContinue} className="bos-btn bos-btn--primary" data-testid="submit-button">
++            <Translated i18nKey="set.submit" namespace="otp" />
+           </Link>
+         </div>
+       </div>
+@@ -66,24 +63,22 @@ export function OTPAddForm({ method, sessionId, urlToContinue, checkAfter }: Pro
+   }
+ 
+   return (
+-    <div className="flex w-full flex-col space-y-4">
++    <div className="bos-stack">
+       {error && (
+-        <div className="py-4" data-testid="error">
++        <div data-testid="error">
+           <Alert>{error}</Alert>
+         </div>
+       )}
+-      <div className="mt-8 flex w-full flex-row items-center">
++      <div className="bos-step-actions">
+         <BackButton />
+-        <span className="flex-grow"></span>
+         <Button
+           type="button"
+-          className="self-end"
+           variant={ButtonVariants.Primary}
+           disabled={loading}
+           onClick={submit}
+           data-testid="add-button"
+         >
+-          {loading && <Spinner className="mr-2 h-5 w-5" />}
++          {loading && <Spinner className="h-5 w-5" />}
+           <Translated i18nKey="set.add" namespace="otp" />
+         </Button>
+       </div>
 diff --git i/apps/login/src/components/password-form.tsx w/apps/login/src/components/password-form.tsx
-index d76c5ea..84baf6d 100644
+index 0bea4b323..0136d15b6 100644
 --- i/apps/login/src/components/password-form.tsx
 +++ w/apps/login/src/components/password-form.tsx
-@@ -10,10 +10,11 @@ import { useRouter } from "next/navigation";
+@@ -11,9 +11,10 @@ import { useRouter } from "next/navigation";
  import { useState } from "react";
  import { useForm } from "react-hook-form";
  import { Alert, AlertType } from "./alert";
 +import { FieldAside, FormStack } from "./auth/form-layout";
 +import { PasswordField } from "./auth/password-field";
- import { AutoSubmitForm } from "./auto-submit-form";
  import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
 -import { TextInput } from "./input";
  import { Spinner } from "./spinner";
  import { Translated } from "./translated";
  
-@@ -112,56 +113,52 @@ export function PasswordForm({ loginSettings, loginName, organization, defaultOr
+@@ -113,56 +114,52 @@ export function PasswordForm({ loginSettings, loginName, organization, defaultOr
+   return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        <form className="w-full">
 -        <div className={`${error && "animate-shake transform-gpu"}`}>
 -          <TextInput
@@ -2404,7 +2448,7 @@ index d76c5ea..84baf6d 100644
      </>
    );
 diff --git i/apps/login/src/components/privacy-policy-checkboxes.tsx w/apps/login/src/components/privacy-policy-checkboxes.tsx
-index 0998ad5..e9499c9 100644
+index 0998ad54e..e9499c986 100644
 --- i/apps/login/src/components/privacy-policy-checkboxes.tsx
 +++ w/apps/login/src/components/privacy-policy-checkboxes.tsx
 @@ -3,7 +3,7 @@ import { resolveLocalizedLegalLink } from "@/lib/legal-links";
@@ -2508,23 +2552,22 @@ index 0998ad5..e9499c9 100644
    );
  }
 diff --git i/apps/login/src/components/register-form.tsx w/apps/login/src/components/register-form.tsx
-index 9979f79..ca494de 100644
+index 7c818a73b..68dc08768 100644
 --- i/apps/login/src/components/register-form.tsx
 +++ w/apps/login/src/components/register-form.tsx
-@@ -9,9 +9,9 @@ import { useRouter } from "next/navigation";
+@@ -10,8 +10,8 @@ import { useRouter } from "next/navigation";
  import { useState } from "react";
  import { FieldValues, useForm } from "react-hook-form";
  import { Alert, AlertType } from "./alert";
 +import { FormStack } from "./auth/form-layout";
  import { AuthenticationMethod, AuthenticationMethodRadio, methods } from "./authentication-method-radio";
- import { AutoSubmitForm } from "./auto-submit-form";
 -import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
  import { TextInput } from "./input";
  import { PrivacyPolicyCheckboxes } from "./privacy-policy-checkboxes";
-@@ -117,93 +117,82 @@ export function RegisterForm({
+@@ -118,93 +118,82 @@ export function RegisterForm({
+   return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        <form className="w-full">
 -        <div className="mb-4 grid grid-cols-2 gap-4">
 -          <div className="">
@@ -2670,10 +2713,10 @@ index 9979f79..ca494de 100644
      </>
    );
 diff --git i/apps/login/src/components/register-passkey.tsx w/apps/login/src/components/register-passkey.tsx
-index c2e6145..31971ef 100644
+index 28b8884b9..b91e87ced 100644
 --- i/apps/login/src/components/register-passkey.tsx
 +++ w/apps/login/src/components/register-passkey.tsx
-@@ -205,14 +205,14 @@ export function RegisterPasskey({
+@@ -217,14 +217,14 @@ export function RegisterPasskey({
    }, [code, submitRegisterAndContinue]);
  
    return (
@@ -2691,7 +2734,7 @@ index c2e6145..31971ef 100644
          {isPrompt ? (
            <Button
              type="button"
-@@ -227,16 +227,14 @@ export function RegisterPasskey({
+@@ -239,16 +239,14 @@ export function RegisterPasskey({
            <BackButton />
          )}
  
@@ -2710,13 +2753,13 @@ index c2e6145..31971ef 100644
        </div>
      </form>
 diff --git i/apps/login/src/components/register-u2f.tsx w/apps/login/src/components/register-u2f.tsx
-index 128bf4b..627bb44 100644
+index b3993b7cb..9a3015530 100644
 --- i/apps/login/src/components/register-u2f.tsx
 +++ w/apps/login/src/components/register-u2f.tsx
-@@ -177,26 +177,24 @@ export function RegisterU2f({ loginName, sessionId, organization, requestId, che
+@@ -182,26 +182,24 @@ export function RegisterU2f({ loginName, sessionId, organization, requestId, che
+ 
    return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
 -      <form className="w-full">
 +      <form className="bos-form-stack">
          {error && (
@@ -2745,7 +2788,7 @@ index 128bf4b..627bb44 100644
          </div>
        </form>
 diff --git i/apps/login/src/components/self-service-menu.tsx w/apps/login/src/components/self-service-menu.tsx
-index 63b9e79..fbf1a0d 100644
+index 63b9e79fd..fbf1a0dd8 100644
 --- i/apps/login/src/components/self-service-menu.tsx
 +++ w/apps/login/src/components/self-service-menu.tsx
 @@ -15,7 +15,7 @@ export function SelfServiceMenu() {
@@ -2767,10 +2810,10 @@ index 63b9e79..fbf1a0d 100644
        {name}
      </Link>
 diff --git i/apps/login/src/components/session-clear-item.tsx w/apps/login/src/components/session-clear-item.tsx
-index b832e3d..9d90097 100644
+index 785d7d2d5..848950bf1 100644
 --- i/apps/login/src/components/session-clear-item.tsx
 +++ w/apps/login/src/components/session-clear-item.tsx
-@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
+@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
  import { useState } from "react";
  import { Alert } from "./alert";
  import { Avatar } from "./avatar";
@@ -2778,7 +2821,7 @@ index b832e3d..9d90097 100644
  import { isSessionPrimaryFactorAndLifetimeValid } from "./session-item";
  import { Translated } from "./translated";
  
-@@ -50,57 +51,54 @@ export function SessionClearItem({ session, reload }: { session: Session; reload
+@@ -53,57 +54,54 @@ export function SessionClearItem({ session, reload }: { session: Session; reload
  
    return (
      <>
@@ -2877,17 +2920,16 @@ index b832e3d..9d90097 100644
      </>
    );
 diff --git i/apps/login/src/components/session-item.tsx w/apps/login/src/components/session-item.tsx
-index a0d5c7c..8f36177 100644
+index f9763c6b6..4cdfcb3f8 100644
 --- i/apps/login/src/components/session-item.tsx
 +++ w/apps/login/src/components/session-item.tsx
-@@ -10,10 +10,11 @@ import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
+@@ -11,9 +11,10 @@ import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
  import moment from "moment";
  import { useLocale, useTranslations } from "next-intl";
  import { useRouter } from "next/navigation";
--import React, { useState } from "react";
-+import { useId, useState } from "react";
+-import React, { useRef, useState } from "react";
++import { useId, useRef, useState } from "react";
  import { Alert } from "./alert";
- import { AutoSubmitForm } from "./auto-submit-form";
  import { Avatar } from "./avatar";
 +import { BadgeState, StateBadge } from "./state-badge";
  import { Translated } from "./translated";
@@ -2902,75 +2944,83 @@ index a0d5c7c..8f36177 100644
  
    const [_loading, setLoading] = useState<boolean>(false);
  
-@@ -70,98 +73,98 @@ export function SessionItem({ session, reload, requestId }: { session: Session;
+@@ -71,102 +74,102 @@ export function SessionItem({ session, reload, requestId }: { session: Session;
  
    return (
      <>
 -      <Tooltip.Root delayDuration={300}>
--        {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
 -        <Tooltip.Trigger asChild>
 -          <button
 -            onClick={async () => {
--              if (valid && session?.factors?.user) {
--                const sessionPayload: ContinueWithSessionCommand = session;
--                if (requestId) {
--                  sessionPayload.requestId = requestId;
+-              // one request per card at a time: a second click while the first one waits
+-              // would complete the same auth request twice
+-              if (continuing.current) {
+-                return;
+-              }
+-              continuing.current = true;
+-              setLoading(true);
+-              try {
+-                if (valid && session?.factors?.user) {
+-                  const command: ContinueWithSessionCommand = { sessionId: session.id, requestId };
+-
+-                  const callbackResponse = await runAction(() => continueWithSession(command));
+-
+-                  handleServerActionResponse(callbackResponse, router, (e) => setError(e));
+-                } else if (session.factors?.user) {
+-                  const command = {
+-                    loginName: session.factors?.user?.loginName,
+-                    organization: session.factors.user.organizationId,
+-                    requestId: requestId,
+-                  };
+-                  const res = await runAction(() => sendLoginname(command));
+-
+-                  handleServerActionResponse(res, router, (e) => setError(e));
 +      <div className="bos-session">
 +        <Tooltip.Root delayDuration={300}>
-+          {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
 +          <Tooltip.Trigger asChild>
 +            <button
 +              type="button"
 +              onClick={async () => {
-+                if (valid && session?.factors?.user) {
-+                  const sessionPayload: ContinueWithSessionCommand = session;
-+                  if (requestId) {
-+                    sessionPayload.requestId = requestId;
-+                  }
-+
-+                  const callbackResponse = await continueWithSession(sessionPayload);
-+
-+                  handleServerActionResponse(callbackResponse, router, setSamlData, (e) => setError(e));
-+                } else if (session.factors?.user) {
-+                  setLoading(true);
-+                  try {
-+                    const res = await sendLoginname({
-+                      loginName: session.factors?.user?.loginName,
-+                      organization: session.factors.user.organizationId,
-+                      requestId: requestId,
-+                    });
-+
-+                    handleServerActionResponse(res, router, setSamlData, (e) => setError(e));
-+                  } catch {
-+                    setError("An internal error occurred");
-+                  } finally {
-+                    setLoading(false);
-+                  }
++                // one request per card at a time: a second click while the first one waits
++                // would complete the same auth request twice
++                if (continuing.current) {
++                  return;
                  }
--
--                const callbackResponse = await continueWithSession(sessionPayload);
--
--                handleServerActionResponse(callbackResponse, router, setSamlData, (e) => setError(e));
--              } else if (session.factors?.user) {
--                setLoading(true);
--                try {
--                  const res = await sendLoginname({
--                    loginName: session.factors?.user?.loginName,
--                    organization: session.factors.user.organizationId,
--                    requestId: requestId,
--                  });
--
--                  handleServerActionResponse(res, router, setSamlData, (e) => setError(e));
--                } catch {
--                  setError("An internal error occurred");
--                } finally {
--                  setLoading(false);
--                }
+-              } catch {
+-                setError("An internal error occurred");
+-              } finally {
+-                continuing.current = false;
+-                setLoading(false);
 -              }
 -            }}
 -            className="group border-divider-light bg-background-light-400 dark:bg-background-dark-400 flex flex-row items-center rounded-md border px-4 py-2 transition-all hover:shadow-lg dark:hover:bg-white/10"
 -          >
 -            <div className="pr-4">
++                continuing.current = true;
++                setLoading(true);
++                try {
++                  if (valid && session?.factors?.user) {
++                    const command: ContinueWithSessionCommand = { sessionId: session.id, requestId };
++
++                    const callbackResponse = await runAction(() => continueWithSession(command));
++
++                    handleServerActionResponse(callbackResponse, router, (e) => setError(e));
++                  } else if (session.factors?.user) {
++                    const command = {
++                      loginName: session.factors?.user?.loginName,
++                      organization: session.factors.user.organizationId,
++                      requestId: requestId,
++                    };
++                    const res = await runAction(() => sendLoginname(command));
++
++                    handleServerActionResponse(res, router, (e) => setError(e));
++                  }
++                } catch {
++                  setError("An internal error occurred");
++                } finally {
++                  continuing.current = false;
++                  setLoading(false);
++                }
 +              }}
 +              className="bos-session__main"
 +            >
@@ -3084,10 +3134,10 @@ index a0d5c7c..8f36177 100644
      </>
    );
 diff --git i/apps/login/src/components/sessions-clear-list.tsx w/apps/login/src/components/sessions-clear-list.tsx
-index 29c3263..dfef49f 100644
+index b47205e34..f4d53f9b4 100644
 --- i/apps/login/src/components/sessions-clear-list.tsx
 +++ w/apps/login/src/components/sessions-clear-list.tsx
-@@ -72,7 +72,7 @@ export function SessionsClearList({ sessions, logoutHint, postLogoutRedirectUri,
+@@ -74,7 +74,7 @@ export function SessionsClearList({ sessions, logoutHint, postLogoutRedirectUri,
    }, [logoutHint, clearHintedSession]);
  
    return sessions ? (
@@ -3097,7 +3147,7 @@ index 29c3263..dfef49f 100644
          .filter((session) => session?.factors?.user?.loginName)
          // sort by change date descending
 diff --git i/apps/login/src/components/sessions-list.tsx w/apps/login/src/components/sessions-list.tsx
-index b7fd0e4..0a02085 100644
+index b7fd0e4fb..0a02085e3 100644
 --- i/apps/login/src/components/sessions-list.tsx
 +++ w/apps/login/src/components/sessions-list.tsx
 @@ -15,7 +15,7 @@ type Props = {
@@ -3110,10 +3160,10 @@ index b7fd0e4..0a02085 100644
          .filter((session) => session?.factors?.user?.loginName)
          // sort by change date descending
 diff --git i/apps/login/src/components/set-password-form.tsx w/apps/login/src/components/set-password-form.tsx
-index 412d27c..08365a5 100644
+index 5345791e4..51399113a 100644
 --- i/apps/login/src/components/set-password-form.tsx
 +++ w/apps/login/src/components/set-password-form.tsx
-@@ -10,7 +10,9 @@ import { useTranslations } from "next-intl";
+@@ -11,7 +11,9 @@ import { useTranslations } from "next-intl";
  import { useRouter } from "next/navigation";
  import { useState } from "react";
  import { FieldValues, useForm } from "react-hook-form";
@@ -3121,19 +3171,19 @@ index 412d27c..08365a5 100644
 +import { Alert } from "./alert";
 +import { FieldAside, FormStack } from "./auth/form-layout";
 +import { PasswordField } from "./auth/password-field";
- import { AutoSubmitForm } from "./auto-submit-form";
  import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
-@@ -172,7 +174,7 @@ export function SetPasswordForm({
+ import { TextInput } from "./input";
+@@ -173,7 +175,7 @@ export function SetPasswordForm({
+   return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        <form className="w-full">
 -        <div className="mb-4 grid grid-cols-1 gap-4 pt-4">
 +        <FormStack>
            <input
              type="text"
              name="username"
-@@ -183,27 +185,6 @@ export function SetPasswordForm({
+@@ -184,27 +186,6 @@ export function SetPasswordForm({
              aria-hidden="true"
              className="sr-only"
            />
@@ -3161,7 +3211,7 @@ index 412d27c..08365a5 100644
            {codeRequired && (
              <div>
                <TextInput
-@@ -218,59 +199,72 @@ export function SetPasswordForm({
+@@ -219,59 +200,72 @@ export function SetPasswordForm({
                  error={errors.code?.message as string}
                  data-testid="code-text-input"
                />
@@ -3283,32 +3333,31 @@ index 412d27c..08365a5 100644
      </>
    );
 diff --git i/apps/login/src/components/set-register-password-form.tsx w/apps/login/src/components/set-register-password-form.tsx
-index d85806e..c42f993 100644
+index bd85e363f..dba2b6d42 100644
 --- i/apps/login/src/components/set-register-password-form.tsx
 +++ w/apps/login/src/components/set-register-password-form.tsx
-@@ -9,10 +9,11 @@ import { useRouter } from "next/navigation";
+@@ -10,9 +10,10 @@ import { useRouter } from "next/navigation";
  import { useState } from "react";
  import { FieldValues, useForm } from "react-hook-form";
  import { Alert } from "./alert";
 +import { FormStack } from "./auth/form-layout";
 +import { PasswordField } from "./auth/password-field";
- import { AutoSubmitForm } from "./auto-submit-form";
  import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
 -import { TextInput } from "./input";
  import { PasswordComplexity } from "./password-complexity";
  import { Spinner } from "./spinner";
  import { Translated } from "./translated";
-@@ -101,7 +102,7 @@ export function SetRegisterPasswordForm({
+@@ -102,7 +103,7 @@ export function SetRegisterPasswordForm({
+   return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        <form className="w-full">
 -        <div className="mb-4 grid grid-cols-1 gap-4 pt-4">
 +        <FormStack>
            <input
              type="text"
              name="username"
-@@ -112,57 +113,53 @@ export function SetRegisterPasswordForm({
+@@ -113,57 +114,53 @@ export function SetRegisterPasswordForm({
              aria-hidden="true"
              className="sr-only"
            />
@@ -3411,7 +3460,7 @@ index d85806e..c42f993 100644
      </>
    );
 diff --git i/apps/login/src/components/sign-in-with-idp.tsx w/apps/login/src/components/sign-in-with-idp.tsx
-index 360d674..bc2425e 100644
+index 20bede174..2bf6affc3 100644
 --- i/apps/login/src/components/sign-in-with-idp.tsx
 +++ w/apps/login/src/components/sign-in-with-idp.tsx
 @@ -60,7 +60,7 @@ export function SignInWithIdp({
@@ -3444,7 +3493,7 @@ index 360d674..bc2425e 100644
          </div>
        )}
 diff --git i/apps/login/src/components/state-badge.tsx w/apps/login/src/components/state-badge.tsx
-index b6ae682..04cfb2f 100644
+index b6ae68215..04cfb2fa2 100644
 --- i/apps/login/src/components/state-badge.tsx
 +++ w/apps/login/src/components/state-badge.tsx
 @@ -15,18 +15,7 @@ export type StateBadgeProps = {
@@ -3468,16 +3517,15 @@ index b6ae682..04cfb2f 100644
  export function StateBadge({ state = BadgeState.Success, evenPadding = false, children }: StateBadgeProps) {
    return <span className={`${getBadgeClasses(state, evenPadding)}`}>{children}</span>;
 diff --git i/apps/login/src/components/totp-register.tsx w/apps/login/src/components/totp-register.tsx
-index c25b62f..4b73de5 100644
+index f9d8f215f..2a0af12b3 100644
 --- i/apps/login/src/components/totp-register.tsx
 +++ w/apps/login/src/components/totp-register.tsx
-@@ -106,13 +106,13 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -153,12 +153,12 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
    const submit = handleSubmit(continueWithCode);
  
    return (
 -    <div className="flex flex-col items-center">
 +    <div className="bos-totp">
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        {uri && (
          <>
 -          <QRCodeSVG className="my-4 h-40 w-40 rounded-md bg-white p-2" value={uri} />
@@ -3489,7 +3537,7 @@ index c25b62f..4b73de5 100644
                {uri}
              </Link>
  
-@@ -137,21 +137,19 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -183,21 +183,19 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
              />
  
              {error && (
@@ -3515,7 +3563,7 @@ index c25b62f..4b73de5 100644
                </Button>
              </div>
 diff --git i/apps/login/src/components/user-avatar.tsx w/apps/login/src/components/user-avatar.tsx
-index 4782e74..2376e5e 100644
+index 4782e748e..2376e5e1c 100644
 --- i/apps/login/src/components/user-avatar.tsx
 +++ w/apps/login/src/components/user-avatar.tsx
 @@ -1,13 +1,8 @@
@@ -3567,30 +3615,29 @@ index 4782e74..2376e5e 100644
        )}
      </div>
 diff --git i/apps/login/src/components/username-form.tsx w/apps/login/src/components/username-form.tsx
-index ec37c3c..dd7d5a8 100644
+index af1c01ed0..58a9aead4 100644
 --- i/apps/login/src/components/username-form.tsx
 +++ w/apps/login/src/components/username-form.tsx
-@@ -8,8 +8,9 @@ import { useRouter } from "next/navigation";
+@@ -9,7 +9,8 @@ import { useRouter } from "next/navigation";
  import { useCallback, useEffect, useState } from "react";
  import { useForm } from "react-hook-form";
  import { Alert } from "./alert";
+-import { BackButton } from "./back-button";
 +import { FormStack, SwitchLine } from "./auth/form-layout";
 +import { ExternalLinkIcon } from "./auth/icons";
- import { AutoSubmitForm } from "./auto-submit-form";
--import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
  import { TextInput } from "./input";
  import { Spinner } from "./spinner";
-@@ -101,7 +102,7 @@ export function UsernameForm({
+@@ -102,7 +103,7 @@ export function UsernameForm({
+   return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
        <form className="w-full">
 -        <div className="">
 +        <FormStack>
            <TextInput
              type="text"
              autoComplete="username"
-@@ -111,52 +112,56 @@ export function UsernameForm({
+@@ -112,52 +113,56 @@ export function UsernameForm({
              autoFocus
              {...register("loginName", { required: t("required.loginName") })}
              label={inputLabel}
@@ -3687,21 +3734,21 @@ index ec37c3c..dd7d5a8 100644
      </>
    );
 diff --git i/apps/login/src/components/verify-form.tsx w/apps/login/src/components/verify-form.tsx
-index 499abd0..0c62d71 100644
+index 3661a01e4..b67860a48 100644
 --- i/apps/login/src/components/verify-form.tsx
 +++ w/apps/login/src/components/verify-form.tsx
-@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
+@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
  import { usePathname, useRouter, useSearchParams } from "next/navigation";
  import { useCallback, useEffect, useRef, useState } from "react";
  import { useForm } from "react-hook-form";
 +import { FieldAside, FormStack } from "./auth/form-layout";
- import { AutoSubmitForm } from "./auto-submit-form";
  import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
-@@ -123,65 +124,61 @@ export function VerifyForm({ userId, loginName, organization, requestId, code, i
+ import { TextInput } from "./input";
+@@ -124,65 +125,61 @@ export function VerifyForm({ userId, loginName, organization, requestId, code, i
+ 
    return (
      <>
-       {samlData && <AutoSubmitForm url={samlData.url} fields={samlData.fields} />}
 -      {codeSent && (
 -        <div className="w-full py-4">
 -          <Alert type={AlertType.INFO}>
@@ -3817,7 +3864,7 @@ index 499abd0..0c62d71 100644
      </>
    );
 diff --git i/apps/login/src/components/verify-success-continue.tsx w/apps/login/src/components/verify-success-continue.tsx
-index 2fe4c75..3f0fea4 100644
+index 2fe4c75e3..3f0fea4a4 100644
 --- i/apps/login/src/components/verify-success-continue.tsx
 +++ w/apps/login/src/components/verify-success-continue.tsx
 @@ -13,15 +13,13 @@ export function VerifySuccessContinue({ continueUrl }: Props) {
