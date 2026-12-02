@@ -290,6 +290,18 @@ it('explains restricted milestone sign-off to a keyboard user', async () => {
   expect(host.querySelector('dialog')).toBeNull();
 });
 
+it('shows no UAT observation control to a customer without the comment grant', async () => {
+  await interact(() =>
+    root.render(
+      <ProjectDetailView {...data} capabilities={{ ...data.capabilities, canComment: false }} />,
+    ),
+  );
+  await openTab('UAT');
+  const panel = host.querySelector('[role=tabpanel]:not([hidden])');
+  expect(panel?.textContent).toContain('Acceptance review');
+  expect(panel?.textContent).not.toContain('Add observation');
+});
+
 it('hides create and sign-off actions on a completed project', async () => {
   await interact(() =>
     root.render(<ProjectDetailView {...data} project={{ ...project, status: 'completed' }} />),
