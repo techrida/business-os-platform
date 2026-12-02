@@ -58,6 +58,7 @@ import {
   type OrgLoginPolicyPatch,
   type UserInfo,
   type ZitadelIdentityApi,
+  type ZitadelMessageTextApi,
   type ZitadelPatRevokeApi,
   type ZitadelUserByIdApi,
 } from './zitadel-client.js';
@@ -156,7 +157,8 @@ export type ProdApi = Pick<
 > &
   ZitadelPatRevokeApi &
   ZitadelUserByIdApi &
-  ZitadelIdentityApi;
+  ZitadelIdentityApi &
+  ZitadelMessageTextApi;
 
 /** What is left of the dev seed in Postgres, if anything. */
 export interface DevResidue {
@@ -545,6 +547,11 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   }
   if (await api.updateOidcSettings({ accessTokenLifetime: ACCESS_TOKEN_LIFETIME })) {
     changed(`set OIDC access-token lifetime to ${ACCESS_TOKEN_LIFETIME}`);
+  }
+  // Every key a notification looks up gets a value: ZITADEL logs a missed one with the reset code or OTP in it.
+  const messageTexts = await api.ensureMessageTexts();
+  if (messageTexts.length > 0) {
+    changed(`configured ${messageTexts.length} notification message text(s)`);
   }
 
   // --- The workspace and portal OIDC apps (public PKCE clients, JWT access tokens). ---
