@@ -323,6 +323,16 @@ describe('company user management', () => {
         expect(session.finishUpdate).not.toHaveBeenCalled();
       },
     );
+
+    it('refuses reactivating one deactivated in ZITADEL before they accepted', async () => {
+      z.users.get(invitee.zitadelUserId)!.status = 'inactive';
+
+      await expect(service.update(invitee.dto.id, { status: 'active' })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(z.statusCalls).toEqual([]);
+      expect(session.finishUpdate).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps an active user active when only their role changes', async () => {
