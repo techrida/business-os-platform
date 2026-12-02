@@ -2,13 +2,14 @@ import { expect, test } from '@playwright/test';
 
 import { timeAction } from '../helpers/flow-timing';
 import { createDraftMemo, signInAs, submitMemo, type Signed } from '../helpers/memo-flow';
-import { TIMING_SAMPLES } from '../helpers/timing-samples';
+import { TIMING_SAMPLES, type TimingArgs } from '../helpers/timing-samples';
 
 /**
- * Timing samples for the release speed gate: Sales submits TIMING_SAMPLES fresh memos (submit-memo), then Management
- * approves step 1 of each (approve-step-1). Drafting and opening the request are not timed.
+ * Timing samples for the release speed gate, run by each `memo-approve-<part>.spec.ts`: Sales submits TIMING_SAMPLES
+ * fresh memos (submit-memo), then Management approves step 1 of each (approve-step-1). Drafting and opening the
+ * request are not timed.
  */
-test('timing: submit memos and approve their first step', async ({ browser, baseURL }) => {
+export async function memoApproveTiming({ browser, baseURL }: TimingArgs): Promise<void> {
   test.setTimeout(900_000);
   const base = baseURL ?? 'https://app.localhost';
   const opened: Signed[] = [];
@@ -47,4 +48,4 @@ test('timing: submit memos and approve their first step', async ({ browser, base
   } finally {
     await Promise.all(opened.map((s) => s.context.close()));
   }
-});
+}

@@ -4,13 +4,14 @@ import { fillDateField } from '../helpers/date-fields';
 import { timeAction } from '../helpers/flow-timing';
 import { signInAs } from '../helpers/memo-flow';
 import { chooseOption, selectByName } from '../helpers/select';
-import { TIMING_SAMPLES } from '../helpers/timing-samples';
+import { TIMING_SAMPLES, type TimingArgs } from '../helpers/timing-samples';
 
 /**
- * Timing samples for the release speed gate: Procurement saves and submits TIMING_SAMPLES fresh purchase requests
- * (submit-purchase-request). Filling the form and saving the draft are not timed.
+ * Timing samples for the release speed gate, run by each `submit-purchase-request-<part>.spec.ts`: Procurement saves
+ * and submits TIMING_SAMPLES fresh purchase requests (submit-purchase-request). Filling the form and saving the draft
+ * are not timed.
  */
-test('timing: submit purchase requests', async ({ browser, baseURL }) => {
+export async function submitPurchaseRequestTiming({ browser, baseURL }: TimingArgs): Promise<void> {
   test.setTimeout(900_000);
   const { context, page } = await signInAs(
     browser,
@@ -44,4 +45,4 @@ test('timing: submit purchase requests', async ({ browser, baseURL }) => {
   } finally {
     await context.close();
   }
-});
+}
