@@ -67,7 +67,7 @@ SELECT audit.attach('app.sales_line_suggestions');
 DO $$
 DECLARE tenant record;
 BEGIN
- FOR tenant IN SELECT t.id, (SELECT o.id FROM app.organizations o WHERE o.tenant_id=t.id ORDER BY o.is_default DESC,o.id LIMIT 1) AS entity FROM app.tenants t ORDER BY t.id LOOP
+ FOR tenant IN SELECT o.tenant_id AS id, o.id AS entity FROM app.organizations o WHERE o.is_default ORDER BY o.tenant_id LOOP
    PERFORM set_config('bos.organization_id', tenant.entity::text, true);
    INSERT INTO app.sales_units (tenant_id,code)
    SELECT tenant.id, unnest(ARRAY['pcs','nos','set','box','lot','hour','day','week','month','year','job','visit','kg','m','ltr'])
