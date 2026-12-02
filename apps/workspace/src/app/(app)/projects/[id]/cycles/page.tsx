@@ -1,8 +1,8 @@
 import type { ComponentProps } from 'react';
-import { p5Id, type Permission } from '@bos/contracts';
+import { p5Id } from '@bos/contracts';
 import { notFound } from 'next/navigation';
 import { PmCyclesView } from '@/components/pm/pm-cycles-view';
-import type { PmCapabilities } from '@/components/pm/pm-types';
+import { pmCapabilities } from '@/components/pm/pm-capabilities';
 import { isProjectEditable } from '@/components/pm/pm-view-model';
 import { Alert } from '@/components/ui/alert';
 import { ApiError } from '@/lib/api';
@@ -14,7 +14,7 @@ import {
   resolveProjectTeam,
 } from '@/lib/api-pm';
 import { requireStaffSession } from '@/lib/bff';
-import { canMoveWorkItems, getGrants, grantScope } from '@/lib/grants';
+import { getGrants } from '@/lib/grants';
 import { getMeOrNull } from '@/lib/live-permissions';
 
 export const dynamic = 'force-dynamic';
@@ -47,26 +47,12 @@ export default async function CyclesPage({ params }: { params: Promise<{ id: str
 
     const isProjectManager = project.projectManagerUserId === currentUserId;
     const onProject = isProjectManager || team.some((member) => member.userId === currentUserId);
-    function hasProjectGrant(permission: Permission) {
-      const scope = grantScope(grants, permission);
-      return scope === 'all' || (scope !== undefined && scope !== 'assigned' && onProject);
-    }
-    const uploadScope = grantScope(grants, 'project.milestone.write');
-    const capabilities: PmCapabilities = {
+    const capabilities = pmCapabilities(grants, {
       currentUserId,
       isProjectManager,
+      onProject,
       projectEditable: isProjectEditable(project.status),
-      canWriteWorkItems: hasProjectGrant('pm.work_item.write'),
-      canProgressWorkItems: hasProjectGrant('pm.work_item.progress'),
-      canMoveWorkItems: canMoveWorkItems(grants, onProject),
-      canAssignWorkItems: isProjectManager && hasProjectGrant('pm.work_item.assign'),
-      canWriteViews: hasProjectGrant('pm.view.write'),
-      canWriteMilestones: hasProjectGrant('project.milestone.write'),
-      canWriteCycles: hasProjectGrant('pm.cycle.write'),
-      canUploadDocuments:
-        uploadScope === 'all' ||
-        (isProjectManager && (uploadScope === 'own' || uploadScope === 'department')),
-    };
+    });
 
     data = {
       project,

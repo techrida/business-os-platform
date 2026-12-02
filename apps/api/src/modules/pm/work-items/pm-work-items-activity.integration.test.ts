@@ -384,7 +384,7 @@ describe('(d2) Kanban move by a team member (D3)', () => {
     expect((await position(item.id))?.version).toBe(item.version);
   });
 
-  it('follows the grants, not the role: progress alone never reaches another project, write alone still moves', async () => {
+  it('follows the grants, not the role: progress alone never reaches another project, read with write but no progress still moves', async () => {
     const { item } = await memberCard('Custom grants');
     const progressEverywhere = pmPrincipalWithGrants(
       [
@@ -437,6 +437,55 @@ describe('(d2) Kanban move by a team member (D3)', () => {
       sort_order: item.sortOrder,
       version: item.version,
     });
+  });
+});
+
+describe('(d3) the move route needs work-item read (route policy on)', () => {
+  let guarded: PmTestApp;
+
+  beforeAll(async () => {
+    guarded = await buildPmTestApp({
+      db,
+      callerState,
+      imports: [PmWorkItemsModule],
+      routePolicy: true,
+    });
+  });
+
+  afterAll(async () => {
+    await guarded?.close();
+  });
+
+  function guardedApi(who: Principal) {
+    actAs(callerState, who);
+    return request(guarded.baseUrl);
+  }
+
+  it('refuses the PM a move with work-item write but no work-item read (403), and moves once read is added', async () => {
+    const item = await createItem(k, { name: 'Write without read', stateId: k.states.unstarted });
+    const who = { scope: k.scope, userId: k.pmUserId };
+    const writeOnly = pmPrincipalWithGrants([['pm.work_item.write', 'own']], who);
+    const refused = await guardedApi(writeOnly)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    const { rows } = await ownerPool.query<{ version: number }>(
+      'SELECT version FROM app.pm_work_items WHERE id = $1',
+      [item.id],
+    );
+    expect(rows[0]?.version).toBe(item.version);
+
+    const readAndWrite = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.read', 'own'],
+        ['pm.work_item.write', 'own'],
+      ],
+      who,
+    );
+    const moved = await guardedApi(readAndWrite)
+      .post(items(k, `/${item.id}/move`))
+      .send({ expectedVersion: item.version, sortOrder: 7 });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
   });
 });
 

@@ -360,7 +360,7 @@ function SharedDocuments({
   const [revoke, setRevoke] = useState<PmSharedDocumentItem | null>(null);
   const uploadReason =
     readonlyProjectReason(project.status) ??
-    (!capabilities.canUploadDocuments ? 'Document upload permission is required.' : null);
+    (!capabilities.canShareDocuments ? 'Document upload permission is required.' : null);
   async function publish(file: PmUploadedFile, kind: Kind) {
     const share = await client.publishSharedDocument(project.id, {
       documentId: file.documentId,

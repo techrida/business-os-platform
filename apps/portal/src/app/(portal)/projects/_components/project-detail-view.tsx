@@ -153,6 +153,7 @@ export function ProjectDetailView({ project, display, capabilities, ...data }: P
       display={display}
       completed={completed}
       canSignOff={capabilities.canSignOff}
+      canObserve={capabilities.canComment}
       notify={notify}
     />,
     <ProjectDiscussion
