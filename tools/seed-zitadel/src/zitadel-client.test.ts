@@ -14,6 +14,9 @@ import {
   ZitadelError,
   createFetchTransport,
   createInternalHttpTransport,
+  BOS_LABEL_COLORS,
+  EMAIL_LOGO,
+  ZITADEL_DEFAULT_LABEL_COLORS,
   type MessageText,
   type Transport,
 } from './zitadel-client.js';
@@ -1121,6 +1124,31 @@ describe('createInternalHttpTransport (internal address, public Host header)', (
     });
   });
 
+  it('uploads a file as multipart/form-data in the field "file", with the public Host and PAT', async () => {
+    await withServer(200, '', async (url, seen) => {
+      const transport = createInternalHttpTransport(url, 'pat-value', 'auth.bos.techrida.com');
+      const bytes = new TextEncoder().encode('PNGDATA');
+      await expect(
+        transport.upload?.('/assets/v1/instance/policy/label/logo', {
+          name: 'logo.png',
+          contentType: 'image/png',
+          bytes,
+        }),
+      ).resolves.toEqual({});
+      const [request] = seen;
+      expect(request?.method).toBe('POST');
+      expect(request?.headers.host).toBe('auth.bos.techrida.com');
+      expect(request?.headers.authorization).toBe('Bearer pat-value');
+      const form = await new Response(request?.body, {
+        headers: { 'content-type': String(request?.headers['content-type']) },
+      }).formData();
+      const file = form.get('file') as File;
+      expect(file.name).toBe('logo.png');
+      expect(file.type).toBe('image/png');
+      expect(await file.text()).toBe('PNGDATA');
+    });
+  });
+
   it('turns a non-2xx answer into a ZitadelError without the PAT', async () => {
     await withServer(403, '{"code":"permission_denied","message":"nope"}', async (url) => {
       const transport = createInternalHttpTransport(url, 'pat-value', 'auth.bos.techrida.com');
@@ -1503,5 +1531,138 @@ describe('ensureMessageTexts', () => {
     const written = await client(zitadel.transport).ensureMessageTexts();
     expect(written).not.toContain('init/en');
     expect(zitadel.stored.get('init/en')).toEqual(custom);
+  });
+});
+
+describe('createFetchTransport upload', () => {
+  it('posts the file as multipart/form-data in the field "file", with the bearer token', async () => {
+    const seen: { url: string; init: RequestInit | undefined }[] = [];
+    const fetchImpl: typeof fetch = (input, init) => {
+      seen.push({ url: input as string, init });
+      return Promise.resolve(new Response('', { status: 200 }));
+    };
+    const transport = createFetchTransport('https://auth.localhost', 'PAT', fetchImpl);
+    await transport.upload?.('/assets/v1/instance/policy/label/logo', EMAIL_LOGO);
+    const [call] = seen;
+    const headers = call?.init?.headers as Record<string, string>;
+    expect(call?.url).toBe('https://auth.localhost/assets/v1/instance/policy/label/logo');
+    expect(call?.init?.method).toBe('POST');
+    expect(headers['authorization']).toBe('Bearer PAT');
+    const form = await new Response(call?.init?.body as BodyInit, {
+      headers: { 'content-type': headers['content-type'] ?? '' },
+    }).formData();
+    const file = form.get('file') as File;
+    expect(file.type).toBe('image/png');
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array(EMAIL_LOGO.bytes));
+  });
+});
+
+/** An instance label policy: the active one, the preview being edited, and the calls that changed them. */
+function labelPolicyZitadel(preview: Record<string, unknown> = {}) {
+  const zitadelDefaults = {
+    ...ZITADEL_DEFAULT_LABEL_COLORS,
+    primaryColorDark: '#2073c4',
+    backgroundColorDark: '#111827',
+    warnColorDark: '#ff3b5b',
+    fontColorDark: '#ffffff',
+    themeMode: 'THEME_MODE_AUTO',
+  };
+  const state = {
+    active: { ...zitadelDefaults } as Record<string, unknown>,
+    preview: { ...zitadelDefaults, ...preview } as Record<string, unknown>,
+  };
+  const writes: string[] = [];
+  const puts: unknown[] = [];
+  const transport: Transport = {
+    get: (path) => {
+      if (path === ENDPOINTS.labelPolicyPreview) return Promise.resolve({ policy: state.preview });
+      if (path === ENDPOINTS.labelPolicy) return Promise.resolve({ policy: state.active });
+      return Promise.reject(new Error(`unexpected GET ${path}`));
+    },
+    put: (path, body) => {
+      if (path !== ENDPOINTS.labelPolicy)
+        return Promise.reject(new Error(`unexpected PUT ${path}`));
+      writes.push('put');
+      puts.push(body);
+      state.preview = { ...state.preview, ...(body as Record<string, unknown>) };
+      return Promise.resolve({});
+    },
+    post: (path) => {
+      if (path !== ENDPOINTS.activateLabelPolicy)
+        return Promise.reject(new Error(`unexpected POST ${path}`));
+      writes.push('activate');
+      state.active = { ...state.preview };
+      return Promise.resolve({});
+    },
+    upload: (path, file) => {
+      if (path !== ENDPOINTS.labelPolicyLogo)
+        return Promise.reject(new Error(`unexpected upload ${path}`));
+      writes.push(`upload ${file.name}`);
+      state.preview = { ...state.preview, logoUrl: 'instance/policy/label/logo-123.png' };
+      return Promise.resolve({});
+    },
+  };
+  return { transport, state, writes, puts };
+}
+
+describe('ensureLabelPolicy', () => {
+  it('on a fresh instance sets the Business OS colours, uploads the logo and activates it', async () => {
+    const zitadel = labelPolicyZitadel();
+    const changes = await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO);
+    expect(changes).toEqual([
+      'set the email colours',
+      'uploaded the email logo',
+      'activated the label policy',
+    ]);
+    expect(zitadel.writes).toEqual(['put', 'upload business-os-email-logo.png', 'activate']);
+    expect(zitadel.state.active).toMatchObject({
+      ...BOS_LABEL_COLORS,
+      logoUrl: 'instance/policy/label/logo-123.png',
+    });
+    // The fields emails do not read go back as they were: the PUT replaces the whole preview.
+    expect(zitadel.puts[0]).toMatchObject({
+      primaryColorDark: '#2073c4',
+      backgroundColorDark: '#111827',
+      hideLoginNameSuffix: false,
+      themeMode: 'THEME_MODE_AUTO',
+    });
+  });
+
+  it('a second run changes nothing', async () => {
+    const zitadel = labelPolicyZitadel();
+    await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO);
+    zitadel.writes.length = 0;
+    expect(await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO)).toEqual([]);
+    expect(zitadel.writes).toEqual([]);
+  });
+
+  it('keeps a colour and a logo an admin set in the console', async () => {
+    const zitadel = labelPolicyZitadel({ primaryColor: '#ff6600', logoUrl: 'instance/custom.png' });
+    zitadel.state.active = { ...zitadel.state.preview };
+    await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO);
+    expect(zitadel.writes).toEqual(['put', 'activate']);
+    expect(zitadel.state.active).toMatchObject({
+      primaryColor: '#ff6600',
+      backgroundColor: BOS_LABEL_COLORS.backgroundColor,
+      fontColor: BOS_LABEL_COLORS.fontColor,
+      logoUrl: 'instance/custom.png',
+    });
+  });
+
+  it('activates a preview that is already branded but was never activated', async () => {
+    const zitadel = labelPolicyZitadel({ ...BOS_LABEL_COLORS, logoUrl: 'instance/logo.png' });
+    expect(await client(zitadel.transport).ensureLabelPolicy(EMAIL_LOGO)).toEqual([
+      'activated the label policy',
+    ]);
+    expect(zitadel.writes).toEqual(['activate']);
+  });
+});
+
+describe('EMAIL_LOGO', () => {
+  it('is a 360x88 PNG within the 512 KB ZITADEL accepts for a label-policy logo', () => {
+    const bytes = Buffer.from(EMAIL_LOGO.bytes);
+    expect(bytes.subarray(1, 4).toString('ascii')).toBe('PNG');
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([360, 88]);
+    expect(bytes.length).toBeLessThan(1 << 19);
   });
 });
