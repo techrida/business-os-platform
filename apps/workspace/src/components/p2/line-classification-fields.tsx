@@ -97,9 +97,18 @@ export function LineClassificationFields({
               {...control}
               required
               value={line.kind ?? ''}
-              onChange={(e) =>
-                change({ kind: e.target.value === 'goods' ? 'goods' : 'service', hsCode: null })
-              }
+              onChange={(e) => {
+                const kind = e.target.value === 'goods' ? 'goods' : 'service';
+                if (kind === 'service' || options?.hsMode === 'off') {
+                  delete auto.current.hsCode;
+                  change({ kind, hsCode: null });
+                  return;
+                }
+                const { hsCode } = fillFromDefault(line, auto.current, options?.defaults ?? [],
+                  'description', line.description, true);
+                if (hsCode !== undefined) auto.current.hsCode = hsCode;
+                change(hsCode === undefined ? { kind } : { kind, hsCode });
+              }}
             >
               <option value="" disabled>
                 Choose a type
