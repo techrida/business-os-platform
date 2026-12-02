@@ -56,13 +56,28 @@ export function parseApiLog(text) {
   return byId;
 }
 
+/** The sample's request IDs whose API completions include its flow's action call. */
+function actionMatches(sample, byId) {
+  if (!Object.hasOwn(actions, sample.name)) return [];
+  const action = actions[sample.name];
+  return [...new Set(sample.requestIds)]
+    .map((id) => ({
+      id,
+      requests: (byId.get(id) ?? []).filter((request) => action.test(request.url)),
+    }))
+    .filter(({ requests }) => requests.length > 0);
+}
+
+/** Sorted IDs of the action calls a sample made. Each attempt's action call has its own Caddy ID. */
+export function actionRequestIds(sample, byId) {
+  return actionMatches(sample, byId)
+    .map(({ id }) => id)
+    .sort();
+}
+
 /** Sum responseTime for the matched action calls in a flow. No match is unknown, not 0 ms. */
 export function matchBackend(sample, byId) {
-  if (!Object.hasOwn(actions, sample.name)) return null;
-  const action = actions[sample.name];
-  const matched = [...new Set(sample.requestIds)]
-    .flatMap((id) => byId.get(id) ?? [])
-    .filter((request) => action.test(request.url));
+  const matched = actionMatches(sample, byId).flatMap(({ requests }) => requests);
   return matched.length === 0 ? null : matched.reduce((total, request) => total + request.ms, 0);
 }
 
