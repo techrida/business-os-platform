@@ -104,7 +104,7 @@ export function ChangeRequests({
           </Card>
         );
       })}
-      {open !== null && (
+      {(open === 'submit' ? canSubmitCr && !completed : open !== null && canApproveCr) && (
         <ChangeRequestDialog
           projectId={projectId}
           request={open === 'submit' ? null : open}

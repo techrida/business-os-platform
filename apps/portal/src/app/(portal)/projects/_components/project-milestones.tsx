@@ -88,7 +88,7 @@ export function ProjectMilestones({
             )}
         </Card>
       ))}
-      {milestone && (
+      {milestone && canSignOff && !completed && (
         <MilestoneSignoffDialog
           open
           projectId={projectId}

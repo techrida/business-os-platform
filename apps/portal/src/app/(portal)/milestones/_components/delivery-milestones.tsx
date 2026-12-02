@@ -151,7 +151,7 @@ function DeliveryProject({
             : 'No files shared yet.'}
         </p>
       )}
-      {signing && (
+      {signing && canSignOff && active && (
         <MilestoneSignoffDialog
           open
           projectId={project.id}
@@ -161,7 +161,7 @@ function DeliveryProject({
           onSignedOff={signed}
         />
       )}
-      {upload && (
+      {upload && canUpload && active && (
         <EvidenceDialog
           projectId={project.id}
           projectName={project.name}
