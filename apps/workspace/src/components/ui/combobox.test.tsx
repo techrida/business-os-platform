@@ -317,6 +317,11 @@ it('keeps the Add option mounted and clickable when the title opens near the vie
     return Promise.resolve();
   });
   const option = document.querySelector('[role="option"]')!;
+  // Chromium delivers the focus-induced document scroll after the list opens.
+  await act(() => {
+    document.dispatchEvent(new Event('scroll'));
+    return Promise.resolve();
+  });
   expect(option.textContent).toBe('Add "' + title + '"');
   await act(
     async () =>
