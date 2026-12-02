@@ -2055,19 +2055,49 @@ describe('POST /v1/admin/users/:id/cancel-invite', () => {
     expect(store.authzBumps).toBe(0);
   });
 
-  it('refuses 409 when the person accepted between the read and the write', async () => {
+  it('keeps the identity of a person who enrolls while the invite is being cancelled', async () => {
     addInvitee();
-    const original = zitadel.deleteUser.bind(zitadel);
-    vi.spyOn(zitadel, 'deleteUser').mockImplementationOnce(async (id: string) => {
-      await original(id);
-      store.users.find((u) => u.id === INVITEE)!.status = 'active';
+    const id = `z-${INVITEE}`;
+    // ZITADEL reads "no sign-in method", then the person sets their password before DeleteUser.
+    vi.spyOn(zitadel, 'hasSignInMethod').mockImplementationOnce(async () => {
+      zitadel.enrolled.add(id);
+      return false;
     });
-    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
-    expect(((await cancel()) as ConflictException).getResponse()).toMatchObject({
-      code: 'invite_accepted',
+    const error = await cancel();
+
+    expect((error as ConflictException).getResponse()).toMatchObject({ code: 'invite_accepted' });
+    expect(zitadel.deleted).toEqual([]);
+    expect(zitadel.users.get(id)?.status).toBe('active');
+    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('invited');
+  });
+
+  it('shuts the person out of sign-in before it deletes them', async () => {
+    addInvitee();
+    const id = `z-${INVITEE}`;
+    const original = zitadel.deleteUser.bind(zitadel);
+    let stateAtDelete: string | null | undefined;
+    vi.spyOn(zitadel, 'deleteUser').mockImplementationOnce(async (userId: string) => {
+      stateAtDelete = zitadel.users.get(userId)?.status;
+      await original(userId);
     });
-    expect(store.users.find((u) => u.id === INVITEE)?.status).toBe('active');
+
+    expect(await cancel()).toBeNull();
+    expect(stateAtDelete).toBe('inactive');
+    expect(zitadel.deleted).toEqual([id]);
+  });
+
+  it('finishes on retry when an earlier attempt deactivated the user but did not delete them', async () => {
+    addInvitee();
+    const id = `z-${INVITEE}`;
+    vi.spyOn(zitadel, 'deleteUser').mockRejectedValueOnce(new Error('connection reset'));
+
+    expect(await cancel()).toBeInstanceOf(Error);
+    expect(zitadel.users.get(id)?.status).toBe('inactive');
+
+    expect(await cancel()).toBeNull();
+    expect(zitadel.users.has(id)).toBe(false);
+    expect(store.users.find((u) => u.id === INVITEE)).toBeUndefined();
   });
 
   it('answers 404 for a portal user and for an unknown id', async () => {
