@@ -137,6 +137,12 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
    $DC --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
    ```
 
+   The password file holds exactly one line. Never let `sudo -S` share that stdin: when sudo's credentials are still cached, `sudo -S` reads nothing, and the container receives both lines, so the admin password would become your sudo password plus the intended one. bootstrap-prod refuses a password with a line break or any other control character. If you run this through sudo from a non-root shell, refresh sudo first from its own input, then run without a prompt:
+
+   ```sh
+   sudo -S -v < <sudo password file> && sudo -n env BOS_ENV_FILE="$BOS_ENV_FILE" scripts/bos-dc.sh --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
+   ```
+
    Back up `bootstrap-prod.state`, `zitadel.env`, `zitadel-api.env` and `zitadel-portal.env` from the runtime directory: finalize needs the state file.
 
 7. Start the app:
