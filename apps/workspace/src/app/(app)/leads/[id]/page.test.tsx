@@ -324,9 +324,7 @@ describe('lead detail page composition (U14 D39, D41, D48)', () => {
       ['History', 'Logged'],
     ] as const) {
       const box = card(doc, title);
-      const shown = [...box.querySelectorAll('li')].filter((li) =>
-        li.textContent?.includes(word),
-      );
+      const shown = [...box.querySelectorAll('li')].filter((li) => li.textContent?.includes(word));
       expect(shown, title).toHaveLength(3);
       const buttons = [...box.querySelectorAll('button')].map((b) => b.textContent?.trim());
       expect(buttons, title).toContain('View all (5)');
