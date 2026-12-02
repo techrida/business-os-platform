@@ -142,7 +142,7 @@ describe('seedKernelRows', () => {
     // grants + authz bump + 19 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
     // are dev rows and come only with the personas.
-    expect(changed).toBe(grantCount + 1 + 19 * 3 + 1 + 3 + 2 + 2 + 3);
+    expect(changed).toBe(grantCount + 1 + 19 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -1871,6 +1871,8 @@ describe('company bank and expense account dev seed', () => {
     ).toEqual([]);
     // The real defaults still go in.
     for (const table of [
+      'sales_units',
+      'hs_codes',
       'tax_codes',
       'payment_terms',
       'withholding_codes',

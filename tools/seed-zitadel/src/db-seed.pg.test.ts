@@ -423,6 +423,8 @@ describe('company bank and expense accounts on Postgres', () => {
       const counts = await owner.query<Record<string, string>>(
         `SELECT (SELECT count(*) FROM app.company_bank_accounts WHERE tenant_id = $1) AS banks,
                 (SELECT count(*) FROM app.expense_accounts WHERE tenant_id = $1) AS expenses,
+                (SELECT count(*) FROM app.sales_units WHERE tenant_id = $1) AS units,
+                (SELECT count(*) FROM app.hs_codes WHERE tenant_id = $1) AS hardware,
                 (SELECT count(*) FROM app.tax_codes WHERE tenant_id = $1) AS tax_codes,
                 (SELECT count(*) FROM app.payment_terms WHERE tenant_id = $1) AS payment_terms,
                 (SELECT count(*) FROM app.withholding_codes WHERE tenant_id = $1) AS withholding_codes,
@@ -437,6 +439,8 @@ describe('company bank and expense accounts on Postgres', () => {
       ).toEqual({
         banks: 0,
         expenses: 0,
+        units: 15,
+        hardware: 5,
         tax_codes: 3,
         payment_terms: 2,
         withholding_codes: 2,
