@@ -250,3 +250,13 @@ it('offers a trailing custom "Create" row for text that matches nothing, and sho
   await click(rows.at(-1)!);
   expect(added).toEqual(['Zed Corp']);
 });
+
+it('points to a whitespace-free option ID for Network switch', async () => {
+  mounted = await mountForm(<Combobox label="Title" open onOpenChange={() => {}}
+    value="" onChange={() => {}} options={[{ id: 'Network switch', label: 'Network switch' }]} />);
+  const input = mounted.container.querySelector('[role="combobox"]')!;
+  await key(input, 'ArrowDown');
+  const id = input.getAttribute('aria-activedescendant')!;
+  expect(id).not.toMatch(/\s/);
+  expect(document.getElementById(id)?.textContent).toContain('Network switch');
+});
