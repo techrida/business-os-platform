@@ -499,6 +499,24 @@ describe('awaitLoginOutcome', () => {
     });
   });
 
+  it('frees a waiting slot when the store fails mid-wait', async () => {
+    const { state, binding } = await claimed();
+    const get = vi.spyOn(redis, 'get');
+    // Each of three twins reads the marker, then fails on its first poll.
+    for (let i = 0; i < 3; i++) {
+      get.mockImplementationOnce((key) => redis.getBuffer(key).then((b) => b?.toString() ?? null));
+    }
+    get.mockRejectedValueOnce(new Error('ECONNRESET'));
+    get.mockRejectedValueOnce(new Error('ECONNRESET'));
+    get.mockRejectedValueOnce(new Error('ECONNRESET'));
+    const failed = await Promise.allSettled([1, 2, 3].map(() => awaitLoginOutcome(state, binding)));
+    expect(failed.every((r) => r.status === 'rejected')).toBe(true);
+    get.mockRestore();
+
+    // Had a slot leaked, this fourth twin would be told to retry instead of waiting and giving up.
+    expect(await awaitLoginOutcome(state, binding, 150)).toBeNull();
+  });
+
   it('tells a twin to retry when the login store cannot answer, rather than report a miss', async () => {
     const { state, binding } = await claimed();
     vi.spyOn(redis, 'get').mockRejectedValueOnce(new Error('ECONNRESET'));
