@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Tax Invoice INV-2083/84-00001</title>
+<style>
+  @page { size: A4; margin: 14mm 13mm 16mm; }
+  :root { color-scheme: light; --brand: #2563eb; --ink: #0f172a; --muted: #475569; --line: #e2e8f0; }
+  * { box-sizing: border-box; }
+  body {
+    font: 9pt/1.5 'Noto Sans', 'Noto Sans Devanagari', sans-serif;
+    color: var(--ink);
+    margin: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    overflow-wrap: anywhere;
+  }
+  h1, h2, p { margin: 0; }
+  h1 { color: var(--brand); font-size: 22pt; text-transform: uppercase; letter-spacing: 0.045em; }
+  h2 { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.04em; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18pt; }
+  .doc { text-align: right; }
+  .brand { max-width: 42%; padding: 14pt 16pt; background: var(--brand); color: #fff; }
+  .identity { max-width: 42%; }
+  .identity .brand { max-width: none; margin-top: 6pt; }
+  .logo { display: block; max-height: 56px; max-width: 100%; }
+  .badge { display: inline-block; margin-top: 4pt; padding: 1pt 8pt; border: 1pt solid var(--line); font-weight: 600; }
+  .legal { font-weight: 700; font-size: 11pt; }
+  .muted { color: var(--muted); }
+  .notice { margin-top: 10pt; padding: 6pt 8pt; background: #eff6ff; font-weight: 600; }
+  .billing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28pt; margin-top: 24pt; break-inside: avoid; }
+  .billing h2 { margin-bottom: 4pt; }
+  .meta { width: 100%; border-collapse: collapse; }
+  .meta th, .meta td { padding: 1.5pt 0; vertical-align: top; }
+  .meta th { padding-right: 8pt; color: var(--muted); text-align: left; font-weight: 400; white-space: nowrap; }
+  .bs { color: var(--muted); font-size: 8pt; }
+  .items { width: 100%; border-collapse: collapse; margin-top: 20pt; }
+  .items thead { display: table-header-group; }
+  .items th { padding: 6pt 5pt; background: var(--brand); color: #fff; text-align: left; font-size: 7.5pt; text-transform: uppercase; }
+  .items td { padding: 6pt 5pt; vertical-align: top; }
+  .items tbody tr:nth-child(even) { background: #f1f5f9; }
+  tr { break-inside: avoid; }
+  .items .num, .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .desc { white-space: pre-wrap; max-width: 65mm; }
+  .balance { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 28pt; margin-top: 18pt; }
+  .balance > div { break-inside: avoid; }
+  .balance .amount { font-size: 14pt; font-weight: 700; }
+  .balance .due { font-size: 8pt; color: var(--muted); }
+  .totals { width: 100%; border-collapse: collapse; }
+  .totals td { padding: 4pt 6pt; border-bottom: .5pt solid var(--line); }
+  .totals .grand td { padding-block: 8pt; background: var(--brand); color: #fff; font-weight: 700; font-size: 10pt; }
+  .words { margin-top: 12pt; font-weight: 600; break-inside: avoid; }
+  .sign { display: flex; flex-direction: column; align-items: flex-end; gap: 1pt; margin-top: 36pt; break-inside: avoid; }
+  .sign .rule { width: 52mm; margin-bottom: 4pt; border-top: .5pt solid var(--ink); }
+  .sign .name { font-weight: 700; }
+  .foot {
+    margin-top: 26pt;
+    padding: 8pt 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2pt 12pt;
+    justify-content: space-between;
+    border-top: .5pt solid var(--line);
+    border-bottom: 5pt solid var(--brand);
+    font-size: 8pt;
+    color: var(--muted);
+    break-inside: avoid;
+  }
+</style>
+</head>
+<body>
+  <header class="head">
+    <div class="brand legal">Techrida Pvt. Ltd.</div>
+    <div class="doc">
+      <h1>Tax Invoice</h1>
+      
+    </div>
+  </header>
+  
+
+  <div class="billing">
+    <section><h2>Invoice to</h2>
+      <div class="legal">Himal Traders Pvt. Ltd.</div>
+      <div class="muted">PAN/VAT ABC-12345</div>
+      <div>Thamel 4</div></section>
+    <table class="meta">
+      <tr><th scope="row">Invoice no.</th><td>INV-2083/84-00001</td></tr><tr><th scope="row">Issue date</th><td>09 Nov 2026 <span class="bs">(24 Kartik 2083 BS)</span></td></tr><tr><th scope="row">Due date</th><td>09 Dec 2026 <span class="bs">(23 Mangsir 2083 BS)</span></td></tr><tr><th scope="row">Currency</th><td>NPR</td></tr>
+    </table>
+  </div>
+
+  <table class="items">
+    <thead>
+      <tr>
+        <th>#</th><th>Description</th><th>Unit</th>
+        <th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td class="desc">Solar panel</td>
+        <td>pcs</td>
+        <td class="num">12.5</td>
+        <td class="num">NPR 1,50,400.00</td>
+        <td class="num">NPR 18,80,000.00</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="balance">
+    <div>
+      <h2>Tax Invoice total</h2>
+      <p class="amount">NPR 20,18,180.00</p>
+      <p class="due">Due 09 Dec 2026 <span class="bs">(23 Mangsir 2083 BS)</span></p>
+    </div>
+    <table class="totals">
+    <tr><td>Subtotal</td><td class="num">NPR 18,80,000.00</td></tr>
+    <tr><td>Discount</td><td class="num">- NPR 94,000.00</td></tr>
+    <tr><td>Taxable amount</td><td class="num">NPR 17,86,000.00</td></tr>
+    
+    
+    <tr><td>VAT 13% (13%) on NPR 17,86,000.00</td><td class="num">NPR 2,32,180.00</td></tr>
+    <tr class="grand"><td>Total</td><td class="num">NPR 20,18,180.00</td></tr>
+    </table>
+  </div>
+
+  <p class="words">Amount in words: Twenty Lakh Eighteen Thousand One Hundred Eighty Rupees Only</p>
+
+  <div class="sign"><span class="rule"></span><span class="muted">Authorised signatory</span></div>
+
+  <footer class="foot">
+    <span>Techrida Pvt. Ltd.</span>
+    <span>Durbar Marg 1, Kathmandu, NP</span>
+    <span>PAN/VAT 301234567</span>
+  </footer>
+</body>
+</html>

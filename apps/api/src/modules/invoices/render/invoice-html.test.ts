@@ -278,3 +278,21 @@ describe('renderInvoiceHtml: words, signatory and contact (U16-Q4)', () => {
     expect(html).not.toContain('Phone ');
   });
 });
+
+it('preserves the legacy document byte for byte', async () => {
+  await expect(renderInvoiceHtml(sample())).toMatchFileSnapshot('./fixtures/legacy-invoice.html');
+});
+
+it('prints the stored classification', () => {
+  const legacy = sample();
+  const lines = legacy.lines.map(line => ({ ...line, kind: 'goods' as const, hsCode: '84713000' }));
+  const goods = { ...legacy, supplyType: 'goods' as const, lines };
+  const html = renderInvoiceHtml(goods);
+  expect(html).toContain('<th>HS code</th>');
+  expect(html).toContain('8471.30.00');
+  expect(html).toContain('>Goods<');
+  const service = { ...legacy, supplyType: 'service' as const };
+  expect(renderInvoiceHtml(service)).toContain('>Services<');
+  expect(renderInvoiceHtml(service)).not.toContain('<th>HS code</th>');
+  expect(renderInvoiceHtml({ ...goods, kind: 'credit_note' })).toContain('8471.30.00');
+});
