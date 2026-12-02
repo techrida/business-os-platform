@@ -302,6 +302,15 @@ it('shows no UAT observation control to a customer without the comment grant', a
   expect(panel?.textContent).not.toContain('Add observation');
 });
 
+it('renders read-only with a reload notice when the permission lookup failed', async () => {
+  await interact(() => root.render(<ProjectDetailView {...data} capabilities={null} />));
+  expect(host.textContent).toContain('We could not load your permissions');
+  await openTab('UAT');
+  const panel = host.querySelector('[role=tabpanel]:not([hidden])');
+  expect(panel?.textContent).toContain('Acceptance review');
+  expect(panel?.textContent).not.toContain('Add observation');
+});
+
 it('hides create and sign-off actions on a completed project', async () => {
   await interact(() =>
     root.render(<ProjectDetailView {...data} project={{ ...project, status: 'completed' }} />),
