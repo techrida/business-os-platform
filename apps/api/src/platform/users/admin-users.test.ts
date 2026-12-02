@@ -688,15 +688,21 @@ describe('POST /v1/admin/users/invite with a pasted email', () => {
       createdAt: null,
     });
 
-    await asAdmin(both, () => controller.invite({ ...NEW_USER, email: ` ${NEW_USER.email} `, roles: ['finance'] }));
+    await asAdmin(both, () =>
+      controller.invite({ ...NEW_USER, email: ` ${NEW_USER.email} `, roles: ['finance'] }),
+    );
 
     expect(zitadel.users.size).toBe(1);
-    expect(store.users).toEqual([expect.objectContaining({ zitadelUserId: 'z-open', email: NEW_USER.email })]);
+    expect(store.users).toEqual([
+      expect.objectContaining({ zitadelUserId: 'z-open', email: NEW_USER.email }),
+    ]);
   });
 
   it('still refuses an email with a space inside', async () => {
     await expect(
-      asAdmin(both, () => controller.invite({ ...NEW_USER, email: 'asha @techrida.test', roles: [] })),
+      asAdmin(both, () =>
+        controller.invite({ ...NEW_USER, email: 'asha @techrida.test', roles: [] }),
+      ),
     ).rejects.toThrow('Invalid invite: email');
     expect(zitadel.createCalls).toBe(0);
   });

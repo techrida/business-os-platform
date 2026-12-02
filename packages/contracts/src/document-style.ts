@@ -242,7 +242,9 @@ export const CompanyProfileSchema = z.strictObject({
 export type CompanyProfile = z.infer<typeof CompanyProfileSchema>;
 
 /** The profile as an admin saves it: the same rules, with the whitespace around a typed or pasted email trimmed. */
-export const CompanyProfileInputSchema = CompanyProfileSchema.extend({ email: emailInput(200).nullable() });
+export const CompanyProfileInputSchema = CompanyProfileSchema.extend({
+  email: emailInput(200).nullable(),
+});
 
 export const EMPTY_COMPANY_PROFILE: CompanyProfile = {
   displayName: null,

@@ -39,11 +39,16 @@ describe('email write input', () => {
       'sita@example.test',
     );
     expect(
-      LeadIngestBodySchema.parse({ companyName: 'Acme', contactName: 'Sita', email: 'sita@example.test  ' }).email,
+      LeadIngestBodySchema.parse({
+        companyName: 'Acme',
+        contactName: 'Sita',
+        email: 'sita@example.test  ',
+      }).email,
     ).toBe('sita@example.test');
-    expect(VendorContactBodySchema.parse({ name: 'Sita', country: 'NP', email: ' sita@example.test' }).email).toBe(
-      'sita@example.test',
-    );
+    expect(
+      VendorContactBodySchema.parse({ name: 'Sita', country: 'NP', email: ' sita@example.test' })
+        .email,
+    ).toBe('sita@example.test');
     expect(
       InvitePortalCompanyUserBodySchema.parse({
         givenName: 'Sita',
@@ -66,7 +71,9 @@ describe('email write input', () => {
   it('refuses a blank optional email exactly as it refuses an empty one, and accepts it left out', () => {
     for (const email of ['', '   ', '\n']) {
       expect(CreateContactBodySchema.safeParse({ ...contact, email }).success).toBe(false);
-      expect(CompanyProfileInputSchema.safeParse({ ...EMPTY_COMPANY_PROFILE, email }).success).toBe(false);
+      expect(CompanyProfileInputSchema.safeParse({ ...EMPTY_COMPANY_PROFILE, email }).success).toBe(
+        false,
+      );
     }
     expect(CreateContactBodySchema.parse(contact).email).toBeUndefined();
     expect(CompanyProfileInputSchema.parse(EMPTY_COMPANY_PROFILE).email).toBeNull();
