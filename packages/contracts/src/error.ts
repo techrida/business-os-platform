@@ -71,6 +71,7 @@ export type ErrorBody = z.infer<typeof ErrorBodySchema>;
 export const BILLING_ERROR_CODES = {
   line_classification: 422,
   supply_type_mismatch: 422,
+  supply_type_required: 422,
   CREDIT_EXCEEDS_INVOICE: 409,
   SCHEDULE_LINE_TAKEN: 409,
   OVER_ALLOCATION: 409,
