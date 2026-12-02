@@ -284,3 +284,49 @@ it('announces the Add row in an empty catalog', async () => {
   await fill(mounted.container.querySelector('input')!, 'Cable');
   expect(document.querySelector('[role="status"]')?.textContent).toBe('1 result available');
 });
+
+it('keeps the Add option mounted and clickable when the title opens near the viewport edge', async () => {
+  const title = 'QA fixture training';
+  function Title() {
+    const [text, setText] = useState('');
+    const [open, setOpen] = useState(false);
+    return (
+      <Combobox
+        label="Title (line 1)"
+        value=""
+        options={[]}
+        open={open}
+        onOpenChange={setOpen}
+        onChange={setText}
+        inlineEdit={{ text, onType: setText, multiline: true }}
+        name="description"
+        addOption={{ onAdd: setText }}
+      />
+    );
+  }
+  // At the viewport edge scrollIntoView scrolls the document as well as the list.
+  Element.prototype.scrollIntoView = () => {
+    requestAnimationFrame(() => document.dispatchEvent(new Event('scroll')));
+  };
+  mounted = await mountForm(<Title />);
+  const input = mounted.container.querySelector('textarea')!;
+  await act(async () => input.focus());
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, title);
+  await act(async () => {
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const option = document.querySelector('[role="option"]')!;
+  expect(option.textContent).toBe('Add "' + title + '"');
+  await act(
+    async () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  expect(option.isConnected).toBe(true);
+  expect(document.querySelector('[role="option"]')).toBe(option);
+  await click(option);
+  expect(
+    mounted.container.querySelector<HTMLInputElement>('input[name="description"]')?.value,
+  ).toBe(title);
+});
