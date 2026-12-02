@@ -28,7 +28,7 @@ import { Icon } from '@/components/ui/icon';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { StatusTimeline, type TimelineStep } from '@/components/ui/status-timeline';
-import { ViewAllDialog } from '@/components/ui/view-all-dialog';
+import { CappedList } from '@/components/ui/capped-list';
 import { listLeadLostReasonChoices } from '@/lib/api-lead-lost-reasons';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -613,20 +613,19 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               </Alert>
             ) : (
               <>
-                <ActivityList
-                  items={historyRows.slice(0, LIST_LIMIT)}
-                  record="lead"
-                  empty={
-                    canEdit
-                      ? 'Use Log activity to record a call, meeting, email or note.'
-                      : 'Calls, meetings, emails and notes logged on this lead show here.'
-                  }
-                />
-                {historyRows.length > LIST_LIMIT ? (
-                  <ViewAllDialog title="History" count={historyRows.length}>
-                    <ActivityList items={historyRows} record="lead" empty={null} />
-                  </ViewAllDialog>
-                ) : null}
+                <CappedList items={historyRows} limit={LIST_LIMIT} title="History">
+                  {(shown) => (
+                    <ActivityList
+                      items={shown}
+                      record="lead"
+                      empty={
+                        canEdit
+                          ? 'Use Log activity to record a call, meeting, email or note.'
+                          : 'Calls, meetings, emails and notes logged on this lead show here.'
+                      }
+                    />
+                  )}
+                </CappedList>
               </>
             )}
           </Panel>

@@ -25,7 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ViewAllDialog } from '@/components/ui/view-all-dialog';
+import { CappedList } from '@/components/ui/capped-list';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
@@ -190,12 +190,9 @@ function Contacts({
         </EmptyState>
       ) : (
         <>
-          <ContactTable rows={result.value.slice(0, LIST_LIMIT)} />
-          {result.value.length > LIST_LIMIT ? (
-            <ViewAllDialog title="Contacts" count={result.value.length}>
-              <ContactTable rows={result.value} />
-            </ViewAllDialog>
-          ) : null}
+          <CappedList items={result.value} limit={LIST_LIMIT} title="Contacts">
+            {(shown) => <ContactTable rows={shown} />}
+          </CappedList>
         </>
       )}
       {mayWrite ? (
@@ -271,12 +268,9 @@ function Accounts({
         </EmptyState>
       ) : (
         <>
-          <TermsTable rows={result.value.slice(0, LIST_LIMIT)} />
-          {result.value.length > LIST_LIMIT ? (
-            <ViewAllDialog title="Terms by legal entity" count={result.value.length}>
-              <TermsTable rows={result.value} />
-            </ViewAllDialog>
-          ) : null}
+          <CappedList items={result.value} limit={LIST_LIMIT} title="Terms by legal entity">
+            {(shown) => <TermsTable rows={shown} />}
+          </CappedList>
         </>
       )}
     </Panel>
@@ -444,12 +438,9 @@ function Banks({
         </EmptyState>
       ) : (
         <>
-          <BankList rows={result.value.slice(0, LIST_LIMIT)} />
-          {result.value.length > LIST_LIMIT ? (
-            <ViewAllDialog title="Bank accounts" count={result.value.length}>
-              <BankList rows={result.value} />
-            </ViewAllDialog>
-          ) : null}
+          <CappedList items={result.value} limit={LIST_LIMIT} title="Bank accounts">
+            {(shown) => <BankList rows={shown} />}
+          </CappedList>
         </>
       )}
       {grants.propose && open ? (
