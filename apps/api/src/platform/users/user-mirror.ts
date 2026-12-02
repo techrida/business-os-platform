@@ -341,7 +341,12 @@ export class UserMirror implements OnApplicationShutdown {
                 await lockAccessRevision(tx, row.tenantId);
                 await assertFounderLeaseHeld(tx);
                 const current = await this.store.findByZitadelId(tx, row.zitadelUserId, true);
-                if (current?.status !== 'active' || current.version !== row.version) {
+                if (
+                  current?.status !== 'active' ||
+                  current.version !== row.version ||
+                  // A Founder role or a first request changes other rows or columns than the version covers.
+                  !(await this.store.isReopenCandidate(tx, current.id))
+                ) {
                   return 'changed_meanwhile';
                 }
                 await this.store.updateUser(tx, current.id, {
