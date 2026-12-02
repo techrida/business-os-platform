@@ -27,8 +27,12 @@ const DOCKERFILES = ['apps/api/Dockerfile', 'tools/seed-zitadel/Dockerfile'];
 for (const file of DOCKERFILES) {
   test(`${file} copies every workspace manifest before its frozen install`, () => {
     const text = readFileSync(new URL(file, root), 'utf8');
-    assert.match(text, /pnpm install --frozen-lockfile/);
-    const copied = new Set([...text.matchAll(/^COPY (\S+\/package\.json) \1$/gm)].map((m) => m[1]));
+    const install = text.indexOf('pnpm install --frozen-lockfile');
+    assert.ok(install >= 0, `${file} has no frozen install`);
+    // Only manifests copied in the same stage, before the install, reach it.
+    const stage = text.lastIndexOf('\nFROM ', install);
+    const beforeInstall = text.slice(stage, install);
+    const copied = new Set([...beforeInstall.matchAll(/^COPY (\S+\/package\.json) \1$/gm)].map((m) => m[1]));
     const missing = workspaceManifests().filter((m) => !copied.has(m));
     assert.deepEqual(missing, [], `${file} does not copy ${missing.join(', ')}`);
   });
