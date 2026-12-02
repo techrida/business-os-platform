@@ -58,6 +58,7 @@ import {
 import {
   BadRequestException,
   ConflictException,
+  UnprocessableEntityException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -804,6 +805,11 @@ export class DraftingService {
     } catch (error) {
       // The freeze triggers refuse what slipped past the status check (a submit committed in between).
       const pg = pgError(error);
+      if (pg?.constraint === 'quotation_frozen_supply_type')
+        throw new UnprocessableEntityException({
+          code: 'supply_type_mismatch',
+          message: 'A quotation with frozen history cannot be classified',
+        });
       if (
         pg?.code === '23514' &&
         pg.constraint !== undefined &&
@@ -823,7 +829,7 @@ export class DraftingService {
     versionId: string,
     body: UpdateQuotationDraftBody,
   ): Promise<{ version: number }> {
-    const quotation = await this.findVisible(tx, principal, id);
+    const quotation = await this.findVisible(tx, principal, id, true);
     // The record check uses the stored owner: under `own`, a colleague's quotation is read-only.
     const action: Permission = 'quotation.draft';
     this.authz.assert(action, draftRefOf(quotation));
@@ -964,12 +970,13 @@ export class DraftingService {
    * The quotation, when the caller may read it: the same scopeWhereFor() rule as the list, so another entity's
    * quotation, or another owner's under `own` scope, is a 404 rather than a 403 that would confirm it exists.
    */
-  private async findVisible(tx: DbTransaction, p: Principal, id: string): Promise<QuotationRow> {
-    const [row] = await tx
+  private async findVisible(tx: DbTransaction, p: Principal, id: string, forUpdate = false): Promise<QuotationRow> {
+    const query = tx
       .select()
       .from(quotations)
       .where(and(scopeWhereFor(p, quotations, 'quotation.read'), eq(quotations.id, id)))
       .limit(1);
+    const [row] = forUpdate ? await query.for('update') : await query;
     if (row === undefined) throw quotationNotFound();
     return row;
   }

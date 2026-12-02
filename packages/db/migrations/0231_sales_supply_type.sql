@@ -21,6 +21,13 @@ BEGIN
 	IF OLD.supply_type IS NOT NULL AND OLD.supply_type IS DISTINCT FROM NEW.supply_type THEN
      RAISE EXCEPTION 'Quotation supply type cannot change' USING ERRCODE='check_violation';
  END IF;
+ IF OLD.supply_type IS NULL AND NEW.supply_type IS NOT NULL AND (
+   EXISTS (SELECT 1 FROM app.quotation_versions WHERE quotation_id=OLD.id AND status NOT IN ('draft','returned'))
+   OR EXISTS (SELECT 1 FROM app.sales_orders WHERE quotation_id=OLD.id)
+ ) THEN
+   RAISE EXCEPTION 'supply_type_mismatch: quotation has frozen history'
+     USING ERRCODE='check_violation', CONSTRAINT='quotation_frozen_supply_type';
+ END IF;
  RETURN NEW;
 END;
 $$;
