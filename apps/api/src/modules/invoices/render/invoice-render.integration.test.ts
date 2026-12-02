@@ -531,7 +531,7 @@ describe('invoice render', () => {
     expect(first(docs).status).toBe('clean');
   });
 
-  it('keeps the issued HTML after the HS entry is edited and retired', async () => {
+  it('keeps the issued HTML after the HS entry is edited and deleted', async () => {
     const scope = await newScope();
     const inv = await seedInvoice(scope, { hardware: true });
     const render = async () => {
@@ -543,8 +543,12 @@ describe('invoice render', () => {
     expect(before).toContain('8471.30.00');
     await withTx(db, scope, seedActor(), (tx) =>
       tx.execute(sql`
-      UPDATE app.hs_codes SET description = 'Edited', retired_at = now()
+      UPDATE app.hs_codes SET description = 'Edited'
       WHERE tenant_id = ${scope.tenantId}::uuid AND code = '84713000'`),
+    );
+    await withTx(db, scope, seedActor(), (tx) =>
+      tx.execute(sql`
+      DELETE FROM app.hs_codes WHERE tenant_id=${scope.tenantId} AND code='84713000'`),
     );
     expect(await render()).toBe(before);
   });

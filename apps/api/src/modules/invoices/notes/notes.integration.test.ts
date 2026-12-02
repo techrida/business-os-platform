@@ -230,7 +230,13 @@ const typedLine = (description: string, quantity: string, unitPrice: string, tax
 async function issuedInvoiceOf(lines: TypedLine[]): Promise<string> {
   as(U.acc, 'accountant');
   const draft = await drafting.draftManual(
-    { supplyType: 'service', customerId: f.customerPartyId, currency: 'NPR', manualReason: 'Several lines', lines },
+    {
+      supplyType: 'service',
+      customerId: f.customerPartyId,
+      currency: 'NPR',
+      manualReason: 'Several lines',
+      lines,
+    },
     key(),
   );
   const id = draft.invoice.id;
@@ -505,9 +511,9 @@ describe('credit notes: the credit cap (done check 7)', () => {
     vi.spyOn(held, 'loadDetail').mockImplementation(async (tx, scope, id) => {
       await tx.execute(
         sql`INSERT INTO app.invoices (tenant_id, organization_id, kind, status, customer_party_id, original_invoice_id,
-              note_reason, currency, subtotal, taxable_vat_amount, tax_amount, total)
+              note_reason, currency, subtotal, taxable_vat_amount, tax_amount, total, supply_type)
             VALUES (${scope.tenantId}, ${scope.organizationId}, 'credit_note', 'draft', ${f.customerPartyId},
-              ${original}, 'Written past the service', 'NPR', 750.00, 750.00, 97.50, 847.50)`,
+              ${original}, 'Written past the service', 'NPR', 750.00, 750.00, 97.50, 847.50, 'service')`,
       );
       return realLoad(tx, scope, id);
     });

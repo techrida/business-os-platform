@@ -481,7 +481,15 @@ describe('QuotationSubmitService.submit', () => {
       expect('marginPct' in dto).toBe(false);
       for (const l of dto.lines) expect('unitCost' in l).toBe(false);
       // The write path is untouched: the approval snapshot (the approver's figures) is frozen in full.
-      expect(store.replacePriced).toHaveBeenCalledWith(TX, expect.anything(), COSTED);
+      expect(store.replacePriced).toHaveBeenCalledWith(TX, expect.anything(), {
+        ...COSTED,
+        lines: COSTED.lines.map((line) => ({
+          ...line,
+          supplyKind: null,
+          hsCode: null,
+          hsDescription: null,
+        })),
+      });
       expect(approvals.submit).toHaveBeenCalledTimes(1);
     });
 
