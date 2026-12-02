@@ -47,9 +47,22 @@ test('getting-started lists every package pnpm build compiles, each after the pa
   assert.ok(sentence, 'docs/getting-started.md says what `pnpm build` compiles');
   const listed = [...sentence.matchAll(/`(@bos\/[a-z0-9-]+)`/g)].map((m) => m[1]);
 
-  const workspace = read('pnpm-workspace.yaml');
-  assert.match(workspace, /packages:\n {2}- apps\/\*\n {2}- packages\/\*\n {2}- tools\/\*\n/);
-  const manifests = ['apps', 'packages', 'tools'].flatMap((dir) =>
+  // The `packages:` list of pnpm-workspace.yaml, each entry a `<dir>/*` pattern (anything else fails loudly).
+  const workspace = read('pnpm-workspace.yaml').split('\n');
+  const from = workspace.indexOf('packages:');
+  assert.ok(from >= 0, 'pnpm-workspace.yaml has a packages: list');
+  const patterns = [];
+  for (const line of workspace.slice(from + 1)) {
+    const m = /^\s+-\s+['"]?([^'"\s]+)['"]?\s*$/.exec(line);
+    if (!m) break;
+    patterns.push(m[1]);
+  }
+  assert.ok(patterns.length > 0, 'pnpm-workspace.yaml lists package patterns');
+  const dirs = patterns.map((p) => {
+    assert.match(p, /^[a-z0-9-]+\/\*$/, `unsupported workspace pattern ${p}`);
+    return p.slice(0, -2);
+  });
+  const manifests = dirs.flatMap((dir) =>
     readdirSync(new URL(`../../${dir}/`, import.meta.url), { withFileTypes: true })
       .filter(
         (e) =>
