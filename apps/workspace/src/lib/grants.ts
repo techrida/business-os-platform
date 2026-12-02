@@ -44,5 +44,7 @@ export function canMoveWorkItems(grants: Grants, onProject: boolean): boolean {
   const write = grants.get('pm.work_item.write');
   if (write === 'all') return true;
   if (!onProject) return false;
-  return write !== undefined || grants.has('pm.work_item.progress');
+  const progress = grants.get('pm.work_item.progress');
+  // can() refuses an `assigned` grant on a write, so it moves nothing.
+  return [write, progress].some((scope) => scope !== undefined && scope !== 'assigned');
 }
