@@ -310,6 +310,7 @@ it('keeps the Add option mounted and clickable when the title opens near the vie
   };
   mounted = await mountForm(<Title />);
   const input = mounted.container.querySelector('textarea')!;
+  const rect = vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 60, 180, 24));
   await act(() => Promise.resolve(input.focus()));
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, title);
   await act(() => {
@@ -317,11 +318,17 @@ it('keeps the Add option mounted and clickable when the title opens near the vie
     return Promise.resolve();
   });
   const option = document.querySelector('[role="option"]')!;
+  const panel = document.querySelector('[role="listbox"]')!.parentElement!;
+  const previousTop = panel.style.top;
+  rect.mockReturnValue(new DOMRect(24, 32, 180, 24));
+  await act(() => { input.dispatchEvent(new Event('scroll')); });
+  expect(panel.style.top).toBe(previousTop);
   // Chromium delivers the focus-induced document scroll after the list opens.
   await act(() => {
     document.dispatchEvent(new Event('scroll'));
     return Promise.resolve();
   });
+  expect(panel.style.top).not.toBe(previousTop);
   expect(option.textContent).toBe('Add "' + title + '"');
   await act(
     async () =>
