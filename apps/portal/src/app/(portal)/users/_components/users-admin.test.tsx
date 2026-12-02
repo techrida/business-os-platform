@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import buttonStyles from '@/components/ui/button.module.css';
 import { DEFAULT_PORTAL_DISPLAY } from '@/lib/display';
 import { UsersAdmin } from './users-admin';
 
@@ -211,6 +212,18 @@ it('asks before cancelling an invitation, then removes the row and confirms', as
   expect(host.querySelector('dialog')).toBeNull();
   expect(host.textContent).not.toContain(invitee.email);
   expect(host.textContent).toContain('Invitation cancelled');
+});
+it('marks only the Cancel invitation confirm button as destructive', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  const footer = host.querySelector('dialog footer')!;
+  expect(button('Cancel invitation', footer).classList).toContain(buttonStyles.destructive);
+  expect(button('Keep invitation', footer).classList).not.toContain(buttonStyles.destructive);
+  await click('Keep invitation', footer);
+  await click('Change role');
+  expect(button('Save role', host.querySelector('dialog footer')!).classList).not.toContain(
+    buttonStyles.destructive,
+  );
 });
 it('says Cancelling… while the cancellation runs', async () => {
   await render([invitee]);
