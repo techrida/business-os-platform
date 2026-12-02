@@ -220,7 +220,7 @@ services:
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: ${ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION:?set ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION in .env (RFC 3339, e.g. 2028-01-01T00:00:00Z; persistent Login UI token)}
       # Outbound HTTP denylist (Actions targets and webhooks). ZITADEL v4 blocks 172.16.0.0/12 by default, which holds
       # the pinned Docker networks, so bootstrap-prod's target http://api:3001/v1/hooks/zitadel would fail with
-      # Errors.Target.DeniedURL. This list is the v4.20.1 `start` default (cmd/defaults.yaml) with 172.16.0.0/12
+      # Errors.Target.DeniedURL. This list is the v4.20.8 `start` default (unchanged since v4.20.1) (cmd/defaults.yaml) with 172.16.0.0/12
       # narrowed to everything except api's two fixed addresses, 172.30.10.10 (edge) and 172.30.20.10 (backend): Docker
       # DNS may answer `api` with either, since zitadel-api shares both networks with it. Every other container, both
       # bridge gateways (172.30.10.1, 172.30.20.1, i.e. the host) and the rest of 172.16.0.0/12 stay denied, so a
