@@ -109,6 +109,8 @@ class FakeProdZitadel implements ProdApi {
   /** The instance's custom footer per notification message type (one language stands for all). */
   readonly messageFooters = new Map<string, string>();
   readonly secondFactors = new Set<string>();
+  /** The instance loginV2 feature as GetInstanceFeatures reports it (inherited values included). */
+  loginV2: { required: boolean; baseUri?: string } = { required: false };
   /** Custom org login policies; an org without one inherits the instance policy. */
   readonly orgPolicies = new Map<string, FakeOrgPolicy>();
   private readonly orgs = new Map<string, string>();
@@ -395,6 +397,12 @@ class FakeProdZitadel implements ProdApi {
     this.labelPolicy = { logo: logo.name, active: true };
     return Promise.resolve(['set the email colours', 'uploaded the email logo']);
   }
+  ensureLoginV2(baseUri: string): Promise<boolean> {
+    if (this.loginV2.required && this.loginV2.baseUri === baseUri) return Promise.resolve(false);
+    this.mutate();
+    this.loginV2 = { required: true, baseUri };
+    return Promise.resolve(true);
+  }
   addPat(userId: string, expirationDate: string): Promise<CreatedPat> {
     this.mutate();
     const tokenId = this.id('pat');
@@ -635,6 +643,25 @@ describe('first admin input', () => {
 });
 
 describe('runProdBootstrap', () => {
+  it('requires Login V2 on the auth host when the instance feature is missing, and leaves it once set (PROD-U18)', async () => {
+    const { api, deps } = setup();
+    const first = await runProdBootstrap(deps);
+    expect(api.loginV2).toEqual({
+      required: true,
+      baseUri: 'https://auth.bos.techrida.com/ui/v2/login/',
+    });
+    expect(first.changes).toContain(
+      'required Login V2 at https://auth.bos.techrida.com/ui/v2/login/ for the instance',
+    );
+
+    const mutations = api.mutations;
+    const second = await runProdBootstrap(deps);
+    expect(second.changes).not.toContain(
+      'required Login V2 at https://auth.bos.techrida.com/ui/v2/login/ for the instance',
+    );
+    expect(api.mutations).toBe(mutations);
+  });
+
   it('first run provisions the instance, the first admin and the tenancy; the second run changes nothing', async () => {
     const { api, store, files, deps } = setup();
     const first = await runProdBootstrap(deps);
