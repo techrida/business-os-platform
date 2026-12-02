@@ -212,6 +212,16 @@ it('asks before cancelling an invitation, then removes the row and confirms', as
   expect(host.textContent).not.toContain(invitee.email);
   expect(host.textContent).toContain('Invitation cancelled');
 });
+it('says Cancelling… while the cancellation runs', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  let finish!: (r: Response) => void;
+  fetchMock.mockReturnValueOnce(new Promise((r) => (finish = r)));
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(button('Cancelling…', host.querySelector('dialog footer')!).disabled).toBe(true);
+  await interact(() => finish(new Response(null, { status: 204 })));
+  expect(host.querySelector('dialog')).toBeNull();
+});
 it('shows the reason when the invitation can no longer be cancelled', async () => {
   await render([invitee]);
   await click('Cancel invitation');
