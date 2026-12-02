@@ -34,14 +34,6 @@
   font-weight: 600;
 }
 
-.history {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .item {
   display: grid;
   gap: 4px;
@@ -57,4 +49,22 @@
 .form {
   display: grid;
   gap: 16px;
+}
+
+.earlier {
+  display: grid;
+  gap: 8px;
+}
+
+.earlier .heading {
+  margin: 0;
+}
+
+/* On the card a long note keeps to three lines; View all shows it in full. */
+.clamped .note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }

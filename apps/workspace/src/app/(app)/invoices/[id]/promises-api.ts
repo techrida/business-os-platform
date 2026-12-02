@@ -68,7 +68,8 @@ export async function recordInvoicePromise(
 /**
  * The promises the detail page shows: only an issued tax invoice or debit note can carry one, and only a role that
  * reads receivables is asked. Any failure (403 for a role whose grants were edited, an API that is down) leaves the
- * card out, like the settlement read: the rest of the invoice stands.
+ * card out, like the settlement read: the rest of the invoice stands. So does a list with nothing to show to someone
+ * who cannot record a promise: the card would hold only a disabled button.
  */
 export async function invoicePromisesOf(
   session: Session,
@@ -78,5 +79,6 @@ export async function invoicePromisesOf(
   if (invoice.status !== 'issued') return null;
   if (invoice.kind !== 'tax_invoice' && invoice.kind !== 'debit_note') return null;
   if (!can('ar.read')) return null;
-  return getInvoicePromises(session, invoice.id).catch((): null => null);
+  const list = await getInvoicePromises(session, invoice.id).catch((): null => null);
+  return list !== null && (list.can.record || list.items.length > 0) ? list : null;
 }
