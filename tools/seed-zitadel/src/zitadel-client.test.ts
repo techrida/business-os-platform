@@ -17,6 +17,7 @@ import {
   type MessageText,
   type Transport,
 } from './zitadel-client.js';
+import { BOS_MESSAGE_TEXTS } from './message-texts.js';
 
 interface Call {
   method: 'GET' | 'POST' | 'PUT';
@@ -1383,7 +1384,7 @@ function messageTextZitadel(languages: string[]) {
     preHeader: `${type} preheader ${language}`,
     subject: `${type} subject ${language}`,
     greeting: `Hello {{.DisplayName}} ${language},`,
-    text: `${type} text (Code {{.Code}}) ${language}`,
+    text: `${type} text (Code {{.Code}}) for {{.ApplicationName}} ${language}`,
     buttonText: `${type} button ${language}`,
   });
   const stored = new Map<string, Partial<MessageText>>();
@@ -1424,23 +1425,36 @@ function messageTextZitadel(languages: string[]) {
 }
 
 describe('ensureMessageTexts', () => {
-  it('gives every message in every language all seven keys, the built-in text plus the product footer', async () => {
+  const pairs = (languages: string[]): string[] =>
+    languages.flatMap((language) => MESSAGE_TEXT_TYPES.map((type) => `${type}/${language}`));
+
+  it('writes the Business OS text of every message in every language, with no "ZITADEL" in it', async () => {
     const zitadel = messageTextZitadel(['en', 'de']);
     const written = await client(zitadel.transport).ensureMessageTexts();
 
-    const pairs = ['en', 'de'].flatMap((language) =>
-      MESSAGE_TEXT_TYPES.map((type) => `${type}/${language}`),
-    );
-    expect(written).toEqual(pairs);
-    expect([...zitadel.stored.keys()].sort()).toEqual([...pairs].sort());
+    expect(written).toEqual(pairs(['en', 'de']));
     for (const language of ['en', 'de']) {
       for (const type of MESSAGE_TEXT_TYPES) {
-        expect(zitadel.stored.get(`${type}/${language}`)).toEqual({
+        const stored = zitadel.stored.get(`${type}/${language}`);
+        expect(stored).toEqual(BOS_MESSAGE_TEXTS[type]);
+        expect(JSON.stringify(stored)).not.toMatch(/zitadel|ApplicationName/i);
+      }
+    }
+  });
+
+  it('upgrades what v0.5.2 stored (built-in text plus the "Business OS" fill) to the Business OS text', async () => {
+    const zitadel = messageTextZitadel(['en', 'de']);
+    for (const language of ['en', 'de']) {
+      for (const type of MESSAGE_TEXT_TYPES) {
+        zitadel.stored.set(`${type}/${language}`, {
           ...zitadel.builtIn(type, language),
           footerText: MESSAGE_FOOTER,
         });
       }
     }
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual(pairs(['en', 'de']));
+    expect(zitadel.stored.get('invite_user/de')).toEqual(BOS_MESSAGE_TEXTS.invite_user);
+    expect(zitadel.stored.get('passwordreset/en')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
   });
 
   it('covers the proto paths, including password_change and invite_user, and leaves verifysmsotp alone', () => {
@@ -1465,33 +1479,29 @@ describe('ensureMessageTexts', () => {
     expect(zitadel.puts).toEqual([]);
   });
 
-  it('keeps text set in the console and fills only the empty fields', async () => {
+  it('keeps fields an admin changed in the console and replaces the built-in ones around them', async () => {
     const zitadel = messageTextZitadel(['en']);
     zitadel.stored.set('passwordreset/en', {
-      subject: 'Reset your Business OS password',
-      text: 'Your code: {{.Code}}',
+      ...zitadel.builtIn('passwordreset', 'en'),
+      subject: 'Reset your Techrida password',
       footerText: 'Techrida',
     });
     await client(zitadel.transport).ensureMessageTexts();
     expect(zitadel.stored.get('passwordreset/en')).toEqual({
-      ...zitadel.builtIn('passwordreset', 'en'),
-      subject: 'Reset your Business OS password',
-      text: 'Your code: {{.Code}}',
+      ...BOS_MESSAGE_TEXTS.passwordreset,
+      subject: 'Reset your Techrida password',
       footerText: 'Techrida',
     });
   });
 
-  it('refuses to store a message with no text rather than one without its code', async () => {
+  it('leaves a message alone when an admin changed every field', async () => {
     const zitadel = messageTextZitadel(['en']);
-    const get = zitadel.transport.get;
-    zitadel.transport.get = async (path, headers) => {
-      const answer = (await get(path, headers)) as { customText?: Record<string, unknown> };
-      if (path.endsWith('/passwordreset/en')) delete answer.customText?.['text'];
-      return answer;
-    };
-    await expect(client(zitadel.transport).ensureMessageTexts()).rejects.toThrow(
-      /no built-in text for the passwordreset message in en/,
-    );
-    expect(zitadel.stored.has('passwordreset/en')).toBe(false);
+    const custom = Object.fromEntries(
+      MESSAGE_TEXT_FIELDS.map((f) => [f, `custom ${f}`]),
+    ) as MessageText;
+    zitadel.stored.set('init/en', custom);
+    const written = await client(zitadel.transport).ensureMessageTexts();
+    expect(written).not.toContain('init/en');
+    expect(zitadel.stored.get('init/en')).toEqual(custom);
   });
 });
