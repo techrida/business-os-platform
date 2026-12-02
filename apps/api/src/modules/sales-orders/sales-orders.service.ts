@@ -1254,6 +1254,7 @@ export class SalesOrdersService {
         id: order.id,
         number: order.number,
         fiscalYear: order.fiscalYear,
+        supplyType: order.supplyType,
         customerId: order.customerPartyId ?? '',
         quotationId: order.quotationId,
         quotationVersionId: order.quotationVersionId,
@@ -1284,6 +1285,9 @@ export class SalesOrdersService {
         // sales_order_lines keeps no catalogue reference (0020), so the DTO's nullable field is always null.
         catalogItemId: null,
         description: l.description,
+        kind: l.supplyKind,
+        hsCode: l.hsCode,
+        hsDescription: l.hsDescription,
         uom: l.uom,
         quantity: l.quantity,
         unitPrice: l.unitPrice,

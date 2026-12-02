@@ -238,6 +238,9 @@ export function toCustomerInvoiceView(
       .map((l) => ({
         lineNo: l.lineNo,
         description: l.description,
+        kind: l.supplyKind,
+        hsCode: l.hsCode,
+        hsDescription: l.hsDescription,
         uom: l.uom,
         quantity: trimZeros(l.quantity),
         unitPrice: l.unitPrice,

@@ -345,6 +345,9 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
       .select({
         lineNo: quotationLines.lineNo,
         description: quotationLines.description,
+        kind: quotationLines.supplyKind,
+        hsCode: quotationLines.hsCode,
+        hsDescription: quotationLines.hsDescription,
         uom: quotationLines.uom,
         quantity: quotationLines.quantity,
         unitPrice: quotationLines.unitPrice,
