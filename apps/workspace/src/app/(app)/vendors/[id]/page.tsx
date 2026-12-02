@@ -593,6 +593,17 @@ export default async function VendorPage({
               'Renew the vendor’s tax clearance before this vendor can be approved or reinstated.',
           }
         : null;
+  // Null when there is nothing to say beyond the header's status badge: the aside is left out.
+  const statusNote =
+    vendor.status === 'archived'
+      ? 'This vendor is archived. Nothing more can be done.'
+      : activationBlock !== null
+        ? activationBlock.message
+        : reviewHint !== null
+          ? reviewHint
+          : options.length > 0
+            ? 'Use the header actions to move this vendor to the next stage.'
+            : null;
 
   const facts: Fact[] = [
     { key: 'kind', label: 'Kind', value: VENDOR_KIND_LABEL[vendor.kind] },
@@ -719,23 +730,15 @@ export default async function VendorPage({
         </div>
 
         <div className={styles.sideStack}>
-          <Panel
-            title="Status"
-            as="aside"
-            description={`This vendor is ${status.text.toLowerCase()}.`}
-          >
-            <p className={styles.note}>
-              {vendor.status === 'archived'
-                ? 'This vendor is archived. Nothing more can be done.'
-                : activationBlock !== null
-                  ? activationBlock.message
-                  : reviewHint !== null
-                    ? reviewHint
-                    : options.length === 0
-                      ? 'No status action is open to your current permissions at this status.'
-                      : 'Use the header actions to move this vendor to the next stage.'}
-            </p>
-          </Panel>
+          {statusNote !== null && (
+            <Panel
+              title="Status"
+              as="aside"
+              description={`This vendor is ${status.text.toLowerCase()}.`}
+            >
+              <p className={styles.note}>{statusNote}</p>
+            </Panel>
+          )}
           <Kyb
             result={
               maySeeKyb ? (cases as PromiseSettledResult<Listing<VerificationCaseDto>>) : null
