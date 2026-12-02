@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ViewAllDialog } from '@/components/ui/view-all-dialog';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
@@ -59,6 +60,7 @@ import {
   type VendorGrants,
 } from '../_lib/model';
 import styles from '../vendors.module.css';
+import layout from './vendor-detail.module.css';
 
 export const metadata: Metadata = { title: 'Vendor · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -72,6 +74,9 @@ const BANK_STATUS: Record<
   retired: { tone: 'neutral', text: 'Retired' },
   rejected: { tone: 'error', text: 'Rejected' },
 };
+
+/** How many entries a card lists in place; View all opens the rest. */
+const LIST_LIMIT = 3;
 
 /** A panel that could not load: its own words and its own way back, never the whole page. */
 function PanelProblem({
@@ -99,6 +104,52 @@ function PanelProblem({
     >
       {f.message}
     </Alert>
+  );
+}
+
+function ContactTable({ rows }: { rows: readonly VendorContact[] }) {
+  return (
+    <Table caption="Contacts" minWidth={640}>
+      <thead>
+        <tr>
+          <Th>Name</Th>
+          <Th>Email</Th>
+          <Th>Phone</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((c) => (
+          <tr key={c.id}>
+            <Td>
+              <CellTitle
+                title={<span className={styles.long}>{c.name}</span>}
+                meta={c.isPrimary ? <Badge tone="info">Main contact</Badge> : null}
+                note={c.role !== null ? <span className={styles.long}>{c.role}</span> : null}
+              />
+            </Td>
+            <Td>
+              {c.email !== null ? (
+                <a href={`mailto:${c.email}`} className={styles.long}>
+                  {c.email}
+                </a>
+              ) : (
+                <span className={styles.quiet}>Not set</span>
+              )}
+            </Td>
+            <Td nowrap>
+              {/* The API lists the primary number first. */}
+              {c.phones[0] !== undefined ? (
+                <a href={`tel:${c.phones[0].e164}`} className={styles.numeric}>
+                  {formatPartyPhoneForPrint(c.phones[0].e164)}
+                </a>
+              ) : (
+                <span className={styles.quiet}>Not set</span>
+              )}
+            </Td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
@@ -138,47 +189,14 @@ function Contacts({
             : 'Nobody has been added for this vendor yet.'}
         </EmptyState>
       ) : (
-        <Table caption="Contacts" minWidth={640}>
-          <thead>
-            <tr>
-              <Th>Name</Th>
-              <Th>Email</Th>
-              <Th>Phone</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.value.map((c) => (
-              <tr key={c.id}>
-                <Td>
-                  <CellTitle
-                    title={<span className={styles.long}>{c.name}</span>}
-                    meta={c.isPrimary ? <Badge tone="info">Main contact</Badge> : null}
-                    note={c.role !== null ? <span className={styles.long}>{c.role}</span> : null}
-                  />
-                </Td>
-                <Td>
-                  {c.email !== null ? (
-                    <a href={`mailto:${c.email}`} className={styles.long}>
-                      {c.email}
-                    </a>
-                  ) : (
-                    <span className={styles.quiet}>Not set</span>
-                  )}
-                </Td>
-                <Td nowrap>
-                  {/* The API lists the primary number first. */}
-                  {c.phones[0] !== undefined ? (
-                    <a href={`tel:${c.phones[0].e164}`} className={styles.numeric}>
-                      {formatPartyPhoneForPrint(c.phones[0].e164)}
-                    </a>
-                  ) : (
-                    <span className={styles.quiet}>Not set</span>
-                  )}
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <>
+          <ContactTable rows={result.value.slice(0, LIST_LIMIT)} />
+          {result.value.length > LIST_LIMIT ? (
+            <ViewAllDialog title="Contacts" count={result.value.length}>
+              <ContactTable rows={result.value} />
+            </ViewAllDialog>
+          ) : null}
+        </>
       )}
       {mayWrite ? (
         <div className={styles.addBlock}>
@@ -192,6 +210,39 @@ function Contacts({
         </div>
       ) : null}
     </Panel>
+  );
+}
+
+function TermsTable({ rows }: { rows: readonly VendorAccountDto[] }) {
+  return (
+    <Table caption="Terms by legal entity" minWidth={520}>
+      <thead>
+        <tr>
+          <Th>Legal entity</Th>
+          <Th align="end">Payment terms</Th>
+          <Th>Currency</Th>
+          <Th>Status</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((a) => (
+          <tr key={a.organizationId}>
+            <Td>
+              <span>Legal entity</span>
+            </Td>
+            <Td align="end" nowrap>
+              <span className={styles.numeric}>{a.paymentTermsDays} days</span>
+            </Td>
+            <Td nowrap>{a.defaultCurrency}</Td>
+            <Td nowrap>
+              <Badge tone={a.active ? 'success' : 'neutral'}>
+                {a.active ? 'Active' : 'Inactive'}
+              </Badge>
+            </Td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
@@ -219,34 +270,14 @@ function Accounts({
           This legal entity has not agreed payment terms with this vendor.
         </EmptyState>
       ) : (
-        <Table caption="Terms by legal entity" minWidth={520}>
-          <thead>
-            <tr>
-              <Th>Legal entity</Th>
-              <Th align="end">Payment terms</Th>
-              <Th>Currency</Th>
-              <Th>Status</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.value.map((a) => (
-              <tr key={a.organizationId}>
-                <Td>
-                  <span>Legal entity</span>
-                </Td>
-                <Td align="end" nowrap>
-                  <span className={styles.numeric}>{a.paymentTermsDays} days</span>
-                </Td>
-                <Td nowrap>{a.defaultCurrency}</Td>
-                <Td nowrap>
-                  <Badge tone={a.active ? 'success' : 'neutral'}>
-                    {a.active ? 'Active' : 'Inactive'}
-                  </Badge>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <>
+          <TermsTable rows={result.value.slice(0, LIST_LIMIT)} />
+          {result.value.length > LIST_LIMIT ? (
+            <ViewAllDialog title="Terms by legal entity" count={result.value.length}>
+              <TermsTable rows={result.value} />
+            </ViewAllDialog>
+          ) : null}
+        </>
       )}
     </Panel>
   );
@@ -305,6 +336,82 @@ function Kyb({
   );
 }
 
+/** One bank account as the lists show it: status, bank, holder and the last four characters. */
+function BankSummary({ account: a }: { account: VendorBankAccountDto }) {
+  const s = BANK_STATUS[a.status];
+  return (
+    <>
+      <div className={styles.accountHead}>
+        <Badge tone={s.tone}>{s.text}</Badge>
+        <span className={styles.long}>
+          {a.bankName}
+          {a.branch !== null ? `, ${a.branch}` : ''}
+        </span>
+      </div>
+      <span className={styles.long}>{a.accountName}</span>
+      <span className={styles.note}>
+        Account ending <span className={styles.last4}>{a.accountLast4}</span>
+        {a.verifiedAt !== null ? (
+          <>
+            {' '}
+            · verified <time dateTime={a.verifiedAt}>{when(a.verifiedAt, 'date')}</time>
+          </>
+        ) : null}
+        {a.proposedVia === 'portal' ? ' · proposed by the vendor' : ''}
+      </span>
+    </>
+  );
+}
+
+function BankList({ rows }: { rows: readonly VendorBankAccountDto[] }) {
+  return (
+    <ul className={styles.stack}>
+      {rows.map((a) => (
+        <li key={a.id} className={styles.account}>
+          <BankSummary account={a} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Proposed accounts waiting on this verifier, with their Verify and Reject decision. It leads the page, so the
+ * decision never sits under the contact and terms lists.
+ */
+function PendingBanks({
+  pending,
+  vendorId,
+}: {
+  pending: readonly VendorBankAccountDto[];
+  vendorId: string;
+}) {
+  return (
+    <Panel
+      title="Bank accounts to verify"
+      as="aside"
+      className={layout.pending}
+      description="Verify each one after a call-back to the bank, or reject it."
+    >
+      <ul className={styles.stack}>
+        {pending.map((a) => (
+          <li key={a.id} className={styles.account}>
+            <BankSummary account={a} />
+            <BankDecision
+              vendorId={vendorId}
+              accountId={a.id}
+              verifyKey={randomUUID()}
+              rejectKey={randomUUID()}
+              maxBytes={MAX_UPLOAD_BYTES}
+              allowedMime={[...ALLOWED_MIME]}
+            />
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function Banks({
   result,
   here,
@@ -336,43 +443,14 @@ function Banks({
             : 'Procurement proposes an account; finance verifies it after a call-back to the bank.'}
         </EmptyState>
       ) : (
-        <ul className={styles.stack}>
-          {result.value.map((a) => {
-            const s = BANK_STATUS[a.status];
-            return (
-              <li key={a.id} className={styles.account}>
-                <div className={styles.accountHead}>
-                  <Badge tone={s.tone}>{s.text}</Badge>
-                  <span className={styles.long}>
-                    {a.bankName}
-                    {a.branch !== null ? `, ${a.branch}` : ''}
-                  </span>
-                </div>
-                <span className={styles.long}>{a.accountName}</span>
-                <span className={styles.note}>
-                  Account ending <span className={styles.last4}>{a.accountLast4}</span>
-                  {a.verifiedAt !== null ? (
-                    <>
-                      {' '}
-                      · verified <time dateTime={a.verifiedAt}>{when(a.verifiedAt, 'date')}</time>
-                    </>
-                  ) : null}
-                  {a.proposedVia === 'portal' ? ' · proposed by the vendor' : ''}
-                </span>
-                {a.status === 'proposed' && grants.verify ? (
-                  <BankDecision
-                    vendorId={vendor.id}
-                    accountId={a.id}
-                    verifyKey={randomUUID()}
-                    rejectKey={randomUUID()}
-                    maxBytes={MAX_UPLOAD_BYTES}
-                    allowedMime={[...ALLOWED_MIME]}
-                  />
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <BankList rows={result.value.slice(0, LIST_LIMIT)} />
+          {result.value.length > LIST_LIMIT ? (
+            <ViewAllDialog title="Bank accounts" count={result.value.length}>
+              <BankList rows={result.value} />
+            </ViewAllDialog>
+          ) : null}
+        </>
       )}
       {grants.propose && open ? (
         <div className={styles.addBlock}>
@@ -455,6 +533,10 @@ export default async function VendorPage({
   const hasPrimaryMove = options.some((o) => o.tone === 'primary');
   const hasHeaderActions = options.length > 0 || canEdit;
   const contactList = contacts.status === 'fulfilled' ? contacts.value : [];
+  const pendingBanks =
+    grants.verify && banks.status === 'fulfilled'
+      ? banks.value.filter((a) => a.status === 'proposed')
+      : [];
   const activationBlock = vendor.can?.activateBlockedBySod
     ? vendor.status === 'suspended'
       ? {
@@ -480,6 +562,17 @@ export default async function VendorPage({
               'Renew the vendor’s tax clearance before this vendor can be approved or reinstated.',
           }
         : null;
+  // Null when there is nothing to say beyond the header's status badge: the aside is left out.
+  const statusNote =
+    vendor.status === 'archived'
+      ? 'This vendor is archived. Nothing more can be done.'
+      : activationBlock !== null
+        ? activationBlock.message
+        : reviewHint !== null
+          ? reviewHint
+          : options.length > 0
+            ? 'Use the header actions to move this vendor to the next stage.'
+            : null;
 
   const facts: Fact[] = [
     { key: 'kind', label: 'Kind', value: VENDOR_KIND_LABEL[vendor.kind] },
@@ -564,7 +657,14 @@ export default async function VendorPage({
         </Alert>
       ) : null}
 
-      <div className={styles.columns}>
+      <div
+        className={[styles.columns, pendingBanks.length > 0 ? layout.withPending : undefined]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        {pendingBanks.length > 0 ? (
+          <PendingBanks pending={pendingBanks} vendorId={vendor.id} />
+        ) : null}
         <Card className={styles.profile} as="section" aria-labelledby="vendor-name">
           <div className={styles.profileIdentity}>
             <div className={styles.profileLogo}>
@@ -599,23 +699,15 @@ export default async function VendorPage({
         </div>
 
         <div className={styles.sideStack}>
-          <Panel
-            title="Status"
-            as="aside"
-            description={`This vendor is ${status.text.toLowerCase()}.`}
-          >
-            <p className={styles.note}>
-              {vendor.status === 'archived'
-                ? 'This vendor is archived. Nothing more can be done.'
-                : activationBlock !== null
-                  ? activationBlock.message
-                  : reviewHint !== null
-                    ? reviewHint
-                    : options.length === 0
-                      ? 'No status action is open to your current permissions at this status.'
-                      : 'Use the header actions to move this vendor to the next stage.'}
-            </p>
-          </Panel>
+          {statusNote !== null && (
+            <Panel
+              title="Status"
+              as="aside"
+              description={`This vendor is ${status.text.toLowerCase()}.`}
+            >
+              <p className={styles.note}>{statusNote}</p>
+            </Panel>
+          )}
           <Kyb
             result={
               maySeeKyb ? (cases as PromiseSettledResult<Listing<VerificationCaseDto>>) : null

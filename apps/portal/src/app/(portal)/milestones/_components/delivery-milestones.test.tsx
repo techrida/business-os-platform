@@ -198,14 +198,12 @@ it('requires evidence and confirmation before showing the accepted milestone', a
   expect(host.textContent).toContain('100% complete');
   expect(host.textContent).toContain('Milestone signed off.');
 });
-it('explains disabled sign-off for a customer user', async () => {
+it('shows no sign-off to a customer user without the grant', async () => {
   api.me.mockResolvedValue({ permissions: [{ permission: 'portal.document.upload' }] });
   await render();
-  expect(button('Sign off').disabled).toBe(true);
-  await interact(() => button('Sign off').parentElement!.focus());
-  expect(document.querySelector('[role=tooltip]')?.textContent).toBe(
-    'Only a company administrator can sign off milestones.',
-  );
+  expect(host.textContent).toContain(milestone.title);
+  expect(host.textContent).not.toContain('Sign off');
+  expect(document.querySelector('[role=tooltip]')).toBeNull();
 });
 it('keeps billing available when projects are forbidden', async () => {
   api.projects.mockRejectedValue(new ApiError(403, 'Denied'));
@@ -250,4 +248,15 @@ it('shows the payment schedule without waiting for project lookups', async () =>
 it('redirects an expired session found by the payment schedule read', async () => {
   api.orders.mockRejectedValue(new ApiError(401, 'Expired'));
   await expect(MilestonesPage()).rejects.toThrow('/auth/login?returnTo=%2Fmilestones');
+});
+it.each([
+  ['Sign off', 'portal.document.upload'],
+  ['Upload evidence', 'portal.uat.sign_off'],
+] as const)('closes the %s dialog when a refresh takes the grant away', async (opener, kept) => {
+  await render();
+  await click(opener);
+  expect(host.querySelector('dialog')).not.toBeNull();
+  api.me.mockResolvedValue({ permissions: [{ permission: kept }] });
+  await render();
+  expect(host.querySelector('dialog')).toBeNull();
 });

@@ -163,7 +163,9 @@ export function ProjectFiles({
           </Card>
         );
       })}
-      {open && <ShareFile projectId={projectId} close={() => setOpen(false)} onShared={onShared} />}
+      {open && canShare && (
+        <ShareFile projectId={projectId} close={() => setOpen(false)} onShared={onShared} />
+      )}
     </div>
   );
 }

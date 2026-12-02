@@ -194,6 +194,15 @@ export default async function ChangeRequestPage({
         }
       />
       <Link href={path + (query ? '?' + query : '')}>← All change requests</Link>
+      {editable ? (
+        <AssessmentForm
+          key={request.version}
+          request={visibleRequest}
+          canReadCost={access.canReadCost}
+          canReadBudget={access.canReadBudget}
+          quotations={quotes.map((quote) => ({ id: quote.id, label: quote.number }))}
+        />
+      ) : null}
       <section className={styles.panel}>
         <h3>Request details</h3>
         <dl className={styles.values}>
@@ -241,15 +250,7 @@ export default async function ChangeRequestPage({
           <p className={styles.muted}>No attachments.</p>
         )}
       </section>
-      {editable ? (
-        <AssessmentForm
-          key={request.version}
-          request={visibleRequest}
-          canReadCost={access.canReadCost}
-          canReadBudget={access.canReadBudget}
-          quotations={quotes.map((quote) => ({ id: quote.id, label: quote.number }))}
-        />
-      ) : (
+      {!editable && (
         <section className={styles.panel}>
           <h3>Impact assessment</h3>
           <dl className={styles.values}>

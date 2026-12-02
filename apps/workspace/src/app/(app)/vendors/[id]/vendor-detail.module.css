@@ -1,0 +1,17 @@
+/* Vendor detail only. The two-column grid lives in vendors.module.css; this adds the pending bank decisions. */
+
+/* Proposed accounts waiting on a verifier: first in the DOM, so they lead the single column on narrow screens;
+   on wide screens they top the side column, above the identity card. */
+@media (min-width: 1200px) {
+  .withPending.withPending {
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'main pending'
+      'main profile'
+      'main side';
+  }
+
+  .pending {
+    grid-area: pending;
+  }
+}

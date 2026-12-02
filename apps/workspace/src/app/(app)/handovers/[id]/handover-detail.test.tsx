@@ -229,3 +229,42 @@ it('saves the checklist before submission and uses the returned version', async 
     await mounted.unmount();
   }
 });
+
+it('puts Save Draft and Submit for PM Review in the page header, above the checklist', async () => {
+  const draft: HandoverDto = { ...record, status: 'draft', version: 1 };
+  const mounted = await mount(draft);
+  try {
+    const header = document.querySelector('h1')!.parentElement!.parentElement!.parentElement!;
+    const checklist = [...document.querySelectorAll('h2')].find(
+      (h) => h.textContent?.trim() === 'Handover checklist',
+    )!;
+    const all = (label: string) =>
+      [...document.querySelectorAll('button')].filter((el) => el.textContent === label);
+    for (const label of ['Save Draft', 'Submit for PM Review']) {
+      expect(all(label)).toHaveLength(1);
+      expect(header.contains(all(label)[0]!)).toBe(true);
+      expect(
+        all(label)[0]!.compareDocumentPosition(checklist) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    // The header button still submits the checklist form, through the same save handler.
+    fetchMock.mockResolvedValueOnce(Response.json({ ...draft, version: 2 }));
+    await click(button('Save Draft'));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/handovers/' + id,
+      expect.objectContaining({ method: 'PUT' }),
+    );
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+it('shows neither Save Draft nor Submit for PM Review once the handover is under review', async () => {
+  const mounted = await mount();
+  try {
+    expect(button('Save Draft')).toBeNull();
+    expect(button('Submit for PM Review')).toBeNull();
+  } finally {
+    await mounted.unmount();
+  }
+});

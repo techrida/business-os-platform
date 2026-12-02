@@ -328,6 +328,45 @@ export default async function RfqPage({
         </div>
       </section>
 
+      {decide && quotations.length > 0 ? (
+        <>
+          <Panel
+            title="Score the quotations"
+            description="Mark each quotation from 0 to 100 against the criteria you choose. The platform works out the average, shown in the Quotations table below."
+          >
+            <div className={styles.panelForm}>
+              {quotations.map((q) => (
+                <ScoreForm
+                  key={q.id}
+                  action={scoreQuotationAction}
+                  idempotencyKey={randomUUID()}
+                  rfqId={rfq.id}
+                  quotationId={q.id}
+                  vendorName={vendorLabel(q.vendorId)}
+                  held={q.scores.map((s) => ({ criterion: s.criterion, score: s.score }))}
+                  reloadHref={self}
+                />
+              ))}
+            </div>
+          </Panel>
+          <Panel
+            title="Recommend a quotation"
+            description="Choose the quotation to take to the commitment approvers and say why."
+          >
+            <RecommendForm
+              action={recommendQuotationAction}
+              idempotencyKey={randomUUID()}
+              rfqId={rfq.id}
+              choices={quotations.map((q) => ({
+                id: q.id,
+                label: `${vendorLabel(q.vendorId)}, ${money(q.total, q.currency, numberSystems)}`,
+              }))}
+              reloadHref={self}
+            />
+          </Panel>
+        </>
+      ) : null}
+
       <Panel
         title="Quotations"
         description="Cheapest first, by total in NPR. Every figure is the platform's."
@@ -483,45 +522,6 @@ export default async function RfqPage({
             ))}
           </div>
         </Panel>
-      ) : null}
-
-      {decide && quotations.length > 0 ? (
-        <>
-          <Panel
-            title="Score the quotations"
-            description="Mark each quotation from 0 to 100 against the criteria you choose. The average above is the platform’s."
-          >
-            <div className={styles.panelForm}>
-              {quotations.map((q) => (
-                <ScoreForm
-                  key={q.id}
-                  action={scoreQuotationAction}
-                  idempotencyKey={randomUUID()}
-                  rfqId={rfq.id}
-                  quotationId={q.id}
-                  vendorName={vendorLabel(q.vendorId)}
-                  held={q.scores.map((s) => ({ criterion: s.criterion, score: s.score }))}
-                  reloadHref={self}
-                />
-              ))}
-            </div>
-          </Panel>
-          <Panel
-            title="Recommend a quotation"
-            description="Choose the quotation to take to the commitment approvers and say why."
-          >
-            <RecommendForm
-              action={recommendQuotationAction}
-              idempotencyKey={randomUUID()}
-              rfqId={rfq.id}
-              choices={quotations.map((q) => ({
-                id: q.id,
-                label: `${vendorLabel(q.vendorId)}, ${money(q.total, q.currency, numberSystems)}`,
-              }))}
-              reloadHref={self}
-            />
-          </Panel>
-        </>
       ) : null}
 
       {submissions !== null ? (

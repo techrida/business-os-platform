@@ -274,20 +274,16 @@ it('keeps a confirmed UAT decision when an earlier refresh returns', async () =>
   expect(host.textContent).not.toContain('Record UAT decision');
 });
 
-it('explains restricted milestone sign-off to a keyboard user', async () => {
+it('shows no milestone sign-off to a customer without the sign-off grant', async () => {
   await interact(() =>
     root.render(
       <ProjectDetailView {...data} capabilities={{ ...data.capabilities, canSignOff: false }} />,
     ),
   );
-  const signOff = button('Sign off');
-  expect(signOff.getAttribute('aria-disabled')).toBe('true');
-  await interact(() => signOff.focus());
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
-    'Only a company administrator can sign off milestones.',
-  );
-  await interact(() => signOff.click());
-  expect(host.querySelector('dialog')).toBeNull();
+  const panel = host.querySelector('[role=tabpanel]:not([hidden])');
+  expect(panel?.textContent).toContain('Milestones');
+  expect(panel?.textContent).not.toContain('Sign off');
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
 });
 
 it('shows no UAT observation control to a customer without the comment grant', async () => {
@@ -317,3 +313,30 @@ it('hides create and sign-off actions on a completed project', async () => {
     expect(host.querySelector('[role=tabpanel]:not([hidden])')?.textContent).not.toContain(action);
   }
 });
+
+it.each([
+  ['Milestones', 'Sign off', 'canSignOff'],
+  ['Files', 'Share file', 'canUpload'],
+  ['Change requests', 'Submit change request', 'canSubmitCr'],
+  ['Change requests', 'Approve or reject', 'canApproveCr'],
+] as const)(
+  'closes the %s dialog opened by %s when a refresh takes away %s',
+  async (section, opener, capability) => {
+    const awaiting = { ...data.requests[0]!, status: 'awaiting_your_approval' as const };
+    const props = { ...data, requests: [awaiting] };
+    await interact(() => root.render(<ProjectDetailView {...props} />));
+    await openTab(section);
+    const panel = host.querySelector('[role=tabpanel]:not([hidden])')!;
+    await interact(() => button(opener, panel).click());
+    expect(host.querySelector('dialog')).not.toBeNull();
+    await interact(() =>
+      root.render(
+        <ProjectDetailView
+          {...props}
+          capabilities={{ ...data.capabilities, [capability]: false }}
+        />,
+      ),
+    );
+    expect(host.querySelector('dialog')).toBeNull();
+  },
+);
