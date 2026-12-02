@@ -136,9 +136,24 @@
   min-width: 0;
 }
 
+/* Promise to pay and Adjustments above the invoice preview: side by side on desktop, stacked below it. */
+.actionRow {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+
 @media (min-width: 1200px) {
   .columns {
     grid-template-columns: minmax(0, 2.15fr) minmax(280px, 1fr);
+  }
+
+  .actionRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .actionRow > :only-child {
+    grid-column: 1 / -1;
   }
 }
 
