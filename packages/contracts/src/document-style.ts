@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { CountryCodeSchema } from './countries.js';
-import { NepalPanSchema, PanVatNoSchema } from './crm.js';
+import { emailInput, NepalPanSchema, PanVatNoSchema } from './crm.js';
 import { formatPartyPhoneForPrint, PhoneLabelSchema, phoneProblem } from './phones.js';
 import { CURRENCIES, type Currency } from './money.js';
 import { richTextSchema } from './rich-text.js';
@@ -240,6 +240,11 @@ export const CompanyProfileSchema = z.strictObject({
   legacyLogoDataUrl: LogoDataUrlSchema.nullable().optional(),
 });
 export type CompanyProfile = z.infer<typeof CompanyProfileSchema>;
+
+/** The profile as an admin saves it: the same rules, with the whitespace around a typed or pasted email trimmed. */
+export const CompanyProfileInputSchema = CompanyProfileSchema.extend({
+  email: emailInput(200).nullable(),
+});
 
 export const EMPTY_COMPANY_PROFILE: CompanyProfile = {
   displayName: null,

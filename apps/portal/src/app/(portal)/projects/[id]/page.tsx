@@ -14,19 +14,19 @@ import {
 import { getPortalDisplay } from '@/lib/portal-display';
 import { getSession, type Session } from '@/lib/session';
 
-import { ProjectDetailView } from '../_components/project-detail-view';
+import { ProjectDetailView, type ProjectCapabilities } from '../_components/project-detail-view';
 
 export const dynamic = 'force-dynamic';
 
-async function capabilities(session: Session) {
+/** The caller's live grants. When the lookup fails the page offers no action rather than guess them from the role. */
+async function capabilities(session: Session): Promise<ProjectCapabilities | null> {
   const me = await getMe(session).catch((error: unknown) => {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error;
     return null;
   });
+  if (me === null) return null;
   const has = (permission: Permission) =>
-    me === null
-      ? session.roles.includes('customer_admin')
-      : !!me.permissions?.some((grant) => grant.permission === permission);
+    !!me.permissions?.some((grant) => grant.permission === permission);
   return {
     canSignOff: has('portal.uat.sign_off'),
     canApproveCr: has('portal.change_request.approve'),

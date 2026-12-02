@@ -191,12 +191,19 @@ export const PmWorkItemProgressBodySchema = z.strictObject({
   comment: z.string().trim().min(1).max(20000).optional(),
 });
 
-/** Move one item between two neighbours (drag and drop); the new sort order is their midpoint. */
-export const MovePmWorkItemBodySchema = z.strictObject({
+const movePmWorkItemTarget = {
   expectedVersion: P5ExpectedVersionSchema,
   stateId: p5Id.optional(),
-  sortOrder: PmSortOrderSchema,
-});
+};
+
+/**
+ * Move one item (drag and drop): between two neighbours, where `sortOrder` is their midpoint, or below the last item
+ * of the column (`position: 'end'`), which the server places last even when no sort order fits past that item.
+ */
+export const MovePmWorkItemBodySchema = z.union([
+  z.strictObject({ ...movePmWorkItemTarget, sortOrder: PmSortOrderSchema }),
+  z.strictObject({ ...movePmWorkItemTarget, position: z.literal('end') }),
+]);
 
 export const PmRelationBodySchema = z.strictObject({
   relatedWorkItemId: p5Id,

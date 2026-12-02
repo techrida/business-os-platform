@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { DEFAULT_PORTAL_DISPLAY } from '@/lib/display';
-import { ProjectDetailView } from './project-detail-view';
+import { ProjectDetailView, type ProjectCapabilities } from './project-detail-view';
 
 vi.mock('@bos/pdf-viewer', () => ({ PdfPages: () => null }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -52,7 +52,7 @@ const comment = {
   body: 'Ready to review.',
   createdAt: date,
 };
-const data: ComponentProps<typeof ProjectDetailView> = {
+const data: ComponentProps<typeof ProjectDetailView> & { capabilities: ProjectCapabilities } = {
   project,
   display: DEFAULT_PORTAL_DISPLAY,
   milestones: [milestone],
@@ -288,6 +288,27 @@ it('explains restricted milestone sign-off to a keyboard user', async () => {
   );
   await interact(() => signOff.click());
   expect(host.querySelector('dialog')).toBeNull();
+});
+
+it('shows no UAT observation control to a customer without the comment grant', async () => {
+  await interact(() =>
+    root.render(
+      <ProjectDetailView {...data} capabilities={{ ...data.capabilities, canComment: false }} />,
+    ),
+  );
+  await openTab('UAT');
+  const panel = host.querySelector('[role=tabpanel]:not([hidden])');
+  expect(panel?.textContent).toContain('Acceptance review');
+  expect(panel?.textContent).not.toContain('Add observation');
+});
+
+it('renders read-only with a reload notice when the permission lookup failed', async () => {
+  await interact(() => root.render(<ProjectDetailView {...data} capabilities={null} />));
+  expect(host.textContent).toContain('We could not load your permissions');
+  await openTab('UAT');
+  const panel = host.querySelector('[role=tabpanel]:not([hidden])');
+  expect(panel?.textContent).toContain('Acceptance review');
+  expect(panel?.textContent).not.toContain('Add observation');
 });
 
 it('hides create and sign-off actions on a completed project', async () => {

@@ -3,15 +3,28 @@ import { cookies } from 'next/headers';
 import { ApiError, getMe } from '@/lib/api';
 import { getEnv } from '@/lib/env';
 import {
+  awaitLoginOutcome,
   completeLogin,
+  foreignIssuer,
   LOGIN_COOKIE,
+  LOGIN_COOKIE_MAX_AGE,
+  type LoginOutcome,
+  LoginRetryLaterError,
   LoginStateExpiredError,
+  settleLogin,
   SIGNED_IN_COOKIE,
   SIGNED_IN_COOKIE_MAX_AGE,
   SIGNED_OUT_COOKIE,
   StaleSignInError,
 } from '@/lib/oidc';
-import { createSession, destroySession, SESSION_COOKIE, setSessionCookie } from '@/lib/session';
+import {
+  createSession,
+  destroySession,
+  getSession,
+  SESSION_COOKIE,
+  setSessionCookie,
+} from '@/lib/session';
+import { SESSION_UNAVAILABLE_MESSAGE, SessionUnavailableError } from '@/lib/session-unavailable';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,6 +49,63 @@ const RECOVERY_COOKIE_OPTIONS = {
   sameSite: 'lax' as const,
   path: '/',
 };
+
+const CALLBACK_FAILED = '/auth/error?code=callback_failed';
+
+type CookieJar = Awaited<ReturnType<typeof cookies>>;
+
+/**
+ * The cookies and redirect for an outcome. The callback that redeemed the state and a twin that raced it both
+ * finish here, so the browser ends up the same whichever response it keeps.
+ */
+async function finish(jar: CookieJar, outcome: LoginOutcome): Promise<Response> {
+  // ZITADEL now holds a session for this browser, even if the outcome refuses access: from here on every login
+  // asks for the password (see SIGNED_IN_COOKIE).
+  if (outcome.signedIn) {
+    jar.set(SIGNED_IN_COOKIE, '1', {
+      ...RECOVERY_COOKIE_OPTIONS,
+      maxAge: SIGNED_IN_COOKIE_MAX_AGE,
+    });
+  }
+  if (outcome.sessionId !== undefined) {
+    await setSessionCookie(outcome.sessionId);
+    jar.set(RECOVERY_COOKIE, '', { ...RECOVERY_COOKIE_OPTIONS, maxAge: 0 });
+    // Signed in again: SIGNED_IN_COOKIE carries on from here.
+    if (jar.get(SIGNED_OUT_COOKIE)?.value) {
+      jar.set(SIGNED_OUT_COOKIE, '', { ...RECOVERY_COOKIE_OPTIONS, maxAge: 0 });
+    }
+  }
+  return redirectTo(outcome.location ?? CALLBACK_FAILED);
+}
+
+/**
+ * A store could not answer. Retryable and uncached; no session or recovery cookie is touched, and the login cookie
+ * expired at the top of GET is put back, so the retried callback can still claim the login or read its outcome.
+ */
+function retryLater(jar: CookieJar, binding: string | undefined): Response {
+  if (binding) {
+    jar.set(LOGIN_COOKIE, binding, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: LOGIN_COOKIE_MAX_AGE,
+    });
+  }
+  return new Response(SESSION_UNAVAILABLE_MESSAGE, {
+    status: 503,
+    headers: {
+      'cache-control': 'no-store',
+      'retry-after': '1',
+      'content-type': 'text/plain; charset=utf-8',
+    },
+  });
+}
+
+/** Log a correlation id only. Errors from the OIDC library can contain the code, state or tokens. */
+function logFailure(event: string): void {
+  console.error(JSON.stringify({ event, correlationId: crypto.randomUUID() }));
+}
 
 /** Best effort: a failed delete must not block the sign-in. The old record dies with its TTL. */
 async function destroyPreviousSession(previousId: string | undefined): Promise<void> {
@@ -75,64 +145,122 @@ export async function GET(req: Request): Promise<Response> {
     return redirectTo('/auth/error?code=idp_error');
   }
 
-  try {
-    // openid-client derives redirect_uri from the URL it is given and ZITADEL compares it with
-    // the registered one. req.url has the internal scheme and host (see above), so keep only the
-    // query (code, state) and graft it onto the configured redirect URI.
-    const callbackUrl = new URL(getEnv().OIDC_REDIRECT_URI);
-    callbackUrl.search = incoming.search;
+  // openid-client derives redirect_uri from the URL it is given and ZITADEL compares it with
+  // the registered one. req.url has the internal scheme and host (see above), so keep only the
+  // query (code, state) and graft it onto the configured redirect URI.
+  const callbackUrl = new URL(getEnv().OIDC_REDIRECT_URI);
+  callbackUrl.search = incoming.search;
 
+  let login: Awaited<ReturnType<typeof completeLogin>>;
+  try {
     // Throws before any token request when the binding cookie is missing or foreign.
-    const { tokens, sub, returnTo } = await completeLogin(callbackUrl, binding);
-    // ZITADEL now holds a session for this browser, even if the steps below refuse access: from here on every
-    // login asks for the password (see SIGNED_IN_COOKIE).
-    jar.set(SIGNED_IN_COOKIE, '1', {
-      ...RECOVERY_COOKIE_OPTIONS,
-      maxAge: SIGNED_IN_COOKIE_MAX_AGE,
-    });
+    login = await completeLogin(callbackUrl, binding);
+  } catch (err) {
+    if (err instanceof LoginStateExpiredError) {
+      return alreadyUsed(jar, callbackUrl, binding);
+    }
+    if (err instanceof LoginRetryLaterError) return retryLater(jar, binding);
+    // A refused stale sign-in gets its own event: a ZITADEL clock running behind ours would look like this too.
+    logFailure(err instanceof StaleSignInError ? 'auth.stale_sign_in' : 'auth.callback_failed');
+    return redirectTo(CALLBACK_FAILED);
+  }
+
+  // This request redeemed the state. A twin that raced it (a double submit on the login page) waits for the
+  // outcome recorded below and finishes the same way, so the browser lands here whichever response it keeps.
+  const outcome = await signIn(jar, login);
+  // completeLogin only returns when `binding` matched the stored login.
+  try {
+    await settleLogin(incoming.searchParams.get('state') ?? '', binding ?? '', outcome);
+  } catch (err) {
+    // Only the error name: ioredis errors carry the command arguments. A twin then starts over.
+    console.warn(
+      JSON.stringify({
+        event: 'auth.callback_settle_failed',
+        error: err instanceof Error ? err.name : 'unknown',
+      }),
+    );
+  }
+  return finish(jar, outcome);
+}
+
+/** What the redeeming callback does once ZITADEL has signed the browser in. Never throws. */
+async function signIn(
+  jar: CookieJar,
+  { tokens, sub, returnTo }: Awaited<ReturnType<typeof completeLogin>>,
+): Promise<LoginOutcome> {
+  try {
     // Fixation and leftovers: the login succeeded at the identity provider, so the record this browser held
     // before (another user, or the same one again) goes now, before anything below can send the person
     // elsewhere (no access, wrong app) and leave that record alive.
     await destroyPreviousSession(jar.get(SESSION_COOKIE)?.value);
     // The API is the authority on org and roles, not the token claims.
     const me = await getMe({ accessToken: tokens.accessToken });
-    const id = await createSession({
+    const sessionId = await createSession({
       sub,
       orgId: me.organizationId,
       orgKind: me.orgKind,
       roles: me.roles,
       ...tokens,
     });
-    await setSessionCookie(id);
-    jar.set(RECOVERY_COOKIE, '', { ...RECOVERY_COOKIE_OPTIONS, maxAge: 0 });
-    // Signed in again: SIGNED_IN_COOKIE carries on from here.
-    if (jar.get(SIGNED_OUT_COOKIE)?.value) {
-      jar.set(SIGNED_OUT_COOKIE, '', { ...RECOVERY_COOKIE_OPTIONS, maxAge: 0 });
-    }
     // returnTo went through safeReturnTo in /auth/login and was stored server-side with the state.
-    return redirectTo(returnTo);
+    return { signedIn: true, location: returnTo, sessionId };
   } catch (err) {
-    // The identity provider may have completed MFA after our ten-minute transaction expired.
-    // Start a fresh, browser-bound flow; never accept the stale code or bypass its checks.
-    // On a first sign-in ZITADEL reuses its new session, so this needs no user input; once
-    // SIGNED_IN_COOKIE is set the retry asks for the password like every other login.
-    if (err instanceof LoginStateExpiredError && !jar.get(RECOVERY_COOKIE)?.value) {
-      jar.set(RECOVERY_COOKIE, '1', { ...RECOVERY_COOKIE_OPTIONS, maxAge: 600 });
-      return redirectTo('/auth/login');
-    }
     // CR-02: the API answers 403 for staff without a project role. That is a valid login with
     // no access, not a failure: no session is created, and /no-access renders without one. Its
     // Sign out posts to /auth/logout, which ends the ZITADEL session, so there is no silent
     // re-login loop.
     if (err instanceof ApiError && err.status === 403) {
-      return redirectTo('/no-access');
+      return { signedIn: true, location: '/no-access' };
     }
-    // Log a correlation id only. Error messages and stacks from the OIDC library can contain
-    // the code, state or tokens, so nothing from the error itself goes to the log.
-    // A refused stale sign-in gets its own event: a ZITADEL clock running behind ours would look like this too.
-    const correlationId = crypto.randomUUID();
-    const event = err instanceof StaleSignInError ? 'auth.stale_sign_in' : 'auth.callback_failed';
-    console.error(JSON.stringify({ event, correlationId }));
-    return redirectTo('/auth/error?code=callback_failed');
+    logFailure('auth.callback_failed');
+    return { signedIn: true };
   }
+}
+
+/**
+ * The state was already used, expired, missing or malformed. Not an error page by itself: a double submit on the
+ * login page sends two callbacks for one state, and Back or a reload repeats one. In order:
+ * - the twin of a callback that redeemed this state in this browser finishes like it (waiting if it still runs);
+ * - a browser that is signed in goes on to the workspace;
+ * - otherwise sign-in starts over once, quietly. The identity provider may also have completed MFA after our
+ *   ten-minute transaction expired. On a first sign-in ZITADEL reuses its new session, so this needs no user
+ *   input; once SIGNED_IN_COOKIE is set the retry asks for the password like every other login. A second miss
+ *   within ten minutes shows the error rather than loop.
+ * Never accepts the stale code or bypasses its checks.
+ */
+async function alreadyUsed(
+  jar: CookieJar,
+  callbackUrl: URL,
+  binding: string | undefined,
+): Promise<Response> {
+  // Fails closed: without discovery the issuer cannot be checked.
+  if (await foreignIssuer(callbackUrl).catch(() => true)) {
+    logFailure('auth.callback_failed');
+    return redirectTo(CALLBACK_FAILED);
+  }
+  let twin;
+  try {
+    twin = await awaitLoginOutcome(callbackUrl.searchParams.get('state'), binding);
+  } catch (err) {
+    if (err instanceof LoginRetryLaterError) return retryLater(jar, binding);
+    throw err;
+  }
+  if (twin) return finish(jar, twin);
+
+  let session;
+  try {
+    session = await getSession({ slide: false });
+  } catch (err) {
+    // The store could not say. Not a miss: keep the recovery attempt for a confirmed one.
+    if (err instanceof SessionUnavailableError) return retryLater(jar, binding);
+    session = null;
+  }
+  if (session) return redirectTo('/');
+
+  if (!jar.get(RECOVERY_COOKIE)?.value) {
+    jar.set(RECOVERY_COOKIE, '1', { ...RECOVERY_COOKIE_OPTIONS, maxAge: 600 });
+    return redirectTo('/auth/login');
+  }
+  logFailure('auth.callback_failed');
+  return redirectTo(CALLBACK_FAILED);
 }

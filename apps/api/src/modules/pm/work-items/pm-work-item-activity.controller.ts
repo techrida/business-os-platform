@@ -57,9 +57,10 @@ export class PmWorkItemActivityController {
   }
 
   /**
-   * 200 with the item at its new state and sort order. Writers, and the PM or a team member holding progress (D3);
-   * the service decides between the two grants, so the route needs only read. 403 for anyone else, 404 for an item
-   * the caller may not see, 409 stale version.
+   * 200 with the item at its new state and sort order. `pm.work_item.read` is a prerequisite: someone who cannot read
+   * the board cannot use it, so write without read is a 403 here. Past it, the service lets writers move, and the PM or
+   * a team member holding progress (D3). 403 for anyone else, 404 for an item the caller may not see, 409 stale
+   * version.
    */
   @Post(':id/move')
   @HttpCode(200)

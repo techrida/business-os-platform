@@ -22,7 +22,12 @@ import {
   type GroupedViewProps,
 } from './pm-list-view';
 import type { PmFilterState, PmWorkItemDto, PmStateDto } from './pm-types';
-import { computeKanbanDropOrder, formatWorkItemKey, sortWorkItems } from './pm-view-model';
+import {
+  computeKanbanDropOrder,
+  formatWorkItemKey,
+  type KanbanDrop,
+  sortWorkItems,
+} from './pm-view-model';
 import styles from './pm-kanban-view.module.css';
 
 type Edge = 'top' | 'bottom' | null;
@@ -31,7 +36,7 @@ interface KanbanProps extends GroupedViewProps {
   onMoveItem: (
     item: PmWorkItemDto,
     targetStateId: string,
-    sortOrder: number,
+    drop: KanbanDrop,
   ) => Promise<void> | void;
 }
 
@@ -52,13 +57,13 @@ export function resolveKanbanDrop(
     items.filter((entry) => entry.stateId === targetStateId),
     'sort_order',
   );
-  const sortOrder = computeKanbanDropOrder(
+  const drop = computeKanbanDropOrder(
     column,
     sourceId,
     manualOrder ? targetItemId : null,
     manualOrder ? edge : 'bottom',
   );
-  return sortOrder === undefined ? undefined : { item, targetStateId, sortOrder };
+  return drop === undefined ? undefined : { item, targetStateId, drop };
 }
 
 interface BoardContext {
@@ -178,7 +183,7 @@ export function PmKanbanView(props: KanbanProps) {
       if (!drop) return;
       setError(false);
       try {
-        await onMoveItem(drop.item, drop.targetStateId, drop.sortOrder);
+        await onMoveItem(drop.item, drop.targetStateId, drop.drop);
       } catch {
         setError(true);
       }

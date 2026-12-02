@@ -8,6 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   beginLogin: vi.fn(),
   completeLogin: vi.fn(),
+  awaitLoginOutcome: vi.fn(),
+  foreignIssuer: vi.fn(),
+  settleLogin: vi.fn(),
   endSessionUrl: vi.fn(),
   getMe: vi.fn(),
   createSession: vi.fn(),
@@ -37,12 +40,14 @@ const { ApiError } = vi.hoisted(() => ({
 /** The request's cookies, as `cookies().get()` sees them. Reset per test. */
 let requestCookies = new Map<string, string>();
 
-const { LoginStateExpiredError, StaleSignInError } = vi.hoisted(() => ({
+const { LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } = vi.hoisted(() => ({
+  LoginRetryLaterError: class extends Error {},
   LoginStateExpiredError: class extends Error {},
   StaleSignInError: class extends Error {},
 }));
 
 vi.mock('@/lib/oidc', () => ({
+  LoginRetryLaterError,
   LoginStateExpiredError,
   StaleSignInError,
   // Pinned to the literal here and in oidc.test.ts, so a renamed constant fails one of them.
@@ -54,6 +59,9 @@ vi.mock('@/lib/oidc', () => ({
   SIGNED_IN_COOKIE_MAX_AGE: 2_592_000,
   beginLogin: m.beginLogin,
   completeLogin: m.completeLogin,
+  awaitLoginOutcome: m.awaitLoginOutcome,
+  foreignIssuer: m.foreignIssuer,
+  settleLogin: m.settleLogin,
   endSessionUrl: m.endSessionUrl,
   // The login rate limiter (CR-03) runs for real against an in-memory Valkey.
   getOidcRedis: m.getOidcRedis,
@@ -113,6 +121,11 @@ beforeEach(async () => {
   vi.resetAllMocks();
   await redis.flushall(); // every login test shares one client IP bucket
   m.getOidcRedis.mockReturnValue(redis);
+  // No twin outcome and no session unless a test says so.
+  m.awaitLoginOutcome.mockResolvedValue(null);
+  m.foreignIssuer.mockResolvedValue(false);
+  m.settleLogin.mockResolvedValue(undefined);
+  m.getSession.mockResolvedValue(null);
   // Same contract as the real one: a same-origin relative path survives, anything else is '/'.
   m.safeReturnTo.mockImplementation((raw: string | null | undefined) =>
     raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\') ? raw : '/',
@@ -466,6 +479,7 @@ describe('GET /auth/callback', () => {
 
   it('keeps the signed-out marker when the login fails', async () => {
     requestCookies.set(SIGNED_OUT_COOKIE, '1');
+    m.completeLogin.mockRejectedValue(new Error('bad code'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await call('?code=c&state=s');
@@ -643,6 +657,40 @@ describe('GET /auth/callback', () => {
     const res = await call('?code=c&state=used');
     expect(res.headers.get('location')).toBe(
       'https://app.localhost/auth/error?code=callback_failed',
+    );
+  });
+  it('answers 503 when the login store cannot say what became of a used state, before any session fallback', async () => {
+    m.completeLogin.mockRejectedValue(new LoginStateExpiredError());
+    m.awaitLoginOutcome.mockRejectedValue(new LoginRetryLaterError());
+    const res = await callbackGET(
+      new Request('http://0.0.0.0:3000/auth/callback?code=c&state=used'),
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(m.getSession).not.toHaveBeenCalled();
+    expect(m.cookieSet.mock.calls.map((c) => String(c[0]))).not.toContain(
+      '__Host-bos_login_recovery',
+    );
+  });
+
+  it('answers 503 when the claim cannot reach the login store, not the callback error', async () => {
+    m.completeLogin.mockRejectedValue(new LoginRetryLaterError());
+    const res = await callbackGET(new Request('http://0.0.0.0:3000/auth/callback?code=c&state=s'));
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('1');
+  });
+
+  it('answers 503 for an already used state while the session store cannot say, keeping the recovery attempt', async () => {
+    const { SessionUnavailableError } = await import('@/lib/session-unavailable');
+    m.completeLogin.mockRejectedValue(new LoginStateExpiredError());
+    m.getSession.mockRejectedValue(new SessionUnavailableError());
+    const res = await callbackGET(
+      new Request('http://0.0.0.0:3000/auth/callback?code=c&state=used'),
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('1');
+    expect(m.cookieSet.mock.calls.map((c) => String(c[0]))).not.toContain(
+      '__Host-bos_login_recovery',
     );
   });
 });

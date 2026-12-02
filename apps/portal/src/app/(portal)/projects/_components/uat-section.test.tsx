@@ -90,6 +90,7 @@ async function mount(canSignOff = true, completed = false, initial = session) {
         display={DEFAULT_PORTAL_DISPLAY}
         projectId={projectId}
         canSignOff={canSignOff}
+        canObserve
         completed={completed}
         notify={notify}
         onChange={setCurrent}

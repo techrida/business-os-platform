@@ -9,16 +9,20 @@ import { __resetEnvForTests } from './env';
 import {
   __resetOidcForTests,
   __setOidcRedisForTests,
+  awaitLoginOutcome,
   beginLogin,
   completeLogin,
   endSessionUrl,
+  foreignIssuer,
   getOidcConfig,
   getOidcRedis,
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
   LoginBindingError,
+  LoginRetryLaterError,
   OIDC_SCOPES,
   refreshTokens,
+  settleLogin,
   StaleSignInError,
 } from './oidc';
 import { __setRedisForTests } from './session';
@@ -402,14 +406,14 @@ describe('completeLogin', () => {
   });
 
   it('rejects a missing or malformed state before touching Redis', async () => {
-    const getdel = vi.spyOn(redis, 'getdel');
+    const claim = vi.spyOn(redis, 'eval');
     await expect(
       completeLogin(new URL('https://app.test/auth/callback?code=abc'), 'b'),
     ).rejects.toThrow(/state/);
     await expect(
       completeLogin(new URL('https://app.test/auth/callback?code=abc&state=a:b*'), 'b'),
     ).rejects.toThrow(/state/);
-    expect(getdel).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
   });
 
   it('fails closed without an ID token subject or a token expiry', async () => {
@@ -428,6 +432,183 @@ describe('completeLogin', () => {
     await expect(
       completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding),
     ).rejects.toThrow(/expires_in/);
+  });
+});
+
+describe('awaitLoginOutcome', () => {
+  const SESSION_ID = 's'.repeat(43);
+
+  async function claimed(): Promise<{ state: string; binding: string; callback: URL }> {
+    const { url, binding } = await beginLogin({ returnTo: '/orders' });
+    const state = url.searchParams.get('state') ?? '';
+    const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
+    vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
+      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
+    );
+    await completeLogin(callback, binding);
+    return { state, binding, callback };
+  }
+
+  it('hands a twin in the same browser the outcome its winner settled, session included', async () => {
+    const { state, binding } = await claimed();
+    await settleLogin(state, binding, {
+      signedIn: true,
+      location: '/orders',
+      sessionId: SESSION_ID,
+    });
+
+    expect(await awaitLoginOutcome(state, binding)).toEqual({
+      signedIn: true,
+      location: '/orders',
+      sessionId: SESSION_ID,
+    });
+    // CR-13: the raw session id never sits in Valkey.
+    expect(await redis.get(`ws:oidc:redeem:${state}`)).not.toContain(SESSION_ID);
+  });
+
+  it('waits while the winner is still running', async () => {
+    const { state, binding } = await claimed();
+    const twin = awaitLoginOutcome(state, binding);
+    setTimeout(() => {
+      void settleLogin(state, binding, { signedIn: true, location: '/orders' });
+    }, 150);
+    expect(await twin).toEqual({ signedIn: true, location: '/orders' });
+  });
+
+  it('refuses a twin with another login cookie at once, without waiting for the winner', async () => {
+    const { state } = await claimed();
+    const started = performance.now();
+    expect(await awaitLoginOutcome(state, 'x'.repeat(43), 1000)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  it('lets at most three twins per state wait in one process; the next one is told to retry', async () => {
+    const { state, binding } = await claimed();
+    const waiting = [1, 2, 3].map(() => awaitLoginOutcome(state, binding, 1000));
+    await expect(awaitLoginOutcome(state, binding, 1000)).rejects.toBeInstanceOf(
+      LoginRetryLaterError,
+    );
+    await settleLogin(state, binding, { signedIn: true, location: '/orders' });
+    for (const twin of await Promise.all(waiting)) {
+      expect(twin).toEqual({ signedIn: true, location: '/orders' });
+    }
+    // The slots are free again.
+    expect(await awaitLoginOutcome(state, binding)).toEqual({
+      signedIn: true,
+      location: '/orders',
+    });
+  });
+
+  it('frees a waiting slot when the store fails mid-wait', async () => {
+    const { state, binding } = await claimed();
+    const get = vi.spyOn(redis, 'get');
+    // Each of three twins reads the marker, then fails on its first poll.
+    for (let i = 0; i < 3; i++) {
+      get.mockImplementationOnce((key) => redis.getBuffer(key).then((b) => b?.toString() ?? null));
+    }
+    get.mockRejectedValueOnce(new Error('ECONNRESET'));
+    get.mockRejectedValueOnce(new Error('ECONNRESET'));
+    get.mockRejectedValueOnce(new Error('ECONNRESET'));
+    const failed = await Promise.allSettled([1, 2, 3].map(() => awaitLoginOutcome(state, binding)));
+    expect(failed.every((r) => r.status === 'rejected')).toBe(true);
+    get.mockRestore();
+
+    // Had a slot leaked, this fourth twin would be told to retry instead of waiting and giving up.
+    expect(await awaitLoginOutcome(state, binding, 150)).toBeNull();
+  });
+
+  it('tells a twin to retry when the login store cannot answer, rather than report a miss', async () => {
+    const { state, binding } = await claimed();
+    vi.spyOn(redis, 'get').mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(awaitLoginOutcome(state, binding)).rejects.toBeInstanceOf(LoginRetryLaterError);
+  });
+
+  it('tells a callback to retry when the claim cannot reach the login store', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/orders' });
+    const state = url.searchParams.get('state') ?? '';
+    vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(
+      completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), binding),
+    ).rejects.toBeInstanceOf(LoginRetryLaterError);
+    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
+  });
+
+  it('gives up when the winner never settles', async () => {
+    const { state, binding } = await claimed();
+    expect(await awaitLoginOutcome(state, binding, 250)).toBeNull();
+  });
+
+  it('gives nothing to a browser without that login cookie, or with another one', async () => {
+    const { state, binding } = await claimed();
+    await settleLogin(state, binding, {
+      signedIn: true,
+      location: '/orders',
+      sessionId: SESSION_ID,
+    });
+
+    expect(await awaitLoginOutcome(state, undefined)).toBeNull();
+    expect(await awaitLoginOutcome(state, 'x'.repeat(43))).toBeNull();
+  });
+
+  it('answers at once for an unknown, missing or malformed state', async () => {
+    const started = performance.now();
+    expect(await awaitLoginOutcome('a'.repeat(43), 'b'.repeat(43))).toBeNull();
+    expect(await awaitLoginOutcome(null, 'b'.repeat(43))).toBeNull();
+    expect(await awaitLoginOutcome('bad state!', 'b'.repeat(43))).toBeNull();
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it('leaves no failure for the real browser when a callback without its login cookie burns the state', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/orders' });
+    const state = url.searchParams.get('state') ?? '';
+    const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
+    await expect(completeLogin(callback, undefined)).rejects.toBeInstanceOf(LoginBindingError);
+
+    expect(await redis.exists(`ws:oidc:redeem:${state}`)).toBe(0);
+    expect(await awaitLoginOutcome(state, binding)).toBeNull();
+  });
+
+  it('records a failed redemption for its twin, with no location and not signed in', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/orders' });
+    const state = url.searchParams.get('state') ?? '';
+    vi.mocked(client.authorizationCodeGrant).mockRejectedValue(new Error('nonce mismatch'));
+    await expect(
+      completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), binding),
+    ).rejects.toThrow('nonce mismatch');
+
+    expect(await awaitLoginOutcome(state, binding)).toEqual({ signedIn: false });
+  });
+});
+
+describe('foreignIssuer', () => {
+  const callback = (query: string) => new URL(`https://app.test/auth/callback?code=c${query}`);
+  const advertising = new client.Configuration(
+    {
+      issuer: 'https://auth.test',
+      authorization_endpoint: 'https://auth.test/oauth/v2/authorize',
+      token_endpoint: 'https://auth.test/oauth/v2/token',
+      jwks_uri: 'https://auth.test/oauth/v2/keys',
+      authorization_response_iss_parameter_supported: true,
+    },
+    'client-123',
+    undefined,
+    client.None(),
+  );
+
+  it('refuses another issuer, or several', async () => {
+    expect(await foreignIssuer(callback('&iss=https%3A%2F%2Fevil.example'))).toBe(true);
+    expect(
+      await foreignIssuer(callback('&iss=https%3A%2F%2Fauth.test&iss=https%3A%2F%2Fauth.test')),
+    ).toBe(true);
+    expect(await foreignIssuer(callback('&iss=https%3A%2F%2Fauth.test'))).toBe(false);
+  });
+
+  it('accepts a missing iss only from a provider that does not promise one', async () => {
+    expect(await foreignIssuer(callback(''))).toBe(false);
+    __resetOidcForTests();
+    vi.mocked(client.discovery).mockResolvedValue(advertising);
+    expect(await foreignIssuer(callback(''))).toBe(true);
+    expect(await foreignIssuer(callback('&iss=https%3A%2F%2Fauth.test'))).toBe(false);
   });
 });
 
@@ -547,9 +728,10 @@ describe('OIDC state Valkey', () => {
       vi.spyOn(sessionRedis, 'set'),
       vi.spyOn(sessionRedis, 'get'),
       vi.spyOn(sessionRedis, 'getdel'),
+      vi.spyOn(sessionRedis, 'eval'),
     ];
     const oidcSet = vi.spyOn(redis, 'set');
-    const oidcGetdel = vi.spyOn(redis, 'getdel');
+    const oidcEval = vi.spyOn(redis, 'eval');
 
     const { url } = await beginLogin({ returnTo: '/' });
     const state = url.searchParams.get('state') as string;
@@ -559,7 +741,14 @@ describe('OIDC state Valkey', () => {
       new URL(`https://app.test/auth/callback?code=c&state=${state}`),
       'not-the-binding',
     ).catch(() => undefined);
-    expect(oidcGetdel).toHaveBeenCalledWith(`ws:oidc:${state}`);
+    expect(oidcEval).toHaveBeenCalledWith(
+      expect.any(String),
+      2,
+      `ws:oidc:${state}`,
+      `ws:oidc:redeem:${state}`,
+      'redeeming:',
+      30,
+    );
     for (const spy of sessionCalls) expect(spy).not.toHaveBeenCalled();
   });
 

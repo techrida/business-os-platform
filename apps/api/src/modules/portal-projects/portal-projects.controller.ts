@@ -178,8 +178,9 @@ export class PortalProjectsController {
   ) {
     return this.projects.session(id, sessionId);
   }
+  /** An observation is customer input on the project, so it needs the comment grant, as a project comment does. */
   @Post(':id/uat/:sessionId/observations')
-  @Can('portal.project.read')
+  @Can('portal.project.comment')
   observe(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,

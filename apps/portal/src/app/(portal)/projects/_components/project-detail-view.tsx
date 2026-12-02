@@ -12,6 +12,7 @@ import type {
 import Link from 'next/link';
 import { useId, useState, type KeyboardEvent } from 'react';
 
+import { Alert } from '@/components/portal/alert';
 import page from '@/components/portal/page.module.css';
 import { Button } from '@/components/ui/button';
 
@@ -32,13 +33,24 @@ type Props = {
   requests: PortalChangeRequest[];
   sessions: PortalUatSession[];
   display: PortalDisplay;
-  capabilities: {
-    canSignOff: boolean;
-    canApproveCr: boolean;
-    canSubmitCr: boolean;
-    canUpload: boolean;
-    canComment: boolean;
-  };
+  /** Null when the permission lookup failed: the page is read-only and says so. */
+  capabilities: ProjectCapabilities | null;
+};
+
+export type ProjectCapabilities = {
+  canSignOff: boolean;
+  canApproveCr: boolean;
+  canSubmitCr: boolean;
+  canUpload: boolean;
+  canComment: boolean;
+};
+
+const READ_ONLY: ProjectCapabilities = {
+  canSignOff: false,
+  canApproveCr: false,
+  canSubmitCr: false,
+  canUpload: false,
+  canComment: false,
 };
 
 const sections = ['Milestones', 'Files', 'Change requests', 'UAT', 'Discussion'] as const;
@@ -68,7 +80,8 @@ function useProjectList<T extends { id: string }>(initial: T[], version?: (row: 
   return [items, update] as const;
 }
 
-export function ProjectDetailView({ project, display, capabilities, ...data }: Props) {
+export function ProjectDetailView({ project, display, capabilities: loaded, ...data }: Props) {
+  const capabilities = loaded ?? READ_ONLY;
   const [milestones, updateMilestone] = useProjectList(data.milestones);
   const [documents, updateDocument] = useProjectList(data.documents);
   const [comments, updateComment] = useProjectList(data.comments);
@@ -153,6 +166,7 @@ export function ProjectDetailView({ project, display, capabilities, ...data }: P
       display={display}
       completed={completed}
       canSignOff={capabilities.canSignOff}
+      canObserve={capabilities.canComment}
       notify={notify}
     />,
     <ProjectDiscussion
@@ -182,6 +196,12 @@ export function ProjectDetailView({ project, display, capabilities, ...data }: P
         <h1 className={page.title}>{project.name}</h1>
         <ProjectFacts project={{ ...project, progressPct }} display={display} />
       </header>
+      {loaded === null ? (
+        <Alert tone="warning" role="status">
+          We could not load your permissions, so this page is read-only. Reload the page to try
+          again.
+        </Alert>
+      ) : null}
       <div role="tablist" aria-label="Project sections" className={s.tabs}>
         {sections.map((label, index) => (
           <Button

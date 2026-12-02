@@ -1,0 +1,54 @@
+diff --git i/apps/login/src/lib/actions/loginname.test.ts w/apps/login/src/lib/actions/loginname.test.ts
+index e845dc0..5d51cfa 100644
+--- i/apps/login/src/lib/actions/loginname.test.ts
++++ w/apps/login/src/lib/actions/loginname.test.ts
+@@ -190,6 +190,49 @@ describe("sendLoginname", () => {
+     });
+   });
+ 
++  describe("Pasted login name", () => {
++    const mockUser = {
++      userId: "user123",
++      preferredLoginName: "user@example.com",
++      details: { resourceOwner: "org123" },
++      type: { case: "human", value: { email: { email: "user@example.com", isVerified: true } } },
++      state: UserState.ACTIVE,
++    };
++
++    beforeEach(() => {
++      mockGetLoginSettings.mockResolvedValue({ allowLocalAuthentication: true });
++      mockSearchUsers.mockResolvedValue({ result: [mockUser] });
++      mockCreateSessionAndUpdateCookie.mockResolvedValue({
++        session: { factors: { user: { id: "user123", loginName: "user@example.com", organizationId: "org123" } } },
++        sessionCookie: {},
++      });
++      mockListAuthenticationMethodTypes.mockResolvedValue({
++        authMethodTypes: [AuthenticationMethodType.PASSWORD],
++      });
++    });
++
++    test("trims surrounding whitespace before the user lookup", async () => {
++      const result = await sendLoginname({ loginName: " \tuser@example.com \n", organization: "org123" });
++
++      expect(mockSearchUsers).toHaveBeenCalledWith(expect.objectContaining({ searchValue: "user@example.com" }));
++      expect((result as any).redirect).toMatch(/^\/password\?/);
++      expect((result as any).redirect).toContain("loginName=user%40example.com");
++      expect((result as any).redirect).not.toContain("%20");
++    });
++
++    test("keeps characters inside the login name", async () => {
++      await sendLoginname({ loginName: " first last@example.com ", organization: "org123" });
++
++      expect(mockSearchUsers).toHaveBeenCalledWith(expect.objectContaining({ searchValue: "first last@example.com" }));
++    });
++
++    test("looks up a name of only whitespace as sent, never as an empty search", async () => {
++      await sendLoginname({ loginName: "   ", organization: "org123" });
++
++      expect(mockSearchUsers).toHaveBeenCalledWith(expect.objectContaining({ searchValue: "   " }));
++    });
++  });
++
+   describe("Single user found - authentication method handling", () => {
+     const mockUser = {
+       userId: "user123",

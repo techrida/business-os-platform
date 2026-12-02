@@ -7,7 +7,7 @@ import { SlaSpecSchema } from './approvals.js';
 import { PrintAddressSchema } from './addresses.js';
 import { NepalPanSchema } from './crm.js';
 import {
-  CompanyProfileSchema,
+  CompanyProfileInputSchema,
   DEFAULT_DOCUMENT_STYLE,
   DocumentStyleSchema,
   EMPTY_COMPANY_PROFILE,
@@ -112,7 +112,7 @@ export const SETTINGS = {
   /** Billing split used when the accepted quotation has no payment schedule: slices that add up to 100%. */
   'sales.default_schedule': ScheduleTemplateSchema,
   /** Company details the document footer and signature print. Per entity. The logo is a document id, never bytes. */
-  'entity.profile': CompanyProfileSchema,
+  'entity.profile': CompanyProfileInputSchema,
   /** Layout and brand colour of customer documents. Per entity; only the Founder changes it. */
   'document.style': DocumentStyleSchema,
   /** Per currency, South Asian (lakh, crore) or International (million, billion): drives amount grouping and amount in words (D30). */
