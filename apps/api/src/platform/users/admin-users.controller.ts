@@ -57,10 +57,10 @@ function canChangeStatus(): boolean {
 
 const INVITE_PERMISSION = 'admin.users.invite';
 
-// Cancelling an invite takes the invite grant at company scope, like the status actions take theirs.
+// Cancelling an invite takes the grant that sends one, at any scope, as inviting does.
 function canCancelInvite(): boolean {
   const caller = principal();
-  return caller.orgKind === 'staff' && caller.grants.get(INVITE_PERMISSION) === 'all';
+  return caller.orgKind === 'staff' && caller.grants.has(INVITE_PERMISSION);
 }
 
 const Roles = z.array(RoleKeySchema).max(20);
