@@ -330,3 +330,24 @@ it("without write access, still follows the flags: Complete alone on the caller'
   expect(mounted.container.textContent).not.toContain('Schedule follow-up');
   await mounted.unmount();
 });
+
+it('with a limit, lists the earliest in place and every follow-up behind View all', async () => {
+  const items = [5, 4, 3, 2, 1].map((n) =>
+    activity(10 + n, { dueAt: `2026-11-2${n}T04:15:00.000Z`, subject: `Step ${n}` }),
+  );
+  const mounted = await mountForm(
+    <FollowUpsCard leadId={LEAD} items={items} owners={owners} now={NOW} limit={3} />,
+  );
+  expect(rows(mounted.container).map((li) => li.querySelector('p')?.textContent)).toEqual([
+    'Call: Step 1',
+    'Call: Step 2',
+    'Call: Step 3',
+  ]);
+  const viewAll = [...mounted.container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'View all (5)',
+  );
+  await click(viewAll ?? null);
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog?.querySelectorAll('li')).toHaveLength(5);
+  await mounted.unmount();
+});
