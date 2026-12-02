@@ -219,22 +219,29 @@ export class PmWorkItemActivityService {
         // The item must already sit in the target column: rebalanceState selects the column by state.
         await this.items.bumpVersion(tx, scope, item, set);
 
-        const others = await tx
-          .select({ id: pmWorkItems.id, sortOrder: pmWorkItems.sortOrder })
-          .from(pmWorkItems)
-          .where(
-            scoped(scope).where(
-              pmWorkItems,
-              and(
-                eq(pmWorkItems.projectId, projectId),
-                eq(pmWorkItems.stateId, targetStateId),
-                isNull(pmWorkItems.archivedAt),
-                ne(pmWorkItems.id, item.id),
-              ),
+        const otherCards = (where?: SQL) =>
+          scoped(scope).where(
+            pmWorkItems,
+            and(
+              eq(pmWorkItems.projectId, projectId),
+              eq(pmWorkItems.stateId, targetStateId),
+              isNull(pmWorkItems.archivedAt),
+              ne(pmWorkItems.id, item.id),
+              where,
             ),
-          )
-          .orderBy(asc(pmWorkItems.sortOrder), asc(pmWorkItems.sequenceId));
-        if (others.some((other) => other.sortOrder === body.sortOrder)) {
+          );
+        // One indexed probe (0225's tenant, organization, project, state, sort order index) instead of the column.
+        const [tie] = await tx
+          .select({ id: pmWorkItems.id })
+          .from(pmWorkItems)
+          .where(otherCards(eq(pmWorkItems.sortOrder, body.sortOrder)))
+          .limit(1);
+        if (tie !== undefined) {
+          const others = await tx
+            .select({ id: pmWorkItems.id, sortOrder: pmWorkItems.sortOrder })
+            .from(pmWorkItems)
+            .where(otherCards())
+            .orderBy(asc(pmWorkItems.sortOrder), asc(pmWorkItems.sequenceId));
           // The whole column is passed: rebalanceState leaves out any id it is not given, and such a row would keep
           // its old, possibly colliding, sort order.
           const ordered = others.map((other) => other.id);
