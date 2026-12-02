@@ -212,7 +212,7 @@ export function InvoiceView({
                   <tr key={line.lineNo}>
                     <td className={`${styles.num} ${styles.lineNo}`}>{line.lineNo}</td>
                     <td className={styles.description}>{line.description}</td>
-                    {showHs && <td>{line.hsCode ? formatHsCode(line.hsCode) : '—'}</td>}
+                    {showHs && <td><span className={styles.cellLabel}>HS code</span>{line.hsCode ? formatHsCode(line.hsCode) : '—'}</td>}
                     <td className={styles.num}>
                       <span className={styles.cellLabel}>Unit price</span>
                       <span>{money(line.unitPrice)}</span>
