@@ -35,7 +35,7 @@ export function resolveLines(
     const lineNo = index + 1;
     const uom = input.uom;
     const supplyKind = header === 'mixed' ? (input.kind ?? null) : header;
-    if (header === 'mixed' ? !input.kind : input.kind !== undefined && input.kind !== header) {
+    if (header !== 'mixed' && input.kind !== undefined && input.kind !== header) {
       issues.push({ lineNo, code: 'line_kind_mismatch' });
     }
     const hsCode = input.hsCode ?? null;
