@@ -342,4 +342,15 @@ describe('saving an incomplete invoice', () => {
     expect(text).toContain('Say why this invoice is raised without a sales order.');
     expect(text).toContain('Choose a line type.');
   });
+
+  it("uses the form's wording for an empty unit", async () => {
+    const { container, box } = await mount();
+    await fill(box('Unit (line'), '');
+    await blur(box('Unit (line'));
+    await submit(container);
+    await settle();
+
+    expect(container.textContent).toContain('Enter the unit, such as pcs or hrs.');
+    expect(container.textContent).not.toContain('Enter a unit of up to 20 characters.');
+  });
 });
