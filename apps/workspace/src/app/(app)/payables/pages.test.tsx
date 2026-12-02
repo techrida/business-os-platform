@@ -512,11 +512,16 @@ describe('bill detail', () => {
     expect(refused).toContain(`/inbox/${SUB}`);
   });
 
-  it('puts the line tables after the totals, at full width', async () => {
+  it('puts the line tables in the main column under the bill facts, with the totals in the side column', async () => {
     api.getBill.mockResolvedValue({ ...header, lines: [line] });
     const out = await html(BillPage({ params: Promise.resolve({ id: BILL }) }));
-    expect(out.indexOf('Totals')).toBeLessThan(out.indexOf('Bill lines'));
-    expect(out.indexOf('</aside>')).toBeLessThan(out.indexOf('Bill lines'));
+    const facts = out.indexOf('>Bill<');
+    const lines = out.indexOf('Bill lines');
+    const side = out.indexOf('<aside');
+    expect(facts).toBeGreaterThan(-1);
+    expect(facts).toBeLessThan(lines);
+    expect(lines).toBeLessThan(side);
+    expect(side).toBeLessThan(out.indexOf('Totals'));
   });
 
   it('links Finance to the read-only order, and keeps the order number when that read is refused', async () => {
