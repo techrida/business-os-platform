@@ -355,7 +355,7 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
    $DC --profile core --profile app --profile files up -d --wait
    ```
 
-5. If this release changes the ZITADEL image ("Images" below): the notification texts bootstrap-prod stored are those of the ZITADEL version it ran against, and a language the new version adds has none, so its emails log their codes. Run the notification-text procedure in "Known gaps" once.
+5. If this release changes the ZITADEL image ("Images" below): the notification texts bootstrap-prod stored are those of the ZITADEL version it ran against, and a language the new version adds has none, so its emails log their codes. "Manual steps" below says whether this release's ZITADEL version needs new texts. Run the notification-text procedure in "Known gaps" once if it says so, or if it does not say. Whatever the image, an install finalized before bootstrap-prod set the texts needs that procedure once.
 
 ## Images
 
