@@ -2,6 +2,7 @@
 // every workspace package.json, or pnpm refuses the lockfile (ERR_PNPM_OUTDATED_LOCKFILE) once a new package lands.
 // Run: node --test tools/policy/docker-manifests.test.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
@@ -22,7 +23,25 @@ function workspaceManifests() {
   });
 }
 
-const DOCKERFILES = ['apps/api/Dockerfile', 'tools/seed-zitadel/Dockerfile'];
+/** Every tracked Dockerfile that copies manifests one by one and then installs with --frozen-lockfile. */
+const DOCKERFILES = execFileSync('git', ['ls-files', '*Dockerfile'], {
+  cwd: root,
+  encoding: 'utf8',
+})
+  .split('\n')
+  .filter(Boolean)
+  .filter((file) => {
+    const text = readFileSync(new URL(file, root), 'utf8');
+    return (
+      /^COPY \S+\/package\.json \S+\/package\.json$/m.test(text) &&
+      text.includes('pnpm install --frozen-lockfile')
+    );
+  });
+
+test('the manifest check finds the api and bootstrap images', () => {
+  assert.ok(DOCKERFILES.includes('apps/api/Dockerfile'));
+  assert.ok(DOCKERFILES.includes('tools/seed-zitadel/Dockerfile'));
+});
 
 for (const file of DOCKERFILES) {
   test(`${file} copies every workspace manifest before its frozen install`, () => {
