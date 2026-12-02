@@ -804,3 +804,79 @@ describe('promise to pay card', () => {
     expect(promiseCalls()).toHaveLength(0);
   });
 });
+
+describe('actions above the invoice', () => {
+  const PROMISES = `/v1/receivables/invoices/${ID}/promises`;
+  function promisesAnswer(body: unknown) {
+    mocks.apiFetch.mockImplementation((_session: unknown, path: string) =>
+      path === PROMISES ? Promise.resolve(Response.json(body)) : Promise.resolve(undefined),
+    );
+  }
+  const promise = (over: Record<string, unknown> = {}) => ({
+    id: '99999999-9999-4999-8999-999999999999',
+    invoiceId: ID,
+    promisedDate: '2026-12-01',
+    note: null,
+    status: 'open',
+    recordedByUserId: '55555555-5555-4555-8555-555555555555',
+    missedAt: null,
+    collectionActivityId: null,
+    createdAt: '2026-11-20T04:00:00.000Z',
+    recordedByName: 'Asha Rai',
+    updatedAt: '2026-11-20T04:00:00.000Z',
+    ...over,
+  });
+  const ROW = 'data-slot="invoice-action-row"';
+
+  it('puts Promise to pay and Adjustments in one row above the invoice document, side panels after it', async () => {
+    promisesAnswer({ items: [promise()], can: { record: true, reason: null } });
+    const html = await render();
+    const row = html.indexOf(ROW);
+    const promises = html.indexOf('>Promise to pay<');
+    const adjustments = html.indexOf('>Adjustments<');
+    const document = html.indexOf('<article');
+    const details = html.indexOf('>Invoice details<');
+    expect(row).toBeGreaterThan(-1);
+    expect(row).toBeLessThan(promises);
+    expect(promises).toBeLessThan(adjustments);
+    expect(adjustments).toBeLessThan(document);
+    expect(document).toBeLessThan(details);
+    // Each action renders once (each mints its own idempotency key): one Record promise, one pair of note buttons.
+    expect(html.match(/>Record promise<\/button>/g)?.length).toBe(1);
+    expect(html.match(/>Credit note<\/button>/g)?.length).toBe(1);
+  });
+
+  it('renders no action row for a role that can neither read receivables nor write notes', async () => {
+    promisesAnswer({ items: [promise()], can: { record: true, reason: null } });
+    mocks.requireStaffSession.mockResolvedValue({
+      accessToken: 't',
+      roles: ['custom'],
+      permissions: ['invoice.read'],
+    });
+    const html = await render();
+    expect(html).toContain('INV-2083/84-00001');
+    expect(html).not.toContain(ROW);
+    expect(html).not.toContain('Promise to pay');
+    expect(html).not.toContain('Adjustments');
+  });
+
+  it('hides the promise card, not a disabled one, when the role may not record and there is nothing to show', async () => {
+    promisesAnswer({ items: [], can: { record: false, reason: 'no_permission' } });
+    const html = await render();
+    expect(html).not.toContain('Promise to pay');
+    expect(html).not.toContain('Record promise');
+    // Adjustments still has its row.
+    expect(html.indexOf(ROW)).toBeLessThan(html.indexOf('>Adjustments<'));
+  });
+
+  it('shows the promises without a Record promise button to a role that may only read them', async () => {
+    promisesAnswer({
+      items: [promise({ note: 'Pays after the harvest sale' })],
+      can: { record: false, reason: 'no_permission' },
+    });
+    const text = textOf(await render());
+    expect(text).toContain('Promise to pay');
+    expect(text).toContain('Pays after the harvest sale');
+    expect(text).not.toContain('Record promise');
+  });
+});
