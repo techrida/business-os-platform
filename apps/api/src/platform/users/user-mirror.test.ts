@@ -757,7 +757,8 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     const real = zitadel.hasSignInMethod.bind(zitadel);
     vi.spyOn(zitadel, 'hasSignInMethod').mockImplementation((id: string) => {
       if (id === 'z-stuck') return Promise.reject(new Error('ZITADEL 503'));
-      if (id === 'z-flaky' && (flakyCalls += 1) <= 2) return Promise.reject(new Error('ZITADEL 503'));
+      if (id === 'z-flaky' && (flakyCalls += 1) <= 2)
+        return Promise.reject(new Error('ZITADEL 503'));
       return real(id);
     });
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -769,7 +770,9 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     await mirror.reopenUnacceptedInvitesOnce();
 
     expect(store.cursors.get(REOPEN_INVITES_DONE)).toBe('gave-up');
-    const gaveUp = warn.mock.calls.map(([line]) => String(line)).filter((l) => l.includes('gave up'));
+    const gaveUp = warn.mock.calls
+      .map(([line]) => String(line))
+      .filter((l) => l.includes('gave up'));
     expect(gaveUp).toEqual([
       'users.reopen-invites gave up after 6 incomplete passes; failures=z-flaky:2,z-stuck:6',
     ]);
