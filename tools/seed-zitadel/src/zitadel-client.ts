@@ -31,6 +31,7 @@ import {
   type MessageText,
   type MessageTextType,
 } from './message-texts.js';
+import { EMAIL_LOGO_PNG_BASE64 } from './email-logo.js';
 
 export const ENDPOINTS = {
   listOrgs: '/zitadel.org.v2.OrganizationService/ListOrganizations',
@@ -90,6 +91,14 @@ export const ENDPOINTS = {
   messageText: (type: MessageTextType, language: string) =>
     `/admin/v1/text/message/${type}/${encodeURIComponent(language)}`,
 
+  // admin v1 (REST) instance label policy (proto/zitadel/admin.proto at v4.20.8): GET is the active policy, `_preview`
+  // the one being edited; PUT and logo uploads change the preview, `_activate` publishes it. The logo upload is the
+  // assets API (internal/api/assets/generator/asset.yaml: IAM DefaultLabelPolicyLogo), multipart field `file`.
+  labelPolicy: '/admin/v1/policies/label',
+  labelPolicyPreview: '/admin/v1/policies/label/_preview',
+  activateLabelPolicy: '/admin/v1/policies/label/_activate',
+  labelPolicyLogo: '/assets/v1/instance/policy/label/logo',
+
   // auth v1 (REST) GetMyUser: the user the calling token authenticates as. Verified at tag v4.20.1
   // (proto/zitadel/auth.proto `get: "/users/me"`, GetMyUserResponse { user: zitadel.user.v1.User }); not yet called
   // against a live instance.
@@ -145,6 +154,29 @@ export interface Transport {
   put(path: string, body: unknown, headers?: Record<string, string>): Promise<unknown>;
   /** REST only (management v1 deletes). Optional: only the production bootstrap revokes anything. */
   del?(path: string, headers?: Record<string, string>): Promise<unknown>;
+  /** A multipart/form-data POST of one file in the field `file` (the assets API). Optional: only branding uploads. */
+  upload?(path: string, file: UploadFile): Promise<unknown>;
+}
+
+export interface UploadFile {
+  name: string;
+  contentType: string;
+  bytes: Uint8Array;
+}
+
+/** One-file multipart/form-data body, shared by both transports so the encoding cannot drift apart. */
+function multipart(file: UploadFile): { body: Buffer; contentType: string } {
+  const boundary = `----bos-seed-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const head =
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="file"; filename="${file.name.replace(/["\r\n]/g, '')}"\r\n` +
+    `Content-Type: ${file.contentType}\r\n\r\n`;
+  const body = Buffer.concat([
+    Buffer.from(head, 'utf8'),
+    Buffer.from(file.bytes),
+    Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
+  ]);
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -189,7 +221,9 @@ export function createFetchTransport(
       method,
       headers: { ...baseHeaders(pat), ...headers },
       // A GET or DELETE carries no body: fetch rejects one, and the REST gateway would ignore it anyway.
-      ...(method === 'GET' || method === 'DELETE' ? {} : { body: JSON.stringify(body) }),
+      ...(method === 'GET' || method === 'DELETE'
+        ? {}
+        : { body: body instanceof Buffer ? body : JSON.stringify(body) }),
     });
     return answer(path, res.status, await res.text());
   };
@@ -198,6 +232,10 @@ export function createFetchTransport(
     get: (path, headers = {}) => send('GET', path, undefined, headers),
     put: (path, body, headers = {}) => send('PUT', path, body, headers),
     del: (path, headers = {}) => send('DELETE', path, undefined, headers),
+    upload: (path, file) => {
+      const { body, contentType } = multipart(file);
+      return send('POST', path, body, { 'content-type': contentType });
+    },
   };
 }
 
@@ -224,7 +262,12 @@ export function createInternalHttpTransport(
     body: unknown,
     headers: Record<string, string>,
   ): Promise<unknown> => {
-    const payload = method === 'GET' || method === 'DELETE' ? undefined : JSON.stringify(body);
+    const payload =
+      method === 'GET' || method === 'DELETE'
+        ? undefined
+        : body instanceof Buffer
+          ? body
+          : JSON.stringify(body);
     return new Promise((resolve, reject) => {
       const req = request(
         {
@@ -267,6 +310,10 @@ export function createInternalHttpTransport(
     get: (path, headers = {}) => send('GET', path, undefined, headers),
     put: (path, body, headers = {}) => send('PUT', path, body, headers),
     del: (path, headers = {}) => send('DELETE', path, undefined, headers),
+    upload: (path, file) => {
+      const { body, contentType } = multipart(file);
+      return send('POST', path, body, { 'content-type': contentType });
+    },
   };
 }
 
@@ -588,6 +635,44 @@ export interface ZitadelMessageTextApi {
   ensureMessageTexts(): Promise<string[]>;
 }
 
+/**
+ * The colours ZITADEL's email template reads (types/templateData.go uses only the light ones), from the workspace
+ * tokens (apps/workspace/src/styles/tokens.css): --brand-600 (button), --neutral-0 (page), --neutral-900 (text),
+ * --error-600 (warn). The login does not read them: login.patch replaces DynamicTheme, which ignores branding.
+ */
+export const BOS_LABEL_COLORS = {
+  primaryColor: '#2563eb',
+  backgroundColor: '#ffffff',
+  fontColor: '#0f172a',
+  warnColor: '#dc2626',
+} as const;
+type LabelColor = keyof typeof BOS_LABEL_COLORS;
+
+/** ZITADEL's own defaults (cmd/defaults.yaml DefaultInstance.LabelPolicy at v4.20.8). Still holding one = never set. */
+export const ZITADEL_DEFAULT_LABEL_COLORS: Record<LabelColor, string> = {
+  primaryColor: '#5469d4',
+  backgroundColor: '#fafafa',
+  fontColor: '#000000',
+  warnColor: '#cd3d56',
+};
+
+/** The Business OS lockup ZITADEL puts at the top of every email (scripts/render-email-logo.mjs). */
+export const EMAIL_LOGO: UploadFile = {
+  name: 'business-os-email-logo.png',
+  contentType: 'image/png',
+  bytes: Buffer.from(EMAIL_LOGO_PNG_BASE64, 'base64'),
+};
+
+/** Production bootstrap: the Business OS look of ZITADEL's notification emails. */
+export interface ZitadelBrandingApi {
+  /**
+   * Brings the instance label policy to the Business OS colours and logo: each light colour still at ZITADEL's
+   * default (or empty) gets ours, a logo is uploaded only when there is none, and the preview is activated when it
+   * differs from the active policy. Colours and a logo set in the console stay. Returns what it changed.
+   */
+  ensureLabelPolicy(logo: UploadFile): Promise<string[]>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Response parsing. Protobuf JSON omits empty arrays and false booleans, so default them.
 
@@ -786,6 +871,23 @@ const TargetList = z.object({
     .default([]),
 });
 
+const LabelPolicySchema = z.object({
+  primaryColor: Str.default(''),
+  backgroundColor: Str.default(''),
+  fontColor: Str.default(''),
+  warnColor: Str.default(''),
+  primaryColorDark: Str.default(''),
+  backgroundColorDark: Str.default(''),
+  fontColorDark: Str.default(''),
+  warnColorDark: Str.default(''),
+  hideLoginNameSuffix: z.boolean().default(false),
+  disableWatermark: z.boolean().default(false),
+  themeMode: Str.optional(),
+  logoUrl: Str.default(''),
+});
+type LabelPolicy = z.infer<typeof LabelPolicySchema>;
+const LabelPolicyResponse = z.object({ policy: LabelPolicySchema });
+
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
   if (!result.success) {
@@ -869,7 +971,8 @@ export class ZitadelClient
     ZitadelPatRevokeApi,
     ZitadelUserByIdApi,
     ZitadelIdentityApi,
-    ZitadelMessageTextApi
+    ZitadelMessageTextApi,
+    ZitadelBrandingApi
 {
   private readonly transport: Transport;
   private readonly baseUrl: string;
@@ -1483,6 +1586,58 @@ export class ZitadelClient
     // The PUT removes every field it is sent empty, so it always carries all seven.
     await this.transport.put(ENDPOINTS.messageText(type, language), next);
     return true;
+  }
+
+  async ensureLabelPolicy(logo: UploadFile): Promise<string[]> {
+    const read = async (path: string): Promise<LabelPolicy> =>
+      parse(LabelPolicyResponse, await this.transport.get(path), path).policy;
+    const changes: string[] = [];
+    let preview = await read(ENDPOINTS.labelPolicyPreview);
+
+    const colors = { ...preview };
+    for (const key of Object.keys(BOS_LABEL_COLORS) as LabelColor[]) {
+      const value = preview[key].toLowerCase();
+      if (value === '' || value === ZITADEL_DEFAULT_LABEL_COLORS[key])
+        colors[key] = BOS_LABEL_COLORS[key];
+    }
+    if (
+      colors.primaryColor !== preview.primaryColor ||
+      colors.backgroundColor !== preview.backgroundColor ||
+      colors.fontColor !== preview.fontColor ||
+      colors.warnColor !== preview.warnColor
+    ) {
+      // The PUT replaces the whole preview, so every field it takes is sent, unchanged ones as read.
+      await this.transport.put(ENDPOINTS.labelPolicy, {
+        primaryColor: colors.primaryColor,
+        backgroundColor: colors.backgroundColor,
+        fontColor: colors.fontColor,
+        warnColor: colors.warnColor,
+        primaryColorDark: preview.primaryColorDark,
+        backgroundColorDark: preview.backgroundColorDark,
+        fontColorDark: preview.fontColorDark,
+        warnColorDark: preview.warnColorDark,
+        hideLoginNameSuffix: preview.hideLoginNameSuffix,
+        disableWatermark: preview.disableWatermark,
+        ...(preview.themeMode && { themeMode: preview.themeMode }),
+      });
+      changes.push('set the email colours');
+    }
+    if (preview.logoUrl === '') {
+      if (!this.transport.upload) throw new Error('this transport cannot upload the email logo');
+      await this.transport.upload(ENDPOINTS.labelPolicyLogo, logo);
+      changes.push('uploaded the email logo');
+    }
+    if (changes.length > 0) preview = await read(ENDPOINTS.labelPolicyPreview);
+
+    const active = await read(ENDPOINTS.labelPolicy);
+    const published = (
+      ['primaryColor', 'backgroundColor', 'fontColor', 'warnColor', 'logoUrl'] as const
+    ).every((key) => active[key] === preview[key]);
+    if (!published) {
+      await this.transport.post(ENDPOINTS.activateLabelPolicy, {});
+      changes.push('activated the label policy');
+    }
+    return changes;
   }
 
   // ---- P1 additions (U6b). Every method below is UNVERIFIED (P1-PLAN section 3): no path here
