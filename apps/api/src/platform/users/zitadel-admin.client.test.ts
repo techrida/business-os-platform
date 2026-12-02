@@ -443,6 +443,29 @@ describe('lockUser and unlockUser (F1-Q5)', () => {
   });
 });
 
+describe('hasSignInMethod', () => {
+  it('posts { userId } to ListAuthenticationMethodTypes and is true when ZITADEL lists any method', async () => {
+    answers.push({
+      status: 200,
+      body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_PASSWORD'] },
+    });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(true);
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/ListAuthenticationMethodTypes',
+        body: { userId: 'u-1' },
+      },
+    ]);
+  });
+
+  it('is false for an invitee with no method (ZITADEL leaves the list out)', async () => {
+    answers.push({ status: 200, body: { details: { totalResult: '0' } } });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(false);
+  });
+});
+
 describe('ensureOrgLockoutPolicy (F1-Q4)', () => {
   const WANT = { maxPasswordAttempts: 5, maxOtpAttempts: 5 };
   const PATH = '/management/v1/policies/lockout';
