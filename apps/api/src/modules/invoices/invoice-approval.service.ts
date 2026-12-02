@@ -1,3 +1,5 @@
+import { lineTail, headerTail } from '../sales-classification/hash-tail';
+import { SalesClassificationService } from '../sales-classification/classification.service';
 // Invoice approval (P3 unit U6, plan A5): a draft or returned tax invoice, credit note or debit note goes to its
 // document type's route (Accountant -> Finance; a tax invoice from an approved billing schedule, Finance only: F1-Q30),
 // and the decision moves it to approved or returned. Serves the NFRs:
@@ -90,6 +92,7 @@ export async function approvalContentHashOf(
   tx: DbTransaction,
   scope: TxScope,
   invoice: InvoiceRow,
+  checkSubmitPolicy = false,
 ): Promise<Buffer> {
   const child = (t: typeof invoiceLines | typeof invoiceTaxSummary) =>
     and(
@@ -102,8 +105,14 @@ export async function approvalContentHashOf(
     .from(invoiceLines)
     .where(child(invoiceLines))
     .orderBy(asc(invoiceLines.lineNo));
+  if (checkSubmitPolicy) {
+    const origin =
+      invoice.scheduleLineId !== null || invoice.kind === 'credit_note' ? 'derived' : 'authored';
+    await SalesClassificationService.assertGate(tx, scope, origin, lines);
+  }
   const tax = await tx.select().from(invoiceTaxSummary).where(child(invoiceTaxSummary));
   return canonicalSha256({
+    ...headerTail(invoice),
     kind: invoice.kind,
     customerPartyId: invoice.customerPartyId,
     salesOrderId: invoice.salesOrderId,
@@ -123,6 +132,7 @@ export async function approvalContentHashOf(
       l.gross,
       l.discountAlloc,
       l.taxable,
+      ...lineTail(l),
     ]),
     taxSummary: tax
       .map((t) => [t.taxCodeId, t.label, t.rate, t.base, t.tax])
@@ -460,7 +470,7 @@ export class InvoiceApprovalService {
       });
     }
 
-    const contentHash = await approvalContentHashOf(tx, scope, invoice);
+    const contentHash = await approvalContentHashOf(tx, scope, invoice, true);
     const submitted = await updateVersioned(tx, invoices, invoice.id, body.expectedVersion, {
       status: 'submitted',
       contentHash,
