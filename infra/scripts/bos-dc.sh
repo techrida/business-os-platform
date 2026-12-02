@@ -124,6 +124,16 @@ case $setting_value in
   standalone) edge_file=(-f "$compose_dir/compose.standalone.yaml") ;;
   *) die "BOS_EDGE_MODE in the env file must be edge, proxy or standalone (absent means edge)" ;;
 esac
+# Proxy mode trusts the edge-network gateway (CADDY_TRUSTED_PROXIES). An empty or IPv6 BIND_ADDR publishes on IPv6
+# too, and on a host without Docker IPv6 those visitors arrive through Docker's userland proxy from that very gateway,
+# so their own X-Forwarded-For would be believed. One IPv4 address only. The shell's value wins in Compose, as here.
+if [[ $setting_value == proxy ]]; then
+  setting BIND_ADDR 127.0.0.1
+  bind_addr=${BIND_ADDR-$setting_value}
+  [[ -n $bind_addr && $bind_addr != *:* ]] ||
+    die "BIND_ADDR must be one IPv4 address in proxy mode (default 127.0.0.1): an empty or IPv6 address would let" \
+      "IPv6 visitors arrive as the trusted edge gateway and set their own X-Forwarded-For"
+fi
 
 setting BOS_CLAMAV on
 bos_clamav=$setting_value
