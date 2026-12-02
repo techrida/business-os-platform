@@ -185,7 +185,7 @@ class RecordingZitadel {
       orgId,
       email: input.email,
       displayName: `${input.givenName} ${input.familyName}`,
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     return id;
@@ -199,6 +199,12 @@ class RecordingZitadel {
 
   async sendInviteCode(userId: string): Promise<void> {
     await this.observe('sendInviteCode', userId);
+  }
+
+  /** Users with a password, passkey, second factor or IdP link (ListAuthenticationMethodTypes is not empty). */
+  enrolled = new Set<string>();
+  hasSignInMethod(userId: string): Promise<boolean> {
+    return Promise.resolve(this.enrolled.has(userId));
   }
 
   async deleteUser(userId: string): Promise<void> {
@@ -1035,7 +1041,7 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       orgId: f.zitadelOrgId,
       email: 'repair@techrida.test',
       displayName: 'Repair Person',
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     const repaired = await users.invite(f.scope, adminActor(f.adminId), {
@@ -1125,7 +1131,7 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       orgId: f.zitadelOrgId,
       email: 'reuse-invited@techrida.test',
       displayName: 'Reuse Invited',
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     zitadel.grants.set('z-reuse-invited', ['accountant']);
@@ -1160,7 +1166,7 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       orgId: f.zitadelOrgId,
       email: 'reuse-active@techrida.test',
       displayName: 'Reuse Active',
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     zitadel.grants.set('z-reuse-active', ['accountant']);
@@ -1552,7 +1558,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       orgId: f.zitadelOrgId,
       email: 'reuse-founder@techrida.test',
       displayName: 'Reuse Founder',
-      status: 'invited',
+      status: 'active',
       createdAt: new Date(),
     });
     zitadel.grants.set('z-reuse-founder', ['accountant']);
@@ -1721,7 +1727,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     expect(zitadel.users.get(zId)).toMatchObject({ status: 'inactive', locked: true });
     expect(zitadel.grants.get(zId)).toEqual(['sales']);
     // An admin puts the identity back as an open invite in the console; the retry then reuses it.
-    Object.assign(zitadel.users.get(zId)!, { status: 'invited', locked: false });
+    Object.assign(zitadel.users.get(zId)!, { status: 'active', locked: false });
     expect(zitadel.calls.filter((c) => c.startsWith('deleteUser'))).toEqual([]);
     expect(await store.findByZitadelId(db, zId)).toMatchObject({ identityReviewRequired: true });
 
@@ -2857,7 +2863,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
           orgId: f.zitadelOrgId,
           email: input.email,
           displayName: 'Lost Id',
-          status: 'invited',
+          status: 'active',
           createdAt: new Date(),
         });
         await withTx(db, f.scope, systemActor('test'), async (tx) => {
