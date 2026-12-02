@@ -497,27 +497,28 @@ describe('maker-checker', () => {
     const vendorId = await newVendor();
     as('founder', 'founder');
     const a = await proposed(vendorId);
-    const read = async (path: string) => {
+    const list = `/v1/vendors/${vendorId}/bank-accounts`;
+    const get = async (path: string): Promise<unknown> => {
       const res = await api().get(path);
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      return res.body;
+      return res.body as unknown;
     };
-    const list = `/v1/vendors/${vendorId}/bank-accounts`;
+    const listCan = async () => VendorBankAccountDtoSchema.array().parse(await get(list))[0]?.can;
+    const oneCan = async () => VendorBankAccountDtoSchema.parse(await get(`${list}/${a.id}`)).can;
     // The founder holds vendor.bank.verify but proposed it: blocked by SoD, on the list and on the one-account read.
     const mine = { verify: false, verifyBlockedBySod: true };
-    expect((await read(list))[0].can).toEqual(mine);
-    expect((await read(`${list}/${a.id}`)).can).toEqual(mine);
-    VendorBankAccountDtoSchema.parse((await read(list))[0]);
+    expect(await listCan()).toEqual(mine);
+    expect(await oneCan()).toEqual(mine);
     asVerifier();
-    expect((await read(list))[0].can).toEqual({ verify: true, verifyBlockedBySod: false });
+    expect(await listCan()).toEqual({ verify: true, verifyBlockedBySod: false });
     asProposer();
-    expect((await read(list))[0].can).toEqual({ verify: false, verifyBlockedBySod: false });
+    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false });
     // A write response carries no capabilities: it is replayed by Idempotency-Key for any caller.
     asVerifier();
     const ok = await verify(vendorId, a.id, await evidence(a.id, 'clean'));
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    expect(ok.body.can).toBeUndefined();
-    expect((await read(list))[0].can).toEqual({ verify: false, verifyBlockedBySod: false });
+    expect(ok.body).not.toHaveProperty('can');
+    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false });
   });
 
   it('verify without clean evidence is 409; with a clean document of the account it activates', async () => {
