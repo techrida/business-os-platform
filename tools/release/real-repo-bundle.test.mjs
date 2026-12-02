@@ -116,3 +116,9 @@ test('the v0.5.1 guide does not order the notification-text procedure that its m
     /an install finalized before that change still logs the codes/,
   );
 });
+
+test('the known gaps name the release being installed, not an older one', () => {
+  const gaps = section(guide(), 'Known gaps');
+  assert.match(gaps, /^v0\.5\.1 supports recovery on the same host only\./m);
+  assert.doesNotMatch(gaps, /v0\.5\.0/);
+});
