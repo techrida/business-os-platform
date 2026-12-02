@@ -223,8 +223,9 @@ export class AdminUsersController {
 
   /**
    * POST /v1/admin/users/:id/cancel-invite: deletes an invite nobody accepted (the ZITADEL user and the row). 204 on
-   * success, also when an earlier attempt already removed it; 409 invite_accepted once the person accepted; 404 for
-   * anyone who is not a staff user of the tenant.
+   * success, also on a retry after a partial failure or after a success that kept the row closed; 409 invite_accepted
+   * once the person accepted; 404 for anyone who is not a staff user of the tenant, which includes a row an earlier
+   * cancel deleted.
    */
   @Post(':id/cancel-invite')
   @HttpCode(204)

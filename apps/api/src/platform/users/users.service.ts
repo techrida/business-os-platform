@@ -19,7 +19,7 @@ import { UserDirectory } from '../authz/user-directory';
 import { AuditService } from '../audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { type Actor, READ_ONLY, type TxOptions, type TxScope, withTx } from '../db/tx';
-import { deleteOpenInvite, inviteAccepted, isOpenInvite } from './open-invite';
+import { deleteOpenInvite, inviteAccepted, isOpenInvite, wasCancelled } from './open-invite';
 import { type InvitedUser, type InviteInput, type ResolvedUser, UserMirror } from './user-mirror';
 import {
   assertFounderLeaseHeld,
@@ -403,8 +403,9 @@ export class UsersService extends UserDirectory {
    *   (B) ZITADEL, no tx open: deletes the user unless they already have a sign-in method (409).
    *   (C) short tx: re-reads the row under its lock, then deletes it with its roles and memberships (or closes it when a
    *       record points at the person), audited, and bumps the authz version.
-   * A retry after a partial failure finishes the job: (B) treats a missing ZITADEL user as done, (C) a missing row. The
-   * caller invalidates authz after this resolves.
+   * A retry after a partial failure finishes the job: (B) treats a missing ZITADEL user as done, (C) a missing row. A
+   * retry after a success that kept the row closed is done too (wasCancelled). The caller invalidates authz after this
+   * resolves.
    */
   async cancelInvite(
     scope: TxScope,
@@ -439,11 +440,14 @@ export class UsersService extends UserDirectory {
         if (!org || !found || found.idpOrgId !== org.idpOrgId) {
           throw new NotFoundException('User not found');
         }
-        if (found.status !== 'invited') throw inviteAccepted();
         return { ...found, zitadelOrgId: org.zitadelOrgId };
       },
       READ_ONLY,
     );
+    if (target.status !== 'invited') {
+      if (await wasCancelled(this.zitadel, target)) return;
+      throw inviteAccepted();
+    }
 
     await deleteOpenInvite(this.zitadel, target.zitadelUserId, target.zitadelOrgId);
 

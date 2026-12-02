@@ -25,6 +25,17 @@ export function inviteAccepted(): ConflictException {
 }
 
 /**
+ * A row an earlier cancel closed (kept, inactive, because a record pointed at the person): its ZITADEL user is gone, as
+ * cancelling deletes it. A retry of that cancel is done, not a 409.
+ */
+export async function wasCancelled(
+  zitadel: Pick<ZitadelAdminClient, 'getUser'>,
+  user: { status: string | null; zitadelUserId: string },
+): Promise<boolean> {
+  return user.status === 'inactive' && (await zitadel.getUser(user.zitadelUserId)) === null;
+}
+
+/**
  * Cancels an open invite in ZITADEL by deleting the user. Deleting, not only removing the grants: ZITADEL's
  * VerifyInviteCode needs the user, so the emailed link dies, and the username and email are free for a later invite. A
  * user already gone (an earlier attempt deleted it) is done; one in another org than `zitadelOrgId` is never deleted
