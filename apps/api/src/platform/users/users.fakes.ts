@@ -438,6 +438,11 @@ export class FakeZitadel {
   omitTotal = false;
   onListUsers: ((call: number) => void) | null = null;
 
+  /** Users with a password, passkey, second factor or IdP link (ListAuthenticationMethodTypes is not empty). */
+  enrolled = new Set<string>();
+  hasSignInMethod(id: string) {
+    return Promise.resolve(this.enrolled.has(id));
+  }
   getUser(id: string) {
     this.getUserCalls.push(id);
     return Promise.resolve(this.users.get(id) ?? null);

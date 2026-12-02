@@ -54,7 +54,8 @@ export class FakePortalZitadel extends FakeZitadel {
       orgId,
       email: input.email,
       displayName: `${input.givenName} ${input.familyName}`,
-      status: 'invited',
+      // Like ZITADEL v4.20.8: a user made by v2 CreateUser is USER_STATE_ACTIVE before they accept the invite.
+      status: 'active',
       createdAt: null,
     });
     return Promise.resolve(id);

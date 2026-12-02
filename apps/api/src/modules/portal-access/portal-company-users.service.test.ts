@@ -89,6 +89,7 @@ beforeEach(() => {
       createdAt: null,
     });
     z.grants.set(user.zitadelUserId, [user.dto.role]);
+    z.enrolled.add(user.zitadelUserId);
   }
   session = {
     org,
@@ -158,6 +159,49 @@ describe('company user management', () => {
       'key',
       { ...body, partyId: p.partyId },
       expect.objectContaining({ role: body.role, status: 'invited', email: body.email }),
+    );
+  });
+
+  it('re-sends the invite to an unmirrored ZITADEL user who never enrolled, and mirrors them invited', async () => {
+    // An earlier invite created the person in ZITADEL, then died before the database write.
+    z.users.set('z-orphan', {
+      id: 'z-orphan',
+      orgId: org.zitadelOrgId,
+      email: body.email,
+      status: 'active',
+      displayName: 'Dev Sharma',
+      createdAt: null,
+    });
+
+    await service.invite(body, 'key');
+
+    expect(z.calls).not.toContain('createHuman');
+    expect(z.invites).toEqual(['z-orphan']);
+    expect(session.finishInvite).toHaveBeenCalledWith(
+      'key',
+      { ...body, partyId: p.partyId },
+      expect.objectContaining({ zitadelUserId: 'z-orphan', status: 'invited' }),
+    );
+  });
+
+  it('sends no invite to an unmirrored ZITADEL user who already enrolled, and mirrors them active', async () => {
+    z.users.set('z-enrolled', {
+      id: 'z-enrolled',
+      orgId: org.zitadelOrgId,
+      email: body.email,
+      status: 'active',
+      displayName: 'Dev Sharma',
+      createdAt: null,
+    });
+    z.enrolled.add('z-enrolled');
+
+    await service.invite(body, 'key');
+
+    expect(z.invites).toEqual([]);
+    expect(session.finishInvite).toHaveBeenCalledWith(
+      'key',
+      { ...body, partyId: p.partyId },
+      expect.objectContaining({ zitadelUserId: 'z-enrolled', status: 'active' }),
     );
   });
 
