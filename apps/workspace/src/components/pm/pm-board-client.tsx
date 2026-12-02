@@ -205,7 +205,7 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
     );
   }
   async function move(item: PmWorkItemDto, stateId: string, sortOrder: number) {
-    if (!capabilities.projectEditable || !capabilities.canWriteWorkItems) return;
+    if (!capabilities.projectEditable || !capabilities.canProgressWorkItems) return;
     await mutate(
       item,
       { stateId, sortOrder },
