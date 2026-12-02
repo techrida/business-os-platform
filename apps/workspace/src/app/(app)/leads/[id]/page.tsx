@@ -13,7 +13,12 @@ import { MarkContactedDialog } from '@/components/p2/crm/mark-contacted-dialog';
 import { MarkLostDialog } from '@/components/p2/crm/mark-lost-dialog';
 import { loadPeople } from '@/components/p2/crm/people';
 import { PutOnHoldDialog } from '@/components/p2/crm/put-on-hold-dialog';
-import { ActivityList, LoadProblem, StageBadge } from '@/components/p2/crm/server-bits';
+import {
+  ActivityList,
+  historyItems,
+  LoadProblem,
+  StageBadge,
+} from '@/components/p2/crm/server-bits';
 import { StageConfirmDialog } from '@/components/p2/crm/stage-confirm-dialog';
 import { resolvedMoves, resumeMove, stageLabel, stagesBefore } from '@/components/p2/crm/stages';
 import { Alert } from '@/components/ui/alert';
@@ -23,6 +28,7 @@ import { Icon } from '@/components/ui/icon';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { StatusTimeline, type TimelineStep } from '@/components/ui/status-timeline';
+import { ViewAllDialog } from '@/components/ui/view-all-dialog';
 import { listLeadLostReasonChoices } from '@/lib/api-lead-lost-reasons';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -35,12 +41,16 @@ import { convertLeadAction, moveLeadStageAction, unlinkLeadCustomerAction } from
 import styles from '../leads.module.css';
 import { QualifyLead } from '../qualify-lead';
 
+import layout from './lead-detail.module.css';
 import { LeadAddressField } from './lead-address-field';
 import { LeadContactField } from './lead-contact-field';
 import { LeadCustomerField } from './lead-customer-field';
 import { LeadOwnerField } from './lead-owner-field';
 
 export const metadata: Metadata = { title: 'Lead · Business OS' };
+
+/** How many follow-ups and history rows the cards list in place; View all opens the rest. */
+const LIST_LIMIT = 3;
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -314,6 +324,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const plannedProblem =
     plannedResult.status === 'rejected' ? failureOf(plannedResult.reason).message : null;
   const logged = loggedResult.status === 'fulfilled' ? loggedResult.value : null;
+  const historyRows = historyItems(logged ?? []);
   const loggedProblem =
     loggedResult.status === 'rejected' ? failureOf(loggedResult.reason).message : null;
   // Owners feed the owner editor and the follow-up choices; every name shown comes from its own record (D46).
@@ -506,63 +517,14 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       </Card>
 
       <div className={styles.detailColumns}>
-        <div className={styles.detailStack}>
-          <Panel
-            title={
-              <>
-                {/* Figma's card eyebrow, as on the create form. Decoration only. */}
-                <span className={styles.eyebrow} aria-hidden="true">
-                  01 · The basics
-                </span>
-                Lead overview
-              </>
-            }
-            className={styles.detailPanel}
-          >
-            <FactList
-              facts={facts(
-                lead,
-                canEdit && lead.stage !== 'converted' ? owners : [],
-                numberSystems,
-                canEdit && lead.stage !== 'converted',
-              )}
-              className={styles.overviewFacts ?? ''}
-            />
-          </Panel>
-
-          <Panel title="History" className={styles.detailPanel}>
-            {loggedProblem !== null ? (
-              <Alert
-                tone="error"
-                role="alert"
-                title="Activity did not load"
-                actions={<Link href={`/leads/${id}`}>Reload</Link>}
-              >
-                {loggedProblem}
-              </Alert>
-            ) : (
-              <ActivityList
-                items={logged ?? []}
-                record="lead"
-                empty={
-                  canEdit
-                    ? 'Use Log activity to record a call, meeting, email or note.'
-                    : 'Calls, meetings, emails and notes logged on this lead show here.'
-                }
-              />
-            )}
-          </Panel>
-
-          <Panel title="Log activity" className={styles.detailPanel}>
-            {canEdit ? (
+        {/* Actions and pending items come first, so keyboard and screen-reader order match a phone; desktop places them on the right. */}
+        <div className={`${styles.detailStack} ${layout.sideColumn}`}>
+          {canEdit ? (
+            <Panel title="Log activity" className={styles.detailPanel}>
               <ActivityForm action={logActivityAction} subjectKind="leadId" subjectId={lead.id} />
-            ) : (
-              <p className={styles.quiet}>You have read-only access to this lead.</p>
-            )}
-          </Panel>
-        </div>
+            </Panel>
+          ) : null}
 
-        <div className={styles.detailStack}>
           {lead.convertedOpportunityId ? (
             <Panel
               id="lead-conversion"
@@ -600,6 +562,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               canEdit={canEdit}
               currentUserId={currentUserId}
               now={now}
+              limit={LIST_LIMIT}
               className={styles.detailPanel}
             />
           )}
@@ -611,6 +574,61 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             <p className={styles.quiet}>
               {leadStageMessage(lead.stage, canEdit, canReopen, resume?.label ?? null)}
             </p>
+          </Panel>
+        </div>
+
+        <div className={`${styles.detailStack} ${layout.mainColumn}`}>
+          <Panel
+            title={
+              <>
+                {/* Figma's card eyebrow, as on the create form. Decoration only. */}
+                <span className={styles.eyebrow} aria-hidden="true">
+                  01 · The basics
+                </span>
+                Lead overview
+              </>
+            }
+            className={styles.detailPanel}
+          >
+            <FactList
+              facts={facts(
+                lead,
+                canEdit && lead.stage !== 'converted' ? owners : [],
+                numberSystems,
+                canEdit && lead.stage !== 'converted',
+              )}
+              className={styles.overviewFacts ?? ''}
+            />
+          </Panel>
+
+          <Panel title="History" className={styles.detailPanel}>
+            {loggedProblem !== null ? (
+              <Alert
+                tone="error"
+                role="alert"
+                title="Activity did not load"
+                actions={<Link href={`/leads/${id}`}>Reload</Link>}
+              >
+                {loggedProblem}
+              </Alert>
+            ) : (
+              <>
+                <ActivityList
+                  items={historyRows.slice(0, LIST_LIMIT)}
+                  record="lead"
+                  empty={
+                    canEdit
+                      ? 'Use Log activity to record a call, meeting, email or note.'
+                      : 'Calls, meetings, emails and notes logged on this lead show here.'
+                  }
+                />
+                {historyRows.length > LIST_LIMIT ? (
+                  <ViewAllDialog title="History" count={historyRows.length}>
+                    <ActivityList items={historyRows} record="lead" empty={null} />
+                  </ViewAllDialog>
+                ) : null}
+              </>
+            )}
           </Panel>
         </div>
       </div>

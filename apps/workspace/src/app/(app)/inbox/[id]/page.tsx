@@ -60,6 +60,18 @@ function stepWho(step: Step, names: Map<string, string>): string {
   return `Step ${step.seq}`;
 }
 
+/** `: step 1 of 2, an eligible approver with the accountant role` for the one active step; nothing when it is not one step. */
+function waitingOn(steps: readonly Step[], names: Map<string, string>): string {
+  const active = steps.filter((step) => step.status === 'active');
+  if (active.length !== 1) return '';
+  const step = active[0]!;
+  const who =
+    !step.assigneeUserId && step.kind === 'role' && step.roleKey
+      ? `an eligible approver with the ${step.roleKey} role`
+      : stepWho(step, names);
+  return `: step ${step.seq} of ${steps.length}, ${who}`;
+}
+
 const STEP_TONE: Record<string, TimelineTone> = {
   waiting: 'upcoming',
   active: 'current',
@@ -266,7 +278,7 @@ export default async function InboxDetailPage({ params }: { params: Promise<{ id
           {waitingOnMe === 'no' ? (
             <p className={styles.note}>
               {request.status === 'pending'
-                ? 'This request is waiting for a different approver.'
+                ? `This request is waiting for a different approver${waitingOn(request.steps, names)}.`
                 : 'This request has been decided.'}
             </p>
           ) : (

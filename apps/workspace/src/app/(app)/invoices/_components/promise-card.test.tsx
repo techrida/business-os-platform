@@ -37,7 +37,7 @@ let n = 0;
 function item(over: Record<string, unknown>) {
   n += 1;
   return {
-    id: `9999999${n}-9999-4999-8999-999999999999`,
+    id: `${String(n).padStart(8, '9')}-9999-4999-8999-999999999999`,
     invoiceId: ID,
     promisedDate: '2026-12-01',
     note: null,
@@ -90,7 +90,7 @@ describe('PromiseCard', () => {
     // A recorder without a display name stays unnamed; no ids reach the screen as text.
     expect(text).toContain('Recorded 20 Nov 2026');
     expect(text).not.toContain(RECORDER);
-    expect(text).not.toMatch(/9999999\d-/);
+    expect(text).not.toMatch(/-9999-4999-8999-/);
   });
 
   it('says the new promise replaces the open one, and posts the page key and today as the earliest day', () => {
@@ -118,8 +118,46 @@ describe('PromiseCard', () => {
     expect(html).not.toContain('name="promisedDate"');
   });
 
-  it('keeps the permission reason out of the page text (it is the Tooltip)', () => {
-    const text = textOf(render(list([], { record: false, reason: 'no_permission' })));
-    expect(text).not.toContain('Your roles do not include recording promises to pay.');
+  it('shows three earlier promises and the rest behind View all', () => {
+    const html = render(
+      list([
+        item({ promisedDate: '2026-12-01' }),
+        ...['2026-11-25', '2026-11-20', '2026-11-15', '2026-11-10', '2026-11-05'].map((d) =>
+          item({ status: 'missed', promisedDate: d }),
+        ),
+      ]),
+    );
+    const [card, dialog = ''] = html.split('View all (5)');
+    const shown = textOf(card ?? '');
+    expect(shown).toContain('Promised for 25 Nov 2026');
+    expect(shown).toContain('Promised for 15 Nov 2026');
+    expect(shown).not.toContain('Promised for 10 Nov 2026');
+    expect(shown).not.toContain('Promised for 05 Nov 2026');
+    // The dialog (rendered in place by the mock above) lists every earlier promise.
+    expect(textOf(dialog)).toContain('Promised for 10 Nov 2026');
+    expect(textOf(dialog)).toContain('Promised for 05 Nov 2026');
+  });
+
+  it('shows the promises with no Record promise button, disabled or not, when the role may not record', () => {
+    const html = render(
+      list([item({ promisedDate: '2026-12-01' })], { record: false, reason: 'no_permission' }),
+    );
+    expect(textOf(html)).toContain('Promised for 01 Dec 2026');
+    expect(html).not.toContain('Record promise');
+  });
+  it('cuts notes short only when View all can show them in full', () => {
+    const long = 'Pays after the harvest sale. '.repeat(30);
+    const few = render(list([item({ status: 'missed', promisedDate: '2026-11-15', note: long })]));
+    expect(few).not.toContain('clamped');
+    expect(few).not.toContain('View all');
+    const many = render(
+      list(
+        ['2026-11-25', '2026-11-20', '2026-11-15', '2026-11-10'].map((d) =>
+          item({ status: 'missed', promisedDate: d, note: long }),
+        ),
+      ),
+    );
+    expect(many).toContain('clamped');
+    expect(many).toContain('View all (4)');
   });
 });

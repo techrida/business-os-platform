@@ -85,7 +85,9 @@ test('a vendor goes from draft to KYB review, and its maker-checker refusals rea
       await page.getByLabel('Account number').fill('5010 0123 4567');
       await page.getByRole('button', { name: 'Propose bank account' }).click();
       await expect(page.getByText(/different person must verify/)).toBeVisible();
-      await expect(page.getByText('Account ending')).toBeVisible();
+      // A proposed account shows twice: in the "to verify" card at the top and in the Bank accounts list.
+      await expect(page.getByRole('heading', { name: 'Bank accounts to verify' })).toBeVisible();
+      await expect(page.getByText('Account ending')).toHaveCount(2);
       await expect(page.getByText('4567').first()).toBeVisible();
       await expect(page.getByText('501001234567')).toHaveCount(0);
     });

@@ -22,7 +22,8 @@ export interface ReleaseDeliveryProps {
 
 /**
  * Release a confirmed order's held delivery before its advance is paid (F1-Q32). Offered only when the API says
- * the caller would pass the rule; otherwise the button stays visible but off, with the reason beside it.
+ * the caller would pass the rule. A caller who holds the permission but is stopped by this order (they created it,
+ * or its amount is above their role) sees the button off with the reason beside it; anyone else sees no button.
  */
 export function ReleaseDelivery({
   salesOrderId,
@@ -32,6 +33,8 @@ export function ReleaseDelivery({
 }: ReleaseDeliveryProps) {
   const [reason, setReason] = useState('');
   if (can?.releaseDelivery !== true) {
+    const blockedBy = can?.releaseDeliveryBlockedBy;
+    if (blockedBy !== 'requester' && blockedBy !== 'amount') return null;
     return (
       <span className={local.release}>
         <Button variant="secondary" disabled>

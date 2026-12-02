@@ -135,7 +135,6 @@ describe('the Release delivery button when the caller may not release', () => {
       ['management', 'founder'],
       "At this order's amount, only Management or the Founder can release it.",
     ],
-    ['permission', [], 'Only Finance, Management or the Founder can release a delivery.'],
   ] as const)('is off with a plain reason when blocked by %s', async (blockedBy, roles, words) => {
     const mounted = await mountForm(
       <ReleaseDelivery
@@ -154,6 +153,21 @@ describe('the Release delivery button when the caller may not release', () => {
     await click(button);
     expect(dialog()).toBeNull();
     expect(mounted.container.innerHTML).not.toContain(ORDER);
+    await mounted.unmount();
+  });
+});
+
+describe('the Release delivery button for a role without the permission', () => {
+  it('is not there at all, disabled or not', async () => {
+    const mounted = await mountForm(
+      <ReleaseDelivery
+        salesOrderId={ORDER}
+        can={canOf({ releaseDeliveryBlockedBy: 'permission', releaseDeliveryAllowedRoles: [] })}
+        idempotencyKey={KEY}
+        reloadHref="/sales-orders/x"
+      />,
+    );
+    expect(mounted.container.innerHTML).toBe('');
     await mounted.unmount();
   });
 });

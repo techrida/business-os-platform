@@ -1,0 +1,13 @@
+/* The side column (Log activity, follow-ups, stage) comes first in the markup, so a phone stacks it
+   above the overview and keyboard order matches. From 768 px it moves to the right-hand column. */
+@media (min-width: 768px) {
+  .sideColumn {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .mainColumn {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}

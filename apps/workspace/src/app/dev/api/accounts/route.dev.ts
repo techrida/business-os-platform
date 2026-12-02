@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 
 import {
   developmentAccounts,
+  devSwitchReturnTo,
   localDevelopmentRequest,
   switchDevelopmentAccount,
 } from '@/dev/accounts.server';
@@ -27,10 +28,14 @@ export async function POST(req: Request): Promise<Response> {
   if (!(await checkLoginRateLimit(req)).allowed)
     return new Response(null, { status: 429, headers });
   try {
-    const id = (await req.formData()).get('account');
+    const form = await req.formData();
+    const id = form.get('account');
     if (typeof id !== 'string' || !/^\d{1,30}$/.test(id))
       return new Response(null, { status: 400, headers });
-    const { callback, binding } = await switchDevelopmentAccount(id);
+    const { callback, binding } = await switchDevelopmentAccount(
+      id,
+      devSwitchReturnTo(form.get('returnTo')),
+    );
     (await cookies()).set(LOGIN_COOKIE, binding, {
       httpOnly: true,
       secure: true,

@@ -304,6 +304,39 @@ describe('lead detail page composition (U14 D39, D41, D48)', () => {
     expect(history).toContain('Anil Karki');
   });
 
+  it('lists 3 follow-ups and 3 history rows in place, with View all for the rest', async () => {
+    const many = (planned: boolean) =>
+      Array.from({ length: 5 }, (_, i) =>
+        activity(`33333333-3333-4333-8333-3333333334${planned ? 1 : 2}${i}`, {
+          subject: `${planned ? 'Planned' : 'Logged'} ${i + 1}`,
+          planned,
+          ...(planned ? { dueAt: `2026-12-1${i}T05:00:00.000Z` } : {}),
+        }),
+      );
+    mocks.listActivities.mockImplementation((_s: unknown, opts: { status?: string }) =>
+      Promise.resolve(
+        opts.status === 'planned' ? many(true) : opts.status === 'logged' ? many(false) : [],
+      ),
+    );
+    const doc = await render();
+    for (const [title, word] of [
+      ['Follow-ups', 'Planned'],
+      ['History', 'Logged'],
+    ] as const) {
+      const box = card(doc, title);
+      const shown = [...box.querySelectorAll('li')].filter((li) => li.textContent?.includes(word));
+      expect(shown, title).toHaveLength(3);
+      const buttons = [...box.querySelectorAll('button')].map((b) => b.textContent?.trim());
+      expect(buttons, title).toContain('View all (5)');
+    }
+  });
+
+  it('offers no View all when a lead has 3 follow-ups and 3 history rows or fewer', async () => {
+    const doc = await render();
+    expect(card(doc, 'Follow-ups').textContent).not.toContain('View all');
+    expect(card(doc, 'History').textContent).not.toContain('View all');
+  });
+
   it('offers Schedule follow-up on the Follow-ups card', async () => {
     const doc = await render();
     const buttons = [...card(doc, 'Follow-ups').querySelectorAll('button')].map((b) =>
@@ -489,10 +522,8 @@ describe('lead detail page composition (U14 D39, D41, D48)', () => {
     expect(card(doc, 'Stage').textContent).toContain('You have read-only access to this lead.');
     // No Convert for a read-only viewer: not in the header, and no side panel left to explain it.
     expect(doc.body.textContent).not.toContain('Convert to opportunity');
-    expect(card(doc, 'Log activity').textContent).toContain(
-      'You have read-only access to this lead.',
-    );
-    expect(card(doc, 'Log activity').querySelector('form')).toBeNull();
+    // No Log activity card at all: no form, and no read-only box standing in for one.
+    expect(() => card(doc, 'Log activity')).toThrow();
     expect(card(doc, 'Lead overview').textContent).not.toContain('Save owner');
     const followUps = card(doc, 'Follow-ups');
     expect(followUps.textContent).not.toContain('Schedule follow-up');
@@ -620,16 +651,23 @@ describe('lead detail page composition (U14 D39, D41, D48)', () => {
     expect(headerButtons(doc)).toContain('Mark lost');
   });
 
-  it('has no Log activity header button or link; the form sits in the main column', async () => {
+  it('has no Log activity header button or link; the form tops the side column, not the history column', async () => {
     const doc = await render();
     expect(headerButtons(doc)).not.toContain('Log activity');
     expect(doc.getElementById('lead-activity-form')).toBeNull();
     expect(doc.querySelector('a[href="#lead-activity-form"]')).toBeNull();
     const logPanel = card(doc, 'Log activity');
     const history = card(doc, 'History');
-    expect(logPanel.parentElement).toBe(history.parentElement);
+    const followUps = card(doc, 'Follow-ups');
+    expect(logPanel.querySelector('form')).not.toBeNull();
+    // First in the side column, so it sits at the top right, never under up to 100 history rows.
+    expect(logPanel.parentElement).toBe(followUps.parentElement);
+    expect(logPanel.parentElement?.firstElementChild).toBe(logPanel);
+    expect(logPanel.parentElement).not.toBe(history.parentElement);
+    // The side column comes first in the markup, so Tab and screen readers reach the actions
+    // before the history on a phone, where the columns stack in that order.
     expect(
-      history.compareDocumentPosition(logPanel) & Node.DOCUMENT_POSITION_FOLLOWING,
+      logPanel.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 

@@ -512,11 +512,33 @@ describe('bill detail', () => {
     expect(refused).toContain(`/inbox/${SUB}`);
   });
 
-  it('puts the line tables after the totals, at full width', async () => {
-    api.getBill.mockResolvedValue({ ...header, lines: [line] });
+  it('reads facts, then totals and approval, then the line tables and the match', async () => {
+    api.getBill.mockResolvedValue({
+      ...header,
+      status: 'pending_approval',
+      approvalRequestId: SUB,
+      lines: [line],
+    });
+    api.getApprovalRequest.mockResolvedValue({
+      status: 'pending',
+      decidedAt: null,
+      steps: [{ seq: 1, reason: 'Finance approves vendor bills', status: 'pending' }],
+    });
     const out = await html(BillPage({ params: Promise.resolve({ id: BILL }) }));
-    expect(out.indexOf('Totals')).toBeLessThan(out.indexOf('Bill lines'));
-    expect(out.indexOf('</aside>')).toBeLessThan(out.indexOf('Bill lines'));
+    const approval = out.indexOf('Approval history');
+    expect(out.indexOf('Totals')).toBeLessThan(approval);
+    expect(approval).toBeGreaterThan(-1);
+    expect(approval).toBeLessThan(out.indexOf('Bill lines'));
+    const facts = out.indexOf('>Bill<');
+    const side = out.indexOf('<aside');
+    const lines = out.indexOf('Bill lines');
+    // The match panel's body: there is also a Match button in the page header.
+    const match = out.search(/nothing to match it against|Match against the order and receipts/);
+    expect(facts).toBeGreaterThan(-1);
+    expect(facts).toBeLessThan(side);
+    expect(side).toBeLessThan(out.indexOf('Totals'));
+    expect(out.indexOf('</aside>')).toBeLessThan(lines);
+    expect(lines).toBeLessThan(match);
   });
 
   it('links Finance to the read-only order, and keeps the order number when that read is refused', async () => {

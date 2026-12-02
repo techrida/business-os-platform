@@ -402,43 +402,46 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
         </Alert>
       ) : null}
 
+      {/* Allocating is the work left on a verified payment, so it follows the overview, ahead of the proof and NPR value. */}
       <div className={styles.stack}>
-        <Panel title="Payment overview">
-          <FactList facts={facts(payment, customerName, numberSystems)} />
-        </Panel>
-
-        <Panel as="aside" title="Proof of payment" description="Scanned bank slips and receipts.">
-          <ProofList proofs={proofs} />
-        </Panel>
+        <div className={styles.column}>
+          <Panel title="Payment overview">
+            <FactList facts={facts(payment, customerName, numberSystems)} />
+          </Panel>
+          {canAllocate ? (
+            <AllocatePanel
+              paymentId={payment.id}
+              currency={payment.currency}
+              remaining={payment.unallocatedAmount}
+              advance={advance}
+              items={openItems}
+              idempotencyKey={randomUUID()}
+              reloadHref={here}
+            />
+          ) : null}
+        </div>
+        <div className={styles.column}>
+          <Panel as="aside" title="Proof of payment" description="Scanned bank slips and receipts.">
+            <ProofList proofs={proofs} />
+          </Panel>
+          {payment.npr !== null ? (
+            <Panel title="Value in NPR" description="Exchange rate at verification.">
+              <FactList
+                facts={[
+                  {
+                    key: 'npr',
+                    label: 'Amount in NPR',
+                    value: money(payment.npr.amountNpr, 'NPR', numberSystems),
+                  },
+                  { key: 'rate', label: 'Rate', value: payment.npr.rate },
+                  { key: 'source', label: 'Rate source', value: payment.npr.rateSource },
+                  { key: 'date', label: 'Rate date', value: when(payment.npr.rateDate, 'date') },
+                ]}
+              />
+            </Panel>
+          ) : null}
+        </div>
       </div>
-      {payment.npr !== null ? (
-        <Panel title="Value in NPR" description="Exchange rate at verification.">
-          <FactList
-            facts={[
-              {
-                key: 'npr',
-                label: 'Amount in NPR',
-                value: money(payment.npr.amountNpr, 'NPR', numberSystems),
-              },
-              { key: 'rate', label: 'Rate', value: payment.npr.rate },
-              { key: 'source', label: 'Rate source', value: payment.npr.rateSource },
-              { key: 'date', label: 'Rate date', value: when(payment.npr.rateDate, 'date') },
-            ]}
-          />
-        </Panel>
-      ) : null}
-
-      {canAllocate ? (
-        <AllocatePanel
-          paymentId={payment.id}
-          currency={payment.currency}
-          remaining={payment.unallocatedAmount}
-          advance={advance}
-          items={openItems}
-          idempotencyKey={randomUUID()}
-          reloadHref={here}
-        />
-      ) : null}
 
       <Panel
         title="Allocations"

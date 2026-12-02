@@ -271,6 +271,32 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
       <div className={styles.columns}>
         <div className={styles.detailMain}>
+          {/* What can be done on the invoice sits above it; a section the role cannot use is left out, not disabled. */}
+          {promises || gates.notes ? (
+            <div className={styles.actionRow} data-slot="invoice-action-row">
+              {promises ? (
+                <PromiseCard
+                  invoiceId={invoice.id}
+                  promises={promises}
+                  dateFormat={format.dateFormat}
+                  reloadHref={path}
+                />
+              ) : null}
+              {gates.notes ? (
+                <Panel title="Adjustments">
+                  <div className={styles.noteSlot} data-slot="invoice-note-actions">
+                    <InvoiceNoteActions
+                      invoice={invoice}
+                      lines={detail.lines}
+                      options={options}
+                      taxCodes={taxCodes}
+                      gates={gates}
+                    />
+                  </div>
+                </Panel>
+              ) : null}
+            </div>
+          ) : null}
           <InvoiceDocument
             detail={detail}
             customerName={customerName}
@@ -301,27 +327,6 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           {/* A draft sent back to draft keeps its earlier request id; its history would read as an approval it no longer has. */}
           {approval !== null && invoice.status !== 'draft' ? (
             <ApprovalHistory approval={approval} />
-          ) : null}
-          {promises ? (
-            <PromiseCard
-              invoiceId={invoice.id}
-              promises={promises}
-              dateFormat={format.dateFormat}
-              reloadHref={path}
-            />
-          ) : null}
-          {gates.notes ? (
-            <Panel as="aside" title="Adjustments">
-              <div className={styles.noteSlot} data-slot="invoice-note-actions">
-                <InvoiceNoteActions
-                  invoice={invoice}
-                  lines={detail.lines}
-                  options={options}
-                  taxCodes={taxCodes}
-                  gates={gates}
-                />
-              </div>
-            </Panel>
           ) : null}
         </div>
       </div>
