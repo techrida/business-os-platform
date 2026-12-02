@@ -169,7 +169,7 @@ function board(
       canWriteViews: true,
       canWriteMilestones: manager,
       canWriteCycles: manager,
-      canUploadDocuments: true,
+      workItemUploads: 'every_item',
       canShareDocuments: true,
     },
   };
@@ -476,6 +476,26 @@ it('explains the disabled assignee picker on keyboard focus for a non-manager an
   expect(picker.getAttribute('aria-expanded')).not.toBe('true');
   expect(fetchMock.mock.calls.some(([url]) => requestUrl(url).endsWith('/assign'))).toBe(false);
 });
+
+// The pm_work_item owner rule (pm-document-owner.policies.ts): a `pm.work_item.progress` grant at `all` uploads to
+// any item; a narrower one only to an item the caller manages the project of or is assigned to.
+it.each([
+  ['an own holder on their assigned item', 'staff', ['staff'], 'own_items', true],
+  ["an own holder on a teammate's item", 'staff', ['owner'], 'own_items', false],
+  ["an all holder on a teammate's item", 'staff', ['owner'], 'every_item', true],
+  ['the PM on an item assigned to someone else', 'owner', ['staff'], 'own_items', true],
+] as const)(
+  'decides the work-item upload per item for %s',
+  async (_who, user, assignees, workItemUploads, enabled) => {
+    const data = board(user === 'owner');
+    data.workItems[0] = { ...data.workItems[0]!, assigneeUserIds: [...assignees] };
+    data.capabilities = { ...data.capabilities, workItemUploads };
+    await mount(data);
+    const drawer = await openDrawer();
+    const upload = button('Choose files or drop them here', drawer);
+    expect(upload.getAttribute('aria-disabled')).toBe(String(!enabled));
+  },
+);
 
 it('offers only the remaining project team and posts the new assignee list', async () => {
   const data = board();

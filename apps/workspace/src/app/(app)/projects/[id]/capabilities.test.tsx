@@ -102,7 +102,7 @@ describe('project page upload controls', () => {
     ];
     for (const page of ['milestones', 'cycles'] as const) {
       const caps = await capabilitiesOn(page, PM, grants);
-      expect(caps.canUploadDocuments, page).toBe(false);
+      expect(caps.workItemUploads, page).toBe('none');
       expect(caps.canShareDocuments, page).toBe(false);
     }
   });
@@ -113,7 +113,7 @@ describe('project page upload controls', () => {
       ['documents.upload', 'own'],
       ['pm.work_item.progress', 'own'],
     ]);
-    expect(caps.canUploadDocuments).toBe(true);
+    expect(caps.workItemUploads).toBe('own_items');
     expect(caps.canShareDocuments).toBe(false);
   });
 
@@ -124,11 +124,11 @@ describe('project page upload controls', () => {
       ['project.milestone.write', 'own'],
     ];
     expect(await capabilitiesOn('milestones', PM, own)).toMatchObject({
-      canUploadDocuments: true,
+      workItemUploads: 'own_items',
       canShareDocuments: true,
     });
     expect(await capabilitiesOn('milestones', MEMBER, own)).toMatchObject({
-      canUploadDocuments: true,
+      workItemUploads: 'own_items',
       canShareDocuments: false,
     });
     expect(
@@ -137,14 +137,14 @@ describe('project page upload controls', () => {
         ['pm.work_item.progress', 'all'],
         ['project.milestone.write', 'all'],
       ]),
-    ).toMatchObject({ canUploadDocuments: true, canShareDocuments: true });
+    ).toMatchObject({ workItemUploads: 'every_item', canShareDocuments: true });
   });
 
   it('keeps default PMO uploads on a project they are not on: the upload grant is route-level only', async () => {
     const pmo = Object.entries(DEFAULT_ROLE_PERMISSIONS.pmo) as [Permission, AccessScope][];
     for (const page of ['board', 'milestones', 'cycles'] as const) {
       expect(await capabilitiesOn(page, OUTSIDER, pmo), page).toMatchObject({
-        canUploadDocuments: true,
+        workItemUploads: 'every_item',
         canShareDocuments: true,
       });
     }
@@ -155,7 +155,7 @@ describe('project page upload controls', () => {
       ['project.read', 'own'],
       ['documents.upload', 'own'],
     ]);
-    expect(caps.canUploadDocuments).toBe(false);
+    expect(caps.workItemUploads).toBe('none');
   });
 
   it('treats an assigned-scope grant as no grant on every page, as can() does for PM writes', async () => {
@@ -166,7 +166,7 @@ describe('project page upload controls', () => {
     ];
     for (const page of ['board', 'milestones', 'cycles'] as const) {
       expect(await capabilitiesOn(page, MEMBER, grants), page).toMatchObject({
-        canUploadDocuments: false,
+        workItemUploads: 'none',
         canWriteWorkItems: false,
         canWriteMilestones: false,
       });
