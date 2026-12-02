@@ -1,6 +1,6 @@
 'use client';
 
-import { setLanguageCookie } from '@/lib/cookies';
+import { setLanguageCookie } from '@/lib/actions/language';
 import { Lang } from '@/lib/i18n';
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react';
 import { useLocale } from 'next-intl';

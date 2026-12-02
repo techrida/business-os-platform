@@ -75,7 +75,7 @@ The backend is organized into platform services (`apps/api/src/platform/*`) and 
 
 ### Identity provider (ZITADEL)
 
-ZITADEL v4.20.1 (`zitadel-api`) handles user credentials, password policies, MFA (TOTP and passkeys), account lockout, and password recovery. A custom-styled ZITADEL Login V2 container (`infra/login`) renders the sign-in flow at `https://<AUTH_HOST>/ui/v2/login`.
+ZITADEL v4.20.8 (`zitadel-api`) handles user credentials, password policies, MFA (TOTP and passkeys), account lockout, and password recovery. A custom-styled ZITADEL Login V2 container (`infra/login`) renders the sign-in flow at `https://<AUTH_HOST>/ui/v2/login`.
 
 In production (`infra/compose/compose.prod.yaml`), Caddy mounts `infra/caddy/auth-restricted.caddy` so the public auth host accepts only OIDC sign-in paths and blocks the ZITADEL admin console and management APIs.
 

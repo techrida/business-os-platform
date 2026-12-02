@@ -3,8 +3,8 @@ FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea
 
 WORKDIR /src
 RUN apk add --no-cache git \
-    && git clone --depth=1 --branch v4.20.1 https://github.com/zitadel/zitadel.git . \
-    && test "$(git rev-parse HEAD)" = 709968cdd4257d7377bb95f22c840ee39ba951c6 \
+    && git clone --depth=1 --branch v4.20.8 https://github.com/zitadel/zitadel.git . \
+    && test "$(git rev-parse HEAD)" = b09dcc6d75c66d0d1f115b63b0a30db7ee0a98f1 \
     && corepack enable pnpm
 
 COPY infra/login/patches/dependencies.patch /tmp/

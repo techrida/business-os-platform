@@ -8,7 +8,7 @@ const { refresh, setLanguageCookie } = vi.hoisted(() => ({
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-vi.mock('@/lib/cookies', () => ({ setLanguageCookie }));
+vi.mock('@/lib/actions/language', () => ({ setLanguageCookie }));
 
 import { LanguageSwitcher } from './language-switcher';
 

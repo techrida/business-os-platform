@@ -1,11 +1,11 @@
 diff --git i/apps/login/src/components/login-otp.test.tsx w/apps/login/src/components/login-otp.test.tsx
-index ddc9da0..2aee3cc 100644
+index deb0964f2..63be22e6e 100644
 --- i/apps/login/src/components/login-otp.test.tsx
 +++ w/apps/login/src/components/login-otp.test.tsx
 @@ -35,24 +35,72 @@ describe("LoginOTP", () => {
      expect(getByTestId("code-text-input")).toHaveFocus();
    });
-
+ 
 -  test("should display translated fallback error when OTP verification request rejects", async () => {
 -    mockUpdateOrCreateSession.mockRejectedValueOnce(new Error("network down"));
 +  test("completes the real numeric field and sends one check even if the form is also submitted", async () => {
@@ -13,8 +13,8 @@ index ddc9da0..2aee3cc 100644
 +    mockUpdateOrCreateSession.mockImplementationOnce(
 +      () => new Promise((_, reject) => { rejectVerification = reject; }),
 +    );
-
-+    render(<LoginOTP host={null} method="time-based" requestId="request" sessionId="session" />);
+ 
++    render(<LoginOTP method="time-based" requestId="request" sessionId="session" />);
 +    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "verify.labels.code" });
 +    const form = input.form!;
 +
@@ -46,7 +46,7 @@ index ddc9da0..2aee3cc 100644
 +
 +  test("verifies formatted paste through the same TOTP check", async () => {
 +    mockUpdateOrCreateSession.mockResolvedValueOnce({ error: "Expired code" });
-     render(<LoginOTP host={null} method="time-based" />);
+     render(<LoginOTP method="time-based" />);
 -
 -    const input = screen.getByTestId("code-text-input");
 -    fireEvent.change(input, { target: { value: "123456" } });
@@ -62,17 +62,17 @@ index ddc9da0..2aee3cc 100644
 +      checks: expect.objectContaining({ totp: expect.objectContaining({ code: "012345" }) }),
 +    }));
 +  });
-
+ 
 -    fireEvent.click(submitButton);
 +  test("retains variable-length alphanumeric email codes and the resend action", async () => {
 +    mockUpdateOrCreateSession.mockResolvedValueOnce({}).mockResolvedValueOnce({}).mockResolvedValueOnce({ error: "Expired code" });
-+    render(<LoginOTP host={null} method="email" />);
++    render(<LoginOTP method="email" />);
 +    const resend = screen.getByRole("button", { name: "verify.resendCode" });
 +    await waitFor(() => expect(resend).toBeEnabled());
 +    fireEvent.click(resend);
 +    await waitFor(() => expect(mockUpdateOrCreateSession).toHaveBeenCalledTimes(2));
 +    await waitFor(() => expect(resend).toBeEnabled());
-
+ 
 -    await waitFor(() => {
 -      expect(screen.getByText("errors.couldNotVerifyCode")).toBeInTheDocument();
 -    });
@@ -86,20 +86,20 @@ index ddc9da0..2aee3cc 100644
 +      checks: expect.objectContaining({ otpEmail: expect.objectContaining({ code: "AB-43cd89" }) }),
 +    }));
    });
-
+ 
    test("should display translated fallback error when OTP challenge request rejects", async () => {
 diff --git i/apps/login/src/components/totp-register.test.tsx w/apps/login/src/components/totp-register.test.tsx
-index afc42c1..2e686ba 100644
+index 3acced174..6e8bb5789 100644
 --- i/apps/login/src/components/totp-register.test.tsx
 +++ w/apps/login/src/components/totp-register.test.tsx
 @@ -1,4 +1,6 @@
 -import { cleanup, render } from "@testing-library/react";
-+import { completeFlowOrGetUrl } from "@/lib/client";
-+import { verifyTOTP } from "@/lib/server/verify";
++import { completeFlowOrGetUrl } from "@/lib/actions/flow";
++import { verifyTOTP } from "@/lib/actions/verify";
 +import { cleanup, fireEvent, render, screen } from "@testing-library/react";
  import { afterEach, describe, expect, test, vi } from "vitest";
  import { TotpRegister } from "./totp-register";
-
+ 
 @@ -30,4 +32,17 @@ describe("TotpRegister", () => {
      const { getByTestId } = render(<TotpRegister uri="otpauth://totp/test" secret="SECRET" />);
      expect(getByTestId("code-text-input")).toHaveFocus();
@@ -119,7 +119,7 @@ index afc42c1..2e686ba 100644
 +  });
  });
 diff --git i/apps/login/test-setup.ts w/apps/login/test-setup.ts
-index f149f27..919e440 100644
+index f149f27ae..6c05b9de3 100644
 --- i/apps/login/test-setup.ts
 +++ w/apps/login/test-setup.ts
 @@ -1 +1,7 @@
