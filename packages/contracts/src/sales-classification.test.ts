@@ -9,8 +9,10 @@ it('normalizes HS input and validates root document classification', () => {
   for (const input of ['8471.30.00', '84713000'])
     expect(HsCodeInputSchema.parse(input)).toBe('84713000');
   expect(formatHsCode('84713000')).toBe('8471.30.00');
-  for (const input of ['12345', '1234567', '123456789'])
+  for (const input of ['123', '12345678901', '12-345'])
     expect(HsCodeInputSchema.safeParse(input).success).toBe(false);
+  expect(HsCodeInputSchema.parse('1234 5.67890')).toBe('1234567890');
+  expect(formatHsCode('1234567890')).toBe('1234.56.78.90');
   const body = {
     currency: 'NPR',
     lines: [
@@ -29,7 +31,7 @@ it('normalizes HS input and validates root document classification', () => {
     [CreateQuotationBodySchema, quote],
     [CreateProformaBodySchema, invoice],
   ] as const) {
-    expect(schema.safeParse(input).success).toBe(false);
+    expect(schema.parse(input).supplyType).toBe('mixed');
     expect(schema.parse({ ...input, supplyType: 'goods' }).supplyType).toBe('goods');
   }
   expect(
