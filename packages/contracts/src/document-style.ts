@@ -227,7 +227,7 @@ export type CompanyPhone = z.infer<typeof CompanyPhoneSchema>;
 export const CompanyProfileSchema = z.strictObject({
   displayName: text(120).nullable(),
   phones: z.array(CompanyPhoneSchema).max(MAX_COMPANY_PHONES),
-  email: emailInput(200).nullable(),
+  email: z.email().max(200).nullable(),
   website: text(200).nullable(),
   /** Printed with the footer next to the address; the PAN/VAT number is its own setting (`entity.pan_vat_no`). */
   panVatNo: NepalPanSchema.nullable(),
@@ -240,6 +240,9 @@ export const CompanyProfileSchema = z.strictObject({
   legacyLogoDataUrl: LogoDataUrlSchema.nullable().optional(),
 });
 export type CompanyProfile = z.infer<typeof CompanyProfileSchema>;
+
+/** The profile as an admin saves it: the same rules, with the whitespace around a typed or pasted email trimmed. */
+export const CompanyProfileInputSchema = CompanyProfileSchema.extend({ email: emailInput(200).nullable() });
 
 export const EMPTY_COMPANY_PROFILE: CompanyProfile = {
   displayName: null,
