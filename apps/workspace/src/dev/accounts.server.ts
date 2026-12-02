@@ -115,17 +115,20 @@ const NO_RETURN = ['/auth', '/dev', '/no-access', '/staff-only'];
 /** The page to open after a switch: a same-origin path and query (safeReturnTo), else Overview. */
 export function devSwitchReturnTo(raw: FormDataEntryValue | null): string {
   const path = safeReturnTo(typeof raw === 'string' ? raw : null);
-  // Compared decoded, as the router matches it: `/%61uth/login` is `/auth/login`. safeReturnTo has
-  // already refused anything whose layers do not decode within its limit.
-  let pathname = new URL(path, 'https://return.invalid').pathname;
+  // Compared at every decoded layer, normalised, as the router may match it: `/%61uth/login` is `/auth/login`,
+  // and `/x/..%2fauth/login` is too once decoded. The decoded text, not its re-encoded pathname, feeds the next
+  // round, so a space (`%20`) beside a literal `%` cannot keep the loop going. safeReturnTo has already refused
+  // anything whose layers do not decode within its limit.
+  let layer = new URL(path, 'https://return.invalid').pathname;
   for (let round = 0; ; round++) {
-    const decoded = decodePercentLayer(pathname);
+    const pathname = new URL(layer, 'https://return.invalid').pathname;
+    if (NO_RETURN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return '/';
+    const decoded = decodePercentLayer(layer);
     if (decoded === null) return '/';
-    if (decoded === pathname) break;
+    if (decoded === layer) return path;
     if (round >= 5) return '/';
-    pathname = new URL(decoded, 'https://return.invalid').pathname;
+    layer = decoded;
   }
-  return NO_RETURN.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ? '/' : path;
 }
 
 export async function switchDevelopmentAccount(

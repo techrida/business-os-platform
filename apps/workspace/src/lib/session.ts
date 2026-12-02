@@ -630,24 +630,61 @@ export function safeReturnTo(raw: string | null | undefined): string {
   return isLocalPathAtEveryDecoding(normalised) ? normalised : '/';
 }
 
+const ESCAPE_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
+
 /**
  * One layer of percent-decoding that keeps a literal `%` (one not followed by two hex digits, such as the
- * `%` that `%25` decodes to) as it is. Each run of escapes decodes as UTF-8; null when a run is not valid
- * UTF-8 (`%E0%A4`, `%C0%AF`), so such a value is refused rather than guessed at.
+ * `%` that `%25` decodes to) as it is. Each run of escapes decodes as UTF-8.
+ *
+ * In the path, a run that is not valid UTF-8 (`%E0%A4`, the overlong `/` `%C0%AF`) makes the answer null, so
+ * the value is refused rather than guessed at. In the query and fragment, which cannot change where a link
+ * goes, such a run is data (`?q=50%25cash` decodes to `?q=50%cash`, whose `%ca` is not an escape); only its
+ * ASCII escapes are decoded, so a control character or `/` hidden in it is still seen.
  */
 export function decodePercentLayer(value: string): string | null {
+  const cut = value.search(/[?#]/);
+  const path = cut === -1 ? value : value.slice(0, cut);
+  const rest = cut === -1 ? '' : value.slice(cut);
+  let decodedPath: string;
   try {
-    return value.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => decodeURIComponent(run));
+    decodedPath = path.replace(ESCAPE_RUN, (run) => decodeURIComponent(run));
   } catch {
     return null;
   }
+  const decodedRest = rest.replace(ESCAPE_RUN, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run.replace(/%[0-7][0-9A-Fa-f]/g, (escape) =>
+        String.fromCharCode(parseInt(escape.slice(1), 16)),
+      );
+    }
+  });
+  return decodedPath + decodedRest;
 }
 
-/** `isLocalPath` holds for the value and for each percent-decoded layer of it. */
+/** The value resolved against the fixed base, as a browser would: dot segments gone. Null if it leaves the base. */
+function normalisedPath(value: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(value, RETURN_TO_BASE);
+  } catch {
+    return null;
+  }
+  return url.origin === RETURN_TO_BASE ? url.pathname + url.search + url.hash : null;
+}
+
+/**
+ * `isLocalPath` holds for the value and for each percent-decoded layer of it, each as written and as normalised.
+ * A layer is normalised too because a separator that appears only after decoding can meet a `..`: the layer
+ * `/a/..//evil` (from `/a/..%2f%2fevil`) normalises to `//evil`.
+ */
 function isLocalPathAtEveryDecoding(value: string): boolean {
   let layer = value;
   for (let round = 0; ; round++) {
     if (!isLocalPath(layer)) return false;
+    const normal = normalisedPath(layer);
+    if (normal === null || !isLocalPath(normal)) return false;
     const decoded = decodePercentLayer(layer);
     if (decoded === null) return false;
     if (decoded === layer) return true;
