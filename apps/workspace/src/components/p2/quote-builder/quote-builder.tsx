@@ -1,5 +1,7 @@
 'use client';
 
+import { validateSalesLines } from '@/lib/sales-line-validation';
+import type { SalesLineOptions } from '@bos/contracts';
 import type { TermPreset } from '@bos/contracts';
 import { Dec, formatMoney } from '@bos/locale';
 import { unstable_rethrow, useRouter } from 'next/navigation';
@@ -15,6 +17,7 @@ import {
 
 import { Alert } from '@/components/ui/alert';
 import { Button, LinkButton } from '@/components/ui/button';
+import { SupplyTypePicker, supplyLabels } from '../supply-type-picker';
 import { Card } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -177,6 +180,7 @@ export function QuoteBuilder({
   context,
   contacts,
   createContact = null,
+  options,
   taxCodes,
   paymentTerms,
   termPresets,
@@ -198,6 +202,7 @@ export function QuoteBuilder({
   contacts: readonly ContactOption[] | null;
   /** When set, the Contact picker's last row adds a contact to the customer and chooses it. */
   createContact?: ContactCreate | null;
+  options?: SalesLineOptions | null | undefined;
   taxCodes: readonly TaxCode[] | null;
   paymentTerms: readonly PaymentTerm[] | null;
   /** Saved term sets for the Terms fields; null when they could not be loaded (no dropdown is shown). */
@@ -222,6 +227,7 @@ export function QuoteBuilder({
   const [rowVersion, setRowVersion] = useState(target.mode === 'edit' ? target.expectedVersion : 0);
   // Kept when the outcome is unknown (the action threw), rotated by the action after a definite 4xx.
   const [key, setKey] = useState(idempotencyKey);
+  const [lockedType, setLockedType] = useState(target.mode === 'edit' ? initial.supplyType : null);
   const [saved, setSaved] = useState(() => JSON.stringify(initial));
   const [pricedIssueDate, setPricedIssueDate] = useState(initial.issueDate);
   const [amountDrafts, setAmountDrafts] = useState<Record<string, AmountDraft>>({});
@@ -320,6 +326,7 @@ export function QuoteBuilder({
     pricedIssueDate,
     values.issueDate,
     values.currency,
+    values.supplyType,
     values.discountMode,
     // Blur pads `100` to `100.00`; the same amount must not look like a new price request.
     values.discountValue.includes('.')
@@ -328,6 +335,8 @@ export function QuoteBuilder({
     values.lines.map((l) => [
       l.description,
       l.uom,
+      l.kind,
+      l.hsCode,
       l.quantity,
       l.unitPrice,
       l.taxCodeId,
@@ -517,6 +526,15 @@ export function QuoteBuilder({
   }
 
   async function save() {
+    if (!values.supplyType) {
+      setErrors({ supplyType: 'Choose a supply type.' });
+      return;
+    }
+    const classificationErrors = validateSalesLines(values.lines, values.supplyType, options);
+    if (Object.keys(classificationErrors).length) {
+      setErrors(classificationErrors);
+      return;
+    }
     if (busy || !checkCurrency() || !checkSchedule()) return;
     setBusy('save');
     setErrors({});
@@ -542,6 +560,7 @@ export function QuoteBuilder({
       }
       if (res.ok) {
         setRowVersion(res.version);
+        setLockedType(values.supplyType);
         setSaved(JSON.stringify(values));
         setPricedIssueDate(values.issueDate);
         setScheduleAttempted(false);
@@ -723,6 +742,15 @@ export function QuoteBuilder({
         ) : null}
 
         <Card className={styles.contextCard}>
+          {lockedType ? (
+            <small>{supplyLabels[lockedType]}</small>
+          ) : (
+            <SupplyTypePicker
+              value={values.supplyType ?? ''}
+              onChange={set('supplyType')}
+              error={errors['supplyType']}
+            />
+          )}
           {context}
           <Field
             label="Contact"
@@ -815,6 +843,8 @@ export function QuoteBuilder({
           <LinesSection
             lines={values.lines}
             currency={values.currency}
+            options={options}
+            supplyType={values.supplyType}
             taxCodes={taxCodes}
             lineAmounts={lineAmounts}
             totals={

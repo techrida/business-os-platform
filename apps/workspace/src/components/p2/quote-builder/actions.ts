@@ -1,5 +1,6 @@
 'use server';
 
+import { salesLineErrors } from '@/lib/sales-line-errors';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -171,6 +172,9 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
       created = await api.createQuotation(session, parsed.data, key);
     } catch (err) {
       const f = describeQuoteFailure(err, 'save');
+      const fieldErrors = salesLineErrors(err);
+      if (Object.keys(fieldErrors).length)
+        return withKey(invalid('Check the highlighted fields.', fieldErrors));
       return { ok: false, kind: f.kind, message: f.message, key: nextKey(err, key) };
     }
     revalidatePath('/quotations');
@@ -193,6 +197,9 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
     return { ok: true, version: saved.version };
   } catch (err) {
     const f = describeQuoteFailure(err, 'save');
+    const fieldErrors = salesLineErrors(err);
+    if (Object.keys(fieldErrors).length)
+      return withKey(invalid('Check the highlighted fields.', fieldErrors));
     return { ok: false, kind: f.kind, message: f.message };
   }
 }

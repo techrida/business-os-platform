@@ -1,11 +1,15 @@
 'use client';
 
+import {
+  LineClassificationFields,
+  type ClassificationProps,
+} from '@/components/p2/line-classification-fields';
 import type { Currency, TaxCode } from '@bos/contracts';
 import { useRef, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { Field, Select } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { MoneyInput, QuantityInput } from '@/components/ui/number-input';
 
@@ -44,13 +48,15 @@ export function useLines(initial: number = 1): {
 export function LinesEditor({
   lines,
   currency,
+  options,
+  supplyType,
   taxCodes,
   errors,
   onChange,
   onAdd,
   onRemove,
   layout,
-}: {
+}: ClassificationProps & {
   lines: readonly LineValues[];
   currency: Currency;
   /** null when the list failed to load. */
@@ -61,10 +67,12 @@ export function LinesEditor({
   onRemove: (key: string) => void;
   layout?: 'invoice';
 }) {
+  const extraColumns =
+    supplyType === 'mixed' || (supplyType === 'goods' && options?.hsMode !== 'off');
   const noTax = taxCodes === null || taxCodes.length === 0;
   return (
     <div
-      className={[styles.editor, layout === 'invoice' ? styles.invoice : undefined]
+      className={[styles.editor, layout === 'invoice' && !extraColumns ? styles.invoice : undefined]
         .filter(Boolean)
         .join(' ')}
     >
@@ -83,7 +91,7 @@ export function LinesEditor({
         <div className={styles.head} aria-hidden="true">
           <span>#</span>
           <span className={styles.headFields}>
-            <span>Description</span>
+            <span>Title</span>
             <span>Unit</span>
             <span>Quantity</span>
             <span>Unit price ({currency})</span>
@@ -111,32 +119,14 @@ export function LinesEditor({
                 {no}
               </span>
               <div className={styles.fields}>
-                <Field
-                  label={label('Description')}
-                  error={e('description')}
-                  className={styles.wide ?? ''}
-                >
-                  {(control) => (
-                    <Textarea
-                      rows={2}
-                      maxLength={500}
-                      value={line.description}
-                      onChange={(ev) => onChange(line.key, { description: ev.target.value })}
-                      {...control}
-                    />
-                  )}
-                </Field>
-                <Field label={label('Unit')} error={e('uom')}>
-                  {(control) => (
-                    <Input
-                      maxLength={20}
-                      placeholder="pcs, hrs, lot"
-                      value={line.uom}
-                      onChange={(ev) => onChange(line.key, { uom: ev.target.value })}
-                      {...control}
-                    />
-                  )}
-                </Field>
+                <LineClassificationFields
+                  options={options}
+                  supplyType={supplyType}
+                  line={line}
+                  change={(patch) => onChange(line.key, patch)}
+                  error={e}
+                  suffix={` (line ${no})`}
+                />
                 <Field label={label('Quantity')} error={e('quantity')}>
                   {(control) => (
                     // No min: a line needs a quantity above zero, so the box flags 0 as the server does.

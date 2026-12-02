@@ -45,6 +45,7 @@ function form(over: Record<string, string> = {}): FormData {
   const all: Record<string, string> = {
     customerId: CUSTOMER,
     currency: 'NPR',
+    supplyType: 'service',
     manualReason: 'Work done before the order was confirmed.',
     dueDate: '2026-12-08',
     lines: JSON.stringify([LINE]),
@@ -99,6 +100,7 @@ describe('createManualInvoiceAction', () => {
     expect(JSON.parse(init.body as string)).toEqual({
       customerId: CUSTOMER,
       currency: 'NPR',
+      supplyType: 'service',
       manualReason: 'Work done before the order was confirmed.',
       dueDate: '2026-12-08',
       lines: [
@@ -127,6 +129,7 @@ describe('createManualInvoiceAction', () => {
       'dueDate',
       'lines',
       'manualReason',
+      'supplyType',
     ]);
   });
 

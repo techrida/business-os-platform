@@ -1,3 +1,4 @@
+import { formatHsCode } from '@bos/contracts';
 import { formatPhoneForPrint, type CustomerInvoiceView, type PortalDisplay } from '@bos/contracts';
 import { amountInWords, bsLongOfDay, formatBsLong } from '@bos/locale';
 
@@ -46,6 +47,16 @@ export function InvoiceView({
     ? { numberSystems: view.format.numberSystems, dateFormat: view.format.dateFormat }
     : (display ?? DEFAULT_PORTAL_DISPLAY);
   const { money: formatAmount, day: formatDay } = displayFormat(effective);
+  const type = view.supplyType;
+  const typeLabel =
+    type === 'goods'
+      ? 'Goods'
+      : type === 'service'
+        ? 'Services'
+        : type === 'mixed'
+          ? 'Goods and services'
+          : null;
+  const showHs = view.lines.some((line) => line.hsCode);
   const money = (amount: string) => formatAmount(amount, view.currency);
   const look = settlement ? SETTLEMENT_LOOK[settlement.settlement] : null;
   const wording = WORDING[view.kind];
@@ -130,6 +141,7 @@ export function InvoiceView({
               {KIND_LABEL[view.kind]}
               <span className={styles.visuallyHidden}> {view.number}</span>
             </h1>
+            {typeLabel && <small>{typeLabel}</small>}
           </header>
 
           <div className={styles.billing}>
@@ -183,6 +195,7 @@ export function InvoiceView({
                     #
                   </th>
                   <th scope="col">Description</th>
+                  {showHs && <th scope="col">HS code</th>}
                   <th scope="col" className={styles.num}>
                     Unit price
                   </th>
@@ -199,6 +212,7 @@ export function InvoiceView({
                   <tr key={line.lineNo}>
                     <td className={`${styles.num} ${styles.lineNo}`}>{line.lineNo}</td>
                     <td className={styles.description}>{line.description}</td>
+                    {showHs && <td>{line.hsCode ? formatHsCode(line.hsCode) : '—'}</td>}
                     <td className={styles.num}>
                       <span className={styles.cellLabel}>Unit price</span>
                       <span>{money(line.unitPrice)}</span>

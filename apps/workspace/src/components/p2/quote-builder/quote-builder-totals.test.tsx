@@ -60,6 +60,7 @@ const preview: PreviewResult = {
 function initial(): BuilderValues {
   return {
     ...emptyValues({ currency: 'NPR', issueDate: '2026-11-19', validUntil: '2026-12-04' }),
+    supplyType: 'service',
     lines: [
       {
         key: 'l1',
@@ -249,6 +250,7 @@ describe('quotation discount: percent and amount side by side (FX5 #5)', () => {
   // Line base 5,000.00: 2 x 2,000.00 + 1 x 1,000.00. Removing line 2 leaves 4,000.00.
   const pairInitial = (): BuilderValues => ({
     ...emptyValues({ currency: 'NPR', issueDate: '2026-11-19', validUntil: '2026-12-04' }),
+    supplyType: 'service',
     lines: [line('l1', 'Design', '2', '2000.00'), line('l2', 'Support', '1', '1000.00')],
   });
 

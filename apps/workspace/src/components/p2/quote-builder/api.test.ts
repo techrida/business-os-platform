@@ -27,6 +27,7 @@ const session: Session = {
 };
 
 const created = {
+  supplyType: null,
   id: QID,
   number: 'QT-2082-0042',
   customerId: OTHER,
@@ -40,6 +41,7 @@ const created = {
 };
 
 const body = {
+  supplyType: 'goods' as const,
   opportunityId: OTHER,
   currency: 'NPR' as const,
   issueDate: '2026-11-08',

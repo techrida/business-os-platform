@@ -1,3 +1,4 @@
+import { formatHsCode } from '@bos/contracts';
 import { formatPhoneForPrint, type InvoiceDetail, type InvoiceKind } from '@bos/contracts';
 import { useId, type ReactNode } from 'react';
 
@@ -53,6 +54,8 @@ function DateText({ iso, bs, format }: { iso: string; bs: string | null; format:
  *
  * Every figure is a string the server sent: this file formats, it never adds or rounds.
  */
+const supplyLabels = { goods: 'Goods', service: 'Services', mixed: 'Goods and services' };
+
 export function InvoiceDocument({
   detail,
   customerName,
@@ -71,6 +74,7 @@ export function InvoiceDocument({
   const titleId = useId();
   const { invoice, lines, taxSummary } = detail;
   const { currency, totals, seller, buyer } = invoice;
+  const showHs = lines.some((line) => line.hsCode);
   const amount = (value: string) => money(value, currency, format.numberSystems);
   const days = daysToPay(invoice.issueDate, invoice.dueDate);
   const words = totalInWords(totals.total, currency, format.numberSystems);
@@ -134,6 +138,7 @@ export function InvoiceDocument({
             <h2 id={titleId} className={styles.title}>
               {TITLES[invoice.kind]}
             </h2>
+            {invoice.supplyType && <small>{supplyLabels[invoice.supplyType]}</small>}
             <InvoiceStatusBadge status={invoice.status} />
           </div>
         </header>
@@ -197,6 +202,11 @@ export function InvoiceDocument({
               <th scope="col" role="columnheader">
                 Description
               </th>
+              {showHs && (
+                <th scope="col" role="columnheader">
+                  HS code
+                </th>
+              )}
               <th scope="col" role="columnheader">
                 Unit
               </th>
@@ -220,6 +230,11 @@ export function InvoiceDocument({
                 <td role="cell" className={styles.description} data-label="Description">
                   {line.description}
                 </td>
+                {showHs && (
+                  <td role="cell" data-label="HS code">
+                    {line.hsCode ? formatHsCode(line.hsCode) : '—'}
+                  </td>
+                )}
                 <td role="cell" data-label="Unit">
                   {line.uom}
                 </td>

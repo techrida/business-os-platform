@@ -23,6 +23,7 @@ export const INVOICE_ID = '1f8fad5b-d9cb-469f-a165-70867728950e';
 export function sampleInvoice(over: Partial<CustomerInvoiceView> = {}): CustomerInvoiceView {
   return {
     id: INVOICE_ID,
+    supplyType: null,
     kind: 'tax_invoice',
     number: 'INV-2083/84-00001',
     issueDate: '2026-11-08',
@@ -43,6 +44,9 @@ export function sampleInvoice(over: Partial<CustomerInvoiceView> = {}): Customer
       {
         lineNo: 1,
         description: 'Managed switch, 48 port',
+        kind: null,
+        hsCode: null,
+        hsDescription: null,
         uom: 'pcs',
         quantity: '4.0000',
         unitPrice: '470000.00',

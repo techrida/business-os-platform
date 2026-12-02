@@ -47,6 +47,7 @@ async function mount(
     <ManualInvoiceForm
       action={action}
       customers={customers}
+      options={{ titles: [], defaults: [], units: ['pcs'], hsMode: 'off', hsCodes: [] }}
       taxCodes={[]}
       enabledCurrencies={['NPR']}
       idempotencyKey="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -298,6 +299,9 @@ describe('the discount percent and amount', () => {
       });
     });
     const { box, form, container } = await mount(action);
+    await click(container.querySelector('input[value="service"]'));
+    await fill(box('Unit (line'), 'pcs');
+    await blur(box('Unit (line'));
     await fill(box('Unit price (NPR)'), '5000');
     await fill(box('Discount %'), '10');
     await submit(container);

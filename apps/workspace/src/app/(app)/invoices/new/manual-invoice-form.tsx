@@ -1,6 +1,12 @@
 'use client';
 
+import { documentLine } from './lines';
+
+import { validateSalesLines } from '@/lib/sales-line-validation';
+import type { SalesLineOptions } from '@bos/contracts';
 import type { Currency, TaxCode } from '@bos/contracts';
+import { SupplyTypePicker } from '@/components/p2/supply-type-picker';
+import type { SupplyType } from '@bos/contracts';
 import { Dec, formatMoney, plainAmount } from '@bos/locale';
 import { type ReactNode, useActionState, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -103,6 +109,7 @@ export function ManualInvoiceForm({
   customers,
   customersCutOff = false,
   search = searchCustomers,
+  options,
   taxCodes,
   enabledCurrencies,
   idempotencyKey,
@@ -114,6 +121,7 @@ export function ManualInvoiceForm({
   customersCutOff?: boolean;
   /** Where a cut-off list's matches come from; the BFF route by default. */
   search?: CustomerSearcher;
+  options?: SalesLineOptions | null | undefined;
   taxCodes: readonly TaxCode[] | null;
   /** The company's switched-on currencies (`currency.enabled`), read once by the page. */
   enabledCurrencies: readonly Currency[];
@@ -126,6 +134,7 @@ export function ManualInvoiceForm({
     key: idempotencyKey,
     errors: {},
   });
+  const [supplyType, setSupplyType] = useState<SupplyType | ''>('mixed');
   const [customerId, setCustomerId] = useState('');
   const [customerOpen, setCustomerOpen] = useState(false);
   // The customers the picker knows: the page's list plus whatever a search of a cut-off list has found since.
@@ -208,7 +217,8 @@ export function ManualInvoiceForm({
   }, [state]);
 
   const numberSystems = useNumberSystems();
-  const errors = state.errors;
+  const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
+  const errors = { ...state.errors, ...localErrors };
   const customer = known.find((c) => c.id === customerId);
   const discount = parseDiscount(discountMode, discountValue);
   // The side typed last is the one posted; the other is worked out from it and the subtotal, so a
@@ -239,9 +249,27 @@ export function ManualInvoiceForm({
   };
 
   return (
-    <form ref={formRef} action={formAction} noValidate className={styles.form}>
+    <form
+      onSubmit={(event) => {
+        const next = validateSalesLines(lines, supplyType, options);
+        if (!supplyType) next.supplyType = 'Choose a supply type.';
+        setLocalErrors(next);
+        if (Object.keys(next).length) event.preventDefault();
+      }}
+      ref={formRef}
+      action={formAction}
+      noValidate
+      className={styles.form}
+    >
+      <SupplyTypePicker value={supplyType} onChange={setSupplyType} error={errors['supplyType']} />
       <input type="hidden" name="idempotencyKey" value={state.key} />
-      <input type="hidden" name="lines" value={JSON.stringify(lines)} />
+      <input
+        type="hidden"
+        name="lines"
+        value={JSON.stringify(
+          lines.map((line) => documentLine(line, supplyType, options?.hsMode !== 'off')),
+        )}
+      />
 
       <PageHeader
         title="Create Invoice"
@@ -433,6 +461,8 @@ export function ManualInvoiceForm({
         <LinesEditor
           lines={lines}
           currency={currency}
+          options={options}
+          supplyType={supplyType}
           taxCodes={taxCodes}
           errors={errors}
           onChange={setLine}

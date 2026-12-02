@@ -1,3 +1,4 @@
+import { salesLineErrors } from '@/lib/sales-line-errors';
 import { randomUUID } from 'node:crypto';
 
 import { describeBillingFailure, keyAfterFailure } from '@/lib/api-billing';
@@ -43,7 +44,7 @@ export function failureState(
   const failure = describeBillingFailure(err);
   return {
     key: keyAfterFailure(err, key),
-    errors: {},
+    errors: salesLineErrors(err),
     error: words?.(failure) ?? failure.message,
     ...(failure.reload ? { reload: true } : {}),
   };

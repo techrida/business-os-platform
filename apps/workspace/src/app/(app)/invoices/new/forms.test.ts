@@ -245,9 +245,11 @@ describe('parseDiscount', () => {
 });
 
 it('omits kind and stale HS on a service invoice even after changing the document type', () => {
-  const out = parseManualInvoice(values({lines:[{...goodLine,kind:'goods',hsCode:'85176200'}]}));
+  const out = parseManualInvoice(
+    values({ lines: [{ ...goodLine, kind: 'goods', hsCode: '85176200' }] }),
+  );
   expect(out.ok).toBe(true);
-  if(out.ok) {
+  if (out.ok) {
     expect(out.data.lines[0]).not.toHaveProperty('kind');
     expect(out.data.lines[0]).not.toHaveProperty('hsCode');
   }

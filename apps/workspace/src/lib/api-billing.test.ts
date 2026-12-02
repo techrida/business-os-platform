@@ -53,6 +53,7 @@ const lastCall = () => mocks.apiFetch.mock.calls.at(-1) as [unknown, string, Req
 function invoiceDetail(over: Record<string, unknown> = {}) {
   return {
     invoice: {
+      supplyType: null,
       id: ID,
       kind: 'tax_invoice',
       status: 'draft',
@@ -97,6 +98,7 @@ function invoiceDetail(over: Record<string, unknown> = {}) {
 function salesOrderDetail() {
   return {
     order: {
+      supplyType: null,
       id: ID,
       number: 'SO-2083/84-00001',
       fiscalYear: '2083/84',
@@ -327,6 +329,7 @@ describe('commands', () => {
       {
         customerId: CUSTOMER,
         currency: 'NPR',
+        supplyType: 'service',
         manualReason: 'Legacy contract',
         lines: [
           { description: 'Setup', uom: 'job', quantity: '1', unitPrice: '1000.00', taxCodeId: TAX },
@@ -343,7 +346,13 @@ describe('commands', () => {
     expect(headers['content-type']).toBe('application/json');
     // The form sends no number, no date and no totals: the server owns them.
     const sent = JSON.parse(init.body as string) as Record<string, unknown>;
-    expect(Object.keys(sent).sort()).toEqual(['currency', 'customerId', 'lines', 'manualReason']);
+    expect(Object.keys(sent).sort()).toEqual([
+      'currency',
+      'customerId',
+      'lines',
+      'manualReason',
+      'supplyType',
+    ]);
   });
 
   it('refuses a key that is not ours without calling the API', async () => {

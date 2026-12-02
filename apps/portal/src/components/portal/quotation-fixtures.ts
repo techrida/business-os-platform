@@ -24,6 +24,7 @@ export function sampleListItem(
 
 export function sampleView(over: Partial<CustomerQuotationView> = {}): CustomerQuotationView {
   return {
+    supplyType: null,
     id: '0f8fad5b-d9cb-469f-a165-70867728950e',
     number: 'QT-2082-0042',
     revisionNo: 2,
@@ -58,6 +59,9 @@ export function sampleView(over: Partial<CustomerQuotationView> = {}): CustomerQ
       {
         lineNo: 1,
         description: 'Managed switch, 48 port',
+        kind: null,
+        hsCode: null,
+        hsDescription: null,
         uom: 'pcs',
         quantity: '2',
         unitPrice: '1200.00',
@@ -66,6 +70,9 @@ export function sampleView(over: Partial<CustomerQuotationView> = {}): CustomerQ
       {
         lineNo: 2,
         description: 'Cabling and termination',
+        kind: null,
+        hsCode: null,
+        hsDescription: null,
         uom: 'lot',
         quantity: '1',
         unitPrice: '800.00',

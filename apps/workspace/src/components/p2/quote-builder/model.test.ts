@@ -24,6 +24,7 @@ const TAX = '33333333-3333-4333-8333-333333333333';
 
 function filled(): BuilderValues {
   const v = emptyValues({ currency: 'NPR', issueDate: '2026-11-08', validUntil: '2026-12-08' });
+  v.supplyType = 'service';
   v.lines = [
     {
       key: 'l1',

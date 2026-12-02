@@ -36,6 +36,7 @@ const create = { mode: 'create', opportunityId: OPP, idempotencyKey: KEY } as co
 
 function values(): BuilderValues {
   const v = emptyValues({ currency: 'NPR', issueDate: '2026-11-08', validUntil: '2026-12-08' });
+  v.supplyType = 'service';
   v.lines = [
     { key: 'l1', description: 'Work', uom: 'lot', quantity: '1', unitPrice: '100', taxCodeId: TAX },
   ];

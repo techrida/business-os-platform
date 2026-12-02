@@ -71,7 +71,8 @@ export interface ComboboxProps {
   id?: string;
   /** A search icon inside the box, right-aligned: the cue that this field searches (UIP-FORM-009). */
   searchIcon?: boolean;
-  maxLength?: number;
+  inlineEdit?: { text: string; onType: (text: string) => void; multiline?: boolean };
+  maxLength?: number | undefined;
   /** Keep the options in the order given instead of sorting them by name. */
   keepOrder?: boolean;
   /**
@@ -143,6 +144,7 @@ export function Combobox({
   invalid,
   id,
   searchIcon = false,
+  inlineEdit,
   maxLength,
   name,
   keepOrder = false,
@@ -163,6 +165,7 @@ export function Combobox({
   const listId = `${base}-list`;
   const optionId = (id: string) => `${base}-o-${id}`;
   const rootRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const internalInputRef = useRef<HTMLInputElement>(null);
   const popoverRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -222,9 +225,7 @@ export function Combobox({
   // Keep the highlighted option in view as the arrows move.
   useEffect(() => {
     if (!open || live === null) return;
-    listRef.current
-      ?.querySelector<HTMLElement>(`[id="${optionId(live)}"]`)
-      ?.scrollIntoView?.({ block: 'nearest' });
+    document.getElementById(optionId(live))?.scrollIntoView?.({ block: 'nearest' });
     // optionId is a pure function of base and the id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, live]);
@@ -250,7 +251,7 @@ export function Combobox({
     onOpenChange(true);
   };
 
-  function onInput(e: ChangeEvent<HTMLInputElement>) {
+  function onInput(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const text = e.target.value;
     setQuery(text);
     onInputChange?.(text);
@@ -268,10 +269,10 @@ export function Combobox({
     setActiveId(text.trim() === '' || defaultActive === 'add' ? null : first);
     onOpenChange(true);
     // An emptied box means "nobody", not "keep the old name hidden behind a blank".
-    if (text === '' && value !== '') onChange('');
+    if (!inlineEdit && text === '' && value !== '') onChange('');
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
     switch (e.key) {
       case 'ArrowDown':
@@ -298,6 +299,7 @@ export function Combobox({
         }
         break;
       case 'Enter':
+        if (inlineEdit?.multiline && (e.shiftKey || !open)) return;
         // Swallowed while the list is open (and always, outside free-text mode): Enter in a field must not submit
         // the form behind the list. A free-text field with its list closed submits as a plain input does.
         if (open || !freeText) e.preventDefault();
@@ -312,6 +314,7 @@ export function Combobox({
         }
         break;
       case 'Tab':
+        if (inlineEdit && searching !== null) inlineEdit.onType(searching);
         if (open) close();
         break;
       default:
@@ -321,7 +324,11 @@ export function Combobox({
   const closedRole = showDescriptionWhenClosed && !focused ? selected?.description : undefined;
   const text = freeText
     ? inputValue
-    : (query ?? (closedRole ? `${selected?.label ?? ''} ${closedRole}` : (selected?.label ?? '')));
+    : (query ??
+      (closedRole
+        ? `${selected?.label ?? ''} ${closedRole}`
+        : (inlineEdit?.text ?? selected?.label ?? '')));
+  const Control = inlineEdit?.multiline ? 'textarea' : 'input';
   const announcement = open
     ? resultsAnnouncement(layout.flat.length, options.length, {
         empty: emptyText,
@@ -342,18 +349,25 @@ export function Combobox({
         ) {
           return;
         }
+        if (inlineEdit && searching !== null) inlineEdit.onType(searching);
         if (open || query !== null) close();
         if (value === '' && text === '') onBlurEmpty?.();
       }}
     >
-      <input
-        ref={internalInputRef}
-        type="text"
+      <Control
+        ref={(node: HTMLInputElement | HTMLTextAreaElement | null) => {
+          internalInputRef.current = node instanceof HTMLInputElement ? node : null;
+          textareaRef.current = node instanceof HTMLTextAreaElement ? node : null;
+        }}
         id={id}
         maxLength={maxLength}
         name={freeText ? name : undefined}
         role="combobox"
-        className={[styles.input, closedRole ? styles.inputOverlaid : undefined]
+        className={[
+          styles.input,
+          inlineEdit || searchIcon ? styles.withIcon : undefined,
+          closedRole ? styles.inputOverlaid : undefined,
+        ]
           .filter(Boolean)
           .join(' ')}
         value={text}
@@ -382,7 +396,13 @@ export function Combobox({
           if (!open) openList(null, selected && ids.includes(selected.id) ? selected.id : null);
         }}
       />
-      {searchIcon ? <Icon name="search" size={18} className={styles.searchIcon} /> : null}
+      {searchIcon || inlineEdit ? (
+        <Icon
+          name={inlineEdit ? 'chevron-down' : 'search'}
+          size={18}
+          className={styles.searchIcon}
+        />
+      ) : null}
       {closedRole ? (
         // The same words as the box, with the role muted (an input cannot style part of its text).
         <span className={styles.overlay} aria-hidden="true">
@@ -391,17 +411,20 @@ export function Combobox({
         </span>
       ) : null}
       {name && !freeText ? (
-        <input type="hidden" name={name} value={value} disabled={disabled} />
+        <input type="hidden" name={name} value={inlineEdit?.text ?? value} disabled={disabled} />
       ) : null}
       <div className="sr-only" role="status" aria-live="polite">
         {announcement}
       </div>
       <Popover
         ref={popoverRef}
-        triggerRef={internalInputRef}
+        triggerRef={inlineEdit?.multiline ? textareaRef : internalInputRef}
         isOpen={open}
         onOpenChange={(next) => {
-          if (!next) close();
+          if (!next) {
+            if (inlineEdit && searching !== null) inlineEdit.onType(searching);
+            close();
+          }
         }}
         isNonModal
         className={`${selectStyles.popover ?? ''} ${styles.popover ?? ''}`}

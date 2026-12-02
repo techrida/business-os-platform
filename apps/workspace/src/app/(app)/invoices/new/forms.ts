@@ -13,6 +13,7 @@ import {
 import { NO_SPACES, USE_A_POINT, hasInnerSpace, hasStrayComma, plainAmount } from '@bos/locale';
 
 import {
+  documentLine,
   isGuid,
   parseCreditLines,
   parseLines,
@@ -49,6 +50,7 @@ export const DISCOUNT_MODES = ['none', 'pct', 'amount'] as const;
 export type DiscountMode = (typeof DISCOUNT_MODES)[number];
 
 export interface ManualInvoiceValues {
+  supplyType?: string;
   customerId: string;
   currency: Currency;
   manualReason: string;
@@ -113,6 +115,7 @@ export function parseManualInvoice(
   enabled: readonly Currency[] = CURRENCIES,
 ): Parsed<CreateManualInvoiceBody> {
   const errors: FieldErrors = {};
+  if (!values.supplyType) errors['supplyType'] = 'Choose a supply type.';
   const manualReason = values.manualReason.trim();
   const dueDate = values.dueDate.trim();
   if (!isGuid(values.customerId)) errors['customerId'] = 'Choose the customer.';
@@ -132,11 +135,12 @@ export function parseManualInvoice(
     errors['dueDate'] = 'Enter a real date, or leave it blank.';
   const discount = parseDiscount(values.discountMode, values.discountValue);
   if (!discount.ok) errors['discount'] = discount.error;
-  const lines = parseLines(values.lines);
+  const lines = parseLines(values.lines.map((line) => documentLine(line, values.supplyType)));
   if (!lines.ok) Object.assign(errors, lines.errors);
   if (Object.keys(errors).length > 0 || !lines.ok || !discount.ok) return { ok: false, errors };
 
   const body = {
+    supplyType: values.supplyType,
     customerId: values.customerId,
     currency: values.currency,
     manualReason,

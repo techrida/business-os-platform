@@ -1,6 +1,8 @@
 // Pure rules shared by the client, server actions and tests. Milestone amounts depend on the
 // server's final total. Pricing itself stays on the server.
 import {
+  type SupplyKind,
+  type SupplyType,
   formatPaymentPercentUnits,
   FULL_PAYMENT_PERCENT_UNITS,
   NonNegativeDecimalString,
@@ -38,6 +40,8 @@ export function currencyProblem(
 export type DiscountMode = 'none' | 'pct' | 'amount';
 
 export interface LineValues {
+  kind?: SupplyKind | null;
+  hsCode?: string | null;
   /** Local identity for React keys and focus; never sent. */
   key: string;
   description: string;
@@ -63,6 +67,7 @@ export interface MilestoneValues {
 }
 
 export interface BuilderValues {
+  supplyType?: SupplyType | '';
   contactId: string;
   currency: Currency;
   issueDate: string;
@@ -86,6 +91,7 @@ export function emptyValues(
   init: { currency?: Currency; issueDate?: string; validUntil?: string } = {},
 ): BuilderValues {
   return {
+    supplyType: 'mixed',
     contactId: '',
     currency: init.currency ?? 'NPR',
     issueDate: init.issueDate ?? '',
@@ -329,6 +335,7 @@ export function toContent(v: BuilderValues, mode: 'create' | 'update' = 'create'
       ? undefined
       : ({ mode: v.discountMode, value: plainNumber(v.discountValue) } as const);
   const content = {
+    supplyType: v.supplyType || undefined,
     contactId: opt(v.contactId) ?? blank,
     currency: v.currency,
     issueDate: v.issueDate,
@@ -349,6 +356,10 @@ export function toContent(v: BuilderValues, mode: 'create' | 'update' = 'create'
         : blank,
     discount: discount ?? blank,
     lines: v.lines.map((l) => ({
+      ...(v.supplyType === 'mixed' && l.kind ? { kind: l.kind } : {}),
+      ...((v.supplyType === 'goods' || (v.supplyType === 'mixed' && l.kind === 'goods')) && l.hsCode
+        ? { hsCode: l.hsCode }
+        : {}),
       description: l.description.trim(),
       uom: l.uom.trim(),
       quantity: plainNumber(l.quantity),
@@ -368,6 +379,7 @@ export function toContent(v: BuilderValues, mode: 'create' | 'update' = 'create'
 
 /** The slice of a version DTO the form is filled from (structural, so no runtime import). */
 export interface VersionLike {
+  supplyType?: SupplyType | null;
   contactId: string | null;
   currency: Currency;
   issueDate: string;
@@ -380,6 +392,8 @@ export interface VersionLike {
   deliveryTimeline: string | null;
   discount: { mode: 'pct' | 'amount'; value: string } | null;
   lines: readonly {
+    kind?: SupplyKind | null;
+    hsCode?: string | null;
     description: string;
     uom: string;
     quantity: string;
@@ -397,6 +411,7 @@ export interface VersionLike {
 
 export function valuesFromVersion(d: VersionLike): BuilderValues {
   return {
+    supplyType: d.supplyType ?? '',
     contactId: d.contactId ?? '',
     currency: d.currency,
     issueDate: d.issueDate,
@@ -410,6 +425,8 @@ export function valuesFromVersion(d: VersionLike): BuilderValues {
     discountMode: d.discount?.mode ?? 'none',
     discountValue: d.discount?.value ?? '',
     lines: d.lines.map((l, i) => ({
+      kind: l.kind ?? null,
+      hsCode: l.hsCode ?? null,
       key: `l${i + 1}`,
       description: l.description,
       uom: l.uom,

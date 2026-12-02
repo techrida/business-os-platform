@@ -73,6 +73,7 @@ async function mountBuilder(opts: {
     issueDate: '2026-11-19',
     validUntil: '2026-12-04',
   });
+  initial.supplyType = 'service';
   mounted = await mountForm(
     <QuoteBuilder
       target={opts.target ?? { mode: 'create', opportunityId: OPP }}

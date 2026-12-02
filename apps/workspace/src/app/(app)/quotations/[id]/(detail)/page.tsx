@@ -432,6 +432,7 @@ export default async function QuotationDetailPage({
                 </div>
               ) : null}
               <QuotationContents
+                supplyType={quotation.supplyType}
                 version={view}
                 paymentTermsName={paymentTermsName}
                 numberSystems={numberSystems}
