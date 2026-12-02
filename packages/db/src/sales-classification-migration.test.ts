@@ -190,3 +190,20 @@ it('backfills exact units by tenant without rewriting legacy snapshots',async()=
  await inTx(scope.organizationId,async c=>{await c.query(sql);});
  expect(await audits()).toBe(33);
 });
+it('preserves document types and reference identities and enforces the HS tuple',async()=>{
+ const reject=async(sql:string,params:unknown[]=[])=>expect(exec(scope,sql,params)).rejects.toMatchObject({code:'23514'});
+ await exec(scope,"UPDATE app.quotations SET supply_type='goods' WHERE id=$1",[quote.quotationId]);
+ for(const value of ['service',null]) await reject('UPDATE app.quotations SET supply_type=$2 WHERE id=$1',[quote.quotationId,value]);
+ await reject("INSERT INTO app.sales_orders(tenant_id, quotation_id, supply_type) VALUES($1,$2,'service')",[scope.tenantId,quote.quotationId]);
+ await reject("INSERT INTO app.invoices(tenant_id,sales_order_id,supply_type) VALUES($1,$2,'goods')",[scope.tenantId,order]);
+ await reject("INSERT INTO app.invoices(tenant_id,original_invoice_id,supply_type) VALUES($1,$2,'goods')",[scope.tenantId,invoice]);
+ for(const [table,id] of [['sales_orders',order],['invoices',invoice]]) await reject(`UPDATE app.${table} SET supply_type='goods' WHERE id=$1`,[id]);
+ await exec(scope,"INSERT INTO app.hs_codes(tenant_id,code,description) VALUES($1,'8471','Computers')",[scope.tenantId]);
+ for(const table of ['sales_units','hs_codes']){
+ await reject(`DELETE FROM app.${table} WHERE tenant_id=$1`,[scope.tenantId]);
+ await reject(`UPDATE app.${table} SET code='1234' WHERE tenant_id=$1`,[scope.tenantId]);
+ }
+ for(const [kind,code,description] of [['goods','8471',null],['goods',null,'Computer'],['service','8471','Computer'],[null,'8471','Computer']]){
+ await reject('UPDATE app.quotation_lines SET supply_kind=$1,hs_code=$2,hs_description=$3',[kind,code,description]);
+ }
+});
