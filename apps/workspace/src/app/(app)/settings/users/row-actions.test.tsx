@@ -92,7 +92,9 @@ it('an active person with an email shows every action live, each in its own slot
   expect(html).not.toContain('Keep locked');
   // Only Cancel invitation is off: an active person has no open invitation.
   expect(html.split('data-slot="cancel"')[0]).not.toContain('aria-disabled');
-  expect(slot(html, 'cancel')).toContain('aria-label="Cancel invitation for Asha · asha@example.test (unavailable)"');
+  expect(slot(html, 'cancel')).toContain(
+    'aria-label="Cancel invitation for Asha · asha@example.test (unavailable)"',
+  );
 });
 
 const NOT_INVITED = 'Only invitations that haven’t been accepted can be cancelled';

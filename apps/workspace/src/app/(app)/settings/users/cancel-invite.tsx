@@ -42,7 +42,9 @@ export function CancelInvite({
           }
           if (result.status === 'error') toast.error(result.message);
         } catch {
-          toast.error('Could not confirm the cancellation. Reload the page to see the current list.');
+          toast.error(
+            'Could not confirm the cancellation. Reload the page to see the current list.',
+          );
         }
         return false;
       }}

@@ -216,10 +216,7 @@ it('shows the reason when the invitation can no longer be cancelled', async () =
   await render([invitee]);
   await click('Cancel invitation');
   fetchMock.mockResolvedValueOnce(
-    Response.json(
-      { error: 'This person has already accepted their invitation.' },
-      { status: 409 },
-    ),
+    Response.json({ error: 'This person has already accepted their invitation.' }, { status: 409 }),
   );
   await click('Cancel invitation', host.querySelector('dialog footer')!);
   expect(host.querySelector('[role=alert]')?.textContent).toBe(

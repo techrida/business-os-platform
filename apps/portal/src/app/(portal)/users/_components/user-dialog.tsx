@@ -16,8 +16,7 @@ import { PortalDialog } from '../../projects/_components/portal-dialog';
 import styles from './users-admin.module.css';
 
 export type Action =
-  | { kind: 'invite' }
-  | { kind: 'role' | 'status' | 'cancel'; user: PortalCompanyUser };
+  { kind: 'invite' } | { kind: 'role' | 'status' | 'cancel'; user: PortalCompanyUser };
 
 const fields = [
   { name: 'givenName', label: 'First name', autoComplete: 'given-name' },

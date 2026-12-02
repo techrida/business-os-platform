@@ -934,7 +934,9 @@ export class SqlUsersStore extends UsersStore {
     try {
       // A savepoint: a foreign-key violation rolls back only the delete, not the writes above.
       await tx.transaction((sp) =>
-        sp.execute(sql`DELETE FROM app.users WHERE tenant_id = ${scope.tenantId} AND id = ${user.id}`),
+        sp.execute(
+          sql`DELETE FROM app.users WHERE tenant_id = ${scope.tenantId} AND id = ${user.id}`,
+        ),
       );
       return 'deleted';
     } catch (error) {
