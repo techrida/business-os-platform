@@ -203,3 +203,71 @@ index da662c6..e1a3a2d 100644
  
  vi.mock("qrcode.react", () => ({
    QRCodeSVG: ({ value }: { value: string }) => <svg data-testid="qr-code" data-value={value} />,
+diff --git a/apps/login/src/lib/actions/verify.test.ts b/apps/login/src/lib/actions/verify.test.ts
+index 7648fba..31f3248 100644
+--- a/apps/login/src/lib/actions/verify.test.ts
++++ b/apps/login/src/lib/actions/verify.test.ts
+@@ -1,6 +1,8 @@
+ import { sendVerification, verifyTOTP } from "@/lib/actions/verify";
+ import { trySendVerification } from "@/lib/server/verification-email";
+ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
++import { Code, ConnectError } from "@connectrpc/connect";
++import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+ 
+ import { getSessionCookieByLoginName } from "@/lib/server/cookies";
+ import { createSessionAndUpdateCookie } from "@/lib/server/session-cookie";
+@@ -33,6 +35,7 @@ vi.mock("@/lib/server/session", () => ({
+ 
+ vi.mock("@/lib/server/enrollment-guard", () => ({
+   getSetupAuthorizationError: vi.fn(),
++  SECOND_FACTOR_REQUIRED_ERROR: "You have to verify your second factor first",
+ }));
+ 
+ vi.mock("next/headers", () => ({
+@@ -419,4 +422,46 @@ describe("verifyTOTP", () => {
+     await expect(verifyTOTP("123456")).rejects.toThrow("No user id found in session.");
+     expect(mockVerifyTOTPRegistration).not.toHaveBeenCalled();
+   });
++
++  // A setup form restored by Back (Next's client router cache, no server render) submits again
++  // after the factor became active. The form then shows "already set up" instead of a dead end.
++  describe("when TOTP is already active", () => {
++    function userMethods(...types: AuthenticationMethodType[]) {
++      vi.mocked(listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes: types } as any);
++    }
++
++    test("reports it when the guard asks for the second factor the user has as TOTP", async () => {
++      mockGetEnrollmentAuthorizationError.mockResolvedValue("You have to verify your second factor first");
++      userMethods(AuthenticationMethodType.PASSWORD, AuthenticationMethodType.TOTP);
++
++      expect(await verifyTOTP("123456", "victim@example.com", "org-1")).toEqual({ alreadySetUp: true });
++      expect(listAuthenticationMethodTypes).toHaveBeenCalledWith({ serviceConfig: {}, userId: "victim-1" });
++      expect(mockVerifyTOTPRegistration).not.toHaveBeenCalled();
++    });
++
++    test("keeps the guard's error when the user's second factor is not TOTP", async () => {
++      mockGetEnrollmentAuthorizationError.mockResolvedValue("You have to verify your second factor first");
++      userMethods(AuthenticationMethodType.PASSWORD, AuthenticationMethodType.U2F);
++
++      expect(await verifyTOTP("123456", "victim@example.com", "org-1")).toEqual({
++        error: "You have to verify your second factor first",
++      });
++    });
++
++    test("reports it when ZITADEL refuses to verify an active TOTP (COMMAND-qx4ls)", async () => {
++      mockGetEnrollmentAuthorizationError.mockResolvedValue(null);
++      mockVerifyTOTPRegistration.mockRejectedValue(new ConnectError("already ready", Code.FailedPrecondition));
++      userMethods(AuthenticationMethodType.PASSWORD, AuthenticationMethodType.TOTP);
++
++      expect(await verifyTOTP("123456", "victim@example.com", "org-1")).toEqual({ alreadySetUp: true });
++    });
++
++    test("still throws other verification failures", async () => {
++      mockGetEnrollmentAuthorizationError.mockResolvedValue(null);
++      mockVerifyTOTPRegistration.mockRejectedValue(new ConnectError("wrong code", Code.InvalidArgument));
++      userMethods(AuthenticationMethodType.PASSWORD, AuthenticationMethodType.TOTP);
++
++      await expect(verifyTOTP("123456", "victim@example.com", "org-1")).rejects.toThrow("wrong code");
++    });
++  });
+ });
