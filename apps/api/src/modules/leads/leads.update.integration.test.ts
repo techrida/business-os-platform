@@ -827,6 +827,48 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
     }
   });
 
+  it('PROD-U31: still hands an ownerless lead to a hidden default owner or Sales head, and the create list names them', async () => {
+    const settings = new SettingsService(h.db);
+    const setDefault = (value: string | null) =>
+      withTx(h.db, h.scopeA, systemActor('test'), (tx) =>
+        settings.set(tx, 'crm.default_lead_owner', value),
+      );
+    const hide = (userId: string, hidden: boolean) =>
+      withTx(h.db, h.scopeA, sys(), (tx) =>
+        tx
+          .update(users)
+          .set({ hiddenReason: hidden ? 'first_instance_admin' : null })
+          .where(eq(users.id, userId)),
+      );
+    const createList = async () => {
+      const res = await request(baseUrl).get('/v1/leads/owners?context=create');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return LeadOwnerOptionSchema.array().parse(res.body);
+    };
+    try {
+      await h.actAs(finance);
+      // A hidden but eligible configured default owner keeps receiving the leads nobody would own.
+      await setDefault(salesPeer);
+      await hide(salesPeer, true);
+      expect((await seed()).ownerUserId).toBe(salesPeer);
+      expect((await createList()).filter((o) => o.defaultOwner !== undefined)).toEqual([
+        expect.objectContaining({ userId: salesPeer, defaultOwner: 'settings' }),
+      ]);
+      // With nothing set, a hidden Sales head is still the fallback.
+      await setDefault(null);
+      await hide(salesHead, true);
+      expect((await seed()).ownerUserId).toBe(salesHead);
+      // Hidden people are offered only as the marked default, never as another choice.
+      const ids = (await createList()).map((o) => o.userId);
+      expect(ids).toContain(salesHead);
+      expect(ids).not.toContain(salesPeer);
+    } finally {
+      await hide(salesPeer, false);
+      await hide(salesHead, false);
+      await setDefault(null);
+    }
+  });
+
   it('offers in the owner select exactly the people PATCH accepts', async () => {
     const everyone = [
       salesStaff,
