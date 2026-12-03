@@ -1,10 +1,13 @@
 import type { RoleKey } from '@bos/contracts';
 
 import { FakeZitadel } from '../../../platform/users/users.fakes';
-import type {
-  CreateHumanInput,
-  OrgLoginPolicyPatch,
+import {
+  portalLoginPolicy,
+  type CreateHumanInput,
+  type OrgLoginPolicyPatch,
 } from '../../../platform/users/zitadel-admin.client';
+
+export const FAKE_PORTAL_URL = 'https://portal.example.test';
 
 /** The shared fake plus the K8 provisioning calls. */
 export class FakePortalZitadel extends FakeZitadel {
@@ -25,6 +28,10 @@ export class FakePortalZitadel extends FakeZitadel {
     const id = `z-org-${this.orgs.size + 1}`;
     this.orgs.set(name, id);
     return Promise.resolve(id);
+  }
+
+  portalLoginPolicy(): Readonly<OrgLoginPolicyPatch> {
+    return portalLoginPolicy(FAKE_PORTAL_URL);
   }
 
   ensureOrgLoginPolicy(orgId: string, patch: Readonly<OrgLoginPolicyPatch>) {

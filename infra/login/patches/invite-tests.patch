@@ -1,0 +1,83 @@
+diff --git i/apps/login/src/app/(login)/verify/page.test.tsx w/apps/login/src/app/(login)/verify/page.test.tsx
+new file mode 100644
+index 0000000..7efbb69
+--- /dev/null
++++ w/apps/login/src/app/(login)/verify/page.test.tsx
+@@ -0,0 +1,77 @@
++import { VerifyForm } from "@/components/verify-form";
++import { Code, ConnectError } from "@connectrpc/connect";
++import { isValidElement, ReactNode } from "react";
++import { beforeEach, describe, expect, test, vi } from "vitest";
++import Page from "./page";
++
++vi.mock("@/lib/server/zitadel", () => ({
++  getBrandingSettings: vi.fn(async () => ({})),
++  getLoginSettings: vi.fn(async () => ({})),
++  getUserByID: vi.fn(),
++  searchUsers: vi.fn(),
++}));
++
++vi.mock("@/lib/server/session", () => ({
++  loadMostRecentSession: vi.fn(),
++}));
++
++vi.mock("@/lib/server/service-url", () => ({
++  getServiceConfig: vi.fn(() => ({ serviceConfig: { baseUrl: "https://example.com" } })),
++}));
++
++vi.mock("next-intl/server", () => ({
++  getTranslations: vi.fn(async () => (key: string) => key),
++}));
++
++vi.mock("next/headers", () => ({
++  headers: vi.fn(() => new Headers()),
++}));
++
++type Props = { children?: ReactNode; i18nKey?: string };
++function find(node: ReactNode, match: (type: unknown, props: Props) => boolean): Props[] {
++  if (Array.isArray(node)) return node.flatMap((child) => find(child, match));
++  if (!isValidElement<Props>(node)) return [];
++  return [...(match(node.type, node.props) ? [node.props] : []), ...find(node.props.children, match)];
++}
++const keys = (node: ReactNode) => find(node, (_type, props) => typeof props.i18nKey === "string").map((p) => p.i18nKey);
++const forms = (node: ReactNode) => find(node, (type) => type === VerifyForm);
++
++const render = (searchParams: Record<string, string>) => Page({ searchParams: Promise.resolve(searchParams) });
++
++describe("verify page", () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++  });
++
++  test("says a cancelled invitation's link no longer works instead of failing with a generic error", async () => {
++    // cancelling an invitation deletes the invited user, so ZITADEL no longer knows the link's userId
++    const { getUserByID } = await import("@/lib/server/zitadel");
++    vi.mocked(getUserByID).mockRejectedValueOnce(new ConnectError("User could not be found", Code.NotFound));
++
++    const page = await render({ userId: "gone-1", code: "ABC123", organization: "org-1", invite: "true" });
++
++    expect(keys(page)).toContain("errors.inviteGone");
++    expect(forms(page)).toEqual([]);
++  });
++
++  test("still shows the invite form for an invitee ZITADEL knows", async () => {
++    const { getUserByID } = await import("@/lib/server/zitadel");
++    vi.mocked(getUserByID).mockResolvedValueOnce({
++      user: { userId: "user-1", preferredLoginName: "new@example.com", type: { case: "human", value: {} } },
++    } as any);
++
++    const page = await render({ userId: "user-1", code: "ABC123", organization: "org-1", invite: "true" });
++
++    expect(keys(page)).not.toContain("errors.inviteGone");
++    expect(forms(page)).toHaveLength(1);
++  });
++
++  test("keeps other lookup failures as errors", async () => {
++    const { getUserByID } = await import("@/lib/server/zitadel");
++    vi.mocked(getUserByID).mockRejectedValueOnce(new ConnectError("backend unavailable", Code.Unavailable));
++
++    await expect(render({ userId: "user-1", code: "ABC123", organization: "org-1", invite: "true" })).rejects.toThrow(
++      "backend unavailable",
++    );
++  });
++});

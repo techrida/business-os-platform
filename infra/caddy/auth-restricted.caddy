@@ -11,7 +11,7 @@
 #   /.well-known/*       discovery document (and jwks pointer)
 #   /oauth/v2/*          authorize, token, keys (JWKS), introspect, revoke, device
 #   /oidc/v1/*           userinfo, end_session (logout)
-#   /ui/v2/login[/*]     Login V2 UI, including its /_next assets; "/" is rewritten to it before this runs
+#   /ui/v2/login[/*]     Login V2 UI, including its /_next assets
 #   /assets/v1/*         instance assets (logo, icon, font) shown by the login UI
 # Everything else answers 404, including /ui/console, /ui/login (the v1 login, unused because Login V2 is required),
 # /api/* (the dev-only alias), /management/*, /admin/*, /auth/v1/*, /v2/*, /zitadel.* and /saml/*.
@@ -27,6 +27,11 @@
 # workspace, which starts a normal sign-in, instead of a 404. `redir` runs before the `handle` below.
 @email_links path /ui/console /ui/console/* /ui/login /ui/login/*
 redir @email_links https://{$APP_HOST}/ 302
+
+# A bare "/" goes to the workspace too. The Caddyfile rewrites it to the login UI, but a login opened there has no app
+# request and ends on Login V2's /signedin page; the workspace starts a sign-in that returns to it. Caddy runs `redir`
+# before `rewrite`, so this wins.
+redir / https://{$APP_HOST}/ 302
 
 @auth_denied not path /.well-known/* /oauth/v2/* /oidc/v1/* /ui/v2/login /ui/v2/login/* /assets/v1/*
 handle @auth_denied {

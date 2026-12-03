@@ -161,6 +161,11 @@ export type IdpOrgSeed =
 export interface TenancySeed {
   entity: EntitySeed;
   idpOrgs: IdpOrgSeed[];
+  /**
+   * The ZITADEL id of the staff org's first-instance admin (bootstrap-prod only), written to
+   * app.idp_orgs.first_instance_admin_id: the app hides that person's row from the Users list.
+   */
+  staffFirstInstanceAdminId?: string;
 }
 
 /** ADR 0027 section 11: one default entity. The legal name is still to confirm with Kuu. */
@@ -1060,6 +1065,20 @@ export interface PgConnection {
 }
 export type PgConnect = () => Promise<PgConnection>;
 
+/** Sets the staff org's first-instance admin; false when it already holds that id or the org is not there. */
+async function writeFirstInstanceAdmin(
+  client: pg.ClientBase,
+  staffZitadelOrgId: string,
+  zitadelUserId: string,
+): Promise<boolean> {
+  const result = await client.query(
+    `UPDATE app.idp_orgs SET first_instance_admin_id = $2
+      WHERE zitadel_org_id = $1 AND kind = 'staff' AND first_instance_admin_id IS DISTINCT FROM $2`,
+    [staffZitadelOrgId, zitadelUserId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
 export class PgTenancyStore implements TenancyStore {
   constructor(private readonly connect: PgConnect) {}
 
@@ -1070,6 +1089,47 @@ export class PgTenancyStore implements TenancyStore {
       await client.connect();
       return { client, close: () => client.end() };
     });
+  }
+
+  /**
+   * Records the staff org's first-instance admin on its own, for a run that has no tenancy to write (bootstrap-prod
+   * after a finalize). True when the row changed.
+   */
+  async recordFirstInstanceAdmin(
+    staffZitadelOrgId: string,
+    zitadelUserId: string,
+    correlationId: string,
+  ): Promise<boolean> {
+    const { client, close } = await this.connect();
+    try {
+      await client.query('BEGIN');
+      const org = await client.query<{ tenant_id: string; entity_id: string }>(
+        `SELECT io.tenant_id, o.id AS entity_id
+           FROM app.idp_orgs io
+           JOIN app.organizations o ON o.tenant_id = io.tenant_id AND o.is_default
+          WHERE io.zitadel_org_id = $1 AND io.kind = 'staff'`,
+        [staffZitadelOrgId],
+      );
+      const row = org.rows[0];
+      if (!row) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+      // idp_orgs has no organization_id: its audit event takes bos.organization_id, the default entity.
+      await setSeedActor(client, {
+        tenantId: row.tenant_id,
+        organizationId: row.entity_id,
+        correlationId,
+      });
+      const changed = await writeFirstInstanceAdmin(client, staffZitadelOrgId, zitadelUserId);
+      await client.query('COMMIT');
+      return changed;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await close();
+    }
   }
 
   async upsertTenancy(seed: TenancySeed, correlationId: string): Promise<number> {
@@ -1143,6 +1203,14 @@ export class PgTenancyStore implements TenancyStore {
           [tenantId, org.zitadelOrgId, org.kind, partyId, org.name],
         );
         changed += upserted.rowCount ?? 0;
+      }
+      const firstAdmin = seed.staffFirstInstanceAdminId;
+      if (
+        staffOrg &&
+        firstAdmin &&
+        (await writeFirstInstanceAdmin(client, staffOrg.zitadelOrgId, firstAdmin))
+      ) {
+        changed += 1;
       }
       await client.query('COMMIT');
     } catch (error) {

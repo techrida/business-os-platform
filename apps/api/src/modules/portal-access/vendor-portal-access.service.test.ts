@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '../../platform/authz/principal';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import {
-  PORTAL_LOGIN_POLICY,
+  portalLoginPolicy,
   type CreateHumanInput,
   type OrgLoginPolicyPatch,
   type ZitadelAdminClient,
@@ -37,6 +37,8 @@ const VENDOR = '00000000-0000-4000-8000-0000000000e1';
 const CONTACT = '00000000-0000-4000-8000-0000000000d1';
 const KEY = 'key-1';
 
+const PORTAL_URL = 'https://portal.example.test';
+
 /** The same in-memory ZITADEL as portal-access.service.test.ts, trimmed to what a grant calls. */
 class FakeZitadel {
   calls: string[] = [];
@@ -45,6 +47,10 @@ class FakeZitadel {
   grants = new Map<string, string[]>(); // userId -> roles
   projectGrants: Array<{ orgId: string; roles: readonly string[] }> = [];
   policies: Array<{ orgId: string; patch: Readonly<OrgLoginPolicyPatch> }> = [];
+
+  portalLoginPolicy(): Readonly<OrgLoginPolicyPatch> {
+    return portalLoginPolicy(PORTAL_URL);
+  }
 
   findOrganizationByName(name: string): Promise<string | null> {
     this.calls.push('findOrganizationByName');
@@ -285,7 +291,7 @@ describe('vendor first grant', () => {
     ]);
     expect(zitadel.orgs.get(portalOrgName('Himal Supplies', VENDOR))).toBe('z-org-1');
     // Registration closed (D11) and MFA forced, before any user exists in the org.
-    expect(zitadel.policies).toEqual([{ orgId: 'z-org-1', patch: PORTAL_LOGIN_POLICY }]);
+    expect(zitadel.policies).toEqual([{ orgId: 'z-org-1', patch: portalLoginPolicy(PORTAL_URL) }]);
     expect(zitadel.projectGrants).toEqual([{ orgId: 'z-org-1', roles: ['vendor_user'] }]);
     expect(zitadel.grants.get('z-user-1')).toEqual(['vendor_user']);
     expect(store.idpOrgs).toEqual([

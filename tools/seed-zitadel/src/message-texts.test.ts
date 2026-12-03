@@ -40,9 +40,23 @@ describe('Business OS message texts', () => {
     },
   );
 
-  it('keeps the code a user may have to type: Code where ZITADEL shows one, OTP for the email OTP', () => {
-    for (const type of ['init', 'passwordreset', 'verifyemail', 'verifyphone'] as const) {
+  it.each(MESSAGE_TEXT_TYPES)('%s body is short plain sentences of 12 words or fewer', (type) => {
+    // A placeholder counts as one word, and its dot is not a sentence end.
+    const text = BOS_MESSAGE_TEXTS[type].text.replace(/\{\{\s*\.\w+\s*\}\}/g, 'X');
+    const sentences = text.split(/[.?!](?:\s|$)/).filter((s) => s.trim() !== '');
+    for (const sentence of sentences) {
+      expect(sentence.trim().split(/\s+/).length, sentence).toBeLessThanOrEqual(12);
+    }
+    expect(sentences.length).toBeLessThanOrEqual(5);
+  });
+
+  it('offers a code only where the user can type it: never in the init, invite or reset email', () => {
+    for (const type of ['verifyemail', 'verifyphone'] as const) {
       expect(BOS_MESSAGE_TEXTS[type].text).toContain('{{.Code}}');
+    }
+    // Their pages need the user id from the link, or have no code field, so a typed code goes nowhere.
+    for (const type of ['init', 'invite_user', 'passwordreset'] as const) {
+      expect(JSON.stringify(BOS_MESSAGE_TEXTS[type])).not.toMatch(/Code|code/);
     }
     expect(BOS_MESSAGE_TEXTS.verifyemailotp.text).toContain('{{.OTP}}');
     expect(BOS_MESSAGE_TEXTS.domainclaimed.text).toContain('{{.TempUsername}}');

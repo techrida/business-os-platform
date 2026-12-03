@@ -1,10 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CoreConfig } from '../../platform/config/config';
 import type { DbTransaction } from '../../platform/db/db.module';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import {
-  PORTAL_LOGIN_POLICY,
+  portalLoginPolicy,
+  ZitadelAdminClient,
   ZitadelHttpError,
   ZitadelNotConfiguredError,
 } from '../../platform/users/zitadel-admin.client';
@@ -17,6 +19,7 @@ import {
 } from './portal-login-policy.reconciler';
 
 const TX = { marker: 'tx' } as unknown as DbTransaction;
+const PORTAL_LOGIN_POLICY = portalLoginPolicy('https://portal.example.test');
 
 const org = (n: number, over: Partial<CustomerIdpOrg> = {}): CustomerIdpOrg => ({
   tenantId: 'tenant-1',
@@ -49,6 +52,7 @@ function setup(
     }),
   };
   const zitadel = {
+    portalLoginPolicy: () => PORTAL_LOGIN_POLICY,
     ensureOrgLoginPolicy: vi.fn((zitadelOrgId: string) => {
       calls.push(`ensure:${zitadelOrgId}`);
       const result = zitadelOrgId in policies ? policies[zitadelOrgId] : 'unchanged';
@@ -216,5 +220,95 @@ describe('PortalLoginPolicyReconciler', () => {
     release();
     await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
     expect(String(error.mock.calls[0]?.[0])).toContain('Error');
+  });
+});
+
+// The upgrade path for live instances: portal orgs pinned before the policy carried defaultRedirectUri get it on the
+// next worker boot. Driven through the real ZitadelAdminClient with fetch stubbed, so the compare-and-write is the
+// client's own and the patch is the one built from PORTAL_PUBLIC_URL.
+describe('PortalLoginPolicyReconciler with the real ZITADEL client (portal redirect)', () => {
+  const PORTAL = 'https://portal.example.test/';
+  /** A custom portal org policy as GetLoginPolicy answers it (protobuf JSON omits false and empty strings). */
+  const pinned = (extra: Record<string, unknown> = {}) => ({
+    policy: {
+      isDefault: false,
+      allowUsernamePassword: true,
+      forceMfa: true,
+      mfaInitSkipLifetime: '0s',
+      ...extra,
+    },
+  });
+  let writes: Array<{ method: string; orgId: string | undefined; body: Record<string, unknown> }>;
+
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    writes = [];
+    const policies: Record<string, unknown> = {
+      'zorg-missing': pinned(),
+      'zorg-other': pinned({ defaultRedirectUri: 'https://app.example.test/' }),
+      'zorg-equal': pinned({ defaultRedirectUri: PORTAL }),
+    };
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init: { method: string; body?: string; headers: Record<string, string> }) => {
+        const orgId = init.headers['x-zitadel-orgid'];
+        if (init.method !== 'GET') {
+          writes.push({
+            method: init.method,
+            orgId,
+            body: JSON.parse(init.body ?? '{}') as Record<string, unknown>,
+          });
+        }
+        const body = init.method === 'GET' ? policies[orgId ?? ''] : {};
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('writes the portal URL into a policy that lacks it or names another, and leaves an equal one alone', async () => {
+    const zitadel = new ZitadelAdminClient({
+      ZITADEL_API_URL: 'http://zitadel.test',
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+      PORTAL_PUBLIC_URL: 'https://portal.example.test',
+    } as CoreConfig);
+    const store: LoginPolicyStore = {
+      customerOrgs: () =>
+        Promise.resolve([
+          org(1, { zitadelOrgId: 'zorg-missing' }),
+          org(2, { zitadelOrgId: 'zorg-other', kind: 'vendor' }),
+          org(3, { zitadelOrgId: 'zorg-equal' }),
+        ]),
+      defaultEntityOf: () => Promise.resolve('entity-1'),
+    };
+    const audit = { record: vi.fn(() => Promise.resolve()) };
+    const runTx: RunInTx = (_scope, _actor, fn) => fn(TX);
+
+    const result = await new PortalLoginPolicyReconciler(store, runTx, audit, zitadel).reconcile();
+
+    expect(result).toEqual({ changed: 2, unchanged: 1, skipped: 0, failed: 0 });
+    expect(writes.map((w) => [w.method, w.orgId, w.body.defaultRedirectUri])).toEqual([
+      ['PUT', 'zorg-missing', PORTAL],
+      ['PUT', 'zorg-other', PORTAL],
+    ]);
+    // The rest of the portal policy rides along unchanged.
+    expect(writes[0]?.body).toMatchObject({
+      allowUsernamePassword: true,
+      allowRegister: false,
+      forceMfa: true,
+      forceMfaLocalOnly: false,
+      mfaInitSkipLifetime: '0s',
+    });
+    expect(audit.record).toHaveBeenCalledTimes(2);
   });
 });

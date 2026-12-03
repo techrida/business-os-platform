@@ -905,3 +905,54 @@ describe('the production bootstrap dev-data check on Postgres', () => {
     TEST_TIMEOUT,
   );
 });
+
+describe('the first-instance admin on the staff org on Postgres (PROD-U29)', () => {
+  let freshDb: TestDatabase;
+  let freshOwner: Pool;
+  let store: PgProdStore;
+  beforeAll(async () => {
+    freshDb = await createTestDatabase();
+    freshOwner = new Pool({ connectionString: freshDb.ownerUrl, max: 2 });
+    store = PgProdStore.fromUrl(freshDb.ownerUrl);
+  }, SETUP_TIMEOUT);
+  afterAll(async () => {
+    await freshOwner?.end();
+    await freshDb?.drop();
+  }, 60_000);
+
+  const recorded = async () =>
+    (
+      await freshOwner.query<{ id: string | null }>(
+        `SELECT first_instance_admin_id AS id FROM app.idp_orgs WHERE zitadel_org_id = 'z-staff-u29'`,
+      )
+    ).rows[0]?.id;
+
+  it(
+    'is written with the tenancy, once, and again by id after a finalize',
+    async () => {
+      const seed = {
+        entity: { code: 'TR', name: 'Techrida', legalName: 'Techrida Pvt. Ltd.' },
+        idpOrgs: [
+          { zitadelOrgId: 'z-staff-u29', kind: 'staff' as const, name: 'Staff', party: null },
+        ],
+        staffFirstInstanceAdminId: 'admin-0',
+      };
+
+      expect(await store.upsertTenancy(seed, `pg-test-${randomUUID()}`)).toBeGreaterThan(0);
+      expect(await recorded()).toBe('admin-0');
+      expect(await store.upsertTenancy(seed, `pg-test-${randomUUID()}`)).toBe(0);
+
+      expect(
+        await store.recordFirstInstanceAdmin('z-staff-u29', 'admin-1', `pg-test-${randomUUID()}`),
+      ).toBe(true);
+      expect(await recorded()).toBe('admin-1');
+      expect(
+        await store.recordFirstInstanceAdmin('z-staff-u29', 'admin-1', `pg-test-${randomUUID()}`),
+      ).toBe(false);
+      expect(
+        await store.recordFirstInstanceAdmin('z-unknown', 'admin-1', `pg-test-${randomUUID()}`),
+      ).toBe(false);
+    },
+    TEST_TIMEOUT,
+  );
+});

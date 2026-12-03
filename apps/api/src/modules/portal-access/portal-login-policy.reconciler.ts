@@ -1,8 +1,9 @@
-// Portal login policy reconcile (worker only): once, when the worker boots, it pins PORTAL_LOGIN_POLICY (registration
-// off, MFA forced and never skippable) on the ZITADEL org of every existing customer and vendor (K4). Serves D23 = C
-// and D11 (closed registration). The grant path
+// Portal login policy reconcile (worker only): once, when the worker boots, it pins the portal login policy
+// (registration off, MFA forced and never skippable, defaultRedirectUri = PORTAL_PUBLIC_URL) on the ZITADEL org of
+// every existing customer and vendor (K4). Serves D23 = C and D11 (closed registration). The grant path
 // (PortalAccessService) pins the policy on every grant, so orgs granted after that change are fine, but an org created
-// before it only gets fixed on its next grant, which may never come. This closes that gap without waiting for a grant.
+// before it only gets fixed on its next grant, which may never come. This closes that gap without waiting for a grant,
+// and it is how a policy setting added later (defaultRedirectUri, PROD-U28) reaches existing orgs on upgrade.
 //
 // Repeat runs are idempotent: ensureOrgLoginPolicy reads the org's policy first and writes only when it differs, so a
 // later run finds every org 'unchanged' and writes nothing. Two workers booting at once may both write: one org then
@@ -30,7 +31,6 @@ import type { AuditService } from '../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
 import { type Actor, systemActor, type TxScope } from '../../platform/db/tx';
 import {
-  PORTAL_LOGIN_POLICY,
   type ZitadelAdminClient,
   ZitadelNotConfiguredError,
 } from '../../platform/users/zitadel-admin.client';
@@ -70,7 +70,10 @@ export type RunInTx = <T>(
   fn: (tx: DbTransaction) => Promise<T>,
 ) => Promise<T>;
 export type LoginPolicyAudit = Pick<AuditService, 'record'>;
-export type LoginPolicyZitadel = Pick<ZitadelAdminClient, 'ensureOrgLoginPolicy'>;
+export type LoginPolicyZitadel = Pick<
+  ZitadelAdminClient,
+  'ensureOrgLoginPolicy' | 'portalLoginPolicy'
+>;
 
 export interface ReconcileResult {
   /** Orgs ZITADEL created or updated a policy on (each audited). */
@@ -124,7 +127,7 @@ export class PortalLoginPolicyReconciler implements OnApplicationBootstrap {
 
         const policy = await this.zitadel.ensureOrgLoginPolicy(
           org.zitadelOrgId,
-          PORTAL_LOGIN_POLICY,
+          this.zitadel.portalLoginPolicy(),
         );
         if (policy === 'unchanged') {
           result.unchanged += 1;

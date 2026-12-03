@@ -385,6 +385,77 @@ test('the public auth host sends ZITADEL email links it does not serve (console,
   assert.match(svc(base, 'caddy').environment?.APP_HOST ?? '', /APP_HOST/);
 });
 
+test('the public auth host sends a bare "/" to the workspace, not to a login with no app to return to', () => {
+  // A login started at https://auth.<domain>/ has no auth request, so it ends on Login V2's /signedin page.
+  // Caddy runs redir before rewrite whatever the order in the file, so this wins over the Caddyfile's "/" rewrite.
+  const restricted = readFileSync(join(repo, 'infra/caddy/auth-restricted.caddy'), 'utf8');
+  assert.match(restricted, /^redir \/ https:\/\/\{\$APP_HOST\}\/ 302$/m);
+});
+
+test('every auth-host URL the product sends is allowed by auth-restricted.caddy; the rest go to the app hosts', () => {
+  const restricted = readFileSync(join(repo, 'infra/caddy/auth-restricted.caddy'), 'utf8');
+  const allowed = restricted
+    .match(/^@auth_denied not path (.+)$/m)[1]
+    .trim()
+    .split(/\s+/);
+  const source = (p) => readFileSync(join(repo, p), 'utf8');
+  const constant = (text, name) => {
+    const m = text.match(new RegExp(`const ${name} =\\s*'([^']+)'`));
+    assert.ok(m, `${name} in source`);
+    return m[1];
+  };
+  const pathOf = (url) =>
+    new URL(url.replace(/\{\{\.(\w+)\}\}/g, 'x'), 'https://auth.example.com').pathname;
+
+  // Invite and password-set links the API asks ZITADEL to mail (zitadel-admin.client.ts loginV2Link).
+  const admin = source('apps/api/src/platform/users/zitadel-admin.client.ts');
+  const loginBase = constant(admin, 'LOGIN_V2_BASE_PATH');
+  const sent = [
+    loginBase + constant(admin, 'LOGIN_V2_INVITE_PATH'),
+    loginBase + constant(admin, 'LOGIN_V2_PASSWORD_SET_PATH'),
+  ];
+  // ZITADEL builds its own reset, verify and OTP links on the Login V2 base URI bootstrap-prod requires.
+  const bootstrap = source('tools/seed-zitadel/src/bootstrap-prod.ts');
+  const loginV2Base = bootstrap.match(/const loginV2BaseUri = `\$\{deps\.issuer\}([^`]+)`/);
+  assert.ok(loginV2Base, 'loginV2BaseUri in bootstrap-prod');
+  for (const page of ['', 'verify', 'password/set', 'otp/time-based', 'login', 'signedin']) {
+    sent.push(loginV2Base[1] + page);
+  }
+  // OIDC: the apps read endpoints from discovery; these are the ones ZITADEL's discovery document names.
+  sent.push(
+    '/.well-known/openid-configuration',
+    '/oauth/v2/authorize',
+    '/oauth/v2/token',
+    '/oauth/v2/keys',
+    '/oidc/v1/userinfo',
+    '/oidc/v1/end_session',
+  );
+  for (const url of sent) {
+    assert.ok(caddyPathMatches(allowed, pathOf(url)), `the auth host refuses ${pathOf(url)}`);
+  }
+
+  // Known gap: ZITADEL v4.20.8 builds the "Set up your account" (init code) link on the v1 login whatever the
+  // Login V2 base URI (internal/api/ui/login/init_user_handler.go InitUserLinkTemplate). Only users made outside
+  // Business OS get it: the API creates people with user v2 CreateUser and an invite code, which sends no init code.
+  // The v1 login stays closed; the link goes to the workspace and loses its code.
+  const emailLinks = restricted
+    .match(/^@email_links path (.+)$/m)[1]
+    .trim()
+    .split(/\s+/);
+  const init = pathOf(
+    '/ui/login/user/init?userID=x&loginname={{.LoginName}}&code={{.Code}}&orgID=x&passwordset={{.PasswordSet}}&authRequestID=',
+  );
+  assert.equal(caddyPathMatches(allowed, init), false, 'the v1 init page stays closed');
+  assert.ok(caddyPathMatches(emailLinks, init), 'the v1 init link is sent to the workspace');
+
+  // Callbacks, post-logout and the after-sign-in default are on the workspace and portal hosts, never the auth host.
+  assert.match(bootstrap, /const redirectUri = `\$\{origin\}\/auth\/callback`/);
+  assert.match(bootstrap, /const postLogoutUri = `\$\{origin\}\/`/);
+  assert.match(bootstrap, /ensureApp\(APP_NAME, deps\.workspaceUrl/);
+  assert.match(bootstrap, /ensureApp\(PORTAL_APP_NAME, deps\.portalUrl/);
+  assert.match(bootstrap, /const signedInRedirect = `\$\{deps\.workspaceUrl\}\/`/);
+});
+
 test('prod api takes the optional Postal public key; nothing generates a Postal secret', () => {
   // Postal signs its bounce webhook with its own RSA key; the api verifies it with the public half, pasted from
   // Postal by the operator. Optional, so a deploy without Postal starts (the hook then answers 401).

@@ -1,5 +1,5 @@
-// Portal login policy worker module: the boot-time reconcile that pins PORTAL_LOGIN_POLICY on every existing customer
-// ZITADEL org. Imported only by WorkerModule, so the API process never runs it. Nothing a request needs lives here.
+// Portal login policy worker module: the boot-time reconcile that pins the portal login policy on every existing
+// customer ZITADEL org. Imported only by WorkerModule, so the API process never runs it. Nothing a request needs lives here.
 //
 // ZitadelAdminClient comes from UsersCoreModule (the same client and credential the grant path uses), AuditService
 // from AuditModule. DB comes from the global DbModule.

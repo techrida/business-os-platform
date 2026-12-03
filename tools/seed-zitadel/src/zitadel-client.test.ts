@@ -1014,6 +1014,123 @@ describe('ensureSmtp', () => {
   });
 });
 
+describe('ensureSmtpSender', () => {
+  const live = {
+    id: 'live',
+    description: 'production mail',
+    state: 'EMAIL_PROVIDER_ACTIVE',
+    smtp: {
+      senderAddress: 'old@techrida.com',
+      senderName: 'Old name',
+      tls: true,
+      host: 'smtp.example.com:465',
+      user: 'mailer',
+      replyToAddress: 'help@techrida.com',
+      plain: {},
+    },
+  };
+  const wanted = { senderAddress: 'no-reply@techrida.com', senderName: 'Business OS' };
+  const update = ENDPOINTS.updateEmailProviderSmtp('live');
+
+  it('rewrites the sender of the active SMTP provider and keeps everything else, with no password', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ id: 'old', description: 'other', state: 'EMAIL_PROVIDER_INACTIVE' }, live],
+      },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('updated');
+    expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      `POST ${ENDPOINTS.listEmailProviders}`,
+      `PUT ${update}`,
+    ]);
+    expect(calls[1]?.body).toEqual({
+      id: 'live',
+      description: 'production mail',
+      senderAddress: 'no-reply@techrida.com',
+      senderName: 'Business OS',
+      tls: true,
+      host: 'smtp.example.com:465',
+      user: 'mailer',
+      replyToAddress: 'help@techrida.com',
+      plain: {},
+    });
+    expect(JSON.stringify(calls[1]?.body)).not.toContain('password');
+  });
+
+  it('writes nothing when the sender already matches', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ ...live, smtp: { ...live.smtp, ...wanted } }],
+      },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('unchanged');
+    expect(calls.map(({ method }) => method)).toEqual(['POST']);
+  });
+
+  it('keeps the current value of a field it is not given', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: { result: [live] },
+    });
+    expect(
+      await client(transport).ensureSmtpSender({ senderAddress: 'no-reply@techrida.com' }),
+    ).toBe('updated');
+    expect(calls[1]?.body).toMatchObject({
+      senderAddress: 'no-reply@techrida.com',
+      senderName: 'Old name',
+    });
+  });
+
+  it('writes nothing without an active SMTP provider', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ ...live, state: 'EMAIL_PROVIDER_INACTIVE' }],
+      },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('no-active-smtp');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('writes nothing when the result would have an empty sender name, which ZITADEL refuses', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ ...live, smtp: { ...live.smtp, senderName: '' } }],
+      },
+    });
+    expect(
+      await client(transport).ensureSmtpSender({ senderAddress: 'no-reply@techrida.com' }),
+    ).toBe('missing-sender');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('writes nothing when the auth type is not one it knows', async () => {
+    const { plain: _plain, ...smtp } = live.smtp;
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: { result: [{ ...live, smtp: { ...smtp, future: {} } }] },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('unsupported-auth');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('writes nothing when two providers claim to be active', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: { result: [live, { ...live, id: 'second' }] },
+    });
+    await expect(client(transport).ensureSmtpSender(wanted)).rejects.toThrow(/2 active/);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('leaves a provider with OAuth sign-in alone', async () => {
+    const { plain: _plain, ...smtp } = live.smtp;
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ ...live, smtp: { ...smtp, xoauth2: { tokenEndpoint: 'https://t' } } }],
+      },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('unsupported-auth');
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('createFetchTransport', () => {
   it('uses GET without a body and PUT with a JSON body for the REST endpoints', async () => {
     const seen: { method: string | undefined; body: unknown; org: string | undefined }[] = [];
@@ -1483,6 +1600,50 @@ describe('ensureMessageTexts', () => {
     expect(await client(zitadel.transport).ensureMessageTexts()).toEqual(pairs(['en', 'de']));
     expect(zitadel.stored.get('invite_user/de')).toEqual(BOS_MESSAGE_TEXTS.invite_user);
     expect(zitadel.stored.get('passwordreset/en')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
+  });
+
+  it('rewrites what v0.5.3 stored to the current text, keeps an admin edit, and settles', async () => {
+    // Literal copies of two v0.5.3 messages, as live instances hold them.
+    const v053Init: MessageText = {
+      title: 'Set up your Business OS account',
+      preHeader: 'Choose a password and sign in for the first time.',
+      subject: 'Set up your Business OS account',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'An account has been created for you in Business OS. Your username is {{.PreferredLoginName}}. ' +
+        'Click the button below to choose a password and finish setting it up. ' +
+        'If the button does not work, use this code: {{.Code}}. ' +
+        'If you were not expecting this email, you can ignore it.',
+      buttonText: 'Set up my account',
+      footerText: 'Sent by Business OS',
+    };
+    const v053Invite: MessageText = {
+      title: 'You are invited to Business OS',
+      preHeader: 'Accept your invite, choose a password and sign in.',
+      subject: 'You are invited to Business OS',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'You have been invited to join your team on Business OS. ' +
+        'Click the button below to accept the invite, choose a password and sign in. ' +
+        'If you were not expecting this invite, you can ignore this email.',
+      buttonText: 'Accept invite',
+      footerText: 'Sent by Business OS',
+    };
+    const zitadel = messageTextZitadel(['en']);
+    zitadel.stored.set('init/en', v053Init);
+    zitadel.stored.set('invite_user/en', { ...v053Invite, footerText: 'Techrida' });
+
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('init/en')).toEqual(BOS_MESSAGE_TEXTS.init);
+    expect(zitadel.stored.get('init/en')?.text).not.toContain('{{.Code}}');
+    expect(zitadel.stored.get('invite_user/en')).toEqual({
+      ...BOS_MESSAGE_TEXTS.invite_user,
+      footerText: 'Techrida',
+    });
+
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
+    expect(zitadel.puts).toEqual([]);
   });
 
   it('covers the proto paths, including password_change and invite_user, and leaves verifysmsotp alone', () => {

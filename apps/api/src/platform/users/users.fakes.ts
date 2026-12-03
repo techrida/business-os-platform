@@ -16,6 +16,7 @@ import {
   type Queryable,
   type ExpiredLock,
   type UserFields,
+  type UserHiddenReason,
   type UserLock,
   type UserRow,
   type UserUpdate,
@@ -60,7 +61,8 @@ export function fakeDb(): Db & { txCount: number; open: number } {
 }
 
 export class FakeUsersStore extends UsersStore {
-  orgs: IdpOrgRow[] = [
+  /** firstInstanceAdminId: the column bootstrap-prod writes on the staff org (0235). */
+  orgs: (IdpOrgRow & { firstInstanceAdminId?: string | null })[] = [
     { idpOrgId: STAFF_IDP, tenantId: TENANT, zitadelOrgId: STAFF_ZORG, kind: 'staff' },
     { idpOrgId: CUST_IDP, tenantId: TENANT, zitadelOrgId: CUST_ZORG, kind: 'customer' },
   ];
@@ -145,6 +147,22 @@ export class FakeUsersStore extends UsersStore {
       this.users.filter((u) => this.reopenCandidate(u)).map((u) => ({ ...u })),
     );
   }
+  listPortalInvites(after: string | null, limit: number) {
+    const portal = new Set(this.orgs.filter((o) => o.kind !== 'staff').map((o) => o.idpOrgId));
+    return Promise.resolve(
+      this.users
+        .filter(
+          (u) =>
+            u.status === 'invited' &&
+            !u.identityReviewRequired &&
+            portal.has(u.idpOrgId) &&
+            (after === null || u.id > after),
+        )
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .slice(0, limit)
+        .map((u) => ({ id: u.id, tenantId: u.tenantId, zitadelUserId: u.zitadelUserId })),
+    );
+  }
   isReopenCandidate(_tx: DbTransaction, userId: string) {
     const u = this.users.find((x) => x.id === userId);
     return Promise.resolve(u !== undefined && this.reopenCandidate(u));
@@ -220,6 +238,27 @@ export class FakeUsersStore extends UsersStore {
     return Promise.resolve(
       this.users.filter((u) => u.idpOrgId === o.idpOrgId && u.status !== 'inactive'),
     );
+  }
+  firstInstanceAdminOf(_q: Queryable, idpOrgId: string) {
+    return Promise.resolve(
+      this.orgs.find((o) => o.idpOrgId === idpOrgId)?.firstInstanceAdminId ?? null,
+    );
+  }
+  hideUser(_tx: DbTransaction, userId: string, reason: UserHiddenReason) {
+    const row = this.users.find((u) => u.id === userId);
+    if (row && !row.hiddenReason) {
+      row.hiddenReason = reason;
+      this.touch(row);
+    }
+    return Promise.resolve();
+  }
+  showPerson(_tx: DbTransaction, userId: string) {
+    const row = this.users.find((u) => u.id === userId);
+    if (row?.hiddenReason === 'service_account') {
+      row.hiddenReason = null;
+      this.touch(row);
+    }
+    return Promise.resolve();
   }
   membershipsOf(_q: Queryable, tenantId: string, userId: string): Promise<MembershipRow[]> {
     return Promise.resolve(

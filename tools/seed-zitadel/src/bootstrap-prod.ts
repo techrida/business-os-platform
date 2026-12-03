@@ -61,6 +61,8 @@ import {
   type UserInfo,
   type ZitadelIdentityApi,
   type ZitadelLoginV2Api,
+  type SmtpSender,
+  type ZitadelSmtpSenderApi,
   type ZitadelMessageTextApi,
   type ZitadelBrandingApi,
   type ZitadelPatRevokeApi,
@@ -164,7 +166,8 @@ export type ProdApi = Pick<
   ZitadelIdentityApi &
   ZitadelMessageTextApi &
   ZitadelBrandingApi &
-  ZitadelLoginV2Api;
+  ZitadelLoginV2Api &
+  ZitadelSmtpSenderApi;
 
 /** What is left of the dev seed in Postgres, if anything. */
 export interface DevResidue {
@@ -203,6 +206,8 @@ export interface ProdBootstrapDeps {
   /** The Host header sent to the internal ZITADEL address; must be the issuer's host. */
   hostHeader?: string;
   webhookUrl?: string;
+  /** ZITADEL_SMTP_FROM / ZITADEL_SMTP_FROM_NAME for the active SMTP provider; unset leaves the sender alone. */
+  smtpSender?: SmtpSender;
   /** Login name of the first-instance human admin (ZITADEL_ADMIN_USERNAME); its id is recorded for finalize. */
   firstInstanceAdminUsername?: string;
   firstAdmin?: FirstAdminInput;
@@ -546,10 +551,21 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   if (await api.updateLoginPolicy(FORCE_MFA_POLICY)) {
     changed('login policy: forceMfa on, MFA setup not skippable');
   }
+  // Without it a sign-in that did not start from an app (invite or reset link) ends on Login V2's /signedin page,
+  // which then has no way on.
+  const signedInRedirect = `${deps.workspaceUrl}/`;
+  if (await api.updateLoginPolicy({ defaultRedirectUri: signedInRedirect })) {
+    changed(`login policy: sign-in without an app request continues to ${signedInRedirect}`);
+  }
   if (await api.ensureStaffLoginPolicy(staffOrgId)) {
     changed('configured staff login policy for invitations and private password reset');
   }
-  if (await api.ensureOrgLoginPolicy(staffOrgId, STAFF_LOGIN_POLICY)) {
+  if (
+    await api.ensureOrgLoginPolicy(staffOrgId, {
+      ...STAFF_LOGIN_POLICY,
+      defaultRedirectUri: signedInRedirect,
+    })
+  ) {
     changed('staff login policy: forceMfa on, MFA setup not skippable, no self-registration');
   }
   if (await api.updateOidcSettings({ accessTokenLifetime: ACCESS_TOKEN_LIFETIME })) {
@@ -569,6 +585,29 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   }
   for (const change of await api.ensureLabelPolicy(EMAIL_LOGO))
     changed(`email branding: ${change}`);
+  // The compose SMTP settings apply only when ZITADEL creates the instance, so a later sender change needs a write.
+  if (deps.smtpSender) {
+    const result = await api.ensureSmtpSender(deps.smtpSender);
+    if (result === 'updated') {
+      const { senderAddress, senderName } = deps.smtpSender;
+      changed(
+        `email sender: ZITADEL mail now comes from ${senderName ?? '(name unchanged)'} <${senderAddress ?? 'address unchanged'}>`,
+      );
+    } else if (result === 'no-active-smtp') {
+      warn(
+        'email sender: ZITADEL has no active SMTP provider, so ZITADEL_SMTP_FROM was not applied',
+      );
+    } else if (result === 'missing-sender') {
+      warn(
+        'email sender: not changed, because the result would have no sender address or name; set both ' +
+          'ZITADEL_SMTP_FROM and ZITADEL_SMTP_FROM_NAME',
+      );
+    } else if (result === 'unsupported-auth') {
+      warn(
+        'email sender: the active SMTP provider signs in with OAuth or an unknown method; set its sender in the ZITADEL console instead',
+      );
+    }
+  }
 
   // --- The workspace and portal OIDC apps (public PKCE clients, JWT access tokens). ---
   const ensureApp = async (name: string, origin: string): Promise<AppInfo> => {
@@ -828,6 +867,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   const tenancy: TenancySeed = {
     entity: deps.entity ?? SEED_ENTITY,
     idpOrgs: [{ zitadelOrgId: staffOrgId, kind: 'staff', name: STAFF_IDP_ORG_NAME, party: null }],
+    ...(firstInstanceAdminUserId ? { staffFirstInstanceAdminId: firstInstanceAdminUserId } : {}),
   };
   const dbChanges = await store.upsertTenancy(tenancy, correlationId);
   if (dbChanges > 0) changed(`upserted ${dbChanges} tenancy row(s) (entity, staff idp_org)`);
@@ -1299,6 +1339,46 @@ export async function firstAdminFromCli(
   };
 }
 
+/** ZITADEL_SMTP_FROM and ZITADEL_SMTP_FROM_NAME; an empty one is left as ZITADEL has it. */
+export function smtpSenderFromEnv(env: NodeJS.ProcessEnv): { smtpSender?: SmtpSender } {
+  const senderAddress = env['ZITADEL_SMTP_FROM']?.trim();
+  const senderName = env['ZITADEL_SMTP_FROM_NAME']?.trim();
+  if (!senderAddress && !senderName) return {};
+  return {
+    smtpSender: {
+      ...(senderAddress ? { senderAddress } : {}),
+      ...(senderName ? { senderName } : {}),
+    },
+  };
+}
+
+/**
+ * An install finalized before the app hid the first-instance admin (PROD-U29) records it on the staff org now: from the
+ * id in STATE_FILE and the staff org in zitadel.env, with no ZITADEL call. Skipped when either or the database URL is
+ * missing.
+ */
+async function recordFirstInstanceAdminAfterFinalize(
+  files: DevFiles,
+  state: Readonly<Record<string, string>>,
+  databaseUrl: string | undefined,
+): Promise<void> {
+  const adminId = state[STATE_FIRST_INSTANCE_ADMIN];
+  const staffOrgId = parseEnv(await files.read('zitadel.env'))['ZITADEL_STAFF_ORG_ID'];
+  if (!adminId || !staffOrgId || !databaseUrl) {
+    const missing = [
+      adminId ? null : `${STATE_FIRST_INSTANCE_ADMIN} in the state file`,
+      staffOrgId ? null : 'ZITADEL_STAFF_ORG_ID in zitadel.env',
+      databaseUrl ? null : 'DATABASE_MIGRATE_URL',
+    ].filter((m) => m !== null);
+    console.warn(`first-instance admin not recorded: no ${missing.join(', ')}`);
+    return;
+  }
+  const store = PgProdStore.fromUrl(databaseUrl);
+  if (await store.recordFirstInstanceAdmin(staffOrgId, adminId, randomUUID())) {
+    console.log(`recorded first-instance admin ${adminId} on the staff org`);
+  }
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing environment variable ${name}`);
@@ -1337,8 +1417,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       if (state[STATE_FINALIZED]) {
         console.log(
           `already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}): ` +
-            `${patFile} was deleted by that finalize, so there is nothing left to do`,
+            `${patFile} was deleted by that finalize, so there is nothing left to do in ZITADEL`,
         );
+        await recordFirstInstanceAdminAfterFinalize(files, state, env['DATABASE_MIGRATE_URL']);
         return;
       }
       throw new Error(
@@ -1371,6 +1452,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       portalUrl,
       hostHeader,
       webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
+      ...smtpSenderFromEnv(env),
       firstInstanceAdminUsername: adminUsername,
       ...(firstAdmin ? { firstAdmin } : {}),
       entity: {

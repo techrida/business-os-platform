@@ -160,19 +160,31 @@ export interface OrgLoginPolicyPatch {
   forceMfaLocalOnly?: boolean;
   /** A protobuf duration such as `0s`. */
   mfaInitSkipLifetime?: string;
+  /**
+   * Where Login V2 sends a user who signed in without an app's auth request (an invite or password-reset email
+   * link opens the login app directly). Empty means a dead end on its /signedin page.
+   */
+  defaultRedirectUri?: string;
 }
 
 /**
- * A customer's portal org (K8): no self-registration, so nobody can sign themselves up into a customer org,
- * and MFA forced and never skippable for its users (D23 = C), the same MFA values the seed's FORCE_MFA_POLICY
- * sets on the instance. Pinned per org so a later change of the instance policy cannot open the org.
+ * A customer's or vendor's portal org (K8, K4): no self-registration, so nobody can sign themselves up into a
+ * portal org, and MFA forced and never skippable for its users (D23 = C), the same MFA values the seed's
+ * FORCE_MFA_POLICY sets on the instance. Pinned per org so a later change of the instance policy cannot open the
+ * org. `defaultRedirectUri` is the portal root: Login V2 sends a sign-in that did not start from the portal (an invite
+ * or reset email link) there, instead of to the instance default (the workspace). The URL is the portal origin and
+ * path with exactly one trailing slash, the same form as the portal's post-logout redirect (apps/portal oidc.ts),
+ * because ensureOrgLoginPolicy compares it byte for byte. tools/seed-zitadel keeps a copy for the seeded orgs.
  */
-export const PORTAL_LOGIN_POLICY: Readonly<OrgLoginPolicyPatch> = {
-  allowRegister: false,
-  forceMfa: true,
-  forceMfaLocalOnly: false,
-  mfaInitSkipLifetime: '0s',
-};
+export function portalLoginPolicy(portalPublicUrl: string): Readonly<OrgLoginPolicyPatch> {
+  return {
+    allowRegister: false,
+    forceMfa: true,
+    forceMfaLocalOnly: false,
+    mfaInitSkipLifetime: '0s',
+    defaultRedirectUri: portalPublicUrl.replace(/\/+$/, '') + '/',
+  };
+}
 
 export interface CreateHumanInput {
   email: string;
@@ -409,7 +421,8 @@ export class ZitadelAdminClient {
    * One page of the org's users, sorted by creation date ascending so offsets stay stable while
    * users are added (new users land at the end). The sort is sent explicitly: without it ZITADEL
    * orders by its own default and an offset walk can skip or repeat users. A short page (fewer rows
-   * than asked) is the last one.
+   * than asked) is the last one. Service (machine) users are listed too: the sync writes their rows hidden, and keeps
+   * their roles, since one may approve (the QA seed's bos-loadtest-approver).
    */
   async listUsers(zitadelOrgId: string, cursor?: string | null): Promise<ZitadelUserPage> {
     const offset = cursor && /^\d+$/.test(cursor) ? Number(cursor) : 0;
@@ -588,6 +601,11 @@ export class ZitadelAdminClient {
       (u) => u.username === username && u.details.resourceOwner === zitadelOrgId,
     );
     return found ? toUser(found) : null;
+  }
+
+  /** The login policy every portal org gets, for this deployment's PORTAL_PUBLIC_URL. */
+  portalLoginPolicy(): Readonly<OrgLoginPolicyPatch> {
+    return portalLoginPolicy(this.config.PORTAL_PUBLIC_URL);
   }
 
   /**

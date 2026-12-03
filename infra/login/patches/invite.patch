@@ -1,0 +1,51 @@
+diff --git i/apps/login/src/app/(login)/verify/page.tsx w/apps/login/src/app/(login)/verify/page.tsx
+index 3fa4e44..ab5306f 100644
+--- i/apps/login/src/app/(login)/verify/page.tsx
++++ w/apps/login/src/app/(login)/verify/page.tsx
+@@ -9,6 +9,7 @@ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession } from "@/lib/server/session";
+ import { getBrandingSettings, getLoginSettings, getUserByID, searchUsers } from "@/lib/server/zitadel";
+ import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
++import { Code, ConnectError } from "@connectrpc/connect";
+ import { HumanUser, User } from "@zitadel/proto/zitadel/user/v2/user_pb";
+ import { Metadata } from "next";
+ import { getTranslations } from "next-intl/server";
+@@ -34,6 +35,7 @@ export default async function Page(props: { searchParams: Promise<any> }) {
+   let human: HumanUser | undefined;
+   let id: string | undefined;
+   let loginSettings: LoginSettings | undefined;
++  let inviteGone = false;
+ 
+   const autoSubmitCode = process.env.NEXT_PUBLIC_AUTO_SUBMIT_CODE === "true";
+ 
+@@ -46,7 +48,14 @@ export default async function Page(props: { searchParams: Promise<any> }) {
+       },
+     });
+   } else if ("userId" in searchParams && userId) {
+-    const userResponse = await getUserByID({ serviceConfig, userId });
++    // Business OS: cancelling an invitation deletes the invited user, so its link names a user ZITADEL no longer knows.
++    const userResponse = await getUserByID({ serviceConfig, userId }).catch((error) => {
++      if (invite === "true" && error instanceof ConnectError && error.code === Code.NotFound) {
++        inviteGone = true;
++        return undefined;
++      }
++      throw error;
++    });
+     if (userResponse) {
+       user = userResponse.user;
+       if (user?.type.case === "human") {
+@@ -139,7 +148,13 @@ export default async function Page(props: { searchParams: Promise<any> }) {
+           </Alert>
+         )}
+ 
+-        {id && (
++        {inviteGone && (
++          <Alert>
++            <Translated i18nKey="errors.inviteGone" namespace="verify" />
++          </Alert>
++        )}
++
++        {id && !inviteGone && (
+           <VerifyForm
+             loginName={loginName}
+             organization={organization}

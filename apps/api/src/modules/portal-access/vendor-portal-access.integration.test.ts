@@ -50,6 +50,9 @@ class FakeZitadel {
     this.orgs.set(name, id);
     return Promise.resolve(id);
   }
+  portalLoginPolicy() {
+    return {};
+  }
   ensureOrgLoginPolicy() {
     this.calls.push('ensureOrgLoginPolicy');
     return Promise.resolve('created' as const);
