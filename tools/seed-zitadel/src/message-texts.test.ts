@@ -50,12 +50,12 @@ describe('Business OS message texts', () => {
     expect(sentences.length).toBeLessThanOrEqual(5);
   });
 
-  it('offers a code only where the user can type it: never in the init or invite email', () => {
-    for (const type of ['passwordreset', 'verifyemail', 'verifyphone'] as const) {
+  it('offers a code only where the user can type it: never in the init, invite or reset email', () => {
+    for (const type of ['verifyemail', 'verifyphone'] as const) {
       expect(BOS_MESSAGE_TEXTS[type].text).toContain('{{.Code}}');
     }
-    // Their pages need the user id from the link, so a typed code goes nowhere.
-    for (const type of ['init', 'invite_user'] as const) {
+    // Their pages need the user id from the link, or have no code field, so a typed code goes nowhere.
+    for (const type of ['init', 'invite_user', 'passwordreset'] as const) {
       expect(JSON.stringify(BOS_MESSAGE_TEXTS[type])).not.toMatch(/Code|code/);
     }
     expect(BOS_MESSAGE_TEXTS.verifyemailotp.text).toContain('{{.OTP}}');

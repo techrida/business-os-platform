@@ -81,8 +81,9 @@ const FOOTER = `Sent by ${PRODUCT_NAME}`;
  * The Business OS text of every message: short, plain sentences. Every field is non-empty: the PUT removes a field it
  * is sent empty. ZITADEL escapes the text, so it carries no markup or links.
  *
- * A code is offered only where a user can type it into the page they are already on (a reset or confirmation they
- * started while signing in). The init and invite pages need the user id from the link, so a typed code goes nowhere.
+ * A code is offered only where a user can type it into the page they are already on (an email or phone confirmation
+ * they started while signing in). The init and invite pages need the user id from the link, and the reset request
+ * page has no code field (infra/login/patches/reset.patch), so a typed code would go nowhere.
  */
 export const BOS_MESSAGE_TEXTS: Record<MessageTextType, MessageText> = {
   init: {
@@ -104,7 +105,6 @@ export const BOS_MESSAGE_TEXTS: Record<MessageTextType, MessageText> = {
     greeting: GREETING,
     text:
       'Use the button to choose a new password. ' +
-      'Or enter this code: {{.Code}}. ' +
       'Did not ask for this? Ignore this email. Your password stays the same.',
     buttonText: 'Reset password',
     footerText: FOOTER,
