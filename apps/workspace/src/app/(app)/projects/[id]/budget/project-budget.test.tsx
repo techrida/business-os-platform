@@ -194,7 +194,7 @@ describe('Project budget', () => {
     expect(view.container.textContent).not.toContain('Submit for approval');
   });
 
-  function mountRefreshable() {
+  function mountRefreshable(canWrite: boolean) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -213,7 +213,7 @@ describe('Project budget', () => {
               projectId={baseline.projectId}
               projectCurrency={baseline.currency}
               budgets={budgets}
-              canWrite={false}
+              canWrite={canWrite}
               canSubmit
             />,
           ),
@@ -225,44 +225,50 @@ describe('Project budget', () => {
     return { container, render, button, dialog };
   }
 
-  it('marks each server refresh and keeps the submit dialog open through one of the same draft version', async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 2 }));
-    vi.stubGlobal('fetch', fetchMock);
-    const { container, render, button, dialog } = mountRefreshable();
-    await render([baseline, draft]);
-    const refreshes = () =>
-      container.querySelector('[data-server-refreshes]')?.getAttribute('data-server-refreshes');
-    expect(refreshes()).toBe('0');
-    await click(button(container, 'Submit for approval'));
+  // The PM sees the submit panel inside the draft form, which is keyed on the draft version; others see it alone.
+  describe.each([
+    ['without write access', false],
+    ['as the PM who edits the draft', true],
+  ])('refreshing %s', (_, canWrite) => {
+    it('marks each server refresh and keeps the submit dialog open through one of the same draft version', async () => {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 2 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const { container, render, button, dialog } = mountRefreshable(canWrite);
+      await render([baseline, draft]);
+      const refreshes = () =>
+        container.querySelector('[data-server-refreshes]')?.getAttribute('data-server-refreshes');
+      expect(refreshes()).toBe('0');
+      await click(button(container, 'Submit for approval'));
 
-    await render([{ ...baseline }, { ...draft }]);
+      await render([{ ...baseline }, { ...draft }]);
 
-    expect(refreshes()).toBe('1');
-    expect(dialog()).not.toBeNull();
-    await click(button(dialog()!, 'Submit for approval'));
-    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ expectedVersion: 1 }));
-  });
+      expect(refreshes()).toBe('1');
+      expect(dialog()).not.toBeNull();
+      await click(button(dialog()!, 'Submit for approval'));
+      expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ expectedVersion: 1 }));
+    });
 
-  it('closes the submit dialog when a refresh brings a new draft version, so it is reviewed again', async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 3 }));
-    vi.stubGlobal('fetch', fetchMock);
-    const { container, render, button, dialog } = mountRefreshable();
-    await render([baseline, draft]);
-    await click(button(container, 'Submit for approval'));
+    it('closes the submit dialog when a refresh brings a new draft version, so it is reviewed again', async () => {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 3 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const { container, render, button, dialog } = mountRefreshable(canWrite);
+      await render([baseline, draft]);
+      await click(button(container, 'Submit for approval'));
 
-    await render([baseline, { ...draft, totalNpr: '2000000.00', version: 2 }]);
+      await render([baseline, { ...draft, totalNpr: '2000000.00', version: 2 }]);
 
-    expect(dialog()).toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('20,00,000.00');
-    expect(container.textContent).toContain('This budget changed while you were reviewing it.');
+      expect(dialog()).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(container.textContent).toContain('20,00,000.00');
+      expect(container.textContent).toContain('This budget changed while you were reviewing it.');
 
-    await click(button(container, 'Submit for approval'));
-    await click(button(dialog()!, 'Submit for approval'));
-    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ expectedVersion: 2 }));
+      await click(button(container, 'Submit for approval'));
+      await click(button(dialog()!, 'Submit for approval'));
+      expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ expectedVersion: 2 }));
+    });
   });
 });
