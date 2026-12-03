@@ -462,9 +462,11 @@ const NEVER_SIGNED_IN = sql`u.last_active_at IS NULL AND NOT u.identity_review_r
 const REOPEN_CANDIDATE = sql`u.status = 'active' AND u.lock_reason IS NULL AND ${NEVER_SIGNED_IN}`;
 
 /** The staff directory: people of the staff org, never a hidden row (a service user, the first-instance admin). */
-const STAFF_USERS = sql`FROM app.users u
-  JOIN app.idp_orgs io ON io.id = u.idp_org_id AND io.tenant_id = u.tenant_id AND io.kind = 'staff'
-    AND u.hidden_reason IS NULL`;
+/** Every staff row, hidden ones too: a flag must stay where an admin can resolve it. */
+const STAFF_ROWS = sql`FROM app.users u
+  JOIN app.idp_orgs io ON io.id = u.idp_org_id AND io.tenant_id = u.tenant_id AND io.kind = 'staff'`;
+const SHOWN = sql`u.hidden_reason IS NULL`;
+const STAFF_USERS = sql`${STAFF_ROWS} AND ${SHOWN}`;
 
 const DIRECTORY_ORDER = {
   name: sql`lower(coalesce(u.display_name, u.email)) ASC NULLS LAST, u.id`,
@@ -923,7 +925,7 @@ export class SqlUsersStore extends UsersStore {
       this.db,
       sql`SELECT u.id, u.email, u.display_name AS "displayName", u.status,
             to_char(u.identity_review_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "flaggedAt"
-          ${STAFF_USERS}
+          ${STAFF_ROWS}
           WHERE u.tenant_id = ${scope.tenantId} AND u.identity_review_required
           ORDER BY u.identity_review_at DESC NULLS LAST, u.id
           LIMIT 200`,
@@ -933,16 +935,16 @@ export class SqlUsersStore extends UsersStore {
   async summary(scope: TxScope): Promise<StaffSummary> {
     const [summary] = await rows<StaffSummary>(
       this.db,
-      sql`SELECT count(*)::int AS total,
-            (count(*) FILTER (WHERE u.status = 'active'))::int AS active,
-            (count(*) FILTER (WHERE u.status = 'invited'))::int AS invited,
-            (count(*) FILTER (WHERE u.status = 'inactive'))::int AS deactivated,
+      sql`SELECT (count(*) FILTER (WHERE ${SHOWN}))::int AS total,
+            (count(*) FILTER (WHERE ${SHOWN} AND u.status = 'active'))::int AS active,
+            (count(*) FILTER (WHERE ${SHOWN} AND u.status = 'invited'))::int AS invited,
+            (count(*) FILTER (WHERE ${SHOWN} AND u.status = 'inactive'))::int AS deactivated,
             (count(*) FILTER (WHERE u.identity_review_required))::int AS flagged,
             coalesce((SELECT jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name)
                         ORDER BY lower(d.name), d.id)
               FROM app.departments d WHERE d.tenant_id = ${scope.tenantId}
                 AND d.organization_id = ${scope.organizationId}), '[]'::jsonb) AS departments
-          ${STAFF_USERS}
+          ${STAFF_ROWS}
           WHERE u.tenant_id = ${scope.tenantId}`,
     );
     return summary!;
