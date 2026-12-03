@@ -1203,13 +1203,11 @@ describe('PROD-U31: a hidden member and the department detail (the head picker l
       (await request(baseUrl).get(`/v1/admin/departments/${dept.id}`)).body,
     );
     // What the retire dialog sends after the refusal: the shown members (none) and the chosen department.
-    const res = await request(baseUrl)
-      .post(`/v1/admin/departments/${dept.id}/retire`)
-      .send({
-        expectedVersion: detail.version,
-        moveMembersTo: destination.id,
-        expectedMemberIds: [],
-      });
+    const res = await request(baseUrl).post(`/v1/admin/departments/${dept.id}/retire`).send({
+      expectedVersion: detail.version,
+      moveMembersTo: destination.id,
+      expectedMemberIds: [],
+    });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const { rows } = await ownerPool.query<{ department_id: string | null }>(
       'SELECT department_id FROM app.user_entities WHERE user_id = $1',
