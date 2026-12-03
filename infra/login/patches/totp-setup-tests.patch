@@ -190,7 +190,7 @@ index 0000000..e2b36f8
 +  });
 +});
 diff --git a/apps/login/src/components/totp-register.test.tsx b/apps/login/src/components/totp-register.test.tsx
-index da662c6..e1a3a2d 100644
+index da662c6..a52a8ac 100644
 --- a/apps/login/src/components/totp-register.test.tsx
 +++ b/apps/login/src/components/totp-register.test.tsx
 @@ -29,7 +29,8 @@ vi.mock("@/lib/actions/flow", () => ({
@@ -203,6 +203,38 @@ index da662c6..e1a3a2d 100644
  
  vi.mock("qrcode.react", () => ({
    QRCodeSVG: ({ value }: { value: string }) => <svg data-testid="qr-code" data-value={value} />,
+@@ -172,4 +173,31 @@ describe("TotpRegister", () => {
+     expect(input).toHaveValue("");
+     expect(input).toHaveFocus();
+   });
++
++  // Back restores this form from Next's client router cache after the factor became active.
++  test("switches to already set up with a Continue link when the factor is already active", async () => {
++    vi.mocked(verifyTOTP).mockResolvedValueOnce({ alreadySetUp: true } as any);
++    const urlToContinue = "/otp/time-based?sessionId=session-1&loginName=person&organization=org&requestId=oidc_1";
++
++    render(
++      <TotpRegister
++        uri="otpauth://totp/test"
++        secret="SECRET"
++        loginName="person"
++        sessionId="session-1"
++        organization="org"
++        requestId="oidc_1"
++        checkAfter
++        urlToContinue={urlToContinue}
++      />,
++    );
++    fireEvent.submit(enterCode("000123").form!);
++
++    expect(await screen.findByText("set.alreadySetUp")).toBeInTheDocument();
++    expect(screen.queryByRole("textbox")).toBeNull();
++    expect(document.querySelector(".bos-totp-qr")).toBeNull();
++    expect(screen.getByRole("link", { name: "set.submit" })).toHaveAttribute("href", urlToContinue);
++    expect(push).not.toHaveBeenCalled();
++    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
++  });
+ });
 diff --git a/apps/login/src/lib/actions/verify.test.ts b/apps/login/src/lib/actions/verify.test.ts
 index 7648fba..31f3248 100644
 --- a/apps/login/src/lib/actions/verify.test.ts
