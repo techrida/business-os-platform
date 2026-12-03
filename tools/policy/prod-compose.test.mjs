@@ -22,6 +22,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs';
+import { request as httpsRequest } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -462,6 +463,168 @@ test('every auth-host URL the product sends is allowed by auth-restricted.caddy;
   assert.match(bootstrap, /ensureApp\(PORTAL_APP_NAME, deps\.portalUrl/);
   assert.match(bootstrap, /const signedInRedirect = `\$\{deps\.workspaceUrl\}\/`/);
 });
+
+// CI has docker (the checks job runs this file), so there a missing docker is a failure, not a skip.
+const dockerReady = spawnSync('docker', ['info'], { encoding: 'utf8' }).status === 0;
+
+test(
+  'the real Caddy, with the prod snippets, proxies the sign-in paths and refuses or redirects the rest on the auth host',
+  {
+    skip: dockerReady || process.env.CI ? false : 'docker is not available (CI fails instead)',
+    timeout: 120_000,
+  },
+  async () => {
+    // Both auth-host upstreams answer from a second Caddy in the same container, with a marker header. The API
+    // upstream is h2c, so the stub speaks h2c too.
+    const dir = mkdtempSync(join(tmpdir(), 'bos-auth-caddy-'));
+    const name = `bos-auth-allowlist-${process.pid}-${Date.now()}`;
+    writeFileSync(
+      join(dir, 'stub.caddy'),
+      [
+        '{',
+        '\tadmin off',
+        '\tauto_https off',
+        '\tservers {',
+        '\t\tprotocols h1 h2c',
+        '\t}',
+        '}',
+        'http://:3000 {',
+        '\theader X-Stub login',
+        '\trespond 200',
+        '}',
+        'http://:8080 {',
+        '\theader X-Stub api',
+        '\trespond 200',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    const caddyDir = join(repo, 'infra/caddy');
+    const mount = (file, target) => ['-v', `${join(caddyDir, file)}:${target}:ro`];
+    try {
+      const run = spawnSync(
+        'docker',
+        [
+          'run',
+          '-d',
+          '--rm',
+          '--name',
+          name,
+          '-p',
+          '127.0.0.1::443',
+          '--add-host',
+          'zitadel-api:127.0.0.1',
+          '--add-host',
+          'zitadel-login:127.0.0.1',
+          '-e',
+          'AUTH_HOST=auth.example.test',
+          '-e',
+          'APP_HOST=app.example.test',
+          '-e',
+          'MAIL_UPSTREAM=127.0.0.1:9',
+          ...mount('Caddyfile', '/etc/caddy/Caddyfile'),
+          ...mount('auth-restricted.caddy', '/etc/caddy/auth.d/restricted.caddy'),
+          ...mount('api-restricted.caddy', '/etc/caddy/api.d/restricted.caddy'),
+          ...mount('mail-disabled.caddy', '/etc/caddy/mail.d/disabled.caddy'),
+          '-v',
+          `${join(dir, 'stub.caddy')}:/stub/Caddyfile:ro`,
+          '--entrypoint',
+          'sh',
+          svc(base, 'caddy').image,
+          '-c',
+          'caddy run --config /stub/Caddyfile --adapter caddyfile & exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile',
+        ],
+        { encoding: 'utf8' },
+      );
+      assert.equal(run.status, 0, `docker run failed: ${run.error?.message ?? run.stderr}`);
+      const port = Number(
+        spawnSync('docker', ['port', name, '443/tcp'], { encoding: 'utf8' }).stdout.match(
+          /:(\d+)\s*$/m,
+        )?.[1],
+      );
+      assert.ok(port > 0, 'caddy publishes 443');
+
+      // A raw path, so dot segments reach Caddy as sent (fetch and URL would resolve them first).
+      const send = (path, method = 'GET') =>
+        new Promise((resolve, reject) => {
+          const req = httpsRequest(
+            {
+              host: '127.0.0.1',
+              port,
+              path,
+              method,
+              servername: 'auth.example.test',
+              headers: { host: 'auth.example.test' },
+              rejectUnauthorized: false,
+            },
+            (res) => {
+              res.resume();
+              res.on('end', () =>
+                resolve({
+                  status: res.statusCode,
+                  stub: res.headers['x-stub'],
+                  location: res.headers.location,
+                }),
+              );
+            },
+          );
+          req.setTimeout(5_000, () => req.destroy(new Error(`${method} ${path} timed out`)));
+          req.on('error', reject);
+          req.end();
+        });
+      // Ready when both stub upstreams answer through the main Caddy (before that it may answer 502).
+      const deadline = Date.now() + 30_000;
+      for (;;) {
+        const ready = await Promise.all([send('/oauth/v2/keys'), send('/ui/v2/login')]).then(
+          ([api, login]) => api.stub === 'api' && login.stub === 'login',
+          (error) => error,
+        );
+        if (ready === true) break;
+        if (Date.now() > deadline) throw new Error(`caddy not ready after 30 s: ${ready}`);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+
+      for (const path of [...authHostPathsSent(), '/assets/v1/x/policy/label/logo']) {
+        const res = await send(path);
+        const upstream = path.startsWith('/ui/v2/login') ? 'login' : 'api';
+        assert.deepEqual([res.status, res.stub], [200, upstream], `${path} reaches ${upstream}`);
+      }
+      for (const [path, method] of [
+        ['/management/v1/orgs/me', 'GET'],
+        ['/admin/v1/orgs/_search', 'POST'],
+        ['/auth/v1/users/me', 'GET'],
+        ['/v2/users', 'POST'],
+        ['/zitadel.user.v2.UserService/AddHumanUser', 'POST'],
+        ['/api/oauth/v2/token', 'POST'],
+        ['/saml/v2/metadata', 'GET'],
+        ['/ui/v2/loginx', 'GET'],
+        ['/oauth/v2/../../management/v1/orgs/me', 'GET'],
+        ['//management/v1/orgs/me', 'GET'],
+      ]) {
+        const res = await send(path, method);
+        assert.deepEqual([res.status, res.stub], [404, undefined], `${method} ${path} is refused`);
+      }
+      for (const path of [
+        '/',
+        '/ui/console',
+        '/ui/console/users',
+        '/ui/login',
+        '/ui/login/user/init?code=x',
+        '/oauth/v2/../../ui/console',
+      ]) {
+        const res = await send(path);
+        assert.deepEqual(
+          [res.status, res.location, res.stub],
+          [302, 'https://app.example.test/', undefined],
+          `${path} goes to the workspace`,
+        );
+      }
+    } finally {
+      spawnSync('docker', ['rm', '-f', name], { encoding: 'utf8' });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 test('prod api takes the optional Postal public key; nothing generates a Postal secret', () => {
   // Postal signs its bounce webhook with its own RSA key; the api verifies it with the public half, pasted from
