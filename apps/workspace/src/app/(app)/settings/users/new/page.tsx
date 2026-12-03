@@ -8,6 +8,7 @@ import type { Session } from '@/lib/session';
 import admin from '../../admin.module.css';
 import { requireSection } from '../../guard';
 import { InviteForm } from '../invite-form';
+import { invitePrefill } from '../invite-prefill';
 
 export const metadata: Metadata = { title: 'Add New User · Business OS' };
 
@@ -27,7 +28,12 @@ async function placementDepartments(
   }
 }
 
-export default async function InviteUserPage() {
+export default async function InviteUserPage({
+  searchParams,
+}: {
+  // Invite again puts the name and email of a cancelled invitation here.
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await requireSection('users', '/settings/users/new');
   const departments = await placementDepartments(session);
   return (
@@ -35,7 +41,7 @@ export default async function InviteUserPage() {
       <Breadcrumb
         items={[{ label: 'Users', href: '/settings/users' }, { label: 'Add New User' }]}
       />
-      <InviteForm departments={departments} />
+      <InviteForm departments={departments} initial={invitePrefill(await searchParams)} />
     </Page>
   );
 }

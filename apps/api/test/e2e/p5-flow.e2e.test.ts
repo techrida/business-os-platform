@@ -1153,6 +1153,7 @@ describe('P5 projects and delivery lifecycle', () => {
       vi.spyOn(idp, 'sendInviteCode').mockImplementation(fake.sendInviteCode.bind(fake)),
       vi.spyOn(idp, 'deactivateUser').mockImplementation(fake.deactivateUser.bind(fake)),
       vi.spyOn(idp, 'reactivateUser').mockImplementation(fake.reactivateUser.bind(fake)),
+      vi.spyOn(idp, 'hasSignInMethod').mockImplementation(fake.hasSignInMethod.bind(fake)),
     ];
     const path = '/v1/portal/users';
     const input = {
@@ -1174,6 +1175,7 @@ describe('P5 projects and delivery lifecycle', () => {
       // The invitee accepts their invitation before their status can change: the first sign-in opens the row.
       const remote = fake.users.get(fake.invites[0]!)!;
       remote.status = 'active';
+      fake.enrolled.add(remote.id);
       await tx((db) =>
         db.execute(sql`UPDATE app.users SET status='active' WHERE id=${colleague.id}`),
       );

@@ -37,8 +37,13 @@ export function UserDialog({
   action: Action;
   onClose: () => void;
   onSaved: (user: PortalCompanyUser, message: string) => void;
-  /** A cancelled invitation (the colleague is gone), or the reason it could not be cancelled. */
-  onCancelled: (result: { ok: true; userId: string } | { ok: false; message: string }) => void;
+  /**
+   * A cancelled invitation (the colleague is gone), or the reason it could not be cancelled.
+   * `stale` means the server refused because the invitation changed (409, e.g. already accepted).
+   */
+  onCancelled: (
+    result: { ok: true; userId: string } | { ok: false; message: string; stale: boolean },
+  ) => void;
 }) {
   const formId = useId();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -178,6 +183,7 @@ export function UserDialog({
       const result: unknown = await response.json().catch(() => null);
       onCancelled({
         ok: false,
+        stale: response.status === 409,
         message:
           result &&
           typeof result === 'object' &&
@@ -187,7 +193,11 @@ export function UserDialog({
             : 'Could not cancel the invitation.',
       });
     } catch {
-      onCancelled({ ok: false, message: 'Could not confirm the cancellation. Try again.' });
+      onCancelled({
+        ok: false,
+        stale: false,
+        message: 'Could not confirm the cancellation. Try again.',
+      });
     } finally {
       pending.current = false;
       setSaving(false);
@@ -209,6 +219,7 @@ export function UserDialog({
           <Button
             type="submit"
             form={formId}
+            variant={action.kind === 'cancel' ? 'destructive' : 'primary'}
             disabled={saving || (action.kind === 'role' && role === action.user.role)}
           >
             {saving ? (action.kind === 'cancel' ? 'Cancelling…' : 'Saving…') : submitLabel}

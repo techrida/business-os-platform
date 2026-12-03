@@ -227,6 +227,11 @@ export class CompanyUsersSession {
    * memberships (or closes it when a record points at the person), audited, and bumps the authz version. A row already
    * gone is done (a retry); one no longer invited is 409, though the ZITADEL user is already deleted.
    */
+  /** Whether an active colleague may still be an open invite: never a request, a flag or a Founder role. */
+  isOpenInviteCandidate(userId: string): Promise<boolean> {
+    return this.usersStore.isReopenCandidate(this.db, userId);
+  }
+
   async finishCancelInvite(user: CompanyUser): Promise<void> {
     const { scope, actor } = this.caller;
     await withTx(this.db, scope, actor, async (q) => {
@@ -234,7 +239,7 @@ export class CompanyUsersSession {
       await assertFounderLeaseHeld(q);
       const existing = await this.usersStore.findById(q, scope, user.dto.id, true);
       if (!existing || existing.idpOrgId !== this.org.idpOrgId) return;
-      if (existing.status !== 'invited') {
+      if (existing.status !== 'invited' && existing.status !== 'active') {
         new Logger(CompanyUsersSession.name).warn(
           `Cancelled invite ${existing.id}: the ZITADEL user is deleted but the row is ${existing.status}`,
         );

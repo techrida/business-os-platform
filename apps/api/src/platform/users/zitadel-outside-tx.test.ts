@@ -536,7 +536,7 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       label: 'reactivate inactive user',
       initial: 'inactive',
       action: 'reactivate',
-      expectedCalls: ['reactivate'],
+      expectedCalls: ['getUser', 'reactivate'],
       expectedAudit: 'users.reactivated',
     },
   ])(
@@ -623,7 +623,7 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       label: 'reactivate',
       initial: 'inactive',
       action: 'reactivate',
-      expectedCalls: ['reactivate', 'deactivate'],
+      expectedCalls: ['getUser', 'reactivate', 'deactivate'],
       expectedZitadel: { status: 'inactive', locked: false },
       expectedRow: { status: 'inactive', lockReason: null },
     },
@@ -739,7 +739,7 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
         displayName: 'Mina Concurrent',
         status: 'inactive',
       },
-      expectedCalls: ['reactivate', 'deactivate'],
+      expectedCalls: ['getUser', 'reactivate', 'deactivate'],
       expectedZitadel: { status: 'inactive', locked: false },
       expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: null },
     },
@@ -1024,7 +1024,11 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       )
       .catch((e: unknown) => e);
     expect(e3).toBeInstanceOf(ForbiddenException);
-    expect(z3.calls).toEqual([`reactivate:${f3.zitadelUserId}`, `deactivate:${f3.zitadelUserId}`]);
+    expect(z3.calls).toEqual([
+      `getUser:${f3.zitadelUserId}`,
+      `reactivate:${f3.zitadelUserId}`,
+      `deactivate:${f3.zitadelUserId}`,
+    ]);
     expect(z3.users.get(f3.zitadelUserId)).toMatchObject({ status: 'inactive', locked: false });
   }, 60_000);
 });

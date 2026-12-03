@@ -28,3 +28,16 @@ describe('Add New User department and level (F1-Q50)', () => {
     expect(html).not.toContain('name="level"');
   });
 });
+
+describe('Invite again', () => {
+  it('starts with the name and email of the cancelled invitation filled in', () => {
+    const html = renderToStaticMarkup(
+      <InviteForm initial={{ givenName: 'Asha', familyName: 'Rai', email: 'asha@example.test' }} />,
+    );
+    expect(html).toMatch(/name="givenName"[^>]*value="Asha"|value="Asha"[^>]*name="givenName"/);
+    expect(html).toMatch(/name="familyName"[^>]*value="Rai"|value="Rai"[^>]*name="familyName"/);
+    expect(html).toMatch(
+      /name="email"[^>]*value="asha@example.test"|value="asha@example.test"[^>]*name="email"/,
+    );
+  });
+});

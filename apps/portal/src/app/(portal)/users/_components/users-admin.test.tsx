@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import buttonStyles from '@/components/ui/button.module.css';
 import { DEFAULT_PORTAL_DISPLAY } from '@/lib/display';
 import { UsersAdmin } from './users-admin';
 
@@ -212,6 +213,18 @@ it('asks before cancelling an invitation, then removes the row and confirms', as
   expect(host.textContent).not.toContain(invitee.email);
   expect(host.textContent).toContain('Invitation cancelled');
 });
+it('marks only the Cancel invitation confirm button as destructive', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  const footer = host.querySelector('dialog footer')!;
+  expect(button('Cancel invitation', footer).classList).toContain(buttonStyles.destructive);
+  expect(button('Keep invitation', footer).classList).not.toContain(buttonStyles.destructive);
+  await click('Keep invitation', footer);
+  await click('Change role');
+  expect(button('Save role', host.querySelector('dialog footer')!).classList).not.toContain(
+    buttonStyles.destructive,
+  );
+});
 it('says Cancelling… while the cancellation runs', async () => {
   await render([invitee]);
   await click('Cancel invitation');
@@ -233,6 +246,24 @@ it('shows the reason when the invitation can no longer be cancelled', async () =
     'This person has already accepted their invitation.',
   );
   expect(host.querySelector('tbody')?.textContent).toContain(invitee.email);
+});
+it('reloads the list after a 409 so the accepted invitee shows as active', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  fetchMock
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: 'This person has already accepted their invitation.' },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(Response.json([{ ...invitee, status: 'active' }]));
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/users', expect.anything());
+  const row = host.querySelector('tbody tr')!;
+  expect(row.textContent).toContain('Active');
+  expect(row.textContent).not.toContain('Invited');
+  expect(button('Cancel invitation', row).disabled).toBe(true);
 });
 
 it('keeps the invite dialog and what was typed in it after a click on the backdrop', async () => {

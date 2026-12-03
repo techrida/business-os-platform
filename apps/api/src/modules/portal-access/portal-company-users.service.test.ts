@@ -233,6 +233,39 @@ describe('company user management', () => {
     );
   });
 
+  it('enables a disabled colleague who never enrolled as invited, so their invitation can still be cancelled', async () => {
+    const disabled = { ...colleague, status: 'inactive' as const };
+    records = [admin, disabled];
+    z.users.get(colleague.zitadelUserId)!.status = 'inactive';
+    z.enrolled.delete(colleague.zitadelUserId);
+
+    await service.update(colleague.dto.id, { status: 'active' });
+
+    expect(z.statusCalls).toEqual(['reactivate:z-colleague']);
+    expect(session.finishUpdate).toHaveBeenCalledWith(
+      disabled,
+      colleague.dto.role,
+      'invited',
+      expect.any(Array),
+    );
+  });
+
+  it('keeps a never-enrolled colleague invited on a retry after ZITADEL was already reactivated', async () => {
+    const disabled = { ...colleague, status: 'inactive' as const };
+    records = [admin, disabled];
+    z.enrolled.delete(colleague.zitadelUserId);
+
+    await service.update(colleague.dto.id, { status: 'active' });
+
+    expect(z.statusCalls).toEqual([]);
+    expect(session.finishUpdate).toHaveBeenCalledWith(
+      disabled,
+      colleague.dto.role,
+      'invited',
+      expect.any(Array),
+    );
+  });
+
   it('mirrors the role when a subsequent reactivation fails', async () => {
     z.users.get(colleague.zitadelUserId)!.status = 'inactive';
     records = [

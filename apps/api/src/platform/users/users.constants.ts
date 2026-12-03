@@ -27,5 +27,10 @@ export interface UsersSyncData {
   zitadelUserId: string;
 }
 
-/** ops.sync_cursors marker: set to 'done' after one complete UserMirror.reopenUnacceptedInvites run. */
+/**
+ * ops.sync_cursors marker of UserMirror.reopenUnacceptedInvitesOnce: 'done' after one complete run, 'gave-up' after
+ * REOPEN_INVITES_MAX_PASSES incomplete ones, otherwise the progress so far (JSON). Deleting the row runs it again.
+ */
 export const REOPEN_INVITES_DONE = 'users.reopen-invites:v1';
+/** Incomplete runs of the invite repair before it stops trying (one run per reconcile pass). */
+export const REOPEN_INVITES_MAX_PASSES = 6;

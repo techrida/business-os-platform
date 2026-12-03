@@ -37,6 +37,7 @@ export type ErrorCode =
   | 'stale_access'
   | 'members_changed'
   | 'invite_accepted'
+  | 'invite_cancelled'
   | 'fx_rate_stale'
   | 'duplicate_pan_vat'
   | 'duplicate_found'
@@ -218,6 +219,7 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   stale_access: 'Access was changed by someone else. Reload to see the latest.',
   members_changed: 'The people in this department changed. Check the list and try again.',
   invite_accepted: 'This person has already accepted their invitation.',
+  invite_cancelled: 'Invitation was cancelled; invite them again.',
   fx_rate_stale: 'The exchange rate is too old',
   duplicate_pan_vat: 'Another customer already has this PAN/VAT number',
   duplicate_found: 'This looks like a record that already exists',
@@ -526,6 +528,8 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'members_changed',
   // Cancel invitation (staff and portal): the person has already accepted, so there is no invitation to cancel.
   'invite_accepted',
+  // Reactivate on a row whose invitation was cancelled: the ZITADEL user is gone, so the person is invited again.
+  'invite_cancelled',
 ];
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {

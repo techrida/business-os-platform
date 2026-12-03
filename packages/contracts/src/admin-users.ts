@@ -69,6 +69,8 @@ export const AdminUserSchema = z.object({
   department: DepartmentSchema.nullable(),
   createdAt: z.iso.datetime(),
   lastActiveAt: z.iso.datetime().nullable(),
+  /** A cancelled invitation closed this row: it cannot be reactivated, only invited again. Absent from an older API. */
+  inviteCancelled: z.boolean().optional(),
 });
 export type AdminUser = z.infer<typeof AdminUserSchema>;
 
@@ -91,6 +93,8 @@ export const AdminUsersSummarySchema = z.object({
   canChangeStatus: z.boolean().optional(),
   /** Whether the caller may cancel invitations nobody accepted yet; absent from an older API. */
   canCancelInvite: z.boolean().optional(),
+  /** May also cancel an invite that carries roles (admin.roles.write as well). */
+  canCancelInviteWithRoles: z.boolean().optional(),
 });
 export type AdminUsersSummary = z.infer<typeof AdminUsersSummarySchema>;
 

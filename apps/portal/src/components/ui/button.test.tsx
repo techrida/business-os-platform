@@ -22,7 +22,8 @@ vi.mock('next/link', () => ({
     ),
 }));
 
-import { LinkButton } from './button';
+import { Button, LinkButton } from './button';
+import styles from './button.module.css';
 import { linkKind } from './link-kind';
 
 const render = (props: Parameters<typeof LinkButton>[0]) =>
@@ -56,6 +57,28 @@ describe('LinkButton', () => {
       expect(html, JSON.stringify(props)).not.toContain('data-router');
       expect(html).toContain('<a ');
     }
+  });
+});
+
+describe('destructive Button', () => {
+  const css = readFileSync(join(__dirname, 'button.module.css'), 'utf8');
+  const rule = (selector: string) =>
+    css.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+
+  it('renders the destructive class', () => {
+    const html = renderToStaticMarkup(createElement(Button, { variant: 'destructive' }, 'Delete'));
+    expect(html).toContain(styles.destructive);
+  });
+
+  it('uses the danger tokens at rest, on hover, when pressed, focused and disabled', () => {
+    expect(rule('\\.destructive')).toContain('background: var(--button-danger-bg)');
+    expect(rule('\\.destructive')).toContain('color: var(--button-danger-text)');
+    expect(rule('\\.destructive:hover')).toContain('background: var(--button-danger-bg-hover)');
+    expect(rule('\\.destructive:active')).toContain('background: var(--button-danger-bg-active)');
+    expect(rule('\\.destructive:focus-visible')).toContain('box-shadow');
+    expect(css).toMatch(
+      /\.destructive:disabled,\n\.destructive\[aria-disabled='true'\] \{[^}]*background: var\(--button-disabled-bg\)/,
+    );
   });
 });
 

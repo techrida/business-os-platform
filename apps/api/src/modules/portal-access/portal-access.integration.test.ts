@@ -525,8 +525,10 @@ describe('customer company user management', () => {
         .sort(),
     ).toEqual([admin.userId, user.id].sort());
 
-    // Accept the invite before testing ZITADEL's active -> inactive transition: the first sign-in opens the row.
+    // Accept the invite before testing ZITADEL's active -> inactive transition: the person sets a sign-in method, and
+    // the first sign-in opens the row.
     zitadel.users.get(mirror!.zitadel_user_id)!.status = 'active';
+    zitadel.enrolled.add(mirror!.zitadel_user_id);
     await withTx(db, scope, systemActor('test'), (tx) =>
       tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${user.id}`),
     );
@@ -764,6 +766,7 @@ describe('customer company user management', () => {
 
     it('refuses 409 invite_accepted for an accepted or disabled colleague, without touching ZITADEL', async () => {
       const { id, zId } = await invitedColleague();
+      zitadel.enrolled.add(zId);
       await withTx(db, scope, systemActor('test'), (tx) =>
         tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${id}`),
       );
@@ -781,6 +784,30 @@ describe('customer company user management', () => {
       expect((await cancelInvite(id)).status).toBe(409);
       expect(zitadel.deleted).not.toContain(zId);
       expect(zitadel.users.has(zId)).toBe(true);
+    });
+
+    it('refuses 409 an active colleague who has made a request, even with no sign-in method left, deleting nothing', async () => {
+      const { id, zId } = await invitedColleague();
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        tx.execute(
+          sql`UPDATE app.users SET status = 'active', last_active_at = now() WHERE id = ${id}`,
+        ),
+      );
+
+      expect((await cancelInvite(id)).status).toBe(409);
+      expect(zitadel.users.has(zId)).toBe(true);
+      expect(zitadel.deleted).not.toContain(zId);
+    });
+
+    it('cancels an active colleague who never enrolled (disabled, then enabled before accepting)', async () => {
+      const { id, zId } = await invitedColleague();
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${id}`),
+      );
+
+      expect((await cancelInvite(id)).status).toBe(204);
+      expect(zitadel.users.has(zId)).toBe(false);
+      expect(await rows('SELECT id FROM app.users WHERE id = $1', [id])).toEqual([]);
     });
 
     it('refuses 409 an invited colleague who already set a sign-in method, deleting nothing', async () => {
