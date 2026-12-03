@@ -808,6 +808,7 @@ export class DepartmentsAdminService {
             userId: userEntities.userId,
             level: userEntities.level,
             status: users.status,
+            displayName: users.displayName,
             shown: sql<boolean>`${selectableUser()}`,
           })
           .from(userEntities)
@@ -866,6 +867,18 @@ export class DepartmentsAdminService {
             });
           }
           const destinationId = body.moveMembersTo ?? null;
+          // A hidden member (a service user such as the QA approver) may decide approvals through this department;
+          // unassigning them could stop that, and the dialog never showed them. They move with a destination only.
+          const hiddenActive = members.filter((m) => m.status === 'active' && !m.shown);
+          if (destinationId === null && hiddenActive.length > 0) {
+            const names = hiddenActive.map((m) => m.displayName?.trim() || UNNAMED_USER).join(', ');
+            const message = `Cannot retire ${dept.name} without a destination: it still holds hidden account(s) ${names}. Choose a department to move them to.`;
+            throw new UnprocessableEntityException({
+              code: 'unprocessable',
+              message,
+              details: { moveMembersTo: message, hiddenMembers: hiddenActive.length },
+            });
+          }
 
           const memberIds = members.map((m) => m.userId);
           // Inactive members are unassigned whatever the destination, so reactivating one later grants no
