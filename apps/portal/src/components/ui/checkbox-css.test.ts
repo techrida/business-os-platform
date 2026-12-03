@@ -39,7 +39,11 @@ it('darkens a ticked or partly ticked box on hover, unless disabled', () => {
   const selectors = dark[0]!.selectors;
   expect(selectors.some((s) => s.startsWith(".box[data-state='checked']:hover"))).toBe(true);
   expect(selectors.some((s) => s.startsWith(".box[data-state='indeterminate']:hover"))).toBe(true);
-  for (const selector of selectors) expect(selector).toContain(':not([data-disabled])');
+  for (const selector of selectors) {
+    expect(selector).toContain(':not([data-disabled])');
+    expect(selector).toContain(":not([aria-disabled='true'])");
+    expect(selector).toContain(':not(:disabled)');
+  }
 });
 
 it('keeps a ticked box Highlight under the pointer in high contrast mode', () => {
