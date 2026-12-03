@@ -1146,6 +1146,15 @@ describe('ensureSmtpSender', () => {
         ['PUT', update, expect.objectContaining({ id: 'live', ...wanted })],
       ]);
     });
+
+    it('writes nothing when two active providers sit on different pages', async () => {
+      const { transport, calls } = twoPages(
+        [...inactive.slice(1), live],
+        [{ ...live, id: 'second' }],
+      );
+      await expect(client(transport).ensureSmtpSender(wanted)).rejects.toThrow(/2 active/);
+      expect(calls.map(({ method }) => method)).not.toContain('PUT');
+    });
   });
 
   it('leaves a provider with OAuth sign-in alone', async () => {
