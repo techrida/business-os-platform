@@ -434,6 +434,20 @@ test('every auth-host URL the product sends is allowed by auth-restricted.caddy;
     assert.ok(caddyPathMatches(allowed, pathOf(url)), `the auth host refuses ${pathOf(url)}`);
   }
 
+  // Known gap: ZITADEL v4.20.8 builds the "Set up your account" (init code) link on the v1 login whatever the
+  // Login V2 base URI (internal/api/ui/login/init_user_handler.go InitUserLinkTemplate). Only users made outside
+  // Business OS get it: the API creates people with user v2 CreateUser and an invite code, which sends no init code.
+  // The v1 login stays closed; the link goes to the workspace and loses its code.
+  const emailLinks = restricted
+    .match(/^@email_links path (.+)$/m)[1]
+    .trim()
+    .split(/\s+/);
+  const init = pathOf(
+    '/ui/login/user/init?userID=x&loginname={{.LoginName}}&code={{.Code}}&orgID=x&passwordset={{.PasswordSet}}&authRequestID=',
+  );
+  assert.equal(caddyPathMatches(allowed, init), false, 'the v1 init page stays closed');
+  assert.ok(caddyPathMatches(emailLinks, init), 'the v1 init link is sent to the workspace');
+
   // Callbacks, post-logout and the after-sign-in default are on the workspace and portal hosts, never the auth host.
   assert.match(bootstrap, /const redirectUri = `\$\{origin\}\/auth\/callback`/);
   assert.match(bootstrap, /const postLogoutUri = `\$\{origin\}\/`/);
