@@ -48,6 +48,8 @@ Sign-in from an invite or reset email (fixed in v0.5.4). Before v0.5.4, a person
 
 Sender of ZITADEL's own email (fixed in v0.5.4). `ZITADEL_SMTP_FROM` and `ZITADEL_SMTP_FROM_NAME` in `.env` reach ZITADEL only when it creates the instance, so an install created with an older sender kept sending invites, resets and codes from it. From v0.5.4 bootstrap-prod gives the active SMTP provider the sender address and name from `.env` whenever they differ. It writes back the provider's other settings as they are and never sends the SMTP password, so ZITADEL keeps the stored one. The same bootstrap-prod run as above (steps 1 to 6) applies it; check its output for `email sender:`. It warns and changes nothing when ZITADEL has no active SMTP provider, or when that provider signs in with OAuth.
 
+First-instance admin hidden from Users (v0.5.4). bootstrap-prod now records the first-instance admin so it is hidden from Users; an install that was already finalized needs one `bootstrap-prod --finalize` rerun after upgrading.
+
 ## How to run compose
 
 Every command below runs from the unpacked bundle directory (`bos-release-{{tag}}`), in a root shell (`sudo -i`; plain `sudo` drops the exported variable). The production env file lives outside the bundle, owned by root, mode 0600:
