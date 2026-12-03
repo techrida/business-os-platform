@@ -1312,7 +1312,15 @@ async function recordFirstInstanceAdminAfterFinalize(
 ): Promise<void> {
   const adminId = state[STATE_FIRST_INSTANCE_ADMIN];
   const staffOrgId = parseEnv(await files.read('zitadel.env'))['ZITADEL_STAFF_ORG_ID'];
-  if (!adminId || !staffOrgId || !databaseUrl) return;
+  if (!adminId || !staffOrgId || !databaseUrl) {
+    const missing = [
+      adminId ? null : `${STATE_FIRST_INSTANCE_ADMIN} in the state file`,
+      staffOrgId ? null : 'ZITADEL_STAFF_ORG_ID in zitadel.env',
+      databaseUrl ? null : 'DATABASE_MIGRATE_URL',
+    ].filter((m) => m !== null);
+    console.warn(`first-instance admin not recorded: no ${missing.join(', ')}`);
+    return;
+  }
   const store = PgProdStore.fromUrl(databaseUrl);
   if (await store.recordFirstInstanceAdmin(staffOrgId, adminId, randomUUID())) {
     console.log(`recorded first-instance admin ${adminId} on the staff org`);
