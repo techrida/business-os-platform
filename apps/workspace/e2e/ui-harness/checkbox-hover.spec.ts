@@ -51,36 +51,63 @@ async function paint(box: Locator) {
   });
 }
 
-for (const name of ['Ticked', 'Some ticked']) {
-  test(`${name}: hover and keyboard focus keep the fill, darker, and the mark readable`, async ({
-    page,
-  }) => {
-    await page.goto(harness.origin);
-    const section = page.getByTestId('checkboxes');
-    const box = section.getByRole('checkbox', { name, exact: true });
-    const rest = await paint(box);
-    expect(rest.bg).toBe(await token(page, '--checkbox-checked-bg'));
+/** Applies a theme the way the app does, on <html>. */
+async function open(page: Page, theme: 'light' | 'dark') {
+  await page.goto(harness.origin);
+  await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+}
 
-    // Keyboard focus (focus-visible) and the pointer on the box at the same time.
-    // Leaving and coming back by Tab makes the browser treat the focus as keyboard focus.
-    await box.focus();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Shift+Tab');
-    await expect(box).toBeFocused();
+/** Puts keyboard focus (focus-visible) and the pointer on the box at the same time. */
+async function focusAndHover(page: Page, box: Locator) {
+  // Leaving and coming back by Tab makes the browser treat the focus as keyboard focus.
+  await box.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(box).toBeFocused();
+  await box.hover();
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const name of ['Ticked', 'Some ticked']) {
+    test(`${theme}, ${name}: hover and keyboard focus keep the fill, a step on, and the mark readable`, async ({
+      page,
+    }) => {
+      await open(page, theme);
+      const box = page.getByTestId('checkboxes').getByRole('checkbox', { name, exact: true });
+      const rest = await paint(box);
+      expect(rest.bg).toBe(await token(page, '--checkbox-checked-bg'));
+
+      await focusAndHover(page, box);
+      const hovered = await paint(box);
+      expect(hovered.outline).toBe('solid');
+      expect(hovered.bg).not.toBe(await token(page, '--checkbox-hover-bg'));
+      expect(hovered.bg).toBe(await token(page, '--action-primary-hover'));
+      expect(hovered.bg).not.toBe(rest.bg);
+      // WCAG 1.4.11: the mark is a graphic, so 3:1 against its fill.
+      expect(contrast(hovered.bg, hovered.icon)).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  test(`${theme}: an empty box still lightens on hover`, async ({ page }) => {
+    await open(page, theme);
+    const box = page.getByTestId('checkboxes').getByRole('checkbox', { name: 'Empty' });
     await box.hover();
-
-    const hovered = await paint(box);
-    expect(hovered.outline).toBe('solid');
-    expect(hovered.bg).not.toBe(await token(page, '--checkbox-hover-bg'));
-    expect(hovered.bg).toBe(await token(page, '--action-primary-hover'));
-    expect(hovered.bg).not.toBe(rest.bg);
-    expect(contrast(hovered.bg, hovered.icon)).toBeGreaterThanOrEqual(4.5);
+    expect((await paint(box)).bg).toBe(await token(page, '--checkbox-hover-bg'));
   });
 }
 
-test('an empty box still lightens on hover', async ({ page }) => {
+test('high contrast mode: a ticked box stays Highlight under the pointer', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
   await page.goto(harness.origin);
-  const box = page.getByTestId('checkboxes').getByRole('checkbox', { name: 'Empty' });
-  await box.hover();
-  expect((await paint(box)).bg).toBe(await token(page, '--checkbox-hover-bg'));
+  const box = page.getByTestId('checkboxes').getByRole('checkbox', { name: 'Ticked', exact: true });
+  await focusAndHover(page, box);
+  const highlight = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'forced-color-adjust: none; background-color: Highlight';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return value;
+  });
+  expect((await paint(box)).bg).toBe(highlight);
 });
