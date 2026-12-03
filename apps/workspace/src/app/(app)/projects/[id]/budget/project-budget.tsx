@@ -128,11 +128,19 @@ export function ProjectBudget({
   const [reviewChanged, setReviewChanged] = useState(false);
   if (served.budgets !== budgets) {
     setServed({ budgets, refreshes: served.refreshes + 1 });
-    setVersions(budgets);
+    // A refresh started before a save or submit can land after it; keep the newer copy of each budget.
+    const newer = [
+      ...budgets.map((budget) => {
+        const local = versions.find((item) => item.id === budget.id);
+        return local && local.version > budget.version ? local : budget;
+      }),
+      ...versions.filter((local) => !budgets.some((budget) => budget.id === local.id)),
+    ];
+    setVersions(newer);
     const reviewed = reviewing;
     if (
       reviewed &&
-      !budgets.some(
+      !newer.some(
         (budget) =>
           budget.id === reviewed.id &&
           budget.status === 'draft' &&
