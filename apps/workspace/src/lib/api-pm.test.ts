@@ -143,6 +143,27 @@ describe('PM client', () => {
     ]);
     expect(listUsers).not.toHaveBeenCalled();
   });
+  it('PROD-U31: names a hidden team member from the directory, not by a short id', async () => {
+    vi.mocked(getMemoDirectory).mockResolvedValue({
+      people: [
+        {
+          userId: other,
+          name: 'Setup Admin',
+          jobTitle: null,
+          department: 'Delivery',
+          canApprove: false,
+          hidden: true,
+        } as never,
+      ],
+      organizationId: id,
+      organizationName: 'Org',
+      currentUserId: id,
+      departmentId: null,
+      departments: [],
+    });
+    const project = { team: [{ userId: other, projectRole: 'Member', joinedOn: '2026-12-01' }] };
+    expect((await pm.resolveProjectTeam(session, project, me))[0]?.displayName).toBe('Setup Admin');
+  });
   it('falls back to admin directory, then self and short ID', async () => {
     vi.mocked(getMemoDirectory).mockRejectedValue(new ApiError(403, 'Denied'));
     vi.mocked(listUsers).mockRejectedValue(new ApiError(403, 'Denied'));
