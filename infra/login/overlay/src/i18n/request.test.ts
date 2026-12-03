@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { LANGS } from "@/lib/i18n";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // ZITADEL v4.20.8's built-in hosted login catalog. The API returns it, merged under any instance or
@@ -56,5 +57,59 @@ describe("Login V2 message resolution for a non-English locale", () => {
     const messages = await messagesFor("de", { otp: { set: { title: "from the catalog" } } });
 
     expect(messages.otp.set.title).toBe("from the catalog");
+  });
+});
+
+// Texts of the TOTP setup page that Business OS wrote or reworded (PROD-U28, PROD-U31).
+const TOTP_SETUP_KEYS = [
+  "otp.set.totpRegisterDescription",
+  "otp.set.setupKeyLabel",
+  "otp.set.openInApp",
+  "otp.set.alreadySetUp",
+  "otp.submitsWhenComplete",
+  "bosAuth.copy",
+  "bosAuth.copied",
+] as const;
+
+function lookup(messages: any, key: string): unknown {
+  return key.split(".").reduce((node, part) => node?.[part], messages);
+}
+
+describe("TOTP setup page texts", () => {
+  beforeEach(() => {
+    state.hosted = undefined;
+  });
+
+  test("English shows the Business OS wording", async () => {
+    const messages = await messagesFor("en");
+
+    expect(lookup(messages, "otp.set.totpRegisterDescription")).toBe(
+      "Scan the QR code with your authenticator app, then enter the six-digit code it shows.",
+    );
+    for (const key of TOTP_SETUP_KEYS) {
+      expect(lookup(messages, key), key).toEqual(expect.any(String));
+    }
+  });
+
+  const otherLocales = LANGS.map((lang) => lang.code).filter((code) => code !== "en");
+
+  test("every shipped language is covered", () => {
+    expect(otherLocales.sort()).toEqual(Object.keys(zitadelCatalog).filter((code) => code !== "en").sort());
+  });
+
+  test.each(otherLocales)("%s translates them instead of showing English or the old meaning", async (locale) => {
+    const english = await messagesFor("en");
+    const messages = await messagesFor(locale);
+
+    for (const key of TOTP_SETUP_KEYS) {
+      const text = lookup(messages, key);
+      expect(text, `${locale} ${key}`).toEqual(expect.any(String));
+      expect((text as string).trim(), `${locale} ${key}`).not.toBe("");
+      expect(text, `${locale} ${key} is English`).not.toBe(lookup(english, key));
+    }
+    // the old text told people to open the otpauth URL by hand
+    expect(lookup(messages, "otp.set.totpRegisterDescription"), locale).not.toBe(
+      zitadelCatalog[locale].otp.set.totpRegisterDescription,
+    );
   });
 });
