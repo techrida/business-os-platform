@@ -574,7 +574,7 @@ describe('UserMirror.resolve on an accepted invite', () => {
   });
 });
 
-describe('A ZITADEL read never opens an invited row; only the first sign-in does', () => {
+describe('A ZITADEL read never opens an invited row of a person with no way to sign in', () => {
   // ZITADEL v4.20.8 reports a user made by v2 CreateUser as USER_STATE_ACTIVE before they accept the invite.
   beforeEach(async () => {
     zitadel.users.set('z1', zUser('z1'));
@@ -608,6 +608,236 @@ describe('A ZITADEL read never opens an invited row; only the first sign-in does
     await mirror.syncUser('z1');
 
     expect(store.users[0]?.status).toBe('inactive');
+  });
+});
+
+describe('Service users and the first-instance admin are kept out of the staff directory (PROD-U29)', () => {
+  const rowOf = (z: string) => store.users.find((u) => u.zitadelUserId === z);
+
+  it('writes the row of a service (machine) user a webhook names hidden', async () => {
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'bos-provisioner', machine: true }),
+    );
+
+    await mirror.syncUser('m1');
+
+    expect(rowOf('m1')?.hiddenReason).toBe('service_account');
+  });
+
+  it('hides the row an older sync made for a service user, and keeps it', async () => {
+    zitadel.users.set('m1', zUser('m1', { email: null, displayName: 'IAM_LOGIN_CLIENT' }));
+    await mirror.syncUser('m1');
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'IAM_LOGIN_CLIENT', machine: true }),
+    );
+
+    expect(await mirror.syncUser('m1')).toBe(true);
+
+    expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'active' });
+  });
+
+  it('writes a listed service user hidden on a reconcile pass, with its roles: it may still approve', async () => {
+    // The QA seed's bos-loadtest-approver: a service user holding the accountant role, the second approver a manual
+    // invoice needs. No webhook names it, so only the pass makes its row.
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'bos-loadtest-approver', machine: true }),
+    );
+    zitadel.grants.set('m1', ['accountant']);
+
+    await mirror.reconcile({ yieldMs: 0 });
+
+    expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'active' });
+    expect(store.roles.get(rowOf('m1')!.id)).toEqual(['accountant']);
+  });
+
+  it("hides a service user's row a reconcile pass no longer lists", async () => {
+    zitadel.users.set('m1', zUser('m1', { email: null, displayName: 'bos-provisioner' }));
+    await mirror.syncUser('m1');
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'bos-provisioner', machine: true }),
+    );
+    zitadel.hiddenFromList.add('m1');
+    zitadel.users.set('p1', zUser('p1'));
+
+    const result = await mirror.reconcile();
+
+    expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'active' });
+    expect(rowOf('p1')?.hiddenReason ?? null).toBeNull();
+    expect(result.changed).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps mirroring a hidden service user's state and roles on later passes, with no webhook", async () => {
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'bos-provisioner', machine: true }),
+    );
+    zitadel.grants.set('m1', ['finance']);
+    await mirror.syncUser('m1');
+    zitadel.hiddenFromList.add('m1');
+    zitadel.users.set('p1', zUser('p1'));
+    await mirror.reconcile();
+    const id = rowOf('m1')!.id;
+    expect(store.roles.get(id)).toEqual(['finance']);
+
+    zitadel.grants.set('m1', []);
+    zitadel.users.set(
+      'm1',
+      zUser('m1', {
+        email: null,
+        displayName: 'bos-provisioner',
+        machine: true,
+        status: 'inactive',
+      }),
+    );
+    await mirror.reconcile();
+
+    expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'inactive' });
+    expect(store.roles.get(id) ?? []).toEqual([]);
+  });
+
+  it('shows again a person migration 0235 took for a service user, once ZITADEL lists them as a person', async () => {
+    zitadel.users.set('h1', zUser('h1', { email: null, displayName: 'Quiet Person' }));
+    await mirror.syncUser('h1');
+    rowOf('h1')!.hiddenReason = 'service_account';
+    zitadel.users.set(
+      'h1',
+      zUser('h1', { email: 'quiet@example.test', displayName: 'Quiet Person' }),
+    );
+
+    await mirror.reconcile();
+
+    expect(rowOf('h1')?.hiddenReason ?? null).toBeNull();
+  });
+
+  it('hides the first-instance admin bootstrap recorded on the staff org, when the row is made and after', async () => {
+    store.orgs[0]!.firstInstanceAdminId = 'admin0';
+    zitadel.users.set('admin0', zUser('admin0', { displayName: 'ZITADEL Admin' }));
+    zitadel.users.set('p1', zUser('p1'));
+
+    await mirror.syncUser('admin0');
+    await mirror.syncUser('p1');
+
+    expect(rowOf('admin0')?.hiddenReason).toBe('first_instance_admin');
+    expect(rowOf('p1')?.hiddenReason ?? null).toBeNull();
+    // Retired by finalize: still hidden.
+    zitadel.users.set(
+      'admin0',
+      zUser('admin0', { displayName: 'ZITADEL Admin', status: 'inactive' }),
+    );
+    await mirror.syncUser('admin0');
+    expect(rowOf('admin0')).toMatchObject({
+      hiddenReason: 'first_instance_admin',
+      status: 'inactive',
+    });
+  });
+
+  it('hides an existing row of the first-instance admin once bootstrap records the id', async () => {
+    zitadel.users.set('admin0', zUser('admin0', { displayName: 'ZITADEL Admin' }));
+    await mirror.syncUser('admin0');
+    store.orgs[0]!.firstInstanceAdminId = 'admin0';
+
+    await mirror.reconcile();
+
+    expect(rowOf('admin0')?.hiddenReason).toBe('first_instance_admin');
+  });
+});
+
+describe('An invited person who set up a way to sign in is no longer invited', () => {
+  // PROD-U29: Hal Fway (portal) and joshna (staff) enrolled a password and TOTP but had not signed in yet, and stayed
+  // invited for hours: an admin could neither deactivate them nor cancel the (accepted) invitation.
+  beforeEach(async () => {
+    zitadel.users.set('z1', zUser('z1'));
+    await mirror.syncUser('z1');
+    store.users[0]!.status = 'invited';
+    zitadel.enrolled.add('z1');
+  });
+
+  it('opens the row on a sync', async () => {
+    expect(await mirror.syncUser('z1')).toBe(true);
+
+    expect(statusOf('z1')).toBe('active');
+  });
+
+  it('opens the row on a reconcile pass', async () => {
+    await mirror.reconcile();
+
+    expect(statusOf('z1')).toBe('active');
+  });
+
+  it.each([
+    [
+      'flagged for an identity review',
+      (): void => {
+        store.users[0]!.identityReviewRequired = true;
+      },
+    ],
+    [
+      'whose invite has not committed',
+      (): void => {
+        store.cursors.set('users.invite-pending:z1', 'pending');
+      },
+    ],
+  ] as const)(
+    'keeps the row of an enrolled person %s invited, on a sync and a pass',
+    async (_label, close) => {
+      close();
+
+      await mirror.syncUser('z1');
+      expect(statusOf('z1')).toBe('invited');
+      await mirror.reconcile({ yieldMs: 0 });
+      expect(statusOf('z1')).toBe('invited');
+    },
+  );
+
+  it('keeps the row invited when ZITADEL cannot say whether they have a sign-in method', async () => {
+    zitadel.hasSignInMethod = () => Promise.reject(new Error('ZITADEL 503'));
+
+    await mirror.syncUser('z1');
+
+    expect(statusOf('z1')).toBe('invited');
+  });
+
+  it('opens an invited portal row on a reconcile pass, though the pass walks staff orgs only', async () => {
+    zitadel.users.set('p1', zUser('p1', { orgId: CUST_ZORG }));
+    await mirror.syncUser('p1');
+    store.users.find((u) => u.zitadelUserId === 'p1')!.status = 'invited';
+    zitadel.enrolled.add('p1');
+
+    await mirror.reconcile();
+
+    expect(statusOf('p1')).toBe('active');
+  });
+
+  it('reaches every invited portal row over passes, when more are waiting than one pass checks', async () => {
+    // One pass checks at most 500: the 501st, who did enrol, must not wait behind 500 who never do.
+    const ids = Array.from({ length: 501 }, (_, i) => `p${String(i).padStart(3, '0')}`);
+    for (const id of ids) {
+      zitadel.users.set(id, zUser(id, { orgId: CUST_ZORG }));
+      await mirror.syncUser(id);
+      store.users.find((u) => u.zitadelUserId === id)!.status = 'invited';
+    }
+    const last = ids.at(-1)!;
+    zitadel.enrolled.add(last);
+
+    await mirror.reconcile();
+    await mirror.reconcile();
+
+    expect(statusOf(ids[0]!)).toBe('invited');
+    expect(statusOf(last)).toBe('active');
+  }, 60_000);
+
+  it('leaves an invited person with no sign-in method invited on a reconcile pass', async () => {
+    zitadel.users.set('p2', zUser('p2', { orgId: CUST_ZORG }));
+    await mirror.syncUser('p2');
+    store.users.find((u) => u.zitadelUserId === 'p2')!.status = 'invited';
+
+    await mirror.reconcile();
+
+    expect(statusOf('p2')).toBe('invited');
   });
 });
 
@@ -1261,6 +1491,46 @@ describe('R6C1: identity lease follow-ups', () => {
     // No pause: the pass never leaves the lease free long enough for a waiter to be scheduled.
     expect(await pass(0)).toBe(0);
     expect(await pass(30)).toBeGreaterThan(0);
+  });
+
+  it('(c2) the invited portal rows a pass syncs also give a waiting identity change the lease between them', async () => {
+    for (const id of ['p1', 'p2', 'p3']) {
+      zitadel.users.set(id, zUser(id, { orgId: CUST_ZORG }));
+      await mirror.syncUser(id);
+      store.users.find((u) => u.zitadelUserId === id)!.status = 'invited';
+    }
+    let won = 0;
+    let stop = false;
+    const waiter = (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      while (!stop) {
+        if (await store.claimFounderLease(TENANT, 'waiter', 300, 100)) {
+          won += 1;
+          await store.releaseFounderLease(TENANT, 'waiter');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    })();
+    await mirror.reconcile({ yieldMs: 30, yieldAfterMs: 0 });
+    stop = true;
+    await waiter;
+
+    expect(won).toBeGreaterThan(0);
+  });
+
+  it('(c3) the invited portal rows of a tenant whose lease is held are left for the next pass after one try', async () => {
+    for (const id of ['p1', 'p2', 'p3']) {
+      zitadel.users.set(id, zUser(id, { orgId: CUST_ZORG }));
+      await mirror.syncUser(id);
+      store.users.find((u) => u.zitadelUserId === id)!.status = 'invited';
+    }
+    expect(await store.claimFounderLease(TENANT, 'admin-action', 300, 100)).toBe(true);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    await mirror.reconcile({ yieldMs: 0 });
+
+    const invited = warn.mock.calls.filter(([m]) => String(m).includes('users.reconcile: invited'));
+    expect(invited).toHaveLength(1);
   });
 
   it('(d) a busy access lock leaves that user for the next pass, and fails a sync job as contention', async () => {

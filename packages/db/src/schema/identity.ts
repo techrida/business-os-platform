@@ -25,6 +25,8 @@ import { appSchema, idpOrgs, opsSchema, organizations, tenants } from './platfor
 
 /** Lifecycle of a user row. `invited` = created in ZITADEL, never logged in; `inactive` = may not act. */
 export const USER_STATUSES = ['invited', 'active', 'inactive'] as const;
+/** Why a row is kept out of the staff directory (migration 0235): it is not a person who works here. */
+export const USER_HIDDEN_REASONS = ['service_account', 'first_instance_admin'] as const;
 
 /**
  * Why a user is locked (migration 0125, F1-Q4): `failed_sign_ins` = ZITADEL's lockout policy locked them and the
@@ -138,12 +140,21 @@ export const users = appSchema.table(
      * status leaves inactive.
      */
     inviteCancelledAt: timestamp('invite_cancelled_at', { withTimezone: true }),
+    /**
+     * Set for a ZITADEL service (machine) user and for the first-instance admin (migration 0235): the row is kept, but
+     * the Users list and its counts leave it out. NULL for a person.
+     */
+    hiddenReason: text('hidden_reason', { enum: USER_HIDDEN_REASONS }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     check('users_status_check', sql`${t.status} in ('invited', 'active', 'inactive')`),
     check('users_lock_reason_check', sql`${t.lockReason} IN ('failed_sign_ins', 'admin')`),
+    check(
+      'users_hidden_reason_check',
+      sql`${t.hiddenReason} IN ('service_account', 'first_instance_admin')`,
+    ),
     check(
       'users_lock_shape_check',
       sql`(${t.lockReason} IS NULL AND ${t.lockedAt} IS NULL AND ${t.lockedUntil} IS NULL)

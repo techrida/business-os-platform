@@ -282,7 +282,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                             <span className={styles.muted}>No roles</span>
                           )}
                         </Td>
-                        <Td nowrap>
+                        <Td className={styles.lastActive}>
                           {user.lastActiveAt ? (
                             <time dateTime={user.lastActiveAt}>
                               {formatInstant(user.lastActiveAt)}

@@ -209,6 +209,25 @@ describe('ensureProjectGrant', () => {
   });
 });
 
+describe('listUsers', () => {
+  it('lists every user of one org, service users too: one may approve, so its roles must be mirrored (PROD-U29)', async () => {
+    answers.push({ status: 200, body: { result: [], details: { totalResult: '0' } } });
+
+    await client().listUsers('o-1');
+
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.listUsers,
+        body: {
+          query: { offset: '0', limit: 100, asc: true },
+          sortingColumn: 'USER_FIELD_NAME_CREATION_DATE',
+          queries: [{ organizationIdQuery: { organizationId: 'o-1' } }],
+        },
+      },
+    ]);
+  });
+});
+
 describe('findHumanByUsername', () => {
   it('looks the user up by exact username inside one org (the seed findUser query)', async () => {
     answers.push({

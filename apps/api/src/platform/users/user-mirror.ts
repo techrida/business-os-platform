@@ -100,6 +100,9 @@ const cursorName = (zitadelOrgId: string) => `users.reconcile:${zitadelOrgId}`;
  */
 const MAX_PAGES = 200;
 const MAX_DEACTIVATIONS_PER_PASS = 20;
+/** Invited portal rows one reconcile pass syncs; PORTAL_INVITES_CURSOR is where the next pass starts. */
+const PORTAL_INVITES_PER_PASS = 500;
+const PORTAL_INVITES_CURSOR = 'users.portal-invites.after';
 
 /** Tries of one apply when the row keeps changing between the read and the write. */
 const APPLY_ATTEMPTS = 3;
@@ -273,20 +276,68 @@ export class UserMirror implements OnApplicationShutdown {
       }
       tenantId = known.tenantId;
     }
-    return this.underLease(tenantId, zitadelUserId, async () => {
-      const user = first ?? (await this.zitadel.getUser(zitadelUserId));
-      if (!user) {
-        this.logger.warn(`users.sync: ZITADEL did not return ${zitadelUserId}; left unchanged`);
-        return false;
+    return this.underLease(tenantId, zitadelUserId, () =>
+      this.syncLeased(tenantId, zitadelUserId, first),
+    );
+  }
+
+  /** syncUser's read and write, run under the tenant's identity lease. */
+  private async syncLeased(
+    tenantId: string,
+    zitadelUserId: string,
+    first: ZitadelUser | null,
+  ): Promise<boolean> {
+    const user = first ?? (await this.zitadel.getUser(zitadelUserId));
+    if (!user) {
+      this.logger.warn(`users.sync: ZITADEL did not return ${zitadelUserId}; left unchanged`);
+      return false;
+    }
+    const org = await this.store.idpOrgByZitadelId(user.orgId);
+    if (!org || org.tenantId !== tenantId) {
+      this.logger.warn(`users.sync skipped ${zitadelUserId}: its org has no app.idp_orgs row`);
+      return false;
+    }
+    const roles = await this.zitadel.listGrants(zitadelUserId, org.zitadelOrgId);
+    return this.apply(org, user, roles);
+  }
+
+  /**
+   * The reconcile walks staff orgs only, so an invited portal person who set up a sign-in method while the webhook was
+   * missed would stay invited. Each pass syncs the invited rows outside staff orgs again, which opens those that have a
+   * sign-in method (nextState). A person who cannot be read or written now is left for the next pass.
+   */
+  private async syncPortalInvites(pace: () => Promise<void>): Promise<number> {
+    // Each pass takes the next slice, wrapping at the end, so invitations that are never accepted cannot keep a later
+    // one from ever being checked.
+    const after = (await this.store.getCursor(PORTAL_INVITES_CURSOR)) || null;
+    const invites = await this.store.listPortalInvites(after, PORTAL_INVITES_PER_PASS);
+    await this.store.setCursor(
+      PORTAL_INVITES_CURSOR,
+      invites.length < PORTAL_INVITES_PER_PASS ? '' : invites.at(-1)!.id,
+    );
+    let changed = 0;
+    // Tenants whose lease another identity change holds: their other rows wait for the next pass.
+    const busy = new Set<string>();
+    for (const row of invites) {
+      if (isFounderLeaseShutdown()) break;
+      if (busy.has(row.tenantId)) continue;
+      try {
+        const didChange = await this.underLease(
+          row.tenantId,
+          row.zitadelUserId,
+          () => this.syncLeased(row.tenantId, row.zitadelUserId, null),
+          0,
+        );
+        if (didChange) changed += 1;
+      } catch (error) {
+        if (error instanceof LeaseBusyError) busy.add(row.tenantId);
+        this.logger.warn(
+          `users.reconcile: invited ${row.zitadelUserId} left for the next pass (${(error as Error).message})`,
+        );
       }
-      const org = await this.store.idpOrgByZitadelId(user.orgId);
-      if (!org || org.tenantId !== tenantId) {
-        this.logger.warn(`users.sync skipped ${zitadelUserId}: its org has no app.idp_orgs row`);
-        return false;
-      }
-      const roles = await this.zitadel.listGrants(zitadelUserId, org.zitadelOrgId);
-      return this.apply(org, user, roles);
-    });
+      await pace();
+    }
+    return changed;
   }
 
   /**
@@ -557,6 +608,7 @@ export class UserMirror implements OnApplicationShutdown {
         changed += await this.deactivateMissing(org, seen, passStart, maxDeactivations, pace);
       }
     }
+    changed += await this.syncPortalInvites(pacer(yieldMs, yieldAfterMs));
     return { scanned, changed };
   }
 
@@ -1014,7 +1066,14 @@ export class UserMirror implements OnApplicationShutdown {
     }
   }
 
-  /** What to write for `read`, worked out with no transaction open. */
+  /**
+   * What to write for `read`, worked out with no transaction open.
+   *
+   * ZITADEL v4.20.8 reports a user made by v2 CreateUser as USER_STATE_ACTIVE before they accept the invite, so an
+   * invited row stays invited on that alone. It opens once the person has a way to sign in (a password, passkey,
+   * second factor or IdP link), which is what accepting the invite means (isOpenInvite); a check ZITADEL does not
+   * answer keeps it invited. A read may always close it.
+   */
   private async nextState(
     org: IdpOrgRow,
     existing: UserRow | null,
@@ -1023,7 +1082,19 @@ export class UserMirror implements OnApplicationShutdown {
     strict = false,
   ): Promise<NextState> {
     let user = read;
-    let status = keepInvited(existing, readStatus);
+    // Asked at most once per state worked out, and only for an invited row ZITADEL calls active.
+    let accepted: Promise<boolean> | undefined;
+    const keepInvited = async (status: MirroredStatus): Promise<MirroredStatus> => {
+      if (existing?.status !== 'invited' || status !== 'active') return status;
+      accepted ??= this.zitadel.hasSignInMethod(read.id).catch((error: unknown) => {
+        this.logger.warn(
+          `users.apply: could not read the sign-in methods of ${read.id} (${(error as Error).message}); left invited`,
+        );
+        return false;
+      });
+      return (await accepted) ? 'active' : 'invited';
+    };
+    let status = await keepInvited(readStatus);
     let lockConfirmed = true;
     if (
       existing &&
@@ -1043,7 +1114,7 @@ export class UserMirror implements OnApplicationShutdown {
       }
       if (fresh?.status) {
         user = fresh;
-        status = keepInvited(existing, fresh.status);
+        status = await keepInvited(fresh.status);
       } else {
         // Unconfirmed: the stored lock stays as it is.
         lockConfirmed = false;
@@ -1067,6 +1138,15 @@ export class UserMirror implements OnApplicationShutdown {
     roles: readonly RoleKey[],
   ): Promise<boolean> {
     const { user, lock } = next;
+    // Not a person who works here: a service user, or the first-instance admin bootstrap recorded. The row is written
+    // hidden, so the staff directory leaves it out.
+    const hide =
+      user.machine === true
+        ? 'service_account'
+        : org.kind === 'staff' &&
+            user.id === (await this.store.firstInstanceAdminOf(tx, org.idpOrgId))
+          ? 'first_instance_admin'
+          : null;
     // A flagged person is never reopened by what ZITADEL says (migration 0190 enforces it in the database too): the
     // sync may keep closing, never opening, until an admin resolves the flag.
     const status =
@@ -1117,6 +1197,14 @@ export class UserMirror implements OnApplicationShutdown {
     if (!sameRoles(await this.store.rolesOf(tx, scope.tenantId, userId), roles)) {
       await this.store.replaceRoles(tx, scope, userId, roles);
       await this.store.bumpAuthzVersion(tx, scope);
+      changed = true;
+    }
+    if (hide !== null && !existing?.hiddenReason) {
+      await this.store.hideUser(tx, userId, hide);
+      changed = true;
+    } else if (hide === null && existing?.hiddenReason === 'service_account') {
+      // Migration 0235 guessed from the row alone; ZITADEL's own answer says this is a person.
+      await this.store.showPerson(tx, userId);
       changed = true;
     }
     return changed;
@@ -1189,6 +1277,7 @@ export class UserMirror implements OnApplicationShutdown {
       return 0;
     }
     let deactivated = 0;
+    let updated = 0;
     for (const [index, local] of missing.entries()) {
       if (deactivated >= max) {
         this.logger.warn(
@@ -1200,13 +1289,14 @@ export class UserMirror implements OnApplicationShutdown {
         // ZITADEL is asked, and the local row read again, under the tenant's lease: an answer read before it could be
         // older than an admin change that finished meanwhile (a person reactivated or locked), and the write below
         // must follow what ZITADEL says now.
-        const done = await this.underLease(
+        const outcome = await this.underLease(
           org.tenantId,
           local.zitadelUserId,
           () => this.deactivateIfStillMissing(org, local, passStart),
           0,
         );
-        if (done) deactivated += 1;
+        if (outcome === 'deactivated') deactivated += 1;
+        if (outcome === 'updated') updated += 1;
       } catch (error) {
         if (!(error instanceof UserSyncContendedError)) throw error;
         this.logger.warn(`${error.message}; left for the next pass`);
@@ -1215,32 +1305,39 @@ export class UserMirror implements OnApplicationShutdown {
       }
       await pace();
     }
-    return deactivated;
+    return deactivated + updated;
   }
 
-  /** Under the lease: whether ZITADEL still definitely says `local` is inactive; if so, deactivates them. */
+  /**
+   * Under the lease: whether ZITADEL still definitely says `local` is inactive; if so, deactivates them. A service user
+   * the listing missed is mirrored here instead, so its state and roles still follow ZITADEL; its row stays hidden.
+   */
   private async deactivateIfStillMissing(
     org: IdpOrgRow,
     local: UserRow,
     passStart: Date,
-  ): Promise<boolean> {
+  ): Promise<'deactivated' | 'updated' | null> {
     const remote = await this.confirm(local.zitadelUserId);
-    if (!remote) return false;
-    if (remote.createdAt && remote.createdAt >= passStart) return false; // newer than the pass
+    if (!remote) return null;
+    if (remote.machine === true) {
+      const roles = await this.zitadel.listGrants(remote.id, org.zitadelOrgId);
+      return (await this.apply(org, remote, roles)) ? 'updated' : null;
+    }
+    if (remote.createdAt && remote.createdAt >= passStart) return null; // newer than the pass
     if (remote.status === null) {
       this.logger.warn(
         `users.reconcile: ${local.zitadelUserId} has an unknown state in ZITADEL; left unchanged`,
       );
-      return false;
+      return null;
     }
-    if (remote.status !== 'inactive') return false;
+    if (remote.status !== 'inactive') return null;
     // The candidate list is from before the lease: the row may have been closed or removed since.
     const current = await this.store.findByZitadelId(this.db, local.zitadelUserId);
     if (!current || current.idpOrgId !== org.idpOrgId || current.status === 'inactive') {
-      return false;
+      return null;
     }
     await this.deactivate(current);
-    return true;
+    return 'deactivated';
   }
 
   /** One candidate's own record, or null when it cannot be confirmed (not found or the call failed). */
@@ -1314,14 +1411,6 @@ export class UserMirror implements OnApplicationShutdown {
     if (!entityId) throw new Error(`tenant ${scope.tenantId} has no default entity`);
     await this.store.ensureDefaultMembership(tx, scope.tenantId, entityId, userId);
   }
-}
-
-/**
- * ZITADEL v4.20.8 reports a user made by v2 CreateUser as USER_STATE_ACTIVE before they accept the invite, so a read
- * never opens an invited row. Only the first sign-in does (UserMirror.resolve). A read may still close it.
- */
-function keepInvited(existing: UserRow | null, read: MirroredStatus): MirroredStatus {
-  return existing?.status === 'invited' && read === 'active' ? 'invited' : read;
 }
 
 /** The progress an unfinished invite repair kept in its marker; anything unreadable starts afresh. */

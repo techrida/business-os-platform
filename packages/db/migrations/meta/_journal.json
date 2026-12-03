@@ -939,6 +939,13 @@
       "when": 1783000000180,
       "tag": "0234_users_invite_cancelled",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1783000000181,
+      "tag": "0235_users_hidden",
+      "breakpoints": true
     }
   ]
 }
