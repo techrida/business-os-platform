@@ -3519,7 +3519,7 @@ index b6ae682..04cfb2f 100644
  export function StateBadge({ state = BadgeState.Success, evenPadding = false, children }: StateBadgeProps) {
    return <span className={`${getBadgeClasses(state, evenPadding)}`}>{children}</span>;
 diff --git i/apps/login/src/components/totp-register.tsx w/apps/login/src/components/totp-register.tsx
-index 0e6dfbd..f916aa5 100644
+index fab0da8..8c543b8 100644
 --- i/apps/login/src/components/totp-register.tsx
 +++ w/apps/login/src/components/totp-register.tsx
 @@ -6,7 +6,6 @@ import { handleServerActionResponse } from "@/lib/client-utils";
@@ -3539,7 +3539,7 @@ index 0e6dfbd..f916aa5 100644
    const [error, setError] = useState<string>("");
    const [loading, setLoading] = useState<boolean>(false);
    const router = useRouter();
-@@ -124,19 +123,27 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -125,19 +124,27 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
    }
  
    const submit = handleSubmit(continueWithCode);
@@ -3576,7 +3576,7 @@ index 0e6dfbd..f916aa5 100644
            <form className="w-full" onSubmit={submit}>
              <Controller
                control={control}
-@@ -156,21 +163,19 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -157,21 +164,19 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
              />
  
              {error && (

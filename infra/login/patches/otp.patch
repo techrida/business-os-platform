@@ -261,7 +261,7 @@ index 410b79f..da19108 100644
          </div>
        </form>
 diff --git i/apps/login/src/components/totp-register.tsx w/apps/login/src/components/totp-register.tsx
-index 2467739..0e6dfbd 100644
+index 2467739..fab0da8 100644
 --- i/apps/login/src/components/totp-register.tsx
 +++ w/apps/login/src/components/totp-register.tsx
 @@ -9,12 +9,12 @@ import { useTranslations } from "next-intl";
@@ -292,7 +292,7 @@ index 2467739..0e6dfbd 100644
      mode: "onChange",
      defaultValues: {
        code: "",
-@@ -48,87 +50,113 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -48,87 +50,114 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
    const t = useTranslations("otp");
  
    async function continueWithCode(values: Inputs) {
@@ -341,6 +341,7 @@ index 2467739..0e6dfbd 100644
 +    function continueOnCheckPage() {
 +      const params = new URLSearchParams({});
 +      if (loginName) params.append("loginName", loginName);
++      if (sessionId) params.append("sessionId", sessionId);
 +      if (requestId) params.append("requestId", requestId);
 +      if (organization) params.append("organization", organization);
 +      router.push(`/otp/time-based?` + params);
@@ -466,7 +467,7 @@ index 2467739..0e6dfbd 100644
                  <Alert>{error}</Alert>
                </div>
              )}
-@@ -140,7 +168,6 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -140,7 +169,6 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
                  className="self-end"
                  variant={ButtonVariants.Primary}
                  disabled={loading || !formState.isValid}

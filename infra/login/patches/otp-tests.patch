@@ -142,7 +142,7 @@ index deb0964..974dbd7 100644
  
    test("should display translated fallback error when OTP challenge request rejects", async () => {
 diff --git i/apps/login/src/components/totp-register.test.tsx w/apps/login/src/components/totp-register.test.tsx
-index 3acced1..1fb755f 100644
+index 3acced1..da662c6 100644
 --- i/apps/login/src/components/totp-register.test.tsx
 +++ w/apps/login/src/components/totp-register.test.tsx
 @@ -1,9 +1,19 @@
@@ -168,7 +168,7 @@ index 3acced1..1fb755f 100644
  }));
  
  vi.mock("next-intl", () => ({
-@@ -19,15 +29,145 @@ vi.mock("@/lib/actions/flow", () => ({
+@@ -19,15 +29,147 @@ vi.mock("@/lib/actions/flow", () => ({
    completeFlowOrGetUrl: vi.fn(),
  }));
  
@@ -255,7 +255,9 @@ index 3acced1..1fb755f 100644
 +    fireEvent.submit(input.form!);
 +
 +    await waitFor(() => expect(push).toHaveBeenCalledTimes(1), { timeout: 4000 });
-+    expect(push).toHaveBeenCalledWith("/otp/time-based?loginName=person&requestId=oidc_1&organization=org");
++    expect(push).toHaveBeenCalledWith(
++      "/otp/time-based?loginName=person&sessionId=session-1&requestId=oidc_1&organization=org",
++    );
 +    fireEvent.submit(input.form!);
 +    await new Promise((resolve) => setTimeout(resolve, 100));
 +    expect(verifyTOTP).toHaveBeenCalledTimes(1);
