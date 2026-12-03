@@ -1616,13 +1616,14 @@ export class ZitadelClient
   }
 
   async ensureSmtp(spec: SmtpSpec): Promise<boolean> {
-    const list = parse(
+    const providers = await this.everyPage(
+      ENDPOINTS.listEmailProviders,
       ProviderList,
-      await this.transport.post(ENDPOINTS.listEmailProviders, {}),
       'ListEmailProviders',
+      (provider) => provider.id,
     );
-    const existing = list.result.find((provider) => provider.description === spec.description);
-    if (list.result.some((provider) => provider.state === 'EMAIL_PROVIDER_ACTIVE')) return false;
+    const existing = providers.find((provider) => provider.description === spec.description);
+    if (providers.some((provider) => provider.state === 'EMAIL_PROVIDER_ACTIVE')) return false;
     const provider =
       existing ??
       parse(
