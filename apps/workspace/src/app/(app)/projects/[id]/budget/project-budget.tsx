@@ -121,12 +121,13 @@ export function ProjectBudget({
   const money = useMoney();
   const [versions, setVersions] = useState(budgets);
   // A refresh brings new server budgets; take them in place. Remounting instead would close an open dialog.
-  const [served, setServed] = useState(budgets);
+  // `refreshes` counts server snapshots taken in after the first; e2e waits on it to see a refresh render.
+  const [served, setServed] = useState({ budgets, refreshes: 0 });
   // The draft version the open submit dialog shows; confirm submits exactly that version.
   const [reviewing, setReviewing] = useState<{ id: string; version: number } | null>(null);
   const [reviewChanged, setReviewChanged] = useState(false);
-  if (served !== budgets) {
-    setServed(budgets);
+  if (served.budgets !== budgets) {
+    setServed({ budgets, refreshes: served.refreshes + 1 });
     setVersions(budgets);
     const reviewed = reviewing;
     if (
@@ -237,7 +238,7 @@ export function ProjectBudget({
     ) : null;
 
   return (
-    <div className={styles.stack}>
+    <div className={styles.stack} data-server-refreshes={served.refreshes}>
       {baseline && (
         <Panel
           title="Baseline budget · v1.0"

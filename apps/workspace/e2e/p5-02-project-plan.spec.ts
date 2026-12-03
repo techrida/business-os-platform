@@ -72,16 +72,15 @@ test('the PM plans the team and billing milestone, obtains budget approval and a
         await route.fallback();
       },
     );
-    const refreshed = page.waitForResponse((response) => isRefresh(response.request()));
     await page.getByRole('button', { name: 'Save draft' }).click();
     await page.getByRole('button', { name: 'Submit for approval', exact: true }).click();
     const confirm = page.getByRole('dialog');
     await expect(confirm).toBeVisible();
+    const budget = page.locator('[data-server-refreshes]');
+    const before = await budget.getAttribute('data-server-refreshes');
     release();
-    await (await refreshed).finished();
+    await expect(budget).not.toHaveAttribute('data-server-refreshes', before!);
     await page.unrouteAll();
-    // The response is in; give React the moment it needs to render it before checking the dialog.
-    await page.waitForTimeout(1_000);
     await expect(confirm).toBeVisible();
     await confirm.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
