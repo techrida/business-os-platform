@@ -1,4 +1,4 @@
-import { expect, test, type Request } from '@playwright/test';
+import { expect, test, type Request, type Route } from '@playwright/test';
 import { signInAs, type Signed } from './helpers/memo-flow';
 import { projectId, capture, captureBoth, fits } from './helpers/p5-project';
 import { fillDateField } from './helpers/date-fields';
@@ -65,13 +65,12 @@ test('the PM plans the team and billing milestone, obtains budget approval and a
       !request.headers()['next-router-prefetch'];
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route(
-      (target) => target.pathname === budgetPath,
-      async (route) => {
-        if (isRefresh(route.request())) await held;
-        await route.fallback();
-      },
-    );
+    const onBudget = (target: URL) => target.pathname === budgetPath;
+    const holdRefresh = async (route: Route) => {
+      if (isRefresh(route.request())) await held;
+      await route.fallback();
+    };
+    await page.route(onBudget, holdRefresh);
     await page.getByRole('button', { name: 'Save draft' }).click();
     await page.getByRole('button', { name: 'Submit for approval', exact: true }).click();
     const confirm = page.getByRole('dialog');
@@ -80,7 +79,7 @@ test('the PM plans the team and billing milestone, obtains budget approval and a
     const before = await budget.getAttribute('data-server-refreshes');
     release();
     await expect(budget).not.toHaveAttribute('data-server-refreshes', before!);
-    await page.unrouteAll();
+    await page.unroute(onBudget, holdRefresh);
     await expect(confirm).toBeVisible();
     await confirm.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
