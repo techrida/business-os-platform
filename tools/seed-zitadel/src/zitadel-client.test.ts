@@ -1485,6 +1485,50 @@ describe('ensureMessageTexts', () => {
     expect(zitadel.stored.get('passwordreset/en')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
   });
 
+  it('rewrites what v0.5.3 stored to the current text, keeps an admin edit, and settles', async () => {
+    // Literal copies of two v0.5.3 messages, as live instances hold them.
+    const v053Init: MessageText = {
+      title: 'Set up your Business OS account',
+      preHeader: 'Choose a password and sign in for the first time.',
+      subject: 'Set up your Business OS account',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'An account has been created for you in Business OS. Your username is {{.PreferredLoginName}}. ' +
+        'Click the button below to choose a password and finish setting it up. ' +
+        'If the button does not work, use this code: {{.Code}}. ' +
+        'If you were not expecting this email, you can ignore it.',
+      buttonText: 'Set up my account',
+      footerText: 'Sent by Business OS',
+    };
+    const v053Invite: MessageText = {
+      title: 'You are invited to Business OS',
+      preHeader: 'Accept your invite, choose a password and sign in.',
+      subject: 'You are invited to Business OS',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'You have been invited to join your team on Business OS. ' +
+        'Click the button below to accept the invite, choose a password and sign in. ' +
+        'If you were not expecting this invite, you can ignore this email.',
+      buttonText: 'Accept invite',
+      footerText: 'Sent by Business OS',
+    };
+    const zitadel = messageTextZitadel(['en']);
+    zitadel.stored.set('init/en', v053Init);
+    zitadel.stored.set('invite_user/en', { ...v053Invite, footerText: 'Techrida' });
+
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('init/en')).toEqual(BOS_MESSAGE_TEXTS.init);
+    expect(zitadel.stored.get('init/en')?.text).not.toContain('{{.Code}}');
+    expect(zitadel.stored.get('invite_user/en')).toEqual({
+      ...BOS_MESSAGE_TEXTS.invite_user,
+      footerText: 'Techrida',
+    });
+
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
+    expect(zitadel.puts).toEqual([]);
+  });
+
   it('covers the proto paths, including password_change and invite_user, and leaves verifysmsotp alone', () => {
     expect(MESSAGE_TEXT_TYPES).toEqual([
       'init',
