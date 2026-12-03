@@ -40,6 +40,16 @@ describe('Business OS message texts', () => {
     },
   );
 
+  it.each(MESSAGE_TEXT_TYPES)('%s body is short plain sentences of 12 words or fewer', (type) => {
+    // A placeholder counts as one word, and its dot is not a sentence end.
+    const text = BOS_MESSAGE_TEXTS[type].text.replace(/\{\{\s*\.\w+\s*\}\}/g, 'X');
+    const sentences = text.split(/[.?!](?:\s|$)/).filter((s) => s.trim() !== '');
+    for (const sentence of sentences) {
+      expect(sentence.trim().split(/\s+/).length, sentence).toBeLessThanOrEqual(12);
+    }
+    expect(sentences.length).toBeLessThanOrEqual(5);
+  });
+
   it('offers a code only where the user can type it: never in the init or invite email', () => {
     for (const type of ['passwordreset', 'verifyemail', 'verifyphone'] as const) {
       expect(BOS_MESSAGE_TEXTS[type].text).toContain('{{.Code}}');
