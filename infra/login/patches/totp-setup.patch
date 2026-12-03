@@ -94,3 +94,36 @@ index 00a6a9e..7b33190 100644
            <div>
              <TotpRegister
                uri={totpResponse.uri as string}
+diff --git a/apps/login/src/components/copy-to-clipboard.tsx b/apps/login/src/components/copy-to-clipboard.tsx
+index 1d0fcc1..8d4812d 100644
+--- a/apps/login/src/components/copy-to-clipboard.tsx
++++ b/apps/login/src/components/copy-to-clipboard.tsx
+@@ -15,11 +15,10 @@ export function CopyToClipboard({ value }: Props) {
+ 
+   useEffect(() => {
+     if (copied) {
+-      copy(value);
+       const to = setTimeout(setCopied, 1000, false);
+       return () => clearTimeout(to);
+     }
+-  }, [copied, value]);
++  }, [copied]);
+ 
+   return (
+     <div className="bos-copy">
+@@ -28,10 +27,14 @@ export function CopyToClipboard({ value }: Props) {
+         type="button"
+         className="bos-icon-btn"
+         aria-label={copied ? t("copied") : t("copy")}
+-        onClick={() => setCopied(true)}
++        onClick={() => setCopied(copy(value))}
+       >
+         {!copied ? <DocumentDuplicateIcon className="h-5 w-5" aria-hidden="true" /> : <CheckIcon className="h-5 w-5" aria-hidden="true" />}
+       </button>
++      {/* rendered empty first, so screen readers announce the text when it appears */}
++      <span className="sr-only" aria-live="polite">
++        {copied ? t("copied") : ""}
++      </span>
+     </div>
+   );
+ }
