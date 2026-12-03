@@ -688,7 +688,10 @@ describe('Service users and the first-instance admin are kept out of the staff d
     zitadel.users.set('h1', zUser('h1', { email: null, displayName: 'Quiet Person' }));
     await mirror.syncUser('h1');
     rowOf('h1')!.hiddenReason = 'service_account';
-    zitadel.users.set('h1', zUser('h1', { email: 'quiet@example.test', displayName: 'Quiet Person' }));
+    zitadel.users.set(
+      'h1',
+      zUser('h1', { email: 'quiet@example.test', displayName: 'Quiet Person' }),
+    );
 
     await mirror.reconcile();
 
