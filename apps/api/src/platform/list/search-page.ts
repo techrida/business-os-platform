@@ -4,9 +4,9 @@
 // Mode is decided from the TOTAL number of exact (substring) matches under the same scope and filters, never from
 // the page rows: page 2 of a search must not flip between exact and fuzzy. When the exact total is below
 // FUZZY_THRESHOLD and q is at least FUZZY_MIN_LENGTH long, one more query returns exact hits first (in the
-// caller's order) and then close matches by similarity. A search holding '@' with any exact hit stays exact. Scope
-// and filters are part of `where`, so both queries carry them: a fuzzy match never reaches a row the caller could
-// not see.
+// caller's order) and then close matches by similarity. A search holding '@' returns the rows holding exactly that
+// address when there are any, and otherwise stays exact on any substring hit. Scope and filters are part of `where`,
+// so every query carries them: a fuzzy match never reaches a row the caller could not see.
 //
 // Example (LeadsService.list):
 //   const { rows, total } = await searchPage(this.db, {
@@ -77,6 +77,12 @@ export function exactMatch(q: string, columns: readonly SearchColumn[]): SQL {
   return sql`coalesce(${any}, false)`;
 }
 
+/** True when any column is q, ignoring case: an address search names one address, not every one that contains it. */
+export function equalMatch(q: string, columns: readonly SearchColumn[]): SQL {
+  const any = or(...columns.map((c) => sql`lower(${c}) = lower(${q})`));
+  return sql`coalesce(${any}, false)`;
+}
+
 /** `q <% column` is the form the trigram GIN index serves (the function form does a sequential scan). */
 export function fuzzyMatch(q: string, columns: readonly SearchColumn[]): SQL {
   return or(...columns.map((c) => sql`${q}::text <% ${c}`)) as SQL;
@@ -118,6 +124,18 @@ export async function searchPage<Row>(
     return { rows: await page(db, o.where, orderBy, total), total, fuzzy: false };
   }
   if (o.columns.length === 0) throw new Error('searchPage() needs at least one search column');
+
+  if (q.includes('@')) {
+    const equalWhere = and(o.where, equalMatch(q, o.columns));
+    const equalTotal = await o.count(db, equalWhere);
+    if (equalTotal > 0) {
+      return {
+        rows: await page(db, equalWhere, orderBy, equalTotal),
+        total: equalTotal,
+        fuzzy: false,
+      };
+    }
+  }
 
   const exact = exactMatch(q, o.columns);
   const exactWhere = and(o.where, exact);
