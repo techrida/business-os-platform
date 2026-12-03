@@ -16,7 +16,7 @@ With MFA forced, the first sign-in asks the person to set up an authenticator ap
 
 A sign-in that did not start from the workspace or portal (an invite or reset link) continues to the login policy's default redirect. bootstrap-prod sets the workspace address on the instance and staff policies, and the API sets the portal address on each customer and vendor organization.
 
-Cancelling an invitation deletes the invited user, so the old link names a user ZITADEL no longer knows. The verify page then says "This invitation was cancelled or has expired. Ask your admin to invite you again." instead of the generic error. A refused invite code shows the same words in English. `patches/invite.patch` holds the change and `patches/invite-tests.patch` its tests.
+Cancelling an invitation deletes the invited user, so the old link names a user ZITADEL no longer knows. The verify page then says "This invitation was cancelled or has expired. Ask your admin to invite you again." instead of the generic error. A refused invite code keeps the upstream "Could not verify invite", since the same error also covers a ZITADEL outage. `patches/invite.patch` holds the change and `patches/invite-tests.patch` its tests.
 
 ## Password recovery
 

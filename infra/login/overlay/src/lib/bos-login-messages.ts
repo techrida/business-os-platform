@@ -79,13 +79,6 @@ export const bosEnglishMessages = {
       submit: 'Verify and Continue',
     },
   },
-  verify: {
-    errors: {
-      // An expired or replaced code: the same words as a cancelled invitation (verify page errors.inviteGone).
-      couldNotVerifyInvite:
-        'This invitation was cancelled or has expired. Ask your admin to invite you again.',
-    },
-  },
   register: {
     title: 'Sign Up to Business OS',
     description: 'Create your Business OS account and make work feel a little more human.',
