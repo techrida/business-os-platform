@@ -728,6 +728,24 @@ describe('An invited person who set up a way to sign in is no longer invited', (
     expect(statusOf('p1')).toBe('active');
   });
 
+  it('reaches every invited portal row over passes, when more are waiting than one pass checks', async () => {
+    // One pass checks at most 500: the 501st, who did enrol, must not wait behind 500 who never do.
+    const ids = Array.from({ length: 501 }, (_, i) => `p${String(i).padStart(3, '0')}`);
+    for (const id of ids) {
+      zitadel.users.set(id, zUser(id, { orgId: CUST_ZORG }));
+      await mirror.syncUser(id);
+      store.users.find((u) => u.zitadelUserId === id)!.status = 'invited';
+    }
+    const last = ids.at(-1)!;
+    zitadel.enrolled.add(last);
+
+    await mirror.reconcile();
+    await mirror.reconcile();
+
+    expect(statusOf(ids[0]!)).toBe('invited');
+    expect(statusOf(last)).toBe('active');
+  }, 60_000);
+
   it('leaves an invited person with no sign-in method invited on a reconcile pass', async () => {
     zitadel.users.set('p2', zUser('p2', { orgId: CUST_ZORG }));
     await mirror.syncUser('p2');

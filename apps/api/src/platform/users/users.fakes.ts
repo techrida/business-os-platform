@@ -154,6 +154,8 @@ export class FakeUsersStore extends UsersStore {
         .filter(
           (u) => u.status === 'invited' && !u.identityReviewRequired && portal.has(u.idpOrgId),
         )
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .slice(0, 500)
         .map((u) => ({ tenantId: u.tenantId, zitadelUserId: u.zitadelUserId })),
     );
   }
