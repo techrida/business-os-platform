@@ -394,14 +394,18 @@ test('the public auth host sends a bare "/" to the workspace, not to a login wit
 
 test('every auth-host URL the product sends is allowed by auth-restricted.caddy; the rest go to the app hosts', () => {
   const restricted = readFileSync(join(repo, 'infra/caddy/auth-restricted.caddy'), 'utf8');
-  const allowed = restricted.match(/^@auth_denied not path (.+)$/m)[1].trim().split(/\s+/);
+  const allowed = restricted
+    .match(/^@auth_denied not path (.+)$/m)[1]
+    .trim()
+    .split(/\s+/);
   const source = (p) => readFileSync(join(repo, p), 'utf8');
   const constant = (text, name) => {
     const m = text.match(new RegExp(`const ${name} =\\s*'([^']+)'`));
     assert.ok(m, `${name} in source`);
     return m[1];
   };
-  const pathOf = (url) => new URL(url.replace(/\{\{\.(\w+)\}\}/g, 'x'), 'https://auth.example.com').pathname;
+  const pathOf = (url) =>
+    new URL(url.replace(/\{\{\.(\w+)\}\}/g, 'x'), 'https://auth.example.com').pathname;
 
   // Invite and password-set links the API asks ZITADEL to mail (zitadel-admin.client.ts loginV2Link).
   const admin = source('apps/api/src/platform/users/zitadel-admin.client.ts');
