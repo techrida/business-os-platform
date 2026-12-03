@@ -229,7 +229,9 @@ describe('GET /auth/callback, raced and repeated', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { state } = await startLogin('/orders');
 
-    const res = await callback(`?code=c1&state=${state}`, { '__Host-bos_portal_login_recovery': '1' });
+    const res = await callback(`?code=c1&state=${state}`, {
+      '__Host-bos_portal_login_recovery': '1',
+    });
 
     expect(res.location).toBe(`${ORIGIN}/auth/error?code=callback_failed`);
     expect(client.authorizationCodeGrant).not.toHaveBeenCalled();

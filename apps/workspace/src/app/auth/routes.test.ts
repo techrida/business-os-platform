@@ -40,12 +40,13 @@ const { ApiError } = vi.hoisted(() => ({
 /** The request's cookies, as `cookies().get()` sees them. Reset per test. */
 let requestCookies = new Map<string, string>();
 
-const { LoginBindingError, LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } = vi.hoisted(() => ({
-  LoginBindingError: class extends Error {},
-  LoginRetryLaterError: class extends Error {},
-  LoginStateExpiredError: class extends Error {},
-  StaleSignInError: class extends Error {},
-}));
+const { LoginBindingError, LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } =
+  vi.hoisted(() => ({
+    LoginBindingError: class extends Error {},
+    LoginRetryLaterError: class extends Error {},
+    LoginStateExpiredError: class extends Error {},
+    StaleSignInError: class extends Error {},
+  }));
 
 vi.mock('@/lib/oidc', () => ({
   LoginBindingError,
