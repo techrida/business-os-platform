@@ -125,6 +125,11 @@ export const idpOrgs = appSchema.table(
     /** NULL for the staff org; a party of the same kind for a customer or vendor org. */
     partyId: uuid('party_id'),
     name: text('name').notNull(),
+    /**
+     * The staff org's first-instance admin, the ZITADEL user id bootstrap-prod recorded (migration 0235): the sync hides
+     * that person's row from the Users list. NULL elsewhere, and before bootstrap-prod records it.
+     */
+    firstInstanceAdminId: text('first_instance_admin_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
