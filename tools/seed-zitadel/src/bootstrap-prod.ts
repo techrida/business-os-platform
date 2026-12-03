@@ -61,6 +61,8 @@ import {
   type UserInfo,
   type ZitadelIdentityApi,
   type ZitadelLoginV2Api,
+  type SmtpSender,
+  type ZitadelSmtpSenderApi,
   type ZitadelMessageTextApi,
   type ZitadelBrandingApi,
   type ZitadelPatRevokeApi,
@@ -164,7 +166,8 @@ export type ProdApi = Pick<
   ZitadelIdentityApi &
   ZitadelMessageTextApi &
   ZitadelBrandingApi &
-  ZitadelLoginV2Api;
+  ZitadelLoginV2Api &
+  ZitadelSmtpSenderApi;
 
 /** What is left of the dev seed in Postgres, if anything. */
 export interface DevResidue {
@@ -203,6 +206,8 @@ export interface ProdBootstrapDeps {
   /** The Host header sent to the internal ZITADEL address; must be the issuer's host. */
   hostHeader?: string;
   webhookUrl?: string;
+  /** ZITADEL_SMTP_FROM / ZITADEL_SMTP_FROM_NAME for the active SMTP provider; unset leaves the sender alone. */
+  smtpSender?: SmtpSender;
   /** Login name of the first-instance human admin (ZITADEL_ADMIN_USERNAME); its id is recorded for finalize. */
   firstInstanceAdminUsername?: string;
   firstAdmin?: FirstAdminInput;
@@ -580,6 +585,24 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   }
   for (const change of await api.ensureLabelPolicy(EMAIL_LOGO))
     changed(`email branding: ${change}`);
+  // The compose SMTP settings apply only when ZITADEL creates the instance, so a later sender change needs a write.
+  if (deps.smtpSender) {
+    const result = await api.ensureSmtpSender(deps.smtpSender);
+    if (result === 'updated') {
+      const { senderAddress, senderName } = deps.smtpSender;
+      changed(
+        `email sender: ZITADEL mail now comes from ${senderName ?? '(name unchanged)'} <${senderAddress ?? 'address unchanged'}>`,
+      );
+    } else if (result === 'no-active-smtp') {
+      warn(
+        'email sender: ZITADEL has no active SMTP provider, so ZITADEL_SMTP_FROM was not applied',
+      );
+    } else if (result === 'unsupported-auth') {
+      warn(
+        'email sender: the active SMTP provider signs in with OAuth; set its sender in the ZITADEL console instead',
+      );
+    }
+  }
 
   // --- The workspace and portal OIDC apps (public PKCE clients, JWT access tokens). ---
   const ensureApp = async (name: string, origin: string): Promise<AppInfo> => {
@@ -1310,6 +1333,19 @@ export async function firstAdminFromCli(
   };
 }
 
+/** ZITADEL_SMTP_FROM and ZITADEL_SMTP_FROM_NAME; an empty one is left as ZITADEL has it. */
+export function smtpSenderFromEnv(env: NodeJS.ProcessEnv): { smtpSender?: SmtpSender } {
+  const senderAddress = env['ZITADEL_SMTP_FROM']?.trim();
+  const senderName = env['ZITADEL_SMTP_FROM_NAME']?.trim();
+  if (!senderAddress && !senderName) return {};
+  return {
+    smtpSender: {
+      ...(senderAddress ? { senderAddress } : {}),
+      ...(senderName ? { senderName } : {}),
+    },
+  };
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing environment variable ${name}`);
@@ -1382,6 +1418,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       portalUrl,
       hostHeader,
       webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
+      ...smtpSenderFromEnv(env),
       firstInstanceAdminUsername: adminUsername,
       ...(firstAdmin ? { firstAdmin } : {}),
       entity: {
