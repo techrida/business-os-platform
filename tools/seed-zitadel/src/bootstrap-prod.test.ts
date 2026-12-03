@@ -413,6 +413,7 @@ class FakeProdZitadel implements ProdApi {
   ensureSmtpSender(sender: SmtpSender): Promise<SmtpSenderResult> {
     if (!this.smtp) return Promise.resolve('no-active-smtp');
     const next = { ...this.smtp, ...sender };
+    if (!next.senderAddress || !next.senderName) return Promise.resolve('missing-sender');
     if (
       next.senderAddress === this.smtp.senderAddress &&
       next.senderName === this.smtp.senderName
@@ -691,6 +692,17 @@ describe('runProdBootstrap', () => {
     const { api, deps } = setup();
     await runProdBootstrap(deps);
     expect(api.smtp?.senderAddress).toBe('old-mailbox@techrida.com');
+  });
+
+  it('warns and goes on when the sender would have no name', async () => {
+    const { api, deps } = setup();
+    api.smtp = { senderAddress: 'old-mailbox@techrida.com', senderName: '' };
+    const result = await runProdBootstrap({
+      ...deps,
+      smtpSender: { senderAddress: 'no-reply@techrida.com' },
+    });
+    expect(result.warnings.join('\n')).toMatch(/ZITADEL_SMTP_FROM_NAME/);
+    expect(api.smtp.senderAddress).toBe('old-mailbox@techrida.com');
   });
 
   it('warns when there is no active SMTP provider to give the sender to', async () => {

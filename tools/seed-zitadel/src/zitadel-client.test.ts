@@ -1090,6 +1090,35 @@ describe('ensureSmtpSender', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('writes nothing when the result would have an empty sender name, which ZITADEL refuses', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ ...live, smtp: { ...live.smtp, senderName: '' } }],
+      },
+    });
+    expect(
+      await client(transport).ensureSmtpSender({ senderAddress: 'no-reply@techrida.com' }),
+    ).toBe('missing-sender');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('writes nothing when the auth type is not one it knows', async () => {
+    const { plain: _plain, ...smtp } = live.smtp;
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: { result: [{ ...live, smtp: { ...smtp, future: {} } }] },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('unsupported-auth');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('writes nothing when two providers claim to be active', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: { result: [live, { ...live, id: 'second' }] },
+    });
+    await expect(client(transport).ensureSmtpSender(wanted)).rejects.toThrow(/2 active/);
+    expect(calls).toHaveLength(1);
+  });
+
   it('leaves a provider with OAuth sign-in alone', async () => {
     const { plain: _plain, ...smtp } = live.smtp;
     const { transport, calls } = recording({
