@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 
+import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -121,9 +122,25 @@ export function ProjectBudget({
   const [versions, setVersions] = useState(budgets);
   // A refresh brings new server budgets; take them in place. Remounting instead would close an open dialog.
   const [served, setServed] = useState(budgets);
+  // The draft version the open submit dialog shows; confirm submits exactly that version.
+  const [reviewing, setReviewing] = useState<{ id: string; version: number } | null>(null);
+  const [reviewChanged, setReviewChanged] = useState(false);
   if (served !== budgets) {
     setServed(budgets);
     setVersions(budgets);
+    const reviewed = reviewing;
+    if (
+      reviewed &&
+      !budgets.some(
+        (budget) =>
+          budget.id === reviewed.id &&
+          budget.status === 'draft' &&
+          budget.version === reviewed.version,
+      )
+    ) {
+      setReviewing(null);
+      setReviewChanged(true);
+    }
   }
   const [newRevision, setNewRevision] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -187,16 +204,21 @@ export function ProjectBudget({
           ) : (
             <ConfirmDialog
               trigger={<Button disabled={busy}>Submit for approval</Button>}
+              open={reviewing !== null}
+              onOpenChange={(open) => {
+                setReviewing(open ? { id: draft.id, version: draft.version } : null);
+                if (open) setReviewChanged(false);
+              }}
               title="Submit budget for approval?"
               description={`The saved budget requires approval from ${bandLabel(draft.totalNpr)}. It cannot be edited while approval is pending.`}
               confirmLabel="Submit for approval"
               onConfirm={() =>
-                isDirty
+                isDirty || !reviewing
                   ? false
                   : request(
-                      `${basePath}/${encodeURIComponent(draft.id)}/submit`,
+                      `${basePath}/${encodeURIComponent(reviewing.id)}/submit`,
                       'POST',
-                      { expectedVersion: draft.version },
+                      { expectedVersion: reviewing.version },
                       'Budget submitted for approval',
                       crypto.randomUUID(),
                     )
@@ -205,6 +227,11 @@ export function ProjectBudget({
           )
         }
       >
+        {reviewChanged && (
+          <Alert tone="warning">
+            This budget changed while you were reviewing it. Check the amounts and submit again.
+          </Alert>
+        )}
         <p className={styles.amount}>{money(draft.totalNpr, 'NPR')}</p>
       </Panel>
     ) : null;
