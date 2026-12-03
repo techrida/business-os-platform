@@ -127,3 +127,21 @@ index 1d0fcc1..8d4812d 100644
      </div>
    );
  }
+diff --git a/apps/login/src/i18n/request.ts b/apps/login/src/i18n/request.ts
+index b8c4926..b828610 100644
+--- a/apps/login/src/i18n/request.ts
++++ b/apps/login/src/i18n/request.ts
+@@ -1,4 +1,4 @@
+-import { bosEnglishMessages, bosFallbackMessages } from "@/lib/bos-login-messages";
++import { bosEnglishMessages, bosFallbackMessages, bosTotpSetupMessages } from "@/lib/bos-login-messages";
+ import { LANGS, LANGUAGE_COOKIE_NAME, LANGUAGE_HEADER_NAME } from "@/lib/i18n";
+ import { mergeMessages } from "@/lib/server/merge-messages";
+ import { getServiceConfig } from "@/lib/server/service-url";
+@@ -91,6 +91,7 @@ export default getRequestConfig(async () => {
+       bosFallbackMessages,
+       localeMessages,
+       customMessages,
++      bosTotpSetupMessages[locale],
+       locale === "en" ? bosEnglishMessages : undefined,
+     ) as Record<string, string>,
+   };
