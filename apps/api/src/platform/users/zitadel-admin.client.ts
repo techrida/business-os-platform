@@ -409,8 +409,8 @@ export class ZitadelAdminClient {
    * One page of the org's users, sorted by creation date ascending so offsets stay stable while
    * users are added (new users land at the end). The sort is sent explicitly: without it ZITADEL
    * orders by its own default and an offset walk can skip or repeat users. A short page (fewer rows
-   * than asked) is the last one. People only: a service (machine) user is not staff, and ZITADEL's totalResult counts
-   * the same filtered set (checked on v4.20.8).
+   * than asked) is the last one. Service (machine) users are listed too: the sync writes their rows hidden, and keeps
+   * their roles, since one may approve (the QA seed's bos-loadtest-approver).
    */
   async listUsers(zitadelOrgId: string, cursor?: string | null): Promise<ZitadelUserPage> {
     const offset = cursor && /^\d+$/.test(cursor) ? Number(cursor) : 0;
@@ -419,10 +419,7 @@ export class ZitadelAdminClient {
       await this.post(ZITADEL_ENDPOINTS.listUsers, {
         query: { offset: String(offset), limit: PAGE_SIZE, asc: true },
         sortingColumn: 'USER_FIELD_NAME_CREATION_DATE',
-        queries: [
-          { organizationIdQuery: { organizationId: zitadelOrgId } },
-          { typeQuery: { type: 'TYPE_HUMAN' } },
-        ],
+        queries: [{ organizationIdQuery: { organizationId: zitadelOrgId } }],
       }),
       'ListUsers',
     );

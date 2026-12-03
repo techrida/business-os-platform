@@ -1309,9 +1309,8 @@ export class UserMirror implements OnApplicationShutdown {
   }
 
   /**
-   * Under the lease: whether ZITADEL still definitely says `local` is inactive; if so, deactivates them. A service user,
-   * whom the listing leaves out (people only), is mirrored here instead, so its state and roles still follow ZITADEL
-   * when a webhook is missed; its row stays hidden.
+   * Under the lease: whether ZITADEL still definitely says `local` is inactive; if so, deactivates them. A service user
+   * the listing missed is mirrored here instead, so its state and roles still follow ZITADEL; its row stays hidden.
    */
   private async deactivateIfStillMissing(
     org: IdpOrgRow,
