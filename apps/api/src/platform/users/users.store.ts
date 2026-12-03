@@ -298,6 +298,8 @@ export abstract class UsersStore {
    * user is a candidate: for them the ZITADEL sign-in-method check is the only guard.
    */
   abstract listReopenCandidates(): Promise<UserRow[]>;
+  /** Invited, unflagged rows of portal (customer and vendor) orgs, oldest first, at most 500: the reconcile syncs them. */
+  abstract listPortalInvites(): Promise<{ tenantId: string; zitadelUserId: string }[]>;
   /** Whether one user is still such a candidate, read in `tx` (the repair checks again under the row lock). */
   abstract isReopenCandidate(q: Queryable, userId: string): Promise<boolean>;
   /**
@@ -981,6 +983,18 @@ export class SqlUsersStore extends UsersStore {
     return rows<UserRecord>(
       this.db,
       sql`SELECT ${FOUND_USER_COLUMNS} FROM app.users u WHERE ${REOPEN_CANDIDATE} ORDER BY u.created_at, u.id`,
+    );
+  }
+
+  listPortalInvites(): Promise<{ tenantId: string; zitadelUserId: string }[]> {
+    return rows(
+      this.db,
+      sql`SELECT u.tenant_id AS "tenantId", u.zitadel_user_id AS "zitadelUserId"
+          FROM app.users u
+          JOIN app.idp_orgs io ON io.id = u.idp_org_id AND io.tenant_id = u.tenant_id AND io.kind <> 'staff'
+          WHERE u.status = 'invited' AND NOT u.identity_review_required
+          ORDER BY u.created_at, u.id
+          LIMIT 500`,
     );
   }
 
