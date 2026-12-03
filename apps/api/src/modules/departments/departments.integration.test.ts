@@ -1115,13 +1115,66 @@ describe('PROD-U31: a hidden member and the department detail (the head picker l
       (await request(baseUrl).get(`/v1/admin/departments/${dept.id}`)).body,
     );
     expect(detail.members.map((m) => m.userId)).not.toContain(hidden);
+    const target = AdminDepartmentDetailSchema.parse(
+      (
+        await request(baseUrl)
+          .post('/v1/admin/departments')
+          .send({ name: `Target ${randomUUID().slice(0, 8)}` })
+      ).body,
+    );
     const retired = await request(baseUrl)
       .post(`/v1/admin/departments/${dept.id}/retire`)
       .send({
         expectedVersion: detail.version,
-        moveMembersTo: null,
+        moveMembersTo: target.id,
         expectedMemberIds: detail.members.map((m) => m.userId),
       });
     expect(retired.status, JSON.stringify(retired.body)).toBe(200);
+    // Moved with the department's people, never dropped.
+    const { rows } = await ownerPool.query<{ department_id: string | null }>(
+      'SELECT department_id FROM app.user_entities WHERE user_id = $1',
+      [hidden],
+    );
+    expect(rows.map((r) => r.department_id)).toEqual([target.id]);
+  });
+
+  it('refuses to leave a hidden active member without a department, and names them', async () => {
+    const dept = AdminDepartmentDetailSchema.parse(
+      (
+        await request(baseUrl)
+          .post('/v1/admin/departments')
+          .send({ name: `Approvers ${randomUUID().slice(0, 8)}` })
+      ).body,
+    );
+    const hidden = (
+      await createHiddenStaffUser(appPool, {
+        ...tenant1,
+        roleKeys: ['accountant'],
+        departmentId: dept.id,
+        hiddenReason: 'service_account',
+      })
+    ).userId;
+    await withTx(db, scope1A, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET display_name = 'bos-loadtest-approver' WHERE id = ${hidden}`),
+    );
+    const detail = AdminDepartmentDetailSchema.parse(
+      (await request(baseUrl).get(`/v1/admin/departments/${dept.id}`)).body,
+    );
+    for (const moveMembersTo of [undefined, null]) {
+      const res = await request(baseUrl)
+        .post(`/v1/admin/departments/${dept.id}/retire`)
+        .send({
+          expectedVersion: detail.version,
+          ...(moveMembersTo === undefined ? {} : { moveMembersTo }),
+          expectedMemberIds: [],
+        });
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+      expect(JSON.stringify(res.body)).toContain('bos-loadtest-approver');
+    }
+    const { rows } = await ownerPool.query<{ department_id: string | null }>(
+      'SELECT department_id FROM app.user_entities WHERE user_id = $1',
+      [hidden],
+    );
+    expect(rows.map((r) => r.department_id)).toEqual([dept.id]);
   });
 });
