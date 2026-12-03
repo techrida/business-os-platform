@@ -145,3 +145,52 @@ index b8c4926..b828610 100644
        locale === "en" ? bosEnglishMessages : undefined,
      ) as Record<string, string>,
    };
+diff --git a/apps/login/src/lib/actions/verify.ts b/apps/login/src/lib/actions/verify.ts
+index cc215d9..b2c751e 100644
+--- a/apps/login/src/lib/actions/verify.ts
++++ b/apps/login/src/lib/actions/verify.ts
+@@ -15,7 +15,7 @@ import {
+ 
+ import { completeFlowOrGetUrl } from "@/lib/actions/flow";
+ import { getSessionCookieByLoginName } from "@/lib/server/cookies";
+-import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
++import { getSetupAuthorizationError, SECOND_FACTOR_REQUIRED_ERROR } from "@/lib/server/enrollment-guard";
+ import { getPublicHostWithProtocol } from "@/lib/server/host";
+ import { checkMFAFactors } from "@/lib/server/mfa-helper";
+ import { getServiceConfig } from "@/lib/server/service-url";
+@@ -23,6 +23,7 @@ import { loadMostRecentSession } from "@/lib/server/session";
+ import { createSessionAndUpdateCookie } from "@/lib/server/session-cookie";
+ import { setUserVerificationCheckCookie } from "@/lib/server/verification-check";
+ import { buildVerificationUrlTemplate } from "@/lib/server/verification-email";
++import { Code, ConnectError } from "@connectrpc/connect";
+ import { create } from "@zitadel/client";
+ import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
+ import { ChecksSchema } from "@zitadel/proto/zitadel/session/v2/session_service_pb";
+@@ -52,11 +53,26 @@ export async function verifyTOTP(code: string, loginName?: string, organization?
+         userId: session.factors.user.id,
+         method: "totp",
+       });
++      const userId = session.factors.user.id;
++      // a setup form restored by Back submits again once the factor is active
++      const totpActive = async () =>
++        (await listAuthenticationMethodTypes({ serviceConfig, userId })).authMethodTypes.includes(
++          AuthenticationMethodType.TOTP,
++        );
++
+       if (enrollmentError) {
++        if (enrollmentError === SECOND_FACTOR_REQUIRED_ERROR && (await totpActive())) {
++          return { alreadySetUp: true as const };
++        }
+         return { error: enrollmentError };
+       }
+ 
+-      return verifyTOTPRegistration({ serviceConfig, code, userId: session.factors.user.id });
++      return verifyTOTPRegistration({ serviceConfig, code, userId }).catch(async (error) => {
++        if (error instanceof ConnectError && error.code === Code.FailedPrecondition && (await totpActive())) {
++          return { alreadySetUp: true as const };
++        }
++        throw error;
++      });
+     } else {
+       throw Error("No user id found in session.");
+     }
