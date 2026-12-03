@@ -544,6 +544,20 @@ test(
       );
       assert.ok(port > 0, 'caddy publishes 443');
 
+      // Caddy signs the auth host with its own CA (`tls internal`); trust that root only, not every certificate.
+      let ca = '';
+      const caDeadline = Date.now() + 30_000;
+      for (;;) {
+        ca = spawnSync(
+          'docker',
+          ['exec', name, 'cat', '/data/caddy/pki/authorities/local/root.crt'],
+          { encoding: 'utf8' },
+        ).stdout;
+        if (ca) break;
+        if (Date.now() > caDeadline) throw new Error('caddy wrote no local root CA in 30 s');
+        await new Promise((r) => setTimeout(r, 250));
+      }
+
       // A raw path, so dot segments reach Caddy as sent (fetch and URL would resolve them first).
       const send = (path, method = 'GET') =>
         new Promise((resolve, reject) => {
@@ -555,7 +569,7 @@ test(
               method,
               servername: 'auth.example.test',
               headers: { host: 'auth.example.test' },
-              rejectUnauthorized: false,
+              ca,
             },
             (res) => {
               res.resume();
