@@ -225,17 +225,21 @@ describe('Project budget', () => {
     return { container, render, button, dialog };
   }
 
-  it('keeps the submit dialog open through a refresh of the same draft version', async () => {
+  it('marks each server refresh and keeps the submit dialog open through one of the same draft version', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 2 }));
     vi.stubGlobal('fetch', fetchMock);
     const { container, render, button, dialog } = mountRefreshable();
     await render([baseline, draft]);
+    const refreshes = () =>
+      container.querySelector('[data-server-refreshes]')?.getAttribute('data-server-refreshes');
+    expect(refreshes()).toBe('0');
     await click(button(container, 'Submit for approval'));
 
     await render([{ ...baseline }, { ...draft }]);
 
+    expect(refreshes()).toBe('1');
     expect(dialog()).not.toBeNull();
     await click(button(dialog()!, 'Submit for approval'));
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ expectedVersion: 1 }));
