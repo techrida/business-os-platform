@@ -2744,6 +2744,10 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
       invited: 1,
       deactivated: 1,
     });
+    // A flag on a hidden row stays where an admin can see and resolve it.
+    await withTx(db, scope, systemActor('test'), (tx) => sqlStore.flagIdentityReview(tx, alpha));
+    expect((await sqlStore.listFlagged(scope)).map(({ id }) => id)).toEqual([alpha]);
+    expect(await sqlStore.summary(scope)).toMatchObject({ total: 2, flagged: 1 });
   }, 60_000);
 
   it('finds just the person a full email address names, and still finds a mistyped address (PROD-U29)', async () => {
