@@ -48,7 +48,13 @@ Sign-in from an invite or reset email (fixed in v0.5.4). Before v0.5.4, a person
 
 Sender of ZITADEL's own email (fixed in v0.5.4). `ZITADEL_SMTP_FROM` and `ZITADEL_SMTP_FROM_NAME` in `.env` reach ZITADEL only when it creates the instance, so an install created with an older sender kept sending invites, resets and codes from it. From v0.5.4 bootstrap-prod gives the active SMTP provider the sender address and name from `.env` whenever they differ. It writes back the provider's other settings as they are and never sends the SMTP password, so ZITADEL keeps the stored one. The same bootstrap-prod run as above (steps 1 to 6) applies it; check its output for `email sender:`. It warns and changes nothing when ZITADEL has no active SMTP provider, or when that provider signs in with OAuth.
 
-First-instance admin hidden from Users (v0.5.4). bootstrap-prod now records the first-instance admin so it is hidden from Users; an install that was already finalized needs one `bootstrap-prod --finalize` rerun after upgrading.
+First-instance admin hidden from Users (v0.5.4). bootstrap-prod now records the first-instance admin so it is hidden from Users. An install that was already finalized needs one rerun after upgrading:
+
+```
+$DC --profile core --profile tools run --rm bootstrap-prod node dist/bootstrap-prod.js --finalize
+```
+
+No other flag is needed. `admin.pat` is already gone, so this run makes no ZITADEL call and needs no token renewal. It reads the admin's id from `bootstrap-prod.state` and the staff organization from `zitadel.env`, writes only that record to the database, and prints `recorded first-instance admin <id> on the staff org`. If either file lacks its value, it prints `first-instance admin not recorded: ...` and changes nothing. An install that has not been finalized yet gets the record from its normal bootstrap-prod run (step 3 above).
 
 ## How to run compose
 
