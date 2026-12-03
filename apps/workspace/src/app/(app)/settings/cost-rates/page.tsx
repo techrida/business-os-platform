@@ -65,9 +65,14 @@ export default async function CostRatesPage({
         id: person.userId,
         name: person.displayName,
         role: person.role,
+        hidden: person.hidden === true,
       }))
     : [];
+  // A hidden person's card opens from a link and stays in the box; the picker never offers them anew.
   const selected = people.find((person) => person.id === user);
+  const options = people
+    .filter((person) => !person.hidden)
+    .map(({ id, name, role }) => ({ id, name, role }));
   const rates = selected ? await read(() => listCostRates(session, selected.id)) : null;
   const today = todayInKathmandu();
 
@@ -87,7 +92,7 @@ export default async function CostRatesPage({
         <Panel title="Rate card" description="Rates apply from their effective date.">
           {directory.ok ? (
             <>
-              <PersonFilter people={people} userId={selected?.id ?? ''} />
+              <PersonFilter people={options} userId={selected?.id ?? ''} current={selected} />
               {currencies && !currencies.ok ? (
                 <Alert tone="error">{currencies.message}</Alert>
               ) : null}

@@ -94,7 +94,7 @@ export class CostRatesService {
 
   // ------------------------------------------------------------------------------------------- rate cards
 
-  /** Active staff of the acting entity, with only the labels the rate picker needs. */
+  /** Active staff of the acting entity, with only the labels the rate picker needs; hidden users flagged. */
   async listPeople(): Promise<CostRatePersonDto[]> {
     const { scope, principal } = this.caller.current();
     assertGranted(principal, 'cost_rate.read');
@@ -104,6 +104,7 @@ export class CostRatesService {
         displayName: users.displayName,
         jobTitle: userEntities.jobTitle,
         department: departments.name,
+        selectable: sql<boolean>`${selectableUser()}`,
       })
       .from(userEntities)
       .innerJoin(
@@ -127,7 +128,6 @@ export class CostRatesService {
           // As in the memo directory, machine identities have no human email in the mirror.
           isNotNull(users.email),
           ne(users.email, ''),
-          selectableUser(),
         ),
       );
     return rows
@@ -135,6 +135,7 @@ export class CostRatesService {
         userId: row.userId,
         displayName: personLabel(row.displayName),
         role: [row.jobTitle?.trim(), row.department?.trim()].filter(Boolean).join(' · ') || null,
+        ...(row.selectable ? {} : { hidden: true as const }),
       }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
   }
