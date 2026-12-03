@@ -54,6 +54,7 @@ import {
   applyZitadelStatusTransition,
   fakeDb,
   fakeQueue,
+  zUser,
 } from './users.fakes';
 import { UsersService } from './users.service';
 import { SqlUsersStore } from './users.store';
@@ -2684,6 +2685,66 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
     });
     return { scope, departmentId, ...ids };
   }
+
+  it('leaves hidden rows out of the directory and its counts, and hides the recorded first-instance admin (PROD-U29)', async () => {
+    const { scope, alpha, target } = await directoryFixture('U29H');
+    const zitadelOf = (suffix: string) => `${scope.tenantId}-${suffix}`;
+    const [staffOrg] = await db
+      .execute<{ id: string }>(
+        sql`SELECT id FROM app.idp_orgs WHERE tenant_id = ${scope.tenantId} AND kind = 'staff'`,
+      )
+      .then((r) => r.rows);
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.idp_orgs SET first_instance_admin_id = ${zitadelOf('late%user')}
+            WHERE id = ${staffOrg!.id}`,
+      ),
+    );
+    const zitadel = new FakeZitadel();
+    zitadel.users.set(
+      zitadelOf('late%user'),
+      zUser(zitadelOf('late%user'), {
+        orgId: staffOrg!.id,
+        email: 'late%user@example.test',
+        displayName: 'Zenith User',
+      }),
+    );
+    zitadel.users.set(
+      zitadelOf('alpha'),
+      zUser(zitadelOf('alpha'), {
+        orgId: staffOrg!.id,
+        email: null,
+        displayName: 'Alpha',
+        machine: true,
+      }),
+    );
+    const mirror = new UserMirror(
+      db,
+      sqlStore,
+      zitadel.asClient(),
+      fakeQueue() as unknown as Queue<UsersSyncData>,
+    );
+
+    await mirror.syncUser(zitadelOf('late%user'));
+    await mirror.syncUser(zitadelOf('alpha'));
+
+    expect((await sqlStore.findByZitadelId(db, zitadelOf('late%user')))?.hiddenReason).toBe(
+      'first_instance_admin',
+    );
+    expect((await sqlStore.findByZitadelId(db, zitadelOf('alpha')))?.hiddenReason).toBe(
+      'service_account',
+    );
+    const listed = (await listRows(scope, { limit: 10 })).map(({ id }) => id);
+    expect(listed).not.toContain(alpha);
+    expect(listed).not.toContain(target);
+    expect(listed).toHaveLength(2);
+    expect(await sqlStore.summary(scope)).toMatchObject({
+      total: 2,
+      active: 0,
+      invited: 1,
+      deactivated: 1,
+    });
+  }, 60_000);
 
   it('finds just the person a full email address names, and still finds a mistyped address (PROD-U29)', async () => {
     const { scope, alpha } = await directoryFixture('U29');

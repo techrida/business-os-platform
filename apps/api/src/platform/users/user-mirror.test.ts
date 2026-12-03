@@ -614,15 +614,15 @@ describe('A ZITADEL read never opens an invited row; only the first sign-in does
 describe('Service users and the first-instance admin are kept out of the staff directory (PROD-U29)', () => {
   const rowOf = (z: string) => store.users.find((u) => u.zitadelUserId === z);
 
-  it('never makes a row for a service (machine) user a webhook names', async () => {
+  it('writes the row of a service (machine) user a webhook names hidden', async () => {
     zitadel.users.set(
       'm1',
       zUser('m1', { email: null, displayName: 'bos-provisioner', machine: true }),
     );
 
-    expect(await mirror.syncUser('m1')).toBe(false);
+    await mirror.syncUser('m1');
 
-    expect(rowOf('m1')).toBeUndefined();
+    expect(rowOf('m1')?.hiddenReason).toBe('service_account');
   });
 
   it('hides the row an older sync made for a service user, and keeps it', async () => {
