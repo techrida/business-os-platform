@@ -194,7 +194,7 @@ describe('Project budget', () => {
     expect(view.container.textContent).not.toContain('Submit for approval');
   });
 
-  it('takes refreshed server budgets in place, keeping an open submit dialog open', async () => {
+  function mountRefreshable() {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -219,17 +219,46 @@ describe('Project budget', () => {
           ),
         ),
       );
+    const button = (scope: ParentNode, label: string) =>
+      [...scope.querySelectorAll('button')].find((item) => item.textContent === label) ?? null;
+    const dialog = () => document.querySelector('[role="dialog"]');
+    return { container, render, button, dialog };
+  }
+
+  it('keeps the submit dialog open through a refresh of the same draft version', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 2 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { container, render, button, dialog } = mountRefreshable();
     await render([baseline, draft]);
-    await click(
-      [...container.querySelectorAll('button')].find(
-        (button) => button.textContent === 'Submit for approval',
-      ) ?? null,
-    );
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await click(button(container, 'Submit for approval'));
+
+    await render([{ ...baseline }, { ...draft }]);
+
+    expect(dialog()).not.toBeNull();
+    await click(button(dialog()!, 'Submit for approval'));
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ expectedVersion: 1 }));
+  });
+
+  it('closes the submit dialog when a refresh brings a new draft version, so it is reviewed again', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 3 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { container, render, button, dialog } = mountRefreshable();
+    await render([baseline, draft]);
+    await click(button(container, 'Submit for approval'));
 
     await render([baseline, { ...draft, totalNpr: '2000000.00', version: 2 }]);
 
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(dialog()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(container.textContent).toContain('20,00,000.00');
+    expect(container.textContent).toContain('This budget changed while you were reviewing it.');
+
+    await click(button(container, 'Submit for approval'));
+    await click(button(dialog()!, 'Submit for approval'));
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ expectedVersion: 2 }));
   });
 });
