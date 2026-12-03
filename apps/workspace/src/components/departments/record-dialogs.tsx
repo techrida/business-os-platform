@@ -330,7 +330,9 @@ export function RetireDepartmentDialog({
   const memberCount = memberIds?.length ?? department.members;
   const hasMembers = memberCount > 0;
   const fieldError = result !== null && !result.ok ? result.fieldErrors?.moveMembersTo : undefined;
-  const ready = memberIds !== null && (!hasMembers || destination !== '');
+  // Hidden members (service users) are not in the list, so the API names them when they still need somewhere to go.
+  const asksDestination = hasMembers || fieldError !== undefined;
+  const ready = memberIds !== null && (!asksDestination || destination !== '');
 
   useEffect(() => {
     if (!open) return;
@@ -368,7 +370,11 @@ export function RetireDepartmentDialog({
   async function retire() {
     if (!ready || memberIds === null) return;
     setPending(true);
-    const moveTo = !hasMembers ? undefined : destination === NO_DEPARTMENT ? null : destination;
+    const moveTo = !asksDestination
+      ? undefined
+      : destination === NO_DEPARTMENT
+        ? null
+        : destination;
     const outcome = await retireDepartmentAction(
       department.id,
       department.version,
@@ -416,9 +422,9 @@ export function RetireDepartmentDialog({
       }
     >
       <div className={styles.stack}>
-        {hasMembers ? (
+        {asksDestination ? (
           <Field
-            label={`Move ${people(memberCount)} to`}
+            label={hasMembers ? `Move ${people(memberCount)} to` : 'Move the hidden accounts to'}
             hint="A retired department keeps no members."
             error={fieldError}
           >
@@ -438,7 +444,8 @@ export function RetireDepartmentDialog({
                       {choice.name}
                     </option>
                   ))}
-                <option value={NO_DEPARTMENT}>No department</option>
+                {/* Hidden accounts may not be left without one; the API refuses it. */}
+                {hasMembers ? <option value={NO_DEPARTMENT}>No department</option> : null}
               </Select>
             )}
           </Field>
