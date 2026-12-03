@@ -499,6 +499,20 @@ describe('GET /auth/callback', () => {
     });
   });
 
+  it('without the login cookie: logs auth.callback_unbound with a correlation id only', async () => {
+    m.completeLogin.mockRejectedValue(new LoginBindingError());
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await call('?code=attacker-code&state=attacker-state');
+
+    const events = warn.mock.calls.map(
+      ([line]) => JSON.parse(String(line)) as Record<string, unknown>,
+    );
+    const unbound = events.filter((e) => e['event'] === 'auth.callback_unbound');
+    expect(unbound).toHaveLength(1);
+    expect(Object.keys(unbound[0] ?? {}).sort()).toEqual(['correlationId', 'event']);
+  });
+
   it('redirects an IdP error to idp_error without touching the token exchange', async () => {
     const res = await call('?error=access_denied&error_description=nope');
     expect(res.status).toBe(303);
