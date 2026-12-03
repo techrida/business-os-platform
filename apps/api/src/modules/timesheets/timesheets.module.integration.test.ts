@@ -309,7 +309,9 @@ describe('TimesheetsController over HTTP', () => {
     const res = await request(baseUrl).get('/v1/timesheets/cost-rates/people');
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const people = res.body as { userId: string; hidden?: boolean }[];
-    expect(people.find((p) => p.userId === h.U.emp)).not.toHaveProperty('hidden');
+    const shown = people.find((p) => p.userId === h.U.emp);
+    expect(shown).toBeDefined();
+    expect(shown).not.toHaveProperty('hidden');
     expect(people.find((p) => p.userId === hidden.userId)).toMatchObject({ hidden: true });
   });
 

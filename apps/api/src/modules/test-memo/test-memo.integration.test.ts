@@ -2490,7 +2490,9 @@ describe('PROD-U31: a hidden user (the first-instance admin) and the memo direct
     const res = await request(baseUrl).get('/v1/test-memos/directory');
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const people = MemoDirectorySchema.parse(res.body).people;
-    expect(people.find((p) => p.userId === U.fin)).not.toHaveProperty('hidden');
+    const shown = people.find((p) => p.userId === U.fin);
+    expect(shown).toBeDefined();
+    expect(shown).not.toHaveProperty('hidden');
     expect(people.find((p) => p.userId === hidden)).toMatchObject({ hidden: true });
   });
 });
