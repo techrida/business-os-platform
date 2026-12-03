@@ -1095,3 +1095,33 @@ describe('PROD-U31: a hidden user (service user, first-instance admin) and the u
     expect(list.unassigned).toBe(before);
   });
 });
+
+describe('PROD-U31: a hidden member and the department detail (the head picker lists its members)', () => {
+  it('leaves a hidden member out of the members, and a retire against the shown members still goes through', async () => {
+    const created = await request(baseUrl)
+      .post('/v1/admin/departments')
+      .send({ name: `Setup ${randomUUID().slice(0, 8)}` });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const dept = AdminDepartmentDetailSchema.parse(created.body);
+    const hidden = (
+      await createHiddenStaffUser(appPool, {
+        ...tenant1,
+        roleKeys: ['sales'],
+        departmentId: dept.id,
+        hiddenReason: 'first_instance_admin',
+      })
+    ).userId;
+    const detail = AdminDepartmentDetailSchema.parse(
+      (await request(baseUrl).get(`/v1/admin/departments/${dept.id}`)).body,
+    );
+    expect(detail.members.map((m) => m.userId)).not.toContain(hidden);
+    const retired = await request(baseUrl)
+      .post(`/v1/admin/departments/${dept.id}/retire`)
+      .send({
+        expectedVersion: detail.version,
+        moveMembersTo: null,
+        expectedMemberIds: detail.members.map((m) => m.userId),
+      });
+    expect(retired.status, JSON.stringify(retired.body)).toBe(200);
+  });
+});
