@@ -19,6 +19,11 @@ export const bosFallbackMessages = {
       openInApp: 'Open in authenticator app',
     },
   },
+  verify: {
+    errors: {
+      inviteGone: 'This invitation was cancelled or has expired. Ask your admin to invite you again.',
+    },
+  },
   loginname: {
     placeholders: { loginname: 'you@company.com' },
     noAccount: "Don't have an account?",
@@ -72,6 +77,13 @@ export const bosEnglishMessages = {
     set: {
       title: 'Create New Password',
       submit: 'Verify and Continue',
+    },
+  },
+  verify: {
+    errors: {
+      // An expired or replaced code: the same words as a cancelled invitation (verify page errors.inviteGone).
+      couldNotVerifyInvite:
+        'This invitation was cancelled or has expired. Ask your admin to invite you again.',
     },
   },
   register: {
