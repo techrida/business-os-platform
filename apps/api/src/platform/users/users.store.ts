@@ -194,7 +194,7 @@ export abstract class UsersStore {
   abstract flagIdentityReview(tx: DbTransaction, userId: string, lock?: UserLock): Promise<void>;
   /** Clears the review flag; the caller then writes the status ZITADEL reports (updateUser). */
   abstract clearIdentityReview(tx: DbTransaction, userId: string): Promise<void>;
-  /** The org's rows that are not inactive and not hidden: the reconcile's deactivation candidates. */
+  /** The org's rows that are not inactive, hidden ones too: the rows a reconcile pass checks when ZITADEL does not list them. */
   abstract notInactiveInIdpOrg(q: Queryable, org: IdpOrgRow): Promise<UserRow[]>;
   /** The ZITADEL user id bootstrap-prod recorded as the org's first-instance admin (0235), or null. */
   abstract firstInstanceAdminOf(q: Queryable, idpOrgId: string): Promise<string | null>;
@@ -634,7 +634,7 @@ export class SqlUsersStore extends UsersStore {
       q,
       sql`SELECT ${USER_COLUMNS} FROM app.users u
           WHERE u.tenant_id = ${org.tenantId} AND u.idp_org_id = ${org.idpOrgId}
-            AND u.status <> 'inactive' AND u.hidden_reason IS NULL`,
+            AND u.status <> 'inactive'`,
     );
   }
 

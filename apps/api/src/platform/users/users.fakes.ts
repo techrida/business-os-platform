@@ -232,9 +232,7 @@ export class FakeUsersStore extends UsersStore {
   }
   notInactiveInIdpOrg(_q: Queryable, o: IdpOrgRow) {
     return Promise.resolve(
-      this.users.filter(
-        (u) => u.idpOrgId === o.idpOrgId && u.status !== 'inactive' && !u.hiddenReason,
-      ),
+      this.users.filter((u) => u.idpOrgId === o.idpOrgId && u.status !== 'inactive'),
     );
   }
   firstInstanceAdminOf(_q: Queryable, idpOrgId: string) {

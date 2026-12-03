@@ -1252,6 +1252,7 @@ export class UserMirror implements OnApplicationShutdown {
       return 0;
     }
     let deactivated = 0;
+    let updated = 0;
     for (const [index, local] of missing.entries()) {
       if (deactivated >= max) {
         this.logger.warn(
@@ -1263,13 +1264,14 @@ export class UserMirror implements OnApplicationShutdown {
         // ZITADEL is asked, and the local row read again, under the tenant's lease: an answer read before it could be
         // older than an admin change that finished meanwhile (a person reactivated or locked), and the write below
         // must follow what ZITADEL says now.
-        const done = await this.underLease(
+        const outcome = await this.underLease(
           org.tenantId,
           local.zitadelUserId,
           () => this.deactivateIfStillMissing(org, local, passStart),
           0,
         );
-        if (done) deactivated += 1;
+        if (outcome === 'deactivated') deactivated += 1;
+        if (outcome === 'updated') updated += 1;
       } catch (error) {
         if (!(error instanceof UserSyncContendedError)) throw error;
         this.logger.warn(`${error.message}; left for the next pass`);
@@ -1278,37 +1280,40 @@ export class UserMirror implements OnApplicationShutdown {
       }
       await pace();
     }
-    return deactivated;
+    return deactivated + updated;
   }
 
-  /** Under the lease: whether ZITADEL still definitely says `local` is inactive; if so, deactivates them. */
+  /**
+   * Under the lease: whether ZITADEL still definitely says `local` is inactive; if so, deactivates them. A service user,
+   * whom the listing leaves out (people only), is mirrored here instead, so its state and roles still follow ZITADEL
+   * when a webhook is missed; its row stays hidden.
+   */
   private async deactivateIfStillMissing(
     org: IdpOrgRow,
     local: UserRow,
     passStart: Date,
-  ): Promise<boolean> {
+  ): Promise<'deactivated' | 'updated' | null> {
     const remote = await this.confirm(local.zitadelUserId);
-    if (!remote) return false;
+    if (!remote) return null;
     if (remote.machine === true) {
-      // A service user the listing leaves out (people only), mirrored before that: hidden, not deactivated.
-      await this.apply(org, remote, await this.zitadel.listGrants(remote.id, org.zitadelOrgId));
-      return false;
+      const roles = await this.zitadel.listGrants(remote.id, org.zitadelOrgId);
+      return (await this.apply(org, remote, roles)) ? 'updated' : null;
     }
-    if (remote.createdAt && remote.createdAt >= passStart) return false; // newer than the pass
+    if (remote.createdAt && remote.createdAt >= passStart) return null; // newer than the pass
     if (remote.status === null) {
       this.logger.warn(
         `users.reconcile: ${local.zitadelUserId} has an unknown state in ZITADEL; left unchanged`,
       );
-      return false;
+      return null;
     }
-    if (remote.status !== 'inactive') return false;
+    if (remote.status !== 'inactive') return null;
     // The candidate list is from before the lease: the row may have been closed or removed since.
     const current = await this.store.findByZitadelId(this.db, local.zitadelUserId);
     if (!current || current.idpOrgId !== org.idpOrgId || current.status === 'inactive') {
-      return false;
+      return null;
     }
     await this.deactivate(current);
-    return true;
+    return 'deactivated';
   }
 
   /** One candidate's own record, or null when it cannot be confirmed (not found or the call failed). */
