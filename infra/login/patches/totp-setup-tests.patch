@@ -1,0 +1,122 @@
+diff --git a/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx b/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
+index b32c832..1144f89 100644
+--- a/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
+@@ -1,5 +1,11 @@
++import { Alert } from "@/components/alert";
++import { BackButton } from "@/components/back-button";
+ import { OTPAddForm } from "@/components/otp-add-form";
++import { TotpRegister } from "@/components/totp-register";
+ import { Translated } from "@/components/translated";
++import { Code, ConnectError } from "@connectrpc/connect";
++import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
++import Link from "next/link";
+ import { isValidElement, ReactElement, ReactNode } from "react";
+ import { beforeEach, describe, expect, test, vi } from "vitest";
+ import Page from "./page";
+@@ -8,6 +14,7 @@ vi.mock("@/lib/server/zitadel", () => ({
+   getBrandingSettings: vi.fn(),
+   getLoginSettings: vi.fn(),
+   registerTOTP: vi.fn(),
++  listAuthenticationMethodTypes: vi.fn(),
+   addOTPEmail: vi.fn(),
+   addOTPSMS: vi.fn(),
+ }));
+@@ -161,4 +168,97 @@ describe("otp set page", () => {
+     expect(findElements(result, OTPAddForm)).toHaveLength(0);
+     expect(findElements(result, Translated).map((t) => t.props.i18nKey)).toContain("sessionExpired");
+   });
++
++  describe("TOTP already set up", () => {
++    const flowParams = {
++      checkAfter: "true",
++      loginName: "user@example.com",
++      sessionId: "session-1",
++      requestId: "oidc_1",
++      organization: "org-1",
++    };
++
++    function expectAlreadySetUp(result: ReactNode) {
++      expect(findElements(result, TotpRegister)).toHaveLength(0);
++      expect(findElements(result, Alert)).toHaveLength(0);
++      expect(findElements(result, BackButton)).toHaveLength(0);
++      expect(findElements(result, Translated).map((t) => t.props)).toContainEqual(
++        expect.objectContaining({ i18nKey: "set.alreadySetUp", namespace: "otp" }),
++      );
++      const links = findElements(result, Link);
++      expect(links).toHaveLength(1);
++      expect(links[0].props.prefetch).toBe(false);
++      return links[0].props.href as string;
++    }
++
++    // Back or refresh after the sign-in finished: the session passed the TOTP check, so the guard
++    // allows the render and ZITADEL refuses the second registration (COMMAND-do9se).
++    test("shows a Continue link instead of the AlreadyReady error", async () => {
++      vi.mocked(zitadel.registerTOTP).mockRejectedValue(
++        new ConnectError("Multifactor OTP is already set up (COMMAND-do9se)", Code.AlreadyExists),
++      );
++
++      const result = await Page({ params: Promise.resolve({ method: "time-based" }), searchParams: Promise.resolve(flowParams) });
++
++      const href = expectAlreadySetUp(result);
++      const url = new URL(href, "https://login.test");
++      expect(url.pathname).toBe("/otp/time-based");
++      expect(Object.fromEntries(url.searchParams)).toEqual({
++        sessionId: "session-1",
++        loginName: "user@example.com",
++        organization: "org-1",
++        requestId: "oidc_1",
++      });
++    });
++
++    // Back from the code check page: TOTP is active but this session has not passed it yet.
++    test("shows a Continue link when the guard asks for the TOTP the user already has", async () => {
++      vi.mocked(guard.getSetupAuthorizationError).mockResolvedValue(guard.SECOND_FACTOR_REQUIRED_ERROR);
++      vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({
++        authMethodTypes: [AuthenticationMethodType.PASSWORD, AuthenticationMethodType.TOTP],
++      } as any);
++
++      const result = await Page({ params: Promise.resolve({ method: "time-based" }), searchParams: Promise.resolve(flowParams) });
++
++      expect(new URL(expectAlreadySetUp(result), "https://login.test").pathname).toBe("/otp/time-based");
++      expect(zitadel.registerTOTP).not.toHaveBeenCalled();
++    });
++
++    test("continues the auth request when the setup was not opened with checkAfter", async () => {
++      vi.mocked(zitadel.registerTOTP).mockRejectedValue(new ConnectError("already set up", Code.AlreadyExists));
++
++      const result = await Page({
++        params: Promise.resolve({ method: "time-based" }),
++        searchParams: Promise.resolve({ sessionId: "session-1", requestId: "oidc_1", organization: "org-1" }),
++      });
++
++      const url = new URL(expectAlreadySetUp(result), "https://login.test");
++      expect(url.pathname).toBe("/login");
++      expect(url.searchParams.get("sessionId")).toBe("session-1");
++      expect(url.searchParams.get("authRequest")).toBe("oidc_1");
++    });
++
++    test("keeps the second-factor error when the user's other factor is not TOTP", async () => {
++      vi.mocked(guard.getSetupAuthorizationError).mockResolvedValue(guard.SECOND_FACTOR_REQUIRED_ERROR);
++      vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({
++        authMethodTypes: [AuthenticationMethodType.PASSWORD, AuthenticationMethodType.U2F],
++      } as any);
++
++      const result = await Page({ params: Promise.resolve({ method: "time-based" }), searchParams: Promise.resolve(flowParams) });
++
++      expect(findElements(result, Link)).toHaveLength(0);
++      expect(findElements(result, Translated).map((t) => t.props)).toContainEqual(
++        expect.objectContaining({ i18nKey: "secondFactorRequired", namespace: "error" }),
++      );
++    });
++
++    test("keeps showing other registration errors", async () => {
++      vi.mocked(zitadel.registerTOTP).mockRejectedValue(new ConnectError("internal failure", Code.Internal));
++
++      const result = await Page({ params: Promise.resolve({ method: "time-based" }), searchParams: Promise.resolve(flowParams) });
++
++      expect(findElements(result, Link)).toHaveLength(0);
++      expect(findElements(result, Alert)).toHaveLength(1);
++    });
++  });
+ });
