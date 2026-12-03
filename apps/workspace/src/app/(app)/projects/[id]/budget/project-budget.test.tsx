@@ -270,5 +270,24 @@ describe('Project budget', () => {
       await click(button(dialog()!, 'Submit for approval'));
       expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ expectedVersion: 2 }));
     });
+
+    it('ignores an older refresh that lands after the budget was submitted', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn<typeof fetch>()
+          .mockResolvedValue(Response.json({ ...draft, status: 'pending_approval', version: 2 })),
+      );
+      const { container, render, button, dialog } = mountRefreshable(canWrite);
+      await render([baseline, draft]);
+      await click(button(container, 'Submit for approval'));
+      await click(button(dialog()!, 'Submit for approval'));
+      expect(button(container, 'Submit for approval')).toBeNull();
+
+      await render([{ ...baseline }, { ...draft }]);
+
+      expect(button(container, 'Submit for approval')).toBeNull();
+      expect(container.textContent).toContain('Pending approval');
+    });
   });
 });
