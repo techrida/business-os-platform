@@ -266,6 +266,92 @@ test('the gate refuses a flow with fewer than 60 samples, however fast', () => {
   assert.equal(gateOn(samplesWithSlow(60, 0)).status, 0);
 });
 
+test('the gate counts distinct attempts: a row recorded twice is one sample', () => {
+  const gated = {
+    'approve-step-1': {
+      source: 'browser',
+      page: { good: 400, gate: 500, poor: 1000 },
+      backend: { good: 50, poor: 80 },
+    },
+  };
+  // Every attempt also carries a request ID shared by all of them (a cached page asset), which says nothing about
+  // which attempt a row is.
+  const attempts = Array.from({ length: MIN_SAMPLES / 2 }, (_, i) => ({
+    name: 'approve-step-1',
+    pageMs: 200 + i,
+    ok: true,
+    requestIds: ['shared-asset', `action-${i}`],
+  }));
+  const log = parseApiLog(
+    attempts
+      .map((_, i) =>
+        JSON.stringify({
+          msg: 'request completed',
+          req: { id: `action-${i}`, method: 'POST', url: '/v1/approvals/requests/a/actions' },
+          responseTime: 30,
+        }),
+      )
+      .join('\n'),
+  );
+  const half = MIN_SAMPLES / 2;
+  const twice = summarize([...attempts, ...attempts], log, gated);
+  assert.match(twice, new RegExp(`\\| approve-step-1 \\| ${half} \\| 0 \\|`));
+  assert.ok(twice.includes(`400 / 1000 | not enough samples (${half} of ${MIN_SAMPLES}) |`));
+  assert.ok(twice.includes(`50 / 80 | not enough samples (${half} of ${MIN_SAMPLES}) |`));
+  // The CLI gate refuses the same doubled file.
+  const dir = mkdtempSync(path.join(tmpdir(), 'flow-twice-'));
+  try {
+    const timing = path.join(dir, 'timing.jsonl');
+    const apiLog = path.join(dir, 'api.log');
+    const config = path.join(dir, 'limits.json');
+    writeFileSync(timing, [...attempts, ...attempts].map((row) => JSON.stringify(row)).join('\n'));
+    writeFileSync(
+      apiLog,
+      attempts
+        .map((_, i) =>
+          JSON.stringify({
+            msg: 'request completed',
+            req: { id: `action-${i}`, method: 'POST', url: '/v1/approvals/requests/a/actions' },
+            responseTime: 30,
+          }),
+        )
+        .join('\n'),
+    );
+    writeFileSync(config, JSON.stringify(gated));
+    const script = fileURLToPath(new URL('./flow-summary.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [script, '--gate', timing, apiLog, config], {
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1, result.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // Distinct attempts that share an incidental request ID still count one each.
+  const distinct = Array.from({ length: MIN_SAMPLES }, (_, i) => ({
+    name: 'approve-step-1',
+    pageMs: 200,
+    ok: true,
+    requestIds: ['shared-asset', `action-${i}`],
+  }));
+  const distinctLog = parseApiLog(
+    distinct
+      .map((_, i) =>
+        JSON.stringify({
+          msg: 'request completed',
+          req: { id: `action-${i}`, method: 'POST', url: '/v1/approvals/requests/a/actions' },
+          responseTime: 30,
+        }),
+      )
+      .join('\n'),
+  );
+  assert.match(
+    summarize(distinct, distinctLog, gated),
+    new RegExp(
+      `\\| approve-step-1 \\| ${MIN_SAMPLES} \\| 0 \\| 200 \\| 200 \\| 200 \\| 400 / 1000 \\| good \\|`,
+    ),
+  );
+});
+
 test('k6 flow tags have the configured backend fail lines', async () => {
   globalThis.__ENV = {};
   try {

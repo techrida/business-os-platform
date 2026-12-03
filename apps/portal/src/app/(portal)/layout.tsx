@@ -1,10 +1,12 @@
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { PortalFooter } from '@/components/portal/portal-footer';
 import { TopBar } from '@/components/portal/top-bar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
-import { getSession } from '@/lib/session';
+import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
+import { getSession, signInPath } from '@/lib/session';
 
 import styles from './layout.module.css';
 
@@ -12,12 +14,12 @@ import styles from './layout.module.css';
  * Signed-in customer pages. getSession() returns a session only for a customer or vendor user with
  * a party (session.ts enforces it on every read). Anything but a customer session goes to the
  * vendor screens, whose layout refuses anything but a vendor, so neither kind sees the other's
- * pages. Without a session, the visitor signs in. A server layout cannot see the URL, so each page
- * that needs to come back to itself after sign-in redirects with its own returnTo (PT2).
+ * pages. Without a session, the visitor signs in and comes back to the page they asked for, which
+ * the proxy hands this layout because a server layout cannot see the URL.
  */
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   const session = await getSession();
-  if (!session) redirect('/auth/login?returnTo=%2F');
+  if (!session) redirect(signInPath((await headers()).get(REQUESTED_PATH_HEADER)));
   if (session.orgKind !== 'customer') redirect('/vendor');
 
   const branding = await getBranding(session);

@@ -125,7 +125,7 @@ test('memo exit: a memo goes through the two approvals its author named, with em
       // the page offers no decision.
       await sales.goto(`/inbox/${requestId}`);
       await expect(
-        sales.getByText('This request is waiting for a different approver.'),
+        sales.getByText(/^This request is waiting for a different approver: step \d+ of \d+, /),
       ).toBeVisible();
       await expect(sales.getByRole('button', { name: 'Approve' })).toHaveCount(0);
       await expect(sales.getByRole('button', { name: 'Reject' })).toHaveCount(0);

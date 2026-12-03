@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
@@ -5,7 +6,8 @@ import { TopBar } from '@/components/portal/top-bar';
 import { VendorNoAccess } from '@/components/vendor/vendor-no-access';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { getVendorOnboarding } from '@/lib/api.vendor';
-import { getSession } from '@/lib/session';
+import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
+import { getSession, signInPath } from '@/lib/session';
 
 import { loadVendor } from './load';
 
@@ -17,12 +19,12 @@ export const dynamic = 'force-dynamic';
  * (`capability`): the API is the authority, so a 403 here, from a caller that is not a vendor with
  * a party, shows the no-access notice in place and renders none of the pages. Anything but a
  * vendor session goes to `/` before any vendor API call, and the customer layout there refuses
- * anything but a customer. A server layout cannot see the URL, so each page that needs to come
- * back to itself after sign-in redirects with its own returnTo.
+ * anything but a customer. Without a session, the visitor signs in and comes back to the page they
+ * asked for, which the proxy hands this layout because a server layout cannot see the URL.
  */
 export default async function VendorLayout({ children }: { children: ReactNode }) {
   const session = await getSession();
-  if (!session) redirect('/auth/login?returnTo=%2Fvendor');
+  if (!session) redirect(signInPath((await headers()).get(REQUESTED_PATH_HEADER), '/vendor'));
   if (session.orgKind !== 'vendor') redirect('/');
 
   // Independent reads, so neither waits for the other; getBranding never throws (null when unreadable).

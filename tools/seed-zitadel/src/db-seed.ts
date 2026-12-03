@@ -353,6 +353,44 @@ const TAX_CODES: readonly TaxCodeSeed[] = [
 /** Early enough that any real document date falls inside the first period. */
 const TAX_CODE_EFFECTIVE_FROM = '2020-01-01';
 
+async function seedSalesReferences(client: pg.ClientBase, scope: SeedScope): Promise<number> {
+  const units = await client.query(
+    `INSERT INTO app.sales_units (tenant_id, code)
+     SELECT $1::uuid, unnest($2::text[]) WHERE NOT EXISTS (SELECT 1 FROM app.sales_units WHERE tenant_id=$1) ON CONFLICT DO NOTHING`,
+    [
+      scope.tenantId,
+      [
+        'pcs',
+        'nos',
+        'set',
+        'box',
+        'lot',
+        'hour',
+        'day',
+        'week',
+        'month',
+        'year',
+        'job',
+        'visit',
+        'kg',
+        'm',
+        'ltr',
+      ],
+    ],
+  );
+  const hardware = await client.query(
+    `INSERT INTO app.hs_codes (tenant_id, code, description)
+     SELECT $1::uuid, code, description FROM (VALUES
+       ('84713000', 'Portable computers'), ('84716000', 'Input/output units'),
+       ('84433200', 'Printers'), ('85176200', 'Network equipment'),
+       ('85044000', 'Static converters and UPS')) AS hardware(code, description)
+     WHERE NOT EXISTS (SELECT 1 FROM app.hs_codes WHERE tenant_id=$1)
+     ON CONFLICT (tenant_id, code) DO NOTHING`,
+    [scope.tenantId],
+  );
+  return (units.rowCount ?? 0) + (hardware.rowCount ?? 0);
+}
+
 /**
  * Inserts a tax code only when the tenant has no row for that code at all. A rate change is a new
  * period (never an edit), so a re-run must not add a second open-ended period beside a later one, and
@@ -1260,6 +1298,7 @@ export async function seedKernelRows(
       changed += await seedCompanyAccounts(client, scope);
     }
     changed += await seedTaxCodes(client, scope);
+    changed += await seedSalesReferences(client, scope);
     changed += await seedPaymentTerms(client, scope);
     changed += await seedWithholdingCodes(client, scope);
     // P3 sales and invoicing: an Accountant to Finance route per money document (plan A5); a tax invoice from an

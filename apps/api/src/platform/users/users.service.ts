@@ -19,6 +19,7 @@ import { UserDirectory } from '../authz/user-directory';
 import { AuditService } from '../audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { type Actor, READ_ONLY, type TxOptions, type TxScope, withTx } from '../db/tx';
+import { deleteOpenInvite, inviteAccepted, isOpenInvite, wasCancelled } from './open-invite';
 import { type InvitedUser, type InviteInput, type ResolvedUser, UserMirror } from './user-mirror';
 import {
   assertFounderLeaseHeld,
@@ -44,6 +45,12 @@ const AFTER_ACCESS_LOCK: TxOptions = { audit: 'lazy' };
 const FLAG_AUDIT_SKEW_MS = 60_000;
 /** At most this many 500-row pages of audit rows are read for the flag reasons; past it the rest show no reason. */
 const FLAG_REASON_MAX_PAGES = 20;
+
+/** Checks the caller may cancel this invite, in the given transaction; `carriesRoles` when the invite grants roles. */
+export type CancelAccessCheck = (
+  tx: DbTransaction,
+  invite: { carriesRoles: boolean },
+) => Promise<void>;
 
 @Injectable()
 export class UsersService extends UserDirectory {
@@ -397,6 +404,105 @@ export class UsersService extends UserDirectory {
   }
 
   /**
+   * Cancels the invite of a person who has not accepted it, under the tenant's identity lease:
+   *   (A) short READ_ONLY tx: the row is a staff user of the tenant (404), invited or active, not inactive (409
+   *       invite_accepted). An active row is an open invite too when its person never enrolled (deactivated, then
+   *       reactivated before accepting): (B) decides by the sign-in methods.
+   *       `assertAccess` learns whether the invite carries roles: cancelling those needs the grant that sent them.
+   *   (B) ZITADEL, no tx open: deletes the user unless they already have a sign-in method (409).
+   *   (C) short tx: re-reads the row under its lock, then deletes it with its roles and memberships (or closes it when a
+   *       record points at the person), audited, and bumps the authz version.
+   * A retry after a partial failure finishes the job: (B) treats a missing ZITADEL user as done, (C) a missing row. A
+   * retry after a success that kept the row closed is done too (wasCancelled). The caller invalidates authz after this
+   * resolves.
+   */
+  async cancelInvite(
+    scope: TxScope,
+    actor: Actor,
+    userId: string,
+    assertAccess?: CancelAccessCheck,
+  ): Promise<void> {
+    return withFounderRemovalLease(
+      this.store,
+      scope.tenantId,
+      () => this.cancelInviteOnce(scope, actor, userId, assertAccess),
+      undefined,
+      this.mirror.settleOutstandingRemoval(scope, actor),
+    );
+  }
+
+  private async cancelInviteOnce(
+    scope: TxScope,
+    actor: Actor,
+    userId: string,
+    assertAccess?: CancelAccessCheck,
+  ): Promise<void> {
+    const target = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        await lockAccessRevision(tx, scope.tenantId);
+        const org = await this.store.staffIdpOrgOf(scope.tenantId, tx);
+        const found = await this.store.findById(tx, scope, userId);
+        if (!org || !found || found.idpOrgId !== org.idpOrgId) {
+          if (assertAccess) await assertAccess(tx, { carriesRoles: false });
+          throw new NotFoundException('User not found');
+        }
+        // Role sets take the same lease, so the roles read here still hold in (C).
+        const carriesRoles =
+          (await this.store.rolesOf(tx, scope.tenantId, userId)).length > 0 ||
+          // A department or level shapes access as roles do, and sending it needs the same grant (D50).
+          (await this.store.membershipsOf(tx, scope.tenantId, userId)).some(
+            (m) => m.departmentId !== null || (m.level !== undefined && m.level !== 'staff'),
+          );
+        if (assertAccess) await assertAccess(tx, { carriesRoles });
+        // An active row is an open invite only if the invite repair would take it too: never a request, a flag or a
+        // Founder role. A seeded Founder may have no sign-in method yet must never be cancelled.
+        if (found.status === 'active' && !(await this.store.isReopenCandidate(tx, userId))) {
+          throw inviteAccepted();
+        }
+        return { ...found, zitadelOrgId: org.zitadelOrgId, carriesRoles };
+      },
+      READ_ONLY,
+    );
+    if (target.status !== 'invited' && target.status !== 'active') {
+      if (await wasCancelled(this.zitadel, target)) return;
+      throw inviteAccepted();
+    }
+
+    await deleteOpenInvite(this.zitadel, target.zitadelUserId, target.zitadelOrgId, target.status);
+
+    await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        await lockAccessRevision(tx, scope.tenantId);
+        await assertFounderLeaseHeld(tx);
+        if (assertAccess) await assertAccess(tx, { carriesRoles: target.carriesRoles });
+        const current = await this.store.findById(tx, scope, userId, true);
+        if (!current || current.idpOrgId !== target.idpOrgId) return;
+        if (current.status !== 'invited' && current.status !== 'active') {
+          this.logger.warn(
+            `Cancelled invite ${userId}: the ZITADEL user is deleted but the row is ${current.status}`,
+          );
+          throw inviteAccepted();
+        }
+        const removed = await this.store.removeInvitedUser(tx, scope, current);
+        await this.audit.record(tx, {
+          action: 'users.invite_cancelled',
+          entityType: 'users',
+          entityId: current.id,
+          meta: { userId: current.id, zitadelUserId: current.zitadelUserId, removed },
+        });
+        await this.store.bumpAuthzVersion(tx, scope);
+      },
+      AFTER_ACCESS_LOCK,
+    );
+  }
+
+  /**
    * Whether `placement` fits a new person (F1-Q50), returning the default entity they are placed in. A head needs a
    * department; the department must be active, in the default entity, and without a head (changing a head goes
    * through Departments, which shows what the change does). The invite calls it in (A) and again in (C).
@@ -489,7 +595,7 @@ export class UsersService extends UserDirectory {
       }
     }
     if (zitadelUserId !== null) {
-      await this.finishInviteSteps(scope, actor, org, b, zitadelUserId);
+      await this.finishInviteSteps(scope, actor, org, b, zitadelUserId, true);
       return { zitadelUserId, created: true };
     }
 
@@ -507,7 +613,7 @@ export class UsersService extends UserDirectory {
 
     // The same steps as a first invite, in the same order. Each one is safe to repeat: setGrants replaces the whole
     // set, and sendInviteCode resends the invite link.
-    await this.finishInviteSteps(scope, actor, org, b, open.id);
+    await this.finishInviteSteps(scope, actor, org, b, open.id, false);
     return { zitadelUserId: open.id, created: false };
   }
 
@@ -521,13 +627,17 @@ export class UsersService extends UserDirectory {
     org: IdpOrgRow,
     b: InviteInput,
     zitadelUserId: string,
+    created: boolean,
   ): Promise<void> {
     try {
       // Marked before the first grant or mail: if every database write of this invite fails, no sign-in can create or
       // activate a row for this identity. Cleared in the transaction that writes the invited row.
       await this.store.markInvitePending(zitadelUserId);
       assertWithinOperationDeadline();
-      await this.zitadel.setGrants(zitadelUserId, org.zitadelOrgId, b.roles);
+      // An invite with no roles needs no admin.roles.write, so it must not strip the grants an open invite already has.
+      if (created || b.roles.length > 0) {
+        await this.zitadel.setGrants(zitadelUserId, org.zitadelOrgId, b.roles);
+      }
       assertWithinOperationDeadline();
       await this.zitadel.sendInviteCode(zitadelUserId);
     } catch (error) {
@@ -543,7 +653,7 @@ export class UsersService extends UserDirectory {
     do {
       const page = await this.zitadel.listUsers(zitadelOrgId, cursor);
       const hit = page.users.find((u) => u.email?.toLowerCase() === wanted);
-      if (hit) return hit.status === 'invited' ? hit : null;
+      if (hit) return (await isOpenInvite(this.zitadel, hit)) ? hit : null;
       cursor = page.nextCursor;
     } while (cursor !== null);
     return null;

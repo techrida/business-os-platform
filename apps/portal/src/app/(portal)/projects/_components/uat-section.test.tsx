@@ -301,15 +301,11 @@ it('requires at least one observation for reject and accept with observations wh
   expect(host.textContent).toContain('Rejected');
 });
 
-it('keeps observation entry available to a customer user and explains disabled sign-off on focus', async () => {
+it('keeps observation entry available to a customer user and hides the UAT decision', async () => {
   await mount(false);
   expect(button('Add observation').disabled).toBe(false);
-  const decide = button('Record UAT decision');
-  expect(decide.disabled).toBe(true);
-  await interact(() => decide.parentElement!.focus());
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
-    'Only a company administrator can record a UAT decision.',
-  );
+  expect(host.textContent).not.toContain('Record UAT decision');
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
 });
 
 it('hides both write actions on a completed project', async () => {
@@ -359,4 +355,15 @@ it('lists the package files with a preview beside the decision, even after the d
   await mount(true, false, { ...packaged, status: 'accepted' });
   expect(host.textContent).toContain('test-plan.pdf');
   expect(host.textContent).not.toContain('Record UAT decision');
+});
+
+it('puts the UAT actions in the package header, above the test cases and files', async () => {
+  await mount();
+  const header = host.querySelector('article > header')!;
+  const cases = [...host.querySelectorAll('h4')].find((h) => h.textContent === 'Test cases')!;
+  for (const label of ['Add observation', 'Record UAT decision']) {
+    const action = button(label);
+    expect(header.contains(action)).toBe(true);
+    expect(action.compareDocumentPosition(cases) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
 });

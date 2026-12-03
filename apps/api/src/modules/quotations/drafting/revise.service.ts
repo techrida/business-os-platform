@@ -1,3 +1,4 @@
+import { preserveLineClassification } from '../../sales-classification/classification';
 // ReviseService: a new Draft revision of a quotation whose current version is frozen (P2 unit Q1b-C, A2 C15).
 // Serves the NFRs:
 // - "amounts are exact": the new draft's figures come from PricingService.priceVersion on the copied content,
@@ -295,7 +296,13 @@ export class ReviseService {
     const newId = inserted!.id;
     const newLines = await tx
       .insert(quotationLines)
-      .values(priced.lines.map((line) => ({ ...owned, versionId: newId, ...line })))
+      .values(
+        preserveLineClassification(priced.lines, lines).map((line) => ({
+          ...owned,
+          versionId: newId,
+          ...line,
+        })),
+      )
       .returning();
     const newTaxSummary =
       priced.taxSummary.length === 0

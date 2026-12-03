@@ -124,6 +124,31 @@ export class FakeUsersStore extends UsersStore {
     this.users.push(row);
     return Promise.resolve(id);
   }
+  /** Ids of users the tenancy interceptor recorded a request for (app.users.last_active_at is set). */
+  signedIn = new Set<string>();
+  private neverSignedIn(u: UserRow): boolean {
+    return (
+      !this.signedIn.has(u.id) &&
+      u.identityReviewRequired !== true &&
+      !(this.roles.get(u.id) ?? []).includes('founder')
+    );
+  }
+  private reopenCandidate(u: UserRow): boolean {
+    return u.status === 'active' && !u.lockReason && this.neverSignedIn(u);
+  }
+  mayReopenAsInvite(_tx: DbTransaction, userId: string) {
+    const u = this.users.find((x) => x.id === userId);
+    return Promise.resolve(u !== undefined && this.neverSignedIn(u));
+  }
+  listReopenCandidates() {
+    return Promise.resolve(
+      this.users.filter((u) => this.reopenCandidate(u)).map((u) => ({ ...u })),
+    );
+  }
+  isReopenCandidate(_tx: DbTransaction, userId: string) {
+    const u = this.users.find((x) => x.id === userId);
+    return Promise.resolve(u !== undefined && this.reopenCandidate(u));
+  }
   /** Every updateUser call, in order (the lock tests read what was written). */
   updates: { id: string; update: UserUpdate }[] = [];
   updateUser(_tx: DbTransaction, id: string, u: UserUpdate) {
@@ -360,6 +385,15 @@ export class FakeUsersStore extends UsersStore {
     this.cursors.delete(`users.invite-pending:${zitadelUserId}`);
     return Promise.resolve();
   }
+  removeInvitedUser(_tx: DbTransaction, s: TxScope, user: UserRow) {
+    this.roles.delete(user.id);
+    this.memberships = this.memberships.filter(
+      (m) => !(m.tenantId === s.tenantId && m.userId === user.id),
+    );
+    this.cursors.delete(`users.invite-pending:${user.zitadelUserId}`);
+    this.users = this.users.filter((u) => u.id !== user.id);
+    return Promise.resolve('deleted' as const);
+  }
   isInvitePending(zitadelUserId: string) {
     return Promise.resolve(this.cursors.get(`users.invite-pending:${zitadelUserId}`) === 'pending');
   }
@@ -438,6 +472,11 @@ export class FakeZitadel {
   omitTotal = false;
   onListUsers: ((call: number) => void) | null = null;
 
+  /** Users with a password, passkey, second factor or IdP link (ListAuthenticationMethodTypes is not empty). */
+  enrolled = new Set<string>();
+  hasSignInMethod(id: string) {
+    return Promise.resolve(this.enrolled.has(id));
+  }
   getUser(id: string) {
     this.getUserCalls.push(id);
     return Promise.resolve(this.users.get(id) ?? null);

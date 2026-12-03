@@ -404,6 +404,13 @@ describe('P3 exit: quote to cash over HTTP', () => {
       });
     expect(quote.status, show(quote)).toBe(201);
     const q = QuotationDtoSchema.parse(quote.body);
+    expect(q.supplyType).toBe('mixed');
+    const version = await t
+      .http()
+      .get(`/v1/quotations/${q.id}/versions/${q.currentVersionId}`)
+      .set('authorization', sales);
+    expect(version.status, show(version)).toBe(200);
+    expect(QuotationVersionDtoSchema.parse(version.body).lines).toMatchObject([{ kind: null }]);
     s.quotationId = q.id;
     s.versionId = q.currentVersionId;
   });

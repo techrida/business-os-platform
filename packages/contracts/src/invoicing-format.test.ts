@@ -110,7 +110,7 @@ describe('InvoiceDetailSchema format', () => {
   const older = { invoice, lines: [], taxSummary: [], prints: [] };
 
   it('parses an older answer without format, and a null or stored one', () => {
-    expect(InvoiceDetailSchema.safeParse(older).success).toBe(true);
+    expect(InvoiceDetailSchema.parse(older).invoice.supplyType).toBeNull();
     expect(InvoiceDetailSchema.safeParse({ ...older, format: null }).success).toBe(true);
     expect(InvoiceDetailSchema.parse({ ...older, format: FORMAT }).format).toEqual(FORMAT);
   });

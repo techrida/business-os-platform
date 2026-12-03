@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  CreateManualInvoiceBodySchema,
   InvoiceDetailSchema,
   InvoiceListItemSchema,
   IssueInvoiceResultSchema,
@@ -35,11 +36,12 @@ import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
+import { withIdempotency } from '../../platform/db/idempotency';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import type { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
-import type { SettingsService } from '../../platform/settings/settings.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import { LedgerService } from '../ledger/ledger.service';
 import {
   seedOtherStaffUser,
@@ -198,6 +200,7 @@ const lineRow = async (id: string) =>
 const manualBody = (unitPrice = '1880000.00') => ({
   customerId: f.customerPartyId,
   currency: 'NPR' as const,
+  supplyType: 'service' as const,
   manualReason: 'Consulting delivered without a sales order',
   lines: [
     {
@@ -275,6 +278,7 @@ describe('manual invoice (done check 1, golden case)', () => {
       issueDate: null,
       npr: null,
       salesOrderId: null,
+      supplyType: 'service' as const,
       manualReason: 'Consulting delivered without a sales order',
       totals: {
         subtotal: '1880000.00',
@@ -448,6 +452,7 @@ describe('discard', () => {
 
 describe('proforma (plan A12)', () => {
   const proformaBody = () => ({
+    supplyType: 'service' as const,
     customerId: f.customerPartyId,
     currency: 'NPR' as const,
     lines: manualBody('1786000.00').lines,
@@ -557,7 +562,7 @@ describe('list and cross-entity isolation', () => {
       {
         customerId: f.customerPartyId,
         currency: 'NPR',
-        lines: manualBody('10.00').lines,
+        lines: manualBody('10.00').lines.map((line) => ({ ...line, kind: 'service' })),
       },
       key(),
     );
@@ -795,4 +800,107 @@ describe('detail settlement (no ar.read needed)', () => {
     expect(onDraft.settlement).toBeNull();
     expect(onDraft.openAmount).toBeNull();
   });
+});
+
+it('stores inline units and unknown HS codes on authored goods lines', async () => {
+  const body = manualBody();
+  const detail = await drafting.draftManual(
+    {
+      ...body,
+      supplyType: 'goods',
+      lines: [{ ...body.lines[0]!, uom: 'roll', hsCode: '85176200' }],
+    },
+    key(),
+  );
+  expect(detail.lines[0]).toMatchObject({
+    kind: 'goods',
+    uom: 'roll',
+    hsCode: '85176200',
+    hsDescription: null,
+  });
+  const original = body.lines[0]!;
+  await drafting.draftManual(
+    {
+      ...body,
+      supplyType: 'goods',
+      lines: [
+        {
+          ...original,
+          description: original.description.toUpperCase(),
+          uom: 'ROLL',
+          hsCode: '85176200',
+        },
+      ],
+    },
+    key(),
+  );
+  const suggestions = await db.execute(sql`select title,hs_code,unit from app.sales_line_suggestions
+    where tenant_id=${f.tenantId} and hs_code='85176200' and lower(unit)='roll'`);
+  expect(suggestions.rows).toEqual([
+    { title: original.description, hs_code: '85176200', unit: 'roll' },
+  ]);
+});
+
+it('enforces changes to HS policy on authored lines and proforma issue', async () => {
+  const service = new SettingsService(db);
+  const set = (mode: 'required' | 'optional' | 'off') =>
+    withTx(db, scopeA, systemActor('policy'), (tx) => service.set(tx, 'tax.hs_code', { mode }));
+  const body = manualBody();
+  const line = body.lines[0]!;
+  const draft = await drafting.draftProforma({ ...body, supplyType: 'goods' }, key());
+  try {
+    await set('required');
+    const error = (code: string) => ({
+      response: { code: 'line_classification', issues: [{ lineNo: 1, code }] },
+    });
+    await expect(
+      drafting.draftManual({ ...body, supplyType: 'goods' }, key()),
+    ).rejects.toMatchObject(error('hs_code_required'));
+    current.role = 'finance';
+    await expect(
+      issuing.issue(draft.invoice.id, { expectedVersion: draft.invoice.version }, key()),
+    ).rejects.toMatchObject(error('hs_code_required'));
+    current.role = 'accountant';
+    await set('off');
+    await expect(
+      drafting.draftManual(
+        { ...body, supplyType: 'goods', lines: [{ ...line, hsCode: '8471' }] },
+        key(),
+      ),
+    ).rejects.toMatchObject(error('hs_code_not_allowed'));
+    await set('optional');
+    await expect(
+      drafting.draftManual(
+        { ...body, supplyType: 'service', lines: [{ ...line, hsCode: '8471' }] },
+        key(),
+      ),
+    ).rejects.toMatchObject(error('hs_code_not_allowed'));
+  } finally {
+    await set('optional');
+  }
+});
+
+it('defaults an authored manual invoice to mixed', async () => {
+  const { supplyType, ...body } = manualBody();
+  const legacy = {
+    ...body,
+    lines: body.lines.map((line) => ({ ...line, kind: 'service' as const })),
+  };
+  const draft = await drafting.draftManual(legacy, key());
+  const requestKey = key();
+  const { supplyType: _type, ...invoice } = draft.invoice;
+  const lines = draft.lines.map(
+    ({ kind: _kind, hsCode: _code, hsDescription: _description, ...line }) => line,
+  );
+  const stored = { ...draft, invoice, lines };
+  await withTx(db, scopeA, caller.current().actor, (tx) =>
+    withIdempotency(tx, { command: 'invoice.create_manual', key: requestKey, body }, () =>
+      Promise.resolve({ status: 201, response: stored }),
+    ),
+  );
+  const replay = await drafting.draftManual(CreateManualInvoiceBodySchema.parse(body), requestKey);
+  expect(replay).toEqual(stored);
+  expect(InvoiceDetailSchema.parse(replay).invoice.supplyType).toBeNull();
+  expect(draft.invoice.supplyType).toBe('mixed');
+  expect(draft.lines[0]?.kind).toBe('service');
 });

@@ -70,6 +70,11 @@ export const TENANT_SCOPED: readonly string[] = [
   'app.verification_cases',
   'app.verification_review_events',
   'app.tax_codes',
+  'app.sales_units',
+  'app.sales_line_titles',
+  'app.sales_line_defaults',
+  'app.sales_line_suggestions',
+  'app.hs_codes',
   'app.payment_terms',
   // 0071 (D49): the tenant's list of lead lost reasons.
   'app.lead_lost_reasons',

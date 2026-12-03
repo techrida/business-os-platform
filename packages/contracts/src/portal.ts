@@ -1,3 +1,4 @@
+import { SupplyTypeSchema, LineClassificationDto } from './sales-classification.js';
 // Contracts for the customer portal. Serves the NFR "a customer sees only what we meant to show":
 // `CustomerQuotationView` is a whitelist, and it is the only thing the PDF renderer and the portal
 // API are given. It has no unit cost, margin, FX rate, NPR equivalent, approval or editor data.
@@ -95,6 +96,7 @@ export function defaultPortalDisplay(): PortalDisplay {
  * field from the internal version; nothing is spread into it.
  */
 export const CustomerQuotationViewSchema = z.strictObject({
+  supplyType: SupplyTypeSchema.nullish().default(null),
   /** The version id; the portal checks it against the customer's own party before answering. */
   id: z.guid(),
   /** The parent number; a version shows as "<number> Rev <revisionNo>". */
@@ -119,6 +121,7 @@ export const CustomerQuotationViewSchema = z.strictObject({
     z.strictObject({
       lineNo: z.number().int().min(1),
       description: z.string(),
+      ...LineClassificationDto,
       uom: z.string(),
       quantity: QuantityString,
       unitPrice: DecimalString,

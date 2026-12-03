@@ -6,6 +6,7 @@
 // credit-note cap, the append-only print log and the schedule line's invoice FK (SQL only; see sales.ts).
 // No database needed: this reads the migration file.
 // Run with: pnpm --filter @bos/db exec vitest run src/invoicing-schema.test.ts
+import { addClassificationShape } from './testing/classification-shape.js';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
@@ -112,6 +113,7 @@ function parseSql(text: string): Map<string, Shape> {
     const indexes = shapeOf(m[2] ?? '').names.index;
     if (!indexes.includes(entry)) indexes.push(entry);
   }
+  addClassificationShape(tables);
   return tables;
 }
 

@@ -8,14 +8,15 @@ import { MenuButton } from './shell-state';
 import { Tooltip } from '@/components/ui/tooltip';
 
 /** Workspace banner with navigation search and the current account. */
-export function Header({ roles }: { roles: readonly string[] }) {
-  const rolesText = accountLabel(roles);
+export function Header({ roles, name }: { roles: readonly string[]; name: string | null }) {
+  // The name tells apart two people who hold the same role.
+  const accountText = name === null ? accountLabel(roles) : `${name} · ${accountLabel(roles)}`;
   return (
     <header className={styles.header}>
       <div className={styles.lead}>
         <MenuButton />
-        <Tooltip content={rolesText}>
-          <p className={styles.roles}>{rolesText}</p>
+        <Tooltip content={accountText}>
+          <p className={styles.roles}>{accountText}</p>
         </Tooltip>
       </div>
       <div className={styles.tools}>

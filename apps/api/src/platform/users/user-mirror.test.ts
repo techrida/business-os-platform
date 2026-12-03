@@ -15,7 +15,7 @@ import { systemActor, withTx } from '../db/tx';
 import { resetFounderLeaseShutdown, withFounderRemovalLease } from './identity-reconcile';
 import { UserLocks } from './user-locks';
 import { UserMirror, UserSyncContendedError } from './user-mirror';
-import { lockoutPinnedCursor, type UsersSyncData } from './users.constants';
+import { lockoutPinnedCursor, REOPEN_INVITES_DONE, type UsersSyncData } from './users.constants';
 import {
   CUST_IDP,
   CUST_ZORG,
@@ -574,6 +574,260 @@ describe('UserMirror.resolve on an accepted invite', () => {
   });
 });
 
+describe('A ZITADEL read never opens an invited row; only the first sign-in does', () => {
+  // ZITADEL v4.20.8 reports a user made by v2 CreateUser as USER_STATE_ACTIVE before they accept the invite.
+  beforeEach(async () => {
+    zitadel.users.set('z1', zUser('z1'));
+    await mirror.syncUser('z1');
+    store.users[0]!.status = 'invited';
+  });
+
+  it('keeps the row invited on a sync', async () => {
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]?.status).toBe('invited');
+  });
+
+  it('keeps the row invited on a reconcile pass', async () => {
+    await mirror.reconcile();
+
+    expect(store.users[0]?.status).toBe('invited');
+  });
+
+  it('keeps a flagged invited row invited when an admin resolves it', async () => {
+    const row = { ...store.users[0]!, identityReviewRequired: true };
+
+    const plan = await mirror.prepareResolve(store.orgs[0]!, row);
+
+    expect(plan.next.status).toBe('invited');
+  });
+
+  it('still closes an invited row ZITADEL deactivated', async () => {
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
+
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]?.status).toBe('inactive');
+  });
+});
+
+describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invite was accepted', () => {
+  const seed = async (id: string, over: Partial<ReturnType<typeof zUser>> = {}) => {
+    zitadel.users.set(id, zUser(id, over));
+    await mirror.syncUser(id);
+  };
+  const statusOf = (id: string) => store.users.find((u) => u.zitadelUserId === id)?.status;
+
+  it('turns an active row back to invited when the person never signed in and ZITADEL has no sign-in method for them', async () => {
+    await seed('z-flipped');
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(result).toMatchObject({ checked: 1, reopened: 1, complete: true });
+  });
+
+  it('audits each row it reopens and logs one summary line with the skip reasons', async () => {
+    const record = vi.spyOn(AuditService.prototype, 'record').mockResolvedValue(undefined);
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    await seed('z-flipped');
+    await seed('z-enrolled');
+    zitadel.enrolled.add('z-enrolled');
+    const flippedId = store.users.find((u) => u.zitadelUserId === 'z-flipped')!.id;
+
+    await mirror.reopenUnacceptedInvitesOnce();
+
+    expect(record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'users.invite_reopened',
+        entityType: 'users',
+        entityId: flippedId,
+      }),
+    );
+    expect(log).toHaveBeenCalledWith(
+      'users.reopen-invites checked=2 reopened=1 skipped=has_sign_in_method:1 complete=true',
+    );
+  });
+
+  it('never reopens someone who can sign in only through an external identity provider', async () => {
+    // ListAuthenticationMethodTypes lists IDP for an IdP link: hasSignInMethod is true (zitadel-admin.client.test).
+    await seed('z-idp-only');
+    zitadel.enrolled.add('z-idp-only');
+
+    await mirror.reopenUnacceptedInvites();
+
+    expect(statusOf('z-idp-only')).toBe('active');
+  });
+
+  it('never reopens a Founder (the first admin bootstrap or the seed made)', async () => {
+    await seed('z-founder');
+    const founderId = store.users.find((u) => u.zitadelUserId === 'z-founder')!.id;
+    store.roles.set(founderId, ['founder']);
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    expect(statusOf('z-founder')).toBe('active');
+    expect(result.checked).toBe(0);
+  });
+
+  it.each([
+    ['made Founder', (id: string) => store.roles.set(id, ['founder'])],
+    ['signed in', (id: string) => store.signedIn.add(id)],
+  ] as const)(
+    'leaves alone a person %s after the candidates were listed',
+    async (_label, change) => {
+      await seed('z-changing');
+      const id = store.users.find((u) => u.zitadelUserId === 'z-changing')!.id;
+      const real = zitadel.hasSignInMethod.bind(zitadel);
+      vi.spyOn(zitadel, 'hasSignInMethod').mockImplementationOnce(async (zid: string) => {
+        change(id);
+        return real(zid);
+      });
+
+      const result = await mirror.reopenUnacceptedInvites();
+
+      expect(statusOf('z-changing')).toBe('active');
+      expect(result).toMatchObject({ reopened: 0, skipped: { changed_meanwhile: 1 } });
+    },
+  );
+
+  it('leaves alone a person who signed in, has a sign-in method, is a service user, flagged, locked or inactive in ZITADEL', async () => {
+    await seed('z-signed-in');
+    store.signedIn.add(store.users.find((u) => u.zitadelUserId === 'z-signed-in')!.id);
+    await seed('z-enrolled');
+    zitadel.enrolled.add('z-enrolled');
+    await seed('z-machine', { machine: true });
+    await seed('z-flagged');
+    store.users.find((u) => u.zitadelUserId === 'z-flagged')!.identityReviewRequired = true;
+    await seed('z-locked');
+    store.users.find((u) => u.zitadelUserId === 'z-locked')!.lockReason = 'admin';
+    await seed('z-closed');
+    zitadel.users.set('z-closed', zUser('z-closed', { status: 'inactive' }));
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    for (const id of ['z-signed-in', 'z-enrolled', 'z-machine', 'z-locked']) {
+      expect(statusOf(id)).toBe('active');
+    }
+    expect(statusOf('z-flagged')).not.toBe('invited');
+    expect(statusOf('z-closed')).toBe('active');
+    expect(result).toMatchObject({ reopened: 0, complete: true });
+  });
+
+  it('is not complete when ZITADEL cannot answer for someone, and still repairs the others', async () => {
+    await seed('z-flipped');
+    await seed('z-unreadable');
+    const real = zitadel.hasSignInMethod.bind(zitadel);
+    vi.spyOn(zitadel, 'hasSignInMethod').mockImplementation((id: string) =>
+      id === 'z-unreadable' ? Promise.reject(new Error('ZITADEL 503')) : real(id),
+    );
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    const result = await mirror.reopenUnacceptedInvites();
+
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(statusOf('z-unreadable')).toBe('active');
+    expect(result).toMatchObject({ checked: 2, reopened: 1, complete: false });
+  });
+
+  it('runs once: marked done after a complete run, never after an incomplete one', async () => {
+    await seed('z-flipped');
+    vi.spyOn(zitadel, 'hasSignInMethod').mockRejectedValueOnce(new Error('ZITADEL 503'));
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(statusOf('z-flipped')).toBe('active');
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).not.toBe('done');
+
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).toBe('done');
+
+    const list = vi.spyOn(store, 'listReopenCandidates');
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('gives up after 6 incomplete passes: marks gave-up, warns once with the failures per person, then checks nothing', async () => {
+    await seed('z-flipped');
+    await seed('z-stuck');
+    await seed('z-flaky');
+    let flakyCalls = 0;
+    const real = zitadel.hasSignInMethod.bind(zitadel);
+    vi.spyOn(zitadel, 'hasSignInMethod').mockImplementation((id: string) => {
+      if (id === 'z-stuck') return Promise.reject(new Error('ZITADEL 503'));
+      if (id === 'z-flaky' && (flakyCalls += 1) <= 2)
+        return Promise.reject(new Error('ZITADEL 503'));
+      return real(id);
+    });
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    for (let pass = 1; pass <= 5; pass += 1) {
+      await mirror.reopenUnacceptedInvitesOnce();
+      expect(store.cursors.get(REOPEN_INVITES_DONE)).not.toBe('gave-up');
+    }
+    await mirror.reopenUnacceptedInvitesOnce();
+
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).toBe('gave-up');
+    const gaveUp = warn.mock.calls
+      .map(([line]) => String(line))
+      .filter((l) => l.includes('gave up'));
+    expect(gaveUp).toEqual([
+      'users.reopen-invites gave up after 6 incomplete passes; failures=z-flaky:2,z-stuck:6',
+    ]);
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(statusOf('z-flaky')).toBe('invited');
+    expect(statusOf('z-stuck')).toBe('active');
+
+    const list = vi.spyOn(store, 'listReopenCandidates');
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('starts afresh from a marker with impossible progress (negative or fractional passes, non-integer counts)', async () => {
+    await seed('z-stuck');
+    vi.spyOn(zitadel, 'hasSignInMethod').mockRejectedValue(new Error('ZITADEL 503'));
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    for (const marker of [
+      '{"passes":-100,"failures":{}}',
+      '{"passes":2.5,"failures":{}}',
+      '{"passes":1,"failures":{"z-stuck":"2"}}',
+    ]) {
+      store.cursors.set(REOPEN_INVITES_DONE, marker);
+      await mirror.reopenUnacceptedInvitesOnce();
+      expect(JSON.parse(store.cursors.get(REOPEN_INVITES_DONE)!)).toEqual({
+        passes: 1,
+        failures: { 'z-stuck': 1 },
+      });
+    }
+  });
+
+  it('runs again once an admin clears the gave-up marker', async () => {
+    await seed('z-flipped');
+    store.cursors.set(REOPEN_INVITES_DONE, 'gave-up');
+
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(statusOf('z-flipped')).toBe('active');
+
+    store.cursors.delete(REOPEN_INVITES_DONE);
+    await mirror.reopenUnacceptedInvitesOnce();
+    expect(statusOf('z-flipped')).toBe('invited');
+    expect(store.cursors.get(REOPEN_INVITES_DONE)).toBe('done');
+  });
+
+  it('changes nothing on a second run', async () => {
+    await seed('z-flipped');
+    await mirror.reopenUnacceptedInvites();
+
+    expect(await mirror.reopenUnacceptedInvites()).toMatchObject({
+      checked: 0,
+      reopened: 0,
+      complete: true,
+    });
+  });
+});
+
 describe('UserMirror status changes are re-read behind the row lock (F1-Q5)', () => {
   /** getUser answers `stale` once (the read before the row lock), then whatever ZITADEL now holds. */
   const staleOnce = (stale: ReturnType<typeof zUser>) => {
@@ -803,7 +1057,8 @@ describe('UserMirror reads ZITADEL with no transaction open and writes only a ro
   beforeEach(async () => {
     zitadel.users.set('z1', zUser('z1'));
     await mirror.syncUser('z1');
-    store.users[0]!.status = 'invited';
+    // Reactivated in the console: ZITADEL says active, the row says inactive.
+    store.users[0]!.status = 'inactive';
   });
 
   it('re-reads a status change outside any transaction', async () => {
@@ -820,7 +1075,7 @@ describe('UserMirror reads ZITADEL with no transaction open and writes only a ro
     expect(store.users[0]?.status).toBe('active');
   });
 
-  it('does not write an accepted invite over an admin lock that committed during the re-read (old code: active, lock gone)', async () => {
+  it('does not write a console reactivation over an admin lock that committed during the re-read (old code: active, lock gone)', async () => {
     const real = zitadel.getUser.bind(zitadel);
     let calls = 0;
     vi.spyOn(zitadel, 'getUser').mockImplementation(async (id: string) => {
@@ -867,7 +1122,7 @@ describe('UserMirror reads ZITADEL with no transaction open and writes only a ro
     expect(error).toBeInstanceOf(UserSyncContendedError);
     expect(error).toMatchObject({ zitadelUserId: 'z1' });
     expect(calls).toBe(4);
-    expect(store.users[0]).toMatchObject({ status: 'invited', displayName: 'Renamed 4' });
+    expect(store.users[0]).toMatchObject({ status: 'inactive', displayName: 'Renamed 4' });
   });
 
   it('a reconcile pass logs a contended user and goes on: the others are synced and a missing one is still deactivated', async () => {
@@ -898,7 +1153,7 @@ describe('UserMirror reads ZITADEL with no transaction open and writes only a ro
 
     const byZ = (z: string) => store.users.find((u) => u.zitadelUserId === z);
     expect(byZ('z1')?.displayName).not.toBe('Renamed in ZITADEL');
-    expect(byZ('z1')?.status).toBe('invited');
+    expect(byZ('z1')?.status).toBe('inactive');
     expect(byZ('new')?.status).toBe('active');
     expect(byZ('gone')?.status).toBe('inactive');
     expect(result).toEqual({ scanned: 2, changed: 2 }); // new inserted, gone deactivated

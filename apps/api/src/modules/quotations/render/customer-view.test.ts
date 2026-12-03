@@ -197,6 +197,9 @@ describe('toCustomerQuotationView', () => {
     const view = toCustomerQuotationView(input());
     expect(view.lines.map((l) => l.lineNo)).toEqual([1, 2]);
     expect(view.lines[0]).toEqual({
+      kind: null,
+      hsCode: null,
+      hsDescription: null,
       lineNo: 1,
       description: 'Solar panel 550W',
       uom: 'pcs',

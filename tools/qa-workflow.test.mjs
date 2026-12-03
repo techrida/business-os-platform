@@ -29,8 +29,20 @@ test('ci required always reports and needs every ci job', () => {
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(
     ci,
-    /ci-required:\n {4}name: ci required\n {4}if: \$\{\{ always\(\) \}\}\n {4}needs: \[changes, checks, secrets, e2e, web, docker\]/,
+    /ci-required:\n {4}name: ci required\n {4}if: \$\{\{ always\(\) \}\}\n {4}needs: \[changes, checks, secrets, e2e, web, docker, ui\]/,
   );
+});
+
+test('ci.yml runs the no-stack ui Playwright project when the workspace or everything is affected', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const ui = ci.slice(ci.indexOf('\n  ui:'), ci.indexOf('\n  ci-required:'));
+  assert.ok(ci.indexOf('\n  ui:') > 0, 'ci.yml has a ui job');
+  assert.match(
+    ui,
+    /needs: changes\n {4}if: \$\{\{ needs\.changes\.outputs\.full == 'true' \|\| needs\.changes\.outputs\.workspace == 'true' \}\}/,
+  );
+  assert.match(ui, /playwright install --with-deps chromium/);
+  assert.match(ui, /pnpm --filter @bos\/workspace exec playwright test --project=ui\n/);
 });
 
 test('the tools tests run from a glob that includes tools/policy, in ci.yml and in tools/gate.sh', () => {

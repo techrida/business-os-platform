@@ -248,6 +248,7 @@ async function seedOpportunity(): Promise<string> {
 async function draftOrder() {
   const q: QuotationDto = await drafting.create(
     {
+      supplyType: 'service',
       opportunityId: await seedOpportunity(),
       currency: 'NPR',
       issueDate: GOLDEN_ISSUE_DATE,

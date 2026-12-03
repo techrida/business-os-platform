@@ -1,3 +1,4 @@
+import { listSalesLineOptions } from '@/lib/api-master-data';
 import type { InvoiceDetail, SettlementStatus } from '@bos/contracts';
 import type { NumberSystems } from '@bos/locale';
 import type { Metadata } from 'next';
@@ -200,7 +201,8 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const kind = kindMeta(invoice.kind).label;
   // Only a debit note needs the tax codes, and only the people who may write one are shown the button.
   // A list that fails to load degrades the dialog (it says so); it never fails the page.
-  const [taxCodes, approval, promises] = await Promise.all([
+  const [options, taxCodes, approval, promises] = await Promise.all([
+    gates.notes ? listSalesLineOptions(session).catch(() => null) : null,
     gates.notes ? listTaxCodes(session).catch((): null => null) : Promise.resolve(null),
     // The approval's own read, as this person; a refused or failed read leaves the panel out.
     loadApproval(session, invoice.approvalRequestId),
@@ -269,6 +271,32 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
       <div className={styles.columns}>
         <div className={styles.detailMain}>
+          {/* What can be done on the invoice sits above it; a section the role cannot use is left out, not disabled. */}
+          {promises || gates.notes ? (
+            <div className={styles.actionRow} data-slot="invoice-action-row">
+              {promises ? (
+                <PromiseCard
+                  invoiceId={invoice.id}
+                  promises={promises}
+                  dateFormat={format.dateFormat}
+                  reloadHref={path}
+                />
+              ) : null}
+              {gates.notes ? (
+                <Panel title="Adjustments">
+                  <div className={styles.noteSlot} data-slot="invoice-note-actions">
+                    <InvoiceNoteActions
+                      invoice={invoice}
+                      lines={detail.lines}
+                      options={options}
+                      taxCodes={taxCodes}
+                      gates={gates}
+                    />
+                  </div>
+                </Panel>
+              ) : null}
+            </div>
+          ) : null}
           <InvoiceDocument
             detail={detail}
             customerName={customerName}
@@ -299,26 +327,6 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           {/* A draft sent back to draft keeps its earlier request id; its history would read as an approval it no longer has. */}
           {approval !== null && invoice.status !== 'draft' ? (
             <ApprovalHistory approval={approval} />
-          ) : null}
-          {promises ? (
-            <PromiseCard
-              invoiceId={invoice.id}
-              promises={promises}
-              dateFormat={format.dateFormat}
-              reloadHref={path}
-            />
-          ) : null}
-          {gates.notes ? (
-            <Panel as="aside" title="Adjustments">
-              <div className={styles.noteSlot} data-slot="invoice-note-actions">
-                <InvoiceNoteActions
-                  invoice={invoice}
-                  lines={detail.lines}
-                  taxCodes={taxCodes}
-                  gates={gates}
-                />
-              </div>
-            </Panel>
           ) : null}
         </div>
       </div>

@@ -51,6 +51,7 @@ import {
   personaUsername,
 } from './personas.js';
 import {
+  EMAIL_LOGO,
   FORCE_MFA_POLICY,
   ZitadelClient,
   ZitadelError,
@@ -59,7 +60,9 @@ import {
   type OrgLoginPolicyPatch,
   type UserInfo,
   type ZitadelIdentityApi,
+  type ZitadelLoginV2Api,
   type ZitadelMessageTextApi,
+  type ZitadelBrandingApi,
   type ZitadelPatRevokeApi,
   type ZitadelUserByIdApi,
 } from './zitadel-client.js';
@@ -159,7 +162,9 @@ export type ProdApi = Pick<
   ZitadelPatRevokeApi &
   ZitadelUserByIdApi &
   ZitadelIdentityApi &
-  ZitadelMessageTextApi;
+  ZitadelMessageTextApi &
+  ZitadelBrandingApi &
+  ZitadelLoginV2Api;
 
 /** What is left of the dev seed in Postgres, if anything. */
 export interface DevResidue {
@@ -550,11 +555,20 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   if (await api.updateOidcSettings({ accessTokenLifetime: ACCESS_TOKEN_LIFETIME })) {
     changed(`set OIDC access-token lifetime to ${ACCESS_TOKEN_LIFETIME}`);
   }
+  // The compose DefaultInstance settings apply only when ZITADEL creates the instance; an older instance may lack them,
+  // and then ZITADEL's own reset and verification links go to the v1 /ui/login pages the auth host answers with 404.
+  const loginV2BaseUri = `${deps.issuer}/ui/v2/login/`;
+  if (await api.ensureLoginV2(loginV2BaseUri)) {
+    changed(`required Login V2 at ${loginV2BaseUri} for the instance`);
+  }
   // Every key a notification looks up gets a value: ZITADEL logs a missed one with the reset code or OTP in it.
+  // The texts and the label policy (colours, logo) are the Business OS look of every email ZITADEL sends.
   const messageTexts = await api.ensureMessageTexts();
   if (messageTexts.length > 0) {
     changed(`configured ${messageTexts.length} notification message text(s)`);
   }
+  for (const change of await api.ensureLabelPolicy(EMAIL_LOGO))
+    changed(`email branding: ${change}`);
 
   // --- The workspace and portal OIDC apps (public PKCE clients, JWT access tokens). ---
   const ensureApp = async (name: string, origin: string): Promise<AppInfo> => {

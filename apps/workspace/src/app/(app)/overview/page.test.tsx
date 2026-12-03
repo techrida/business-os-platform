@@ -75,6 +75,7 @@ const quotation = {
   validUntil: '2026-12-08',
   ownerName: 'Sita Rai',
   canEdit: true,
+  supplyType: null,
 } satisfies QuotationListItem;
 
 const activity = (createdByUserId: string | null, createdByName: string | null = null) => ({

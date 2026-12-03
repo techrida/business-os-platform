@@ -23,6 +23,16 @@ import { request as httpsRequest } from 'node:https';
 
 import { z } from 'zod';
 
+import {
+  MESSAGE_TEXT_FIELDS,
+  MESSAGE_TEXT_TYPES,
+  PRODUCT_NAME,
+  brandedMessageText,
+  type MessageText,
+  type MessageTextType,
+} from './message-texts.js';
+import { EMAIL_LOGO_PNG_BASE64 } from './email-logo.js';
+
 export const ENDPOINTS = {
   listOrgs: '/zitadel.org.v2.OrganizationService/ListOrganizations',
   addOrg: '/zitadel.org.v2.OrganizationService/AddOrganization',
@@ -81,6 +91,19 @@ export const ENDPOINTS = {
   messageText: (type: MessageTextType, language: string) =>
     `/admin/v1/text/message/${type}/${encodeURIComponent(language)}`,
 
+  // admin v1 (REST) instance label policy (proto/zitadel/admin.proto at v4.20.8): GET is the active policy, `_preview`
+  // the one being edited; PUT and logo uploads change the preview, `_activate` publishes it. The logo upload is the
+  // assets API (internal/api/assets/generator/asset.yaml: IAM DefaultLabelPolicyLogo), multipart field `file`.
+  labelPolicy: '/admin/v1/policies/label',
+  labelPolicyPreview: '/admin/v1/policies/label/_preview',
+  activateLabelPolicy: '/admin/v1/policies/label/_activate',
+  labelPolicyLogo: '/assets/v1/instance/policy/label/logo',
+
+  // feature v2 (Connect). Verified on a local v4.20.8 instance (2026-12-03): GetInstanceFeatures { inheritance } answers the
+  // effective flags (loginV2 { required, baseUri, source }); SetInstanceFeatures changes only the fields it is sent.
+  getInstanceFeatures: '/zitadel.feature.v2.FeatureService/GetInstanceFeatures',
+  setInstanceFeatures: '/zitadel.feature.v2.FeatureService/SetInstanceFeatures',
+
   // auth v1 (REST) GetMyUser: the user the calling token authenticates as. Verified at tag v4.20.1
   // (proto/zitadel/auth.proto `get: "/users/me"`, GetMyUserResponse { user: zitadel.user.v1.User }); not yet called
   // against a live instance.
@@ -136,6 +159,29 @@ export interface Transport {
   put(path: string, body: unknown, headers?: Record<string, string>): Promise<unknown>;
   /** REST only (management v1 deletes). Optional: only the production bootstrap revokes anything. */
   del?(path: string, headers?: Record<string, string>): Promise<unknown>;
+  /** A multipart/form-data POST of one file in the field `file` (the assets API). Optional: only branding uploads. */
+  upload?(path: string, file: UploadFile): Promise<unknown>;
+}
+
+export interface UploadFile {
+  name: string;
+  contentType: string;
+  bytes: Uint8Array;
+}
+
+/** One-file multipart/form-data body, shared by both transports so the encoding cannot drift apart. */
+function multipart(file: UploadFile): { body: Buffer; contentType: string } {
+  const boundary = `----bos-seed-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const head =
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="file"; filename="${file.name.replace(/["\r\n]/g, '')}"\r\n` +
+    `Content-Type: ${file.contentType}\r\n\r\n`;
+  const body = Buffer.concat([
+    Buffer.from(head, 'utf8'),
+    Buffer.from(file.bytes),
+    Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
+  ]);
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -180,7 +226,9 @@ export function createFetchTransport(
       method,
       headers: { ...baseHeaders(pat), ...headers },
       // A GET or DELETE carries no body: fetch rejects one, and the REST gateway would ignore it anyway.
-      ...(method === 'GET' || method === 'DELETE' ? {} : { body: JSON.stringify(body) }),
+      ...(method === 'GET' || method === 'DELETE'
+        ? {}
+        : { body: body instanceof Buffer ? body : JSON.stringify(body) }),
     });
     return answer(path, res.status, await res.text());
   };
@@ -189,6 +237,10 @@ export function createFetchTransport(
     get: (path, headers = {}) => send('GET', path, undefined, headers),
     put: (path, body, headers = {}) => send('PUT', path, body, headers),
     del: (path, headers = {}) => send('DELETE', path, undefined, headers),
+    upload: (path, file) => {
+      const { body, contentType } = multipart(file);
+      return send('POST', path, body, { 'content-type': contentType });
+    },
   };
 }
 
@@ -215,7 +267,12 @@ export function createInternalHttpTransport(
     body: unknown,
     headers: Record<string, string>,
   ): Promise<unknown> => {
-    const payload = method === 'GET' || method === 'DELETE' ? undefined : JSON.stringify(body);
+    const payload =
+      method === 'GET' || method === 'DELETE'
+        ? undefined
+        : body instanceof Buffer
+          ? body
+          : JSON.stringify(body);
     return new Promise((resolve, reject) => {
       const req = request(
         {
@@ -258,6 +315,10 @@ export function createInternalHttpTransport(
     get: (path, headers = {}) => send('GET', path, undefined, headers),
     put: (path, body, headers = {}) => send('PUT', path, body, headers),
     del: (path, headers = {}) => send('DELETE', path, undefined, headers),
+    upload: (path, file) => {
+      const { body, contentType } = multipart(file);
+      return send('POST', path, body, { 'content-type': contentType });
+    },
   };
 }
 
@@ -559,59 +620,72 @@ export interface ZitadelInstanceApi {
 }
 
 /**
- * The URL segment of each admin v1 message-text endpoint (proto/zitadel/admin.proto at v4.20.1). Not `verifysmsotp`:
- * its PUT keeps only `text` (SetVerifySMSOTPCustomTextToDomain), so its other six keys cannot be set and still miss.
- * BOS configures no SMS provider, so that message is never sent.
+ * The message types and fields live in message-texts.ts with the Business OS wording. Not `verifysmsotp`: its PUT keeps
+ * only `text` (SetVerifySMSOTPCustomTextToDomain), so its other six keys cannot be set and still miss. BOS configures
+ * no SMS provider, so that message is never sent.
  */
-export const MESSAGE_TEXT_TYPES = [
-  'init',
-  'passwordreset',
-  'verifyemail',
-  'verifyphone',
-  'verifyemailotp',
-  'domainclaimed',
-  'passwordless_registration',
-  'password_change',
-  'invite_user',
-] as const;
-export type MessageTextType = (typeof MESSAGE_TEXT_TYPES)[number];
+export { MESSAGE_TEXT_FIELDS, MESSAGE_TEXT_TYPES } from './message-texts.js';
+export type { MessageText, MessageTextType } from './message-texts.js';
 
-/** Every key ZITADEL's TemplateData.Translate looks up, for emails and SMS alike. */
-export const MESSAGE_TEXT_FIELDS = [
-  'title',
-  'preHeader',
-  'subject',
-  'greeting',
-  'text',
-  'buttonText',
-  'footerText',
-] as const;
-export type MessageText = Record<(typeof MESSAGE_TEXT_FIELDS)[number], string>;
+/** What v0.5.2 and earlier wrote into the empty fields; kept for the tests that model that state. */
+export const MESSAGE_FOOTER = PRODUCT_NAME;
 
-export const MESSAGE_FOOTER = 'Business OS';
-
-/**
- * Values for keys ZITADEL ships no text for (no message has a Footer). A key lookup that misses logs "missing
- * translation" with every template argument, the reset code or OTP included. `text` has no stand-in: a message
- * without its code or link would be useless.
- */
-const MESSAGE_TEXT_FILL: Omit<MessageText, 'text'> = {
-  title: MESSAGE_FOOTER,
-  preHeader: MESSAGE_FOOTER,
-  subject: MESSAGE_FOOTER,
-  greeting: 'Hello {{.DisplayName}},',
-  buttonText: MESSAGE_FOOTER,
-  footerText: MESSAGE_FOOTER,
-};
+/** Production bootstrap: the instance loginV2 feature. */
+export interface ZitadelLoginV2Api {
+  /**
+   * Requires Login V2 at `baseUri` for the whole instance unless the effective feature already says exactly that.
+   * ZITADEL builds its default reset and email-verification links from this feature; without it they point at the
+   * v1 /ui/login pages. Returns true when it wrote.
+   */
+  ensureLoginV2(baseUri: string): Promise<boolean>;
+}
 
 /** Production bootstrap: instance notification texts with no key left to the built-in files. */
 export interface ZitadelMessageTextApi {
   /**
-   * For every message type and every language ZITADEL ships: fills each empty field of the instance's custom text
-   * from the built-in text, or MESSAGE_TEXT_FILL where there is none. Texts set in the console stay. Returns the
-   * `type/language` pairs it wrote.
+   * For every message type and every language ZITADEL ships: writes the Business OS text (message-texts.ts) into each
+   * field that is empty, still ZITADEL's built-in, or a value an earlier release wrote. Fields changed in the console
+   * stay. Returns the `type/language` pairs it wrote.
    */
   ensureMessageTexts(): Promise<string[]>;
+}
+
+/**
+ * The colours ZITADEL's email template reads (types/templateData.go uses only the light ones), from the workspace
+ * tokens (apps/workspace/src/styles/tokens.css): --brand-600 (button), --neutral-0 (page), --neutral-900 (text),
+ * --error-600 (warn). The login does not read them: login.patch replaces DynamicTheme, which ignores branding.
+ */
+export const BOS_LABEL_COLORS = {
+  primaryColor: '#2563eb',
+  backgroundColor: '#ffffff',
+  fontColor: '#0f172a',
+  warnColor: '#dc2626',
+} as const;
+type LabelColor = keyof typeof BOS_LABEL_COLORS;
+
+/** ZITADEL's own defaults (cmd/defaults.yaml DefaultInstance.LabelPolicy at v4.20.8). Still holding one = never set. */
+export const ZITADEL_DEFAULT_LABEL_COLORS: Record<LabelColor, string> = {
+  primaryColor: '#5469d4',
+  backgroundColor: '#fafafa',
+  fontColor: '#000000',
+  warnColor: '#cd3d56',
+};
+
+/** The Business OS lockup ZITADEL puts at the top of every email (scripts/render-email-logo.mjs). */
+export const EMAIL_LOGO: UploadFile = {
+  name: 'business-os-email-logo.png',
+  contentType: 'image/png',
+  bytes: Buffer.from(EMAIL_LOGO_PNG_BASE64, 'base64'),
+};
+
+/** Production bootstrap: the Business OS look of ZITADEL's notification emails. */
+export interface ZitadelBrandingApi {
+  /**
+   * Brings the instance label policy to the Business OS colours and logo: each light colour still at ZITADEL's
+   * default (or empty) gets ours, a logo is uploaded only when there is none, and the preview is activated when it
+   * differs from the active policy. Colours and a logo set in the console stay. Returns what it changed.
+   */
+  ensureLabelPolicy(logo: UploadFile): Promise<string[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -784,6 +858,11 @@ const AuthMethodList = z.object({ authMethodTypes: z.array(Str).default([]) });
 const AdminLoginPolicyResponse = z.object({ policy: z.record(z.string(), z.unknown()) });
 const OidcSettingsResponse = z.object({ settings: z.record(z.string(), z.unknown()) });
 const CreatePatResponse = z.object({ tokenId: Str.min(1), token: Str.min(1) });
+const InstanceFeaturesResponse = z.object({
+  loginV2: z
+    .object({ required: z.boolean().default(false), baseUri: Str.optional() })
+    .default({ required: false }),
+});
 const LanguageList = z.object({ languages: z.array(Str.min(1)).min(1) });
 const MessageTextResponse = z.object({
   customText: z.object({
@@ -811,6 +890,36 @@ const TargetList = z.object({
     .array(z.object({ id: Str.min(1), name: Str.default(''), endpoint: Str.default('') }))
     .default([]),
 });
+
+const LabelPolicySchema = z.object({
+  primaryColor: Str.default(''),
+  backgroundColor: Str.default(''),
+  fontColor: Str.default(''),
+  warnColor: Str.default(''),
+  primaryColorDark: Str.default(''),
+  backgroundColorDark: Str.default(''),
+  fontColorDark: Str.default(''),
+  warnColorDark: Str.default(''),
+  hideLoginNameSuffix: z.boolean().default(false),
+  disableWatermark: z.boolean().default(false),
+  themeMode: Str.optional(),
+  logoUrl: Str.default(''),
+  logoUrlDark: Str.default(''),
+  iconUrl: Str.default(''),
+  iconUrlDark: Str.default(''),
+  fontUrl: Str.default(''),
+});
+type LabelPolicy = z.infer<typeof LabelPolicySchema>;
+const LabelPolicyResponse = z.object({ policy: LabelPolicySchema });
+const LABEL_POLICY_FIELDS = Object.keys(LabelPolicySchema.shape) as (keyof LabelPolicy)[];
+
+/**
+ * The fields where the preview differs from the active policy. Nothing shows who staged a difference (a logo or a
+ * Business OS colour could be an admin's as well as an interrupted bootstrap's), so every one counts as a draft.
+ */
+function labelPolicyDraftFields(active: LabelPolicy, preview: LabelPolicy): string[] {
+  return LABEL_POLICY_FIELDS.filter((key) => (active[key] ?? '') !== (preview[key] ?? ''));
+}
 
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
@@ -895,7 +1004,9 @@ export class ZitadelClient
     ZitadelPatRevokeApi,
     ZitadelUserByIdApi,
     ZitadelIdentityApi,
-    ZitadelMessageTextApi
+    ZitadelMessageTextApi,
+    ZitadelBrandingApi,
+    ZitadelLoginV2Api
 {
   private readonly transport: Transport;
   private readonly baseUrl: string;
@@ -1482,6 +1593,19 @@ export class ZitadelClient
     return true;
   }
 
+  async ensureLoginV2(baseUri: string): Promise<boolean> {
+    const { loginV2 } = parse(
+      InstanceFeaturesResponse,
+      await this.transport.post(ENDPOINTS.getInstanceFeatures, { inheritance: true }),
+      'GetInstanceFeatures',
+    );
+    if (loginV2.required && loginV2.baseUri === baseUri) return false;
+    await this.transport.post(ENDPOINTS.setInstanceFeatures, {
+      loginV2: { required: true, baseUri },
+    });
+    return true;
+  }
+
   async ensureMessageTexts(): Promise<string[]> {
     const { languages } = parse(
       LanguageList,
@@ -1503,20 +1627,93 @@ export class ZitadelClient
     const read = async (path: string): Promise<MessageText> =>
       parse(MessageTextResponse, await this.transport.get(path), path).customText;
     const current = await read(ENDPOINTS.messageText(type, language));
-    if (MESSAGE_TEXT_FIELDS.every((field) => current[field] !== '')) return false;
-
     const builtIn = await read(ENDPOINTS.defaultMessageText(type, language));
-    const fill: Partial<MessageText> = MESSAGE_TEXT_FILL;
-    const next = { ...current };
-    for (const field of MESSAGE_TEXT_FIELDS) {
-      next[field] = current[field] || builtIn[field] || fill[field] || '';
-      if (!next[field]) {
-        throw new Error(`ZITADEL has no built-in ${field} for the ${type} message in ${language}`);
-      }
-    }
+    const next = brandedMessageText(type, current, builtIn);
+    if (MESSAGE_TEXT_FIELDS.every((field) => next[field] === current[field])) return false;
     // The PUT removes every field it is sent empty, so it always carries all seven.
     await this.transport.put(ENDPOINTS.messageText(type, language), next);
     return true;
+  }
+
+  async ensureLabelPolicy(logo: UploadFile): Promise<string[]> {
+    const read = async (path: string): Promise<LabelPolicy> =>
+      parse(LabelPolicyResponse, await this.transport.get(path), path).policy;
+    const changes: string[] = [];
+    let preview = await read(ENDPOINTS.labelPolicyPreview);
+    const active = await read(ENDPOINTS.labelPolicy);
+
+    // An unpublished draft in the console is someone's to publish: writing on top of it and activating would publish
+    // it too. That includes one an interrupted bootstrap left (the message says to publish it). The PUT carries no
+    // revision, so a draft staged while this runs can still be overwritten: the release notes say not to do that.
+    const foreign = labelPolicyDraftFields(active, preview);
+    if (foreign.length > 0) {
+      return [
+        `left an unpublished label-policy draft alone (${foreign.join(', ')}); publish or discard it in the ` +
+          'ZITADEL console, then run bootstrap again',
+      ];
+    }
+
+    const colors = { ...preview };
+    for (const key of Object.keys(BOS_LABEL_COLORS) as LabelColor[]) {
+      const value = preview[key].toLowerCase();
+      if (value === '' || value === ZITADEL_DEFAULT_LABEL_COLORS[key])
+        colors[key] = BOS_LABEL_COLORS[key];
+    }
+    if (
+      colors.primaryColor !== preview.primaryColor ||
+      colors.backgroundColor !== preview.backgroundColor ||
+      colors.fontColor !== preview.fontColor ||
+      colors.warnColor !== preview.warnColor
+    ) {
+      // The PUT replaces the whole preview, so every field it takes is sent, unchanged ones as read.
+      await this.transport.put(ENDPOINTS.labelPolicy, {
+        primaryColor: colors.primaryColor,
+        backgroundColor: colors.backgroundColor,
+        fontColor: colors.fontColor,
+        warnColor: colors.warnColor,
+        primaryColorDark: preview.primaryColorDark,
+        backgroundColorDark: preview.backgroundColorDark,
+        fontColorDark: preview.fontColorDark,
+        warnColorDark: preview.warnColorDark,
+        hideLoginNameSuffix: preview.hideLoginNameSuffix,
+        disableWatermark: preview.disableWatermark,
+        ...(preview.themeMode && { themeMode: preview.themeMode }),
+      });
+      changes.push('set the email colours');
+    }
+    if (preview.logoUrl === '') {
+      if (!this.transport.upload) throw new Error('this transport cannot upload the email logo');
+      await this.transport.upload(ENDPOINTS.labelPolicyLogo, logo);
+      changes.push('uploaded the email logo');
+    }
+    if (changes.length > 0) {
+      // The admin API reads a projection that can lag behind the write: wait until the preview shows it, so the
+      // activation below publishes the new colours and logo rather than skipping or publishing the old preview.
+      const deadline = Date.now() + this.projectionWaitMs;
+      for (;;) {
+        preview = await read(ENDPOINTS.labelPolicyPreview);
+        const caughtUp =
+          (Object.keys(BOS_LABEL_COLORS) as LabelColor[]).every(
+            (key) => preview[key] === colors[key],
+          ) && preview.logoUrl !== '';
+        if (caughtUp) break;
+        if (Date.now() > deadline) {
+          throw new Error(
+            'ZITADEL did not show the new label-policy preview in time; run bootstrap again',
+          );
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
+
+    const published = LABEL_POLICY_FIELDS.every(
+      (key) => (active[key] ?? '') === (preview[key] ?? ''),
+    );
+    if (!published) {
+      await this.transport.post(ENDPOINTS.activateLabelPolicy, {});
+      changes.push('activated the label policy');
+    }
+    return changes;
   }
 
   // ---- P1 additions (U6b). Every method below is UNVERIFIED (P1-PLAN section 3): no path here

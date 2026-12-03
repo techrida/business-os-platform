@@ -676,6 +676,7 @@ export function drizzleInvoiceRenderStore(db: Db): RenderStore {
       const s = scoped({ tenantId: c.tenantId, organizationId: c.organizationId });
       const [invoice] = await tx
         .select({
+          supplyType: invoices.supplyType,
           kind: invoices.kind,
           status: invoices.status,
           number: invoices.number,
@@ -702,6 +703,8 @@ export function drizzleInvoiceRenderStore(db: Db): RenderStore {
         .select({
           lineNo: invoiceLines.lineNo,
           description: invoiceLines.description,
+          supplyKind: invoiceLines.supplyKind,
+          hsCode: invoiceLines.hsCode,
           uom: invoiceLines.uom,
           quantity: invoiceLines.quantity,
           unitPrice: invoiceLines.unitPrice,

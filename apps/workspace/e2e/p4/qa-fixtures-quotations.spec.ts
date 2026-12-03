@@ -78,10 +78,13 @@ async function buildQuotation(page: Page, opportunityId: string, submit: boolean
   await page.goto(`/quotations/new?opportunityId=${opportunityId}&another=1`);
   await expect(page.getByRole('heading', { name: 'New quotation', level: 1 })).toBeVisible();
   await page.waitForLoadState('networkidle');
+  await page.getByRole('radio', { name: 'Services', exact: true }).check();
   await page.getByRole('button', { name: 'Add line', exact: true }).click();
   const add = page.getByRole('dialog', { name: 'Add line' });
-  await add.getByLabel('Description').fill('QA fixture implementation');
-  await add.getByLabel('Unit', { exact: true }).fill('lot');
+  await add.getByLabel('Title').fill('QA fixture implementation');
+  await page.getByRole('option', { name: 'Add "QA fixture implementation"', exact: true }).click();
+  await add.getByRole('combobox', { name: 'Unit', exact: true }).fill('lot');
+  await page.getByRole('option', { name: 'lot', exact: true }).click();
   await add.getByRole('spinbutton', { name: 'Quantity' }).fill('1');
   await add.getByRole('textbox', { name: /^Rate \(/ }).fill('50000');
   await chooseOption(selectByLabel(add, 'Tax code'), { index: 0 });

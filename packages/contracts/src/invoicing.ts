@@ -1,3 +1,9 @@
+import {
+  LineClassificationDto,
+  SupplyTypeSchema,
+  UnitCodeSchema,
+  LineClassificationInput,
+} from './sales-classification.js';
 // Contracts for invoices, credit notes, debit notes and proformas (P3). Serves the NFR "amounts are
 // exact" (money is numeric(18,2) strings) and "a customer sees only what we meant to show"
 // (`CustomerInvoiceViewSchema` is a strict whitelist). The number, issue date and content hash are set
@@ -78,6 +84,7 @@ export const InvoiceLineDtoSchema = z.object({
   lineNo: z.number().int().min(1),
   catalogItemId: z.guid().nullable(),
   description: z.string(),
+  ...LineClassificationDto,
   uom: z.string(),
   quantity: QuantityString,
   unitPrice: NonNegativeDecimalString,
@@ -125,6 +132,7 @@ export type PartySnapshot = z.infer<typeof PartySnapshotSchema>;
  */
 export const InvoiceDtoSchema = z
   .object({
+    supplyType: SupplyTypeSchema.nullish().default(null),
     id: z.guid(),
     kind: InvoiceKindSchema,
     status: InvoiceStatusSchema,
@@ -299,7 +307,8 @@ export type InvoiceDetail = z.infer<typeof InvoiceDetailSchema>;
 export const InvoiceLineInputSchema = z.strictObject({
   catalogItemId: z.guid().optional(),
   description: text(500),
-  uom: text(20),
+  uom: UnitCodeSchema,
+  ...LineClassificationInput,
   quantity: QuantityString,
   unitPrice: NonNegativeDecimalString,
   taxCodeId: z.guid(),
@@ -312,6 +321,7 @@ export type DraftFromScheduleBody = z.infer<typeof DraftFromScheduleBodySchema>;
 
 /** A tax invoice with no sales order (plan A11): the reason is required. */
 export const CreateManualInvoiceBodySchema = z.strictObject({
+  supplyType: SupplyTypeSchema.optional(),
   customerId: z.guid(),
   currency: CurrencySchema,
   manualReason: text(1000),
@@ -320,9 +330,15 @@ export const CreateManualInvoiceBodySchema = z.strictObject({
   discount: DiscountSchema.optional(),
   lines: z.array(InvoiceLineInputSchema).min(1).max(200),
 });
-export type CreateManualInvoiceBody = z.infer<typeof CreateManualInvoiceBodySchema>;
+export type CreateManualInvoiceBody = Omit<
+  z.infer<typeof CreateManualInvoiceBodySchema>,
+  'supplyType'
+> & {
+  supplyType?: z.infer<typeof SupplyTypeSchema> | undefined;
+};
 
 export const CreateProformaBodySchema = z.strictObject({
+  supplyType: SupplyTypeSchema.optional(),
   customerId: z.guid(),
   currency: CurrencySchema,
   salesOrderId: z.guid().optional(),
@@ -408,6 +424,7 @@ export type DebitNoteBody = z.infer<typeof DebitNoteBodySchema>;
  * allocations, so it is read through the settlement view, not stored on the invoice.
  */
 export const CustomerInvoiceViewSchema = z.strictObject({
+  supplyType: SupplyTypeSchema.nullish().default(null),
   id: z.guid(),
   kind: z.enum(['tax_invoice', 'credit_note', 'debit_note']),
   number: z.string().min(1).max(40),
@@ -421,6 +438,7 @@ export const CustomerInvoiceViewSchema = z.strictObject({
     z.strictObject({
       lineNo: z.number().int().min(1),
       description: z.string(),
+      ...LineClassificationDto,
       uom: z.string(),
       quantity: QuantityString,
       unitPrice: DecimalString,

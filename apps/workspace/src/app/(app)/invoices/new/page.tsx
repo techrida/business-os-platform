@@ -1,3 +1,4 @@
+import { listSalesLineOptions } from '@/lib/api-master-data';
 import { randomUUID } from 'node:crypto';
 
 import { CUSTOMER_LIST_MAX_LIMIT, type TaxCode } from '@bos/contracts';
@@ -40,8 +41,12 @@ export default async function NewInvoicePage() {
   }
 
   // `loadEnabledCurrencies` never throws: a failed read falls back to the default list.
-  const [[customerResult, taxResult], enabledCurrencies] = await Promise.all([
-    Promise.allSettled([listCustomers(session, { limit: CUSTOMER_LIMIT }), listTaxCodes(session)]),
+  const [[customerResult, taxResult, options], enabledCurrencies] = await Promise.all([
+    Promise.allSettled([
+      listCustomers(session, { limit: CUSTOMER_LIMIT }),
+      listTaxCodes(session),
+      listSalesLineOptions(session),
+    ]),
     loadEnabledCurrencies(session),
   ]);
 
@@ -88,6 +93,7 @@ export default async function NewInvoicePage() {
           customers={customers}
           // A cut list is searched on the server while the person types (`/invoices/new/customers`).
           customersCutOff={cut}
+          options={options.status === 'fulfilled' ? options.value : null}
           taxCodes={taxCodes}
           enabledCurrencies={enabledCurrencies}
           // One key per render of this page: a double click or a retry creates the invoice once.

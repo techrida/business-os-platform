@@ -44,7 +44,7 @@ import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import type { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
-import type { SettingsService } from '../../platform/settings/settings.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import { ApprovalsAdminService } from '../approvals/admin.service';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../test/support/second-person';
 import type { ApprovalsNotify } from '../approvals/ports';
@@ -223,6 +223,7 @@ const statusOf = (e: unknown): number => (e as HttpException).getStatus();
 const manualBody = (currency: 'NPR' | 'USD' = 'NPR') => ({
   customerId: f.customerPartyId,
   currency,
+  supplyType: 'service' as const,
   manualReason: 'Consulting delivered without a sales order',
   lines: [
     {
@@ -899,4 +900,91 @@ describe('list by derived settlement', () => {
     expect(overdue).toContain(id);
     expect((await later.list({ settlement: ['unpaid'] })).rows.map((r) => r.id)).not.toContain(id);
   });
+});
+
+it('preserves the issued invoice DTO and hash after catalog edits and deletes', async () => {
+  as(U.acc, 'accountant');
+  await withTx(db, scopeA, systemActor('catalog'), async (tx) => {
+    await tx.execute(
+      sql`insert into app.hs_codes(tenant_id,code,description) values(${f.tenantId},'84713000','Portable computers')`,
+    );
+    await tx.execute(
+      sql`insert into app.sales_units(tenant_id,code) values(${f.tenantId},'carton')`,
+    );
+  });
+  const body = manualBody();
+  const draft = await drafting.draftManual(
+    {
+      ...body,
+      supplyType: 'goods',
+      lines: [{ ...body.lines[0]!, uom: 'carton', hsCode: '84713000' }],
+    },
+    key(),
+  );
+  const id = draft.invoice.id;
+  await approveFully(id);
+  await issueAs(id, (await invoiceRow(id)).version);
+  const before = await drafting.detail(id);
+  expect(before.lines[0]).toMatchObject({
+    kind: 'goods',
+    hsCode: '84713000',
+    hsDescription: 'Portable computers',
+    uom: 'carton',
+  });
+  const hash = (await invoiceRow(id)).contentHash!;
+  expect(hash.length).toBe(32);
+  await withTx(db, scopeA, systemActor('catalog'), async (tx) => {
+    await tx.execute(
+      sql`update app.hs_codes set code='84713001',description='Edited' where tenant_id=${f.tenantId} and code='84713000'`,
+    );
+    await tx.execute(
+      sql`update app.sales_units set code='crate' where tenant_id=${f.tenantId} and code='carton'`,
+    );
+    await tx.execute(
+      sql`delete from app.hs_codes where tenant_id=${f.tenantId} and code='84713001'`,
+    );
+    await tx.execute(
+      sql`delete from app.sales_units where tenant_id=${f.tenantId} and code='crate'`,
+    );
+  });
+  expect(JSON.stringify(await drafting.detail(id))).toBe(JSON.stringify(before));
+  expect((await invoiceRow(id)).contentHash).toEqual(hash);
+});
+
+it('checks the current HS policy when submitting a previously saved goods invoice', async () => {
+  as(U.acc, 'accountant');
+  const draft = await drafting.draftManual({ ...manualBody(), supplyType: 'goods' }, key());
+  const service = new SettingsService(db);
+  const policy = (mode: 'required' | 'optional') =>
+    withTx(db, scopeA, systemActor('test-policy'), (tx) =>
+      service.set(tx, 'tax.hs_code', { mode }),
+    );
+  try {
+    await policy('required');
+    await expect(submit(draft.invoice.id)).rejects.toMatchObject({
+      response: { issues: [{ lineNo: 1, code: 'hs_code_required' }] },
+    });
+  } finally {
+    await policy('optional');
+  }
+});
+
+it('issues an untyped invoice drafted before supply types existed, keeping it untyped (PROD-U25)', async () => {
+  const id = await draftManual();
+  const superPool = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  try {
+    const client = await superPool.connect();
+    try {
+      await client.query(`SET session_replication_role = replica`);
+      await client.query(`UPDATE app.invoices SET supply_type = NULL WHERE id = $1`, [id]);
+    } finally {
+      client.release();
+    }
+  } finally {
+    await superPool.end();
+  }
+  await approveFully(id);
+  const result = await issueAs(id, (await invoiceRow(id)).version);
+  expect(result).toMatchObject({ kind: 'issued', invoiceId: id });
+  expect(await invoiceRow(id)).toMatchObject({ status: 'issued', supplyType: null });
 });

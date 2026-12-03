@@ -61,6 +61,7 @@ import type { ApprovalEmailTemplate } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CancelService } from '../drafting/cancel.service';
 import { DraftingService } from '../drafting/drafting.service';
+import { ReviseService } from '../drafting/revise.service';
 import {
   GOLDEN_ISSUE_DATE,
   seedQuotationFixture,
@@ -146,6 +147,7 @@ let approvals: ApprovalsService;
 let drafting: DraftingService;
 let submitter: QuotationSubmitService;
 let canceller: CancelService;
+let reviser: ReviseService;
 
 /** Real staff users of entity A, one per approver role, plus the admin who publishes the workflow. */
 const U = { acc: '', fin: '', mgmt: '', founder: '', admin: '' };
@@ -293,6 +295,16 @@ beforeAll(async () => {
     caller,
     new CurrencyEnabledService(new SettingsService(db)),
   );
+  reviser = new ReviseService(
+    db,
+    pricing,
+    new SettingsService(db),
+    approvals,
+    authz as unknown as AuthzService,
+    audit,
+    caller,
+    () => now,
+  );
   submitter = new QuotationSubmitService(
     db,
     authz as unknown as AuthzService,
@@ -368,6 +380,7 @@ async function draft(
   discount?: Discount,
 ): Promise<{ quotationId: string; versionId: string; rowVersion: number }> {
   const body: CreateQuotationBody = {
+    supplyType: 'service',
     opportunityId: f.opportunityId,
     currency: 'NPR',
     issueDate: GOLDEN_ISSUE_DATE,
@@ -594,6 +607,7 @@ describe('quotation approval: submit', () => {
     const tiny = async (unitPrice: string) => {
       const created = await drafting.create(
         {
+          supplyType: 'service',
           opportunityId: f.opportunityId,
           currency: 'NPR',
           issueDate: GOLDEN_ISSUE_DATE,
@@ -964,6 +978,85 @@ describe('quotation approval: tamper after submit', () => {
     expect((await versionRow(d.versionId)).status).toBe('submitted');
     const [after] = await requestsOf(d.versionId);
     expect(after!.status).toBe('pending');
+  });
+});
+
+/** Clears supply_type around the triggers, as a quotation drafted before PROD-U15 has it. */
+async function untype(quotationId: string): Promise<void> {
+  const superPool = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  try {
+    const client = await superPool.connect();
+    try {
+      await client.query(`SET session_replication_role = replica`);
+      await client.query(`UPDATE app.quotations SET supply_type = NULL WHERE id = $1`, [
+        quotationId,
+      ]);
+    } finally {
+      client.release();
+    }
+  } finally {
+    await superPool.end();
+  }
+}
+
+describe('quotation approval: supply type (PROD-U25)', () => {
+  it('refuses to submit an untyped draft that can still be typed, writing nothing, then submits once typed', async () => {
+    const d = await draft('50000.00');
+    await untype(d.quotationId);
+
+    const error = await httpErrorOf(submit(d, d.rowVersion));
+    expect(error.getStatus()).toBe(422);
+    expect(error.getResponse()).toMatchObject({ code: 'supply_type_required' });
+    expect(await versionRow(d.versionId)).toMatchObject({
+      status: 'draft',
+      approvalRequestId: null,
+      version: d.rowVersion,
+    });
+    expect(await requestsOf(d.versionId)).toHaveLength(0);
+
+    const { version } = await drafting.updateDraft(d.quotationId, d.versionId, {
+      expectedVersion: d.rowVersion,
+      supplyType: 'mixed',
+    });
+    expect((await submit(d, version)).status).toBe('submitted');
+  });
+
+  it('approves an untyped quotation submitted before supply types existed (frozen, so it stays untyped)', async () => {
+    const d = await draft('1500000.00');
+    await submit(d, d.rowVersion);
+    await untype(d.quotationId);
+    const [request] = await requestsOf(d.versionId);
+    await act(U.acc, 'accountant', request!.id, 'approve');
+    await act(U.fin, 'finance', request!.id, 'approve');
+    await act(U.mgmt, 'management', request!.id, 'approve');
+    expect((await act(U.founder, 'founder', request!.id, 'approve')).status).toBe('approved');
+    expect((await versionRow(d.versionId)).status).toBe('approved');
+    const [row] = await read((tx) =>
+      tx.select().from(quotations).where(eq(quotations.id, d.quotationId)),
+    );
+    expect(row!.supplyType).toBeNull();
+  });
+
+  it('submits a revision of an untyped quotation approved before supply types existed', async () => {
+    const d = await draft('1500000.00');
+    await submit(d, d.rowVersion);
+    const [request] = await requestsOf(d.versionId);
+    await act(U.acc, 'accountant', request!.id, 'approve');
+    await act(U.fin, 'finance', request!.id, 'approve');
+    await act(U.mgmt, 'management', request!.id, 'approve');
+    await act(U.founder, 'founder', request!.id, 'approve');
+    await untype(d.quotationId);
+
+    const revision = await reviser.revise(
+      d.quotationId,
+      {
+        reason: 'Customer asked for a lower price',
+        expectedVersion: (await versionRow(d.versionId)).version,
+      },
+      randomUUID(),
+    );
+    const next = { quotationId: d.quotationId, versionId: revision.id };
+    expect((await submit(next, revision.version)).status).toBe('submitted');
   });
 });
 

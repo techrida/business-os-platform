@@ -36,6 +36,8 @@ export type ErrorCode =
   | 'conflict'
   | 'stale_access'
   | 'members_changed'
+  | 'invite_accepted'
+  | 'invite_cancelled'
   | 'fx_rate_stale'
   | 'duplicate_pan_vat'
   | 'duplicate_found'
@@ -144,6 +146,9 @@ export type ErrorCode =
   | 'BILL_HAS_ALLOCATIONS'
   | 'BILL_KIND_NOT_SUPPORTED'
   | 'CURRENCY_NOT_SUPPORTED'
+  | 'line_classification'
+  | 'supply_type_mismatch'
+  | 'supply_type_required'
   | 'CURRENCY_NOT_ENABLED'
   | 'BILL_HAS_PAYMENT_REQUEST'
   | 'SUBMISSION_NOT_RECEIVED'
@@ -213,6 +218,8 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   conflict: 'Conflict',
   stale_access: 'Access was changed by someone else. Reload to see the latest.',
   members_changed: 'The people in this department changed. Check the list and try again.',
+  invite_accepted: 'This person has already accepted their invitation.',
+  invite_cancelled: 'Invitation was cancelled; invite them again.',
   fx_rate_stale: 'The exchange rate is too old',
   duplicate_pan_vat: 'Another customer already has this PAN/VAT number',
   duplicate_found: 'This looks like a record that already exists',
@@ -323,6 +330,9 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   BILL_HAS_ALLOCATIONS: 'Part of this bill is already paid or settled, so it cannot be voided',
   BILL_KIND_NOT_SUPPORTED: 'Only bills can be keyed in for now',
   CURRENCY_NOT_SUPPORTED: 'Only NPR bills can be keyed in for now',
+  line_classification: 'Check the classification of the listed lines',
+  supply_type_mismatch: 'Supply type differs from the original document',
+  supply_type_required: 'Choose a supply type before submitting',
   CURRENCY_NOT_ENABLED: 'This currency is not enabled for this company',
   BILL_HAS_PAYMENT_REQUEST:
     'A payment request waiting for approval or already approved is on this bill, so it cannot be voided',
@@ -516,6 +526,10 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'last_founder',
   // U20b retire: someone joined or left the department after the dialog showed its people.
   'members_changed',
+  // Cancel invitation (staff and portal): the person has already accepted, so there is no invitation to cancel.
+  'invite_accepted',
+  // Reactivate on a row whose invitation was cancelled: the ZITADEL user is gone, so the person is invited again.
+  'invite_cancelled',
 ];
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
@@ -570,6 +584,9 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   // PO, line or code it cannot find).
   'BILL_KIND_NOT_SUPPORTED',
   'CURRENCY_NOT_SUPPORTED',
+  'line_classification',
+  'supply_type_mismatch',
+  'supply_type_required',
   'CURRENCY_NOT_ENABLED',
   // FX6: an invoice dated after today in Kathmandu (bill entry, a converted or a new portal submission).
   'BILL_DATE_IN_FUTURE',
@@ -782,6 +799,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
     let details: Record<string, string | number> | undefined;
     let duplicates: DuplicateCandidate[] | undefined;
     let warnings: AccessWarning[] | undefined;
+    let issues: ErrorBody['error']['issues'];
     let fieldErrors: Record<string, string> | undefined;
     let busy: DbBusyKind | undefined;
     if (exception instanceof HttpException) {
@@ -806,6 +824,13 @@ export class ErrorBodyFilter implements ExceptionFilter {
       else if (status === 400) {
         const reasonCode = detailsOf(exception)?.assignmentReason;
         if (typeof reasonCode === 'string') details = { assignmentReason: reasonCode };
+      }
+      if (conflictCode === 'line_classification') {
+        const response = exception.getResponse();
+        if (typeof response === 'object' && 'issues' in response) {
+          const parsed = ErrorBodySchema.shape.error.shape.issues.safeParse(response.issues);
+          if (parsed.success) issues = parsed.data;
+        }
       }
       if (conflictCode === 'duplicate_found') duplicates = duplicatesOf(exception);
       if (conflictCode === 'confirmation_required' || conflictCode === 'unprocessable') {
@@ -887,6 +912,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
         correlationId,
         ...(reason === undefined ? {} : { reason }),
         ...(details === undefined ? {} : { details }),
+        ...(issues === undefined ? {} : { issues }),
         ...(duplicates === undefined ? {} : { duplicates }),
         ...(warnings === undefined ? {} : { warnings }),
         ...(fieldErrors === undefined ? {} : { fieldErrors }),

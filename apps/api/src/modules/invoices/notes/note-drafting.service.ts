@@ -1,3 +1,4 @@
+import { SalesClassificationService } from '../../sales-classification/classification.service';
 // NoteDraftingService (P3 unit U12 part B): drafts a credit note or a debit note against an issued tax invoice of the
 // acting entity. Both then go through the shared submit (Accountant -> Finance approval) and issue routes. Serves the NFRs:
 // - "amounts are exact": a credit note is priced from the original's own lines (unit price, pro-rata discount) and its
@@ -333,6 +334,9 @@ export function priceCreditNote(
       lineNo: i + 1,
       catalogItemId: null,
       description: src.description,
+      supplyKind: src.supplyKind,
+      hsCode: src.hsCode,
+      hsDescription: src.hsDescription,
       uom: src.uom,
       quantity: qty.toFixed(4),
       unitPrice: money(unitPrice),
@@ -568,7 +572,17 @@ export class NoteDraftingService {
         periods,
       ),
     );
-    const id = await this.insertNote(tx, scope, actor, priced, original, 'debit_note', body.reason);
+    const classified = await SalesClassificationService.classifyAuthored(
+      tx,
+      scope,
+      original.supplyType,
+      body.lines,
+    );
+    const note = {
+      ...priced,
+      lines: priced.lines.map((line) => ({ ...line, ...classified[line.lineNo - 1] })),
+    };
+    const id = await this.insertNote(tx, scope, actor, note, original, 'debit_note', body.reason);
     return this.drafting.loadDetail(tx, scope, id);
   }
 
@@ -621,6 +635,7 @@ export class NoteDraftingService {
       .values({
         ...owned,
         kind,
+        supplyType: original.supplyType,
         status: 'draft',
         customerPartyId: original.customerPartyId,
         salesOrderId: original.salesOrderId,

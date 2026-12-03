@@ -190,6 +190,7 @@ async function issuedInvoice(): Promise<string> {
     {
       customerId: f.customerPartyId,
       currency: 'NPR',
+      supplyType: 'service' as const,
       manualReason: 'Consulting delivered without a sales order',
       lines: [
         {
@@ -229,7 +230,13 @@ const typedLine = (description: string, quantity: string, unitPrice: string, tax
 async function issuedInvoiceOf(lines: TypedLine[]): Promise<string> {
   as(U.acc, 'accountant');
   const draft = await drafting.draftManual(
-    { customerId: f.customerPartyId, currency: 'NPR', manualReason: 'Several lines', lines },
+    {
+      supplyType: 'service',
+      customerId: f.customerPartyId,
+      currency: 'NPR',
+      manualReason: 'Several lines',
+      lines,
+    },
     key(),
   );
   const id = draft.invoice.id;
@@ -456,6 +463,7 @@ describe('credit notes: the credit cap (done check 7)', () => {
       {
         customerId: f.customerPartyId,
         currency: 'NPR',
+        supplyType: 'service' as const,
         manualReason: 'Not issued yet',
         lines: [
           {
@@ -503,9 +511,9 @@ describe('credit notes: the credit cap (done check 7)', () => {
     vi.spyOn(held, 'loadDetail').mockImplementation(async (tx, scope, id) => {
       await tx.execute(
         sql`INSERT INTO app.invoices (tenant_id, organization_id, kind, status, customer_party_id, original_invoice_id,
-              note_reason, currency, subtotal, taxable_vat_amount, tax_amount, total)
+              note_reason, currency, subtotal, taxable_vat_amount, tax_amount, total, supply_type)
             VALUES (${scope.tenantId}, ${scope.organizationId}, 'credit_note', 'draft', ${f.customerPartyId},
-              ${original}, 'Written past the service', 'NPR', 750.00, 750.00, 97.50, 847.50)`,
+              ${original}, 'Written past the service', 'NPR', 750.00, 750.00, 97.50, 847.50, 'service')`,
       );
       return realLoad(tx, scope, id);
     });
@@ -637,6 +645,32 @@ describe('notes outside the entity and approval', () => {
     expect((await invoiceRow(note)).status).toBe('submitted');
   });
 
+  it.each(['credit_note', 'debit_note'] as const)(
+    'a %s: a second Finance user waits for the Accountant step, the creator is refused at the Finance step, and the second Finance user approves it',
+    async (kind) => {
+      const original = await issuedInvoice();
+      as(U.fin, 'finance');
+      const id =
+        kind === 'credit_note'
+          ? (await credit(original, '1')).invoice.id
+          : (await notes.draftDebitNote(debitBody(original), key())).invoice.id;
+      await submit(id, U.fin, 'finance');
+      const request = (await requestOf(kind, id))!;
+      // Step 1 is the Accountant's: a second Finance user cannot act on it yet.
+      expect(await act(U.fin2, 'finance', request.id).catch((e: unknown) => e)).toBeInstanceOf(
+        ForbiddenException,
+      );
+      await act(U.acc2, 'accountant', request.id);
+      // Separation of duties: the note's creator holds the finance role but may not approve it.
+      expect(await act(U.fin, 'finance', request.id).catch((e: unknown) => e)).toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect((await invoiceRow(id)).status).toBe('submitted');
+      await act(U.fin2, 'finance', request.id);
+      expect((await invoiceRow(id)).status).toBe('approved');
+    },
+  );
+
   it('a debit note drafted, submitted, approved by Accountant then Finance and issued opens one receivable debit and one event', async () => {
     const original = await issuedInvoice();
     as(U.fin, 'finance');
@@ -737,6 +771,7 @@ describe("debit notes fall due on the customer's payment terms (TR-Q12c)", () =>
         {
           customerId: f.customerPartyId,
           currency: 'NPR',
+          supplyType: 'service' as const,
           manualReason: 'Consulting on 30 days credit',
           dueDate,
           lines: [typedLine('Implementation', '1', '250.00', f.taxCodeVat13Id)],
@@ -876,6 +911,7 @@ describe('the creator of a note may not issue it (TR-Q12f)', () => {
         {
           customerId: f.customerPartyId,
           currency: 'NPR',
+          supplyType: 'service' as const,
           manualReason: 'Drafted and issued by Finance',
           lines: [typedLine('Support', '1', '100.00', f.taxCodeVat13Id)],
         },

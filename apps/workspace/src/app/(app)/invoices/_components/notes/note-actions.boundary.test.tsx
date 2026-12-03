@@ -35,9 +35,10 @@ it('passes plain credit-line data across the server/client boundary without call
     />,
   );
   expect(clients.CreditNoteDialog.mock.calls[0]?.[0].lines).toEqual(
-    detail.lines.map(({ lineNo, description, uom, quantity }) => ({
+    detail.lines.map(({ lineNo, description, hsCode, uom, quantity }) => ({
       lineNo,
       description,
+      hsCode,
       uom,
       quantity,
     })),

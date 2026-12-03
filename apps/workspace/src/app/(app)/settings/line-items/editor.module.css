@@ -1,0 +1,27 @@
+.form,
+.toggle,
+.actions {
+  display: flex;
+  gap: 0.75rem;
+}
+.form {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+.form > div {
+  flex: 1 1 10rem;
+}
+.form > button {
+  margin-top: 1.5rem;
+}
+.toggle,
+.actions {
+  align-items: center;
+}
+.actions {
+  width: 10rem;
+}
+.actions > button {
+  flex: 1;
+}

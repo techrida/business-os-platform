@@ -189,6 +189,25 @@ describe('sales order detail', () => {
     expect(off).not.toContain('name="reason"');
   });
 
+  it('shows no Release delivery, disabled or not, to a role without the permission', async () => {
+    for (const can of [
+      {
+        markBillable: false,
+        draftInvoice: false,
+        releaseDelivery: false,
+        releaseDeliveryBlockedBy: 'permission' as const,
+        releaseDeliveryAllowedRoles: [],
+      },
+      { markBillable: false, draftInvoice: false },
+    ]) {
+      mocks.getSalesOrder.mockResolvedValue(salesOrderDetail({ can }));
+      const html = await render();
+      expect(html).toContain('Not released');
+      expect(html).not.toContain('Release delivery');
+      expect(html).not.toContain('Only Finance, Management or the Founder can release a delivery.');
+    }
+  });
+
   it('says who released the delivery, when and why, or that the advance was paid, and offers no release', async () => {
     mocks.getSalesOrder.mockResolvedValue({
       ...salesOrderDetail({ deliveryReleased: true }),
@@ -329,6 +348,9 @@ describe('sales order detail', () => {
             lineNo: 1,
             catalogItemId: null,
             description: long,
+            hsCode: null,
+            hsDescription: null,
+            kind: null,
             uom: 'job',
             quantity: '1.0000',
             unitPrice: '10.00',

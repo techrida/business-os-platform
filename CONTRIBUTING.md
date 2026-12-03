@@ -84,7 +84,7 @@ You do not need the stack on your machine for these: GitHub runs them for you.
 - **Read it:** open the run, then **Artifacts** at the bottom (`playwright-specs-1` to `3`, kept 14 days). `workspace/playwright-report/index.html` is the HTML report, and every test has its video under `workspace/test-results/`.
 - **Quarantine:** specs that cannot pass yet are listed with their reasons in [.github/qa/quarantine.md](.github/qa/quarantine.md); they run in a separate job that is allowed to fail.
 
-The `ui` job of `ci` runs the no-stack Playwright project (`pnpm --filter @bos/workspace exec playwright test --project=ui`) on every push.
+The `ui` job of `ci` runs the no-stack Playwright project (`pnpm --filter @bos/workspace exec playwright test --project=ui`) on pull requests that affect the workspace app, and on every push to `main`.
 
 ## Pull request process
 

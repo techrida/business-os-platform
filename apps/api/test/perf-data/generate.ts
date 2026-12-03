@@ -373,6 +373,7 @@ export async function generate(
             customerId: customer(n % sizes.customers),
             currency: 'NPR',
             manualReason: reason,
+            supplyType: 'service',
             lines: [
               {
                 description: 'Synthetic test service',

@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Panel } from '@/components/ui/panel';
 import { toast } from '@/components/ui/toast';
+import { CappedList } from '@/components/ui/capped-list';
 import { when } from '@/lib/kernel-format';
 
 import { followUpActionsFor, hasFollowUpActions, subjectOf } from './follow-up-subject';
@@ -47,6 +48,8 @@ export interface FollowUpsCardProps {
   currentUserId?: string | null | undefined;
   /** The time overdue is measured against. Default: now. */
   now?: Date | undefined;
+  /** List only the earliest this many in place, with View all for the rest. Default: every one. */
+  limit?: number | undefined;
   className?: string | undefined;
 }
 
@@ -285,9 +288,11 @@ export function FollowUpsCard({
   schedule,
   canEdit = true,
   now,
+  limit,
   className,
 }: FollowUpsCardProps) {
   const at = now ?? new Date();
+  const planned = sortFollowUps(items);
   const scheduleFor = schedule === false || !canEdit ? undefined : leadId;
   return (
     <Panel
@@ -306,18 +311,22 @@ export function FollowUpsCard({
         ) : undefined
       }
     >
-      <FollowUpList
-        items={items}
-        owners={owners}
-        now={at}
-        empty={
-          <EmptyState title="No follow-ups planned" icon="calendar-days" headingLevel={3}>
-            {scheduleFor !== undefined
-              ? 'Schedule the next call, meeting or email so this lead does not go quiet.'
-              : null}
-          </EmptyState>
-        }
-      />
+      <CappedList items={planned} limit={limit ?? planned.length} title="Follow-ups">
+        {(shown) => (
+          <FollowUpList
+            items={shown}
+            owners={owners}
+            now={at}
+            empty={
+              <EmptyState title="No follow-ups planned" icon="calendar-days" headingLevel={3}>
+                {scheduleFor !== undefined
+                  ? 'Schedule the next call, meeting or email so this lead does not go quiet.'
+                  : null}
+              </EmptyState>
+            }
+          />
+        )}
+      </CappedList>
     </Panel>
   );
 }

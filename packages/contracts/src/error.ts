@@ -1,3 +1,4 @@
+import { LineClassificationIssueSchema } from './sales-classification.js';
 import { z } from 'zod';
 
 /**
@@ -45,6 +46,7 @@ export const ErrorBodySchema = z.object({
     correlationId: z.string().min(1),
     /** Present only for allow-listed reasons. */
     reason: ErrorReasonSchema.optional(),
+    issues: z.array(LineClassificationIssueSchema).optional(),
     /** Facts a client can show next to a domain code such as `fx_rate_stale`: currency, rate date, limit. */
     details: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   }),
@@ -67,6 +69,9 @@ export type ErrorBody = z.infer<typeof ErrorBodySchema>;
  * name it. Facts such as the currency and rate date travel in `ErrorBody.error.details`.
  */
 export const BILLING_ERROR_CODES = {
+  line_classification: 422,
+  supply_type_mismatch: 422,
+  supply_type_required: 422,
   CREDIT_EXCEEDS_INVOICE: 409,
   SCHEDULE_LINE_TAKEN: 409,
   OVER_ALLOCATION: 409,

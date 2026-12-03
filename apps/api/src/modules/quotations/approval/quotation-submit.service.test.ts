@@ -122,7 +122,10 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   ...over,
 });
 
-const head = (over: Partial<QuotationVersionRow> = {}): SubmitHead => ({
+const head = (
+  over: Partial<QuotationVersionRow> = {},
+  quotation: Partial<SubmitHead['quotation']> = {},
+): SubmitHead => ({
   quotation: {
     id: QID,
     number: 'QT-2082/83-00042',
@@ -130,12 +133,18 @@ const head = (over: Partial<QuotationVersionRow> = {}): SubmitHead => ({
     organizationId: ORG,
     ownerUserId: OWNER,
     customerPartyId: CUSTOMER,
+    supplyType: 'service',
+    supplyTypeOpen: false,
+    ...quotation,
   },
   version: versionRow(over),
 });
 
 /** Rows exactly as Postgres returns them: numeric at full column scale. */
 const storedLine = (over: Partial<QuotationLineRow> = {}): QuotationLineRow => ({
+  supplyKind: null,
+  hsCode: null,
+  hsDescription: null,
   id: id(100),
   tenantId: TENANT,
   organizationId: ORG,
@@ -478,7 +487,15 @@ describe('QuotationSubmitService.submit', () => {
       expect('marginPct' in dto).toBe(false);
       for (const l of dto.lines) expect('unitCost' in l).toBe(false);
       // The write path is untouched: the approval snapshot (the approver's figures) is frozen in full.
-      expect(store.replacePriced).toHaveBeenCalledWith(TX, expect.anything(), COSTED);
+      expect(store.replacePriced).toHaveBeenCalledWith(TX, expect.anything(), {
+        ...COSTED,
+        lines: COSTED.lines.map((line) => ({
+          ...line,
+          supplyKind: null,
+          hsCode: null,
+          hsDescription: null,
+        })),
+      });
       expect(approvals.submit).toHaveBeenCalledTimes(1);
     });
 
@@ -546,6 +563,28 @@ describe('QuotationSubmitService.submit', () => {
       TX,
       expect.objectContaining({ fromStatus: 'returned', toStatus: 'submitted' }),
     );
+  });
+
+  it('is a 422 supply_type_required for an untyped quotation that can still be typed, before any write', async () => {
+    const { service, pricing, approvals, store } = setup(
+      head({}, { supplyType: null, supplyTypeOpen: true }),
+    );
+    const error: unknown = await service.submit(QID, VID, BODY, 'key-1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UnprocessableEntityException);
+    expect((error as UnprocessableEntityException).getResponse()).toMatchObject({
+      code: 'supply_type_required',
+    });
+    expect(store.lines).not.toHaveBeenCalled();
+    expect(pricing.priceVersion).not.toHaveBeenCalled();
+    expect(approvals.preview).not.toHaveBeenCalled();
+    expect(updateVersioned).not.toHaveBeenCalled();
+  });
+
+  it('submits an untyped quotation whose type is frozen by earlier history (pre-classification)', async () => {
+    const { service, approvals } = setup(head({}, { supplyType: null, supplyTypeOpen: false }));
+    fakeUpdateVersioned(versionRow());
+    await service.submit(QID, VID, BODY, 'key-1');
+    expect(approvals.submit).toHaveBeenCalled();
   });
 
   it('is a 409 for a stale expectedVersion, before the approvals engine', async () => {

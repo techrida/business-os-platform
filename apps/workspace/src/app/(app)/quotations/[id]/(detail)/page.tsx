@@ -403,7 +403,7 @@ export default async function QuotationDetailPage({
         </Alert>
       ) : null}
 
-      <div className={styles.columns}>
+      <div className={`${styles.columns} ${styles.mainAndRail}`}>
         <div className={`${styles.stack} ${styles.revisionStack}`}>
           {view !== null ? (
             <>
@@ -432,6 +432,7 @@ export default async function QuotationDetailPage({
                 </div>
               ) : null}
               <QuotationContents
+                supplyType={quotation.supplyType}
                 version={view}
                 paymentTermsName={paymentTermsName}
                 numberSystems={numberSystems}

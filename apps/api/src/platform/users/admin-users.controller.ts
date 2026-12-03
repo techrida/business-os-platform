@@ -55,6 +55,14 @@ function canChangeStatus(): boolean {
   return caller.orgKind === 'staff' && caller.grants.get(STATUS_PERMISSION) === 'all';
 }
 
+const INVITE_PERMISSION = 'admin.users.invite';
+
+// Cancelling an invite takes the grant that sends one, at any scope, as inviting does.
+function canCancelInvite(): boolean {
+  const caller = principal();
+  return caller.orgKind === 'staff' && caller.grants.has(INVITE_PERMISSION);
+}
+
 const Roles = z.array(RoleKeySchema).max(20);
 const InviteBody = z.object({
   email: emailInput(320),
@@ -138,6 +146,8 @@ export class AdminUsersController {
       ...(await this.users.summary(scope)),
       canSendPasswordReset: canSendPasswordReset(),
       canChangeStatus: canChangeStatus(),
+      canCancelInvite: canCancelInvite(),
+      canCancelInviteWithRoles: canCancelInvite() && principal().grants.has('admin.roles.write'),
     };
   }
 
@@ -212,6 +222,31 @@ export class AdminUsersController {
     await this.authz.invalidate(scope.tenantId, scope.organizationId);
   }
 
+  /**
+   * POST /v1/admin/users/:id/cancel-invite: deletes an invite nobody accepted (the ZITADEL user and the row). 204 on
+   * success, also on a retry after a partial failure or after a success that kept the row closed; 409 invite_accepted
+   * once the person accepted; 404 for anyone who is not a staff user of the tenant, which includes a row an earlier
+   * cancel deleted.
+   */
+  @Post(':id/cancel-invite')
+  @HttpCode(204)
+  @Can(INVITE_PERMISSION)
+  async cancelInvite(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    if (!canCancelInvite()) throw new ForbiddenException('Forbidden');
+    const { scope, actor } = requestTx();
+    await zitadelCall(() =>
+      this.users.cancelInvite(scope, actor, id, async (tx, { carriesRoles }) => {
+        await assertLiveGrant(tx, this.liveGrants, scope, actor, INVITE_PERMISSION);
+        // Sending an invite with roles needs admin.roles.write, so cancelling one does too.
+        if (carriesRoles) {
+          this.authz.assert('admin.roles.write');
+          await assertLiveGrant(tx, this.liveGrants, scope, actor, 'admin.roles.write');
+        }
+      }),
+    );
+    await this.authz.invalidate(scope.tenantId, scope.organizationId);
+  }
+
   @Post(':id/password-reset')
   @HttpCode(204)
   @Can(RESET_PERMISSION)
@@ -222,7 +257,7 @@ export class AdminUsersController {
   }
 
   @Post('invite')
-  @Can('admin.users.invite')
+  @Can(INVITE_PERMISSION)
   async invite(@Body() body: unknown): Promise<{ userId: string }> {
     const { departmentId, level, ...invite } = parse(InviteBody, body, 'invite');
     const placement =

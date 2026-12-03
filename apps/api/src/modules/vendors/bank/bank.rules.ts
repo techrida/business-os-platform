@@ -1,7 +1,7 @@
 // Pure rules of the vendor bank accounts (P4 unit V2, AD9): how an account number is normalised before it is
 // encrypted and fingerprinted, the AAD that binds a ciphertext to its row, the DTO that shows the last four digits
 // only, and the errors the service answers with. No I/O here, so the unit test covers every rule.
-import { type VendorBankAccountDto } from '@bos/contracts';
+import { type BankAccountCapabilities, type VendorBankAccountDto } from '@bos/contracts';
 import { type vendorBankAccounts } from '@bos/db';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 
@@ -66,6 +66,20 @@ export function toBankAccountDto(row: BankAccountRow): VendorBankAccountDto {
     proposedVia: row.proposedVia,
     verifiedAt: null,
   };
+}
+
+/**
+ * What `userId` may do on `row` now, given whether they hold `vendor.bank.verify` on its vendor. The proposer is
+ * never offered Verify (the service answers 403 `separation_of_duties`); `verifyBlockedBySod` tells the screen why.
+ */
+export function bankAccountCapabilities(
+  row: Pick<BankAccountRow, 'status' | 'proposedBy'>,
+  userId: string,
+  mayVerify: boolean,
+): BankAccountCapabilities {
+  const decidable = row.status === 'proposed' && mayVerify;
+  const isProposer = row.proposedBy === userId;
+  return { verify: decidable && !isProposer, verifyBlockedBySod: decidable && isProposer };
 }
 
 /** What a payment request (A2) copies from the vendor's verified account. No number, no ciphertext. */

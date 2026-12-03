@@ -89,6 +89,7 @@ beforeEach(() => {
       createdAt: null,
     });
     z.grants.set(user.zitadelUserId, [user.dto.role]);
+    z.enrolled.add(user.zitadelUserId);
   }
   session = {
     org,
@@ -161,6 +162,49 @@ describe('company user management', () => {
     );
   });
 
+  it('re-sends the invite to an unmirrored ZITADEL user who never enrolled, and mirrors them invited', async () => {
+    // An earlier invite created the person in ZITADEL, then died before the database write.
+    z.users.set('z-orphan', {
+      id: 'z-orphan',
+      orgId: org.zitadelOrgId,
+      email: body.email,
+      status: 'active',
+      displayName: 'Dev Sharma',
+      createdAt: null,
+    });
+
+    await service.invite(body, 'key');
+
+    expect(z.calls).not.toContain('createHuman');
+    expect(z.invites).toEqual(['z-orphan']);
+    expect(session.finishInvite).toHaveBeenCalledWith(
+      'key',
+      { ...body, partyId: p.partyId },
+      expect.objectContaining({ zitadelUserId: 'z-orphan', status: 'invited' }),
+    );
+  });
+
+  it('sends no invite to an unmirrored ZITADEL user who already enrolled, and mirrors them active', async () => {
+    z.users.set('z-enrolled', {
+      id: 'z-enrolled',
+      orgId: org.zitadelOrgId,
+      email: body.email,
+      status: 'active',
+      displayName: 'Dev Sharma',
+      createdAt: null,
+    });
+    z.enrolled.add('z-enrolled');
+
+    await service.invite(body, 'key');
+
+    expect(z.invites).toEqual([]);
+    expect(session.finishInvite).toHaveBeenCalledWith(
+      'key',
+      { ...body, partyId: p.partyId },
+      expect.objectContaining({ zitadelUserId: 'z-enrolled', status: 'active' }),
+    );
+  });
+
   it('rejects changing role by re-inviting an existing admin', async () => {
     await expect(service.invite({ ...body, email: admin.dto.email }, 'key')).rejects.toBeInstanceOf(
       ConflictException,
@@ -185,6 +229,39 @@ describe('company user management', () => {
       colleague,
       'customer_admin',
       'inactive',
+      expect.any(Array),
+    );
+  });
+
+  it('enables a disabled colleague who never enrolled as invited, so their invitation can still be cancelled', async () => {
+    const disabled = { ...colleague, status: 'inactive' as const };
+    records = [admin, disabled];
+    z.users.get(colleague.zitadelUserId)!.status = 'inactive';
+    z.enrolled.delete(colleague.zitadelUserId);
+
+    await service.update(colleague.dto.id, { status: 'active' });
+
+    expect(z.statusCalls).toEqual(['reactivate:z-colleague']);
+    expect(session.finishUpdate).toHaveBeenCalledWith(
+      disabled,
+      colleague.dto.role,
+      'invited',
+      expect.any(Array),
+    );
+  });
+
+  it('keeps a never-enrolled colleague invited on a retry after ZITADEL was already reactivated', async () => {
+    const disabled = { ...colleague, status: 'inactive' as const };
+    records = [admin, disabled];
+    z.enrolled.delete(colleague.zitadelUserId);
+
+    await service.update(colleague.dto.id, { status: 'active' });
+
+    expect(z.statusCalls).toEqual([]);
+    expect(session.finishUpdate).toHaveBeenCalledWith(
+      disabled,
+      colleague.dto.role,
+      'invited',
       expect.any(Array),
     );
   });
@@ -270,5 +347,81 @@ describe('company user management', () => {
       message: 'The company must keep an active customer admin',
     });
     expect(z.statusCalls).toEqual([]);
+  });
+
+  describe('an invited user ZITADEL already reports as active', () => {
+    // ZITADEL v4.20.8 projects a user made by v2 CreateUser as USER_STATE_ACTIVE from the start; nothing marks an
+    // open invite in its state. Only the local row knows the person has not signed in yet.
+    const invitee = {
+      dto: {
+        ...colleague.dto,
+        id: 'invitee',
+        email: 'invitee@acme.test',
+        status: 'invited',
+      },
+      zitadelUserId: 'z-invitee',
+      status: 'invited',
+    } satisfies CompanyUser;
+
+    beforeEach(() => {
+      records = [admin, colleague, invitee];
+      z.users.set(invitee.zitadelUserId, {
+        id: invitee.zitadelUserId,
+        orgId: org.zitadelOrgId,
+        email: invitee.dto.email,
+        status: 'active',
+        displayName: invitee.dto.displayName,
+        createdAt: null,
+      });
+      z.grants.set(invitee.zitadelUserId, ['customer_user']);
+    });
+
+    it('keeps them invited when their role changes', async () => {
+      const result = await service.update(invitee.dto.id, { role: 'customer_admin' });
+
+      expect(z.grants.get(invitee.zitadelUserId)).toEqual(['customer_admin']);
+      expect(session.finishUpdate).toHaveBeenCalledWith(
+        invitee,
+        'customer_admin',
+        'invited',
+        expect.any(Array),
+      );
+      expect(result).toMatchObject({ role: 'customer_admin', status: 'invited' });
+    });
+
+    it.each(['active', 'disabled'] as const)(
+      'refuses status %s until they accept the invite, and calls ZITADEL for nothing',
+      async (status) => {
+        await expect(service.update(invitee.dto.id, { status })).rejects.toBeInstanceOf(
+          ConflictException,
+        );
+        expect(z.statusCalls).toEqual([]);
+        expect(z.setGrantsCalls).toEqual([]);
+        expect(session.finishUpdate).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses reactivating one deactivated in ZITADEL before they accepted', async () => {
+      z.users.get(invitee.zitadelUserId)!.status = 'inactive';
+
+      await expect(service.update(invitee.dto.id, { status: 'active' })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(z.statusCalls).toEqual([]);
+      expect(session.finishUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  it('keeps an active user active when only their role changes', async () => {
+    const result = await service.update(colleague.dto.id, { role: 'customer_admin' });
+
+    expect(z.statusCalls).toEqual([]);
+    expect(session.finishUpdate).toHaveBeenCalledWith(
+      colleague,
+      'customer_admin',
+      'active',
+      expect.any(Array),
+    );
+    expect(result).toMatchObject({ role: 'customer_admin', status: 'active' });
   });
 });

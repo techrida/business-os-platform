@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Tooltip } from '@/components/ui/tooltip';
 import { displayFormat } from '@/lib/display';
 
 import { MilestoneSignoffDialog } from './milestone-signoff-dialog';
@@ -46,6 +45,8 @@ export function ProjectMilestones({
   onSignedOff: (item: PortalProjectMilestone) => void;
 }) {
   const [selected, setSelected] = useState<string>();
+  // Closed for good once its grant goes: a later refresh that restores the grant does not reopen it, empty.
+  if (selected !== undefined && !(canSignOff && !completed)) setSelected(undefined);
   const milestone = milestones.find((item) => item.id === selected);
   return (
     <div className={s.stack}>
@@ -77,21 +78,14 @@ export function ProjectMilestones({
             </ul>
           )}
           {!completed &&
+            canSignOff &&
             item.requiresCustomerSignOff &&
             item.status !== 'accepted' &&
             item.status !== 'cancelled' && (
               <div>
-                {canSignOff ? (
-                  <Button size="small" onClick={() => setSelected(item.id)}>
-                    Sign off
-                  </Button>
-                ) : (
-                  <Tooltip content="Only a company administrator can sign off milestones.">
-                    <Button size="small" variant="secondary" aria-disabled="true">
-                      Sign off
-                    </Button>
-                  </Tooltip>
-                )}
+                <Button size="small" onClick={() => setSelected(item.id)}>
+                  Sign off
+                </Button>
               </div>
             )}
         </Card>

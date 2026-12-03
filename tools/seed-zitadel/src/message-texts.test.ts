@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  BOS_MESSAGE_TEXTS,
+  MESSAGE_ARGS,
+  MESSAGE_TEXT_FIELDS,
+  MESSAGE_TEXT_TYPES,
+  brandedMessageText,
+  type MessageText,
+} from './message-texts.js';
+
+const entries = MESSAGE_TEXT_TYPES.flatMap((type) =>
+  MESSAGE_TEXT_FIELDS.map((field) => [type, field, BOS_MESSAGE_TEXTS[type][field]] as const),
+);
+
+describe('Business OS message texts', () => {
+  it.each(entries)('%s.%s never mentions ZITADEL or ApplicationName', (_type, _field, value) => {
+    expect(value).not.toMatch(/zitadel|ApplicationName/i);
+  });
+
+  it.each(entries)('%s.%s is not empty (the PUT would delete it)', (_type, _field, value) => {
+    expect(value.trim()).not.toBe('');
+  });
+
+  it.each(entries)(
+    '%s.%s uses only placeholders ZITADEL fills for that message',
+    (type, _field, value) => {
+      const used = [...value.matchAll(/\{\{\s*\.(\w+)\s*\}\}/g)].map((m) => m[1]);
+      for (const name of used) expect(MESSAGE_ARGS[type]).toContain(name);
+      // Anything template-like that is not a plain {{.Name}} would be a typo ZITADEL cannot render.
+      expect(value.replace(/\{\{\s*\.\w+\s*\}\}/g, '')).not.toMatch(/\{\{|\}\}/);
+    },
+  );
+
+  it.each(MESSAGE_TEXT_TYPES)(
+    '%s subject and title carry no quotes (sent outside the HTML escaping)',
+    (type) => {
+      expect(BOS_MESSAGE_TEXTS[type].subject).not.toMatch(/['"’]/);
+      expect(BOS_MESSAGE_TEXTS[type].title).not.toMatch(/['"’]/);
+    },
+  );
+
+  it('keeps the code a user may have to type: Code where ZITADEL shows one, OTP for the email OTP', () => {
+    for (const type of ['init', 'passwordreset', 'verifyemail', 'verifyphone'] as const) {
+      expect(BOS_MESSAGE_TEXTS[type].text).toContain('{{.Code}}');
+    }
+    expect(BOS_MESSAGE_TEXTS.verifyemailotp.text).toContain('{{.OTP}}');
+    expect(BOS_MESSAGE_TEXTS.domainclaimed.text).toContain('{{.TempUsername}}');
+  });
+});
+
+describe('brandedMessageText', () => {
+  const builtIn: MessageText = {
+    title: 'Invitation to {{.ApplicationName}}',
+    preHeader: 'Invitation to {{.ApplicationName}}',
+    subject: 'Invitation to {{.ApplicationName}}',
+    greeting: 'Hello {{.DisplayName}},',
+    text: 'Your user has been invited to {{.ApplicationName}}.',
+    buttonText: 'Accept invite',
+    footerText: '',
+  };
+
+  it('replaces built-in, empty and earlier Business OS values, keeps the rest', () => {
+    const current: MessageText = {
+      ...builtIn,
+      preHeader: '',
+      buttonText: 'Business OS',
+      text: 'Join Techrida on Business OS.',
+    };
+    expect(brandedMessageText('invite_user', current, builtIn)).toEqual({
+      ...BOS_MESSAGE_TEXTS.invite_user,
+      text: 'Join Techrida on Business OS.',
+    });
+  });
+
+  it('is stable: applying it to its own result changes nothing', () => {
+    const once = brandedMessageText('invite_user', builtIn, builtIn);
+    expect(brandedMessageText('invite_user', once, builtIn)).toEqual(once);
+  });
+});

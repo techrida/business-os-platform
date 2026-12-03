@@ -68,6 +68,7 @@ export function EvidenceDialog({
   return (
     <PortalDialog
       open
+      closeOnOutsideClick={false}
       onClose={close}
       title="Upload evidence"
       description={`Share delivery evidence for ${projectName}.`}

@@ -226,6 +226,11 @@ export async function changeUserStatus(
   await request(session, 'POST', `/v1/admin/users/${seg(userId)}/${action}`);
 }
 
+/** Cancels an invitation nobody accepted: 204, or 409 `invite_accepted` once the person accepted. */
+export async function cancelUserInvite(session: Session, userId: string): Promise<void> {
+  await request(session, 'POST', `/v1/admin/users/${seg(userId)}/cancel-invite`);
+}
+
 /** People flagged for identity review, with why and when (FU8). Needs the company-wide account grant. */
 export function listFlaggedUsers(session: Session) {
   return requestParsed(session, 'GET', '/v1/admin/users/identity-review', FlaggedUsersSchema);

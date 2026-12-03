@@ -369,6 +369,22 @@ test('api and worker reach ZITADEL internally with the public Host, and the publ
   );
 });
 
+test('the public auth host sends ZITADEL email links it does not serve (console, v1 login) to the workspace', () => {
+  // "Password changed" links to /ui/console and "domain claimed" to /ui/login; ZITADEL has no setting for either.
+  const restricted = readFileSync(join(repo, 'infra/caddy/auth-restricted.caddy'), 'utf8');
+  const matcher = restricted.match(/^@email_links path (.+)$/m);
+  assert.ok(matcher, 'an @email_links matcher');
+  const paths = matcher[1].trim().split(/\s+/);
+  for (const path of ['/ui/console', '/ui/console/', '/ui/login', '/ui/login/login']) {
+    assert.ok(caddyPathMatches(paths, path), `${path} is redirected`);
+  }
+  for (const path of ['/ui/consolex', '/ui/v2/login/loginname', '/oauth/v2/token']) {
+    assert.equal(caddyPathMatches(paths, path), false, `${path} is not redirected`);
+  }
+  assert.match(restricted, /^redir @email_links https:\/\/\{\$APP_HOST\}\/ 302$/m);
+  assert.match(svc(base, 'caddy').environment?.APP_HOST ?? '', /APP_HOST/);
+});
+
 test('prod api takes the optional Postal public key; nothing generates a Postal secret', () => {
   // Postal signs its bounce webhook with its own RSA key; the api verifies it with the public half, pasted from
   // Postal by the operator. Optional, so a deploy without Postal starts (the hook then answers 401).

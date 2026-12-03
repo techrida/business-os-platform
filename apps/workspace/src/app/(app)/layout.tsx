@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
@@ -11,15 +12,13 @@ import { WebVitals } from '@/components/web-vitals';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { getNumberSystems } from '@/lib/display-settings';
 import { getMeOrNull, permissionsFrom } from '@/lib/live-permissions';
-import { getSession } from '@/lib/session';
+import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
+import { getSession, signInPath } from '@/lib/session';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await getSession();
-  if (!session) {
-    // A server layout cannot see the URL without a proxy, and in P0 this group only holds `/`.
-    // When P1 adds more pages here, send each page's own path (pages can call redirect too).
-    redirect('/auth/login?returnTo=%2F');
-  }
+  // The layout cannot see the URL; the proxy hands it the path that was asked for.
+  if (!session) redirect(signInPath((await headers()).get(REQUESTED_PATH_HEADER)));
   // The API is the authority on org kind (it came from /v1/me at login). Customer and vendor
   // users have a valid session but no business here.
   if (session.orgKind !== 'staff') redirect('/staff-only');
@@ -59,7 +58,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           permissions={permissionsFrom(me, session.roles)}
         />
         <ShellMain>
-          <Header roles={session.roles} />
+          <Header roles={session.roles} name={displayName} />
           <NumberSystemProvider value={numberSystems}>{children}</NumberSystemProvider>
         </ShellMain>
       </ShellCountsProvider>

@@ -1044,3 +1044,10 @@ describe('quotation detail page: fetch stages', () => {
     expect(mocks.getMe).toHaveBeenCalledTimes(1);
   });
 });
+
+it('lays the revision and the history side out as a wide main column and a right rail', async () => {
+  const html = await render();
+  // The class carries the 2fr / 1fr grid (layout-css.test.ts); the revision comes first in the markup.
+  expect(html).toMatch(/class="[^"]*columns[^"]*mainAndRail[^"]*"/);
+  expect(html.indexOf('revisionStack')).toBeLessThan(html.indexOf('historyStack'));
+});

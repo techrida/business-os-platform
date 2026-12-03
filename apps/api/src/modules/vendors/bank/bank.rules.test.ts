@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   bankAccountAad,
+  bankAccountCapabilities,
   evidenceIsClean,
   normalizeAccountNumber,
   proposerCannotVerify,
@@ -151,5 +152,34 @@ describe('proposerCannotVerify', () => {
     const e = proposerCannotVerify();
     expect(e).toBeInstanceOf(ForbiddenException);
     expect(e.getResponse()).toMatchObject({ reason: 'separation_of_duties' });
+  });
+});
+
+describe('bankAccountCapabilities', () => {
+  const proposer = row().proposedBy;
+  const other = '4b6f8a52-6c1a-4f43-9a8e-0f3e3a3b2c11';
+
+  it('offers Verify to a holder of the grant who did not propose the account', () => {
+    expect(bankAccountCapabilities(row(), other, true)).toEqual({
+      verify: true,
+      verifyBlockedBySod: false,
+    });
+  });
+
+  it('withholds Verify from the proposer, even with the grant, and says why', () => {
+    expect(bankAccountCapabilities(row(), proposer, true)).toEqual({
+      verify: false,
+      verifyBlockedBySod: true,
+    });
+  });
+
+  it('offers nothing without the grant, or once the account is no longer proposed', () => {
+    const none = { verify: false, verifyBlockedBySod: false };
+    expect(bankAccountCapabilities(row(), other, false)).toEqual(none);
+    expect(bankAccountCapabilities(row(), proposer, false)).toEqual(none);
+    for (const status of ['active', 'rejected', 'retired'] as const) {
+      expect(bankAccountCapabilities(row({ status }), other, true)).toEqual(none);
+      expect(bankAccountCapabilities(row({ status }), proposer, true)).toEqual(none);
+    }
   });
 });

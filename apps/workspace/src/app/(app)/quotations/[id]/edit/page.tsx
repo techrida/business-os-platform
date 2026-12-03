@@ -173,7 +173,8 @@ export default async function EditQuotationPage({
           versionId: version.id,
           expectedVersion: version.version,
         }}
-        initial={valuesFromVersion(version)}
+        classificationEligible={detail.classificationEligible}
+        initial={valuesFromVersion({ ...version, supplyType: quotation.supplyType })}
         context={<ContextCard customer={customer} opportunity={opportunity} />}
         contacts={lookups.contacts}
         createContact={
@@ -185,6 +186,7 @@ export default async function EditQuotationPage({
               }
             : null
         }
+        options={lookups.options}
         taxCodes={lookups.taxCodes}
         paymentTerms={lookups.paymentTerms}
         termPresets={lookups.termPresets}

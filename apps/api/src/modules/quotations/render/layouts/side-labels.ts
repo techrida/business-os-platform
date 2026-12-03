@@ -65,7 +65,7 @@ export const sideLabels: LayoutRenderer = (ctx) => {
   const body = `
   <div class="pad top">
     <section class="masthead">
-      <div>${title()}${kvTable(detailRows(ctx))}${statusBadge(ctx.view)}</div>
+      <div>${title(ctx)}${kvTable(detailRows(ctx))}${statusBadge(ctx.view)}</div>
       ${brandMark(ctx)}
     </section>
     ${cards(ctx)}

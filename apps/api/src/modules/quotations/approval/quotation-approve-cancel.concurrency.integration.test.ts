@@ -320,6 +320,7 @@ const requestOf = async (versionId: string) => {
 /** A submitted NPR 50,000 quotation whose accountant step is approved: finance decides the final step next. */
 async function awaitingFinalStep() {
   const body: CreateQuotationBody = {
+    supplyType: 'service',
     opportunityId: f.opportunityId,
     currency: 'NPR',
     issueDate: GOLDEN_ISSUE_DATE,

@@ -5,6 +5,8 @@ import { Button, LinkButton } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Tooltip } from '@/components/ui/tooltip';
 
+import { CancelInvite } from './cancel-invite';
+import { inviteAgainHref } from './invite-prefill';
 import { PasswordReset } from './password-reset';
 import { PictureEditor } from './picture-editor';
 import { RolesEditor } from './roles-editor';
@@ -12,7 +14,7 @@ import { StatusAction } from './status-actions';
 import styles from './users.module.css';
 
 /** The fixed slots of a directory row, left to right. Every row renders all of them, so the columns line up. */
-export type SlotId = 'picture' | 'roles' | 'access' | 'reset' | 'lock' | 'toggle';
+export type SlotId = 'picture' | 'roles' | 'access' | 'reset' | 'lock' | 'toggle' | 'cancel';
 
 export const ROW_SLOTS: readonly SlotId[] = [
   'picture',
@@ -21,6 +23,7 @@ export const ROW_SLOTS: readonly SlotId[] = [
   'reset',
   'lock',
   'toggle',
+  'cancel',
 ];
 
 /** What the caller may do on this page, the same for every row. */
@@ -31,6 +34,10 @@ export interface RowCapabilities {
   canSendPasswordReset: boolean;
   /** The summary's company-wide `canChangeStatus`, and the caller's own id is known. */
   canChangeStatus: boolean;
+  /** The summary's `canCancelInvite`. */
+  canCancelInvite: boolean;
+  /** The summary's `canCancelInviteWithRoles`: may also cancel an invitation that gives roles. */
+  canCancelInviteWithRoles: boolean;
   /** The caller's own user id, whose row takes no status action. */
   meId: string | null;
 }
@@ -166,15 +173,51 @@ export function RowActions({
     const toggle =
       locked || user.status === 'active'
         ? live('toggle', 'deactivate')
-        : user.status === 'inactive'
-          ? live('toggle', 'reactivate')
-          : off(
-              'toggle',
-              'Deactivate',
-              'Can’t deactivate a user who hasn’t accepted their invitation yet',
-            );
+        : user.inviteCancelled === true
+          ? off('toggle', 'Reactivate', 'Invitation was cancelled; invite them again.')
+          : user.status === 'inactive'
+            ? live('toggle', 'reactivate')
+            : off(
+                'toggle',
+                'Deactivate',
+                'Can’t deactivate a user who hasn’t accepted their invitation yet',
+              );
     return [lock, toggle];
   })();
+
+  const cancel = !can.canCancelInvite ? (
+    <Slot id="cancel" />
+  ) : user.inviteCancelled === true ? (
+    <Slot id="cancel">
+      <Tooltip content="Invite again" align="end">
+        <LinkButton
+          href={inviteAgainHref(user)}
+          variant="ghost"
+          size="small"
+          aria-label={`Invite ${label} again`}
+        >
+          <Icon name="mail" size={20} />
+        </LinkButton>
+      </Tooltip>
+    </Slot>
+  ) : user.status === 'invited' &&
+    ((user.roles.length === 0 && user.department === null) || can.canCancelInviteWithRoles) ? (
+    <Slot id="cancel">
+      <CancelInvite userId={user.id} name={user.displayName ?? user.email ?? name} label={label} />
+    </Slot>
+  ) : (
+    <Muted
+      id="cancel"
+      name={`Cancel invitation for ${label}`}
+      reason={
+        user.status === 'invited'
+          ? 'Only someone who can change roles can cancel an invitation that gives roles.'
+          : 'Only invitations that haven’t been accepted can be cancelled.'
+      }
+    >
+      <Icon name="x-circle" size={20} />
+    </Muted>
+  );
 
   return (
     <div className={styles.rowActions}>
@@ -200,6 +243,7 @@ export function RowActions({
       )}
       {reset}
       {status}
+      {cancel}
     </div>
   );
 }

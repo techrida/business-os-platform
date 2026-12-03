@@ -5,6 +5,7 @@ vi.mock('@/lib/oidc', () => ({ beginLogin: vi.fn() }));
 import { beginLogin } from '@/lib/oidc';
 import {
   developmentAccounts,
+  devSwitchReturnTo,
   localDevelopmentRequest,
   switchDevelopmentAccount,
 } from './accounts.server';
@@ -203,5 +204,90 @@ describe('development identity boundary', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(switchDevelopmentAccount('123')).rejects.toThrow('Unexpected login origin');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the page a dev account switch returns to', () => {
+  it('starts the login with the page to return to', async () => {
+    vi.mocked(beginLogin).mockRejectedValue(new Error('stop after beginLogin'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          result: [
+            {
+              userId: '123',
+              username: 'f2',
+              preferredLoginName: 'f2@test',
+              state: 'USER_STATE_ACTIVE',
+              human: {},
+            },
+          ],
+        }),
+      ),
+    );
+    await expect(switchDevelopmentAccount('123', '/inbox/ee82db59?tab=history')).rejects.toThrow(
+      'stop after beginLogin',
+    );
+    expect(beginLogin).toHaveBeenCalledWith({
+      prompt: 'login',
+      returnTo: '/inbox/ee82db59?tab=history',
+    });
+  });
+
+  it('keeps a same-origin path and query, and sends anything else to Overview', () => {
+    expect(devSwitchReturnTo('/inbox/ee82db59-bb56-4d73-898c-d0c1827d91ae?tab=history')).toBe(
+      '/inbox/ee82db59-bb56-4d73-898c-d0c1827d91ae?tab=history',
+    );
+    expect(devSwitchReturnTo('/invoices?status=draft&page=2')).toBe(
+      '/invoices?status=draft&page=2',
+    );
+    // A literal `%` in the path or query comes back as it was.
+    for (const kept of [
+      '/invoices?q=50%25',
+      '/files/100%25',
+      '/files/100%25?q=50%',
+      '/files/100%25%20complete',
+    ]) {
+      expect(devSwitchReturnTo(kept), kept).toBe(kept);
+    }
+    for (const unsafe of [
+      null,
+      '',
+      'inbox',
+      '//evil.test/x',
+      'https://evil.test/x',
+      'javascript:alert(1)',
+      '/\\evil.test',
+      '/%2F%2Fevil.test',
+      '/%252F%252Fevil.test',
+      '/%5Cevil.test',
+      '/a/..//evil.test',
+      '/\t/evil.test',
+      // Pages a switch must not land on: sign-in plumbing, the dev pages and the no-access screens.
+      '/auth/logout',
+      '/auth/callback?code=x',
+      '/dev/personas',
+      '/no-access',
+      '/staff-only',
+      // The same pages spelled with percent-encoding, which the router decodes.
+      '/%61uth/login',
+      '/%2561uth/login',
+      '/auth%2Flogin',
+      '/%64ev/personas',
+      '/no%2Daccess',
+      '/%25%36%31uth/login',
+      '/%61uth/login?q=50%',
+      '/%2F%2Fevil.test?q=50%25',
+      '/x/..%2fauth/login',
+      '/x/..%252fdev/personas',
+      // Reached only by decoding, normalising and decoding again.
+      '/x%252fy/%252e%252e/%2561uth/login',
+      '/x%252fy/%252e%252e/%2564ev/personas',
+      '/x%252fy/%252e%252e/no%252daccess',
+      '/x%252fy/%252e%252e/staff%252donly',
+    ]) {
+      expect(devSwitchReturnTo(unsafe), String(unsafe)).toBe('/');
+    }
   });
 });

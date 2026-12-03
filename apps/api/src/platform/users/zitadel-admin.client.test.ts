@@ -443,6 +443,70 @@ describe('lockUser and unlockUser (F1-Q5)', () => {
   });
 });
 
+describe('hasSignInMethod', () => {
+  it('posts { userId } to ListAuthenticationMethodTypes and is true when ZITADEL lists any method', async () => {
+    answers.push({
+      status: 200,
+      body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_PASSWORD'] },
+    });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(true);
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/ListAuthenticationMethodTypes',
+        body: { userId: 'u-1' },
+      },
+    ]);
+  });
+
+  it('is true for a user who can sign in only through an external identity provider', async () => {
+    answers.push({ status: 200, body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_IDP'] } });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(true);
+  });
+
+  it('is false for an invitee with no method (ZITADEL leaves the list out)', async () => {
+    answers.push({ status: 200, body: { details: { totalResult: '0' } } });
+
+    await expect(client().hasSignInMethod('u-1')).resolves.toBe(false);
+  });
+});
+
+describe('deleteUser (cancel invitation)', () => {
+  it('posts { userId } to DeleteUser', async () => {
+    await client().deleteUser('u-1');
+
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/DeleteUser', body: { userId: 'u-1' } },
+    ]);
+    expect(sent[0]?.method).toBe('POST');
+  });
+
+  it('resolves when ZITADEL answers 404: the user is already gone', async () => {
+    answers.push({ status: 404, body: { code: 'not_found', message: 'User could not be found' } });
+
+    await expect(client().deleteUser('u-1')).resolves.toBeUndefined();
+  });
+
+  it('throws any other refusal as a ZitadelHttpError with the status', async () => {
+    answers.push({ status: 403, body: { code: 'permission_denied', message: 'no' } });
+
+    await expect(client().deleteUser('u-1')).rejects.toBeInstanceOf(ZitadelHttpError);
+    answers.push({ status: 500, body: {} });
+    await expect(client().deleteUser('u-1')).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('starts no request once the operation deadline has passed', async () => {
+    await expect(
+      runWithOperationDeadline(5, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        return client().deleteUser('u-1');
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('ensureOrgLockoutPolicy (F1-Q4)', () => {
   const WANT = { maxPasswordAttempts: 5, maxOtpAttempts: 5 };
   const PATH = '/management/v1/policies/lockout';
@@ -613,5 +677,80 @@ describe('operation deadline (round 4)', () => {
       runWithOperationDeadline(40, () => c.setGrants('u-1', 'o-1', ['finance'])),
     ).rejects.toMatchObject({ status: 503 });
     expect(calls.some((x) => /CreateAuthorization/.test(x.path))).toBe(false);
+  });
+});
+
+describe('email links go to Login V2 (PROD-U18)', () => {
+  // The public auth host only serves /ui/v2/login; ZITADEL's own fallback for an invite is the v1 /ui/login page.
+  function publicClient(): ZitadelAdminClient {
+    return new ZitadelAdminClient({
+      ZITADEL_API_URL: 'https://auth.example.test/',
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+    } as CoreConfig);
+  }
+  beforeEach(() => {
+    vi.stubGlobal('fetch', (url: string, init: { body?: string }) => {
+      calls.push({
+        path: url.replace('https://auth.example.test', ''),
+        body: init.body === undefined ? {} : (JSON.parse(init.body) as Record<string, unknown>),
+      });
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+  });
+
+  it('sends the invite with a Login V2 verify link (invite=true) on the auth host', async () => {
+    await publicClient().sendInviteCode('u-1');
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.createInviteCode,
+        body: {
+          userId: 'u-1',
+          sendCode: {
+            applicationName: 'Business OS',
+            urlTemplate:
+              'https://auth.example.test/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('sends the password reset with a Login V2 password/set link on the auth host', async () => {
+    await publicClient().sendPasswordReset('u-1');
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.passwordReset,
+        body: {
+          userId: 'u-1',
+          sendLink: {
+            notificationType: 'NOTIFICATION_TYPE_Email',
+            urlTemplate:
+              'https://auth.example.test/ui/v2/login/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('leaves out a link ZITADEL would refuse as over 200 characters, as before', async () => {
+    // ZITADEL v4.20.8 caps url_template at 200 characters; a hostname may be longer than the room that leaves.
+    const host = `${'a'.repeat(60)}.${'b'.repeat(60)}.example.test`;
+    const longHost = new ZitadelAdminClient({
+      ZITADEL_API_URL: `https://${host}/`,
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+    } as CoreConfig);
+    vi.stubGlobal('fetch', (url: string, init: { body?: string }) => {
+      calls.push({
+        path: url.replace(`https://${host}`, ''),
+        body: init.body === undefined ? {} : (JSON.parse(init.body) as Record<string, unknown>),
+      });
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+    await longHost.sendInviteCode('u-1');
+    await longHost.sendPasswordReset('u-1');
+    expect(calls.map((c) => c.body)).toEqual([
+      { userId: 'u-1', sendCode: { applicationName: 'Business OS' } },
+      { userId: 'u-1', sendLink: { notificationType: 'NOTIFICATION_TYPE_Email' } },
+    ]);
   });
 });

@@ -7,6 +7,7 @@
 //     material, always immutable, or listed as updatable after submit (a new column must be classified).
 // No database needed: this reads the migration file.
 // Run with: pnpm --filter @bos/db exec vitest run src/quotations-schema.test.ts
+import { addClassificationShape } from './testing/classification-shape.js';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
@@ -142,6 +143,7 @@ function parseSql(text: string): Map<string, Shape> {
   )) {
     shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
   }
+  addClassificationShape(tables);
   return tables;
 }
 

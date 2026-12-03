@@ -236,7 +236,7 @@ export class UserStatusService {
     action: UserStatusAction,
     assertAccess?: (tx: DbTransaction) => Promise<void>,
   ): Promise<void> {
-    const { target, plan, idpOrgId, removesFounder } = await withTx(
+    const { target, plan, idpOrgId, removesFounder, mayReopen } = await withTx(
       this.db,
       scope,
       actor,
@@ -257,10 +257,20 @@ export class UserStatusService {
           plan: planned,
           idpOrgId: org.idpOrgId,
           removesFounder: founder,
+          mayReopen: action === 'reactivate' && (await this.store.mayReopenAsInvite(tx, found.id)),
         };
       },
       READ_ONLY,
     );
+
+    // A person deactivated before they accepted their invite has no sign-in method: reactivated, they are an open invite
+    // again, so the row goes back to invited (and their invitation can still be cancelled). Never a Founder or anyone
+    // who has made a request. Read before ZITADEL changes.
+    const reopensInvite =
+      mayReopen &&
+      !(await this.zitadel.hasSignInMethod(target.zitadelUserId)) &&
+      // A service (machine) user never signs in, so it has no method either; it is never an invitation.
+      (await this.zitadel.getUser(target.zitadelUserId))?.machine !== true;
 
     await this.runSteps(scope, actor, plan, target, action, removesFounder);
 
@@ -297,11 +307,12 @@ export class UserStatusService {
             if (!canUpgradeTimedLock) throw userChangedConflict();
           }
           const verified = await this.guardAndPlan(tx, scope.tenantId, actor, current, action);
+          const to = reopensInvite ? 'invited' : verified.to;
           const before = { status: current.status, lockReason: current.lockReason ?? null };
           await this.store.updateUser(tx, current.id, {
             email: current.email,
             displayName: current.displayName,
-            status: verified.to,
+            status: to,
             ...(verified.lock === undefined ? {} : { lock: verified.lock }),
           });
           // Every process drops its cached principals at once, so a deactivated person is refused on their next request.
@@ -312,7 +323,7 @@ export class UserStatusService {
             entityId: current.id,
             before,
             after: {
-              status: verified.to,
+              status: to,
               lockReason:
                 verified.lock === undefined ? before.lockReason : (verified.lock?.reason ?? null),
             },
@@ -344,6 +355,13 @@ export class UserStatusService {
       throw new ConflictException({
         code: 'own_account',
         message: `You cannot ${VERBS[action]} your own account.`,
+      });
+    }
+    // A cancelled invitation deleted the ZITADEL user and kept this row closed: there is no one to reactivate.
+    if (action === 'reactivate' && target.inviteCancelled === true) {
+      throw new ConflictException({
+        code: 'invite_cancelled',
+        message: 'Invitation was cancelled; invite them again.',
       });
     }
     if (!plan) {

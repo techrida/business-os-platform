@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 import type {
   PaymentPromiseList,
   PaymentPromiseListItem,
-  PaymentPromiseRecordBlock,
   PaymentPromiseStatus,
 } from '@bos/contracts';
 import type { CustomerDateFormat } from '@bos/locale';
 
 import { todayInKathmandu } from '@/app/(app)/settings/format';
 import { Badge } from '@/components/ui/badge';
+import { CappedList } from '@/components/ui/capped-list';
 import { Panel } from '@/components/ui/panel';
 import { when } from '@/lib/kernel-format';
 
@@ -25,10 +25,10 @@ const STATUS: Record<
   replaced: { label: 'Replaced', tone: 'neutral' },
 };
 
-const BLOCKED: Record<PaymentPromiseRecordBlock, string> = {
-  no_permission: 'Your roles do not include recording promises to pay.',
-  invoice_not_open: 'Nothing is owed on this invoice, so it cannot take a promise to pay.',
-};
+const NOT_OPEN = 'Nothing is owed on this invoice, so it cannot take a promise to pay.';
+
+/** Earlier promises shown on the card; the rest open from View all, so the card's height stays bounded. */
+const HISTORY_SHOWN = 3;
 
 /** "Recorded by Asha Rai, 12 Nov 2026, 10:30"; a user without a display name stays unnamed. */
 function recorded(item: PaymentPromiseListItem, dateFormat: CustomerDateFormat | undefined) {
@@ -63,7 +63,6 @@ export function PromiseCard({
 
   return (
     <Panel
-      as="aside"
       title="Promise to pay"
       actions={
         can.record ? (
@@ -87,27 +86,46 @@ export function PromiseCard({
         ) : (
           <p className={styles.meta}>No open promise to pay.</p>
         )}
-        {!can.record && can.reason !== null ? (
-          <PromiseBlocked reason={BLOCKED[can.reason]} />
+        {/* A role without the grant sees no button at all; a closed invoice says why it takes none. */}
+        {!can.record && can.reason === 'invoice_not_open' ? (
+          <PromiseBlocked reason={NOT_OPEN} />
         ) : null}
         {history.length > 0 ? (
-          <section aria-label="Earlier promises">
+          <section aria-label="Earlier promises" className={styles.earlier}>
             <h3 className={styles.heading}>Earlier promises</h3>
-            <ul className={styles.history}>
-              {history.map((p) => {
-                const status = STATUS[p.status as keyof typeof STATUS];
-                return (
-                  <li key={p.id} className={styles.item}>
-                    <div className={styles.itemHead}>
-                      <Badge tone={status.tone}>{status.label}</Badge>
-                      <span>Promised for {day(p.promisedDate)}</span>
-                    </div>
-                    {p.note !== null ? <p className={styles.note}>{p.note}</p> : null}
-                    <p className={styles.meta}>{recorded(p, dateFormat)}</p>
-                  </li>
-                );
-              })}
-            </ul>
+            <CappedList
+              title="Earlier promises to pay"
+              limit={HISTORY_SHOWN}
+              size="medium"
+              items={history}
+            >
+              {(shown, inDialog) => (
+                <ul
+                  className={
+                    // Notes are cut short only where View all shows them in full.
+                    !inDialog && history.length > HISTORY_SHOWN
+                      ? `${styles.earlierList} ${styles.clamped}`
+                      : styles.earlierList
+                  }
+                >
+                  {shown.map((p) => {
+                    const status = STATUS[p.status as keyof typeof STATUS];
+                    return (
+                      <li key={p.id}>
+                        <div className={styles.item}>
+                          <div className={styles.itemHead}>
+                            <Badge tone={status.tone}>{status.label}</Badge>
+                            <span>Promised for {day(p.promisedDate)}</span>
+                          </div>
+                          {p.note !== null ? <p className={styles.note}>{p.note}</p> : null}
+                          <p className={styles.meta}>{recorded(p, dateFormat)}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </CappedList>
           </section>
         ) : null}
       </div>

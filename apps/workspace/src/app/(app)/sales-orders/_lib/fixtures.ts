@@ -54,6 +54,7 @@ export function salesOrderDetail(
 ): SalesOrderDetail {
   return SalesOrderDetailSchema.parse({
     order: {
+      supplyType: null,
       id: IDS.order,
       number: 'SO-2083/84-00001',
       fiscalYear: '2083/84',
@@ -80,6 +81,9 @@ export function salesOrderDetail(
     lines: over.lines ?? [
       {
         lineNo: 1,
+        kind: null,
+        hsCode: null,
+        hsDescription: null,
         catalogItemId: null,
         description: 'Website build',
         uom: 'job',

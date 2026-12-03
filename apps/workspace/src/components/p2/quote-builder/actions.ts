@@ -1,5 +1,6 @@
 'use server';
 
+import { salesLineErrors } from '@/lib/sales-line-errors';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -124,9 +125,10 @@ export async function previewQuoteAction(input: {
 // Save the draft (explicit)
 // ---------------------------------------------------------------------------------------------
 
-export type SaveInput =
+export type SaveInput = (
   | { mode: 'create'; opportunityId: string; idempotencyKey: string; values: BuilderValues }
-  | (Ref & { mode: 'update'; expectedVersion: number; values: BuilderValues });
+  | (Ref & { mode: 'update'; expectedVersion: number; values: BuilderValues })
+) & { hsMode?: 'off' | 'optional' | 'required' | undefined };
 
 /**
  * A saved draft. A create also returns the new quotation's id, and the builder moves to its editor once
@@ -151,7 +153,7 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
   const blocked = scheduleFailure(input.values);
   if (blocked) return withKey(blocked);
 
-  const content = toContent(input.values, input.mode);
+  const content = toContent(input.values, input.mode, input.hsMode);
 
   if (input.mode === 'create') {
     const parsed = CreateQuotationBodySchema.safeParse({
@@ -171,6 +173,9 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
       created = await api.createQuotation(session, parsed.data, key);
     } catch (err) {
       const f = describeQuoteFailure(err, 'save');
+      const fieldErrors = salesLineErrors(err);
+      if (Object.keys(fieldErrors).length)
+        return { ...invalid('Check the highlighted fields.', fieldErrors), key: nextKey(err, key) };
       return { ok: false, kind: f.kind, message: f.message, key: nextKey(err, key) };
     }
     revalidatePath('/quotations');
@@ -193,6 +198,9 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
     return { ok: true, version: saved.version };
   } catch (err) {
     const f = describeQuoteFailure(err, 'save');
+    const fieldErrors = salesLineErrors(err);
+    if (Object.keys(fieldErrors).length)
+      return withKey(invalid('Check the highlighted fields.', fieldErrors));
     return { ok: false, kind: f.kind, message: f.message };
   }
 }
@@ -233,6 +241,10 @@ export async function submitQuoteAction(
     );
   } catch (err) {
     const f = describeQuoteFailure(err, 'submit');
+    const fields = salesLineErrors(err);
+    if (Object.keys(fields).length) {
+      return { ...invalid('Check the highlighted fields.', fields), key: nextKey(err, key) };
+    }
     return {
       ok: false,
       kind: f.kind,

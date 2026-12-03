@@ -88,7 +88,11 @@ export function buildApprovalSnapshot(
  */
 export function materialFieldsOf(
   version: MaterialVersionFields,
-  lines: readonly PricedLineRow[],
+  lines: readonly (PricedLineRow & {
+    supplyKind?: string | null;
+    hsCode?: string | null;
+    hsDescription?: string | null;
+  })[],
   taxSummary: readonly TaxSummaryRow[],
 ): MaterialFields {
   const picked: Record<string, unknown> = {};
@@ -112,6 +116,9 @@ export function materialFieldsOf(
         gross: l.gross,
         discountAlloc: l.discountAlloc,
         taxable: l.taxable,
+        ...(l.supplyKind != null && { supplyKind: l.supplyKind }),
+        ...(l.hsCode != null && { hsCode: l.hsCode }),
+        ...(l.hsDescription != null && { hsDescription: l.hsDescription }),
       }))
       .sort((a, b) => a.lineNo - b.lineNo),
     taxSummary: taxSummary

@@ -18,7 +18,8 @@
 //   into its format snapshot beside the logo, and a copy prints the stored ones, so a later profile edit never
 //   changes what a reprint says. A copy of an original printed before contacts were frozen prints none, as that
 //   original did. The address and PAN/VAT number always come from the seller frozen at issue.
-import { formatPhoneForPrint, type DocumentSellerContact } from '@bos/contracts';
+import { supplyLabel } from '../../quotations/render/supply-label';
+import { formatHsCode, formatPhoneForPrint, type DocumentSellerContact } from '@bos/contracts';
 import {
   amountInWords,
   bsLongOfDay,
@@ -193,12 +194,13 @@ export function renderInvoiceHtml(
   if (view.dueDate !== null) meta.push(['Due date', dateCell(view.dueDate, null, dateFormat)]);
   meta.push(['Currency', text(view.currency)]);
 
+  const showHs = view.lines.some((line) => line.hsCode);
   const rows = view.lines
     .map(
       (l) => `
       <tr>
         <td>${l.lineNo}</td>
-        <td class="desc">${text(l.description)}</td>
+        <td class="desc">${text(l.description)}</td>${showHs ? `<td>${l.kind === 'goods' && l.hsCode ? escapeHtml(formatHsCode(l.hsCode)) : ''}</td>` : ''}
         <td>${text(l.uom)}</td>
         <td class="num">${text(l.quantity)}</td>
         <td class="num">${fmt(l.unitPrice)}</td>
@@ -247,7 +249,7 @@ export function renderInvoiceHtml(
   <header class="head">
     ${identity}
     <div class="doc">
-      <h1>${title}</h1>
+      <h1>${title}</h1>${supplyLabel(view.supplyType)}
       ${copy ? `<div class="badge">${copy}</div>` : ''}
     </div>
   </header>
@@ -263,7 +265,7 @@ export function renderInvoiceHtml(
   <table class="items">
     <thead>
       <tr>
-        <th>#</th><th>Description</th><th>Unit</th>
+        <th>#</th><th>Description</th>${showHs ? '<th>HS code</th>' : ''}<th>Unit</th>
         <th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th>
       </tr>
     </thead>

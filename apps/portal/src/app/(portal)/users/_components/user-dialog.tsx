@@ -15,7 +15,8 @@ import { Select } from '@/components/ui/select';
 import { PortalDialog } from '../../projects/_components/portal-dialog';
 import styles from './users-admin.module.css';
 
-export type Action = { kind: 'invite' } | { kind: 'role' | 'status'; user: PortalCompanyUser };
+export type Action =
+  { kind: 'invite' } | { kind: 'role' | 'status' | 'cancel'; user: PortalCompanyUser };
 
 const fields = [
   { name: 'givenName', label: 'First name', autoComplete: 'given-name' },
@@ -31,10 +32,18 @@ export function UserDialog({
   action,
   onClose,
   onSaved,
+  onCancelled,
 }: {
   action: Action;
   onClose: () => void;
   onSaved: (user: PortalCompanyUser, message: string) => void;
+  /**
+   * A cancelled invitation (the colleague is gone), or the reason it could not be cancelled.
+   * `stale` means the server refused because the invitation changed (409, e.g. already accepted).
+   */
+  onCancelled: (
+    result: { ok: true; userId: string } | { ok: false; message: string; stale: boolean },
+  ) => void;
 }) {
   const formId = useId();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -52,15 +61,25 @@ export function UserDialog({
       ? 'Invite user'
       : action.kind === 'role'
         ? 'Change role'
-        : `${toggle} user`;
+        : action.kind === 'cancel'
+          ? 'Cancel invitation?'
+          : `${toggle} user`;
   const description =
     action.kind === 'invite'
       ? undefined
       : action.kind === 'role'
         ? `Choose a portal role for ${action.user.displayName}.`
-        : `${action.user.displayName} will ${activating ? 'regain' : 'lose'} access to your customer portal.`;
+        : action.kind === 'cancel'
+          ? `${action.user.displayName || action.user.email} won’t be able to use their invitation link. You can invite them again later.`
+          : `${action.user.displayName} will ${activating ? 'regain' : 'lose'} access to your customer portal.`;
   const submitLabel =
-    action.kind === 'invite' ? 'Send invitation' : action.kind === 'role' ? 'Save role' : toggle;
+    action.kind === 'invite'
+      ? 'Send invitation'
+      : action.kind === 'role'
+        ? 'Save role'
+        : action.kind === 'cancel'
+          ? 'Cancel invitation'
+          : toggle;
   function close() {
     if (!pending.current) onClose();
   }
@@ -69,6 +88,10 @@ export function UserDialog({
     event.preventDefault();
     if (pending.current) return;
     setError('');
+    if (action.kind === 'cancel') {
+      await cancelInvite(action.user.id);
+      return;
+    }
     let body: string;
     if (action.kind === 'invite') {
       const data = new FormData(event.currentTarget);
@@ -148,23 +171,58 @@ export function UserDialog({
       setSaving(false);
     }
   }
+  async function cancelInvite(userId: string) {
+    pending.current = true;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/users/${userId}/cancel-invite`, { method: 'POST' });
+      if (response.ok) {
+        onCancelled({ ok: true, userId });
+        return;
+      }
+      const result: unknown = await response.json().catch(() => null);
+      onCancelled({
+        ok: false,
+        stale: response.status === 409,
+        message:
+          result &&
+          typeof result === 'object' &&
+          'error' in result &&
+          typeof result.error === 'string'
+            ? result.error
+            : 'Could not cancel the invitation.',
+      });
+    } catch {
+      onCancelled({
+        ok: false,
+        stale: false,
+        message: 'Could not confirm the cancellation. Try again.',
+      });
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+
   return (
     <PortalDialog
       open
+      closeOnOutsideClick={false}
       title={title}
       description={description}
       onClose={close}
       footer={
         <>
           <Button variant="secondary" onClick={close} disabled={saving}>
-            Cancel
+            {action.kind === 'cancel' ? 'Keep invitation' : 'Cancel'}
           </Button>
           <Button
             type="submit"
             form={formId}
+            variant={action.kind === 'cancel' ? 'destructive' : 'primary'}
             disabled={saving || (action.kind === 'role' && role === action.user.role)}
           >
-            {saving ? 'Saving…' : submitLabel}
+            {saving ? (action.kind === 'cancel' ? 'Cancelling…' : 'Saving…') : submitLabel}
           </Button>
         </>
       }
@@ -185,7 +243,7 @@ export function UserDialog({
               )}
             </Field>
           ))}
-        {action.kind !== 'status' && (
+        {action.kind !== 'status' && action.kind !== 'cancel' && (
           <Field label="Role" error={errors.role}>
             {(control) => (
               <Select
@@ -199,7 +257,7 @@ export function UserDialog({
             )}
           </Field>
         )}
-        {action.kind === 'status' && <p>{action.user.email}</p>}
+        {(action.kind === 'status' || action.kind === 'cancel') && <p>{action.user.email}</p>}
         {error && (
           <Alert tone="error" role="alert">
             {error}

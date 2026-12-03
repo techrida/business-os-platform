@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { click, mountForm } from '@/test/form-interactions';
 
-import { releasedText } from './release-delivery-text';
+import { releaseBlockedText, releasedText } from './release-delivery-text';
 
 // The real release action runs behind the dialog: only the API, the session and Next are faked.
 vi.mock('server-only', () => ({}));
@@ -135,7 +135,6 @@ describe('the Release delivery button when the caller may not release', () => {
       ['management', 'founder'],
       "At this order's amount, only Management or the Founder can release it.",
     ],
-    ['permission', [], 'Only Finance, Management or the Founder can release a delivery.'],
   ] as const)('is off with a plain reason when blocked by %s', async (blockedBy, roles, words) => {
     const mounted = await mountForm(
       <ReleaseDelivery
@@ -155,6 +154,37 @@ describe('the Release delivery button when the caller may not release', () => {
     expect(dialog()).toBeNull();
     expect(mounted.container.innerHTML).not.toContain(ORDER);
     await mounted.unmount();
+  });
+});
+
+describe('the Release delivery button for a role without the permission', () => {
+  it('is not there at all, disabled or not', async () => {
+    const mounted = await mountForm(
+      <ReleaseDelivery
+        salesOrderId={ORDER}
+        can={canOf({ releaseDeliveryBlockedBy: 'permission', releaseDeliveryAllowedRoles: [] })}
+        idempotencyKey={KEY}
+        reloadHref="/sales-orders/x"
+      />,
+    );
+    expect(mounted.container.innerHTML).toBe('');
+    await mounted.unmount();
+  });
+});
+
+describe('releaseBlockedText', () => {
+  it('words only the blockers that leave the button on the page', () => {
+    expect(releaseBlockedText('requester', ['finance'])).toBe(
+      'You created this order, so someone else must release it.',
+    );
+    expect(releaseBlockedText('amount', [])).toBe(
+      'Your role cannot release an order of this amount.',
+    );
+    // A caller without the permission, or with no blocker named, sees no button, so there is nothing to explain.
+    // @ts-expect-error 'permission' hides the button
+    releaseBlockedText('permission', undefined);
+    // @ts-expect-error no blocker hides the button
+    releaseBlockedText(null, undefined);
   });
 });
 

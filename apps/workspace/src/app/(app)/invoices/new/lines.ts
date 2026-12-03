@@ -1,3 +1,4 @@
+import type { SupplyKind } from '@bos/contracts';
 import {
   MONEY_LIMITS,
   QUANTITY_LIMITS,
@@ -22,6 +23,8 @@ export type Parsed<T> = { ok: true; data: T } | { ok: false; errors: FieldErrors
 
 /** A line as the person typed it. `key` is local identity for React and is never sent. */
 export interface LineValues {
+  kind?: SupplyKind | null;
+  hsCode?: string | null;
   key: string;
   description: string;
   uom: string;
@@ -38,6 +41,20 @@ export const newLine = (key: string): LineValues => ({
   unitPrice: '',
   taxCodeId: '',
 });
+
+export function documentLine(
+  line: LineValues,
+  supplyType: string | null | undefined,
+  hsEnabled = true,
+) {
+  const { kind, hsCode, ...values } = line;
+  const goods = supplyType === 'goods' || (supplyType === 'mixed' && kind === 'goods');
+  return {
+    ...values,
+    ...(supplyType === 'mixed' && kind ? { kind } : {}),
+    ...(goods && hsEnabled && hsCode ? { hsCode } : {}),
+  };
+}
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isGuid = (value: string): boolean => GUID.test(value);
@@ -98,7 +115,15 @@ export function parseLines(lines: readonly LineValues[]): Parsed<InvoiceLineInpu
       );
     }
     if (!isGuid(line.taxCodeId)) at('taxCodeId', 'Choose a tax code.');
-    data.push({ description, uom, quantity, unitPrice, taxCodeId: line.taxCodeId });
+    data.push({
+      ...(line.kind ? { kind: line.kind } : {}),
+      ...(line.hsCode ? { hsCode: line.hsCode } : {}),
+      description,
+      uom,
+      quantity,
+      unitPrice,
+      taxCodeId: line.taxCodeId,
+    });
   });
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, data };
 }
@@ -121,6 +146,8 @@ export function parseLinesJson(raw: string): LineValues[] | null {
     const fields = ['key', 'description', 'uom', 'quantity', 'unitPrice', 'taxCodeId'] as const;
     if (fields.some((f) => typeof r[f] !== 'string')) return null;
     out.push({
+      ...(r['kind'] === 'goods' || r['kind'] === 'service' ? { kind: r['kind'] } : {}),
+      ...(typeof r['hsCode'] === 'string' ? { hsCode: r['hsCode'] } : {}),
       key: r['key'] as string,
       description: r['description'] as string,
       uom: r['uom'] as string,

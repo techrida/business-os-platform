@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import buttonStyles from '@/components/ui/button.module.css';
 import { DEFAULT_PORTAL_DISPLAY } from '@/lib/display';
 import { UsersAdmin } from './users-admin';
 
@@ -178,4 +179,99 @@ it.each([
   await interact(() => blocked.parentElement!.focus());
   expect(document.querySelector('[role=tooltip]')?.textContent).toBe(reason);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+const invitee: PortalCompanyUser = { ...colleague, status: 'invited' };
+it('offers Cancel invitation on an invited row only, with the reason on any other', async () => {
+  await render([invitee, { ...colleague, id: '22222222-2222-4222-8222-222222222222' }]);
+  const [live, off] = [...host.querySelectorAll('tbody tr')].map((row) =>
+    button('Cancel invitation', row),
+  );
+  expect(live!.disabled).toBe(false);
+  expect(off!.disabled).toBe(true);
+  await interact(() => off!.parentElement!.focus());
+  expect(document.querySelector('[role=tooltip]')?.textContent).toBe(
+    'Only invitations that haven’t been accepted can be cancelled.',
+  );
+});
+it('asks before cancelling an invitation, then removes the row and confirms', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  const dialog = host.querySelector('dialog')!;
+  expect(dialog.textContent).toContain('Cancel invitation?');
+  expect(dialog.textContent).toContain(
+    'Jan Rai won’t be able to use their invitation link. You can invite them again later.',
+  );
+  expect(button('Keep invitation', dialog)).toBeTruthy();
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(fetchMock).toHaveBeenCalledWith(
+    `/api/users/${invitee.id}/cancel-invite`,
+    expect.objectContaining({ method: 'POST' }),
+  );
+  expect(host.querySelector('dialog')).toBeNull();
+  expect(host.textContent).not.toContain(invitee.email);
+  expect(host.textContent).toContain('Invitation cancelled');
+});
+it('marks only the Cancel invitation confirm button as destructive', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  const footer = host.querySelector('dialog footer')!;
+  expect(button('Cancel invitation', footer).classList).toContain(buttonStyles.destructive);
+  expect(button('Keep invitation', footer).classList).not.toContain(buttonStyles.destructive);
+  await click('Keep invitation', footer);
+  await click('Change role');
+  expect(button('Save role', host.querySelector('dialog footer')!).classList).not.toContain(
+    buttonStyles.destructive,
+  );
+});
+it('says Cancelling… while the cancellation runs', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  let finish!: (r: Response) => void;
+  fetchMock.mockReturnValueOnce(new Promise((r) => (finish = r)));
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(button('Cancelling…', host.querySelector('dialog footer')!).disabled).toBe(true);
+  await interact(() => finish(new Response(null, { status: 204 })));
+  expect(host.querySelector('dialog')).toBeNull();
+});
+it('shows the reason when the invitation can no longer be cancelled', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ error: 'This person has already accepted their invitation.' }, { status: 409 }),
+  );
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(host.querySelector('[role=alert]')?.textContent).toBe(
+    'This person has already accepted their invitation.',
+  );
+  expect(host.querySelector('tbody')?.textContent).toContain(invitee.email);
+});
+it('reloads the list after a 409 so the accepted invitee shows as active', async () => {
+  await render([invitee]);
+  await click('Cancel invitation');
+  fetchMock
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: 'This person has already accepted their invitation.' },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(Response.json([{ ...invitee, status: 'active' }]));
+  await click('Cancel invitation', host.querySelector('dialog footer')!);
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/users', expect.anything());
+  const row = host.querySelector('tbody tr')!;
+  expect(row.textContent).toContain('Active');
+  expect(row.textContent).not.toContain('Invited');
+  expect(button('Cancel invitation', row).disabled).toBe(true);
+});
+
+it('keeps the invite dialog and what was typed in it after a click on the backdrop', async () => {
+  await render([]);
+  await click('Invite user');
+  inviteDetails();
+  const dialog = host.querySelector('dialog')!;
+  await interact(() => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  expect(host.querySelector('dialog')).toBe(dialog);
+  expect(host.querySelector<HTMLInputElement>('[name=email]')?.value).toBe(colleague.email);
 });

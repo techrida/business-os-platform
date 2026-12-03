@@ -1,0 +1,36 @@
+.group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.group legend {
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+}
+.group label {
+  display: inline-flex;
+  position: relative;
+  cursor: pointer;
+}
+.group label > span {
+  border: 1px solid var(--border-default);
+  padding: 0.55rem 0.8rem;
+}
+.group label:first-of-type > span {
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+.group label:last-of-type > span {
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.group [role='radio'] {
+  position: absolute;
+  opacity: 0;
+}
+.group label:has([aria-checked='true']) > span {
+  background: var(--text-primary);
+  color: var(--surface-default, white);
+}
+.group label:has([role='radio']:focus-visible) > span {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

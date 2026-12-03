@@ -1,5 +1,6 @@
 'use server';
 
+import { salesLineErrors } from '@/lib/sales-line-errors';
 import { randomUUID } from 'node:crypto';
 
 import type { EditInvoiceDueDateBody } from '@bos/contracts';
@@ -103,6 +104,17 @@ async function run(
   }
 }
 
+function classificationMessage(err: unknown) {
+  return (
+    Object.entries(salesLineErrors(err))
+      .map(([field, message]) => {
+        const index = /^lines\.(\d+)\./.exec(field)?.[1];
+        return index === undefined ? message : `Line ${Number(index) + 1}: ${message}`;
+      })
+      .join(' ') || undefined
+  );
+}
+
 /** `POST /v1/invoices/:id/submit`: send a draft or returned invoice to the approvers. */
 export async function submitInvoiceAction(
   prev: InvoiceActionState,
@@ -115,8 +127,12 @@ export async function submitInvoiceAction(
       await submitInvoice(c.session, c.id, { expectedVersion: c.expectedVersion }, key);
       return 'Submitted for approval.';
     },
-    // The body is only the version, so a 422 here is the route refusing: nobody can approve.
-    (err) => (err instanceof ApiError && err.status === 422 ? NO_APPROVER_MESSAGE : undefined),
+    (err) =>
+      err instanceof ApiError &&
+      err.status === 422 &&
+      (err.body as { error?: { code?: string } })?.error?.code === 'NO_ELIGIBLE_APPROVER'
+        ? NO_APPROVER_MESSAGE
+        : classificationMessage(err),
   );
 }
 
@@ -153,7 +169,7 @@ export async function issueInvoiceAction(
       issueOutcomeMessage(
         await issueInvoice(c.session, c.id, { expectedVersion: c.expectedVersion }, key),
       ),
-    issueRefusal,
+    (err) => classificationMessage(err) ?? issueRefusal(err),
   );
 }
 

@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { matchBackend, parseApiLog, parseTimings, readOptional } from './flow-backend.mjs';
+import {
+  actionRequestIds,
+  matchBackend,
+  parseApiLog,
+  parseTimings,
+  readOptional,
+} from './flow-backend.mjs';
 
 import { percentile } from '../../perf/k6/percentile.cjs';
 export { percentile };
@@ -21,6 +27,22 @@ function verdict(values, limit) {
   return p95 <= limit.good ? 'good' : 'ok';
 }
 
+/**
+ * One row per attempt. A row recorded twice (a timings file collected or concatenated twice) has the same action
+ * call, so it counts once. Other request IDs, such as a cached asset's, can repeat across real attempts and do not
+ * identify one. A row with no matched action call is kept: a gated flow already fails on it.
+ */
+function distinctAttempts(rows, apiLog) {
+  const seen = new Set();
+  return rows.filter((row) => {
+    const key = actionRequestIds(row, apiLog).join(' ');
+    if (key === '') return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Successful page samples only; report failed attempts and unmatched backend samples separately. */
 function evaluate(samples, apiLog, limits) {
   let poor = false;
@@ -32,7 +54,11 @@ function evaluate(samples, apiLog, limits) {
   ];
   for (const name of new Set([...Object.keys(limits), ...samples.map((row) => row.name)])) {
     const all = samples.filter((row) => row.name === name);
-    const successful = all.filter((row) => row.ok);
+    const failed = all.filter((row) => !row.ok).length;
+    const successful = distinctAttempts(
+      all.filter((row) => row.ok),
+      apiLog,
+    );
     const page = successful.map((row) => row.pageMs);
     const backend = successful.map((row) => matchBackend(row, apiLog)).filter((ms) => ms !== null);
     const limit = limits[name] ?? {};
@@ -57,7 +83,7 @@ function evaluate(samples, apiLog, limits) {
         backendGrade === 'poor');
     const band = (range) => (range ? `${range.good} / ${range.poor}` : 'n/a');
     lines.push(
-      `| ${[name, page.length, all.length - page.length, ...stats(page), band(limit.page), pageGrade, backend.length, page.length - backend.length, ...stats(backend), band(limit.backend), backendGrade].join(' | ')} |`,
+      `| ${[name, page.length, failed, ...stats(page), band(limit.page), pageGrade, backend.length, page.length - backend.length, ...stats(backend), band(limit.backend), backendGrade].join(' | ')} |`,
     );
   }
   return { report: lines.join('\n') + '\n', poor };

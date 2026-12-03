@@ -1,13 +1,18 @@
 'use client';
 
-import { QuotationLineInputSchema } from '@bos/contracts';
+import { validateSalesLine } from '@/lib/sales-line-validation';
+import {
+  LineClassificationFields,
+  type ClassificationProps,
+} from '@/components/p2/line-classification-fields';
+import { formatHsCode, QuotationLineInputSchema } from '@bos/contracts';
 import { formatMoney } from '@bos/locale';
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
-import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { Field, Select } from '@/components/ui/field';
 import { MoneyInput, QuantityInput } from '@/components/ui/number-input';
 import { useNumberSystems } from '@/components/ui/number-system-context';
 import { Table, Td, Th } from '@/components/ui/table';
@@ -19,6 +24,8 @@ import type { TaxCode } from './schemas';
 const MAX_LINES = 500;
 
 const LINE_ERRORS = {
+  kind: 'Choose a line type.',
+  hsCode: 'Enter an HS code of 4 to 10 digits.',
   description: 'Enter a description, up to 500 characters.',
   uom: 'Enter a unit, up to 20 characters.',
   quantity: 'Enter a quantity above zero, up to 14 whole digits and 4 decimal places.',
@@ -31,11 +38,13 @@ type EditableField = keyof typeof LINE_ERRORS;
 function LineEditor({
   line,
   currency,
+  options,
+  supplyType,
   taxCodes,
   trigger,
   errors = {},
   onSave,
-}: {
+}: ClassificationProps & {
   line?: LineValues;
   currency: Currency;
   taxCodes: readonly TaxCode[];
@@ -56,6 +65,11 @@ function LineEditor({
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const classificationErrors = validateSalesLine(draft, supplyType, options);
+    if (Object.keys(classificationErrors).length) {
+      setFieldErrors(classificationErrors);
+      return;
+    }
     const normalized = {
       description: draft.description.trim(),
       uom: draft.uom.trim(),
@@ -114,20 +128,14 @@ function LineEditor({
       }
     >
       <form id={formId} ref={form} className={styles.sectionBody} noValidate onSubmit={save}>
-        <Field label="Description" error={fieldErrors.description}>
-          {(control) => (
-            <Textarea
-              {...control}
-              name="description"
-              required
-              rows={3}
-              maxLength={500}
-              value={draft.description}
-              onChange={(e) => change('description', e.target.value)}
-            />
-          )}
-        </Field>
         <div className={styles.grid2}>
+          <LineClassificationFields
+            options={options}
+            supplyType={supplyType}
+            line={draft}
+            change={(patch) => setDraft((current) => ({ ...current, ...patch }))}
+            error={(key) => fieldErrors[key]}
+          />
           <Field label="Quantity" error={fieldErrors.quantity}>
             {(control) => (
               <QuantityInput
@@ -139,18 +147,6 @@ function LineEditor({
                 uom={draft.uom.trim() || undefined}
                 value={draft.quantity}
                 onValueChange={(value) => change('quantity', value)}
-              />
-            )}
-          </Field>
-          <Field label="Unit" error={fieldErrors.uom}>
-            {(control) => (
-              <Input
-                {...control}
-                name="uom"
-                required
-                maxLength={20}
-                value={draft.uom}
-                onChange={(e) => change('uom', e.target.value)}
               />
             )}
           </Field>
@@ -194,13 +190,15 @@ function LineEditor({
 export function LinesSection({
   lines,
   currency,
+  options,
+  supplyType,
   taxCodes,
   lineAmounts,
   errors,
   onSave,
   onRemove,
   totals,
-}: {
+}: ClassificationProps & {
   lines: readonly LineValues[];
   currency: Currency;
   taxCodes: readonly TaxCode[] | null;
@@ -215,6 +213,8 @@ export function LinesSection({
   const atLimit = lines.length >= MAX_LINES;
   const codes = taxCodes ?? [];
   const taxById = new Map(codes.map((tax) => [tax.id, tax]));
+  const showHs =
+    options && options.hsMode !== 'off' && (supplyType === 'goods' || supplyType === 'mixed');
   const canAdd = !atLimit && codes.length > 0;
 
   return (
@@ -222,6 +222,8 @@ export function LinesSection({
       <div className={styles.lineToolbar}>
         <h2>Line items</h2>
         <LineEditor
+          options={options}
+          supplyType={supplyType}
           currency={currency}
           taxCodes={codes}
           onSave={onSave}
@@ -249,6 +251,8 @@ export function LinesSection({
             <tr>
               <Th>#</Th>
               <Th>Product / service</Th>
+              {supplyType === 'mixed' && <Th>Type</Th>}
+              {showHs && <Th>HS code</Th>}
               <Th align="end">Quantity</Th>
               <Th align="end">Unit price</Th>
               <Th>Tax code</Th>
@@ -278,6 +282,18 @@ export function LinesSection({
                       </span>
                     ))}
                   </Td>
+                  {supplyType === 'mixed' && (
+                    <Td>
+                      {line.kind === 'goods' ? 'Goods' : line.kind === 'service' ? 'Service' : '—'}
+                    </Td>
+                  )}
+                  {showHs && (
+                    <Td>
+                      {(supplyType === 'goods' || line.kind === 'goods') && line.hsCode
+                        ? formatHsCode(line.hsCode.replace(/[. ]/g, ''))
+                        : '—'}
+                    </Td>
+                  )}
                   <Td align="end">
                     {line.quantity} {line.uom}
                   </Td>
@@ -293,6 +309,8 @@ export function LinesSection({
                   <Td>
                     <div className={styles.lineActions}>
                       <LineEditor
+                        options={options}
+                        supplyType={supplyType}
                         line={line}
                         currency={currency}
                         taxCodes={codes}

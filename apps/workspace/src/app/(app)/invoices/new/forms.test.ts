@@ -25,6 +25,7 @@ const goodLine = {
 };
 
 const values = (over: Partial<ManualInvoiceValues> = {}): ManualInvoiceValues => ({
+  supplyType: 'service',
   customerId: CUSTOMER,
   currency: 'NPR',
   manualReason: ' Work done before the order was confirmed. ',
@@ -45,6 +46,7 @@ describe('parseManualInvoice', () => {
       'dueDate',
       'lines',
       'manualReason',
+      'supplyType',
     ]);
     expect(out.data.manualReason).toBe('Work done before the order was confirmed.');
   });
@@ -240,4 +242,15 @@ describe('parseDiscount', () => {
   ])('refuses %s %j', (mode, value) => {
     expect(parseDiscount(mode, value).ok).toBe(false);
   });
+});
+
+it('omits kind and stale HS on a service invoice even after changing the document type', () => {
+  const out = parseManualInvoice(
+    values({ lines: [{ ...goodLine, kind: 'goods', hsCode: '85176200' }] }),
+  );
+  expect(out.ok).toBe(true);
+  if (out.ok) {
+    expect(out.data.lines[0]).not.toHaveProperty('kind');
+    expect(out.data.lines[0]).not.toHaveProperty('hsCode');
+  }
 });

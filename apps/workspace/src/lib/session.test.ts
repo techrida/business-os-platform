@@ -703,8 +703,34 @@ describe('safeReturnTo', () => {
     ['/a/b#section'],
     ['/search?q=a%20b'],
     ['/files/a%2Fb'],
+    // A literal `%`, encoded as `%25` or bare, stays in the path or query.
+    ['/search?q=50%25'],
+    ['/files/100%25'],
+    ['/files/100%25/notes?q=50%25&r=%2525'],
+    ['/search?q=50%'],
+    ['/search?q=%zz'],
+    // A literal `%` followed by two hex digits in the query is still data, not a broken escape.
+    ['/search?q=50%25cash'],
+    ['/search?q=50%25ca%25fe#50%25be'],
   ])('accepts the local path %s', (path) => {
     expect(safeReturnTo(path)).toBe(path);
+  });
+
+  it.each([['/search?q=50%25'], ['/files/100%25'], ['/search?q=50%'], ['/a/../b?q=%25']])(
+    'is stable when applied again to its own answer for %s',
+    (raw) => {
+      const once = safeReturnTo(raw);
+      expect(once).not.toBe('/');
+      expect(safeReturnTo(once)).toBe(once);
+    },
+  );
+
+  it('is stable for a long path that normalising makes longer than the limit', () => {
+    // Normalising percent-encodes spaces and non-ASCII, so 1,503 characters can come back as 4,503.
+    for (const raw of ['/a' + ' '.repeat(1500) + 'b', '/' + 'é'.repeat(800)]) {
+      const once = safeReturnTo(raw);
+      expect(safeReturnTo(once)).toBe(once);
+    }
   });
 
   it.each([
@@ -741,6 +767,33 @@ describe('safeReturnTo', () => {
     ['/%2e%2e/%2fevil.example'],
     ['/a/../%5cevil.example'],
     ['/%E0%A4%A'],
+    ['/%C0%AF%C0%AFevil.example'],
+    // A literal `%` elsewhere in the value does not stop the encoded `//` or `\` being seen.
+    ['/%2f%2fevil.example%'],
+    ['/%2f%2fevil.example?q=50%'],
+    ['/%5cevil.example?q=%zz'],
+    ['/%255c%255cevil.example'],
+    ['/%25%32%66%25%32%66evil.example'],
+    ['/%%32f%%32fevil.example'],
+    ['/%%5cevil.example'],
+    ['/%%09/evil.example'],
+    // A separator that appears only after decoding, next to `..`, normalises to `//` at that layer.
+    ['/a/..%2f%2fevil.example'],
+    ['/a/%2e%2e%2f%2fevil.example'],
+    ['/a/b/..%2f..%2f%2fevil.example'],
+    ['/a/..%252f%252fevil.example'],
+    // Decode, normalise, decode again: `/x%2fy/%2e%2e/%2f%2fevil` normalises to `/%2f%2fevil`, then `//evil`.
+    ['/x%252fy/%252e%252e/%252f%252fevil.example'],
+    ['/x%252fy/%252e%252e/%255c%255cevil.example'],
+    // A decoder that leaves `%3F`, `%23` or `%2F` encoded (decodeURI, an unreserved-only proxy) sees other forms:
+    // the path refuses escapes that hide structure, and escapes of escapes.
+    ['/a%3f/%252e%252e/%252fevil.example'],
+    ['/a%23/%252e%252e/%252fevil.example'],
+    ['/%25252e/%252f%25252e%25252e'],
+    ['/files/v1%2E0'],
+    ['/files/what%3F'],
+    // Control characters inside a query escape run that is not valid UTF-8 are still seen.
+    ['/x?q=%ca%0d%0aSet-Cookie:x=1'],
     ['/' + 'a'.repeat(2048)],
   ])('rejects %j', (raw) => {
     expect(safeReturnTo(raw)).toBe('/');

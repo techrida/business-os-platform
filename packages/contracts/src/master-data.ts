@@ -7,6 +7,7 @@
 //   document names the period row it was priced with, so its rate stays.
 // - A payment term keeps its days for life (sales orders, vendor bills and purchase requests read them); a
 //   different period is a new term. Its name can be corrected, and it can be retired and restored.
+import { HsCodeInputSchema, HsCodePolicySchema, UnitCodeSchema } from './sales-classification.js';
 import { z } from 'zod';
 
 import { TaxCodeKindSchema } from './quotations.js';
@@ -153,3 +154,66 @@ export const UpdatePaymentTermBodySchema = z
 export type UpdatePaymentTermBody = z.infer<typeof UpdatePaymentTermBodySchema>;
 
 export type TaxCodeKind = z.infer<typeof TaxCodeKindSchema>;
+
+const salesReferenceVersion = z.number().int().min(1);
+const hsDescription = z.string().trim().min(1).max(300);
+const hsOption = z.object({ code: z.string(), display: z.string(), description: hsDescription });
+const catalogRow = { id: z.guid(), createdAt: z.iso.datetime(), version: salesReferenceVersion };
+export const DeleteSalesReferenceBodySchema = z.strictObject({
+  expectedVersion: salesReferenceVersion,
+});
+export const CreateUnitBodySchema = z.strictObject({ code: UnitCodeSchema });
+export const UpdateUnitBodySchema = CreateUnitBodySchema.extend(
+  DeleteSalesReferenceBodySchema.shape,
+);
+export const AdminUnitSchema = CreateUnitBodySchema.extend(catalogRow);
+export const CreateHsCodeBodySchema = z.strictObject({
+  code: HsCodeInputSchema,
+  description: hsDescription,
+});
+export const UpdateHsCodeBodySchema = CreateHsCodeBodySchema.partial().extend(
+  DeleteSalesReferenceBodySchema.shape,
+);
+export const AdminHsCodeSchema = hsOption.extend(catalogRow);
+export const CreateSalesLineTitleBodySchema = z.strictObject({
+  title: z.string().trim().min(1).max(500),
+});
+export const UpdateSalesLineTitleBodySchema = CreateSalesLineTitleBodySchema.extend(
+  DeleteSalesReferenceBodySchema.shape,
+);
+export const AdminSalesLineTitleSchema = CreateSalesLineTitleBodySchema.extend(catalogRow);
+export const CreateSalesLineDefaultBodySchema = CreateSalesLineTitleBodySchema.extend({
+  hsCode: HsCodeInputSchema.nullable(),
+  unit: UnitCodeSchema,
+});
+export const UpdateSalesLineDefaultBodySchema = CreateSalesLineDefaultBodySchema.partial().extend(
+  DeleteSalesReferenceBodySchema.shape,
+);
+export const AdminSalesLineDefaultSchema = CreateSalesLineDefaultBodySchema.extend(catalogRow);
+export const SalesLineSuggestionSchema = CreateSalesLineDefaultBodySchema.extend({
+  title: z.string(),
+  id: z.guid(),
+  createdAt: z.iso.datetime(),
+});
+export const SalesLineOptionsSchema = z.object({
+  titles: z.array(z.string()),
+  units: z.array(z.string()),
+  hsCodes: z.array(hsOption),
+  defaults: z.array(CreateSalesLineDefaultBodySchema),
+  hsMode: HsCodePolicySchema.shape.mode,
+});
+export type AdminSalesLineTitle = z.infer<typeof AdminSalesLineTitleSchema>;
+export type CreateSalesLineTitleBody = z.infer<typeof CreateSalesLineTitleBodySchema>;
+export type UpdateSalesLineTitleBody = z.infer<typeof UpdateSalesLineTitleBodySchema>;
+export type AdminSalesLineDefault = z.infer<typeof AdminSalesLineDefaultSchema>;
+export type CreateSalesLineDefaultBody = z.infer<typeof CreateSalesLineDefaultBodySchema>;
+export type UpdateSalesLineDefaultBody = z.infer<typeof UpdateSalesLineDefaultBodySchema>;
+export type SalesLineSuggestion = z.infer<typeof SalesLineSuggestionSchema>;
+export const SalesLineSuggestionsSchema = z.array(SalesLineSuggestionSchema);
+export type AdminUnit = z.infer<typeof AdminUnitSchema>;
+export type CreateUnitBody = z.infer<typeof CreateUnitBodySchema>;
+export type UpdateUnitBody = z.infer<typeof UpdateUnitBodySchema>;
+export type AdminHsCode = z.infer<typeof AdminHsCodeSchema>;
+export type CreateHsCodeBody = z.infer<typeof CreateHsCodeBodySchema>;
+export type UpdateHsCodeBody = z.infer<typeof UpdateHsCodeBodySchema>;
+export type SalesLineOptions = z.infer<typeof SalesLineOptionsSchema>;

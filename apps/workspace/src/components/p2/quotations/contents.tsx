@@ -1,3 +1,4 @@
+import { formatHsCode } from '@bos/contracts';
 import { richTextToPlain, type QuotationVersionDto } from '@bos/contracts';
 import { Dec, formatCustomerDate, type CustomerDateFormat, type NumberSystems } from '@bos/locale';
 import type { ReactNode } from 'react';
@@ -52,6 +53,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const supplyLabels = { goods: 'Goods', service: 'Services', mixed: 'Goods and services' };
+
 function LineItems({
   version,
   showCost,
@@ -62,6 +65,7 @@ function LineItems({
   numberSystems?: NumberSystems | undefined;
 }) {
   const { currency, lines, taxSummary } = version;
+  const showHs = lines.some((line) => line.hsCode);
   const taxLabels = new Map(
     taxSummary.map((t) => [t.taxCodeId, `${t.label} ${percentText(t.rate)}`] as const),
   );
@@ -75,6 +79,7 @@ function LineItems({
       <thead>
         <tr>
           <Th>Description</Th>
+          {showHs && <Th>HS code</Th>}
           <Th align="end">Qty</Th>
           <Th align="end">Unit price</Th>
           <Th align="end">Discount</Th>
@@ -90,6 +95,7 @@ function LineItems({
               <span className={styles.lineNo}>{line.lineNo}. </span>
               {line.description}
             </Td>
+            {showHs && <Td>{line.hsCode ? formatHsCode(line.hsCode) : '—'}</Td>}
             <Td align="end" nowrap>
               {line.quantity} <span className={styles.uom}>{line.uom}</span>
             </Td>
@@ -165,6 +171,7 @@ function PaymentSchedule({
  * A present `null` means no cost is recorded: a line shows an en dash, a total shows nothing.
  */
 export function QuotationContents({
+  supplyType,
   version,
   paymentTermsName,
   today,
@@ -172,6 +179,7 @@ export function QuotationContents({
   dateFormat,
 }: {
   version: QuotationVersionDto;
+  supplyType?: import('@bos/contracts').SupplyType | null;
   /** The payment term's name; the DTO has only its id, so the caller resolves it. Omitted when absent. */
   paymentTermsName?: string | undefined;
   /** Today as YYYY-MM-DD in Kathmandu; defaults to the current day. */
@@ -188,6 +196,9 @@ export function QuotationContents({
   const termsName = paymentTermsName?.trim();
 
   const facts: Fact[] = [
+    ...(supplyType
+      ? [{ key: 'supplyType', label: 'Supply type', value: supplyLabels[supplyType] }]
+      : []),
     { key: 'issue', label: 'Issue date', value: dateText(version.issueDate, dateFormat) },
     { key: 'valid', label: 'Valid until', value: dateText(version.validUntil, dateFormat) },
   ];

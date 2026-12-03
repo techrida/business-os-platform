@@ -32,7 +32,13 @@ vi.mock('@/lib/api-kernel', () => ({
   getInboxCount: () => getInboxCount(),
   getUnreadCount: () => getUnreadCount(),
 }));
-vi.mock('@/components/shell/header', () => ({ Header: () => null }));
+const headerProps = vi.fn<(props: { roles: readonly string[]; name: string | null }) => void>();
+vi.mock('@/components/shell/header', () => ({
+  Header: (props: { roles: readonly string[]; name: string | null }) => {
+    headerProps(props);
+    return null;
+  },
+}));
 type CountsProps = { initialInbox?: number; initialNotifications?: number; children: ReactNode };
 const countsProps = vi.fn<(props: Omit<CountsProps, 'children'>) => void>();
 vi.mock('@/components/shell/shell-counts', () => ({
@@ -46,7 +52,19 @@ vi.mock('@/components/shell/shell-state', () => ({
   ShellMain: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 const getSession = vi.fn<() => Promise<Session | null>>();
-vi.mock('@/lib/session', () => ({ getSession: () => getSession() }));
+vi.mock('@/lib/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session')>()),
+  getSession: () => getSession(),
+}));
+// The path the proxy says was asked for (REQUESTED_PATH_HEADER); null when no proxy ran.
+let requestedPath: string | null = null;
+vi.mock('next/headers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/headers')>()),
+  headers: () =>
+    Promise.resolve(
+      new Headers(requestedPath === null ? {} : { 'x-bos-requested-path': requestedPath }),
+    ),
+}));
 const getBranding =
   vi.fn<
     () => Promise<{ displayName: string | null; logo: Record<string, string> | null } | null>
@@ -118,6 +136,31 @@ describe('web vitals reporter placement', () => {
   });
 });
 
+describe('signing in from a deep link', () => {
+  it.each([
+    ['/inbox/ee82db59?tab=history', '/auth/login?returnTo=%2Finbox%2Fee82db59%3Ftab%3Dhistory'],
+    ['/customers/42', '/auth/login?returnTo=%2Fcustomers%2F42'],
+    ['/search?q=50%25', '/auth/login?returnTo=%2Fsearch%3Fq%3D50%2525'],
+    ['//evil.example', '/auth/login?returnTo=%2F'],
+    ['/%2f%2fevil.example', '/auth/login?returnTo=%2F'],
+    ['https://evil.example/', '/auth/login?returnTo=%2F'],
+  ])('sends a signed-out visitor to %s through %s', async (path, login) => {
+    requestedPath = path;
+    getSession.mockResolvedValue(null);
+    await expect(AppLayout({ children: <p>page</p> })).rejects.toMatchObject({
+      message: `REDIRECT:${login}`,
+    });
+  });
+
+  it('comes back to Overview when no path was passed on', async () => {
+    requestedPath = null;
+    getSession.mockResolvedValue(null);
+    await expect(AppLayout({ children: <p>page</p> })).rejects.toMatchObject({
+      message: 'REDIRECT:/auth/login?returnTo=%2F',
+    });
+  });
+});
+
 describe('the account picture in the sidebar', () => {
   it('comes from /v1/me, keeping the roles as the name', async () => {
     getSession.mockResolvedValue(staff);
@@ -138,6 +181,16 @@ describe('the account picture in the sidebar', () => {
       name: 'Amanda Rai',
       detail: 'Finance, Sales',
       imageDocumentId: PICTURE,
+    });
+  });
+
+  it('gives the header the same name, so a dev account switch shows who is signed in now', async () => {
+    getSession.mockResolvedValue(staff);
+    getMe.mockResolvedValue({ avatarDocumentId: null, displayName: ' Dev Finance Two ' });
+    renderToStaticMarkup((await AppLayout({ children: <p>page</p> })) as ReactElement);
+    expect(headerProps.mock.calls.at(-1)?.[0]).toEqual({
+      roles: ['finance'],
+      name: 'Dev Finance Two',
     });
   });
 

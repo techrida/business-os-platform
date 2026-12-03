@@ -56,6 +56,11 @@ export interface UserRow {
    */
   identityReviewRequired?: boolean;
   /**
+   * A cancelled invitation closed this row (0234): the ZITADEL user is gone, so it is never reactivated. The SQL store
+   * always returns it; fakes may leave it out.
+   */
+  inviteCancelled?: boolean;
+  /**
    * `updated_at` as text, from findById and findByZitadelId only: the row version a sync compares under the row lock
    * before it writes what it read from ZITADEL outside the transaction.
    */
@@ -275,7 +280,31 @@ export abstract class UsersStore {
    */
   abstract markInvitePending(zitadelUserId: string): Promise<void>;
   abstract clearInvitePending(tx: DbTransaction, zitadelUserId: string): Promise<void>;
+  /**
+   * Removes a person whose invite was cancelled: their roles, memberships and invite-pending marker, then the row. When
+   * a record already points at the person (a foreign key), the row is closed instead: inactive, with no roles and no
+   * memberships. The caller holds the user row lock and bumps the authz version.
+   */
+  abstract removeInvitedUser(
+    tx: DbTransaction,
+    scope: TxScope,
+    user: UserRow,
+  ): Promise<'deleted' | 'closed'>;
   abstract isInvitePending(zitadelUserId: string): Promise<boolean>;
+  /**
+   * Active, unflagged, unlocked people with no request recorded (last_active_at is null) who hold no Founder role (the
+   * first admin bootstrap or the seed made), across tenants: the rows a sync may have opened before the invite was
+   * accepted (see UserMirror.reopenUnacceptedInvites). Only staff requests record last_active_at, so every active portal
+   * user is a candidate: for them the ZITADEL sign-in-method check is the only guard.
+   */
+  abstract listReopenCandidates(): Promise<UserRow[]>;
+  /** Whether one user is still such a candidate, read in `tx` (the repair checks again under the row lock). */
+  abstract isReopenCandidate(q: Queryable, userId: string): Promise<boolean>;
+  /**
+   * Whether a person being reactivated may go back to invited when they have no sign-in method: never a request, a
+   * flag or a Founder role (any status).
+   */
+  abstract mayReopenAsInvite(tx: DbTransaction, userId: string): Promise<boolean>;
   abstract getCursor(name: string): Promise<string | null>;
   abstract setCursor(name: string, cursor: string): Promise<void>;
 
@@ -370,6 +399,12 @@ export function encodeFounderRemoval(removal: PendingFounderRemoval): string {
   return `${FOUNDER_REMOVAL_SEPARATOR}${JSON.stringify(removal)}`;
 }
 
+/** Postgres 23503, also when drizzle wraps the pg error (DrizzleQueryError.cause). */
+function isForeignKeyViolation(error: unknown): boolean {
+  const e = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  return (e?.code ?? e?.cause?.code) === '23503';
+}
+
 const invitePendingName = (zitadelUserId: string) => `users.invite-pending:${zitadelUserId}`;
 const founderLeaseName = (tenantId: string) => `users.founder-lease:${tenantId}`;
 const FOUNDER_LEASE_FREE = 'free';
@@ -391,9 +426,17 @@ async function rows<T extends Record<string, unknown>>(q: Queryable, query: SQL)
 const USER_COLUMNS = sql`u.id, u.tenant_id AS "tenantId", u.idp_org_id AS "idpOrgId",
   u.zitadel_user_id AS "zitadelUserId", u.email, u.display_name AS "displayName", u.status,
   u.lock_reason AS "lockReason", u.identity_review_required AS "identityReviewRequired",
+  u.invite_cancelled_at IS NOT NULL AS "inviteCancelled",
   to_char(u.locked_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "lockedUntil"`;
 
 const FOUND_USER_COLUMNS = sql`${USER_COLUMNS}, u.updated_at::text AS "version"`;
+
+/** Someone who has never signed in to the app and holds no Founder role (`u` is app.users). */
+const NEVER_SIGNED_IN = sql`u.last_active_at IS NULL AND NOT u.identity_review_required
+  AND NOT EXISTS (SELECT 1 FROM app.user_roles r WHERE r.user_id = u.id AND r.role_key = 'founder')`;
+
+/** The people UserMirror.reopenUnacceptedInvites may turn back to invited (`u` is app.users). */
+const REOPEN_CANDIDATE = sql`u.status = 'active' AND u.lock_reason IS NULL AND ${NEVER_SIGNED_IN}`;
 
 const STAFF_USERS = sql`FROM app.users u
   JOIN app.idp_orgs io ON io.id = u.idp_org_id AND io.tenant_id = u.tenant_id AND io.kind = 'staff'`;
@@ -526,6 +569,7 @@ export class SqlUsersStore extends UsersStore {
     await tx.execute(
       sql`UPDATE app.users SET email = ${u.email}, display_name = ${u.displayName},
             status = ${u.status}, last_synced_at = now(), updated_at = now() ${lockSet}
+            ${u.status === 'inactive' ? sql`` : sql`, invite_cancelled_at = NULL`}
           WHERE id = ${userId}`,
     );
   }
@@ -897,8 +941,63 @@ export class SqlUsersStore extends UsersStore {
       sql`UPDATE ops.sync_cursors SET cursor = 'done', updated_at = now() WHERE name = ${invitePendingName(zitadelUserId)}`,
     );
   }
+  async removeInvitedUser(
+    tx: DbTransaction,
+    scope: TxScope,
+    user: UserRow,
+  ): Promise<'deleted' | 'closed'> {
+    await tx.execute(
+      sql`DELETE FROM app.user_roles WHERE tenant_id = ${scope.tenantId} AND user_id = ${user.id}`,
+    );
+    await tx.execute(
+      sql`DELETE FROM app.user_entities WHERE tenant_id = ${scope.tenantId} AND user_id = ${user.id}`,
+    );
+    await this.clearInvitePending(tx, user.zitadelUserId);
+    try {
+      // A savepoint: a foreign-key violation rolls back only the delete, not the writes above.
+      await tx.transaction((sp) =>
+        sp.execute(
+          sql`DELETE FROM app.users WHERE tenant_id = ${scope.tenantId} AND id = ${user.id}`,
+        ),
+      );
+      return 'deleted';
+    } catch (error) {
+      if (!isForeignKeyViolation(error)) throw error;
+    }
+    await this.updateUser(tx, user.id, {
+      email: user.email,
+      displayName: user.displayName,
+      status: 'inactive',
+      lock: null,
+    });
+    await tx.execute(sql`UPDATE app.users SET invite_cancelled_at = now() WHERE id = ${user.id}`);
+    return 'closed';
+  }
   async isInvitePending(zitadelUserId: string): Promise<boolean> {
     return (await this.getCursor(invitePendingName(zitadelUserId))) === 'pending';
+  }
+
+  listReopenCandidates(): Promise<UserRow[]> {
+    return rows<UserRecord>(
+      this.db,
+      sql`SELECT ${FOUND_USER_COLUMNS} FROM app.users u WHERE ${REOPEN_CANDIDATE} ORDER BY u.created_at, u.id`,
+    );
+  }
+
+  async mayReopenAsInvite(tx: DbTransaction, userId: string): Promise<boolean> {
+    const [row] = await rows<{ yes: boolean }>(
+      tx,
+      sql`SELECT EXISTS (SELECT 1 FROM app.users u WHERE u.id = ${userId} AND ${NEVER_SIGNED_IN}) AS "yes"`,
+    );
+    return row?.yes === true;
+  }
+
+  async isReopenCandidate(q: Queryable, userId: string): Promise<boolean> {
+    const [row] = await rows<{ yes: boolean }>(
+      q,
+      sql`SELECT EXISTS (SELECT 1 FROM app.users u WHERE u.id = ${userId} AND ${REOPEN_CANDIDATE}) AS "yes"`,
+    );
+    return row?.yes === true;
   }
 
   async getCursor(name: string): Promise<string | null> {

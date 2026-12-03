@@ -17,7 +17,7 @@ vi.mock('@/lib/bff', () => ({
 
 const api = vi.hoisted(() => ({
   createQuotation: vi.fn(),
-  updateDraft: vi.fn(),
+  updateDraft: vi.fn<typeof import('./api').updateDraft>(),
   previewVersion: vi.fn(),
   submitVersion: vi.fn(),
 }));
@@ -36,6 +36,7 @@ const create = { mode: 'create', opportunityId: OPP, idempotencyKey: KEY } as co
 
 function values(): BuilderValues {
   const v = emptyValues({ currency: 'NPR', issueDate: '2026-11-08', validUntil: '2026-12-08' });
+  v.supplyType = 'service';
   v.lines = [
     { key: 'l1', description: 'Work', uom: 'lot', quantity: '1', unitPrice: '100', taxCodeId: TAX },
   ];
@@ -267,4 +268,39 @@ describe('saveDraftAction', () => {
       scope: null,
     });
   });
+});
+
+const classificationError = () =>
+  new ApiError(422, 'invalid lines', {
+    error: { code: 'line_classification', issues: [{ lineNo: 2, code: 'hs_code_required' }] },
+  });
+
+it('rotates the create key after line classification fails', async () => {
+  api.createQuotation.mockRejectedValueOnce(classificationError());
+  const result = await saveDraftAction({ ...create, values: values() });
+  expect(result.ok).toBe(false);
+  expect('key' in result && typeof result.key).toBe('string');
+  expect(result).not.toMatchObject({ key: KEY });
+});
+
+it('returns line-specific classification errors on submission', async () => {
+  api.submitVersion.mockRejectedValueOnce(classificationError());
+  expect(await submitQuoteAction({ ...submit, values: values() })).toMatchObject({
+    fieldErrors: { 'lines.1.hsCode': 'Choose an HS code.' },
+  });
+});
+
+it('omits a saved goods HS code when updating under the off policy', async () => {
+  const draft = values();
+  draft.supplyType = 'goods';
+  draft.lines[0]!.hsCode = '85176200';
+  api.updateDraft.mockResolvedValueOnce({ version: 4 });
+  await saveDraftAction({
+    ...ref,
+    mode: 'update',
+    expectedVersion: 3,
+    values: draft,
+    hsMode: 'off',
+  });
+  expect(api.updateDraft.mock.calls[0]?.[3].lines?.[0]).not.toHaveProperty('hsCode');
 });

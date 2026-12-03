@@ -1,3 +1,5 @@
+import { listSalesLineOptions } from '@/lib/api-master-data';
+import type { SalesLineOptions } from '@bos/contracts';
 import 'server-only';
 
 import type { TermPreset } from '@bos/contracts';
@@ -13,6 +15,7 @@ import type { PaymentTerm, TaxCode } from './schemas';
 
 export interface Lookups {
   /** Each is null when its call failed, so the builder can say so instead of showing an empty list. */
+  options?: SalesLineOptions | null;
   taxCodes: TaxCode[] | null;
   paymentTerms: PaymentTerm[] | null;
   contacts: ContactOption[] | null;
@@ -24,14 +27,16 @@ export interface Lookups {
 
 /** The lists the form's selects need. A failed list degrades that select; it never fails the page. */
 export async function loadLookups(session: Session, customerId: string): Promise<Lookups> {
-  const [tax, terms, contacts, presets, can] = await Promise.allSettled([
+  const [tax, terms, contacts, presets, can, options] = await Promise.allSettled([
     listTaxCodes(session),
     api.listPaymentTerms(session),
     api.listContacts(session, customerId),
     listTermPresets(session),
     getPermissionCheck(session),
+    listSalesLineOptions(session),
   ]);
   return {
+    options: options.status === 'fulfilled' ? options.value : null,
     taxCodes: tax.status === 'fulfilled' ? tax.value : null,
     paymentTerms: terms.status === 'fulfilled' ? terms.value : null,
     contacts:

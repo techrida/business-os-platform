@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/select';
-import { Tooltip } from '@/components/ui/tooltip';
 import { displayFormat } from '@/lib/display';
 
 import { DirectFileUpload, type UploadedFileItem } from './direct-file-upload';
@@ -76,126 +75,130 @@ export function UatSection({
   ...actions
 }: Props) {
   const [open, setOpen] = useState<{ id: string; mode: DialogMode } | null>(null);
+  const openSession = open === null ? undefined : sessions.find((s) => s.id === open.id);
+  const openAllowed =
+    openSession?.status === 'sent_to_customer' &&
+    !completed &&
+    (open?.mode === 'observe' ? canObserve : canSignOff);
+  // Closed for good once its grant goes: a later refresh that restores the grant does not reopen it, empty.
+  if (open !== null && !openAllowed) setOpen(null);
   const { day } = displayFormat(display);
   if (!sessions.length) return <EmptyState title="No UAT packages yet" headingLevel={3} />;
 
   return (
     <div className={styles.stack}>
-      {sessions.map((session) => (
-        <Card as="article" key={session.id} className={styles.stack}>
-          <header>
-            <div className={styles.line}>
-              <h3>{session.title}</h3>
-              <Badge>{packageLabels[session.status]}</Badge>
-            </div>
-            {session.milestoneTitle && (
-              <p className={styles.detail}>Milestone: {session.milestoneTitle}</p>
-            )}
-            {session.sentAt && (
-              <p className={styles.detail}>
-                Sent{' '}
-                <time dateTime={session.sentAt}>
-                  {day(kathmanduDateString(new Date(session.sentAt)))}
-                </time>
-              </p>
-            )}
-          </header>
-          {session.testCases.length > 0 && (
-            <section>
-              <h4>Test cases</h4>
-              <ol className={styles.cases}>
-                {session.testCases.map((item) => (
-                  <li key={item.id}>
-                    <strong>{item.title}</strong>
-                    {item.steps && <p className={styles.detail}>Steps: {item.steps}</p>}
-                    {item.expectedResult && (
-                      <p className={styles.detail}>Expected result: {item.expectedResult}</p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-          {session.observations.length > 0 && (
-            <section>
-              <h4>Observations</h4>
-              <ul className={styles.entries}>
-                {session.observations.map((item) => (
-                  <li key={item.id}>
-                    <p className={styles.description}>{item.description}</p>
-                    <div className={styles.line}>
-                      <Badge tone={severityTones[item.severity]}>
-                        {severityLabels[item.severity]}
-                      </Badge>
-                      <Badge>{observationLabels[item.status]}</Badge>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {session.documents.length > 0 && (
-            <section>
-              <h4>Package files</h4>
-              <ul className={styles.entries}>
-                {session.documents.map((file) => {
-                  const url = `/api/projects/${projectId}/documents/${file.documentId}`;
-                  return (
-                    <li key={file.documentId} className={styles.file}>
-                      <span className={styles.line}>
-                        <span>{file.fileName}</span>
-                        {!file.scanned && <Badge>Not scanned</Badge>}
-                      </span>
-                      <ProjectFilePreviewDialog
-                        name={file.fileName}
-                        previewUrl={url + '/preview'}
-                        downloadUrl={url + '/download'}
-                        label="Preview"
-                        ariaLabel={`Preview ${file.fileName}`}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-          {session.status === 'sent_to_customer' && !completed && (
-            <>
-              <div className={styles.line}>
-                {canObserve && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setOpen({ id: session.id, mode: 'observe' })}
-                  >
-                    Add observation
-                  </Button>
+      {sessions.map((session) => {
+        const awaiting = session.status === 'sent_to_customer' && !completed;
+        return (
+          <Card as="article" key={session.id} className={styles.stack}>
+            <header className={styles.head}>
+              <div>
+                <div className={styles.line}>
+                  <h3>{session.title}</h3>
+                  <Badge>{packageLabels[session.status]}</Badge>
+                </div>
+                {session.milestoneTitle && (
+                  <p className={styles.detail}>Milestone: {session.milestoneTitle}</p>
                 )}
-                {canSignOff ? (
-                  <Button onClick={() => setOpen({ id: session.id, mode: 'decide' })}>
-                    Record UAT decision
-                  </Button>
-                ) : (
-                  <Tooltip content="Only a company administrator can record a UAT decision.">
-                    <span tabIndex={0}>
-                      <Button disabled>Record UAT decision</Button>
-                    </span>
-                  </Tooltip>
+                {session.sentAt && (
+                  <p className={styles.detail}>
+                    Sent{' '}
+                    <time dateTime={session.sentAt}>
+                      {day(kathmanduDateString(new Date(session.sentAt)))}
+                    </time>
+                  </p>
                 )}
               </div>
-              {open?.id === session.id && (open.mode === 'observe' ? canObserve : canSignOff) && (
-                <UatDialog
-                  key={open.mode}
-                  session={session}
-                  mode={open.mode}
-                  onClose={() => setOpen(null)}
-                  projectId={projectId}
-                  {...actions}
-                />
+              {awaiting && (canObserve || canSignOff) && (
+                <div className={styles.line}>
+                  {canObserve && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => setOpen({ id: session.id, mode: 'observe' })}
+                    >
+                      Add observation
+                    </Button>
+                  )}
+                  {canSignOff && (
+                    <Button onClick={() => setOpen({ id: session.id, mode: 'decide' })}>
+                      Record UAT decision
+                    </Button>
+                  )}
+                </div>
               )}
-            </>
-          )}
-        </Card>
-      ))}
+            </header>
+            {session.testCases.length > 0 && (
+              <section>
+                <h4>Test cases</h4>
+                <ol className={styles.cases}>
+                  {session.testCases.map((item) => (
+                    <li key={item.id}>
+                      <strong>{item.title}</strong>
+                      {item.steps && <p className={styles.detail}>Steps: {item.steps}</p>}
+                      {item.expectedResult && (
+                        <p className={styles.detail}>Expected result: {item.expectedResult}</p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+            {session.observations.length > 0 && (
+              <section>
+                <h4>Observations</h4>
+                <ul className={styles.entries}>
+                  {session.observations.map((item) => (
+                    <li key={item.id}>
+                      <p className={styles.description}>{item.description}</p>
+                      <div className={styles.line}>
+                        <Badge tone={severityTones[item.severity]}>
+                          {severityLabels[item.severity]}
+                        </Badge>
+                        <Badge>{observationLabels[item.status]}</Badge>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {session.documents.length > 0 && (
+              <section>
+                <h4>Package files</h4>
+                <ul className={styles.entries}>
+                  {session.documents.map((file) => {
+                    const url = `/api/projects/${projectId}/documents/${file.documentId}`;
+                    return (
+                      <li key={file.documentId} className={styles.file}>
+                        <span className={styles.line}>
+                          <span>{file.fileName}</span>
+                          {!file.scanned && <Badge>Not scanned</Badge>}
+                        </span>
+                        <ProjectFilePreviewDialog
+                          name={file.fileName}
+                          previewUrl={url + '/preview'}
+                          downloadUrl={url + '/download'}
+                          label="Preview"
+                          ariaLabel={`Preview ${file.fileName}`}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+            {open?.id === session.id && (
+              <UatDialog
+                key={open.mode}
+                session={session}
+                mode={open.mode}
+                onClose={() => setOpen(null)}
+                projectId={projectId}
+                {...actions}
+              />
+            )}
+          </Card>
+        );
+      })}
     </div>
   );
 }
@@ -376,6 +379,7 @@ function UatDialog({
   return (
     <PortalDialog
       open
+      closeOnOutsideClick={false}
       title={observing ? 'Add observation' : 'Record UAT decision'}
       description={session.title}
       onClose={close}

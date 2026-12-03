@@ -2,7 +2,7 @@
 // ReferenceService. Both are bare arrays. payment-terms is behind quotation.read (the permission of the form that
 // uses it). tax-codes serves three forms (quotation, RFQ quotation entry, payables bill entry), and one @Can names
 // one permission, so it carries @AnyAuthenticated and ReferenceService checks the any-of grant before reading.
-import type { PaymentTerm, TaxCode, WithholdingCode } from '@bos/contracts';
+import type { SalesLineOptions, PaymentTerm, TaxCode, WithholdingCode } from '@bos/contracts';
 import { Controller, Get } from '@nestjs/common';
 
 import { AnyAuthenticated, Can } from '../../../platform/authz/decorators';
@@ -37,5 +37,11 @@ export class ReferenceController {
   @Can('quotation.read')
   paymentTerms(): Promise<PaymentTerm[]> {
     return this.reference.listPaymentTerms();
+  }
+
+  @Get('sales-line-options')
+  @AnyAuthenticated()
+  salesLineOptions(): Promise<SalesLineOptions> {
+    return this.reference.salesLineOptions();
   }
 }

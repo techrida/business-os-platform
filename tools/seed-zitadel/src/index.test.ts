@@ -57,6 +57,7 @@ import type {
   TargetSpec,
   TotpRegistration,
   UserInfo,
+  UploadFile,
 } from './zitadel-client.js';
 
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -376,6 +377,16 @@ class FakeZitadel implements SeedApi {
     this.mutate();
     this.smtp = true;
     return Promise.resolve(true);
+  }
+  emailBranding = false;
+  ensureMessageTexts(): Promise<string[]> {
+    return Promise.resolve([]);
+  }
+  ensureLabelPolicy(_logo: UploadFile): Promise<string[]> {
+    if (this.emailBranding) return Promise.resolve([]);
+    this.mutate();
+    this.emailBranding = true;
+    return Promise.resolve(['uploaded the email logo']);
   }
   clientCredentialsToken(): Promise<string> {
     const project = this.projects.get('business-os');
@@ -701,8 +712,11 @@ describe('@bos/seed-zitadel', () => {
     await runSeed({ ...deps, configureDevMailpit: false });
     expect(configureMail).not.toHaveBeenCalled();
 
+    expect(api.emailBranding).toBe(false);
+
     await runSeed(deps);
     expect(configureMail).toHaveBeenCalledWith(expect.objectContaining({ host: 'mailpit:1025' }));
+    expect(api.emailBranding).toBe(true);
   });
 
   it('second run makes no mutating call and reports no changes', async () => {

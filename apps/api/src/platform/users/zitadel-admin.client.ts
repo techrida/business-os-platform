@@ -41,8 +41,15 @@ export const ZITADEL_ENDPOINTS = {
   listUsers: '/zitadel.user.v2.UserService/ListUsers',
   // VERIFIED (seed createHumanUser), minus the password: an invited user sets their own.
   createUser: '/zitadel.user.v2.UserService/CreateUser',
-  // UNVERIFIED: user v2 CreateInviteCode; body { userId, sendCode: {} } makes ZITADEL send the mail.
+  // VERIFIED at v4.20.8 (2026-12-03, local instance): user v2 CreateInviteCode with body { userId, sendCode: { urlTemplate } }
+  // mails the invite with that link.
   createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
+  // UNVERIFIED with this client's PAT: user v2 ListAuthenticationMethodTypes, body { userId }, response
+  // { authMethodTypes }. At v4.20.8 the list holds PASSWORD once a password is set, each passkey or second factor,
+  // and IDP for each identity-provider link; a human who never accepted the invite has none.
+  listAuthenticationMethodTypes: '/zitadel.user.v2.UserService/ListAuthenticationMethodTypes',
+  // UNVERIFIED with this client's PAT: user v2 DeleteUser, body { userId }. An unknown id answers 404.
+  deleteUser: '/zitadel.user.v2.UserService/DeleteUser',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
   listAuthorizations: '/zitadel.authorization.v2.AuthorizationService/ListAuthorizations',
   createAuthorization: '/zitadel.authorization.v2.AuthorizationService/CreateAuthorization',
@@ -71,6 +78,19 @@ export const ZITADEL_ENDPOINTS = {
   // holds policy.write on the staff org.
   orgLockoutPolicy: '/management/v1/policies/lockout',
 } as const;
+
+/** Where the login container serves Login V2 (infra/login/Dockerfile NEXT_PUBLIC_BASE_PATH). */
+const LOGIN_V2_BASE_PATH = '/ui/v2/login';
+/**
+ * The pages and query names the Login V2 app itself mails (ZITADEL v4.20.8 apps/login: verification-email.ts for the
+ * invite, actions/password.ts for the reset). Built by concatenation: URL would percent-encode the {{.X}} placeholders.
+ */
+const LOGIN_V2_INVITE_PATH =
+  '/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true';
+const LOGIN_V2_PASSWORD_SET_PATH =
+  '/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}';
+/** ZITADEL v4.20.8 proto user.proto / password.proto: url_template max_len. */
+const URL_TEMPLATE_MAX_LENGTH = 200;
 
 /** The org lockout-policy settings a caller pins (management v1 field names). */
 export interface OrgLockoutPolicy {
@@ -121,6 +141,8 @@ export interface ZitadelUser {
   changedAt?: Date | null;
   /** When ZITADEL created the user (`details.creationDate`), or null when it did not say. */
   createdAt: Date | null;
+  /** A service (machine) user, not a person. Absent means a human. */
+  machine?: boolean;
 }
 
 export interface ZitadelUserPage {
@@ -278,6 +300,8 @@ const CARRY_OVER = [
 ] as const;
 const ErrorShape = z.object({ code: Str.optional(), message: Str.optional() });
 
+const AuthMethodTypesResponse = z.object({ authMethodTypes: z.array(Str).default([]) });
+
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
   if (!result.success) {
@@ -336,6 +360,7 @@ function toUser(u: UserShape): ZitadelUser {
     locked: u.state === 'USER_STATE_LOCKED',
     createdAt: dateOrNull(u.details.creationDate),
     changedAt: dateOrNull(u.details.changeDate),
+    ...(u.machine ? { machine: true } : {}),
   };
 }
 
@@ -364,6 +389,20 @@ export class ZitadelAdminClient {
       if (error instanceof ZitadelHttpError && error.status === 404) return null;
       throw error;
     }
+  }
+
+  /**
+   * Whether the user can sign in some way: a password, a passkey or second factor, or an identity-provider link.
+   * False for an invited human who never accepted. ZITADEL's user state cannot tell: v2 CreateUser makes a user
+   * USER_STATE_ACTIVE at once.
+   */
+  async hasSignInMethod(zitadelUserId: string): Promise<boolean> {
+    const res = parse(
+      AuthMethodTypesResponse,
+      await this.post(ZITADEL_ENDPOINTS.listAuthenticationMethodTypes, { userId: zitadelUserId }),
+      'ListAuthenticationMethodTypes',
+    );
+    return res.authMethodTypes.length > 0;
   }
 
   /**
@@ -606,7 +645,14 @@ export class ZitadelAdminClient {
   /** Asks ZITADEL to mail the invite link (the user then sets a password and enrols TOTP). */
   async sendInviteCode(zitadelUserId: string): Promise<void> {
     assertWithinOperationDeadline();
-    await this.post(ZITADEL_ENDPOINTS.createInviteCode, { userId: zitadelUserId, sendCode: {} });
+    await this.post(ZITADEL_ENDPOINTS.createInviteCode, {
+      userId: zitadelUserId,
+      sendCode: {
+        // ZITADEL substitutes "ZITADEL" for {{.ApplicationName}} when this is left out.
+        applicationName: 'Business OS',
+        ...this.loginV2Link(LOGIN_V2_INVITE_PATH),
+      },
+    });
   }
 
   /** Shuts the user out of every sign-in (state INACTIVE) until reactivated. */
@@ -619,6 +665,17 @@ export class ZitadelAdminClient {
   async reactivateUser(zitadelUserId: string): Promise<void> {
     assertWithinOperationDeadline();
     await this.post(ZITADEL_ENDPOINTS.reactivateUser, { userId: zitadelUserId });
+  }
+
+  /** Deletes the user (cancels an invite). A 404 means it is already gone, which is the outcome wanted. */
+  async deleteUser(zitadelUserId: string): Promise<void> {
+    assertWithinOperationDeadline();
+    try {
+      await this.post(ZITADEL_ENDPOINTS.deleteUser, { userId: zitadelUserId });
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return;
+      throw error;
+    }
   }
 
   /** Shuts the user out of every sign-in (state LOCKED) until unlocked. */
@@ -673,8 +730,27 @@ export class ZitadelAdminClient {
   async sendPasswordReset(zitadelUserId: string): Promise<void> {
     await this.post(ZITADEL_ENDPOINTS.passwordReset, {
       userId: zitadelUserId,
-      sendLink: { notificationType: 'NOTIFICATION_TYPE_Email' },
+      sendLink: {
+        notificationType: 'NOTIFICATION_TYPE_Email',
+        ...this.loginV2Link(LOGIN_V2_PASSWORD_SET_PATH),
+      },
     });
+  }
+
+  /**
+   * A mail link template on the public auth host's Login V2. ZITADEL's own fallback is the v1 /ui/login page for an
+   * invite whatever the instance's loginV2 feature says (v4.20.8 user_notifier.go inviteCodeTemplate), and for a reset
+   * whenever the feature is not required; the production auth host answers /ui/login with 404. A template over
+   * ZITADEL's 200-character limit (a very long auth hostname) is left out, as before, rather than failing the request.
+   */
+  private loginV2Link(pathAndQuery: string): { urlTemplate?: string } {
+    const hostHeader = this.config.ZITADEL_HOST_HEADER;
+    const origin =
+      hostHeader === undefined
+        ? new URL(this.config.ZITADEL_API_URL).origin
+        : `https://${hostHeader}`;
+    const urlTemplate = `${origin}${LOGIN_V2_BASE_PATH}${pathAndQuery}`;
+    return urlTemplate.length <= URL_TEMPLATE_MAX_LENGTH ? { urlTemplate } : {};
   }
 
   private async authorizations(zitadelUserId: string) {

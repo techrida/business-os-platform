@@ -1,3 +1,4 @@
+import { formatHsCode } from '@bos/contracts';
 import { formatAddressLines, trimPercent, type CustomerQuotationView } from '@bos/contracts';
 import { Fragment, type ReactNode } from 'react';
 
@@ -31,6 +32,16 @@ export function QuotationView({
 }) {
   const look = STATUS_LOOK[displayStatus(view.status, view.validUntil, today)];
   const { money: formatAmount, day: formatDay } = displayFormat(view.display);
+  const type = view.supplyType;
+  const typeLabel =
+    type === 'goods'
+      ? 'Goods'
+      : type === 'service'
+        ? 'Services'
+        : type === 'mixed'
+          ? 'Goods and services'
+          : null;
+  const showHs = view.lines.some((line) => line.hsCode);
   const money = (amount: string) => formatAmount(amount, view.currency);
   const hasTerms = [
     view.scope,
@@ -50,6 +61,7 @@ export function QuotationView({
             <h1 className={styles.docTitle}>
               {view.number} <span className={styles.revision}>Rev {view.revisionNo}</span>
             </h1>
+            {typeLabel && <small>{typeLabel}</small>}
             <Badge tone={look.tone}>{look.label}</Badge>
           </div>
           <dl className={styles.facts}>
@@ -122,6 +134,7 @@ export function QuotationView({
                     #
                   </th>
                   <th scope="col">Description</th>
+                  {showHs && <th scope="col">HS code</th>}
                   <th scope="col" className={styles.num}>
                     Quantity
                   </th>
@@ -138,6 +151,7 @@ export function QuotationView({
                   <tr key={line.lineNo}>
                     <td className={styles.num}>{line.lineNo}</td>
                     <td className={styles.description}>{line.description}</td>
+                    {showHs && <td>{line.hsCode ? formatHsCode(line.hsCode) : '—'}</td>}
                     <td className={`${styles.num} ${styles.nowrap}`}>
                       {line.quantity} {line.uom}
                     </td>

@@ -163,6 +163,7 @@ const invoiceRow = async (id: string) =>
 
 const lines = () => [
   {
+    kind: 'service' as const,
     description: 'Implementation',
     uom: 'lot',
     quantity: '1',

@@ -30,7 +30,7 @@ export const duoCards: LayoutRenderer = (ctx) => {
 `;
   const body = `
   <div class="pad top">
-    ${title()}
+    ${title(ctx)}
     <section class="masthead">
       ${brandMark(ctx)}
       <div class="details">${kvTable(detailRows(ctx))}${statusBadge(ctx.view)}</div>

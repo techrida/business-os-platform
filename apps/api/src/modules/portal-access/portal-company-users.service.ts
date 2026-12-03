@@ -11,6 +11,7 @@ import { ConflictException, ForbiddenException, Injectable, Logger } from '@nest
 import type { z } from 'zod';
 
 import { can } from '../../platform/authz/can';
+import { deleteOpenInvite, inviteAccepted } from '../../platform/users/open-invite';
 import { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
 import { assertCustomerCaller } from '../portal/portal.caller';
 import { PortalAccessCaller, type PortalAccessCallerInfo } from './portal-access.caller';
@@ -156,16 +157,27 @@ export class PortalCompanyUsersService {
         ) {
           throw new ConflictException('The identity provider user role is unknown');
         }
-        const status = body.status === 'disabled' ? 'inactive' : (body.status ?? remote.status);
+        // ZITADEL reports an invited user as active before they accept (v2 CreateUser makes them
+        // USER_STATE_ACTIVE). This update never opens an invited row; the first sign-in does (UserMirror.resolve).
+        const current =
+          user.status === 'invited' && remote.status === 'active' ? 'invited' : remote.status;
+        const status = body.status === 'disabled' ? 'inactive' : (body.status ?? current);
         if (
           body.status &&
-          status !== remote.status &&
-          (remote.locked || remote.status === 'invited')
+          status !== current &&
+          (remote.locked || current === 'invited' || user.status === 'invited')
         ) {
           throw new ConflictException(
             'The identity provider cannot change this user’s status until their lock or invitation is resolved',
           );
         }
+        // A colleague disabled before they accepted has no sign-in method: enabled, they are an open invite again, so the
+        // row goes back to invited (and their invitation can still be cancelled). Read before ZITADEL changes.
+        // Decided from the row, not ZITADEL: a retry after ZITADEL was already reactivated still reopens the invite.
+        const reopensInvite =
+          body.status === 'active' &&
+          user.status === 'inactive' &&
+          !(await this.zitadel.hasSignInMethod(user.zitadelUserId));
         await company.requested('portal.company_user.update_requested', { userId: id, ...body });
         const steps: PortalAccessStep[] = [];
         let appliedRole: CustomerPortalRoleKey = remoteRoles.includes('customer_admin')
@@ -173,13 +185,13 @@ export class PortalCompanyUsersService {
           : remoteRoles.includes('customer_user')
             ? 'customer_user'
             : user.dto.role;
-        let appliedStatus = remote.status;
+        let appliedStatus = current;
         const applyStatus = async () => {
           if (status !== remote.status) {
             if (status === 'inactive') await this.zitadel.deactivateUser(user.zitadelUserId);
             else await this.zitadel.reactivateUser(user.zitadelUserId);
           }
-          appliedStatus = status;
+          appliedStatus = reopensInvite ? 'invited' : status;
           steps.push({
             action: 'portal.company_user.status_changed',
             meta: { zitadelUserId: user.zitadelUserId, status },
@@ -208,7 +220,38 @@ export class PortalCompanyUsersService {
           }
           throw error;
         }
-        return company.finishUpdate(user, role, status, steps);
+        return company.finishUpdate(user, role, appliedStatus, steps);
+      }),
+    );
+  }
+
+  /**
+   * Cancels a colleague's invitation nobody accepted, under the tenant identity lease: the row must be an invited user of
+   * the caller's company, ZITADEL deletes the user (unless they already have a sign-in method), then the row goes. A retry
+   * after a partial failure finishes the job (see deleteOpenInvite and finishCancelInvite).
+   */
+  async cancelInvite(id: string): Promise<void> {
+    const caller = this.current();
+    await mapIdpErrors(() =>
+      this.store.mutate(caller, async (company) => {
+        const users = await company.list();
+        // Recheck the actor under the tenant identity lease, as update does.
+        await this.assertStillAdmin(caller, company, users);
+        const user = users.find((u) => u.dto.id === id);
+        if (!user) throw companyUserNotFound();
+        // An active colleague who never enrolled (disabled, then enabled before accepting) is an open invite too, if
+        // they never made a request and are not flagged: deleteOpenInvite then decides by the sign-in methods.
+        if (user.status !== 'invited' && user.status !== 'active') throw inviteAccepted();
+        if (user.status === 'active' && !(await company.isOpenInviteCandidate(user.dto.id))) {
+          throw inviteAccepted();
+        }
+        await deleteOpenInvite(
+          this.zitadel,
+          user.zitadelUserId,
+          company.org.zitadelOrgId,
+          user.status,
+        );
+        await company.finishCancelInvite(user);
       }),
     );
   }

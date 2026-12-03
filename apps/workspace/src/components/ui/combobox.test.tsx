@@ -250,3 +250,193 @@ it('offers a trailing custom "Create" row for text that matches nothing, and sho
   await click(rows.at(-1)!);
   expect(added).toEqual(['Zed Corp']);
 });
+
+it('points to a whitespace-free option ID for Network switch', async () => {
+  mounted = await mountForm(
+    <Combobox
+      label="Title"
+      open
+      onOpenChange={() => {}}
+      value=""
+      onChange={() => {}}
+      options={[{ id: 'Network switch', label: 'Network switch' }]}
+    />,
+  );
+  const input = mounted.container.querySelector('[role="combobox"]')!;
+  await key(input, 'ArrowDown');
+  const id = input.getAttribute('aria-activedescendant')!;
+  expect(id).not.toMatch(/\s/);
+  expect(document.getElementById(id)?.textContent).toContain('Network switch');
+});
+
+it('announces the Add row in an empty catalog', async () => {
+  mounted = await mountForm(
+    <Combobox
+      label="Title"
+      open
+      onOpenChange={() => {}}
+      value=""
+      onChange={() => {}}
+      options={[]}
+      addOption={{ always: true, onAdd: () => {} }}
+    />,
+  );
+  await fill(mounted.container.querySelector('input'), 'Cable');
+  expect(document.querySelector('[role="status"]')?.textContent).toBe('1 result available');
+});
+
+it('keeps the Add option mounted and clickable when the title opens near the viewport edge', async () => {
+  const title = 'QA fixture training';
+  function Title() {
+    const [text, setText] = useState('');
+    const [open, setOpen] = useState(false);
+    return (
+      <Combobox
+        label="Title (line 1)"
+        value=""
+        options={[]}
+        open={open}
+        onOpenChange={setOpen}
+        onChange={setText}
+        inlineEdit={{ text, onType: setText, multiline: true }}
+        name="description"
+        addOption={{ onAdd: setText }}
+      />
+    );
+  }
+  // At the viewport edge scrollIntoView scrolls the document as well as the list.
+  Element.prototype.scrollIntoView = () => {
+    requestAnimationFrame(() => document.dispatchEvent(new Event('scroll')));
+  };
+  mounted = await mountForm(<Title />);
+  const input = mounted.container.querySelector('textarea')!;
+  const rect = vi
+    .spyOn(input, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(24, 60, 180, 24));
+  await act(() => Promise.resolve(input.focus()));
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, title);
+  await act(() => {
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
+  });
+  const option = document.querySelector('[role="option"]')!;
+  const panel = document.querySelector('[role="listbox"]')!.parentElement!;
+  const previousTop = panel.style.top;
+  rect.mockReturnValue(new DOMRect(24, 32, 180, 24));
+  await act(() => {
+    input.dispatchEvent(new Event('scroll'));
+    return Promise.resolve();
+  });
+  expect(panel.style.top).toBe(previousTop);
+  // Chromium delivers the focus-induced document scroll after the list opens.
+  await act(() => {
+    document.dispatchEvent(new Event('scroll'));
+    return Promise.resolve();
+  });
+  expect(panel.style.top).not.toBe(previousTop);
+  expect(option.textContent).toBe('Add "' + title + '"');
+  await act(
+    async () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  expect(option.isConnected).toBe(true);
+  expect(document.querySelector('[role="option"]')).toBe(option);
+  await click(option);
+  expect(
+    mounted.container.querySelector<HTMLInputElement>('input[name="description"]')?.value,
+  ).toBe(title);
+});
+
+it('repositions when new results resize the open panel', async () => {
+  const callbacks = new Map<Element, () => void>();
+  class Observer {
+    constructor(private callback: (entries: { target: Element }[]) => void) {}
+    observe(node: Element) {
+      callbacks.set(node, () => this.callback([{ target: node }]));
+    }
+    unobserve(node: Element) {
+      callbacks.delete(node);
+    }
+    disconnect() {}
+  }
+  vi.stubGlobal('ResizeObserver', Observer);
+  try {
+    function Results() {
+      const [options, setOptions] = useState(PEOPLE.slice(0, 1));
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOptions([...PEOPLE])}>Load</button>
+          <Combobox
+            label="Owner"
+            value=""
+            onChange={() => {}}
+            options={options}
+            open={open}
+            onOpenChange={setOpen}
+          />
+        </>
+      );
+    }
+    mounted = await mountForm(<Results />);
+    const trigger = mounted.container.querySelector('input')!;
+    await click(trigger);
+    await click(mounted.container.querySelector('button'));
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(3);
+    const panel = document.querySelector('[role="listbox"]')!.parentElement!;
+    const measure = vi.spyOn(trigger, 'getBoundingClientRect');
+    await act(() => Promise.resolve(callbacks.get(panel)?.()));
+    expect(measure).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('commits inline text when its trigger scrolls outside its container', async () => {
+  const commitText = vi.fn();
+  function Editor() {
+    const [open, setOpen] = useState(false);
+    return (
+      <section style={{ overflowY: 'auto' }}>
+        <Combobox
+          label="Title"
+          value=""
+          onChange={() => {}}
+          options={[]}
+          open={open}
+          onOpenChange={setOpen}
+          inlineEdit={{ text: '', onType: commitText }}
+        />
+      </section>
+    );
+  }
+  mounted = await mountForm(<Editor />);
+  const input = mounted.container.querySelector('input')!;
+  await fill(input, 'Draft');
+  const section = mounted.container.querySelector('section')!;
+  Object.defineProperty(section, 'clientHeight', { value: 100 });
+  vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 300, 100));
+  vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 150, 100, 20));
+  expect(document.querySelector('[role="listbox"]')).toBeTruthy();
+  commitText.mockClear();
+  await act(() => {
+    section.dispatchEvent(new Event('scroll'));
+    return Promise.resolve();
+  });
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  expect(commitText).toHaveBeenCalledWith('Draft');
+});
+
+it('dismisses through the hidden button without selecting', async () => {
+  const change = vi.fn();
+  mounted = await mountForm(<Host onChange={change} />);
+  await click(mounted.container.querySelector('input'));
+  const panel = document.querySelector('[role="listbox"]')!.parentElement!;
+  const dismiss = panel.querySelector('button[aria-label="Dismiss"]');
+  expect(dismiss).toBeTruthy();
+  await click(dismiss);
+  expect(panel.isConnected).toBe(false);
+  expect(change).not.toHaveBeenCalled();
+});

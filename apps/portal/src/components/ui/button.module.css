@@ -83,6 +83,27 @@
   color: var(--button-ghost-text-hover);
 }
 
+.destructive {
+  background: var(--button-danger-bg);
+  color: var(--button-danger-text);
+}
+
+.destructive:hover {
+  background: var(--button-danger-bg-hover);
+}
+
+.destructive:active {
+  background: var(--button-danger-bg-active);
+}
+
+/* The focus ring takes the danger colour so it reads as part of the same button. */
+.destructive:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 2px var(--focus-ring-offset),
+    0 0 0 4px var(--button-danger-bg);
+}
+
 .button:disabled,
 .button[aria-disabled='true'] {
   cursor: not-allowed;
@@ -104,4 +125,9 @@
 .ghost[aria-disabled='true'] {
   background: transparent;
   color: var(--button-secondary-disabled-text);
+}
+
+.destructive:disabled,
+.destructive[aria-disabled='true'] {
+  background: var(--button-disabled-bg);
 }

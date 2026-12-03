@@ -211,16 +211,10 @@ it('shares supporting files with the project and reuses the submission key on re
   expect(notify).toHaveBeenCalledWith('Change request submitted.');
 });
 
-it('explains restricted approvals on focus and hides submission on completed projects', async () => {
+it('hides approval without the grant and submission on completed projects', async () => {
   await render({ canApproveCr: false, completed: true });
   expect(host.textContent).not.toContain('Submit change request');
-  const trigger = button('Approve or reject');
-  expect(trigger.getAttribute('aria-disabled')).toBe('true');
-  await interact(() => trigger.focus());
-  const explanation = document.getElementById(trigger.getAttribute('aria-describedby')!);
-  expect(explanation?.textContent).toBe(
-    'Only a company administrator can approve or reject change requests.',
-  );
-  await click('Approve or reject');
+  expect(host.textContent).toContain('Needs approval');
+  expect(host.textContent).not.toContain('Approve or reject');
   expect(host.querySelector('dialog')).toBeNull();
 });
