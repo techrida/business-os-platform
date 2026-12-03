@@ -1260,7 +1260,21 @@
   background: #fff;
 }
 
-.bos-auth .bos-totp-uri {
+.bos-auth .bos-totp-key {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.bos-auth .bos-totp-key__label {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.bos-auth .bos-totp-key__box {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1271,17 +1285,29 @@
   border: 1px solid var(--input-border);
   border-radius: var(--radius-lg);
   background: var(--surface-subtle);
-  font-size: 12px;
-  line-height: 16px;
 }
 
-.bos-auth .bos-totp-uri__link {
+/* Groups of four wrap as whole groups on a narrow screen; the copy button copies the key without the spaces. */
+.bos-auth .bos-totp-key__value {
   flex: 1 1 0;
   min-width: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.04em;
+  word-spacing: 0.2em;
+  user-select: all;
+}
+
+.bos-auth .bos-totp-app-link {
+  justify-self: center;
+  color: var(--bos-link);
+  font-size: 13px;
+  line-height: 18px;
+  text-decoration: underline;
+  text-decoration-color: var(--bos-link-underline);
+  text-underline-offset: 2px;
 }
 
 .bos-auth .bos-copy {

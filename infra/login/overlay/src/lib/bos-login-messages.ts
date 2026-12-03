@@ -8,12 +8,22 @@ export const bosFallbackMessages = {
     showPassword: 'Show password',
     hidePassword: 'Hide password',
     // B2
-    copy: 'Copy setup link',
+    copy: 'Copy setup key',
     copied: 'Copied',
   },
   otp: {
     submitsWhenComplete: 'Submits automatically when all six digits are entered.',
     verified: 'Verified',
+    set: {
+      setupKeyLabel: "Can't scan? Enter this setup key",
+      openInApp: 'Open in authenticator app',
+    },
+  },
+  verify: {
+    errors: {
+      inviteGone:
+        'This invitation was cancelled or has expired. Ask your admin to invite you again.',
+    },
   },
   loginname: {
     placeholders: { loginname: 'you@company.com' },
@@ -89,6 +99,10 @@ export const bosEnglishMessages = {
         'We sent a verification code by text message. Enter the code below to confirm your identity.',
       labels: { code: 'Verification code' },
     },
-    set: { labels: { code: 'Verification code' } },
+    set: {
+      labels: { code: 'Verification code' },
+      totpRegisterDescription:
+        'Scan the QR code with your authenticator app, then enter the six-digit code it shows.',
+    },
   },
 };

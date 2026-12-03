@@ -9,10 +9,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
 import {
-  PORTAL_LOGIN_POLICY,
+  portalLoginPolicy,
   ZitadelNotConfiguredError,
 } from '../../platform/users/zitadel-admin.client';
-import { FakePortalZitadel } from './test/portal-company-users.fake';
+import { FAKE_PORTAL_URL, FakePortalZitadel } from './test/portal-company-users.fake';
 import { PortalCompanyUsersService } from './portal-company-users.service';
 import {
   type CompanyUser,
@@ -146,7 +146,9 @@ describe('company user management', () => {
       'setGrants',
       'sendInviteCode',
     ]);
-    expect(z.policies).toEqual([{ orgId: org.zitadelOrgId, patch: PORTAL_LOGIN_POLICY }]);
+    expect(z.policies).toEqual([
+      { orgId: org.zitadelOrgId, patch: portalLoginPolicy(FAKE_PORTAL_URL) },
+    ]);
     expect(z.projectGrants).toEqual([
       { orgId: org.zitadelOrgId, roles: ['customer_user', 'customer_admin'] },
     ]);

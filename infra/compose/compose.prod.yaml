@@ -419,6 +419,10 @@ services:
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:?set PORTAL_HOST in .env}
       ZITADEL_WEBHOOK_URL: ${ZITADEL_WEBHOOK_URL:-http://api:3001/v1/hooks/zitadel}
       ZITADEL_ADMIN_USERNAME: ${ZITADEL_ADMIN_USERNAME:?set ZITADEL_ADMIN_USERNAME in .env}
+      # The sender of ZITADEL's own mail. zitadel-init applies these only when it creates the instance; bootstrap-prod
+      # writes them to the active SMTP provider on every run (never the password).
+      ZITADEL_SMTP_FROM: ${ZITADEL_SMTP_FROM:-}
+      ZITADEL_SMTP_FROM_NAME: ${ZITADEL_SMTP_FROM_NAME:-}
       BOS_FIRST_ADMIN_EMAIL: ${BOS_FIRST_ADMIN_EMAIL:-}
       BOS_FIRST_ADMIN_GIVEN_NAME: ${BOS_FIRST_ADMIN_GIVEN_NAME:-}
       BOS_FIRST_ADMIN_FAMILY_NAME: ${BOS_FIRST_ADMIN_FAMILY_NAME:-}

@@ -81,6 +81,9 @@ export const ENDPOINTS = {
   listEmailProviders: '/admin/v1/email/_search',
   addEmailProviderSmtp: '/admin/v1/email/smtp',
   activateEmailProvider: (id: string) => `/admin/v1/email/${encodeURIComponent(id)}/_activate`,
+  // `PUT /admin/v1/email/smtp/{id}` (iam.write) replaces every field. An empty password keeps the stored one
+  // (internal/command/instance_smtp_config_model.go smtpPlainAuthChanges on v4.20.8).
+  updateEmailProviderSmtp: (id: string) => `/admin/v1/email/smtp/${encodeURIComponent(id)}`,
 
   // admin v1 (REST) instance notification texts. Verified live on v4.20.1: GET /languages lists every language
   // ZITADEL ships; GET text/default/... is the built-in text; GET text/message/... is the stored custom text, or the
@@ -391,6 +394,14 @@ export interface SmtpSpec {
   senderName: string;
 }
 
+/** The sender ZITADEL's own mail uses; an absent field keeps the current value. */
+export interface SmtpSender {
+  senderAddress?: string;
+  senderName?: string;
+}
+export type SmtpSenderResult =
+  'updated' | 'unchanged' | 'no-active-smtp' | 'unsupported-auth' | 'missing-sender';
+
 export interface ZitadelApi {
   /** The first-instance org ("staff"). */
   getDefaultOrgId(): Promise<string>;
@@ -494,11 +505,14 @@ export interface OrgLoginPolicyPatch {
   forceMfaLocalOnly?: boolean;
   /** A protobuf duration such as `0s`. */
   mfaInitSkipLifetime?: string;
+  /** Where Login V2 sends a sign-in that has no app request (invite or reset link, auth host opened directly). */
+  defaultRedirectUri?: string;
 }
 /**
  * The customer org's portal login policy: no self-registration, MFA forced and never skippable.
- * Duplicated from PORTAL_LOGIN_POLICY in apps/api/src/platform/users/zitadel-admin.client.ts (the seed
- * cannot import the API); keep the two in step.
+ * The same values as portalLoginPolicy() in apps/api/src/platform/users/zitadel-admin.client.ts (the seed
+ * cannot import the API), without its defaultRedirectUri: the worker adds the portal URL when it boots, and this
+ * write compares only the keys it sends, so the two do not undo each other. Keep the shared values in step.
  */
 export const PORTAL_LOGIN_POLICY: Readonly<OrgLoginPolicyPatch> = {
   allowRegister: false,
@@ -638,6 +652,17 @@ export interface ZitadelLoginV2Api {
    * v1 /ui/login pages. Returns true when it wrote.
    */
   ensureLoginV2(baseUri: string): Promise<boolean>;
+}
+
+/** Production bootstrap: the sender of ZITADEL's own mail. */
+export interface ZitadelSmtpSenderApi {
+  /**
+   * Gives the active SMTP provider this sender address and name. The compose DefaultInstance SMTP settings only apply
+   * when ZITADEL creates the instance. It writes only when a value differs, and every other field is written back as
+   * listed. It never sends a password, so ZITADEL keeps the stored one. A provider that signs in with OAuth is left
+   * alone ('unsupported-auth'), because a write without its client settings would change them.
+   */
+  ensureSmtpSender(sender: SmtpSender): Promise<SmtpSenderResult>;
 }
 
 /** Production bootstrap: instance notification texts with no key left to the built-in files. */
@@ -802,7 +827,29 @@ const MemberList = z.object({
 });
 const ProviderList = z.object({
   result: z
-    .array(z.object({ id: Str.min(1), description: Str.default(''), state: Str.optional() }))
+    .array(
+      z.object({
+        id: Str.min(1),
+        description: Str.default(''),
+        state: Str.optional(),
+        // Protobuf JSON omits empty strings and false.
+        smtp: z
+          .object({
+            senderAddress: Str.default(''),
+            senderName: Str.default(''),
+            tls: z.boolean().default(false),
+            host: Str.default(''),
+            user: Str.default(''),
+            replyToAddress: Str.default(''),
+            none: z.object({}).optional(),
+            plain: z.object({}).optional(),
+            xoauth2: z.unknown().optional(),
+          })
+          // Kept, so that an auth type this client does not know is seen and the provider left alone.
+          .loose()
+          .optional(),
+      }),
+    )
     .default([]),
 });
 // Protobuf JSON: false booleans and empty lists are omitted. Everything else in `policy` is carried
@@ -1006,7 +1053,8 @@ export class ZitadelClient
     ZitadelIdentityApi,
     ZitadelMessageTextApi,
     ZitadelBrandingApi,
-    ZitadelLoginV2Api
+    ZitadelLoginV2Api,
+    ZitadelSmtpSenderApi
 {
   private readonly transport: Transport;
   private readonly baseUrl: string;
@@ -1591,6 +1639,43 @@ export class ZitadelClient
       );
     await this.transport.post(ENDPOINTS.activateEmailProvider(provider.id), {});
     return true;
+  }
+
+  async ensureSmtpSender(sender: SmtpSender): Promise<SmtpSenderResult> {
+    const list = parse(
+      ProviderList,
+      await this.transport.post(ENDPOINTS.listEmailProviders, {}),
+      'ListEmailProviders',
+    );
+    const actives = list.result.filter((provider) => provider.state === 'EMAIL_PROVIDER_ACTIVE');
+    if (actives.length > 1) {
+      throw new Error(
+        `ListEmailProviders: ${actives.length} active providers (${actives.map((p) => p.id).join(', ')}); ` +
+          'ZITADEL keeps one active, so the sender is left alone',
+      );
+    }
+    const active = actives[0];
+    if (!active?.smtp) return 'no-active-smtp';
+    const { smtp } = active;
+    // Only `plain` or `none` is written back as it is; anything else (xoauth2, a future type) could change.
+    if (smtp.xoauth2 !== undefined || (!smtp.plain && !smtp.none)) return 'unsupported-auth';
+    const senderAddress = sender.senderAddress ?? smtp.senderAddress;
+    const senderName = sender.senderName ?? smtp.senderName;
+    if (senderAddress === smtp.senderAddress && senderName === smtp.senderName) return 'unchanged';
+    // ZITADEL's update requires both; a first-instance provider can have an empty name.
+    if (!senderAddress || !senderName) return 'missing-sender';
+    await this.transport.put(ENDPOINTS.updateEmailProviderSmtp(active.id), {
+      id: active.id,
+      description: active.description,
+      senderAddress,
+      senderName,
+      tls: smtp.tls,
+      host: smtp.host,
+      user: smtp.user,
+      replyToAddress: smtp.replyToAddress,
+      ...(smtp.plain ? { plain: {} } : { none: {} }),
+    });
+    return 'updated';
   }
 
   async ensureLoginV2(baseUri: string): Promise<boolean> {

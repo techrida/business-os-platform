@@ -5,7 +5,7 @@ import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DbTransaction } from '../../platform/db/db.module';
-import { PORTAL_LOGIN_POLICY } from '../../platform/users/zitadel-admin.client';
+import { portalLoginPolicy } from '../../platform/users/zitadel-admin.client';
 import {
   PortalLoginPolicyReconciler,
   type CustomerIdpOrg,
@@ -14,6 +14,7 @@ import {
 } from './portal-login-policy.reconciler';
 
 const TX = { marker: 'tx' } as unknown as DbTransaction;
+const PORTAL_LOGIN_POLICY = portalLoginPolicy('https://portal.example.test');
 
 describe('PortalLoginPolicyReconciler with vendor orgs', () => {
   beforeEach(() => {
@@ -34,7 +35,10 @@ describe('PortalLoginPolicyReconciler with vendor orgs', () => {
       customerOrgs: () => Promise.resolve(orgs),
       defaultEntityOf: () => Promise.resolve('entity-1'),
     };
-    const zitadel = { ensureOrgLoginPolicy: vi.fn(() => Promise.resolve('created' as const)) };
+    const zitadel = {
+      portalLoginPolicy: () => PORTAL_LOGIN_POLICY,
+      ensureOrgLoginPolicy: vi.fn(() => Promise.resolve('created' as const)),
+    };
     const audit = { record: vi.fn((_tx: DbTransaction, _input: unknown) => Promise.resolve()) };
     const runTx: RunInTx = (_scope, _actor, fn) => fn(TX);
     const reconciler = new PortalLoginPolicyReconciler(store, runTx, audit, zitadel);

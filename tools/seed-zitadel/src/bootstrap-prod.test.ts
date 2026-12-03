@@ -61,6 +61,8 @@ import {
   type PatInfo,
   type ProjectInfo,
   type SecondFactorType,
+  type SmtpSender,
+  type SmtpSenderResult,
   type TargetInfo,
   type TargetSpec,
   type UserInfo,
@@ -82,6 +84,7 @@ interface FakeOrgPolicy {
   mfaInitSkipLifetime: string | undefined;
   privateReset: boolean;
   secondFactors: string[];
+  defaultRedirectUri?: string;
 }
 type FakeUser = UserInfo & { orgId: string; username: string };
 
@@ -350,7 +353,9 @@ class FakeProdZitadel implements ProdApi {
       policy &&
       policy.forceMfa === patch.forceMfa &&
       policy.allowRegister === patch.allowRegister &&
-      policy.mfaInitSkipLifetime === patch.mfaInitSkipLifetime
+      policy.mfaInitSkipLifetime === patch.mfaInitSkipLifetime &&
+      (patch.defaultRedirectUri === undefined ||
+        policy.defaultRedirectUri === patch.defaultRedirectUri)
     ) {
       return Promise.resolve(false);
     }
@@ -360,6 +365,9 @@ class FakeProdZitadel implements ProdApi {
       forceMfa: patch.forceMfa,
       allowRegister: patch.allowRegister,
       mfaInitSkipLifetime: patch.mfaInitSkipLifetime,
+      ...(patch.defaultRedirectUri === undefined
+        ? {}
+        : { defaultRedirectUri: patch.defaultRedirectUri }),
     });
     return Promise.resolve(true);
   }
@@ -396,6 +404,25 @@ class FakeProdZitadel implements ProdApi {
     this.mutate();
     this.labelPolicy = { logo: logo.name, active: true };
     return Promise.resolve(['set the email colours', 'uploaded the email logo']);
+  }
+  /** The active SMTP provider's sender; undefined means no active SMTP provider. */
+  smtp: { senderAddress: string; senderName: string } | undefined = {
+    senderAddress: 'old-mailbox@techrida.com',
+    senderName: 'Old name',
+  };
+  ensureSmtpSender(sender: SmtpSender): Promise<SmtpSenderResult> {
+    if (!this.smtp) return Promise.resolve('no-active-smtp');
+    const next = { ...this.smtp, ...sender };
+    if (!next.senderAddress || !next.senderName) return Promise.resolve('missing-sender');
+    if (
+      next.senderAddress === this.smtp.senderAddress &&
+      next.senderName === this.smtp.senderName
+    ) {
+      return Promise.resolve('unchanged');
+    }
+    this.mutate();
+    this.smtp = next;
+    return Promise.resolve('updated');
   }
   ensureLoginV2(baseUri: string): Promise<boolean> {
     if (this.loginV2.required && this.loginV2.baseUri === baseUri) return Promise.resolve(false);
@@ -643,6 +670,51 @@ describe('first admin input', () => {
 });
 
 describe('runProdBootstrap', () => {
+  it('sets the active SMTP sender from ZITADEL_SMTP_FROM and _FROM_NAME, and leaves it once it matches', async () => {
+    const { api, deps } = setup();
+    const withSender = {
+      ...deps,
+      smtpSender: { senderAddress: 'no-reply@techrida.com', senderName: 'Business OS' },
+    };
+    const first = await runProdBootstrap(withSender);
+    expect(api.smtp).toEqual({ senderAddress: 'no-reply@techrida.com', senderName: 'Business OS' });
+    expect(first.changes).toContain(
+      'email sender: ZITADEL mail now comes from Business OS <no-reply@techrida.com>',
+    );
+
+    const mutations = api.mutations;
+    const second = await runProdBootstrap(withSender);
+    expect(second.changes.join('\n')).not.toContain('email sender');
+    expect(api.mutations).toBe(mutations);
+  });
+
+  it('leaves the SMTP sender alone when ZITADEL_SMTP_FROM and _FROM_NAME are unset', async () => {
+    const { api, deps } = setup();
+    await runProdBootstrap(deps);
+    expect(api.smtp?.senderAddress).toBe('old-mailbox@techrida.com');
+  });
+
+  it('warns and goes on when the sender would have no name', async () => {
+    const { api, deps } = setup();
+    api.smtp = { senderAddress: 'old-mailbox@techrida.com', senderName: '' };
+    const result = await runProdBootstrap({
+      ...deps,
+      smtpSender: { senderAddress: 'no-reply@techrida.com' },
+    });
+    expect(result.warnings.join('\n')).toMatch(/ZITADEL_SMTP_FROM_NAME/);
+    expect(api.smtp.senderAddress).toBe('old-mailbox@techrida.com');
+  });
+
+  it('warns when there is no active SMTP provider to give the sender to', async () => {
+    const { api, deps } = setup();
+    api.smtp = undefined;
+    const result = await runProdBootstrap({
+      ...deps,
+      smtpSender: { senderAddress: 'no-reply@techrida.com' },
+    });
+    expect(result.warnings.join('\n')).toMatch(/no active SMTP provider/);
+  });
+
   it('requires Login V2 on the auth host when the instance feature is missing, and leaves it once set (PROD-U18)', async () => {
     const { api, deps } = setup();
     const first = await runProdBootstrap(deps);
@@ -734,7 +806,9 @@ describe('runProdBootstrap', () => {
       return ensureOrgLoginPolicy(orgId, patch);
     };
     await runProdBootstrap(deps);
-    expect(pinned).toEqual([[STAFF, STAFF_LOGIN_POLICY]]);
+    expect(pinned).toEqual([
+      [STAFF, { ...STAFF_LOGIN_POLICY, defaultRedirectUri: 'https://app.bos.techrida.com/' }],
+    ]);
     expect(STAFF_LOGIN_POLICY).toEqual(
       expect.objectContaining({ allowRegister: false, forceMfa: true, mfaInitSkipLifetime: '0s' }),
     );
@@ -745,7 +819,37 @@ describe('runProdBootstrap', () => {
       mfaInitSkipLifetime: '0s',
       privateReset: true,
       secondFactors: ['SECOND_FACTOR_TYPE_OTP'],
+      defaultRedirectUri: 'https://app.bos.techrida.com/',
     });
+  });
+
+  it('sends sign-ins without an app request to the workspace: instance and staff policy defaultRedirectUri', async () => {
+    const { api, deps } = setup();
+    const first = await runProdBootstrap(deps);
+    expect(api.loginPolicy['defaultRedirectUri']).toBe('https://app.bos.techrida.com/');
+    expect(api.orgPolicies.get(STAFF)?.defaultRedirectUri).toBe('https://app.bos.techrida.com/');
+    expect(first.changes).toContain(
+      'login policy: sign-in without an app request continues to https://app.bos.techrida.com/',
+    );
+
+    // Equal: a second run leaves both alone.
+    const mutations = api.mutations;
+    expect((await runProdBootstrap(deps)).changes).toEqual([]);
+    expect(api.mutations).toBe(mutations);
+
+    // Missing or different (an instance from before this setting): the post-upgrade rerun sets it.
+    api.loginPolicy = { ...api.loginPolicy, defaultRedirectUri: 'https://old.example.com/' };
+    const { defaultRedirectUri: _set, ...staff } = api.orgPolicies.get(STAFF)!;
+    api.orgPolicies.set(STAFF, staff);
+    const rerun = await runProdBootstrap(deps);
+    expect(api.loginPolicy['defaultRedirectUri']).toBe('https://app.bos.techrida.com/');
+    expect(api.orgPolicies.get(STAFF)?.defaultRedirectUri).toBe('https://app.bos.techrida.com/');
+    expect(rerun.changes).toEqual(
+      expect.arrayContaining([
+        'login policy: sign-in without an app request continues to https://app.bos.techrida.com/',
+        'staff login policy: forceMfa on, MFA setup not skippable, no self-registration',
+      ]),
+    );
   });
 
   it('turns forceMfa on for a staff org policy that was made custom before it', async () => {

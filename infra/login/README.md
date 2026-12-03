@@ -10,6 +10,14 @@ The login name step trims spaces, tabs and line breaks around what was typed or 
 
 ZITADEL refuses to finish sign-in when the project checks roles and the account has none (`Errors.User.GrantRequired`), or when the account's organization has no access to the project (`Errors.User.ProjectRequired`). Instead of "Unknown error occurred", Login V2 opens `/no-access`, which says the account doesn't have access to Business OS yet and to ask an administrator for a role. Its **Sign in with a different account** link goes back to the sign-in name step for the same sign-in request. The copy is in `locales/en.json` and `locales/de.json` under `noAccess`; other languages show the English text. `patches/noaccess.patch` holds the change, the page is `overlay/src/app/(login)/no-access/page.tsx`, and `patches/noaccess-tests.patch` and `overlay/src/components/auth/no-access-notice.test.tsx` hold its tests. Other errors are unchanged.
 
+## Authenticator setup and invitations
+
+With MFA forced, the first sign-in asks the person to set up an authenticator app. The setup page shows the QR code, then the setup key in groups of four under "Can't scan? Enter this setup key" (the copy button copies it without spaces), and a small "Open in authenticator app" link for the `otpauth:` address. After a correct code, Login V2 goes to the code check page, which asks for a code once more and finishes the sign-in. The setup page does not update the session itself: that writes the session cookie, Next then renders the setup page again, and the render's TOTP registration is refused as already set up (`Errors.User.MFA.OTP.AlreadyReady`). `patches/otp.patch` and `patches/design.patch` hold the page, `patches/otp-tests.patch` its tests.
+
+A sign-in that did not start from the workspace or portal (an invite or reset link) continues to the login policy's default redirect. bootstrap-prod sets the workspace address on the instance and staff policies, and the API sets the portal address on each customer and vendor organization.
+
+Cancelling an invitation deletes the invited user, so the old link names a user ZITADEL no longer knows. The verify page then says "This invitation was cancelled or has expired. Ask your admin to invite you again." instead of the generic error. A refused invite code keeps the upstream "Could not verify invite", since the same error also covers a ZITADEL outage. `patches/invite.patch` holds the change and `patches/invite-tests.patch` its tests.
+
 ## Password recovery
 
 From the password step, **Forgot password?** asks ZITADEL to send its password-reset notification. Open the link in that email to set a new password and continue signing in. The link includes a one-time code. ZITADEL verifies the code, checks password policy, and runs the normal sign-in and multi-factor steps.
