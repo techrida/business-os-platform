@@ -160,6 +160,12 @@ export async function GET(req: Request): Promise<Response> {
   } catch (err) {
     // A binding miss is also a password reset finished in another browser: ZITADEL completes the auth request this
     // browser never started. The code is never exchanged; the browser starts its own sign-in.
+    if (err instanceof LoginBindingError) {
+      // Kept apart from callback_failed so a forged callback still leaves a trace.
+      console.warn(
+        JSON.stringify({ event: 'auth.callback_unbound', correlationId: crypto.randomUUID() }),
+      );
+    }
     if (err instanceof LoginStateExpiredError || err instanceof LoginBindingError) {
       return alreadyUsed(jar, callbackUrl, binding);
     }
