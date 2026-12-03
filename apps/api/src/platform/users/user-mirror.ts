@@ -306,7 +306,7 @@ export class UserMirror implements OnApplicationShutdown {
    * missed would stay invited. Each pass syncs the invited rows outside staff orgs again, which opens those that have a
    * sign-in method (nextState). A person who cannot be read or written now is left for the next pass.
    */
-  private async syncPortalInvites(): Promise<number> {
+  private async syncPortalInvites(pace: () => Promise<void>): Promise<number> {
     // Each pass takes the next slice, wrapping at the end, so invitations that are never accepted cannot keep a later
     // one from ever being checked.
     const after = (await this.store.getCursor(PORTAL_INVITES_CURSOR)) || null;
@@ -316,8 +316,11 @@ export class UserMirror implements OnApplicationShutdown {
       invites.length < PORTAL_INVITES_PER_PASS ? '' : invites.at(-1)!.id,
     );
     let changed = 0;
+    // Tenants whose lease another identity change holds: their other rows wait for the next pass.
+    const busy = new Set<string>();
     for (const row of invites) {
       if (isFounderLeaseShutdown()) break;
+      if (busy.has(row.tenantId)) continue;
       try {
         const didChange = await this.underLease(
           row.tenantId,
@@ -327,10 +330,12 @@ export class UserMirror implements OnApplicationShutdown {
         );
         if (didChange) changed += 1;
       } catch (error) {
+        if (error instanceof LeaseBusyError) busy.add(row.tenantId);
         this.logger.warn(
           `users.reconcile: invited ${row.zitadelUserId} left for the next pass (${(error as Error).message})`,
         );
       }
+      await pace();
     }
     return changed;
   }
@@ -603,7 +608,7 @@ export class UserMirror implements OnApplicationShutdown {
         changed += await this.deactivateMissing(org, seen, passStart, maxDeactivations, pace);
       }
     }
-    changed += await this.syncPortalInvites();
+    changed += await this.syncPortalInvites(pacer(yieldMs, yieldAfterMs));
     return { scanned, changed };
   }
 
