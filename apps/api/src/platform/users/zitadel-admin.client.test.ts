@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoreConfig } from '../config/config';
 import { runOutsideOperationDeadline, runWithOperationDeadline } from './operation-deadline';
 import {
-  PORTAL_LOGIN_POLICY,
+  type OrgLoginPolicyPatch,
   ZITADEL_ENDPOINTS,
   ZitadelAdminClient,
   ZitadelHttpError,
@@ -255,6 +255,13 @@ describe('findHumanByUsername', () => {
 });
 
 describe('ensureOrgLoginPolicy', () => {
+  /** Registration off and MFA forced: the compare-and-write rules, without the portal redirect. */
+  const REGISTRATION_AND_MFA: Readonly<OrgLoginPolicyPatch> = {
+    allowRegister: false,
+    forceMfa: true,
+    forceMfaLocalOnly: false,
+    mfaInitSkipLifetime: '0s',
+  };
   // What GetLoginPolicy answers for an org that inherits the instance policy (protobuf JSON omits false).
   const inherited = {
     policy: {
@@ -276,7 +283,7 @@ describe('ensureOrgLoginPolicy', () => {
 
   it('pins self-registration off and MFA on in a new custom policy when the org inherits the instance one', async () => {
     answers.push({ status: 200, body: inherited }, { status: 200, body: {} });
-    await expect(client().ensureOrgLoginPolicy('o-1', PORTAL_LOGIN_POLICY)).resolves.toBe(
+    await expect(client().ensureOrgLoginPolicy('o-1', REGISTRATION_AND_MFA)).resolves.toBe(
       'created',
     );
     expect(calls).toEqual([
@@ -309,7 +316,7 @@ describe('ensureOrgLoginPolicy', () => {
       },
       { status: 200, body: {} },
     );
-    await expect(client().ensureOrgLoginPolicy('o-1', PORTAL_LOGIN_POLICY)).resolves.toBe(
+    await expect(client().ensureOrgLoginPolicy('o-1', REGISTRATION_AND_MFA)).resolves.toBe(
       'updated',
     );
     expect(calls[1]).toEqual({
@@ -340,7 +347,7 @@ describe('ensureOrgLoginPolicy', () => {
         },
       },
     });
-    await expect(client().ensureOrgLoginPolicy('o-1', PORTAL_LOGIN_POLICY)).resolves.toBe(
+    await expect(client().ensureOrgLoginPolicy('o-1', REGISTRATION_AND_MFA)).resolves.toBe(
       'unchanged',
     );
     expect(sent).toEqual([{ method: 'GET', orgId: 'o-1' }]);
@@ -354,7 +361,7 @@ describe('ensureOrgLoginPolicy', () => {
       },
       { status: 200, body: {} },
     );
-    await expect(client().ensureOrgLoginPolicy('o-1', PORTAL_LOGIN_POLICY)).resolves.toBe(
+    await expect(client().ensureOrgLoginPolicy('o-1', REGISTRATION_AND_MFA)).resolves.toBe(
       'created',
     );
     expect(sent.map((s) => s.method)).toEqual(['GET', 'POST']);
@@ -366,7 +373,7 @@ describe('ensureOrgLoginPolicy', () => {
       { status: 409, body: { code: 'already_exists', message: 'Policy already exists' } },
       { status: 200, body: {} },
     );
-    await expect(client().ensureOrgLoginPolicy('o-1', PORTAL_LOGIN_POLICY)).resolves.toBe(
+    await expect(client().ensureOrgLoginPolicy('o-1', REGISTRATION_AND_MFA)).resolves.toBe(
       'updated',
     );
     expect(sent).toEqual([
@@ -382,10 +389,96 @@ describe('ensureOrgLoginPolicy', () => {
       status: 200,
       body: { policy: { ...inherited.policy, idps: [{ idpId: 'idp-1' }] } },
     });
-    await expect(client().ensureOrgLoginPolicy('o-1', PORTAL_LOGIN_POLICY)).rejects.toThrow(
+    await expect(client().ensureOrgLoginPolicy('o-1', REGISTRATION_AND_MFA)).rejects.toThrow(
       /identity provider/,
     );
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('portal login policy (sign-in without an app request lands on the portal)', () => {
+  function portalClient(portalUrl: string): ZitadelAdminClient {
+    return new ZitadelAdminClient({
+      ZITADEL_API_URL: 'http://zitadel.test/',
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+      PORTAL_PUBLIC_URL: portalUrl,
+    } as CoreConfig);
+  }
+  const custom = (extra: Record<string, unknown> = {}) => ({
+    policy: {
+      isDefault: false,
+      allowUsernamePassword: true,
+      forceMfa: true,
+      mfaInitSkipLifetime: '0s',
+      ...extra,
+    },
+  });
+
+  it('builds the portal policy with the portal root, one trailing slash, from PORTAL_PUBLIC_URL', () => {
+    const expected = {
+      allowRegister: false,
+      forceMfa: true,
+      forceMfaLocalOnly: false,
+      mfaInitSkipLifetime: '0s',
+      defaultRedirectUri: 'https://portal.example.test/',
+    };
+    expect(portalClient('https://portal.example.test').portalLoginPolicy()).toEqual(expected);
+    expect(portalClient('https://portal.example.test/').portalLoginPolicy()).toEqual(expected);
+    expect(portalClient('https://portal.example.test//').portalLoginPolicy()).toEqual(expected);
+  });
+
+  it('writes defaultRedirectUri when the custom policy has none (protobuf JSON omits the empty string)', async () => {
+    answers.push({ status: 200, body: custom() }, { status: 200, body: {} });
+    const c = portalClient('https://portal.example.test');
+    await expect(c.ensureOrgLoginPolicy('o-1', c.portalLoginPolicy())).resolves.toBe('updated');
+    expect(sent).toEqual([
+      { method: 'GET', orgId: 'o-1' },
+      { method: 'PUT', orgId: 'o-1' },
+    ]);
+    expect(calls[1]?.body).toMatchObject({
+      allowUsernamePassword: true,
+      defaultRedirectUri: 'https://portal.example.test/',
+    });
+  });
+
+  it('replaces a different defaultRedirectUri', async () => {
+    answers.push(
+      { status: 200, body: custom({ defaultRedirectUri: 'https://app.example.test/' }) },
+      { status: 200, body: {} },
+    );
+    const c = portalClient('https://portal.example.test');
+    await expect(c.ensureOrgLoginPolicy('o-1', c.portalLoginPolicy())).resolves.toBe('updated');
+    expect(calls[1]?.body.defaultRedirectUri).toBe('https://portal.example.test/');
+  });
+
+  it('writes nothing when defaultRedirectUri already names the portal', async () => {
+    answers.push({
+      status: 200,
+      body: custom({ defaultRedirectUri: 'https://portal.example.test/' }),
+    });
+    const c = portalClient('https://portal.example.test');
+    await expect(c.ensureOrgLoginPolicy('o-1', c.portalLoginPolicy())).resolves.toBe('unchanged');
+    expect(sent).toEqual([{ method: 'GET', orgId: 'o-1' }]);
+  });
+
+  it('creates the custom policy with the portal URL even when the inherited one names the workspace', async () => {
+    answers.push(
+      {
+        status: 200,
+        body: {
+          policy: {
+            isDefault: true,
+            allowUsernamePassword: true,
+            defaultRedirectUri: 'https://app.example.test/',
+          },
+        },
+      },
+      { status: 200, body: {} },
+    );
+    const c = portalClient('https://portal.example.test');
+    await expect(c.ensureOrgLoginPolicy('o-1', c.portalLoginPolicy())).resolves.toBe('created');
+    expect(sent.map((s) => s.method)).toEqual(['GET', 'POST']);
+    expect(calls[1]?.body.defaultRedirectUri).toBe('https://portal.example.test/');
   });
 });
 

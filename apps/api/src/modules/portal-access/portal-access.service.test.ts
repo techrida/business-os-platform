@@ -13,7 +13,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '../../platform/authz/principal';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import {
-  PORTAL_LOGIN_POLICY,
   ZitadelHttpError,
   type CreateHumanInput,
   type OrgLoginPolicyPatch,
@@ -37,6 +36,14 @@ const CUSTOMER = '00000000-0000-4000-8000-0000000000c1';
 const CONTACT = '00000000-0000-4000-8000-0000000000d1';
 const KEY = 'key-1';
 
+const PORTAL_POLICY: Readonly<OrgLoginPolicyPatch> = {
+  allowRegister: false,
+  forceMfa: true,
+  forceMfaLocalOnly: false,
+  mfaInitSkipLifetime: '0s',
+  defaultRedirectUri: 'https://portal.example.test/',
+};
+
 class FakeZitadel {
   calls: string[] = [];
   orgs = new Map<string, string>(); // name -> id
@@ -58,6 +65,10 @@ class FakeZitadel {
     const id = `z-org-${this.orgs.size + 1}`;
     this.orgs.set(name, id);
     return Promise.resolve(id);
+  }
+  /** What the real client builds from PORTAL_PUBLIC_URL (zitadel-admin.client.test.ts checks the builder). */
+  portalLoginPolicy(): Readonly<OrgLoginPolicyPatch> {
+    return PORTAL_POLICY;
   }
   /** Each org whose login policy was pinned, with the settings asked for. */
   policies: Array<{ orgId: string; patch: Readonly<OrgLoginPolicyPatch> }> = [];
@@ -352,6 +363,17 @@ describe('first portal admin (F1-Q31): the account owner invites it', () => {
 });
 
 describe('first grant', () => {
+  it('pins a login policy that sends a sign-in without an app request (invite or reset link) to the portal', async () => {
+    await grant();
+
+    expect(zitadel.policies).toHaveLength(1);
+    expect(zitadel.policies[0]?.patch).toMatchObject({
+      allowRegister: false,
+      forceMfa: true,
+      defaultRedirectUri: 'https://portal.example.test/',
+    });
+  });
+
   it('creates the org, the user, the invite and the role grant, then writes idp_orgs and the user', async () => {
     const result = await grant();
 
@@ -368,8 +390,8 @@ describe('first grant', () => {
     expect(zitadel.orgs.get(portalOrgName('Acme Traders', CUSTOMER))).toBe('z-org-1');
     // A new org inherits the instance login policy, which may allow self-registration: it is pinned before any
     // user exists in it, with registration off and MFA forced (D23 = C).
-    expect(zitadel.policies).toEqual([{ orgId: 'z-org-1', patch: PORTAL_LOGIN_POLICY }]);
-    expect(PORTAL_LOGIN_POLICY).toMatchObject({ allowRegister: false, forceMfa: true });
+    expect(zitadel.policies).toEqual([{ orgId: 'z-org-1', patch: PORTAL_POLICY }]);
+    expect(PORTAL_POLICY).toMatchObject({ allowRegister: false, forceMfa: true });
     expect(zitadel.users[0]).toMatchObject({
       email: 'ana@acme.test',
       displayName: 'Ana Maria Bista',
@@ -458,7 +480,7 @@ describe('retries', () => {
       'findHumanByUsername',
       'setGrants',
     ]);
-    expect(zitadel.policies.at(-1)).toEqual({ orgId: 'z-org-1', patch: PORTAL_LOGIN_POLICY });
+    expect(zitadel.policies.at(-1)).toEqual({ orgId: 'z-org-1', patch: PORTAL_POLICY });
     expect(zitadel.orgs.size).toBe(1);
     expect(zitadel.users).toHaveLength(1);
     expect(store.idpOrgs).toHaveLength(1);
