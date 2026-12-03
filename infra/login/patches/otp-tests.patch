@@ -1,5 +1,5 @@
 diff --git i/apps/login/src/components/login-otp.test.tsx w/apps/login/src/components/login-otp.test.tsx
-index deb0964f2..974dbd785 100644
+index deb0964..974dbd7 100644
 --- i/apps/login/src/components/login-otp.test.tsx
 +++ w/apps/login/src/components/login-otp.test.tsx
 @@ -40,19 +40,130 @@ describe("LoginOTP", () => {
@@ -142,7 +142,7 @@ index deb0964f2..974dbd785 100644
  
    test("should display translated fallback error when OTP challenge request rejects", async () => {
 diff --git i/apps/login/src/components/totp-register.test.tsx w/apps/login/src/components/totp-register.test.tsx
-index 3acced174..79006046a 100644
+index 3acced1..6351b5b 100644
 --- i/apps/login/src/components/totp-register.test.tsx
 +++ w/apps/login/src/components/totp-register.test.tsx
 @@ -1,9 +1,18 @@
@@ -167,7 +167,7 @@ index 3acced174..79006046a 100644
  }));
  
  vi.mock("next-intl", () => ({
-@@ -24,10 +33,144 @@ vi.mock("qrcode.react", () => ({
+@@ -24,10 +33,97 @@ vi.mock("qrcode.react", () => ({
  }));
  
  describe("TotpRegister", () => {
@@ -183,30 +183,21 @@ index 3acced174..79006046a 100644
 +    return input;
 +  }
 +
-+  test("checks the session with the enrolment code and continues the auth request without a second prompt", async () => {
++  test("after enrolment with a check to follow, goes to the check page without updating the session", async () => {
++    // A session update writes the session cookie, and a cookie write from a server action makes Next render the setup
++    // page again. That render registers TOTP again, which ZITADEL refuses (AlreadyReady) once the factor is active.
 +    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
-+    vi.mocked(updateOrCreateSession).mockResolvedValueOnce({
-+      sessionId: "session-1",
-+      factors: { user: { loginName: "person", organizationId: "org" } },
-+    } as any);
-+    vi.mocked(completeFlowOrGetUrl).mockResolvedValueOnce({ redirect: "/login?authRequest=oidc_1" });
 +
 +    render(
 +      <TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" requestId="oidc_1" checkAfter />,
 +    );
 +    fireEvent.submit(enterCode("000123").form!);
 +
-+    await waitFor(() => expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1), { timeout: 4000 });
-+    // ZITADEL verifies the code for the session as well: the session is never marked checked without it
-+    expect(updateOrCreateSession).toHaveBeenCalledExactlyOnceWith(
-+      expect.objectContaining({
-+        loginName: "person",
-+        requestId: "oidc_1",
-+        checks: expect.objectContaining({ totp: expect.objectContaining({ code: "000123" }) }),
-+      }),
-+    );
-+    expect(completeFlowOrGetUrl).toHaveBeenCalledWith({ sessionId: "session-1", requestId: "oidc_1", organization: "org" }, undefined);
-+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/login?authRequest=oidc_1"));
++    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
++    expect(push).toHaveBeenCalledWith("/otp/time-based?loginName=person&requestId=oidc_1&organization=org");
++    expect(verifyTOTP).toHaveBeenCalledExactlyOnceWith("000123", "person", "org");
++    expect(updateOrCreateSession).not.toHaveBeenCalled();
++    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
 +  });
 +
 +  // the factor is active once the enrolment succeeded: the setup form would only be refused (AlreadyReady) on a retry
@@ -216,14 +207,17 @@ index 3acced174..79006046a 100644
 +    ["throws", () => Promise.reject(new Error("network down"))],
 +  ])("continues on the check page when completing the auth request after enrolment %s", async (_name, completion) => {
 +    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
-+    vi.mocked(updateOrCreateSession).mockResolvedValueOnce({
-+      sessionId: "session-1",
-+      factors: { user: { loginName: "person", organizationId: "org" } },
-+    } as any);
 +    vi.mocked(completeFlowOrGetUrl).mockImplementationOnce(completion as any);
 +
 +    render(
-+      <TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" requestId="oidc_1" checkAfter />,
++      <TotpRegister
++        uri="otpauth://totp/test"
++        secret="SECRET"
++        loginName="person"
++        organization="org"
++        sessionId="session-1"
++        requestId="oidc_1"
++      />,
 +    );
 +    const input = enterCode("000123");
 +    fireEvent.submit(input.form!);
@@ -234,47 +228,6 @@ index 3acced174..79006046a 100644
 +    await new Promise((resolve) => setTimeout(resolve, 100));
 +    expect(verifyTOTP).toHaveBeenCalledTimes(1);
 +    expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1);
-+  });
-+
-+  test("ignores submits during the wait after the enrolment check and completes the auth request once", async () => {
-+    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
-+    vi.mocked(updateOrCreateSession).mockResolvedValueOnce({
-+      sessionId: "session-1",
-+      factors: { user: { loginName: "person", organizationId: "org" } },
-+    } as any);
-+    vi.mocked(completeFlowOrGetUrl).mockResolvedValueOnce({ redirect: "/login?authRequest=oidc_1" });
-+
-+    render(
-+      <TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" requestId="oidc_1" checkAfter />,
-+    );
-+    const input = enterCode("000123");
-+    fireEvent.submit(input.form!);
-+    await waitFor(() => expect(updateOrCreateSession).toHaveBeenCalledTimes(1));
-+    // the session check has answered: now inside the 2 s wait before the completion
-+    await new Promise((resolve) => setTimeout(resolve, 300));
-+    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
-+    fireEvent.submit(input.form!);
-+    fireEvent.click(screen.getByTestId("submit-button"));
-+
-+    await waitFor(() => expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1), { timeout: 4000 });
-+    await new Promise((resolve) => setTimeout(resolve, 100));
-+    expect(verifyTOTP).toHaveBeenCalledTimes(1);
-+    expect(updateOrCreateSession).toHaveBeenCalledTimes(1);
-+    expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1);
-+  });
-+
-+  test("asks for a fresh code on the check page when ZITADEL refuses the enrolment code for the session", async () => {
-+    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
-+    vi.mocked(updateOrCreateSession).mockResolvedValueOnce({ error: "Code was already used" });
-+
-+    render(
-+      <TotpRegister uri="otpauth://totp/test" secret="SECRET" loginName="person" organization="org" requestId="oidc_1" checkAfter />,
-+    );
-+    fireEvent.submit(enterCode("000123").form!);
-+
-+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
-+    expect(push).toHaveBeenCalledWith("/otp/time-based?loginName=person&requestId=oidc_1&organization=org");
-+    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
 +  });
 +
 +  test("sends one enrolment request when the form is submitted twice", async () => {
@@ -313,7 +266,7 @@ index 3acced174..79006046a 100644
 +  });
  });
 diff --git i/apps/login/test-setup.ts w/apps/login/test-setup.ts
-index f149f27ae..6c05b9de3 100644
+index f149f27..6c05b9d 100644
 --- i/apps/login/test-setup.ts
 +++ w/apps/login/test-setup.ts
 @@ -1 +1,7 @@
