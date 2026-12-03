@@ -1014,6 +1014,94 @@ describe('ensureSmtp', () => {
   });
 });
 
+describe('ensureSmtpSender', () => {
+  const live = {
+    id: 'live',
+    description: 'production mail',
+    state: 'EMAIL_PROVIDER_ACTIVE',
+    smtp: {
+      senderAddress: 'old@techrida.com',
+      senderName: 'Old name',
+      tls: true,
+      host: 'smtp.example.com:465',
+      user: 'mailer',
+      replyToAddress: 'help@techrida.com',
+      plain: {},
+    },
+  };
+  const wanted = { senderAddress: 'no-reply@techrida.com', senderName: 'Business OS' };
+  const update = ENDPOINTS.updateEmailProviderSmtp('live');
+
+  it('rewrites the sender of the active SMTP provider and keeps everything else, with no password', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ id: 'old', description: 'other', state: 'EMAIL_PROVIDER_INACTIVE' }, live],
+      },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('updated');
+    expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      `POST ${ENDPOINTS.listEmailProviders}`,
+      `PUT ${update}`,
+    ]);
+    expect(calls[1]?.body).toEqual({
+      id: 'live',
+      description: 'production mail',
+      senderAddress: 'no-reply@techrida.com',
+      senderName: 'Business OS',
+      tls: true,
+      host: 'smtp.example.com:465',
+      user: 'mailer',
+      replyToAddress: 'help@techrida.com',
+      plain: {},
+    });
+    expect(JSON.stringify(calls[1]?.body)).not.toContain('password');
+  });
+
+  it('writes nothing when the sender already matches', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ ...live, smtp: { ...live.smtp, ...wanted } }],
+      },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('unchanged');
+    expect(calls.map(({ method }) => method)).toEqual(['POST']);
+  });
+
+  it('keeps the current value of a field it is not given', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: { result: [live] },
+    });
+    expect(
+      await client(transport).ensureSmtpSender({ senderAddress: 'no-reply@techrida.com' }),
+    ).toBe('updated');
+    expect(calls[1]?.body).toMatchObject({
+      senderAddress: 'no-reply@techrida.com',
+      senderName: 'Old name',
+    });
+  });
+
+  it('writes nothing without an active SMTP provider', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ ...live, state: 'EMAIL_PROVIDER_INACTIVE' }],
+      },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('no-active-smtp');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('leaves a provider with OAuth sign-in alone', async () => {
+    const { plain: _plain, ...smtp } = live.smtp;
+    const { transport, calls } = recording({
+      [ENDPOINTS.listEmailProviders]: {
+        result: [{ ...live, smtp: { ...smtp, xoauth2: { tokenEndpoint: 'https://t' } } }],
+      },
+    });
+    expect(await client(transport).ensureSmtpSender(wanted)).toBe('unsupported-auth');
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('createFetchTransport', () => {
   it('uses GET without a body and PUT with a JSON body for the REST endpoints', async () => {
     const seen: { method: string | undefined; body: unknown; org: string | undefined }[] = [];

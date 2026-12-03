@@ -61,6 +61,8 @@ import {
   type PatInfo,
   type ProjectInfo,
   type SecondFactorType,
+  type SmtpSender,
+  type SmtpSenderResult,
   type TargetInfo,
   type TargetSpec,
   type UserInfo,
@@ -403,6 +405,24 @@ class FakeProdZitadel implements ProdApi {
     this.labelPolicy = { logo: logo.name, active: true };
     return Promise.resolve(['set the email colours', 'uploaded the email logo']);
   }
+  /** The active SMTP provider's sender; undefined means no active SMTP provider. */
+  smtp: { senderAddress: string; senderName: string } | undefined = {
+    senderAddress: 'old-mailbox@techrida.com',
+    senderName: 'Old name',
+  };
+  ensureSmtpSender(sender: SmtpSender): Promise<SmtpSenderResult> {
+    if (!this.smtp) return Promise.resolve('no-active-smtp');
+    const next = { ...this.smtp, ...sender };
+    if (
+      next.senderAddress === this.smtp.senderAddress &&
+      next.senderName === this.smtp.senderName
+    ) {
+      return Promise.resolve('unchanged');
+    }
+    this.mutate();
+    this.smtp = next;
+    return Promise.resolve('updated');
+  }
   ensureLoginV2(baseUri: string): Promise<boolean> {
     if (this.loginV2.required && this.loginV2.baseUri === baseUri) return Promise.resolve(false);
     this.mutate();
@@ -649,6 +669,40 @@ describe('first admin input', () => {
 });
 
 describe('runProdBootstrap', () => {
+  it('sets the active SMTP sender from ZITADEL_SMTP_FROM and _FROM_NAME, and leaves it once it matches', async () => {
+    const { api, deps } = setup();
+    const withSender = {
+      ...deps,
+      smtpSender: { senderAddress: 'no-reply@techrida.com', senderName: 'Business OS' },
+    };
+    const first = await runProdBootstrap(withSender);
+    expect(api.smtp).toEqual({ senderAddress: 'no-reply@techrida.com', senderName: 'Business OS' });
+    expect(first.changes).toContain(
+      'email sender: ZITADEL mail now comes from Business OS <no-reply@techrida.com>',
+    );
+
+    const mutations = api.mutations;
+    const second = await runProdBootstrap(withSender);
+    expect(second.changes.join('\n')).not.toContain('email sender');
+    expect(api.mutations).toBe(mutations);
+  });
+
+  it('leaves the SMTP sender alone when ZITADEL_SMTP_FROM and _FROM_NAME are unset', async () => {
+    const { api, deps } = setup();
+    await runProdBootstrap(deps);
+    expect(api.smtp?.senderAddress).toBe('old-mailbox@techrida.com');
+  });
+
+  it('warns when there is no active SMTP provider to give the sender to', async () => {
+    const { api, deps } = setup();
+    api.smtp = undefined;
+    const result = await runProdBootstrap({
+      ...deps,
+      smtpSender: { senderAddress: 'no-reply@techrida.com' },
+    });
+    expect(result.warnings.join('\n')).toMatch(/no active SMTP provider/);
+  });
+
   it('requires Login V2 on the auth host when the instance feature is missing, and leaves it once set (PROD-U18)', async () => {
     const { api, deps } = setup();
     const first = await runProdBootstrap(deps);
