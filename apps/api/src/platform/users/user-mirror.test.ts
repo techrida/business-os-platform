@@ -611,6 +611,82 @@ describe('A ZITADEL read never opens an invited row; only the first sign-in does
   });
 });
 
+describe('Service users and the first-instance admin are kept out of the staff directory (PROD-U29)', () => {
+  const rowOf = (z: string) => store.users.find((u) => u.zitadelUserId === z);
+
+  it('never makes a row for a service (machine) user a webhook names', async () => {
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'bos-provisioner', machine: true }),
+    );
+
+    expect(await mirror.syncUser('m1')).toBe(false);
+
+    expect(rowOf('m1')).toBeUndefined();
+  });
+
+  it('hides the row an older sync made for a service user, and keeps it', async () => {
+    zitadel.users.set('m1', zUser('m1', { email: null, displayName: 'IAM_LOGIN_CLIENT' }));
+    await mirror.syncUser('m1');
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'IAM_LOGIN_CLIENT', machine: true }),
+    );
+
+    expect(await mirror.syncUser('m1')).toBe(true);
+
+    expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'active' });
+  });
+
+  it("hides a service user's row a reconcile pass no longer lists", async () => {
+    zitadel.users.set('m1', zUser('m1', { email: null, displayName: 'bos-provisioner' }));
+    await mirror.syncUser('m1');
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'bos-provisioner', machine: true }),
+    );
+    zitadel.hiddenFromList.add('m1');
+    zitadel.users.set('p1', zUser('p1'));
+
+    await mirror.reconcile();
+
+    expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'active' });
+    expect(rowOf('p1')?.hiddenReason ?? null).toBeNull();
+  });
+
+  it('hides the first-instance admin bootstrap recorded on the staff org, when the row is made and after', async () => {
+    store.orgs[0]!.firstInstanceAdminId = 'admin0';
+    zitadel.users.set('admin0', zUser('admin0', { displayName: 'ZITADEL Admin' }));
+    zitadel.users.set('p1', zUser('p1'));
+
+    await mirror.syncUser('admin0');
+    await mirror.syncUser('p1');
+
+    expect(rowOf('admin0')?.hiddenReason).toBe('first_instance_admin');
+    expect(rowOf('p1')?.hiddenReason ?? null).toBeNull();
+    // Retired by finalize: still hidden.
+    zitadel.users.set(
+      'admin0',
+      zUser('admin0', { displayName: 'ZITADEL Admin', status: 'inactive' }),
+    );
+    await mirror.syncUser('admin0');
+    expect(rowOf('admin0')).toMatchObject({
+      hiddenReason: 'first_instance_admin',
+      status: 'inactive',
+    });
+  });
+
+  it('hides an existing row of the first-instance admin once bootstrap records the id', async () => {
+    zitadel.users.set('admin0', zUser('admin0', { displayName: 'ZITADEL Admin' }));
+    await mirror.syncUser('admin0');
+    store.orgs[0]!.firstInstanceAdminId = 'admin0';
+
+    await mirror.reconcile();
+
+    expect(rowOf('admin0')?.hiddenReason).toBe('first_instance_admin');
+  });
+});
+
 describe('An invited person who set up a way to sign in is no longer invited', () => {
   // PROD-U29: Hal Fway (portal) and joshna (staff) enrolled a password and TOTP but had not signed in yet, and stayed
   // invited for hours: an admin could neither deactivate them nor cancel the (accepted) invitation.
