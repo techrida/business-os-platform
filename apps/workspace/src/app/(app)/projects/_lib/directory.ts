@@ -28,7 +28,10 @@ export async function projectPeople(session: Session): Promise<MemberOption[]> {
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 403) throw error;
     const directory = await getMemoDirectory(session);
-    return directory.people.map((person) => ({
+    // Hidden people are listed for the names on existing records; they are never added anew.
+    return directory.people
+      .filter((person) => person.hidden !== true)
+      .map((person) => ({
       id: person.userId,
       name: person.name,
       role: [person.jobTitle, person.department].filter(Boolean).join(' · '),

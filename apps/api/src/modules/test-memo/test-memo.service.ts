@@ -465,7 +465,7 @@ export class TestMemoService implements OnModuleInit {
 
   /** The directory plus the live letterhead a draft shows (see buildMemoLetterhead, `live`: never fails on the logo). */
   async directory(): Promise<MemoDirectory> {
-    const directory = await this.people(this.db, { selectable: true });
+    const directory = await this.people();
     const { scope, principal } = this.caller.current();
     const letterhead = await this.letterhead(scope, 'live');
     // A new memo of the caller: they are its owner and its only editor so far.
@@ -562,10 +562,7 @@ export class TestMemoService implements OnModuleInit {
    * against, so neither reads the logo for nothing. Inside a transaction pass it as `q`: a read on the pool there
    * takes a second connection while the transaction holds the first, which can stall the pool under load.
    */
-  private async people(
-    q: Q = this.db,
-    { selectable = false }: { selectable?: boolean } = {},
-  ): Promise<MemoDirectory> {
+  private async people(q: Q = this.db): Promise<MemoDirectory> {
     const { scope, principal } = this.caller.current();
     this.authz.assert('memo.create');
     if (principal.orgKind !== 'staff' || principal.status !== 'active')
@@ -584,6 +581,7 @@ export class TestMemoService implements OnModuleInit {
         avatarDocumentId: users.avatarDocumentId,
         jobTitle: userEntities.jobTitle,
         departmentId: userEntities.departmentId,
+        selectable: sql<boolean>`${selectableUser()}`,
       })
       .from(userEntities)
       .innerJoin(
@@ -599,9 +597,6 @@ export class TestMemoService implements OnModuleInit {
           isNotNull(users.email),
           ne(users.email, ''),
           eq(idpOrgs.kind, 'staff'),
-          // The directory a signer is picked from leaves hidden users out; a save or submit still finds one a memo
-          // already names.
-          selectable ? selectableUser() : undefined,
         ),
       );
     const named = people.flatMap((p) => {
@@ -626,6 +621,8 @@ export class TestMemoService implements OnModuleInit {
         department: depts.find((d) => d.id === p.departmentId)?.name ?? null,
         canApprove: approvers.has(p.userId),
         avatarDocumentId: p.avatarDocumentId,
+        // Listed so a memo, a draft or a project team that names them keeps the name; pickers leave them out.
+        ...(p.selectable ? {} : { hidden: true as const }),
       })),
     };
   }

@@ -148,7 +148,7 @@ describe('Approved by follows the Memo approver rule (F1-Q9)', () => {
 
 describe('PROD-U31: a hidden person the approver rule allows', () => {
   it('is offered as Approved by only when the memo already names them', () => {
-    const hiddenHead = people.map((p) => (p.userId === HEAD ? { ...p, hidden: true } : p));
+    const hiddenHead = people.map((p) => (p.userId === HEAD ? { ...p, hidden: true as const } : p));
     expect(ids(ruleApproverChoices(hiddenHead, headRule, ''))).toEqual([]);
     expect(ids(ruleApproverChoices(hiddenHead, headRule, HEAD))).toEqual([HEAD]);
   });
