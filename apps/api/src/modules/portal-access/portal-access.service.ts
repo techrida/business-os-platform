@@ -26,9 +26,9 @@
 // died before mirroring it (the user is still invited in ZITADEL and has no app.users row).
 //
 // Login policy (D23 = C, D11 closed registration): a new org inherits the instance login policy, which may allow
-// self-registration, so every grant pins PORTAL_LOGIN_POLICY on the org (registration off, MFA forced and never
-// skippable) before any user exists in it. It runs on a reused org too, so orgs made before this call get fixed on
-// their next grant. If it fails, no user is created.
+// self-registration, so every grant pins the portal login policy on the org (registration off, MFA forced and never
+// skippable, the portal as where a sign-in without an app request lands) before any user exists in it. It runs on a
+// reused org too, so orgs made before this call get fixed on their next grant. If it fails, no user is created.
 import {
   CUSTOMER_PORTAL_ROLE_KEYS,
   type RoleKey,
@@ -49,7 +49,6 @@ import type { Principal } from '../../platform/authz/principal';
 import { isOpenInvite } from '../../platform/users/open-invite';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import {
-  PORTAL_LOGIN_POLICY,
   ZitadelAdminClient,
   ZitadelHttpError,
   ZitadelNotConfiguredError,
@@ -208,7 +207,7 @@ export async function provisionPortalAdmin(
   }
 
   // --- 3. Login policy, project grant, user, role, invite. ---
-  const policy = await zitadel.ensureOrgLoginPolicy(zitadelOrgId, PORTAL_LOGIN_POLICY);
+  const policy = await zitadel.ensureOrgLoginPolicy(zitadelOrgId, zitadel.portalLoginPolicy());
   steps.push({
     action: 'portal_access.login_policy_pinned',
     meta: { zitadelOrgId, result: policy },

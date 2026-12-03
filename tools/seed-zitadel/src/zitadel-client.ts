@@ -499,8 +499,9 @@ export interface OrgLoginPolicyPatch {
 }
 /**
  * The customer org's portal login policy: no self-registration, MFA forced and never skippable.
- * Duplicated from PORTAL_LOGIN_POLICY in apps/api/src/platform/users/zitadel-admin.client.ts (the seed
- * cannot import the API); keep the two in step.
+ * The same values as portalLoginPolicy() in apps/api/src/platform/users/zitadel-admin.client.ts (the seed
+ * cannot import the API), without its defaultRedirectUri: the worker adds the portal URL when it boots, and this
+ * write compares only the keys it sends, so the two do not undo each other. Keep the shared values in step.
  */
 export const PORTAL_LOGIN_POLICY: Readonly<OrgLoginPolicyPatch> = {
   allowRegister: false,
