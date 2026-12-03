@@ -31,6 +31,7 @@ import {
   checkTenancy,
   createParty,
   createDepartment,
+  createHiddenStaffUser,
   createPortalUser,
   createStaffUser,
   createTenantWithEntity,
@@ -2467,6 +2468,30 @@ describe('POST /v1/test-memos/:id/discard (Delete draft)', () => {
         [draft.id, U.salesB],
       ),
     ).rejects.toMatchObject({ code: '23514', constraint: 'test_memos_discarded_by_owner_check' });
+  });
+});
+
+describe('PROD-U31: a hidden user (the first-instance admin) and the memo directory', () => {
+  let hidden = '';
+  beforeAll(async () => {
+    // A person's row the sync hid: it keeps its address, so the email filter for service users does not drop it.
+    hidden = (
+      await createHiddenStaffUser(appPool, {
+        ...scope,
+        idpOrgId: staffIdpOrgId,
+        roleKeys: ['finance'],
+        hiddenReason: 'first_instance_admin',
+      })
+    ).userId;
+  });
+
+  it('never offers a hidden user as a signer', async () => {
+    as(U.salesA, 'sales');
+    const res = await request(baseUrl).get('/v1/test-memos/directory');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const ids = MemoDirectorySchema.parse(res.body).people.map((p) => p.userId);
+    expect(ids).toContain(U.fin);
+    expect(ids).not.toContain(hidden);
   });
 });
 

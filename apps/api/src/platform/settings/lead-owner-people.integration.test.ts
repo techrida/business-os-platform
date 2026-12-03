@@ -427,3 +427,26 @@ describe('the Lead owner card for a role with admin.settings.write and no lead a
     }
   });
 });
+
+describe('PROD-U31: a hidden user (service user, first-instance admin) and the Lead owner card', () => {
+  it('never lists a hidden Sales user, though a new lead could fall back to them', async () => {
+    const hidden = await staff(
+      { ...scope, idpOrgId },
+      ['sales'],
+      'Setup Admin',
+      salesInDept.departmentId,
+    );
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx
+        .update(users)
+        .set({ hiddenReason: 'first_instance_admin' })
+        .where(eq(users.id, hidden.userId)),
+    );
+    caller = await principalOf(founder);
+    const res = await people();
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const ids = (res.body as { userId: string }[]).map((p) => p.userId);
+    expect(ids).toContain(salesInDept.userId);
+    expect(ids).not.toContain(hidden.userId);
+  });
+});

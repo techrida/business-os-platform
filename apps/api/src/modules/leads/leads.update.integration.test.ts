@@ -1121,3 +1121,20 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
     expect((await filter()).map((o) => o.userId)).not.toContain(h.users.salesB);
   });
 });
+
+describe('PROD-U31: a hidden user (a service user, the first-instance admin) and the owner pickers', () => {
+  let hidden: string;
+  beforeAll(async () => {
+    hidden = await h.member({ roles: ['sales'], displayName: 'Setup Admin' });
+    await withTx(h.db, h.scopeA, sys(), (tx) =>
+      tx.update(users).set({ hiddenReason: 'first_instance_admin' }).where(eq(users.id, hidden)),
+    );
+  });
+
+  it('is never offered as a lead owner, though they read and write leads', async () => {
+    h.as('boss', 'founder');
+    const ids = (await owners()).map((o) => o.userId);
+    expect(ids).toContain(h.users.salesB);
+    expect(ids).not.toContain(hidden);
+  });
+});

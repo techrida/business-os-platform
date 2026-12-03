@@ -21,6 +21,7 @@ import {
 } from '@bos/contracts';
 import {
   createDepartment,
+  createHiddenStaffUser,
   createParty,
   createPortalUser,
   createStaffUser,
@@ -293,6 +294,23 @@ describe('TimesheetsController over HTTP', () => {
       expect(people.map((person) => person.userId)).not.toContain(otherStaff.userId);
       expect(people.map((person) => person.userId)).not.toContain(tenantStaff.userId);
     }
+  });
+
+  it('never offers a hidden user (the first-instance admin) in the cost rate people picker', async () => {
+    const { rows } = await h.db.execute<{ idp_org_id: string }>(
+      sql`SELECT idp_org_id FROM app.users WHERE id = ${h.U.fin}`,
+    );
+    const hidden = await createHiddenStaffUser(h.appPool, {
+      ...h.scope,
+      idpOrgId: rows[0]!.idp_org_id,
+      hiddenReason: 'first_instance_admin',
+    });
+    h.as(h.U.fin, 'finance');
+    const res = await request(baseUrl).get('/v1/timesheets/cost-rates/people');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const ids = (res.body as { userId: string }[]).map((person) => person.userId);
+    expect(ids).toContain(h.U.emp);
+    expect(ids).not.toContain(hidden.userId);
   });
 
   it('refuses the cost rate people picker without cost_rate.read', async () => {

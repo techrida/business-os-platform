@@ -19,7 +19,13 @@ import {
   type Scope,
   UnassignedPeopleResponseSchema,
 } from '@bos/contracts';
-import { createStaffUser, createTenantWithEntity, leads, type TenantWithEntity } from '@bos/db';
+import {
+  createHiddenStaffUser,
+  createStaffUser,
+  createTenantWithEntity,
+  leads,
+  type TenantWithEntity,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException, type INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -1063,5 +1069,29 @@ describe('People without a display name', () => {
       id: headId,
       name: 'Unnamed user',
     });
+  });
+});
+
+describe('PROD-U31: a hidden user (service user, first-instance admin) and the unassigned people', () => {
+  it('neither lists nor counts a hidden member without a department', async () => {
+    const before = AdminDepartmentListSchema.parse(
+      (await request(baseUrl).get('/v1/admin/departments')).body,
+    ).unassigned;
+    const hidden = (
+      await createHiddenStaffUser(appPool, {
+        ...tenant1,
+        roleKeys: ['sales'],
+        hiddenReason: 'first_instance_admin',
+      })
+    ).userId;
+    const res = await request(baseUrl).get('/v1/admin/departments/unassigned');
+    expect(res.status).toBe(200);
+    const unassigned = UnassignedPeopleResponseSchema.parse(res.body);
+    expect(unassigned.items.map((u) => u.userId)).not.toContain(hidden);
+    expect(unassigned.total).toBe(before);
+    const list = AdminDepartmentListSchema.parse(
+      (await request(baseUrl).get('/v1/admin/departments')).body,
+    );
+    expect(list.unassigned).toBe(before);
   });
 });

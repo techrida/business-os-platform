@@ -19,6 +19,7 @@ import {
   approvalSteps,
   checkTenancy,
   createDepartment,
+  createHiddenStaffUser,
   createStaffUser,
   createTenantWithEntity,
 } from '@bos/db';
@@ -344,6 +345,38 @@ describe('assignment people lookup', () => {
     expect(delegation.id).toBeTruthy();
     await admin.revokeDelegation(delegation.id);
     await admin.deleteGroup(group.id);
+  });
+});
+
+describe('PROD-U31: a hidden user (service user, first-instance admin) and the approvals pickers', () => {
+  let hidden = '';
+  beforeAll(async () => {
+    hidden = (
+      await createHiddenStaffUser(ownerPool, {
+        ...scope,
+        idpOrgId: staffIdpOrgId,
+        // No role: the lookup lists every active member, and a role would join this user to later routes.
+        hiddenReason: 'service_account',
+      })
+    ).userId;
+  });
+
+  const lookup = async () => {
+    const found: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = await admin.listAssignmentPeople({ limit: 2, after });
+      found.push(...page.items.map((u) => u.id));
+      after = page.nextAfter ?? undefined;
+    } while (after);
+    return found;
+  };
+
+  it('never lists a hidden user in the people lookup', async () => {
+    grants = new Map<Permission, Scope>([['approvals.groups.write', 'all']]);
+    const found = await lookup();
+    expect(found).toContain(U.acc);
+    expect(found).not.toContain(hidden);
   });
 });
 
