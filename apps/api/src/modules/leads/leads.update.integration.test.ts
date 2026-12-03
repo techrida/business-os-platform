@@ -827,7 +827,7 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
     }
   });
 
-  it('PROD-U31: still hands an ownerless lead to a hidden default owner or Sales head, and the create list names them', async () => {
+  it('PROD-U31: still hands an ownerless lead to a hidden default owner or Sales head, named apart from the options', async () => {
     const settings = new SettingsService(h.db);
     const setDefault = (value: string | null) =>
       withTx(h.db, h.scopeA, systemActor('test'), (tx) =>
@@ -843,7 +843,9 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
     const createList = async () => {
       const res = await request(baseUrl).get('/v1/leads/owners?context=create');
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      return LeadOwnerOptionSchema.array().parse(res.body);
+      const body = res.body as { options?: { userId: string }[]; fallback?: unknown };
+      expect(body.options, JSON.stringify(res.body)).toBeInstanceOf(Array);
+      return { ids: (body.options ?? []).map((o) => o.userId), fallback: body.fallback };
     };
     try {
       await h.actAs(finance);
@@ -851,17 +853,31 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
       await setDefault(salesPeer);
       await hide(salesPeer, true);
       expect((await seed()).ownerUserId).toBe(salesPeer);
-      expect((await createList()).filter((o) => o.defaultOwner !== undefined)).toEqual([
-        expect.objectContaining({ userId: salesPeer, defaultOwner: 'settings' }),
-      ]);
-      // With nothing set, a hidden Sales head is still the fallback.
+      // The form names them as the fallback; the options never offer them, so nobody can pick them back.
+      let list = await createList();
+      expect(list.fallback).toEqual({
+        userId: salesPeer,
+        displayName: 'Pia Peer',
+        role: 'Sales',
+        source: 'settings',
+      });
+      expect(list.ids).not.toContain(salesPeer);
+      expect(list.ids).toContain(salesHead);
+
+      // With nothing set, a hidden Sales head is still the fallback, and still not an option.
       await setDefault(null);
       await hide(salesHead, true);
       expect((await seed()).ownerUserId).toBe(salesHead);
-      // Hidden people are offered only as the marked default, never as another choice.
-      const ids = (await createList()).map((o) => o.userId);
-      expect(ids).toContain(salesHead);
-      expect(ids).not.toContain(salesPeer);
+      list = await createList();
+      expect(list.fallback).toEqual({
+        userId: salesHead,
+        displayName: 'Hari Head',
+        role: 'Sales',
+        source: 'sales_head',
+      });
+      expect(list.ids).not.toContain(salesHead);
+      expect(list.ids).not.toContain(salesPeer);
+      expect(list.ids).toContain(salesStaff);
     } finally {
       await hide(salesPeer, false);
       await hide(salesHead, false);
