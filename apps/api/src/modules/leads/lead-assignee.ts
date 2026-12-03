@@ -30,6 +30,7 @@ import type { RoleCache } from '../../platform/authz/role-cache';
 import type { DbTransaction } from '../../platform/db/tx';
 import { loadAssignmentConfig, toAssignmentRuleConfig } from '../access-settings/assignment-config';
 import { departmentNames, roleLine } from '../../platform/users/person-role';
+import { selectableUser } from '../../platform/users/selectable';
 import { type AssignmentRuleConfig, decideAssignment } from './lead-assignment-rule';
 
 type EntityScope = { tenantId: string; organizationId: string };
@@ -37,12 +38,17 @@ type EntityScope = { tenantId: string; organizationId: string };
 const ROLE_KEY_SET: ReadonlySet<string> = new Set(ROLE_KEYS);
 
 /**
- * The active staff members of the acting entity (one of them when `userId` is named), with the roles, department
- * and level of their membership in it.
+ * The active staff members of the acting entity (one of them when `userId` is named, only those a picker may offer
+ * when `selectable`), with the roles, department and level of their membership in it.
  */
-export function activeStaffOfEntity(tx: DbTransaction, scope: EntityScope, userId?: string) {
+export function activeStaffOfEntity(
+  tx: DbTransaction,
+  scope: EntityScope,
+  which: { userId?: string; selectable?: boolean } = {},
+) {
   const filters: SQL[] = [eq(users.tenantId, scope.tenantId), eq(users.status, 'active')];
-  if (userId !== undefined) filters.push(eq(users.id, userId));
+  if (which.userId !== undefined) filters.push(eq(users.id, which.userId));
+  if (which.selectable === true) filters.push(selectableUser());
   return tx
     .select({
       userId: users.id,
@@ -96,10 +102,26 @@ export async function loadAssignmentParties(
   if (userIds?.length === 0) return [];
   const staff =
     userIds?.length === 1
-      ? await activeStaffOfEntity(tx, scope, userIds[0])
+      ? await activeStaffOfEntity(tx, scope, { userId: userIds[0]! })
       : (await activeStaffOfEntity(tx, scope)).filter(
           (row) => userIds === undefined || userIds.includes(row.userId),
         );
+  return asParties(tx, scope, staff);
+}
+
+/** The active staff of the acting entity a picker may offer (selectable.ts), as assignment parties. */
+export async function selectableAssignmentParties(
+  tx: DbTransaction,
+  scope: EntityScope,
+): Promise<AssignmentCandidate[]> {
+  return asParties(tx, scope, await activeStaffOfEntity(tx, scope, { selectable: true }));
+}
+
+async function asParties(
+  tx: DbTransaction,
+  scope: EntityScope,
+  staff: Awaited<ReturnType<typeof activeStaffOfEntity>>,
+): Promise<AssignmentCandidate[]> {
   if (staff.length === 0) return [];
   const roleRows = await tx
     .select({ userId: userRoles.userId, roleKey: userRoles.roleKey })
@@ -283,7 +305,8 @@ export async function assertAssignable(
 /**
  * The people the caller may hand this work to, in directory order: what an owner or assignee picker lists, and
  * exactly whom `assertAssignable` accepts for the owner (the rule's `assignableTargets`, narrowed to those who can
- * read the subject and, when the check names one, hold the owner write).
+ * read the subject and, when the check names one, hold the owner write), less hidden users: `assertAssignable`
+ * still takes one, so a record that already names them keeps saving.
  */
 export async function assignableParties(
   tx: DbTransaction,
@@ -294,7 +317,7 @@ export async function assignableParties(
   const actor = actorParty(principal);
   const config = await check.rule();
   const out: AssignmentCandidate[] = [];
-  for (const candidate of await loadAssignmentParties(tx, scope)) {
+  for (const candidate of await selectableAssignmentParties(tx, scope)) {
     if (candidate.userId === principal.userId) {
       if (decideAssignment(actor, actor, check.context).allowed && selfMayOwn(principal, check)) {
         out.push(candidate);

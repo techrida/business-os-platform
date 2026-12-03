@@ -37,6 +37,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import type { TxScope } from '../../platform/db/tx';
 import { personLabel } from '../../platform/users/person-names';
+import { selectableUser } from '../../platform/users/selectable';
 import { kathmanduDay } from '../invoices/invoice-support';
 import { TimesheetsCaller } from './timesheets.caller';
 import {
@@ -126,6 +127,7 @@ export class CostRatesService {
           // As in the memo directory, machine identities have no human email in the mirror.
           isNotNull(users.email),
           ne(users.email, ''),
+          selectableUser(),
         ),
       );
     return rows

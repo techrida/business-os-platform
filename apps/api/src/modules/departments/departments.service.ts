@@ -54,6 +54,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { type TxOptions, type TxScope, withTx } from '../../platform/db/tx';
 import { searchPage } from '../../platform/list';
 import { personLabel, UNNAMED_USER } from '../../platform/users/person-names';
+import { selectableUser } from '../../platform/users/selectable';
 import { lockAccessRevision } from '../access-settings/access-revision';
 import { ACCESS_REVISION_PORT, type AccessRevisionPort } from './access-revision.port';
 import { DepartmentsCaller } from './departments.caller';
@@ -385,6 +386,7 @@ export class DepartmentsAdminService {
           eq(userEntities.organizationId, scope.organizationId),
           eq(idpOrgs.kind, 'staff'),
           eq(users.status, 'active'),
+          selectableUser(),
         ),
       );
 
@@ -435,6 +437,7 @@ export class DepartmentsAdminService {
       isNull(userEntities.departmentId),
       eq(idpOrgs.kind, 'staff'),
       eq(users.status, 'active'),
+      selectableUser(),
     );
 
     const { rows, total } = await searchPage(this.db, {

@@ -24,6 +24,7 @@ import {
   type AssignmentCandidate,
   loadAssignmentParties,
   partyHolds,
+  selectableAssignmentParties,
 } from '../../modules/leads/lead-assignee';
 import type { RoleCache } from '../authz/role-cache';
 import type { DbTransaction } from '../db/tx';
@@ -61,7 +62,7 @@ export async function defaultLeadOwnerCandidates(
   roleCache: RoleCache,
 ): Promise<SettingsPerson[]> {
   const candidates: AssignmentCandidate[] = [];
-  for (const candidate of await loadAssignmentParties(tx, scope)) {
+  for (const candidate of await selectableAssignmentParties(tx, scope)) {
     if ((await refusal(roleCache, scope, candidate)) === null) candidates.push(candidate);
   }
   // The person an unset setting means: the Sales head. Shown instead of a placeholder (BOS-UI-001).

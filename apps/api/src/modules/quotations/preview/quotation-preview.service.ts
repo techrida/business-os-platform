@@ -22,12 +22,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { AuthzService } from '../../../platform/authz/authz.service';
 import { type ResourceRef } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withTx, type TxScope, READ_ONLY } from '../../../platform/db/tx';
+import { selectableUser } from '../../../platform/users/selectable';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { QUOTATION_OWNER_TYPE } from '../quotation-owner.policy';
 import { PricingService } from '../pricing/pricing.service';
@@ -151,9 +152,10 @@ export class QuotationPreviewService {
           ? null
           : {
               seq: choice.seq,
+              // A hidden user (a service user that approves for itself) is never offered to name.
               options: choice.candidates.flatMap((c) => {
                 const person = staff.get(c.userId);
-                return person
+                return person?.selectable
                   ? [
                       {
                         userId: c.userId,
@@ -176,12 +178,17 @@ export class QuotationPreviewService {
   private async staffNames(
     scope: TxScope,
     ids: string[],
-  ): Promise<ReadonlyMap<string, { name: string; hasEmail: boolean }>> {
-    const names = new Map<string, { name: string; hasEmail: boolean }>();
+  ): Promise<ReadonlyMap<string, { name: string; hasEmail: boolean; selectable: boolean }>> {
+    const names = new Map<string, { name: string; hasEmail: boolean; selectable: boolean }>();
     if (ids.length === 0) return names;
     try {
       const rows = await this.db
-        .select({ id: users.id, name: users.displayName, email: users.email })
+        .select({
+          id: users.id,
+          name: users.displayName,
+          email: users.email,
+          selectable: sql<boolean>`${selectableUser()}`,
+        })
         .from(userEntities)
         .innerJoin(
           users,
@@ -203,7 +210,7 @@ export class QuotationPreviewService {
         const email = row.email?.trim() ?? '';
         // A blank name reads 'Unnamed user', never a piece of the address (D54-2).
         const name = row.name?.trim() || 'Unnamed user';
-        names.set(row.id, { name, hasEmail: email !== '' });
+        names.set(row.id, { name, hasEmail: email !== '', selectable: row.selectable });
       }
     } catch {
       // Names are optional. A directory lookup failure should still return pricing and route status.

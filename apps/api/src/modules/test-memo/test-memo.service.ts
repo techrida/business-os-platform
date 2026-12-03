@@ -106,6 +106,7 @@ import { exactMatch } from '../../platform/list';
 import { type DocumentOwnerPolicy } from '../../platform/documents/documents.ports';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { personLabel } from '../../platform/users/person-names';
+import { selectableUser } from '../../platform/users/selectable';
 import { readTxContext } from '../../platform/documents/tx-context';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
@@ -464,7 +465,7 @@ export class TestMemoService implements OnModuleInit {
 
   /** The directory plus the live letterhead a draft shows (see buildMemoLetterhead, `live`: never fails on the logo). */
   async directory(): Promise<MemoDirectory> {
-    const directory = await this.people();
+    const directory = await this.people(this.db, { selectable: true });
     const { scope, principal } = this.caller.current();
     const letterhead = await this.letterhead(scope, 'live');
     // A new memo of the caller: they are its owner and its only editor so far.
@@ -561,7 +562,10 @@ export class TestMemoService implements OnModuleInit {
    * against, so neither reads the logo for nothing. Inside a transaction pass it as `q`: a read on the pool there
    * takes a second connection while the transaction holds the first, which can stall the pool under load.
    */
-  private async people(q: Q = this.db): Promise<MemoDirectory> {
+  private async people(
+    q: Q = this.db,
+    { selectable = false }: { selectable?: boolean } = {},
+  ): Promise<MemoDirectory> {
     const { scope, principal } = this.caller.current();
     this.authz.assert('memo.create');
     if (principal.orgKind !== 'staff' || principal.status !== 'active')
@@ -595,6 +599,9 @@ export class TestMemoService implements OnModuleInit {
           isNotNull(users.email),
           ne(users.email, ''),
           eq(idpOrgs.kind, 'staff'),
+          // The directory a signer is picked from leaves hidden users out; a save or submit still finds one a memo
+          // already names.
+          selectable ? selectableUser() : undefined,
         ),
       );
     const named = people.flatMap((p) => {
