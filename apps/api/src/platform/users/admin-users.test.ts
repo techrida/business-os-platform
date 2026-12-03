@@ -2685,6 +2685,17 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
     return { scope, departmentId, ...ids };
   }
 
+  it('finds just the person a full email address names, and still finds a mistyped address (PROD-U29)', async () => {
+    const { scope, alpha } = await directoryFixture('U29');
+
+    const exact = await listRows(scope, { limit: 10, q: 'Alpha@Example.test' });
+    expect(exact.map(({ id }) => id)).toEqual([alpha]);
+    expect(await totalOf(scope, { limit: 10, q: 'alpha@example.test' })).toBe(1);
+    // No exact hit: close matches still answer, so a typo in the address finds them.
+    const typo = await listRows(scope, { limit: 10, q: 'alpah@example.test' });
+    expect(typo.map(({ id }) => id)).toContain(alpha);
+  }, 60_000);
+
   it('searches and filters the whole staff directory with stable sort and isolated totals', async () => {
     const first = await directoryFixture('A');
     const second = await directoryFixture('B');

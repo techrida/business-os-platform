@@ -129,6 +129,20 @@ describe('searchPage', () => {
     expect(fuzzy2.calls.pages[0]).toMatchObject({ offset: 5, limit: 5 });
   });
 
+  it('keeps an address search with an exact hit exact: its domain would make every address a close match', async () => {
+    const { calls, db, opts } = setup([1]);
+    const r = await searchPage(db, opts('joshna@techrida.com'));
+    expect(r).toEqual({ rows: ['row'], total: 1, fuzzy: false });
+    expect(calls.transactions).toBe(0);
+    expect(calls.pages[0]?.where).not.toContain('<%');
+  });
+
+  it('adds close matches to an address search with no exact hit, so a typo still finds the person', async () => {
+    const { db, opts } = setup([0, 3]);
+    const r = await searchPage(db, opts('joshan@techrida.com'));
+    expect(r).toEqual({ rows: ['row'], total: 3, fuzzy: true });
+  });
+
   it('skips fuzzy for a two-character search', async () => {
     const { calls, db, opts } = setup([0]);
     const r = await searchPage(db, opts('ab'));
