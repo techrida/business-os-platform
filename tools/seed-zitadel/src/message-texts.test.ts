@@ -40,9 +40,13 @@ describe('Business OS message texts', () => {
     },
   );
 
-  it('keeps the code a user may have to type: Code where ZITADEL shows one, OTP for the email OTP', () => {
-    for (const type of ['init', 'passwordreset', 'verifyemail', 'verifyphone'] as const) {
+  it('offers a code only where the user can type it: never in the init or invite email', () => {
+    for (const type of ['passwordreset', 'verifyemail', 'verifyphone'] as const) {
       expect(BOS_MESSAGE_TEXTS[type].text).toContain('{{.Code}}');
+    }
+    // Their pages need the user id from the link, so a typed code goes nowhere.
+    for (const type of ['init', 'invite_user'] as const) {
+      expect(JSON.stringify(BOS_MESSAGE_TEXTS[type])).not.toMatch(/Code|code/);
     }
     expect(BOS_MESSAGE_TEXTS.verifyemailotp.text).toContain('{{.OTP}}');
     expect(BOS_MESSAGE_TEXTS.domainclaimed.text).toContain('{{.TempUsername}}');
