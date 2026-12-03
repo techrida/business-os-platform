@@ -1,5 +1,5 @@
 diff --git a/apps/login/src/app/(login)/otp/[method]/set/page.tsx b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
-index 00a6a9e..536eb7a 100644
+index 00a6a9e..e35cd5b 100644
 --- a/apps/login/src/app/(login)/otp/[method]/set/page.tsx
 +++ b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
 @@ -6,12 +6,19 @@ import { RestartSignIn } from "@/components/restart-sign-in";
@@ -34,7 +34,7 @@ index 00a6a9e..536eb7a 100644
    if (session && session.factors?.user?.id) {
      // Enrollment must be authorized: a bare identify-only session must not be able to
      // attach a new OTP/TOTP factor to the account (GHSA-45f2-5q3r-xgg6).
-@@ -56,7 +65,16 @@ export default async function Page(props: {
+@@ -56,7 +65,18 @@ export default async function Page(props: {
        userId: session.factors.user.id,
        method: setupMethod,
      });
@@ -42,9 +42,11 @@ index 00a6a9e..536eb7a 100644
 +    if (
 +      enrollmentError === SECOND_FACTOR_REQUIRED_ERROR &&
 +      method === "time-based" &&
-+      (
-+        await listAuthenticationMethodTypes({ serviceConfig, userId: session.factors.user.id })
-+      ).authMethodTypes.includes(AuthenticationMethodType.TOTP)
++      // a failed lookup keeps the guard's error
++      (await listAuthenticationMethodTypes({ serviceConfig, userId: session.factors.user.id }).then(
++        (methods) => methods.authMethodTypes.includes(AuthenticationMethodType.TOTP),
++        () => false,
++      ))
 +    ) {
 +      // the factor the guard asks for is this TOTP, which the check page verifies
 +      alreadySetUp = true;
@@ -52,7 +54,7 @@ index 00a6a9e..536eb7a 100644
        setupError = enrollmentError;
        error = new Error(enrollmentError);
      } else if (method === "time-based") {
-@@ -69,7 +87,11 @@ export default async function Page(props: {
+@@ -69,7 +89,11 @@ export default async function Page(props: {
            }
          })
          .catch((err) => {
@@ -65,7 +67,7 @@ index 00a6a9e..536eb7a 100644
          });
      }
      // OTP via SMS and email are only added on explicit confirmation of the user (see OTPAddForm),
-@@ -117,7 +139,11 @@ export default async function Page(props: {
+@@ -117,7 +141,11 @@ export default async function Page(props: {
            <Translated i18nKey="set.title" namespace="otp" />
          </h1>
  
@@ -78,7 +80,7 @@ index 00a6a9e..536eb7a 100644
            <p className="ztdl-p">
              <Translated i18nKey="set.totpRegisterDescription" namespace="otp" />
            </p>
-@@ -156,7 +182,14 @@ export default async function Page(props: {
+@@ -156,7 +184,14 @@ export default async function Page(props: {
        </div>
  
        <div className="bos-stack">
@@ -94,7 +96,7 @@ index 00a6a9e..536eb7a 100644
            <div>
              <TotpRegister
                uri={totpResponse.uri as string}
-@@ -167,6 +200,7 @@ export default async function Page(props: {
+@@ -167,6 +202,7 @@ export default async function Page(props: {
                organization={organization}
                checkAfter={checkAfter === "true"}
                loginSettings={loginSettings}
@@ -223,7 +225,7 @@ index b8c4926..b828610 100644
      ) as Record<string, string>,
    };
 diff --git a/apps/login/src/lib/actions/verify.ts b/apps/login/src/lib/actions/verify.ts
-index cc215d9..b2c751e 100644
+index cc215d9..f9c447f 100644
 --- a/apps/login/src/lib/actions/verify.ts
 +++ b/apps/login/src/lib/actions/verify.ts
 @@ -15,7 +15,7 @@ import {
@@ -243,15 +245,17 @@ index cc215d9..b2c751e 100644
  import { create } from "@zitadel/client";
  import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
  import { ChecksSchema } from "@zitadel/proto/zitadel/session/v2/session_service_pb";
-@@ -52,11 +53,26 @@ export async function verifyTOTP(code: string, loginName?: string, organization?
+@@ -52,11 +53,28 @@ export async function verifyTOTP(code: string, loginName?: string, organization?
          userId: session.factors.user.id,
          method: "totp",
        });
 +      const userId = session.factors.user.id;
 +      // a setup form restored by Back submits again once the factor is active
-+      const totpActive = async () =>
-+        (await listAuthenticationMethodTypes({ serviceConfig, userId })).authMethodTypes.includes(
-+          AuthenticationMethodType.TOTP,
++      // a failed lookup leaves the original result in place
++      const totpActive = () =>
++        listAuthenticationMethodTypes({ serviceConfig, userId }).then(
++          (methods) => methods.authMethodTypes.includes(AuthenticationMethodType.TOTP),
++          () => false,
 +        );
 +
        if (enrollmentError) {
