@@ -1,10 +1,6 @@
-import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import path from 'node:path';
-
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { buildHarness } from './build';
+import { serveHarness } from './serve';
 
 /**
  * Opening a floating control must not move the app shell. Radix locks the page's scroll while a
@@ -15,34 +11,16 @@ import { buildHarness } from './build';
  * stack: `pnpm --filter @bos/workspace exec playwright test --project=ui`.
  */
 
-let server: Server;
+let harness: Awaited<ReturnType<typeof serveHarness>>;
 let origin = '';
 
-const MIME: Record<string, string> = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-};
-
 test.beforeAll(async () => {
-  const dir = await buildHarness();
-  server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://x');
-    const file = path.join(dir, url.pathname === '/' ? 'index.html' : url.pathname);
-    if (!file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) {
-      res.writeHead(404).end();
-      return;
-    }
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' });
-    createReadStream(file).pipe(res);
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  origin = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+  harness = await serveHarness();
+  origin = harness.origin;
 });
 
 test.afterAll(() => {
-  server?.close();
+  harness?.close();
 });
 
 interface Frame {

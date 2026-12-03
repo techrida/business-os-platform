@@ -5,6 +5,7 @@ import '@/styles/tokens.css';
 import '@/styles/token-overrides.css';
 import '@/styles/globals.css';
 
+import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
@@ -87,6 +88,17 @@ function App() {
             <Controls scope="dialog" />
           </Dialog>
           <div style={{ height: 800 }}>More content</div>
+          <section data-testid="checkboxes" style={{ display: 'flex', gap: 24, padding: 16 }}>
+            <label>
+              <Checkbox defaultChecked /> Ticked
+            </label>
+            <label>
+              <Checkbox defaultChecked="indeterminate" /> Some ticked
+            </label>
+            <label>
+              <Checkbox /> Empty
+            </label>
+          </section>
         </main>
       </div>
     </div>

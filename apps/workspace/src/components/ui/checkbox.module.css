@@ -36,7 +36,11 @@
   inset: -4px;
 }
 
-.box:hover:not([data-disabled]):not([aria-disabled='true']):not(:disabled) {
+/* Hover lightens an empty box only. A ticked box keeps its fill, one step darker, so the white tick
+   stays readable while the pointer is on it. */
+.box:hover:not([data-state='checked']):not([data-state='indeterminate']):not([data-disabled]):not(
+    [aria-disabled='true']
+  ):not(:disabled) {
   background: var(--checkbox-hover-bg);
 }
 
@@ -48,6 +52,13 @@
 .box[data-state='indeterminate'] {
   border-color: var(--checkbox-checked-bg);
   background: var(--checkbox-checked-bg);
+}
+
+.box[data-state='checked']:hover:not([data-disabled]):not([aria-disabled='true']):not(:disabled),
+.box[data-state='indeterminate']:hover:not([data-disabled]):not([aria-disabled='true']):not(
+    :disabled
+  ) {
+  background: var(--action-primary-hover);
 }
 
 .radio[data-state='checked'] {
@@ -100,7 +111,11 @@
 
 @media (forced-colors: active) {
   .box[data-state='checked'],
-  .box[data-state='indeterminate'] {
+  .box[data-state='indeterminate'],
+  .box[data-state='checked']:hover:not([data-disabled]):not([aria-disabled='true']):not(:disabled),
+  .box[data-state='indeterminate']:hover:not([data-disabled]):not([aria-disabled='true']):not(
+      :disabled
+    ) {
     forced-color-adjust: none;
     border-color: Highlight;
     background: Highlight;
