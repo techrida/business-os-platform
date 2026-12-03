@@ -58,7 +58,6 @@
 .box[data-state='indeterminate']:hover:not([data-disabled]):not([aria-disabled='true']):not(
     :disabled
   ) {
-  border-color: var(--action-primary-hover);
   background: var(--action-primary-hover);
 }
 
@@ -112,7 +111,11 @@
 
 @media (forced-colors: active) {
   .box[data-state='checked'],
-  .box[data-state='indeterminate'] {
+  .box[data-state='indeterminate'],
+  .box[data-state='checked']:hover:not([data-disabled]):not([aria-disabled='true']):not(:disabled),
+  .box[data-state='indeterminate']:hover:not([data-disabled]):not([aria-disabled='true']):not(
+      :disabled
+    ) {
     forced-color-adjust: none;
     border-color: Highlight;
     background: Highlight;
