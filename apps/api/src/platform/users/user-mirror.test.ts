@@ -638,6 +638,21 @@ describe('Service users and the first-instance admin are kept out of the staff d
     expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'active' });
   });
 
+  it('writes a listed service user hidden on a reconcile pass, with its roles: it may still approve', async () => {
+    // The QA seed's bos-loadtest-approver: a service user holding the accountant role, the second approver a manual
+    // invoice needs. No webhook names it, so only the pass makes its row.
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'bos-loadtest-approver', machine: true }),
+    );
+    zitadel.grants.set('m1', ['accountant']);
+
+    await mirror.reconcile({ yieldMs: 0 });
+
+    expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'active' });
+    expect(store.roles.get(rowOf('m1')!.id)).toEqual(['accountant']);
+  });
+
   it("hides a service user's row a reconcile pass no longer lists", async () => {
     zitadel.users.set('m1', zUser('m1', { email: null, displayName: 'bos-provisioner' }));
     await mirror.syncUser('m1');
