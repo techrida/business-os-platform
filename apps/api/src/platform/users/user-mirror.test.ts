@@ -1450,6 +1450,46 @@ describe('R6C1: identity lease follow-ups', () => {
     expect(await pass(30)).toBeGreaterThan(0);
   });
 
+  it('(c2) the invited portal rows a pass syncs also give a waiting identity change the lease between them', async () => {
+    for (const id of ['p1', 'p2', 'p3']) {
+      zitadel.users.set(id, zUser(id, { orgId: CUST_ZORG }));
+      await mirror.syncUser(id);
+      store.users.find((u) => u.zitadelUserId === id)!.status = 'invited';
+    }
+    let won = 0;
+    let stop = false;
+    const waiter = (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      while (!stop) {
+        if (await store.claimFounderLease(TENANT, 'waiter', 300, 100)) {
+          won += 1;
+          await store.releaseFounderLease(TENANT, 'waiter');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    })();
+    await mirror.reconcile({ yieldMs: 30, yieldAfterMs: 0 });
+    stop = true;
+    await waiter;
+
+    expect(won).toBeGreaterThan(0);
+  });
+
+  it('(c3) the invited portal rows of a tenant whose lease is held are left for the next pass after one try', async () => {
+    for (const id of ['p1', 'p2', 'p3']) {
+      zitadel.users.set(id, zUser(id, { orgId: CUST_ZORG }));
+      await mirror.syncUser(id);
+      store.users.find((u) => u.zitadelUserId === id)!.status = 'invited';
+    }
+    expect(await store.claimFounderLease(TENANT, 'admin-action', 300, 100)).toBe(true);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    await mirror.reconcile({ yieldMs: 0 });
+
+    const invited = warn.mock.calls.filter(([m]) => String(m).includes('users.reconcile: invited'));
+    expect(invited).toHaveLength(1);
+  });
+
   it('(d) a busy access lock leaves that user for the next pass, and fails a sync job as contention', async () => {
     zitadel.users.set('z1', zUser('z1'));
     zitadel.users.set('z2', zUser('z2'));
