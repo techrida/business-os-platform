@@ -17,7 +17,7 @@ import type {
   RoleKey,
   UserLockReason,
 } from '@bos/contracts';
-import { idpOrgs, organizations } from '@bos/db';
+import { type USER_HIDDEN_REASONS, idpOrgs, organizations } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
 import { type SQL, and, eq, sql } from 'drizzle-orm';
 
@@ -36,6 +36,8 @@ export interface IdpOrgRow {
   zitadelOrgId: string;
   kind: 'staff' | 'customer' | 'vendor';
 }
+
+export type UserHiddenReason = (typeof USER_HIDDEN_REASONS)[number];
 
 export interface UserRow {
   id: string;
@@ -60,6 +62,11 @@ export interface UserRow {
    * always returns it; fakes may leave it out.
    */
   inviteCancelled?: boolean;
+  /**
+   * Why the row is kept out of the staff directory (0235): a service user or the first-instance admin; null for a
+   * person. From findById and findByZitadelId only; fakes may leave it out.
+   */
+  hiddenReason?: UserHiddenReason | null;
   /**
    * `updated_at` as text, from findById and findByZitadelId only: the row version a sync compares under the row lock
    * before it writes what it read from ZITADEL outside the transaction.
@@ -187,7 +194,12 @@ export abstract class UsersStore {
   abstract flagIdentityReview(tx: DbTransaction, userId: string, lock?: UserLock): Promise<void>;
   /** Clears the review flag; the caller then writes the status ZITADEL reports (updateUser). */
   abstract clearIdentityReview(tx: DbTransaction, userId: string): Promise<void>;
+  /** The org's rows that are not inactive and not hidden: the reconcile's deactivation candidates. */
   abstract notInactiveInIdpOrg(q: Queryable, org: IdpOrgRow): Promise<UserRow[]>;
+  /** The ZITADEL user id bootstrap-prod recorded as the org's first-instance admin (0235), or null. */
+  abstract firstInstanceAdminOf(q: Queryable, idpOrgId: string): Promise<string | null>;
+  /** Keeps a row out of the staff directory for good (0235); a row already hidden keeps its reason. */
+  abstract hideUser(tx: DbTransaction, userId: string, reason: UserHiddenReason): Promise<void>;
   /** Up to `limit` `failed_sign_ins` locks that ended by `now`, across tenants, oldest first (the lock-expiry job). */
   abstract expiredLocks(q: Queryable, now: Date, limit: number): Promise<ExpiredLock[]>;
   /** Moves a `failed_sign_ins` lock's end to `until` (the lock-expiry job's retry after a failed unlock). */
@@ -431,7 +443,8 @@ const USER_COLUMNS = sql`u.id, u.tenant_id AS "tenantId", u.idp_org_id AS "idpOr
   u.invite_cancelled_at IS NOT NULL AS "inviteCancelled",
   to_char(u.locked_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "lockedUntil"`;
 
-const FOUND_USER_COLUMNS = sql`${USER_COLUMNS}, u.updated_at::text AS "version"`;
+const FOUND_USER_COLUMNS = sql`${USER_COLUMNS}, u.hidden_reason AS "hiddenReason",
+  u.updated_at::text AS "version"`;
 
 /** Someone who has never signed in to the app and holds no Founder role (`u` is app.users). */
 const NEVER_SIGNED_IN = sql`u.last_active_at IS NULL AND NOT u.identity_review_required
@@ -440,8 +453,10 @@ const NEVER_SIGNED_IN = sql`u.last_active_at IS NULL AND NOT u.identity_review_r
 /** The people UserMirror.reopenUnacceptedInvites may turn back to invited (`u` is app.users). */
 const REOPEN_CANDIDATE = sql`u.status = 'active' AND u.lock_reason IS NULL AND ${NEVER_SIGNED_IN}`;
 
+/** The staff directory: people of the staff org, never a hidden row (a service user, the first-instance admin). */
 const STAFF_USERS = sql`FROM app.users u
-  JOIN app.idp_orgs io ON io.id = u.idp_org_id AND io.tenant_id = u.tenant_id AND io.kind = 'staff'`;
+  JOIN app.idp_orgs io ON io.id = u.idp_org_id AND io.tenant_id = u.tenant_id AND io.kind = 'staff'
+    AND u.hidden_reason IS NULL`;
 
 const DIRECTORY_ORDER = {
   name: sql`lower(coalesce(u.display_name, u.email)) ASC NULLS LAST, u.id`,
@@ -619,7 +634,21 @@ export class SqlUsersStore extends UsersStore {
       q,
       sql`SELECT ${USER_COLUMNS} FROM app.users u
           WHERE u.tenant_id = ${org.tenantId} AND u.idp_org_id = ${org.idpOrgId}
-            AND u.status <> 'inactive'`,
+            AND u.status <> 'inactive' AND u.hidden_reason IS NULL`,
+    );
+  }
+
+  async firstInstanceAdminOf(q: Queryable, idpOrgId: string): Promise<string | null> {
+    const [row] = await rows<{ id: string | null }>(
+      q,
+      sql`SELECT first_instance_admin_id AS id FROM app.idp_orgs WHERE id = ${idpOrgId}`,
+    );
+    return row?.id ?? null;
+  }
+
+  async hideUser(tx: DbTransaction, userId: string, reason: UserHiddenReason): Promise<void> {
+    await tx.execute(
+      sql`UPDATE app.users SET hidden_reason = ${reason} WHERE id = ${userId} AND hidden_reason IS NULL`,
     );
   }
 

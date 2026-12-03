@@ -16,6 +16,7 @@ import {
   type Queryable,
   type ExpiredLock,
   type UserFields,
+  type UserHiddenReason,
   type UserLock,
   type UserRow,
   type UserUpdate,
@@ -60,7 +61,8 @@ export function fakeDb(): Db & { txCount: number; open: number } {
 }
 
 export class FakeUsersStore extends UsersStore {
-  orgs: IdpOrgRow[] = [
+  /** firstInstanceAdminId: the column bootstrap-prod writes on the staff org (0235). */
+  orgs: (IdpOrgRow & { firstInstanceAdminId?: string | null })[] = [
     { idpOrgId: STAFF_IDP, tenantId: TENANT, zitadelOrgId: STAFF_ZORG, kind: 'staff' },
     { idpOrgId: CUST_IDP, tenantId: TENANT, zitadelOrgId: CUST_ZORG, kind: 'customer' },
   ];
@@ -228,8 +230,23 @@ export class FakeUsersStore extends UsersStore {
   }
   notInactiveInIdpOrg(_q: Queryable, o: IdpOrgRow) {
     return Promise.resolve(
-      this.users.filter((u) => u.idpOrgId === o.idpOrgId && u.status !== 'inactive'),
+      this.users.filter(
+        (u) => u.idpOrgId === o.idpOrgId && u.status !== 'inactive' && !u.hiddenReason,
+      ),
     );
+  }
+  firstInstanceAdminOf(_q: Queryable, idpOrgId: string) {
+    return Promise.resolve(
+      this.orgs.find((o) => o.idpOrgId === idpOrgId)?.firstInstanceAdminId ?? null,
+    );
+  }
+  hideUser(_tx: DbTransaction, userId: string, reason: UserHiddenReason) {
+    const row = this.users.find((u) => u.id === userId);
+    if (row && !row.hiddenReason) {
+      row.hiddenReason = reason;
+      this.touch(row);
+    }
+    return Promise.resolve();
   }
   membershipsOf(_q: Queryable, tenantId: string, userId: string): Promise<MembershipRow[]> {
     return Promise.resolve(

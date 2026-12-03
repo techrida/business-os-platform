@@ -1117,6 +1117,15 @@ export class UserMirror implements OnApplicationShutdown {
     roles: readonly RoleKey[],
   ): Promise<boolean> {
     const { user, lock } = next;
+    // Not a person who works here: a service user, or the first-instance admin bootstrap recorded. The row is written
+    // hidden, so the staff directory leaves it out.
+    const hide =
+      user.machine === true
+        ? 'service_account'
+        : org.kind === 'staff' &&
+            user.id === (await this.store.firstInstanceAdminOf(tx, org.idpOrgId))
+          ? 'first_instance_admin'
+          : null;
     // A flagged person is never reopened by what ZITADEL says (migration 0190 enforces it in the database too): the
     // sync may keep closing, never opening, until an admin resolves the flag.
     const status =
@@ -1167,6 +1176,10 @@ export class UserMirror implements OnApplicationShutdown {
     if (!sameRoles(await this.store.rolesOf(tx, scope.tenantId, userId), roles)) {
       await this.store.replaceRoles(tx, scope, userId, roles);
       await this.store.bumpAuthzVersion(tx, scope);
+      changed = true;
+    }
+    if (hide !== null && !existing?.hiddenReason) {
+      await this.store.hideUser(tx, userId, hide);
       changed = true;
     }
     return changed;
@@ -1276,6 +1289,11 @@ export class UserMirror implements OnApplicationShutdown {
   ): Promise<boolean> {
     const remote = await this.confirm(local.zitadelUserId);
     if (!remote) return false;
+    if (remote.machine === true) {
+      // A service user the listing leaves out (people only), mirrored before that: hidden, not deactivated.
+      await this.apply(org, remote, await this.zitadel.listGrants(remote.id, org.zitadelOrgId));
+      return false;
+    }
     if (remote.createdAt && remote.createdAt >= passStart) return false; // newer than the pass
     if (remote.status === null) {
       this.logger.warn(
