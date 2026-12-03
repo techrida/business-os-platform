@@ -27,7 +27,13 @@ import {
   type Scope,
   type VerificationCaseDto,
 } from '@bos/contracts';
-import { createParty, createStaffUser, createTenantWithEntity, documentVersions } from '@bos/db';
+import {
+  createHiddenStaffUser,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  documentVersions,
+} from '@bos/db';
 import { ConflictException, ForbiddenException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
@@ -1628,6 +1634,35 @@ describe('Can review names the pmo reviewer (audit #19)', () => {
     const names = (res.body as { reviewerNames: string[] }).reviewerNames;
     expect(names).toContain(await nameOf(pmo.userId));
     expect(names).not.toContain(await nameOf(reader.userId));
+  });
+});
+
+describe('Can review leaves hidden users out (PROD-U32)', () => {
+  it('does not name a hidden pmo user, though a visible one with the same role is named', async () => {
+    const visible = await createStaffUser(appPool, {
+      ...scope,
+      idpOrgId: staffIdpOrgId,
+      roleKeys: ['pmo'],
+    });
+    const hidden = await createHiddenStaffUser(appPool, {
+      ...scope,
+      idpOrgId: staffIdpOrgId,
+      roleKeys: ['pmo'],
+      hiddenReason: 'first_instance_admin',
+    });
+    const { rows } = await appPool.query<{ id: string; display_name: string }>(
+      'SELECT id, display_name FROM app.users WHERE id = ANY($1::uuid[])',
+      [[visible.userId, hidden.userId]],
+    );
+    const nameOf = (id: string) => rows.find((r) => r.id === id)!.display_name;
+    expect(nameOf(hidden.userId)).not.toBe(nameOf(visible.userId));
+
+    const c = await submittedCase();
+    const res = await api().get(`/v1/verification-cases/${c.id}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const names = (res.body as { reviewerNames: string[] }).reviewerNames;
+    expect(names).toContain(nameOf(visible.userId));
+    expect(names).not.toContain(nameOf(hidden.userId));
   });
 });
 

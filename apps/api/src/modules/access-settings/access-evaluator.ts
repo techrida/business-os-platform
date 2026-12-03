@@ -54,6 +54,8 @@ export interface SnapshotUser {
   jobTitle: string | null;
   /** Whether the user has a membership row in the acting legal entity. */
   inEntity: boolean;
+  /** A service user or the first-instance admin (selectable.ts): left out of Who can assign, nothing else. */
+  hidden?: true;
 }
 
 export interface SnapshotDepartment {

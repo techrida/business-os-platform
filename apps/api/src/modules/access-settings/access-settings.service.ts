@@ -39,6 +39,7 @@ import { type LiveGrantDeps, assertLiveGrant } from '../../platform/authz/live-g
 import { RoleCache } from '../../platform/authz/role-cache';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { type Actor, type TxScope, withTx } from '../../platform/db/tx';
+import { SELECTABLE_U } from '../../platform/users/selectable';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { assignableTargets } from '../leads/lead-assignment-rule';
 import {
@@ -106,6 +107,7 @@ type UserDbRow = {
   jobTitle: string | null;
   entityRoleKeys: string[] | null;
   partyId: string | null;
+  selectable: boolean;
 };
 
 type UserRoleDbRow = {
@@ -1149,7 +1151,8 @@ export class AccessSettingsService {
                  coalesce(ue.level, 'staff') AS level,
                  ue.job_title AS "jobTitle",
                  ue.role_keys AS "entityRoleKeys",
-                 io.party_id AS "partyId"
+                 io.party_id AS "partyId",
+                 ${SELECTABLE_U} AS selectable
             FROM app.users u
             LEFT JOIN app.user_entities ue
               ON ue.tenant_id = u.tenant_id
@@ -1205,6 +1208,7 @@ export class AccessSettingsService {
         level: u.level,
         jobTitle: u.jobTitle,
         inEntity: u.inEntity,
+        ...(u.selectable ? {} : { hidden: true as const }),
       };
     });
 
@@ -1371,10 +1375,11 @@ export class AccessSettingsService {
 
     const userDept = user.departmentId ? (deptById.get(user.departmentId) ?? null) : null;
 
-    // Active staff in the acting entity for "Who can assign" candidate lists.
+    // Active staff in the acting entity for "Who can assign" candidate lists. A hidden user stays out, as the owner
+    // pickers leave them out (selectable.ts).
     const candidates: (AssignmentParty & { name: string; departmentName: string | null })[] =
       state.users
-        .filter((u) => u.status === 'active' && u.inEntity)
+        .filter((u) => u.status === 'active' && u.inEntity && !u.hidden)
         .map((u) => ({
           userId: u.id,
           roleKeys: u.roles,

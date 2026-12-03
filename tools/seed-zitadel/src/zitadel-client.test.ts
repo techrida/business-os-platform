@@ -1012,6 +1012,45 @@ describe('ensureSmtp', () => {
     expect(await client(transport).ensureSmtp(mailpit)).toBe(false);
     expect(calls.map(({ path }) => path)).toEqual([ENDPOINTS.listEmailProviders]);
   });
+
+  describe('past the first page of providers (PROD-U32)', () => {
+    const offsetOf = (call: { body: unknown }): number =>
+      Number((call.body as { query?: { offset?: number } }).query?.offset ?? 0);
+    const retired = Array.from({ length: 100 }, (_, i) => ({
+      id: `old-${i}`,
+      description: 'retired',
+      state: 'EMAIL_PROVIDER_INACTIVE',
+    }));
+    const twoPages = (second: unknown[]) =>
+      recording({
+        [ENDPOINTS.addEmailProviderSmtp]: { id: 'duplicate' },
+        [ENDPOINTS.listEmailProviders]: (call: { body: unknown }) => ({
+          details: { totalResult: String(retired.length + second.length) },
+          result: offsetOf(call) === 0 ? retired : second,
+        }),
+      });
+
+    it('does not displace an active provider on page 2', async () => {
+      const { transport, calls } = twoPages([
+        { id: 'production', description: 'production mail', state: 'EMAIL_PROVIDER_ACTIVE' },
+      ]);
+      expect(await client(transport).ensureSmtp(mailpit)).toBe(false);
+      expect(calls.map(({ path }) => path)).toEqual([
+        ENDPOINTS.listEmailProviders,
+        ENDPOINTS.listEmailProviders,
+      ]);
+    });
+
+    it('activates the Mailpit provider found on page 2 instead of adding a second one', async () => {
+      const { transport, calls } = twoPages([{ ...provider, state: 'EMAIL_PROVIDER_INACTIVE' }]);
+      expect(await client(transport).ensureSmtp(mailpit)).toBe(true);
+      expect(calls.map(({ path }) => path)).toEqual([
+        ENDPOINTS.listEmailProviders,
+        ENDPOINTS.listEmailProviders,
+        activation,
+      ]);
+    });
+  });
 });
 
 describe('ensureSmtpSender', () => {
