@@ -717,6 +717,14 @@ describe('runProdBootstrap', () => {
     expect(api.pats.get(provisionerId)).toHaveLength(1);
   });
 
+  it('records the first-instance admin on the staff org, so the app hides that row (PROD-U29)', async () => {
+    const { api, store, deps } = setup();
+
+    await runProdBootstrap(deps);
+
+    expect(store.tenancies[0]?.staffFirstInstanceAdminId).toBe(api.userIdOf(ADMIN_USERNAME));
+  });
+
   it('pins forceMfa on the staff org policy, which keeps TOTP and private password reset', async () => {
     const { api, deps } = setup();
     const pinned: [string, OrgLoginPolicyPatch][] = [];
