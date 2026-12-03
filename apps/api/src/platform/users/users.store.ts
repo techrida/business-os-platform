@@ -200,6 +200,8 @@ export abstract class UsersStore {
   abstract firstInstanceAdminOf(q: Queryable, idpOrgId: string): Promise<string | null>;
   /** Keeps a row out of the staff directory for good (0235); a row already hidden keeps its reason. */
   abstract hideUser(tx: DbTransaction, userId: string, reason: UserHiddenReason): Promise<void>;
+  /** Shows a row migration 0235 hid as a service account again: ZITADEL says it is a person. */
+  abstract showPerson(tx: DbTransaction, userId: string): Promise<void>;
   /** Up to `limit` `failed_sign_ins` locks that ended by `now`, across tenants, oldest first (the lock-expiry job). */
   abstract expiredLocks(q: Queryable, now: Date, limit: number): Promise<ExpiredLock[]>;
   /** Moves a `failed_sign_ins` lock's end to `until` (the lock-expiry job's retry after a failed unlock). */
@@ -649,6 +651,12 @@ export class SqlUsersStore extends UsersStore {
   async hideUser(tx: DbTransaction, userId: string, reason: UserHiddenReason): Promise<void> {
     await tx.execute(
       sql`UPDATE app.users SET hidden_reason = ${reason} WHERE id = ${userId} AND hidden_reason IS NULL`,
+    );
+  }
+
+  async showPerson(tx: DbTransaction, userId: string): Promise<void> {
+    await tx.execute(
+      sql`UPDATE app.users SET hidden_reason = NULL WHERE id = ${userId} AND hidden_reason = 'service_account'`,
     );
   }
 

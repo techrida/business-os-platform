@@ -248,6 +248,14 @@ export class FakeUsersStore extends UsersStore {
     }
     return Promise.resolve();
   }
+  showPerson(_tx: DbTransaction, userId: string) {
+    const row = this.users.find((u) => u.id === userId);
+    if (row?.hiddenReason === 'service_account') {
+      row.hiddenReason = null;
+      this.touch(row);
+    }
+    return Promise.resolve();
+  }
   membershipsOf(_q: Queryable, tenantId: string, userId: string): Promise<MembershipRow[]> {
     return Promise.resolve(
       this.memberships

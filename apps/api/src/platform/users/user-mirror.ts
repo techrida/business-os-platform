@@ -1181,6 +1181,10 @@ export class UserMirror implements OnApplicationShutdown {
     if (hide !== null && !existing?.hiddenReason) {
       await this.store.hideUser(tx, userId, hide);
       changed = true;
+    } else if (hide === null && existing?.hiddenReason === 'service_account') {
+      // Migration 0235 guessed from the row alone; ZITADEL's own answer says this is a person.
+      await this.store.showPerson(tx, userId);
+      changed = true;
     }
     return changed;
   }
