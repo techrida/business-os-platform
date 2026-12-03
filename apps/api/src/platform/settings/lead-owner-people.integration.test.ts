@@ -488,4 +488,34 @@ describe('PROD-U31: a hidden Sales head the Lead owner card falls back to', () =
       await setHead('staff');
     }
   });
+  it('names a hidden configured default owner as the current value, still not among the options', async () => {
+    const hiddenOwner = await staff(
+      { ...scope, idpOrgId },
+      ['sales'],
+      'Hidden Owner',
+      salesInDept.departmentId,
+    );
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx
+        .update(users)
+        .set({ hiddenReason: 'service_account' })
+        .where(eq(users.id, hiddenOwner.userId)),
+    );
+    caller = await principalOf(founder);
+    // Saved while the person was eligible; leads that nobody would own still go to them.
+    expect((await save(hiddenOwner.userId)).status).toBe(200);
+    try {
+      const res = await people();
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const body = res.body as { options?: { userId: string }[]; current?: unknown };
+      expect(body.options?.map((p) => p.userId)).not.toContain(hiddenOwner.userId);
+      expect(body.current).toEqual({
+        userId: hiddenOwner.userId,
+        displayName: 'Hidden Owner',
+        role: 'Sales',
+      });
+    } finally {
+      await save(null);
+    }
+  });
 });
