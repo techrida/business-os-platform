@@ -1137,4 +1137,23 @@ describe('PROD-U31: a hidden user (a service user, the first-instance admin) and
     expect(ids).toContain(h.users.salesB);
     expect(ids).not.toContain(hidden);
   });
+
+  it('still shows a hidden owner a lead already names, and an edit that keeps them saves', async () => {
+    h.as('boss', 'founder');
+    const lead = await seed({ ownerUserId: h.users.boss });
+    await withTx(h.db, h.scopeA, sys(), (tx) =>
+      tx.update(leads).set({ ownerUserId: hidden }).where(eq(leads.id, lead.id)),
+    );
+    const got = await request(baseUrl).get(`/v1/leads/${lead.id}`);
+    expect(got.status, JSON.stringify(got.body)).toBe(200);
+    const shown = dto(got.body);
+    expect(shown).toMatchObject({ ownerUserId: hidden, ownerName: 'Setup Admin' });
+    const edited = await patch(lead.id, {
+      title: 'Website for Acme, phase 2',
+      ownerUserId: hidden,
+      expectedVersion: shown.version,
+    });
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    expect(dto(edited.body)).toMatchObject({ ownerUserId: hidden, ownerName: 'Setup Admin' });
+  });
 });
