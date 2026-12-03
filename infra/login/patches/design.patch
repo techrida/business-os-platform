@@ -1878,12 +1878,14 @@ index e72b6b7..8c0dc84 100644
          </Button>
        </div>
 diff --git i/apps/login/src/components/copy-to-clipboard.tsx w/apps/login/src/components/copy-to-clipboard.tsx
-index 3a9c35e..64f9b02 100644
+index 3a9c35e..1d0fcc1 100644
 --- i/apps/login/src/components/copy-to-clipboard.tsx
 +++ w/apps/login/src/components/copy-to-clipboard.tsx
-@@ -2,6 +2,7 @@
+@@ -1,7 +1,8 @@
+ "use client";
  
- import { ClipboardDocumentCheckIcon, ClipboardIcon } from "@heroicons/react/20/solid";
+-import { ClipboardDocumentCheckIcon, ClipboardIcon } from "@heroicons/react/20/solid";
++import { CheckIcon, DocumentDuplicateIcon } from "@heroicons/react/20/solid";
  import copy from "copy-to-clipboard";
 +import { useTranslations } from "next-intl";
  import { useEffect, useState } from "react";
@@ -1912,7 +1914,7 @@ index 3a9c35e..64f9b02 100644
          onClick={() => setCopied(true)}
        >
 -        {!copied ? <ClipboardIcon className="h-5 w-5" /> : <ClipboardDocumentCheckIcon className="h-5 w-5" />}
-+        {!copied ? <ClipboardIcon className="h-5 w-5" aria-hidden="true" /> : <ClipboardDocumentCheckIcon className="h-5 w-5" aria-hidden="true" />}
++        {!copied ? <DocumentDuplicateIcon className="h-5 w-5" aria-hidden="true" /> : <CheckIcon className="h-5 w-5" aria-hidden="true" />}
        </button>
      </div>
    );
@@ -3517,11 +3519,31 @@ index b6ae682..04cfb2f 100644
  export function StateBadge({ state = BadgeState.Success, evenPadding = false, children }: StateBadgeProps) {
    return <span className={`${getBadgeClasses(state, evenPadding)}`}>{children}</span>;
 diff --git i/apps/login/src/components/totp-register.tsx w/apps/login/src/components/totp-register.tsx
-index 0e6dfbd..187fe5c 100644
+index 0e6dfbd..f916aa5 100644
 --- i/apps/login/src/components/totp-register.tsx
 +++ w/apps/login/src/components/totp-register.tsx
-@@ -126,12 +126,12 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -6,7 +6,6 @@ import { handleServerActionResponse } from "@/lib/client-utils";
+ import { useSettledAction } from "@/lib/settled-action";
+ import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
+ import { useTranslations } from "next-intl";
+-import Link from "next/link";
+ import { useRouter } from "next/navigation";
+ import { QRCodeSVG } from "qrcode.react";
+ import { useId, useRef, useState } from "react";
+@@ -32,7 +31,7 @@ type Props = {
+   checkAfter?: boolean;
+   loginSettings?: LoginSettings;
+ };
+-export function TotpRegister({ uri, loginName, sessionId, requestId, organization, checkAfter, loginSettings }: Props) {
++export function TotpRegister({ uri, secret, loginName, sessionId, requestId, organization, checkAfter, loginSettings }: Props) {
+   const [error, setError] = useState<string>("");
+   const [loading, setLoading] = useState<boolean>(false);
+   const router = useRouter();
+@@ -124,19 +123,27 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+   }
+ 
    const submit = handleSubmit(continueWithCode);
++  const setupKey = secret.replace(/\s+/g, "");
  
    return (
 -    <div className="flex flex-col items-center">
@@ -3531,13 +3553,30 @@ index 0e6dfbd..187fe5c 100644
 -          <QRCodeSVG className="my-4 h-40 w-40 rounded-md bg-white p-2" value={uri} />
 -          <div className="border-divider-light dark:border-divider-dark my-2 mb-4 flex w-full min-w-0 rounded-lg border px-4 py-2 pr-2 text-sm">
 -            <Link href={uri} target="_blank" className="min-w-0 flex-1 overflow-x-auto">
+-              {uri}
+-            </Link>
+-
+-            <CopyToClipboard value={uri}></CopyToClipboard>
+-          </div>
 +          <QRCodeSVG className="bos-totp-qr" value={uri} />
-+          <div className="bos-totp-uri">
-+            <Link href={uri} target="_blank" className="bos-totp-uri__link">
-               {uri}
-             </Link>
- 
-@@ -156,21 +156,19 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
++          {setupKey && (
++            <div className="bos-totp-key">
++              <p className="bos-totp-key__label">{t("set.setupKeyLabel")}</p>
++              <div className="bos-totp-key__box">
++                <code className="bos-totp-key__value" translate="no">
++                  {setupKey.replace(/(.{4})(?=.)/g, "$1 ")}
++                </code>
++                <CopyToClipboard value={setupKey}></CopyToClipboard>
++              </div>
++            </div>
++          )}
++          <a href={uri} className="bos-totp-app-link">
++            {t("set.openInApp")}
++          </a>
+           <form className="w-full" onSubmit={submit}>
+             <Controller
+               control={control}
+@@ -156,21 +163,19 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
              />
  
              {error && (
