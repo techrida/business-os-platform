@@ -11,7 +11,7 @@ const css = readFileSync(join(__dirname, 'checkbox.module.css'), 'utf8');
 
 /** Every `.box` rule that applies on hover, with its selector list and body. */
 function hoverRules(): { selectors: string[]; body: string }[] {
-  return [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .map(([, head, body]) => ({
       selectors: head!
         .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -40,4 +40,17 @@ it('darkens a ticked or partly ticked box on hover, unless disabled', () => {
   expect(selectors.some((s) => s.startsWith(".box[data-state='checked']:hover"))).toBe(true);
   expect(selectors.some((s) => s.startsWith(".box[data-state='indeterminate']:hover"))).toBe(true);
   for (const selector of selectors) expect(selector).toContain(':not([data-disabled])');
+});
+
+it('keeps a ticked box Highlight under the pointer in high contrast mode', () => {
+  const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+  const highlight = hoverRules().filter(
+    (r) => forced.includes(r.body) && r.body.includes('background: Highlight'),
+  );
+  expect(highlight).toHaveLength(1);
+  const darkHover = hoverRules().find((r) =>
+    r.body.includes('background: var(--action-primary-hover)'),
+  )!;
+  // The same selectors, so the high contrast rule is never out-ranked by the darker hover.
+  for (const selector of darkHover.selectors) expect(highlight[0]!.selectors).toContain(selector);
 });
