@@ -39,7 +39,12 @@ ZITADEL logs the template arguments of any failed text lookup, so a lookup that 
 
 Email links (fixed in v0.5.3). Before v0.5.3, invite emails linked to ZITADEL's old login page (`/ui/login/user/invite`), which the public auth host answers with 404, so an invited person could not join. From v0.5.3 the api asks for Login V2 links (`/ui/v2/login/...`) in staff and portal invites and in password resets. Existing installs get the fixed links once the upgraded api is running. Invites sent before the upgrade still carry the old link: resend each open invite after upgrading. bootstrap-prod also turns on Login V2 for the whole ZITADEL instance when it is off, which fixes the links ZITADEL builds itself (email verification); an upgrade does not run bootstrap-prod. An instance created from this release's compose files already has Login V2 turned on, so it needs no extra bootstrap-prod run for this. The "password changed" email still links to the ZITADEL console (`/ui/console`), which the public auth host does not serve; that email has no setting for its link.
 
-Upgrade before you finalize an install: bootstrap-prod sets the texts; the MFA.AlreadyExists 'missing translation' log line is cosmetic.
+Upgrade before you finalize an install: bootstrap-prod sets the texts.
+
+Sign-in from an invite or reset email (fixed in v0.5.4). Before v0.5.4, a person who set up their authenticator app from an invite link saw "Multifactor OTP is already set up" right after a code was accepted, and then landed on a "signed in" page with no way on. The same dead end followed any sign-in that did not start from the workspace or portal: a reset link, or the auth host opened directly. Their authenticator app is set up despite the error: they can sign in from the workspace address with their password and a code. From v0.5.4 the setup page asks for a code on the next page instead of failing, the auth host's bare address goes to the workspace, and a sign-in that did not start from an app continues to the workspace (staff) or the portal (customers and vendors).
+
+- Staff and the instance default: run bootstrap-prod once after the upgrade, as in steps 1 to 6 above. It sets the workspace address as the login policy's default redirect; until then, sign-in from an email link still ends on the "signed in" page.
+- Customer and vendor portal organizations: the upgraded worker sets the portal address on each one when it starts. No step is needed.
 
 ## How to run compose
 
