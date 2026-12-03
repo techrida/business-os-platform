@@ -1204,16 +1204,13 @@ export class PgTenancyStore implements TenancyStore {
         );
         changed += upserted.rowCount ?? 0;
       }
-      if (staffOrg && seed.staffFirstInstanceAdminId) {
-        if (
-          await writeFirstInstanceAdmin(
-            client,
-            staffOrg.zitadelOrgId,
-            seed.staffFirstInstanceAdminId,
-          )
-        ) {
-          changed += 1;
-        }
+      const firstAdmin = seed.staffFirstInstanceAdminId;
+      if (
+        staffOrg &&
+        firstAdmin &&
+        (await writeFirstInstanceAdmin(client, staffOrg.zitadelOrgId, firstAdmin))
+      ) {
+        changed += 1;
       }
       await client.query('COMMIT');
     } catch (error) {

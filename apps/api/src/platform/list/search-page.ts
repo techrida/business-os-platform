@@ -4,8 +4,9 @@
 // Mode is decided from the TOTAL number of exact (substring) matches under the same scope and filters, never from
 // the page rows: page 2 of a search must not flip between exact and fuzzy. When the exact total is below
 // FUZZY_THRESHOLD and q is at least FUZZY_MIN_LENGTH long, one more query returns exact hits first (in the
-// caller's order) and then close matches by similarity. A search holding '@' with any exact hit stays exact. Scope and filters are part of `where`, so both queries
-// carry them: a fuzzy match never reaches a row the caller could not see.
+// caller's order) and then close matches by similarity. A search holding '@' with any exact hit stays exact. Scope
+// and filters are part of `where`, so both queries carry them: a fuzzy match never reaches a row the caller could
+// not see.
 //
 // Example (LeadsService.list):
 //   const { rows, total } = await searchPage(this.db, {
