@@ -450,3 +450,42 @@ describe('PROD-U31: a hidden user (service user, first-instance admin) and the L
     expect(ids).not.toContain(hidden.userId);
   });
 });
+
+describe('PROD-U31: a hidden Sales head the Lead owner card falls back to', () => {
+  it('names them as the fallback and never puts them among the options', async () => {
+    const hiddenHead = await staff(
+      { ...scope, idpOrgId },
+      ['sales'],
+      'Hidden Head',
+      salesInDept.departmentId,
+    );
+    const setHead = (level: 'head' | 'staff') =>
+      withTx(db, scope, systemActor('test'), async (tx) => {
+        await tx
+          .update(users)
+          .set({ hiddenReason: 'first_instance_admin' })
+          .where(eq(users.id, hiddenHead.userId));
+        await tx
+          .update(userEntities)
+          .set({ level })
+          .where(eq(userEntities.userId, hiddenHead.userId));
+      });
+    caller = await principalOf(founder);
+    await setHead('head');
+    try {
+      const res = await people();
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const body = res.body as { options?: { userId: string }[]; fallback?: unknown };
+      expect(body.options, JSON.stringify(res.body)).toEqual([
+        { userId: salesInDept.userId, displayName: 'Ram Thapa', role: 'Sales' },
+      ]);
+      expect(body.fallback).toEqual({
+        userId: hiddenHead.userId,
+        displayName: 'Hidden Head',
+        role: 'Sales',
+      });
+    } finally {
+      await setHead('staff');
+    }
+  });
+});
