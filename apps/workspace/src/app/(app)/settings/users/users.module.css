@@ -22,10 +22,25 @@
   height: 84px;
 }
 
+/* The table shares its row with the shell and Settings sidebars (842px wide in a 1440px window), so cells pad
+   8px and the actions sit in two rows (.rowActions below); then all six columns fit without scrolling sideways. */
 .directory thead th,
 .directory tbody td,
 .directory tbody th {
-  padding-inline: 12px;
+  padding-inline: 8px;
+}
+
+/* Last active may break after the date: "28 Sept 2026," over "23:58". The minimum keeps the date itself on one line;
+   without it a squeezed column would put one word per line. */
+.lastActive {
+  min-width: 6.75rem;
+}
+
+/* A wide window has room for the whole date on one line in every row. */
+@media (min-width: 1600px) {
+  .lastActive {
+    white-space: nowrap;
+  }
 }
 
 .resultsFooter {
@@ -251,8 +266,12 @@
   overflow-wrap: anywhere;
 }
 
+.directory .person {
+  gap: 8px;
+}
+
 .directory .personText {
-  min-width: 7rem;
+  min-width: 6rem;
   max-width: 13rem;
 }
 
@@ -262,11 +281,17 @@
 
 .rowActions {
   display: grid;
-  /* One fixed track per action slot, so every row's actions line up: picture, roles, check access, password reset,
-     lock/unlock (its dialog also offers Keep locked), deactivate/reactivate, cancel invitation. */
-  grid-template-columns: 40px 40px 108px 40px 76px 104px 40px;
+  /* Fixed slots in two rows, so every row's actions line up: picture, roles, check access, password reset on the
+     first; lock/unlock (its dialog also offers Keep locked, over the first two tracks), deactivate/reactivate and
+     cancel invitation on the second. The slots keep their DOM order, so the tab order reads row by row. One row of
+     seven slots needs about 470px, more than the column gets in a 1440px window. */
+  grid-template-columns: 40px 40px 88px 40px;
   justify-content: end;
-  gap: 4px;
+  gap: 2px;
+}
+
+.slot[data-slot='lock'] {
+  grid-column: span 2;
 }
 
 .slot {
@@ -279,4 +304,6 @@
 .rowActions a {
   min-width: 40px;
   min-height: 40px;
+  /* Tighter than the small button's 12px, so "Check access" fits its 88px track and an icon its 40px one. */
+  padding-inline: 6px;
 }
