@@ -120,3 +120,72 @@ index b32c832..1144f89 100644
 +    });
 +  });
  });
+diff --git a/apps/login/src/components/copy-to-clipboard.test.tsx b/apps/login/src/components/copy-to-clipboard.test.tsx
+new file mode 100644
+index 0000000..e2b36f8
+--- /dev/null
++++ b/apps/login/src/components/copy-to-clipboard.test.tsx
+@@ -0,0 +1,63 @@
++import copy from "copy-to-clipboard";
++import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
++import { CopyToClipboard } from "./copy-to-clipboard";
++
++vi.mock("copy-to-clipboard", () => ({ default: vi.fn() }));
++
++vi.mock("next-intl", () => ({
++  useTranslations: () => (key: string) => ({ copy: "Copy setup key", copied: "Copied" })[key] ?? key,
++}));
++
++function liveRegion(container: HTMLElement) {
++  const region = container.querySelector('[aria-live="polite"]');
++  expect(region).not.toBeNull();
++  return region as HTMLElement;
++}
++
++describe("CopyToClipboard", () => {
++  beforeEach(() => {
++    vi.useFakeTimers();
++    vi.mocked(copy).mockReset();
++  });
++
++  afterEach(() => {
++    cleanup();
++    vi.useRealTimers();
++  });
++
++  // The region is rendered empty first, so screen readers pick up the text added to it later.
++  test("renders an empty, visually hidden polite live region before copying", () => {
++    const { container } = render(<CopyToClipboard value="JBSWY3DPEHPK3PXP" />);
++
++    const region = liveRegion(container);
++    expect(region).toHaveClass("sr-only");
++    expect(region).toHaveTextContent("");
++  });
++
++  test("announces Copied after a successful copy", () => {
++    vi.mocked(copy).mockReturnValue(true);
++    const { container } = render(<CopyToClipboard value="JBSWY3DPEHPK3PXP" />);
++
++    fireEvent.click(screen.getByRole("button", { name: "Copy setup key" }));
++
++    expect(copy).toHaveBeenCalledWith("JBSWY3DPEHPK3PXP");
++    expect(liveRegion(container)).toHaveTextContent("Copied");
++
++    act(() => {
++      vi.advanceTimersByTime(1000);
++    });
++    expect(liveRegion(container)).toHaveTextContent("");
++  });
++
++  test("announces nothing when the copy fails", () => {
++    vi.mocked(copy).mockReturnValue(false);
++    const { container } = render(<CopyToClipboard value="JBSWY3DPEHPK3PXP" />);
++
++    fireEvent.click(screen.getByRole("button", { name: "Copy setup key" }));
++
++    expect(copy).toHaveBeenCalledWith("JBSWY3DPEHPK3PXP");
++    expect(liveRegion(container)).toHaveTextContent("");
++    expect(screen.getByRole("button", { name: "Copy setup key" })).toBeInTheDocument();
++  });
++});
