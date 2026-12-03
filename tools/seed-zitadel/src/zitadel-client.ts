@@ -494,6 +494,8 @@ export interface OrgLoginPolicyPatch {
   forceMfaLocalOnly?: boolean;
   /** A protobuf duration such as `0s`. */
   mfaInitSkipLifetime?: string;
+  /** Where Login V2 sends a sign-in that has no app request (invite or reset link, auth host opened directly). */
+  defaultRedirectUri?: string;
 }
 /**
  * The customer org's portal login policy: no self-registration, MFA forced and never skippable.

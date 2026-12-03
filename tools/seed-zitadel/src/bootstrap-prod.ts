@@ -546,10 +546,21 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   if (await api.updateLoginPolicy(FORCE_MFA_POLICY)) {
     changed('login policy: forceMfa on, MFA setup not skippable');
   }
+  // Without it a sign-in that did not start from an app (invite or reset link) ends on Login V2's /signedin page,
+  // which then has no way on.
+  const signedInRedirect = `${deps.workspaceUrl}/`;
+  if (await api.updateLoginPolicy({ defaultRedirectUri: signedInRedirect })) {
+    changed(`login policy: sign-in without an app request continues to ${signedInRedirect}`);
+  }
   if (await api.ensureStaffLoginPolicy(staffOrgId)) {
     changed('configured staff login policy for invitations and private password reset');
   }
-  if (await api.ensureOrgLoginPolicy(staffOrgId, STAFF_LOGIN_POLICY)) {
+  if (
+    await api.ensureOrgLoginPolicy(staffOrgId, {
+      ...STAFF_LOGIN_POLICY,
+      defaultRedirectUri: signedInRedirect,
+    })
+  ) {
     changed('staff login policy: forceMfa on, MFA setup not skippable, no self-registration');
   }
   if (await api.updateOidcSettings({ accessTokenLifetime: ACCESS_TOKEN_LIFETIME })) {

@@ -732,7 +732,9 @@ describe('runProdBootstrap', () => {
       return ensureOrgLoginPolicy(orgId, patch);
     };
     await runProdBootstrap(deps);
-    expect(pinned).toEqual([[STAFF, STAFF_LOGIN_POLICY]]);
+    expect(pinned).toEqual([
+      [STAFF, { ...STAFF_LOGIN_POLICY, defaultRedirectUri: 'https://app.bos.techrida.com/' }],
+    ]);
     expect(STAFF_LOGIN_POLICY).toEqual(
       expect.objectContaining({ allowRegister: false, forceMfa: true, mfaInitSkipLifetime: '0s' }),
     );
@@ -743,6 +745,7 @@ describe('runProdBootstrap', () => {
       mfaInitSkipLifetime: '0s',
       privateReset: true,
       secondFactors: ['SECOND_FACTOR_TYPE_OTP'],
+      defaultRedirectUri: 'https://app.bos.techrida.com/',
     });
   });
 
@@ -762,8 +765,8 @@ describe('runProdBootstrap', () => {
 
     // Missing or different (an instance from before this setting): the post-upgrade rerun sets it.
     api.loginPolicy = { ...api.loginPolicy, defaultRedirectUri: 'https://old.example.com/' };
-    const staff = api.orgPolicies.get(STAFF)!;
-    api.orgPolicies.set(STAFF, { ...staff, defaultRedirectUri: undefined });
+    const { defaultRedirectUri: _set, ...staff } = api.orgPolicies.get(STAFF)!;
+    api.orgPolicies.set(STAFF, staff);
     const rerun = await runProdBootstrap(deps);
     expect(api.loginPolicy['defaultRedirectUri']).toBe('https://app.bos.techrida.com/');
     expect(api.orgPolicies.get(STAFF)?.defaultRedirectUri).toBe('https://app.bos.techrida.com/');
