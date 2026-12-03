@@ -82,4 +82,32 @@ describe('PROD-U31: a hidden Sales head on the Lead owner card', () => {
       await mounted.unmount();
     }
   });
+  it('names a saved hidden default owner by name, not as an unavailable person, and keeps them out of the list', async () => {
+    const OWNER = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+    admin.getSetting.mockResolvedValue({ key: KEY, value: OWNER, version: 2 });
+    const loaded = await loadFields({ accessToken: 't' } as Session, [KEY], () =>
+      Promise.resolve({
+        ...PEOPLE,
+        current: { userId: OWNER, displayName: 'Service Desk', role: 'Sales' },
+      } as never),
+    );
+    if (!loaded.ok) throw new Error(loaded.message);
+    const mounted = await mountForm(
+      <SettingsForm section="sales" fields={loaded.data}>
+        <SettingCard title="Lead owner" fields={loaded.data} />
+      </SettingsForm>,
+    );
+    try {
+      const { container } = mounted;
+      const posted = container.querySelector<HTMLInputElement>(
+        `input[type="hidden"][name="v:${KEY}"]`,
+      )!;
+      const box = posted.parentElement!.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      expect(posted.value).toBe(OWNER);
+      expect(box.value).toBe('Service Desk Sales');
+      expect(container.textContent).not.toContain('Unavailable person');
+    } finally {
+      await mounted.unmount();
+    }
+  });
 });
