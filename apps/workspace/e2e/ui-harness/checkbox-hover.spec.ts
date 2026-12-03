@@ -85,6 +85,11 @@ for (const theme of ['light', 'dark'] as const) {
       expect(hovered.bg).not.toBe(rest.bg);
       // WCAG 1.4.11: the mark is a graphic, so 3:1 against its fill.
       expect(contrast(hovered.bg, hovered.icon)).toBeGreaterThanOrEqual(3);
+      // The mark is drawn, in the colour that was measured.
+      // (The partly-ticked dash is a zero-height path, so visibility is checked on its svg.)
+      await expect(box.locator('svg')).toBeVisible();
+      const stroke = await box.locator('svg path').evaluate((el) => getComputedStyle(el).stroke);
+      expect(stroke).toBe(hovered.icon);
     });
   }
 
