@@ -1119,6 +1119,44 @@ describe('ensureSmtpSender', () => {
     expect(calls).toHaveLength(1);
   });
 
+  describe('past the first page of providers', () => {
+    const offsetOf = (call: { body: unknown }): number =>
+      Number((call.body as { query?: { offset?: number } }).query?.offset ?? 0);
+    const inactive = Array.from({ length: 100 }, (_, i) => ({
+      id: `old-${i}`,
+      description: 'retired',
+      state: 'EMAIL_PROVIDER_INACTIVE',
+    }));
+    const twoPages = (first: unknown[], second: unknown[]) => {
+      const details = { totalResult: String(first.length + second.length) };
+      return recording({
+        [ENDPOINTS.listEmailProviders]: (call: { body: unknown }) => ({
+          details,
+          result: offsetOf(call) === 0 ? first : second,
+        }),
+      });
+    };
+
+    it('finds the active provider on page 2 and rewrites its sender', async () => {
+      const { transport, calls } = twoPages(inactive, [live]);
+      expect(await client(transport).ensureSmtpSender(wanted)).toBe('updated');
+      expect(calls.map(({ method, path, body }) => [method, path, body])).toEqual([
+        ['POST', ENDPOINTS.listEmailProviders, { query: { offset: 0, limit: 100 } }],
+        ['POST', ENDPOINTS.listEmailProviders, { query: { offset: 100, limit: 100 } }],
+        ['PUT', update, expect.objectContaining({ id: 'live', ...wanted })],
+      ]);
+    });
+
+    it('writes nothing when two active providers sit on different pages', async () => {
+      const { transport, calls } = twoPages(
+        [...inactive.slice(1), live],
+        [{ ...live, id: 'second' }],
+      );
+      await expect(client(transport).ensureSmtpSender(wanted)).rejects.toThrow(/2 active/);
+      expect(calls.map(({ method }) => method)).not.toContain('PUT');
+    });
+  });
+
   it('leaves a provider with OAuth sign-in alone', async () => {
     const { plain: _plain, ...smtp } = live.smtp;
     const { transport, calls } = recording({

@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 
+import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -119,6 +120,37 @@ export function ProjectBudget({
   const router = useRouter();
   const money = useMoney();
   const [versions, setVersions] = useState(budgets);
+  // A refresh brings new server budgets; take them in place. Remounting instead would close an open dialog.
+  // `refreshes` counts server snapshots taken in after the first; e2e waits on it to see a refresh render.
+  const [served, setServed] = useState({ budgets, refreshes: 0 });
+  // The draft version the open submit dialog shows; confirm submits exactly that version.
+  const [reviewing, setReviewing] = useState<{ id: string; version: number } | null>(null);
+  const [reviewChanged, setReviewChanged] = useState(false);
+  if (served.budgets !== budgets) {
+    setServed({ budgets, refreshes: served.refreshes + 1 });
+    // A refresh started before a save or submit can land after it; keep the newer copy of each budget.
+    const newer = [
+      ...budgets.map((budget) => {
+        const local = versions.find((item) => item.id === budget.id);
+        return local && local.version > budget.version ? local : budget;
+      }),
+      ...versions.filter((local) => !budgets.some((budget) => budget.id === local.id)),
+    ];
+    setVersions(newer);
+    const reviewed = reviewing;
+    if (
+      reviewed &&
+      !newer.some(
+        (budget) =>
+          budget.id === reviewed.id &&
+          budget.status === 'draft' &&
+          budget.version === reviewed.version,
+      )
+    ) {
+      setReviewing(null);
+      setReviewChanged(true);
+    }
+  }
   const [newRevision, setNewRevision] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -181,16 +213,21 @@ export function ProjectBudget({
           ) : (
             <ConfirmDialog
               trigger={<Button disabled={busy}>Submit for approval</Button>}
+              open={reviewing !== null}
+              onOpenChange={(open) => {
+                setReviewing(open ? { id: draft.id, version: draft.version } : null);
+                if (open) setReviewChanged(false);
+              }}
               title="Submit budget for approval?"
               description={`The saved budget requires approval from ${bandLabel(draft.totalNpr)}. It cannot be edited while approval is pending.`}
               confirmLabel="Submit for approval"
               onConfirm={() =>
-                isDirty
+                isDirty || !reviewing
                   ? false
                   : request(
-                      `${basePath}/${encodeURIComponent(draft.id)}/submit`,
+                      `${basePath}/${encodeURIComponent(reviewing.id)}/submit`,
                       'POST',
-                      { expectedVersion: draft.version },
+                      { expectedVersion: reviewing.version },
                       'Budget submitted for approval',
                       crypto.randomUUID(),
                     )
@@ -199,12 +236,17 @@ export function ProjectBudget({
           )
         }
       >
+        {reviewChanged && (
+          <Alert tone="warning">
+            This budget changed while you were reviewing it. Check the amounts and submit again.
+          </Alert>
+        )}
         <p className={styles.amount}>{money(draft.totalNpr, 'NPR')}</p>
       </Panel>
     ) : null;
 
   return (
-    <div className={styles.stack}>
+    <div className={styles.stack} data-server-refreshes={served.refreshes}>
       {baseline && (
         <Panel
           title="Baseline budget · v1.0"

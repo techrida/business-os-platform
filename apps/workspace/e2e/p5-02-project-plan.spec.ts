@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Request, type Route } from '@playwright/test';
 import { signInAs, type Signed } from './helpers/memo-flow';
 import { projectId, capture, captureBoth, fits } from './helpers/p5-project';
 import { fillDateField } from './helpers/date-fields';
@@ -56,9 +56,32 @@ test('the PM plans the team and billing milestone, obtains budget approval and a
     await page.goto(url + '/budget');
     await page.getByLabel('Description', { exact: true }).fill('Implementation labour');
     await page.getByLabel('Amount', { exact: true }).fill('1000');
+    // Save refreshes the page's server data. Hold that refresh until the confirm dialog is open, so the slow-refresh
+    // order a loaded runner sometimes produces happens on every run: the refresh must not close the dialog.
+    const budgetPath = new URL(url + '/budget', baseURL).pathname;
+    const isRefresh = (request: Request) =>
+      new URL(request.url()).pathname === budgetPath &&
+      request.headers()['rsc'] === '1' &&
+      !request.headers()['next-router-prefetch'];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const onBudget = (target: URL) => target.pathname === budgetPath;
+    const holdRefresh = async (route: Route) => {
+      if (isRefresh(route.request())) await held;
+      await route.fallback();
+    };
+    await page.route(onBudget, holdRefresh);
     await page.getByRole('button', { name: 'Save draft' }).click();
     await page.getByRole('button', { name: 'Submit for approval', exact: true }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Submit for approval' }).click();
+    const confirm = page.getByRole('dialog');
+    await expect(confirm).toBeVisible();
+    const budget = page.locator('[data-server-refreshes]');
+    const before = await budget.getAttribute('data-server-refreshes');
+    release();
+    await expect(budget).not.toHaveAttribute('data-server-refreshes', before!);
+    await page.unroute(onBudget, holdRefresh);
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await captureBoth(page, '19-budget-approval');
     management = await signInAs(browser, baseURL!, 'management');

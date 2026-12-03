@@ -67,6 +67,7 @@ import { searchPage } from '../../platform/list';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { nameIn, personLabel, personNameMap, personNames } from '../../platform/users/person-names';
 import { roleLines } from '../../platform/users/person-role';
+import { SELECTABLE_U } from '../../platform/users/selectable';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { customerHasPortalUser, firstAdminRule } from '../portal-access/first-admin';
 import { loadContactPhones, loadPrimaryPhones, replaceContactPhones } from './contact-phones';
@@ -423,7 +424,8 @@ export class CustomersService {
             JOIN app.user_roles r ON r.tenant_id = u.tenant_id AND r.user_id = u.id
             JOIN app.user_entities e ON e.tenant_id = u.tenant_id AND e.user_id = u.id
               AND e.organization_id = ${scope.organizationId}
-            WHERE u.tenant_id = ${scope.tenantId} AND o.kind = 'staff' AND u.status = 'active'`)
+            WHERE u.tenant_id = ${scope.tenantId} AND o.kind = 'staff' AND u.status = 'active'
+              AND ${SELECTABLE_U}`)
         ).rows,
       READ_ONLY,
     );

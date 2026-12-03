@@ -130,22 +130,27 @@ describe('the owner of a lead the caller may not own', () => {
     { value: SITA, label: 'Sita Rai', role: 'Sales' },
   ];
   const mountUnplaced = (
-    defaultOwnerId: string | undefined,
-    defaultOwnerSource: 'settings' | 'sales_head' | undefined,
+    fallbackId: string | undefined,
+    source: 'settings' | 'sales_head' | undefined,
     callerUnplaced = true,
-  ) =>
-    mountForm(
+  ) => {
+    const person = PEOPLE.find((p) => p.value === fallbackId);
+    return mountForm(
       <LeadForm
         action={vi.fn<FormAction>()}
         sources={[{ label: 'Referral', value: 'referral' }]}
         owners={PEOPLE}
         enabledCurrencies={ALL_CURRENCIES}
-        defaultOwnerId={defaultOwnerId}
-        defaultOwnerSource={defaultOwnerSource}
+        fallbackOwner={
+          person && source
+            ? { id: person.value, name: person.label, role: person.role, source }
+            : undefined
+        }
         callerUnplaced={callerUnplaced}
         idempotencyKey="44444444-4444-4444-8444-444444444444"
       />,
     );
+  };
   const ownerBox = (c: HTMLElement) =>
     c.querySelector<HTMLInputElement>('input[role="combobox"][aria-labelledby]')!;
 
@@ -161,6 +166,48 @@ describe('the owner of a lead the caller may not own', () => {
       const box = hidden!.parentElement!.querySelector<HTMLInputElement>('input[role="combobox"]')!;
       expect(box.value).toBe('Ram Thapa Head · Sales');
       expect(container.textContent).toContain('Default owner from Settings.');
+    } finally {
+      await mounted.unmount();
+    }
+  });
+
+  it('PROD-U31: names a hidden fallback owner in the closed box only, never among the people to choose', async () => {
+    const HIDDEN = '55555555-5555-4555-8555-555555555555';
+    const mounted = await mountForm(
+      <LeadForm
+        action={vi.fn<FormAction>()}
+        sources={[{ label: 'Referral', value: 'referral' }]}
+        owners={PEOPLE}
+        enabledCurrencies={ALL_CURRENCIES}
+        fallbackOwner={{
+          id: HIDDEN,
+          name: 'Setup Admin',
+          role: 'Head · Sales',
+          source: 'sales_head',
+        }}
+        callerUnplaced
+        idempotencyKey="44444444-4444-4444-8444-444444444444"
+      />,
+    );
+    try {
+      const { container } = mounted;
+      const posted = () =>
+        container.querySelector<HTMLInputElement>('input[type="hidden"][name="ownerUserId"]')!;
+      const box = () =>
+        posted().parentElement!.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      const offered = () =>
+        Array.from(document.querySelectorAll('[role="option"]')).map((o) => o.textContent ?? '');
+      // Closed and unchosen: the person an ownerless lead goes to, and the form posts nothing.
+      expect(posted().value).toBe('');
+      expect(box().value).toBe('Setup Admin Head · Sales');
+      expect(container.textContent).toContain('Default owner: the Sales head.');
+
+      // Choosing someone else and reopening the list never offers the hidden person back.
+      await choose(container, 'ownerUserId', 'Sita Rai');
+      expect(posted().value).toBe(SITA);
+      await click(box());
+      expect(offered().length).toBe(PEOPLE.length);
+      expect(offered().join('|')).not.toContain('Setup Admin');
     } finally {
       await mounted.unmount();
     }

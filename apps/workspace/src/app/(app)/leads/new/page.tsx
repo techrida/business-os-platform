@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { LEAD_SOURCES } from '@bos/contracts';
 import type { Metadata } from 'next';
 
-import { listLeadOwners } from '@/components/p2/crm/crm-api';
+import { listLeadCreateOwners } from '@/components/p2/crm/crm-api';
 import { sentence } from '@/components/p2/crm/format';
 import { Breadcrumb, Page } from '@/components/ui/page';
 import { getMe } from '@/lib/api';
@@ -21,24 +21,19 @@ export default async function NewLeadPage() {
   // Either failing leaves the form usable: no owner list means the API makes the lead the caller's.
   // The currency read never throws: a failed read gives the default list.
   const enabledRead = loadEnabledCurrencies(session);
-  const [ownerList, me] = await Promise.allSettled([
-    listLeadOwners(session, 'create'),
-    getMe(session),
-  ]);
+  const [ownerList, me] = await Promise.allSettled([listLeadCreateOwners(session), getMe(session)]);
   const enabledCurrencies = await enabledRead;
-  const listed = ownerList.status === 'fulfilled' ? ownerList.value : [];
-  const owners = listed.map((o) => ({
+  const listed = ownerList.status === 'fulfilled' ? ownerList.value : { options: [] };
+  const owners = listed.options.map((o) => ({
     value: o.userId,
     label: o.displayName || o.email,
     role: o.role ?? null,
   }));
   const meId = me.status === 'fulfilled' ? me.value.userId : undefined;
-  // The owner box starts on a real person: the caller when the lead may be theirs, else the one the API marks as
+  // The owner box starts on a real person: the caller when the lead may be theirs, else the one the API names as
   // where an ownerless lead goes (Default lead owner from Settings, or the Sales head). Never a placeholder.
   const callerId = owners.some((o) => o.value === meId) ? meId : undefined;
-  const marked = listed.find((o) => o.defaultOwner !== undefined);
-  const defaultOwnerId = callerId ?? marked?.userId;
-  const defaultOwnerSource = callerId === undefined ? marked?.defaultOwner : undefined;
+  const fallback = callerId === undefined ? listed.fallback : undefined;
   return (
     <Page>
       <Breadcrumb items={[{ label: 'Leads', href: '/leads' }, { label: 'Create Lead' }]} />
@@ -48,9 +43,20 @@ export default async function NewLeadPage() {
         sources={sources}
         owners={owners}
         enabledCurrencies={enabledCurrencies}
-        defaultOwnerId={defaultOwnerId}
-        defaultOwnerSource={defaultOwnerSource}
-        callerUnplaced={meId !== undefined && callerId === undefined && owners.length > 0}
+        defaultOwnerId={callerId}
+        fallbackOwner={
+          fallback && {
+            id: fallback.userId,
+            name: fallback.displayName,
+            role: fallback.role ?? null,
+            source: fallback.source,
+          }
+        }
+        callerUnplaced={
+          meId !== undefined &&
+          callerId === undefined &&
+          (owners.length > 0 || fallback !== undefined)
+        }
         idempotencyKey={randomUUID()}
       />
     </Page>

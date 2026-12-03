@@ -40,13 +40,16 @@ const { ApiError } = vi.hoisted(() => ({
 /** The request's cookies, as `cookies().get()` sees them. Reset per test. */
 let requestCookies = new Map<string, string>();
 
-const { LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } = vi.hoisted(() => ({
-  LoginRetryLaterError: class extends Error {},
-  LoginStateExpiredError: class extends Error {},
-  StaleSignInError: class extends Error {},
-}));
+const { LoginBindingError, LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } =
+  vi.hoisted(() => ({
+    LoginBindingError: class extends Error {},
+    LoginRetryLaterError: class extends Error {},
+    LoginStateExpiredError: class extends Error {},
+    StaleSignInError: class extends Error {},
+  }));
 
 vi.mock('@/lib/oidc', () => ({
+  LoginBindingError,
   LoginRetryLaterError,
   LoginStateExpiredError,
   StaleSignInError,
@@ -539,13 +542,12 @@ describe('GET /auth/callback', () => {
     expect(res.headers.get('location')).toBe('https://app.localhost/orders');
   });
 
-  it('without the login cookie: 303 to callback_failed, no session cookie, login cookie cleared', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('without the login cookie: restarts sign-in once, no code exchange, no session cookie, login cookie cleared', async () => {
     // Same contract as the real completeLogin: no binding, no token exchange, it throws.
     m.completeLogin.mockImplementation((_url: URL, binding: string | undefined) =>
       binding === BINDING
         ? Promise.resolve({ tokens, sub: 'attacker', returnTo: '/' })
-        : Promise.reject(new Error('oidc: login is not bound to this browser')),
+        : Promise.reject(new LoginBindingError()),
     );
     m.getMe.mockResolvedValue({ organizationId: 'o', orgKind: 'staff', roles: [] });
     m.createSession.mockResolvedValue('sid');
@@ -553,9 +555,11 @@ describe('GET /auth/callback', () => {
     const res = await call('?code=attacker-code&state=attacker-state');
 
     expect(res.status).toBe(303);
-    expect(res.headers.get('location')).toBe(
-      'https://app.localhost/auth/error?code=callback_failed',
-    );
+    expect(res.headers.get('location')).toBe('https://app.localhost/auth/login');
+    expect(m.cookieSet).toHaveBeenCalledWith('__Host-bos_login_recovery', '1', {
+      ...LOGIN_COOKIE_ATTRS,
+      maxAge: 600,
+    });
     expect(m.completeLogin).toHaveBeenCalledWith(expect.any(URL), undefined);
     expect(m.createSession).not.toHaveBeenCalled();
     expect(cookiesWritten()).not.toContain('__Host-bos_session');
@@ -563,6 +567,20 @@ describe('GET /auth/callback', () => {
       ...LOGIN_COOKIE_ATTRS,
       maxAge: 0,
     });
+  });
+
+  it('without the login cookie: logs auth.callback_unbound with a correlation id only', async () => {
+    m.completeLogin.mockRejectedValue(new LoginBindingError());
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await call('?code=attacker-code&state=attacker-state');
+
+    const events = warn.mock.calls.map(
+      ([line]) => JSON.parse(String(line)) as Record<string, unknown>,
+    );
+    const unbound = events.filter((e) => e['event'] === 'auth.callback_unbound');
+    expect(unbound).toHaveLength(1);
+    expect(Object.keys(unbound[0] ?? {}).sort()).toEqual(['correlationId', 'event']);
   });
 
   it('redirects an IdP error to idp_error without touching the token exchange', async () => {

@@ -13,7 +13,7 @@ type Person = MemoDirectory['people'][number];
  * its names; the server refuses to submit one who has since lost the right.
  */
 export function approverChoices(people: readonly Person[], own: string): readonly Person[] {
-  return people.filter((p) => p.canApprove || p.userId === own);
+  return people.filter((p) => (p.canApprove && p.hidden !== true) || p.userId === own);
 }
 
 /**

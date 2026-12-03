@@ -29,11 +29,14 @@ export async function handoverPeople(session: Session): Promise<MemberOption[]> 
   } catch {
     // Staff without directory administration access can read the existing staff picker directory.
     const directory = await getMemoDirectory(session);
-    return directory.people.map((person) => ({
-      id: person.userId,
-      name: person.name,
-      role: [person.jobTitle, person.department].filter(Boolean).join(' · '),
-      group: person.department,
-    }));
+    // Hidden people are listed for the names on existing records; they are never offered anew.
+    return directory.people
+      .filter((person) => person.hidden !== true)
+      .map((person) => ({
+        id: person.userId,
+        name: person.name,
+        role: [person.jobTitle, person.department].filter(Boolean).join(' · '),
+        group: person.department,
+      }));
   }
 }

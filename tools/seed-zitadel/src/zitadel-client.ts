@@ -1642,12 +1642,13 @@ export class ZitadelClient
   }
 
   async ensureSmtpSender(sender: SmtpSender): Promise<SmtpSenderResult> {
-    const list = parse(
+    const providers = await this.everyPage(
+      ENDPOINTS.listEmailProviders,
       ProviderList,
-      await this.transport.post(ENDPOINTS.listEmailProviders, {}),
       'ListEmailProviders',
+      (provider) => provider.id,
     );
-    const actives = list.result.filter((provider) => provider.state === 'EMAIL_PROVIDER_ACTIVE');
+    const actives = providers.filter((provider) => provider.state === 'EMAIL_PROVIDER_ACTIVE');
     if (actives.length > 1) {
       throw new Error(
         `ListEmailProviders: ${actives.length} active providers (${actives.map((p) => p.id).join(', ')}); ` +

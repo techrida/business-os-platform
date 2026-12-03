@@ -12,12 +12,12 @@ import {
   type AdminUsersQuery,
   AdminUsersPageSchema,
   AdminUsersSummarySchema,
+  type DefaultLeadOwnerPeople,
+  DefaultLeadOwnerPeopleSchema,
   FlaggedUsersSchema,
   SettingKeySchema,
-  SettingsPersonSchema,
   type RoleKey,
   type SettingKey,
-  type SettingsPerson,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -304,12 +304,12 @@ export function getSetting(session: Session, key: SettingKey): Promise<SettingCu
 }
 
 /** The people the Lead owner card may pick: read with the setting's own permission, not lead access. */
-export function listDefaultLeadOwnerPeople(session: Session): Promise<SettingsPerson[]> {
+export function listDefaultLeadOwnerPeople(session: Session): Promise<DefaultLeadOwnerPeople> {
   return requestParsed(
     session,
     'GET',
     '/v1/admin/settings/crm.default_lead_owner/people',
-    SettingsPersonSchema.array(),
+    DefaultLeadOwnerPeopleSchema,
   );
 }
 

@@ -98,7 +98,8 @@ export function SignerSection({
     () => new Set([currentUserId, approvedBy, ...recommenders].filter((id) => id !== '')),
     [currentUserId, approvedBy, recommenders],
   );
-  const noApprovers = !people.some((p) => p.canApprove);
+  // A hidden approver (a service user) is never listed, so they do not count as someone to choose.
+  const noApprovers = !people.some((p) => p.canApprove && p.hidden !== true);
   const without = (own: string): ReadonlySet<string> => {
     const next = new Set(taken);
     if (own !== '') next.delete(own);

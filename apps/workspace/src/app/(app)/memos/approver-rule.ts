@@ -18,7 +18,8 @@ export function ruleApproverChoices(
 ): readonly Person[] {
   if (rule === undefined) return approverChoices(people, own);
   const allowed = new Set(rule.eligibleUserIds);
-  return people.filter((p) => allowed.has(p.userId) || p.userId === own);
+  // A hidden person (service user, first-instance admin) stays only where the memo already names them.
+  return people.filter((p) => (allowed.has(p.userId) && p.hidden !== true) || p.userId === own);
 }
 
 /** Why these people are listed, in the words of the rule; when nobody qualifies, what to fix. */

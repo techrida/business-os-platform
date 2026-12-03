@@ -43,11 +43,9 @@ const KEY = 'sales.delivery_hold.management_npr' as const;
 const OWNER_KEY = 'crm.default_lead_owner' as const;
 const RAM = '3f0c5a52-7c2e-4d0b-9a55-0e8d1d6a3b11';
 const GITA = '7a1e2b3c-4d5e-4f60-8a7b-8c9d0e1f2a3b';
-/** GET /v1/admin/settings/crm.default_lead_owner/people as the API answers it (SettingsPerson[]). */
-const OWNERS = [
-  { userId: RAM, displayName: 'Ram Thapa', role: 'Head · Sales', salesHead: true },
-  { userId: GITA, displayName: '' },
-];
+/** GET /v1/admin/settings/crm.default_lead_owner/people as the API answers it (DefaultLeadOwnerPeople). */
+const RAM_PERSON = { userId: RAM, displayName: 'Ram Thapa', role: 'Head · Sales' };
+const OWNERS = { options: [RAM_PERSON, { userId: GITA, displayName: '' }], fallback: RAM_PERSON };
 
 function persona(token: string, roles: string[], ...permissions: string[]): void {
   getMe.mockImplementation((asked) =>

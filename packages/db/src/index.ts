@@ -38,6 +38,7 @@ export {
   createCostCenter,
   createDepartment,
   createExpenseAccount,
+  createHiddenStaffUser,
   createParty,
   createPortalUser,
   createStaffUser,

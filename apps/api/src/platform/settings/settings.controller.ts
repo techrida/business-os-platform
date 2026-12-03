@@ -3,12 +3,12 @@
 // The routes several permissions may use (F1-Q48) carry @AnyAuthenticated and check settings-access.ts first,
 // before any key lookup or read: one @Can names one permission.
 import {
+  type DefaultLeadOwnerPeople,
   RateString,
   SETTINGS,
   SettingKeySchema,
   type SettingKey,
   type SettingValue,
-  type SettingsPerson,
 } from '@bos/contracts';
 import { Dec } from '@bos/locale';
 import {
@@ -131,13 +131,13 @@ export class SettingsController {
   }
 
   /**
-   * The people the Settings > Sales "Lead owner" card may pick (SettingsPerson[], by name): whoever a new lead may
+   * The people the Settings > Sales "Lead owner" card may pick (DefaultLeadOwnerPeople, by name): whoever a new lead may
    * fall back to (default-lead-owner.ts). Open to exactly who may edit crm.default_lead_owner, so the card works
    * for a role without lead access (R4a Q10). Two path segments after `settings`, so `settings/:key` never takes it.
    */
   @Get('settings/crm.default_lead_owner/people')
   @AnyAuthenticated()
-  async defaultLeadOwnerPeople(): Promise<SettingsPerson[]> {
+  async defaultLeadOwnerPeople(): Promise<DefaultLeadOwnerPeople> {
     editableKey('crm.default_lead_owner');
     const { scope, actor } = requestTx();
     return withTx(
