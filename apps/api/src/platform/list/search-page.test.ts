@@ -129,8 +129,17 @@ describe('searchPage', () => {
     expect(fuzzy2.calls.pages[0]).toMatchObject({ offset: 5, limit: 5 });
   });
 
-  it('keeps an address search with an exact hit exact: its domain would make every address a close match', async () => {
+  it('answers an address search with the rows holding exactly that address, when there are any', async () => {
     const { calls, db, opts } = setup([1]);
+    const r = await searchPage(db, opts('joshna@techrida.com'));
+    expect(r).toEqual({ rows: ['row'], total: 1, fuzzy: false });
+    expect(calls.transactions).toBe(0);
+    expect(calls.counts[0]).toContain('lower(');
+    expect(calls.pages[0]?.where).not.toContain('ILIKE');
+  });
+
+  it('keeps an address search with only substring hits exact: its domain would make every address a close match', async () => {
+    const { calls, db, opts } = setup([0, 1]);
     const r = await searchPage(db, opts('joshna@techrida.com'));
     expect(r).toEqual({ rows: ['row'], total: 1, fuzzy: false });
     expect(calls.transactions).toBe(0);
@@ -138,7 +147,7 @@ describe('searchPage', () => {
   });
 
   it('adds close matches to an address search with no exact hit, so a typo still finds the person', async () => {
-    const { db, opts } = setup([0, 3]);
+    const { db, opts } = setup([0, 0, 3]);
     const r = await searchPage(db, opts('joshan@techrida.com'));
     expect(r).toEqual({ rows: ['row'], total: 3, fuzzy: true });
   });

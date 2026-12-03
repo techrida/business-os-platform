@@ -2748,6 +2748,21 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
 
   it('finds just the person a full email address names, and still finds a mistyped address (PROD-U29)', async () => {
     const { scope, alpha } = await directoryFixture('U29');
+    // An address that holds alpha@example.test inside it: a substring search would list them too.
+    await withTx(db, scope, systemActor('test'), async (tx) => {
+      const [staffOrg] = await tx
+        .execute<{ id: string }>(
+          sql`SELECT id FROM app.idp_orgs WHERE tenant_id = ${scope.tenantId} AND kind = 'staff'`,
+        )
+        .then((r) => r.rows);
+      await sqlStore.insertUser(tx, scope, {
+        zitadelUserId: `${scope.tenantId}-joalpha`,
+        idpOrgId: staffOrg!.id,
+        displayName: 'Jo Alpha',
+        email: 'joalpha@example.test',
+        status: 'active',
+      });
+    });
 
     const exact = await listRows(scope, { limit: 10, q: 'Alpha@Example.test' });
     expect(exact.map(({ id }) => id)).toEqual([alpha]);
