@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { CreateProjectBudgetBodySchema, type ProjectBudgetDto } from '@bos/contracts';
 import { mountForm, click, fill, typeKeys, submit } from '@/test/form-interactions';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProjectBudget } from './project-budget';
@@ -190,5 +192,44 @@ describe('Project budget', () => {
       },
     );
     expect(view.container.textContent).not.toContain('Submit for approval');
+  });
+
+  it('takes refreshed server budgets in place, keeping an open submit dialog open', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    view = {
+      container,
+      async unmount() {
+        await act(() => Promise.resolve(root.unmount()));
+        container.remove();
+      },
+    };
+    const render = (budgets: ProjectBudgetDto[]) =>
+      act(() =>
+        Promise.resolve(
+          root.render(
+            <ProjectBudget
+              projectId={baseline.projectId}
+              projectCurrency={baseline.currency}
+              budgets={budgets}
+              canWrite={false}
+              canSubmit
+            />,
+          ),
+        ),
+      );
+    await render([baseline, draft]);
+    await click(
+      [...container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Submit for approval',
+      ) ?? null,
+    );
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    await render([baseline, { ...draft, totalNpr: '2000000.00', version: 2 }]);
+
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(container.textContent).toContain('20,00,000.00');
   });
 });
