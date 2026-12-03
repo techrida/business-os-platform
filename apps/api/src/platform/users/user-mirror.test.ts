@@ -574,7 +574,7 @@ describe('UserMirror.resolve on an accepted invite', () => {
   });
 });
 
-describe('A ZITADEL read never opens an invited row; only the first sign-in does', () => {
+describe('A ZITADEL read never opens an invited row of a person with no way to sign in', () => {
   // ZITADEL v4.20.8 reports a user made by v2 CreateUser as USER_STATE_ACTIVE before they accept the invite.
   beforeEach(async () => {
     zitadel.users.set('z1', zUser('z1'));
@@ -752,6 +752,24 @@ describe('An invited person who set up a way to sign in is no longer invited', (
 
     expect(statusOf('z1')).toBe('active');
   });
+
+  it.each([
+    ['flagged for an identity review', () => (store.users[0]!.identityReviewRequired = true)],
+    [
+      'whose invite has not committed',
+      () => store.cursors.set('users.invite-pending:z1', 'pending'),
+    ],
+  ] as const)(
+    'keeps the row of an enrolled person %s invited, on a sync and a pass',
+    async (_label, close) => {
+      close();
+
+      await mirror.syncUser('z1');
+      expect(statusOf('z1')).toBe('invited');
+      await mirror.reconcile({ yieldMs: 0 });
+      expect(statusOf('z1')).toBe('invited');
+    },
+  );
 
   it('keeps the row invited when ZITADEL cannot say whether they have a sign-in method', async () => {
     zitadel.hasSignInMethod = () => Promise.reject(new Error('ZITADEL 503'));
