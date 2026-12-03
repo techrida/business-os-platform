@@ -142,15 +142,16 @@ index deb0964..974dbd7 100644
  
    test("should display translated fallback error when OTP challenge request rejects", async () => {
 diff --git i/apps/login/src/components/totp-register.test.tsx w/apps/login/src/components/totp-register.test.tsx
-index 3acced1..6351b5b 100644
+index 3acced1..9ee6710 100644
 --- i/apps/login/src/components/totp-register.test.tsx
 +++ w/apps/login/src/components/totp-register.test.tsx
-@@ -1,9 +1,18 @@
+@@ -1,9 +1,19 @@
 -import { cleanup, render } from "@testing-library/react";
 -import { afterEach, describe, expect, test, vi } from "vitest";
 +import { completeFlowOrGetUrl } from "@/lib/actions/flow";
 +import { updateOrCreateSession } from "@/lib/actions/session";
 +import { verifyTOTP } from "@/lib/actions/verify";
++import copy from "copy-to-clipboard";
 +import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 +import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
  import { TotpRegister } from "./totp-register";
@@ -167,7 +168,14 @@ index 3acced1..6351b5b 100644
  }));
  
  vi.mock("next-intl", () => ({
-@@ -24,10 +33,97 @@ vi.mock("qrcode.react", () => ({
+@@ -19,15 +29,121 @@ vi.mock("@/lib/actions/flow", () => ({
+   completeFlowOrGetUrl: vi.fn(),
+ }));
+ 
++vi.mock("copy-to-clipboard", () => ({ default: vi.fn() }));
++
+ vi.mock("qrcode.react", () => ({
+   QRCodeSVG: ({ value }: { value: string }) => <svg data-testid="qr-code" data-value={value} />,
  }));
  
  describe("TotpRegister", () => {
@@ -245,6 +253,23 @@ index 3acced1..6351b5b 100644
 +
 +    expect(await screen.findByRole("alert")).toHaveTextContent("Enrollment was rejected");
 +    expect(verifyTOTP).toHaveBeenCalledTimes(1);
++  });
++
++  test("shows the setup key in groups of four under the QR code and copies it without spaces", async () => {
++    const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
++    const uri = `otpauth://totp/Business%20OS:person?secret=${secret}&issuer=Business%20OS`;
++    render(<TotpRegister uri={uri} secret={secret} loginName="person" organization="org" />);
++
++    expect(screen.getByTestId("qr-code")).toHaveAttribute("data-value", uri);
++    expect(screen.getByText("set.setupKeyLabel")).toBeInTheDocument();
++    expect(screen.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
++    // the otpauth URI is a small secondary link now, not shown as text
++    expect(screen.queryByText(uri)).not.toBeInTheDocument();
++    expect(screen.getByRole("link", { name: "set.openInApp" })).toHaveAttribute("href", uri);
++
++    fireEvent.click(screen.getByRole("button", { name: "copy" }));
++    await waitFor(() => expect(copy).toHaveBeenCalledExactlyOnceWith(secret));
++    expect(screen.getByRole("button", { name: "copied" })).toBeInTheDocument();
 +  });
 +
    test("should autofocus the code input on mount", () => {
