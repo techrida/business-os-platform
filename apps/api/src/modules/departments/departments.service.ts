@@ -278,6 +278,8 @@ export class DepartmentsAdminService {
           eq(userEntities.departmentId, dept.id),
           eq(idpOrgs.kind, 'staff'),
           eq(users.status, 'active'),
+          // The members are what the head picker offers; a hidden head still reads by name (loadHeadNames).
+          selectableUser(),
         ),
       );
 
@@ -806,6 +808,7 @@ export class DepartmentsAdminService {
             userId: userEntities.userId,
             level: userEntities.level,
             status: users.status,
+            shown: sql<boolean>`${selectableUser()}`,
           })
           .from(userEntities)
           .innerJoin(
@@ -830,7 +833,7 @@ export class DepartmentsAdminService {
         if (body.expectedMemberIds !== undefined) {
           const expected = new Set(body.expectedMemberIds);
           const current = new Set(
-            members.filter((m) => m.status === 'active').map((m) => m.userId),
+            members.filter((m) => m.status === 'active' && m.shown).map((m) => m.userId),
           );
           if (
             expected.size !== current.size ||
@@ -846,7 +849,9 @@ export class DepartmentsAdminService {
         let touchedAccess = dept.headUserId !== null;
 
         if (members.length > 0) {
-          const activeCount = members.filter((m) => m.status === 'active').length;
+          // A hidden member is not on the dialog either, so it alone never asks for a destination; it is moved with
+          // the others.
+          const activeCount = members.filter((m) => m.status === 'active' && m.shown).length;
           // Only active members need an explicit choice; people who were only invited are unassigned
           // when none is given, so a department with just invited members can still be retired.
           if (body.moveMembersTo === undefined && activeCount > 0) {
