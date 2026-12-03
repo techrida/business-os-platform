@@ -100,6 +100,9 @@ const cursorName = (zitadelOrgId: string) => `users.reconcile:${zitadelOrgId}`;
  */
 const MAX_PAGES = 200;
 const MAX_DEACTIVATIONS_PER_PASS = 20;
+/** Invited portal rows one reconcile pass syncs; PORTAL_INVITES_CURSOR is where the next pass starts. */
+const PORTAL_INVITES_PER_PASS = 500;
+const PORTAL_INVITES_CURSOR = 'users.portal-invites.after';
 
 /** Tries of one apply when the row keeps changing between the read and the write. */
 const APPLY_ATTEMPTS = 3;
@@ -304,8 +307,16 @@ export class UserMirror implements OnApplicationShutdown {
    * sign-in method (nextState). A person who cannot be read or written now is left for the next pass.
    */
   private async syncPortalInvites(): Promise<number> {
+    // Each pass takes the next slice, wrapping at the end, so invitations that are never accepted cannot keep a later
+    // one from ever being checked.
+    const after = (await this.store.getCursor(PORTAL_INVITES_CURSOR)) || null;
+    const invites = await this.store.listPortalInvites(after, PORTAL_INVITES_PER_PASS);
+    await this.store.setCursor(
+      PORTAL_INVITES_CURSOR,
+      invites.length < PORTAL_INVITES_PER_PASS ? '' : invites.at(-1)!.id,
+    );
     let changed = 0;
-    for (const row of await this.store.listPortalInvites()) {
+    for (const row of invites) {
       if (isFounderLeaseShutdown()) break;
       try {
         const didChange = await this.underLease(

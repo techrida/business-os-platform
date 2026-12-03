@@ -147,16 +147,20 @@ export class FakeUsersStore extends UsersStore {
       this.users.filter((u) => this.reopenCandidate(u)).map((u) => ({ ...u })),
     );
   }
-  listPortalInvites() {
+  listPortalInvites(after: string | null, limit: number) {
     const portal = new Set(this.orgs.filter((o) => o.kind !== 'staff').map((o) => o.idpOrgId));
     return Promise.resolve(
       this.users
         .filter(
-          (u) => u.status === 'invited' && !u.identityReviewRequired && portal.has(u.idpOrgId),
+          (u) =>
+            u.status === 'invited' &&
+            !u.identityReviewRequired &&
+            portal.has(u.idpOrgId) &&
+            (after === null || u.id > after),
         )
         .sort((a, b) => a.id.localeCompare(b.id))
-        .slice(0, 500)
-        .map((u) => ({ tenantId: u.tenantId, zitadelUserId: u.zitadelUserId })),
+        .slice(0, limit)
+        .map((u) => ({ id: u.id, tenantId: u.tenantId, zitadelUserId: u.zitadelUserId })),
     );
   }
   isReopenCandidate(_tx: DbTransaction, userId: string) {
