@@ -648,10 +648,51 @@ describe('Service users and the first-instance admin are kept out of the staff d
     zitadel.hiddenFromList.add('m1');
     zitadel.users.set('p1', zUser('p1'));
 
-    await mirror.reconcile();
+    const result = await mirror.reconcile();
 
     expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'active' });
     expect(rowOf('p1')?.hiddenReason ?? null).toBeNull();
+    expect(result.changed).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps mirroring a hidden service user's state and roles on later passes, with no webhook", async () => {
+    zitadel.users.set(
+      'm1',
+      zUser('m1', { email: null, displayName: 'bos-provisioner', machine: true }),
+    );
+    zitadel.grants.set('m1', ['finance']);
+    await mirror.syncUser('m1');
+    zitadel.hiddenFromList.add('m1');
+    zitadel.users.set('p1', zUser('p1'));
+    await mirror.reconcile();
+    const id = rowOf('m1')!.id;
+    expect(store.roles.get(id)).toEqual(['finance']);
+
+    zitadel.grants.set('m1', []);
+    zitadel.users.set(
+      'm1',
+      zUser('m1', {
+        email: null,
+        displayName: 'bos-provisioner',
+        machine: true,
+        status: 'inactive',
+      }),
+    );
+    await mirror.reconcile();
+
+    expect(rowOf('m1')).toMatchObject({ hiddenReason: 'service_account', status: 'inactive' });
+    expect(store.roles.get(id) ?? []).toEqual([]);
+  });
+
+  it('shows again a person migration 0235 took for a service user, once ZITADEL lists them as a person', async () => {
+    zitadel.users.set('h1', zUser('h1', { email: null, displayName: 'Quiet Person' }));
+    await mirror.syncUser('h1');
+    rowOf('h1')!.hiddenReason = 'service_account';
+    zitadel.users.set('h1', zUser('h1', { email: 'quiet@example.test', displayName: 'Quiet Person' }));
+
+    await mirror.reconcile();
+
+    expect(rowOf('h1')?.hiddenReason ?? null).toBeNull();
   });
 
   it('hides the first-instance admin bootstrap recorded on the staff org, when the row is made and after', async () => {
