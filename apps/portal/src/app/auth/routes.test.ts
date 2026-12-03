@@ -40,13 +40,15 @@ const { ApiError } = vi.hoisted(() => ({
 /** The request's cookies, as `cookies().get()` sees them. Reset per test. */
 let requestCookies = new Map<string, string>();
 
-const { LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } = vi.hoisted(() => ({
+const { LoginBindingError, LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } = vi.hoisted(() => ({
+  LoginBindingError: class extends Error {},
   LoginRetryLaterError: class extends Error {},
   LoginStateExpiredError: class extends Error {},
   StaleSignInError: class extends Error {},
 }));
 
 vi.mock('@/lib/oidc', () => ({
+  LoginBindingError,
   LoginRetryLaterError,
   LoginStateExpiredError,
   StaleSignInError,
@@ -469,13 +471,12 @@ describe('GET /auth/callback', () => {
     expect(res.headers.get('location')).toBe('https://portal.localhost/orders');
   });
 
-  it('without the login cookie: 303 to callback_failed, no session cookie, login cookie cleared', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('without the login cookie: restarts sign-in once, no code exchange, no session cookie, login cookie cleared', async () => {
     // Same contract as the real completeLogin: no binding, no token exchange, it throws.
     m.completeLogin.mockImplementation((_url: URL, binding: string | undefined) =>
       binding === BINDING
         ? Promise.resolve({ tokens, sub: 'attacker', returnTo: '/' })
-        : Promise.reject(new Error('oidc: login is not bound to this browser')),
+        : Promise.reject(new LoginBindingError()),
     );
     m.getMe.mockResolvedValue(CUSTOMER_ME);
     m.createSession.mockResolvedValue('sid');
@@ -483,9 +484,11 @@ describe('GET /auth/callback', () => {
     const res = await call('?code=attacker-code&state=attacker-state');
 
     expect(res.status).toBe(303);
-    expect(res.headers.get('location')).toBe(
-      'https://portal.localhost/auth/error?code=callback_failed',
-    );
+    expect(res.headers.get('location')).toBe('https://portal.localhost/auth/login');
+    expect(m.cookieSet).toHaveBeenCalledWith('__Host-bos_portal_login_recovery', '1', {
+      ...LOGIN_COOKIE_ATTRS,
+      maxAge: 600,
+    });
     expect(m.completeLogin).toHaveBeenCalledWith(expect.any(URL), undefined);
     expect(m.createSession).not.toHaveBeenCalled();
     expect(cookiesWritten()).not.toContain('__Host-bos_portal_session');
