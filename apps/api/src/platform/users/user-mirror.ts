@@ -1086,7 +1086,12 @@ export class UserMirror implements OnApplicationShutdown {
     let accepted: Promise<boolean> | undefined;
     const keepInvited = async (status: MirroredStatus): Promise<MirroredStatus> => {
       if (existing?.status !== 'invited' || status !== 'active') return status;
-      accepted ??= this.zitadel.hasSignInMethod(read.id).catch(() => false);
+      accepted ??= this.zitadel.hasSignInMethod(read.id).catch((error: unknown) => {
+        this.logger.warn(
+          `users.apply: could not read the sign-in methods of ${read.id} (${(error as Error).message}); left invited`,
+        );
+        return false;
+      });
       return (await accepted) ? 'active' : 'invited';
     };
     let status = await keepInvited(readStatus);
