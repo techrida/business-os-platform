@@ -135,6 +135,14 @@ export function PeopleCard({
   const dirty = changes.length > 0;
   const tooMany = tooManyChanges(changes);
   const head = headOf(staged);
+  // A hidden head (a service user, the first-instance admin) is not among the members, so the picker never offers
+  // them; until someone else is made head they stay the head, shown read-only by name.
+  const hiddenHead =
+    head === null &&
+    detail.head !== null &&
+    !staged.people.some((person) => person.userId === detail.head?.id)
+      ? detail.head
+      : null;
   const shown = filterPeople(staged.people, query, levels);
   const notices = recordNotices(staged);
   const others = destinations.filter((d) => d.id !== detail.id);
@@ -192,7 +200,8 @@ export function PeopleCard({
                 labelledBy={control['aria-labelledby']}
                 describedBy={control['aria-describedby']}
                 people={headOptions}
-                value={head?.userId ?? ''}
+                value={head?.userId ?? hiddenHead?.id ?? ''}
+                current={hiddenHead ?? undefined}
                 onChange={(id) => setStaged((current) => setHead(current, id === '' ? null : id))}
                 open={headOpen}
                 onOpenChange={setHeadOpen}
@@ -204,7 +213,7 @@ export function PeopleCard({
         ) : (
           <p>
             <span className={styles.muted}>Department head: </span>
-            {head?.name ?? 'No head'}
+            {head?.name ?? hiddenHead?.name ?? 'No head'}
           </p>
         )}
 
