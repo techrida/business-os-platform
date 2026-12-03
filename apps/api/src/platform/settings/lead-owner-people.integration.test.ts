@@ -288,13 +288,13 @@ describe('GET /v1/admin/settings/crm.default_lead_owner/people', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     // Not the Founder or Marketing (an intake lead goes to Sales), not a Sales user without a department, not
     // Management (no lead write), not the settings-only role, the inactive user, a portal user or another tenant.
-    expect(res.body).toEqual([
-      { userId: salesInDept.userId, displayName: 'Ram Thapa', role: 'Sales' },
-    ]);
+    expect(res.body).toEqual({
+      options: [{ userId: salesInDept.userId, displayName: 'Ram Thapa', role: 'Sales' }],
+    });
     expect(JSON.stringify(res.body)).not.toContain(portalUserId);
   });
 
-  it('marks the Sales head, the person an unset setting stands for, so the card names them (BOS-UI-001)', async () => {
+  it('names the Sales head, the person an unset setting stands for, so the card shows them (BOS-UI-001)', async () => {
     const setLevel = (level: 'head' | 'staff') =>
       withTx(db, scope, systemActor('test'), (tx) =>
         tx.update(userEntities).set({ level }).where(eq(userEntities.userId, salesInDept.userId)),
@@ -304,14 +304,13 @@ describe('GET /v1/admin/settings/crm.default_lead_owner/people', () => {
     try {
       const res = await people();
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body).toEqual([
-        { userId: salesInDept.userId, displayName: 'Ram Thapa', role: 'Sales', salesHead: true },
-      ]);
+      const ram = { userId: salesInDept.userId, displayName: 'Ram Thapa', role: 'Sales' };
+      expect(res.body).toEqual({ options: [ram], fallback: ram });
     } finally {
       await setLevel('staff');
     }
-    // No head: nobody is marked, so the card has no one to name.
-    expect(JSON.stringify((await people()).body)).not.toContain('salesHead');
+    // No head: the card has no one to name.
+    expect((await people()).body).not.toHaveProperty('fallback');
   });
 
   it('answers 403 to a caller who may not edit the setting, lead access or not', async () => {
@@ -331,9 +330,9 @@ describe('GET /v1/admin/settings/crm.default_lead_owner/people', () => {
     caller = await principalOf(foreignFounder, foreignScope);
     const res = await people();
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([
-      { userId: foreignSales.userId, displayName: 'Foreign Sales', role: 'Sales' },
-    ]);
+    expect(res.body).toEqual({
+      options: [{ userId: foreignSales.userId, displayName: 'Foreign Sales', role: 'Sales' }],
+    });
 
     // Nor may it save one of this tenant's people as its default.
     const refused = await save(salesInDept.userId);
@@ -381,7 +380,7 @@ describe('PUT /v1/admin/settings/crm.default_lead_owner checks the person', () =
 
     const listed = await people();
     expect(listed.status).toBe(200);
-    expect(listed.body).toEqual([]);
+    expect(listed.body).toEqual({ options: [] });
     const res = await save(readOnlySales.userId);
     expect(res.status).toBe(400);
     expect(errorOf(res.body).details).toEqual({ assignmentReason: 'cannot_read_subject' });
@@ -415,9 +414,9 @@ describe('the Lead owner card for a role with admin.settings.write and no lead a
 
     const res = await people();
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toEqual([
-      { userId: salesInDept.userId, displayName: 'Ram Thapa', role: 'Sales' },
-    ]);
+    expect(res.body).toEqual({
+      options: [{ userId: salesInDept.userId, displayName: 'Ram Thapa', role: 'Sales' }],
+    });
     expect((await request(baseUrl).get(`/v1/admin/settings/${KEY}`)).status).toBe(200);
     try {
       expect((await save(salesInDept.userId)).status).toBe(200);
@@ -445,7 +444,7 @@ describe('PROD-U31: a hidden user (service user, first-instance admin) and the L
     caller = await principalOf(founder);
     const res = await people();
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    const ids = (res.body as { userId: string }[]).map((p) => p.userId);
+    const ids = (res.body as { options: { userId: string }[] }).options.map((p) => p.userId);
     expect(ids).toContain(salesInDept.userId);
     expect(ids).not.toContain(hidden.userId);
   });

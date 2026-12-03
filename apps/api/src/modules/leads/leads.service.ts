@@ -17,6 +17,7 @@ import {
   LEAD_STAGES,
   type LeadDto,
   type LeadLostReasonRef,
+  type LeadCreateOwners,
   type LeadOwnerOption,
   type LeadStage,
   type LeadStageChangeBody,
@@ -723,9 +724,15 @@ export class LeadsService {
    * create and PATCH accept, so the select never offers a 400. That is the assignment rule's targets under the
    * entity's stored rule (`assignableTargets`), among the active staff of the acting entity, kept only when their
    * live grants read and write leads (Management reads every lead and owns none). `create` lists whom a new lead
-   * may be started for: for Finance, Accountant and PMO the Sales users, not themselves.
+   * may be started for: for Finance, Accountant and PMO the Sales users, not themselves, with the person a lead
+   * started without an owner goes to named apart (`fallback`). A hidden user is never an option.
    */
-  async owners(context: AssignmentContext = 'reassign'): Promise<LeadOwnerOption[]> {
+  owners(context?: 'reassign'): Promise<LeadOwnerOption[]>;
+  owners(context: 'create'): Promise<LeadCreateOwners>;
+  owners(context: AssignmentContext): Promise<LeadOwnerOption[] | LeadCreateOwners>;
+  async owners(
+    context: AssignmentContext = 'reassign',
+  ): Promise<LeadOwnerOption[] | LeadCreateOwners> {
     const { scope, actor, principal } = this.caller.current();
     return withTx(
       this.db,
@@ -738,17 +745,8 @@ export class LeadsService {
           scope,
           this.assignmentCheck(tx, scope, context),
         );
-        // Only when the caller may not keep a new lead: the person an ownerless create goes to is marked, so the
-        // form shows them instead of a placeholder.
-        const self = actorParty(principal);
-        const fallback =
-          context === 'create' &&
-          decideAssignment(self, self, 'create').reason === 'sales_owner_required'
-            ? await this.fallbackOwner(tx, scope, people)
-            : null;
-        // A hidden user is offered only as the person the fallback already names.
-        return people
-          .filter((c) => c.selectable || c.userId === fallback?.userId)
+        const options = people
+          .filter((c) => c.selectable)
           .map((c) => ({
             userId: c.userId,
             displayName: shownName(c.displayName),
@@ -756,9 +754,30 @@ export class LeadsService {
             email: '',
             avatarDocumentId: c.avatarDocumentId,
             role: c.role,
-            ...(fallback?.userId === c.userId ? { defaultOwner: fallback.source } : {}),
           }))
           .sort(byName);
+        if (context !== 'create') return options;
+        // Only when the caller may not keep a new lead: the form shows the person an ownerless create goes to
+        // instead of a placeholder. Named apart, as they may be hidden and so not to be chosen.
+        const self = actorParty(principal);
+        const fallback =
+          decideAssignment(self, self, 'create').reason === 'sales_owner_required'
+            ? await this.fallbackOwner(tx, scope, people)
+            : null;
+        const person = people.find((c) => c.userId === fallback?.userId);
+        return {
+          options,
+          ...(fallback && person
+            ? {
+                fallback: {
+                  userId: person.userId,
+                  displayName: shownName(person.displayName),
+                  role: person.role,
+                  source: fallback.source,
+                },
+              }
+            : {}),
+        };
       },
       READ_ONLY,
     );

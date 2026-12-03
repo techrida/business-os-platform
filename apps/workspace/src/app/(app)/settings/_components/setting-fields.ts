@@ -81,11 +81,15 @@ export interface FieldSpec {
   people?: readonly MemberOption[];
   /**
    * For `person`: the Sales head, who an empty value stands for (saving none stores null, so the Sales head owns such
-   * leads). The picker shows this person, never a placeholder phrase. Absent when the entity has no Sales head.
+   * leads). The picker shows this person, never a placeholder phrase, and never offers them unless `people` holds
+   * them (a hidden Sales head is shown only). Absent when the entity has no Sales head.
    */
-  salesHeadId?: string;
-  /** For `person`: the saved person the list no longer holds, kept in the box by a plain name. */
-  unavailablePerson?: { id: string; name: string };
+  salesHead?: MemberOption;
+  /**
+   * For `person`: the saved person the list does not hold, kept in the box by name (a hidden user new leads still go
+   * to) or by a plain label (someone new leads no longer go to).
+   */
+  unavailablePerson?: { id: string; name: string; role?: string | null };
 }
 
 /** Human labels for the contract's SCHEDULE_TRIGGERS enum. Typed so adding a trigger fails to compile until labelled. */

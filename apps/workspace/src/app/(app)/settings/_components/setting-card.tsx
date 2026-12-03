@@ -314,7 +314,7 @@ function Control({
       const hint = [
         spec.help,
         textValue === ''
-          ? spec.salesHeadId
+          ? spec.salesHead
             ? 'Nobody chosen, so the Sales head, shown here, gets them. Clear the box to follow the Sales head again.'
             : 'Nobody chosen and no Sales head is set up yet. Choose a person.'
           : null,
@@ -332,7 +332,7 @@ function Control({
               people={spec.people ?? []}
               value={textValue}
               onChange={(id) => onChange({ kind: 'text', value: id })}
-              emptyStandsFor={spec.salesHeadId}
+              emptyStandsFor={spec.salesHead}
               current={spec.unavailablePerson}
               placeholder="Search by name"
               emptyText="No one can be given new leads yet."

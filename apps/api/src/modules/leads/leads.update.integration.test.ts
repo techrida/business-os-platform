@@ -15,6 +15,7 @@ import {
   CreateLeadBodySchema,
   ErrorBodySchema,
   LeadDtoSchema,
+  LeadCreateOwnersSchema,
   LeadOwnerOptionSchema,
 } from '@bos/contracts';
 import {
@@ -659,9 +660,11 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
   const ownerIds = async (query = '') => {
     const res = await request(baseUrl).get(`/v1/leads/owners${query}`);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    return LeadOwnerOptionSchema.array()
-      .parse(res.body)
-      .map((o) => o.userId);
+    const options =
+      query === '?context=create'
+        ? LeadCreateOwnersSchema.parse(res.body).options
+        : LeadOwnerOptionSchema.array().parse(res.body);
+    return options.map((o) => o.userId);
   };
   const assignedNotices = async (leadId: string) => {
     const { rows } = await h.ownerPool.query(
@@ -789,7 +792,7 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
     }
   });
 
-  it('marks in the create owner list the person an ownerless lead goes to, with their role (BOS-UI-001)', async () => {
+  it('names in the create owner list the person an ownerless lead goes to, with their role (BOS-UI-001)', async () => {
     const settings = new SettingsService(h.db);
     const setDefault = (value: string | null) =>
       withTx(h.db, h.scopeA, systemActor('test'), (tx) =>
@@ -798,30 +801,26 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
     const createList = async () => {
       const res = await request(baseUrl).get('/v1/leads/owners?context=create');
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      return LeadOwnerOptionSchema.array().parse(res.body);
+      return LeadCreateOwnersSchema.parse(res.body);
     };
     try {
       await h.actAs(finance);
       // Nothing set: the Sales head, and the list says so.
       let list = await createList();
-      expect(list.filter((o) => o.defaultOwner !== undefined)).toEqual([
-        expect.objectContaining({ userId: salesHead, defaultOwner: 'sales_head' }),
-      ]);
+      expect(list.fallback).toMatchObject({ userId: salesHead, source: 'sales_head' });
       expect((await seed()).ownerUserId).toBe(salesHead);
       // Job title and department read as the memo people list words them.
-      expect(list.find((o) => o.userId === salesHead)?.role).toBe('Sales');
+      expect(list.fallback?.role).toBe('Sales');
 
       // The configured person wins, and the mark follows it: the same person the lead then gets.
       await setDefault(salesPeer);
       list = await createList();
-      expect(list.filter((o) => o.defaultOwner !== undefined)).toEqual([
-        expect.objectContaining({ userId: salesPeer, defaultOwner: 'settings' }),
-      ]);
+      expect(list.fallback).toMatchObject({ userId: salesPeer, source: 'settings' });
       expect((await seed()).ownerUserId).toBe(salesPeer);
 
-      // A caller who keeps the lead themselves gets no mark: nothing is being defaulted for them.
+      // A caller who keeps the lead themselves gets no fallback: nothing is being defaulted for them.
       await h.actAs(salesStaff);
-      expect((await createList()).some((o) => o.defaultOwner !== undefined)).toBe(false);
+      expect((await createList()).fallback).toBeUndefined();
     } finally {
       await setDefault(null);
     }

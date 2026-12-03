@@ -96,16 +96,15 @@ function ownerHint(
   count: number,
   source: 'settings' | 'sales_head' | undefined,
   chosen: string,
-  defaultId: string | undefined,
   callerUnplaced: boolean,
 ): string | undefined {
   // Nothing chosen and the box shows the default person: the API gives the lead to them.
-  if (source !== undefined && chosen === '' && defaultId !== undefined) {
+  if (source !== undefined && chosen === '') {
     return source === 'settings'
       ? 'Default owner from Settings.'
       : 'Default owner: the Sales head.';
   }
-  if (chosen === '' && defaultId === undefined && callerUnplaced) {
+  if (chosen === '' && source === undefined && callerUnplaced) {
     return 'No default owner is set and you cannot own this lead, so choose who it goes to.';
   }
   return count === 1 ? 'You can create leads for yourself only.' : undefined;
@@ -126,7 +125,7 @@ export function LeadForm({
   owners,
   enabledCurrencies,
   defaultOwnerId,
-  defaultOwnerSource,
+  fallbackOwner,
   callerUnplaced = false,
   idempotencyKey,
   onPrimaryPhoneChange,
@@ -144,17 +143,17 @@ export function LeadForm({
   enabledCurrencies: readonly string[];
   /** Who the lead can go to. Empty when the list did not load: the API then makes it the caller's. */
   owners: readonly OwnerOption[];
-  /**
-   * Who the owner box starts on, by their real name and role: the signed-in user when they are in `owners`, else the
-   * person an ownerless lead would go to (the Default lead owner from Settings, or the Sales head). Undefined when
-   * there is no such person: the box then starts empty and says so.
-   */
+  /** Who the owner box starts on when the lead may be theirs: the signed-in user, when they are in `owners`. */
   defaultOwnerId?: string | undefined;
   /**
-   * Where `defaultOwnerId` comes from when it is not the signed-in user (Finance, Accountant or PMO entering a lead for
-   * Sales): the entity's Default lead owner in Settings, or the Sales head when none is set. Said under the field.
+   * The person an ownerless lead goes to when the signed-in user may not own it (Finance, Accountant or PMO entering
+   * a lead for Sales): the entity's Default lead owner in Settings, or the Sales head when none is set. The empty box
+   * shows them by name and role and the source is said under the field; they may be a hidden user, so they are never
+   * offered in the list. Undefined when there is no such person: the box then starts empty and says so.
    */
-  defaultOwnerSource?: 'settings' | 'sales_head' | undefined;
+  fallbackOwner?:
+    | { id: string; name: string; role?: string | null; source: 'settings' | 'sales_head' }
+    | undefined;
   /**
    * The signed-in user is known and may not own a lead they start (Finance, Accountant or PMO). False when who they
    * are did not load: the API then makes the lead theirs, so nothing is said about a missing default.
@@ -196,7 +195,7 @@ export function LeadForm({
     // A defaulted owner (Settings or the Sales head) stays empty: the box shows that person and the form posts
     // nothing, so the API applies the default as it does today.
     ownerUserId:
-      defaultOwnerSource !== undefined
+      fallbackOwner !== undefined
         ? ''
         : (defaultOwnerId ?? (owners.length === 1 ? (owners[0]?.value ?? '') : '')),
   }));
@@ -367,14 +366,13 @@ export function LeadForm({
                 />
               )}
             </Field>
-            {owners.length > 0 ? (
+            {owners.length > 0 || fallbackOwner !== undefined ? (
               <Field
                 label="Lead owner"
                 hint={ownerHint(
                   owners.length,
-                  defaultOwnerSource,
+                  fallbackOwner?.source,
                   values['ownerUserId'] ?? '',
-                  defaultOwnerId,
                   callerUnplaced,
                 )}
                 error={err['ownerUserId']}
@@ -388,7 +386,7 @@ export function LeadForm({
                     people={memberPeople(owners)}
                     value={values['ownerUserId'] ?? ''}
                     onChange={(value) => update('ownerUserId', value)}
-                    emptyStandsFor={defaultOwnerSource !== undefined ? defaultOwnerId : undefined}
+                    emptyStandsFor={fallbackOwner}
                     placeholder="Search by name"
                   />
                 )}
@@ -613,7 +611,7 @@ export function LeadForm({
                 />
               )}
             </Field>
-            {owners.length > 0 ? (
+            {owners.length > 0 || fallbackOwner !== undefined ? (
               <Field
                 label="Assignee"
                 hint="Starts as the lead owner."
@@ -628,7 +626,7 @@ export function LeadForm({
                     people={memberPeople(owners)}
                     value={assignee}
                     onChange={(value) => update('followUpAssigneeUserId', value)}
-                    emptyStandsFor={defaultOwnerSource !== undefined ? defaultOwnerId : undefined}
+                    emptyStandsFor={fallbackOwner}
                     placeholder="The lead owner"
                   />
                 )}

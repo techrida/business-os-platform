@@ -15,6 +15,7 @@ import {
   LEAD_INTAKE_ROLE_KEYS,
   type AssignmentDenyReason,
   type AssignmentParty,
+  type DefaultLeadOwnerPeople,
   type SettingsPerson,
 } from '@bos/contracts';
 import { BadRequestException } from '@nestjs/common';
@@ -27,6 +28,8 @@ import {
 } from '../../modules/leads/lead-assignee';
 import type { RoleCache } from '../authz/role-cache';
 import type { DbTransaction } from '../db/tx';
+
+import { readSetting } from './settings.service';
 
 type EntityScope = { tenantId: string; organizationId: string };
 
@@ -54,31 +57,37 @@ async function refusal(
 
 const shownName = (displayName: string | null): string => displayName?.trim() || 'Unnamed user';
 
-/** The people the Lead owner card offers, by name then id. */
+/**
+ * The people the Lead owner card offers, by name then id, never a hidden user; and by name, apart from them, the
+ * Sales head an unset setting means and a saved owner the options leave out, as either may be hidden.
+ */
 export async function defaultLeadOwnerCandidates(
   tx: DbTransaction,
   scope: EntityScope,
   roleCache: RoleCache,
-): Promise<SettingsPerson[]> {
+): Promise<DefaultLeadOwnerPeople> {
   const candidates: AssignmentCandidate[] = [];
   for (const candidate of await loadAssignmentParties(tx, scope)) {
     if ((await refusal(roleCache, scope, candidate)) === null) candidates.push(candidate);
   }
-  // The person an unset setting means: the Sales head. Shown instead of a placeholder (BOS-UI-001).
-  const head = defaultSalesOwner(candidates);
-  // The head among everyone a lead may fall back to, as the create path picks them; a hidden user is listed only as
-  // that head, never as another choice.
-  const out: SettingsPerson[] = candidates
-    .filter((candidate) => candidate.selectable || candidate.userId === head)
-    .map((candidate) => ({
-      userId: candidate.userId,
-      displayName: shownName(candidate.displayName),
-      role: candidate.role,
-      ...(candidate.userId === head ? { salesHead: true } : {}),
-    }));
-  return out.sort(
-    (a, b) => a.displayName.localeCompare(b.displayName) || a.userId.localeCompare(b.userId),
-  );
+  const person = (candidate: AssignmentCandidate): SettingsPerson => ({
+    userId: candidate.userId,
+    displayName: shownName(candidate.displayName),
+    role: candidate.role,
+  });
+  const options = candidates
+    .filter((candidate) => candidate.selectable)
+    .map(person)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName) || a.userId.localeCompare(b.userId));
+  // The head among everyone a lead may fall back to, as the create path picks them.
+  const head = candidates.find((candidate) => candidate.userId === defaultSalesOwner(candidates));
+  const saved = (await readSetting(tx, scope, 'crm.default_lead_owner')).value;
+  const kept = candidates.find((candidate) => candidate.userId === saved && !candidate.selectable);
+  return {
+    options,
+    ...(head ? { fallback: person(head) } : {}),
+    ...(kept ? { current: person(kept) } : {}),
+  };
 }
 
 /**

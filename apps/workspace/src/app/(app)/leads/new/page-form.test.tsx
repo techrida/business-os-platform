@@ -130,22 +130,27 @@ describe('the owner of a lead the caller may not own', () => {
     { value: SITA, label: 'Sita Rai', role: 'Sales' },
   ];
   const mountUnplaced = (
-    defaultOwnerId: string | undefined,
-    defaultOwnerSource: 'settings' | 'sales_head' | undefined,
+    fallbackId: string | undefined,
+    source: 'settings' | 'sales_head' | undefined,
     callerUnplaced = true,
-  ) =>
-    mountForm(
+  ) => {
+    const person = PEOPLE.find((p) => p.value === fallbackId);
+    return mountForm(
       <LeadForm
         action={vi.fn<FormAction>()}
         sources={[{ label: 'Referral', value: 'referral' }]}
         owners={PEOPLE}
         enabledCurrencies={ALL_CURRENCIES}
-        defaultOwnerId={defaultOwnerId}
-        defaultOwnerSource={defaultOwnerSource}
+        fallbackOwner={
+          person && source
+            ? { id: person.value, name: person.label, role: person.role, source }
+            : undefined
+        }
         callerUnplaced={callerUnplaced}
         idempotencyKey="44444444-4444-4444-8444-444444444444"
       />,
     );
+  };
   const ownerBox = (c: HTMLElement) =>
     c.querySelector<HTMLInputElement>('input[role="combobox"][aria-labelledby]')!;
 

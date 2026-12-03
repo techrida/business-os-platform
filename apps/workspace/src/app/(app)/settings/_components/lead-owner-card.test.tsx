@@ -82,7 +82,7 @@ describe('PROD-U31: a hidden Sales head on the Lead owner card', () => {
       await mounted.unmount();
     }
   });
-  it('names a saved hidden default owner by name, not as an unavailable person, and keeps them out of the list', async () => {
+  it('names a saved hidden default owner by name, not as an unavailable person', async () => {
     const OWNER = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
     admin.getSetting.mockResolvedValue({ key: KEY, value: OWNER, version: 2 });
     const loaded = await loadFields({ accessToken: 't' } as Session, [KEY], () =>
