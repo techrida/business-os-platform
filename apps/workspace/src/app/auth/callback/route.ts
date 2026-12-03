@@ -8,6 +8,7 @@ import {
   foreignIssuer,
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
+  LoginBindingError,
   type LoginOutcome,
   LoginRetryLaterError,
   LoginStateExpiredError,
@@ -156,7 +157,9 @@ export async function GET(req: Request): Promise<Response> {
     // Throws before any token request when the binding cookie is missing or foreign.
     login = await completeLogin(callbackUrl, binding);
   } catch (err) {
-    if (err instanceof LoginStateExpiredError) {
+    // A binding miss is also a password reset finished in another browser: ZITADEL completes the auth request this
+    // browser never started. The code is never exchanged; the browser starts its own sign-in.
+    if (err instanceof LoginStateExpiredError || err instanceof LoginBindingError) {
       return alreadyUsed(jar, callbackUrl, binding);
     }
     if (err instanceof LoginRetryLaterError) return retryLater(jar, binding);
@@ -218,8 +221,10 @@ async function signIn(
 }
 
 /**
- * The state was already used, expired, missing or malformed. Not an error page by itself: a double submit on the
- * login page sends two callbacks for one state, and Back or a reload repeats one. In order:
+ * The state was already used, expired, missing or malformed, or belongs to a login this browser did not start (no
+ * or another login cookie). Not an error page by itself: a double submit on the login page sends two callbacks for
+ * one state, Back or a reload repeats one, and a reset link opened in another browser finishes the first browser's
+ * login. In order:
  * - the twin of a callback that redeemed this state in this browser finishes like it (waiting if it still runs);
  * - a browser that is signed in goes on to the workspace;
  * - otherwise sign-in starts over once, quietly. The identity provider may also have completed MFA after our
