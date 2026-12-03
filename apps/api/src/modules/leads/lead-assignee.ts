@@ -23,7 +23,7 @@ import {
 } from '@bos/contracts';
 import { idpOrgs, userEntities, userRoles, users } from '@bos/db';
 import { BadRequestException } from '@nestjs/common';
-import { and, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/can';
 import type { RoleCache } from '../../platform/authz/role-cache';
@@ -38,20 +38,16 @@ type EntityScope = { tenantId: string; organizationId: string };
 const ROLE_KEY_SET: ReadonlySet<string> = new Set(ROLE_KEYS);
 
 /**
- * The active staff members of the acting entity (one of them when `userId` is named, only those a picker may offer
- * when `selectable`), with the roles, department and level of their membership in it.
+ * The active staff members of the acting entity (one of them when `userId` is named), with the roles, department
+ * and level of their membership in it, and whether a picker may offer them (selectable.ts).
  */
-export function activeStaffOfEntity(
-  tx: DbTransaction,
-  scope: EntityScope,
-  which: { userId?: string; selectable?: boolean } = {},
-) {
+export function activeStaffOfEntity(tx: DbTransaction, scope: EntityScope, userId?: string) {
   const filters: SQL[] = [eq(users.tenantId, scope.tenantId), eq(users.status, 'active')];
-  if (which.userId !== undefined) filters.push(eq(users.id, which.userId));
-  if (which.selectable === true) filters.push(selectableUser());
+  if (userId !== undefined) filters.push(eq(users.id, userId));
   return tx
     .select({
       userId: users.id,
+      selectable: sql<boolean>`${selectableUser()}`,
       displayName: users.displayName,
       email: users.email,
       avatarDocumentId: users.avatarDocumentId,
@@ -87,6 +83,11 @@ export interface AssignmentCandidate extends AssignmentParty {
   avatarDocumentId: string | null;
   /** What a picker shows after the name: job title and department (BOS-UI-001). */
   role?: string | null;
+  /**
+   * False for a hidden user (a service user, the first-instance admin): still eligible, so routing and checks by id
+   * take them, but a picker offers them only as the person a default already names.
+   */
+  selectable: boolean;
 }
 
 /**
@@ -102,26 +103,10 @@ export async function loadAssignmentParties(
   if (userIds?.length === 0) return [];
   const staff =
     userIds?.length === 1
-      ? await activeStaffOfEntity(tx, scope, { userId: userIds[0]! })
+      ? await activeStaffOfEntity(tx, scope, userIds[0])
       : (await activeStaffOfEntity(tx, scope)).filter(
           (row) => userIds === undefined || userIds.includes(row.userId),
         );
-  return asParties(tx, scope, staff);
-}
-
-/** The active staff of the acting entity a picker may offer (selectable.ts), as assignment parties. */
-export async function selectableAssignmentParties(
-  tx: DbTransaction,
-  scope: EntityScope,
-): Promise<AssignmentCandidate[]> {
-  return asParties(tx, scope, await activeStaffOfEntity(tx, scope, { selectable: true }));
-}
-
-async function asParties(
-  tx: DbTransaction,
-  scope: EntityScope,
-  staff: Awaited<ReturnType<typeof activeStaffOfEntity>>,
-): Promise<AssignmentCandidate[]> {
   if (staff.length === 0) return [];
   const roleRows = await tx
     .select({ userId: userRoles.userId, roleKey: userRoles.roleKey })
@@ -156,6 +141,7 @@ async function asParties(
     displayName: row.displayName,
     email: row.email,
     avatarDocumentId: row.avatarDocumentId,
+    selectable: row.selectable,
     role: roleLine(
       row.jobTitle,
       row.departmentId === null ? null : (deptNames.get(row.departmentId) ?? null),
@@ -305,8 +291,8 @@ export async function assertAssignable(
 /**
  * The people the caller may hand this work to, in directory order: what an owner or assignee picker lists, and
  * exactly whom `assertAssignable` accepts for the owner (the rule's `assignableTargets`, narrowed to those who can
- * read the subject and, when the check names one, hold the owner write), less hidden users: `assertAssignable`
- * still takes one, so a record that already names them keeps saving.
+ * read the subject and, when the check names one, hold the owner write). Hidden users are in it, each with
+ * `selectable: false`: routing (the ownerless-lead fallback) takes them, and a picker leaves them out.
  */
 export async function assignableParties(
   tx: DbTransaction,
@@ -317,7 +303,7 @@ export async function assignableParties(
   const actor = actorParty(principal);
   const config = await check.rule();
   const out: AssignmentCandidate[] = [];
-  for (const candidate of await selectableAssignmentParties(tx, scope)) {
+  for (const candidate of await loadAssignmentParties(tx, scope)) {
     if (candidate.userId === principal.userId) {
       if (decideAssignment(actor, actor, check.context).allowed && selfMayOwn(principal, check)) {
         out.push(candidate);

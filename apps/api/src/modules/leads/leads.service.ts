@@ -746,7 +746,9 @@ export class LeadsService {
           decideAssignment(self, self, 'create').reason === 'sales_owner_required'
             ? await this.fallbackOwner(tx, scope, people)
             : null;
+        // A hidden user is offered only as the person the fallback already names.
         return people
+          .filter((c) => c.selectable || c.userId === fallback?.userId)
           .map((c) => ({
             userId: c.userId,
             displayName: shownName(c.displayName),
@@ -793,7 +795,7 @@ export class LeadsService {
             scope,
             this.assignmentCheck(tx, scope, 'reassign'),
           );
-          for (const { userId } of targets) ids.add(userId);
+          for (const { userId, selectable } of targets) if (selectable) ids.add(userId);
         }
         const named = new Map(
           (await personNames(tx, scope.tenantId, ids)).map((p) => [p.userId, p]),

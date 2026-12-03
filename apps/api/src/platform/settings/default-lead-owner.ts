@@ -24,7 +24,6 @@ import {
   type AssignmentCandidate,
   loadAssignmentParties,
   partyHolds,
-  selectableAssignmentParties,
 } from '../../modules/leads/lead-assignee';
 import type { RoleCache } from '../authz/role-cache';
 import type { DbTransaction } from '../db/tx';
@@ -62,12 +61,16 @@ export async function defaultLeadOwnerCandidates(
   roleCache: RoleCache,
 ): Promise<SettingsPerson[]> {
   const candidates: AssignmentCandidate[] = [];
-  for (const candidate of await selectableAssignmentParties(tx, scope)) {
+  for (const candidate of await loadAssignmentParties(tx, scope)) {
     if ((await refusal(roleCache, scope, candidate)) === null) candidates.push(candidate);
   }
   // The person an unset setting means: the Sales head. Shown instead of a placeholder (BOS-UI-001).
   const head = defaultSalesOwner(candidates);
-  const out: SettingsPerson[] = candidates.map((candidate) => ({
+  // The head among everyone a lead may fall back to, as the create path picks them; a hidden user is listed only as
+  // that head, never as another choice.
+  const out: SettingsPerson[] = candidates
+    .filter((candidate) => candidate.selectable || candidate.userId === head)
+    .map((candidate) => ({
     userId: candidate.userId,
     displayName: shownName(candidate.displayName),
     role: candidate.role,

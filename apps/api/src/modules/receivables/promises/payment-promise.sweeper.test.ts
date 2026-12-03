@@ -61,6 +61,7 @@ function memoryStore(start: DuePromise | undefined) {
           level: 'staff' as const,
           email: null,
           avatarDocumentId: null,
+          selectable: true,
         })),
       ),
     ),
