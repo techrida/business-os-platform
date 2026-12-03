@@ -385,6 +385,13 @@ test('the public auth host sends ZITADEL email links it does not serve (console,
   assert.match(svc(base, 'caddy').environment?.APP_HOST ?? '', /APP_HOST/);
 });
 
+test('the public auth host sends a bare "/" to the workspace, not to a login with no app to return to', () => {
+  // A login started at https://auth.<domain>/ has no auth request, so it ends on Login V2's /signedin page.
+  // Caddy runs redir before rewrite whatever the order in the file, so this wins over the Caddyfile's "/" rewrite.
+  const restricted = readFileSync(join(repo, 'infra/caddy/auth-restricted.caddy'), 'utf8');
+  assert.match(restricted, /^redir \/ https:\/\/\{\$APP_HOST\}\/ 302$/m);
+});
+
 test('prod api takes the optional Postal public key; nothing generates a Postal secret', () => {
   // Postal signs its bounce webhook with its own RSA key; the api verifies it with the public half, pasted from
   // Postal by the operator. Optional, so a deploy without Postal starts (the hook then answers 401).
