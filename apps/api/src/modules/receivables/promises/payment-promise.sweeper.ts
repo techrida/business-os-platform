@@ -73,7 +73,7 @@ export interface PromiseStore {
   candidates(today: string, limit: number): Promise<PromiseCandidate[]>;
   /** Locks the promise; undefined when it is no longer open or no longer past its day (nothing to do). */
   lockDue(tx: DbTransaction, c: PromiseCandidate, today: string): Promise<DuePromise | undefined>;
-  /** The active staff of the promise's entity, with their roles there. */
+  /** The active staff of the promise's entity, with their roles there; hidden users come back `selectable: false`. */
   staff(tx: DbTransaction, c: PromiseCandidate): Promise<AssignmentCandidate[]>;
   /** Plans the collection call and returns its id. */
   planCall(tx: DbTransaction, c: PromiseCandidate, call: CollectionCall): Promise<string>;
@@ -191,8 +191,9 @@ export class PaymentPromiseSweeper {
         return 'kept';
       }
 
+      // A hidden user (selectable.ts) is never auto-assigned: they drop out before the choice, recorder included.
       const assigneeUserId = collectionAssignee(
-        await this.store.staff(tx, c),
+        (await this.store.staff(tx, c)).filter((s) => s.selectable),
         due.recordedByUserId,
       );
       const text = collectionCallText(due);
