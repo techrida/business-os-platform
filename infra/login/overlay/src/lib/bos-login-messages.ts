@@ -21,7 +21,8 @@ export const bosFallbackMessages = {
   },
   verify: {
     errors: {
-      inviteGone: 'This invitation was cancelled or has expired. Ask your admin to invite you again.',
+      inviteGone:
+        'This invitation was cancelled or has expired. Ask your admin to invite you again.',
     },
   },
   loginname: {
