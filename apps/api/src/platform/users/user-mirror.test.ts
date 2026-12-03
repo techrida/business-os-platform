@@ -611,6 +611,58 @@ describe('A ZITADEL read never opens an invited row; only the first sign-in does
   });
 });
 
+describe('An invited person who set up a way to sign in is no longer invited', () => {
+  // PROD-U29: Hal Fway (portal) and joshna (staff) enrolled a password and TOTP but had not signed in yet, and stayed
+  // invited for hours: an admin could neither deactivate them nor cancel the (accepted) invitation.
+  beforeEach(async () => {
+    zitadel.users.set('z1', zUser('z1'));
+    await mirror.syncUser('z1');
+    store.users[0]!.status = 'invited';
+    zitadel.enrolled.add('z1');
+  });
+
+  it('opens the row on a sync', async () => {
+    expect(await mirror.syncUser('z1')).toBe(true);
+
+    expect(statusOf('z1')).toBe('active');
+  });
+
+  it('opens the row on a reconcile pass', async () => {
+    await mirror.reconcile();
+
+    expect(statusOf('z1')).toBe('active');
+  });
+
+  it('keeps the row invited when ZITADEL cannot say whether they have a sign-in method', async () => {
+    zitadel.hasSignInMethod = () => Promise.reject(new Error('ZITADEL 503'));
+
+    await mirror.syncUser('z1');
+
+    expect(statusOf('z1')).toBe('invited');
+  });
+
+  it('opens an invited portal row on a reconcile pass, though the pass walks staff orgs only', async () => {
+    zitadel.users.set('p1', zUser('p1', { orgId: CUST_ZORG }));
+    await mirror.syncUser('p1');
+    store.users.find((u) => u.zitadelUserId === 'p1')!.status = 'invited';
+    zitadel.enrolled.add('p1');
+
+    await mirror.reconcile();
+
+    expect(statusOf('p1')).toBe('active');
+  });
+
+  it('leaves an invited person with no sign-in method invited on a reconcile pass', async () => {
+    zitadel.users.set('p2', zUser('p2', { orgId: CUST_ZORG }));
+    await mirror.syncUser('p2');
+    store.users.find((u) => u.zitadelUserId === 'p2')!.status = 'invited';
+
+    await mirror.reconcile();
+
+    expect(statusOf('p2')).toBe('invited');
+  });
+});
+
 describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invite was accepted', () => {
   const seed = async (id: string, over: Partial<ReturnType<typeof zUser>> = {}) => {
     zitadel.users.set(id, zUser(id, over));
