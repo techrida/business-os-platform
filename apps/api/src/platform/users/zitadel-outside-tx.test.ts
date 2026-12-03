@@ -8,7 +8,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import type { RoleKey } from '@bos/contracts';
-import { departments, idpOrgs, organizations, tenants } from '@bos/db';
+import { departments, idpOrgs, organizations, parties, tenants } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import {
   ConflictException,
@@ -282,6 +282,89 @@ beforeEach(() => {
   configureTx({});
   vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+});
+
+describe('An invited person who set up a way to sign in, against Postgres (PROD-U29)', () => {
+  const mirrorWith = (zitadel: FakeZitadel) =>
+    new UserMirror(db, store, zitadel.asClient(), fakeQueue() as unknown as Queue<UsersSyncData>);
+
+  it('is opened by a reconcile pass; an admin may then deactivate them, and cancelling stays refused', async () => {
+    const deactivated = await fixture('invited');
+    const cancelled = await fixture('invited');
+    const zitadel = new FakeZitadel();
+    for (const f of [deactivated, cancelled]) {
+      zitadel.users.set(f.zitadelUserId, zUser(f.zitadelUserId, { orgId: f.zitadelOrgId }));
+      zitadel.enrolled.add(f.zitadelUserId);
+    }
+    const mirror = mirrorWith(zitadel);
+
+    await mirror.reconcile();
+
+    for (const f of [deactivated, cancelled]) {
+      expect((await store.findByZitadelId(db, f.zitadelUserId))?.status).toBe('active');
+    }
+    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    await status.apply(
+      deactivated.scope,
+      adminActor(deactivated.adminId),
+      deactivated.userId,
+      'deactivate',
+    );
+    expect((await store.findByZitadelId(db, deactivated.zitadelUserId))?.status).toBe('inactive');
+    const users = new UsersService(mirror, store, zitadel.asClient(), db, audit);
+    await expect(
+      users.cancelInvite(cancelled.scope, adminActor(cancelled.adminId), cancelled.userId),
+    ).rejects.toThrow(ConflictException);
+    expect((await store.findByZitadelId(db, cancelled.zitadelUserId))?.status).toBe('active');
+  }, 60_000);
+
+  it('opens an invited portal person on a reconcile pass and leaves one with no sign-in method invited', async () => {
+    const f = await fixture('active');
+    const portalOrg = randomUUID();
+    const portalZorg = `zc-${portalOrg}`;
+    const ids = await withTx(db, f.scope, systemActor('test'), async (tx) => {
+      await tx
+        .insert(parties)
+        .values({
+          id: portalOrg,
+          tenantId: f.scope.tenantId,
+          code: 'CUST-U29',
+          kind: 'customer',
+          name: 'Hal Co',
+        });
+      await tx.insert(idpOrgs).values({
+        id: portalOrg,
+        tenantId: f.scope.tenantId,
+        kind: 'customer',
+        partyId: portalOrg,
+        zitadelOrgId: portalZorg,
+        name: 'Hal Co',
+      });
+      const insert = (zitadelUserId: string, displayName: string) =>
+        store.insertUser(tx, f.scope, {
+          zitadelUserId,
+          idpOrgId: portalOrg,
+          email: `${zitadelUserId}@hal.test`,
+          displayName,
+          status: 'invited',
+        });
+      return [
+        await insert(`hal-${portalOrg}`, 'Hal Fway'),
+        await insert(`ivy-${portalOrg}`, 'Ivy Waits'),
+      ];
+    });
+    const zitadel = new FakeZitadel();
+    for (const id of [`hal-${portalOrg}`, `ivy-${portalOrg}`]) {
+      zitadel.users.set(id, zUser(id, { orgId: portalZorg, email: `${id}@hal.test` }));
+    }
+    zitadel.enrolled.add(`hal-${portalOrg}`);
+
+    await mirrorWith(zitadel).reconcile();
+
+    expect(ids).toHaveLength(2);
+    expect((await store.findByZitadelId(db, `hal-${portalOrg}`))?.status).toBe('active');
+    expect((await store.findByZitadelId(db, `ivy-${portalOrg}`))?.status).toBe('invited');
+  }, 60_000);
 });
 
 describe('UserMirror.apply against Postgres', () => {
