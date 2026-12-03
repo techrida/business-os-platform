@@ -1,0 +1,96 @@
+diff --git a/apps/login/src/app/(login)/otp/[method]/set/page.tsx b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
+index 00a6a9e..7b33190 100644
+--- a/apps/login/src/app/(login)/otp/[method]/set/page.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
+@@ -6,12 +6,19 @@ import { RestartSignIn } from "@/components/restart-sign-in";
+ import { TotpRegister } from "@/components/totp-register";
+ import { Translated } from "@/components/translated";
+ import { UserAvatar } from "@/components/user-avatar";
+-import { getSetupAuthorizationError, setupErrorTranslationKey, SetupMethod } from "@/lib/server/enrollment-guard";
++import {
++  getSetupAuthorizationError,
++  SECOND_FACTOR_REQUIRED_ERROR,
++  setupErrorTranslationKey,
++  SetupMethod,
++} from "@/lib/server/enrollment-guard";
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession, loadSessionById } from "@/lib/server/session";
+-import { getBrandingSettings, getLoginSettings, registerTOTP } from "@/lib/server/zitadel";
+-import { RegisterTOTPResponse } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
++import { getBrandingSettings, getLoginSettings, listAuthenticationMethodTypes, registerTOTP } from "@/lib/server/zitadel";
++import { Code, ConnectError } from "@connectrpc/connect";
++import { AuthenticationMethodType, RegisterTOTPResponse } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+ import { headers } from "next/headers";
++import Link from "next/link";
+ 
+ export default async function Page(props: {
+   searchParams: Promise<Record<string | number | symbol, string | undefined>>;
+@@ -42,6 +49,8 @@ export default async function Page(props: {
+ 
+   let totpResponse: RegisterTOTPResponse | undefined, error: Error | undefined;
+   let setupError: string | null = null;
++  // Back or refresh after enrolment renders this page again once the factor is active
++  let alreadySetUp = false;
+   if (session && session.factors?.user?.id) {
+     // Enrollment must be authorized: a bare identify-only session must not be able to
+     // attach a new OTP/TOTP factor to the account (GHSA-45f2-5q3r-xgg6).
+@@ -56,7 +65,16 @@ export default async function Page(props: {
+       userId: session.factors.user.id,
+       method: setupMethod,
+     });
+-    if (enrollmentError) {
++    if (
++      enrollmentError === SECOND_FACTOR_REQUIRED_ERROR &&
++      method === "time-based" &&
++      (
++        await listAuthenticationMethodTypes({ serviceConfig, userId: session.factors.user.id })
++      ).authMethodTypes.includes(AuthenticationMethodType.TOTP)
++    ) {
++      // the factor the guard asks for is this TOTP, which the check page verifies
++      alreadySetUp = true;
++    } else if (enrollmentError) {
+       setupError = enrollmentError;
+       error = new Error(enrollmentError);
+     } else if (method === "time-based") {
+@@ -69,7 +87,11 @@ export default async function Page(props: {
+           }
+         })
+         .catch((err) => {
+-          error = err;
++          if (err instanceof ConnectError && err.code === Code.AlreadyExists) {
++            alreadySetUp = true;
++          } else {
++            error = err;
++          }
+         });
+     }
+     // OTP via SMS and email are only added on explicit confirmation of the user (see OTPAddForm),
+@@ -117,7 +139,11 @@ export default async function Page(props: {
+           <Translated i18nKey="set.title" namespace="otp" />
+         </h1>
+ 
+-        {totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
++        {alreadySetUp ? (
++          <p className="ztdl-p">
++            <Translated i18nKey="set.alreadySetUp" namespace="otp" />
++          </p>
++        ) : totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
+           <p className="ztdl-p">
+             <Translated i18nKey="set.totpRegisterDescription" namespace="otp" />
+           </p>
+@@ -156,7 +182,14 @@ export default async function Page(props: {
+       </div>
+ 
+       <div className="bos-stack">
+-        {totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
++        {alreadySetUp ? (
++          <div className="bos-step-actions">
++            {/* no prefetch: prefetching /login?authRequest= could finish the auth request */}
++            <Link href={urlToContinue} prefetch={false} className="bos-btn bos-btn--primary">
++              <Translated i18nKey="set.submit" namespace="otp" />
++            </Link>
++          </div>
++        ) : totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
+           <div>
+             <TotpRegister
+               uri={totpResponse.uri as string}

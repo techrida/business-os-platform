@@ -17,6 +17,7 @@ export const bosFallbackMessages = {
     set: {
       setupKeyLabel: "Can't scan? Enter this setup key",
       openInApp: 'Open in authenticator app',
+      alreadySetUp: 'Your authenticator is already set up.',
     },
   },
   verify: {
