@@ -2821,3 +2821,28 @@ describe('reads inside a submit or decision transaction', () => {
     expect(guard.touches).toEqual([]);
   });
 });
+
+// Last in the file: this hidden accountant joins every accountant route the real directory builds after it.
+describe('PROD-U31: a hidden service user that holds the step role (the QA approver)', () => {
+  it('is still routed the step and still approves it', async () => {
+    const approver = (
+      await createHiddenStaffUser(ownerPool, {
+        ...scope,
+        idpOrgId: staffIdpOrgId,
+        roleKeys: ['accountant'],
+        hiddenReason: 'service_account',
+      })
+    ).userId;
+    realDirectory = true;
+    roles.accountant = [U.acc, U.both, approver];
+    const { requestId, status } = await submit();
+    expect(status).toBe('pending');
+    const decided = await act(approver, requestId, { action: 'approve', expectedVersion: 1 });
+    expect(decided.version).toBe(2);
+    expect(await countActions(requestId, 'approve')).toBe(1);
+    const [first] = (
+      await db.select().from(approvalSteps).where(eq(approvalSteps.requestId, requestId))
+    ).filter((s) => s.seq === 1);
+    expect(first?.status).toBe('approved');
+  });
+});
