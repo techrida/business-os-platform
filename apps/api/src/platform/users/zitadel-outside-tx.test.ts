@@ -323,15 +323,13 @@ describe('An invited person who set up a way to sign in, against Postgres (PROD-
     const portalOrg = randomUUID();
     const portalZorg = `zc-${portalOrg}`;
     const ids = await withTx(db, f.scope, systemActor('test'), async (tx) => {
-      await tx
-        .insert(parties)
-        .values({
-          id: portalOrg,
-          tenantId: f.scope.tenantId,
-          code: 'CUST-U29',
-          kind: 'customer',
-          name: 'Hal Co',
-        });
+      await tx.insert(parties).values({
+        id: portalOrg,
+        tenantId: f.scope.tenantId,
+        code: 'CUST-U29',
+        kind: 'customer',
+        name: 'Hal Co',
+      });
       await tx.insert(idpOrgs).values({
         id: portalOrg,
         tenantId: f.scope.tenantId,
