@@ -2485,13 +2485,13 @@ describe('PROD-U31: a hidden user (the first-instance admin) and the memo direct
     ).userId;
   });
 
-  it('never offers a hidden user as a signer', async () => {
+  it('lists a hidden user flagged hidden, so a signer a memo names keeps their name and no picker offers them', async () => {
     as(U.salesA, 'sales');
     const res = await request(baseUrl).get('/v1/test-memos/directory');
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    const ids = MemoDirectorySchema.parse(res.body).people.map((p) => p.userId);
-    expect(ids).toContain(U.fin);
-    expect(ids).not.toContain(hidden);
+    const people = MemoDirectorySchema.parse(res.body).people;
+    expect(people.find((p) => p.userId === U.fin)).not.toHaveProperty('hidden');
+    expect(people.find((p) => p.userId === hidden)).toMatchObject({ hidden: true });
   });
 });
 

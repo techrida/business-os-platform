@@ -93,3 +93,14 @@ describe('approverChoices', () => {
     expect(approverChoices(people.slice(1, 2), '')).toEqual([]);
   });
 });
+
+describe('PROD-U31: a hidden person (service user, first-instance admin) in the memo directory', () => {
+  // The directory lists them so a saved or restored signer keeps their name; no picker offers them anew.
+  const hidden = { ...person(2), hidden: true } as Person;
+
+  it('is never a new signer choice, and stays listed where the field already names them', () => {
+    const people = [person(1), hidden];
+    expect(approverChoices(people, '').map((p) => p.userId)).toEqual([guid(1)]);
+    expect(approverChoices(people, guid(2)).map((p) => p.userId)).toEqual([guid(1), guid(2)]);
+  });
+});
