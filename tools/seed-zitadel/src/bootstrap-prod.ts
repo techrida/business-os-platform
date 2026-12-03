@@ -597,9 +597,14 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
       warn(
         'email sender: ZITADEL has no active SMTP provider, so ZITADEL_SMTP_FROM was not applied',
       );
+    } else if (result === 'missing-sender') {
+      warn(
+        'email sender: not changed, because the result would have no sender address or name; set both ' +
+          'ZITADEL_SMTP_FROM and ZITADEL_SMTP_FROM_NAME',
+      );
     } else if (result === 'unsupported-auth') {
       warn(
-        'email sender: the active SMTP provider signs in with OAuth; set its sender in the ZITADEL console instead',
+        'email sender: the active SMTP provider signs in with OAuth or an unknown method; set its sender in the ZITADEL console instead',
       );
     }
   }

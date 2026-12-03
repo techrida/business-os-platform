@@ -399,7 +399,8 @@ export interface SmtpSender {
   senderAddress?: string;
   senderName?: string;
 }
-export type SmtpSenderResult = 'updated' | 'unchanged' | 'no-active-smtp' | 'unsupported-auth';
+export type SmtpSenderResult =
+  'updated' | 'unchanged' | 'no-active-smtp' | 'unsupported-auth' | 'missing-sender';
 
 export interface ZitadelApi {
   /** The first-instance org ("staff"). */
@@ -844,6 +845,8 @@ const ProviderList = z.object({
             plain: z.object({}).optional(),
             xoauth2: z.unknown().optional(),
           })
+          // Kept, so that an auth type this client does not know is seen and the provider left alone.
+          .loose()
           .optional(),
       }),
     )
@@ -1644,13 +1647,23 @@ export class ZitadelClient
       await this.transport.post(ENDPOINTS.listEmailProviders, {}),
       'ListEmailProviders',
     );
-    const active = list.result.find((provider) => provider.state === 'EMAIL_PROVIDER_ACTIVE');
+    const actives = list.result.filter((provider) => provider.state === 'EMAIL_PROVIDER_ACTIVE');
+    if (actives.length > 1) {
+      throw new Error(
+        `ListEmailProviders: ${actives.length} active providers (${actives.map((p) => p.id).join(', ')}); ` +
+          'ZITADEL keeps one active, so the sender is left alone',
+      );
+    }
+    const active = actives[0];
     if (!active?.smtp) return 'no-active-smtp';
     const { smtp } = active;
-    if (smtp.xoauth2 !== undefined) return 'unsupported-auth';
+    // Only `plain` or `none` is written back as it is; anything else (xoauth2, a future type) could change.
+    if (smtp.xoauth2 !== undefined || (!smtp.plain && !smtp.none)) return 'unsupported-auth';
     const senderAddress = sender.senderAddress ?? smtp.senderAddress;
     const senderName = sender.senderName ?? smtp.senderName;
     if (senderAddress === smtp.senderAddress && senderName === smtp.senderName) return 'unchanged';
+    // ZITADEL's update requires both; a first-instance provider can have an empty name.
+    if (!senderAddress || !senderName) return 'missing-sender';
     await this.transport.put(ENDPOINTS.updateEmailProviderSmtp(active.id), {
       id: active.id,
       description: active.description,
@@ -1660,7 +1673,7 @@ export class ZitadelClient
       host: smtp.host,
       user: smtp.user,
       replyToAddress: smtp.replyToAddress,
-      ...(smtp.plain ? { plain: {} } : smtp.none ? { none: {} } : {}),
+      ...(smtp.plain ? { plain: {} } : { none: {} }),
     });
     return 'updated';
   }
