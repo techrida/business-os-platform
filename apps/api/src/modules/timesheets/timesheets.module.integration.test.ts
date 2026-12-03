@@ -296,7 +296,7 @@ describe('TimesheetsController over HTTP', () => {
     }
   });
 
-  it('never offers a hidden user (the first-instance admin) in the cost rate people picker', async () => {
+  it('lists a hidden user (the first-instance admin) flagged hidden, so their rate card stays reachable', async () => {
     const { rows } = await h.db.execute<{ idp_org_id: string }>(
       sql`SELECT idp_org_id FROM app.users WHERE id = ${h.U.fin}`,
     );
@@ -308,9 +308,9 @@ describe('TimesheetsController over HTTP', () => {
     h.as(h.U.fin, 'finance');
     const res = await request(baseUrl).get('/v1/timesheets/cost-rates/people');
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    const ids = (res.body as { userId: string }[]).map((person) => person.userId);
-    expect(ids).toContain(h.U.emp);
-    expect(ids).not.toContain(hidden.userId);
+    const people = res.body as { userId: string; hidden?: boolean }[];
+    expect(people.find((p) => p.userId === h.U.emp)).not.toHaveProperty('hidden');
+    expect(people.find((p) => p.userId === hidden.userId)).toMatchObject({ hidden: true });
   });
 
   it('refuses the cost rate people picker without cost_rate.read', async () => {

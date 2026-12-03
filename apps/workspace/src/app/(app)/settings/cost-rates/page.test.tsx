@@ -95,6 +95,21 @@ it('opens the selected person’s rates using live read grants, not the session 
   expect(mocks.listCostRates).toHaveBeenCalledWith(expect.anything(), personId);
 });
 
+it('PROD-U31: opens a hidden person’s existing rate card from a direct link', async () => {
+  grants('cost_rate.read');
+  mocks.apiFetch.mockImplementation((_session: unknown, path: string) =>
+    path === '/v1/timesheets/cost-rates/people'
+      ? Promise.resolve(
+          Response.json([{ userId: personId, displayName: 'Setup Admin', role: null, hidden: true }]),
+        )
+      : Promise.reject(new Error(`Unexpected request: ${path}`)),
+  );
+  const html = renderToStaticMarkup(await Page(query()));
+  expect(html).toContain('Setup Admin');
+  expect(html).toContain('No rates yet');
+  expect(mocks.listCostRates).toHaveBeenCalledWith(expect.anything(), personId);
+});
+
 it('renders access errors inline, not as an error page', async () => {
   grants('cost_rate.read');
   mocks.listCostRates.mockRejectedValue(new ApiError(403, 'Denied'));
