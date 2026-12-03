@@ -2131,6 +2131,24 @@ describe('main after a finalize', () => {
     expect(await new DevDir(runtime).read(STATE_FILE)).toBe(state);
   });
 
+  it('still records the first-instance admin on the staff org after a finalize, from the state file (PROD-U29)', async () => {
+    const state = renderEnv({
+      FIRST_INSTANCE_ADMIN_USER_ID: 'user-1',
+      FINALIZED_AT: NOW.toISOString(),
+    });
+    const { runtime, lines } = await withoutAdminPat(state);
+    await new DevDir(runtime).write('zitadel.env', renderEnv({ ZITADEL_STAFF_ORG_ID: STAFF }));
+    vi.stubEnv('DATABASE_MIGRATE_URL', 'postgres://owner@db/bos');
+    const record = vi
+      .spyOn(bootstrapProd.PgProdStore.prototype, 'recordFirstInstanceAdmin')
+      .mockResolvedValue(true);
+
+    await expect(main(['--finalize'])).resolves.toBeUndefined();
+
+    expect(record).toHaveBeenCalledWith(STAFF, 'user-1', expect.any(String));
+    expect(lines.join('\n')).toMatch(/recorded first-instance admin user-1 on the staff org/);
+  });
+
   it('refuses a plain bootstrap run after finalize, so a forgotten admin.pat during renewal is not read as success', async () => {
     const state = renderEnv({
       FIRST_INSTANCE_ADMIN_USER_ID: 'user-1',
