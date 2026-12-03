@@ -754,10 +754,17 @@ describe('An invited person who set up a way to sign in is no longer invited', (
   });
 
   it.each([
-    ['flagged for an identity review', () => (store.users[0]!.identityReviewRequired = true)],
+    [
+      'flagged for an identity review',
+      (): void => {
+        store.users[0]!.identityReviewRequired = true;
+      },
+    ],
     [
       'whose invite has not committed',
-      () => store.cursors.set('users.invite-pending:z1', 'pending'),
+      (): void => {
+        store.cursors.set('users.invite-pending:z1', 'pending');
+      },
     ],
   ] as const)(
     'keeps the row of an enrolled person %s invited, on a sync and a pass',
