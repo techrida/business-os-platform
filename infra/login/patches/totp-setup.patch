@@ -1,5 +1,5 @@
 diff --git a/apps/login/src/app/(login)/otp/[method]/set/page.tsx b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
-index 00a6a9e..7b33190 100644
+index 00a6a9e..536eb7a 100644
 --- a/apps/login/src/app/(login)/otp/[method]/set/page.tsx
 +++ b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
 @@ -6,12 +6,19 @@ import { RestartSignIn } from "@/components/restart-sign-in";
@@ -94,6 +94,14 @@ index 00a6a9e..7b33190 100644
            <div>
              <TotpRegister
                uri={totpResponse.uri as string}
+@@ -167,6 +200,7 @@ export default async function Page(props: {
+               organization={organization}
+               checkAfter={checkAfter === "true"}
+               loginSettings={loginSettings}
++              urlToContinue={urlToContinue}
+             ></TotpRegister>
+           </div>
+         ) : session && !error && (method === "email" || method === "sms") ? (
 diff --git a/apps/login/src/components/copy-to-clipboard.tsx b/apps/login/src/components/copy-to-clipboard.tsx
 index 1d0fcc1..8d4812d 100644
 --- a/apps/login/src/components/copy-to-clipboard.tsx
@@ -127,6 +135,75 @@ index 1d0fcc1..8d4812d 100644
      </div>
    );
  }
+diff --git a/apps/login/src/components/totp-register.tsx b/apps/login/src/components/totp-register.tsx
+index 8c543b8..ef24208 100644
+--- a/apps/login/src/components/totp-register.tsx
++++ b/apps/login/src/components/totp-register.tsx
+@@ -6,6 +6,7 @@ import { handleServerActionResponse } from "@/lib/client-utils";
+ import { useSettledAction } from "@/lib/settled-action";
+ import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
+ import { useTranslations } from "next-intl";
++import Link from "next/link";
+ import { useRouter } from "next/navigation";
+ import { QRCodeSVG } from "qrcode.react";
+ import { useId, useRef, useState } from "react";
+@@ -30,10 +31,22 @@ type Props = {
+   organization?: string;
+   checkAfter?: boolean;
+   loginSettings?: LoginSettings;
++  urlToContinue?: string;
+ };
+-export function TotpRegister({ uri, secret, loginName, sessionId, requestId, organization, checkAfter, loginSettings }: Props) {
++export function TotpRegister({
++  uri,
++  secret,
++  loginName,
++  sessionId,
++  requestId,
++  organization,
++  checkAfter,
++  loginSettings,
++  urlToContinue,
++}: Props) {
+   const [error, setError] = useState<string>("");
+   const [loading, setLoading] = useState<boolean>(false);
++  const [alreadySetUp, setAlreadySetUp] = useState(false);
+   const router = useRouter();
+   const runAction = useSettledAction();
+   const verifying = useRef(false);
+@@ -88,6 +101,11 @@ export function TotpRegister({ uri, secret, loginName, sessionId, requestId, org
+ 
+     try {
+       const response = await runAction(() => verifyTOTP(values.code, loginName, organization));
++      // Back can restore this form from Next's client router cache after the factor became active
++      if (response && "alreadySetUp" in response && response.alreadySetUp) {
++        setAlreadySetUp(true);
++        return;
++      }
+       if (response && "error" in response && response.error) {
+         fail(response.error);
+         return;
+@@ -126,6 +144,20 @@ export function TotpRegister({ uri, secret, loginName, sessionId, requestId, org
+   const submit = handleSubmit(continueWithCode);
+   const setupKey = secret.replace(/\s+/g, "");
+ 
++  if (alreadySetUp) {
++    return (
++      <div className="bos-stack">
++        <p className="ztdl-p">{t("set.alreadySetUp")}</p>
++        <div className="bos-step-actions">
++          {/* no prefetch: prefetching /login?authRequest= could finish the auth request */}
++          <Link href={urlToContinue ?? "/accounts"} prefetch={false} className="bos-btn bos-btn--primary">
++            {t("set.submit")}
++          </Link>
++        </div>
++      </div>
++    );
++  }
++
+   return (
+     <div className="bos-totp">
+       {uri && (
 diff --git a/apps/login/src/i18n/request.ts b/apps/login/src/i18n/request.ts
 index b8c4926..b828610 100644
 --- a/apps/login/src/i18n/request.ts
