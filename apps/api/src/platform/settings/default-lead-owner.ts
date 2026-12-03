@@ -71,11 +71,11 @@ export async function defaultLeadOwnerCandidates(
   const out: SettingsPerson[] = candidates
     .filter((candidate) => candidate.selectable || candidate.userId === head)
     .map((candidate) => ({
-    userId: candidate.userId,
-    displayName: shownName(candidate.displayName),
-    role: candidate.role,
-    ...(candidate.userId === head ? { salesHead: true } : {}),
-  }));
+      userId: candidate.userId,
+      displayName: shownName(candidate.displayName),
+      role: candidate.role,
+      ...(candidate.userId === head ? { salesHead: true } : {}),
+    }));
   return out.sort(
     (a, b) => a.displayName.localeCompare(b.displayName) || a.userId.localeCompare(b.userId),
   );

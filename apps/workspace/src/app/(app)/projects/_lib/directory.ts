@@ -32,11 +32,11 @@ export async function projectPeople(session: Session): Promise<MemberOption[]> {
     return directory.people
       .filter((person) => person.hidden !== true)
       .map((person) => ({
-      id: person.userId,
-      name: person.name,
-      role: [person.jobTitle, person.department].filter(Boolean).join(' · '),
-      group: person.department,
-    }));
+        id: person.userId,
+        name: person.name,
+        role: [person.jobTitle, person.department].filter(Boolean).join(' · '),
+        group: person.department,
+      }));
   }
 }
 export async function projectCustomers(session: Session) {

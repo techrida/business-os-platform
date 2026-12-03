@@ -100,7 +100,9 @@ it('PROD-U31: opens a hidden person’s existing rate card from a direct link', 
   mocks.apiFetch.mockImplementation((_session: unknown, path: string) =>
     path === '/v1/timesheets/cost-rates/people'
       ? Promise.resolve(
-          Response.json([{ userId: personId, displayName: 'Setup Admin', role: null, hidden: true }]),
+          Response.json([
+            { userId: personId, displayName: 'Setup Admin', role: null, hidden: true },
+          ]),
         )
       : Promise.reject(new Error(`Unexpected request: ${path}`)),
   );

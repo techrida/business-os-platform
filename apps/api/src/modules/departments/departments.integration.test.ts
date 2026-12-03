@@ -1155,7 +1155,9 @@ describe('PROD-U31: a hidden member and the department detail (the head picker l
       })
     ).userId;
     await withTx(db, scope1A, systemActor('test'), (tx) =>
-      tx.execute(sql`UPDATE app.users SET display_name = 'bos-loadtest-approver' WHERE id = ${hidden}`),
+      tx.execute(
+        sql`UPDATE app.users SET display_name = 'bos-loadtest-approver' WHERE id = ${hidden}`,
+      ),
     );
     const detail = AdminDepartmentDetailSchema.parse(
       (await request(baseUrl).get(`/v1/admin/departments/${dept.id}`)).body,
