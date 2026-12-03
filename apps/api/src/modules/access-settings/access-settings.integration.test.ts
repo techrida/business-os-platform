@@ -18,7 +18,13 @@ import {
   type Permission,
   type RoleKey,
 } from '@bos/contracts';
-import { createDepartment, createStaffUser, createTenantWithEntity, leads } from '@bos/db';
+import {
+  createDepartment,
+  createHiddenStaffUser,
+  createStaffUser,
+  createTenantWithEntity,
+  leads,
+} from '@bos/db';
 import {
   ConflictException,
   ForbiddenException,
@@ -680,6 +686,28 @@ describe('AccessSettingsService integration (real Postgres)', () => {
     // Neither checkPerson nor preview writes any audit events.
     const eventsAfter = await env.audit.list(env.scope, { limit: 200 });
     expect(eventsAfter.length).toBe(eventsBefore.length);
+  });
+
+  it('leaves a hidden colleague out of Who can assign, as the owner picker does (PROD-U32)', async () => {
+    const env = await createSeededEnv();
+    const { userId: hiddenId } = await createHiddenStaffUser(appPool, {
+      ...env.scope,
+      idpOrgId: env.idpOrgId,
+      roleKeys: ['sales'],
+      departmentId: env.salesDeptId,
+      hiddenReason: 'first_instance_admin',
+    });
+
+    const report = await env.service.checkPerson(env.scope, env.salesStaffAId);
+    const leadsRow = report.areas.find((a) => a.area === 'leads');
+    const assignableIds = (leadsRow?.assignablePeople ?? []).map((p) => p.userId);
+    expect(assignableIds).toContain(env.salesStaffBId);
+    expect(assignableIds).not.toContain(hiddenId);
+    expect(leadsRow?.assignableCount).toBe(assignableIds.length);
+
+    // The hidden person can still be checked: hiding narrows the choice lists, not what they may do.
+    const own = await env.service.checkPerson(env.scope, hiddenId);
+    expect(own.areas.find((a) => a.area === 'leads')?.scope).toBe('own');
   });
 
   it('invalidates RoleCache immediately on save so the next request sees the new scope (Spec 7.6)', async () => {
