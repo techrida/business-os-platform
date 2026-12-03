@@ -142,7 +142,7 @@ index deb0964..974dbd7 100644
  
    test("should display translated fallback error when OTP challenge request rejects", async () => {
 diff --git i/apps/login/src/components/totp-register.test.tsx w/apps/login/src/components/totp-register.test.tsx
-index 3acced1..9ee6710 100644
+index 3acced1..1fb755f 100644
 --- i/apps/login/src/components/totp-register.test.tsx
 +++ w/apps/login/src/components/totp-register.test.tsx
 @@ -1,9 +1,19 @@
@@ -168,7 +168,7 @@ index 3acced1..9ee6710 100644
  }));
  
  vi.mock("next-intl", () => ({
-@@ -19,15 +29,121 @@ vi.mock("@/lib/actions/flow", () => ({
+@@ -19,15 +29,145 @@ vi.mock("@/lib/actions/flow", () => ({
    completeFlowOrGetUrl: vi.fn(),
  }));
  
@@ -206,6 +206,30 @@ index 3acced1..9ee6710 100644
 +    expect(verifyTOTP).toHaveBeenCalledExactlyOnceWith("000123", "person", "org");
 +    expect(updateOrCreateSession).not.toHaveBeenCalled();
 +    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
++  });
++
++  test("keeps the check page on the session the setup ran on", async () => {
++    // without the sessionId the check page picks the most recent session for the login name, which another tab may
++    // have replaced, while it keeps this tab's requestId
++    vi.mocked(verifyTOTP).mockResolvedValueOnce({} as any);
++
++    render(
++      <TotpRegister
++        uri="otpauth://totp/test"
++        secret="SECRET"
++        loginName="person"
++        organization="org"
++        sessionId="session-1"
++        requestId="oidc_1"
++        checkAfter
++      />,
++    );
++    fireEvent.submit(enterCode("000123").form!);
++
++    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
++    expect(push).toHaveBeenCalledWith(
++      "/otp/time-based?loginName=person&sessionId=session-1&requestId=oidc_1&organization=org",
++    );
 +  });
 +
 +  // the factor is active once the enrolment succeeded: the setup form would only be refused (AlreadyReady) on a retry
