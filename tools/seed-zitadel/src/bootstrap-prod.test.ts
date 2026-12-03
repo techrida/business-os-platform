@@ -82,6 +82,7 @@ interface FakeOrgPolicy {
   mfaInitSkipLifetime: string | undefined;
   privateReset: boolean;
   secondFactors: string[];
+  defaultRedirectUri?: string;
 }
 type FakeUser = UserInfo & { orgId: string; username: string };
 
@@ -350,7 +351,9 @@ class FakeProdZitadel implements ProdApi {
       policy &&
       policy.forceMfa === patch.forceMfa &&
       policy.allowRegister === patch.allowRegister &&
-      policy.mfaInitSkipLifetime === patch.mfaInitSkipLifetime
+      policy.mfaInitSkipLifetime === patch.mfaInitSkipLifetime &&
+      (patch.defaultRedirectUri === undefined ||
+        policy.defaultRedirectUri === patch.defaultRedirectUri)
     ) {
       return Promise.resolve(false);
     }
@@ -360,6 +363,9 @@ class FakeProdZitadel implements ProdApi {
       forceMfa: patch.forceMfa,
       allowRegister: patch.allowRegister,
       mfaInitSkipLifetime: patch.mfaInitSkipLifetime,
+      ...(patch.defaultRedirectUri === undefined
+        ? {}
+        : { defaultRedirectUri: patch.defaultRedirectUri }),
     });
     return Promise.resolve(true);
   }
@@ -738,6 +744,35 @@ describe('runProdBootstrap', () => {
       privateReset: true,
       secondFactors: ['SECOND_FACTOR_TYPE_OTP'],
     });
+  });
+
+  it('sends sign-ins without an app request to the workspace: instance and staff policy defaultRedirectUri', async () => {
+    const { api, deps } = setup();
+    const first = await runProdBootstrap(deps);
+    expect(api.loginPolicy['defaultRedirectUri']).toBe('https://app.bos.techrida.com/');
+    expect(api.orgPolicies.get(STAFF)?.defaultRedirectUri).toBe('https://app.bos.techrida.com/');
+    expect(first.changes).toContain(
+      'login policy: sign-in without an app request continues to https://app.bos.techrida.com/',
+    );
+
+    // Equal: a second run leaves both alone.
+    const mutations = api.mutations;
+    expect((await runProdBootstrap(deps)).changes).toEqual([]);
+    expect(api.mutations).toBe(mutations);
+
+    // Missing or different (an instance from before this setting): the post-upgrade rerun sets it.
+    api.loginPolicy = { ...api.loginPolicy, defaultRedirectUri: 'https://old.example.com/' };
+    const staff = api.orgPolicies.get(STAFF)!;
+    api.orgPolicies.set(STAFF, { ...staff, defaultRedirectUri: undefined });
+    const rerun = await runProdBootstrap(deps);
+    expect(api.loginPolicy['defaultRedirectUri']).toBe('https://app.bos.techrida.com/');
+    expect(api.orgPolicies.get(STAFF)?.defaultRedirectUri).toBe('https://app.bos.techrida.com/');
+    expect(rerun.changes).toEqual(
+      expect.arrayContaining([
+        'login policy: sign-in without an app request continues to https://app.bos.techrida.com/',
+        'staff login policy: forceMfa on, MFA setup not skippable, no self-registration',
+      ]),
+    );
   });
 
   it('turns forceMfa on for a staff org policy that was made custom before it', async () => {
