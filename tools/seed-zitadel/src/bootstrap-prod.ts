@@ -862,6 +862,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   const tenancy: TenancySeed = {
     entity: deps.entity ?? SEED_ENTITY,
     idpOrgs: [{ zitadelOrgId: staffOrgId, kind: 'staff', name: STAFF_IDP_ORG_NAME, party: null }],
+    ...(firstInstanceAdminUserId ? { staffFirstInstanceAdminId: firstInstanceAdminUserId } : {}),
   };
   const dbChanges = await store.upsertTenancy(tenancy, correlationId);
   if (dbChanges > 0) changed(`upserted ${dbChanges} tenancy row(s) (entity, staff idp_org)`);
@@ -1346,6 +1347,33 @@ export function smtpSenderFromEnv(env: NodeJS.ProcessEnv): { smtpSender?: SmtpSe
   };
 }
 
+/**
+ * An install finalized before the app hid the first-instance admin (PROD-U29) records it on the staff org now: from the
+ * id in STATE_FILE and the staff org in zitadel.env, with no ZITADEL call. Skipped when either or the database URL is
+ * missing.
+ */
+async function recordFirstInstanceAdminAfterFinalize(
+  files: DevFiles,
+  state: Readonly<Record<string, string>>,
+  databaseUrl: string | undefined,
+): Promise<void> {
+  const adminId = state[STATE_FIRST_INSTANCE_ADMIN];
+  const staffOrgId = parseEnv(await files.read('zitadel.env'))['ZITADEL_STAFF_ORG_ID'];
+  if (!adminId || !staffOrgId || !databaseUrl) {
+    const missing = [
+      adminId ? null : `${STATE_FIRST_INSTANCE_ADMIN} in the state file`,
+      staffOrgId ? null : 'ZITADEL_STAFF_ORG_ID in zitadel.env',
+      databaseUrl ? null : 'DATABASE_MIGRATE_URL',
+    ].filter((m) => m !== null);
+    console.warn(`first-instance admin not recorded: no ${missing.join(', ')}`);
+    return;
+  }
+  const store = PgProdStore.fromUrl(databaseUrl);
+  if (await store.recordFirstInstanceAdmin(staffOrgId, adminId, randomUUID())) {
+    console.log(`recorded first-instance admin ${adminId} on the staff org`);
+  }
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing environment variable ${name}`);
@@ -1384,8 +1412,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       if (state[STATE_FINALIZED]) {
         console.log(
           `already finalized (${STATE_FINALIZED}=${state[STATE_FINALIZED]} in ${STATE_FILE}): ` +
-            `${patFile} was deleted by that finalize, so there is nothing left to do`,
+            `${patFile} was deleted by that finalize, so there is nothing left to do in ZITADEL`,
         );
+        await recordFirstInstanceAdminAfterFinalize(files, state, env['DATABASE_MIGRATE_URL']);
         return;
       }
       throw new Error(

@@ -421,7 +421,8 @@ export class ZitadelAdminClient {
    * One page of the org's users, sorted by creation date ascending so offsets stay stable while
    * users are added (new users land at the end). The sort is sent explicitly: without it ZITADEL
    * orders by its own default and an offset walk can skip or repeat users. A short page (fewer rows
-   * than asked) is the last one.
+   * than asked) is the last one. Service (machine) users are listed too: the sync writes their rows hidden, and keeps
+   * their roles, since one may approve (the QA seed's bos-loadtest-approver).
    */
   async listUsers(zitadelOrgId: string, cursor?: string | null): Promise<ZitadelUserPage> {
     const offset = cursor && /^\d+$/.test(cursor) ? Number(cursor) : 0;
