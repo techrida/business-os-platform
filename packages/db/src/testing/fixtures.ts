@@ -220,6 +220,29 @@ export async function createStaffUser(
 }
 
 /**
+ * A createStaffUser row the users sync has hidden (app.users.hidden_reason, 0235). A `service_account` row has no
+ * email, as the mirror writes a ZITADEL service user; a `first_instance_admin` keeps the address of the person.
+ */
+export async function createHiddenStaffUser(
+  pool: FixturePool,
+  options: Parameters<typeof createStaffUser>[1] & {
+    hiddenReason: 'service_account' | 'first_instance_admin';
+  },
+): Promise<{ userId: string }> {
+  const { tenantId, organizationId, hiddenReason } = options;
+  const { userId } = await createStaffUser(pool, options);
+  await inFixtureTx(pool, { tenantId, organizationId }, (client) =>
+    client.query(
+      `UPDATE app.users SET hidden_reason = $2,
+         email = CASE WHEN $2 = 'service_account' THEN NULL ELSE email END
+       WHERE id = $1`,
+      [userId, hiddenReason],
+    ),
+  );
+  return { userId };
+}
+
+/**
  * An active portal user under a customer or vendor IdP org (see createParty). Portal users have no membership:
  * the request's entity falls back to the tenant's default entity, which is also what the write is audited under.
  */

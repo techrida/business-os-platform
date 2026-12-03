@@ -83,8 +83,12 @@ export interface MemberPickerProps {
   invalid?: boolean;
   disabled?: boolean;
   onBlurEmpty?: () => void;
-  /** The person an empty value stands for (a default applied elsewhere): shown while nothing is chosen. */
-  emptyStandsFor?: string | undefined;
+  /**
+   * The person an empty value stands for (a default applied elsewhere): shown while nothing is chosen. An id names
+   * one of `people`; a person given whole is shown closed only and never offered (a hidden user).
+   */
+  emptyStandsFor?:
+    string | { id: string; name: string; role?: string | null | undefined } | undefined;
   inputRef?: Ref<HTMLInputElement>;
   className?: string;
 }
@@ -153,7 +157,18 @@ export function MemberPicker({
       {...(required ? { required } : {})}
       {...(invalid ? { invalid } : {})}
       {...(disabled ? { disabled } : {})}
-      {...(emptyStandsFor ? { emptyStandsFor } : {})}
+      {...(emptyStandsFor
+        ? {
+            emptyStandsFor:
+              typeof emptyStandsFor === 'string'
+                ? emptyStandsFor
+                : {
+                    id: emptyStandsFor.id,
+                    label: emptyStandsFor.name,
+                    description: emptyStandsFor.role ?? undefined,
+                  },
+          }
+        : {})}
       {...(onBlurEmpty ? { onBlurEmpty } : {})}
       {...(inputRef ? { inputRef } : {})}
       {...(className ? { className } : {})}

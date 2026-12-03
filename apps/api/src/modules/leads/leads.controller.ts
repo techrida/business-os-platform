@@ -4,6 +4,7 @@
 // convert/lead-convert.controller.ts.
 import {
   CreateLeadBodySchema,
+  type LeadCreateOwners,
   type LeadDto,
   type LeadOwnerOption,
   LeadStageChangeBodySchema,
@@ -61,13 +62,13 @@ export class LeadsController {
   }
 
   /**
-   * 200 with the LeadOwnerOption[] the caller may hand a lead to under the assignment rule (`?context=create` for the
-   * new-lead form, else `reassign`): exactly whom create and PATCH accept. Declared before ':id' so "owners" is never
-   * read as an id.
+   * 200 with the LeadOwnerOption[] the caller may hand a lead to under the assignment rule, or with `?context=create`
+   * (the new-lead form) the LeadCreateOwners: those options and the person an ownerless lead goes to. Exactly whom
+   * create and PATCH accept. Declared before ':id' so "owners" is never read as an id.
    */
   @Get('owners')
   @Can('crm.lead.write')
-  owners(@Query() query: unknown): Promise<LeadOwnerOption[]> {
+  owners(@Query() query: unknown): Promise<LeadOwnerOption[] | LeadCreateOwners> {
     return this.leads.owners(parseOr400(LeadOwnersQuerySchema, query).context);
   }
 

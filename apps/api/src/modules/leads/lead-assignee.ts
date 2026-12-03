@@ -23,13 +23,14 @@ import {
 } from '@bos/contracts';
 import { idpOrgs, userEntities, userRoles, users } from '@bos/db';
 import { BadRequestException } from '@nestjs/common';
-import { and, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/can';
 import type { RoleCache } from '../../platform/authz/role-cache';
 import type { DbTransaction } from '../../platform/db/tx';
 import { loadAssignmentConfig, toAssignmentRuleConfig } from '../access-settings/assignment-config';
 import { departmentNames, roleLine } from '../../platform/users/person-role';
+import { selectableUser } from '../../platform/users/selectable';
 import { type AssignmentRuleConfig, decideAssignment } from './lead-assignment-rule';
 
 type EntityScope = { tenantId: string; organizationId: string };
@@ -38,7 +39,7 @@ const ROLE_KEY_SET: ReadonlySet<string> = new Set(ROLE_KEYS);
 
 /**
  * The active staff members of the acting entity (one of them when `userId` is named), with the roles, department
- * and level of their membership in it.
+ * and level of their membership in it, and whether a picker may offer them (selectable.ts).
  */
 export function activeStaffOfEntity(tx: DbTransaction, scope: EntityScope, userId?: string) {
   const filters: SQL[] = [eq(users.tenantId, scope.tenantId), eq(users.status, 'active')];
@@ -46,6 +47,7 @@ export function activeStaffOfEntity(tx: DbTransaction, scope: EntityScope, userI
   return tx
     .select({
       userId: users.id,
+      selectable: sql<boolean>`${selectableUser()}`,
       displayName: users.displayName,
       email: users.email,
       avatarDocumentId: users.avatarDocumentId,
@@ -81,6 +83,11 @@ export interface AssignmentCandidate extends AssignmentParty {
   avatarDocumentId: string | null;
   /** What a picker shows after the name: job title and department (BOS-UI-001). */
   role?: string | null;
+  /**
+   * False for a hidden user (a service user, the first-instance admin): still eligible, so routing and checks by id
+   * take them, but a picker offers them only as the person a default already names.
+   */
+  selectable: boolean;
 }
 
 /**
@@ -134,6 +141,7 @@ export async function loadAssignmentParties(
     displayName: row.displayName,
     email: row.email,
     avatarDocumentId: row.avatarDocumentId,
+    selectable: row.selectable,
     role: roleLine(
       row.jobTitle,
       row.departmentId === null ? null : (deptNames.get(row.departmentId) ?? null),
@@ -283,7 +291,8 @@ export async function assertAssignable(
 /**
  * The people the caller may hand this work to, in directory order: what an owner or assignee picker lists, and
  * exactly whom `assertAssignable` accepts for the owner (the rule's `assignableTargets`, narrowed to those who can
- * read the subject and, when the check names one, hold the owner write).
+ * read the subject and, when the check names one, hold the owner write). Hidden users are in it, each with
+ * `selectable: false`: routing (the ownerless-lead fallback) takes them, and a picker leaves them out.
  */
 export async function assignableParties(
   tx: DbTransaction,

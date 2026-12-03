@@ -61,6 +61,7 @@ function memoryStore(start: DuePromise | undefined) {
           level: 'staff' as const,
           email: null,
           avatarDocumentId: null,
+          selectable: true,
         })),
       ),
     ),
@@ -181,6 +182,46 @@ describe('PaymentPromiseSweeper', () => {
     const kept = memoryStore(due({ invoiceOpen: false }));
     const b = sweeperWith(kept.store);
     await b.sweeper.sweep();
+    expect(b.notify.notifyUser).not.toHaveBeenCalled();
+  });
+
+  it('never gives the call to a hidden user: the next Finance member, else nobody (PROD-U32)', async () => {
+    const HIDDEN = 'u-hidden-finance';
+    const row = (
+      userId: string,
+      roleKeys: ('finance' | 'accountant')[],
+      displayName: string,
+      selectable: boolean,
+    ) => ({
+      userId,
+      roleKeys,
+      displayName,
+      departmentId: null,
+      level: 'staff' as const,
+      email: null,
+      avatarDocumentId: null,
+      selectable,
+    });
+
+    // A hidden Finance member who sorts first by name is passed over for the next one.
+    const first = memoryStore(due());
+    vi.mocked(first.store.staff).mockResolvedValueOnce([
+      row(RECORDER, ['accountant'], 'Asha', true),
+      row(HIDDEN, ['finance'], 'Aaron', false),
+      row(FINANCE_B, ['finance'], 'Bina', true),
+    ]);
+    const a = sweeperWith(first.store);
+    await a.sweeper.sweep();
+    expect(first.calls[0]?.assigneeUserId).toBe(FINANCE_B);
+
+    // A hidden recorder who holds Finance keeps nothing, and with no one else the call has no assignee.
+    const recorder = memoryStore(due({ recordedByUserId: HIDDEN }));
+    vi.mocked(recorder.store.staff).mockResolvedValueOnce([
+      row(HIDDEN, ['finance'], 'Aaron', false),
+    ]);
+    const b = sweeperWith(recorder.store);
+    await b.sweeper.sweep();
+    expect(recorder.calls[0]?.assigneeUserId).toBeNull();
     expect(b.notify.notifyUser).not.toHaveBeenCalled();
   });
 

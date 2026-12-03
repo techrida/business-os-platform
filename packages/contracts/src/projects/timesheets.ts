@@ -236,6 +236,11 @@ export const CostRatePersonDtoSchema = z.strictObject({
   userId: p5Id,
   displayName: z.string(),
   role: z.string().nullable(),
+  /**
+   * A hidden user (a service user, the first-instance admin): listed so their existing rate card stays reachable,
+   * never offered in the person picker. Absent for everyone else.
+   */
+  hidden: z.literal(true).optional(),
 });
 export type CostRatePersonDto = z.infer<typeof CostRatePersonDtoSchema>;
 

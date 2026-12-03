@@ -4,6 +4,7 @@ import {
   EVIDENCE_POLICIES,
   SETTING_DEFAULTS,
   type EvidencePolicy,
+  type DefaultLeadOwnerPeople,
   type SettingKey,
   type SettingsPerson,
 } from '@bos/contracts';
@@ -36,25 +37,34 @@ function defaultLabel(key: SettingKey, kind: FieldKind): string {
 
 type Option = { value: string; label: string };
 
+const member = (p: SettingsPerson) => ({
+  id: p.userId,
+  name: p.displayName || 'Unnamed user',
+  role: p.role ?? null,
+});
+
 /**
  * The people a `person` field offers, by name and role as the API sends them, and the Sales head an unset value
- * stands for. A saved person the list no longer holds stays in the box under a plain label, so the field never shows
- * the Sales head while the stored value names someone else; the API hands such leads to the Sales head.
+ * stands for. A saved person the options leave out stays in the box: by name when new leads still go to them (a
+ * hidden user), else under a plain label, so the field never shows the Sales head while the stored value names
+ * someone else; the API hands such leads to the Sales head.
  */
 function personFields(
-  people: readonly SettingsPerson[],
+  people: DefaultLeadOwnerPeople,
   saved: unknown,
-): Pick<FieldSpec, 'people' | 'salesHeadId' | 'unavailablePerson'> {
-  const head = people.find((p) => p.salesHead === true);
+): Pick<FieldSpec, 'people' | 'salesHead' | 'unavailablePerson'> {
+  const unlisted =
+    typeof saved === 'string' && saved !== '' && !people.options.some((p) => p.userId === saved);
   return {
-    people: people.map((p) => ({
-      id: p.userId,
-      name: p.displayName || 'Unnamed user',
-      role: p.role ?? null,
-    })),
-    ...(head ? { salesHeadId: head.userId } : {}),
-    ...(typeof saved === 'string' && saved !== '' && !people.some((p) => p.userId === saved)
-      ? { unavailablePerson: { id: saved, name: 'Unavailable person (Sales head is used)' } }
+    people: people.options.map(member),
+    ...(people.fallback ? { salesHead: member(people.fallback) } : {}),
+    ...(unlisted
+      ? {
+          unavailablePerson:
+            people.current?.userId === saved
+              ? member(people.current)
+              : { id: saved, name: 'Unavailable person (Sales head is used)' },
+        }
       : {}),
   };
 }
@@ -69,7 +79,7 @@ function optionsFor(kind: FieldKind): Option[] | undefined {
 function toSpec(
   key: SettingKey,
   current: SettingCurrent,
-  people: readonly SettingsPerson[],
+  people: DefaultLeadOwnerPeople,
 ): FieldSpec {
   const copy = SETTING_COPY[key];
   if (copy === undefined) throw new Error(`No settings copy for ${key}`);
@@ -98,11 +108,11 @@ function toSpec(
 export async function loadFields(
   session: Session,
   keys: readonly SettingKey[],
-  people?: () => Promise<readonly SettingsPerson[]>,
+  people?: () => Promise<DefaultLeadOwnerPeople>,
 ): Promise<Section<FieldSpec[]>> {
   return section('view these settings', async () => {
     const [list, currents] = await Promise.all([
-      people ? people() : Promise.resolve([]),
+      people ? people() : Promise.resolve({ options: [] }),
       Promise.all(keys.map((key) => getSetting(session, key))),
     ]);
     return keys.map((key, i) => toSpec(key, currents[i]!, list));

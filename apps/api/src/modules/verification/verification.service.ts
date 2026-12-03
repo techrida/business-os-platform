@@ -57,6 +57,7 @@ import {
 } from '../../platform/documents/documents.ports';
 import { assertNotInfected, DocumentsService } from '../../platform/documents/documents.service';
 import { searchPage } from '../../platform/list';
+import { SELECTABLE_U } from '../../platform/users/selectable';
 import { CustomerPartyOwner } from './customer-party-owner';
 import {
   PartyOwnerRegistry,
@@ -461,7 +462,8 @@ export class VerificationService implements OnModuleInit {
   }
 
   /**
-   * Name active staff who can open the files and review any case in this entity: verification.review and
+   * Name active staff who can open the files and review any case in this entity, hidden users left out
+   * (selectable.ts; they may still review): verification.review and
    * verification.read at scope all. The review grant also opens the case files (the owner policy's
    * readPermission), so documents.read is not required (audit #19: pmo was missing from this list).
    * The grant is read through the role cache, as a request is, so a tenant still on the built-in defaults (no
@@ -482,7 +484,7 @@ export class VerificationService implements OnModuleInit {
       JOIN app.user_roles r ON r.tenant_id = u.tenant_id AND r.user_id = u.id
         AND (e.role_keys IS NULL OR r.role_key = ANY(e.role_keys))
       WHERE u.tenant_id = ${scope.tenantId} AND e.organization_id = ${scope.organizationId}
-        AND u.status = 'active' AND NULLIF(btrim(u.display_name), '') IS NOT NULL
+        AND u.status = 'active' AND NULLIF(btrim(u.display_name), '') IS NOT NULL AND ${SELECTABLE_U}
         AND u.id IS DISTINCT FROM ${submittedBy}::uuid
     `);
     const people = new Map<string, { name: string; level: AccessLevel; roles: RoleKey[] }>();

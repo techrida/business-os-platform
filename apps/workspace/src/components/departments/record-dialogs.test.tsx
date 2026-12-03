@@ -92,6 +92,31 @@ it('retires an empty department without asking where members go', async () => {
   expect(mocks.retire).toHaveBeenCalledExactlyOnceWith(SALES, 3, undefined, []);
 });
 
+it('PROD-U31: asks where hidden members go when they are the only ones left, naming them from the refusal', async () => {
+  const message =
+    'Cannot retire Sales without a destination: it still holds hidden account(s) QA Approver. Choose a department to move them to.';
+  await mount(0);
+  mocks.retire.mockResolvedValueOnce({
+    ok: false,
+    kind: 'invalid',
+    message,
+    fieldErrors: { moveMembersTo: message },
+  });
+  await click(retireButton());
+  await act(() => Promise.resolve());
+  expect(mocks.retire).toHaveBeenLastCalledWith(SALES, 3, undefined, []);
+
+  // The refusal is said in the dialog, at a destination field that now shows.
+  expect(document.body.textContent).toContain(message);
+  expect(document.querySelector('input[name="moveMembersTo"]')).not.toBeNull();
+  expect(retireButton()?.disabled).toBe(true);
+  await choose(document.body, 'moveMembersTo', 'Marketing');
+  await click(retireButton());
+  await act(() => Promise.resolve());
+  expect(mocks.retire).toHaveBeenLastCalledWith(SALES, 3, MARKETING, []);
+  expect(mocks.success).toHaveBeenCalledWith('Sales retired.');
+});
+
 it('shows a notice and reloads the members when someone joined after the dialog opened', async () => {
   const message = 'People in this department changed. Check the updated count and try again.';
   await mount(2);

@@ -19,6 +19,7 @@ import {
   approvalSteps,
   checkTenancy,
   createDepartment,
+  createHiddenStaffUser,
   createStaffUser,
   createTenantWithEntity,
 } from '@bos/db';
@@ -342,6 +343,56 @@ describe('assignment people lookup', () => {
       documentType: null,
     });
     expect(delegation.id).toBeTruthy();
+    await admin.revokeDelegation(delegation.id);
+    await admin.deleteGroup(group.id);
+  });
+});
+
+describe('PROD-U31: a hidden user (service user, first-instance admin) and the approvals pickers', () => {
+  let hidden = '';
+  beforeAll(async () => {
+    hidden = (
+      await createHiddenStaffUser(ownerPool, {
+        ...scope,
+        idpOrgId: staffIdpOrgId,
+        // No role: the lookup lists every active member, and a role would join this user to later routes.
+        hiddenReason: 'service_account',
+      })
+    ).userId;
+  });
+
+  const lookup = async () => {
+    const found: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = await admin.listAssignmentPeople({ limit: 2, after });
+      found.push(...page.items.map((u) => u.id));
+      after = page.nextAfter ?? undefined;
+    } while (after);
+    return found;
+  };
+
+  it('never lists a hidden user in the people lookup', async () => {
+    grants = new Map<Permission, Scope>([['approvals.groups.write', 'all']]);
+    const found = await lookup();
+    expect(found).toContain(U.acc);
+    expect(found).not.toContain(hidden);
+  });
+
+  it('still accepts a hidden user an assignment names: a group member, a delegation', async () => {
+    grants = new Map<Permission, Scope>([
+      ['approvals.groups.write', 'all'],
+      ['approvals.delegations.write', 'all'],
+    ]);
+    const group = await admin.createGroup({ key: `hidden-${randomUUID()}`, name: 'Hidden member' });
+    await admin.addMember(group.id, hidden);
+    const delegation = await admin.createDelegation({
+      fromUserId: U.acc,
+      toUserId: hidden,
+      startsAt: now,
+      endsAt: new Date(now.getTime() + 3_600_000),
+      documentType: null,
+    });
     await admin.revokeDelegation(delegation.id);
     await admin.deleteGroup(group.id);
   });
@@ -2768,5 +2819,30 @@ describe('reads inside a submit or decision transaction', () => {
 
     expect(done.status).toBe('approved');
     expect(guard.touches).toEqual([]);
+  });
+});
+
+// Last in the file: this hidden accountant joins every accountant route the real directory builds after it.
+describe('PROD-U31: a hidden service user that holds the step role (the QA approver)', () => {
+  it('is still routed the step and still approves it', async () => {
+    const approver = (
+      await createHiddenStaffUser(ownerPool, {
+        ...scope,
+        idpOrgId: staffIdpOrgId,
+        roleKeys: ['accountant'],
+        hiddenReason: 'service_account',
+      })
+    ).userId;
+    realDirectory = true;
+    roles.accountant = [U.acc, U.both, approver];
+    const { requestId, status } = await submit();
+    expect(status).toBe('pending');
+    const decided = await act(approver, requestId, { action: 'approve', expectedVersion: 1 });
+    expect(decided.version).toBe(2);
+    expect(await countActions(requestId, 'approve')).toBe(1);
+    const [first] = (
+      await db.select().from(approvalSteps).where(eq(approvalSteps.requestId, requestId))
+    ).filter((s) => s.seq === 1);
+    expect(first?.status).toBe('approved');
   });
 });

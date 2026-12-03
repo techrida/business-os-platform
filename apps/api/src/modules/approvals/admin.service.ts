@@ -37,6 +37,7 @@ import {
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withTx, type Actor, type TxOptions, type TxScope } from '../../platform/db/tx';
 import { departmentNames, roleLine } from '../../platform/users/person-role';
+import { selectableUser } from '../../platform/users/selectable';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { TIMESHEET_ENTRY_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import { APPROVALS_CLOCK, ApprovalsAudit, ApprovalsCaller, type Clock } from './ports';
@@ -225,6 +226,7 @@ export class ApprovalsAdminService {
           eq(users.tenantId, scope.tenantId),
           eq(users.status, 'active'),
           eq(idpOrgs.kind, 'staff'),
+          selectableUser(),
           q.after ? gt(users.id, q.after) : undefined,
         ),
       )

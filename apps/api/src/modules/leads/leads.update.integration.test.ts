@@ -15,6 +15,7 @@ import {
   CreateLeadBodySchema,
   ErrorBodySchema,
   LeadDtoSchema,
+  LeadCreateOwnersSchema,
   LeadOwnerOptionSchema,
 } from '@bos/contracts';
 import {
@@ -659,9 +660,11 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
   const ownerIds = async (query = '') => {
     const res = await request(baseUrl).get(`/v1/leads/owners${query}`);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    return LeadOwnerOptionSchema.array()
-      .parse(res.body)
-      .map((o) => o.userId);
+    const options =
+      query === '?context=create'
+        ? LeadCreateOwnersSchema.parse(res.body).options
+        : LeadOwnerOptionSchema.array().parse(res.body);
+    return options.map((o) => o.userId);
   };
   const assignedNotices = async (leadId: string) => {
     const { rows } = await h.ownerPool.query(
@@ -789,7 +792,7 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
     }
   });
 
-  it('marks in the create owner list the person an ownerless lead goes to, with their role (BOS-UI-001)', async () => {
+  it('names in the create owner list the person an ownerless lead goes to, with their role (BOS-UI-001)', async () => {
     const settings = new SettingsService(h.db);
     const setDefault = (value: string | null) =>
       withTx(h.db, h.scopeA, systemActor('test'), (tx) =>
@@ -798,31 +801,85 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
     const createList = async () => {
       const res = await request(baseUrl).get('/v1/leads/owners?context=create');
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      return LeadOwnerOptionSchema.array().parse(res.body);
+      return LeadCreateOwnersSchema.parse(res.body);
     };
     try {
       await h.actAs(finance);
       // Nothing set: the Sales head, and the list says so.
       let list = await createList();
-      expect(list.filter((o) => o.defaultOwner !== undefined)).toEqual([
-        expect.objectContaining({ userId: salesHead, defaultOwner: 'sales_head' }),
-      ]);
+      expect(list.fallback).toMatchObject({ userId: salesHead, source: 'sales_head' });
       expect((await seed()).ownerUserId).toBe(salesHead);
       // Job title and department read as the memo people list words them.
-      expect(list.find((o) => o.userId === salesHead)?.role).toBe('Sales');
+      expect(list.fallback?.role).toBe('Sales');
 
       // The configured person wins, and the mark follows it: the same person the lead then gets.
       await setDefault(salesPeer);
       list = await createList();
-      expect(list.filter((o) => o.defaultOwner !== undefined)).toEqual([
-        expect.objectContaining({ userId: salesPeer, defaultOwner: 'settings' }),
-      ]);
+      expect(list.fallback).toMatchObject({ userId: salesPeer, source: 'settings' });
       expect((await seed()).ownerUserId).toBe(salesPeer);
 
-      // A caller who keeps the lead themselves gets no mark: nothing is being defaulted for them.
+      // A caller who keeps the lead themselves gets no fallback: nothing is being defaulted for them.
       await h.actAs(salesStaff);
-      expect((await createList()).some((o) => o.defaultOwner !== undefined)).toBe(false);
+      expect((await createList()).fallback).toBeUndefined();
     } finally {
+      await setDefault(null);
+    }
+  });
+
+  it('PROD-U31: still hands an ownerless lead to a hidden default owner or Sales head, named apart from the options', async () => {
+    const settings = new SettingsService(h.db);
+    const setDefault = (value: string | null) =>
+      withTx(h.db, h.scopeA, systemActor('test'), (tx) =>
+        settings.set(tx, 'crm.default_lead_owner', value),
+      );
+    const hide = (userId: string, hidden: boolean) =>
+      withTx(h.db, h.scopeA, sys(), (tx) =>
+        tx
+          .update(users)
+          .set({ hiddenReason: hidden ? 'first_instance_admin' : null })
+          .where(eq(users.id, userId)),
+      );
+    const createList = async () => {
+      const res = await request(baseUrl).get('/v1/leads/owners?context=create');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const body = res.body as { options?: { userId: string }[]; fallback?: unknown };
+      expect(body.options, JSON.stringify(res.body)).toBeInstanceOf(Array);
+      return { ids: (body.options ?? []).map((o) => o.userId), fallback: body.fallback };
+    };
+    try {
+      await h.actAs(finance);
+      // A hidden but eligible configured default owner keeps receiving the leads nobody would own.
+      await setDefault(salesPeer);
+      await hide(salesPeer, true);
+      expect((await seed()).ownerUserId).toBe(salesPeer);
+      // The form names them as the fallback; the options never offer them, so nobody can pick them back.
+      let list = await createList();
+      expect(list.fallback).toEqual({
+        userId: salesPeer,
+        displayName: 'Pia Peer',
+        role: 'Sales',
+        source: 'settings',
+      });
+      expect(list.ids).not.toContain(salesPeer);
+      expect(list.ids).toContain(salesHead);
+
+      // With nothing set, a hidden Sales head is still the fallback, and still not an option.
+      await setDefault(null);
+      await hide(salesHead, true);
+      expect((await seed()).ownerUserId).toBe(salesHead);
+      list = await createList();
+      expect(list.fallback).toEqual({
+        userId: salesHead,
+        displayName: 'Hari Head',
+        role: 'Sales',
+        source: 'sales_head',
+      });
+      expect(list.ids).not.toContain(salesHead);
+      expect(list.ids).not.toContain(salesPeer);
+      expect(list.ids).toContain(salesStaff);
+    } finally {
+      await hide(salesPeer, false);
+      await hide(salesHead, false);
       await setDefault(null);
     }
   });
@@ -1119,5 +1176,41 @@ describe('D50: who a lead may be handed to, under the entity rule and live grant
       new Set([...visible, salesStaff, salesPeer]),
     );
     expect((await filter()).map((o) => o.userId)).not.toContain(h.users.salesB);
+  });
+});
+
+describe('PROD-U31: a hidden user (a service user, the first-instance admin) and the owner pickers', () => {
+  let hidden: string;
+  beforeAll(async () => {
+    hidden = await h.member({ roles: ['sales'], displayName: 'Setup Admin' });
+    await withTx(h.db, h.scopeA, sys(), (tx) =>
+      tx.update(users).set({ hiddenReason: 'first_instance_admin' }).where(eq(users.id, hidden)),
+    );
+  });
+
+  it('is never offered as a lead owner, though they read and write leads', async () => {
+    h.as('boss', 'founder');
+    const ids = (await owners()).map((o) => o.userId);
+    expect(ids).toContain(h.users.salesB);
+    expect(ids).not.toContain(hidden);
+  });
+
+  it('still shows a hidden owner a lead already names, and an edit that keeps them saves', async () => {
+    h.as('boss', 'founder');
+    const lead = await seed({ ownerUserId: h.users.boss });
+    await withTx(h.db, h.scopeA, sys(), (tx) =>
+      tx.update(leads).set({ ownerUserId: hidden }).where(eq(leads.id, lead.id)),
+    );
+    const got = await request(baseUrl).get(`/v1/leads/${lead.id}`);
+    expect(got.status, JSON.stringify(got.body)).toBe(200);
+    const shown = dto(got.body);
+    expect(shown).toMatchObject({ ownerUserId: hidden, ownerName: 'Setup Admin' });
+    const edited = await patch(lead.id, {
+      title: 'Website for Acme, phase 2',
+      ownerUserId: hidden,
+      expectedVersion: shown.version,
+    });
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    expect(dto(edited.body)).toMatchObject({ ownerUserId: hidden, ownerName: 'Setup Admin' });
   });
 });

@@ -24,6 +24,7 @@ import { type SQL, and, eq, sql } from 'drizzle-orm';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { searchPage } from '../list';
 import { type Actor, type TxScope, withTx } from '../db/tx';
+import { SELECTABLE_U } from './selectable';
 import type { MirroredStatus } from './zitadel-admin.client';
 
 /** Either the pool-backed db or an open transaction: both can run a statement. */
@@ -465,8 +466,7 @@ const REOPEN_CANDIDATE = sql`u.status = 'active' AND u.lock_reason IS NULL AND $
 /** Every staff row, hidden ones too: a flag must stay where an admin can resolve it. */
 const STAFF_ROWS = sql`FROM app.users u
   JOIN app.idp_orgs io ON io.id = u.idp_org_id AND io.tenant_id = u.tenant_id AND io.kind = 'staff'`;
-const SHOWN = sql`u.hidden_reason IS NULL`;
-const STAFF_USERS = sql`${STAFF_ROWS} AND ${SHOWN}`;
+const STAFF_USERS = sql`${STAFF_ROWS} AND ${SELECTABLE_U}`;
 
 const DIRECTORY_ORDER = {
   name: sql`lower(coalesce(u.display_name, u.email)) ASC NULLS LAST, u.id`,
@@ -935,10 +935,10 @@ export class SqlUsersStore extends UsersStore {
   async summary(scope: TxScope): Promise<StaffSummary> {
     const [summary] = await rows<StaffSummary>(
       this.db,
-      sql`SELECT (count(*) FILTER (WHERE ${SHOWN}))::int AS total,
-            (count(*) FILTER (WHERE ${SHOWN} AND u.status = 'active'))::int AS active,
-            (count(*) FILTER (WHERE ${SHOWN} AND u.status = 'invited'))::int AS invited,
-            (count(*) FILTER (WHERE ${SHOWN} AND u.status = 'inactive'))::int AS deactivated,
+      sql`SELECT (count(*) FILTER (WHERE ${SELECTABLE_U}))::int AS total,
+            (count(*) FILTER (WHERE ${SELECTABLE_U} AND u.status = 'active'))::int AS active,
+            (count(*) FILTER (WHERE ${SELECTABLE_U} AND u.status = 'invited'))::int AS invited,
+            (count(*) FILTER (WHERE ${SELECTABLE_U} AND u.status = 'inactive'))::int AS deactivated,
             (count(*) FILTER (WHERE u.identity_review_required))::int AS flagged,
             coalesce((SELECT jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name)
                         ORDER BY lower(d.name), d.id)

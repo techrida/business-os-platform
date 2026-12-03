@@ -64,6 +64,7 @@ export class OpportunityOwnersService {
           ...(ownerWrite === undefined ? {} : { ownerWrite }),
         });
         return people
+          .filter((c) => c.selectable)
           .map((c) => ({
             userId: c.userId,
             displayName: c.displayName?.trim() || 'Unnamed user',
@@ -111,7 +112,7 @@ export class OpportunityOwnersService {
             rule: storedAssignmentRule(tx, scope, 'opportunities'),
             subjectRead: 'crm.opportunity.read',
           });
-          for (const { userId } of targets) ids.add(userId);
+          for (const { userId, selectable } of targets) if (selectable) ids.add(userId);
         }
         const named = new Map(
           (await personNames(tx, scope.tenantId, ids)).map((p) => [p.userId, p]),

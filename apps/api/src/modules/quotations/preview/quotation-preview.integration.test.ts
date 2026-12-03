@@ -25,6 +25,7 @@ import {
 } from '@bos/contracts';
 import {
   approvalRequests,
+  createHiddenStaffUser,
   createParty,
   createStaffUser,
   createTenantWithEntity,
@@ -469,5 +470,24 @@ describe('POST /v1/quotations/:id/versions/:vid/preview', () => {
     unknown.lines[0]!.taxCodeId = randomUUID();
     expect((await post(quotationId, versionId, unknown)).status).toBe(400);
     expect((await post(quotationId, versionId, { currency: 'NPR', lines: [] })).status).toBe(400);
+  });
+});
+
+describe('PROD-U31: a hidden user (a service user such as the QA approver) and the approver choice', () => {
+  it('never offers a hidden holder of the first step role as the approver to name', async () => {
+    const hidden = (
+      await createHiddenStaffUser(appPool, {
+        ...scopeA,
+        idpOrgId: staffIdpOrgId,
+        roleKeys: ['accountant'],
+        hiddenReason: 'service_account',
+      })
+    ).userId;
+    roles.accountant = [U.acc, hidden];
+    const { quotationId, versionId } = await seedDraft();
+    const res = await post(quotationId, versionId, bodyOf('50000.00'));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const options = PreviewResultSchema.parse(res.body).approverChoice?.options ?? [];
+    expect(options.map((o) => o.userId)).toEqual([U.acc]);
   });
 });

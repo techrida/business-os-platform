@@ -207,6 +207,30 @@ describe('GET /auth/callback, raced and repeated', () => {
     expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
   });
 
+  // A password reset asked for in one browser and finished from the mail link in another: ZITADEL completes the
+  // first browser's auth request, so its code and state reach a browser that never held the login cookie.
+  it('restarts sign-in once, with no code exchange, when the callback reaches a browser without the login cookie', async () => {
+    const { state } = await startLogin('/orders');
+
+    const res = await callback(`?code=c1&state=${state}`, {});
+
+    expect(res.location).toBe(`${ORIGIN}/auth/login`);
+    expect(res.writes.get('__Host-bos_login_recovery')).toBe('1');
+    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
+    expect(res.writes.get(SESSION_COOKIE)).toBeUndefined();
+    expect(await sessionRecords()).toHaveLength(0);
+  });
+
+  it('shows the error when the restarted sign-in also reaches a browser without the login cookie', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { state } = await startLogin('/orders');
+
+    const res = await callback(`?code=c1&state=${state}`, { '__Host-bos_login_recovery': '1' });
+
+    expect(res.location).toBe(`${ORIGIN}/auth/error?code=callback_failed`);
+    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
+  });
+
   it('still shows the error for an IdP error, even to a signed-in browser', async () => {
     const sessionId = await createSession({
       sub: 'user-1',

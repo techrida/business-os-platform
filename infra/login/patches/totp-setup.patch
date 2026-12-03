@@ -1,0 +1,277 @@
+diff --git a/apps/login/src/app/(login)/otp/[method]/set/page.tsx b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
+index 00a6a9e..e35cd5b 100644
+--- a/apps/login/src/app/(login)/otp/[method]/set/page.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
+@@ -6,12 +6,19 @@ import { RestartSignIn } from "@/components/restart-sign-in";
+ import { TotpRegister } from "@/components/totp-register";
+ import { Translated } from "@/components/translated";
+ import { UserAvatar } from "@/components/user-avatar";
+-import { getSetupAuthorizationError, setupErrorTranslationKey, SetupMethod } from "@/lib/server/enrollment-guard";
++import {
++  getSetupAuthorizationError,
++  SECOND_FACTOR_REQUIRED_ERROR,
++  setupErrorTranslationKey,
++  SetupMethod,
++} from "@/lib/server/enrollment-guard";
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession, loadSessionById } from "@/lib/server/session";
+-import { getBrandingSettings, getLoginSettings, registerTOTP } from "@/lib/server/zitadel";
+-import { RegisterTOTPResponse } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
++import { getBrandingSettings, getLoginSettings, listAuthenticationMethodTypes, registerTOTP } from "@/lib/server/zitadel";
++import { Code, ConnectError } from "@connectrpc/connect";
++import { AuthenticationMethodType, RegisterTOTPResponse } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+ import { headers } from "next/headers";
++import Link from "next/link";
+ 
+ export default async function Page(props: {
+   searchParams: Promise<Record<string | number | symbol, string | undefined>>;
+@@ -42,6 +49,8 @@ export default async function Page(props: {
+ 
+   let totpResponse: RegisterTOTPResponse | undefined, error: Error | undefined;
+   let setupError: string | null = null;
++  // Back or refresh after enrolment renders this page again once the factor is active
++  let alreadySetUp = false;
+   if (session && session.factors?.user?.id) {
+     // Enrollment must be authorized: a bare identify-only session must not be able to
+     // attach a new OTP/TOTP factor to the account (GHSA-45f2-5q3r-xgg6).
+@@ -56,7 +65,18 @@ export default async function Page(props: {
+       userId: session.factors.user.id,
+       method: setupMethod,
+     });
+-    if (enrollmentError) {
++    if (
++      enrollmentError === SECOND_FACTOR_REQUIRED_ERROR &&
++      method === "time-based" &&
++      // a failed lookup keeps the guard's error
++      (await listAuthenticationMethodTypes({ serviceConfig, userId: session.factors.user.id }).then(
++        (methods) => methods.authMethodTypes.includes(AuthenticationMethodType.TOTP),
++        () => false,
++      ))
++    ) {
++      // the factor the guard asks for is this TOTP, which the check page verifies
++      alreadySetUp = true;
++    } else if (enrollmentError) {
+       setupError = enrollmentError;
+       error = new Error(enrollmentError);
+     } else if (method === "time-based") {
+@@ -69,7 +89,11 @@ export default async function Page(props: {
+           }
+         })
+         .catch((err) => {
+-          error = err;
++          if (err instanceof ConnectError && err.code === Code.AlreadyExists) {
++            alreadySetUp = true;
++          } else {
++            error = err;
++          }
+         });
+     }
+     // OTP via SMS and email are only added on explicit confirmation of the user (see OTPAddForm),
+@@ -117,7 +141,11 @@ export default async function Page(props: {
+           <Translated i18nKey="set.title" namespace="otp" />
+         </h1>
+ 
+-        {totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
++        {alreadySetUp ? (
++          <p className="ztdl-p">
++            <Translated i18nKey="set.alreadySetUp" namespace="otp" />
++          </p>
++        ) : totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
+           <p className="ztdl-p">
+             <Translated i18nKey="set.totpRegisterDescription" namespace="otp" />
+           </p>
+@@ -156,7 +184,14 @@ export default async function Page(props: {
+       </div>
+ 
+       <div className="bos-stack">
+-        {totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
++        {alreadySetUp ? (
++          <div className="bos-step-actions">
++            {/* no prefetch: prefetching /login?authRequest= could finish the auth request */}
++            <Link href={urlToContinue} prefetch={false} className="bos-btn bos-btn--primary">
++              <Translated i18nKey="set.submit" namespace="otp" />
++            </Link>
++          </div>
++        ) : totpResponse && "uri" in totpResponse && "secret" in totpResponse ? (
+           <div>
+             <TotpRegister
+               uri={totpResponse.uri as string}
+@@ -167,6 +202,7 @@ export default async function Page(props: {
+               organization={organization}
+               checkAfter={checkAfter === "true"}
+               loginSettings={loginSettings}
++              urlToContinue={urlToContinue}
+             ></TotpRegister>
+           </div>
+         ) : session && !error && (method === "email" || method === "sms") ? (
+diff --git a/apps/login/src/components/copy-to-clipboard.tsx b/apps/login/src/components/copy-to-clipboard.tsx
+index 1d0fcc1..8d4812d 100644
+--- a/apps/login/src/components/copy-to-clipboard.tsx
++++ b/apps/login/src/components/copy-to-clipboard.tsx
+@@ -15,11 +15,10 @@ export function CopyToClipboard({ value }: Props) {
+ 
+   useEffect(() => {
+     if (copied) {
+-      copy(value);
+       const to = setTimeout(setCopied, 1000, false);
+       return () => clearTimeout(to);
+     }
+-  }, [copied, value]);
++  }, [copied]);
+ 
+   return (
+     <div className="bos-copy">
+@@ -28,10 +27,14 @@ export function CopyToClipboard({ value }: Props) {
+         type="button"
+         className="bos-icon-btn"
+         aria-label={copied ? t("copied") : t("copy")}
+-        onClick={() => setCopied(true)}
++        onClick={() => setCopied(copy(value))}
+       >
+         {!copied ? <DocumentDuplicateIcon className="h-5 w-5" aria-hidden="true" /> : <CheckIcon className="h-5 w-5" aria-hidden="true" />}
+       </button>
++      {/* rendered empty first, so screen readers announce the text when it appears */}
++      <span className="sr-only" aria-live="polite">
++        {copied ? t("copied") : ""}
++      </span>
+     </div>
+   );
+ }
+diff --git a/apps/login/src/components/totp-register.tsx b/apps/login/src/components/totp-register.tsx
+index 8c543b8..ef24208 100644
+--- a/apps/login/src/components/totp-register.tsx
++++ b/apps/login/src/components/totp-register.tsx
+@@ -6,6 +6,7 @@ import { handleServerActionResponse } from "@/lib/client-utils";
+ import { useSettledAction } from "@/lib/settled-action";
+ import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
+ import { useTranslations } from "next-intl";
++import Link from "next/link";
+ import { useRouter } from "next/navigation";
+ import { QRCodeSVG } from "qrcode.react";
+ import { useId, useRef, useState } from "react";
+@@ -30,10 +31,22 @@ type Props = {
+   organization?: string;
+   checkAfter?: boolean;
+   loginSettings?: LoginSettings;
++  urlToContinue?: string;
+ };
+-export function TotpRegister({ uri, secret, loginName, sessionId, requestId, organization, checkAfter, loginSettings }: Props) {
++export function TotpRegister({
++  uri,
++  secret,
++  loginName,
++  sessionId,
++  requestId,
++  organization,
++  checkAfter,
++  loginSettings,
++  urlToContinue,
++}: Props) {
+   const [error, setError] = useState<string>("");
+   const [loading, setLoading] = useState<boolean>(false);
++  const [alreadySetUp, setAlreadySetUp] = useState(false);
+   const router = useRouter();
+   const runAction = useSettledAction();
+   const verifying = useRef(false);
+@@ -88,6 +101,11 @@ export function TotpRegister({ uri, secret, loginName, sessionId, requestId, org
+ 
+     try {
+       const response = await runAction(() => verifyTOTP(values.code, loginName, organization));
++      // Back can restore this form from Next's client router cache after the factor became active
++      if (response && "alreadySetUp" in response && response.alreadySetUp) {
++        setAlreadySetUp(true);
++        return;
++      }
+       if (response && "error" in response && response.error) {
+         fail(response.error);
+         return;
+@@ -126,6 +144,20 @@ export function TotpRegister({ uri, secret, loginName, sessionId, requestId, org
+   const submit = handleSubmit(continueWithCode);
+   const setupKey = secret.replace(/\s+/g, "");
+ 
++  if (alreadySetUp) {
++    return (
++      <div className="bos-stack">
++        <p className="ztdl-p">{t("set.alreadySetUp")}</p>
++        <div className="bos-step-actions">
++          {/* no prefetch: prefetching /login?authRequest= could finish the auth request */}
++          <Link href={urlToContinue ?? "/accounts"} prefetch={false} className="bos-btn bos-btn--primary">
++            {t("set.submit")}
++          </Link>
++        </div>
++      </div>
++    );
++  }
++
+   return (
+     <div className="bos-totp">
+       {uri && (
+diff --git a/apps/login/src/i18n/request.ts b/apps/login/src/i18n/request.ts
+index b8c4926..b828610 100644
+--- a/apps/login/src/i18n/request.ts
++++ b/apps/login/src/i18n/request.ts
+@@ -1,4 +1,4 @@
+-import { bosEnglishMessages, bosFallbackMessages } from "@/lib/bos-login-messages";
++import { bosEnglishMessages, bosFallbackMessages, bosTotpSetupMessages } from "@/lib/bos-login-messages";
+ import { LANGS, LANGUAGE_COOKIE_NAME, LANGUAGE_HEADER_NAME } from "@/lib/i18n";
+ import { mergeMessages } from "@/lib/server/merge-messages";
+ import { getServiceConfig } from "@/lib/server/service-url";
+@@ -91,6 +91,7 @@ export default getRequestConfig(async () => {
+       bosFallbackMessages,
+       localeMessages,
+       customMessages,
++      bosTotpSetupMessages[locale],
+       locale === "en" ? bosEnglishMessages : undefined,
+     ) as Record<string, string>,
+   };
+diff --git a/apps/login/src/lib/actions/verify.ts b/apps/login/src/lib/actions/verify.ts
+index cc215d9..f9c447f 100644
+--- a/apps/login/src/lib/actions/verify.ts
++++ b/apps/login/src/lib/actions/verify.ts
+@@ -15,7 +15,7 @@ import {
+ 
+ import { completeFlowOrGetUrl } from "@/lib/actions/flow";
+ import { getSessionCookieByLoginName } from "@/lib/server/cookies";
+-import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
++import { getSetupAuthorizationError, SECOND_FACTOR_REQUIRED_ERROR } from "@/lib/server/enrollment-guard";
+ import { getPublicHostWithProtocol } from "@/lib/server/host";
+ import { checkMFAFactors } from "@/lib/server/mfa-helper";
+ import { getServiceConfig } from "@/lib/server/service-url";
+@@ -23,6 +23,7 @@ import { loadMostRecentSession } from "@/lib/server/session";
+ import { createSessionAndUpdateCookie } from "@/lib/server/session-cookie";
+ import { setUserVerificationCheckCookie } from "@/lib/server/verification-check";
+ import { buildVerificationUrlTemplate } from "@/lib/server/verification-email";
++import { Code, ConnectError } from "@connectrpc/connect";
+ import { create } from "@zitadel/client";
+ import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
+ import { ChecksSchema } from "@zitadel/proto/zitadel/session/v2/session_service_pb";
+@@ -52,11 +53,28 @@ export async function verifyTOTP(code: string, loginName?: string, organization?
+         userId: session.factors.user.id,
+         method: "totp",
+       });
++      const userId = session.factors.user.id;
++      // a setup form restored by Back submits again once the factor is active
++      // a failed lookup leaves the original result in place
++      const totpActive = () =>
++        listAuthenticationMethodTypes({ serviceConfig, userId }).then(
++          (methods) => methods.authMethodTypes.includes(AuthenticationMethodType.TOTP),
++          () => false,
++        );
++
+       if (enrollmentError) {
++        if (enrollmentError === SECOND_FACTOR_REQUIRED_ERROR && (await totpActive())) {
++          return { alreadySetUp: true as const };
++        }
+         return { error: enrollmentError };
+       }
+ 
+-      return verifyTOTPRegistration({ serviceConfig, code, userId: session.factors.user.id });
++      return verifyTOTPRegistration({ serviceConfig, code, userId }).catch(async (error) => {
++        if (error instanceof ConnectError && error.code === Code.FailedPrecondition && (await totpActive())) {
++          return { alreadySetUp: true as const };
++        }
++        throw error;
++      });
+     } else {
+       throw Error("No user id found in session.");
+     }

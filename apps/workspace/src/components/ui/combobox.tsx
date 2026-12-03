@@ -87,8 +87,10 @@ export interface ComboboxProps {
   /**
    * The option an empty value stands for (a default the server applies): the box shows that person while `value` is
    * '' and the form still posts ''. Typing starts from a blank search; clearing the box goes back to the default.
+   * An id names one of `options`; an option of its own is shown closed only and never offered (a person who may
+   * not be chosen, such as a hidden user).
    */
-  emptyStandsFor?: string;
+  emptyStandsFor?: string | ComboboxOption | undefined;
   /**
    * Posted with the form: a hidden input of this name carries the chosen id (the box itself posts nothing). In
    * free-text mode (`inputValue`) the box itself posts its text under this name and there is no hidden input.
@@ -190,7 +192,11 @@ export function Combobox({
   );
   const selected =
     options.find((o) => o.id === value) ??
-    (value === '' && emptyStandsFor ? options.find((o) => o.id === emptyStandsFor) : undefined);
+    (value === '' && emptyStandsFor
+      ? typeof emptyStandsFor === 'string'
+        ? options.find((o) => o.id === emptyStandsFor)
+        : emptyStandsFor
+      : undefined);
   // `query` is null while the box simply shows the chosen label; a string while the user is searching.
   const [searching, setQuery] = useState<string | null>(null);
   const query = freeText ? inputValue : searching;

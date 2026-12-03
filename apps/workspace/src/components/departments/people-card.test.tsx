@@ -155,3 +155,23 @@ it('keeps the staged changes and offers Reload when the save finds a newer revis
   expect(button(container, 'Reload')).not.toBeNull();
   expect(button(container, 'Review changes')?.disabled).toBe(false);
 });
+
+it('PROD-U31: shows a hidden head by name, read-only, though the members leave them out', async () => {
+  const HIDDEN = '00000000-0000-4000-8000-0000000000a9';
+  const { container } = await mountForm(
+    <PeopleCard
+      detail={{
+        ...detail,
+        head: { id: HIDDEN, name: 'Setup Admin' },
+        members: detail.members.filter((m) => m.userId === BIBEK),
+      }}
+      staff={staff}
+      destinations={[{ id: SALES, name: 'Sales' }]}
+      canWrite
+    />,
+  );
+  const values = [...container.querySelectorAll('input')].map((input) => input.value);
+  expect(values).toContain('Setup Admin');
+  // Nothing was changed, so there is nothing to review.
+  expect(button(container, 'Review changes')?.disabled).toBe(true);
+});

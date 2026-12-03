@@ -54,6 +54,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { type TxOptions, type TxScope, withTx } from '../../platform/db/tx';
 import { searchPage } from '../../platform/list';
 import { personLabel, UNNAMED_USER } from '../../platform/users/person-names';
+import { selectableUser } from '../../platform/users/selectable';
 import { lockAccessRevision } from '../access-settings/access-revision';
 import { ACCESS_REVISION_PORT, type AccessRevisionPort } from './access-revision.port';
 import { DepartmentsCaller } from './departments.caller';
@@ -277,6 +278,8 @@ export class DepartmentsAdminService {
           eq(userEntities.departmentId, dept.id),
           eq(idpOrgs.kind, 'staff'),
           eq(users.status, 'active'),
+          // The members are what the head picker offers; a hidden head still reads by name (loadHeadNames).
+          selectableUser(),
         ),
       );
 
@@ -385,6 +388,7 @@ export class DepartmentsAdminService {
           eq(userEntities.organizationId, scope.organizationId),
           eq(idpOrgs.kind, 'staff'),
           eq(users.status, 'active'),
+          selectableUser(),
         ),
       );
 
@@ -435,6 +439,7 @@ export class DepartmentsAdminService {
       isNull(userEntities.departmentId),
       eq(idpOrgs.kind, 'staff'),
       eq(users.status, 'active'),
+      selectableUser(),
     );
 
     const { rows, total } = await searchPage(this.db, {
@@ -803,6 +808,8 @@ export class DepartmentsAdminService {
             userId: userEntities.userId,
             level: userEntities.level,
             status: users.status,
+            displayName: users.displayName,
+            shown: sql<boolean>`${selectableUser()}`,
           })
           .from(userEntities)
           .innerJoin(
@@ -827,7 +834,7 @@ export class DepartmentsAdminService {
         if (body.expectedMemberIds !== undefined) {
           const expected = new Set(body.expectedMemberIds);
           const current = new Set(
-            members.filter((m) => m.status === 'active').map((m) => m.userId),
+            members.filter((m) => m.status === 'active' && m.shown).map((m) => m.userId),
           );
           if (
             expected.size !== current.size ||
@@ -843,7 +850,9 @@ export class DepartmentsAdminService {
         let touchedAccess = dept.headUserId !== null;
 
         if (members.length > 0) {
-          const activeCount = members.filter((m) => m.status === 'active').length;
+          // A hidden member is not on the dialog either, so it alone never asks for a destination; it is moved with
+          // the others.
+          const activeCount = members.filter((m) => m.status === 'active' && m.shown).length;
           // Only active members need an explicit choice; people who were only invited are unassigned
           // when none is given, so a department with just invited members can still be retired.
           if (body.moveMembersTo === undefined && activeCount > 0) {
@@ -858,6 +867,18 @@ export class DepartmentsAdminService {
             });
           }
           const destinationId = body.moveMembersTo ?? null;
+          // A hidden member (a service user such as the QA approver) may decide approvals through this department;
+          // unassigning them could stop that, and the dialog never showed them. They move with a destination only.
+          const hiddenActive = members.filter((m) => m.status === 'active' && !m.shown);
+          if (destinationId === null && hiddenActive.length > 0) {
+            const names = hiddenActive.map((m) => m.displayName?.trim() || UNNAMED_USER).join(', ');
+            const message = `Cannot retire ${dept.name} without a destination: it still holds hidden account(s) ${names}. Choose a department to move them to.`;
+            throw new UnprocessableEntityException({
+              code: 'unprocessable',
+              message,
+              details: { moveMembersTo: message, hiddenMembers: hiddenActive.length },
+            });
+          }
 
           const memberIds = members.map((m) => m.userId);
           // Inactive members are unassigned whatever the destination, so reactivating one later grants no

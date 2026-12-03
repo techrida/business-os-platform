@@ -104,7 +104,16 @@ export function WorkdayCard({
   );
 }
 
-export function PersonFilter({ people, userId }: { people: MemberOption[]; userId: string }) {
+export function PersonFilter({
+  people,
+  userId,
+  current,
+}: {
+  people: MemberOption[];
+  userId: string;
+  /** The chosen person when the list does not offer them (a hidden user opened by link). */
+  current?: { id: string; name: string; role?: string | null } | undefined;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
@@ -116,6 +125,7 @@ export function PersonFilter({ people, userId }: { people: MemberOption[]; userI
             describedBy={control['aria-describedby']}
             people={people}
             value={userId}
+            current={current}
             disabled={pending}
             onChange={(id) => {
               startTransition(() =>

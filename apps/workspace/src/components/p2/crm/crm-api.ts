@@ -13,6 +13,7 @@ import {
   type CreateLeadBody,
   type LeadStageChangeBody,
   LeadDtoSchema,
+  LeadCreateOwnersSchema,
   LeadOwnerOptionSchema,
   type RescheduleActivityBody,
   type UpdateLeadBody,
@@ -125,9 +126,13 @@ export function createLead(session: Session, body: CreateLeadBody, idempotencyKe
  * People the caller may hand a lead (or its follow-up) to. A caller with `own` scope gets only
  * themselves, so the select then has one option.
  */
-export function listLeadOwners(session: Session, context?: 'create' | 'reassign') {
-  const suffix = context === undefined ? '' : `?context=${context}`;
-  return call(session, `/v1/leads/owners${suffix}`, listOf(LeadOwnerOptionSchema));
+export function listLeadOwners(session: Session) {
+  return call(session, '/v1/leads/owners', listOf(LeadOwnerOptionSchema));
+}
+
+/** Whom a new lead may be started for, and the person it goes to when no owner is chosen (the new-lead form). */
+export function listLeadCreateOwners(session: Session) {
+  return call(session, '/v1/leads/owners?context=create', LeadCreateOwnersSchema);
 }
 
 /**

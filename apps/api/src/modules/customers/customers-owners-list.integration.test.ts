@@ -21,6 +21,7 @@ import {
   type Scope,
 } from '@bos/contracts';
 import {
+  createHiddenStaffUser,
   createParty,
   createPortalUser,
   createStaffUser,
@@ -341,5 +342,28 @@ describe('GET /v1/customers/payment-terms', () => {
     expect(Reflect.getMetadata(CAN_KEY, CustomersController.prototype.paymentTerms)).toBe(
       'customer.read',
     );
+  });
+});
+
+describe('GET /v1/customers/owners and hidden users (PROD-U31)', () => {
+  it('never offers a hidden service user or the first-instance admin, though both hold customer.write', async () => {
+    const service = (
+      await createHiddenStaffUser(appPool, {
+        ...a,
+        roleKeys: ['sales'],
+        hiddenReason: 'service_account',
+      })
+    ).userId;
+    const firstAdmin = (
+      await createHiddenStaffUser(appPool, {
+        ...a,
+        roleKeys: ['founder'],
+        hiddenReason: 'first_instance_admin',
+      })
+    ).userId;
+    const ids = parse((await list()).body).map((p) => p.userId);
+    expect(ids).toContain(usersA.sales);
+    expect(ids).not.toContain(service);
+    expect(ids).not.toContain(firstAdmin);
   });
 });

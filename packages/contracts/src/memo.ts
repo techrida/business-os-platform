@@ -68,6 +68,11 @@ export const MemoDirectoryPersonSchema = MemoPersonSchema.extend({
   canApprove: z.boolean(),
   /** The person's picture (`app.users.avatar_document_id`); null or absent shows initials. */
   avatarDocumentId: z.guid().nullable().optional(),
+  /**
+   * A hidden user (a service user, the first-instance admin): listed so a memo, draft or team that already names
+   * them shows their name, never offered as a new choice. Absent for everyone else.
+   */
+  hidden: z.literal(true).optional(),
 });
 export type MemoDirectoryPerson = z.infer<typeof MemoDirectoryPersonSchema>;
 /**

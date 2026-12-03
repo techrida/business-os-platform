@@ -106,6 +106,7 @@ import { exactMatch } from '../../platform/list';
 import { type DocumentOwnerPolicy } from '../../platform/documents/documents.ports';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { personLabel } from '../../platform/users/person-names';
+import { selectableUser } from '../../platform/users/selectable';
 import { readTxContext } from '../../platform/documents/tx-context';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
@@ -580,6 +581,7 @@ export class TestMemoService implements OnModuleInit {
         avatarDocumentId: users.avatarDocumentId,
         jobTitle: userEntities.jobTitle,
         departmentId: userEntities.departmentId,
+        selectable: sql<boolean>`${selectableUser()}`,
       })
       .from(userEntities)
       .innerJoin(
@@ -619,6 +621,8 @@ export class TestMemoService implements OnModuleInit {
         department: depts.find((d) => d.id === p.departmentId)?.name ?? null,
         canApprove: approvers.has(p.userId),
         avatarDocumentId: p.avatarDocumentId,
+        // Listed so a memo, a draft or a project team that names them keeps the name; pickers leave them out.
+        ...(p.selectable ? {} : { hidden: true as const }),
       })),
     };
   }
