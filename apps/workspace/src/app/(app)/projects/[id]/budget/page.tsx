@@ -31,7 +31,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
   const closed = project.status === 'completed' || project.status === 'cancelled';
   return (
     <ProjectBudget
-      key={`${project.id}:${budgets.map((budget) => `${budget.id}:${budget.version}`).join(',')}`}
+      key={project.id}
       projectId={project.id}
       projectCurrency={project.currency}
       budgets={budgets}

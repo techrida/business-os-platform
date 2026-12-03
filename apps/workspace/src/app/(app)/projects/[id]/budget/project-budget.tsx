@@ -119,6 +119,12 @@ export function ProjectBudget({
   const router = useRouter();
   const money = useMoney();
   const [versions, setVersions] = useState(budgets);
+  // A refresh brings new server budgets; take them in place. Remounting instead would close an open dialog.
+  const [served, setServed] = useState(budgets);
+  if (served !== budgets) {
+    setServed(budgets);
+    setVersions(budgets);
+  }
   const [newRevision, setNewRevision] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
