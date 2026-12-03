@@ -112,7 +112,12 @@ type TotpSetupMessages = {
   bosAuth: { copy: string; copied: string };
   otp: {
     submitsWhenComplete: string;
-    set: { totpRegisterDescription: string; setupKeyLabel: string; openInApp: string; alreadySetUp: string };
+    set: {
+      totpRegisterDescription: string;
+      setupKeyLabel: string;
+      openInApp: string;
+      alreadySetUp: string;
+    };
   };
 };
 
@@ -161,7 +166,8 @@ export const bosTotpSetupMessages: Record<string, TotpSetupMessages> = {
   it: {
     bosAuth: { copy: 'Copia chiave di configurazione', copied: 'Copiato' },
     otp: {
-      submitsWhenComplete: 'Viene inviato automaticamente quando hai inserito tutte e sei le cifre.',
+      submitsWhenComplete:
+        'Viene inviato automaticamente quando hai inserito tutte e sei le cifre.',
       set: {
         totpRegisterDescription:
           'Scansiona il codice QR con la tua app di autenticazione, poi inserisci il codice a sei cifre che mostra.',
@@ -187,7 +193,8 @@ export const bosTotpSetupMessages: Record<string, TotpSetupMessages> = {
   pl: {
     bosAuth: { copy: 'Kopiuj klucz konfiguracji', copied: 'Skopiowano' },
     otp: {
-      submitsWhenComplete: 'Kod zostanie wysłany automatycznie po wpisaniu wszystkich sześciu cyfr.',
+      submitsWhenComplete:
+        'Kod zostanie wysłany automatycznie po wpisaniu wszystkich sześciu cyfr.',
       set: {
         totpRegisterDescription:
           'Zeskanuj kod QR w aplikacji uwierzytelniającej, a następnie wpisz wyświetlony sześciocyfrowy kod.',
@@ -253,7 +260,8 @@ export const bosTotpSetupMessages: Record<string, TotpSetupMessages> = {
     otp: {
       submitsWhenComplete: '6桁すべてを入力すると自動的に送信されます。',
       set: {
-        totpRegisterDescription: '認証アプリでQRコードをスキャンし、表示された6桁のコードを入力してください。',
+        totpRegisterDescription:
+          '認証アプリでQRコードをスキャンし、表示された6桁のコードを入力してください。',
         setupKeyLabel: 'スキャンできない場合は、このセットアップキーを入力してください',
         openInApp: '認証アプリで開く',
         alreadySetUp: '認証アプリはすでに設定されています。',
@@ -278,7 +286,8 @@ export const bosTotpSetupMessages: Record<string, TotpSetupMessages> = {
     otp: {
       submitsWhenComplete: 'يُرسَل تلقائياً عند إدخال الأرقام الستة كلها.',
       set: {
-        totpRegisterDescription: 'امسح رمز الاستجابة السريعة باستخدام تطبيق المصادقة، ثم أدخل الرمز المكوّن من ستة أرقام الذي يعرضه.',
+        totpRegisterDescription:
+          'امسح رمز الاستجابة السريعة باستخدام تطبيق المصادقة، ثم أدخل الرمز المكوّن من ستة أرقام الذي يعرضه.',
         setupKeyLabel: 'لا يمكنك المسح؟ أدخل مفتاح الإعداد هذا',
         openInApp: 'فتح في تطبيق المصادقة',
         alreadySetUp: 'تطبيق المصادقة لديك مُعدّ بالفعل.',
