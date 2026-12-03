@@ -4,7 +4,7 @@
 // Mode is decided from the TOTAL number of exact (substring) matches under the same scope and filters, never from
 // the page rows: page 2 of a search must not flip between exact and fuzzy. When the exact total is below
 // FUZZY_THRESHOLD and q is at least FUZZY_MIN_LENGTH long, one more query returns exact hits first (in the
-// caller's order) and then close matches by similarity. Scope and filters are part of `where`, so both queries
+// caller's order) and then close matches by similarity. A search holding '@' with any exact hit stays exact. Scope and filters are part of `where`, so both queries
 // carry them: a fuzzy match never reaches a row the caller could not see.
 //
 // Example (LeadsService.list):
@@ -121,7 +121,9 @@ export async function searchPage<Row>(
   const exact = exactMatch(q, o.columns);
   const exactWhere = and(o.where, exact);
   const exactTotal = await o.count(db, exactWhere);
-  if (exactTotal >= FUZZY_THRESHOLD || q.length < FUZZY_MIN_LENGTH) {
+  // An address that matches is exact enough: its domain's trigrams make every address of that domain a close match.
+  const addressHit = exactTotal > 0 && q.includes('@');
+  if (exactTotal >= FUZZY_THRESHOLD || q.length < FUZZY_MIN_LENGTH || addressHit) {
     return {
       rows: await page(db, exactWhere, orderBy, exactTotal),
       total: exactTotal,
