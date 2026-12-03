@@ -1,5 +1,5 @@
 diff --git a/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx b/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
-index b32c832..1144f89 100644
+index b32c832..b9127b0 100644
 --- a/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
 +++ b/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
 @@ -1,5 +1,11 @@
@@ -22,7 +22,7 @@ index b32c832..1144f89 100644
    addOTPEmail: vi.fn(),
    addOTPSMS: vi.fn(),
  }));
-@@ -161,4 +168,97 @@ describe("otp set page", () => {
+@@ -161,4 +168,110 @@ describe("otp set page", () => {
      expect(findElements(result, OTPAddForm)).toHaveLength(0);
      expect(findElements(result, Translated).map((t) => t.props.i18nKey)).toContain("sessionExpired");
    });
@@ -104,6 +104,19 @@ index b32c832..1144f89 100644
 +
 +      const result = await Page({ params: Promise.resolve({ method: "time-based" }), searchParams: Promise.resolve(flowParams) });
 +
++      expect(findElements(result, Link)).toHaveLength(0);
++      expect(findElements(result, Translated).map((t) => t.props)).toContainEqual(
++        expect.objectContaining({ i18nKey: "secondFactorRequired", namespace: "error" }),
++      );
++    });
++
++    test("keeps the guard's error and does not register when the auth methods lookup fails", async () => {
++      vi.mocked(guard.getSetupAuthorizationError).mockResolvedValue(guard.SECOND_FACTOR_REQUIRED_ERROR);
++      vi.mocked(zitadel.listAuthenticationMethodTypes).mockRejectedValue(new ConnectError("unavailable", Code.Unavailable));
++
++      const result = await Page({ params: Promise.resolve({ method: "time-based" }), searchParams: Promise.resolve(flowParams) });
++
++      expect(zitadel.registerTOTP).not.toHaveBeenCalled();
 +      expect(findElements(result, Link)).toHaveLength(0);
 +      expect(findElements(result, Translated).map((t) => t.props)).toContainEqual(
 +        expect.objectContaining({ i18nKey: "secondFactorRequired", namespace: "error" }),
@@ -236,7 +249,7 @@ index da662c6..a52a8ac 100644
 +  });
  });
 diff --git a/apps/login/src/lib/actions/verify.test.ts b/apps/login/src/lib/actions/verify.test.ts
-index 7648fba..31f3248 100644
+index 7648fba..d4524a6 100644
 --- a/apps/login/src/lib/actions/verify.test.ts
 +++ b/apps/login/src/lib/actions/verify.test.ts
 @@ -1,6 +1,8 @@
@@ -256,7 +269,7 @@ index 7648fba..31f3248 100644
  }));
  
  vi.mock("next/headers", () => ({
-@@ -419,4 +422,46 @@ describe("verifyTOTP", () => {
+@@ -419,4 +422,64 @@ describe("verifyTOTP", () => {
      await expect(verifyTOTP("123456")).rejects.toThrow("No user id found in session.");
      expect(mockVerifyTOTPRegistration).not.toHaveBeenCalled();
    });
@@ -292,6 +305,24 @@ index 7648fba..31f3248 100644
 +      userMethods(AuthenticationMethodType.PASSWORD, AuthenticationMethodType.TOTP);
 +
 +      expect(await verifyTOTP("123456", "victim@example.com", "org-1")).toEqual({ alreadySetUp: true });
++    });
++
++    test("keeps the guard's error when the auth methods lookup fails", async () => {
++      mockGetEnrollmentAuthorizationError.mockResolvedValue("You have to verify your second factor first");
++      vi.mocked(listAuthenticationMethodTypes).mockRejectedValue(new ConnectError("unavailable", Code.Unavailable));
++
++      expect(await verifyTOTP("123456", "victim@example.com", "org-1")).toEqual({
++        error: "You have to verify your second factor first",
++      });
++      expect(mockVerifyTOTPRegistration).not.toHaveBeenCalled();
++    });
++
++    test("throws the verification failure when the auth methods lookup fails", async () => {
++      mockGetEnrollmentAuthorizationError.mockResolvedValue(null);
++      mockVerifyTOTPRegistration.mockRejectedValue(new ConnectError("already ready", Code.FailedPrecondition));
++      vi.mocked(listAuthenticationMethodTypes).mockRejectedValue(new ConnectError("unavailable", Code.Unavailable));
++
++      await expect(verifyTOTP("123456", "victim@example.com", "org-1")).rejects.toThrow("already ready");
 +    });
 +
 +    test("still throws other verification failures", async () => {
