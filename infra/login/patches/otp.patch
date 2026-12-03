@@ -1,5 +1,5 @@
 diff --git i/apps/login/src/components/login-otp.tsx w/apps/login/src/components/login-otp.tsx
-index 410b79fc0..da19108a4 100644
+index 410b79f..da19108 100644
 --- i/apps/login/src/components/login-otp.tsx
 +++ w/apps/login/src/components/login-otp.tsx
 @@ -10,10 +10,11 @@ import { Checks, ChecksSchema } from "@zitadel/proto/zitadel/session/v2/session_
@@ -261,21 +261,10 @@ index 410b79fc0..da19108a4 100644
          </div>
        </form>
 diff --git i/apps/login/src/components/totp-register.tsx w/apps/login/src/components/totp-register.tsx
-index 246773944..f9d8f215f 100644
+index 2467739..0e6dfbd 100644
 --- i/apps/login/src/components/totp-register.tsx
 +++ w/apps/login/src/components/totp-register.tsx
-@@ -1,20 +1,23 @@
- "use client";
- 
- import { completeFlowOrGetUrl } from "@/lib/actions/flow";
-+import { updateOrCreateSession } from "@/lib/actions/session";
- import { verifyTOTP } from "@/lib/actions/verify";
- import { handleServerActionResponse } from "@/lib/client-utils";
- import { useSettledAction } from "@/lib/settled-action";
-+import { create } from "@zitadel/client";
-+import { ChecksSchema } from "@zitadel/proto/zitadel/session/v2/session_service_pb";
- import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
- import { useTranslations } from "next-intl";
+@@ -9,12 +9,12 @@ import { useTranslations } from "next-intl";
  import Link from "next/link";
  import { useRouter } from "next/navigation";
  import { QRCodeSVG } from "qrcode.react";
@@ -291,7 +280,7 @@ index 246773944..f9d8f215f 100644
  import { Spinner } from "./spinner";
  import { Translated } from "./translated";
  
-@@ -37,8 +40,10 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -37,8 +37,10 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
    const [loading, setLoading] = useState<boolean>(false);
    const router = useRouter();
    const runAction = useSettledAction();
@@ -303,7 +292,7 @@ index 246773944..f9d8f215f 100644
      mode: "onChange",
      defaultValues: {
        code: "",
-@@ -48,87 +53,137 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -48,87 +50,113 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
    const t = useTranslations("otp");
  
    async function continueWithCode(values: Inputs) {
@@ -399,32 +388,8 @@ index 246773944..f9d8f215f 100644
 +
 +      // if attribute is set, validate MFA after it is setup, otherwise proceed as usual (when mfa is enforced to login)
 +      if (checkAfter) {
-+        // Business OS: the code just entered also checks the session's TOTP factor, so the user is not
-+        // asked for a second code right after the setup. ZITADEL verifies the code again against the
-+        // now active secret (a setup verification is not recorded as a used code). If it refuses, the
-+        // check page asks for a fresh code as before.
-+        const checked = await runAction(() =>
-+          updateOrCreateSession({
-+            loginName,
-+            sessionId,
-+            organization,
-+            requestId,
-+            checks: create(ChecksSchema, { totp: { code: values.code } }),
-+          }),
-+        ).catch(() => undefined);
-+
-+        if (checked && "sessionId" in checked && checked.sessionId && checked.factors?.user) {
-+          const user = checked.factors.user;
-+          // Wait for 2 seconds to avoid eventual consistency issues with an OTP code being verified in the /login endpoint
-+          await new Promise((resolve) => setTimeout(resolve, 2000));
-+          await complete(
-+            requestId
-+              ? { sessionId: checked.sessionId, requestId, organization: user.organizationId }
-+              : { loginName: user.loginName, organization: user.organizationId },
-+          );
-+          return;
-+        }
-+
++        // Business OS: no session update here. Its cookie write makes Next render this page again, and that render
++        // registers TOTP again, which ZITADEL refuses (AlreadyReady) now the factor is active.
 +        continueOnCheckPage();
 +        return;
 +      }
@@ -501,7 +466,7 @@ index 246773944..f9d8f215f 100644
                  <Alert>{error}</Alert>
                </div>
              )}
-@@ -140,7 +195,6 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
+@@ -140,7 +168,6 @@ export function TotpRegister({ uri, loginName, sessionId, requestId, organizatio
                  className="self-end"
                  variant={ButtonVariants.Primary}
                  disabled={loading || !formState.isValid}
