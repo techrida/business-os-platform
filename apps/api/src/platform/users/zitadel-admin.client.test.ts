@@ -932,3 +932,177 @@ describe('own name (PROD-U34)', () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 });
+
+describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.8)', () => {
+  it('lists ready second factors: the authenticator app, security keys by id and name, and other one-time codes', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        result: [
+          { state: 'AUTH_FACTOR_STATE_READY', otp: {} },
+          { state: 'AUTH_FACTOR_STATE_READY', u2f: { id: 'k-1', name: ' Linux, Chrome Headless' } },
+          { state: 'AUTH_FACTOR_STATE_READY', otpEmail: {} },
+          { state: 'AUTH_FACTOR_STATE_NOT_READY', u2f: { id: 'k-2', name: 'half done' } },
+        ],
+      },
+    });
+
+    await expect(client().listSecondFactors('u-1')).resolves.toEqual({
+      authenticatorApp: true,
+      securityKeys: [{ id: 'k-1', name: ' Linux, Chrome Headless' }],
+      otherOneTimeCodes: 1,
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/ListAuthenticationFactors', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('reads an empty factor list (ZITADEL leaves `result` out) as none', async () => {
+    answers.push({ status: 200, body: { details: {} } });
+    await expect(client().listSecondFactors('u-1')).resolves.toEqual({
+      authenticatorApp: false,
+      securityKeys: [],
+      otherOneTimeCodes: 0,
+    });
+  });
+
+  it('lists ready passkeys by id and name', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        result: [
+          { id: 'p-1', state: 'AUTH_FACTOR_STATE_READY', name: 'Laptop' },
+          { id: 'p-2', state: 'AUTH_FACTOR_STATE_NOT_READY', name: 'half done' },
+        ],
+      },
+    });
+    await expect(client().listPasskeys('u-1')).resolves.toEqual([{ id: 'p-1', name: 'Laptop' }]);
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/ListPasskeys', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('says whether the person has a password from ListAuthenticationMethodTypes', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_TOTP', 'AUTHENTICATION_METHOD_TYPE_PASSWORD'],
+      },
+    });
+    await expect(client().hasPassword('u-1')).resolves.toBe(true);
+    answers.push({
+      status: 200,
+      body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_PASSKEY'] },
+    });
+    await expect(client().hasPassword('u-1')).resolves.toBe(false);
+  });
+
+  it("reads the org's login policy as the org (x-zitadel-orgid)", async () => {
+    answers.push({
+      status: 200,
+      body: {
+        policy: {
+          forceMfa: true,
+          secondFactors: ['SECOND_FACTOR_TYPE_OTP', 'SECOND_FACTOR_TYPE_U2F'],
+          multiFactors: ['MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION'],
+          passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
+        },
+      },
+    });
+    await expect(client().signInPolicy('o-1')).resolves.toEqual({
+      forceMfa: true,
+      authenticatorAppAllowed: true,
+      securityKeysAllowed: true,
+      passkeysAllowed: true,
+    });
+    expect(calls[0]?.path).toBe('/management/v1/policies/login');
+    expect(sent[0]).toEqual({ method: 'GET', orgId: 'o-1' });
+  });
+
+  it('reads a policy with no factor lists and passwordless off as allowing none of them', async () => {
+    answers.push({
+      status: 200,
+      body: { policy: { passwordlessType: 'PASSWORDLESS_TYPE_NOT_ALLOWED' } },
+    });
+    await expect(client().signInPolicy('o-1')).resolves.toEqual({
+      forceMfa: false,
+      authenticatorAppAllowed: false,
+      securityKeysAllowed: false,
+      passkeysAllowed: false,
+    });
+  });
+
+  it('changes the password with the current one, which ZITADEL checks', async () => {
+    await client().changePassword('u-1', 'old-secret', 'new-secret');
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/SetPassword',
+        body: {
+          userId: 'u-1',
+          newPassword: { password: 'new-secret', changeRequired: false },
+          currentPassword: 'old-secret',
+        },
+      },
+    ]);
+  });
+
+  it('never puts a password in the error of a refused change', async () => {
+    answers.push({
+      status: 400,
+      body: { code: 'invalid_argument', message: 'Password is invalid (COMMAND-3M0fs)' },
+    });
+    const error = await client()
+      .changePassword('u-1', 'old-secret', 'new-secret')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ZitadelHttpError);
+    expect((error as Error).message).toContain('COMMAND-3M0fs');
+    expect((error as Error).message).not.toMatch(/old-secret|new-secret/);
+  });
+
+  it('registers an authenticator app and returns its uri and secret', async () => {
+    answers.push({
+      status: 200,
+      body: { details: {}, uri: 'otpauth://totp/x?secret=S', secret: 'S' },
+    });
+    await expect(client().registerTotp('u-1')).resolves.toEqual({
+      uri: 'otpauth://totp/x?secret=S',
+      secret: 'S',
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/RegisterTOTP', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('refuses a RegisterTOTP answer without a secret, without echoing the answer', async () => {
+    answers.push({ status: 200, body: { uri: 'otpauth://totp/x?secret=LEAKME' } });
+    const error = await client()
+      .registerTotp('u-1')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain('LEAKME');
+  });
+
+  it.each([
+    ['verifyTotp', ['u-1', '123456'], 'VerifyTOTPRegistration', { userId: 'u-1', code: '123456' }],
+    ['removeTotp', ['u-1'], 'RemoveTOTP', { userId: 'u-1' }],
+    ['removeSecurityKey', ['u-1', 'k-1'], 'RemoveU2F', { userId: 'u-1', u2fId: 'k-1' }],
+    ['removePasskey', ['u-1', 'p-1'], 'RemovePasskey', { userId: 'u-1', passkeyId: 'p-1' }],
+  ] as const)('%s posts to %s', async (method, args, rpc, body) => {
+    await (client()[method] as (...a: string[]) => Promise<void>)(...args);
+    expect(calls).toEqual([{ path: `/zitadel.user.v2.UserService/${rpc}`, body }]);
+  });
+
+  it('links the passkey and security key pages of Login V2 on the auth host, for this person and org', () => {
+    const c = new ZitadelAdminClient({
+      ZITADEL_API_URL: 'http://zitadel-api:8080',
+      ZITADEL_HOST_HEADER: 'auth.example.com',
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+    } as CoreConfig);
+    expect(c.addKeyPageUrl('passkey', 'a+b@x.test', 'o-1')).toBe(
+      'https://auth.example.com/ui/v2/login/passkey/set?loginName=a%2Bb%40x.test&organization=o-1',
+    );
+    expect(c.addKeyPageUrl('u2f', 'a@x.test', 'o-1')).toBe(
+      'https://auth.example.com/ui/v2/login/u2f/set?loginName=a%40x.test&organization=o-1',
+    );
+  });
+});
