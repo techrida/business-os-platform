@@ -311,11 +311,14 @@ export function evaluateAccessChanges(
           pushWarning({ code: 'W2', severity: 'blocked', message, changeIndex: i });
           break;
         }
-        // W9: Portal boundary (portal permission on staff role, or staff permission on portal role).
+        // W9: Portal boundary (portal permission on staff role, or a staff permission the catalogue offers no portal
+        // scope for on a portal role; their own picture is the one it offers, PROD-U45).
         if (
           change.scope !== null &&
           ((roleInfo.kind === 'staff' && permInfo.kind === 'portal') ||
-            (roleInfo.kind === 'portal' && permInfo.kind !== 'portal'))
+            (roleInfo.kind === 'portal' &&
+              permInfo.kind !== 'portal' &&
+              permInfo.scopesFor.portal.length === 0))
         ) {
           const message =
             roleInfo.kind === 'staff'
