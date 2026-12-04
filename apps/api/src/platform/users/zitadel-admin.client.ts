@@ -64,8 +64,8 @@ export const ZITADEL_ENDPOINTS = {
   // PROD-U36. VERIFIED at v4.20.8 (2026-12-04, as above): session v2 ListSessions { queries: [{ userIdQuery: { id } }] }
   // -> { sessions: [{ id, ... }] } lists the user's sessions; DeleteSession { sessionId } without the session token
   // answers 200, also for a session already deleted. A deleted session stays in the list for a few seconds. Removing a
-  // factor does not end a session: each one is deleted. UNVERIFIED: paging ListSessions with query { offset, limit }
-  // (the v2 ListQuery that ListUsers takes); the probe only read users with fewer than 100 sessions.
+  // factor does not end a session: each one is deleted. ListSessions takes query { offset, limit } (offset as a string):
+  // offset 0 limit 1 answered the user's one session and offset 1 limit 1 answered none. UNVERIFIED: a real second page.
   listSessions: '/zitadel.session.v2.SessionService/ListSessions',
   deleteSession: '/zitadel.session.v2.SessionService/DeleteSession',
   // UNVERIFIED with this client's PAT: user v2 DeleteUser, body { userId }. An unknown id answers 404.
