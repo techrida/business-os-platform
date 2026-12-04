@@ -414,6 +414,15 @@ describe('passkeys and security keys', () => {
     });
   });
 
+  it('never follows a redirect with the ID token on it', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await passkey.DELETE(request('DELETE'), idParams('pk-1'));
+    await app.DELETE(request('DELETE'));
+    for (const [, , init] of fetchMock.mock.calls) expect(init?.redirect).toBe('error');
+  });
+
   it('keeps last_sign_in_method for the last passkey', async () => {
     fetchMock.mockResolvedValueOnce(apiError(409, 'last_sign_in_method'));
     const res = await passkey.DELETE(request('DELETE'), idParams('pk-1'));
