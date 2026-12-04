@@ -206,6 +206,19 @@ describe('ProfileDialog header', () => {
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/me/profile/name')).toBe(false);
   });
 
+  it('refuses a name longer than the sign-in service can hold, before any request', async () => {
+    await open();
+    await click(button('Edit name'));
+    await fill(input('First name'), 'A'.repeat(150));
+    await fill(input('Last name'), 'B'.repeat(50));
+    await click(button('Save'));
+    expect(dialog().textContent).toContain(
+      'First and last name together may be at most 199 characters.',
+    );
+    expect(input('Last name').getAttribute('aria-invalid')).toBe('true');
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/me/profile/name')).toBe(false);
+  });
+
   it('shows a refusal from the server in a toast and keeps the edit open', async () => {
     await open();
     fetchMock.mockImplementationOnce(() =>
