@@ -102,16 +102,26 @@ export class IdentityReconciler {
    * Closes and flags the person in the database, then tries one remote close, then audits both separately, then signs
    * them out of every workspace and portal session (best effort, also when a step before failed: ending sessions of a
    * person being shut out is never wrong). The remote close runs even when the local write failed. Never throws.
+   *
+   * A holder whose lease was taken over signs nobody out: the new holder settled the removal, and may have found it
+   * never reached ZITADEL and left the person active.
    */
   async denyAfterFailure(scope: TxScope, actor: Actor, spec: DenySpec): Promise<void> {
+    let outcome: 'lease_lost' | 'done' | undefined;
     try {
-      await this.closeFlagAndRecord(scope, actor, spec);
+      outcome = await this.closeFlagAndRecord(scope, actor, spec);
     } finally {
-      await signOutAfterClose(this.signOuts, spec.zitadelUserId, this.logger);
+      if (outcome !== 'lease_lost') {
+        await signOutAfterClose(this.signOuts, spec.zitadelUserId, this.logger);
+      }
     }
   }
 
-  private async closeFlagAndRecord(scope: TxScope, actor: Actor, spec: DenySpec): Promise<void> {
+  private async closeFlagAndRecord(
+    scope: TxScope,
+    actor: Actor,
+    spec: DenySpec,
+  ): Promise<'lease_lost' | 'done'> {
     let local: {
       id: string;
       before: Record<string, unknown>;
@@ -169,7 +179,7 @@ export class IdentityReconciler {
         this.logger.error(
           `users.review: lease taken over before ${spec.zitadelUserId} was flagged; left to the new holder`,
         );
-        return;
+        return 'lease_lost';
       }
       local = written;
     } catch (error) {
@@ -202,6 +212,7 @@ export class IdentityReconciler {
         localChange: localFailed ? 'failed' : local ? 'committed' : 'none',
       });
     }
+    return 'done';
   }
 
   /**
