@@ -544,6 +544,23 @@ describe('a removal whose outcome is unknown (R1)', () => {
     ]);
   });
 
+  it("a 404 that is not ZITADEL's own not_found (a proxy page) is a failure: the key stays and still counts", async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.failNextWrite = new ZitadelHttpError(
+      ZITADEL_ENDPOINTS.removePasskey,
+      404,
+      '<html>Not Found</html>',
+    );
+    expect(await outcome(as(() => service.removePasskey('p-1')))).not.toBe('resolved');
+    expect(await audits('users.mfa_removed')).toHaveLength(0);
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      passkeys: [
+        { ...key('p-1'), removable: true },
+        { ...key('p-2'), removable: true },
+      ],
+    });
+  });
+
   it('a refused connection reached nothing, so it records nothing', async () => {
     zitadel.methods.get(sub)!.password = null;
     zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
