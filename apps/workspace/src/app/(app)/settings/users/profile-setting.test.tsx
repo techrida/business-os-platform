@@ -64,6 +64,13 @@ describe('Users settings: the profile toggle', () => {
     expect(html).toMatch(/role="checkbox"[^>]*aria-checked="false"/);
   });
 
+  it('adds no alert to the page while nothing is wrong (e2e list-filters: no role="alert" in main)', async () => {
+    getMe.mockResolvedValue(live('admin.users.read', 'admin.settings.write'));
+    const html = await render();
+    expect(html).toContain('Allow people to change their picture and name');
+    expect(html).not.toContain('role="alert"');
+  });
+
   it('leaves it out, without reading it, for someone who only manages users', async () => {
     getMe.mockResolvedValue(live('admin.users.read', 'admin.users.invite'));
     const html = await render();
