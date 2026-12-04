@@ -4,8 +4,9 @@
 // ZITADEL is the source of truth for names: the user mirror copies its name over app.users.display_name on every
 // sync. So a name edit is written to ZITADEL first, with no transaction open (no-io-in-tx.test.ts), and then here
 // under the user's row lock (the FOR NO KEY UPDATE lock a sync takes), audited `users.name_changed` as the caller.
-// If the write here fails after ZITADEL took the name, ZITADEL is not undone: the next sync copies the name over,
-// and that change carries no `users.name_changed` row. Saves for one person run one at a time under the lease their
+// If the write here fails after ZITADEL took the name, ZITADEL is not undone and the person gets the new name: an
+// "audit missing" line is logged, the next sync copies the name over, and that change carries no
+// `users.name_changed` row. Saves for one person run one at a time under the lease their
 // sign-in method changes use (sign-in-method-changes.ts), so two saves at once end equal in ZITADEL and here.
 //
 // `users.self_profile_edit` (on by default) has one value per tenant, on its default entity (tenant-wide-settings.ts).
@@ -91,7 +92,7 @@ export class MyProfileService {
         message: parsed.error.issues[0]?.message ?? 'Enter a first and a last name',
       });
     }
-    const { scope, actor } = requestTx();
+    const { scope } = requestTx();
     if (!(await readSettingAt(this.db, scope, SELF_PROFILE_EDIT)).value) {
       throw new ForbiddenException({
         code: MY_PROFILE_ERROR_CODES.profileLocked,
@@ -117,25 +118,42 @@ export class MyProfileService {
           message: 'Your name could not be saved just now. Try again in a moment.',
         });
       }
-      await withTx(this.db, scope, actor, async (tx) => {
-        const row = await this.store.findById(tx, scope, p.userId, true);
-        if (row === null) throw new NotFoundException();
-        if (row.displayName === name.displayName) return;
-        await tx.execute(
-          sql`UPDATE app.users SET display_name = ${name.displayName}, updated_at = now() WHERE id = ${p.userId}`,
-        );
-        await this.audit.record(tx, {
+      try {
+        await this.mirrorName(p, name);
+      } catch (error) {
+        // ZITADEL has the name, so the change happened: answer it. The next users.sync copies the name here.
+        this.logger.error({
+          message: 'audit missing',
           action: 'users.name_changed',
-          entityType: 'users',
-          entityId: p.userId,
-          before: { displayName: row.displayName },
-          after: { displayName: name.displayName },
+          userId: p.userId,
+          error: error instanceof Error ? error.name : 'error',
         });
-      });
+        return await this.assemble(p, name, name.displayName);
+      }
     } finally {
       await this.lease.release(sub, holder);
     }
     return await this.assemble(p, name);
+  }
+
+  /** The shown name here, under the user's row lock, audited as the caller. */
+  private async mirrorName(p: Principal, name: HumanName): Promise<void> {
+    const { scope, actor } = requestTx();
+    await withTx(this.db, scope, actor, async (tx) => {
+      const row = await this.store.findById(tx, scope, p.userId, true);
+      if (row === null) throw new NotFoundException();
+      if (row.displayName === name.displayName) return;
+      await tx.execute(
+        sql`UPDATE app.users SET display_name = ${name.displayName}, updated_at = now() WHERE id = ${p.userId}`,
+      );
+      await this.audit.record(tx, {
+        action: 'users.name_changed',
+        entityType: 'users',
+        entityId: p.userId,
+        before: { displayName: row.displayName },
+        after: { displayName: name.displayName },
+      });
+    });
   }
 
   /** ZITADEL's names, or null when it cannot answer: the profile then shows the split local name. */
@@ -151,7 +169,12 @@ export class MyProfileService {
     }
   }
 
-  private async assemble(p: Principal, name: HumanName | null): Promise<MyProfile> {
+  /** `shownName` overrides the stored one when the write here failed after ZITADEL took the new name. */
+  private async assemble(
+    p: Principal,
+    name: HumanName | null,
+    shownName?: string,
+  ): Promise<MyProfile> {
     const { scope, actor } = requestTx();
     const [selfEdit, row, picture] = await Promise.all([
       readSettingAt(this.db, scope, SELF_PROFILE_EDIT),
@@ -162,7 +185,7 @@ export class MyProfileService {
         .limit(1),
       this.images.ownPicture({ scope, actor, principal: p }),
     ]);
-    const displayName = row[0]?.displayName?.trim() || null;
+    const displayName = shownName ?? (row[0]?.displayName?.trim() || null);
     const names = name ?? splitDisplayName(displayName);
     return {
       id: p.userId,
