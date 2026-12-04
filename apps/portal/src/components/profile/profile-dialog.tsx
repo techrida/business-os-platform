@@ -161,7 +161,7 @@ function ProfileBody() {
           />
           {profile.picture === 'add_once' ? (
             <p className={styles.note}>
-              You can add a picture once. After that only an admin can change it.
+              You can add a picture once. It cannot be changed after that.
             </p>
           ) : null}
         </div>
