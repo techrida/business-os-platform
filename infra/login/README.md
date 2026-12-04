@@ -20,6 +20,12 @@ A sign-in that did not start from the workspace or portal (an invite or reset li
 
 Cancelling an invitation deletes the invited user, so the old link names a user ZITADEL no longer knows. The verify page then says "This invitation was cancelled or has expired. Ask your admin to invite you again." instead of the generic error. A refused invite code keeps the upstream "Could not verify invite", since the same error also covers a ZITADEL outage. `patches/invite.patch` holds the change and `patches/invite-tests.patch` its tests.
 
+## Adding a passkey or security key
+
+Adding a passkey (`/passkey/set`) or a security key (`/u2f/set`) to an account that can already sign in needs a recent sign-in: the session's newest password, passkey, security key, code or identity-provider check must be at most 5 minutes old. This matches the workspace's step-up before its **Add passkey** and **Add security key** buttons, and also covers opening those addresses directly with an older session. An older session sees "For your security, confirm it's you before you add a passkey." (or a security key) and a **Confirm it's you** button instead of the form. The button starts the sign-in again for the same account. Without an auth request, a short-lived signed cookie (`bosSetupReturn`: the page kind, the user, this browser, 10 minutes, one use) brings the browser back to the add-key page when that sign-in finishes. With an auth request, the request carries on as usual, and a forced first authenticator setup asks for it again. The server actions that start and finish the registration refuse an older session too, and the page then shows the same notice.
+
+An invitee who has no sign-in method yet sets up the first one through the invite's verification check, and the emailed passkey registration code authorizes its own registration: neither is asked. A first authenticator during forced MFA setup follows the password just entered, so it is normally within the 5 minutes. TOTP, email and SMS code setup (`/otp/.../set`) are unchanged. The texts are in `locales/en.json` and `locales/de.json` under `bosStepUp`; other languages show the English text. `patches/freshness.patch` holds the change and `patches/freshness-tests.patch` its tests.
+
 ## Password recovery
 
 From the password step, **Forgot password?** asks ZITADEL to send its password-reset notification. Open the link in that email to set a new password and continue signing in. The link includes a one-time code. ZITADEL verifies the code, checks password policy, and runs the normal sign-in and multi-factor steps.
