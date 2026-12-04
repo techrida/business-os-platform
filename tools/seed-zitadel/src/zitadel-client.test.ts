@@ -1765,6 +1765,44 @@ describe('ensureMessageTexts', () => {
     expect(zitadel.puts).toEqual([]);
   });
 
+  it('rewrites the texts a new ZITADEL instance stores for itself, and settles', async () => {
+    // Literal copies of what a fresh v4.20.8 instance holds (read live), not the built-in texts.
+    const freshInit: MessageText = {
+      title: 'Zitadel - Initialize User',
+      preHeader: 'Initialize User',
+      subject: 'Initialize User',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'This user was created in Zitadel. Use the username {{.PreferredLoginName}} to login. ' +
+        'Please click the button below to finish the initialization process. (Code {{.Code}}) ' +
+        "If you didn't ask for this mail, please ignore it.",
+      buttonText: 'Finish initialization',
+      footerText: '',
+    };
+    const freshResetDe: MessageText = {
+      title: 'Zitadel - Passwort zurücksetzen',
+      preHeader: 'Passwort zurücksetzen',
+      subject: 'Passwort zurücksetzen',
+      greeting: 'Hallo {{.DisplayName}},',
+      text:
+        'Wir haben eine Anfrage für das Zurücksetzen deines Passwortes bekommen. Du kannst den untenstehenden ' +
+        'Button verwenden, um dein Passwort zurückzusetzen <br>(Code <strong>{{.Code}}</strong>).<br> Falls du ' +
+        'dieses Mail nicht angefordert hast, kannst du es ignorieren.',
+      buttonText: 'Passwort zurücksetzen',
+      footerText: '',
+    };
+    const zitadel = messageTextZitadel(['en', 'de']);
+    zitadel.stored.set('init/en', freshInit);
+    zitadel.stored.set('passwordreset/de', freshResetDe);
+
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('init/en')).toEqual(BOS_MESSAGE_TEXTS.init);
+    expect(zitadel.stored.get('passwordreset/de')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
+
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
+  });
+
   it('covers the proto paths, including password_change and invite_user, and leaves verifysmsotp alone', () => {
     expect(MESSAGE_TEXT_TYPES).toEqual([
       'init',
