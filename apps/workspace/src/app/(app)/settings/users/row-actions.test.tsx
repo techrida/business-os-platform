@@ -532,7 +532,7 @@ it('Reset two-step sign-in asks first, then resets, toasts and closes', async ()
   expect(dialog).not.toBeNull();
   expect(dialog!.textContent).toContain('Reset two-step sign-in?');
   expect(dialog!.textContent).toContain(
-    "Asha Rai’s authenticator app, passkeys and security keys will be removed and they will be signed out. They will set up a new authenticator the next time they sign in.",
+    'Asha Rai’s authenticator app, passkeys and security keys will be removed. They will set up a new authenticator the next time they sign in.',
   );
   expect(actions.resetTwoStepAction).not.toHaveBeenCalled();
 
