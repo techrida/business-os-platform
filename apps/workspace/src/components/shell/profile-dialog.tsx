@@ -136,7 +136,11 @@ function ProfileBody() {
     profile.displayName?.trim() || `${profile.givenName} ${profile.familyName}`.trim();
   return (
     <div className={styles.body}>
-      <section className={styles.header} aria-label="Picture and name">
+      <section
+        className={styles.header}
+        aria-label="Picture and name"
+        data-layout={profile.picture === 'fixed' ? 'beside' : 'stacked'}
+      >
         <div className={styles.picture}>
           <ImageUpload
             ownerType="user_avatar"

@@ -9,7 +9,9 @@
   line-height: var(--line-height-body-small);
 }
 
-/* Picture beside name and role; on a narrow dialog they stack. */
+/* A fixed picture sits beside name and role; on a narrow dialog they stack. A picture that can change carries the
+   upload box, which sizes itself to its container and has no width of its own, so it would be squeezed over the name:
+   it gets its own row, with name and role underneath. */
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -23,6 +25,10 @@
   gap: 8px;
   min-width: 0;
   max-width: 100%;
+}
+
+.header[data-layout='stacked'] .picture {
+  flex-basis: 100%;
 }
 
 .note {
