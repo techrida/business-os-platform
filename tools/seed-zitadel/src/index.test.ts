@@ -10,6 +10,7 @@ import {
   LOADTEST_APPROVER_USER,
   PORTAL_APP_NAME,
   PORTAL_ENV_FILE,
+  WORKSPACE_ENV_FILE,
   PROVISIONER_IAM_ROLES,
   PROVISIONER_ROLES,
   PROVISIONER_USER,
@@ -1002,6 +1003,90 @@ describe('@bos/seed-zitadel', () => {
     await expect(runSeed(deps)).rejects.toThrow(
       /R7 failed.*token client "someone-else" is not in OIDC_ALLOWED_AZP/,
     );
+  });
+
+  describe('confidential OIDC clients (client secret basic)', () => {
+    const portalUrl = 'https://portal.localhost';
+    const NONE = 'OIDC_AUTH_METHOD_TYPE_NONE';
+    const BASIC = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+
+    it('converts the public apps of an older install and writes the new secrets for their BFFs', async () => {
+      const { api, files, deps } = setup();
+      await runSeed({ ...deps, portalUrl });
+      // An install seeded before PROD-U42: both apps public, no secret files.
+      for (const app of api.apps.values()) app.authMethodType = NONE;
+      files.data.delete(WORKSPACE_ENV_FILE);
+      files.data.set(PORTAL_ENV_FILE, 'OIDC_CLIENT_ID=client-2\n');
+
+      const result = await runSeed({ ...deps, portalUrl });
+
+      const workspace = api.apps.get('workspace');
+      const portal = api.apps.get(PORTAL_APP_NAME);
+      expect(workspace?.authMethodType).toBe(BASIC);
+      expect(portal?.authMethodType).toBe(BASIC);
+      expect(parseEnv(files.data.get(WORKSPACE_ENV_FILE))).toEqual({
+        OIDC_CLIENT_SECRET: api.appSecrets.get(workspace?.id ?? ''),
+      });
+      expect(parseEnv(files.data.get(PORTAL_ENV_FILE))).toEqual({
+        OIDC_CLIENT_ID: 'client-2',
+        OIDC_CLIENT_SECRET: api.appSecrets.get(portal?.id ?? ''),
+      });
+      // Same client ids: the API's azp list and the BFFs' OIDC_CLIENT_ID stay as they were.
+      expect(parseEnv(files.data.get('zitadel.env'))['OIDC_CLIENT_ID']).toBe('client-1');
+      expect(result.changes).toContain(
+        `made OIDC app "workspace" a confidential client (client secret basic, was ${NONE})`,
+      );
+      expect(result.changes).toContain(
+        `made OIDC app "${PORTAL_APP_NAME}" a confidential client (client secret basic, was ${NONE})`,
+      );
+    });
+
+    it('gives a confidential app whose secret file was lost a new secret', async () => {
+      const { api, files, deps } = setup();
+      await runSeed(deps);
+      files.data.delete(WORKSPACE_ENV_FILE);
+
+      const result = await runSeed(deps);
+
+      const id = api.apps.get('workspace')?.id ?? '';
+      expect(api.appSecrets.get(id)).toBe('regenerated-1');
+      expect(files.data.get(WORKSPACE_ENV_FILE)).toBe('OIDC_CLIENT_SECRET=regenerated-1\n');
+      expect(result.changes).toContain(
+        'generated a new client secret for OIDC app "workspace" (none was saved)',
+      );
+    });
+
+    it('keeps the saved secrets on a rerun: no new secret, no file rewritten', async () => {
+      const { api, files, deps } = setup();
+      await runSeed({ ...deps, portalUrl });
+      const writes = files.writes;
+
+      await runSeed({ ...deps, portalUrl });
+
+      expect(api.secretsGenerated).toBe(0);
+      expect(files.writes).toBe(writes);
+    });
+
+    it('keeps the portal secret when a rerun has no portal URL', async () => {
+      const { files, deps } = setup();
+      await runSeed({ ...deps, portalUrl });
+      await runSeed(deps);
+      expect(parseEnv(files.data.get(PORTAL_ENV_FILE))['OIDC_CLIENT_SECRET']).toBe('app-secret-2');
+    });
+
+    it('puts the secrets in no other file and no log or change line', async () => {
+      const { api, files, deps, logs } = setup();
+      const first = await runSeed({ ...deps, portalUrl });
+      for (const app of api.apps.values()) app.authMethodType = NONE;
+      const second = await runSeed({ ...deps, portalUrl });
+      const secrets = [...api.appSecrets.values(), 'app-secret-1', 'app-secret-2'];
+      const text = [...logs, ...first.changes, ...second.changes].join('\n');
+      for (const secret of secrets) expect(text).not.toContain(secret);
+      for (const [name, content] of files.data) {
+        if (name === WORKSPACE_ENV_FILE || name === PORTAL_ENV_FILE) continue;
+        for (const secret of secrets) expect(content).not.toContain(secret);
+      }
+    });
   });
 
   describe('customer portal OIDC app (PORTAL_PUBLIC_URL)', () => {
