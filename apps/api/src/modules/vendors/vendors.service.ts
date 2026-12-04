@@ -731,6 +731,7 @@ export class VendorsService {
     command: LifecycleCommand,
     reason: string | undefined,
     idempotencyKey: string,
+    expectedStatus?: VendorStatus,
   ): Promise<VendorDto> {
     const { scope, actor, principal } = this.caller.current();
     this.assertStaff(principal);
@@ -738,11 +739,21 @@ export class VendorsService {
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
-        { command: `vendor.${command}`, key: idempotencyKey, body: { id, reason: reason ?? null } },
+        {
+          command: `vendor.${command}`,
+          key: idempotencyKey,
+          body: { id, reason: reason ?? null, ...(expectedStatus && { expectedStatus }) },
+        },
         async () => {
           const row = await lockVendor(tx, scope.tenantId, id);
           if (row === undefined) throw vendorNotFound();
           this.assertVisible('vendor.activate', row, principal);
+          if (expectedStatus !== undefined && expectedStatus !== row.status) {
+            throw new ConflictException({
+              code: 'conflict',
+              message: 'This vendor was changed by someone else; reload it and try again',
+            });
+          }
           if (!lifecycleAllowed(command, row.status)) {
             throw invalidTransition(command, row.status);
           }

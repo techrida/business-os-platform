@@ -16,7 +16,10 @@ export class VendorPartyOwner implements PartyOwnerPort {
   readonly label = 'Vendor';
   readonly writePermission = 'vendor.write' as const;
 
-  /** A blocked or archived vendor gets no new case; its old case stays readable (`ownersOf`). */
+  /**
+   * A blocked or archived vendor gets no new case; its old case stays readable (`ownersOf`). The share lock makes a
+   * case opening wait for a discard that is committing, then find the vendor archived (PROD-U39).
+   */
   async findLive(
     q: PartyQuery,
     tenantId: string,
@@ -31,7 +34,8 @@ export class VendorPartyOwner implements PartyOwnerPort {
           eq(vendors.id, partyId),
           notInArray(vendors.status, ['blocked', 'archived']),
         ),
-      );
+      )
+      .for('share');
     return vendor;
   }
 

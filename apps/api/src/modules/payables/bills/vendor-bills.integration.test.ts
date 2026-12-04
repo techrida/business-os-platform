@@ -557,7 +557,7 @@ describe('a bill for a discarded (archived) vendor (PROD-U39)', () => {
       client.release();
       await superPool.end();
     }
-    expect((await httpErrorOf(keyed!)).getStatus()).toBe(404);
+    expect((await httpErrorOf(keyed)).getStatus()).toBe(404);
     const { rows } = await ownerPool.query('SELECT id FROM app.vendor_bills WHERE vendor_id = $1', [
       vendorId,
     ]);

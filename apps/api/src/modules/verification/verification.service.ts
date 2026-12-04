@@ -695,8 +695,8 @@ export class VerificationService implements OnModuleInit {
   /**
    * Withdraws the open KYB case (draft, submitted or rejected) of a party that is being discarded, inside the
    * caller's transaction, so the party and its case change together (PROD-U39). Authorization is the caller's. The
-   * checklist and every uploaded file stay on the case (retention); a withdrawn case takes no further change and no
-   * decision. An approved or expired case, or no case, is left as it is. Returns whether a case was withdrawn.
+   * checklist, every uploaded file and any reviewer note stay on the case (retention; the discard reason is in the
+   * audit row); a withdrawn case takes no further change and no decision. An approved or expired case, or no case, is left as it is. Returns whether a case was withdrawn.
    */
   async withdrawForDiscardedPartyInTx(
     tx: DbTransaction,
@@ -715,7 +715,6 @@ export class VerificationService implements OnModuleInit {
     if (!isOpenCase(l.row.status)) return false;
     const updated = await updateVersioned(tx, verificationCases, l.row.id, l.row.version, {
       status: 'withdrawn',
-      reason,
       updatedAt: this.now(),
     });
     await this.audit.record(tx, {

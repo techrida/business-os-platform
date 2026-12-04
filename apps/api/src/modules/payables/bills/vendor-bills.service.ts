@@ -66,7 +66,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import Decimal from 'decimal.js';
-import { and, asc, between, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, inArray, isNull, max, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../../platform/authz/authz.service';
@@ -624,6 +624,20 @@ export class VendorBillsService {
     }
     assertInvoiceDateByToday(body.invoiceDate, now);
     const s = scoped(scope);
+    // A share lock on the vendor row: a discard (archive, which locks the row for update) that is committing waits
+    // for this bill, or this bill waits for it and then finds the vendor archived (PROD-U39).
+    const [live] = await tx
+      .select({ id: vendors.id })
+      .from(vendors)
+      .where(
+        and(
+          eq(vendors.tenantId, scope.tenantId),
+          eq(vendors.id, body.vendorPartyId),
+          ne(vendors.status, 'archived'),
+        ),
+      )
+      .for('share');
+    if (live === undefined) throw notFound('Vendor');
     const [account] = await tx
       .select({ id: vendorAccounts.id })
       .from(vendorAccounts)
