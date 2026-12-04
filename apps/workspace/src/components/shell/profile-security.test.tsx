@@ -31,17 +31,27 @@ import { ProfileSecurity } from './profile-security';
 const BASE: MySecurity = {
   hasPassword: true,
   authenticatorApp: true,
-  passkeys: [{ id: 'pk-1', name: 'Work laptop' }],
-  securityKeys: [{ id: 'u2f-1', name: 'Blue key' }],
+  authenticatorAppRemovable: true,
+  passkeys: [{ id: 'pk-1', name: 'Work laptop', removable: true }],
+  securityKeys: [{ id: 'u2f-1', name: 'Blue key', removable: true }],
   policy: {
     forceMfa: false,
     authenticatorAppAllowed: true,
     securityKeysAllowed: true,
     passkeysAllowed: true,
   },
-  addPasskeyUrl: 'https://auth.test/ui/v2/login/passkey/set',
-  addSecurityKeyUrl: 'https://auth.test/ui/v2/login/u2f/set',
 };
+const SECOND_STEP =
+  'Your organisation requires a second step. Add another before removing this one.';
+const ONLY_WAY_IN =
+  'This is your only way to sign in. Set a password or add another passkey first.';
+
+/** The tooltip a blocked Remove shows once it has focus. */
+async function tooltipOf(remove: HTMLElement): Promise<string> {
+  await act(() => Promise.resolve(remove.focus()));
+  await settle();
+  return document.querySelector('[role="tooltip"]')?.textContent ?? '';
+}
 
 type FetchMock = Mock<(url: string, init?: RequestInit) => Promise<Response>>;
 let fetchMock: FetchMock;
@@ -242,18 +252,20 @@ describe('authenticator app', () => {
     expect(section().textContent).toContain('Not set up');
   });
 
-  it('keeps Remove focusable but blocked, with the reason, when it is the last second step the organisation requires', async () => {
-    await show({ securityKeys: [], policy: { ...BASE.policy, forceMfa: true } });
+  it('keeps Remove focusable but blocked, with the reason, when the API says the app is not removable', async () => {
+    // forceMfa is off here: the flag from the API decides, not a rule in the browser.
+    await show({ authenticatorAppRemovable: false });
     const remove = button('Remove authenticator app');
     expect(remove.getAttribute('aria-disabled')).toBe('true');
     expect(remove.hasAttribute('disabled')).toBe(false);
     await click(remove);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    await act(() => Promise.resolve(remove.focus()));
-    await settle();
-    expect(document.body.textContent).toContain(
-      'Your organisation requires a second step. Add another before removing this one.',
-    );
+    expect(await tooltipOf(remove)).toContain(SECOND_STEP);
+  });
+
+  it('offers Remove when the API says the app is removable, whatever the browser could guess', async () => {
+    await show({ securityKeys: [], policy: { ...BASE.policy, forceMfa: true } });
+    expect(button('Remove authenticator app').getAttribute('aria-disabled')).toBeNull();
   });
 
   it('sends the person to sign in again when the API asks for a recent sign-in', async () => {
@@ -301,22 +313,17 @@ describe('passkeys and security keys', () => {
   });
 
   it('trims the name the browser gave a key', async () => {
-    await show({ passkeys: [{ id: 'pk-9', name: ' Linux, Chrome Headless' }] });
+    await show({ passkeys: [{ id: 'pk-9', name: ' Linux, Chrome Headless', removable: true }] });
     expect(button('Remove passkey Linux, Chrome Headless')).toBeTruthy();
     expect(section().querySelector('li span')?.textContent).toBe('Linux, Chrome Headless');
   });
 
-  it('lists them by name, each with Remove, and links to add more in a new tab', async () => {
+  it('lists them by name, each with Remove', async () => {
     await show();
     expect(section().textContent).toContain('Work laptop');
     expect(section().textContent).toContain('Blue key');
-    const add = button('Add passkey (opens in a new tab)') as HTMLAnchorElement;
-    expect(add.getAttribute('href')).toBe(BASE.addPasskeyUrl);
-    expect(add.getAttribute('target')).toBe('_blank');
-    expect(add.getAttribute('rel')).toContain('noopener');
-    expect(button('Add security key (opens in a new tab)').getAttribute('href')).toBe(
-      BASE.addSecurityKeyUrl,
-    );
+    expect(button('Remove passkey Work laptop')).toBeTruthy();
+    expect(button('Remove security key Blue key')).toBeTruthy();
   });
 
   it('removes a passkey by its id after a confirmation naming it', async () => {
@@ -338,30 +345,44 @@ describe('passkeys and security keys', () => {
     expect(seen.toast.success).toHaveBeenCalledWith('Security key removed');
   });
 
-  it('hides Add when the organisation does not allow the kind, and still lets existing ones go', async () => {
+  it('still lets existing ones go when the organisation no longer allows the kind', async () => {
+    await show({ policy: { ...BASE.policy, passkeysAllowed: false, securityKeysAllowed: false } });
+    expect(button('Remove passkey Work laptop').getAttribute('aria-disabled')).toBeNull();
+    expect(button('Remove security key Blue key').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('blocks only the passkey the API marks, and says it is the only way in when there is no password', async () => {
     await show({
-      addPasskeyUrl: null,
-      addSecurityKeyUrl: null,
-      policy: { ...BASE.policy, passkeysAllowed: false, securityKeysAllowed: false },
+      hasPassword: false,
+      passkeys: [
+        { id: 'pk-1', name: 'Work laptop', removable: false },
+        { id: 'pk-2', name: 'Phone', removable: true },
+      ],
     });
-    expect(buttons('Add passkey (opens in a new tab)')).toHaveLength(0);
-    expect(buttons('Add security key (opens in a new tab)')).toHaveLength(0);
+    expect(button('Remove passkey Phone').getAttribute('aria-disabled')).toBeNull();
+    const remove = button('Remove passkey Work laptop');
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    expect(await tooltipOf(remove)).toContain(ONLY_WAY_IN);
+  });
+
+  it('offers Remove on the last passkey of someone with no password when the API allows it', async () => {
+    await show({ hasPassword: false });
     expect(button('Remove passkey Work laptop').getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('blocks removing the last passkey of someone with no password', async () => {
-    await show({ hasPassword: false });
-    expect(button('Remove passkey Work laptop').getAttribute('aria-disabled')).toBe('true');
-  });
-
-  it('blocks removing the last security key when it is the only second step required', async () => {
-    await show({ authenticatorApp: false, policy: { ...BASE.policy, forceMfa: true } });
-    expect(button('Remove security key Blue key').getAttribute('aria-disabled')).toBe('true');
+  it('blocks a security key the API marks, with the second-step reason', async () => {
+    await show({ securityKeys: [{ id: 'u2f-1', name: 'Blue key', removable: false }] });
+    const remove = button('Remove security key Blue key');
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    expect(await tooltipOf(remove)).toContain(SECOND_STEP);
   });
 
   it('reads the list again when the window regains focus, so a key added in the other tab shows', async () => {
     await show();
-    security = { ...security, passkeys: [...security.passkeys, { id: 'pk-2', name: 'Phone' }] };
+    security = {
+      ...security,
+      passkeys: [...security.passkeys, { id: 'pk-2', name: 'Phone', removable: true }],
+    };
     await act(() => Promise.resolve(window.dispatchEvent(new Event('focus'))));
     await settle();
     expect(section().textContent).toContain('Phone');
