@@ -27,11 +27,14 @@ export async function compareValkeyInstance(deps: CompareDeps): Promise<ValkeyIn
   let api: string | null;
   let own: string | null;
   try {
-    [api, own] = await Promise.all([deps.fetchApi().then(apiInstance), deps.readOwn()]);
+    // In order: readiness creates the value on a first boot or after a flush, so a read started before it could
+    // find nothing on the very Valkey the API uses.
+    api = await apiInstance(await deps.fetchApi());
+    if (api === null) return 'unknown';
+    own = await deps.readOwn();
   } catch {
     return 'unknown';
   }
-  if (api === null) return 'unknown';
   // The API wrote the key into its Valkey before answering: none here means this is another Valkey.
   return own === api ? 'same' : 'different';
 }
@@ -55,7 +58,9 @@ export interface WatchDeps {
 export async function watchValkeyInstance(deps: WatchDeps): Promise<void> {
   const attempts = deps.attempts ?? 40;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const result = await deps.compare().catch(() => 'unknown' as const);
+    let result = await deps.compare().catch(() => 'unknown' as const);
+    // A mismatch stops a server, so it must hold on a second, fresh comparison.
+    if (result === 'different') result = await deps.compare().catch(() => 'unknown' as const);
     if (result === 'same') return;
     if (result === 'different') {
       deps.log(
