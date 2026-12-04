@@ -76,7 +76,7 @@ const keyId = z
   .regex(/^[A-Za-z0-9_-]{1,32}$/, 'must be 1 to 32 characters of A-Z, a-z, 0-9, _ or -');
 
 /** True for `localhost` and `*.localhost`: names that resolve to the local machine only. */
-function isLocalhostUrl(value: string): boolean {
+export function isLocalhostUrl(value: string): boolean {
   try {
     const host = new URL(value).hostname;
     return host === 'localhost' || host.endsWith('.localhost');
