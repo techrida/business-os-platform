@@ -58,16 +58,26 @@ export type CancelAccessCheck = (
   invite: { carriesRoles: boolean },
 ) => Promise<void>;
 
+/** The answers where ZITADEL refused the change itself; 401, 403 and 429 are about the api's own access or load. */
+const IDENTITY_REFUSALS: ReadonlySet<number> = new Set([400, 404, 409, 412]);
+const identityLogger = new Logger('UsersService');
+
 /**
- * A ZITADEL call whose failure reaches the admin: a refusal (4xx) is a 409 and anything else a 503, never with ZITADEL's
- * text, which can carry identity data. A missing provisioner token passes through for the controller's 503.
+ * A ZITADEL call whose failure reaches the admin: a refusal (400, 404, 409, 412) is a 409 and anything else a 503, never
+ * with ZITADEL's text, which can carry identity data; the log line holds only the path, status and ZITADEL code. A
+ * missing provisioner token passes through for the controller's 503.
  */
 async function identityCall<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
     if (error instanceof ZitadelNotConfiguredError) throw error;
-    if (error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500) {
+    if (error instanceof ZitadelHttpError) {
+      identityLogger.warn(
+        `ZITADEL ${error.path} answered ${error.status} (${error.code ?? 'no code'})`,
+      );
+    }
+    if (error instanceof ZitadelHttpError && IDENTITY_REFUSALS.has(error.status)) {
       throw new ConflictException({
         code: 'identity_refused',
         message: 'The sign-in service did not accept this change. Reload the page and try again.',
