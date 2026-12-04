@@ -66,6 +66,7 @@ import { PricingService } from '../pricing/pricing.service';
 import { QuotationOutcomeService } from './quotation-outcome.service';
 import { RecordOutcomeService } from './record-outcome.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { FakeSignOutMarks } from '../../../platform/users/users.fakes';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -627,6 +628,7 @@ describe('Accountant and Finance notices on acceptance (S4: a drafted order, pen
       {} as never,
       db,
       {} as never,
+      new FakeSignOutMarks(),
     );
     const realNotify = new NotifyService(
       db,

@@ -30,6 +30,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -49,6 +50,7 @@ import {
   recordFounderRemoval,
   withFounderRemovalLease,
 } from './identity-reconcile';
+import { SignOutMarks } from './sign-out-marks';
 import { holdsFounder, soleFounderEntities } from './user-mirror';
 import { type UserLock, type UserRow, UsersStore } from './users.store';
 import {
@@ -193,12 +195,14 @@ function planFor(action: UserStatusAction, target: UserRow): Plan | null {
 @Injectable()
 export class UserStatusService {
   private readonly reconciler: IdentityReconciler;
+  private readonly logger = new Logger(UserStatusService.name);
 
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly store: UsersStore,
     private readonly zitadel: ZitadelAdminClient,
     private readonly audit: AuditService,
+    private readonly signOuts: SignOutMarks,
   ) {
     this.reconciler = new IdentityReconciler(db, store, zitadel, audit);
   }
@@ -341,6 +345,20 @@ export class UserStatusService {
       await this.deny(scope, actor, target, action, 'phase_c_failed', leaseLost);
       throw error;
     }
+    if (plan.removesAccess) await this.signOutEverywhere(target);
+  }
+
+  /**
+   * Ends the person's workspace and portal sessions once their access is gone, so an open browser lands on sign-in
+   * instead of a page that is refused piece by piece. Best effort: the account is already closed and the API already
+   * refuses them, so a failure is logged and the action still succeeds.
+   */
+  private async signOutEverywhere(target: UserRow): Promise<void> {
+    try {
+      await this.signOuts.signOutEverywhere(target.zitadelUserId);
+    } catch {
+      this.logger.warn('Ending the sessions of a person whose access was removed failed');
+    }
   }
 
   private async guardAndPlan(
@@ -410,8 +428,11 @@ export class UserStatusService {
     }
   }
 
-  /** Closes and flags `target`; the remote close follows the action's intent (lock when it was or is to be locked). */
-  private deny(
+  /**
+   * Closes and flags `target`, then signs them out everywhere; the remote close follows the action's intent (lock when
+   * it was or is to be locked).
+   */
+  private async deny(
     scope: TxScope,
     actor: Actor,
     target: UserRow,
@@ -420,13 +441,17 @@ export class UserStatusService {
     localOnly = false,
   ): Promise<void> {
     const lock = action === 'lock' || (target.lockReason ?? null) !== null;
-    return this.reconciler.denyAfterFailure(scope, actor, {
-      reason: `users.${action}:${reason}`,
-      userId: target.id,
-      zitadelUserId: target.zitadelUserId,
-      close: lock ? 'lock' : 'deactivate',
-      localOnly,
-    });
+    try {
+      await this.reconciler.denyAfterFailure(scope, actor, {
+        reason: `users.${action}:${reason}`,
+        userId: target.id,
+        zitadelUserId: target.zitadelUserId,
+        close: lock ? 'lock' : 'deactivate',
+        localOnly,
+      });
+    } finally {
+      await this.signOutEverywhere(target);
+    }
   }
 
   private async assertNotSoleFounder(

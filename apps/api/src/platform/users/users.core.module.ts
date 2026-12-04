@@ -4,6 +4,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
+import { SignOutMarks, ValkeySignOutMarks } from './sign-out-marks';
 import { UserMirror } from './user-mirror';
 import { USERS_QUEUE } from './users.constants';
 import { SqlUsersStore, UsersStore } from './users.store';
@@ -11,7 +12,12 @@ import { ZitadelAdminClient } from './zitadel-admin.client';
 
 @Module({
   imports: [BullModule.registerQueue({ name: USERS_QUEUE })],
-  providers: [{ provide: UsersStore, useClass: SqlUsersStore }, ZitadelAdminClient, UserMirror],
-  exports: [UsersStore, ZitadelAdminClient, UserMirror, BullModule],
+  providers: [
+    { provide: UsersStore, useClass: SqlUsersStore },
+    ZitadelAdminClient,
+    UserMirror,
+    { provide: SignOutMarks, useClass: ValkeySignOutMarks },
+  ],
+  exports: [UsersStore, ZitadelAdminClient, UserMirror, SignOutMarks, BullModule],
 })
 export class UsersCoreModule {}

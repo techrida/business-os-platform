@@ -53,6 +53,7 @@ import {
   TENANT,
   applyZitadelStatusTransition,
   fakeDb,
+  FakeSignOutMarks,
   fakeQueue,
   zUser,
 } from './users.fakes';
@@ -262,11 +263,13 @@ let zitadel: RepairableZitadel;
 let authz: TestAuthz;
 let controller: AdminUsersController;
 let audit: AuditService;
+let signOuts: FakeSignOutMarks;
 
 beforeEach(() => {
   store = new FakeUsersStore();
   zitadel = new RepairableZitadel();
   db = fakeDb();
+  signOuts = new FakeSignOutMarks();
   const client = zitadel as never;
   const mirror = new UserMirror(db, store, client, fakeQueue() as unknown as Queue<UsersSyncData>);
   authz = new TestAuthz(db, {} as RoleCache);
@@ -294,11 +297,11 @@ beforeEach(() => {
   liveAdminGrants = new Map();
   const roleCache = { grantsFor: () => Promise.resolve(liveAdminGrants) } as unknown as RoleCache;
   controller = new AdminUsersController(
-    new UsersService(mirror, store, client, db, audit),
+    new UsersService(mirror, store, client, db, audit, signOuts),
     authz,
     liveStore,
     roleCache,
-    new UserStatusService(db, store, client, audit),
+    new UserStatusService(db, store, client, audit, signOuts),
   );
 });
 

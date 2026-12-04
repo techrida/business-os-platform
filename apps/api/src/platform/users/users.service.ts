@@ -20,6 +20,7 @@ import { AuditService } from '../audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { type Actor, READ_ONLY, type TxOptions, type TxScope, withTx } from '../db/tx';
 import { deleteOpenInvite, inviteAccepted, isOpenInvite, wasCancelled } from './open-invite';
+import { SignOutMarks } from './sign-out-marks';
 import { type InvitedUser, type InviteInput, type ResolvedUser, UserMirror } from './user-mirror';
 import {
   assertFounderLeaseHeld,
@@ -126,6 +127,7 @@ export class UsersService extends UserDirectory {
     private readonly zitadel: ZitadelAdminClient,
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly signOuts: SignOutMarks,
   ) {
     super();
   }
@@ -282,14 +284,16 @@ export class UsersService extends UserDirectory {
 
   /**
    * Resets a staff person's two-step sign-in (they lost their authenticator): ZITADEL removes every second factor and
-   * passkey and ends their sessions, so they set it up again at their next sign-in. Their status and roles stay.
+   * passkey and ends their sessions, and their workspace and portal sessions end too (a lost phone that is still signed
+   * in stops working), so they set it up again at their next sign-in. Their status and roles stay.
    *   (A) short READ_ONLY tx: the caller's live grant, then the person: a visible staff user of the tenant (404), not
    *       the caller (409), not invited or deactivated (409; a locked person is allowed).
    *   (B) ZITADEL reads, no tx open: the same user in the staff org and human (404), not invited or deactivated there
    *       (409), and a password or identity-provider sign-in left once the passkeys are gone (409 no_password).
    *   (C) short tx: the live grant again, the person re-read with the guards of (A), then the request audit, committed
    *       before any ZITADEL write.
-   *   (D) ZITADEL removes, no tx open; then a short tx audits what was removed.
+   *   (D) ZITADEL removes, no tx open, then the person is signed out of every workspace and portal session (also when a
+   *       remove failed partway); then a short tx audits what was removed.
    * A retry after a failure in (D) finishes the job: the client treats a factor already gone as removed.
    */
   async resetTwoStep(
@@ -346,7 +350,23 @@ export class UsersService extends UserDirectory {
         entityId: target.id,
       });
     });
-    const removed = await identityCall(() => this.zitadel.resetSecondFactors(target.zitadelUserId));
+    const removed = await identityCall(() =>
+      this.zitadel.resetSecondFactors(target.zitadelUserId),
+    ).catch(async (error: unknown) => {
+      // Some factors may be gone already: end the sessions anyway. The ZITADEL failure is what the admin hears.
+      await this.signOuts.signOutEverywhere(target.zitadelUserId).catch(() => {
+        identityLogger.warn('Ending the sessions after a failed two-step reset failed too');
+      });
+      throw error;
+    });
+    try {
+      await this.signOuts.signOutEverywhere(target.zitadelUserId);
+    } catch {
+      identityLogger.warn('Ending the sessions after a two-step reset failed');
+      throw new ServiceUnavailableException(
+        'Their two-step sign-in was reset, but their open sessions could not be ended. Try again.',
+      );
+    }
     await withTx(this.db, scope, actor, (tx) =>
       this.audit.record(tx, {
         action: 'users.two_step_reset',

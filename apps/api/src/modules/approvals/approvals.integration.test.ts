@@ -45,6 +45,7 @@ import type { ApprovalEmailTemplate, Caller } from './ports';
 import { ApprovalsService, type SubmitInput } from './requests.service';
 import { ApprovalsSlaService } from './sla.processor';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { FakeSignOutMarks } from '../../platform/users/users.fakes';
 
 const WORKSPACE_URL = 'http://workspace.test';
 // The ids come from the @bos/db fixtures in beforeAll (they pick their own uuids).
@@ -2787,6 +2788,7 @@ describe('reads inside a submit or decision transaction', () => {
       {} as never,
       guard.db,
       {} as never,
+      new FakeSignOutMarks(),
     );
     const guarded = new ApprovalsService(guard.db, audit, notify, directory, caller, clock);
     guarded.registerSubject({
