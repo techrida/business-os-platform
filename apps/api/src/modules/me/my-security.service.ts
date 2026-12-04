@@ -122,13 +122,18 @@ export class MySecurityService {
         methods.authenticatorApp && appRemovalRefusal(methods, policy) === null,
       passkeys: methods.passkeys.map((k) => ({
         ...k,
-        removable: passkeyRemovalRefusal(methods, k.id) === null,
+        removable: passkeyRemovalRefusal(methods, policy, k.id) === null,
       })),
       securityKeys: methods.securityKeys.map((k) => ({
         ...k,
         removable: securityKeyRemovalRefusal(methods, policy, k.id) === null,
       })),
-      policy,
+      policy: {
+        forceMfa: policy.forceMfa,
+        authenticatorAppAllowed: policy.authenticatorAppAllowed,
+        securityKeysAllowed: policy.securityKeysAllowed,
+        passkeysAllowed: policy.passkeysAllowed,
+      },
     };
   }
 
@@ -289,6 +294,7 @@ export class MySecurityService {
 
   async removePasskey(passkeyId: string): Promise<void> {
     const c = this.caller();
+    const policy = await this.policy(c.p);
     let name = '';
     await this.removeWith(c, {
       change: () => ({ kind: 'passkey_removed', id: passkeyId, at: Date.now() }),
@@ -296,7 +302,7 @@ export class MySecurityService {
         const key = methods.passkeys.find((k) => k.id === passkeyId);
         if (key === undefined) throw notFound();
         name = key.name;
-        refuse(passkeyRemovalRefusal(methods, passkeyId));
+        refuse(passkeyRemovalRefusal(methods, policy, passkeyId));
         return true;
       },
       call: () => this.zitadel.removePasskey(c.sub, passkeyId),

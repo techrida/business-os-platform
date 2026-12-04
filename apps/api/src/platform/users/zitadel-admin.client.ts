@@ -230,7 +230,10 @@ export interface SecondFactors {
 
 /** What an org's login policy allows a person to sign in with (management v1 GetLoginPolicy). */
 export interface SignInPolicy {
+  /** A second step is required at sign-in: `forceMfa`, or `forceMfaLocalOnly` (staff sign in locally, by password). */
   forceMfa: boolean;
+  /** `allowUsernamePassword`: a password is a way to sign in at all. */
+  passwordAllowed: boolean;
   authenticatorAppAllowed: boolean;
   securityKeysAllowed: boolean;
   passkeysAllowed: boolean;
@@ -382,9 +385,12 @@ const PasskeyList = z.object({
     .array(z.object({ id: Str.min(1), state: Str.default(''), name: Str.default('') }))
     .default([]),
 });
+// ZITADEL's JSON leaves out a false boolean, so every flag defaults to false.
 const PolicyFactors = z.object({
   policy: z.object({
+    allowUsernamePassword: z.boolean().default(false),
     forceMfa: z.boolean().default(false),
+    forceMfaLocalOnly: z.boolean().default(false),
     secondFactors: z.array(Str).default([]),
     passwordlessType: Str.default(''),
   }),
@@ -570,7 +576,8 @@ export class ZitadelAdminClient {
       'GetLoginPolicy',
     );
     return {
-      forceMfa: policy.forceMfa,
+      forceMfa: policy.forceMfa || policy.forceMfaLocalOnly,
+      passwordAllowed: policy.allowUsernamePassword,
       authenticatorAppAllowed: policy.secondFactors.includes('SECOND_FACTOR_TYPE_OTP'),
       securityKeysAllowed: policy.secondFactors.includes('SECOND_FACTOR_TYPE_U2F'),
       passkeysAllowed: policy.passwordlessType === 'PASSWORDLESS_TYPE_ALLOWED',
