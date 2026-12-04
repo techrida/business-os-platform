@@ -644,6 +644,39 @@ describe('POST /v1/admin/users/:id/reset-two-step (PROD-U36)', () => {
     expect(zitadel.twoStepResets).toEqual([]);
   });
 
+  it('refuses 409 when ZITADEL already holds the person deactivated or invited while the row still shows active', async () => {
+    const zitadelUserId = addTarget({ live: { status: 'inactive', locked: false } });
+    const record = vi.spyOn(audit, 'record');
+    const deactivated = await reset();
+    expect(deactivated).toBeInstanceOf(ConflictException);
+    expect((deactivated as Error).message).toBe('This user is deactivated');
+
+    zitadel.users.get(zitadelUserId)!.status = 'invited';
+    const invited = await reset();
+    expect(invited).toBeInstanceOf(ConflictException);
+    expect((invited as Error).message).toBe('This user has not accepted their invitation yet');
+
+    expect(zitadel.twoStepResets).toEqual([]);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('refuses 409 when the row is deactivated while ZITADEL is being read, before the request audit', async () => {
+    addTarget();
+    const record = vi.spyOn(audit, 'record');
+    const getUser = zitadel.getUser.bind(zitadel);
+    vi.spyOn(zitadel, 'getUser').mockImplementation((id: string) => {
+      store.users[0]!.status = 'inactive';
+      return getUser(id);
+    });
+
+    const error = await reset();
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as Error).message).toBe('This user is deactivated');
+    expect(zitadel.twoStepResets).toEqual([]);
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it('answers 404 for a portal user and for an id of another tenant', async () => {
     addTarget({ idpOrgId: CUST_IDP });
     expect(await reset()).toBeInstanceOf(NotFoundException);
