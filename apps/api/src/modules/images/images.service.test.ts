@@ -950,6 +950,20 @@ describe('set and upload: own picture when people may not change it (PROD-U34, u
     });
   });
 
+  it('keeps a portal caller with a stray scope all row under the lock: only staff edit anyone', async () => {
+    const old = addDoc('user_avatar', USER);
+    pointers.set(avatar, old);
+    const next = addDoc('user_avatar', USER);
+    const portalAll: ImageCaller = {
+      ...staff,
+      principal: { ...principal('customer'), grants: new Map([['profile.avatar.write', 'all']]) },
+    };
+    expect(
+      await lockedBody(service.set(portalAll, 'user_avatar', USER, { documentId: next })),
+    ).toBe('profile_locked');
+    expect(pointers.get(avatar)).toBe(old);
+  });
+
   it('leaves a holder of scope all (Founder, user managers) free to change and remove any picture', async () => {
     const old = addDoc('user_avatar', USER);
     pointers.set(avatar, old);
