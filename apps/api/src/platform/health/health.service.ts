@@ -62,8 +62,12 @@ export class HealthService {
             };
             // Names this Valkey (PROD-U40): the workspace and portal compare it with their own at startup, so a
             // VALKEY_URL that points elsewhere (sign-out marks written where they never read) stops them loudly.
-            await client.set(VALKEY_INSTANCE_KEY, randomUUID(), 'NX');
-            const instance = await client.get(VALKEY_INSTANCE_KEY);
+            // Read first: once the id exists readiness only reads, so a Valkey at its memory limit still answers.
+            let instance = await client.get(VALKEY_INSTANCE_KEY);
+            if (instance === null) {
+              await client.set(VALKEY_INSTANCE_KEY, randomUUID(), 'NX');
+              instance = await client.get(VALKEY_INSTANCE_KEY);
+            }
             if (instance === null) throw new Error('the Valkey instance key did not stay written');
             return instance;
           })
