@@ -126,15 +126,23 @@ export class SignInMethodChanges {
 
   /** Takes the person's lease, waiting up to about two seconds for another holder. False when it stays busy. */
   async claim(zitadelUserId: string, holder: string): Promise<boolean> {
+    return (await this.claimFrom(zitadelUserId, holder)) !== null;
+  }
+
+  /**
+   * claim, answering the `seq` the first change recorded after it gets (null when it stays busy): a change with this
+   * seq or later happened after the lease was taken.
+   */
+  async claimFrom(zitadelUserId: string, holder: string): Promise<number | null> {
     for (let attempt = 0; attempt < CLAIM_TRIES; attempt += 1) {
       const won = await this.update(zitadelUserId, (r, now) => {
         if (r.holder !== null && r.holder !== holder && r.heldUntil > now) return null;
         return { ...r, holder, heldUntil: now + LEASE_MS };
       });
-      if (won !== null) return true;
+      if (won !== null) return won.nextSeq;
       await new Promise((resolve) => setTimeout(resolve, CLAIM_PAUSE_MS));
     }
-    return false;
+    return null;
   }
 
   /** Records `change` for the holder of the lease and answers it stamped; 409 when the lease is no longer theirs. */
@@ -151,6 +159,27 @@ export class SignInMethodChanges {
     });
     if (held === null || stamped === null) throw busy();
     return stamped;
+  }
+
+  /**
+   * Records `change` without the lease, unless an app change was recorded at `since` or later: for a verify ZITADEL
+   * accepted after the verifier's lease ran out. A later removal (or verify) is newer than this one and wins. False
+   * when it wrote nothing.
+   */
+  async recordUnlessNewerApp(
+    zitadelUserId: string,
+    change: NewSignInMethodChange,
+    since: number,
+  ): Promise<boolean> {
+    const written = await this.update(zitadelUserId, (r, now) => {
+      const newer = r.changes.some(
+        (c) => (c.kind === 'app_removed' || c.kind === 'app_verified') && c.seq >= since,
+      );
+      if (newer) return null;
+      const stamped: SignInMethodChange = { ...change, seq: r.nextSeq, at: now };
+      return { ...r, nextSeq: r.nextSeq + 1, changes: [...r.changes, stamped] };
+    });
+    return written !== null;
   }
 
   /** Marks a pending removal as done: ZITADEL answered that the method is gone. */

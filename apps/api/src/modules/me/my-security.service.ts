@@ -288,7 +288,7 @@ export class MySecurityService {
   async verifyAuthenticatorApp(body: unknown): Promise<void> {
     const c = this.caller();
     const { code } = parseOr400(VerifyAuthenticatorAppSchema, body);
-    await this.underLease(c, async (holder) => {
+    await this.underLease(c, async (holder, since) => {
       try {
         await this.zitadel.verifyTotp(c.sub, code);
       } catch (error) {
@@ -300,7 +300,23 @@ export class MySecurityService {
         }
         throw this.failed('authenticator app verify', error);
       }
-      await this.changes.record(c.sub, holder, { kind: 'app_verified' });
+      // ZITADEL took the code, so this succeeds even if the lease ran out meanwhile: the app is then recorded only if
+      // no newer app change came in (a removal after it must not be undone), else only logged.
+      try {
+        await this.changes.record(c.sub, holder, { kind: 'app_verified' });
+      } catch (error) {
+        if (!(error instanceof ConflictException)) throw error;
+        const recorded = await this.changes.recordUnlessNewerApp(
+          c.sub,
+          { kind: 'app_verified' },
+          since,
+        );
+        if (!recorded) {
+          this.logger.warn(
+            'verified authenticator app not recorded: a newer app change came in after the lease ran out',
+          );
+        }
+      }
       await this.audited(c, 'users.mfa_added', { method: 'authenticator_app' });
     });
   }
@@ -398,11 +414,15 @@ export class MySecurityService {
   }
 
   /** Runs `fn` holding the person's lease: one change to their sign-in methods at a time. */
-  private async underLease(c: Caller, fn: (holder: string) => Promise<void>): Promise<void> {
+  private async underLease(
+    c: Caller,
+    fn: (holder: string, since: number) => Promise<void>,
+  ): Promise<void> {
     const holder = randomUUID();
-    if (!(await this.changes.claim(c.sub, holder))) throw busy();
+    const since = await this.changes.claimFrom(c.sub, holder);
+    if (since === null) throw busy();
     try {
-      await fn(holder);
+      await fn(holder, since);
     } finally {
       await this.changes.release(c.sub, holder);
     }
