@@ -73,10 +73,15 @@ describe('ZitadelClient request shapes', () => {
     expect(app.clientId).toBe('c1');
     expect(app.clientSecret).toBe('s1');
     expect(app.authMethodType).toBe('OIDC_AUTH_METHOD_TYPE_BASIC');
+    expect(app.grantTypes).toEqual([
+      'OIDC_GRANT_TYPE_AUTHORIZATION_CODE',
+      'OIDC_GRANT_TYPE_REFRESH_TOKEN',
+    ]);
     expect(calls[0]?.body).toMatchObject({
       projectId: 'p1',
       oidcConfiguration: {
         responseTypes: ['OIDC_RESPONSE_TYPE_CODE'],
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
         applicationType: 'OIDC_APP_TYPE_WEB',
         authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
         accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
@@ -129,17 +134,50 @@ describe('ZitadelClient request shapes', () => {
     expect(calls[0]?.body).toEqual({ applicationId: 'a2', projectId: 'p1' });
   });
 
-  it('switches only the auth method of an app to client secret basic (UpdateApplication)', async () => {
+  it('switches the auth method of an app to client secret basic, resending its grant types (UpdateApplication)', async () => {
     const { transport, calls } = recording({});
     await client(transport).setOidcAppSecretBasic('p1', 'a2');
     expect(calls).toHaveLength(1);
     expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/UpdateApplication');
-    // Exact body: any other OIDC field sent here would overwrite the app's setting.
+    // Exact body: any other OIDC field sent here would overwrite the app's setting. The grant types must be there:
+    // ZITADEL v4.20.8 resets an update without them to the code grant alone, and every refresh then fails.
     expect(calls[0]?.body).toEqual({
       applicationId: 'a2',
       projectId: 'p1',
-      oidcConfiguration: { authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC' },
+      oidcConfiguration: {
+        authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
+      },
     });
+  });
+
+  it('sets only the grant types of an app to code + refresh token (UpdateApplication)', async () => {
+    const { transport, calls } = recording({});
+    await client(transport).setOidcAppGrantTypes('p1', 'a2');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/UpdateApplication');
+    expect(calls[0]?.body).toEqual({
+      applicationId: 'a2',
+      projectId: 'p1',
+      oidcConfiguration: {
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
+      },
+    });
+  });
+
+  it('reads the grant types of an OIDC app (absent means none)', async () => {
+    const listed = (oidcConfiguration: object) =>
+      recording({
+        [ENDPOINTS.listApps]: {
+          applications: [{ applicationId: 'a2', name: 'workspace', oidcConfiguration }],
+        },
+      });
+    const codeOnly = listed({ clientId: 'c2', grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE'] });
+    expect((await client(codeOnly.transport).findOidcApp('p1', 'workspace'))?.grantTypes).toEqual([
+      'OIDC_GRANT_TYPE_AUTHORIZATION_CODE',
+    ]);
+    const bare = listed({ clientId: 'c2' });
+    expect((await client(bare.transport).findOidcApp('p1', 'workspace'))?.grantTypes).toEqual([]);
   });
 
   it('creates a production OIDC app with development mode off when asked', async () => {
@@ -184,6 +222,7 @@ describe('ZitadelClient request shapes', () => {
       applicationId: 'a2',
       projectId: 'p1',
       oidcConfiguration: {
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
         redirectUris: ['https://portal.bos.techrida.com/auth/callback'],
         postLogoutRedirectUris: ['https://portal.bos.techrida.com/'],
         developmentMode: false,
@@ -208,6 +247,7 @@ describe('ZitadelClient request shapes', () => {
       clientId: 'c2',
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
       authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
+      grantTypes: [],
       redirectUris: ['https://portal.localhost/auth/callback'],
       postLogoutRedirectUris: ['https://portal.localhost/'],
     });
@@ -219,7 +259,7 @@ describe('ZitadelClient request shapes', () => {
     expect(app?.postLogoutRedirectUris).toEqual([]);
   });
 
-  it('replaces only the two redirect lists of an OIDC app (UpdateApplication)', async () => {
+  it('replaces the two redirect lists of an OIDC app, resending its grant types (UpdateApplication)', async () => {
     const { transport, calls } = recording({});
     await client(transport).setOidcAppRedirects('p1', 'a2', {
       redirectUris: [
@@ -230,11 +270,13 @@ describe('ZitadelClient request shapes', () => {
     });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/UpdateApplication');
-    // Exact body: any other OIDC field sent here would overwrite the app's setting.
+    // Exact body: any other OIDC field sent here would overwrite the app's setting. The grant types must be there:
+    // ZITADEL v4.20.8 resets an update without them to the code grant alone, and every refresh then fails.
     expect(calls[0]?.body).toEqual({
       applicationId: 'a2',
       projectId: 'p1',
       oidcConfiguration: {
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
         redirectUris: [
           'https://portal.localhost/auth/callback',
           'https://portal.x.localhost/auth/callback',
