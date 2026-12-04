@@ -237,6 +237,7 @@ class FakeProdZitadel implements ProdApi {
       clientId: `client-${n}`,
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
       authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
+      grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
       redirectUris: [...spec.redirectUris],
       postLogoutRedirectUris: [...spec.postLogoutRedirectUris],
       // Like the real client: development mode unless the spec turns it off.
@@ -259,6 +260,17 @@ class FakeProdZitadel implements ProdApi {
     this.mutate();
     for (const app of this.apps.values()) {
       if (app.id === appId) app.authMethodType = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+    }
+    return Promise.resolve();
+  }
+  /** Every setOidcAppGrantTypes call, by app id. */
+  readonly grantRepairs: string[] = [];
+  setOidcAppGrantTypes(_p: string, appId: string): Promise<void> {
+    this.mutate();
+    this.grantRepairs.push(appId);
+    for (const app of this.apps.values()) {
+      if (app.id === appId)
+        app.grantTypes = ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'];
     }
     return Promise.resolve();
   }
@@ -1270,6 +1282,27 @@ describe('runProdBootstrap', () => {
     expect(parseEnv(await files.read('zitadel.env'))['OIDC_CLIENT_ID']).toBe('client-1');
     expect(run.changes.join('\n')).toMatch(/OIDC app "workspace" a confidential client/);
     expect(run.changes.join('\n')).toMatch(/OIDC app "Business OS portal" a confidential client/);
+  });
+
+  it('gives both apps back the refresh token grant an earlier update dropped, once', async () => {
+    const { api, deps } = setup();
+    await runProdBootstrap(deps);
+    // What ZITADEL v4.20.8 leaves after an UpdateApplication without grant types: the code grant alone.
+    for (const app of api.apps.values()) app.grantTypes = ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE'];
+
+    const run = await runProdBootstrap(deps);
+
+    for (const name of [APP_NAME, PORTAL_APP_NAME]) {
+      expect(api.apps.get(name)?.grantTypes).toEqual([
+        'OIDC_GRANT_TYPE_AUTHORIZATION_CODE',
+        'OIDC_GRANT_TYPE_REFRESH_TOKEN',
+      ]);
+    }
+    expect(run.changes.join('\n')).toMatch(/grant types of OIDC app "workspace"/);
+    expect(run.changes.join('\n')).toMatch(/grant types of OIDC app "Business OS portal"/);
+    api.grantRepairs.length = 0;
+    await runProdBootstrap(deps);
+    expect(api.grantRepairs).toEqual([]);
   });
 
   it('keeps the saved client secrets on a rerun', async () => {

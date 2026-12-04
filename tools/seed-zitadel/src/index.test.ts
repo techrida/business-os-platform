@@ -271,6 +271,7 @@ class FakeZitadel implements SeedApi {
         clientId: app.clientId,
         accessTokenType: this.appTokenTypes.get(name) ?? this.appTokenType,
         authMethodType: app.authMethodType,
+        grantTypes: [...app.grantTypes],
         redirectUris: [...app.redirectUris],
         postLogoutRedirectUris: [...app.postLogoutRedirectUris],
       },
@@ -284,6 +285,7 @@ class FakeZitadel implements SeedApi {
       clientId: `client-${n}`,
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
       authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
+      grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
       redirectUris: [...spec.redirectUris],
       postLogoutRedirectUris: [...spec.postLogoutRedirectUris],
       spec,
@@ -302,6 +304,17 @@ class FakeZitadel implements SeedApi {
     this.mutate();
     for (const app of this.apps.values()) {
       if (app.id === appId) app.authMethodType = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+    }
+    return Promise.resolve();
+  }
+  /** Every setOidcAppGrantTypes call, by app id. */
+  readonly grantRepairs: string[] = [];
+  setOidcAppGrantTypes(_p: string, appId: string): Promise<void> {
+    this.mutate();
+    this.grantRepairs.push(appId);
+    for (const app of this.apps.values()) {
+      if (app.id === appId)
+        app.grantTypes = ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'];
     }
     return Promise.resolve();
   }
@@ -1009,6 +1022,27 @@ describe('@bos/seed-zitadel', () => {
     const portalUrl = 'https://portal.localhost';
     const NONE = 'OIDC_AUTH_METHOD_TYPE_NONE';
     const BASIC = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+
+    it('gives both apps back the refresh token grant an earlier update dropped', async () => {
+      const { api, deps } = setup();
+      await runSeed({ ...deps, portalUrl });
+      // What ZITADEL v4.20.8 leaves after an UpdateApplication without grant types: the code grant alone.
+      for (const app of api.apps.values()) app.grantTypes = ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE'];
+
+      const result = await runSeed({ ...deps, portalUrl });
+
+      for (const name of ['workspace', PORTAL_APP_NAME]) {
+        expect(api.apps.get(name)?.grantTypes).toEqual([
+          'OIDC_GRANT_TYPE_AUTHORIZATION_CODE',
+          'OIDC_GRANT_TYPE_REFRESH_TOKEN',
+        ]);
+      }
+      expect(result.changes.join('\n')).toMatch(/grant types of OIDC app "workspace"/);
+      expect(result.changes.join('\n')).toMatch(/grant types of OIDC app "Business OS portal"/);
+      api.grantRepairs.length = 0;
+      await runSeed({ ...deps, portalUrl });
+      expect(api.grantRepairs).toEqual([]);
+    });
 
     it('converts the public apps of an older install and writes the new secrets for their BFFs', async () => {
       const { api, files, deps } = setup();
