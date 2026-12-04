@@ -398,3 +398,42 @@ it.each([
   await act(() => vi.advanceTimersByTimeAsync(10_000));
   expect(fetchMock).toHaveBeenCalledTimes(calls);
 });
+
+it('keeps each unconfirmed file’s message until that file is removed', async () => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(() =>
+    Promise.resolve(Response.json({ error: 'Not found.' }, { status: 404 })),
+  );
+  const second = {
+    ...uploaded,
+    documentId: '55555555-5555-4555-8555-555555555555',
+    filename: 'invoice.pdf',
+  };
+  function Example() {
+    const [files, setFiles] = useState<UploadedFileItem[]>([
+      { ...uploaded, status: 'quarantined' },
+      { ...second, status: 'quarantined' },
+    ]);
+    return (
+      <DirectFileUpload
+        projectId={projectId}
+        label="Evidence"
+        endpoint="/api/proof"
+        multiple
+        files={files}
+        onChange={setFiles}
+      />
+    );
+  }
+  await render(<Example />);
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  const alerts = () => [...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent);
+  expect(alerts()).toEqual([
+    'We could not finish checking receipt.pdf. Remove it and upload it again.',
+    'We could not finish checking invoice.pdf. Remove it and upload it again.',
+  ]);
+  await click('Remove receipt.pdf');
+  expect(alerts()).toEqual([
+    'We could not finish checking invoice.pdf. Remove it and upload it again.',
+  ]);
+});
