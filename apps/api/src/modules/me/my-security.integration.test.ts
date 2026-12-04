@@ -232,6 +232,17 @@ describe('POST /v1/me/security/add-key/:kind', () => {
     expect(await outcome(as(() => service.addKeyLink('u2f')))).toBe('400 bad_request');
   });
 
+  it('is 503 rather than a link when the sign-in host is not https', async () => {
+    service = new MySecurityService(
+      db,
+      zitadel.asClient(),
+      new AuditService(db),
+      new SqlUsersStore(db),
+      { OIDC_ISSUER: 'http://auth.bos.test' } as AppConfig,
+    );
+    expect(await outcome(as(() => service.addKeyLink('passkey')))).toBe('503 unavailable');
+  });
+
   it('is 403 for a portal caller', async () => {
     expect(await outcome(as(() => service.addKeyLink('passkey'), staff('customer')))).toBe(
       '403 forbidden',
