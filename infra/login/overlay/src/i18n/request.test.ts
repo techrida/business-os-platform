@@ -128,3 +128,50 @@ describe('TOTP setup page texts', () => {
     },
   );
 });
+
+// Texts of the sign-in recovery paths (PROD-U33). They live in locales/en.json and de.json under a
+// namespace ZITADEL's catalog does not define, so the catalog cannot replace them.
+const RECOVERY_TEXTS: Record<string, string> = {
+  'bosRecovery.usePasswordInstead': 'Use password instead',
+  'bosRecovery.forgotPassword': 'Forgot password?',
+  'bosRecovery.couldNotSendResetLink': 'Could not send the reset email. Please try again.',
+};
+
+describe('sign-in recovery texts', () => {
+  beforeEach(() => {
+    state.hosted = undefined;
+  });
+
+  test("ZITADEL's catalog does not define the namespace", () => {
+    for (const locale of Object.keys(zitadelCatalog)) {
+      expect(zitadelCatalog[locale].bosRecovery, locale).toBeUndefined();
+    }
+  });
+
+  test('English shows the Business OS wording', async () => {
+    const messages = await messagesFor('en');
+
+    for (const [key, text] of Object.entries(RECOVERY_TEXTS)) {
+      expect(lookup(messages, key), key).toBe(text);
+    }
+  });
+
+  test('German translates them', async () => {
+    const messages = await messagesFor('de');
+
+    for (const [key, text] of Object.entries(RECOVERY_TEXTS)) {
+      const german = lookup(messages, key);
+      expect(german, key).toEqual(expect.any(String));
+      expect((german as string).trim(), key).not.toBe('');
+      expect(german, `${key} is English`).not.toBe(text);
+    }
+  });
+
+  test('another language falls back to English', async () => {
+    const messages = await messagesFor('fr');
+
+    for (const [key, text] of Object.entries(RECOVERY_TEXTS)) {
+      expect(lookup(messages, key), key).toBe(text);
+    }
+  });
+});
