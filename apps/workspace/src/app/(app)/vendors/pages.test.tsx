@@ -3,6 +3,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   formatPartyPhoneForPrint,
   imagePath,
+  VENDOR_STATUSES,
 } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -204,7 +205,25 @@ describe('vendor list', () => {
       offset: 20,
     });
     await list({ status: 'weird' });
-    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), { limit: 25, offset: 0 });
+    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), {
+      status: VENDOR_STATUSES.filter((s) => s !== 'archived'),
+      limit: 25,
+      offset: 0,
+    });
+  });
+
+  it('leaves archived and discarded vendors out unless the Archived status is picked', async () => {
+    api.listVendors.mockResolvedValue({ items: [], total: 0 });
+    await list();
+    const query = api.listVendors.mock.calls.at(-1)?.[1] as { status: string[] };
+    expect(query.status).not.toContain('archived');
+    expect(query.status).toContain('draft');
+    await list({ status: 'archived' });
+    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), {
+      status: ['archived'],
+      limit: 25,
+      offset: 0,
+    });
   });
 
   it('cuts a very long search before it reaches the API', async () => {

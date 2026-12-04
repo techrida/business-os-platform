@@ -287,6 +287,46 @@ describe('lifecycleAction', () => {
     );
   });
 
+  it('the archive of a draft or pending_kyc vendor is reported as a discard', async () => {
+    session.roles = ['founder'];
+    api.vendorLifecycle.mockResolvedValue({});
+    const r = await lifecycleAction(
+      panel,
+      form({
+        vendorId: ID,
+        command: 'archive',
+        expectedStatus: 'pending_kyc',
+        reason: 'Test vendor made by mistake',
+        idempotencyKey: KEY,
+      }),
+    );
+    expect(r.error).toBeUndefined();
+    expect(r.saved).toBe('The vendor is discarded.');
+    expect(api.vendorLifecycle).toHaveBeenCalledWith(
+      expect.anything(),
+      ID,
+      'archive',
+      KEY,
+      'Test vendor made by mistake',
+    );
+  });
+
+  it('a 409 vendor_has_records leaves the vendor as it is and says why', async () => {
+    session.roles = ['founder'];
+    api.vendorLifecycle.mockRejectedValue(apiError(409, 'vendor_has_records'));
+    const r = await lifecycleAction(
+      panel,
+      form({
+        vendorId: ID,
+        command: 'archive',
+        expectedStatus: 'draft',
+        reason: 'mistake',
+        idempotencyKey: KEY,
+      }),
+    );
+    expect(r.error).toMatch(/already has purchasing or payment records/);
+  });
+
   it('self-activation (403) tells the creator someone else must do it', async () => {
     session.roles = ['founder'];
     api.vendorLifecycle.mockRejectedValue(
