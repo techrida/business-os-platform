@@ -626,7 +626,6 @@ describe('destroySession', () => {
   });
 });
 
-// CR-13: Valkey's AOF writes every value to disk, and KEYS/SCAN or a dump shows every key.
 describe("sign-out mark (an admin ends all of a person's sessions)", () => {
   const MARK = signOutMarkKey(BASE.sub);
 
@@ -737,6 +736,7 @@ describe("sign-out mark (an admin ends all of a person's sessions)", () => {
   });
 });
 
+// CR-13: Valkey's AOF writes every value to disk, and KEYS/SCAN or a dump shows every key.
 describe('sessions at rest', () => {
   it('never uses the raw session id as or inside a Valkey key', async () => {
     const id = await signedIn({ accessExp: T0_SECONDS + 10 });
