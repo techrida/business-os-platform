@@ -2439,6 +2439,57 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       await h1;
     }, 60_000);
 
+    it('a holder whose stalled role write was taken over untouched, and then fails, signs nobody out (PROD-U40)', async () => {
+      const { f, opsId, zitadel, ageLease } = await twoFounders();
+      zitadel.grants.set(f.zitadelUserId, ['founder']);
+      let resume!: () => void;
+      const stalled = new Promise<void>((r) => {
+        resume = r;
+      });
+      let reached!: () => void;
+      const atStall = new Promise<void>((r) => {
+        reached = r;
+      });
+      // H1's role write that takes Founder from Mina stalls before ZITADEL applies it, then fails ambiguously.
+      zitadel.onCall = async (op, zId) => {
+        if (op.startsWith('setGrants') && zId === f.zitadelUserId) {
+          reached();
+          await stalled;
+          throw new ZitadelHttpError('/v2/authorizations', 503, 'unavailable');
+        }
+      };
+      const signOuts = new FakeSignOutMarks();
+      const mirror = new UserMirror(
+        db,
+        store,
+        zitadel.asClient(),
+        fakeQueue() as unknown as Queue<UsersSyncData>,
+        signOuts,
+      );
+      const status = new UserStatusService(db, store, zitadel.asClient(), audit, signOuts);
+      const h1 = mirror
+        .setRoles(f.scope, adminActor(opsId), f.userId, ['accountant'])
+        .catch((e: unknown) => e);
+      await Promise.race([
+        atStall,
+        h1.then((outcome) => {
+          throw new Error(`H1 ended before the stall: ${String(outcome)}`);
+        }),
+      ]);
+
+      // H2 takes the lease over and finds Mina untouched in ZITADEL: the removal is cleared, Mina stays a Founder.
+      await ageLease(301);
+      await status.apply(f.scope, adminActor(opsId), opsId, 'lock').catch(() => null);
+      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({ status: 'active' });
+      expect((await store.findById(db, f.scope, f.userId))?.identityReviewRequired).not.toBe(true);
+
+      // H1 resumes, its role write fails, and it finds its lease gone: the successor's decision stands.
+      resume();
+      await h1;
+      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({ status: 'active' });
+      expect(signOuts.signedOut).not.toContain(f.zitadelUserId);
+    }, 60_000);
+
     it('a removal whose holder could not write it down passes to the next holder with the lease, also without a TTL takeover', async () => {
       const { f, opsId, adminZ, zitadel, leaseCursor } = await twoFounders();
       // ZITADEL closes Mina but answers 503; the local flag write fails as well, so the removal stays recorded.
