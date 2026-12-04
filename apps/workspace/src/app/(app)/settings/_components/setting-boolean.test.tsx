@@ -212,10 +212,10 @@ describe('a yes/no setting this entity may not change (a tenant-wide key outside
   });
 
   it('drops an unsaved edit when the field becomes locked while the form is open', async () => {
-    let lock: () => void = () => undefined;
+    let setLock: (writable: boolean) => void = () => undefined;
     function Example() {
       const [writable, setWritable] = useState(true);
-      lock = () => setWritable(false);
+      setLock = setWritable;
       const fields = [{ ...locked(), writable }];
       return (
         <SettingsForm section="users" fields={fields}>
@@ -227,7 +227,7 @@ describe('a yes/no setting this entity may not change (a tenant-wide key outside
     const box = () => document.querySelector<HTMLButtonElement>('button[role="checkbox"]')!;
     await click(box());
     expect(box().getAttribute('aria-checked')).toBe('true');
-    await act(() => Promise.resolve(lock()));
+    await act(() => Promise.resolve(setLock(false)));
     // The saved value shows again, nothing counts as unsaved, and Save sends nothing.
     expect(box().getAttribute('aria-checked')).toBe('false');
     const save = Array.from(document.querySelectorAll('button')).find(
@@ -236,6 +236,10 @@ describe('a yes/no setting this entity may not change (a tenant-wide key outside
     expect(save?.disabled).toBe(true);
     await submit(mounted.container);
     expect(saveSettingsPageAction).not.toHaveBeenCalled();
+    // The edit is gone, not hidden: writable again, the field still shows the saved value and nothing is unsaved.
+    await act(() => Promise.resolve(setLock(true)));
+    expect(box().getAttribute('aria-checked')).toBe('false');
+    expect(save?.disabled).toBe(true);
   });
 
   it('a writable one is unchanged: no lock, and Reset to default is offered', async () => {
