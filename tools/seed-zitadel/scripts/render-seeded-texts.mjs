@@ -9,7 +9,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [defaultsPath, version] = process.argv.slice(2);
-if (!defaultsPath || !version) throw new Error('usage: render-seeded-texts.mjs <defaults.yaml> <version>');
+if (!defaultsPath || !version)
+  throw new Error('usage: render-seeded-texts.mjs <defaults.yaml> <version>');
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 /** defaults.yaml MessageTextType -> the admin v1 URL segment bootstrap uses (MESSAGE_TEXT_TYPES). */
@@ -49,11 +50,12 @@ for (const line of lines.slice(start + 1)) {
   const [, dash, , key, raw] = m;
   if (dash) entry = {};
   const value = raw.trim();
-  if (/^["'|>]/.test(value)) throw new Error(`quoted or block value needs a real YAML parser: ${line}`);
+  if (/^["'|>]/.test(value))
+    throw new Error(`quoted or block value needs a real YAML parser: ${line}`);
   if (key === 'MessageTextType') {
     entry.type = TYPES[value];
     if (!entry.type) throw new Error(`unknown message type ${value}`);
-    (seeded[entry.type] ??= {});
+    seeded[entry.type] ??= {};
   } else if (key === 'Language') {
     entry.language = value;
   } else if (FIELDS[key]) {
