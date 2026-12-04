@@ -202,6 +202,19 @@ describe('ImageUpload', () => {
     expect(byName('Close')).toBeTruthy();
   });
 
+  it('add only offers an upload while there is no picture, and nothing to change once there is one', async () => {
+    mounted = await mountForm(picker({ imageDocumentId: null, addOnly: true }));
+    expect(document.querySelector('input[type="file"]')).not.toBeNull();
+    await mounted.unmount();
+
+    mounted = await mountForm(picker({ addOnly: true }));
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(() => byName('Remove Ada Lovelace picture')).toThrow();
+    await click(byName('View Ada Lovelace picture'));
+    expect(() => byName('Replace')).toThrow();
+    expect(byName('Close')).toBeTruthy();
+  });
+
   it('opens the preview with Replace and Close in the footer', async () => {
     mounted = await mountForm(picker());
     await click(byName('View Ada Lovelace picture'));
