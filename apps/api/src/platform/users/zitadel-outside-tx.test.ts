@@ -299,7 +299,13 @@ beforeEach(() => {
 
 describe('An invited person who set up a way to sign in, against Postgres (PROD-U29)', () => {
   const mirrorWith = (zitadel: FakeZitadel) =>
-    new UserMirror(db, store, zitadel.asClient(), fakeQueue() as unknown as Queue<UsersSyncData>);
+    new UserMirror(
+      db,
+      store,
+      zitadel.asClient(),
+      fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
+    );
 
   it('is opened by a reconcile pass; an admin may then deactivate them, and cancelling stays refused', async () => {
     const deactivated = await fixture('invited');
@@ -405,6 +411,7 @@ describe('UserMirror.apply against Postgres', () => {
       store,
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
 
     const result = await mirror.reopenUnacceptedInvites();
@@ -428,6 +435,7 @@ describe('UserMirror.apply against Postgres', () => {
       store,
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
 
     await mirror.reopenUnacceptedInvites();
@@ -447,6 +455,7 @@ describe('UserMirror.apply against Postgres', () => {
       store,
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
     const real = zitadel.getUser.bind(zitadel);
     const open: number[] = [];
@@ -530,7 +539,7 @@ describe('UserLocks.expire against Postgres', () => {
     const f = await fixture('active');
     await timedLock(f, now);
     const zitadel = lockZitadel(f);
-    const locks = new UserLocks(db, store, zitadel.client, audit);
+    const locks = new UserLocks(db, store, zitadel.client, audit, new FakeSignOutMarks());
 
     expect(await locks.expire(now)).toMatchObject({ unlocked: 1 });
 
@@ -559,7 +568,7 @@ describe('UserLocks.expire against Postgres', () => {
         lock: adminLock(),
       }),
     );
-    const locks = new UserLocks(db, store, zitadel.client, audit);
+    const locks = new UserLocks(db, store, zitadel.client, audit, new FakeSignOutMarks());
 
     expect(await locks.expire(now)).toMatchObject({ unlocked: 0, postponed: 0, cleared: 0 });
 
@@ -1195,6 +1204,7 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       store,
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
     const users = new UsersService(
       mirror,
@@ -1599,6 +1609,7 @@ describe('Concurrent admin actions and invites in one tenant against Postgres (F
       store,
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
     const users = new UsersService(
       mirror,
@@ -1690,6 +1701,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       store,
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
     return {
       mirror,
@@ -2391,6 +2403,93 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       expect(zitadel.users.get(adminZ)).toMatchObject({ status: 'active' });
     }, 60_000);
 
+    it('the holder that takes the lease over and flags the stalled removal signs that person out (PROD-U40 F2)', async () => {
+      const { f, opsId, zitadel, ageLease } = await twoFounders();
+      let resume!: () => void;
+      const stalled = new Promise<void>((r) => {
+        resume = r;
+      });
+      let reached!: () => void;
+      const atStall = new Promise<void>((r) => {
+        reached = r;
+      });
+      // ZITADEL applies H1's deactivate of Mina; H1 then stalls before its local write (and before any sign-out).
+      zitadel.onCall = async (op, zId) => {
+        if (op === 'deactivate' && zId === f.zitadelUserId) {
+          reached();
+          await stalled;
+        }
+      };
+      const signOuts = new FakeSignOutMarks();
+      const status = new UserStatusService(db, store, zitadel.asClient(), audit, signOuts);
+      const h1 = status.apply(f.scope, adminActor(opsId), f.userId, 'deactivate').catch(() => null);
+      await atStall;
+      zitadel.onCall = null;
+
+      // H2 takes the stalled lease over; settling the inherited removal closes and flags Mina.
+      await ageLease(301);
+      await status.apply(f.scope, adminActor(opsId), f.adminId, 'deactivate').catch(() => null);
+      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
+        status: 'inactive',
+        identityReviewRequired: true,
+      });
+      expect(signOuts.signedOut).toContain(f.zitadelUserId);
+
+      resume();
+      await h1;
+    }, 60_000);
+
+    it('a holder whose stalled role write was taken over untouched, and then fails, signs nobody out (PROD-U40)', async () => {
+      const { f, opsId, zitadel, ageLease } = await twoFounders();
+      zitadel.grants.set(f.zitadelUserId, ['founder']);
+      let resume!: () => void;
+      const stalled = new Promise<void>((r) => {
+        resume = r;
+      });
+      let reached!: () => void;
+      const atStall = new Promise<void>((r) => {
+        reached = r;
+      });
+      // H1's role write that takes Founder from Mina stalls before ZITADEL applies it, then fails ambiguously.
+      zitadel.onCall = async (op, zId) => {
+        if (op.startsWith('setGrants') && zId === f.zitadelUserId) {
+          reached();
+          await stalled;
+          throw new ZitadelHttpError('/v2/authorizations', 503, 'unavailable');
+        }
+      };
+      const signOuts = new FakeSignOutMarks();
+      const mirror = new UserMirror(
+        db,
+        store,
+        zitadel.asClient(),
+        fakeQueue() as unknown as Queue<UsersSyncData>,
+        signOuts,
+      );
+      const status = new UserStatusService(db, store, zitadel.asClient(), audit, signOuts);
+      const h1 = mirror
+        .setRoles(f.scope, adminActor(opsId), f.userId, ['accountant'])
+        .catch((e: unknown) => e);
+      await Promise.race([
+        atStall,
+        h1.then((outcome) => {
+          throw new Error(`H1 ended before the stall: ${String(outcome)}`);
+        }),
+      ]);
+
+      // H2 takes the lease over and finds Mina untouched in ZITADEL: the removal is cleared, Mina stays a Founder.
+      await ageLease(301);
+      await status.apply(f.scope, adminActor(opsId), opsId, 'lock').catch(() => null);
+      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({ status: 'active' });
+      expect((await store.findById(db, f.scope, f.userId))?.identityReviewRequired).not.toBe(true);
+
+      // H1 resumes, its role write fails, and it finds its lease gone: the successor's decision stands.
+      resume();
+      await h1;
+      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({ status: 'active' });
+      expect(signOuts.signedOut).not.toContain(f.zitadelUserId);
+    }, 60_000);
+
     it('a removal whose holder could not write it down passes to the next holder with the lease, also without a TTL takeover', async () => {
       const { f, opsId, adminZ, zitadel, leaseCursor } = await twoFounders();
       // ZITADEL closes Mina but answers 503; the local flag write fails as well, so the removal stays recorded.
@@ -2501,6 +2600,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
         store,
         zitadel.asClient(),
         fakeQueue() as unknown as Queue<UsersSyncData>,
+        new FakeSignOutMarks(),
       );
       await ageLease(301);
       await mirror.syncUser(f.zitadelUserId);
@@ -2563,6 +2663,7 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
         store,
         zitadel.asClient(),
         fakeQueue() as unknown as Queue<UsersSyncData>,
+        new FakeSignOutMarks(),
       );
       await ageLease(301);
       await mirror.syncUser(opsZ);
@@ -3290,7 +3391,13 @@ describe('R6C1: identity follow-ups against Postgres', () => {
     return zitadel;
   };
   const mirrorOf = (zitadel: RecordingZitadel) =>
-    new UserMirror(db, store, zitadel.asClient(), fakeQueue() as unknown as Queue<UsersSyncData>);
+    new UserMirror(
+      db,
+      store,
+      zitadel.asClient(),
+      fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
+    );
   const timedLockDue = (f: Fixture, now: Date) =>
     write(f, {
       email: 'mina@techrida.test',
@@ -3329,7 +3436,7 @@ describe('R6C1: identity follow-ups against Postgres', () => {
     zitadel.onCall = async (op) => {
       if (op === 'unlock') duringUnlock.push(await leaseCursorOf(f));
     };
-    const locks = new UserLocks(db, store, zitadel.asClient(), audit);
+    const locks = new UserLocks(db, store, zitadel.asClient(), audit, new FakeSignOutMarks());
 
     expect(await store.claimFounderLease(f.scope.tenantId, 'live-holder', 300, 1000)).toBe(true);
     expect(await locks.expire(now)).toEqual({ unlocked: 0, cleared: 0, postponed: 0 });
@@ -3445,7 +3552,13 @@ describe('R6C1: identity follow-ups against Postgres', () => {
 describe('Admin two-step reset outside any tx against Postgres (PROD-U36)', () => {
   const usersWith = (zitadel: RecordingZitadel) =>
     new UsersService(
-      new UserMirror(db, store, zitadel.asClient(), fakeQueue() as unknown as Queue<UsersSyncData>),
+      new UserMirror(
+        db,
+        store,
+        zitadel.asClient(),
+        fakeQueue() as unknown as Queue<UsersSyncData>,
+        new FakeSignOutMarks(),
+      ),
       store,
       zitadel.asClient(),
       db,

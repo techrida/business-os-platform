@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+import { SessionWatch } from '@/components/portal/session-watch';
 import { TopBar } from '@/components/portal/top-bar';
 import { VendorNoAccess } from '@/components/vendor/vendor-no-access';
 import { getBranding, logoSrc } from '@/lib/api-branding';
@@ -36,6 +37,7 @@ export default async function VendorLayout({ children }: { children: ReactNode }
 
   return (
     <>
+      <SessionWatch />
       <TopBar
         kind="vendor"
         capability={onboarding.data.capability}

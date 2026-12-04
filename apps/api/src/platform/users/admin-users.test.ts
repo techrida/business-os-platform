@@ -272,7 +272,13 @@ beforeEach(() => {
   db = fakeDb();
   signOuts = new FakeSignOutMarks();
   const client = zitadel as never;
-  const mirror = new UserMirror(db, store, client, fakeQueue() as unknown as Queue<UsersSyncData>);
+  const mirror = new UserMirror(
+    db,
+    store,
+    client,
+    fakeQueue() as unknown as Queue<UsersSyncData>,
+    new FakeSignOutMarks(),
+  );
   authz = new TestAuthz(db, {} as RoleCache);
   audit = new AuditService(db);
   // The admin the tests act as is a stored, active Founder of the staff entity in its own store: the role writes re-read it.
@@ -1752,6 +1758,7 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
       store,
       zitadel as unknown as ZitadelAdminClient,
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
     const realGetUser = zitadel.getUser.bind(zitadel);
     let first = true;
@@ -2125,6 +2132,7 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
       store,
       zitadel as unknown as ZitadelAdminClient,
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
     const real = zitadel.getUser.bind(zitadel);
     let first = true;
@@ -3087,6 +3095,7 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
       sqlStore,
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
     // Sita is a Founder in Alpha but not in Beta, so Kiran is Beta's only effective Founder.
     await expect(
@@ -3212,6 +3221,7 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
       sqlStore,
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
 
     await mirror.syncUser(zitadelOf('late%user'));

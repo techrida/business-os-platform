@@ -42,6 +42,7 @@ import {
   withFounderRemovalLease,
 } from './identity-reconcile';
 import { runOutsideOperationDeadline } from './operation-deadline';
+import { SignOutMarks } from './sign-out-marks';
 import { lockoutPinnedCursor } from './users.constants';
 import { type UserRow, UsersStore } from './users.store';
 import { ZitadelAdminClient, ZitadelNotConfiguredError } from './zitadel-admin.client';
@@ -77,8 +78,9 @@ export class UserLocks {
     private readonly store: UsersStore,
     private readonly zitadel: ZitadelAdminClient,
     private readonly audit: AuditService,
+    signOuts: SignOutMarks,
   ) {
-    this.reconciler = new IdentityReconciler(db, store, zitadel, audit);
+    this.reconciler = new IdentityReconciler(db, store, zitadel, audit, signOuts);
   }
 
   /** Pins the attempt limits on every staff org. Never throws: a failed org is logged and retried on the next pass. */

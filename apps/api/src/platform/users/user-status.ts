@@ -50,7 +50,7 @@ import {
   recordFounderRemoval,
   withFounderRemovalLease,
 } from './identity-reconcile';
-import { SignOutMarks, signOutBeforeReopen } from './sign-out-marks';
+import { SignOutMarks, signOutAfterClose, signOutBeforeReopen } from './sign-out-marks';
 import { holdsFounder, soleFounderEntities } from './user-mirror';
 import { type UserLock, type UserRow, UsersStore } from './users.store';
 import {
@@ -204,7 +204,7 @@ export class UserStatusService {
     private readonly audit: AuditService,
     private readonly signOuts: SignOutMarks,
   ) {
-    this.reconciler = new IdentityReconciler(db, store, zitadel, audit);
+    this.reconciler = new IdentityReconciler(db, store, zitadel, audit, signOuts);
   }
 
   /**
@@ -346,19 +346,9 @@ export class UserStatusService {
       await this.deny(scope, actor, target, action, 'phase_c_failed', leaseLost);
       throw error;
     }
-    if (plan.removesAccess) await this.signOutEverywhere(target);
-  }
-
-  /**
-   * Ends the person's workspace and portal sessions once their access is gone, so an open browser lands on sign-in
-   * instead of a page that is refused piece by piece. Best effort: the account is already closed and the API already
-   * refuses them, so a failure is logged and the action still succeeds.
-   */
-  private async signOutEverywhere(target: UserRow): Promise<void> {
-    try {
-      await this.signOuts.signOutEverywhere(target.zitadelUserId);
-    } catch {
-      this.logger.warn('Ending the sessions of a person whose access was removed failed');
+    // The account is already closed and the API refuses them, so a failed sign-out still lets the action succeed.
+    if (plan.removesAccess) {
+      await signOutAfterClose(this.signOuts, target.zitadelUserId, this.logger);
     }
   }
 
@@ -430,8 +420,8 @@ export class UserStatusService {
   }
 
   /**
-   * Closes and flags `target`, then signs them out everywhere; the remote close follows the action's intent (lock when
-   * it was or is to be locked).
+   * Closes and flags `target`, then signs them out everywhere (IdentityReconciler.denyAfterFailure); the remote close
+   * follows the action's intent (lock when it was or is to be locked).
    */
   private async deny(
     scope: TxScope,
@@ -442,17 +432,13 @@ export class UserStatusService {
     localOnly = false,
   ): Promise<void> {
     const lock = action === 'lock' || (target.lockReason ?? null) !== null;
-    try {
-      await this.reconciler.denyAfterFailure(scope, actor, {
-        reason: `users.${action}:${reason}`,
-        userId: target.id,
-        zitadelUserId: target.zitadelUserId,
-        close: lock ? 'lock' : 'deactivate',
-        localOnly,
-      });
-    } finally {
-      await this.signOutEverywhere(target);
-    }
+    await this.reconciler.denyAfterFailure(scope, actor, {
+      reason: `users.${action}:${reason}`,
+      userId: target.id,
+      zitadelUserId: target.zitadelUserId,
+      close: lock ? 'lock' : 'deactivate',
+      localOnly,
+    });
   }
 
   private async assertNotSoleFounder(

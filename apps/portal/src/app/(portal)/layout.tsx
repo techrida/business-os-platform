@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { PortalFooter } from '@/components/portal/portal-footer';
+import { SessionWatch } from '@/components/portal/session-watch';
 import { TopBar } from '@/components/portal/top-bar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
@@ -26,6 +27,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
 
   return (
     <div className={styles.shell}>
+      <SessionWatch />
       <TopBar
         showUsers={session.roles.includes('customer_admin')}
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}

@@ -20,6 +20,7 @@ import {
   peekSession,
   safeReturnTo,
   SESSION_COOKIE,
+  sessionStatus,
   setSessionCookie,
 } from './session';
 import { type Keyring, openSessionValue, sealSessionValue } from './session-crypto';
@@ -614,6 +615,39 @@ describe('peekSession', () => {
     const id = await createSession(BASE);
     await redis.set(keyFor(id), 'garbage');
     expect(await peekSession(id)).toBeNull();
+  });
+});
+
+describe('sessionStatus (PROD-U40: the idle-tab session watch)', () => {
+  it('is signed in for a token about to expire while the sign-in service is down, and spends and deletes nothing', async () => {
+    const id = await signedIn({ accessExp: T0_SECONDS + 10 });
+    vi.mocked(refreshTokens).mockRejectedValue(new Error('sign-in service unavailable'));
+    advance(100);
+    expect(await sessionStatus()).toBe('signed-in');
+    expect(refreshTokens).not.toHaveBeenCalled();
+    expect(await stored(id)).toMatchObject({ refreshToken: 'refresh-1', lastSeenAt: T0_SECONDS });
+    expect(await redis.ttl(keyFor(id))).toBe(IDLE_SECONDS - 100);
+  });
+
+  it('is signed out after an admin signed the person out, with no cookie, and for an idle-expired record', async () => {
+    await signedIn();
+    await redis.set(signOutMarkKey(BASE.sub), 'mark-1');
+    expect(await sessionStatus()).toBe('signed-out');
+
+    jar.values.clear();
+    expect(await sessionStatus()).toBe('signed-out');
+
+    await redis.del(signOutMarkKey(BASE.sub));
+    await signedIn();
+    advance(IDLE_SECONDS + 1);
+    expect(await sessionStatus()).toBe('signed-out');
+  });
+
+  it('throws SessionUnavailableError when Valkey cannot say', async () => {
+    await signedIn();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(redis, 'get').mockRejectedValue(new Error('connection lost'));
+    await expect(sessionStatus()).rejects.toBeInstanceOf(SessionUnavailableError);
   });
 });
 

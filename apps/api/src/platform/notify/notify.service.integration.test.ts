@@ -275,7 +275,7 @@ describe('NotifyService reads the directory through the caller transaction', () 
     // that drops the transaction shows up here. The ZITADEL client, queue and audit are never reached.
     const store = new SqlUsersStore(guard.db);
     const users = new UsersService(
-      new UserMirror(guard.db, store, {} as never, {} as never),
+      new UserMirror(guard.db, store, {} as never, {} as never, new FakeSignOutMarks()),
       store,
       {} as never,
       guard.db,
