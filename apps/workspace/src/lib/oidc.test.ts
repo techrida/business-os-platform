@@ -174,6 +174,29 @@ describe('getOidcConfig', () => {
     expect(typeof auth).toBe('function');
   });
 
+  it('authenticates to the token endpoint with client secret basic and keeps the secret out of the body', async () => {
+    await getOidcConfig();
+    const auth = vi.mocked(client.discovery).mock.calls[0]?.[3];
+    if (!auth) throw new Error('discovery got no client auth');
+    const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: 'r1' });
+    const headers = new Headers();
+    auth(
+      { issuer: 'https://auth.test', token_endpoint: 'https://auth.test/oauth/v2/token' },
+      { client_id: 'client-123' },
+      body,
+      headers,
+    );
+    // RFC 6749 2.3.1: id and secret are form-encoded, joined by a colon, then base64.
+    const [scheme, encoded] = (headers.get('authorization') ?? '').split(' ');
+    expect(scheme).toBe('Basic');
+    const [id, secret] = Buffer.from(encoded ?? '', 'base64')
+      .toString()
+      .split(':')
+      .map(decodeURIComponent);
+    expect([id, secret]).toEqual(['client-123', 'client-secret-7Hq2']);
+    expect(body.has('client_secret')).toBe(false);
+  });
+
   it('does not cache a failed discovery', async () => {
     vi.mocked(client.discovery).mockRejectedValueOnce(new Error('ECONNREFUSED'));
     await expect(getOidcConfig()).rejects.toThrow('ECONNREFUSED');

@@ -65,6 +65,21 @@ describe('getEnv', () => {
     expect(() => getEnv()).toThrow(/OIDC_AUDIENCE is missing/);
   });
 
+  it('requires the OIDC client secret (the app is a confidential client)', () => {
+    stubAll({ OIDC_CLIENT_SECRET: undefined });
+    expect(() => getEnv()).toThrow(/OIDC_CLIENT_SECRET is missing/);
+    __resetEnvForTests();
+    stubAll({ OIDC_CLIENT_SECRET: '  ' });
+    expect(() => getEnv()).toThrow(/OIDC_CLIENT_SECRET is required/);
+  });
+
+  it('never echoes the OIDC client secret in an error', () => {
+    stubAll({ OIDC_CLIENT_SECRET: 'client-secret-7Hq2', OIDC_AUDIENCE: undefined });
+    expect(() => getEnv()).toThrow(/OIDC_AUDIENCE is missing/);
+    __resetEnvForTests();
+    expect(() => getEnv()).not.toThrow(/client-secret-7Hq2/);
+  });
+
   it('names every bad variable and never echoes a value', () => {
     stubAll({ VALKEY_URL: 'http://:s3cret-pass@valkey', OIDC_CLIENT_ID: undefined });
     let message = '';
