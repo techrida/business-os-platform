@@ -26,6 +26,10 @@ export const ZITADEL_ENDPOINTS = {
   listProjects: '/zitadel.project.v2.ProjectService/ListProjects',
   // UNVERIFIED: user v2 GetUserByID; body { userId }, response { user }.
   getUser: '/zitadel.user.v2.UserService/GetUserByID',
+  // UNVERIFIED with this client's PAT: user v2 UpdateHumanUser (deprecated in v4 but served at v4.20.8), body
+  // { userId, profile: { givenName, familyName, displayName } }. The proto requires both names (1 to 200 characters)
+  // and caps displayName at 200; a profile that did not change is a no-op success, not an error.
+  updateHumanUser: '/zitadel.user.v2.UserService/UpdateHumanUser',
   passwordReset: '/zitadel.user.v2.UserService/PasswordReset',
   // F1-Q5. VERIFIED at v4.20.1 (2026-11-20): each path exists and takes body { userId } (an unknown id answers
   // 404 "User could not be found", an unknown method answers "404 page not found"). UNVERIFIED: a real state change
@@ -184,6 +188,13 @@ export function portalLoginPolicy(portalPublicUrl: string): Readonly<OrgLoginPol
     mfaInitSkipLifetime: '0s',
     defaultRedirectUri: portalPublicUrl.replace(/\/+$/, '') + '/',
   };
+}
+
+/** A person's names as ZITADEL holds them. */
+export interface HumanName {
+  givenName: string;
+  familyName: string;
+  displayName: string;
 }
 
 export interface CreateHumanInput {
@@ -401,6 +412,32 @@ export class ZitadelAdminClient {
       if (error instanceof ZitadelHttpError && error.status === 404) return null;
       throw error;
     }
+  }
+
+  /** The person's names, or null when ZITADEL has no such user or it is not a human. */
+  async getHumanName(zitadelUserId: string): Promise<HumanName | null> {
+    try {
+      const res = parse(
+        GetUserResponse,
+        await this.post(ZITADEL_ENDPOINTS.getUser, { userId: zitadelUserId }),
+        'GetUserByID',
+      );
+      const profile = res.user.human?.profile;
+      if (profile === undefined) return null;
+      return {
+        givenName: profile.givenName,
+        familyName: profile.familyName,
+        displayName: profile.displayName,
+      };
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /** Changes the person's names and nothing else of the user. */
+  async updateHumanName(zitadelUserId: string, name: HumanName): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.updateHumanUser, { userId: zitadelUserId, profile: name });
   }
 
   /**
