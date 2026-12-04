@@ -62,6 +62,7 @@ import { SqlUsersStore } from './users.store';
 import {
   type CreateHumanInput,
   type SecondFactorsRemoved,
+  SecondFactorsResetIncomplete,
   type ZitadelAdminClient,
   ZitadelHttpError,
   type ZitadelUser,
@@ -819,6 +820,47 @@ describe('POST /v1/admin/users/:id/reset-two-step (PROD-U36)', () => {
     );
     expect(zitadel.twoStepResets).toEqual([zitadelUserId]);
     expect(await reset()).toBeNull();
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+  });
+
+  it('records what was removed when the app sessions cannot be ended', async () => {
+    addTarget();
+    const record = vi.spyOn(audit, 'record');
+    signOuts.failNext = new Error('Command timed out');
+
+    expect(await reset()).toBeInstanceOf(ServiceUnavailableException);
+
+    expect(record).toHaveBeenNthCalledWith(2, expect.anything(), {
+      action: 'users.two_step_reset_incomplete',
+      entityType: 'users',
+      entityId: TARGET,
+      after: { ...ENROLLED, appSessionsEnded: false },
+    });
+  });
+
+  it('records what was removed when ZITADEL fails after removing factors, with its usual answer', async () => {
+    const zitadelUserId = addTarget();
+    const record = vi.spyOn(audit, 'record');
+    const removedBeforeFailure = { ...ENROLLED, sessionsEnded: 0 };
+    zitadel.failNextReset = new SecondFactorsResetIncomplete(
+      removedBeforeFailure,
+      new ZitadelHttpError('/zitadel.session.v2.SessionService/ListSessions', 503, 'detail'),
+    );
+
+    const error = await reset();
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect((error as Error).message).toBe('The sign-in service did not answer. Try again.');
+    expect(auditActions(record)).toEqual([
+      'users.two_step_reset_requested',
+      'users.two_step_reset_incomplete',
+    ]);
+    expect(record).toHaveBeenNthCalledWith(2, expect.anything(), {
+      action: 'users.two_step_reset_incomplete',
+      entityType: 'users',
+      entityId: TARGET,
+      after: { ...removedBeforeFailure, appSessionsEnded: true },
+    });
     expect(signOuts.signedOut).toEqual([zitadelUserId]);
   });
 

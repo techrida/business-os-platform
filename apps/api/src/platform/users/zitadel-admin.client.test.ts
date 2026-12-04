@@ -8,6 +8,7 @@ import {
   type OrgLoginPolicyPatch,
   ZITADEL_ENDPOINTS,
   ZitadelAdminClient,
+  SecondFactorsResetIncomplete,
   ZitadelHttpError,
 } from './zitadel-admin.client';
 
@@ -788,6 +789,30 @@ describe('resetSecondFactors (PROD-U36)', () => {
       { status: 503, body: {} },
     );
     await expect(client().resetSecondFactors('u-1')).rejects.toBeInstanceOf(ZitadelHttpError);
+  });
+
+  it('reports what it removed when ending the sessions fails afterwards (PROD-U37)', async () => {
+    answers.push(
+      { status: 200, body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] } },
+      ok, // RemoveTOTP
+      { status: 200, body: { result: [] } }, // ListPasskeys
+      { status: 503, body: {} }, // ListSessions
+    );
+
+    const error = await client()
+      .resetSecondFactors('u-1')
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(SecondFactorsResetIncomplete);
+    expect((error as SecondFactorsResetIncomplete).removed).toEqual({
+      totp: true,
+      u2f: 0,
+      otpSms: false,
+      otpEmail: false,
+      passkeys: 0,
+      sessionsEnded: 0,
+    });
+    expect((error as SecondFactorsResetIncomplete).failure).toBeInstanceOf(ZitadelHttpError);
   });
 
   it('starts no remove once the operation deadline has passed', async () => {
