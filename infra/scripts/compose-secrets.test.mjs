@@ -59,7 +59,13 @@ test(
     try {
       const runtime = join(dir, 'runtime');
       mkdirSync(runtime);
-      for (const f of ['zitadel.env', 'zitadel-api.env', 'zitadel-portal.env', 'caddy-root.crt']) {
+      for (const f of [
+        'zitadel.env',
+        'zitadel-api.env',
+        'zitadel-portal.env',
+        'zitadel-workspace.env',
+        'caddy-root.crt',
+      ]) {
         writeFileSync(join(runtime, f), '');
       }
       const { text, sentinels } = renderEnv(runtime);

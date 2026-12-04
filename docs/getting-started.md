@@ -116,7 +116,8 @@ pnpm seed
 
 - `.dev/zitadel.env` (OIDC issuer, audience, Workspace client ID, organisation ids; no secrets)
 - `.dev/zitadel-api.env` (provisioner token and actions signing key; read by the API and the worker only)
-- `.dev/zitadel-portal.env` (Portal client ID)
+- `.dev/zitadel-portal.env` (Portal client ID and client secret; read by the Portal only)
+- `.dev/zitadel-workspace.env` (Workspace client secret; read by the Workspace only)
 - `.dev/personas.json` (development persona definitions used by the dev-only account switcher)
 - `.dev/k6.env` (machine-user credentials for `pnpm perf:load`)
 
@@ -154,11 +155,12 @@ pnpm --filter @bos/api start:dev
 set -a; source .dev/zitadel-api.env; set +a
 pnpm --filter @bos/api start:worker
 
-# Terminal 3: Staff Workspace (bind 0.0.0.0 so Caddy can reach it)
+# Terminal 3: Staff Workspace (bind 0.0.0.0 so Caddy can reach it). It needs its OIDC client secret.
+set -a; source .dev/zitadel-workspace.env; set +a
 pnpm --filter @bos/workspace dev -- -H 0.0.0.0
 ```
 
-For the Customer and Vendor Portal, also load `.dev/zitadel-portal.env` after `.dev/zitadel.env` so the portal gets its own `OIDC_CLIENT_ID` and `SESSION_ENC_KEY`:
+For the Customer and Vendor Portal, also load `.dev/zitadel-portal.env` after `.dev/zitadel.env` so the portal gets its own `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_ENC_KEY`:
 
 ```bash
 # Terminal 4: Customer and Vendor Portal (port 3002)

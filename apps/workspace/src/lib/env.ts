@@ -3,12 +3,15 @@ import { z } from 'zod';
 /**
  * Server-side configuration for the workspace BFF.
  *
- * Read lazily (on first use, not at import) so `next build` and `next start` work without the
- * auth stack or its env present. Validated once and cached for the life of the process.
+ * Read lazily (on first use, not at import) so `next build` works without the auth stack or its env.
+ * `next start` checks it once at server start (instrumentation.ts) and stops on a missing or invalid
+ * value. Validated once and cached for the life of the process.
  */
 export interface WorkspaceEnv {
   OIDC_ISSUER: string;
   OIDC_CLIENT_ID: string;
+  /** The app is a confidential client: code exchange and refresh send this secret (client secret basic). */
+  OIDC_CLIENT_SECRET: string;
   OIDC_REDIRECT_URI: string;
   OIDC_AUDIENCE: string;
   WORKSPACE_PUBLIC_URL: string;
@@ -89,6 +92,7 @@ const EnvSchema = z
   .object({
     OIDC_ISSUER: httpsUrl,
     OIDC_CLIENT_ID: nonEmpty,
+    OIDC_CLIENT_SECRET: nonEmpty,
     OIDC_REDIRECT_URI: httpsUrl,
     /** The ZITADEL project id; it becomes the access token audience scope. */
     OIDC_AUDIENCE: nonEmpty,

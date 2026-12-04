@@ -29,6 +29,7 @@ import {
   LOADTEST_USER,
   PORTAL_APP_NAME,
   PORTAL_ENV_FILE,
+  WORKSPACE_ENV_FILE,
   PROVISIONER_IAM_ROLES,
   PROVISIONER_ROLES,
   PROVISIONER_USER,
@@ -228,19 +229,50 @@ class FakeProdZitadel implements ProdApi {
     const app = this.apps.get(name);
     return Promise.resolve(app && { ...app });
   }
-  createOidcApp(_p: string, spec: OidcAppSpec): Promise<AppInfo> {
+  createOidcApp(_p: string, spec: OidcAppSpec): Promise<AppInfo & { clientSecret: string }> {
     this.mutate();
+    const n = this.apps.size + 1;
     const app: AppInfo = {
       id: this.id('app'),
-      clientId: `client-${this.apps.size + 1}`,
+      clientId: `client-${n}`,
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
+      authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
+      grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
       redirectUris: [...spec.redirectUris],
       postLogoutRedirectUris: [...spec.postLogoutRedirectUris],
       // Like the real client: development mode unless the spec turns it off.
       ...(spec.developmentMode === false ? {} : { developmentMode: true }),
     };
     this.apps.set(spec.name, app);
-    return Promise.resolve({ ...app });
+    this.appSecrets.set(app.id, `app-secret-${n}`);
+    return Promise.resolve({ ...app, clientSecret: `app-secret-${n}` });
+  }
+  /** The secret ZITADEL holds for each app id (the last one created or generated). */
+  readonly appSecrets = new Map<string, string>();
+  secretsGenerated = 0;
+  generateOidcClientSecret(_p: string, appId: string): Promise<string> {
+    this.mutate();
+    const secret = `regenerated-${(this.secretsGenerated += 1)}`;
+    this.appSecrets.set(appId, secret);
+    return Promise.resolve(secret);
+  }
+  setOidcAppSecretBasic(_p: string, appId: string): Promise<void> {
+    this.mutate();
+    for (const app of this.apps.values()) {
+      if (app.id === appId) app.authMethodType = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+    }
+    return Promise.resolve();
+  }
+  /** Every setOidcAppGrantTypes call, by app id. */
+  readonly grantRepairs: string[] = [];
+  setOidcAppGrantTypes(_p: string, appId: string): Promise<void> {
+    this.mutate();
+    this.grantRepairs.push(appId);
+    for (const app of this.apps.values()) {
+      if (app.id === appId)
+        app.grantTypes = ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'];
+    }
+    return Promise.resolve();
   }
   setOidcAppRedirects(
     _p: string,
@@ -1227,6 +1259,63 @@ describe('runProdBootstrap', () => {
     ]);
   });
 
+  it('converts the public apps of an install bootstrapped before PROD-U42, keeping their client ids', async () => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    for (const app of api.apps.values()) app.authMethodType = 'OIDC_AUTH_METHOD_TYPE_NONE';
+    await files.write(WORKSPACE_ENV_FILE, '');
+    await files.write(PORTAL_ENV_FILE, 'OIDC_CLIENT_ID=client-2\n');
+
+    const run = await runProdBootstrap(deps);
+
+    const workspace = api.apps.get(APP_NAME)!;
+    const portal = api.apps.get(PORTAL_APP_NAME)!;
+    expect(workspace.authMethodType).toBe('OIDC_AUTH_METHOD_TYPE_BASIC');
+    expect(portal.authMethodType).toBe('OIDC_AUTH_METHOD_TYPE_BASIC');
+    expect(parseEnv(await files.read(WORKSPACE_ENV_FILE))).toEqual({
+      OIDC_CLIENT_SECRET: api.appSecrets.get(workspace.id),
+    });
+    expect(parseEnv(await files.read(PORTAL_ENV_FILE))).toEqual({
+      OIDC_CLIENT_ID: 'client-2',
+      OIDC_CLIENT_SECRET: api.appSecrets.get(portal.id),
+    });
+    expect(parseEnv(await files.read('zitadel.env'))['OIDC_CLIENT_ID']).toBe('client-1');
+    expect(run.changes.join('\n')).toMatch(/OIDC app "workspace" a confidential client/);
+    expect(run.changes.join('\n')).toMatch(/OIDC app "Business OS portal" a confidential client/);
+  });
+
+  it('gives both apps back the refresh token grant an earlier update dropped, once', async () => {
+    const { api, deps } = setup();
+    await runProdBootstrap(deps);
+    // What ZITADEL v4.20.8 leaves after an UpdateApplication without grant types: the code grant alone.
+    for (const app of api.apps.values()) app.grantTypes = ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE'];
+
+    const run = await runProdBootstrap(deps);
+
+    for (const name of [APP_NAME, PORTAL_APP_NAME]) {
+      expect(api.apps.get(name)?.grantTypes).toEqual([
+        'OIDC_GRANT_TYPE_AUTHORIZATION_CODE',
+        'OIDC_GRANT_TYPE_REFRESH_TOKEN',
+      ]);
+    }
+    expect(run.changes.join('\n')).toMatch(/grant types of OIDC app "workspace"/);
+    expect(run.changes.join('\n')).toMatch(/grant types of OIDC app "Business OS portal"/);
+    api.grantRepairs.length = 0;
+    await runProdBootstrap(deps);
+    expect(api.grantRepairs).toEqual([]);
+  });
+
+  it('keeps the saved client secrets on a rerun', async () => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    const before = [await files.read(WORKSPACE_ENV_FILE), await files.read(PORTAL_ENV_FILE)];
+    await runProdBootstrap(deps);
+    expect(api.secretsGenerated).toBe(0);
+    expect([await files.read(WORKSPACE_ENV_FILE), await files.read(PORTAL_ENV_FILE)]).toEqual(
+      before,
+    );
+  });
+
   it('keeps the webhook signing key on disk when a later step fails', async () => {
     const { api, files, deps } = setup();
     const addIamMember = api.addIamMember.bind(api);
@@ -1259,8 +1348,13 @@ describe('runProdBootstrap', () => {
     const { logs, files, deps } = setup();
     await runProdBootstrap(deps);
     const apiEnv = parseEnv(await files.read(API_ENV_FILE));
-    const secrets = [ADMIN_PASSWORD, ...Object.values(apiEnv)];
-    expect(secrets.length).toBeGreaterThanOrEqual(3);
+    const secrets = [
+      ADMIN_PASSWORD,
+      ...Object.values(apiEnv),
+      parseEnv(await files.read(WORKSPACE_ENV_FILE))['OIDC_CLIENT_SECRET'] ?? 'missing',
+      parseEnv(await files.read(PORTAL_ENV_FILE))['OIDC_CLIENT_SECRET'] ?? 'missing',
+    ];
+    expect(secrets.length).toBeGreaterThanOrEqual(5);
     const output = logs.join('\n');
     for (const secret of secrets) expect(output).not.toContain(secret);
   });
@@ -1273,12 +1367,12 @@ describe('runtime files on disk', () => {
     dir = undefined;
   });
 
-  it('writes exactly the three env files, mode 0600, with no dev or load-test clients', async () => {
+  it('writes exactly the four env files, mode 0600, with no dev or load-test clients', async () => {
     dir = await mkdtemp(join(tmpdir(), 'bos-bootstrap-prod-'));
     const { deps } = setup(new DevDir(dir));
     await runProdBootstrap(deps);
     expect((await readdir(dir)).sort()).toEqual(
-      [API_ENV_FILE, 'zitadel.env', PORTAL_ENV_FILE, STATE_FILE].sort(),
+      [API_ENV_FILE, 'zitadel.env', PORTAL_ENV_FILE, WORKSPACE_ENV_FILE, STATE_FILE].sort(),
     );
     for (const name of await readdir(dir)) {
       expect((await stat(join(dir, name))).mode & 0o777).toBe(0o600);
@@ -1287,7 +1381,15 @@ describe('runtime files on disk', () => {
     const azp = parseEnv(await files.read('zitadel.env'))['OIDC_ALLOWED_AZP'] ?? '';
     expect(azp.split(',')).toHaveLength(2);
     expect(azp).not.toMatch(/loadtest|perf/);
-    expect(parseEnv(await files.read(PORTAL_ENV_FILE))).toEqual({ OIDC_CLIENT_ID: 'client-2' });
+    expect(parseEnv(await files.read(PORTAL_ENV_FILE))).toEqual({
+      OIDC_CLIENT_ID: 'client-2',
+      OIDC_CLIENT_SECRET: 'app-secret-2',
+    });
+    expect(parseEnv(await files.read(WORKSPACE_ENV_FILE))).toEqual({
+      OIDC_CLIENT_SECRET: 'app-secret-1',
+    });
+    // zitadel.env reaches api, worker and portal too: no client secret there.
+    expect(await files.read('zitadel.env')).not.toMatch(/SECRET/);
     expect(Object.keys(parseEnv(await files.read(API_ENV_FILE))).sort()).toEqual([
       'ZITADEL_ACTIONS_SIGNING_KEY',
       'ZITADEL_PROVISIONER_TOKEN',
