@@ -310,3 +310,55 @@ it.each(['clean', 'quarantined'])(
     expect(onSignedOff).toHaveBeenCalledWith(updated);
   },
 );
+
+it('keeps sign-off closed while the evidence is processing and opens it once the scan is clean', async () => {
+  vi.useFakeTimers();
+  const statusUrl = `/api/projects/${projectId}/uploads/${uploaded.documentId}`;
+  const signOffUrl = `/api/projects/${projectId}/milestones/${milestone.id}/sign-off`;
+  let scan = 'quarantined';
+  fetchMock.mockImplementation((input) => {
+    const url = String(input);
+    if (url === statusUrl)
+      return Promise.resolve(
+        Response.json({
+          documentId: uploaded.documentId,
+          versionId: uploaded.versionId,
+          status: scan,
+          scannedAt: scan === 'clean' ? '2026-12-04T06:12:11Z' : null,
+        }),
+      );
+    if (url === signOffUrl)
+      return Promise.resolve(Response.json({ ...milestone, status: 'accepted' }));
+    return Promise.resolve(Response.json({ ...uploaded, status: 'quarantined' }));
+  });
+  const onSignedOff = vi.fn();
+  await render(
+    <MilestoneSignoffDialog
+      projectId={projectId}
+      projectName="Rollout"
+      milestone={milestone}
+      open
+      onClose={vi.fn()}
+      onSignedOff={onSignedOff}
+    />,
+  );
+  await selectFile();
+  expect(host.textContent).toContain('Processing');
+  expect(button('Sign off milestone').disabled).toBe(true);
+  await interact(() => vi.advanceTimersByTimeAsync(500));
+  expect(fetchMock).toHaveBeenCalledWith(statusUrl, expect.anything());
+  expect(button('Sign off milestone').disabled).toBe(true);
+  scan = 'clean';
+  await interact(() => vi.advanceTimersByTimeAsync(1000));
+  expect(host.textContent).toContain('Ready');
+  expect(button('Sign off milestone').disabled).toBe(false);
+  await click('Sign off milestone');
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    signOffUrl,
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ signoffDocumentId: uploaded.documentId }),
+    }),
+  );
+  expect(onSignedOff).toHaveBeenCalled();
+});
