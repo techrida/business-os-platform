@@ -2403,6 +2403,42 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       expect(zitadel.users.get(adminZ)).toMatchObject({ status: 'active' });
     }, 60_000);
 
+    it('the holder that takes the lease over and flags the stalled removal signs that person out (PROD-U40 F2)', async () => {
+      const { f, opsId, zitadel, ageLease } = await twoFounders();
+      let resume!: () => void;
+      const stalled = new Promise<void>((r) => {
+        resume = r;
+      });
+      let reached!: () => void;
+      const atStall = new Promise<void>((r) => {
+        reached = r;
+      });
+      // ZITADEL applies H1's deactivate of Mina; H1 then stalls before its local write (and before any sign-out).
+      zitadel.onCall = async (op, zId) => {
+        if (op === 'deactivate' && zId === f.zitadelUserId) {
+          reached();
+          await stalled;
+        }
+      };
+      const signOuts = new FakeSignOutMarks();
+      const status = new UserStatusService(db, store, zitadel.asClient(), audit, signOuts);
+      const h1 = status.apply(f.scope, adminActor(opsId), f.userId, 'deactivate').catch(() => null);
+      await atStall;
+      zitadel.onCall = null;
+
+      // H2 takes the stalled lease over; settling the inherited removal closes and flags Mina.
+      await ageLease(301);
+      await status.apply(f.scope, adminActor(opsId), f.adminId, 'deactivate').catch(() => null);
+      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
+        status: 'inactive',
+        identityReviewRequired: true,
+      });
+      expect(signOuts.signedOut).toContain(f.zitadelUserId);
+
+      resume();
+      await h1;
+    }, 60_000);
+
     it('a removal whose holder could not write it down passes to the next holder with the lease, also without a TTL takeover', async () => {
       const { f, opsId, adminZ, zitadel, leaseCursor } = await twoFounders();
       // ZITADEL closes Mina but answers 503; the local flag write fails as well, so the removal stays recorded.
