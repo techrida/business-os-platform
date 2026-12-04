@@ -162,7 +162,7 @@ describe('ProfileDialog header', () => {
     await open({ picture: 'add_once', avatarDocumentId: null });
     expect(seen.uploads.at(-1)).toMatchObject({ addOnly: true, imageDocumentId: null });
     expect(dialog().textContent).toContain(
-      'You can add a picture once. After that only an admin can change it.',
+      'You can add a picture once. It cannot be changed after that.',
     );
   });
 
