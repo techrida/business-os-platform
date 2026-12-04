@@ -44,7 +44,8 @@ const PROFILE = {
 const SECURITY = {
   hasPassword: true,
   authenticatorApp: false,
-  passkeys: [{ id: 'pk-1', name: 'Laptop' }],
+  authenticatorAppRemovable: false,
+  passkeys: [{ id: 'pk-1', name: 'Laptop', removable: true }],
   securityKeys: [],
   policy: {
     forceMfa: true,
@@ -52,8 +53,6 @@ const SECURITY = {
     securityKeysAllowed: true,
     passkeysAllowed: true,
   },
-  addPasskeyUrl: 'https://auth.test/ui/v2/login/passkey/set',
-  addSecurityKeyUrl: 'https://auth.test/ui/v2/login/u2f/set',
 };
 const SECRET = 'JBSWY3DPEHPK3PXP';
 const SETUP = { uri: `otpauth://totp/BOS:rich?secret=${SECRET}`, secret: SECRET };
@@ -326,25 +325,22 @@ describe('authenticator app', () => {
 });
 
 describe('another change still running', () => {
-  const busy = () =>
-    apiError(
-      409,
-      'conflict',
-      'Another change to your sign-in methods is still running. Try again in a moment.',
-    );
+  const busy = () => apiError(409, 'change_in_progress');
 
-  it('reads a 409 on a plain start as an app that already exists', async () => {
+  it('reads a bare 409 conflict on a plain start as an app that already exists', async () => {
     fetchMock.mockResolvedValueOnce(apiError(409, 'conflict', 'x'));
     const res = await app.POST(request('POST', { replace: false }));
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('app_exists');
   });
 
-  it('reads a 409 on a replace or a removal as busy, never as an existing app', async () => {
+  it('keeps change_in_progress on any route, in our own words', async () => {
     fetchMock
+      .mockResolvedValueOnce(busy())
       .mockResolvedValueOnce(busy())
       .mockResolvedValueOnce(busy())
       .mockResolvedValueOnce(busy());
     for (const res of [
+      await app.POST(request('POST', { replace: false })),
       await app.POST(request('POST', { replace: true })),
       await app.DELETE(request('DELETE')),
       await passkey.DELETE(request('DELETE'), idParams('pk-1')),
@@ -352,9 +348,24 @@ describe('another change still running', () => {
       expect(res.status).toBe(409);
       const body = (await res.json()) as { error: { code: string; message: string } };
       expect(body.error).toEqual({
-        code: 'busy',
+        code: 'change_in_progress',
         message: 'Another change to your sign-in methods is still running. Try again in a moment.',
       });
+    }
+  });
+
+  it('no longer guesses from the route: a bare 409 on a replace or a removal stays a plain conflict', async () => {
+    fetchMock
+      .mockResolvedValueOnce(apiError(409, 'conflict'))
+      .mockResolvedValueOnce(apiError(409, 'conflict'));
+    for (const res of [
+      await app.POST(request('POST', { replace: true })),
+      await app.DELETE(request('DELETE')),
+    ]) {
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { error: { code: string } };
+      expect(body.error.code).not.toBe('busy');
+      expect(body.error.code).not.toBe('app_exists');
     }
   });
 });
