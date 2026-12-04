@@ -670,8 +670,12 @@ services:
       BOS_HELP_URL: ${BOS_HELP_URL:-}
       BOS_PRIVACY_URL: ${BOS_PRIVACY_URL:-}
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
+    # zitadel.env (shared ids) and zitadel-workspace.env, the workspace's OIDC client secret, which no other service
+    # reads. The workspace refuses to start without OIDC_CLIENT_SECRET.
     env_file:
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-workspace.env
         required: false
     volumes:
       - *ca-mount
@@ -722,8 +726,8 @@ services:
       SESSION_ENC_KEY_ID: ${PORTAL_SESSION_ENC_KEY_ID:-p1}
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
     # zitadel.env is the shared seed output (issuer, audience, workspace client). zitadel-portal.env, listed second so
-    # it wins, carries the portal's own OIDC_CLIENT_ID. Until the seed writes it, the portal would see the
-    # workspace's client id, so the seed must create the portal client before anyone signs in here.
+    # it wins, carries the portal's own OIDC_CLIENT_ID and its OIDC_CLIENT_SECRET, which no other service reads. Until
+    # the seed writes it, the portal would see the workspace's client id and no secret, so it refuses to start.
     env_file:
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
