@@ -135,9 +135,8 @@ describe('By role modes', () => {
       />,
     );
     const rowText = (label: string) =>
-      Array.from(document.querySelectorAll('ul li')).find((li) =>
-        li.textContent?.includes(label),
-      )?.textContent ?? '';
+      Array.from(document.querySelectorAll('ul li')).find((li) => li.textContent?.includes(label))
+        ?.textContent ?? '';
     expect(rowText('Set profile pictures')).toContain('Only their own');
     expect(rowText('Set profile pictures')).not.toContain('company');
     expect(rowText('View company quotations in portal')).toContain("Their own company's records");
