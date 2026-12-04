@@ -1139,6 +1139,13 @@ export class UserMirror implements OnApplicationShutdown {
           // Unconfirmed, and it would let someone in: leave the row for the next pass.
           this.logger.warn(`users.apply: could not confirm ${user.id}; status left unchanged`);
           status = existing.status;
+        } else if (user.locked && existing.status === 'active') {
+          // Unconfirmed, and a lock of unknown cause: a timed lock after failed sign-ins must not sign the person
+          // out, a console lock must. Leave the row for the next pass, which reads the cause.
+          this.logger.warn(
+            `users.apply: could not confirm the lock of ${user.id}; status left unchanged`,
+          );
+          status = existing.status;
         }
       }
     }
@@ -1353,7 +1360,12 @@ export class UserMirror implements OnApplicationShutdown {
     if (!current || current.idpOrgId !== org.idpOrgId || current.status === 'inactive') {
       return null;
     }
-    await this.deactivate(current);
+    // A locked person is closed with the lock ZITADEL holds (F1-Q4), so a timed lock after failed sign-ins ends by
+    // itself and signs nobody out.
+    await this.deactivate(
+      current,
+      remote.locked ? await this.lockChange(org, current, remote) : undefined,
+    );
     return 'deactivated';
   }
 
@@ -1375,7 +1387,7 @@ export class UserMirror implements OnApplicationShutdown {
     }
   }
 
-  private async deactivate(user: UserRow): Promise<void> {
+  private async deactivate(user: UserRow, lock?: UserLock | null): Promise<void> {
     const scope = await this.entityScope(user.tenantId);
     await withTx(
       this.db,
@@ -1388,13 +1400,16 @@ export class UserMirror implements OnApplicationShutdown {
           email: user.email,
           displayName: user.displayName,
           status: 'inactive',
+          ...(lock === undefined ? {} : { lock }),
         });
         // Bump the authz version so the per-request user cache drops the user at once (see apply).
         await this.store.bumpAuthzVersion(tx, scope);
       },
       LOCKS_USER_ROW,
     );
-    await signOutAfterClose(this.signOuts, user.zitadelUserId, this.logger);
+    if (lock?.reason !== 'failed_sign_ins') {
+      await signOutAfterClose(this.signOuts, user.zitadelUserId, this.logger);
+    }
   }
 
   /** The tenant's staff IdP org: invites are created and grants are set there. */
