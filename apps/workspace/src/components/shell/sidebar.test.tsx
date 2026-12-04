@@ -8,9 +8,15 @@ const seen = vi.hoisted(() => ({
   avatarMounts: 0,
   uploads: [] as Array<Record<string, unknown>>,
   refresh: vi.fn(),
+  replace: vi.fn(),
+  params: new URLSearchParams(),
   navGroups: [] as Array<{ label: string; items: Array<{ label: string }> }>,
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: seen.refresh }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: seen.refresh, replace: seen.replace }),
+  usePathname: () => '/inbox',
+  useSearchParams: () => seen.params,
+}));
 vi.mock('@/components/ui/avatar', async () => {
   const { useEffect } = await import('react');
   return {
@@ -60,6 +66,8 @@ beforeEach(() => {
   seen.avatarMounts = 0;
   seen.navGroups = [];
   seen.refresh.mockReset();
+  seen.replace.mockReset();
+  seen.params = new URLSearchParams();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.stubGlobal(
     'fetch',

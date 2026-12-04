@@ -7,9 +7,15 @@ import { click, fill, mountForm } from '@/test/form-interactions';
 const seen = vi.hoisted(() => ({
   uploads: [] as Array<Record<string, unknown>>,
   refresh: vi.fn(),
+  replace: vi.fn(),
+  params: new URLSearchParams(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() },
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: seen.refresh }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: seen.refresh, replace: seen.replace }),
+  usePathname: () => '/inbox',
+  useSearchParams: () => seen.params,
+}));
 vi.mock('@/components/ui/toast', () => ({ toast: seen.toast }));
 vi.mock('@/components/ui/avatar', () => ({ Avatar: () => <span data-testid="avatar" /> }));
 vi.mock('@/components/ui/image-upload', () => ({
@@ -90,6 +96,8 @@ async function open(overrides: Partial<MyProfile> = {}) {
 beforeEach(() => {
   seen.uploads = [];
   seen.refresh.mockReset();
+  seen.replace.mockReset();
+  seen.params = new URLSearchParams();
   for (const fn of Object.values(seen.toast)) fn.mockReset();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -234,5 +242,33 @@ describe('ProfileDialog header', () => {
     await click(button('Try again'));
     await settle();
     expect(dialog().textContent).toContain('Finance, Project Manager');
+  });
+});
+
+describe('coming back from a fresh sign-in', () => {
+  it('opens by itself when the page carries profile=security, and drops that from the address', async () => {
+    seen.params = new URLSearchParams('profile=security&tab=open');
+    profile = PROFILE;
+    mounted = await mountForm(
+      <ProfileDialog userId={USER_ID} name="Rich Moneyworth" imageDocumentId={PICTURE}>
+        <span>Rich Moneyworth</span>
+      </ProfileDialog>,
+    );
+    await settle();
+    expect(dialog().textContent).toContain('Your profile');
+    expect(dialog().querySelector('[data-testid="security"]')).not.toBeNull();
+    expect(seen.replace).toHaveBeenCalledWith('/inbox?tab=open', { scroll: false });
+  });
+
+  it('stays closed and leaves the address alone otherwise', async () => {
+    seen.params = new URLSearchParams('tab=open');
+    mounted = await mountForm(
+      <ProfileDialog userId={USER_ID} name="Rich Moneyworth" imageDocumentId={PICTURE}>
+        <span>Rich Moneyworth</span>
+      </ProfileDialog>,
+    );
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(seen.replace).not.toHaveBeenCalled();
   });
 });
