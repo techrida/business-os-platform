@@ -127,7 +127,8 @@
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-caption);
-  overflow-wrap: anywhere;
+  /* Wraps at the <wbr> after the @ and before each dot; a part longer than the column is the only mid-word break. */
+  overflow-wrap: break-word;
 }
 
 .muted {
@@ -261,9 +262,11 @@
   }
 }
 
+/* break-word, not anywhere: anywhere lets the table squeeze the column below its longest word, which then breaks
+   mid-word although a space was there to wrap at. */
 .name,
 .department {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .directory .person {
