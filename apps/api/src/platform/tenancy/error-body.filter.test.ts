@@ -592,6 +592,46 @@ describe('ErrorBodyFilter', () => {
     }
   });
 
+  it.each(['expiry_required', 'not_on_checklist', 'document_not_in_case'])(
+    'keeps the KYB attach refusal %s on a 422 with its message, and only on a 422',
+    (code) => {
+      const out = filter(new UnprocessableEntityException({ code, message: 'Not attached' }));
+      expect(out.status).toBe(422);
+      expect(ErrorBodySchema.parse(out.body).error).toMatchObject({
+        code,
+        message: 'Not attached',
+      });
+      const wrongStatus = filter(new ConflictException({ code, message: 'm' }));
+      expect(ErrorBodySchema.parse(wrongStatus.body).error.code).toBe('conflict');
+    },
+  );
+
+  it('logs every 422 as one structured line with its code, the route pattern and no user data', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      filter(
+        new UnprocessableEntityException({
+          code: 'expiry_required',
+          message: 'tax_clearance needs expiresOn',
+        }),
+        { correlationId: 'corr-422' },
+      );
+      filter(new NotFoundException('missing'));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toEqual({
+        msg: 'request unprocessable',
+        event: 'http.unprocessable',
+        status: 422,
+        method: 'GET',
+        route: 'unmatched',
+        code: 'expiry_required',
+        correlationId: 'corr-422',
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('names a refused first-step approver with its 422 code', () => {
     const out = filter(
       new UnprocessableEntityException({
