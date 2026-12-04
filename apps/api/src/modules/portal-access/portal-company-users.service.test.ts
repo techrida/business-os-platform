@@ -8,6 +8,7 @@ import { ConflictException, ForbiddenException, NotFoundException } from '@nestj
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
+import { FakeSignOutMarks } from '../../platform/users/users.fakes';
 import {
   portalLoginPolicy,
   ZitadelNotConfiguredError,
@@ -49,6 +50,7 @@ const body = {
 
 let p: Principal;
 let service: PortalCompanyUsersService;
+let signOuts: FakeSignOutMarks;
 let z: FakePortalZitadel;
 let records: CompanyUser[];
 let session: {
@@ -116,13 +118,19 @@ beforeEach(() => {
       fn(session as unknown as CompanyUsersSession),
     ),
   } as unknown as PortalCompanyUsersStore;
-  service = new PortalCompanyUsersService(store, z.asClient(), {
-    current: () => ({
-      scope,
-      actor: { kind: 'user', id: p.userId, correlationId: 'corr' },
-      principal: p,
-    }),
-  });
+  signOuts = new FakeSignOutMarks();
+  service = new PortalCompanyUsersService(
+    store,
+    z.asClient(),
+    {
+      current: () => ({
+        scope,
+        actor: { kind: 'user', id: p.userId, correlationId: 'corr' },
+        principal: p,
+      }),
+    },
+    signOuts,
+  );
 });
 
 describe('company user management', () => {

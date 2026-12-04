@@ -12,6 +12,7 @@ import type { z } from 'zod';
 
 import { can } from '../../platform/authz/can';
 import { deleteOpenInvite, inviteAccepted } from '../../platform/users/open-invite';
+import { SignOutMarks } from '../../platform/users/sign-out-marks';
 import { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
 import { assertCustomerCaller } from '../portal/portal.caller';
 import { PortalAccessCaller, type PortalAccessCallerInfo } from './portal-access.caller';
@@ -34,7 +35,20 @@ export class PortalCompanyUsersService {
     private readonly store: PortalCompanyUsersStore,
     private readonly zitadel: ZitadelAdminClient,
     private readonly caller: PortalAccessCaller,
+    private readonly signOuts: SignOutMarks,
   ) {}
+
+  /**
+   * Ends a disabled colleague's portal sessions, so an open browser lands on sign-in. Best effort: ZITADEL has already
+   * deactivated them, so a failure is logged and the change still goes through.
+   */
+  private async signOutEverywhere(zitadelUserId: string): Promise<void> {
+    try {
+      await this.signOuts.signOutEverywhere(zitadelUserId);
+    } catch {
+      this.logger.warn('Ending the sessions of a disabled company user failed');
+    }
+  }
 
   private current(): PortalAccessCallerInfo {
     const caller = this.caller.current();
@@ -191,6 +205,7 @@ export class PortalCompanyUsersService {
             if (status === 'inactive') await this.zitadel.deactivateUser(user.zitadelUserId);
             else await this.zitadel.reactivateUser(user.zitadelUserId);
           }
+          if (status === 'inactive') await this.signOutEverywhere(user.zitadelUserId);
           appliedStatus = reopensInvite ? 'invited' : status;
           steps.push({
             action: 'portal.company_user.status_changed',
