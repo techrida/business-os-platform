@@ -3,15 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ headers: () => Promise.reject(new Error('no request scope')) }));
-// Outside a server render React's `cache` remembers nothing. This stands in for one request's cache: a memo per
-// argument, the way React keeps it for the length of one server request.
+// Outside a server render React's `cache` remembers nothing. This stands in for React's request scope: each wrapped
+// function keeps a memo per argument for the current request only, and `newRequest()` starts the next one.
+const scope = vi.hoisted(() => ({ request: {} }));
+const newRequest = () => {
+  scope.request = {};
+};
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
   cache: <A, R>(fn: (arg: A) => R) => {
-    const seen = new Map<A, R>();
+    const perRequest = new WeakMap<object, Map<A, R>>();
     return (arg: A) => {
-      if (!seen.has(arg)) seen.set(arg, fn(arg));
-      return seen.get(arg)!;
+      const memo = perRequest.get(scope.request) ?? new Map<A, R>();
+      perRequest.set(scope.request, memo);
+      if (!memo.has(arg)) memo.set(arg, fn(arg));
+      return memo.get(arg)!;
     };
   },
 }));
@@ -19,13 +25,14 @@ vi.mock('react', async (importOriginal) => ({
 const { getMe } = await import('./api');
 const { __resetEnvForTests } = await import('./env');
 
+let roles = ['customer_user'];
 const me = (userId: string) => ({
   userId,
   tenantId: '00000000-0000-4000-8000-000000000001',
   organizationId: '00000000-0000-4000-8000-000000000002',
   orgKind: 'customer',
   partyId: '00000000-0000-4000-8000-0000000000aa',
-  roles: ['customer_user'],
+  roles,
   correlationId: 'req-12345678',
 });
 
@@ -46,6 +53,8 @@ beforeEach(() => {
     vi.stubEnv(k, v);
   }
   __resetEnvForTests();
+  newRequest();
+  roles = ['customer_user'];
   fetchMock.mockReset();
   fetchMock.mockImplementation((_url, init) => {
     const auth = new Headers(init?.headers).get('authorization') ?? '';
@@ -69,6 +78,14 @@ describe('getMe within one request', () => {
     expect(page).toBe(layout);
 
     expect((await getMe({ accessToken: 'token-b' })).userId).toBe('user-b');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads /v1/me again in the next request, so a change since the last one shows', async () => {
+    expect((await getMe({ accessToken: 'token-a' })).roles).toEqual(['customer_user']);
+    roles = ['customer_admin'];
+    newRequest();
+    expect((await getMe({ accessToken: 'token-a' })).roles).toEqual(['customer_admin']);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
