@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { Redis, type RedisOptions } from 'ioredis';
 
-import { AppConfig } from '../config/config';
+import { CoreConfig } from '../config/config';
 import { redisOptionsFromUrl } from '../queue/redis-options';
 
 /** How long one sign-out may wait to connect, and for its answer. */
@@ -44,7 +44,7 @@ export async function signOutBeforeReopen(
 export class ValkeySignOutMarks extends SignOutMarks implements OnApplicationShutdown {
   private readonly redis: Redis;
 
-  constructor(config: AppConfig) {
+  constructor(config: CoreConfig) {
     super();
     // lazyConnect: building the module must not need Valkey. The SET is safe to resend after a reconnect (any new value
     // signs the same sessions out), so the offline queue stays on.
