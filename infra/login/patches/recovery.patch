@@ -1,8 +1,8 @@
 diff --git a/apps/login/locales/de.json b/apps/login/locales/de.json
-index c0877ee..90873f5 100644
+index c0877ee..44fc5db 100644
 --- a/apps/login/locales/de.json
 +++ b/apps/login/locales/de.json
-@@ -502,5 +502,12 @@
+@@ -502,5 +502,14 @@
      "heading": "Sie haben noch keinen Zugriff",
      "description": "Ihr Konto hat noch keinen Zugriff auf Business OS. Bitten Sie Ihre Administration, Ihnen eine Rolle zuzuweisen.",
      "switchAccount": "Mit einem anderen Konto anmelden"
@@ -12,14 +12,16 @@ index c0877ee..90873f5 100644
 +    "forgotPassword": "Passwort vergessen?",
 +    "couldNotSendResetLink": "Die E-Mail zum Zurücksetzen konnte nicht gesendet werden. Bitte versuchen Sie es erneut.",
 +    "passwordSaved": "Ihr neues Passwort ist gespeichert.",
-+    "totpAfterReset": "Ihr neues Passwort ist gespeichert. Geben Sie den Code aus Ihrer Authentifizierungs-App ein, um sich anzumelden."
++    "totpAfterReset": "Ihr neues Passwort ist gespeichert. Geben Sie den Code aus Ihrer Authentifizierungs-App ein, um sich anzumelden.",
++    "lostAuthenticator": "Authentifizierungs-App verloren?",
++    "lostAuthenticatorHelp": "Bitten Sie Ihre Gründungsperson oder Ihre Administration, Ihre Zwei-Schritt-Anmeldung zurückzusetzen. Danach können Sie eine neue Authentifizierungs-App einrichten."
    }
  }
 diff --git a/apps/login/locales/en.json b/apps/login/locales/en.json
-index 7593d0d..a24a770 100644
+index 7593d0d..d5edc7d 100644
 --- a/apps/login/locales/en.json
 +++ b/apps/login/locales/en.json
-@@ -503,5 +503,12 @@
+@@ -503,5 +503,14 @@
      "heading": "You don't have access yet",
      "description": "Your account doesn't have access to Business OS yet. Ask your administrator to give you a role.",
      "switchAccount": "Sign in with a different account"
@@ -29,11 +31,13 @@ index 7593d0d..a24a770 100644
 +    "forgotPassword": "Forgot password?",
 +    "couldNotSendResetLink": "Could not send the reset email. Please try again.",
 +    "passwordSaved": "Your new password is saved.",
-+    "totpAfterReset": "Your new password is saved. Enter the code from your authenticator app to sign in."
++    "totpAfterReset": "Your new password is saved. Enter the code from your authenticator app to sign in.",
++    "lostAuthenticator": "Lost your authenticator?",
++    "lostAuthenticatorHelp": "Ask your founder or an admin to reset your two-step sign-in. You can then set up a new authenticator."
    }
  }
 diff --git a/apps/login/src/app/(login)/otp/[method]/page.tsx b/apps/login/src/app/(login)/otp/[method]/page.tsx
-index a87407e..829d9ee 100644
+index a87407e..8b70c91 100644
 --- a/apps/login/src/app/(login)/otp/[method]/page.tsx
 +++ b/apps/login/src/app/(login)/otp/[method]/page.tsx
 @@ -38,9 +38,11 @@ export default async function Page(props: {
@@ -67,6 +71,24 @@ index a87407e..829d9ee 100644
              {method === "sms" && <Translated i18nKey="verify.smsDescription" namespace="otp" />}
              {method === "email" && <Translated i18nKey="verify.emailDescription" namespace="otp" />}
            </>
+@@ -104,6 +116,17 @@ export default async function Page(props: {
+           code={code}
+         ></LoginOTP>
+       )}
++
++      {method === "time-based" && session && (
++        <details className="bos-disclosure">
++          <summary className="bos-link bos-link--plain">
++            <Translated i18nKey="lostAuthenticator" namespace="bosRecovery" />
++          </summary>
++          <p className="bos-disclosure__body">
++            <Translated i18nKey="lostAuthenticatorHelp" namespace="bosRecovery" />
++          </p>
++        </details>
++      )}
+     </DynamicTheme>
+   );
+ }
 diff --git a/apps/login/src/app/(login)/passkey/page.tsx b/apps/login/src/app/(login)/passkey/page.tsx
 index e40791b..f4c378e 100644
 --- a/apps/login/src/app/(login)/passkey/page.tsx

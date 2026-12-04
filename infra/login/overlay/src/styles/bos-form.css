@@ -929,6 +929,28 @@
   gap: 4px 16px;
 }
 
+/* Small help that opens in place, for example "Lost your authenticator?" on the code step. */
+.bos-auth .bos-disclosure {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--bos-lead);
+}
+
+.bos-auth .bos-disclosure > summary {
+  display: inline-block;
+  list-style: none;
+  font-weight: var(--font-weight-regular);
+  cursor: pointer;
+}
+
+.bos-auth .bos-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bos-auth .bos-disclosure__body {
+  margin-block-start: 8px;
+}
+
 .bos-auth .bos-field-aside .bos-link {
   font-weight: var(--font-weight-regular);
 }
