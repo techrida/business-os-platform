@@ -114,10 +114,10 @@ index bfe1268..7e14791 100644
 +});
 diff --git a/apps/login/src/app/(login)/passkey/page.test.tsx b/apps/login/src/app/(login)/passkey/page.test.tsx
 new file mode 100644
-index 0000000..d7132d4
+index 0000000..a4038a7
 --- /dev/null
 +++ b/apps/login/src/app/(login)/passkey/page.test.tsx
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,161 @@
 +import { cleanup, render } from "@testing-library/react";
 +import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 +import Page from "./page";
@@ -262,9 +262,25 @@ index 0000000..d7132d4
 +    expect(passkeyProps.current.recovery.organization).toBeUndefined();
 +    expect(passkeyProps.current.recovery.defaultOrganization).toBe("default-org");
 +  });
++  // Review round 1: the policy is only needed for the recovery links, so its lookup must not take the
++  // passkey prompt down.
++  test.each([
++    ["fails", () => Promise.reject(new Error("settings service down"))],
++    ["returns nothing", () => Promise.resolve(undefined)],
++  ])("keeps the passkey step when the policy lookup %s", async (_name, lookup) => {
++    vi.mocked(zitadel.getLoginSettings).mockImplementation(lookup as any);
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(undefined as any);
++
++    const { getByTestId } = render(await Page({ searchParams: Promise.resolve({ loginName: "user@example.com" }) }));
++
++    expect(getByTestId("login-passkey")).toBeTruthy();
++    expect(passkeyProps.current.loginName).toBe("user@example.com");
++    expect(passkeyProps.current.recovery.loginSettings).toBeUndefined();
++  });
 +});
 diff --git a/apps/login/src/components/login-passkey.test.tsx b/apps/login/src/components/login-passkey.test.tsx
-index d813e8a..3bde07b 100644
+index d813e8a..0f3bf3c 100644
 --- a/apps/login/src/components/login-passkey.test.tsx
 +++ b/apps/login/src/components/login-passkey.test.tsx
 @@ -21,6 +21,10 @@ vi.mock("@/lib/actions/session", () => ({
@@ -536,7 +552,7 @@ index d813e8a..3bde07b 100644
  
        await waitFor(() => {
          expect(within(container).getByText("Verification failed")).toBeInTheDocument();
-@@ -774,13 +786,342 @@ describe("LoginPasskey Component", () => {
+@@ -774,13 +786,357 @@ describe("LoginPasskey Component", () => {
      });
    });
  
@@ -791,6 +807,21 @@ index d813e8a..3bde07b 100644
 +      expect(mockUpdateSession).toHaveBeenCalledWith(expect.objectContaining({ organization: undefined }));
 +    });
 +
++    // Review round 1: without the policy the links cannot be shown correctly, so neither is shown.
++    test("shows no links but still prompts for the passkey when the policy is unknown", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery({ loginSettings: undefined })} />,
++      );
++
++      await waitFor(() => {
++        expect(mockCredentialsGet).toHaveBeenCalledTimes(1);
++      });
++      expect(within(container).queryByRole("button", { name: "Use password instead" })).toBeNull();
++      expect(within(container).queryByRole("button", { name: "Forgot password?" })).toBeNull();
++    });
++
 +    test("hides Forgot password? when no login name is known", async () => {
 +      holdPrompt();
 +
@@ -880,7 +911,7 @@ index d813e8a..3bde07b 100644
  
        await waitFor(() => {
          expect(mockUpdateSession).toHaveBeenCalledTimes(1);
-@@ -789,7 +1130,7 @@ describe("LoginPasskey Component", () => {
+@@ -789,7 +1145,7 @@ describe("LoginPasskey Component", () => {
        // Rerender the component
        rerender(
          <NextIntlClientProvider locale="en" messages={messages}>
