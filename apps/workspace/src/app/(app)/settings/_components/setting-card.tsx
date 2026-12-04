@@ -481,13 +481,11 @@ function BooleanControl({
           {spec.help}
         </p>
       ) : null}
-      {/* One checkbox is not a group: like a Field, its error line exists only while there is an error. An empty
+      {/* The message line is always there (UIP-FORM-010), but it is an alert only while it holds an error: an empty
           alert region would read as a page error (e2e list-filters counts every role="alert" in main). */}
-      {error ? (
-        <p id={errorId} className={styles.fieldError} role="alert">
-          {error}
-        </p>
-      ) : null}
+      <p id={errorId} className={styles.fieldError} role={error ? 'alert' : undefined}>
+        {error ?? ''}
+      </p>
     </div>
   );
 }
