@@ -788,6 +788,40 @@ describe('POST /v1/admin/users/:id/reset-two-step (PROD-U36)', () => {
     },
   );
 
+  it('signs the person out of every workspace and portal session (PROD-U37)', async () => {
+    const zitadelUserId = addTarget();
+    expect(await reset()).toBeNull();
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+  });
+
+  it('signs nobody out when the reset is refused before ZITADEL is changed', async () => {
+    addTarget({ methods: ['AUTHENTICATION_METHOD_TYPE_PASSKEY'] });
+    expect(await reset()).toBeInstanceOf(ConflictException);
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
+  it('still signs the person out when a ZITADEL remove fails partway', async () => {
+    const zitadelUserId = addTarget();
+    zitadel.failNextReset = new ZitadelHttpError('/RemoveU2F', 503, 'internal detail of zitadel');
+    expect(await reset()).toBeInstanceOf(ServiceUnavailableException);
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+  });
+
+  it('answers 503 when the sessions cannot be ended, and a retry ends them', async () => {
+    const zitadelUserId = addTarget();
+    signOuts.failNext = new Error('Command timed out');
+
+    const error = await reset();
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect((error as Error).message).toBe(
+      'Their two-step sign-in was reset, but their open sessions could not be ended. Try again.',
+    );
+    expect(zitadel.twoStepResets).toEqual([zitadelUserId]);
+    expect(await reset()).toBeNull();
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+  });
+
   it('reports canResetTwoStep in the summary only for a company-wide grant', async () => {
     const yes = await asAdmin(['admin.users.read', 'admin.roles.write'], () =>
       controller.summary(),
