@@ -74,20 +74,25 @@ async function identityCall<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    if (error instanceof ZitadelNotConfiguredError) throw error;
-    if (error instanceof ZitadelHttpError) {
-      identityLogger.warn(
-        `ZITADEL ${error.path} answered ${error.status} (${error.code ?? 'no code'})`,
-      );
-    }
-    if (error instanceof ZitadelHttpError && IDENTITY_REFUSALS.has(error.status)) {
-      throw new ConflictException({
-        code: 'identity_refused',
-        message: 'The sign-in service did not accept this change. Reload the page and try again.',
-      });
-    }
-    throw new ServiceUnavailableException('The sign-in service did not answer. Try again.');
+    throw identityError(error);
   }
+}
+
+/** What identityCall throws for a failed ZITADEL call (see there). */
+function identityError(error: unknown): unknown {
+  if (error instanceof ZitadelNotConfiguredError) return error;
+  if (error instanceof ZitadelHttpError) {
+    identityLogger.warn(
+      `ZITADEL ${error.path} answered ${error.status} (${error.code ?? 'no code'})`,
+    );
+  }
+  if (error instanceof ZitadelHttpError && IDENTITY_REFUSALS.has(error.status)) {
+    return new ConflictException({
+      code: 'identity_refused',
+      message: 'The sign-in service did not accept this change. Reload the page and try again.',
+    });
+  }
+  return new ServiceUnavailableException('The sign-in service did not answer. Try again.');
 }
 
 /** A two-step reset needs a person who signed up and is not deactivated; a locked person is allowed. */
@@ -382,7 +387,7 @@ export class UsersService extends UserDirectory {
       );
     }
     // ZITADEL's failure is what the admin hears: a refusal is a 409, anything else a 503.
-    if (failure !== null) await identityCall(() => Promise.reject(failure));
+    if (failure !== null) throw identityError(failure);
     if (!appSessionsEnded) {
       throw new ServiceUnavailableException(
         'Their two-step sign-in was reset, but their open sessions could not be ended. Try again.',

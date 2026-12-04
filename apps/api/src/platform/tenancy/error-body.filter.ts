@@ -227,7 +227,8 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   invite_cancelled: 'Invitation was cancelled; invite them again.',
   own_account: 'You cannot change your own account this way.',
   no_password: 'This person signs in with a passkey only. Send them a password reset email first.',
-  identity_refused: 'The sign-in service did not accept this change. Reload the page and try again.',
+  identity_refused:
+    'The sign-in service did not accept this change. Reload the page and try again.',
   wrong_status: 'This person’s status does not allow this change.',
   identity_review_required: 'This person is closed until their sign-in state is reviewed.',
   fx_rate_stale: 'The exchange rate is too old',

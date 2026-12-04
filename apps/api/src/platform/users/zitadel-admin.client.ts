@@ -512,7 +512,11 @@ export class ZitadelAdminClient {
       return await this.removeFactorsAndSessions(userId, factors, removed);
     } catch (error) {
       const anyRemoved =
-        removed.totp || removed.u2f > 0 || removed.otpSms || removed.otpEmail || removed.passkeys > 0;
+        removed.totp ||
+        removed.u2f > 0 ||
+        removed.otpSms ||
+        removed.otpEmail ||
+        removed.passkeys > 0;
       if (anyRemoved) throw new SecondFactorsResetIncomplete({ ...removed }, error);
       throw error;
     }

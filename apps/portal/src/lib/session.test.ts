@@ -627,7 +627,7 @@ describe('destroySession', () => {
 });
 
 // CR-13: Valkey's AOF writes every value to disk, and KEYS/SCAN or a dump shows every key.
-describe('sign-out mark (an admin ends all of a person\'s sessions)', () => {
+describe("sign-out mark (an admin ends all of a person's sessions)", () => {
   const MARK = signOutMarkKey(BASE.sub);
 
   it('ends a session started before the mark changed, on the next read, and deletes its record', async () => {
@@ -671,7 +671,7 @@ describe('sign-out mark (an admin ends all of a person\'s sessions)', () => {
     const id = await signedIn({ accessExp: T0_SECONDS + 30 });
     const get = redis.get.bind(redis);
     let reads = 0;
-    vi.spyOn(redis, 'get').mockImplementation((async (key: RedisKey) => {
+    vi.spyOn(redis, 'get').mockImplementation(async (key: RedisKey) => {
       // The first mark read (before the refresh lock) sees no mark; the admin signs the person out just after.
       if (key === MARK && reads++ === 0) {
         const before = await get(key);
@@ -679,7 +679,7 @@ describe('sign-out mark (an admin ends all of a person\'s sessions)', () => {
         return before;
       }
       return get(key);
-    }) as typeof redis.get);
+    });
     expect(await getSession()).toBeNull();
     expect(refreshTokens).not.toHaveBeenCalled();
     expect(await stored(id)).toBeNull();
@@ -704,10 +704,10 @@ describe('sign-out mark (an admin ends all of a person\'s sessions)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const id = await signedIn();
     const get = redis.get.bind(redis);
-    vi.spyOn(redis, 'get').mockImplementation((async (key: RedisKey) => {
+    vi.spyOn(redis, 'get').mockImplementation(async (key: RedisKey) => {
       if (key === MARK) throw new Error('connect ECONNREFUSED');
       return get(key);
-    }) as typeof redis.get);
+    });
     await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
     expect(await stored(id)).not.toBeNull();
   });

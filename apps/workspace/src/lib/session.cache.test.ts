@@ -90,10 +90,7 @@ describe('getSession in one render', () => {
     expect(b).toBe(a);
     expect(c).toBe(a);
     // One read of the record and one of the person's sign-out mark, however many callers.
-    expect(get.mock.calls.map(([key]) => String(key).split(':')[0]).sort()).toEqual([
-      'bos',
-      'ws',
-    ]);
+    expect(get.mock.calls.map(([key]) => String(key).split(':')[0]).sort()).toEqual(['bos', 'ws']);
     expect(evalSpy.mock.calls.length).toBeLessThanOrEqual(1);
   });
 });

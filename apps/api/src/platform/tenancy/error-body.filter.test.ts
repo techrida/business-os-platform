@@ -288,7 +288,13 @@ describe('ErrorBodyFilter', () => {
     },
   );
 
-  it.each(['own_account', 'no_password', 'identity_refused', 'wrong_status', 'identity_review_required'])(
+  it.each([
+    'own_account',
+    'no_password',
+    'identity_refused',
+    'wrong_status',
+    'identity_review_required',
+  ])(
     'keeps %s on a 409 (Settings > Users status and two-step reset), and only on a 409',
     (code) => {
       const out = filter(new ConflictException({ code, message: 'Cannot change this user' }));
