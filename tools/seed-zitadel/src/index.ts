@@ -427,23 +427,25 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
       changed(`wrote .dev/${PORTAL_ENV_FILE}`);
     }
   };
-  let portalApp: (AppInfo & { clientSecret?: string }) | undefined;
-  if (!deps.portalUrl) {
-    // Without a portal URL nothing is created or changed, but an app a previous run created stays in
-    // OIDC_ALLOWED_AZP: dropping it would make the API refuse every portal token while the portal keeps signing in.
-    // Its env file keeps the saved secret.
-    portalApp = (await api.findOidcApp(projectId, PORTAL_APP_NAME)) ?? undefined;
-    const savedSecret = savedPortalEnv['OIDC_CLIENT_SECRET'];
-    if (portalApp) {
-      await savePortalEnv({
-        OIDC_CLIENT_ID: portalApp.clientId,
-        ...(savedSecret ? { OIDC_CLIENT_SECRET: savedSecret } : {}),
-      });
-    }
-  } else {
+  // Without a portal URL nothing is created and no redirect changes, but an app a previous run created stays in
+  // OIDC_ALLOWED_AZP (dropping it would make the API refuse every portal token while the portal keeps signing in),
+  // and it is still made confidential with its grants intact: a public portal app is the hole PROD-U42 closes.
+  let portalApp: (AppInfo & { clientSecret?: string }) | undefined = await api.findOidcApp(
+    projectId,
+    PORTAL_APP_NAME,
+  );
+  if (portalApp && portalApp.accessTokenType !== 'OIDC_TOKEN_TYPE_JWT') {
+    throw new Error(
+      `OIDC app "${PORTAL_APP_NAME}" exists with access token type ${portalApp.accessTokenType}, expected JWT. ` +
+        'Switch it in the console (Token Settings), or delete the app there and run `pnpm seed` again (it recreates it).',
+    );
+  }
+  if (portalApp) {
+    await ensureGrantTypes({ api, projectId, name: PORTAL_APP_NAME, app: portalApp, changed });
+  }
+  if (deps.portalUrl) {
     const redirectUri = `${deps.portalUrl}/auth/callback`;
     const postLogoutUri = `${deps.portalUrl}/`;
-    portalApp = await api.findOidcApp(projectId, PORTAL_APP_NAME);
     if (!portalApp) {
       portalApp = await api.createOidcApp(projectId, {
         name: PORTAL_APP_NAME,
@@ -451,15 +453,7 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
         postLogoutRedirectUris: [postLogoutUri],
       });
       changed(`created OIDC app "${PORTAL_APP_NAME}"`);
-    } else if (portalApp.accessTokenType !== 'OIDC_TOKEN_TYPE_JWT') {
-      throw new Error(
-        `OIDC app "${PORTAL_APP_NAME}" exists with access token type ${portalApp.accessTokenType}, expected JWT. ` +
-          'Switch it in the console (Token Settings), or delete the app there and run `pnpm seed` again (it recreates it).',
-      );
-    } else {
-      await ensureGrantTypes({ api, projectId, name: PORTAL_APP_NAME, app: portalApp, changed });
-    }
-    if (
+    } else if (
       !portalApp.redirectUris.includes(redirectUri) ||
       !portalApp.postLogoutRedirectUris.includes(postLogoutUri)
     ) {
@@ -476,6 +470,8 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
       });
       changed(`added ${deps.portalUrl} to the redirect URIs of OIDC app "${PORTAL_APP_NAME}"`);
     }
+  }
+  if (portalApp) {
     const clientId = portalApp.clientId;
     await ensureClientSecret({
       api,
