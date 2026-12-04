@@ -98,6 +98,14 @@ export class PortalProjectsController {
   ) {
     return this.projects.createUpload(id, ownerType, ownerId, parseOr400(FileBody, body));
   }
+  @Get(':id/files/:documentId')
+  @Can('portal.document.upload')
+  uploadStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+  ) {
+    return this.projects.uploadStatus(id, documentId);
+  }
   @Put(':id/files/:ownerType/:ownerId/:docId/versions/:verId/content')
   @Can('portal.document.upload')
   upload(

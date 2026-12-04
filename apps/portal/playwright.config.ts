@@ -29,6 +29,10 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     ...(baseURL ? { baseURL } : {}),
     ignoreHTTPSErrors: false,
+    // A stuck click, wait or page load fails with the step it was waiting for instead of at the test timeout, where
+    // the browser is already closed and no step is named. actionTimeout does not cover navigation.
+    actionTimeout: 60_000,
+    navigationTimeout: 60_000,
     trace: 'off',
     video: 'off',
     screenshot: 'only-on-failure',

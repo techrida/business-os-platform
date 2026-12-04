@@ -49,7 +49,7 @@ function ShareFile({
   const pending = useRef(false);
   const [keyFor] = useState(projectWriteKey);
   const file = files[0];
-  const ready = file && (file.status === 'clean' || file.status === 'quarantined');
+  const ready = file?.status === 'clean';
   const base = `/api/projects/${projectId}`;
   async function share() {
     if (pending.current || uploading || !ready) return;
@@ -101,6 +101,7 @@ function ShareFile({
           )}
         </Field>
         <DirectFileUpload
+          projectId={projectId}
           label="File"
           endpoint={base + '/files/project_shared_document/' + projectId}
           files={files}
