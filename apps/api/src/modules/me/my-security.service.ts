@@ -1,7 +1,7 @@
 // The caller's own sign-in methods (PROD-U34): GET /v1/me/security, the password change and link, the authenticator
-// app, and removing a security key or a passkey. Staff only: the portal has no profile dialog, and portal orgs are
-// not visible to the provisioner token. The ZITADEL user id is always the caller's own (ctx().userId, the verified
-// token's `sub`). Step-up for the app and the removals is checked in the controller.
+// app, and removing a security key or a passkey, for staff and portal users alike (PROD-U45). The ZITADEL user id is
+// always the caller's own (ctx().userId, the verified token's `sub`), and the login policy the guards read is the
+// caller's own org's. Step-up for the app and the removals is checked in the controller.
 //
 // ZITADEL never refuses removing the last second factor and never checks the org's allowed factor types, so the
 // guards here do. ZITADEL is called with no transaction open; removals for one person run one at a time under their
@@ -431,15 +431,7 @@ export class MySecurityService {
   }
 
   private caller(): Caller {
-    const p = principal();
-    if (p.orgKind !== 'staff') {
-      throw new ForbiddenException({
-        code: 'forbidden',
-        message: 'Forbidden',
-        reason: 'no_permission',
-      });
-    }
-    return { p, sub: ctx().userId };
+    return { p: principal(), sub: ctx().userId };
   }
 
   private async methods(sub: string): Promise<MethodViews> {
