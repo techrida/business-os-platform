@@ -162,9 +162,10 @@ export class SignInMethodChanges {
   }
 
   /**
-   * Records `change` without the lease, unless an app change was recorded at `since` or later: for a verify ZITADEL
-   * accepted after the verifier's lease ran out. A later removal (or verify) is newer than this one and wins. False
-   * when it wrote nothing.
+   * Records `change` without the lease, unless anything was recorded at `since` or later: for a verify ZITADEL
+   * accepted after the verifier's lease ran out. The sequence counter is compared, not the changes, because a later
+   * change may already have aged out of the list (a removal past APP_CHANGE_MS) and must still win. False when it
+   * wrote nothing.
    */
   async recordUnlessNewerApp(
     zitadelUserId: string,
@@ -172,10 +173,7 @@ export class SignInMethodChanges {
     since: number,
   ): Promise<boolean> {
     const written = await this.update(zitadelUserId, (r, now) => {
-      const newer = r.changes.some(
-        (c) => (c.kind === 'app_removed' || c.kind === 'app_verified') && c.seq >= since,
-      );
-      if (newer) return null;
+      if (r.nextSeq !== since) return null;
       const stamped: SignInMethodChange = { ...change, seq: r.nextSeq, at: now };
       return { ...r, nextSeq: r.nextSeq + 1, changes: [...r.changes, stamped] };
     });
