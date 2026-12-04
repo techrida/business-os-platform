@@ -38,6 +38,11 @@ export type ErrorCode =
   | 'members_changed'
   | 'invite_accepted'
   | 'invite_cancelled'
+  | 'own_account'
+  | 'no_password'
+  | 'identity_refused'
+  | 'wrong_status'
+  | 'identity_review_required'
   | 'fx_rate_stale'
   | 'duplicate_pan_vat'
   | 'duplicate_found'
@@ -220,6 +225,11 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   members_changed: 'The people in this department changed. Check the list and try again.',
   invite_accepted: 'This person has already accepted their invitation.',
   invite_cancelled: 'Invitation was cancelled; invite them again.',
+  own_account: 'You cannot change your own account this way.',
+  no_password: 'This person signs in with a passkey only. Send them a password reset email first.',
+  identity_refused: 'The sign-in service did not accept this change. Reload the page and try again.',
+  wrong_status: 'This person’s status does not allow this change.',
+  identity_review_required: 'This person is closed until their sign-in state is reviewed.',
   fx_rate_stale: 'The exchange rate is too old',
   duplicate_pan_vat: 'Another customer already has this PAN/VAT number',
   duplicate_found: 'This looks like a record that already exists',
@@ -530,6 +540,14 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'invite_accepted',
   // Reactivate on a row whose invitation was cancelled: the ZITADEL user is gone, so the person is invited again.
   'invite_cancelled',
+  // Settings > Users status actions and two-step reset: the admin's own account, a passkey-only person (a reset
+  // would leave no way to sign in), ZITADEL refused the change, the person's status does not allow the action, or
+  // they are closed until their sign-in state is reviewed.
+  'own_account',
+  'no_password',
+  'identity_refused',
+  'wrong_status',
+  'identity_review_required',
 ];
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
