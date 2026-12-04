@@ -19,6 +19,7 @@ export * from './error.js';
 export * from './invoicing.js';
 export * from './list-query.js';
 export * from './me.js';
+export * from './my-profile.js';
 export * from './master-data.js';
 export * from './memo.js';
 export * from './money.js';

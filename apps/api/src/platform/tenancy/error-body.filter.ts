@@ -2,6 +2,7 @@ import {
   AccessWarningSchema,
   ErrorBodySchema,
   ErrorReasonSchema,
+  MY_PROFILE_ERROR_CODES,
   type AccessWarning,
   type ErrorBody,
   type ErrorReason,
@@ -196,7 +197,11 @@ export type ErrorCode =
   | 'unavailable'
   // A deadlock victim or a lock wait over lock_timeout: rolled back, safe to retry (503 + Retry-After).
   | 'db_busy'
-  | 'internal';
+  | 'internal'
+  // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
+  | MyProfileErrorCode;
+
+type MyProfileErrorCode = (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES];
 
 export function codeForStatus(status: number): ErrorCode {
   switch (status) {
@@ -390,6 +395,15 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   unavailable: 'Service unavailable',
   db_busy: 'Busy, please try again',
   internal: 'Internal server error',
+  profile_locked: 'Your organisation does not let people change their name or picture.',
+  current_password_wrong: 'Your current password is not right.',
+  password_policy: 'The new password does not meet the password rules.',
+  last_second_factor:
+    'Your organisation requires a second step. Add another before removing this one.',
+  last_sign_in_method: 'This is your only way to sign in.',
+  method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
+  change_in_progress:
+    'Another change to your sign-in methods is still running. Try again in a moment.',
 };
 
 /** Pulls the text out of an HttpException body: a string, `{ message: string }` or `{ message: string[] }`. */
@@ -562,6 +576,25 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'wrong_status',
   'identity_review_required',
 ];
+
+// no_password is shared with the Settings > Users reset (PROD-U36), which passes it only on a 409; the profile
+// routes throw it as a 409 too, so it is left to that list.
+const MY_PROFILE_CODES: readonly MyProfileErrorCode[] = Object.values(
+  MY_PROFILE_ERROR_CODES,
+).filter((code) => code !== MY_PROFILE_ERROR_CODES.noPassword);
+
+/**
+ * The profile and security routes' codes (PROD-U34) on the 4xx they are thrown with (403 profile_locked and
+ * method_not_allowed, 400 for the password, 409 for the guards and the busy lease). Taken from the contract's own
+ * constant, so a code added there passes without a second list here.
+ */
+function myProfileCodeOf(exception: HttpException): ErrorCode | undefined {
+  const status = exception.getStatus();
+  if (status < 400 || status >= 500) return undefined;
+  const response = exception.getResponse();
+  if (typeof response !== 'object' || !('code' in response)) return undefined;
+  return MY_PROFILE_CODES.find((code) => code === response.code);
+}
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
   if (exception.getStatus() !== 409) return undefined;
@@ -871,7 +904,10 @@ export class ErrorBodyFilter implements ExceptionFilter {
       }
       stepUp = isStepUp(exception);
       conflictCode =
-        conflictCodeOf(exception) ?? unprocessableCodeOf(exception) ?? pdfStateCodeOf(exception);
+        conflictCodeOf(exception) ??
+        unprocessableCodeOf(exception) ??
+        pdfStateCodeOf(exception) ??
+        myProfileCodeOf(exception);
       if (conflictCode !== undefined) details = detailsOf(exception);
       // A refused hand-over names its rule (`details.assignmentReason`) so the client can say why; nothing
       // else rides on a plain 400.

@@ -8,9 +8,15 @@ const seen = vi.hoisted(() => ({
   avatarMounts: 0,
   uploads: [] as Array<Record<string, unknown>>,
   refresh: vi.fn(),
+  replace: vi.fn(),
+  params: new URLSearchParams(),
   navGroups: [] as Array<{ label: string; items: Array<{ label: string }> }>,
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: seen.refresh }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: seen.refresh, replace: seen.replace }),
+  usePathname: () => '/inbox',
+  useSearchParams: () => seen.params,
+}));
 vi.mock('@/components/ui/avatar', async () => {
   const { useEffect } = await import('react');
   return {
@@ -38,6 +44,7 @@ vi.mock('./shell-nav', () => ({
   },
   ShellNavSearch: () => null,
 }));
+vi.mock('./profile-security', () => ({ ProfileSecurity: () => null }));
 vi.mock('./shell-state', () => ({ CollapseToggle: () => null, DrawerCloseButton: () => null }));
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));
@@ -59,7 +66,15 @@ beforeEach(() => {
   seen.avatarMounts = 0;
   seen.navGroups = [];
   seen.refresh.mockReset();
+  seen.replace.mockReset();
+  seen.params = new URLSearchParams();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ error: { message: 'x' } }), { status: 502 })),
+    ),
+  );
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -104,34 +119,24 @@ describe('Sidebar account', () => {
     expect(mounted.container.textContent).toContain('staff');
   });
 
-  it('opens the profile picture dialog for their own picture from the account', async () => {
+  it('opens the profile dialog from the whole account card: picture, name and roles', async () => {
     mounted = await mountForm(
       <Sidebar
         user={{ name: 'Finance', detail: 'staff', id: USER_ID, imageDocumentId: PICTURE }}
         permissions={['invoice.read']}
       />,
     );
-    const trigger = mounted.container.querySelector('button[aria-label="Profile picture"]');
-    expect(trigger?.getAttribute('aria-haspopup')).toBe('dialog');
+    const trigger = mounted.container.querySelector('button[aria-haspopup="dialog"]');
+    expect(trigger?.textContent).toContain('Finance');
+    expect(trigger?.textContent).toContain('staff');
+    expect(trigger?.querySelector('[data-testid="avatar"]')).not.toBeNull();
+    expect(trigger?.querySelector('button')).toBeNull();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 
     await click(trigger);
 
     const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain('Profile picture');
-    expect(seen.uploads.at(-1)).toMatchObject({
-      ownerType: 'user_avatar',
-      ownerId: USER_ID,
-      imageDocumentId: PICTURE,
-      name: 'Finance',
-      seedId: USER_ID,
-      shape: 'circle',
-      fit: 'cover',
-      label: 'Your profile picture',
-    });
-    (seen.uploads.at(-1)?.onChange as (id: string | null) => void)(null);
-    expect(seen.refresh).toHaveBeenCalledTimes(1);
-
+    expect(dialog?.textContent).toContain('Your profile');
     const close = Array.from(dialog?.querySelectorAll('footer button') ?? []).find(
       (b) => b.textContent === 'Close',
     );
@@ -149,7 +154,7 @@ describe('Sidebar account', () => {
         permissions={['invoice.read']}
       />,
     );
-    expect(mounted.container.querySelector('button[aria-label="Profile picture"]')).toBeNull();
+    expect(mounted.container.querySelector('button[aria-haspopup="dialog"]')).toBeNull();
     expect(seen.avatars.at(-1)).toMatchObject({ name: 'Finance', imageDocumentId: PICTURE });
   });
 });

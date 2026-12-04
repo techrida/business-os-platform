@@ -1130,3 +1130,268 @@ describe('email links go to Login V2 (PROD-U18)', () => {
     ]);
   });
 });
+
+describe('own name (PROD-U34)', () => {
+  it('reads given, family and display name from GetUserByID', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        user: {
+          userId: 'u-1',
+          state: 'USER_STATE_ACTIVE',
+          details: { resourceOwner: 'o-1' },
+          human: {
+            profile: { givenName: 'Rich', familyName: 'Moneyworth', displayName: 'Rich M' },
+          },
+        },
+      },
+    });
+
+    await expect(client().getHumanName('u-1')).resolves.toEqual({
+      givenName: 'Rich',
+      familyName: 'Moneyworth',
+      displayName: 'Rich M',
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/GetUserByID', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('answers null for a user ZITADEL does not have, or one with no human profile', async () => {
+    answers.push({ status: 404, body: { code: 'not_found', message: 'User could not be found' } });
+    await expect(client().getHumanName('u-1')).resolves.toBeNull();
+    answers.push({
+      status: 200,
+      body: {
+        user: { userId: 'u-1', machine: { name: 'bot' }, details: { resourceOwner: 'o-1' } },
+      },
+    });
+    await expect(client().getHumanName('u-1')).resolves.toBeNull();
+  });
+
+  it('writes the profile names with UpdateHumanUser and nothing else of the user', async () => {
+    await client().updateHumanName('u-1', {
+      givenName: 'Rich',
+      familyName: 'Moneyworth',
+      displayName: 'Rich Moneyworth',
+    });
+
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/UpdateHumanUser',
+        body: {
+          userId: 'u-1',
+          profile: { givenName: 'Rich', familyName: 'Moneyworth', displayName: 'Rich Moneyworth' },
+        },
+      },
+    ]);
+    expect(sent[0]?.method).toBe('POST');
+  });
+
+  it('turns a refusal into a ZitadelHttpError with the status', async () => {
+    answers.push({ status: 400, body: { code: 'invalid_argument', message: 'bad' } });
+
+    await expect(
+      client().updateHumanName('u-1', { givenName: 'A', familyName: 'B', displayName: 'A B' }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.8)', () => {
+  it('lists ready second factors: the authenticator app, security keys by id and name, and other one-time codes', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        result: [
+          { state: 'AUTH_FACTOR_STATE_READY', otp: {} },
+          { state: 'AUTH_FACTOR_STATE_READY', u2f: { id: 'k-1', name: ' Linux, Chrome Headless' } },
+          { state: 'AUTH_FACTOR_STATE_READY', otpEmail: {} },
+          { state: 'AUTH_FACTOR_STATE_NOT_READY', u2f: { id: 'k-2', name: 'half done' } },
+        ],
+      },
+    });
+
+    await expect(client().listSecondFactors('u-1')).resolves.toEqual({
+      authenticatorApp: true,
+      securityKeys: [{ id: 'k-1', name: 'Linux, Chrome Headless' }],
+      otherOneTimeCodes: 1,
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/ListAuthenticationFactors', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('reads an empty factor list (ZITADEL leaves `result` out) as none', async () => {
+    answers.push({ status: 200, body: { details: {} } });
+    await expect(client().listSecondFactors('u-1')).resolves.toEqual({
+      authenticatorApp: false,
+      securityKeys: [],
+      otherOneTimeCodes: 0,
+    });
+  });
+
+  it('lists ready passkeys by id and name', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        result: [
+          { id: 'p-1', state: 'AUTH_FACTOR_STATE_READY', name: ' Laptop ' },
+          { id: 'p-2', state: 'AUTH_FACTOR_STATE_NOT_READY', name: 'half done' },
+        ],
+      },
+    });
+    await expect(client().listPasskeys('u-1')).resolves.toEqual([{ id: 'p-1', name: 'Laptop' }]);
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/ListPasskeys', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('says whether the person has a password from ListAuthenticationMethodTypes', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_TOTP', 'AUTHENTICATION_METHOD_TYPE_PASSWORD'],
+      },
+    });
+    await expect(client().hasPassword('u-1')).resolves.toBe(true);
+    answers.push({
+      status: 200,
+      body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_PASSKEY'] },
+    });
+    await expect(client().hasPassword('u-1')).resolves.toBe(false);
+  });
+
+  it("reads the org's login policy as the org (x-zitadel-orgid)", async () => {
+    answers.push({
+      status: 200,
+      body: {
+        policy: {
+          allowUsernamePassword: true,
+          forceMfa: true,
+          secondFactors: ['SECOND_FACTOR_TYPE_OTP', 'SECOND_FACTOR_TYPE_U2F'],
+          multiFactors: ['MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION'],
+          passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
+        },
+      },
+    });
+    await expect(client().signInPolicy('o-1')).resolves.toEqual({
+      forceMfa: true,
+      passwordAllowed: true,
+      authenticatorAppAllowed: true,
+      securityKeysAllowed: true,
+      passkeysAllowed: true,
+    });
+    expect(calls[0]?.path).toBe('/management/v1/policies/login');
+    expect(sent[0]).toEqual({ method: 'GET', orgId: 'o-1' });
+  });
+
+  it('reads a policy with no factor lists and passwordless off as allowing none of them', async () => {
+    answers.push({
+      status: 200,
+      body: { policy: { passwordlessType: 'PASSWORDLESS_TYPE_NOT_ALLOWED' } },
+    });
+    await expect(client().signInPolicy('o-1')).resolves.toEqual({
+      forceMfa: false,
+      passwordAllowed: false,
+      authenticatorAppAllowed: false,
+      securityKeysAllowed: false,
+      passkeysAllowed: false,
+    });
+  });
+
+  it('requires a second step when only forceMfaLocalOnly is on: staff sign in locally, not through an IdP', async () => {
+    answers.push({ status: 200, body: { policy: { forceMfaLocalOnly: true } } });
+    await expect(client().signInPolicy('o-1')).resolves.toMatchObject({ forceMfa: true });
+  });
+
+  it('changes the password with the current one, which ZITADEL checks', async () => {
+    await client().changePassword('u-1', 'old-secret', 'new-secret');
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/SetPassword',
+        body: {
+          userId: 'u-1',
+          newPassword: { password: 'new-secret', changeRequired: false },
+          currentPassword: 'old-secret',
+        },
+      },
+    ]);
+  });
+
+  it('never puts a password in the error of a refused change', async () => {
+    answers.push({
+      status: 400,
+      body: { code: 'invalid_argument', message: 'Password is invalid (COMMAND-3M0fs)' },
+    });
+    const error = await client()
+      .changePassword('u-1', 'old-secret', 'new-secret')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ZitadelHttpError);
+    expect((error as Error).message).toContain('COMMAND-3M0fs');
+    expect((error as Error).message).not.toMatch(/old-secret|new-secret/);
+  });
+
+  it('registers an authenticator app and returns its uri and secret', async () => {
+    answers.push({
+      status: 200,
+      body: { details: {}, uri: 'otpauth://totp/x?secret=S', secret: 'S' },
+    });
+    await expect(client().registerTotp('u-1')).resolves.toEqual({
+      uri: 'otpauth://totp/x?secret=S',
+      secret: 'S',
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/RegisterTOTP', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('refuses a RegisterTOTP answer without a secret, without echoing the answer', async () => {
+    answers.push({ status: 200, body: { uri: 'otpauth://totp/x?secret=LEAKME' } });
+    const error = await client()
+      .registerTotp('u-1')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain('LEAKME');
+  });
+
+  it.each([
+    [
+      'VerifyTOTPRegistration',
+      (c: ZitadelAdminClient) => c.verifyTotp('u-1', '123456'),
+      { userId: 'u-1', code: '123456' },
+    ],
+    ['RemoveTOTP', (c: ZitadelAdminClient) => c.removeTotp('u-1'), { userId: 'u-1' }],
+    [
+      'RemoveU2F',
+      (c: ZitadelAdminClient) => c.removeSecurityKey('u-1', 'k-1'),
+      { userId: 'u-1', u2fId: 'k-1' },
+    ],
+    [
+      'RemovePasskey',
+      (c: ZitadelAdminClient) => c.removePasskey('u-1', 'p-1'),
+      { userId: 'u-1', passkeyId: 'p-1' },
+    ],
+  ] as const)('posts to %s', async (rpc, call, body) => {
+    await call(client());
+    expect(calls).toEqual([{ path: `/zitadel.user.v2.UserService/${rpc}`, body }]);
+  });
+
+  it("reads the person's preferred login name, the name the Login V2 key pages take", async () => {
+    answers.push({
+      status: 200,
+      body: {
+        user: {
+          userId: 'u-1',
+          preferredLoginName: 'penny@techrida.com',
+          details: { resourceOwner: 'o-1' },
+        },
+      },
+    });
+    await expect(client().preferredLoginName('u-1')).resolves.toBe('penny@techrida.com');
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/GetUserByID', body: { userId: 'u-1' } },
+    ]);
+    answers.push({ status: 404, body: { code: 'not_found', message: 'User could not be found' } });
+    await expect(client().preferredLoginName('u-1')).resolves.toBeNull();
+  });
+});

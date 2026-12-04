@@ -72,6 +72,12 @@ export interface ImageUploadProps {
   /** Only the picture and its preview: no drop zone, no remove button. */
   readOnly?: boolean | undefined;
   /**
+   * A picture may be added but never removed (the own picture of someone whose organisation fixes pictures once
+   * set). It does not lock the upload by itself: a picture whose scan was refused still has a document id, so the
+   * caller passes `readOnly` from its own rule once a picture is really set.
+   */
+  addOnly?: boolean | undefined;
+  /**
    * The picture's size: `large` (40 px, the default, for settings rows) or `xlarge` (76 px) for the picture at the
    * head of a record's profile card. Initials, preview and scanning state are the same at either size.
    */
@@ -116,6 +122,7 @@ export function ImageUpload({
   onChange,
   disabled = false,
   readOnly = false,
+  addOnly = false,
   size = 'large',
   placeholder,
   stageBackground,
@@ -431,7 +438,7 @@ export function ImageUpload({
         </label>
       )}
 
-      {editable && hasPicture ? (
+      {editable && hasPicture && !addOnly ? (
         <ConfirmDialog
           trigger={
             <Button

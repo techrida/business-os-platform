@@ -81,6 +81,22 @@ export const DELIVERY_HOLD_SETTING_DEFAULTS = {
   [K in keyof typeof DELIVERY_HOLD_SETTINGS]: z.infer<(typeof DELIVERY_HOLD_SETTINGS)[K]>;
 };
 
+/**
+ * Whether people may change their own name and picture (PROD-U34), a block of its own so parallel edits merge cleanly.
+ * Off: the name is read-only and a person may add a picture only while they have none; holders of
+ * `profile.avatar.write` scope `all` still change anyone's picture.
+ */
+export const PROFILE_SETTINGS = {
+  'users.self_profile_edit': z.boolean(),
+} as const;
+
+/** On by default: today's behaviour (D32). */
+export const PROFILE_SETTING_DEFAULTS = {
+  'users.self_profile_edit': true,
+} as const satisfies {
+  [K in keyof typeof PROFILE_SETTINGS]: z.infer<(typeof PROFILE_SETTINGS)[K]>;
+};
+
 export const SETTINGS = {
   'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
@@ -131,6 +147,7 @@ export const SETTINGS = {
   'crm.default_lead_owner': z.guid().nullable(),
   ...P4_SETTINGS,
   ...DELIVERY_HOLD_SETTINGS,
+  ...PROFILE_SETTINGS,
 } as const;
 
 /** Defaults of the document and format keys. The API's SETTING_DEFAULTS spreads these in. */
@@ -199,6 +216,7 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   ...CRM_SETTING_DEFAULTS,
   ...P4_SETTING_DEFAULTS,
   ...DELIVERY_HOLD_SETTING_DEFAULTS,
+  ...PROFILE_SETTING_DEFAULTS,
   ...DOCUMENT_SETTING_DEFAULTS,
 };
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];

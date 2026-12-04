@@ -32,7 +32,8 @@ export type FieldKind =
   | 'person'
   | 'currencies'
   | 'sla'
-  | 'schedule';
+  | 'schedule'
+  | 'boolean';
 
 export interface SlaFieldValue {
   remindAfterHours: string;
@@ -50,7 +51,8 @@ export type SettingFieldValue =
   | { kind: 'text'; value: string }
   | { kind: 'currencies'; values: readonly Currency[] }
   | { kind: 'sla'; value: SlaFieldValue }
-  | { kind: 'schedule'; rows: readonly ScheduleRowValue[] };
+  | { kind: 'schedule'; rows: readonly ScheduleRowValue[] }
+  | { kind: 'boolean'; value: boolean };
 
 export interface NumberBounds {
   min?: number;
@@ -204,6 +206,11 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     kind: 'money',
     numberBounds: { min: 0, step: '0.01' },
   },
+  'users.self_profile_edit': {
+    label: 'Allow people to change their picture and name',
+    help: 'When off, someone without a picture can add one once, and only an admin can change names and pictures.',
+    kind: 'boolean',
+  },
 };
 
 export function settingLabel(key: SettingKey): string {
@@ -294,6 +301,8 @@ export function toFieldValue(kind: FieldKind, value: unknown): SettingFieldValue
       return { kind: 'sla', value: toSlaFieldValue(value) };
     case 'schedule':
       return { kind: 'schedule', rows: toScheduleRows(value) };
+    case 'boolean':
+      return { kind: 'boolean', value: value === true };
     case 'integer':
     case 'percent':
     case 'money':
@@ -318,6 +327,8 @@ export function sameFieldValue(a: SettingFieldValue, b: SettingFieldValue): bool
   switch (a.kind) {
     case 'text':
       return b.kind === 'text' && a.value === b.value;
+    case 'boolean':
+      return b.kind === 'boolean' && a.value === b.value;
     case 'currencies': {
       if (b.kind !== 'currencies') return false;
       const setA = new Set(a.values);

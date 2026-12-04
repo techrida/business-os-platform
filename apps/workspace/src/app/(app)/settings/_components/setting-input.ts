@@ -169,6 +169,10 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
       const result = validateAgainstSchema(key, trimmed);
       return result.ok ? result : { ok: false, message: 'Choose a person from the list.' };
     }
+    case 'users.self_profile_edit': {
+      if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
+      return validateAgainstSchema(key, input.value);
+    }
     case 'entity.pan_vat_no': {
       if (input.kind !== 'text') return { ok: false, message: 'Enter a valid PAN or VAT number.' };
       const trimmed = input.value.trim();

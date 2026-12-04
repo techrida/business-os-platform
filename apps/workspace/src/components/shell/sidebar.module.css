@@ -167,6 +167,24 @@
   border-radius: var(--radius-xl);
 }
 
+.userCardButton {
+  width: 100%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.userCardButton:hover {
+  background: var(--interactive-hover);
+}
+
+.userCardButton:focus-visible {
+  outline: none;
+  box-shadow: var(--bos-focus-shadow);
+}
+
 .userText {
   display: grid;
   flex: 1 1 auto;
