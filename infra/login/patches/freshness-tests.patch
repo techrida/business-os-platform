@@ -1,0 +1,503 @@
+diff --git a/apps/login/src/app/(login)/passkey/set/page.test.tsx b/apps/login/src/app/(login)/passkey/set/page.test.tsx
+index 127ad9f..2e05723 100644
+--- a/apps/login/src/app/(login)/passkey/set/page.test.tsx
++++ b/apps/login/src/app/(login)/passkey/set/page.test.tsx
+@@ -1,4 +1,5 @@
+ import { RegisterPasskey } from "@/components/register-passkey";
++import { ConfirmBeforeKeySetup } from "@/components/confirm-before-key-setup";
+ import { Translated } from "@/components/translated";
+ import { UserAvatar } from "@/components/user-avatar";
+ import { isValidElement, ReactElement, ReactNode } from "react";
+@@ -132,3 +133,42 @@ describe("passkey set page", () => {
+     expect(forms[0].props).toMatchObject({ userId: "user-1", code: "code", codeId: "code-id" });
+   });
+ });
++
++// Business OS: adding a key needs a sign-in within the last five minutes (setup-freshness.ts).
++describe("passkey set page, recent sign-in", () => {
++  let sessionLib: any;
++  const secondsAgo = (s: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) - s), nanos: 0 });
++  const checkedAgo = (s: number) => ({
++    ...session,
++    factors: { ...session.factors, password: { verifiedAt: secondsAgo(s) }, totp: { verifiedAt: secondsAgo(s) } },
++  });
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const zitadel = await import("@/lib/server/zitadel");
++    sessionLib = await import("@/lib/server/session");
++    const guard = await import("@/lib/server/enrollment-guard");
++    vi.mocked(zitadel.getBrandingSettings).mockResolvedValue({} as any);
++    vi.mocked(guard.getSetupAuthorizationError).mockResolvedValue(null);
++  });
++
++  test("asks to confirm it's you instead of the form when the last check was more than five minutes ago", async () => {
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(checkedAgo(301) as any);
++
++    const result = await Page({ searchParams: Promise.resolve({ loginName: "user@example.com", organization: "org-1" }) });
++
++    expect(findElements(result, RegisterPasskey)).toHaveLength(0);
++    expect(findElements(result, ConfirmBeforeKeySetup).map((e) => e.props)).toEqual([
++      { kind: "passkey", loginName: "user@example.com", organization: "org-1", requestId: undefined },
++    ]);
++  });
++
++  test("offers the form when the last check was within five minutes", async () => {
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(checkedAgo(60) as any);
++
++    const result = await Page({ searchParams: Promise.resolve({ loginName: "user@example.com" }) });
++
++    expect(findElements(result, RegisterPasskey)).toHaveLength(1);
++    expect(findElements(result, ConfirmBeforeKeySetup)).toHaveLength(0);
++  });
++});
+diff --git a/apps/login/src/app/(login)/u2f/set/page.test.tsx b/apps/login/src/app/(login)/u2f/set/page.test.tsx
+index 138ba22..d232af1 100644
+--- a/apps/login/src/app/(login)/u2f/set/page.test.tsx
++++ b/apps/login/src/app/(login)/u2f/set/page.test.tsx
+@@ -1,4 +1,5 @@
+ import { RegisterU2f } from "@/components/register-u2f";
++import { ConfirmBeforeKeySetup } from "@/components/confirm-before-key-setup";
+ import { Translated } from "@/components/translated";
+ import { isValidElement, ReactElement, ReactNode } from "react";
+ import { beforeEach, describe, expect, test, vi } from "vitest";
+@@ -94,3 +95,42 @@ describe("u2f set page", () => {
+     expect(messages).toContainEqual(expect.objectContaining({ i18nKey: "sessionExpired", namespace: "error" }));
+   });
+ });
++
++// Business OS: adding a key needs a sign-in within the last five minutes (setup-freshness.ts).
++describe("u2f set page, recent sign-in", () => {
++  let sessionLib: any;
++  const secondsAgo = (s: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) - s), nanos: 0 });
++  const checkedAgo = (s: number) => ({
++    ...session,
++    factors: { ...session.factors, password: { verifiedAt: secondsAgo(s) }, totp: { verifiedAt: secondsAgo(s) } },
++  });
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const zitadel = await import("@/lib/server/zitadel");
++    sessionLib = await import("@/lib/server/session");
++    const guard = await import("@/lib/server/enrollment-guard");
++    vi.mocked(zitadel.getBrandingSettings).mockResolvedValue({} as any);
++    vi.mocked(guard.getSetupAuthorizationError).mockResolvedValue(null);
++  });
++
++  test("asks to confirm it's you instead of the form when the last check was more than five minutes ago", async () => {
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(checkedAgo(301) as any);
++
++    const result = await Page({ searchParams: Promise.resolve({ loginName: "user@example.com", organization: "org-1" }) });
++
++    expect(findElements(result, RegisterU2f)).toHaveLength(0);
++    expect(findElements(result, ConfirmBeforeKeySetup).map((e) => e.props)).toEqual([
++      { kind: "u2f", loginName: "user@example.com", organization: "org-1", requestId: undefined },
++    ]);
++  });
++
++  test("offers the form when the last check was within five minutes", async () => {
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(checkedAgo(60) as any);
++
++    const result = await Page({ searchParams: Promise.resolve({ loginName: "user@example.com" }) });
++
++    expect(findElements(result, RegisterU2f)).toHaveLength(1);
++    expect(findElements(result, ConfirmBeforeKeySetup)).toHaveLength(0);
++  });
++});
+diff --git a/apps/login/src/lib/actions/flow.test.ts b/apps/login/src/lib/actions/flow.test.ts
+new file mode 100644
+index 0000000..cab1dbf
+--- /dev/null
++++ b/apps/login/src/lib/actions/flow.test.ts
+@@ -0,0 +1,45 @@
++import { beforeEach, describe, expect, test, vi } from "vitest";
++
++vi.mock("@/lib/server/auth-flow", () => ({ completeAuthFlow: vi.fn() }));
++vi.mock("@/lib/server/next-url", () => ({ getNextUrl: vi.fn() }));
++vi.mock("@/lib/server/setup-freshness", () => ({ setupReturnPath: vi.fn() }));
++
++import { completeFlowOrGetUrl } from "@/lib/actions/flow";
++import { completeAuthFlow } from "@/lib/server/auth-flow";
++import { getNextUrl } from "@/lib/server/next-url";
++import { setupReturnPath } from "@/lib/server/setup-freshness";
++
++// Business OS: after "Confirm it's you" on an add-key page, the sign-in goes back to that page.
++describe("completeFlowOrGetUrl and the add-key return", () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++    vi.mocked(getNextUrl).mockResolvedValue("https://app.example.com/");
++  });
++
++  test("a sign-in without an auth request goes back to the add-key page", async () => {
++    vi.mocked(setupReturnPath).mockResolvedValue("/u2f/set?loginName=staff%40example.com&organization=org-1");
++
++    const result = await completeFlowOrGetUrl({ loginName: "staff@example.com", organization: "org-1" }, "https://app.example.com/");
++
++    expect(setupReturnPath).toHaveBeenCalledWith("staff@example.com", "org-1");
++    expect(result).toEqual({ redirect: "/u2f/set?loginName=staff%40example.com&organization=org-1" });
++    expect(getNextUrl).not.toHaveBeenCalled();
++  });
++
++  test("without a return marker it keeps the default redirect", async () => {
++    vi.mocked(setupReturnPath).mockResolvedValue(undefined);
++
++    const result = await completeFlowOrGetUrl({ loginName: "staff@example.com" }, "https://app.example.com/");
++
++    expect(result).toEqual({ redirect: "https://app.example.com/" });
++  });
++
++  test("an auth request completes as before and never reads the marker", async () => {
++    vi.mocked(completeAuthFlow).mockResolvedValue({ redirect: "https://app.example.com/callback" });
++
++    const result = await completeFlowOrGetUrl({ sessionId: "s-1", requestId: "oidc_1" });
++
++    expect(result).toEqual({ redirect: "https://app.example.com/callback" });
++    expect(setupReturnPath).not.toHaveBeenCalled();
++  });
++});
+diff --git a/apps/login/src/lib/actions/passkeys.test.ts b/apps/login/src/lib/actions/passkeys.test.ts
+index 517a1ff..f8efe2b 100644
+--- a/apps/login/src/lib/actions/passkeys.test.ts
++++ b/apps/login/src/lib/actions/passkeys.test.ts
+@@ -555,7 +555,7 @@ describe("registerPasskeyLink", () => {
+         factors: {
+           user: { id: "user-123", loginName: "max@zitadel.com" },
+           intent: {
+-            verifiedAt: { seconds: BigInt(1700000000), nanos: 0 },
++            verifiedAt: { seconds: BigInt(Math.floor(Date.now() / 1000) - 60), nanos: 0 },
+           },
+         },
+       },
+@@ -617,7 +617,7 @@ describe("registerPasskeyLink", () => {
+           factors: {
+             user: { id: "user-123", loginName: "max@zitadel.com" },
+             password: {
+-              verifiedAt: { seconds: BigInt(1700000000), nanos: 0 },
++              verifiedAt: { seconds: BigInt(Math.floor(Date.now() / 1000) - 60), nanos: 0 },
+             },
+           },
+         },
+@@ -649,7 +649,7 @@ describe("registerPasskeyLink", () => {
+           factors: {
+             user: { id: "user-123", loginName: "max@zitadel.com" },
+             password: {
+-              verifiedAt: { seconds: BigInt(1700000000), nanos: 0 },
++              verifiedAt: { seconds: BigInt(Math.floor(Date.now() / 1000) - 60), nanos: 0 },
+             },
+           },
+         },
+@@ -678,7 +678,7 @@ describe("registerPasskeyLink", () => {
+           id: "session-123",
+           factors: {
+             user: { id: "user-123", loginName: "max@zitadel.com" },
+-            password: { verifiedAt: { seconds: BigInt(1700000000), nanos: 0 } },
++            password: { verifiedAt: { seconds: BigInt(Math.floor(Date.now() / 1000) - 60), nanos: 0 } },
+           },
+         },
+       });
+@@ -868,3 +868,79 @@ describe("verifyPasskeyRegistration", () => {
+     expect(zitadel.verifyPasskeyRegistration).toHaveBeenCalled();
+   });
+ });
++
++// Business OS: adding a passkey needs a sign-in within the last five minutes (setup-freshness.ts).
++describe("recent sign-in before adding a passkey", () => {
++  let zitadel: any;
++  const secondsAgo = (s: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) - s), nanos: 0 });
++  const sessionCheckedAgo = (s: number) => ({
++    session: {
++      id: "session-123",
++      factors: {
++        user: { id: "user-123", loginName: "max@zitadel.com", organizationId: "org-1" },
++        password: { verifiedAt: secondsAgo(s) },
++        totp: { verifiedAt: secondsAgo(s) },
++      },
++    },
++  });
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const { headers } = await import("next/headers");
++    const { getServiceConfig } = await import("@/lib/server/service-url");
++    const { getSessionCookieById } = await import("@/lib/server/cookies");
++    zitadel = await import("@/lib/server/zitadel");
++
++    vi.mocked(headers).mockResolvedValue(new Headers({ host: "test.com" }) as any);
++    vi.mocked(getServiceConfig).mockReturnValue({ serviceConfig: { baseUrl: "https://example.com" } } as any);
++    vi.mocked(getSessionCookieById).mockResolvedValue({ id: "session-123", token: "token" } as any);
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({ passkeysType: PasskeysType.ALLOWED, secondFactors: [] });
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes: [1, 4] }); // password + TOTP
++    vi.mocked(zitadel.createPasskeyRegistrationLink).mockResolvedValue({ code: { id: "code-id", code: "code" } });
++    vi.mocked(zitadel.registerPasskey).mockResolvedValue({ passkeyId: "passkey-1", publicKeyCredentialCreationOptions: {} });
++    vi.mocked(zitadel.verifyPasskeyRegistration).mockResolvedValue({ details: {} });
++  });
++
++  test("refuses to start adding a passkey when the last check was more than five minutes ago", async () => {
++    vi.mocked(zitadel.getSession).mockResolvedValue(sessionCheckedAgo(301));
++
++    const result = await registerPasskeyLink({ sessionId: "session-123" });
++
++    expect(result).toEqual({ error: expect.any(String), signInAgain: true });
++    expect(zitadel.createPasskeyRegistrationLink).not.toHaveBeenCalled();
++    expect(zitadel.registerPasskey).not.toHaveBeenCalled();
++  });
++
++  test("starts adding a passkey when the last check was within five minutes", async () => {
++    vi.mocked(zitadel.getSession).mockResolvedValue(sessionCheckedAgo(240));
++
++    const result = await registerPasskeyLink({ sessionId: "session-123" });
++
++    expect(result).toHaveProperty("passkeyId", "passkey-1");
++  });
++
++  test("refuses to finish adding a passkey when the last check was more than five minutes ago", async () => {
++    vi.mocked(zitadel.getSession).mockResolvedValue(sessionCheckedAgo(301));
++
++    const result = await verifyPasskeyRegistration({
++      passkeyId: "passkey-1",
++      passkeyName: "key",
++      publicKeyCredential: {},
++      sessionId: "session-123",
++    });
++
++    expect(result).toEqual({ error: expect.any(String), signInAgain: true });
++    expect(zitadel.verifyPasskeyRegistration).not.toHaveBeenCalled();
++  });
++
++  test("leaves the emailed code flow alone: the code authorizes the registration", async () => {
++    vi.mocked(zitadel.getUserByID).mockResolvedValue({ user: { userId: "user-123", preferredLoginName: "max@zitadel.com" } });
++    const { createSessionAndUpdateCookie } = await import("@/lib/server/session-cookie");
++    vi.mocked(createSessionAndUpdateCookie).mockResolvedValue({ session: { id: "new-session" } } as any);
++
++    const result = await registerPasskeyLink({ userId: "user-123", code: "code", codeId: "code-id" });
++
++    expect(result).toHaveProperty("passkeyId", "passkey-1");
++    expect(zitadel.getSession).not.toHaveBeenCalled();
++  });
++});
+diff --git a/apps/login/src/lib/actions/u2f.test.ts b/apps/login/src/lib/actions/u2f.test.ts
+index 2906e8e..106c639 100644
+--- a/apps/login/src/lib/actions/u2f.test.ts
++++ b/apps/login/src/lib/actions/u2f.test.ts
+@@ -32,6 +32,10 @@ vi.mock("next/headers", () => ({
+   headers: vi.fn(() => new Headers()),
+ }));
+ 
++vi.mock("next-intl/server", () => ({
++  getTranslations: vi.fn(async () => (key: string) => key),
++}));
++
+ vi.mock("next/server", () => ({
+   userAgent: vi.fn(() => ({ browser: {}, device: {}, os: {} })),
+ }));
+@@ -143,3 +147,57 @@ describe("verifyU2F", () => {
+     expect(result).toEqual({ done: true });
+   });
+ });
++
++// Business OS: adding a security key needs a sign-in within the last five minutes (setup-freshness.ts).
++describe("recent sign-in before adding a security key", () => {
++  let getSession: any;
++  let registerU2F: any;
++  let verifyU2FRegistration: any;
++  const secondsAgo = (s: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) - s), nanos: 0 });
++  const sessionCheckedAgo = (s: number) => ({
++    session: {
++      id: "session-1",
++      factors: {
++        user: { id: "user-1", loginName: "staff@example.com" },
++        password: { verifiedAt: secondsAgo(s) },
++        totp: { verifiedAt: secondsAgo(s) },
++      },
++    },
++  });
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    vi.mocked((await import("@/lib/server/cookies")).getSessionCookieById).mockResolvedValue({ id: "session-1", token: "t" } as any);
++    vi.mocked((await import("@/lib/server/enrollment-guard")).getSetupAuthorizationError).mockResolvedValue(null);
++    getSession = vi.mocked((await import("@/lib/server/zitadel")).getSession);
++    registerU2F = vi.mocked((await import("@/lib/server/zitadel")).registerU2F);
++    verifyU2FRegistration = vi.mocked((await import("@/lib/server/zitadel")).verifyU2FRegistration);
++  });
++
++  test("refuses to start when the last check was more than five minutes ago", async () => {
++    getSession.mockResolvedValue(sessionCheckedAgo(301));
++
++    const result = await addU2F({ sessionId: "session-1" });
++
++    expect(result).toEqual({ error: "signInAgain", signInAgain: true });
++    expect(registerU2F).not.toHaveBeenCalled();
++  });
++
++  test("starts when the last check was within five minutes (first security key at a forced setup too)", async () => {
++    getSession.mockResolvedValue(sessionCheckedAgo(30));
++    registerU2F.mockResolvedValue({ u2fId: "u2f-1" });
++
++    const result = await addU2F({ sessionId: "session-1" });
++
++    expect(result).toEqual({ u2fId: "u2f-1" });
++  });
++
++  test("refuses to finish when the last check was more than five minutes ago", async () => {
++    getSession.mockResolvedValue(sessionCheckedAgo(301));
++
++    const result = await verifyU2F({ u2fId: "u2f-1", passkeyName: "key", publicKeyCredential: {}, sessionId: "session-1" });
++
++    expect(result).toEqual({ error: "signInAgain", signInAgain: true });
++    expect(verifyU2FRegistration).not.toHaveBeenCalled();
++  });
++});
+diff --git a/apps/login/src/lib/server/setup-freshness.test.ts b/apps/login/src/lib/server/setup-freshness.test.ts
+new file mode 100644
+index 0000000..7b98f2c
+--- /dev/null
++++ b/apps/login/src/lib/server/setup-freshness.test.ts
+@@ -0,0 +1,147 @@
++import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
++
++const mockCookies = { get: vi.fn(), has: vi.fn(), set: vi.fn(), delete: vi.fn() };
++
++vi.mock("next/headers", () => ({
++  cookies: vi.fn(async () => mockCookies),
++  headers: vi.fn(async () => new Headers()),
++}));
++
++vi.mock("next-intl/server", () => ({
++  getTranslations: vi.fn(async () => (key: string) => key),
++}));
++
++vi.mock("@/lib/server/fingerprint", () => ({
++  getBindingIdCookie: vi.fn(),
++  getOrSetBindingId: vi.fn(),
++  setBrowserCookie: vi.fn(),
++}));
++
++vi.mock("@/lib/server/service-url", () => ({
++  getServiceConfig: vi.fn(() => ({ serviceConfig: { baseUrl: "https://example.com" } })),
++}));
++
++vi.mock("@/lib/server/session", () => ({
++  loadMostRecentSession: vi.fn(),
++}));
++
++import { getBindingIdCookie, getOrSetBindingId, setBrowserCookie } from "@/lib/server/fingerprint";
++import { loadMostRecentSession } from "@/lib/server/session";
++import {
++  createSetupReturn,
++  needsRecentSignIn,
++  readSetupReturn,
++  recentSignInRefusal,
++  SETUP_RETURN_COOKIE,
++  setSetupReturnCookie,
++  setupReturnPath,
++} from "@/lib/server/setup-freshness";
++
++const NOW = 1_800_000_000_000;
++const at = (secondsAgo: number) => ({ seconds: BigInt(NOW / 1000 - secondsAgo), nanos: 0 });
++const user = { id: "user-1", loginName: "staff@example.com", organizationId: "org-1" };
++
++describe("needsRecentSignIn", () => {
++  test.each([
++    ["a password checked 10 s ago", { password: { verifiedAt: at(10) } }, false],
++    ["a password checked exactly 300 s ago", { password: { verifiedAt: at(300) } }, false],
++    ["a password checked 301 s ago", { password: { verifiedAt: at(301) } }, true],
++    ["an old password and a TOTP code 10 s ago", { password: { verifiedAt: at(3600) }, totp: { verifiedAt: at(10) } }, false],
++    ["an old password and a TOTP code 400 s ago", { password: { verifiedAt: at(3600) }, totp: { verifiedAt: at(400) } }, true],
++    ["a user-verified passkey 10 s ago", { webAuthN: { verifiedAt: at(10), userVerified: true } }, false],
++    ["a user-verified passkey 400 s ago", { webAuthN: { verifiedAt: at(400), userVerified: true } }, true],
++    ["an old password and a security key 10 s ago", { password: { verifiedAt: at(3600) }, webAuthN: { verifiedAt: at(10) } }, false],
++    ["an identity provider 400 s ago", { intent: { verifiedAt: at(400) } }, true],
++  ])("%s", (_name, factors, expected) => {
++    expect(needsRecentSignIn({ factors: { user, ...factors } } as any, NOW)).toBe(expected);
++  });
++
++  test("a session that only identified the user (an invitee before their first method) is not asked", () => {
++    expect(needsRecentSignIn({ factors: { user } } as any, NOW)).toBe(false);
++  });
++
++  test("a security key alone is not a sign-in, so it is not asked here (the enrolment guard refuses it)", () => {
++    expect(needsRecentSignIn({ factors: { user, webAuthN: { verifiedAt: at(3600) } } } as any, NOW)).toBe(false);
++  });
++});
++
++describe("recentSignInRefusal", () => {
++  test("refuses an old sign-in with a translated text and the signInAgain flag", async () => {
++    vi.useFakeTimers({ now: NOW });
++    await expect(recentSignInRefusal({ factors: { user, password: { verifiedAt: at(600) } } } as any)).resolves.toEqual({
++      error: "signInAgain",
++      signInAgain: true,
++    });
++    await expect(recentSignInRefusal({ factors: { user, password: { verifiedAt: at(60) } } } as any)).resolves.toBeUndefined();
++    vi.useRealTimers();
++  });
++});
++
++describe("setup return marker", () => {
++  const originalSecret = process.env.ZITADEL_SESSION_COOKIE_SECRET;
++
++  beforeEach(() => {
++    vi.clearAllMocks();
++    process.env.ZITADEL_SESSION_COOKIE_SECRET = "a".repeat(64);
++  });
++
++  afterEach(() => {
++    process.env.ZITADEL_SESSION_COOKIE_SECRET = originalSecret;
++  });
++
++  test("reads back the page for the same user and browser", () => {
++    const value = createSetupReturn("u2f", "user-1", "binding-1", NOW);
++    expect(readSetupReturn(value, "user-1", "binding-1", NOW)).toBe("u2f");
++  });
++
++  test.each([
++    ["another user", "user-2", "binding-1", NOW],
++    ["another browser", "user-1", "binding-2", NOW],
++    ["no browser binding", "user-1", undefined, NOW],
++    ["after ten minutes", "user-1", "binding-1", NOW + 601_000],
++  ])("ignores it for %s", (_name, userId, bindingId, now) => {
++    const value = createSetupReturn("passkey", "user-1", "binding-1", NOW);
++    expect(readSetupReturn(value, userId as string, bindingId, now as number)).toBeUndefined();
++  });
++
++  test("ignores a value whose page or user was changed", () => {
++    const value = createSetupReturn("passkey", "user-1", "binding-1", NOW);
++    expect(readSetupReturn(value.replace(/^passkey/, "u2f"), "user-1", "binding-1", NOW)).toBeUndefined();
++    expect(readSetupReturn(value.replace(".user-1.", ".user-2."), "user-2", "binding-1", NOW)).toBeUndefined();
++    expect(readSetupReturn("https://evil.example.user-1.x", "user-1", "binding-1", NOW)).toBeUndefined();
++  });
++
++  test("setSetupReturnCookie binds the marker to this browser for ten minutes", async () => {
++    vi.mocked(getOrSetBindingId).mockResolvedValue("binding-1");
++    await setSetupReturnCookie("passkey", "user-1");
++    expect(setBrowserCookie).toHaveBeenCalledWith(SETUP_RETURN_COOKIE, expect.stringMatching(/^passkey\.user-1\.v1\./), 600);
++  });
++
++  test("setupReturnPath sends the same user back to the add-key page once", async () => {
++    const value = createSetupReturn("passkey", "user-1", "binding-1");
++    mockCookies.has.mockReturnValue(true);
++    mockCookies.get.mockReturnValue({ value });
++    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-1" } as any);
++    vi.mocked(loadMostRecentSession).mockResolvedValue({ factors: { user } } as any);
++
++    await expect(setupReturnPath("staff@example.com", "org-1")).resolves.toBe(
++      "/passkey/set?loginName=staff%40example.com&organization=org-1",
++    );
++    expect(mockCookies.delete).toHaveBeenCalledWith(SETUP_RETURN_COOKIE);
++  });
++
++  test("setupReturnPath leaves another user's sign-in on its default way", async () => {
++    mockCookies.has.mockReturnValue(true);
++    mockCookies.get.mockReturnValue({ value: createSetupReturn("passkey", "user-1", "binding-1") });
++    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-1" } as any);
++    vi.mocked(loadMostRecentSession).mockResolvedValue({ factors: { user: { ...user, id: "user-2" } } } as any);
++
++    await expect(setupReturnPath("other@example.com", "org-1")).resolves.toBeUndefined();
++  });
++
++  test("setupReturnPath does nothing without the marker", async () => {
++    mockCookies.has.mockReturnValue(false);
++    await expect(setupReturnPath("staff@example.com")).resolves.toBeUndefined();
++    expect(loadMostRecentSession).not.toHaveBeenCalled();
++  });
++});
