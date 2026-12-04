@@ -95,7 +95,7 @@ beforeEach(() => {
   fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/me/profile') return Promise.resolve(json(200, profile));
     if (url === '/api/me/profile/name' && init?.method === 'PUT') {
-      const body = JSON.parse(String(init.body)) as { givenName: string; familyName: string };
+      const body = JSON.parse(init.body as string) as { givenName: string; familyName: string };
       profile = { ...profile, ...body, displayName: `${body.givenName} ${body.familyName}` };
       return Promise.resolve(json(200, profile));
     }
@@ -168,7 +168,7 @@ describe('ProfileDialog header', () => {
     await settle();
     const put = fetchMock.mock.calls.find(([url]) => url === '/api/me/profile/name');
     expect(put?.[1]?.method).toBe('PUT');
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({
+    expect(JSON.parse(put?.[1]?.body as string)).toEqual({
       givenName: 'Penny',
       familyName: 'Moneyworth',
     });

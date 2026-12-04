@@ -3,7 +3,7 @@ import { visibleGroups } from '@/lib/nav';
 import { visibleSettingsGroups } from '@/lib/settings-nav';
 
 import { Brand, type BrandProps } from './brand';
-import { ProfilePictureDialog } from './profile-picture-dialog';
+import { ProfileDialog } from './profile-dialog';
 import { ShellNav, ShellNavSearch } from './shell-nav';
 import { CollapseToggle, DrawerCloseButton } from './shell-state';
 import styles from './sidebar.module.css';
@@ -13,7 +13,7 @@ export interface SidebarUser {
   detail: string;
   /**
    * The person's `app.users.id` (a guid): the initials colour and the owner of their picture. Without it the
-   * avatar shows only and cannot be changed from here.
+   * card shows only and does not open the profile.
    */
   id?: string | null | undefined;
   /** Their current picture; null or absent shows initials. */
@@ -41,6 +41,12 @@ export function Sidebar({
   const can = (permission: string) => held.has(permission);
   const avatarName = user.name.split(',')[0] ?? user.name;
   const imageDocumentId = user.imageDocumentId ?? null;
+  const userText = (
+    <span className={styles.userText}>
+      <span className={styles.userName}>{user.name}</span>
+      <span className={styles.userDetail}>{user.detail}</span>
+    </span>
+  );
   return (
     <div id="app-sidebar" className={styles.sidebar}>
       <div className={styles.top}>
@@ -54,21 +60,21 @@ export function Sidebar({
         counts={counts}
       />
       <div className={styles.footer}>
-        <div className={styles.userCard}>
-          {user.id ? (
-            <ProfilePictureDialog
-              userId={user.id}
-              imageDocumentId={imageDocumentId}
-              name={avatarName}
-            />
-          ) : (
+        {user.id ? (
+          <ProfileDialog
+            userId={user.id}
+            name={avatarName}
+            imageDocumentId={imageDocumentId}
+            className={`${styles.userCard} ${styles.userCardButton}`}
+          >
+            {userText}
+          </ProfileDialog>
+        ) : (
+          <div className={styles.userCard}>
             <Avatar name={avatarName} imageDocumentId={imageDocumentId} />
-          )}
-          <span className={styles.userText}>
-            <span className={styles.userName}>{user.name}</span>
-            <span className={styles.userDetail}>{user.detail}</span>
-          </span>
-        </div>
+            {userText}
+          </div>
+        )}
         <a
           className={styles.sourceLink}
           href="https://github.com/techrida/business-os-platform"
