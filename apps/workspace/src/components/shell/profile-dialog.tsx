@@ -178,6 +178,7 @@ function ProfileBody() {
   );
 }
 
+/** ZITADEL's cap on a display name, which is the first and last name joined by a space. */
 const NAME_MAX = 200;
 
 function namePartError(value: string, empty: string): string | undefined {
@@ -229,16 +230,22 @@ function NameBlock({
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    const givenName = given.trim();
+    const familyName = family.trim();
     const next = {
       given: namePartError(given, 'Enter your first name.'),
-      family: namePartError(family, 'Enter your last name.'),
+      family:
+        namePartError(family, 'Enter your last name.') ??
+        (givenName.length + 1 + familyName.length > NAME_MAX
+          ? `First and last name together may be at most ${NAME_MAX - 1} characters.`
+          : undefined),
     };
     setErrors(next);
     if (next.given || next.family) return;
     setSaving(true);
     const result = await meRequest<MyProfile>('/api/me/profile/name', {
       method: 'PUT',
-      body: { givenName: given.trim(), familyName: family.trim() },
+      body: { givenName, familyName },
     });
     setSaving(false);
     if (!result.ok) {
