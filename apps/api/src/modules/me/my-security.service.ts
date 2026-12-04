@@ -1,0 +1,395 @@
+// The caller's own sign-in methods (PROD-U34): GET /v1/me/security, the password change and link, the authenticator
+// app, and removing a security key or a passkey. Staff only: the portal has no profile dialog, and portal orgs are
+// not visible to the provisioner token. The ZITADEL user id is always the caller's own (ctx().userId, the verified
+// token's `sub`). Step-up for the app and the removals is checked in the controller.
+//
+// ZITADEL never refuses removing the last second factor and never checks the org's allowed factor types, so the
+// guards here do. ZITADEL is called with no transaction open; removals for one person run one at a time under their
+// lease, and the guards apply this API's own recent changes on top of ZITADEL's lagging lists
+// (sign-in-method-changes.ts). ZITADEL's errors are mapped by their stable ids (COMMAND-3M0fs, ...), never by their
+// wording; anything unmapped is a plain 503. A password, code or authenticator secret is never logged, audited or put
+// in an error.
+import { randomUUID } from 'node:crypto';
+
+import {
+  type AuthenticatorAppSetup,
+  ChangeMyPasswordSchema,
+  type MySecurity,
+  MY_PROFILE_ERROR_CODES,
+  StartAuthenticatorAppSchema,
+  VerifyAuthenticatorAppSchema,
+} from '@bos/contracts';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { z } from 'zod';
+
+import { AuditService } from '../../platform/audit/audit.service';
+import { type Principal, principal } from '../../platform/authz/principal';
+import { DB, type Db } from '../../platform/db/db.module';
+import { requestTx, withTx } from '../../platform/db/tx';
+import { ctx } from '../../platform/tenancy/request-context';
+import { UsersStore } from '../../platform/users/users.store';
+import {
+  type SignInPolicy,
+  ZitadelAdminClient,
+  ZitadelHttpError,
+} from '../../platform/users/zitadel-admin.client';
+import {
+  busy,
+  type SignInMethodChange,
+  SignInMethodChanges,
+  type SignInMethods,
+  withRecentChanges,
+} from './sign-in-method-changes';
+
+/** ZITADEL v4.20.8 error ids (internal/command, internal/domain). */
+const WRONG_PASSWORD = 'COMMAND-3M0fs';
+const LOCKED = ['COMMAND-JLK35', 'COMMAND-SFA3t'];
+const PASSWORD_RULES: Readonly<Record<string, string>> = {
+  'DOMAIN-HuJf6': 'The new password is too short.',
+  'DOMAIN-co3Xw': 'The new password needs a lower-case letter.',
+  'DOMAIN-VoaRj': 'The new password needs a capital letter.',
+  'DOMAIN-ZBv4H': 'The new password needs a number.',
+  'DOMAIN-ZDLwA': 'The new password needs a symbol.',
+};
+
+interface Caller {
+  p: Principal;
+  sub: string;
+}
+
+const unavailable = () =>
+  new ServiceUnavailableException({
+    code: 'unavailable',
+    message: 'Your sign-in methods could not be changed just now. Try again in a moment.',
+  });
+
+const zitadelId = (error: unknown): string =>
+  error instanceof ZitadelHttpError ? error.message : '';
+
+function parseOr400<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
+  const parsed = schema.safeParse(body ?? {});
+  if (!parsed.success) {
+    throw new BadRequestException({
+      code: 'bad_request',
+      message: parsed.error.issues[0]?.message ?? 'Bad request',
+    });
+  }
+  return parsed.data;
+}
+
+@Injectable()
+export class MySecurityService {
+  private readonly logger = new Logger(MySecurityService.name);
+  private readonly changes: SignInMethodChanges;
+
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly zitadel: ZitadelAdminClient,
+    private readonly audit: AuditService,
+    private readonly store: UsersStore,
+  ) {
+    this.changes = new SignInMethodChanges(db);
+  }
+
+  async get(): Promise<MySecurity> {
+    const c = this.caller();
+    const { scope } = requestTx();
+    const [methods, policy, row] = await Promise.all([
+      this.methods(c.sub),
+      this.policy(c.p),
+      this.store.findById(this.db, scope, c.p.userId),
+    ]);
+    const org = await this.zitadelOrgOf(c.p);
+    const page = (kind: 'passkey' | 'u2f', allowed: boolean) =>
+      allowed && row?.email ? this.zitadel.addKeyPageUrl(kind, row.email, org) : null;
+    return {
+      hasPassword: methods.hasPassword,
+      authenticatorApp: methods.authenticatorApp,
+      passkeys: methods.passkeys,
+      securityKeys: methods.securityKeys,
+      policy,
+      addPasskeyUrl: page('passkey', policy.passkeysAllowed),
+      addSecurityKeyUrl: page('u2f', policy.securityKeysAllowed),
+    };
+  }
+
+  /** No step-up: the current password is the proof, and ZITADEL counts wrong ones toward the lockout. */
+  async changePassword(body: unknown): Promise<void> {
+    const c = this.caller();
+    const { currentPassword, newPassword } = parseOr400(ChangeMyPasswordSchema, body);
+    try {
+      await this.zitadel.changePassword(c.sub, currentPassword, newPassword);
+    } catch (error) {
+      const detail = zitadelId(error);
+      if (detail.includes(WRONG_PASSWORD)) {
+        throw new BadRequestException({
+          code: MY_PROFILE_ERROR_CODES.currentPasswordWrong,
+          message: 'Your current password is not right.',
+        });
+      }
+      const rule = Object.keys(PASSWORD_RULES).find((id) => detail.includes(id));
+      if (rule !== undefined) {
+        throw new BadRequestException({
+          code: MY_PROFILE_ERROR_CODES.passwordPolicy,
+          message: PASSWORD_RULES[rule],
+        });
+      }
+      if (LOCKED.some((id) => detail.includes(id))) {
+        // The answer every route gives a locked (inactive) person.
+        throw new ForbiddenException({
+          code: 'forbidden',
+          message: 'Your account is locked after too many wrong tries. Try again later.',
+          reason: 'inactive_user',
+        });
+      }
+      throw this.failed('password change', error);
+    }
+    await this.audited(c, 'users.password_changed', {});
+  }
+
+  /** For a person with no password yet: ZITADEL mails them a link to set one. */
+  async sendPasswordLink(): Promise<void> {
+    const c = this.caller();
+    try {
+      await this.zitadel.sendPasswordReset(c.sub);
+    } catch (error) {
+      throw this.failed('password link', error);
+    }
+    await this.audited(c, 'users.password_link_sent', {});
+  }
+
+  /**
+   * Starts an authenticator app. ZITADEL keeps one per person, so `replace` removes the current one first, under
+   * the lease, without the second-step guard: until the new code is verified the person has no app, and if the
+   * org requires a second step they set one up at their next sign-in.
+   */
+  async startAuthenticatorApp(body: unknown): Promise<AuthenticatorAppSetup> {
+    const c = this.caller();
+    const { replace } = parseOr400(StartAuthenticatorAppSchema, body);
+    const policy = await this.policy(c.p);
+    if (!policy.authenticatorAppAllowed) throw methodNotAllowed();
+    if (replace) {
+      await this.removeWith(c, {
+        change: () => ({ kind: 'app_removed', at: Date.now() }),
+        check: (methods) => methods.authenticatorApp,
+        call: () => this.zitadel.removeTotp(c.sub),
+        meta: { method: 'authenticator_app', replaced: true },
+      });
+    } else if ((await this.methods(c.sub)).authenticatorApp) {
+      throw appExists();
+    }
+    try {
+      return await this.zitadel.registerTotp(c.sub);
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 409) throw appExists();
+      throw this.failed('authenticator app start', error);
+    }
+  }
+
+  async verifyAuthenticatorApp(body: unknown): Promise<void> {
+    const c = this.caller();
+    const { code } = parseOr400(VerifyAuthenticatorAppSchema, body);
+    try {
+      await this.zitadel.verifyTotp(c.sub, code);
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500) {
+        throw new BadRequestException({
+          code: 'bad_request',
+          message: 'That code is not right. Check the app and enter the newest code.',
+        });
+      }
+      throw this.failed('authenticator app verify', error);
+    }
+    await this.changes.recordVerified(c.sub);
+    await this.audited(c, 'users.mfa_added', { method: 'authenticator_app' });
+  }
+
+  async removeAuthenticatorApp(): Promise<void> {
+    const c = this.caller();
+    const policy = await this.policy(c.p);
+    await this.removeWith(c, {
+      change: () => ({ kind: 'app_removed', at: Date.now() }),
+      check: (methods) => {
+        if (!methods.authenticatorApp) throw notFound();
+        if (policy.forceMfa && methods.securityKeys.length + methods.otherOneTimeCodes === 0) {
+          throw lastSecondFactor();
+        }
+        return true;
+      },
+      call: () => this.zitadel.removeTotp(c.sub),
+      meta: { method: 'authenticator_app' },
+    });
+  }
+
+  async removeSecurityKey(keyId: string): Promise<void> {
+    const c = this.caller();
+    const policy = await this.policy(c.p);
+    let name = '';
+    await this.removeWith(c, {
+      change: () => ({ kind: 'security_key_removed', id: keyId, at: Date.now() }),
+      check: (methods) => {
+        const key = methods.securityKeys.find((k) => k.id === keyId);
+        if (key === undefined) throw notFound();
+        name = key.name;
+        const others =
+          (methods.authenticatorApp ? 1 : 0) +
+          methods.securityKeys.length -
+          1 +
+          methods.otherOneTimeCodes;
+        if (policy.forceMfa && others === 0) throw lastSecondFactor();
+        return true;
+      },
+      call: () => this.zitadel.removeSecurityKey(c.sub, keyId),
+      meta: () => ({ method: 'security_key', name }),
+    });
+  }
+
+  /** A passkey is a way to sign in on its own, so the guard is "not the last way in", not the second-step one. */
+  async removePasskey(passkeyId: string): Promise<void> {
+    const c = this.caller();
+    let name = '';
+    await this.removeWith(c, {
+      change: () => ({ kind: 'passkey_removed', id: passkeyId, at: Date.now() }),
+      check: (methods) => {
+        const key = methods.passkeys.find((k) => k.id === passkeyId);
+        if (key === undefined) throw notFound();
+        name = key.name;
+        if (methods.passkeys.length === 1 && !methods.hasPassword) {
+          throw new ConflictException({
+            code: MY_PROFILE_ERROR_CODES.lastSignInMethod,
+            message:
+              'This is your only way to sign in. Set a password or add another passkey first.',
+          });
+        }
+        return true;
+      },
+      call: () => this.zitadel.removePasskey(c.sub, passkeyId),
+      meta: () => ({ method: 'passkey', name }),
+    });
+  }
+
+  /**
+   * One removal under the person's lease: read the methods (ZITADEL's lists plus recent changes), run `check` (it
+   * throws a refusal, or answers false when there is nothing to remove), record the change, call ZITADEL, audit.
+   * A refusal from ZITADEL takes the change back; an unknown outcome (timeout, 5xx) keeps it, so the guards treat
+   * the method as gone until ZITADEL's lists say otherwise.
+   */
+  private async removeWith(
+    c: Caller,
+    step: {
+      change: () => SignInMethodChange;
+      check: (methods: SignInMethods) => boolean;
+      call: () => Promise<void>;
+      meta: Record<string, unknown> | (() => Record<string, unknown>);
+    },
+  ): Promise<void> {
+    const holder = randomUUID();
+    if (!(await this.changes.claim(c.sub, holder))) throw busy();
+    try {
+      if (!step.check(await this.methods(c.sub))) return;
+      const change = step.change();
+      await this.changes.record(c.sub, holder, change);
+      try {
+        await step.call();
+      } catch (error) {
+        if (error instanceof ZitadelHttpError && error.status === 404) throw notFound();
+        if (error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500) {
+          await this.changes.forget(c.sub, change);
+        }
+        throw this.failed(change.kind, error);
+      }
+      await this.audited(
+        c,
+        'users.mfa_removed',
+        typeof step.meta === 'function' ? step.meta() : step.meta,
+      );
+    } finally {
+      await this.changes.release(c.sub, holder);
+    }
+  }
+
+  private caller(): Caller {
+    const p = principal();
+    if (p.orgKind !== 'staff') {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: 'no_permission',
+      });
+    }
+    return { p, sub: ctx().userId };
+  }
+
+  private async methods(sub: string): Promise<SignInMethods> {
+    try {
+      const [factors, passkeys, hasPassword, recent] = await Promise.all([
+        this.zitadel.listSecondFactors(sub),
+        this.zitadel.listPasskeys(sub),
+        this.zitadel.hasPassword(sub),
+        this.changes.recent(sub),
+      ]);
+      return withRecentChanges({ ...factors, passkeys, hasPassword }, recent);
+    } catch (error) {
+      throw this.failed('sign-in methods read', error);
+    }
+  }
+
+  private async policy(p: Principal): Promise<SignInPolicy> {
+    const org = await this.zitadelOrgOf(p);
+    try {
+      return await this.zitadel.signInPolicy(org);
+    } catch (error) {
+      throw this.failed('login policy read', error);
+    }
+  }
+
+  private async zitadelOrgOf(p: Principal): Promise<string> {
+    const org = await this.store.idpOrgById(p.idpOrgId);
+    if (org === null) throw unavailable();
+    return org.zitadelOrgId;
+  }
+
+  private async audited(c: Caller, action: string, meta: Record<string, unknown>): Promise<void> {
+    const { scope, actor } = requestTx();
+    await withTx(this.db, scope, actor, (tx) =>
+      this.audit.record(tx, { action, entityType: 'users', entityId: c.p.userId, meta }),
+    );
+  }
+
+  /** Logs the error's name only (never a body), and answers a plain 503; an HTTP refusal of ours passes through. */
+  private failed(what: string, error: unknown): HttpException {
+    if (error instanceof HttpException) return error;
+    this.logger.warn(`${what} failed: ${error instanceof Error ? error.name : 'error'}`);
+    return unavailable();
+  }
+}
+
+const notFound = () => new NotFoundException({ code: 'not_found', message: 'Not found' });
+
+const lastSecondFactor = () =>
+  new ConflictException({
+    code: MY_PROFILE_ERROR_CODES.lastSecondFactor,
+    message: 'Your organisation requires a second step. Add another before removing this one.',
+  });
+
+const methodNotAllowed = () =>
+  new ForbiddenException({
+    code: MY_PROFILE_ERROR_CODES.methodNotAllowed,
+    message: 'Your organisation does not allow an authenticator app.',
+  });
+
+const appExists = () =>
+  new ConflictException({
+    code: 'conflict',
+    message: 'You already have an authenticator app. Replace it instead.',
+  });
