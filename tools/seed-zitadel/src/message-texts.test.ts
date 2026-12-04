@@ -113,14 +113,14 @@ describe('brandedMessageText', () => {
       buttonText: 'Business OS',
       text: 'Join Techrida on Business OS.',
     };
-    expect(brandedMessageText('invite_user', current, builtIn)).toEqual({
+    expect(brandedMessageText('invite_user', current, builtIn, 'en')).toEqual({
       ...BOS_MESSAGE_TEXTS.invite_user,
       text: 'Join Techrida on Business OS.',
     });
   });
 
   it('is stable: applying it to its own result changes nothing', () => {
-    const once = brandedMessageText('invite_user', builtIn, builtIn);
-    expect(brandedMessageText('invite_user', once, builtIn)).toEqual(once);
+    const once = brandedMessageText('invite_user', builtIn, builtIn, 'en');
+    expect(brandedMessageText('invite_user', once, builtIn, 'en')).toEqual(once);
   });
 });

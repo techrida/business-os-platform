@@ -232,14 +232,17 @@ const SHIPPED_MESSAGE_TEXTS = [V053_MESSAGE_TEXTS, V054_MESSAGE_TEXTS] as const;
 
 /**
  * The text bootstrap stores: each field that is empty, still ZITADEL's built-in for that language, still what ZITADEL
- * stored when it created the instance, or a value an earlier Business OS release wrote (the v0.5.2 fill, or the v0.5.3
- * or v0.5.4 text for that message) gets the Business OS text; anything else was set in the console and stays.
+ * stored for that language when it created the instance, or a value an earlier Business OS release wrote (the v0.5.2
+ * fill, or the v0.5.3 or v0.5.4 text for that message) gets the Business OS text; anything else was set in the console
+ * and stays. A value ZITADEL seeded for one language is an edit in another.
  */
 export function brandedMessageText(
   type: MessageTextType,
   current: MessageText,
   builtIn: MessageText,
+  language: string,
 ): MessageText {
+  const seeded = ZITADEL_SEEDED_MESSAGE_TEXTS[type]?.[language];
   const ours = BOS_MESSAGE_TEXTS[type];
   const next = { ...current };
   for (const field of MESSAGE_TEXT_FIELDS) {
@@ -247,7 +250,7 @@ export function brandedMessageText(
     const untouched =
       value === '' ||
       value === builtIn[field] ||
-      (ZITADEL_SEEDED_MESSAGE_TEXTS[type]?.[field]?.includes(value) ?? false) ||
+      value === seeded?.[field] ||
       PREVIOUS_BOS_VALUES[field].includes(value) ||
       SHIPPED_MESSAGE_TEXTS.some((shipped) => value === shipped[type][field]);
     if (untouched) next[field] = ours[field];
