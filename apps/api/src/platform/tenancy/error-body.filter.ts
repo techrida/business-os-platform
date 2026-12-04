@@ -106,6 +106,10 @@ export type ErrorCode =
   | 'unknown_customer'
   | 'unknown_withholding_code'
   | 'reason_required'
+  // KYB: why a document could not go on a checklist item (verification.service setChecklistItem).
+  | 'expiry_required'
+  | 'not_on_checklist'
+  | 'document_not_in_case'
   | 'invalid_evidence_document'
   | 'invalid_payment_schedule'
   | 'evidence_required'
@@ -298,6 +302,9 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   serials_required: 'This line needs one serial number for each unit received',
   serials_not_allowed: 'This line does not take serial numbers',
   serial_duplicate: 'A serial number was already received on this purchase order line',
+  expiry_required: 'This document needs its expiry date',
+  not_on_checklist: 'This document is not on the checklist of this case',
+  document_not_in_case: 'This file was not uploaded to this case',
   RECEIPT_DATE_IN_FUTURE: 'The receipt date is after today',
   BILL_DATE_IN_FUTURE: 'The invoice date is after today',
   VENDOR_NOT_APPROVED: 'The vendor is not approved for this action',
@@ -614,8 +621,12 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   'BANK_ACCOUNT_INVALID',
   'BANK_ACCOUNT_CURRENCY_MISMATCH',
   'EXPENSE_ACCOUNT_INVALID',
-  // Global whitelist: staff and vendor-portal KYC 422s retain `unprocessable` for checklist or expiry
-  // refusals; vendor bank changes retain their supporting-file refusal.
+  // KYB checklist attach (staff): an item that needs its expiry, a key off this case's checklist, a file of
+  // another case. The vendor portal's KYC 422s keep `unprocessable`; vendor bank changes keep their
+  // supporting-file refusal.
+  'expiry_required',
+  'not_on_checklist',
+  'document_not_in_case',
   'unprocessable',
   'supporting_document_unsupported',
 ];
@@ -757,6 +768,25 @@ function logForbidden(fallback: Logger, event: ForbiddenEvent): void {
   root.warn({ context: 'ErrorBodyFilter', ...event }, 'request forbidden');
 }
 
+/** The fields of one `http.unprocessable` line: fixed vocabulary and the response's request id only. */
+interface UnprocessableEvent {
+  event: 'http.unprocessable';
+  status: 422;
+  method: string;
+  route: string;
+  code: ErrorCode;
+  correlationId: string;
+}
+
+function logUnprocessable(fallback: Logger, event: UnprocessableEvent): void {
+  const root: PinoLogger['logger'] | undefined = PinoLogger.root;
+  if (root === undefined) {
+    fallback.warn({ msg: 'request unprocessable', ...event });
+    return;
+  }
+  root.warn({ context: 'ErrorBodyFilter', ...event }, 'request unprocessable');
+}
+
 /** body-parser and other Express middleware throw plain errors that carry an HTTP status. */
 function statusOfPlainError(exception: unknown): number | undefined {
   if (typeof exception !== 'object' || exception === null) return undefined;
@@ -889,6 +919,19 @@ export class ErrorBodyFilter implements ExceptionFilter {
         route: routeOf(req),
         code,
         reason: reason ?? null,
+        correlationId,
+      });
+    }
+
+    if (status === 422) {
+      // One line per refusal, naming its code, so a 422 a client shows can be traced: never the message, which
+      // may echo what the person sent.
+      logUnprocessable(this.logger, {
+        event: 'http.unprocessable',
+        status: 422,
+        method: req.method,
+        route: routeOf(req),
+        code,
         correlationId,
       });
     }

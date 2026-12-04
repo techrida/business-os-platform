@@ -2,6 +2,7 @@
 // submit needs, what an approval needs, and what reopening an expired case clears.
 import {
   CHECKLIST_ITEM_KEYS,
+  checklistKeyNeedsExpiry,
   REQUIRED_VENDOR_CHECKLIST_KEYS,
   VENDOR_CHECKLIST_ITEM_KEYS,
   type ChecklistItem,
@@ -20,7 +21,6 @@ import {
   isEditable,
   missingRequired,
   reopenChecklist,
-  requiresExpiry,
 } from './verification.rules';
 
 const DOC_A = '11111111-1111-4111-8111-111111111111';
@@ -212,9 +212,9 @@ describe('the checklist by party kind', () => {
 
 describe('expiry-required items', () => {
   it('requires an expiry for the tax clearance and for nothing else', () => {
-    expect(requiresExpiry('tax_clearance')).toBe(true);
-    expect(requiresExpiry('pan_certificate')).toBe(false);
-    expect(requiresExpiry('registration_certificate')).toBe(false);
+    expect(checklistKeyNeedsExpiry('tax_clearance')).toBe(true);
+    expect(checklistKeyNeedsExpiry('pan_certificate')).toBe(false);
+    expect(checklistKeyNeedsExpiry('registration_certificate')).toBe(false);
   });
 
   it('counts a tax clearance without an expiry as missing, and with one as provided', () => {
