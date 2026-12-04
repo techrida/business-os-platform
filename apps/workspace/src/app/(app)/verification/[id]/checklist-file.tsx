@@ -1,6 +1,10 @@
 'use client';
 
-import type { ChecklistItem, VerificationStatus } from '@bos/contracts';
+import {
+  checklistKeyNeedsExpiry,
+  type ChecklistItem,
+  type VerificationStatus,
+} from '@bos/contracts';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -31,6 +35,8 @@ interface Edit {
 }
 
 const SCAN_TONE = { good: 'success', wait: 'warning', bad: 'error' } as const;
+
+const ENTER_EXPIRY = 'Enter the expiry date on the certificate.';
 
 export function CheckMark({ animate = false }: { animate?: boolean }) {
   return (
@@ -130,6 +136,10 @@ export function ChecklistFile({
   const previewScan = edit?.staged ? stagedScan : viewScan;
   const preview = previewScan.file;
   const clean = preview?.status === 'clean';
+  const needsExpiry = checklistKeyNeedsExpiry(item.key);
+  // A refusal about the expiry date sits on that field; any other shows above the form.
+  const expiryError = problem?.field === 'expiresOn' ? problem.error : undefined;
+  const formError = problem?.field ? undefined : problem?.error;
 
   function initialEdit(): Edit {
     return {
@@ -203,6 +213,10 @@ export function ChecklistFile({
     const documentId = edit?.staged?.documentId ?? edit?.originalId;
     if (!edit || !documentId || inFlight.current || stale || problem?.reload || problem?.reupload)
       return;
+    if (needsExpiry && edit.expiresOn === '') {
+      setProblem({ key: edit.key, error: ENTER_EXPIRY, field: 'expiresOn' });
+      return;
+    }
     const form = new FormData();
     form.set('caseId', caseId);
     form.set('key', item.key);
@@ -236,6 +250,12 @@ export function ChecklistFile({
       inFlight.current = false;
       setPhase(null);
     }
+  }
+
+  function setExpiry(expiresOn: string) {
+    if (!edit) return;
+    setEdit({ ...edit, expiresOn });
+    if (problem?.field === 'expiresOn') setProblem(null);
   }
 
   function reloadEdit() {
@@ -388,7 +408,7 @@ export function ChecklistFile({
           >
             {editing ? (
               <div className={styles.editFields}>
-                {problem?.error || stale ? (
+                {formError || stale ? (
                   <Alert
                     tone="error"
                     role="alert"
@@ -400,7 +420,7 @@ export function ChecklistFile({
                       ) : null
                     }
                   >
-                    {problem?.error ??
+                    {formError ??
                       'This case changed. Reopen this document to edit the latest version.'}
                   </Alert>
                 ) : null}
@@ -428,13 +448,24 @@ export function ChecklistFile({
                   </p>
                 ) : null}
                 <div ref={dateFieldRef} className={styles.dateField}>
-                  <Field label="Expiry date">
+                  <Field
+                    label="Expiry date"
+                    optional={!needsExpiry}
+                    hint={
+                      needsExpiry
+                        ? 'The date on the certificate when it stops being valid.'
+                        : undefined
+                    }
+                    error={expiryError}
+                  >
                     {(control) => (
                       <DatePicker
                         {...control}
                         popoverContainer={calendarContainer}
                         value={edit.expiresOn}
-                        onChange={(expiresOn) => setEdit({ ...edit, expiresOn })}
+                        onChange={setExpiry}
+                        required={needsExpiry}
+                        validation="aria"
                         disabled={busy || stale || edit.retryOnly}
                       />
                     )}
@@ -444,7 +475,7 @@ export function ChecklistFile({
                       variant="ghost"
                       size="small"
                       disabled={busy || stale || edit.retryOnly}
-                      onClick={() => setEdit({ ...edit, expiresOn: '' })}
+                      onClick={() => setExpiry('')}
                     >
                       Clear date
                     </Button>
