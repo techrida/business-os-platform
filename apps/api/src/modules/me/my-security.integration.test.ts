@@ -12,7 +12,7 @@ import {
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
-import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createParty, createPortalUser, createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException, type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -207,10 +207,6 @@ describe('GET /v1/me/security', () => {
     await as(() => service.removePasskey('p-1'));
     await expect(as(() => service.get())).resolves.toMatchObject({ passkeys: [key('p-2')] });
   });
-
-  it('is 403 for a portal caller', async () => {
-    expect(await outcome(as(() => service.get(), staff('customer')))).toBe('403 forbidden');
-  });
 });
 
 describe('POST /v1/me/security/add-key/:kind', () => {
@@ -241,12 +237,6 @@ describe('POST /v1/me/security/add-key/:kind', () => {
       { OIDC_ISSUER: 'http://auth.bos.test' } as AppConfig,
     );
     expect(await outcome(as(() => service.addKeyLink('passkey')))).toBe('503 unavailable');
-  });
-
-  it('is 403 for a portal caller', async () => {
-    expect(await outcome(as(() => service.addKeyLink('passkey'), staff('customer')))).toBe(
-      '403 forbidden',
-    );
   });
 });
 
@@ -862,5 +852,314 @@ describe('the error codes over HTTP, through the real error filter', () => {
     const res = await http().get('/v1/me/security');
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
+  });
+});
+
+describe('a portal caller (PROD-U45)', () => {
+  type PortalKind = 'customer' | 'vendor';
+  interface PortalPerson {
+    userId: string;
+    sub: string;
+    loginName: string;
+    p: Principal;
+  }
+  const portalOrgs = {} as Record<
+    PortalKind,
+    { partyId: string; idpOrgId: string; zitadelOrgId: string }
+  >;
+  let customerA: PortalPerson;
+  let customerB: PortalPerson;
+  let vendor: PortalPerson;
+
+  beforeAll(async () => {
+    for (const kind of ['customer', 'vendor'] as const) {
+      const party = await createParty(appPool, { tenantId: t.tenantId, kind });
+      const { rows } = await ownerPool.query<{ zitadel_org_id: string }>(
+        'SELECT zitadel_org_id FROM app.idp_orgs WHERE id = $1',
+        [party.idpOrgId],
+      );
+      portalOrgs[kind] = { ...party, zitadelOrgId: rows[0]?.zitadel_org_id ?? '' };
+    }
+  });
+
+  async function portalPerson(kind: PortalKind, role: RoleKey): Promise<PortalPerson> {
+    const org = portalOrgs[kind];
+    const { userId: id } = await createPortalUser(appPool, {
+      tenantId: t.tenantId,
+      idpOrgId: org.idpOrgId,
+    });
+    const { rows } = await ownerPool.query<{ zitadel_user_id: string }>(
+      'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+      [id],
+    );
+    const personSub = rows[0]?.zitadel_user_id ?? '';
+    const personLogin = `${kind}-${id.slice(0, 8)}@portal.test`;
+    zitadel.loginNames.set(personSub, personLogin);
+    zitadel.methods.set(personSub, {
+      ...emptySignInMethods(),
+      password: 'current-pw',
+      app: 'ready',
+    });
+    return {
+      userId: id,
+      sub: personSub,
+      loginName: personLogin,
+      p: {
+        userId: id,
+        zitadelUserId: personSub,
+        tenantId: t.tenantId,
+        organizationId: t.organizationId,
+        orgKind: kind,
+        partyId: org.partyId,
+        idpOrgId: org.idpOrgId,
+        roles: [role],
+        departmentId: null,
+        status: 'active',
+        grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>,
+      },
+    };
+  }
+
+  async function auditsOf(person: PortalPerson, action: string) {
+    const { rows } = await ownerPool.query<{ actor_id: string; meta: unknown }>(
+      `SELECT actor_id, meta FROM audit.audit_events
+        WHERE entity_type = 'users' AND entity_id = $1 AND action = $2 ORDER BY seq`,
+      [person.userId, action],
+    );
+    return rows;
+  }
+
+  /** The login policy of the customer portal org: a second step required, and only an authenticator app for it. */
+  const appOnly = {
+    forceMfa: true,
+    passwordAllowed: true,
+    authenticatorAppAllowed: true,
+    securityKeysAllowed: false,
+    passkeysAllowed: false,
+  };
+
+  beforeEach(async () => {
+    customerA = await portalPerson('customer', 'customer_admin');
+    customerB = await portalPerson('customer', 'customer_user');
+    vendor = await portalPerson('vendor', 'vendor_user');
+  });
+
+  it("reads a customer's and a vendor's own methods, under their own portal org's login policy", async () => {
+    zitadel.orgPolicies.set(portalOrgs.customer.zitadelOrgId, appOnly);
+    zitadel.methods.get(customerA.sub)!.securityKeys = [key('k-a')];
+    await expect(as(() => service.get(), customerA.p)).resolves.toEqual({
+      hasPassword: true,
+      authenticatorApp: true,
+      authenticatorAppRemovable: false,
+      passkeys: [],
+      securityKeys: [{ ...key('k-a'), removable: true }],
+      policy: {
+        forceMfa: true,
+        authenticatorAppAllowed: true,
+        securityKeysAllowed: false,
+        passkeysAllowed: false,
+      },
+    });
+    zitadel.methods.get(vendor.sub)!.passkeys = [key('p-v')];
+    await expect(as(() => service.get(), vendor.p)).resolves.toMatchObject({
+      authenticatorApp: true,
+      passkeys: [{ ...key('p-v'), removable: true }],
+      policy: { passkeysAllowed: true },
+    });
+  });
+
+  it('changes their own password and mails their own link, audited as themselves', async () => {
+    await as(
+      () => service.changePassword({ currentPassword: 'current-pw', newPassword: 'next-pw-123!' }),
+      customerA.p,
+    );
+    await as(() => service.sendPasswordLink(), vendor.p);
+    expect(zitadel.securityCalls).toEqual([
+      `SetPassword:${customerA.sub}`,
+      `PasswordReset:${vendor.sub}`,
+    ]);
+    expect(zitadel.methods.get(customerA.sub)?.password).toBe('next-pw-123!');
+    expect((await auditsOf(customerA, 'users.password_changed')).map((r) => r.actor_id)).toEqual([
+      customerA.userId,
+    ]);
+    expect((await auditsOf(vendor, 'users.password_link_sent')).map((r) => r.actor_id)).toEqual([
+      vendor.userId,
+    ]);
+  });
+
+  it('starts, verifies and removes their own authenticator app', async () => {
+    zitadel.methods.get(customerA.sub)!.app = null;
+    await expect(as(() => service.startAuthenticatorApp({}), customerA.p)).resolves.toEqual({
+      uri: `otpauth://totp/BOS:${customerA.sub}?secret=FAKESECRET`,
+      secret: 'FAKESECRET',
+    });
+    await as(() => service.verifyAuthenticatorApp({ code: '123456' }), customerA.p);
+    expect(zitadel.methods.get(customerA.sub)?.app).toBe('ready');
+    zitadel.methods.get(customerA.sub)!.securityKeys = [key('k-a')];
+    await as(() => service.removeAuthenticatorApp(), customerA.p);
+    expect(zitadel.securityCalls).toEqual([
+      `RegisterTOTP:${customerA.sub}`,
+      `VerifyTOTPRegistration:${customerA.sub}`,
+      `RemoveTOTP:${customerA.sub}`,
+    ]);
+    expect((await auditsOf(customerA, 'users.mfa_added')).map((r) => r.meta)).toEqual([
+      { method: 'authenticator_app' },
+    ]);
+    expect((await auditsOf(customerA, 'users.mfa_removed')).map((r) => r.meta)).toEqual([
+      { method: 'authenticator_app' },
+    ]);
+  });
+
+  it('removes their own security key and passkey', async () => {
+    zitadel.methods.get(vendor.sub)!.securityKeys = [key('k-v')];
+    zitadel.methods.get(vendor.sub)!.passkeys = [key('p-v')];
+    await as(() => service.removeSecurityKey('k-v'), vendor.p);
+    await as(() => service.removePasskey('p-v'), vendor.p);
+    expect(zitadel.securityCalls).toEqual([
+      `RemoveU2F:${vendor.sub}:k-v`,
+      `RemovePasskey:${vendor.sub}:p-v`,
+    ]);
+    expect((await auditsOf(vendor, 'users.mfa_removed')).map((r) => r.meta)).toEqual([
+      { method: 'security_key', name: key('k-v').name },
+      { method: 'passkey', name: key('p-v').name },
+    ]);
+  });
+
+  it('builds the add-key link with their own login name and their own portal org', async () => {
+    await expect(as(() => service.addKeyLink('passkey'), customerA.p)).resolves.toEqual({
+      url: `https://auth.bos.test/ui/v2/login/passkey/set?${new URLSearchParams({
+        loginName: customerA.loginName,
+        organization: portalOrgs.customer.zitadelOrgId,
+      }).toString()}`,
+    });
+    await expect(as(() => service.addKeyLink('security_key'), vendor.p)).resolves.toEqual({
+      url: `https://auth.bos.test/ui/v2/login/u2f/set?${new URLSearchParams({
+        loginName: vendor.loginName,
+        organization: portalOrgs.vendor.zitadelOrgId,
+      }).toString()}`,
+    });
+  });
+
+  it("never removes the last second step their portal org's policy accepts (forceMfa, authenticator app only)", async () => {
+    zitadel.orgPolicies.set(portalOrgs.customer.zitadelOrgId, appOnly);
+    expect(await outcome(as(() => service.removeAuthenticatorApp(), customerA.p))).toBe(
+      '409 last_second_factor',
+    );
+    // A security key the policy does not accept is no second step that remains.
+    zitadel.methods.get(customerA.sub)!.securityKeys = [key('k-a')];
+    expect(await outcome(as(() => service.removeAuthenticatorApp(), customerA.p))).toBe(
+      '409 last_second_factor',
+    );
+    expect(zitadel.methods.get(customerA.sub)?.app).toBe('ready');
+    expect(zitadel.securityCalls).toEqual([]);
+  });
+
+  it("acts only on themselves: another customer's or a vendor's key id is not one of theirs", async () => {
+    zitadel.methods.get(customerB.sub)!.securityKeys = [key('k-b')];
+    zitadel.methods.get(customerB.sub)!.passkeys = [key('p-b')];
+    expect(await outcome(as(() => service.removeSecurityKey('k-b'), customerA.p))).toBe(
+      '404 not_found',
+    );
+    expect(await outcome(as(() => service.removePasskey('p-b'), customerA.p))).toBe(
+      '404 not_found',
+    );
+    expect(await outcome(as(() => service.removePasskey('p-b'), vendor.p))).toBe('404 not_found');
+    expect(zitadel.securityCalls).toEqual([]);
+    expect(zitadel.methods.get(customerB.sub)?.securityKeys).toEqual([key('k-b')]);
+    expect(zitadel.methods.get(customerB.sub)?.passkeys).toEqual([key('p-b')]);
+  });
+
+  describe('over HTTP, through the step-up check and the real error filter', () => {
+    let app: INestApplication;
+
+    beforeAll(async () => {
+      const current = new Proxy(
+        {},
+        {
+          get: (_t, name) => {
+            const method = (service as unknown as Record<string | symbol, unknown>)[name];
+            return typeof method === 'function'
+              ? (...args: unknown[]) =>
+                  (method as (...a: unknown[]) => unknown).apply(service, args)
+              : undefined;
+          },
+        },
+      );
+      const moduleRef = await Test.createTestingModule({
+        controllers: [MySecurityController],
+        providers: [
+          { provide: MySecurityService, useValue: current },
+          {
+            provide: JwtVerifier,
+            useValue: {
+              verifyIdToken: () => Promise.resolve({ auth_time: Math.floor(Date.now() / 1000) }),
+            },
+          },
+          { provide: STEP_UP_MAX_AGE_SECONDS, useValue: 300 },
+        ],
+      }).compile();
+      app = moduleRef.createNestApplication({ logger: false });
+      app.use((req: { auth?: unknown }, _res: unknown, next: () => void) => {
+        const p = customerA.p;
+        req.auth = { userId: p.zitadelUserId };
+        runWithRequestStore('it-my-security-portal-http', () => {
+          bindIdentity({
+            tenantId: p.tenantId,
+            organizationId: p.organizationId,
+            orgKind: p.orgKind,
+            partyId: p.partyId,
+            idpOrgId: p.idpOrgId,
+            userId: p.zitadelUserId,
+            roles: p.roles,
+            departmentId: p.departmentId,
+            tokenExp: Math.floor(Date.now() / 1000) + 300,
+          });
+          bindPrincipal(p);
+          next();
+        });
+      });
+      app.useGlobalFilters(new ErrorBodyFilter());
+      await app.init();
+    });
+
+    afterAll(async () => {
+      await app?.close();
+    });
+
+    const http = () => request(app.getHttpServer() as Server);
+    const codeOf = (res: { status: number; body: { error?: { code?: string } } }) =>
+      `${res.status} ${res.body.error?.code ?? ''}`;
+
+    it('asks a customer for a fresh sign-in on the same routes as staff, then applies the guards', async () => {
+      zitadel.orgPolicies.set(portalOrgs.customer.zitadelOrgId, appOnly);
+      zitadel.methods.get(customerA.sub)!.securityKeys = [key('k-a')];
+      expect(codeOf(await http().delete('/v1/me/security/authenticator-app'))).toBe(
+        '401 step_up_required',
+      );
+      expect(codeOf(await http().delete('/v1/me/security/security-keys/k-a'))).toBe(
+        '401 step_up_required',
+      );
+      expect(codeOf(await http().post('/v1/me/security/add-key/passkey'))).toBe(
+        '401 step_up_required',
+      );
+      expect(
+        codeOf(await http().post('/v1/me/security/authenticator-app').send({ replace: true })),
+      ).toBe('401 step_up_required');
+      zitadel.methods.get(customerA.sub)!.passkeys = [key('p-a')];
+      expect(codeOf(await http().delete('/v1/me/security/passkeys/p-a'))).toBe(
+        '401 step_up_required',
+      );
+      expect(zitadel.securityCalls).toEqual([]);
+      expect(
+        codeOf(
+          await http()
+            .delete('/v1/me/security/authenticator-app')
+            .set(ID_TOKEN_HEADER, 'aaa.bbb.ccc'),
+        ),
+      ).toBe('409 last_second_factor');
+      const res = await http().get('/v1/me/security');
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+    });
   });
 });
