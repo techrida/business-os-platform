@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { AnchorHTMLAttributes, ComponentProps, ButtonHTMLAttributes } from 'react';
+import type { AnchorHTMLAttributes, ComponentProps, ButtonHTMLAttributes, Ref } from 'react';
 
 import styles from './button.module.css';
 import { linkKind } from './link-kind';
@@ -23,7 +23,7 @@ export function Button({
   className,
   type = 'button',
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & Look) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & Look & { ref?: Ref<HTMLButtonElement> }) {
   return <button type={type} className={classes({ variant, size }, className)} {...rest} />;
 }
 
