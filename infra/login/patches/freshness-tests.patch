@@ -381,10 +381,10 @@ index 2906e8e..106c639 100644
 +});
 diff --git a/apps/login/src/lib/server/setup-freshness.test.ts b/apps/login/src/lib/server/setup-freshness.test.ts
 new file mode 100644
-index 0000000..9434f55
+index 0000000..03e3aed
 --- /dev/null
 +++ b/apps/login/src/lib/server/setup-freshness.test.ts
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,167 @@
 +import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 +
 +const mockCookies = { get: vi.fn(), has: vi.fn(), set: vi.fn(), delete: vi.fn() };
@@ -427,6 +427,7 @@ index 0000000..9434f55
 +const NOW = 1_800_000_000_000;
 +const at = (secondsAgo: number) => ({ seconds: BigInt(NOW / 1000 - secondsAgo), nanos: 0 });
 +const user = { id: "user-1", loginName: "staff@example.com", organizationId: "org-1" };
++const secondsAgo = (seconds: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) - seconds), nanos: 0 });
 +
 +describe("needsRecentSignIn", () => {
 +  test.each([
@@ -511,7 +512,7 @@ index 0000000..9434f55
 +    mockCookies.has.mockReturnValue(true);
 +    mockCookies.get.mockReturnValue({ value });
 +    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-1" } as any);
-+    vi.mocked(loadMostRecentSession).mockResolvedValue({ factors: { user } } as any);
++    vi.mocked(loadMostRecentSession).mockResolvedValue({ factors: { user, password: { verifiedAt: secondsAgo(10) } } } as any);
 +
 +    await expect(setupReturnPath("staff@example.com", "org-1")).resolves.toBe(
 +      "/passkey/set?loginName=staff%40example.com&organization=org-1",
@@ -519,11 +520,28 @@ index 0000000..9434f55
 +    expect(mockCookies.delete).toHaveBeenCalledWith(SETUP_RETURN_COOKIE);
 +  });
 +
++  // Business OS (PROD-U44): the marker only follows a sign-in that just proved the person.
++  test.each([
++    ["a sign-in older than 5 minutes", { password: { verifiedAt: secondsAgo(400) } }],
++    ["a session that only identified the user", {}],
++    ["an identity provider check", { intent: { verifiedAt: secondsAgo(10) } }],
++  ])("setupReturnPath keeps the default way and the marker after %s", async (_name, factors) => {
++    mockCookies.has.mockReturnValue(true);
++    mockCookies.get.mockReturnValue({ value: createSetupReturn("passkey", "user-1", "binding-1") });
++    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-1" } as any);
++    vi.mocked(loadMostRecentSession).mockResolvedValue({ factors: { user, ...factors } } as any);
++
++    await expect(setupReturnPath("staff@example.com", "org-1")).resolves.toBeUndefined();
++    expect(mockCookies.delete).not.toHaveBeenCalled();
++  });
++
 +  test("setupReturnPath leaves another user's sign-in on its default way", async () => {
 +    mockCookies.has.mockReturnValue(true);
 +    mockCookies.get.mockReturnValue({ value: createSetupReturn("passkey", "user-1", "binding-1") });
 +    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-1" } as any);
-+    vi.mocked(loadMostRecentSession).mockResolvedValue({ factors: { user: { ...user, id: "user-2" } } } as any);
++    vi.mocked(loadMostRecentSession).mockResolvedValue({
++      factors: { user: { ...user, id: "user-2" }, password: { verifiedAt: secondsAgo(10) } },
++    } as any);
 +
 +    await expect(setupReturnPath("other@example.com", "org-1")).resolves.toBeUndefined();
 +  });
