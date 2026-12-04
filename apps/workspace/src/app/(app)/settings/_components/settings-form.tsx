@@ -232,6 +232,8 @@ export function SettingsForm({
   const dirtyFields = useMemo(
     () =>
       fields.filter((field) => {
+        // A locked field (writable false) always shows the server value: an edit made before it locked is dropped.
+        if (field.writable === false) return false;
         const baseline = baselines[field.key]?.value ?? field.current;
         const draft = drafts[field.key] ?? field.current;
         return !sameFieldValue(draft, baseline);
@@ -300,8 +302,9 @@ export function SettingsForm({
 
   const getFieldState = useCallback(
     (spec: FieldSpec): SettingsFieldState => {
-      const baseline = baselines[spec.key]?.value ?? spec.current;
-      const value = drafts[spec.key] ?? spec.current;
+      const locked = spec.writable === false;
+      const baseline = locked ? spec.current : (baselines[spec.key]?.value ?? spec.current);
+      const value = locked ? spec.current : (drafts[spec.key] ?? spec.current);
       const fieldDirty = !sameFieldValue(value, baseline);
       const atDefault = fieldDirty
         ? isFieldAtDefault(spec.key, value)

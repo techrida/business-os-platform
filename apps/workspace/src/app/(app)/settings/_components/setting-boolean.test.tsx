@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { click, mountForm, submit } from '@/test/form-interactions';
@@ -203,6 +203,33 @@ describe('a yes/no setting this entity may not change (a tenant-wide key outside
     await click(box);
     expect(box.getAttribute('aria-checked')).toBe('false');
     expect(document.querySelector('[data-field-actions]')).toBeNull();
+    const save = Array.from(document.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Save',
+    );
+    expect(save?.disabled).toBe(true);
+    await submit(mounted.container);
+    expect(saveSettingsPageAction).not.toHaveBeenCalled();
+  });
+
+  it('drops an unsaved edit when the field becomes locked while the form is open', async () => {
+    let lock: () => void = () => undefined;
+    function Example() {
+      const [writable, setWritable] = useState(true);
+      lock = () => setWritable(false);
+      const fields = [{ ...locked(), writable }];
+      return (
+        <SettingsForm section="users" fields={fields}>
+          <SettingCard section="users" title="Profiles" fields={fields} />
+        </SettingsForm>
+      );
+    }
+    mounted = await mountForm(<Example />);
+    const box = () => document.querySelector<HTMLButtonElement>('button[role="checkbox"]')!;
+    await click(box());
+    expect(box().getAttribute('aria-checked')).toBe('true');
+    await act(() => Promise.resolve(lock()));
+    // The saved value shows again, nothing counts as unsaved, and Save sends nothing.
+    expect(box().getAttribute('aria-checked')).toBe('false');
     const save = Array.from(document.querySelectorAll('button')).find(
       (b) => b.textContent === 'Save',
     );
