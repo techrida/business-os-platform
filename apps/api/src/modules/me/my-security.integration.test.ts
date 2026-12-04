@@ -492,3 +492,45 @@ describe('what the login policy accepts', () => {
     ]);
   });
 });
+
+describe('changes that overlap', () => {
+  it('a verify whose answer is delayed across a removal does not bring the app back', async () => {
+    zitadel.methods.get(sub)!.app = 'pending';
+    zitadel.policy = { ...zitadel.policy, forceMfa: false };
+    let answer!: () => void;
+    zitadel.holdVerifyAnswer = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const verify = as(() => service.verifyAuthenticatorApp({ code: '123456' }));
+    await vi.waitFor(() => expect(zitadel.methods.get(sub)?.app).toBe('ready'));
+    const removal = outcome(as(() => service.removeAuthenticatorApp()));
+    setTimeout(answer, 300);
+    await verify;
+    expect(await removal).toBe('resolved');
+    expect(zitadel.methods.get(sub)?.app).toBeNull();
+    await expect(as(() => service.get())).resolves.toMatchObject({ authenticatorApp: false });
+  });
+
+  it('a removed key stays hidden while ZITADEL lags longer than a minute; the app entry keeps its minute', async () => {
+    zitadel.policy = { ...zitadel.policy, forceMfa: false };
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    zitadel.startLag();
+    await as(() => service.removePasskey('p-1'));
+    await as(() => service.removeSecurityKey('k-1'));
+    await as(() => service.removeAuthenticatorApp());
+    await ownerPool.query(
+      `UPDATE ops.sync_cursors
+          SET cursor = jsonb_set(cursor::jsonb, '{changes}', (
+                SELECT jsonb_agg(jsonb_set(c, '{at}', to_jsonb((c->>'at')::float8 - 120000)))
+                  FROM jsonb_array_elements(cursor::jsonb->'changes') c))::text
+        WHERE name = $1`,
+      [`users.sign-in-methods:${sub}`],
+    );
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      passkeys: [{ ...key('p-2') }],
+      securityKeys: [],
+      authenticatorApp: true,
+    });
+  });
+});

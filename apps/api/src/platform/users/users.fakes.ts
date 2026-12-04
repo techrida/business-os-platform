@@ -595,6 +595,8 @@ export class FakeZitadel {
   };
   /** Every security write, as `<rpc>:<userId>[:<id>]`; never a password, code or secret. */
   securityCalls: string[] = [];
+  /** The next verify applies at once but answers only when this settles: a slow answer from ZITADEL. */
+  holdVerifyAnswer: Promise<void> | null = null;
   /** The next security write throws this instead of running. */
   failNextWrite: Error | null = null;
   private frozen: Map<string, FakeSignInMethods> | null = null;
@@ -684,6 +686,9 @@ export class FakeZitadel {
     }
     this.write(`VerifyTOTPRegistration:${id}`);
     m.app = 'ready';
+    const hold = this.holdVerifyAnswer;
+    this.holdVerifyAnswer = null;
+    if (hold) await hold;
   }
   async removeTotp(id: string): Promise<void> {
     await Promise.resolve();
