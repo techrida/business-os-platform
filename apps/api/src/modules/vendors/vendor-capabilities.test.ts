@@ -122,6 +122,16 @@ describe('vendorCapabilities', () => {
     });
   });
 
+  it('offers the discard (archive) of a draft or pending_kyc vendor to vendor.activate only', () => {
+    const founder = principalOf('founder', { userId: REVIEWER });
+    expect(vendorCapabilities(founder, vendorRow('draft')).archive).toBe(true);
+    expect(vendorCapabilities(founder, vendorRow('pending_kyc')).archive).toBe(true);
+    expect(vendorCapabilities(founder, vendorRow('under_review')).archive).toBe(false);
+    const procurement = principalOf('procurement', { userId: CREATOR });
+    expect(vendorCapabilities(procurement, vendorRow('draft', CREATOR)).archive).toBe(false);
+    expect(vendorCapabilities(procurement, vendorRow('pending_kyc', CREATOR)).archive).toBe(false);
+  });
+
   it('blocks activation when KYB is not approved or tax clearance has expired', () => {
     const reviewer = principalOf('founder', { userId: REVIEWER });
     expect(

@@ -18,6 +18,7 @@ import {
   defaultChecklistFor,
   documentProblems,
   isEditable,
+  isOpenCase,
   missingRequired,
   reopenChecklist,
   requiresExpiry,
@@ -45,11 +46,22 @@ describe('DEFAULT_CHECKLIST', () => {
   });
 });
 
+describe('isOpenCase (what discarding the party withdraws, PROD-U39)', () => {
+  it('is a draft, submitted or rejected case; approved, expired and withdrawn ones are closed', () => {
+    expect(isOpenCase('draft')).toBe(true);
+    expect(isOpenCase('submitted')).toBe(true);
+    expect(isOpenCase('rejected')).toBe(true);
+    expect(isOpenCase('approved')).toBe(false);
+    expect(isOpenCase('expired')).toBe(false);
+    expect(isOpenCase('withdrawn')).toBe(false);
+  });
+});
+
 describe('isEditable', () => {
   it('lets a draft or a rejected case take changes, and nothing else', () => {
     expect(isEditable('draft')).toBe(true);
     expect(isEditable('rejected')).toBe(true);
-    for (const status of ['submitted', 'approved', 'expired'] as const) {
+    for (const status of ['submitted', 'approved', 'expired', 'withdrawn'] as const) {
       expect(isEditable(status)).toBe(false);
     }
   });

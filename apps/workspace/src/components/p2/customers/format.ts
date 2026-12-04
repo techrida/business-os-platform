@@ -56,6 +56,7 @@ export const VERIFICATION_STATUS_LABEL: Record<
   approved: { tone: 'success', text: 'Verified' },
   rejected: { tone: 'error', text: 'Rejected' },
   expired: { tone: 'neutral', text: 'Expired' },
+  withdrawn: { tone: 'neutral', text: 'Withdrawn' },
 };
 
 export interface ChecklistProgress {

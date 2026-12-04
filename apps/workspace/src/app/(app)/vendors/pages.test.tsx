@@ -3,6 +3,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   formatPartyPhoneForPrint,
   imagePath,
+  VENDOR_STATUSES,
 } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -204,7 +205,25 @@ describe('vendor list', () => {
       offset: 20,
     });
     await list({ status: 'weird' });
-    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), { limit: 25, offset: 0 });
+    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), {
+      status: VENDOR_STATUSES.filter((s) => s !== 'archived'),
+      limit: 25,
+      offset: 0,
+    });
+  });
+
+  it('leaves archived and discarded vendors out unless the Archived status is picked', async () => {
+    api.listVendors.mockResolvedValue({ items: [], total: 0 });
+    await list();
+    const query = api.listVendors.mock.calls.at(-1)?.[1] as { status: string[] };
+    expect(query.status).not.toContain('archived');
+    expect(query.status).toContain('draft');
+    await list({ status: 'archived' });
+    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), {
+      status: ['archived'],
+      limit: 25,
+      offset: 0,
+    });
   });
 
   it('cuts a very long search before it reaches the API', async () => {
@@ -240,7 +259,11 @@ describe('vendor list', () => {
       ),
     );
     const out = await list({ page: '5', rows: '10' });
-    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), { limit: 10, offset: 10 });
+    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), {
+      status: VENDOR_STATUSES.filter((s) => s !== 'archived'),
+      limit: 10,
+      offset: 10,
+    });
     expect(out).toContain('Himal Traders Pvt. Ltd.');
     expect(out).toContain('Showing 2 of 12 vendors');
     expect(out).toContain('Showing 11–12 of 12');
@@ -314,8 +337,9 @@ describe('vendor list', () => {
   });
 
   it('leaves the KPI cards out when a count fails, and keeps the list', async () => {
-    api.listVendors.mockImplementation((_s: unknown, query: { status?: string[] }) =>
-      query.status !== undefined
+    // The KPI counts ask for one row; the page itself asks for a page.
+    api.listVendors.mockImplementation((_s: unknown, query: { limit: number }) =>
+      query.limit === 1
         ? Promise.reject(apiError(500, 'internal'))
         : Promise.resolve({ items: [vendor()], total: 1 }),
     );

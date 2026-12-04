@@ -75,6 +75,7 @@ import {
   documentsBeforeReset,
   FILE_BEFORE_CHANGE_MESSAGE,
   isEditable,
+  isOpenCase,
   missingRequired,
   reopenChecklist,
   requiresExpiry,
@@ -687,6 +688,42 @@ export class VerificationService implements OnModuleInit {
       before: { status: l.row.status, version: l.row.version },
       after: { status: 'draft', version: updated.version },
       meta: { partyId, note },
+    });
+    return true;
+  }
+
+  /**
+   * Withdraws the open KYB case (draft, submitted or rejected) of a party that is being discarded, inside the
+   * caller's transaction, so the party and its case change together (PROD-U39). Authorization is the caller's. The
+   * checklist, every uploaded file and any reviewer note stay on the case (retention; the discard reason is in the
+   * audit row); a withdrawn case takes no further change and no decision. An approved or expired case, or no case, is left as it is. Returns whether a case was withdrawn.
+   */
+  async withdrawForDiscardedPartyInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    partyId: string,
+    reason: string | null,
+  ): Promise<boolean> {
+    const [existing] = await tx
+      .select({ id: verificationCases.id })
+      .from(verificationCases)
+      .where(
+        and(eq(verificationCases.tenantId, scope.tenantId), eq(verificationCases.partyId, partyId)),
+      );
+    if (existing === undefined) return false;
+    const l = await this.lock(tx, scope.tenantId, existing.id);
+    if (!isOpenCase(l.row.status)) return false;
+    const updated = await updateVersioned(tx, verificationCases, l.row.id, l.row.version, {
+      status: 'withdrawn',
+      updatedAt: this.now(),
+    });
+    await this.audit.record(tx, {
+      action: 'verification.withdrawn',
+      entityType: 'verification_case',
+      entityId: updated.id,
+      before: { status: l.row.status, version: l.row.version },
+      after: { status: 'withdrawn', version: updated.version },
+      meta: { partyId, reason },
     });
     return true;
   }

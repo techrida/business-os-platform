@@ -207,6 +207,22 @@ describe('writes carry the Idempotency-Key', () => {
     expect(lastCall().headers.get('idempotency-key')).toBe('key-blk-1234');
   });
 
+  it('archive also sends the status its button was drawn for, so a stale Discard dialog is refused', async () => {
+    answer(reply(vendor));
+    await vendorLifecycle(
+      session,
+      ID_A,
+      'archive',
+      'key-arc-1234',
+      'Made by mistake',
+      'pending_kyc',
+    );
+    expect(JSON.parse(lastCall().init.body as string)).toEqual({
+      reason: 'Made by mistake',
+      expectedStatus: 'pending_kyc',
+    });
+  });
+
   it('PATCH sends the version and no key', async () => {
     answer(reply(vendor));
     await updateVendor(session, ID_A, { expectedVersion: 3, vatRegistered: false });
