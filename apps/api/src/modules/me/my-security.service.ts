@@ -63,6 +63,8 @@ import {
 
 /** ZITADEL v4.20.8 error ids (internal/command, internal/domain). */
 const WRONG_PASSWORD = 'COMMAND-3M0fs';
+/** The person has no password yet, so there is no current one to check. */
+const NO_PASSWORD = 'COMMAND-3nJ4t';
 const LOCKED = ['COMMAND-JLK35', 'COMMAND-SFA3t'];
 const PASSWORD_RULES: Readonly<Record<string, string>> = {
   'DOMAIN-HuJf6': 'The new password is too short.',
@@ -70,6 +72,7 @@ const PASSWORD_RULES: Readonly<Record<string, string>> = {
   'DOMAIN-VoaRj': 'The new password needs a capital letter.',
   'DOMAIN-ZBv4H': 'The new password needs a number.',
   'DOMAIN-ZDLwA': 'The new password needs a symbol.',
+  'COMMAND-Aesh5': 'The new password must be different from the current one.',
 };
 
 interface Caller {
@@ -180,6 +183,12 @@ export class MySecurityService {
         throw new BadRequestException({
           code: MY_PROFILE_ERROR_CODES.currentPasswordWrong,
           message: 'Your current password is not right.',
+        });
+      }
+      if (detail.includes(NO_PASSWORD)) {
+        throw new ConflictException({
+          code: 'conflict',
+          message: 'You have no password yet. Use "Send me a link" to set one.',
         });
       }
       const rule = Object.keys(PASSWORD_RULES).find((id) => detail.includes(id));
@@ -422,11 +431,24 @@ export class MySecurityService {
     return org.zitadelOrgId;
   }
 
+  /**
+   * Runs after ZITADEL already made the change, so a failed audit write must not turn it into an error the person
+   * retries: it is logged as "audit missing" (the action and the app user id, nothing else) and the request succeeds.
+   */
   private async audited(c: Caller, action: string, meta: Record<string, unknown>): Promise<void> {
     const { scope, actor } = requestTx();
-    await withTx(this.db, scope, actor, (tx) =>
-      this.audit.record(tx, { action, entityType: 'users', entityId: c.p.userId, meta }),
-    );
+    try {
+      await withTx(this.db, scope, actor, (tx) =>
+        this.audit.record(tx, { action, entityType: 'users', entityId: c.p.userId, meta }),
+      );
+    } catch (error) {
+      this.logger.error({
+        message: 'audit missing',
+        action,
+        userId: c.p.userId,
+        error: error instanceof Error ? error.name : 'error',
+      });
+    }
   }
 
   /** Logs the error's name only (never a body), and answers a plain 503; an HTTP refusal of ours passes through. */

@@ -17,6 +17,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Headers,
   HttpCode,
   Inject,
@@ -49,6 +50,7 @@ export class MySecurityController {
   ) {}
 
   @Get()
+  @Header('Cache-Control', 'no-store')
   get(): Promise<MySecurity> {
     return this.security.get();
   }
@@ -67,6 +69,7 @@ export class MySecurityController {
 
   @Post('authenticator-app')
   @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
   async startAuthenticatorApp(
     @Body() body: unknown,
     @Req() req: AuthenticatedRequest,

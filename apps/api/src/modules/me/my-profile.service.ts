@@ -5,9 +5,12 @@
 // sync. So a name edit is written to ZITADEL first, with no transaction open (no-io-in-tx.test.ts), and then here
 // under the user's row lock (the FOR NO KEY UPDATE lock a sync takes), audited `users.name_changed` as the caller.
 // If the write here fails after ZITADEL took the name, ZITADEL is not undone: the next sync copies the name over,
-// and that change carries no `users.name_changed` row.
+// and that change carries no `users.name_changed` row. Saves for one person run one at a time under the lease their
+// sign-in method changes use (sign-in-method-changes.ts), so two saves at once end equal in ZITADEL and here.
 //
 // `users.self_profile_edit` (on by default) is read for the request's entity, like every setting.
+import { randomUUID } from 'node:crypto';
+
 import { type MyProfile, MY_PROFILE_ERROR_CODES, UpdateMyNameSchema } from '@bos/contracts';
 import { users } from '@bos/db';
 import {
@@ -30,6 +33,7 @@ import { ctx } from '../../platform/tenancy/request-context';
 import { UsersStore } from '../../platform/users/users.store';
 import { type HumanName, ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
 import { ImagesService } from '../images/images.service';
+import { busy, SignInMethodChanges } from './sign-in-method-changes';
 
 const SELF_PROFILE_EDIT = 'users.self_profile_edit';
 
@@ -58,6 +62,7 @@ function assertStaff(p: Principal): void {
 @Injectable()
 export class MyProfileService {
   private readonly logger = new Logger(MyProfileService.name);
+  private readonly lease: SignInMethodChanges;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -65,7 +70,9 @@ export class MyProfileService {
     private readonly audit: AuditService,
     private readonly images: ImagesService,
     private readonly store: UsersStore,
-  ) {}
+  ) {
+    this.lease = new SignInMethodChanges(db);
+  }
 
   async get(): Promise<MyProfile> {
     const p = principal();
@@ -95,32 +102,39 @@ export class MyProfileService {
       ...parsed.data,
       displayName: `${parsed.data.givenName} ${parsed.data.familyName}`,
     };
+    const sub = ctx().userId;
+    const holder = randomUUID();
+    if (!(await this.lease.claim(sub, holder))) throw busy();
     try {
-      await this.zitadel.updateHumanName(ctx().userId, name);
-    } catch (error) {
-      this.logger.warn(
-        `own name not saved in ZITADEL: ${error instanceof Error ? error.name : 'error'}`,
-      );
-      throw new ServiceUnavailableException({
-        code: 'unavailable',
-        message: 'Your name could not be saved just now. Try again in a moment.',
+      try {
+        await this.zitadel.updateHumanName(sub, name);
+      } catch (error) {
+        this.logger.warn(
+          `own name not saved in ZITADEL: ${error instanceof Error ? error.name : 'error'}`,
+        );
+        throw new ServiceUnavailableException({
+          code: 'unavailable',
+          message: 'Your name could not be saved just now. Try again in a moment.',
+        });
+      }
+      await withTx(this.db, scope, actor, async (tx) => {
+        const row = await this.store.findById(tx, scope, p.userId, true);
+        if (row === null) throw new NotFoundException();
+        if (row.displayName === name.displayName) return;
+        await tx.execute(
+          sql`UPDATE app.users SET display_name = ${name.displayName}, updated_at = now() WHERE id = ${p.userId}`,
+        );
+        await this.audit.record(tx, {
+          action: 'users.name_changed',
+          entityType: 'users',
+          entityId: p.userId,
+          before: { displayName: row.displayName },
+          after: { displayName: name.displayName },
+        });
       });
+    } finally {
+      await this.lease.release(sub, holder);
     }
-    await withTx(this.db, scope, actor, async (tx) => {
-      const row = await this.store.findById(tx, scope, p.userId, true);
-      if (row === null) throw new NotFoundException();
-      if (row.displayName === name.displayName) return;
-      await tx.execute(
-        sql`UPDATE app.users SET display_name = ${name.displayName}, updated_at = now() WHERE id = ${p.userId}`,
-      );
-      await this.audit.record(tx, {
-        action: 'users.name_changed',
-        entityType: 'users',
-        entityId: p.userId,
-        before: { displayName: row.displayName },
-        after: { displayName: name.displayName },
-      });
-    });
     return await this.assemble(p, name);
   }
 
