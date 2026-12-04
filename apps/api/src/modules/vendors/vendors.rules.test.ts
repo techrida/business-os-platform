@@ -148,10 +148,17 @@ describe('lifecycle', () => {
     }
   });
 
-  it('archives only a blocked vendor', () => {
+  it('archives a blocked vendor, and discards one that never finished KYB', () => {
     expect(lifecycleAllowed('archive', 'blocked')).toBe(true);
+    expect(lifecycleAllowed('archive', 'draft')).toBe(true);
+    expect(lifecycleAllowed('archive', 'pending_kyc')).toBe(true);
+  });
+
+  it('never archives a vendor under review, approved or suspended: those are blocked first', () => {
+    expect(lifecycleAllowed('archive', 'under_review')).toBe(false);
     expect(lifecycleAllowed('archive', 'approved')).toBe(false);
-    expect(lifecycleAllowed('archive', 'draft')).toBe(false);
+    expect(lifecycleAllowed('archive', 'suspended')).toBe(false);
+    expect(lifecycleAllowed('archive', 'archived')).toBe(false);
   });
 });
 

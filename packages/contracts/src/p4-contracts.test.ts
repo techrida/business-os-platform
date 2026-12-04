@@ -216,6 +216,11 @@ describe('P4 state machines', () => {
     expect(canTransitionVendor('under_review', 'pending_kyc')).toBe(true);
     expect(canTransitionVendor('approved', 'suspended')).toBe(true);
     expect(canTransitionVendor('blocked', 'archived')).toBe(true);
+    // A vendor that never finished KYB can be discarded; one under review or later is blocked first.
+    expect(canTransitionVendor('draft', 'archived')).toBe(true);
+    expect(canTransitionVendor('pending_kyc', 'archived')).toBe(true);
+    expect(canTransitionVendor('under_review', 'archived')).toBe(false);
+    expect(canTransitionVendor('approved', 'archived')).toBe(false);
     // No jump from draft to approved, and a blocked vendor never comes back.
     expect(canTransitionVendor('draft', 'approved')).toBe(false);
     expect(canTransitionVendor('blocked', 'approved')).toBe(false);
