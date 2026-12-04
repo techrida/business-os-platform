@@ -45,6 +45,8 @@ export type UpdateMyName = z.infer<typeof UpdateMyNameSchema>;
 export const NamedCredentialSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
+  /** False when the API would refuse to remove it (last second step under forced MFA, or last way to sign in). */
+  removable: z.boolean(),
 });
 export type NamedCredential = z.infer<typeof NamedCredentialSchema>;
 
@@ -55,24 +57,31 @@ export type NamedCredential = z.infer<typeof NamedCredentialSchema>;
 export const MySecuritySchema = z.object({
   hasPassword: z.boolean(),
   authenticatorApp: z.boolean(),
+  /** False when removing the app would leave no second step the policy accepts while one is required. */
+  authenticatorAppRemovable: z.boolean(),
   passkeys: z.array(NamedCredentialSchema),
   securityKeys: z.array(NamedCredentialSchema),
   policy: z.object({
-    /** The organisation requires a second step at sign-in. */
+    /** The organisation requires a second step at sign-in (`forceMfa`, or `forceMfaLocalOnly` for password sign-ins). */
     forceMfa: z.boolean(),
     authenticatorAppAllowed: z.boolean(),
     securityKeysAllowed: z.boolean(),
     passkeysAllowed: z.boolean(),
   }),
-  /**
-   * Where the browser registers a new passkey or security key: a page on the sign-in host, because a key is bound
-   * to the host it was made on and the sign-in pages only offer keys made there. Null when the policy does not allow
-   * that kind of key.
-   */
-  addPasskeyUrl: z.url().nullable(),
-  addSecurityKeyUrl: z.url().nullable(),
 });
 export type MySecurity = z.infer<typeof MySecuritySchema>;
+
+/** The two kinds of key the sign-in host's own pages register. */
+export const AddKeyKindSchema = z.enum(['passkey', 'security_key']);
+export type AddKeyKind = z.infer<typeof AddKeyKindSchema>;
+
+/**
+ * Response of `POST /v1/me/security/add-key/:kind` (needs a recent sign-in): the page on the sign-in host where the
+ * browser registers the key. A key is bound to the host it was made on, and the sign-in pages only offer keys made
+ * there, so the workspace cannot run the ceremony itself.
+ */
+export const AddKeyLinkSchema = z.object({ url: z.url() });
+export type AddKeyLink = z.infer<typeof AddKeyLinkSchema>;
 
 /** Body of `POST /v1/me/security/password`. ZITADEL checks the current password and the complexity policy. */
 export const ChangeMyPasswordSchema = z.object({
@@ -121,4 +130,6 @@ export const MY_PROFILE_ERROR_CODES = {
   lastSignInMethod: 'last_sign_in_method',
   /** The organisation's login policy does not allow this kind of sign-in method. 403. */
   methodNotAllowed: 'method_not_allowed',
+  /** Another change to this person's sign-in methods is still running. 409. */
+  changeInProgress: 'change_in_progress',
 } as const;

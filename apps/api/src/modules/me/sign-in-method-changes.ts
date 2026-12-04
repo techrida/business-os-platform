@@ -10,6 +10,7 @@
 // migration. Each step is its own short transaction, so no transaction is open during a ZITADEL call
 // (no-io-in-tx.test.ts). A change is recorded only by the lease holder, right before the ZITADEL call, which also
 // fences a holder whose lease expired while it stalled.
+import { MY_PROFILE_ERROR_CODES } from '@bos/contracts';
 import { ConflictException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
@@ -162,7 +163,7 @@ export class SignInMethodChanges {
 
 export function busy(): ConflictException {
   return new ConflictException({
-    code: 'conflict',
+    code: MY_PROFILE_ERROR_CODES.changeInProgress,
     message: 'Another change to your sign-in methods is still running. Try again in a moment.',
   });
 }

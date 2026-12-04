@@ -12,6 +12,8 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  type AddKeyLink,
+  AddKeyKindSchema,
   type AuthenticatorAppSetup,
   ChangeMyPasswordSchema,
   type MySecurity,
@@ -52,6 +54,12 @@ import {
   type SignInMethods,
   withRecentChanges,
 } from './sign-in-method-changes';
+import {
+  appRemovalRefusal,
+  passkeyRemovalRefusal,
+  type RemovalRefusal,
+  securityKeyRemovalRefusal,
+} from './sign-in-guards';
 
 /** ZITADEL v4.20.8 error ids (internal/command, internal/domain). */
 const WRONG_PASSWORD = 'COMMAND-3M0fs';
@@ -106,23 +114,53 @@ export class MySecurityService {
 
   async get(): Promise<MySecurity> {
     const c = this.caller();
-    const [methods, policy, loginName, org] = await Promise.all([
-      this.methods(c.sub),
+    const [methods, policy] = await Promise.all([this.methods(c.sub), this.policy(c.p)]);
+    return {
+      hasPassword: methods.hasPassword,
+      authenticatorApp: methods.authenticatorApp,
+      authenticatorAppRemovable:
+        methods.authenticatorApp && appRemovalRefusal(methods, policy) === null,
+      passkeys: methods.passkeys.map((k) => ({
+        ...k,
+        removable: passkeyRemovalRefusal(methods, k.id) === null,
+      })),
+      securityKeys: methods.securityKeys.map((k) => ({
+        ...k,
+        removable: securityKeyRemovalRefusal(methods, policy, k.id) === null,
+      })),
+      policy,
+    };
+  }
+
+  /**
+   * The page on the sign-in host where the browser registers a new passkey or security key (bos-u34 spike S3). Behind
+   * step-up in the controller: the fresh sign-in also refreshes the sign-in host's own session, which that page reads
+   * the person from.
+   */
+  async addKeyLink(rawKind: string): Promise<AddKeyLink> {
+    const c = this.caller();
+    const parsed = AddKeyKindSchema.safeParse(rawKind);
+    if (!parsed.success) {
+      throw new BadRequestException({ code: 'bad_request', message: 'Unknown kind of key.' });
+    }
+    const kind = parsed.data;
+    const [policy, loginName, org] = await Promise.all([
       this.policy(c.p),
       this.loginName(c.sub),
       this.zitadelOrgOf(c.p),
     ]);
-    const page = (kind: 'passkey' | 'u2f', allowed: boolean) =>
-      allowed && loginName !== null ? this.addKeyPageUrl(kind, loginName, org) : null;
-    return {
-      hasPassword: methods.hasPassword,
-      authenticatorApp: methods.authenticatorApp,
-      passkeys: methods.passkeys,
-      securityKeys: methods.securityKeys,
-      policy,
-      addPasskeyUrl: page('passkey', policy.passkeysAllowed),
-      addSecurityKeyUrl: page('u2f', policy.securityKeysAllowed),
-    };
+    const allowed = kind === 'passkey' ? policy.passkeysAllowed : policy.securityKeysAllowed;
+    if (!allowed) {
+      throw new ForbiddenException({
+        code: MY_PROFILE_ERROR_CODES.methodNotAllowed,
+        message:
+          kind === 'passkey'
+            ? 'Your organisation does not allow passkeys.'
+            : 'Your organisation does not allow security keys.',
+      });
+    }
+    if (loginName === null) throw unavailable();
+    return { url: this.addKeyPageUrl(kind === 'passkey' ? 'passkey' : 'u2f', loginName, org) };
   }
 
   /** No step-up: the current password is the proof, and ZITADEL counts wrong ones toward the lockout. */
@@ -223,9 +261,7 @@ export class MySecurityService {
       change: () => ({ kind: 'app_removed', at: Date.now() }),
       check: (methods) => {
         if (!methods.authenticatorApp) throw notFound();
-        if (policy.forceMfa && methods.securityKeys.length + methods.otherOneTimeCodes === 0) {
-          throw lastSecondFactor();
-        }
+        refuse(appRemovalRefusal(methods, policy));
         return true;
       },
       call: () => this.zitadel.removeTotp(c.sub),
@@ -243,12 +279,7 @@ export class MySecurityService {
         const key = methods.securityKeys.find((k) => k.id === keyId);
         if (key === undefined) throw notFound();
         name = key.name;
-        const others =
-          (methods.authenticatorApp ? 1 : 0) +
-          methods.securityKeys.length -
-          1 +
-          methods.otherOneTimeCodes;
-        if (policy.forceMfa && others === 0) throw lastSecondFactor();
+        refuse(securityKeyRemovalRefusal(methods, policy, keyId));
         return true;
       },
       call: () => this.zitadel.removeSecurityKey(c.sub, keyId),
@@ -256,7 +287,6 @@ export class MySecurityService {
     });
   }
 
-  /** A passkey is a way to sign in on its own, so the guard is "not the last way in", not the second-step one. */
   async removePasskey(passkeyId: string): Promise<void> {
     const c = this.caller();
     let name = '';
@@ -266,13 +296,7 @@ export class MySecurityService {
         const key = methods.passkeys.find((k) => k.id === passkeyId);
         if (key === undefined) throw notFound();
         name = key.name;
-        if (methods.passkeys.length === 1 && !methods.hasPassword) {
-          throw new ConflictException({
-            code: MY_PROFILE_ERROR_CODES.lastSignInMethod,
-            message:
-              'This is your only way to sign in. Set a password or add another passkey first.',
-          });
-        }
+        refuse(passkeyRemovalRefusal(methods, passkeyId));
         return true;
       },
       call: () => this.zitadel.removePasskey(c.sub, passkeyId),
@@ -364,9 +388,8 @@ export class MySecurityService {
   }
 
   /**
-   * The Login V2 page where the signed-in person adds a passkey or a security key (bos-u34 spike S3). It is on the
-   * auth host, the OIDC issuer's, because a key is bound to the host it was made on; the page reads the person from
-   * the auth host's own session, so a stranger gets "session expired".
+   * The Login V2 add page. It is on the auth host, the OIDC issuer's, because a key is bound to the host it was made
+   * on; the page reads the person from the auth host's own session, so a stranger gets "session expired".
    */
   private addKeyPageUrl(kind: 'passkey' | 'u2f', loginName: string, zitadelOrgId: string): string {
     const query = new URLSearchParams({ loginName, organization: zitadelOrgId });
@@ -397,11 +420,21 @@ export class MySecurityService {
 
 const notFound = () => new NotFoundException({ code: 'not_found', message: 'Not found' });
 
-const lastSecondFactor = () =>
-  new ConflictException({
-    code: MY_PROFILE_ERROR_CODES.lastSecondFactor,
-    message: 'Your organisation requires a second step. Add another before removing this one.',
-  });
+/** Throws the 409 for a refusal from sign-in-guards.ts. */
+function refuse(refusal: RemovalRefusal | null): void {
+  if (refusal === 'last_second_factor') {
+    throw new ConflictException({
+      code: MY_PROFILE_ERROR_CODES.lastSecondFactor,
+      message: 'Your organisation requires a second step. Add another before removing this one.',
+    });
+  }
+  if (refusal === 'last_sign_in_method') {
+    throw new ConflictException({
+      code: MY_PROFILE_ERROR_CODES.lastSignInMethod,
+      message: 'This is your only way to sign in. Set a password or add another passkey first.',
+    });
+  }
+}
 
 const methodNotAllowed = () =>
   new ForbiddenException({

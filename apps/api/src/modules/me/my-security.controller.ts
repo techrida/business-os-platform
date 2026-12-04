@@ -8,9 +8,10 @@
 //   DELETE /v1/me/security/authenticator-app        -> 204                                    STEP-UP
 //   DELETE /v1/me/security/security-keys/:id        -> 204                                    STEP-UP
 //   DELETE /v1/me/security/passkeys/:id             -> 204                                    STEP-UP
+//   POST   /v1/me/security/add-key/:kind            -> 200 AddKeyLink (passkey | security_key) STEP-UP
 // Step-up is the approvals one: the BFF forwards the ID token in x-bos-id-token, and it must be the access token's
 // user's, from a sign-in within STEP_UP_MAX_AGE_SECONDS; otherwise 401 `step_up_required`.
-import type { AuthenticatorAppSetup, MySecurity } from '@bos/contracts';
+import type { AddKeyLink, AuthenticatorAppSetup, MySecurity } from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -111,6 +112,18 @@ export class MySecurityController {
   ): Promise<void> {
     await this.stepUp(req, idToken);
     await this.security.removePasskey(id);
+  }
+
+  /** The fresh sign-in also refreshes the sign-in host's session, so the add page starts on a fresh one. */
+  @Post('add-key/:kind')
+  @HttpCode(200)
+  async addKeyLink(
+    @Param('kind') kind: string,
+    @Req() req: AuthenticatedRequest,
+    @Headers(ID_TOKEN_HEADER) idToken?: string,
+  ): Promise<AddKeyLink> {
+    await this.stepUp(req, idToken);
+    return this.security.addKeyLink(kind);
   }
 
   private stepUp(req: AuthenticatedRequest, idToken: string | undefined): Promise<void> {
