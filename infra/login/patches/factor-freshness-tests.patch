@@ -203,6 +203,107 @@ index d399ff7..55c8c35 100644
 +    expect(zitadel.addOTPSMS).not.toHaveBeenCalled();
 +  });
 +});
+diff --git a/apps/login/src/lib/actions/passkeys.test.ts b/apps/login/src/lib/actions/passkeys.test.ts
+index 72a7258..d93c181 100644
+--- a/apps/login/src/lib/actions/passkeys.test.ts
++++ b/apps/login/src/lib/actions/passkeys.test.ts
+@@ -57,6 +57,13 @@ vi.mock("@/lib/server/host", () => ({
+   getPublicHostWithProtocol: vi.fn(() => "https://test.com"),
+ }));
+ 
++// Business OS (PROD-U44): which registration an emailed code started is a signed cookie, tested in setup-freshness.test.ts
++vi.mock("@/lib/server/setup-freshness", async () => ({
++  ...(await vi.importActual<typeof import("@/lib/server/setup-freshness")>("@/lib/server/setup-freshness")),
++  rememberCodeRegistration: vi.fn(),
++  isCodeRegistration: vi.fn(async () => true),
++}));
++
+ vi.mock("@/lib/actions/flow", () => ({
+   completeFlowOrGetUrl: vi.fn(),
+ }));
+@@ -934,3 +941,82 @@ describe("recent sign-in before adding a passkey", () => {
+     expect(zitadel.getSession).not.toHaveBeenCalled();
+   });
+ });
++
++// Business OS (PROD-U44): the emailed code's finish step (userId, no session) completes only the registration that code
++// started in this browser. A registration started from a session can't be finished there, past the session's
++// recent sign-in check.
++describe("finishing a passkey through the emailed code flow", () => {
++  let zitadel: any;
++  let freshness: any;
++  const secondsAgo = (s: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) - s), nanos: 0 });
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const { headers } = await import("next/headers");
++    const { getServiceConfig } = await import("@/lib/server/service-url");
++    const { getSessionCookieById } = await import("@/lib/server/cookies");
++    zitadel = await import("@/lib/server/zitadel");
++    freshness = await import("@/lib/server/setup-freshness");
++
++    vi.mocked(headers).mockResolvedValue(new Headers({ host: "test.com" }) as any);
++    vi.mocked(getServiceConfig).mockReturnValue({ serviceConfig: { baseUrl: "https://example.com" } } as any);
++    vi.mocked(getSessionCookieById).mockResolvedValue({ id: "session-123", token: "token" } as any);
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({ passkeysType: PasskeysType.ALLOWED, secondFactors: [] });
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes: [1, 4] }); // password + TOTP
++    vi.mocked(zitadel.createPasskeyRegistrationLink).mockResolvedValue({ code: { id: "code-id", code: "code" } });
++    vi.mocked(zitadel.registerPasskey).mockResolvedValue({ passkeyId: "passkey-1", publicKeyCredentialCreationOptions: {} });
++    vi.mocked(zitadel.verifyPasskeyRegistration).mockResolvedValue({ details: {} });
++    vi.mocked(zitadel.getUserByID).mockResolvedValue({ user: { userId: "user-123", preferredLoginName: "max@zitadel.com" } });
++  });
++
++  test("the emailed code's registration is remembered for this browser", async () => {
++    const { createSessionAndUpdateCookie } = await import("@/lib/server/session-cookie");
++    vi.mocked(createSessionAndUpdateCookie).mockResolvedValue({ session: { id: "new-session" } } as any);
++
++    await registerPasskeyLink({ userId: "user-123", code: "code", codeId: "code-id" });
++
++    expect(freshness.rememberCodeRegistration).toHaveBeenCalledWith("passkey-1", "user-123");
++  });
++
++  test("a registration started from a recent session is not remembered as the code's", async () => {
++    vi.mocked(zitadel.getSession).mockResolvedValue({
++      session: {
++        id: "session-123",
++        factors: {
++          user: { id: "user-123", loginName: "max@zitadel.com", organizationId: "org-1" },
++          password: { verifiedAt: secondsAgo(60) },
++          totp: { verifiedAt: secondsAgo(60) },
++        },
++      },
++    });
++
++    await expect(registerPasskeyLink({ sessionId: "session-123" })).resolves.toHaveProperty("passkeyId", "passkey-1");
++
++    expect(freshness.rememberCodeRegistration).not.toHaveBeenCalled();
++  });
++
++  test("refuses to finish a registration the code did not start, such as one started from a session", async () => {
++    vi.mocked(freshness.isCodeRegistration).mockResolvedValue(false);
++
++    await expect(
++      verifyPasskeyRegistration({ passkeyId: "passkey-1", passkeyName: "key", publicKeyCredential: {}, userId: "user-123" }),
++    ).rejects.toThrow();
++
++    expect(freshness.isCodeRegistration).toHaveBeenCalledWith("passkey-1", "user-123");
++    expect(zitadel.verifyPasskeyRegistration).not.toHaveBeenCalled();
++  });
++
++  test("finishes the registration the code started", async () => {
++    vi.mocked(freshness.isCodeRegistration).mockResolvedValue(true);
++
++    const result = await verifyPasskeyRegistration({
++      passkeyId: "passkey-1",
++      passkeyName: "key",
++      publicKeyCredential: {},
++      userId: "user-123",
++    });
++
++    expect(result).toMatchObject({ loginName: "max@zitadel.com" });
++    expect(zitadel.verifyPasskeyRegistration).toHaveBeenCalled();
++  });
++});
 diff --git a/apps/login/src/lib/actions/verify.test.ts b/apps/login/src/lib/actions/verify.test.ts
 index d9c9c61..240be93 100644
 --- a/apps/login/src/lib/actions/verify.test.ts
@@ -262,10 +363,10 @@ index d9c9c61..240be93 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/server/setup-freshness.test.ts b/apps/login/src/lib/server/setup-freshness.test.ts
-index 03e3aed..15683a1 100644
+index 03e3aed..643d0c1 100644
 --- a/apps/login/src/lib/server/setup-freshness.test.ts
 +++ b/apps/login/src/lib/server/setup-freshness.test.ts
-@@ -25,13 +25,22 @@ vi.mock("@/lib/server/session", () => ({
+@@ -25,13 +25,24 @@ vi.mock("@/lib/server/session", () => ({
    loadMostRecentSession: vi.fn(),
  }));
  
@@ -282,13 +383,15 @@ index 03e3aed..15683a1 100644
    createSetupReturn,
    needsRecentSignIn,
    readSetupReturn,
++  rememberCodeRegistration,
++  isCodeRegistration,
 +  needsRecentSignInToAddFactor,
    recentSignInRefusal,
 +  recentSignInRefusalToAddFactor,
    SETUP_RETURN_COOKIE,
    setSetupReturnCookie,
    setupReturnPath,
-@@ -165,3 +174,110 @@ describe("setup return marker", () => {
+@@ -165,3 +176,155 @@ describe("setup return marker", () => {
      expect(loadMostRecentSession).not.toHaveBeenCalled();
    });
  });
@@ -397,5 +500,50 @@ index 03e3aed..15683a1 100644
 +    await expect(
 +      recentSignInRefusalToAddFactor({ serviceConfig, session: stale, userId: "user-1", adding: TOTP }),
 +    ).resolves.toBeUndefined();
++  });
++});
++
++// Business OS (PROD-U44): the emailed passkey code's finish step only completes the registration that code started.
++describe("code registration marker", () => {
++  const originalSecret = process.env.ZITADEL_SESSION_COOKIE_SECRET;
++  let stored: string | undefined;
++
++  beforeEach(() => {
++    vi.clearAllMocks();
++    process.env.ZITADEL_SESSION_COOKIE_SECRET = "a".repeat(64);
++    vi.mocked(getOrSetBindingId).mockResolvedValue("binding-1");
++    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-1" } as any);
++    vi.mocked(setBrowserCookie).mockImplementation(async (_name, value) => {
++      stored = value as string;
++    });
++    mockCookies.get.mockImplementation(() => (stored === undefined ? undefined : { value: stored }));
++  });
++
++  afterEach(() => {
++    process.env.ZITADEL_SESSION_COOKIE_SECRET = originalSecret;
++    stored = undefined;
++  });
++
++  test("names the registration the code started, for this user and browser, once", async () => {
++    await rememberCodeRegistration("passkey-1", "user-1");
++    expect(setBrowserCookie).toHaveBeenCalledWith("bosPasskeyCode", expect.any(String), 600);
++
++    await expect(isCodeRegistration("passkey-1", "user-1")).resolves.toBe(true);
++    expect(mockCookies.delete).toHaveBeenCalledWith("bosPasskeyCode");
++  });
++
++  test.each([
++    ["another registration", "passkey-2", "user-1", "binding-1"],
++    ["another user", "passkey-1", "user-2", "binding-1"],
++    ["another browser", "passkey-1", "user-1", "binding-2"],
++  ])("does not name %s", async (_name, passkeyId, userId, bindingId) => {
++    await rememberCodeRegistration("passkey-1", "user-1");
++    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: bindingId } as any);
++
++    await expect(isCodeRegistration(passkeyId, userId)).resolves.toBe(false);
++  });
++
++  test("names nothing without the cookie", async () => {
++    await expect(isCodeRegistration("passkey-1", "user-1")).resolves.toBe(false);
 +  });
 +});
