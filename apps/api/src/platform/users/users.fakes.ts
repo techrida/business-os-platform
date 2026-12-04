@@ -710,7 +710,12 @@ export class FakeZitadel {
     await Promise.resolve();
     const m = this.own(id);
     if (m.app === null) {
-      throw new ZitadelHttpError(ZITADEL_ENDPOINTS.removeTotp, 404, 'not_found (COMMAND-Hd9sd)');
+      throw new ZitadelHttpError(
+        ZITADEL_ENDPOINTS.removeTotp,
+        404,
+        'not_found (COMMAND-Hd9sd)',
+        'not_found',
+      );
     }
     this.write(`RemoveTOTP:${id}`);
     m.app = null;
@@ -719,7 +724,7 @@ export class FakeZitadel {
     await Promise.resolve();
     const m = this.own(id);
     if (!m.securityKeys.some((k) => k.id === keyId)) {
-      throw new ZitadelHttpError(ZITADEL_ENDPOINTS.removeU2f, 404, 'not_found');
+      throw new ZitadelHttpError(ZITADEL_ENDPOINTS.removeU2f, 404, 'not_found', 'not_found');
     }
     this.write(`RemoveU2F:${id}:${keyId}`);
     m.securityKeys = m.securityKeys.filter((k) => k.id !== keyId);
@@ -728,7 +733,7 @@ export class FakeZitadel {
     await Promise.resolve();
     const m = this.own(id);
     if (!m.passkeys.some((k) => k.id === passkeyId)) {
-      throw new ZitadelHttpError(ZITADEL_ENDPOINTS.removePasskey, 404, 'not_found');
+      throw new ZitadelHttpError(ZITADEL_ENDPOINTS.removePasskey, 404, 'not_found', 'not_found');
     }
     this.write(`RemovePasskey:${id}:${passkeyId}`);
     m.passkeys = m.passkeys.filter((k) => k.id !== passkeyId);

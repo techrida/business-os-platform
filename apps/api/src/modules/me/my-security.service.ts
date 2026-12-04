@@ -396,7 +396,9 @@ export class MySecurityService {
       try {
         await step.call();
       } catch (error) {
-        const alreadyGone = error instanceof ZitadelHttpError && error.status === 404;
+        // Only ZITADEL's own not_found says the method is gone; a 404 page from a proxy or a wrong route says nothing.
+        const alreadyGone =
+          error instanceof ZitadelHttpError && error.status === 404 && error.code === 'not_found';
         if (!alreadyGone) {
           const refused =
             error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500;
