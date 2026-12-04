@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+
+import { VALKEY_INSTANCE_KEY } from '@bos/contracts';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -21,8 +24,8 @@ export const CHECK_TIMEOUT_MS = 2_000;
  *
  * - live: the process answers. No dependency is checked, so a Postgres outage never makes the
  *   orchestrator restart a healthy API.
- * - ready: Postgres `select 1`, a Valkey ping and "JWKS loaded at least once". Any failure gives
- *   503 with the per-dependency result.
+ * - ready: Postgres `select 1`, a Valkey round trip and "JWKS loaded at least once". Any failure gives
+ *   503 with the per-dependency result. The Valkey result carries the instance id the sign-in apps compare.
  */
 @Injectable()
 export class HealthService {
@@ -54,10 +57,17 @@ export class HealthService {
             // The queue's own connection answers; no second client is opened just for health.
             // BullMQ 6 no longer exposes `queue.client`: the raw client sits on the backend's connection.
             const client = (await this.queue.getBackend().connection.client) as unknown as {
-              ping(): Promise<string>;
+              set(key: string, value: string, nx: 'NX'): Promise<string | null>;
+              get(key: string): Promise<string | null>;
             };
-            await client.ping();
+            // Names this Valkey (PROD-U40): the workspace and portal compare it with their own at startup, so a
+            // VALKEY_URL that points elsewhere (sign-out marks written where they never read) stops them loudly.
+            await client.set(VALKEY_INSTANCE_KEY, randomUUID(), 'NX');
+            const instance = await client.get(VALKEY_INSTANCE_KEY);
+            if (instance === null) throw new Error('the Valkey instance key did not stay written');
+            return instance;
           })
+          .withSuccessData((instance) => ({ instance }))
           .withTimeout(CHECK_TIMEOUT_MS),
       () =>
         this.indicator

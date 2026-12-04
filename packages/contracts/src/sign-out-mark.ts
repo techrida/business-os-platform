@@ -9,3 +9,11 @@
  * Valkey it lives on runs with `noeviction` (infra/compose/compose.yaml), as BullMQ needs.
  */
 export const signOutMarkKey = (zitadelUserId: string): string => `bos:sign-out:${zitadelUserId}`;
+
+/**
+ * Names the Valkey the sign-out marks live on (PROD-U40). The API writes a random value here once (SET NX, no TTL) and
+ * reports it in its internal readiness answer; the workspace and portal read the same key from their own session Valkey
+ * at startup and compare. A different value, or none where the API has one, means the API writes sign-out marks to a
+ * Valkey the sign-in apps never read, so signing someone out would silently do nothing.
+ */
+export const VALKEY_INSTANCE_KEY = 'bos:valkey-instance';
