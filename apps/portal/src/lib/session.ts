@@ -346,6 +346,25 @@ export async function peekSession(id: string): Promise<{ idToken?: string } | nu
   return record.idToken !== undefined ? { idToken: record.idToken } : {};
 }
 
+/**
+ * Whether this browser is still signed in, for the idle-tab session watch (PROD-U40). Reads the record and the
+ * sign-out mark only: it never refreshes, slides or deletes anything, so a poll near the end of the access token
+ * cannot spend the refresh token or end a valid session while the sign-in service is down. A token that ran out is
+ * still `signed-in`; the next page load refreshes it as usual.
+ *
+ * Throws SessionUnavailableError when Valkey cannot say.
+ */
+export async function sessionStatus(): Promise<'signed-in' | 'signed-out'> {
+  const id = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!id || !SESSION_ID_PATTERN.test(id)) return 'signed-out';
+  const started = performance.now();
+  const raw = await readSessionValue(id, started);
+  if (raw === null) return 'signed-out';
+  const record = unseal(id, raw);
+  if (!record || isExpired(record, nowSeconds())) return 'signed-out';
+  return (await signedOutSince(record, started)) ? 'signed-out' : 'signed-in';
+}
+
 /** Total time one request may spend reading its session record, including the one retry. */
 const READ_DEADLINE_MS = 2000;
 
