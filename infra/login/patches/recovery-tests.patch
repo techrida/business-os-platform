@@ -114,10 +114,10 @@ index bfe1268..7e14791 100644
 +});
 diff --git a/apps/login/src/app/(login)/passkey/page.test.tsx b/apps/login/src/app/(login)/passkey/page.test.tsx
 new file mode 100644
-index 0000000..0514d2d
+index 0000000..d7132d4
 --- /dev/null
 +++ b/apps/login/src/app/(login)/passkey/page.test.tsx
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,145 @@
 +import { cleanup, render } from "@testing-library/react";
 +import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 +import Page from "./page";
@@ -230,9 +230,41 @@ index 0000000..0514d2d
 +    expect(passkeyProps.current.loginName).toBeUndefined();
 +    expect(passkeyProps.current.sessionId).toBe("session-1");
 +  });
++  // Review round 1: the reset must be checked against the policy the page showed the links for.
++  test("gives the reset the session user's organization when the URL has none", async () => {
++    const policies: Record<string, any> = {
++      "org-7": { allowLocalAuthentication: true, hidePasswordReset: false },
++      "default-org": { allowLocalAuthentication: true, hidePasswordReset: true },
++    };
++    vi.mocked(zitadel.getLoginSettings).mockImplementation(async ({ organization }: any) => policies[organization]);
++    const cookies = await import("@/lib/server/cookies");
++    vi.mocked(cookies.getSessionCookieById).mockResolvedValue({ id: "session-1", token: "token-1" } as any);
++    vi.mocked(zitadel.getSession).mockResolvedValue({
++      session: { factors: { user: { loginName: "from-session@example.com", organizationId: "org-7" } } },
++    } as any);
++
++    render(await Page({ searchParams: Promise.resolve({ sessionId: "session-1" }) }));
++
++    expect(passkeyProps.current.recovery.loginSettings).toBe(policies["org-7"]);
++    expect(passkeyProps.current.recovery.organization).toBe("org-7");
++    // the passkey checks keep the URL's organization
++    expect(passkeyProps.current.organization).toBeUndefined();
++  });
++
++  test("leaves the reset organization open when neither the URL nor a session names one", async () => {
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({ allowLocalAuthentication: true } as any);
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(undefined as any);
++
++    render(await Page({ searchParams: Promise.resolve({ loginName: "user@example.com" }) }));
++
++    // resetPassword then reads the default organization's policy, as the page did, and searches all organizations
++    expect(passkeyProps.current.recovery.organization).toBeUndefined();
++    expect(passkeyProps.current.recovery.defaultOrganization).toBe("default-org");
++  });
 +});
 diff --git a/apps/login/src/components/login-passkey.test.tsx b/apps/login/src/components/login-passkey.test.tsx
-index d813e8a..b904268 100644
+index d813e8a..3bde07b 100644
 --- a/apps/login/src/components/login-passkey.test.tsx
 +++ b/apps/login/src/components/login-passkey.test.tsx
 @@ -21,6 +21,10 @@ vi.mock("@/lib/actions/session", () => ({
@@ -504,7 +536,7 @@ index d813e8a..b904268 100644
  
        await waitFor(() => {
          expect(within(container).getByText("Verification failed")).toBeInTheDocument();
-@@ -774,13 +786,308 @@ describe("LoginPasskey Component", () => {
+@@ -774,13 +786,342 @@ describe("LoginPasskey Component", () => {
      });
    });
  
@@ -725,6 +757,40 @@ index d813e8a..b904268 100644
 +      expect(mockUpdateSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", loginName: undefined }));
 +    });
 +
++    // Review round 1: a session-only page resolves the user's organization; the reset and the
++    // confirmation page use it, while the passkey checks keep the URL's organization.
++    test("Forgot password? uses the organization the page resolved for its policy", async () => {
++      holdPrompt();
++      mockResetPassword.mockResolvedValue({});
++
++      const { container } = renderWithIntl(
++        <LoginPasskey
++          sessionId="session-1"
++          requestId="oidc_123"
++          recovery={recovery({
++            loginName: "from-session@example.com",
++            organization: "org-7",
++            defaultOrganization: "default-org",
++          })}
++        />,
++      );
++
++      fireEvent.click(within(container).getByRole("button", { name: "Forgot password?" }));
++
++      await waitFor(() => {
++        expect(mockPush).toHaveBeenCalledWith(
++          "/password/set?loginName=from-session%40example.com&organization=org-7&requestId=oidc_123",
++        );
++      });
++      expect(mockResetPassword).toHaveBeenCalledWith({
++        loginName: "from-session@example.com",
++        organization: "org-7",
++        defaultOrganization: "default-org",
++        requestId: "oidc_123",
++      });
++      expect(mockUpdateSession).toHaveBeenCalledWith(expect.objectContaining({ organization: undefined }));
++    });
++
 +    test("hides Forgot password? when no login name is known", async () => {
 +      holdPrompt();
 +
@@ -814,7 +880,7 @@ index d813e8a..b904268 100644
  
        await waitFor(() => {
          expect(mockUpdateSession).toHaveBeenCalledTimes(1);
-@@ -789,7 +1096,7 @@ describe("LoginPasskey Component", () => {
+@@ -789,7 +1130,7 @@ describe("LoginPasskey Component", () => {
        // Rerender the component
        rerender(
          <NextIntlClientProvider locale="en" messages={messages}>
