@@ -866,18 +866,28 @@ describe('D45: a follow-up planned while its lead changes owner', () => {
       });
       try {
         // Wait for a signal, not a clock: either the follow-up's statement is blocked on a lock, or it finished.
-        let blocked: string | undefined;
+        // The lock is named from pg_locks, not from pg_stat_activity's query text: that view copies each session's
+        // query once per transaction but reads its wait live, so it can pair withTx's previous statement with the
+        // new wait (lead-convert.integration.test.ts failed that way in CI run 47387197137).
+        let blocked: { locktype: string; audit_chain: boolean } | undefined;
         while (blocked === undefined && !settled) {
           const { rows } = await h.appPool.query(
-            `SELECT query FROM pg_stat_activity
-              WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            `SELECT l.locktype,
+                    l.locktype = 'advisory' AND l.objsubid = 1
+                      AND l.classid = ((k.key >> 32) & 4294967295)::oid
+                      AND l.objid = (k.key & 4294967295)::oid AS audit_chain
+               FROM pg_locks l
+               JOIN pg_stat_activity a ON a.pid = l.pid
+              CROSS JOIN (SELECT hashtextextended('audit.chain:' || $1::uuid::text, 0) AS key) k
+              WHERE NOT l.granted AND a.datname = current_database()`,
+            [h.scopeA.tenantId],
           );
-          blocked = (rows as { query: string }[])[0]?.query;
+          blocked = (rows as { locktype: string; audit_chain: boolean }[])[0];
           if (blocked === undefined) await new Promise((resolve) => setImmediate(resolve));
         }
         expect(settled, 'the follow-up did not wait for the owner change').toBe(false);
         // It waits for the tenant audit lock withTx takes first (the owner change holds it), before it reads the lead.
-        expect(blocked).toMatch(/pg_advisory_xact_lock\(hashtextextended\('audit\.chain:'/);
+        expect(blocked).toEqual({ locktype: 'advisory', audit_chain: true });
       } finally {
         release();
       }

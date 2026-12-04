@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { peopleText, reachFromValue, reachHint, reachOptions, reachText } from './reach';
+import {
+  peopleText,
+  portalNote,
+  reachFromValue,
+  reachHint,
+  reachOptions,
+  reachText,
+} from './reach';
 
 describe('reachOptions', () => {
   it('offers Nothing plus exactly the reaches the API lists, in spec order', () => {
@@ -36,6 +43,13 @@ describe('reach wording', () => {
     expect(reachText(null, 'record')).toBe('Nothing');
     expect(reachText('own', 'record')).toBe('Their own');
     expect(reachText('customer_org', 'portal')).toBe("Their own company's records");
+  });
+
+  it("notes a portal row's reach: their company, only their own, or an old grant's usual words", () => {
+    expect(portalNote('customer_org')).toBe("Their own company's records");
+    expect(portalNote('own')).toBe('Only their own');
+    expect(portalNote('all')).toBe('Everything');
+    expect(portalNote(null)).toBeNull();
   });
 
   it('explains each reach in one line and never says scope', () => {

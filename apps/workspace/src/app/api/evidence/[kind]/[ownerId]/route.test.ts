@@ -18,19 +18,18 @@ const mocks = vi.hoisted(() => ({
   getDocument: vi.fn(),
 }));
 
-// The real bff reads the environment and cookies; the route's own order of checks is what is tested.
-vi.mock('@/lib/bff', () => ({
+// The session and origin checks are stubbed (the real ones read cookies and the environment), so the route's own
+// order of checks is what is tested. errorResponse is the real one: these tests see the status and code the browser
+// gets.
+vi.mock('@/lib/bff', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/bff')>()),
   routeSession: mocks.routeSession,
   isSameOrigin: mocks.isSameOrigin,
   forbiddenOrigin: () => Response.json({ error: { message: 'origin' } }, { status: 403 }),
   jsonResponse: (body: unknown, status = 200) => Response.json(body, { status }),
-  errorResponse: (err: unknown) =>
-    Response.json(
-      { error: { message: 'upload failed' } },
-      { status: err instanceof ApiError && err.status < 500 ? err.status : 502 },
-    ),
 }));
-vi.mock('@/lib/api-kernel', () => ({
+vi.mock('@/lib/api-kernel', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api-kernel')>()),
   createEvidenceDocument: mocks.createEvidenceDocument,
   getEvidenceDocument: mocks.getEvidenceDocument,
   uploadEvidenceContent: mocks.uploadEvidenceContent,
@@ -165,10 +164,19 @@ describe('POST /api/evidence/:kind/:ownerId', () => {
     expect(mocks.uploadEvidenceContent).not.toHaveBeenCalled();
   });
 
-  it('passes a client error from the API through and turns a 5xx into 502', async () => {
+  it('passes a client error from the API through, keeps a 503 with its code and turns any other 5xx into 502', async () => {
     mocks.createEvidenceDocument.mockRejectedValueOnce(new ApiError(403, 'x'));
     expect((await upload()).status).toBe(403);
-    mocks.uploadEvidenceContent.mockRejectedValueOnce(new ApiError(503, 'x'));
+    // A 503 the API sent on purpose (`unavailable`: a dependency failed, nothing changed) keeps its status and code.
+    mocks.uploadEvidenceContent.mockRejectedValueOnce(
+      new ApiError(503, 'x', { error: { code: 'unavailable', message: 'm', correlationId: 'c' } }),
+    );
+    const unavailable = await upload();
+    expect(unavailable.status).toBe(503);
+    expect(((await unavailable.json()) as { error: { code?: string } }).error.code).toBe(
+      'unavailable',
+    );
+    mocks.uploadEvidenceContent.mockRejectedValueOnce(new ApiError(500, 'x'));
     expect((await upload()).status).toBe(502);
   });
 
