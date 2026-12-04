@@ -156,7 +156,7 @@ index c4e448c..58baf56 100644
              login={false} // this sets the userVerificationRequirement to discouraged as its used as second factor
            />
 diff --git a/apps/login/src/components/login-passkey.tsx b/apps/login/src/components/login-passkey.tsx
-index 4e2fdf5..dcddd33 100644
+index 4e2fdf5..7f30766 100644
 --- a/apps/login/src/components/login-passkey.tsx
 +++ b/apps/login/src/components/login-passkey.tsx
 @@ -2,16 +2,19 @@
@@ -179,7 +179,7 @@ index 4e2fdf5..dcddd33 100644
  import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
  import { RestartSignIn } from "./restart-sign-in";
-@@ -24,24 +27,47 @@ const EXTERNAL_REDIRECT_RELEASE_MS = 5000;
+@@ -24,24 +27,53 @@ const EXTERNAL_REDIRECT_RELEASE_MS = 5000;
  // Shows an error of the running ceremony; sessionLost offers to restart the sign-in.
  type ReportError = (message: string, sessionLost?: boolean) => void;
  
@@ -223,13 +223,56 @@ index 4e2fdf5..dcddd33 100644
 +  // a password reset request is running
 +  const [resetting, setResetting] = useState<boolean>(false);
 +  const resetRequest = useRef<boolean>(false);
++  // The passkey is verified and the page is leaving for the next step: the recovery links must
++  // not send a reset email or move the signed-in user elsewhere.
++  const [verified, setVerified] = useState<boolean>(false);
++  const verifiedRef = useRef<boolean>(false);
++  // The step was left (unmounted); a late reset answer must not navigate.
++  const left = useRef<boolean>(false);
 +
    const t = useTranslations("passkey");
 +  const tRecovery = useTranslations("bosRecovery");
    const router = useRouter();
    const runAction = useSettledAction();
  
-@@ -258,6 +284,76 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -52,6 +84,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+   const releaseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+ 
+   useEffect(() => {
++    left.current = false;
+     runCeremony();
+ 
+     // Safari can restore the page from the back/forward cache after it navigated away,
+@@ -66,6 +99,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+     // Leaving the page any way (Use Password, Back, navigation) aborts the ceremony.
+     // Under strict mode the first run is aborted here before it reaches the prompt.
+     return () => {
++      left.current = true;
+       window.removeEventListener("pageshow", onPageShow);
+       abortCeremony();
+     };
+@@ -113,6 +147,10 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+           ceremony.current = null;
+           setLoading(false);
+         }
++        if (isCurrent() && navigating) {
++          verifiedRef.current = true;
++          setVerified(true);
++        }
+       }
+     })();
+   }
+@@ -127,6 +165,9 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+     clearTimeout(releaseTimer.current);
+     ceremony.current = null;
+     setLoading(false);
++    // the page stayed (an external redirect that did not unload it, or back/forward cache)
++    verifiedRef.current = false;
++    setVerified(false);
+   }
+ 
+   async function requestChallenge(report: ReportError): Promise<any> {
+@@ -258,6 +299,83 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
      }
    }
  
@@ -237,6 +280,9 @@ index 4e2fdf5..dcddd33 100644
 +  const showForgotPassword = !!recovery?.loginSettings && !recovery.loginSettings.hidePasswordReset && !!recovery.loginName;
 +
 +  function continueWithPassword() {
++    if (verifiedRef.current || resetRequest.current) {
++      return;
++    }
 +    // Close the open passkey prompt now, not only once the next page unmounts this one.
 +    abortCeremony();
 +    const params = new URLSearchParams();
@@ -264,7 +310,7 @@ index 4e2fdf5..dcddd33 100644
 +  // Same request and next step as Forgot password? on the password step.
 +  async function forgotPassword() {
 +    const resetLoginName = recovery?.loginName;
-+    if (!resetLoginName || resetRequest.current) {
++    if (!resetLoginName || resetRequest.current || verifiedRef.current) {
 +      return;
 +    }
 +    const resetOrganization = recovery?.organization ?? organization;
@@ -280,6 +326,10 @@ index 4e2fdf5..dcddd33 100644
 +      defaultOrganization: recovery?.defaultOrganization,
 +      requestId,
 +    }).catch(() => ({ error: tRecovery("couldNotSendResetLink") }));
++
++    if (left.current) {
++      return;
++    }
 +
 +    if (response && "error" in response && response.error) {
 +      resetRequest.current = false;
@@ -306,7 +356,7 @@ index 4e2fdf5..dcddd33 100644
    return (
      <div className="bos-stack">
        {error && (
-@@ -267,47 +363,12 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -267,47 +385,12 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
          </div>
        )}
        <div className="bos-step-actions">
@@ -356,7 +406,7 @@ index 4e2fdf5..dcddd33 100644
            onClick={() => {
              runCeremony();
            }}
-@@ -316,6 +377,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -316,6 +399,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
            {loading && <Spinner className="h-5 w-5" />} <Translated i18nKey="verify.submit" namespace="passkey" />
          </Button>
        </div>
@@ -366,7 +416,7 @@ index 4e2fdf5..dcddd33 100644
 +            <button
 +              type="button"
 +              className="bos-link bos-link--plain"
-+              disabled={resetting}
++              disabled={resetting || verified}
 +              onClick={continueWithPassword}
 +              data-testid="password-button"
 +            >
@@ -377,7 +427,7 @@ index 4e2fdf5..dcddd33 100644
 +            <button
 +              type="button"
 +              className="bos-link bos-link--plain"
-+              disabled={resetting}
++              disabled={resetting || verified}
 +              onClick={() => {
 +                void forgotPassword();
 +              }}
