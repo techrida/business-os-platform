@@ -26,11 +26,19 @@ export type MyProfile = z.infer<typeof MyProfileSchema>;
 
 const PersonNamePart = z.string().trim().min(1).max(200);
 
+/** ZITADEL v4.20.8 caps a display name at 200 characters (user.proto SetHumanProfile.display_name). */
+const DISPLAY_NAME_MAX = 200;
+
 /** Body of `PUT /v1/me/profile/name`. The display name becomes `${givenName} ${familyName}`, as invitations set it. */
-export const UpdateMyNameSchema = z.object({
-  givenName: PersonNamePart,
-  familyName: PersonNamePart,
-});
+export const UpdateMyNameSchema = z
+  .object({
+    givenName: PersonNamePart,
+    familyName: PersonNamePart,
+  })
+  .refine((n) => n.givenName.length + 1 + n.familyName.length <= DISPLAY_NAME_MAX, {
+    message: `first and last name together may be at most ${DISPLAY_NAME_MAX - 1} characters`,
+    path: ['familyName'],
+  });
 export type UpdateMyName = z.infer<typeof UpdateMyNameSchema>;
 
 /** A named WebAuthn credential: a passkey or a security key. ZITADEL v4.20.8 cannot rename one. */
