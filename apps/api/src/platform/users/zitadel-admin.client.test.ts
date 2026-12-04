@@ -866,3 +866,67 @@ describe('email links go to Login V2 (PROD-U18)', () => {
     ]);
   });
 });
+
+describe('own name (PROD-U34)', () => {
+  it('reads given, family and display name from GetUserByID', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        user: {
+          userId: 'u-1',
+          state: 'USER_STATE_ACTIVE',
+          details: { resourceOwner: 'o-1' },
+          human: {
+            profile: { givenName: 'Rich', familyName: 'Moneyworth', displayName: 'Rich M' },
+          },
+        },
+      },
+    });
+
+    await expect(client().getHumanName('u-1')).resolves.toEqual({
+      givenName: 'Rich',
+      familyName: 'Moneyworth',
+      displayName: 'Rich M',
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/GetUserByID', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('answers null for a user ZITADEL does not have, or one with no human profile', async () => {
+    answers.push({ status: 404, body: { code: 'not_found', message: 'User could not be found' } });
+    await expect(client().getHumanName('u-1')).resolves.toBeNull();
+    answers.push({
+      status: 200,
+      body: { user: { userId: 'u-1', machine: { name: 'bot' }, details: { resourceOwner: 'o-1' } } },
+    });
+    await expect(client().getHumanName('u-1')).resolves.toBeNull();
+  });
+
+  it('writes the profile names with UpdateHumanUser and nothing else of the user', async () => {
+    await client().updateHumanName('u-1', {
+      givenName: 'Rich',
+      familyName: 'Moneyworth',
+      displayName: 'Rich Moneyworth',
+    });
+
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/UpdateHumanUser',
+        body: {
+          userId: 'u-1',
+          profile: { givenName: 'Rich', familyName: 'Moneyworth', displayName: 'Rich Moneyworth' },
+        },
+      },
+    ]);
+    expect(sent[0]?.method).toBe('POST');
+  });
+
+  it('turns a refusal into a ZitadelHttpError with the status', async () => {
+    answers.push({ status: 400, body: { code: 'invalid_argument', message: 'bad' } });
+
+    await expect(
+      client().updateHumanName('u-1', { givenName: 'A', familyName: 'B', displayName: 'A B' }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
