@@ -14,7 +14,7 @@ import {
 } from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { HttpException } from '@nestjs/common';
+import { HttpException, Logger } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -258,6 +258,8 @@ describe('POST /v1/me/security/password', () => {
     ['DOMAIN-HuJf6 Password is too short', '400 password_policy'],
     ['DOMAIN-ZDLwA Password must contain symbol', '400 password_policy'],
     ['failed_precondition User is locked (COMMAND-JLK35)', '403 forbidden'],
+    ['failed_precondition Errors.User.Password.NotChanged (COMMAND-Aesh5)', '400 password_policy'],
+    ['failed_precondition Errors.User.Password.NotSet (COMMAND-3nJ4t)', '409 conflict'],
     ['internal something else', '503 unavailable'],
   ])('maps ZITADEL %j to %s', async (detail, expected) => {
     zitadel.failNextWrite = new ZitadelHttpError(ZITADEL_ENDPOINTS.setPassword, 400, detail);
@@ -531,6 +533,45 @@ describe('changes that overlap', () => {
       passkeys: [{ ...key('p-2') }],
       securityKeys: [],
       authenticatorApp: true,
+    });
+  });
+});
+
+describe('an audit write that fails after ZITADEL changed something', () => {
+  it('answers success and logs "audit missing" with the action and the person, never a password', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const failingAudit = { record: () => Promise.reject(new Error('audit down')) };
+    service = new MySecurityService(
+      db,
+      zitadel.asClient(),
+      failingAudit as unknown as AuditService,
+      new SqlUsersStore(db),
+      { OIDC_ISSUER: 'https://auth.bos.test' } as AppConfig,
+    );
+    zitadel.methods.get(sub)!.passkeys = [key('p-1')];
+    await as(() => service.removePasskey('p-1'));
+    await as(() =>
+      service.changePassword({ currentPassword: 'current-pw', newPassword: 'next-pw-123!' }),
+    );
+    expect(zitadel.methods.get(sub)?.passkeys).toEqual([]);
+    expect(zitadel.methods.get(sub)?.password).toBe('next-pw-123!');
+    const lines = JSON.stringify(logged.mock.calls);
+    logged.mockRestore();
+    expect(lines).toContain('audit missing');
+    expect(lines).toContain('users.mfa_removed');
+    expect(lines).toContain('users.password_changed');
+    expect(lines).toContain(userId);
+    expect(lines).not.toMatch(/current-pw|next-pw/);
+  });
+});
+
+describe('starting an app right after removing one', () => {
+  it('is not a false 409 while ZITADEL still lists the removed app', async () => {
+    zitadel.policy = { ...zitadel.policy, forceMfa: false };
+    zitadel.startLag();
+    await as(() => service.removeAuthenticatorApp());
+    await expect(as(() => service.startAuthenticatorApp({}))).resolves.toMatchObject({
+      secret: 'FAKESECRET',
     });
   });
 });

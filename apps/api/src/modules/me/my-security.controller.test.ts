@@ -2,6 +2,7 @@
 // need a recent sign-in, proved by the ID token in x-bos-id-token for the access token's own user, exactly as
 // approvals do (platform/auth/step-up.ts). The password change, the password link, verify and the read do not.
 import { HttpException } from '@nestjs/common';
+import { HEADERS_METADATA } from '@nestjs/common/constants';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthenticatedRequest } from '../../platform/auth/claims';
@@ -114,5 +115,19 @@ describe('step-up', () => {
     expect(service.changePassword).toHaveBeenCalled();
     expect(service.sendPasswordLink).toHaveBeenCalled();
     expect(service.verifyAuthenticatorApp).toHaveBeenCalled();
+  });
+});
+
+describe('caching', () => {
+  it('the read and the start answer, which holds the secret, are no-store', () => {
+    for (const route of [
+      MySecurityController.prototype.get,
+      MySecurityController.prototype.startAuthenticatorApp,
+    ]) {
+      expect(Reflect.getMetadata(HEADERS_METADATA, route)).toContainEqual({
+        name: 'Cache-Control',
+        value: 'no-store',
+      });
+    }
   });
 });

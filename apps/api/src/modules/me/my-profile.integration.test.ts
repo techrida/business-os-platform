@@ -58,15 +58,19 @@ const zitadel = {
   failRead: null as Error | null,
   failWrite: null as Error | null,
   writes: [] as Array<{ id: string; name: HumanName }>,
+  /** The next write applies at once but answers only when this settles: a slow answer from ZITADEL. */
+  holdNextAnswer: null as Promise<void> | null,
   getHumanName(id: string): Promise<HumanName | null> {
     if (this.failRead) return Promise.reject(this.failRead);
     return Promise.resolve(id === ZITADEL_ID ? this.name : null);
   },
-  updateHumanName(id: string, name: HumanName): Promise<void> {
-    if (this.failWrite) return Promise.reject(this.failWrite);
+  async updateHumanName(id: string, name: HumanName): Promise<void> {
+    if (this.failWrite) throw this.failWrite;
     this.writes.push({ id, name });
     this.name = name;
-    return Promise.resolve();
+    const hold = this.holdNextAnswer;
+    this.holdNextAnswer = null;
+    if (hold) await hold;
   },
 };
 const images = {
@@ -291,6 +295,23 @@ describe('PUT /v1/me/profile/name', () => {
     }
     expect(await displayNameOf(userId)).toBe('Rich Moneyworth');
     expect(await nameAudits(userId)).toEqual([]);
+  });
+
+  it('two saves at once end with the same name in ZITADEL and here', async () => {
+    let answer!: () => void;
+    zitadel.holdNextAnswer = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const first = asCaller(staff(), () =>
+      service.updateName({ givenName: 'Penny', familyName: 'Pincher' }),
+    );
+    await vi.waitFor(() => expect(zitadel.writes).toHaveLength(1));
+    const second = asCaller(staff(), () =>
+      service.updateName({ givenName: 'Rich', familyName: 'Ledgerton' }),
+    );
+    setTimeout(answer, 300);
+    await Promise.all([first, second]);
+    expect(await displayNameOf(userId)).toBe(zitadel.name?.displayName);
   });
 
   it('saving the same name again is a 200 with no new audit row', async () => {
