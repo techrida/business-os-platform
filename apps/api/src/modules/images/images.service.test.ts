@@ -158,12 +158,25 @@ describe('open', () => {
     expect(documents.openImage).toHaveBeenCalledWith(scope, id, '"v1"');
   });
 
-  it('is 403 for a portal caller and for no principal, without reading anything', async () => {
-    expect(await statusOf(service.open(portal, randomUUID()))).toBe(403);
+  it('is 403 for no principal, without reading anything', async () => {
     expect(await statusOf(service.open({ ...staff, principal: undefined }, randomUUID()))).toBe(
       403,
     );
     expect(documents.openImage).not.toHaveBeenCalled();
+  });
+
+  it('serves a portal caller only its own current picture: anything else is 404, the same as a missing one', async () => {
+    const handle = { notModified: true, etag: 'v1' };
+    documents.openImage.mockResolvedValue(handle);
+    const mine = addDoc('user_avatar', USER);
+    const someoneElses = addDoc('user_avatar', randomUUID());
+    pointers.set(key('user_avatar', USER), mine);
+    for (const id of [someoneElses, addDoc('customer_logo', randomUUID()), randomUUID()]) {
+      expect(await statusOf(service.open(portal, id))).toBe(404);
+    }
+    expect(documents.openImage).not.toHaveBeenCalled();
+    await expect(service.open(portal, mine)).resolves.toBe(handle);
+    expect(documents.openImage).toHaveBeenCalledWith(scope, mine, undefined);
   });
 });
 
@@ -582,11 +595,28 @@ describe('set: refusals', () => {
     expect(settings.getLocked).not.toHaveBeenCalled();
   });
 
-  it('is 403 for a portal caller, before the owner check', async () => {
-    expect(
-      await statusOf(service.set(portal, 'customer_logo', randomUUID(), { documentId: null })),
-    ).toBe(403);
+  it("is 403 for a portal caller on a logo or someone else's picture, before the owner check", async () => {
+    for (const [ownerType, ownerId] of [
+      ['customer_logo', randomUUID()],
+      ['vendor_logo', randomUUID()],
+      ['entity_logo', ORG],
+      ['user_avatar', randomUUID()],
+    ] as const) {
+      expect(
+        await statusOf(service.set(portal, ownerType, ownerId, { documentId: null })),
+        ownerType,
+      ).toBe(403);
+    }
     expect(documents.assertCanManage).not.toHaveBeenCalled();
+  });
+
+  it("takes a portal caller's own picture through the same owner check as staff", async () => {
+    pointers.set(key('user_avatar', USER), null);
+    const next = addDoc('user_avatar', USER);
+    await expect(service.set(portal, 'user_avatar', USER, { documentId: next })).resolves.toEqual({
+      documentId: next,
+    });
+    expect(documents.assertCanManage).toHaveBeenCalledWith(scope, 'user_avatar', USER);
   });
 
   it('is 404 for an unknown owner type or a malformed owner id, without the owner check', async () => {
@@ -781,12 +811,15 @@ describe('upload', () => {
     expect(documents.createAndReceiveUpload).not.toHaveBeenCalled();
   });
 
-  it('is 403 for a portal caller and 404 for an unknown owner type or bad id, before the owner check', async () => {
-    const portalReq = request();
-    expect(await statusOf(service.upload('customer_logo', randomUUID(), portalReq, portal))).toBe(
-      403,
-    );
-    untouched(portalReq.stream);
+  it('is 403 for a portal caller on anything but its own picture and 404 for an unknown owner type or bad id, before the owner check', async () => {
+    for (const [ownerType, ownerId] of [
+      ['customer_logo', randomUUID()],
+      ['user_avatar', randomUUID()],
+    ] as const) {
+      const portalReq = request();
+      expect(await statusOf(service.upload(ownerType, ownerId, portalReq, portal))).toBe(403);
+      untouched(portalReq.stream);
+    }
     for (const [ownerType, ownerId] of [
       ['payment_intake', randomUUID()],
       ['customer_logo', 'not-a-uuid'],
