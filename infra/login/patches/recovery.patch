@@ -156,7 +156,7 @@ index c4e448c..58baf56 100644
              login={false} // this sets the userVerificationRequirement to discouraged as its used as second factor
            />
 diff --git a/apps/login/src/components/login-passkey.tsx b/apps/login/src/components/login-passkey.tsx
-index 4e2fdf5..7f30766 100644
+index 4e2fdf5..6a3507e 100644
 --- a/apps/login/src/components/login-passkey.tsx
 +++ b/apps/login/src/components/login-passkey.tsx
 @@ -2,16 +2,19 @@
@@ -272,12 +272,13 @@ index 4e2fdf5..7f30766 100644
    }
  
    async function requestChallenge(report: ReportError): Promise<any> {
-@@ -258,6 +299,83 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -258,6 +299,84 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
      }
    }
  
 +  const showUsePassword = !!recovery?.loginSettings?.allowLocalAuthentication;
-+  const showForgotPassword = !!recovery?.loginSettings && !recovery.loginSettings.hidePasswordReset && !!recovery.loginName;
++  // A password set by email is only usable when the policy allows passwords.
++  const showForgotPassword = showUsePassword && !recovery?.loginSettings?.hidePasswordReset && !!recovery?.loginName;
 +
 +  function continueWithPassword() {
 +    if (verifiedRef.current || resetRequest.current) {
@@ -356,7 +357,7 @@ index 4e2fdf5..7f30766 100644
    return (
      <div className="bos-stack">
        {error && (
-@@ -267,47 +385,12 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -267,47 +386,12 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
          </div>
        )}
        <div className="bos-step-actions">
@@ -406,7 +407,7 @@ index 4e2fdf5..7f30766 100644
            onClick={() => {
              runCeremony();
            }}
-@@ -316,6 +399,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -316,6 +400,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
            {loading && <Spinner className="h-5 w-5" />} <Translated i18nKey="verify.submit" namespace="passkey" />
          </Button>
        </div>
