@@ -212,14 +212,17 @@ describe('user_avatar', () => {
     expect(await mayUpload(staff(SELF, 'founder'), userAvatar, OTHER_USER)).toBe('allowed');
   });
 
-  it('no longer accepts documents.upload, even at all, and gives portal roles nothing', async () => {
+  it('no longer accepts documents.upload, even at all, and gives portal roles only their own picture', async () => {
     const uploader: Principal = {
       ...staff(SELF),
       grants: new Map<Permission, Scope>([['documents.upload', 'all']]),
     };
     expect(await mayUpload(uploader, userAvatar, SELF)).toBe('no_permission');
-    expect(await mayUpload(staff(SELF, 'customer_user'), userAvatar, SELF)).toBe('no_permission');
-    expect(await mayUpload(staff(SELF, 'vendor_user'), userAvatar, SELF)).toBe('no_permission');
+    // PROD-U45: scope own, so their own picture and nobody else's.
+    for (const role of ['customer_user', 'customer_admin', 'vendor_user'] as const) {
+      expect(await mayUpload(staff(SELF, role), userAvatar, SELF), role).toBe('allowed');
+      expect(await mayUpload(staff(SELF, role), userAvatar, OTHER_USER), role).toBe('out_of_scope');
+    }
   });
 
   it('is null (404) for a user not in the tenant or a malformed id, and asks no database for the latter', async () => {
