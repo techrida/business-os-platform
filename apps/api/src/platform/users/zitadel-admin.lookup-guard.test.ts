@@ -84,6 +84,17 @@ describe('the internal route refuses a service name that resolves to a public ad
     expect(seen).toEqual([]);
   });
 
+  it('refuses the security calls the same way, before a password leaves the process (PROD-U34)', async () => {
+    dnsAnswer.addresses = [{ address: '93.184.216.34', family: 4 }];
+    await expect(client().changePassword('u-1', 'old', 'new')).rejects.toThrow(
+      /zitadel-api resolved to a public address/,
+    );
+    await expect(client().signInPolicy('o-1')).rejects.toThrow(
+      /zitadel-api resolved to a public address/,
+    );
+    expect(seen).toEqual([]);
+  });
+
   it('refuses when any one of the answers is public', async () => {
     dnsAnswer.addresses = [
       { address: '127.0.0.1', family: 4 },

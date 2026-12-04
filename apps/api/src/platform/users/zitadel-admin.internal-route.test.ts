@@ -81,6 +81,42 @@ describe('ZitadelAdminClient on the internal route (ZITADEL_HOST_HEADER set)', (
     });
   });
 
+  it('links the passkey page on the public auth host, never the internal address (PROD-U34)', () => {
+    expect(client().addKeyPageUrl('passkey', 'a@x.test', 'o-1')).toBe(
+      `https://${PUBLIC_HOST}/ui/v2/login/passkey/set?loginName=a%40x.test&organization=o-1`,
+    );
+  });
+
+  it('reads the login policy as the org on the internal route, with the public Host (PROD-U34)', async () => {
+    reply = (res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ policy: { forceMfa: true } }));
+    };
+    await expect(client().signInPolicy('o-1')).resolves.toMatchObject({ forceMfa: true });
+    expect(seen[0]?.method).toBe('GET');
+    expect(seen[0]?.url).toBe(ZITADEL_ENDPOINTS.orgLoginPolicy);
+    expect(seen[0]?.headers.host).toBe(PUBLIC_HOST);
+    expect(seen[0]?.headers['x-zitadel-orgid']).toBe('o-1');
+  });
+
+  it('keeps both passwords out of a refused password change (PROD-U34)', async () => {
+    reply = (res) => {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          code: 'invalid_argument',
+          message: 'Password is invalid (COMMAND-3M0fs)',
+        }),
+      );
+    };
+    const error = await client()
+      .changePassword('u-1', 'old-secret-value', 'new-secret-value')
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ path: ZITADEL_ENDPOINTS.setPassword, status: 400 });
+    expect((error as Error).message).not.toMatch(/old-secret-value|new-secret-value/);
+    expect((error as Error).message).not.toContain(PAT);
+  });
+
   it('sends the public Host, X-Forwarded-Proto https and the bearer token to the internal address', async () => {
     await expect(client().findOrganizationByName('Acme [p-1]')).resolves.toBe('o-1');
 

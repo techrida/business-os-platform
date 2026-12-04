@@ -29,7 +29,7 @@ const SRC_DIR = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const ALLOWED: readonly { file: string; fn: string }[] = [];
 
 const NETWORK =
-  /\bfetch\s*\(|\baxios\b|\bhttps?\s*\.\s*(?:request|get)\s*\(|\b(?:zitadel|Zitadel)(?:Client|Admin|AdminClient|Api)?\s*\.\s*\w+\s*\(|\.\s*(?:getUser|listUsers|listGrants|createHuman|setGrants|sendInviteCode|sendPasswordReset|deactivateUser|reactivateUser|deleteUser|lockUser|unlockUser|ensureOrgLockoutPolicy|ensureOrgLoginPolicy|getHumanName|updateHumanName)\s*\(|\bwithTx\s*\(/g;
+  /\bfetch\s*\(|\baxios\b|\bhttps?\s*\.\s*(?:request|get)\s*\(|\b(?:zitadel|Zitadel)(?:Client|Admin|AdminClient|Api)?\s*\.\s*\w+\s*\(|\.\s*(?:getUser|listUsers|listGrants|createHuman|setGrants|sendInviteCode|sendPasswordReset|deactivateUser|reactivateUser|deleteUser|lockUser|unlockUser|ensureOrgLockoutPolicy|ensureOrgLoginPolicy|getHumanName|updateHumanName|listSecondFactors|listPasskeys|hasPassword|signInPolicy|changePassword|registerTotp|verifyTotp|removeTotp|removeSecurityKey|removePasskey)\s*\(|\bwithTx\s*\(/g;
 
 function isTest(name: string): boolean {
   return /\.(test|spec)\.ts$/.test(name);
