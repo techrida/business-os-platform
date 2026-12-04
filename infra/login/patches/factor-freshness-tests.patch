@@ -100,10 +100,10 @@ index b9127b0..dbed55a 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/actions/idp-intent.test.ts b/apps/login/src/lib/actions/idp-intent.test.ts
-index f8bdac4..7547150 100644
+index f8bdac4..b28b6fd 100644
 --- a/apps/login/src/lib/actions/idp-intent.test.ts
 +++ b/apps/login/src/lib/actions/idp-intent.test.ts
-@@ -843,6 +843,48 @@ describe("processIDPCallback", () => {
+@@ -843,6 +843,69 @@ describe("processIDPCallback", () => {
        expect(result.redirect).toBe("https://app.example.com/success");
      });
  
@@ -147,6 +147,27 @@ index f8bdac4..7547150 100644
 +
 +      expect(mockAddIDPLink).toHaveBeenCalled();
 +      expect(result.redirect).toBe("https://app.example.com/success");
++    });
++
++    test("should refuse linking for an old password sign-in of a passkey owner without a second factor", async () => {
++      const now = Math.floor(Date.now() / 1000);
++      const old = { seconds: BigInt(now - 400), nanos: 0 };
++      mockGetSession.mockResolvedValue({
++        session: {
++          factors: { user: { id: "user123" }, password: { verifiedAt: old } },
++          expirationDate: { seconds: BigInt(now + 3600), nanos: 0 },
++        },
++      });
++      mockListAuthenticationMethodTypes.mockResolvedValue({
++        authMethodTypes: [AuthenticationMethodType.PASSWORD, AuthenticationMethodType.PASSKEY],
++      });
++      mockGetLoginSettings.mockResolvedValue({ forceMfa: true });
++      mockGetIDPByID.mockResolvedValue(linkingAllowedIdp);
++
++      const result = await processIDPCallback(linkParams);
++
++      expect(result.redirect).toBe("/idp/google/linking-failed?error=sign_in_again");
++      expect(mockAddIDPLink).not.toHaveBeenCalled();
 +    });
 +
      test("should return error redirect when linking fails", async () => {
@@ -367,7 +388,7 @@ index d9c9c61..240be93 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/server/setup-freshness.test.ts b/apps/login/src/lib/server/setup-freshness.test.ts
-index 03e3aed..55a4ee2 100644
+index 03e3aed..66f9107 100644
 --- a/apps/login/src/lib/server/setup-freshness.test.ts
 +++ b/apps/login/src/lib/server/setup-freshness.test.ts
 @@ -25,13 +25,24 @@ vi.mock("@/lib/server/session", () => ({
@@ -415,7 +436,7 @@ index 03e3aed..55a4ee2 100644
    test("setupReturnPath leaves another user's sign-in on its default way", async () => {
      mockCookies.has.mockReturnValue(true);
      mockCookies.get.mockReturnValue({ value: createSetupReturn("passkey", "user-1", "binding-1") });
-@@ -165,3 +189,198 @@ describe("setup return marker", () => {
+@@ -165,3 +189,238 @@ describe("setup return marker", () => {
      expect(loadMostRecentSession).not.toHaveBeenCalled();
    });
  });
@@ -457,7 +478,18 @@ index 03e3aed..55a4ee2 100644
 +  // the login sends a password sign-in without a second factor to the forced first setup, even when a passkey exists
 +  test("does not ask a password sign-in of a passkey owner during forced first setup", async () => {
 +    methods(PASSWORD, PASSKEY);
-+    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1" })).resolves.toBe(false);
++    await expect(
++      needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1", adding: TOTP }),
++    ).resolves.toBe(false);
++  });
++
++  // the forced setup asks for a second factor, not for a provider link
++  test.each([
++    ["a password-only account", [PASSWORD]],
++    ["a passkey owner without a second factor", [PASSWORD, PASSKEY]],
++  ])("asks an old sign-in of %s to link a provider, even during forced first setup", async (_name, authMethodTypes) => {
++    methods(...authMethodTypes);
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1" })).resolves.toBe(true);
 +  });
 +
 +  test("does not ask a sign-in from the last 5 minutes, and does not look the account up", async () => {
@@ -478,7 +510,9 @@ index 03e3aed..55a4ee2 100644
 +    methods(PASSWORD);
 +    vi.mocked(getLoginSettings).mockResolvedValue(settings as any);
 +    const longAgo = { factors: { user, password: { verifiedAt: at(3600) } } } as any;
-+    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: longAgo, userId: "user-1" })).resolves.toBe(false);
++    await expect(
++      needsRecentSignInToAddFactor({ serviceConfig, session: longAgo, userId: "user-1", adding: TOTP }),
++    ).resolves.toBe(false);
 +    expect(getLoginSettings).toHaveBeenCalledWith({ serviceConfig, organization: "org-1" });
 +  });
 +
@@ -575,7 +609,7 @@ index 03e3aed..55a4ee2 100644
 +
 +  test("names the challenge the code's registration signs, for this user and browser, once", async () => {
 +    await rememberCodeRegistration(options("chal-1"), "user-1");
-+    expect(setBrowserCookie).toHaveBeenCalledWith("bosPasskeyCode-user-1", expect.any(String), 600);
++    expect(setBrowserCookie).toHaveBeenCalledWith(expect.stringMatching(/^bosPasskeyCode-[0-9a-f]{16}$/), expect.any(String), 600);
 +
 +    await expect(isCodeRegistration(credential("chal-1"), "user-1")).resolves.toBe(true);
 +    await expect(isCodeRegistration(credential("chal-1"), "user-1")).resolves.toBe(false);
@@ -584,12 +618,39 @@ index 03e3aed..55a4ee2 100644
 +  test.each([
 +    ["a credential for another challenge (a registration started from a session)", "chal-2", "user-1", "binding-1"],
 +    ["another user", "chal-1", "user-2", "binding-1"],
-+    ["another browser", "chal-1", "user-1", "binding-2"],
 +  ])("does not name %s", async (_name, challenge, userId, bindingId) => {
 +    await rememberCodeRegistration(options("chal-1"), "user-1");
 +    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: bindingId } as any);
 +
 +    await expect(isCodeRegistration(credential(challenge), userId)).resolves.toBe(false);
++  });
++
++  test("works for user ids that are not cookie-name safe", async () => {
++    await rememberCodeRegistration(options("chal-1"), "staff=7; x");
++    const [name] = vi.mocked(setBrowserCookie).mock.calls[0];
++    expect(name).toMatch(/^bosPasskeyCode-[0-9a-f]{16}$/);
++    await expect(isCodeRegistration(credential("chal-1"), "staff=7; x")).resolves.toBe(true);
++  });
++
++  // a fresh browser gets its binding id with its first response, so two tabs started at once would hold different ones
++  test("does not depend on the browser binding id", async () => {
++    vi.mocked(getOrSetBindingId).mockResolvedValueOnce("binding-a").mockResolvedValueOnce("binding-b");
++    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-b" } as any);
++    await rememberCodeRegistration(options("chal-a"), "user-a");
++    await rememberCodeRegistration(options("chal-b"), "user-b");
++
++    await expect(isCodeRegistration(credential("chal-a"), "user-a")).resolves.toBe(true);
++  });
++
++  // ZITADEL's Go decoder matches JSON field names case-insensitively, so client data naming the challenge twice
++  // could check one challenge here and another there
++  test.each([
++    ["a second challenge under another case", `{"type":"webauthn.create","challenge":"chal-1","Challenge":"chal-2"}`],
++    ["a challenge only under another case", `{"type":"webauthn.create","CHALLENGE":"chal-1"}`],
++  ])("refuses client data with %s", async (_name, json) => {
++    await rememberCodeRegistration(options("chal-1"), "user-1");
++    const cred = { response: { clientDataJSON: Buffer.from(json).toString("base64url") } };
++    await expect(isCodeRegistration(cred, "user-1")).resolves.toBe(false);
 +  });
 +
 +  test("keeps another account's registration in the same browser", async () => {
