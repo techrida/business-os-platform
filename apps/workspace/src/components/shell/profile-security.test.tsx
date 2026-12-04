@@ -166,7 +166,16 @@ describe('password', () => {
     expect(call('/api/me/security/password')).toBeUndefined();
   });
 
-  it('puts a wrong current password and a weak new one on their own fields', async () => {
+  /** The field's own reserved message line: the element its input names in `aria-describedby`. */
+  function messageLine(label: string): string {
+    const ids = input(label).getAttribute('aria-describedby')?.split(' ') ?? [];
+    const line = ids
+      .map((id) => document.getElementById(id))
+      .find((el) => el?.hasAttribute('data-message'));
+    return line?.textContent ?? '';
+  }
+
+  it('puts a wrong current password and a weak new one on their own fields, and toasts them too', async () => {
     await show();
     await click(button('Change password'));
     await fill(input('Current password'), 'nope');
@@ -178,7 +187,8 @@ describe('password', () => {
     await click(button('Save password'));
     await settle();
     expect(input('Current password').getAttribute('aria-invalid')).toBe('true');
-    expect(section().textContent).toContain('The current password is not right.');
+    expect(messageLine('Current password')).toBe('The current password is not right.');
+    expect(seen.toast.error).toHaveBeenLastCalledWith('The current password is not right.');
 
     fetchMock.mockImplementationOnce(() =>
       Promise.resolve(refused(400, 'password_policy', 'Use at least 12 characters.')),
@@ -186,7 +196,9 @@ describe('password', () => {
     await click(button('Save password'));
     await settle();
     expect(input('New password').getAttribute('aria-invalid')).toBe('true');
-    expect(section().textContent).toContain('Use at least 12 characters.');
+    expect(messageLine('New password')).toBe('Use at least 12 characters.');
+    expect(input('Current password').getAttribute('aria-invalid')).toBeNull();
+    expect(seen.toast.error).toHaveBeenLastCalledWith('Use at least 12 characters.');
   });
 
   it('emails a set-password link to someone with no password', async () => {
