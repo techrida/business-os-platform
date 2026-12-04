@@ -521,9 +521,10 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
       onDone();
       return;
     }
+    // A field the server refused gets the message on its own line as well as the toast.
     if (result.code === 'current_password_wrong') setErrors({ current: result.message });
     else if (result.code === 'password_policy') setErrors({ next: result.message });
-    else toast.error(result.message);
+    toast.error(result.message);
   }
 
   return (
