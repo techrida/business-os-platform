@@ -231,14 +231,28 @@ describe('authenticator app', () => {
     expect(section().querySelector('[data-testid="authenticator-setup"]')).not.toBeNull();
   });
 
-  it('shows the app as on after the code is verified, without re-reading the lagging list', async () => {
-    await show({ authenticatorApp: false });
+  it('shows the app as on after the code is verified, then reads the flags again, so a key it freed can go', async () => {
+    await show({
+      authenticatorApp: false,
+      authenticatorAppRemovable: false,
+      securityKeys: [{ id: 'u2f-1', name: 'Blue key', removable: false }],
+      policy: { ...BASE.policy, forceMfa: true },
+    });
+    expect(button('Remove security key Blue key').getAttribute('aria-disabled')).toBe('true');
     await click(button('Set up'));
+    // The API's read includes its own recent changes, so it already knows about the new app.
+    security = {
+      ...security,
+      authenticatorApp: true,
+      authenticatorAppRemovable: true,
+      securityKeys: [{ id: 'u2f-1', name: 'Blue key', removable: true }],
+    };
     await click(button('Fake verified'));
     await settle();
     expect(section().querySelector('[data-testid="authenticator-setup"]')).toBeNull();
     expect(section().textContent).toContain('On');
-    expect(securityReads()).toHaveLength(1);
+    expect(securityReads()).toHaveLength(2);
+    expect(button('Remove security key Blue key').getAttribute('aria-disabled')).toBeNull();
   });
 
   it('offers no Set up when the organisation does not allow authenticator apps', async () => {
@@ -255,13 +269,14 @@ describe('authenticator app', () => {
     const confirm = document.querySelector('[role="dialog"]');
     expect(confirm?.textContent).toContain('Remove your authenticator app?');
     expect(call('/api/me/security/authenticator-app')).toBeUndefined();
+    security = { ...security, authenticatorApp: false, authenticatorAppRemovable: false };
     await click(button('Remove app'));
     await settle();
     expect(call('/api/me/security/authenticator-app')?.[1]?.method).toBe('DELETE');
     expect(seen.toast.success).toHaveBeenCalledWith('Authenticator app removed');
-    // ZITADEL's lists lag after a write: the row follows the removal, not an immediate re-read.
-    expect(securityReads()).toHaveLength(1);
+    // The row follows the removal at once; the flags of what is left are read again.
     expect(section().textContent).toContain('Not set up');
+    expect(securityReads()).toHaveLength(2);
   });
 
   it('keeps Remove focusable but blocked, with the reason, when the API says the app is not removable', async () => {
@@ -315,13 +330,22 @@ describe('authenticator app', () => {
 });
 
 describe('passkeys and security keys', () => {
-  it('drops a removed passkey from the list at once, without re-reading the lagging list', async () => {
-    await show();
+  it('drops a removed passkey from the list at once, then reads the flags of the rest again', async () => {
+    await show({
+      hasPassword: false,
+      passkeys: [
+        { id: 'pk-1', name: 'Work laptop', removable: true },
+        { id: 'pk-2', name: 'Phone', removable: true },
+      ],
+    });
+    // Without a password, the passkey left is now the only way in.
+    security = { ...security, passkeys: [{ id: 'pk-2', name: 'Phone', removable: false }] };
     await click(button('Remove passkey Work laptop'));
     await click(button('Remove passkey'));
     await settle();
     expect(section().textContent).not.toContain('Work laptop');
-    expect(securityReads()).toHaveLength(1);
+    expect(securityReads()).toHaveLength(2);
+    expect(button('Remove passkey Phone').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('trims the name the browser gave a key', async () => {
