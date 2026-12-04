@@ -1071,3 +1071,84 @@ describe('POST /v1/images/:ownerType/:ownerId', () => {
     expect(queue.add).not.toHaveBeenCalled();
   });
 });
+
+describe('own picture while people may not change it (PROD-U34, users.self_profile_edit off)', () => {
+  // The setting is per entity: switched off on the second entity only, so the other cases keep the default.
+  let person: Tenant;
+  const asPerson = () => staff(person, 'sales', entityA2);
+  const lockedCode = (call: Promise<unknown>) =>
+    call.then(
+      () => 'resolved',
+      (e: unknown) =>
+        e instanceof HttpException
+          ? `${e.getStatus()} ${(e.getResponse() as { code?: string }).code}`
+          : String(e),
+    );
+
+  beforeAll(async () => {
+    await withTx(
+      db,
+      { tenantId: a.tenantId, organizationId: entityA2 },
+      systemActor('test'),
+      (tx) => settings.set(tx, 'users.self_profile_edit', false),
+    );
+  });
+
+  beforeEach(async () => {
+    const { userId } = await createStaffUser(pool, {
+      tenantId: a.tenantId,
+      organizationId: a.organizationId,
+      idpOrgId: a.idpOrgId,
+    });
+    person = { ...a, userId };
+  });
+
+  it('two concurrent first uploads: exactly one becomes the picture, the other is 403 and its file removed', async () => {
+    const results = await Promise.all([
+      lockedCode(postAs(asPerson(), 'user_avatar', person.userId, pngHeaders())),
+      lockedCode(postAs(asPerson(), 'user_avatar', person.userId, pngHeaders())),
+    ]);
+    expect(results.sort()).toEqual(['403 profile_locked', 'resolved']);
+    const { rows } = await pool.query<{ id: string; removed_at: Date | null }>(
+      'SELECT id, removed_at FROM app.documents WHERE owner_type = $1 AND owner_id = $2',
+      ['user_avatar', person.userId],
+    );
+    expect(rows).toHaveLength(2);
+    const live = rows.filter((r) => r.removed_at === null);
+    expect(live).toHaveLength(1);
+    expect(await avatarOf(person.userId)).toBe(live[0]?.id);
+  });
+
+  it('refuses a second picture and a removal, leaving the first in place', async () => {
+    const first = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    expect(await lockedCode(postAs(asPerson(), 'user_avatar', person.userId, pngHeaders()))).toBe(
+      '403 profile_locked',
+    );
+    expect(
+      await lockedCode(putAs(asPerson(), 'user_avatar', person.userId, { documentId: null })),
+    ).toBe('403 profile_locked');
+    expect(await avatarOf(person.userId)).toBe(first.documentId);
+  });
+
+  it('a picture the scan refused does not use up the one picture', async () => {
+    const first = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    await withTx(db, a, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.document_versions SET status = 'infected' WHERE document_id = ${first.documentId}`,
+      ),
+    );
+    const second = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    expect(await avatarOf(person.userId)).toBe(second.documentId);
+    expect(await removedAt(first.documentId)).toBeInstanceOf(Date);
+  });
+
+  it('a Founder (scope all) still changes and removes the picture', async () => {
+    await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    const founder = staff(a, 'founder', entityA2);
+    const replaced = await postAs(founder, 'user_avatar', person.userId, pngHeaders());
+    expect(await avatarOf(person.userId)).toBe(replaced.documentId);
+    await expect(
+      putAs(founder, 'user_avatar', person.userId, { documentId: null }),
+    ).resolves.toEqual({ documentId: null });
+  });
+});
