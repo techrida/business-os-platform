@@ -1691,6 +1691,27 @@ describe('A close the system makes signs the person out of every workspace and p
     expect(signOuts.signedOut).toEqual([]);
   });
 
+  it('a lock whose second read fails is left for the next pass, and nobody is signed out on a guess', async () => {
+    zitadel.users.set(
+      'z1',
+      zUser('z1', { status: 'inactive', locked: true, changedAt: new Date(Date.now() - 60_000) }),
+    );
+    const realGetUser = zitadel.getUser.bind(zitadel);
+    let reads = 0;
+    vi.spyOn(zitadel, 'getUser').mockImplementation(async (id) => {
+      reads += 1;
+      if (reads === 2) throw new Error('zitadel down');
+      return realGetUser(id);
+    });
+    const warns = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]?.status).toBe('active');
+    expect(signOuts.signedOut).toEqual([]);
+    warns.mockRestore();
+  });
+
   it('a failed sign-out still writes the close; the API already refuses the person', async () => {
     signOuts.failNext = new Error('valkey down');
     zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
