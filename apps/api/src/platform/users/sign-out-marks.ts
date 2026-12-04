@@ -4,7 +4,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { signOutMarkKey } from '@bos/contracts';
-import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  Injectable,
+  type OnApplicationShutdown,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Redis, type RedisOptions } from 'ioredis';
 
 import { AppConfig } from '../config/config';
@@ -16,6 +20,24 @@ export const SIGN_OUT_TIMEOUT_MS = 2_000;
 export abstract class SignOutMarks {
   /** Signs the person out of every workspace and portal session they hold now. Throws when Valkey does not confirm. */
   abstract signOutEverywhere(zitadelUserId: string): Promise<void>;
+}
+
+/**
+ * Signs the person out everywhere before they are reopened (unlock, reactivate, a resolved identity review, a portal
+ * colleague enabled), so no session from before they were shut out comes back with them, even when the sign-out at
+ * shut-out time failed. Throws 503 when it fails: the caller has changed nothing yet, and a retry does it again.
+ */
+export async function signOutBeforeReopen(
+  signOuts: SignOutMarks,
+  zitadelUserId: string,
+): Promise<void> {
+  try {
+    await signOuts.signOutEverywhere(zitadelUserId);
+  } catch {
+    throw new ServiceUnavailableException(
+      'Their old sessions could not be ended, so they were not reopened. Try again.',
+    );
+  }
 }
 
 @Injectable()

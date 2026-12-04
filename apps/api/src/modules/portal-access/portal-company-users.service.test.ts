@@ -4,7 +4,12 @@ import {
   type Scope,
   type PortalCompanyUser,
 } from '@bos/contracts';
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
@@ -246,6 +251,21 @@ describe('company user management', () => {
   it('signs a disabled colleague out of every portal session (PROD-U37)', async () => {
     await service.update(colleague.dto.id, { status: 'disabled' });
     expect(signOuts.signedOut).toEqual([colleague.zitadelUserId]);
+  });
+
+  it('signs an enabled colleague out before ZITADEL reopens them, and enables nobody when that fails', async () => {
+    const disabled = { ...colleague, status: 'inactive' as const };
+    records = [admin, disabled];
+    z.users.get(colleague.zitadelUserId)!.status = 'inactive';
+    signOuts.failNext = new Error('Command timed out');
+    await expect(service.update(colleague.dto.id, { status: 'active' })).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(z.statusCalls).toEqual([]);
+
+    await service.update(colleague.dto.id, { status: 'active' });
+    expect(signOuts.signedOut).toEqual([colleague.zitadelUserId]);
+    expect(z.statusCalls).toEqual(['reactivate:z-colleague']);
   });
 
   it('signs nobody out for a role change alone', async () => {

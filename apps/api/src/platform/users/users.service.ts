@@ -20,7 +20,7 @@ import { AuditService } from '../audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { type Actor, READ_ONLY, type TxOptions, type TxScope, withTx } from '../db/tx';
 import { deleteOpenInvite, inviteAccepted, isOpenInvite, wasCancelled } from './open-invite';
-import { SignOutMarks } from './sign-out-marks';
+import { SignOutMarks, signOutBeforeReopen } from './sign-out-marks';
 import { type InvitedUser, type InviteInput, type ResolvedUser, UserMirror } from './user-mirror';
 import {
   assertFounderLeaseHeld,
@@ -548,6 +548,8 @@ export class UsersService extends UserDirectory {
     // ZITADEL (the user and the grants) is read and validated first, with no transaction open. An unreadable answer is
     // a 503 and the flag stays set.
     const plan = await this.mirror.prepareResolve(target.org, target.user);
+    // The resolve may reopen the person (ZITADEL holds them active).
+    await signOutBeforeReopen(this.signOuts, target.user.zitadelUserId);
 
     // One transaction: the same flag must still be pending, then the mirror update, the flag clear and the audit commit
     // together. A flag that changed meanwhile is a 409.

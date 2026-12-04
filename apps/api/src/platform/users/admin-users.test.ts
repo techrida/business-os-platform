@@ -2353,12 +2353,38 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
     },
   );
 
-  it('unlock and reactivate sign nobody out', async () => {
+  it('unlock and reactivate sign the person out before ZITADEL reopens them, so no old session comes back', async () => {
     addUser(STAFF, { status: 'inactive', lockReason: 'admin' });
     addUser(SECOND_FOUNDER, { status: 'inactive' });
+    const order: string[] = [];
+    const signOut = signOuts.signOutEverywhere.bind(signOuts);
+    vi.spyOn(signOuts, 'signOutEverywhere').mockImplementation((id: string) => {
+      order.push(`signOut:${id}`);
+      return signOut(id);
+    });
+    const unlock = zitadel.unlockUser.bind(zitadel);
+    vi.spyOn(zitadel, 'unlockUser').mockImplementation((id: string) => {
+      order.push(`unlock:${id}`);
+      return unlock(id);
+    });
     expect(await act('unlock', STAFF)).toBeNull();
+    expect(order).toEqual([`signOut:z-${STAFF}`, `unlock:z-${STAFF}`]);
     expect(await act('reactivate', SECOND_FOUNDER)).toBeNull();
-    expect(signOuts.signedOut).toEqual([]);
+    expect(signOuts.signedOut).toEqual([`z-${STAFF}`, `z-${SECOND_FOUNDER}`]);
+  });
+
+  it('refuses to reopen with 503, changing nothing, when the old sessions cannot be ended', async () => {
+    addUser(STAFF, { status: 'inactive', lockReason: 'admin' });
+    signOuts.failNext = new Error('Command timed out');
+
+    const error = await act('unlock', STAFF);
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect((error as Error).message).toBe(
+      'Their old sessions could not be ended, so they were not reopened. Try again.',
+    );
+    expect(zitadel.statusCalls).toEqual([]);
+    expect(store.users.find((u) => u.id === STAFF)).toMatchObject({ lockReason: 'admin' });
   });
 
   it('signs nobody out on a ZITADEL refusal, and signs the person out when an outage closes them', async () => {

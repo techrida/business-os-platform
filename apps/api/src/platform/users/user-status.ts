@@ -50,7 +50,7 @@ import {
   recordFounderRemoval,
   withFounderRemovalLease,
 } from './identity-reconcile';
-import { SignOutMarks } from './sign-out-marks';
+import { SignOutMarks, signOutBeforeReopen } from './sign-out-marks';
 import { holdsFounder, soleFounderEntities } from './user-mirror';
 import { type UserLock, type UserRow, UsersStore } from './users.store';
 import {
@@ -276,6 +276,7 @@ export class UserStatusService {
       // A service (machine) user never signs in, so it has no method either; it is never an invitation.
       (await this.zitadel.getUser(target.zitadelUserId))?.machine !== true;
 
+    if (!plan.removesAccess) await signOutBeforeReopen(this.signOuts, target.zitadelUserId);
     await this.runSteps(scope, actor, plan, target, action, removesFounder);
 
     try {

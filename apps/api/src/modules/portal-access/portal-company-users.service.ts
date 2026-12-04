@@ -12,7 +12,7 @@ import type { z } from 'zod';
 
 import { can } from '../../platform/authz/can';
 import { deleteOpenInvite, inviteAccepted } from '../../platform/users/open-invite';
-import { SignOutMarks } from '../../platform/users/sign-out-marks';
+import { SignOutMarks, signOutBeforeReopen } from '../../platform/users/sign-out-marks';
 import { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
 import { assertCustomerCaller } from '../portal/portal.caller';
 import { PortalAccessCaller, type PortalAccessCallerInfo } from './portal-access.caller';
@@ -201,6 +201,7 @@ export class PortalCompanyUsersService {
             : user.dto.role;
         let appliedStatus = current;
         const applyStatus = async () => {
+          if (status === 'active') await signOutBeforeReopen(this.signOuts, user.zitadelUserId);
           if (status !== remote.status) {
             if (status === 'inactive') await this.zitadel.deactivateUser(user.zitadelUserId);
             else await this.zitadel.reactivateUser(user.zitadelUserId);

@@ -2675,6 +2675,26 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     expect(rows).toHaveLength(1);
   }, 60_000);
 
+  it('signs the person out before a resolve can reopen them, and resolves nothing when that fails (PROD-U37)', async () => {
+    const f = await fixture('active');
+    const zitadel = zitadelFor(f, 'active');
+    const { mirror } = services(zitadel);
+    const signOuts = new FakeSignOutMarks();
+    const users = new UsersService(mirror, store, zitadel.asClient(), db, audit, signOuts);
+    await timedOutDeactivate(f, zitadel);
+
+    signOuts.failNext = new Error('Command timed out');
+    await expect(
+      users.resolveIdentityReview(f.scope, adminActor(f.adminId), f.userId),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
+      identityReviewRequired: true,
+    });
+
+    await users.resolveIdentityReview(f.scope, adminActor(f.adminId), f.userId);
+    expect(signOuts.signedOut).toEqual([f.zitadelUserId]);
+  }, 60_000);
+
   it('lists the flagged person with the reason and time of the flag, and drops them once resolved', async () => {
     const f = await fixture('active');
     const zitadel = zitadelFor(f, 'active');
