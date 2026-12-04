@@ -93,3 +93,94 @@
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-body);
 }
+
+.methods {
+  display: grid;
+}
+
+/* One sign-in method per row, divided by a hairline. */
+.method {
+  display: grid;
+  gap: 12px;
+  padding-block: 12px;
+}
+
+.method + .method {
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.methodHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.methodText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.methodTitle {
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body-small);
+}
+
+.methodStatus {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.methodActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  list-style: none;
+}
+
+.listItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 4px 4px 12px;
+}
+
+.listItem + .listItem {
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.itemName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+/* A Remove the API would refuse: muted, still focusable so its tooltip can say why. */
+.blocked,
+.blocked:hover {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.inlineForm {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}

@@ -186,7 +186,9 @@ function NameBlock({
   const [editing, setEditing] = useState(false);
   const [given, setGiven] = useState(profile.givenName);
   const [family, setFamily] = useState(profile.familyName);
-  const [errors, setErrors] = useState<{ given?: string | undefined; family?: string | undefined }>({});
+  const [errors, setErrors] = useState<{ given?: string | undefined; family?: string | undefined }>(
+    {},
+  );
   const [saving, setSaving] = useState(false);
 
   if (!editing) {
