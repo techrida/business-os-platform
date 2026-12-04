@@ -312,11 +312,27 @@ describe('attachDocumentAction', () => {
 
   it('words the 422 for a file of another case and says the file must be uploaded again', async () => {
     api.attachChecklistDocument.mockRejectedValueOnce(
-      apiError(422, 'unprocessable', 'documentId is not a document of this verification case'),
+      apiError(
+        422,
+        'document_not_in_case',
+        'documentId is not a document of this verification case',
+      ),
     );
     const res = await attachDocumentAction({ key: KEY }, attachForm());
     expect(res.error).toMatch(/does not belong to this case/);
     expect(res.reupload).toBe(true);
+    expect(res.reload).toBeUndefined();
+    expect(res.key).not.toBe(KEY);
+  });
+
+  it('names the expiry field for a missing expiry and keeps the uploaded file for the retry', async () => {
+    api.attachChecklistDocument.mockRejectedValueOnce(
+      apiError(422, 'expiry_required', 'tax_clearance needs expiresOn'),
+    );
+    const res = await attachDocumentAction({ key: KEY }, attachForm());
+    expect(res.error).toMatch(/expiry date/i);
+    expect(res.field).toBe('expiresOn');
+    expect(res.reupload).toBeUndefined();
     expect(res.reload).toBeUndefined();
     expect(res.key).not.toBe(KEY);
   });
