@@ -86,6 +86,62 @@ describe('ZitadelClient request shapes', () => {
     });
   });
 
+  it('refuses a created app whose answer carries no client secret', async () => {
+    const { transport } = recording({
+      [ENDPOINTS.createApp]: { applicationId: 'a1', oidcConfiguration: { clientId: 'c1' } },
+    });
+    await expect(
+      client(transport).createOidcApp('p1', {
+        name: 'workspace',
+        redirectUris: ['https://app.localhost/auth/callback'],
+        postLogoutRedirectUris: ['https://app.localhost/'],
+      }),
+    ).rejects.toThrow(/CreateApplication/);
+  });
+
+  it('reads the auth method of an OIDC app; an absent one is BASIC (proto3 JSON omits enum 0)', async () => {
+    const listed = (oidcConfiguration: object) =>
+      recording({
+        [ENDPOINTS.listApps]: {
+          applications: [{ applicationId: 'a2', name: 'workspace', oidcConfiguration }],
+        },
+      });
+    const pub = listed({ clientId: 'c2', authMethodType: 'OIDC_AUTH_METHOD_TYPE_NONE' });
+    expect((await client(pub.transport).findOidcApp('p1', 'workspace'))?.authMethodType).toBe(
+      'OIDC_AUTH_METHOD_TYPE_NONE',
+    );
+    const basic = listed({ clientId: 'c2' });
+    expect((await client(basic.transport).findOidcApp('p1', 'workspace'))?.authMethodType).toBe(
+      'OIDC_AUTH_METHOD_TYPE_BASIC',
+    );
+  });
+
+  it('generates a client secret for an app (GenerateClientSecret)', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.generateClientSecret]: {
+        clientSecret: 's2',
+        creationDate: '2026-12-04T00:00:00Z',
+      },
+    });
+    expect(await client(transport).generateOidcClientSecret('p1', 'a2')).toBe('s2');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/GenerateClientSecret');
+    expect(calls[0]?.body).toEqual({ applicationId: 'a2', projectId: 'p1' });
+  });
+
+  it('switches only the auth method of an app to client secret basic (UpdateApplication)', async () => {
+    const { transport, calls } = recording({});
+    await client(transport).setOidcAppSecretBasic('p1', 'a2');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/UpdateApplication');
+    // Exact body: any other OIDC field sent here would overwrite the app's setting.
+    expect(calls[0]?.body).toEqual({
+      applicationId: 'a2',
+      projectId: 'p1',
+      oidcConfiguration: { authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC' },
+    });
+  });
+
   it('creates a production OIDC app with development mode off when asked', async () => {
     const { transport, calls } = recording({
       [ENDPOINTS.createApp]: {
