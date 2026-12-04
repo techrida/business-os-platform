@@ -132,7 +132,7 @@ export function ChecklistFile({
   const editing = edit !== null;
   const busy = phase !== null;
   const stale = editing && (edit.version !== version || !mayAttach);
-  const mayPick = mayAttach && !busy && !stale && !edit?.retryOnly;
+  const mayPick = mayAttach && !busy && !stale && !edit?.retryOnly && !problem?.reload;
   const previewScan = edit?.staged ? stagedScan : viewScan;
   const preview = previewScan.file;
   const clean = preview?.status === 'clean';
@@ -161,7 +161,13 @@ export function ChecklistFile({
   }
 
   function uploadError(message: string) {
-    if (editing) setProblem({ key: edit.key, error: message });
+    // A failed upload replaces nothing: a refused file still needs a new upload before Save.
+    if (editing)
+      setProblem((p) => ({
+        key: edit.key,
+        error: message,
+        ...(p?.reupload && { reupload: true }),
+      }));
     else setRowError(message);
   }
 
@@ -178,7 +184,6 @@ export function ChecklistFile({
     inFlight.current = true;
     setPhase('uploading');
     setRowError(null);
-    setProblem(null);
     try {
       const response = await fetch(`/verification/${caseId}/documents`, {
         method: 'POST',
@@ -200,6 +205,7 @@ export function ChecklistFile({
       }
       const staged = (await response.json()) as FileView;
       if (draft.safeToDiscard) discard(draft.staged);
+      setProblem(null);
       setEdit({ ...draft, staged, safeToDiscard: true });
     } catch {
       uploadError('The upload was interrupted. Check your connection and try again.');
