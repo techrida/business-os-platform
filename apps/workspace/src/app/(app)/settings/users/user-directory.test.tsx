@@ -51,6 +51,7 @@ it('passes directory filters to the API, preserves them across pages, and shows 
           deactivated: 1,
           departments: [{ id: DEPARTMENT, name: 'Operations' }],
           canSendPasswordReset: true,
+          canResetTwoStep: true,
         }),
       );
     }
@@ -86,6 +87,7 @@ it('passes directory filters to the API, preserves them across pages, and shows 
     expect(first).toContain('Operations');
     expect(first).toMatch(/datetime="2026-11-19T11:30:00\.000Z"/i);
     expect(first).toContain('Send password reset email to Person 1');
+    expect(first).toContain('Reset two-step sign-in for Person 1');
     const link = first.match(/<a[^>]*href="([^"]+)"[^>]*>Next<\/a>/)?.[1];
     expect(link).toBeTruthy();
     const next = new URL(link!.replaceAll('&amp;', '&'), 'https://workspace.test');
@@ -126,6 +128,7 @@ it('keeps search mounted and shows an empty search result without hiding tenant 
               deactivated: 0,
               departments: [],
               canSendPasswordReset: false,
+              canResetTwoStep: false,
             }
           : { items: [], nextPage: null, nextAfter: null },
       ),
@@ -159,6 +162,7 @@ it('names every active filter in the empty state and the clear link keeps rows a
               deactivated: 0,
               departments: [{ id: DEPARTMENT, name: 'Operations' }],
               canSendPasswordReset: false,
+              canResetTwoStep: false,
             }
           : { items: [], nextPage: null, nextAfter: null },
       ),
@@ -201,6 +205,7 @@ it('ignores a stale id cursor from an older link', async () => {
               deactivated: 0,
               departments: [],
               canSendPasswordReset: false,
+              canResetTwoStep: false,
             }
           : { items: [], nextPage: null, nextAfter: null },
       ),
@@ -243,6 +248,7 @@ it('gives each row avatar its user id colour and picture, and a picture button n
               deactivated: 0,
               departments: [],
               canSendPasswordReset: false,
+              canResetTwoStep: false,
             }
           : {
               // One row with a picture, one whose API answer omits the field (an older API).
@@ -294,6 +300,7 @@ it('offers Lock, Deactivate, Unlock and Reactivate to a company-wide admin, neve
     deactivated: 1,
     departments: [],
     canSendPasswordReset: false,
+    canResetTwoStep: false,
     canChangeStatus,
     canCancelInvite: canChangeStatus,
   });
