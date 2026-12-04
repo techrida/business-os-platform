@@ -486,6 +486,8 @@ async function resolveRecord(
     try {
       refreshed = await refreshUnderLock(id, record, now, started, slide);
     } catch (err) {
+      // The sign-out mark could not be read again: the session may have been ended, so it is not served.
+      if (err instanceof SessionUnavailableError) throw err;
       // Valkey failed around the refresh. The record we read is valid; use its access token while
       // it lasts. Never retry: the refresh may already have rotated the refresh token.
       if (record.accessExp > nowSeconds() && !isExpired(record, nowSeconds())) {
@@ -582,6 +584,12 @@ async function refreshUnderLock(
       tokens = await refreshTokens(latest.refreshToken);
     } catch {
       // Deliberately not logging the error: it can echo request parameters, including the token.
+      await destroyQuietly(id, started);
+      return null;
+    }
+
+    // A sign-out written while the tokens were being exchanged ends the session before it gets them.
+    if (await signedOutSince(latest, started)) {
       await destroyQuietly(id, started);
       return null;
     }
