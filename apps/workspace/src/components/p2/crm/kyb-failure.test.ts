@@ -125,6 +125,8 @@ describe('kybFailure', () => {
   it('does not blame the file for a 422 it cannot name', () => {
     const f = kybFailure(err(422, 'bad_request', 'Something else'), 'attach');
     expect(f.message).not.toMatch(/does not belong/);
+    expect(f.message).not.toMatch(/did not respond/);
+    expect(f.message).toMatch(/did not accept/);
     expect(f.reupload).toBe(false);
   });
 
