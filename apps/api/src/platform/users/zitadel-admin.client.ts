@@ -101,7 +101,7 @@ export const ZITADEL_ENDPOINTS = {
 } as const;
 
 /** Where the login container serves Login V2 (infra/login/Dockerfile NEXT_PUBLIC_BASE_PATH). */
-const LOGIN_V2_BASE_PATH = '/ui/v2/login';
+export const LOGIN_V2_BASE_PATH = '/ui/v2/login';
 /**
  * The pages and query names the Login V2 app itself mails (ZITADEL v4.20.8 apps/login: verification-email.ts for the
  * invite, actions/password.ts for the reset). Built by concatenation: URL would percent-encode the {{.X}} placeholders.
@@ -110,11 +110,6 @@ const LOGIN_V2_INVITE_PATH =
   '/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true';
 const LOGIN_V2_PASSWORD_SET_PATH =
   '/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}';
-/**
- * The Login V2 pages that register a passkey or a security key for the signed-in person (bos-u34 spike S3): they read
- * the person from the auth host's own session cookie, so a stranger without that session gets "session expired".
- */
-const LOGIN_V2_KEY_PAGES = { passkey: '/passkey/set', u2f: '/u2f/set' } as const;
 /** ZITADEL v4.20.8 proto user.proto / password.proto: url_template max_len. */
 const URL_TEMPLATE_MAX_LENGTH = 200;
 
@@ -484,6 +479,24 @@ export class ZitadelAdminClient {
     }
   }
 
+  /**
+   * The login name the Login V2 pages take (`loginName`), or null when ZITADEL has no such user. Login V2 names its
+   * keys from the browser (" Linux, Chrome Headless"): the lists below trim the names; no rename exists.
+   */
+  async preferredLoginName(zitadelUserId: string): Promise<string | null> {
+    try {
+      const res = parse(
+        GetUserResponse,
+        await this.post(ZITADEL_ENDPOINTS.getUser, { userId: zitadelUserId }),
+        'GetUserByID',
+      );
+      return res.user.preferredLoginName || null;
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
   /** The person's names, or null when ZITADEL has no such user or it is not a human. */
   async getHumanName(zitadelUserId: string): Promise<HumanName | null> {
     try {
@@ -519,7 +532,9 @@ export class ZitadelAdminClient {
     const ready = res.result.filter((f) => f.state === READY);
     return {
       authenticatorApp: ready.some((f) => f.otp !== undefined),
-      securityKeys: ready.flatMap((f) => (f.u2f ? [{ id: f.u2f.id, name: f.u2f.name }] : [])),
+      securityKeys: ready.flatMap((f) =>
+        f.u2f ? [{ id: f.u2f.id, name: f.u2f.name.trim() }] : [],
+      ),
       otherOneTimeCodes: ready.filter((f) => f.otpSms !== undefined || f.otpEmail !== undefined)
         .length,
     };
@@ -531,7 +546,9 @@ export class ZitadelAdminClient {
       await this.post(ZITADEL_ENDPOINTS.listPasskeys, { userId: zitadelUserId }),
       'ListPasskeys',
     );
-    return res.result.filter((p) => p.state === READY).map(({ id, name }) => ({ id, name }));
+    return res.result
+      .filter((p) => p.state === READY)
+      .map(({ id, name }) => ({ id, name: name.trim() }));
   }
 
   async hasPassword(zitadelUserId: string): Promise<boolean> {
@@ -604,16 +621,6 @@ export class ZitadelAdminClient {
 
   async removePasskey(zitadelUserId: string, passkeyId: string): Promise<void> {
     await this.post(ZITADEL_ENDPOINTS.removePasskey, { userId: zitadelUserId, passkeyId });
-  }
-
-  /** The Login V2 page on the public auth host where the signed-in person adds a passkey or a security key. */
-  addKeyPageUrl(
-    kind: keyof typeof LOGIN_V2_KEY_PAGES,
-    loginName: string,
-    zitadelOrgId: string,
-  ): string {
-    const query = new URLSearchParams({ loginName, organization: zitadelOrgId });
-    return `${this.authOrigin()}${LOGIN_V2_BASE_PATH}${LOGIN_V2_KEY_PAGES[kind]}?${query.toString()}`;
   }
 
   /**
@@ -975,16 +982,13 @@ export class ZitadelAdminClient {
    * ZITADEL's 200-character limit (a very long auth hostname) is left out, as before, rather than failing the request.
    */
   private loginV2Link(pathAndQuery: string): { urlTemplate?: string } {
-    const urlTemplate = `${this.authOrigin()}${LOGIN_V2_BASE_PATH}${pathAndQuery}`;
-    return urlTemplate.length <= URL_TEMPLATE_MAX_LENGTH ? { urlTemplate } : {};
-  }
-
-  /** The public auth host: the Host header the internal route sends, else the API URL's own origin. */
-  private authOrigin(): string {
     const hostHeader = this.config.ZITADEL_HOST_HEADER;
-    return hostHeader === undefined
-      ? new URL(this.config.ZITADEL_API_URL).origin
-      : `https://${hostHeader}`;
+    const origin =
+      hostHeader === undefined
+        ? new URL(this.config.ZITADEL_API_URL).origin
+        : `https://${hostHeader}`;
+    const urlTemplate = `${origin}${LOGIN_V2_BASE_PATH}${pathAndQuery}`;
+    return urlTemplate.length <= URL_TEMPLATE_MAX_LENGTH ? { urlTemplate } : {};
   }
 
   private async authorizations(zitadelUserId: string) {

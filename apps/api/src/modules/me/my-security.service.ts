@@ -33,12 +33,14 @@ import {
 import type { z } from 'zod';
 
 import { AuditService } from '../../platform/audit/audit.service';
+import { AppConfig } from '../../platform/config/config';
 import { type Principal, principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
 import { requestTx, withTx } from '../../platform/db/tx';
 import { ctx } from '../../platform/tenancy/request-context';
 import { UsersStore } from '../../platform/users/users.store';
 import {
+  LOGIN_V2_BASE_PATH,
   type SignInPolicy,
   ZitadelAdminClient,
   ZitadelHttpError,
@@ -97,21 +99,21 @@ export class MySecurityService {
     private readonly zitadel: ZitadelAdminClient,
     private readonly audit: AuditService,
     private readonly store: UsersStore,
+    private readonly config: AppConfig,
   ) {
     this.changes = new SignInMethodChanges(db);
   }
 
   async get(): Promise<MySecurity> {
     const c = this.caller();
-    const { scope } = requestTx();
-    const [methods, policy, row] = await Promise.all([
+    const [methods, policy, loginName, org] = await Promise.all([
       this.methods(c.sub),
       this.policy(c.p),
-      this.store.findById(this.db, scope, c.p.userId),
+      this.loginName(c.sub),
+      this.zitadelOrgOf(c.p),
     ]);
-    const org = await this.zitadelOrgOf(c.p);
     const page = (kind: 'passkey' | 'u2f', allowed: boolean) =>
-      allowed && row?.email ? this.zitadel.addKeyPageUrl(kind, row.email, org) : null;
+      allowed && loginName !== null ? this.addKeyPageUrl(kind, loginName, org) : null;
     return {
       hasPassword: methods.hasPassword,
       authenticatorApp: methods.authenticatorApp,
@@ -351,6 +353,25 @@ export class MySecurityService {
     } catch (error) {
       throw this.failed('login policy read', error);
     }
+  }
+
+  private async loginName(sub: string): Promise<string | null> {
+    try {
+      return await this.zitadel.preferredLoginName(sub);
+    } catch (error) {
+      throw this.failed('login name read', error);
+    }
+  }
+
+  /**
+   * The Login V2 page where the signed-in person adds a passkey or a security key (bos-u34 spike S3). It is on the
+   * auth host, the OIDC issuer's, because a key is bound to the host it was made on; the page reads the person from
+   * the auth host's own session, so a stranger gets "session expired".
+   */
+  private addKeyPageUrl(kind: 'passkey' | 'u2f', loginName: string, zitadelOrgId: string): string {
+    const query = new URLSearchParams({ loginName, organization: zitadelOrgId });
+    const origin = new URL(this.config.OIDC_ISSUER).origin;
+    return `${origin}${LOGIN_V2_BASE_PATH}/${kind}/set?${query.toString()}`;
   }
 
   private async zitadelOrgOf(p: Principal): Promise<string> {
