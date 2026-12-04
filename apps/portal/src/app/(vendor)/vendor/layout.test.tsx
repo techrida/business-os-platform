@@ -141,7 +141,7 @@ describe('(vendor) layout', () => {
   });
 
   // The account button: the caller's own picture and name, from /v1/me.
-  it('puts the signed-in person\'s account button in the top bar', async () => {
+  it("puts the signed-in person's account button in the top bar", async () => {
     m.getSession.mockResolvedValue(session('vendor'));
     m.getVendorOnboarding.mockResolvedValue(sampleOnboarding());
     const html = renderToStaticMarkup(
@@ -155,7 +155,9 @@ describe('(vendor) layout', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     m.getSession.mockResolvedValue(session('vendor'));
     m.getVendorOnboarding.mockResolvedValue(sampleOnboarding());
-    m.getMe.mockRejectedValue(Object.assign(new Error('secret-token in message'), { name: 'ApiError' }));
+    m.getMe.mockRejectedValue(
+      Object.assign(new Error('secret-token in message'), { name: 'ApiError' }),
+    );
     const html = renderToStaticMarkup(
       (await VendorLayout({ children: <p>vendor page</p> })) as ReactElement,
     );

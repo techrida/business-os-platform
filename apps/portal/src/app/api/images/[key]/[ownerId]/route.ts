@@ -54,7 +54,7 @@ async function gate(
   if (ownerType !== 'user_avatar') return fail(404, NOT_FOUND);
   if (!UUID.test(ownerId)) return fail(400, 'That is not a record id.');
   const own = (await getMe(session)).id?.toLowerCase();
-  if (own === undefined || own !== ownerId.toLowerCase()) return fail(404, NOT_FOUND);
+  if (own !== ownerId.toLowerCase()) return fail(404, NOT_FOUND);
   return { session, ownerId: own };
 }
 

@@ -5,10 +5,7 @@ import { ErrorBodySchema } from '@bos/contracts';
 import { ApiError } from './api';
 import { getEnv } from './env';
 import { getSession, type Session } from './session';
-import {
-  SESSION_UNAVAILABLE_MESSAGE,
-  SessionUnavailableError,
-} from './session-unavailable';
+import { SESSION_UNAVAILABLE_MESSAGE, SessionUnavailableError } from './session-unavailable';
 import { STEP_UP_REQUIRED } from './step-up';
 
 /**

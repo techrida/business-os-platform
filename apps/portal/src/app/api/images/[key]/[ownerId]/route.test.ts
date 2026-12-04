@@ -126,7 +126,14 @@ describe('own picture only', () => {
     );
 
   it('refuses every owner type but user_avatar with 404, before asking who the caller is', async () => {
-    for (const key of ['entity_logo', 'customer_logo', 'vendor_logo', 'document', 'USER_AVATAR', '..']) {
+    for (const key of [
+      'entity_logo',
+      'customer_logo',
+      'vendor_logo',
+      'document',
+      'USER_AVATAR',
+      '..',
+    ]) {
       expect((await POST(await multipart(png()), ctx(key))).status).toBe(404);
       expect((await del(key)).status).toBe(404);
     }
@@ -152,7 +159,7 @@ describe('own picture only', () => {
     expect(removeImage).not.toHaveBeenCalled();
   });
 
-  it('refuses when /v1/me does not know the caller\'s own id', async () => {
+  it("refuses when /v1/me does not know the caller's own id", async () => {
     getMe.mockResolvedValueOnce({ id: null }).mockResolvedValueOnce({});
     expect((await POST(await multipart(png()), ctx())).status).toBe(404);
     expect((await del()).status).toBe(404);

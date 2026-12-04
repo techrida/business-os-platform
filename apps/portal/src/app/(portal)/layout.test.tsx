@@ -153,7 +153,7 @@ describe('(portal) layout', () => {
   });
 
   // The account button: the caller's own picture and name, from /v1/me.
-  it('puts the signed-in person\'s account button in the top bar', async () => {
+  it("puts the signed-in person's account button in the top bar", async () => {
     m.getSession.mockResolvedValue(session('customer'));
     const html = renderToStaticMarkup(
       (await PortalLayout({ children: <p>customer page</p> })) as ReactElement,
@@ -165,7 +165,9 @@ describe('(portal) layout', () => {
   it('still renders the pages, without the account button, when /v1/me cannot be read', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     m.getSession.mockResolvedValue(session('customer'));
-    m.getMe.mockRejectedValue(Object.assign(new Error('secret-token in message'), { name: 'ApiError' }));
+    m.getMe.mockRejectedValue(
+      Object.assign(new Error('secret-token in message'), { name: 'ApiError' }),
+    );
     const html = renderToStaticMarkup(
       (await PortalLayout({ children: <p>customer page</p> })) as ReactElement,
     );
