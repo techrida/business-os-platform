@@ -2,6 +2,7 @@ import 'reflect-metadata';
 
 import type { Server } from 'node:http';
 
+import { VALKEY_INSTANCE_KEY } from '@bos/contracts';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -18,16 +19,18 @@ import { JwksStatus } from './jwks-status';
 
 interface Fakes {
   db: 'up' | 'down' | 'hang';
-  valkey: 'up' | 'down';
+  valkey: 'up' | 'down' | 'full';
   jwks: boolean;
 }
 
 describe('health', () => {
   let app: INestApplication | undefined;
+  const valkeyKeys = new Map<string, string>();
 
   afterEach(async () => {
     await app?.close();
     app = undefined;
+    valkeyKeys.clear();
     vi.useRealTimers();
   });
 
@@ -45,8 +48,23 @@ describe('health', () => {
         connection: {
           client: Promise.resolve({
             ping: () =>
-              fakes.valkey === 'up'
+              fakes.valkey !== 'down'
                 ? Promise.resolve('PONG')
+                : Promise.reject(new Error('ECONNREFUSED')),
+            set: (key: string, value: string, nx: 'NX') => {
+              if (fakes.valkey === 'full') {
+                return Promise.reject(
+                  new Error("OOM command not allowed when used memory > 'maxmemory'"),
+                );
+              }
+              if (fakes.valkey !== 'up') return Promise.reject(new Error('ECONNREFUSED'));
+              if (nx !== 'NX' || valkeyKeys.has(key)) return Promise.resolve(null);
+              valkeyKeys.set(key, value);
+              return Promise.resolve('OK');
+            },
+            get: (key: string) =>
+              fakes.valkey !== 'down'
+                ? Promise.resolve(valkeyKeys.get(key) ?? null)
                 : Promise.reject(new Error('ECONNREFUSED')),
           }),
         },
@@ -82,6 +100,36 @@ describe('health', () => {
       status: 'ok',
       info: { db: { status: 'up' }, valkey: { status: 'up' }, jwks: { status: 'up' } },
     });
+  });
+
+  it('ready reports the Valkey instance id, written once and kept, so the sign-in apps can compare theirs (PROD-U40 F7)', async () => {
+    const server = (await start({ db: 'up', valkey: 'up', jwks: true })).getHttpServer() as Server;
+    const first = await request(server).get('/health/ready').expect(200);
+    const instance = (first.body as { info: { valkey: { instance: unknown } } }).info.valkey
+      .instance;
+    expect(instance).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+    expect(valkeyKeys.get(VALKEY_INSTANCE_KEY)).toBe(instance);
+
+    const second = await request(server).get('/health/ready').expect(200);
+    expect(second.body).toMatchObject({ info: { valkey: { instance } } });
+  });
+
+  it('ready still reports the instance id while another dependency is down', async () => {
+    valkeyKeys.set(VALKEY_INSTANCE_KEY, 'existing-id');
+    const server = (
+      await start({ db: 'down', valkey: 'up', jwks: true })
+    ).getHttpServer() as Server;
+    const res = await request(server).get('/health/ready').expect(503);
+    expect(res.body).toMatchObject({ info: { valkey: { instance: 'existing-id' } } });
+  });
+
+  it('ready stays up on a Valkey at its memory limit once the instance id exists (it only reads then)', async () => {
+    valkeyKeys.set(VALKEY_INSTANCE_KEY, 'existing-id');
+    const server = (
+      await start({ db: 'up', valkey: 'full', jwks: true })
+    ).getHttpServer() as Server;
+    const res = await request(server).get('/health/ready').expect(200);
+    expect(res.body).toMatchObject({ info: { valkey: { instance: 'existing-id' } } });
   });
 
   it.each<[string, Fakes, string]>([

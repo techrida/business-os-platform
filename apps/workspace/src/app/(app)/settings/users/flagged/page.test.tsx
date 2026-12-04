@@ -36,6 +36,7 @@ const SUMMARY = {
   deactivated: 1,
   departments: [],
   canSendPasswordReset: true,
+  canResetTwoStep: true,
   canChangeStatus: true,
 };
 

@@ -26,6 +26,7 @@ const EVIDENCE_LABEL: Record<EvidencePolicy, string> = {
 /** The default in the screen's own words: a select shows its option's label, not the stored value. */
 function defaultLabel(key: SettingKey, kind: FieldKind): string {
   if (kind === 'person') return 'Sales head';
+  if (kind === 'boolean') return SETTING_DEFAULTS[key] === true ? 'On' : 'Off';
   if (kind === 'select') {
     const stored = SETTING_DEFAULTS[key];
     if (typeof stored === 'string' && Object.hasOwn(EVIDENCE_LABEL, stored)) {

@@ -289,6 +289,28 @@ describe('ErrorBodyFilter', () => {
   );
 
   it.each([
+    'own_account',
+    'no_password',
+    'identity_refused',
+    'wrong_status',
+    'identity_review_required',
+  ])(
+    'keeps %s on a 409 (Settings > Users status and two-step reset), and only on a 409',
+    (code) => {
+      const out = filter(new ConflictException({ code, message: 'Cannot change this user' }));
+
+      expect(out.status).toBe(409);
+      const parsed = ErrorBodySchema.parse(out.body);
+      expect(parsed.error.code).toBe(code);
+      expect(parsed.error.message).toBe('Cannot change this user');
+      expect(
+        ErrorBodySchema.parse(filter(new ForbiddenException({ code, message: 'm' })).body).error
+          .code,
+      ).toBe('forbidden');
+    },
+  );
+
+  it.each([
     'kyb_not_verified',
     'customer_merged',
     'idp_org_taken',
@@ -586,6 +608,46 @@ describe('ErrorBodyFilter', () => {
         code: 'forbidden',
         reason: 'out_of_scope',
         correlationId: 'corr-403',
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it.each(['expiry_required', 'not_on_checklist', 'document_not_in_case'])(
+    'keeps the KYB attach refusal %s on a 422 with its message, and only on a 422',
+    (code) => {
+      const out = filter(new UnprocessableEntityException({ code, message: 'Not attached' }));
+      expect(out.status).toBe(422);
+      expect(ErrorBodySchema.parse(out.body).error).toMatchObject({
+        code,
+        message: 'Not attached',
+      });
+      const wrongStatus = filter(new ConflictException({ code, message: 'm' }));
+      expect(ErrorBodySchema.parse(wrongStatus.body).error.code).toBe('conflict');
+    },
+  );
+
+  it('logs every 422 as one structured line with its code and route pattern, never its message', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      filter(
+        new UnprocessableEntityException({
+          code: 'expiry_required',
+          message: 'tax_clearance needs expiresOn',
+        }),
+        { correlationId: 'corr-422' },
+      );
+      filter(new NotFoundException('missing'));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toEqual({
+        msg: 'request unprocessable',
+        event: 'http.unprocessable',
+        status: 422,
+        method: 'GET',
+        route: 'unmatched',
+        code: 'expiry_required',
+        correlationId: 'corr-422',
       });
     } finally {
       warn.mockRestore();

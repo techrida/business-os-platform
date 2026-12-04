@@ -3,12 +3,15 @@ import { z } from 'zod';
 /**
  * Server-side configuration for the workspace BFF.
  *
- * Read lazily (on first use, not at import) so `next build` and `next start` work without the
- * auth stack or its env present. Validated once and cached for the life of the process.
+ * Read lazily (on first use, not at import) so `next build` works without the auth stack or its env.
+ * `next start` checks it once at server start (instrumentation.ts) and stops on a missing or invalid
+ * value. Validated once and cached for the life of the process.
  */
 export interface WorkspaceEnv {
   OIDC_ISSUER: string;
   OIDC_CLIENT_ID: string;
+  /** The app is a confidential client: code exchange and refresh send this secret (client secret basic). */
+  OIDC_CLIENT_SECRET: string;
   OIDC_REDIRECT_URI: string;
   OIDC_AUDIENCE: string;
   WORKSPACE_PUBLIC_URL: string;
@@ -76,7 +79,7 @@ const keyId = z
   .regex(/^[A-Za-z0-9_-]{1,32}$/, 'must be 1 to 32 characters of A-Z, a-z, 0-9, _ or -');
 
 /** True for `localhost` and `*.localhost`: names that resolve to the local machine only. */
-function isLocalhostUrl(value: string): boolean {
+export function isLocalhostUrl(value: string): boolean {
   try {
     const host = new URL(value).hostname;
     return host === 'localhost' || host.endsWith('.localhost');
@@ -89,6 +92,7 @@ const EnvSchema = z
   .object({
     OIDC_ISSUER: httpsUrl,
     OIDC_CLIENT_ID: nonEmpty,
+    OIDC_CLIENT_SECRET: nonEmpty,
     OIDC_REDIRECT_URI: httpsUrl,
     /** The ZITADEL project id; it becomes the access token audience scope. */
     OIDC_AUDIENCE: nonEmpty,

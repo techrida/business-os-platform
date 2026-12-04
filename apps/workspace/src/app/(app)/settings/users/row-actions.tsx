@@ -9,18 +9,21 @@ import { CancelInvite } from './cancel-invite';
 import { inviteAgainHref } from './invite-prefill';
 import { PasswordReset } from './password-reset';
 import { PictureEditor } from './picture-editor';
+import { ResetTwoStep } from './reset-two-step';
 import { RolesEditor } from './roles-editor';
 import { StatusAction } from './status-actions';
 import styles from './users.module.css';
 
 /** The fixed slots of a directory row, left to right. Every row renders all of them, so the columns line up. */
-export type SlotId = 'picture' | 'roles' | 'access' | 'reset' | 'lock' | 'toggle' | 'cancel';
+export type SlotId =
+  'picture' | 'roles' | 'access' | 'reset' | 'mfa' | 'lock' | 'toggle' | 'cancel';
 
 export const ROW_SLOTS: readonly SlotId[] = [
   'picture',
   'roles',
   'access',
   'reset',
+  'mfa',
   'lock',
   'toggle',
   'cancel',
@@ -32,6 +35,8 @@ export interface RowCapabilities {
   canCheckAccess: boolean;
   /** The summary's `canSendPasswordReset`. */
   canSendPasswordReset: boolean;
+  /** The summary's `canResetTwoStep`. */
+  canResetTwoStep: boolean;
   /** The summary's company-wide `canChangeStatus`, and the caller's own id is known. */
   canChangeStatus: boolean;
   /** The summary's `canCancelInvite`. */
@@ -125,6 +130,29 @@ export function RowActions({
     return (
       <Muted id="reset" name={name} reason={reason ?? 'No email address set for this user'}>
         <Icon name="mail" size={20} />
+      </Muted>
+    );
+  })();
+
+  const mfa = (() => {
+    if (!can.canResetTwoStep) return <Slot id="mfa" />;
+    const reason = own
+      ? 'You can’t reset your own two-step sign-in'
+      : user.status === 'invited'
+        ? 'This user hasn’t accepted their invitation yet'
+        : user.status === 'inactive' && !locked
+          ? 'Can’t reset two-step sign-in for a deactivated user'
+          : null;
+    if (reason === null) {
+      return (
+        <Slot id="mfa">
+          <ResetTwoStep userId={user.id} name={name} label={label} />
+        </Slot>
+      );
+    }
+    return (
+      <Muted id="mfa" name={`Reset two-step sign-in for ${label}`} reason={reason}>
+        <Icon name="shield-check" size={20} />
       </Muted>
     );
   })();
@@ -242,6 +270,7 @@ export function RowActions({
         <Slot id="access" />
       )}
       {reset}
+      {mfa}
       {status}
       {cancel}
     </div>

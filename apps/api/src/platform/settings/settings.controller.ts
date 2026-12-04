@@ -14,6 +14,7 @@ import { Dec } from '@bos/locale';
 import {
   BadRequestException,
   Body,
+  ForbiddenException,
   Controller,
   Get,
   HttpCode,
@@ -40,6 +41,7 @@ import {
   settingEditors,
 } from './settings-access';
 import { SettingsService } from './settings.service';
+import { settingScope } from './tenant-wide-settings';
 
 const FxCurrency = z.enum(['INR', 'USD']);
 // `expectedVersion` is the optional stale-edit guard: the version the editor loaded (GET `version`), or null when
@@ -161,7 +163,8 @@ export class SettingsController {
 
   private async current(key: SettingKey) {
     const { scope } = requestTx();
-    const { value, version } = await this.settings.getCurrent(scope, key);
+    const at = await settingScope(this.db, scope, key);
+    const { value, version } = await this.settings.getCurrent(at, key);
     // version null means nobody has saved this key yet and `value` is the built-in default.
     return { key, value, version };
   }
@@ -174,7 +177,18 @@ export class SettingsController {
   ): Promise<{ version: number }> {
     const key = editableKey(rawKey);
     const { value, expectedVersion } = parse(SettingBody, body, 'setting');
-    const { scope, actor } = requestTx();
+    const { scope: requestScope, actor } = requestTx();
+    // A tenant-wide key is written to the tenant's default entity (tenant-wide-settings.ts). The caller's grants were
+    // checked in the entity the request acts in, so only an editor acting in the default entity itself may write it:
+    // an admin of a subsidiary is refused rather than allowed to change the whole tenant.
+    const scope = await settingScope(this.db, requestScope, key);
+    if (scope.organizationId !== requestScope.organizationId) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Change this setting while working in the main company.',
+        reason: 'no_permission',
+      });
+    }
     // The service validates `value` against SETTINGS[key] and answers 400 when it does not fit, and 409
     // `stale_setting` when `expectedVersion` is given and is no longer the saved version.
     return withTx(this.db, scope, actor, async (tx) => {

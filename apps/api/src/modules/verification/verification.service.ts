@@ -15,6 +15,7 @@
 // starts with assertKybWriter: a caller holding no kind's write permission is refused before anything is read.
 import {
   ChecklistItemSchema,
+  checklistKeyNeedsExpiry,
   VERIFICATION_PARTY_KINDS,
   VerificationEvidenceSchema,
   VerificationReviewHistorySchema,
@@ -75,9 +76,9 @@ import {
   documentsBeforeReset,
   FILE_BEFORE_CHANGE_MESSAGE,
   isEditable,
+  isOpenCase,
   missingRequired,
   reopenChecklist,
-  requiresExpiry,
 } from './verification.rules';
 import {
   VERIFICATION_OWNER_TYPE,
@@ -691,6 +692,42 @@ export class VerificationService implements OnModuleInit {
     return true;
   }
 
+  /**
+   * Withdraws the open KYB case (draft, submitted or rejected) of a party that is being discarded, inside the
+   * caller's transaction, so the party and its case change together (PROD-U39). Authorization is the caller's. The
+   * checklist, every uploaded file and any reviewer note stay on the case (retention; the discard reason is in the
+   * audit row); a withdrawn case takes no further change and no decision. An approved or expired case, or no case, is left as it is. Returns whether a case was withdrawn.
+   */
+  async withdrawForDiscardedPartyInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    partyId: string,
+    reason: string | null,
+  ): Promise<boolean> {
+    const [existing] = await tx
+      .select({ id: verificationCases.id })
+      .from(verificationCases)
+      .where(
+        and(eq(verificationCases.tenantId, scope.tenantId), eq(verificationCases.partyId, partyId)),
+      );
+    if (existing === undefined) return false;
+    const l = await this.lock(tx, scope.tenantId, existing.id);
+    if (!isOpenCase(l.row.status)) return false;
+    const updated = await updateVersioned(tx, verificationCases, l.row.id, l.row.version, {
+      status: 'withdrawn',
+      updatedAt: this.now(),
+    });
+    await this.audit.record(tx, {
+      action: 'verification.withdrawn',
+      entityType: 'verification_case',
+      entityId: updated.id,
+      before: { status: l.row.status, version: l.row.version },
+      after: { status: 'withdrawn', version: updated.version },
+      meta: { partyId, reason },
+    });
+    return true;
+  }
+
   // ---------------------------------------------------------------------------------------------- checklist
 
   /**
@@ -717,20 +754,20 @@ export class VerificationService implements OnModuleInit {
       // The key must be on this kind's checklist, and a key with a validity period needs its expiry.
       if (!checklistKeysFor(l.row.partyKind).includes(body.key)) {
         throw new UnprocessableEntityException({
-          code: 'unprocessable',
+          code: 'not_on_checklist',
           message: `${body.key} is not on the checklist of a ${l.row.partyKind} case`,
         });
       }
-      if (requiresExpiry(body.key) && body.expiresOn === undefined) {
+      if (checklistKeyNeedsExpiry(body.key) && body.expiresOn === undefined) {
         throw new UnprocessableEntityException({
-          code: 'unprocessable',
+          code: 'expiry_required',
           message: `${body.key} needs expiresOn`,
         });
       }
       const versions = await this.documents.listForOwner(scope, VERIFICATION_OWNER_TYPE, id, tx);
       if (!versions.some((v) => v.documentId === body.documentId)) {
         throw new UnprocessableEntityException({
-          code: 'unprocessable',
+          code: 'document_not_in_case',
           message: 'documentId is not a document of this verification case',
         });
       }

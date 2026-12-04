@@ -58,9 +58,12 @@ const client = (transport: Transport): ZitadelClient =>
   new ZitadelClient({ transport, baseUrl: 'https://auth.localhost', projectionWaitMs: 0 });
 
 describe('ZitadelClient request shapes', () => {
-  it('creates the OIDC app as web + code + NONE auth with JWT access tokens and role assertion', async () => {
+  it('creates the OIDC app as a confidential web + code client (secret basic) with JWT access tokens and role assertion', async () => {
     const { transport, calls } = recording({
-      [ENDPOINTS.createApp]: { applicationId: 'a1', oidcConfiguration: { clientId: 'c1' } },
+      [ENDPOINTS.createApp]: {
+        applicationId: 'a1',
+        oidcConfiguration: { clientId: 'c1', clientSecret: 's1' },
+      },
     });
     const app = await client(transport).createOidcApp('p1', {
       name: 'workspace',
@@ -68,12 +71,19 @@ describe('ZitadelClient request shapes', () => {
       postLogoutRedirectUris: ['https://app.localhost/'],
     });
     expect(app.clientId).toBe('c1');
+    expect(app.clientSecret).toBe('s1');
+    expect(app.authMethodType).toBe('OIDC_AUTH_METHOD_TYPE_BASIC');
+    expect(app.grantTypes).toEqual([
+      'OIDC_GRANT_TYPE_AUTHORIZATION_CODE',
+      'OIDC_GRANT_TYPE_REFRESH_TOKEN',
+    ]);
     expect(calls[0]?.body).toMatchObject({
       projectId: 'p1',
       oidcConfiguration: {
         responseTypes: ['OIDC_RESPONSE_TYPE_CODE'],
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
         applicationType: 'OIDC_APP_TYPE_WEB',
-        authMethodType: 'OIDC_AUTH_METHOD_TYPE_NONE',
+        authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
         accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
         accessTokenRoleAssertion: true,
         developmentMode: true,
@@ -81,9 +91,101 @@ describe('ZitadelClient request shapes', () => {
     });
   });
 
+  it('refuses a created app whose answer carries no client secret', async () => {
+    const { transport } = recording({
+      [ENDPOINTS.createApp]: { applicationId: 'a1', oidcConfiguration: { clientId: 'c1' } },
+    });
+    await expect(
+      client(transport).createOidcApp('p1', {
+        name: 'workspace',
+        redirectUris: ['https://app.localhost/auth/callback'],
+        postLogoutRedirectUris: ['https://app.localhost/'],
+      }),
+    ).rejects.toThrow(/CreateApplication/);
+  });
+
+  it('reads the auth method of an OIDC app; an absent one is BASIC (proto3 JSON omits enum 0)', async () => {
+    const listed = (oidcConfiguration: object) =>
+      recording({
+        [ENDPOINTS.listApps]: {
+          applications: [{ applicationId: 'a2', name: 'workspace', oidcConfiguration }],
+        },
+      });
+    const pub = listed({ clientId: 'c2', authMethodType: 'OIDC_AUTH_METHOD_TYPE_NONE' });
+    expect((await client(pub.transport).findOidcApp('p1', 'workspace'))?.authMethodType).toBe(
+      'OIDC_AUTH_METHOD_TYPE_NONE',
+    );
+    const basic = listed({ clientId: 'c2' });
+    expect((await client(basic.transport).findOidcApp('p1', 'workspace'))?.authMethodType).toBe(
+      'OIDC_AUTH_METHOD_TYPE_BASIC',
+    );
+  });
+
+  it('generates a client secret for an app (GenerateClientSecret)', async () => {
+    const { transport, calls } = recording({
+      [ENDPOINTS.generateClientSecret]: {
+        clientSecret: 's2',
+        creationDate: '2026-12-04T00:00:00Z',
+      },
+    });
+    expect(await client(transport).generateOidcClientSecret('p1', 'a2')).toBe('s2');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/GenerateClientSecret');
+    expect(calls[0]?.body).toEqual({ applicationId: 'a2', projectId: 'p1' });
+  });
+
+  it('switches the auth method of an app to client secret basic, resending its grant types (UpdateApplication)', async () => {
+    const { transport, calls } = recording({});
+    await client(transport).setOidcAppSecretBasic('p1', 'a2');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/UpdateApplication');
+    // Exact body: any other OIDC field sent here would overwrite the app's setting. The grant types must be there:
+    // ZITADEL v4.20.8 resets an update without them to the code grant alone, and every refresh then fails.
+    expect(calls[0]?.body).toEqual({
+      applicationId: 'a2',
+      projectId: 'p1',
+      oidcConfiguration: {
+        authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
+      },
+    });
+  });
+
+  it('sets only the grant types of an app to code + refresh token (UpdateApplication)', async () => {
+    const { transport, calls } = recording({});
+    await client(transport).setOidcAppGrantTypes('p1', 'a2');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/UpdateApplication');
+    expect(calls[0]?.body).toEqual({
+      applicationId: 'a2',
+      projectId: 'p1',
+      oidcConfiguration: {
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
+      },
+    });
+  });
+
+  it('reads the grant types of an OIDC app (absent means none)', async () => {
+    const listed = (oidcConfiguration: object) =>
+      recording({
+        [ENDPOINTS.listApps]: {
+          applications: [{ applicationId: 'a2', name: 'workspace', oidcConfiguration }],
+        },
+      });
+    const codeOnly = listed({ clientId: 'c2', grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE'] });
+    expect((await client(codeOnly.transport).findOidcApp('p1', 'workspace'))?.grantTypes).toEqual([
+      'OIDC_GRANT_TYPE_AUTHORIZATION_CODE',
+    ]);
+    const bare = listed({ clientId: 'c2' });
+    expect((await client(bare.transport).findOidcApp('p1', 'workspace'))?.grantTypes).toEqual([]);
+  });
+
   it('creates a production OIDC app with development mode off when asked', async () => {
     const { transport, calls } = recording({
-      [ENDPOINTS.createApp]: { applicationId: 'a1', oidcConfiguration: { clientId: 'c1' } },
+      [ENDPOINTS.createApp]: {
+        applicationId: 'a1',
+        oidcConfiguration: { clientId: 'c1', clientSecret: 's1' },
+      },
     });
     await client(transport).createOidcApp('p1', {
       name: 'workspace',
@@ -120,6 +222,7 @@ describe('ZitadelClient request shapes', () => {
       applicationId: 'a2',
       projectId: 'p1',
       oidcConfiguration: {
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
         redirectUris: ['https://portal.bos.techrida.com/auth/callback'],
         postLogoutRedirectUris: ['https://portal.bos.techrida.com/'],
         developmentMode: false,
@@ -143,6 +246,8 @@ describe('ZitadelClient request shapes', () => {
       id: 'a2',
       clientId: 'c2',
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
+      authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
+      grantTypes: [],
       redirectUris: ['https://portal.localhost/auth/callback'],
       postLogoutRedirectUris: ['https://portal.localhost/'],
     });
@@ -154,7 +259,7 @@ describe('ZitadelClient request shapes', () => {
     expect(app?.postLogoutRedirectUris).toEqual([]);
   });
 
-  it('replaces only the two redirect lists of an OIDC app (UpdateApplication)', async () => {
+  it('replaces the two redirect lists of an OIDC app, resending its grant types (UpdateApplication)', async () => {
     const { transport, calls } = recording({});
     await client(transport).setOidcAppRedirects('p1', 'a2', {
       redirectUris: [
@@ -165,11 +270,13 @@ describe('ZitadelClient request shapes', () => {
     });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.path).toBe('/zitadel.application.v2.ApplicationService/UpdateApplication');
-    // Exact body: any other OIDC field sent here would overwrite the app's setting.
+    // Exact body: any other OIDC field sent here would overwrite the app's setting. The grant types must be there:
+    // ZITADEL v4.20.8 resets an update without them to the code grant alone, and every refresh then fails.
     expect(calls[0]?.body).toEqual({
       applicationId: 'a2',
       projectId: 'p1',
       oidcConfiguration: {
+        grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
         redirectUris: [
           'https://portal.localhost/auth/callback',
           'https://portal.x.localhost/auth/callback',
@@ -1721,6 +1828,86 @@ describe('ensureMessageTexts', () => {
     zitadel.puts.length = 0;
     expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
     expect(zitadel.puts).toEqual([]);
+  });
+
+  it('rewrites what v0.5.4 and v0.5.5 stored to the text with the link, keeps an admin edit, and settles', async () => {
+    // Literal copies of two v0.5.4 messages (v0.5.5 wrote the same), as live instances hold them.
+    const v054Reset: MessageText = {
+      title: 'Reset your password',
+      preHeader: 'Choose a new Business OS password.',
+      subject: 'Reset your Business OS password',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'Use the button to choose a new password. ' +
+        'Did not ask for this? Ignore this email. Your password stays the same.',
+      buttonText: 'Reset password',
+      footerText: 'Sent by Business OS',
+    };
+    const v054Invite: MessageText = {
+      title: 'You are invited to Business OS',
+      preHeader: 'Accept your invite and choose a password.',
+      subject: 'You are invited to Business OS',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'Your team invited you to Business OS. ' +
+        'Use the button to accept and choose a password. ' +
+        'Not expecting this? You can ignore this email.',
+      buttonText: 'Accept invite',
+      footerText: 'Sent by Business OS',
+    };
+    const zitadel = messageTextZitadel(['en']);
+    zitadel.stored.set('passwordreset/en', v054Reset);
+    zitadel.stored.set('invite_user/en', { ...v054Invite, footerText: 'Techrida' });
+
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('passwordreset/en')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
+    expect(zitadel.stored.get('passwordreset/en')?.text).toContain('{{"{{.URL}}"}}');
+    expect(zitadel.stored.get('invite_user/en')).toEqual({
+      ...BOS_MESSAGE_TEXTS.invite_user,
+      footerText: 'Techrida',
+    });
+
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
+    expect(zitadel.puts).toEqual([]);
+  });
+
+  it('rewrites the texts a new ZITADEL instance stores for itself, and settles', async () => {
+    // Literal copies of what a fresh v4.20.8 instance holds (read live), not the built-in texts.
+    const freshInit: MessageText = {
+      title: 'Zitadel - Initialize User',
+      preHeader: 'Initialize User',
+      subject: 'Initialize User',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'This user was created in Zitadel. Use the username {{.PreferredLoginName}} to login. ' +
+        'Please click the button below to finish the initialization process. (Code {{.Code}}) ' +
+        "If you didn't ask for this mail, please ignore it.",
+      buttonText: 'Finish initialization',
+      footerText: '',
+    };
+    const freshResetDe: MessageText = {
+      title: 'Zitadel - Passwort zurücksetzen',
+      preHeader: 'Passwort zurücksetzen',
+      subject: 'Passwort zurücksetzen',
+      greeting: 'Hallo {{.DisplayName}},',
+      text:
+        'Wir haben eine Anfrage für das Zurücksetzen deines Passwortes bekommen. Du kannst den untenstehenden ' +
+        'Button verwenden, um dein Passwort zurückzusetzen <br>(Code <strong>{{.Code}}</strong>).<br> Falls du ' +
+        'dieses Mail nicht angefordert hast, kannst du es ignorieren.',
+      buttonText: 'Passwort zurücksetzen',
+      footerText: '',
+    };
+    const zitadel = messageTextZitadel(['en', 'de']);
+    zitadel.stored.set('init/en', freshInit);
+    zitadel.stored.set('passwordreset/de', freshResetDe);
+
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('init/en')).toEqual(BOS_MESSAGE_TEXTS.init);
+    expect(zitadel.stored.get('passwordreset/de')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
+
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
   });
 
   it('covers the proto paths, including password_change and invite_user, and leaves verifysmsotp alone', () => {

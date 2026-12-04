@@ -12,6 +12,7 @@ vi.mock('server-only', () => ({}));
 const actions = vi.hoisted(() => ({
   cancelInviteAction: vi.fn(),
   changeUserStatusAction: vi.fn(),
+  resetTwoStepAction: vi.fn(),
   sendPasswordResetAction: vi.fn(),
   setRolesAction: vi.fn(),
 }));
@@ -45,6 +46,7 @@ const IDP = '00000000-0000-4000-8000-000000000001';
 const ALL: RowCapabilities = {
   canCheckAccess: true,
   canSendPasswordReset: true,
+  canResetTwoStep: true,
   canChangeStatus: true,
   canCancelInvite: true,
   canCancelInviteWithRoles: true,
@@ -111,6 +113,7 @@ it('an active person with an email shows every action live, each in its own slot
   expect(html).toContain('aria-label="Edit roles for Asha · asha@example.test"');
   expect(html).toContain('aria-label="Check access for Asha · asha@example.test"');
   expect(html).toContain('aria-label="Send password reset email to Asha · asha@example.test"');
+  expect(html).toContain('aria-label="Reset two-step sign-in for Asha · asha@example.test"');
   expect(html).toContain('aria-label="Lock Asha · asha@example.test"');
   expect(html).toContain('aria-label="Deactivate Asha · asha@example.test"');
   // Keep locked has no slot of its own: it lives in the Unlock dialog of a person locked after failed sign-ins.
@@ -179,6 +182,27 @@ const MUTED: {
     slot: 'reset',
     reason: 'Can’t send a password reset to a deactivated user',
     label: 'Send password reset email to',
+  },
+  {
+    name: 'your own row: reset two-step sign-in',
+    row: { id: ME },
+    slot: 'mfa',
+    reason: 'You can’t reset your own two-step sign-in',
+    label: 'Reset two-step sign-in for',
+  },
+  {
+    name: 'an invited person has no two-step sign-in to reset',
+    row: { status: 'invited' },
+    slot: 'mfa',
+    reason: 'This user hasn’t accepted their invitation yet',
+    label: 'Reset two-step sign-in for',
+  },
+  {
+    name: 'a deactivated person cannot have two-step sign-in reset',
+    row: { status: 'inactive' },
+    slot: 'mfa',
+    reason: 'Can’t reset two-step sign-in for a deactivated user',
+    label: 'Reset two-step sign-in for',
   },
   {
     name: 'a deactivated person cannot be locked',
@@ -271,6 +295,7 @@ it.each(MUTED)('muted: $name', async ({ row, can, slot: id, reason, label }) => 
   await click(button);
   expect(actions.changeUserStatusAction).not.toHaveBeenCalled();
   expect(actions.sendPasswordResetAction).not.toHaveBeenCalled();
+  expect(actions.resetTwoStepAction).not.toHaveBeenCalled();
   expect(actions.cancelInviteAction).not.toHaveBeenCalled();
 });
 
@@ -372,13 +397,14 @@ it('a role without a permission sees no muted hint for it, but its slot stays re
   const none = render(user({ id: '00000000-0000-4000-9000-0000000000a7' }), {
     canCheckAccess: false,
     canSendPasswordReset: false,
+    canResetTwoStep: false,
     canChangeStatus: false,
     canCancelInvite: false,
     canCancelInviteWithRoles: false,
     meId: ME,
   });
   expect(ids(none)).toEqual([...ROW_SLOTS]);
-  for (const id of ['access', 'reset', 'lock', 'toggle', 'cancel']) {
+  for (const id of ['access', 'reset', 'mfa', 'lock', 'toggle', 'cancel']) {
     expect(
       slot(none, id).split(`data-slot="${ROW_SLOTS[ROW_SLOTS.indexOf(id as never) + 1]}"`)[0],
     ).toMatch(new RegExp(`^${id}"[^>]*></span>`));
@@ -449,6 +475,86 @@ it('a refused Cancel invitation toasts the API message and keeps the dialog open
   await click(buttonNamed(dialog!, 'Cancel invitation'));
 
   expect(toasts.error).toHaveBeenCalledWith('This person has already accepted their invitation.');
+  expect(toasts.success).not.toHaveBeenCalled();
+  expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).not.toBeNull();
+});
+
+it('the slots run picture, roles, check access, password reset, two-step reset, then the status actions', () => {
+  expect(ROW_SLOTS).toEqual([
+    'picture',
+    'roles',
+    'access',
+    'reset',
+    'mfa',
+    'lock',
+    'toggle',
+    'cancel',
+  ]);
+});
+
+it('an active or locked person has Reset two-step sign-in live; without the grant its slot stays empty', () => {
+  for (const row of [
+    {},
+    { lockReason: 'failed_sign_ins' as const },
+    { lockReason: 'admin' as const },
+    { status: 'inactive' as const, lockReason: 'admin' as const },
+  ]) {
+    const html = render(user({ id: '00000000-0000-4000-9000-0000000000e1', ...row }));
+    const cell = slot(html, 'mfa').split('data-slot=')[0];
+    expect(cell).toContain('aria-label="Reset two-step sign-in for Asha · asha@example.test"');
+    expect(cell).not.toContain('aria-disabled');
+  }
+  const hidden = render(user({ id: '00000000-0000-4000-9000-0000000000e1' }), {
+    ...ALL,
+    canResetTwoStep: false,
+  });
+  expect(ids(hidden)).toEqual([...ROW_SLOTS]);
+  expect(slot(hidden, 'mfa')).toMatch(/^mfa"[^>]*><\/span>/);
+  expect(hidden).not.toContain('Reset two-step sign-in');
+});
+
+async function openTwoStep() {
+  const u = user({ id: '00000000-0000-4000-9000-0000000000e2', displayName: 'Asha Rai' });
+  const view = await mountRaw(
+    <RowActions user={u} name="Asha Rai" label="Asha Rai · asha@example.test" can={ALL} />,
+  );
+  views.push(view);
+  await click(view.container.querySelector('[data-slot="mfa"] button'));
+  return document.body.querySelector('[role="alertdialog"], [role="dialog"]');
+}
+
+it('Reset two-step sign-in asks first, then resets, toasts and closes', async () => {
+  actions.resetTwoStepAction.mockResolvedValue({
+    status: 'ok',
+    message: 'Two-step sign-in reset.',
+  });
+  const dialog = await openTwoStep();
+  expect(dialog).not.toBeNull();
+  expect(dialog!.textContent).toContain('Reset two-step sign-in?');
+  expect(dialog!.textContent).toContain(
+    'Asha Rai’s authenticator app, passkeys and security keys will be removed. They will set up a new authenticator the next time they sign in.',
+  );
+  expect(actions.resetTwoStepAction).not.toHaveBeenCalled();
+
+  await click(buttonNamed(dialog!, 'Reset'));
+
+  expect(actions.resetTwoStepAction).toHaveBeenCalledExactlyOnceWith(
+    '00000000-0000-4000-9000-0000000000e2',
+  );
+  expect(toasts.success).toHaveBeenCalledWith('Two-step sign-in reset.');
+  expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+});
+
+it('a refused Reset two-step sign-in toasts the API message and keeps the dialog open', async () => {
+  actions.resetTwoStepAction.mockResolvedValue({
+    status: 'error',
+    message: 'The identity provider refused the reset.',
+  });
+  const dialog = await openTwoStep();
+
+  await click(buttonNamed(dialog!, 'Reset'));
+
+  expect(toasts.error).toHaveBeenCalledWith('The identity provider refused the reset.');
   expect(toasts.success).not.toHaveBeenCalled();
   expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).not.toBeNull();
 });

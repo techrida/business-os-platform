@@ -4,10 +4,16 @@ import {
   type Scope,
   type PortalCompanyUser,
 } from '@bos/contracts';
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
+import { FakeSignOutMarks } from '../../platform/users/users.fakes';
 import {
   portalLoginPolicy,
   ZitadelNotConfiguredError,
@@ -49,6 +55,7 @@ const body = {
 
 let p: Principal;
 let service: PortalCompanyUsersService;
+let signOuts: FakeSignOutMarks;
 let z: FakePortalZitadel;
 let records: CompanyUser[];
 let session: {
@@ -116,13 +123,19 @@ beforeEach(() => {
       fn(session as unknown as CompanyUsersSession),
     ),
   } as unknown as PortalCompanyUsersStore;
-  service = new PortalCompanyUsersService(store, z.asClient(), {
-    current: () => ({
-      scope,
-      actor: { kind: 'user', id: p.userId, correlationId: 'corr' },
-      principal: p,
-    }),
-  });
+  signOuts = new FakeSignOutMarks();
+  service = new PortalCompanyUsersService(
+    store,
+    z.asClient(),
+    {
+      current: () => ({
+        scope,
+        actor: { kind: 'user', id: p.userId, correlationId: 'corr' },
+        principal: p,
+      }),
+    },
+    signOuts,
+  );
 });
 
 describe('company user management', () => {
@@ -233,6 +246,43 @@ describe('company user management', () => {
       'inactive',
       expect.any(Array),
     );
+  });
+
+  it('signs a disabled colleague out of every portal session (PROD-U37)', async () => {
+    await service.update(colleague.dto.id, { status: 'disabled' });
+    expect(signOuts.signedOut).toEqual([colleague.zitadelUserId]);
+  });
+
+  it('signs an enabled colleague out before ZITADEL reopens them, and enables nobody when that fails', async () => {
+    const disabled = { ...colleague, status: 'inactive' as const };
+    records = [admin, disabled];
+    z.users.get(colleague.zitadelUserId)!.status = 'inactive';
+    signOuts.failNext = new Error('Command timed out');
+    await expect(service.update(colleague.dto.id, { status: 'active' })).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(z.statusCalls).toEqual([]);
+
+    await service.update(colleague.dto.id, { status: 'active' });
+    expect(signOuts.signedOut).toEqual([colleague.zitadelUserId]);
+    expect(z.statusCalls).toEqual(['reactivate:z-colleague']);
+  });
+
+  it('signs nobody out for a role change alone', async () => {
+    await service.update(colleague.dto.id, { role: 'customer_admin' });
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
+  it('still disables the colleague when their sessions cannot be ended', async () => {
+    signOuts.failNext = new Error('Command timed out');
+    await service.update(colleague.dto.id, { status: 'disabled' });
+    expect(z.statusCalls).toEqual(['deactivate:z-colleague']);
+    expect(session.finishUpdate).toHaveBeenCalledWith(colleague, 'customer_user', 'inactive', [
+      {
+        action: 'portal.company_user.status_changed',
+        meta: { zitadelUserId: colleague.zitadelUserId, status: 'inactive' },
+      },
+    ]);
   });
 
   it('enables a disabled colleague who never enrolled as invited, so their invitation can still be cancelled', async () => {

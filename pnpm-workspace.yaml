@@ -133,6 +133,10 @@ catalog:
   '@radix-ui/react-tooltip': 1.4.1
   react-aria: 3.53.1
   react-aria-components: 1.22.1
+  # Authenticator app setup in the profile dialog: the QR code as SVG (ISC) and the 6-digit code box (MIT; the
+  # same version the sign-in pages use).
+  qrcode.react: 4.2.0
+  input-otp: 1.5.0
   '@internationalized/date': 3.12.4
   # Document viewer (packages/pdf-viewer). Exact version, Apache-2.0. 4.5.136 (2024-07-27) is the newest
   # release whose legacy build has no ES2022 static blocks (Safari 16.4+), so iOS Safari 15 can parse the

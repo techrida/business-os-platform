@@ -11,6 +11,7 @@ import { GET as preview } from './[id]/documents/[documentId]/preview/route';
 import { POST as upload } from './[id]/files/[ownerType]/[ownerId]/route';
 import { POST as observe } from './[id]/uat/[sessionId]/observations/route';
 import { POST as signOff } from './[id]/uat/[sessionId]/sign-off/route';
+import { GET as uploadStatus } from './[id]/uploads/[documentId]/route';
 
 vi.mock('server-only', () => ({}));
 const getSession = vi.hoisted(() => vi.fn<() => Promise<Session | null>>());
@@ -187,6 +188,20 @@ describe('customer project routes', () => {
       scannedAt: null,
     });
     expect(callOf(fetchMock).init.body).toBe(request.body);
+  });
+
+  it('reads the scan state of an uploaded file and hides an unknown one', async () => {
+    const state = { documentId: IDEM, versionId: ID, status: 'clean', scannedAt: null };
+    fetchMock.mockResolvedValueOnce(json(state));
+    const response = await uploadStatus(req, ctx);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(state);
+    expect(callOf(fetchMock).url).toMatch(new RegExp(`/v1/portal/projects/${ID}/files/${IDEM}$`));
+    fetchMock.mockResolvedValueOnce(json({ message: 'Project resource not found' }, 404));
+    expect(await (await uploadStatus(req, ctx)).json()).toEqual({ error: 'Not found.' });
+    const invalid = { params: Promise.resolve({ id: ID, documentId: 'invalid' }) };
+    expect((await uploadStatus(req, invalid)).status).toBe(404);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('rejects disallowed owner types, missing names, empty and oversized uploads before starting a version', async () => {

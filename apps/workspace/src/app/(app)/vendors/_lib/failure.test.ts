@@ -48,6 +48,12 @@ describe('vendorFailure: the 409 refusals', () => {
     expect(vendorFailure(err(409, 'kyc_expired'), 'activate').message).toMatch(/expired/);
   });
 
+  it('says why a vendor with purchasing or payment records cannot be discarded', () => {
+    const f = vendorFailure(err(409, 'vendor_has_records'), 'lifecycle');
+    expect(f.message).toMatch(/already has purchasing or payment records/);
+    expect(f.reload).toBe(false);
+  });
+
   it('says the KYB case must be submitted before review', () => {
     expect(vendorFailure(err(409, 'kyb_not_submitted'), 'submitKyc').message).toMatch(
       /KYB case.*submitted/i,

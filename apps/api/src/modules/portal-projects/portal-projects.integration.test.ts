@@ -469,6 +469,59 @@ it('uploads bytes through the portal for each supported owner', async () => {
     expect((await put(uploadPath).expect(200)).body).toMatchObject({ status: 'quarantined' });
   }
 });
+it("reports the scan state of the customer's own upload and hides every other document", async () => {
+  const seed = async (ownerType: string, ownerId: string, createdBy: string) => {
+    const doc = await seedPmDocument(f.db, f.scope, { ownerType, ownerId }, 'quarantined');
+    await f.systemTx((tx) =>
+      tx.update(documents).set({ createdBy }).where(eq(documents.id, doc.documentId)),
+    );
+    return doc;
+  };
+  const own = await seed('project_shared_document', projectId, customerUserId);
+  expect((await http(projectId, '/files/' + own.documentId).expect(200)).body).toEqual({
+    documentId: own.documentId,
+    versionId: own.versionId,
+    status: 'quarantined',
+    scannedAt: null,
+  });
+  const scanned = await addPmDocumentVersion(f.db, f.scope, own.documentId, 'clean');
+  const clean: unknown = (await http(projectId, '/files/' + own.documentId).expect(200)).body;
+  expect(clean).toMatchObject({ documentId: own.documentId, versionId: scanned, status: 'clean' });
+  z.object({ scannedAt: z.string().min(1) }).parse(clean);
+  for (const [type, id] of [
+    ['change_request', crId],
+    ['uat_package', sid],
+  ]) {
+    const doc = await seed(type!, id!, customerUserId);
+    expect((await http(projectId, '/files/' + doc.documentId).expect(200)).body).toMatchObject({
+      status: 'quarantined',
+    });
+  }
+
+  const otherParty = await f.seedProject('planned');
+  const otherOrg = await owner.query<{ id: string }>(
+    'select id from app.idp_orgs where party_id=$1',
+    [otherParty.customerPartyId],
+  );
+  const otherCustomer = (
+    await createPortalUser(owner, { ...f.scope, idpOrgId: otherOrg.rows[0]!.id })
+  ).userId;
+  const sibling = (await f.seedProject('planned', { customerPartyId: party })).projectId;
+  const removed = await seed('project_shared_document', projectId, customerUserId);
+  await removePmDocument(f.db, f.scope, removed.documentId);
+  const hidden = (await http(randomUUID()).expect(404)).text;
+  for (const doc of [
+    await seed('project_shared_document', projectId, f.users.pm),
+    await seed('project_shared_document', projectId, otherCustomer),
+    await seed('project_shared_document', sibling, customerUserId),
+    await seed('uat_package', draftSession, customerUserId),
+    removed,
+    { documentId: randomUUID() },
+  ])
+    expect((await http(projectId, '/files/' + doc.documentId).expect(404)).text).toBe(hidden);
+  expect((await http(foreign, '/files/' + own.documentId).expect(404)).text).toBe(hidden);
+  expect((await http(sibling, '/files/' + own.documentId).expect(404)).text).toBe(hidden);
+});
 it('hides staff evidence and unknown evidence across all customer actions', async () => {
   const staffFile = (
     await seedPmDocument(f.db, f.scope, {

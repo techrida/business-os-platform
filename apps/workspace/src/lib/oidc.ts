@@ -21,9 +21,10 @@ import { onClientError, safeReturnTo, VALKEY_CLIENT_OPTIONS, whenReady } from '.
 /**
  * OIDC against ZITADEL with openid-client v6 (functional API).
  *
- * The workspace is a public client: Authorization Code + PKCE (S256), no client secret, so
- * client authentication is `None()`. State, nonce and the PKCE verifier stay server-side in
- * Valkey; the browser only carries `state` through the redirect.
+ * The workspace is a confidential client: Authorization Code + PKCE (S256), and the code exchange
+ * and every refresh send OIDC_CLIENT_SECRET (client secret basic). A refresh token taken outside
+ * this server is useless without that secret. State, nonce and the PKCE verifier stay server-side
+ * in Valkey; the browser only carries `state` through the redirect.
  *
  * PKCE does not tie a login to a browser: anyone holding a valid `code&state` link could finish
  * it, so an attacker could send a victim their own callback link and sign the victim into the
@@ -35,7 +36,7 @@ import { onClientError, safeReturnTo, VALKEY_CLIENT_OPTIONS, whenReady } from '.
 /**
  * Requested scopes. `{aud}` is replaced with OIDC_AUDIENCE (the ZITADEL project id) when the
  * login URL is built. It stays a template so importing this module never reads the env, which
- * keeps `next build` and `next start` working without the auth configuration.
+ * keeps `next build` working without the auth configuration.
  */
 export const OIDC_SCOPES =
   'openid profile email offline_access urn:zitadel:iam:org:project:id:{aud}:aud urn:zitadel:iam:user:resourceowner';
@@ -225,7 +226,7 @@ export function getOidcConfig(): Promise<client.Configuration> {
         new URL(env.OIDC_ISSUER),
         env.OIDC_CLIENT_ID,
         undefined,
-        client.None(),
+        client.ClientSecretBasic(env.OIDC_CLIENT_SECRET),
       );
     })();
     configPromise = pending;

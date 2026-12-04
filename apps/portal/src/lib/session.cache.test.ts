@@ -44,6 +44,7 @@ const RedisMock = createRequire(import.meta.url)('ioredis-mock') as new () => Re
 const ENV = {
   OIDC_ISSUER: 'https://auth.test',
   OIDC_CLIENT_ID: 'client-123',
+  OIDC_CLIENT_SECRET: 'client-secret',
   OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
   OIDC_AUDIENCE: 'proj-42',
   PORTAL_PUBLIC_URL: 'https://app.test',
@@ -68,7 +69,7 @@ beforeEach(async () => {
 });
 
 describe('getSession in one render', () => {
-  it('three concurrent calls make one Valkey GET and at most one write', async () => {
+  it('three concurrent calls read the record and the sign-out mark once and write at most once', async () => {
     const id = await createSession({
       sub: 'user-1',
       orgId: '00000000-0000-4000-8000-000000000002',
@@ -90,7 +91,8 @@ describe('getSession in one render', () => {
     expect(a).not.toBeNull();
     expect(b).toBe(a);
     expect(c).toBe(a);
-    expect(get).toHaveBeenCalledTimes(1);
+    // One read of the record and one of the person's sign-out mark, however many callers.
+    expect(get.mock.calls.map(([key]) => String(key).split(':')[0]).sort()).toEqual(['bos', 'pt']);
     expect(evalSpy.mock.calls.length).toBeLessThanOrEqual(1);
   });
 });

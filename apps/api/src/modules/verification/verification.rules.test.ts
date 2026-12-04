@@ -2,6 +2,7 @@
 // submit needs, what an approval needs, and what reopening an expired case clears.
 import {
   CHECKLIST_ITEM_KEYS,
+  checklistKeyNeedsExpiry,
   REQUIRED_VENDOR_CHECKLIST_KEYS,
   VENDOR_CHECKLIST_ITEM_KEYS,
   type ChecklistItem,
@@ -18,9 +19,9 @@ import {
   defaultChecklistFor,
   documentProblems,
   isEditable,
+  isOpenCase,
   missingRequired,
   reopenChecklist,
-  requiresExpiry,
 } from './verification.rules';
 
 const DOC_A = '11111111-1111-4111-8111-111111111111';
@@ -45,11 +46,22 @@ describe('DEFAULT_CHECKLIST', () => {
   });
 });
 
+describe('isOpenCase (what discarding the party withdraws, PROD-U39)', () => {
+  it('is a draft, submitted or rejected case; approved, expired and withdrawn ones are closed', () => {
+    expect(isOpenCase('draft')).toBe(true);
+    expect(isOpenCase('submitted')).toBe(true);
+    expect(isOpenCase('rejected')).toBe(true);
+    expect(isOpenCase('approved')).toBe(false);
+    expect(isOpenCase('expired')).toBe(false);
+    expect(isOpenCase('withdrawn')).toBe(false);
+  });
+});
+
 describe('isEditable', () => {
   it('lets a draft or a rejected case take changes, and nothing else', () => {
     expect(isEditable('draft')).toBe(true);
     expect(isEditable('rejected')).toBe(true);
-    for (const status of ['submitted', 'approved', 'expired'] as const) {
+    for (const status of ['submitted', 'approved', 'expired', 'withdrawn'] as const) {
       expect(isEditable(status)).toBe(false);
     }
   });
@@ -212,9 +224,9 @@ describe('the checklist by party kind', () => {
 
 describe('expiry-required items', () => {
   it('requires an expiry for the tax clearance and for nothing else', () => {
-    expect(requiresExpiry('tax_clearance')).toBe(true);
-    expect(requiresExpiry('pan_certificate')).toBe(false);
-    expect(requiresExpiry('registration_certificate')).toBe(false);
+    expect(checklistKeyNeedsExpiry('tax_clearance')).toBe(true);
+    expect(checklistKeyNeedsExpiry('pan_certificate')).toBe(false);
+    expect(checklistKeyNeedsExpiry('registration_certificate')).toBe(false);
   });
 
   it('counts a tax clearance without an expiry as missing, and with one as provided', () => {

@@ -20,6 +20,7 @@ import { AuditService } from '../audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { type Actor, READ_ONLY, type TxOptions, type TxScope, withTx } from '../db/tx';
 import { deleteOpenInvite, inviteAccepted, isOpenInvite, wasCancelled } from './open-invite';
+import { SignOutMarks, signOutBeforeReopen } from './sign-out-marks';
 import { type InvitedUser, type InviteInput, type ResolvedUser, UserMirror } from './user-mirror';
 import {
   assertFounderLeaseHeld,
@@ -29,8 +30,16 @@ import {
   isDefiniteRefusal,
   withFounderRemovalLease,
 } from './identity-reconcile';
-import { type IdpOrgRow, type ListedUsers, UsersStore } from './users.store';
-import { ZitadelAdminClient, ZitadelHttpError, type ZitadelUser } from './zitadel-admin.client';
+import { type IdpOrgRow, type ListedUsers, type UserRow, UsersStore } from './users.store';
+import {
+  type SecondFactorsRemoved,
+  SecondFactorsResetIncomplete,
+  ZitadelAdminClient,
+  ZitadelHttpError,
+  ZitadelNotConfiguredError,
+  type MirroredStatus,
+  type ZitadelUser,
+} from './zitadel-admin.client';
 
 export interface InvitePlacement {
   departmentId: string | null;
@@ -52,6 +61,67 @@ export type CancelAccessCheck = (
   invite: { carriesRoles: boolean },
 ) => Promise<void>;
 
+/** The answers where ZITADEL refused the change itself; 401, 403 and 429 are about the api's own access or load. */
+const IDENTITY_REFUSALS: ReadonlySet<number> = new Set([400, 404, 409, 412]);
+const identityLogger = new Logger('UsersService');
+
+/**
+ * A ZITADEL call whose failure reaches the admin: a refusal (400, 404, 409, 412) is a 409 and anything else a 503, never
+ * with ZITADEL's text, which can carry identity data; the log line holds only the path, status and ZITADEL code. A
+ * missing provisioner token passes through for the controller's 503.
+ */
+async function identityCall<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    throw identityError(error);
+  }
+}
+
+/** What identityCall throws for a failed ZITADEL call (see there). */
+function identityError(error: unknown): unknown {
+  if (error instanceof ZitadelNotConfiguredError) return error;
+  if (error instanceof ZitadelHttpError) {
+    identityLogger.warn(
+      `ZITADEL ${error.path} answered ${error.status} (${error.code ?? 'no code'})`,
+    );
+  }
+  if (error instanceof ZitadelHttpError && IDENTITY_REFUSALS.has(error.status)) {
+    return new ConflictException({
+      code: 'identity_refused',
+      message: 'The sign-in service did not accept this change. Reload the page and try again.',
+    });
+  }
+  return new ServiceUnavailableException('The sign-in service did not answer. Try again.');
+}
+
+/** A two-step reset needs a person who signed up and is not deactivated; a locked person is allowed. */
+function assertSignedUpAndNotDeactivated(status: MirroredStatus | null, locked: boolean): void {
+  if (status === 'invited') {
+    throw new ConflictException('This user has not accepted their invitation yet');
+  }
+  if (status === 'inactive' && !locked) throw new ConflictException('This user is deactivated');
+}
+
+/** The mirror row a two-step reset may touch: a visible staff user of the tenant (404), not the caller (409). */
+function assertTwoStepResettable(
+  user: UserRow | null,
+  staffIdpOrgId: string,
+  actor: Actor,
+): asserts user is UserRow {
+  // A hidden row (a service user, the first-instance admin) is not in the directory, so it is not found either.
+  if (!user || user.idpOrgId !== staffIdpOrgId || user.hiddenReason != null) {
+    throw new NotFoundException('User not found');
+  }
+  if (user.id === actor.id) {
+    throw new ConflictException({
+      code: 'own_account',
+      message: 'You cannot reset your own two-step sign-in.',
+    });
+  }
+  assertSignedUpAndNotDeactivated(user.status, Boolean(user.lockReason));
+}
+
 @Injectable()
 export class UsersService extends UserDirectory {
   private readonly logger = new Logger(UsersService.name);
@@ -64,6 +134,7 @@ export class UsersService extends UserDirectory {
     private readonly zitadel: ZitadelAdminClient,
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly signOuts: SignOutMarks,
   ) {
     super();
   }
@@ -216,6 +287,112 @@ export class UsersService extends UserDirectory {
     await this.passwordResetProviderCall(() =>
       this.zitadel.sendPasswordReset(target.zitadelUserId),
     );
+  }
+
+  /**
+   * Resets a staff person's two-step sign-in (they lost their authenticator): ZITADEL removes every second factor and
+   * passkey and ends their sessions, and their workspace and portal sessions end too (a lost phone that is still signed
+   * in stops working), so they set it up again at their next sign-in. Their status and roles stay.
+   *   (A) short READ_ONLY tx: the caller's live grant, then the person: a visible staff user of the tenant (404), not
+   *       the caller (409), not invited or deactivated (409; a locked person is allowed).
+   *   (B) ZITADEL reads, no tx open: the same user in the staff org and human (404), not invited or deactivated there
+   *       (409), and a password or identity-provider sign-in left once the passkeys are gone (409 no_password).
+   *   (C) short tx: the live grant again, the person re-read with the guards of (A), then the request audit, committed
+   *       before any ZITADEL write.
+   *   (D) ZITADEL removes, no tx open, then the person is signed out of every workspace and portal session (also when a
+   *       remove failed partway); then a short tx audits what was removed: `users.two_step_reset`, or
+   *       `users.two_step_reset_incomplete` with what is already gone when ZITADEL stopped partway or the sessions
+   *       could not be ended.
+   * A retry after a failure in (D) finishes the job: the client treats a factor already gone as removed.
+   */
+  async resetTwoStep(
+    scope: TxScope,
+    actor: Actor,
+    userId: string,
+    assertAccess?: (tx: DbTransaction) => Promise<void>,
+  ): Promise<void> {
+    const { target, org } = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        if (assertAccess) await assertAccess(tx);
+        const found = await this.store.staffIdpOrgOf(scope.tenantId, tx);
+        const user = await this.store.findById(tx, scope, userId);
+        if (!found) throw new NotFoundException('User not found');
+        assertTwoStepResettable(user, found.idpOrgId, actor);
+        return { target: user, org: found };
+      },
+      READ_ONLY,
+    );
+
+    const live = await identityCall(() => this.zitadel.getUser(target.zitadelUserId));
+    if (!live || live.orgId !== org.zitadelOrgId || live.machine === true) {
+      throw new NotFoundException('User not found');
+    }
+    // The mirror can lag ZITADEL: a person it already holds deactivated or invited is refused too.
+    assertSignedUpAndNotDeactivated(live.status, live.locked === true);
+    const methods = await identityCall(() =>
+      this.zitadel.authenticationMethodTypes(target.zitadelUserId),
+    );
+    // Without a password or an identity provider, removing the passkeys leaves no way to sign in, and the invite repair
+    // could turn the person back into an open invite.
+    if (
+      !methods.includes('AUTHENTICATION_METHOD_TYPE_PASSWORD') &&
+      !methods.includes('AUTHENTICATION_METHOD_TYPE_IDP')
+    ) {
+      throw new ConflictException({
+        code: 'no_password',
+        message:
+          'This person signs in with a passkey only. Removing it would leave no way to sign in. Send them a password reset email first.',
+      });
+    }
+
+    // The request is recorded before ZITADEL changes anything, so it stays on record if the removes fail.
+    await withTx(this.db, scope, actor, async (tx) => {
+      if (assertAccess) await assertAccess(tx);
+      // The person may have been deactivated or removed from the directory while ZITADEL was being read.
+      assertTwoStepResettable(await this.store.findById(tx, scope, userId), org.idpOrgId, actor);
+      await this.audit.record(tx, {
+        action: 'users.two_step_reset_requested',
+        entityType: 'users',
+        entityId: target.id,
+      });
+    });
+    let removed: SecondFactorsRemoved | null = null;
+    let failure: unknown = null;
+    try {
+      removed = await this.zitadel.resetSecondFactors(target.zitadelUserId);
+    } catch (error) {
+      if (error instanceof SecondFactorsResetIncomplete) removed = error.removed;
+      failure = error instanceof SecondFactorsResetIncomplete ? error.failure : error;
+    }
+    // Whatever ZITADEL managed, the person's open workspace and portal sessions end.
+    const appSessionsEnded = await this.signOuts.signOutEverywhere(target.zitadelUserId).then(
+      () => true,
+      () => {
+        identityLogger.warn('Ending the sessions after a two-step reset failed');
+        return false;
+      },
+    );
+    if (removed !== null) {
+      const finished = failure === null && appSessionsEnded;
+      await withTx(this.db, scope, actor, (tx) =>
+        this.audit.record(tx, {
+          action: finished ? 'users.two_step_reset' : 'users.two_step_reset_incomplete',
+          entityType: 'users',
+          entityId: target.id,
+          after: finished ? removed : { ...removed, appSessionsEnded },
+        }),
+      );
+    }
+    // ZITADEL's failure is what the admin hears: a refusal is a 409, anything else a 503.
+    if (failure !== null) throw identityError(failure);
+    if (!appSessionsEnded) {
+      throw new ServiceUnavailableException(
+        'Their two-step sign-in was reset, but their open sessions could not be ended. Try again.',
+      );
+    }
   }
 
   private async passwordResetProviderCall<T>(call: () => Promise<T>): Promise<T> {
@@ -371,6 +548,8 @@ export class UsersService extends UserDirectory {
     // ZITADEL (the user and the grants) is read and validated first, with no transaction open. An unreadable answer is
     // a 503 and the flag stays set.
     const plan = await this.mirror.prepareResolve(target.org, target.user);
+    // The resolve may reopen the person (ZITADEL holds them active).
+    await signOutBeforeReopen(this.signOuts, target.user.zitadelUserId);
 
     // One transaction: the same flag must still be pending, then the mirror update, the flag clear and the audit commit
     // together. A flag that changed meanwhile is a 409.

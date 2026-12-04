@@ -23,6 +23,7 @@ import type { Readable } from 'node:stream';
 
 import {
   ChecklistItemSchema,
+  checklistKeyNeedsExpiry,
   CreateDocumentBodySchema,
   isVendorVisiblePoStatus,
   vendorPortalCapability,
@@ -78,7 +79,6 @@ import {
   documentsBeforeReset,
   FILE_BEFORE_CHANGE_MESSAGE,
   isEditable,
-  requiresExpiry,
 } from '../../verification/verification.rules';
 import {
   RFQ_DEADLINE_PASSED,
@@ -254,7 +254,7 @@ export class VendorPortalInboxService {
               message: `${b.docType} is not on the checklist of a vendor case`,
             });
           }
-          if (requiresExpiry(b.docType) && b.validUntil === undefined) {
+          if (checklistKeyNeedsExpiry(b.docType) && b.validUntil === undefined) {
             throw new UnprocessableEntityException({
               code: 'unprocessable',
               message: `${b.docType} needs validUntil`,

@@ -29,6 +29,10 @@ import { getMeOrNull, getPermissionCheck } from '@/lib/live-permissions';
 
 import admin from '../admin.module.css';
 import { BackToSettings } from '../_components/back-link';
+import { loadFields } from '../_components/load-fields';
+import { SettingCard } from '../_components/setting-card';
+import { SettingsForm } from '../_components/settings-form';
+import settingsStyles from '../_components/settings.module.css';
 import { formatInstant } from '../format';
 import { requireSection } from '../guard';
 import { section } from '../section';
@@ -90,12 +94,17 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   if (departmentId) query.departmentId = departmentId;
 
   const session = await requireSection('users', href(page));
+  const can = await getPermissionCheck(session);
   // "Check access" opens Settings > Access, which needs the access read permission.
-  const canCheckAccess = (await getPermissionCheck(session))('admin.roles.read');
-  const [users, summary, me] = await Promise.all([
+  const canCheckAccess = can('admin.roles.read');
+  // Whether people may change their own picture and name is a company setting: only a settings writer reads or
+  // changes it, so the card is neither read nor shown to someone who only manages users.
+  const canChangeProfiles = can('admin.settings.write');
+  const [users, summary, me, profileFields] = await Promise.all([
     section('view users', () => listUsers(session, query)),
     section('view user totals', () => summarizeUsers(session)),
     getMeOrNull(session.accessToken),
+    canChangeProfiles ? loadFields(session, ['users.self_profile_edit']) : Promise.resolve(null),
   ]);
   // F1-Q5: account actions need the company-wide grant (the summary says so); never on the caller's own row, and
   // only when the caller's own row is known, since the API refuses it anyway.
@@ -330,6 +339,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                             can={{
                               canCheckAccess,
                               canSendPasswordReset: summary.ok && summary.data.canSendPasswordReset,
+                              canResetTwoStep: summary.ok && summary.data.canResetTwoStep === true,
                               canChangeStatus,
                               canCancelInvite: summary.ok && summary.data.canCancelInvite === true,
                               canCancelInviteWithRoles:
@@ -363,6 +373,19 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             </div>
           </div>
         </>
+      )}
+      {profileFields === null ? null : profileFields.ok ? (
+        <div className={settingsStyles.narrow}>
+          <SettingsForm section="users" fields={profileFields.data}>
+            <SettingCard
+              title="Profiles"
+              description="What people can change on their own profile."
+              fields={profileFields.data}
+            />
+          </SettingsForm>
+        </div>
+      ) : (
+        <SectionError message={profileFields.message} />
       )}
     </Page>
   );

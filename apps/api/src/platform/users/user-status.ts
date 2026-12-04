@@ -30,6 +30,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -49,6 +50,7 @@ import {
   recordFounderRemoval,
   withFounderRemovalLease,
 } from './identity-reconcile';
+import { SignOutMarks, signOutAfterClose, signOutBeforeReopen } from './sign-out-marks';
 import { holdsFounder, soleFounderEntities } from './user-mirror';
 import { type UserLock, type UserRow, UsersStore } from './users.store';
 import {
@@ -193,14 +195,16 @@ function planFor(action: UserStatusAction, target: UserRow): Plan | null {
 @Injectable()
 export class UserStatusService {
   private readonly reconciler: IdentityReconciler;
+  private readonly logger = new Logger(UserStatusService.name);
 
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly store: UsersStore,
     private readonly zitadel: ZitadelAdminClient,
     private readonly audit: AuditService,
+    private readonly signOuts: SignOutMarks,
   ) {
-    this.reconciler = new IdentityReconciler(db, store, zitadel, audit);
+    this.reconciler = new IdentityReconciler(db, store, zitadel, audit, signOuts);
   }
 
   /**
@@ -272,6 +276,7 @@ export class UserStatusService {
       // A service (machine) user never signs in, so it has no method either; it is never an invitation.
       (await this.zitadel.getUser(target.zitadelUserId))?.machine !== true;
 
+    if (!plan.removesAccess) await signOutBeforeReopen(this.signOuts, target.zitadelUserId);
     await this.runSteps(scope, actor, plan, target, action, removesFounder);
 
     try {
@@ -340,6 +345,10 @@ export class UserStatusService {
       // the lease lost, only in the database (no ZITADEL call starts past the lease fence).
       await this.deny(scope, actor, target, action, 'phase_c_failed', leaseLost);
       throw error;
+    }
+    // The account is already closed and the API refuses them, so a failed sign-out still lets the action succeed.
+    if (plan.removesAccess) {
+      await signOutAfterClose(this.signOuts, target.zitadelUserId, this.logger);
     }
   }
 
@@ -410,8 +419,11 @@ export class UserStatusService {
     }
   }
 
-  /** Closes and flags `target`; the remote close follows the action's intent (lock when it was or is to be locked). */
-  private deny(
+  /**
+   * Closes and flags `target`, then signs them out everywhere (IdentityReconciler.denyAfterFailure); the remote close
+   * follows the action's intent (lock when it was or is to be locked).
+   */
+  private async deny(
     scope: TxScope,
     actor: Actor,
     target: UserRow,
@@ -420,7 +432,7 @@ export class UserStatusService {
     localOnly = false,
   ): Promise<void> {
     const lock = action === 'lock' || (target.lockReason ?? null) !== null;
-    return this.reconciler.denyAfterFailure(scope, actor, {
+    await this.reconciler.denyAfterFailure(scope, actor, {
       reason: `users.${action}:${reason}`,
       userId: target.id,
       zitadelUserId: target.zitadelUserId,

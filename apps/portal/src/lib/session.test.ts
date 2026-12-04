@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 
+import { signOutMarkKey } from '@bos/contracts';
 import type { Redis, RedisKey } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +20,7 @@ import {
   peekSession,
   safeReturnTo,
   SESSION_COOKIE,
+  sessionStatus,
   setSessionCookie,
 } from './session';
 import { type Keyring, openSessionValue, sealSessionValue } from './session-crypto';
@@ -70,6 +72,7 @@ const RING: Keyring = { currentId: 'k1', keys: new Map([['k1', ENC_KEY]]) };
 const ENV = {
   OIDC_ISSUER: 'https://auth.test',
   OIDC_CLIENT_ID: 'client-123',
+  OIDC_CLIENT_SECRET: 'client-secret',
   OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
   OIDC_AUDIENCE: 'proj-42',
   PORTAL_PUBLIC_URL: 'https://app.test',
@@ -616,12 +619,155 @@ describe('peekSession', () => {
   });
 });
 
+describe('sessionStatus (PROD-U40: the idle-tab session watch)', () => {
+  it('is signed in for a token about to expire while the sign-in service is down, and spends and deletes nothing', async () => {
+    const id = await signedIn({ accessExp: T0_SECONDS + 10 });
+    vi.mocked(refreshTokens).mockRejectedValue(new Error('sign-in service unavailable'));
+    advance(100);
+    expect(await sessionStatus()).toBe('signed-in');
+    expect(refreshTokens).not.toHaveBeenCalled();
+    expect(await stored(id)).toMatchObject({ refreshToken: 'refresh-1', lastSeenAt: T0_SECONDS });
+    expect(await redis.ttl(keyFor(id))).toBe(IDLE_SECONDS - 100);
+  });
+
+  it('is signed out after an admin signed the person out, with no cookie, and for an idle-expired record', async () => {
+    await signedIn();
+    await redis.set(signOutMarkKey(BASE.sub), 'mark-1');
+    expect(await sessionStatus()).toBe('signed-out');
+
+    jar.values.clear();
+    expect(await sessionStatus()).toBe('signed-out');
+
+    await redis.del(signOutMarkKey(BASE.sub));
+    await signedIn();
+    advance(IDLE_SECONDS + 1);
+    expect(await sessionStatus()).toBe('signed-out');
+  });
+
+  it('throws SessionUnavailableError when Valkey cannot say', async () => {
+    await signedIn();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(redis, 'get').mockRejectedValue(new Error('connection lost'));
+    await expect(sessionStatus()).rejects.toBeInstanceOf(SessionUnavailableError);
+  });
+});
+
 describe('destroySession', () => {
   it('deletes the record', async () => {
     const id = await signedIn();
     await destroySession(id);
     expect(await redis.exists(keyFor(id))).toBe(0);
     expect(await getSession()).toBeNull();
+  });
+});
+
+describe("sign-out mark (an admin ends all of a person's sessions)", () => {
+  const MARK = signOutMarkKey(BASE.sub);
+
+  it('ends a session started before the mark changed, on the next read, and deletes its record', async () => {
+    const id = await signedIn();
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession()).toBeNull();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('ends it on a background read too', async () => {
+    const id = await signedIn();
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession({ slide: false })).toBeNull();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('keeps a session started after the mark, and keeps it across a slide and a refresh write', async () => {
+    await redis.set(MARK, 'mark-1');
+    const id = await signedIn({ accessExp: T0_SECONDS + 600 });
+    expect(await stored(id)).toHaveProperty('signOutMark', 'mark-1');
+    advance(120);
+    expect(await getSession()).not.toBeNull();
+    advance(500);
+    vi.mocked(refreshTokens).mockResolvedValue({ accessToken: 'access-2', accessExp: FAR_FUTURE });
+    expect(await getSession()).toMatchObject({ accessToken: 'access-2' });
+    expect(await stored(id)).toMatchObject({ accessToken: 'access-2', signOutMark: 'mark-1' });
+
+    await redis.set(MARK, 'mark-2');
+    expect(await getSession()).toBeNull();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('never spends the refresh token of a session that was signed out', async () => {
+    await signedIn({ accessExp: T0_SECONDS + 30 });
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession()).toBeNull();
+    expect(refreshTokens).not.toHaveBeenCalled();
+  });
+
+  it('ends a session when the mark changes while its token is being refreshed', async () => {
+    const id = await signedIn({ accessExp: T0_SECONDS + 30 });
+    const get = redis.get.bind(redis);
+    let reads = 0;
+    vi.spyOn(redis, 'get').mockImplementation(async (key: RedisKey) => {
+      // The first mark read (before the refresh lock) sees no mark; the admin signs the person out just after.
+      if (key === MARK && reads++ === 0) {
+        const before = await get(key);
+        await redis.set(MARK, 'mark-1');
+        return before;
+      }
+      return get(key);
+    });
+    expect(await getSession()).toBeNull();
+    expect(refreshTokens).not.toHaveBeenCalled();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('ends a session when the mark changes during the token exchange itself', async () => {
+    const id = await signedIn({ accessExp: T0_SECONDS + 30 });
+    vi.mocked(refreshTokens).mockImplementation(async () => {
+      await redis.set(MARK, 'mark-1');
+      return { accessToken: 'access-2', accessExp: FAR_FUTURE };
+    });
+    expect(await getSession()).toBeNull();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('is unavailable, not served its old token, when the mark read inside the refresh lock fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const id = await signedIn({ accessExp: T0_SECONDS + 30 });
+    const get = redis.get.bind(redis);
+    let markReads = 0;
+    vi.spyOn(redis, 'get').mockImplementation(async (key: RedisKey) => {
+      if (key === MARK && markReads++ > 0) throw new Error('Command timed out');
+      return get(key);
+    });
+    await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
+    expect(refreshTokens).not.toHaveBeenCalled();
+    expect(await stored(id)).not.toBeNull();
+  });
+
+  it('leaves other people signed in', async () => {
+    await signedIn({ sub: 'user-2' });
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession()).toMatchObject({ sub: 'user-2' });
+  });
+
+  it('treats a record stored before this field existed as seeing no mark', async () => {
+    const id = await signedIn();
+    const record = await stored(id);
+    expect(record).not.toHaveProperty('signOutMark');
+    expect(await getSession()).not.toBeNull();
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession()).toBeNull();
+  });
+
+  it('is unavailable, not signed out, when the mark cannot be read, and keeps the record', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const id = await signedIn();
+    const get = redis.get.bind(redis);
+    vi.spyOn(redis, 'get').mockImplementation(async (key: RedisKey) => {
+      if (key === MARK) throw new Error('connect ECONNREFUSED');
+      return get(key);
+    });
+    await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
+    expect(await stored(id)).not.toBeNull();
   });
 });
 

@@ -5,6 +5,7 @@ import {
   cancelInviteAction,
   changeUserStatusAction,
   inviteUserAction,
+  resetTwoStepAction,
   resolveIdentityAction,
   setRolesAction,
 } from './actions';
@@ -224,4 +225,59 @@ it("shows the API's message when the person already accepted", async () => {
     status: 'error',
     message: 'This person has already accepted their invitation.',
   });
+});
+
+const envelope = (status: number, code: string, message: string) =>
+  Response.json({ error: { code, message, correlationId: 'corr-12345678' } }, { status });
+
+it('resets two-step sign-in through the reset-two-step route and reports the next step', async () => {
+  const userId = '00000000-0000-4000-8000-000000000001';
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+  expect(await resetTwoStepAction(userId)).toMatchObject({
+    status: 'ok',
+    message:
+      'Two-step sign-in reset. They will set up a new authenticator the next time they sign in.',
+  });
+
+  const [url, init] = fetch.mock.calls[0] ?? [];
+  expect(url instanceof Request ? url.url : new URL(url ?? '').href).toBe(
+    `http://api.test/v1/admin/users/${userId}/reset-two-step`,
+  );
+  expect(init?.method).toBe('POST');
+  expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test-token');
+});
+
+it.each([
+  [
+    envelope(409, 'own_account', 'You can’t reset your own two-step sign-in.'),
+    'You can’t reset your own two-step sign-in.',
+  ],
+  [
+    envelope(409, 'identity_refused', 'The identity provider refused the reset.'),
+    'The identity provider refused the reset.',
+  ],
+  [envelope(404, 'not_found', 'Not found'), 'This user no longer exists. Reload the page.'],
+  [envelope(403, 'forbidden', 'Forbidden'), "You don't have permission to reset two-step sign-in."],
+  [
+    new Response('oops', { status: 500 }),
+    'The platform API did not answer as expected. Try again in a moment.',
+  ],
+])(
+  'a refused two-step reset comes back as words the admin can act on (%#)',
+  async (response, message) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+    expect(await resetTwoStepAction('00000000-0000-4000-8000-000000000001')).toMatchObject({
+      status: 'error',
+      message,
+    });
+  },
+);
+
+it('sends no two-step reset for an id that is not a user id', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  expect(await resetTwoStepAction('not-a-uuid')).toMatchObject({ status: 'error' });
+  expect(fetch).not.toHaveBeenCalled();
 });

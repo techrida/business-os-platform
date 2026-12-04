@@ -1,6 +1,6 @@
 'use server';
 
-import { VendorKycDocumentSubmissionBodySchema } from '@bos/contracts';
+import { checklistKeyNeedsExpiry, VendorKycDocumentSubmissionBodySchema } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
@@ -47,11 +47,11 @@ export async function submitKycDocumentAction(
   const docType = text(form, 'docType');
   const documentId = text(form, 'documentId');
   const validUntil = text(form, 'validUntil');
-  // The expiry only travels with a tax clearance, the one document that is per fiscal year.
+  // The expiry only travels with a document valid for a period (a tax clearance, per fiscal year).
   const candidate = {
     docType,
     documentId: UUID.test(documentId) ? documentId : '',
-    ...(docType === 'tax_clearance' && validUntil !== '' ? { validUntil } : {}),
+    ...(checklistKeyNeedsExpiry(docType) && validUntil !== '' ? { validUntil } : {}),
   };
 
   const parsed = VendorKycDocumentSubmissionBodySchema.safeParse(candidate);
@@ -69,7 +69,7 @@ export async function submitKycDocumentAction(
     }
   }
   if (
-    candidate.docType === 'tax_clearance' &&
+    checklistKeyNeedsExpiry(candidate.docType) &&
     validUntil !== '' &&
     validUntil < todayInKathmandu()
   ) {

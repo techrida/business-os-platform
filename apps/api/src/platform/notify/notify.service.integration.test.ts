@@ -28,6 +28,7 @@ import { SqlUsersStore } from '../users/users.store';
 import { SettingsService } from '../settings/settings.service';
 import { NotifyService } from './notify.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { FakeSignOutMarks } from '../users/users.fakes';
 
 /** A directory that knows the seeded users; `roleHolders` is what userIdsWithRole answers. */
 class FakeDirectory extends UserDirectory {
@@ -274,11 +275,12 @@ describe('NotifyService reads the directory through the caller transaction', () 
     // that drops the transaction shows up here. The ZITADEL client, queue and audit are never reached.
     const store = new SqlUsersStore(guard.db);
     const users = new UsersService(
-      new UserMirror(guard.db, store, {} as never, {} as never),
+      new UserMirror(guard.db, store, {} as never, {} as never, new FakeSignOutMarks()),
       store,
       {} as never,
       guard.db,
       {} as never,
+      new FakeSignOutMarks(),
     );
     const guarded = new NotifyService(
       guard.db,

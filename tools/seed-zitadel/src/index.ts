@@ -32,6 +32,8 @@ import {
   type TokenReport,
 } from './outputs.js';
 import { seedKernelRows, setSeedActor, type DevPersona } from './db-seed.js';
+import { ensureClientSecret } from './oidc-client-secret.js';
+import { ensureGrantTypes } from './oidc-grant-types.js';
 import {
   APP_NAME,
   EXTRA_CUSTOMERS,
@@ -118,11 +120,17 @@ export const TOTP_METHOD = 'AUTHENTICATION_METHOD_TYPE_TOTP';
 export const ACCESS_TOKEN_LIFETIME = '900s';
 /**
  * The customer portal's own OIDC app (apps/portal), in the same project as the workspace app. Created only
- * when the seed is given PORTAL_PUBLIC_URL; its client id goes to `.dev/zitadel-portal.env`, which compose's
+ * when the seed is given PORTAL_PUBLIC_URL; its client id and secret go to `.dev/zitadel-portal.env`, which compose's
  * `portal` service reads after `zitadel.env` so it overrides the workspace's OIDC_CLIENT_ID.
  */
 export const PORTAL_APP_NAME = 'Business OS portal';
+/** The portal's client id and client secret. compose lists it for `portal` only. */
 export const PORTAL_ENV_FILE = 'zitadel-portal.env';
+/**
+ * The workspace's client secret. compose lists it for `workspace` only: `zitadel.env` reaches api, worker and the
+ * portal too, so it keeps ids and never a secret.
+ */
+export const WORKSPACE_ENV_FILE = 'zitadel-workspace.env';
 /**
  * The seed output that holds secrets (provisioner token, Actions signing key). compose lists it for `api` and
  * `worker` only; `zitadel.env`, which the web apps read too, keeps ids and never a TOKEN or KEY entry.
@@ -375,8 +383,11 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
     }
   }
 
-  // --- The workspace OIDC app. ---
-  let app = await api.findOidcApp(projectId, APP_NAME);
+  // --- The workspace OIDC app: a confidential client, so a refresh needs the secret only the workspace holds. ---
+  let app: (AppInfo & { clientSecret?: string }) | undefined = await api.findOidcApp(
+    projectId,
+    APP_NAME,
+  );
   if (!app) {
     app = await api.createOidcApp(projectId, {
       name: APP_NAME,
@@ -392,19 +403,49 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
         'Last resort only: `BOS_CONFIRM_NUKE=yes pnpm stack:nuke` deletes the whole stack, including the database AND its backups.',
     );
   }
+  await ensureGrantTypes({ api, projectId, name: APP_NAME, app, changed });
+  await ensureClientSecret({
+    api,
+    projectId,
+    name: APP_NAME,
+    app,
+    saved: parseEnv(await files.read(WORKSPACE_ENV_FILE))['OIDC_CLIENT_SECRET'],
+    save: async (secret) => {
+      if (await files.write(WORKSPACE_ENV_FILE, renderEnv({ OIDC_CLIENT_SECRET: secret }))) {
+        changed(`wrote .dev/${WORKSPACE_ENV_FILE}`);
+      }
+    },
+    changed,
+  });
 
-  // --- The customer portal's OIDC app: a public PKCE client like the workspace one (createOidcApp), so
-  // apps/portal/src/lib/oidc.ts can sign in with client.None(). Same project, so OIDC_AUDIENCE, the role
-  // claims and the customer persona's authorization and project grant apply unchanged. ---
-  let portalApp: AppInfo | undefined;
-  if (!deps.portalUrl) {
-    // Without a portal URL nothing is created or changed, but an app a previous run created stays in
-    // OIDC_ALLOWED_AZP: dropping it would make the API refuse every portal token while the portal keeps signing in.
-    portalApp = (await api.findOidcApp(projectId, PORTAL_APP_NAME)) ?? undefined;
-  } else {
+  // --- The customer portal's OIDC app: a confidential PKCE client like the workspace one (createOidcApp). Same
+  // project, so OIDC_AUDIENCE, the role claims and the customer persona's authorization and project grant apply
+  // unchanged. ---
+  const savedPortalEnv = parseEnv(await files.read(PORTAL_ENV_FILE));
+  const savePortalEnv = async (env: Record<string, string>) => {
+    if (await files.write(PORTAL_ENV_FILE, renderEnv(env))) {
+      changed(`wrote .dev/${PORTAL_ENV_FILE}`);
+    }
+  };
+  // Without a portal URL nothing is created and no redirect changes, but an app a previous run created stays in
+  // OIDC_ALLOWED_AZP (dropping it would make the API refuse every portal token while the portal keeps signing in),
+  // and it is still made confidential with its grants intact: a public portal app is the hole PROD-U42 closes.
+  let portalApp: (AppInfo & { clientSecret?: string }) | undefined = await api.findOidcApp(
+    projectId,
+    PORTAL_APP_NAME,
+  );
+  if (portalApp && portalApp.accessTokenType !== 'OIDC_TOKEN_TYPE_JWT') {
+    throw new Error(
+      `OIDC app "${PORTAL_APP_NAME}" exists with access token type ${portalApp.accessTokenType}, expected JWT. ` +
+        'Switch it in the console (Token Settings), or delete the app there and run `pnpm seed` again (it recreates it).',
+    );
+  }
+  if (portalApp) {
+    await ensureGrantTypes({ api, projectId, name: PORTAL_APP_NAME, app: portalApp, changed });
+  }
+  if (deps.portalUrl) {
     const redirectUri = `${deps.portalUrl}/auth/callback`;
     const postLogoutUri = `${deps.portalUrl}/`;
-    portalApp = await api.findOidcApp(projectId, PORTAL_APP_NAME);
     if (!portalApp) {
       portalApp = await api.createOidcApp(projectId, {
         name: PORTAL_APP_NAME,
@@ -412,11 +453,6 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
         postLogoutRedirectUris: [postLogoutUri],
       });
       changed(`created OIDC app "${PORTAL_APP_NAME}"`);
-    } else if (portalApp.accessTokenType !== 'OIDC_TOKEN_TYPE_JWT') {
-      throw new Error(
-        `OIDC app "${PORTAL_APP_NAME}" exists with access token type ${portalApp.accessTokenType}, expected JWT. ` +
-          'Switch it in the console (Token Settings), or delete the app there and run `pnpm seed` again (it recreates it).',
-      );
     } else if (
       !portalApp.redirectUris.includes(redirectUri) ||
       !portalApp.postLogoutRedirectUris.includes(postLogoutUri)
@@ -434,6 +470,18 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
       });
       changed(`added ${deps.portalUrl} to the redirect URIs of OIDC app "${PORTAL_APP_NAME}"`);
     }
+  }
+  if (portalApp) {
+    const clientId = portalApp.clientId;
+    await ensureClientSecret({
+      api,
+      projectId,
+      name: PORTAL_APP_NAME,
+      app: portalApp,
+      saved: savedPortalEnv['OIDC_CLIENT_SECRET'],
+      save: (secret) => savePortalEnv({ OIDC_CLIENT_ID: clientId, OIDC_CLIENT_SECRET: secret }),
+      changed,
+    });
   }
 
   // --- Project grants: customer and vendor orgs may only use their own portal roles. ---
@@ -825,14 +873,6 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   }
   if (await files.write('zitadel.env', renderEnv(zitadelEnv))) {
     changed('wrote .dev/zitadel.env');
-  }
-  // Only the portal's own client id: issuer, audience and the org ids come from zitadel.env, which the
-  // portal reads first. Without PORTAL_PUBLIC_URL an existing file is left alone.
-  if (
-    portalApp &&
-    (await files.write(PORTAL_ENV_FILE, renderEnv({ OIDC_CLIENT_ID: portalApp.clientId })))
-  ) {
-    changed(`wrote .dev/${PORTAL_ENV_FILE}`);
   }
 
   // --- Our own tenancy tables (ADR 0027): the TR entity, the parties, ZITADEL org id -> idp_orgs. ---

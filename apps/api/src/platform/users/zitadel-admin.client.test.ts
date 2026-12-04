@@ -8,6 +8,7 @@ import {
   type OrgLoginPolicyPatch,
   ZITADEL_ENDPOINTS,
   ZitadelAdminClient,
+  SecondFactorsResetIncomplete,
   ZitadelHttpError,
 } from './zitadel-admin.client';
 
@@ -584,6 +585,269 @@ describe('hasSignInMethod', () => {
   });
 });
 
+describe('authenticationMethodTypes (PROD-U36)', () => {
+  it('answers the listed method types, and none when ZITADEL leaves the list out', async () => {
+    answers.push(
+      {
+        status: 200,
+        body: {
+          authMethodTypes: [
+            'AUTHENTICATION_METHOD_TYPE_PASSWORD',
+            'AUTHENTICATION_METHOD_TYPE_TOTP',
+          ],
+        },
+      },
+      { status: 200, body: {} },
+    );
+    await expect(client().authenticationMethodTypes('u-1')).resolves.toEqual([
+      'AUTHENTICATION_METHOD_TYPE_PASSWORD',
+      'AUTHENTICATION_METHOD_TYPE_TOTP',
+    ]);
+    await expect(client().authenticationMethodTypes('u-1')).resolves.toEqual([]);
+    expect(calls[0]).toEqual({
+      path: ZITADEL_ENDPOINTS.listAuthenticationMethodTypes,
+      body: { userId: 'u-1' },
+    });
+  });
+});
+
+describe('resetSecondFactors (PROD-U36)', () => {
+  const FACTOR_STATES = ['AUTH_FACTOR_STATE_READY', 'AUTH_FACTOR_STATE_NOT_READY'];
+  const ok = { status: 200, body: {} };
+
+  it('removes every second factor and passkey the lists show, then ends every session', async () => {
+    answers.push(
+      {
+        status: 200,
+        body: {
+          result: [
+            { state: 'AUTH_FACTOR_STATE_READY', otp: {} },
+            { state: 'AUTH_FACTOR_STATE_READY', u2f: { id: 'k-1', name: 'Key' } },
+            { state: 'AUTH_FACTOR_STATE_NOT_READY', u2f: { id: 'k-2', name: 'Half' } },
+            { state: 'AUTH_FACTOR_STATE_READY', otpSms: {} },
+            { state: 'AUTH_FACTOR_STATE_READY', otpEmail: {} },
+          ],
+        },
+      },
+      ok, // RemoveTOTP
+      ok, // RemoveU2F k-1
+      ok, // RemoveU2F k-2
+      ok, // RemoveOTPSMS
+      ok, // RemoveOTPEmail
+      {
+        status: 200,
+        body: { result: [{ id: 'p-1', state: 'PASSKEY_STATE_ACTIVE', name: 'Phone' }] },
+      },
+      ok, // RemovePasskey
+      { status: 200, body: { sessions: [{ id: 's-1' }, { id: 's-2' }] } },
+      ok, // DeleteSession s-1
+      ok, // DeleteSession s-2
+    );
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toEqual({
+      totp: true,
+      u2f: 2,
+      otpSms: true,
+      otpEmail: true,
+      passkeys: 1,
+      sessionsEnded: 2,
+    });
+    const sessionsQuery = {
+      query: { offset: '0', limit: 100 },
+      queries: [{ userIdQuery: { id: 'u-1' } }],
+    };
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.listAuthenticationFactors,
+        body: { userId: 'u-1', states: FACTOR_STATES },
+      },
+      { path: ZITADEL_ENDPOINTS.removeTotp, body: { userId: 'u-1' } },
+      { path: ZITADEL_ENDPOINTS.removeU2f, body: { userId: 'u-1', u2fId: 'k-1' } },
+      { path: ZITADEL_ENDPOINTS.removeU2f, body: { userId: 'u-1', u2fId: 'k-2' } },
+      { path: ZITADEL_ENDPOINTS.removeOtpSms, body: { userId: 'u-1' } },
+      { path: ZITADEL_ENDPOINTS.removeOtpEmail, body: { userId: 'u-1' } },
+      { path: ZITADEL_ENDPOINTS.listPasskeys, body: { userId: 'u-1' } },
+      { path: ZITADEL_ENDPOINTS.removePasskey, body: { userId: 'u-1', passkeyId: 'p-1' } },
+      { path: ZITADEL_ENDPOINTS.listSessions, body: sessionsQuery },
+      { path: ZITADEL_ENDPOINTS.deleteSession, body: { sessionId: 's-1' } },
+      { path: ZITADEL_ENDPOINTS.deleteSession, body: { sessionId: 's-2' } },
+    ]);
+    expect(sent.every((s) => s.method === 'POST')).toBe(true);
+  });
+
+  it('counts a remove or delete that answers 404 as already gone, so a retry finishes', async () => {
+    const gone = { status: 404, body: { code: 'not_found', message: 'gone' } };
+    answers.push(
+      { status: 200, body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] } },
+      gone,
+      {
+        status: 200,
+        body: { result: [{ id: 'p-1', state: 'PASSKEY_STATE_ACTIVE', name: 'Phone' }] },
+      },
+      gone,
+      { status: 200, body: { sessions: [{ id: 's-1' }] } },
+      gone,
+    );
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toEqual({
+      totp: false,
+      u2f: 0,
+      otpSms: false,
+      otpEmail: false,
+      passkeys: 0,
+      sessionsEnded: 0,
+    });
+    expect(calls.filter((c) => c.path === ZITADEL_ENDPOINTS.listSessions)).toHaveLength(1);
+  });
+
+  it('removes nothing and ends nothing when the lists are empty', async () => {
+    await expect(client().resetSecondFactors('u-1')).resolves.toEqual({
+      totp: false,
+      u2f: 0,
+      otpSms: false,
+      otpEmail: false,
+      passkeys: 0,
+      sessionsEnded: 0,
+    });
+    expect(calls.map((c) => c.path)).toEqual([
+      ZITADEL_ENDPOINTS.listAuthenticationFactors,
+      ZITADEL_ENDPOINTS.listPasskeys,
+      ZITADEL_ENDPOINTS.listSessions,
+    ]);
+  });
+
+  /** Answers ListSessions with `pageOf(offset)` and every other call with {}, recording each call. */
+  const sessionPages = (pageOf: (offset: number) => Array<{ id: string }>) => {
+    vi.stubGlobal('fetch', (url: string, init: { body?: string }) => {
+      const path = url.replace('http://zitadel.test', '');
+      const body =
+        init.body === undefined ? {} : (JSON.parse(init.body) as Record<string, unknown>);
+      calls.push({ path, body });
+      const offset = Number((body.query as { offset?: string } | undefined)?.offset ?? 0);
+      const answer = path === ZITADEL_ENDPOINTS.listSessions ? { sessions: pageOf(offset) } : {};
+      return Promise.resolve(new Response(JSON.stringify(answer), { status: 200 }));
+    });
+  };
+  const ids = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `s-${from + i}` }));
+  const listedOffsets = () =>
+    calls
+      .filter((c) => c.path === ZITADEL_ENDPOINTS.listSessions)
+      .map((c) => (c.body.query as { offset: string }).offset);
+  const deleted = () =>
+    calls.filter((c) => c.path === ZITADEL_ENDPOINTS.deleteSession).map((c) => c.body.sessionId);
+
+  it('reads every page of sessions before deleting, and deletes the sessions past the first page', async () => {
+    sessionPages((offset) => (offset === 0 ? ids(0, 100) : offset === 100 ? ids(100, 1) : []));
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toMatchObject({
+      sessionsEnded: 101,
+    });
+    expect(listedOffsets()).toEqual(['0', '100']);
+    expect(deleted()).toEqual(ids(0, 101).map((s) => s.id));
+    // Every list call comes before the first delete: a delete cannot shift a page still to be read.
+    const paths = calls.map((c) => c.path);
+    expect(paths.lastIndexOf(ZITADEL_ENDPOINTS.listSessions)).toBeLessThan(
+      paths.indexOf(ZITADEL_ENDPOINTS.deleteSession),
+    );
+  });
+
+  it('keeps walking when a page repeats ids it has seen, and deletes each session once', async () => {
+    // A list that ignores the offset would serve the same full page forever; here the second page repeats the first.
+    sessionPages((offset) => (offset <= 100 ? ids(0, 100) : offset === 200 ? ids(100, 2) : []));
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toMatchObject({
+      sessionsEnded: 102,
+    });
+    expect(listedOffsets()).toEqual(['0', '100', '200']);
+    expect(deleted()).toEqual(ids(0, 102).map((s) => s.id));
+  });
+
+  it('gives up with an error, deleting nothing, when every page of sessions is full for 50 pages', async () => {
+    sessionPages((offset) => ids(offset, 100));
+
+    await expect(client().resetSecondFactors('u-1')).rejects.toThrow(/sessions/);
+    expect(listedOffsets()).toHaveLength(50);
+    expect(deleted()).toEqual([]);
+  });
+
+  it('throws a remove answered by a 404 that is not ZITADEL not_found (an unknown method path)', async () => {
+    answers.push(
+      { status: 200, body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] } },
+      // The router's answer for a path it does not serve, not a ZITADEL error body.
+      { status: 404, body: '404 page not found' },
+    );
+    await expect(client().resetSecondFactors('u-1')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('throws a list that fails, even with 404, and a remove that fails with anything but 404', async () => {
+    answers.push({ status: 404, body: {} });
+    await expect(client().resetSecondFactors('u-1')).rejects.toMatchObject({ status: 404 });
+
+    answers.push(
+      { status: 200, body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] } },
+      { status: 503, body: {} },
+    );
+    await expect(client().resetSecondFactors('u-1')).rejects.toBeInstanceOf(ZitadelHttpError);
+  });
+
+  it('reports what it removed when ending the sessions fails afterwards (PROD-U37)', async () => {
+    answers.push(
+      { status: 200, body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] } },
+      ok, // RemoveTOTP
+      { status: 200, body: { result: [] } }, // ListPasskeys
+      { status: 503, body: {} }, // ListSessions
+    );
+
+    const error = await client()
+      .resetSecondFactors('u-1')
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(SecondFactorsResetIncomplete);
+    expect((error as SecondFactorsResetIncomplete).removed).toEqual({
+      totp: true,
+      u2f: 0,
+      otpSms: false,
+      otpEmail: false,
+      passkeys: 0,
+      sessionsEnded: 0,
+    });
+    expect((error as SecondFactorsResetIncomplete).failure).toBeInstanceOf(ZitadelHttpError);
+  });
+
+  it('counts the sessions it ended before a later delete failed, even with no factor removed', async () => {
+    answers.push(
+      { status: 200, body: { result: [] } }, // ListAuthenticationFactors
+      { status: 200, body: { result: [] } }, // ListPasskeys
+      { status: 200, body: { sessions: [{ id: 's-1' }, { id: 's-2' }] } },
+      ok, // DeleteSession s-1
+      { status: 503, body: {} }, // DeleteSession s-2
+    );
+
+    const error = await client()
+      .resetSecondFactors('u-1')
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(SecondFactorsResetIncomplete);
+    expect((error as SecondFactorsResetIncomplete).removed).toMatchObject({ sessionsEnded: 1 });
+  });
+
+  it('starts no remove once the operation deadline has passed', async () => {
+    answers.push({
+      status: 200,
+      body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] },
+    });
+    await expect(
+      runWithOperationDeadline(5, async () => {
+        const c = client();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        return c.resetSecondFactors('u-1');
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(calls.map((c) => c.path)).not.toContain(ZITADEL_ENDPOINTS.removeTotp);
+  });
+});
+
 describe('deleteUser (cancel invitation)', () => {
   it('posts { userId } to DeleteUser', async () => {
     await client().deleteUser('u-1');
@@ -864,5 +1128,270 @@ describe('email links go to Login V2 (PROD-U18)', () => {
       { userId: 'u-1', sendCode: { applicationName: 'Business OS' } },
       { userId: 'u-1', sendLink: { notificationType: 'NOTIFICATION_TYPE_Email' } },
     ]);
+  });
+});
+
+describe('own name (PROD-U34)', () => {
+  it('reads given, family and display name from GetUserByID', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        user: {
+          userId: 'u-1',
+          state: 'USER_STATE_ACTIVE',
+          details: { resourceOwner: 'o-1' },
+          human: {
+            profile: { givenName: 'Rich', familyName: 'Moneyworth', displayName: 'Rich M' },
+          },
+        },
+      },
+    });
+
+    await expect(client().getHumanName('u-1')).resolves.toEqual({
+      givenName: 'Rich',
+      familyName: 'Moneyworth',
+      displayName: 'Rich M',
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/GetUserByID', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('answers null for a user ZITADEL does not have, or one with no human profile', async () => {
+    answers.push({ status: 404, body: { code: 'not_found', message: 'User could not be found' } });
+    await expect(client().getHumanName('u-1')).resolves.toBeNull();
+    answers.push({
+      status: 200,
+      body: {
+        user: { userId: 'u-1', machine: { name: 'bot' }, details: { resourceOwner: 'o-1' } },
+      },
+    });
+    await expect(client().getHumanName('u-1')).resolves.toBeNull();
+  });
+
+  it('writes the profile names with UpdateHumanUser and nothing else of the user', async () => {
+    await client().updateHumanName('u-1', {
+      givenName: 'Rich',
+      familyName: 'Moneyworth',
+      displayName: 'Rich Moneyworth',
+    });
+
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/UpdateHumanUser',
+        body: {
+          userId: 'u-1',
+          profile: { givenName: 'Rich', familyName: 'Moneyworth', displayName: 'Rich Moneyworth' },
+        },
+      },
+    ]);
+    expect(sent[0]?.method).toBe('POST');
+  });
+
+  it('turns a refusal into a ZitadelHttpError with the status', async () => {
+    answers.push({ status: 400, body: { code: 'invalid_argument', message: 'bad' } });
+
+    await expect(
+      client().updateHumanName('u-1', { givenName: 'A', familyName: 'B', displayName: 'A B' }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.8)', () => {
+  it('lists ready second factors: the authenticator app, security keys by id and name, and other one-time codes', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        result: [
+          { state: 'AUTH_FACTOR_STATE_READY', otp: {} },
+          { state: 'AUTH_FACTOR_STATE_READY', u2f: { id: 'k-1', name: ' Linux, Chrome Headless' } },
+          { state: 'AUTH_FACTOR_STATE_READY', otpEmail: {} },
+          { state: 'AUTH_FACTOR_STATE_NOT_READY', u2f: { id: 'k-2', name: 'half done' } },
+        ],
+      },
+    });
+
+    await expect(client().listSecondFactors('u-1')).resolves.toEqual({
+      authenticatorApp: true,
+      securityKeys: [{ id: 'k-1', name: 'Linux, Chrome Headless' }],
+      otherOneTimeCodes: 1,
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/ListAuthenticationFactors', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('reads an empty factor list (ZITADEL leaves `result` out) as none', async () => {
+    answers.push({ status: 200, body: { details: {} } });
+    await expect(client().listSecondFactors('u-1')).resolves.toEqual({
+      authenticatorApp: false,
+      securityKeys: [],
+      otherOneTimeCodes: 0,
+    });
+  });
+
+  it('lists ready passkeys by id and name', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        result: [
+          { id: 'p-1', state: 'AUTH_FACTOR_STATE_READY', name: ' Laptop ' },
+          { id: 'p-2', state: 'AUTH_FACTOR_STATE_NOT_READY', name: 'half done' },
+        ],
+      },
+    });
+    await expect(client().listPasskeys('u-1')).resolves.toEqual([{ id: 'p-1', name: 'Laptop' }]);
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/ListPasskeys', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('says whether the person has a password from ListAuthenticationMethodTypes', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_TOTP', 'AUTHENTICATION_METHOD_TYPE_PASSWORD'],
+      },
+    });
+    await expect(client().hasPassword('u-1')).resolves.toBe(true);
+    answers.push({
+      status: 200,
+      body: { authMethodTypes: ['AUTHENTICATION_METHOD_TYPE_PASSKEY'] },
+    });
+    await expect(client().hasPassword('u-1')).resolves.toBe(false);
+  });
+
+  it("reads the org's login policy as the org (x-zitadel-orgid)", async () => {
+    answers.push({
+      status: 200,
+      body: {
+        policy: {
+          allowUsernamePassword: true,
+          forceMfa: true,
+          secondFactors: ['SECOND_FACTOR_TYPE_OTP', 'SECOND_FACTOR_TYPE_U2F'],
+          multiFactors: ['MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION'],
+          passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
+        },
+      },
+    });
+    await expect(client().signInPolicy('o-1')).resolves.toEqual({
+      forceMfa: true,
+      passwordAllowed: true,
+      authenticatorAppAllowed: true,
+      securityKeysAllowed: true,
+      passkeysAllowed: true,
+    });
+    expect(calls[0]?.path).toBe('/management/v1/policies/login');
+    expect(sent[0]).toEqual({ method: 'GET', orgId: 'o-1' });
+  });
+
+  it('reads a policy with no factor lists and passwordless off as allowing none of them', async () => {
+    answers.push({
+      status: 200,
+      body: { policy: { passwordlessType: 'PASSWORDLESS_TYPE_NOT_ALLOWED' } },
+    });
+    await expect(client().signInPolicy('o-1')).resolves.toEqual({
+      forceMfa: false,
+      passwordAllowed: false,
+      authenticatorAppAllowed: false,
+      securityKeysAllowed: false,
+      passkeysAllowed: false,
+    });
+  });
+
+  it('requires a second step when only forceMfaLocalOnly is on: staff sign in locally, not through an IdP', async () => {
+    answers.push({ status: 200, body: { policy: { forceMfaLocalOnly: true } } });
+    await expect(client().signInPolicy('o-1')).resolves.toMatchObject({ forceMfa: true });
+  });
+
+  it('changes the password with the current one, which ZITADEL checks', async () => {
+    await client().changePassword('u-1', 'old-secret', 'new-secret');
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/SetPassword',
+        body: {
+          userId: 'u-1',
+          newPassword: { password: 'new-secret', changeRequired: false },
+          currentPassword: 'old-secret',
+        },
+      },
+    ]);
+  });
+
+  it('never puts a password in the error of a refused change', async () => {
+    answers.push({
+      status: 400,
+      body: { code: 'invalid_argument', message: 'Password is invalid (COMMAND-3M0fs)' },
+    });
+    const error = await client()
+      .changePassword('u-1', 'old-secret', 'new-secret')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ZitadelHttpError);
+    expect((error as Error).message).toContain('COMMAND-3M0fs');
+    expect((error as Error).message).not.toMatch(/old-secret|new-secret/);
+  });
+
+  it('registers an authenticator app and returns its uri and secret', async () => {
+    answers.push({
+      status: 200,
+      body: { details: {}, uri: 'otpauth://totp/x?secret=S', secret: 'S' },
+    });
+    await expect(client().registerTotp('u-1')).resolves.toEqual({
+      uri: 'otpauth://totp/x?secret=S',
+      secret: 'S',
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/RegisterTOTP', body: { userId: 'u-1' } },
+    ]);
+  });
+
+  it('refuses a RegisterTOTP answer without a secret, without echoing the answer', async () => {
+    answers.push({ status: 200, body: { uri: 'otpauth://totp/x?secret=LEAKME' } });
+    const error = await client()
+      .registerTotp('u-1')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain('LEAKME');
+  });
+
+  it.each([
+    [
+      'VerifyTOTPRegistration',
+      (c: ZitadelAdminClient) => c.verifyTotp('u-1', '123456'),
+      { userId: 'u-1', code: '123456' },
+    ],
+    ['RemoveTOTP', (c: ZitadelAdminClient) => c.removeTotp('u-1'), { userId: 'u-1' }],
+    [
+      'RemoveU2F',
+      (c: ZitadelAdminClient) => c.removeSecurityKey('u-1', 'k-1'),
+      { userId: 'u-1', u2fId: 'k-1' },
+    ],
+    [
+      'RemovePasskey',
+      (c: ZitadelAdminClient) => c.removePasskey('u-1', 'p-1'),
+      { userId: 'u-1', passkeyId: 'p-1' },
+    ],
+  ] as const)('posts to %s', async (rpc, call, body) => {
+    await call(client());
+    expect(calls).toEqual([{ path: `/zitadel.user.v2.UserService/${rpc}`, body }]);
+  });
+
+  it("reads the person's preferred login name, the name the Login V2 key pages take", async () => {
+    answers.push({
+      status: 200,
+      body: {
+        user: {
+          userId: 'u-1',
+          preferredLoginName: 'penny@techrida.com',
+          details: { resourceOwner: 'o-1' },
+        },
+      },
+    });
+    await expect(client().preferredLoginName('u-1')).resolves.toBe('penny@techrida.com');
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/GetUserByID', body: { userId: 'u-1' } },
+    ]);
+    answers.push({ status: 404, body: { code: 'not_found', message: 'User could not be found' } });
+    await expect(client().preferredLoginName('u-1')).resolves.toBeNull();
   });
 });

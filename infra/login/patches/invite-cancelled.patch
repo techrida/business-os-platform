@@ -1,0 +1,40 @@
+diff --git a/apps/login/src/app/(login)/verify/page.tsx b/apps/login/src/app/(login)/verify/page.tsx
+index ab5306f..eb18ceb 100644
+--- a/apps/login/src/app/(login)/verify/page.tsx
++++ b/apps/login/src/app/(login)/verify/page.tsx
+@@ -136,7 +136,7 @@ export default async function Page(props: { searchParams: Promise<any> }) {
+     <DynamicTheme branding={branding}>
+       <AuthHeading
+         title={<Translated i18nKey="verify.title" namespace="verify" />}
+-        lead={<Translated i18nKey="verify.description" namespace="verify" />}
++        lead={inviteGone ? undefined : <Translated i18nKey="verify.description" namespace="verify" />}
+       />
+ 
+       {identity && <div className="bos-identity">{identity}</div>}
+diff --git a/apps/login/src/lib/actions/verify.ts b/apps/login/src/lib/actions/verify.ts
+index f9c447f..47759b6 100644
+--- a/apps/login/src/lib/actions/verify.ts
++++ b/apps/login/src/lib/actions/verify.ts
+@@ -90,6 +90,13 @@ type VerifyUserByEmailCommand = {
+   requestId?: string;
+ };
+ 
++// Business OS: cancelling an invitation deletes the invited user. A page opened before the cancel then submits the code
++// for a user ZITADEL no longer knows, and VerifyInviteCode answers this error (user not found).
++function isCancelledInvite(error: unknown): boolean {
++  const connectError = ConnectError.from(error);
++  return connectError.code === Code.FailedPrecondition && connectError.rawMessage.includes("COMMAND-F5g2h");
++}
++
+ export async function sendVerification(command: VerifyUserByEmailCommand) {
+   const t = await getTranslations("verify");
+   const _headers = await headers();
+@@ -98,7 +105,7 @@ export async function sendVerification(command: VerifyUserByEmailCommand) {
+   const verifyResponse = command.isInvite
+     ? await verifyInviteCode({ serviceConfig, userId: command.userId, verificationCode: command.code }).catch((error) => {
+         logger.warn("Could not verify invite:", { error });
+-        return { error: t("errors.couldNotVerifyInvite") };
++        return { error: t(isCancelledInvite(error) ? "errors.inviteGone" : "errors.couldNotVerifyInvite") };
+       })
+     : await verifyEmail({ serviceConfig, userId: command.userId, verificationCode: command.code }).catch((error) => {
+         logger.warn("Could not verify email:", { error });

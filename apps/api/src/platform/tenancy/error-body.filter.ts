@@ -2,6 +2,7 @@ import {
   AccessWarningSchema,
   ErrorBodySchema,
   ErrorReasonSchema,
+  MY_PROFILE_ERROR_CODES,
   type AccessWarning,
   type ErrorBody,
   type ErrorReason,
@@ -38,6 +39,11 @@ export type ErrorCode =
   | 'members_changed'
   | 'invite_accepted'
   | 'invite_cancelled'
+  | 'own_account'
+  | 'no_password'
+  | 'identity_refused'
+  | 'wrong_status'
+  | 'identity_review_required'
   | 'fx_rate_stale'
   | 'duplicate_pan_vat'
   | 'duplicate_found'
@@ -70,6 +76,7 @@ export type ErrorCode =
   | 'kyb_not_submitted'
   | 'kyc_expired'
   | 'vendor_not_editable'
+  | 'vendor_has_records'
   | 'vendor_identity_locked'
   | 'customer_identity_locked'
   | 'account_exists'
@@ -106,6 +113,10 @@ export type ErrorCode =
   | 'unknown_customer'
   | 'unknown_withholding_code'
   | 'reason_required'
+  // KYB: why a document could not go on a checklist item (verification.service setChecklistItem).
+  | 'expiry_required'
+  | 'not_on_checklist'
+  | 'document_not_in_case'
   | 'invalid_evidence_document'
   | 'invalid_payment_schedule'
   | 'evidence_required'
@@ -186,7 +197,11 @@ export type ErrorCode =
   | 'unavailable'
   // A deadlock victim or a lock wait over lock_timeout: rolled back, safe to retry (503 + Retry-After).
   | 'db_busy'
-  | 'internal';
+  | 'internal'
+  // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
+  | MyProfileErrorCode;
+
+type MyProfileErrorCode = (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES];
 
 export function codeForStatus(status: number): ErrorCode {
   switch (status) {
@@ -220,6 +235,12 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   members_changed: 'The people in this department changed. Check the list and try again.',
   invite_accepted: 'This person has already accepted their invitation.',
   invite_cancelled: 'Invitation was cancelled; invite them again.',
+  own_account: 'You cannot change your own account this way.',
+  no_password: 'This person signs in with a passkey only. Send them a password reset email first.',
+  identity_refused:
+    'The sign-in service did not accept this change. Reload the page and try again.',
+  wrong_status: 'This person’s status does not allow this change.',
+  identity_review_required: 'This person is closed until their sign-in state is reviewed.',
   fx_rate_stale: 'The exchange rate is too old',
   duplicate_pan_vat: 'Another customer already has this PAN/VAT number',
   duplicate_found: 'This looks like a record that already exists',
@@ -251,6 +272,8 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   kyb_not_submitted: 'The KYB verification has not been submitted yet',
   kyc_expired: 'The vendor tax clearance has expired',
   vendor_not_editable: 'This vendor can no longer be edited',
+  vendor_has_records:
+    'This vendor already has purchasing or payment records, so it cannot be discarded',
   vendor_identity_locked: 'The legal name and tax numbers of an approved vendor cannot be changed',
   customer_identity_locked:
     'The legal name, PAN and country of a verified customer cannot be edited',
@@ -298,6 +321,9 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   serials_required: 'This line needs one serial number for each unit received',
   serials_not_allowed: 'This line does not take serial numbers',
   serial_duplicate: 'A serial number was already received on this purchase order line',
+  expiry_required: 'This document needs its expiry date',
+  not_on_checklist: 'This document is not on the checklist of this case',
+  document_not_in_case: 'This file was not uploaded to this case',
   RECEIPT_DATE_IN_FUTURE: 'The receipt date is after today',
   BILL_DATE_IN_FUTURE: 'The invoice date is after today',
   VENDOR_NOT_APPROVED: 'The vendor is not approved for this action',
@@ -369,6 +395,15 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   unavailable: 'Service unavailable',
   db_busy: 'Busy, please try again',
   internal: 'Internal server error',
+  profile_locked: 'Your organisation does not let people change their name or picture.',
+  current_password_wrong: 'Your current password is not right.',
+  password_policy: 'The new password does not meet the password rules.',
+  last_second_factor:
+    'Your organisation requires a second step. Add another before removing this one.',
+  last_sign_in_method: 'This is your only way to sign in.',
+  method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
+  change_in_progress:
+    'Another change to your sign-in methods is still running. Try again in a moment.',
 };
 
 /** Pulls the text out of an HttpException body: a string, `{ message: string }` or `{ message: string[] }`. */
@@ -468,6 +503,8 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'kyb_not_submitted',
   'kyc_expired',
   'vendor_not_editable',
+  // PROD-U39: a vendor that never finished KYB is discarded only while nothing names it.
+  'vendor_has_records',
   'vendor_identity_locked',
   'customer_identity_locked',
   'account_exists',
@@ -530,7 +567,34 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'invite_accepted',
   // Reactivate on a row whose invitation was cancelled: the ZITADEL user is gone, so the person is invited again.
   'invite_cancelled',
+  // Settings > Users status actions and two-step reset: the admin's own account, a passkey-only person (a reset
+  // would leave no way to sign in), ZITADEL refused the change, the person's status does not allow the action, or
+  // they are closed until their sign-in state is reviewed.
+  'own_account',
+  'no_password',
+  'identity_refused',
+  'wrong_status',
+  'identity_review_required',
 ];
+
+// no_password is shared with the Settings > Users reset (PROD-U36), which passes it only on a 409; the profile
+// routes throw it as a 409 too, so it is left to that list.
+const MY_PROFILE_CODES: readonly MyProfileErrorCode[] = Object.values(
+  MY_PROFILE_ERROR_CODES,
+).filter((code) => code !== MY_PROFILE_ERROR_CODES.noPassword);
+
+/**
+ * The profile and security routes' codes (PROD-U34) on the 4xx they are thrown with (403 profile_locked and
+ * method_not_allowed, 400 for the password, 409 for the guards and the busy lease). Taken from the contract's own
+ * constant, so a code added there passes without a second list here.
+ */
+function myProfileCodeOf(exception: HttpException): ErrorCode | undefined {
+  const status = exception.getStatus();
+  if (status < 400 || status >= 500) return undefined;
+  const response = exception.getResponse();
+  if (typeof response !== 'object' || !('code' in response)) return undefined;
+  return MY_PROFILE_CODES.find((code) => code === response.code);
+}
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
   if (exception.getStatus() !== 409) return undefined;
@@ -614,8 +678,12 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   'BANK_ACCOUNT_INVALID',
   'BANK_ACCOUNT_CURRENCY_MISMATCH',
   'EXPENSE_ACCOUNT_INVALID',
-  // Global whitelist: staff and vendor-portal KYC 422s retain `unprocessable` for checklist or expiry
-  // refusals; vendor bank changes retain their supporting-file refusal.
+  // KYB checklist attach (staff): an item that needs its expiry, a key off this case's checklist, a file of
+  // another case. The vendor portal's KYC 422s keep `unprocessable`; vendor bank changes keep their
+  // supporting-file refusal.
+  'expiry_required',
+  'not_on_checklist',
+  'document_not_in_case',
   'unprocessable',
   'supporting_document_unsupported',
 ];
@@ -757,6 +825,25 @@ function logForbidden(fallback: Logger, event: ForbiddenEvent): void {
   root.warn({ context: 'ErrorBodyFilter', ...event }, 'request forbidden');
 }
 
+/** The fields of one `http.unprocessable` line: fixed vocabulary and the response's request id only. */
+interface UnprocessableEvent {
+  event: 'http.unprocessable';
+  status: 422;
+  method: string;
+  route: string;
+  code: ErrorCode;
+  correlationId: string;
+}
+
+function logUnprocessable(fallback: Logger, event: UnprocessableEvent): void {
+  const root: PinoLogger['logger'] | undefined = PinoLogger.root;
+  if (root === undefined) {
+    fallback.warn({ msg: 'request unprocessable', ...event });
+    return;
+  }
+  root.warn({ context: 'ErrorBodyFilter', ...event }, 'request unprocessable');
+}
+
 /** body-parser and other Express middleware throw plain errors that carry an HTTP status. */
 function statusOfPlainError(exception: unknown): number | undefined {
   if (typeof exception !== 'object' || exception === null) return undefined;
@@ -817,7 +904,10 @@ export class ErrorBodyFilter implements ExceptionFilter {
       }
       stepUp = isStepUp(exception);
       conflictCode =
-        conflictCodeOf(exception) ?? unprocessableCodeOf(exception) ?? pdfStateCodeOf(exception);
+        conflictCodeOf(exception) ??
+        unprocessableCodeOf(exception) ??
+        pdfStateCodeOf(exception) ??
+        myProfileCodeOf(exception);
       if (conflictCode !== undefined) details = detailsOf(exception);
       // A refused hand-over names its rule (`details.assignmentReason`) so the client can say why; nothing
       // else rides on a plain 400.
@@ -889,6 +979,19 @@ export class ErrorBodyFilter implements ExceptionFilter {
         route: routeOf(req),
         code,
         reason: reason ?? null,
+        correlationId,
+      });
+    }
+
+    if (status === 422) {
+      // One line per refusal, naming its code, so a 422 a client shows can be traced: never the message, which
+      // may echo what the person sent.
+      logUnprocessable(this.logger, {
+        event: 'http.unprocessable',
+        status: 422,
+        method: req.method,
+        route: routeOf(req),
+        code,
         correlationId,
       });
     }

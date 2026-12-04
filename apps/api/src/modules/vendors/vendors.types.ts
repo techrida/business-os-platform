@@ -94,6 +94,16 @@ export const VendorReasonBodySchema = z.strictObject({ reason: text(500) });
 export type VendorReasonBody = z.infer<typeof VendorReasonBodySchema>;
 
 /**
+ * POST /v1/vendors/:id/archive. `expectedStatus` is the status the caller's button was drawn for ("Discard vendor"
+ * on a draft or pending_kyc vendor, "Archive vendor" on a blocked one); a different current status is a 409, so a
+ * stale Discard dialog never archives a vendor that has moved on. Optional for older callers.
+ */
+export const ArchiveVendorBodySchema = z.strictObject({
+  reason: text(500),
+  expectedStatus: VendorStatusSchema.optional(),
+});
+
+/**
  * A contact as the API returns it: the contract defines only the request body. `phones` lists the primary first,
  * then the rest in the order they were sent (FX9).
  */

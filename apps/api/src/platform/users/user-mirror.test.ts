@@ -19,6 +19,7 @@ import { lockoutPinnedCursor, REOPEN_INVITES_DONE, type UsersSyncData } from './
 import {
   CUST_IDP,
   CUST_ZORG,
+  FakeSignOutMarks,
   FakeUsersStore,
   FakeZitadel,
   STAFF_IDP,
@@ -36,6 +37,7 @@ let zitadel: FakeZitadel;
 let queue: ReturnType<typeof fakeQueue>;
 let db: ReturnType<typeof fakeDb>;
 let mirror: UserMirror;
+let signOuts: FakeSignOutMarks;
 const scope = { tenantId: TENANT, organizationId: STAFF_ORG };
 const tx = {} as DbTransaction;
 
@@ -44,7 +46,14 @@ beforeEach(() => {
   zitadel = new FakeZitadel();
   queue = fakeQueue();
   db = fakeDb();
-  mirror = new UserMirror(db, store, zitadel.asClient(), queue as unknown as Queue<UsersSyncData>);
+  signOuts = new FakeSignOutMarks();
+  mirror = new UserMirror(
+    db,
+    store,
+    zitadel.asClient(),
+    queue as unknown as Queue<UsersSyncData>,
+    signOuts,
+  );
 });
 
 describe('UserMirror.syncUser', () => {
@@ -1200,7 +1209,7 @@ describe('UserMirror mirrors ZITADEL locks as a timed lock (F1-Q4)', () => {
     const unlockUser = vi.fn(() => Promise.resolve());
     const client = Object.assign(zitadel, { unlockUser }).asClient();
     const audit = { record: vi.fn(() => Promise.resolve()) } as unknown as AuditService;
-    const expiry = new UserLocks(db, store, client, audit);
+    const expiry = new UserLocks(db, store, client, audit, new FakeSignOutMarks());
 
     await mirror.reconcile();
     const result = await expiry.expire(new Date(Date.now() + 2 * 3_600_000));
@@ -1597,4 +1606,141 @@ describe('R6C1: identity lease follow-ups', () => {
     expect(held).toEqual([true]);
     expect(store.founderLeases.has(TENANT)).toBe(false);
   }, 15_000);
+});
+
+describe('A close the system makes signs the person out of every workspace and portal session (PROD-U40 F2)', () => {
+  beforeEach(async () => {
+    store.cursors.set(
+      lockoutPinnedCursor(STAFF_ZORG),
+      new Date(Date.now() - 3_600_000).toISOString(),
+    );
+    zitadel.users.set('z1', zUser('z1'));
+    await mirror.syncUser('z1');
+  });
+
+  it('a sync that copies a deactivate made in the ZITADEL console signs the person out', async () => {
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
+
+    expect(await mirror.syncUser('z1')).toBe(true);
+
+    expect(store.users[0]?.status).toBe('inactive');
+    expect(signOuts.signedOut).toEqual(['z1']);
+  });
+
+  it('a sync that copies a console lock (an admin lock) signs the person out', async () => {
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive', locked: true, changedAt: null }));
+
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]).toMatchObject({ status: 'inactive', lockReason: 'admin' });
+    expect(signOuts.signedOut).toEqual(['z1']);
+  });
+
+  it('keeps: a lock ZITADEL set after failed sign-ins does not sign the person out (a password guesser must not end real sessions)', async () => {
+    zitadel.users.set(
+      'z1',
+      zUser('z1', { status: 'inactive', locked: true, changedAt: new Date(Date.now() - 60_000) }),
+    );
+
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]).toMatchObject({ lockReason: 'failed_sign_ins' });
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
+  it('a reconcile pass that deactivates a person missing from the listing signs them out', async () => {
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
+    zitadel.hiddenFromList.add('z1');
+    zitadel.users.set('live', zUser('live'));
+
+    await mirror.reconcile();
+
+    expect(store.users.find((u) => u.zitadelUserId === 'z1')?.status).toBe('inactive');
+    expect(signOuts.signedOut).toEqual(['z1']);
+  });
+
+  it('keeps: a sync that changes nothing about access, or reopens the person, signs nobody out', async () => {
+    zitadel.users.set('z1', zUser('z1', { displayName: 'Renamed' }));
+    await mirror.syncUser('z1');
+    expect(signOuts.signedOut).toEqual([]);
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
+    await mirror.syncUser('z1');
+    signOuts.signedOut = [];
+
+    zitadel.users.set('z1', zUser('z1'));
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]?.status).toBe('active');
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
+  it('a reconcile pass that finds a missing person locked after failed sign-ins records the timed lock and signs nobody out', async () => {
+    zitadel.users.set(
+      'z1',
+      zUser('z1', { status: 'inactive', locked: true, changedAt: new Date(Date.now() - 60_000) }),
+    );
+    zitadel.hiddenFromList.add('z1');
+    zitadel.users.set('live', zUser('live'));
+
+    await mirror.reconcile();
+
+    expect(store.users.find((u) => u.zitadelUserId === 'z1')).toMatchObject({
+      status: 'inactive',
+      lockReason: 'failed_sign_ins',
+    });
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
+  it('a lock whose second read fails is left for the next pass, and nobody is signed out on a guess', async () => {
+    zitadel.users.set(
+      'z1',
+      zUser('z1', { status: 'inactive', locked: true, changedAt: new Date(Date.now() - 60_000) }),
+    );
+    const realGetUser = zitadel.getUser.bind(zitadel);
+    let reads = 0;
+    vi.spyOn(zitadel, 'getUser').mockImplementation(async (id) => {
+      reads += 1;
+      if (reads === 2) throw new Error('zitadel down');
+      return realGetUser(id);
+    });
+    const warns = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    await mirror.syncUser('z1');
+
+    expect(store.users[0]?.status).toBe('active');
+    expect(signOuts.signedOut).toEqual([]);
+    warns.mockRestore();
+  });
+
+  it('a failed sign-out still writes the close; the API already refuses the person', async () => {
+    signOuts.failNext = new Error('valkey down');
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
+    const warns = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    expect(await mirror.syncUser('z1')).toBe(true);
+
+    expect(store.users[0]?.status).toBe('inactive');
+    expect(warns).toHaveBeenCalledWith(expect.stringContaining('Ending the sessions'));
+    warns.mockRestore();
+  });
+
+  it('a role set that fails and closes the person signs them out', async () => {
+    zitadel.grants.set('z1', ['accountant']);
+    const id = store.users[0]!.id;
+    const realSetGrants = zitadel.setGrants.bind(zitadel);
+    vi.spyOn(zitadel, 'setGrants').mockImplementationOnce(async (...args) => {
+      await realSetGrants(...args);
+      const row = store.users[0]!;
+      await store.updateUser(tx, id, {
+        email: row.email,
+        displayName: 'Changed Meanwhile',
+        status: row.status,
+      });
+    });
+
+    await mirror.setRoles(scope, systemActor('test'), id, ['finance']).catch(() => undefined);
+
+    expect(store.users[0]).toMatchObject({ identityReviewRequired: true });
+    expect(signOuts.signedOut).toEqual(['z1']);
+  });
 });

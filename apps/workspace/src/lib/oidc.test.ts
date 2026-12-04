@@ -46,6 +46,7 @@ const RedisMock = createRequire(import.meta.url)('ioredis-mock') as new () => Re
 const ENV = {
   OIDC_ISSUER: 'https://auth.test',
   OIDC_CLIENT_ID: 'client-123',
+  OIDC_CLIENT_SECRET: 'client-secret-7Hq2',
   OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
   OIDC_AUDIENCE: 'proj-42',
   WORKSPACE_PUBLIC_URL: 'https://app.test',
@@ -160,7 +161,7 @@ describe('getOidcConfig', () => {
     expect(client.discovery).not.toHaveBeenCalled();
   });
 
-  it('discovers once from the issuer as a public client and caches the result', async () => {
+  it('discovers once from the issuer as a confidential client and caches the result', async () => {
     const [a, b] = await Promise.all([getOidcConfig(), getOidcConfig()]);
     await getOidcConfig();
     expect(a).toBe(config);
@@ -170,7 +171,30 @@ describe('getOidcConfig', () => {
     expect(issuer?.href).toBe('https://auth.test/');
     expect(clientId).toBe('client-123');
     expect(metadata).toBeUndefined();
-    expect(typeof auth).toBe('function'); // None(): no client secret
+    expect(typeof auth).toBe('function');
+  });
+
+  it('authenticates to the token endpoint with client secret basic and keeps the secret out of the body', async () => {
+    await getOidcConfig();
+    const auth = vi.mocked(client.discovery).mock.calls[0]?.[3];
+    if (!auth) throw new Error('discovery got no client auth');
+    const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: 'r1' });
+    const headers = new Headers();
+    auth(
+      { issuer: 'https://auth.test', token_endpoint: 'https://auth.test/oauth/v2/token' },
+      { client_id: 'client-123' },
+      body,
+      headers,
+    );
+    // RFC 6749 2.3.1: id and secret are form-encoded, joined by a colon, then base64.
+    const [scheme, encoded] = (headers.get('authorization') ?? '').split(' ');
+    expect(scheme).toBe('Basic');
+    const [id, secret] = Buffer.from(encoded ?? '', 'base64')
+      .toString()
+      .split(':')
+      .map(decodeURIComponent);
+    expect([id, secret]).toEqual(['client-123', 'client-secret-7Hq2']);
+    expect(body.has('client_secret')).toBe(false);
   });
 
   it('does not cache a failed discovery', async () => {

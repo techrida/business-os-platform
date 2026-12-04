@@ -1,0 +1,548 @@
+diff --git a/apps/login/checks/server-actions.allowlist.json b/apps/login/checks/server-actions.allowlist.json
+index a62062b..c54b624 100644
+--- a/apps/login/checks/server-actions.allowlist.json
++++ b/apps/login/checks/server-actions.allowlist.json
+@@ -46,6 +46,9 @@
+     "skipMFAAndContinueWithNextUrl",
+     "updateOrCreateSession"
+   ],
++  "src/lib/actions/setup-freshness.ts": [
++    "confirmBeforeKeySetup"
++  ],
+   "src/lib/actions/u2f.ts": [
+     "addU2F",
+     "verifyU2F"
+diff --git a/apps/login/locales/de.json b/apps/login/locales/de.json
+index 44fc5db..178b353 100644
+--- a/apps/login/locales/de.json
++++ b/apps/login/locales/de.json
+@@ -511,5 +511,12 @@
+     "totpAfterReset": "Ihr neues Passwort ist gespeichert. Geben Sie den Code aus Ihrer Authentifizierungs-App ein, um sich anzumelden.",
+     "lostAuthenticator": "Authentifizierungs-App verloren?",
+     "lostAuthenticatorHelp": "Bitten Sie Ihre Gründungsperson oder Ihre Administration, Ihre Zwei-Schritt-Anmeldung zurückzusetzen. Danach können Sie eine neue Authentifizierungs-App einrichten."
++  },
++  "bosStepUp": {
++    "leadPasskey": "Bestätigen Sie zu Ihrer Sicherheit Ihre Identität, bevor Sie einen Passkey hinzufügen. Ihre letzte Anmeldung ist mehr als 5 Minuten her.",
++    "leadSecurityKey": "Bestätigen Sie zu Ihrer Sicherheit Ihre Identität, bevor Sie einen Sicherheitsschlüssel hinzufügen. Ihre letzte Anmeldung ist mehr als 5 Minuten her.",
++    "confirm": "Identität bestätigen",
++    "signInAgain": "Ihre letzte Anmeldung ist mehr als 5 Minuten her. Bestätigen Sie Ihre Identität und fügen Sie den Schlüssel dann hinzu.",
++    "couldNotConfirm": "Die Anmeldung konnte nicht gestartet werden. Bitte versuchen Sie es erneut."
+   }
+ }
+diff --git a/apps/login/locales/en.json b/apps/login/locales/en.json
+index d5edc7d..167d1d9 100644
+--- a/apps/login/locales/en.json
++++ b/apps/login/locales/en.json
+@@ -512,5 +512,12 @@
+     "totpAfterReset": "Your new password is saved. Enter the code from your authenticator app to sign in.",
+     "lostAuthenticator": "Lost your authenticator?",
+     "lostAuthenticatorHelp": "Ask your founder or an admin to reset your two-step sign-in. You can then set up a new authenticator."
++  },
++  "bosStepUp": {
++    "leadPasskey": "For your security, confirm it's you before you add a passkey. You last signed in more than 5 minutes ago.",
++    "leadSecurityKey": "For your security, confirm it's you before you add a security key. You last signed in more than 5 minutes ago.",
++    "confirm": "Confirm it's you",
++    "signInAgain": "Your last sign-in was more than 5 minutes ago. Confirm it's you, then add the key.",
++    "couldNotConfirm": "Could not start the sign-in. Please try again."
+   }
+ }
+diff --git a/apps/login/src/app/(login)/passkey/set/page.tsx b/apps/login/src/app/(login)/passkey/set/page.tsx
+index df0d0b9..d9c27dc 100644
+--- a/apps/login/src/app/(login)/passkey/set/page.tsx
++++ b/apps/login/src/app/(login)/passkey/set/page.tsx
+@@ -1,4 +1,5 @@
+ import { Alert, AlertType } from "@/components/alert";
++import { ConfirmBeforeKeySetup } from "@/components/confirm-before-key-setup";
+ import { DynamicTheme } from "@/components/dynamic-theme";
+ import { RegisterPasskey } from "@/components/register-passkey";
+ import { RestartSignIn } from "@/components/restart-sign-in";
+@@ -7,6 +8,7 @@ import { UserAvatar } from "@/components/user-avatar";
+ import { getSetupAuthorizationError, setupErrorTranslationKey } from "@/lib/server/enrollment-guard";
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession } from "@/lib/server/session";
++import { needsRecentSignIn } from "@/lib/server/setup-freshness";
+ import { getBrandingSettings, getUserByID } from "@/lib/server/zitadel";
+ import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
+ import { HumanUser, User } from "@zitadel/proto/zitadel/user/v2/user_pb";
+@@ -57,6 +59,9 @@ export default async function Page(props: { searchParams: Promise<Record<string
+     });
+   }
+ 
++  // Business OS: a session that signed in more than five minutes ago confirms it's the person first.
++  const confirmFirst = !!session && !isCodeFlow && !setupError && needsRecentSignIn(session);
++
+   let user: User | undefined;
+   let displayName: string | undefined;
+   if (userId) {
+@@ -132,7 +137,16 @@ export default async function Page(props: { searchParams: Promise<Record<string
+           </div>
+         )}
+ 
+-        {!setupError && (session?.id || userId) && (
++        {confirmFirst && (
++          <ConfirmBeforeKeySetup
++            kind="passkey"
++            loginName={loginName ?? session?.factors?.user?.loginName}
++            organization={organization}
++            requestId={requestId}
++          />
++        )}
++
++        {!setupError && !confirmFirst && (session?.id || userId) && (
+           <RegisterPasskey
+             sessionId={session?.id}
+             userId={userId}
+diff --git a/apps/login/src/app/(login)/u2f/set/page.tsx b/apps/login/src/app/(login)/u2f/set/page.tsx
+index 2db8126..585b26a 100644
+--- a/apps/login/src/app/(login)/u2f/set/page.tsx
++++ b/apps/login/src/app/(login)/u2f/set/page.tsx
+@@ -1,4 +1,5 @@
+ import { Alert } from "@/components/alert";
++import { ConfirmBeforeKeySetup } from "@/components/confirm-before-key-setup";
+ import { DynamicTheme } from "@/components/dynamic-theme";
+ import { RegisterU2f } from "@/components/register-u2f";
+ import { RestartSignIn } from "@/components/restart-sign-in";
+@@ -7,6 +8,7 @@ import { UserAvatar } from "@/components/user-avatar";
+ import { getSetupAuthorizationError, setupErrorTranslationKey } from "@/lib/server/enrollment-guard";
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession } from "@/lib/server/session";
++import { needsRecentSignIn } from "@/lib/server/setup-freshness";
+ import { getBrandingSettings } from "@/lib/server/zitadel";
+ import { Metadata } from "next";
+ import { getTranslations } from "next-intl/server";
+@@ -49,6 +51,8 @@ export default async function Page(props: { searchParams: Promise<Record<string
+     });
+     enrollmentAuthorized = !enrollmentError;
+   }
++  // Business OS: a session that signed in more than five minutes ago confirms it's the person first.
++  const confirmFirst = enrollmentAuthorized && !!sessionFactors && needsRecentSignIn(sessionFactors);
+ 
+   return (
+     <DynamicTheme branding={branding}>
+@@ -91,7 +95,16 @@ export default async function Page(props: { searchParams: Promise<Record<string
+           </div>
+         )}
+ 
+-        {sessionFactors?.id && enrollmentAuthorized && (
++        {confirmFirst && (
++          <ConfirmBeforeKeySetup
++            kind="u2f"
++            loginName={loginName ?? sessionFactors?.factors?.user?.loginName}
++            organization={organization}
++            requestId={requestId}
++          />
++        )}
++
++        {sessionFactors?.id && enrollmentAuthorized && !confirmFirst && (
+           <RegisterU2f
+             loginName={loginName}
+             sessionId={sessionFactors.id}
+diff --git a/apps/login/src/components/confirm-before-key-setup.tsx b/apps/login/src/components/confirm-before-key-setup.tsx
+new file mode 100644
+index 0000000..4be1058
+--- /dev/null
++++ b/apps/login/src/components/confirm-before-key-setup.tsx
+@@ -0,0 +1,59 @@
++"use client";
++
++import { handleServerActionResponse } from "@/lib/client-utils";
++import { confirmBeforeKeySetup } from "@/lib/actions/setup-freshness";
++import { useRouter } from "next/navigation";
++import { useState } from "react";
++import { Alert, AlertType } from "./alert";
++import { BackButton } from "./back-button";
++import { Button, ButtonVariants } from "./button";
++import { Spinner } from "./spinner";
++import { Translated } from "./translated";
++
++type Props = {
++  kind: "passkey" | "u2f";
++  loginName?: string;
++  organization?: string;
++  requestId?: string;
++};
++
++/** Shown instead of the add-key form when the session signed in more than five minutes ago. */
++export function ConfirmBeforeKeySetup({ kind, loginName, organization, requestId }: Props) {
++  const router = useRouter();
++  const [error, setError] = useState("");
++  const [failed, setFailed] = useState(false);
++  const [loading, setLoading] = useState(false);
++
++  async function confirm() {
++    setError("");
++    setFailed(false);
++    setLoading(true);
++    const response = await confirmBeforeKeySetup({ kind, loginName, organization, requestId }).catch(() => undefined);
++    setLoading(false);
++    if (response && "error" in response) {
++      setError(response.error);
++    } else if (!handleServerActionResponse(response, router, setError)) {
++      setFailed(true);
++    }
++  }
++
++  return (
++    <div className="bos-form-stack" data-testid="confirm-before-key-setup">
++      <Alert type={AlertType.INFO}>
++        <Translated i18nKey={kind === "passkey" ? "leadPasskey" : "leadSecurityKey"} namespace="bosStepUp" />
++      </Alert>
++      {error && <Alert>{error}</Alert>}
++      {failed && (
++        <Alert>
++          <Translated i18nKey="couldNotConfirm" namespace="bosStepUp" />
++        </Alert>
++      )}
++      <div className="bos-step-actions">
++        <BackButton />
++        <Button type="button" variant={ButtonVariants.Primary} disabled={loading} onClick={confirm}>
++          {loading && <Spinner className="h-5 w-5" />} <Translated i18nKey="confirm" namespace="bosStepUp" />
++        </Button>
++      </div>
++    </div>
++  );
++}
+diff --git a/apps/login/src/components/register-passkey.tsx b/apps/login/src/components/register-passkey.tsx
+index b91e87c..ed1f1a8 100644
+--- a/apps/login/src/components/register-passkey.tsx
++++ b/apps/login/src/components/register-passkey.tsx
+@@ -143,6 +143,8 @@ export function RegisterPasskey({
+ 
+     if ("error" in resp && resp.error) {
+       setError(resp.error);
++      // the sign-in is too old: the page then shows "Confirm it's you"
++      if ("signInAgain" in resp) router.refresh();
+       return;
+     }
+ 
+@@ -203,11 +205,12 @@ export function RegisterPasskey({
+ 
+     if ("error" in verificationResponse && verificationResponse.error) {
+       setError(verificationResponse.error);
++      if ("signInAgain" in verificationResponse) router.refresh();
+       return;
+     }
+ 
+     continueAndLogin("loginName" in verificationResponse ? verificationResponse.loginName : undefined);
+-  }, [sessionId, userId, code, codeId, useCode, continueAndLogin]);
++  }, [sessionId, userId, code, codeId, useCode, continueAndLogin, router]);
+ 
+   // Auto-submit when code is provided (similar to VerifyForm)
+   useEffect(() => {
+diff --git a/apps/login/src/components/register-u2f.tsx b/apps/login/src/components/register-u2f.tsx
+index 9a30155..ae41231 100644
+--- a/apps/login/src/components/register-u2f.tsx
++++ b/apps/login/src/components/register-u2f.tsx
+@@ -53,6 +53,8 @@ export function RegisterU2f({ loginName, sessionId, organization, requestId, che
+ 
+     if (response && "error" in response && response?.error) {
+       setError(response?.error);
++      // the sign-in is too old: the page then shows "Confirm it's you"
++      if ("signInAgain" in response) router.refresh();
+       return;
+     }
+ 
+@@ -75,6 +77,8 @@ export function RegisterU2f({ loginName, sessionId, organization, requestId, che
+ 
+     if (response && "error" in response && response?.error) {
+       setError(response?.error);
++      // the sign-in is too old: the page then shows "Confirm it's you"
++      if ("signInAgain" in response) router.refresh();
+       return;
+     }
+ 
+diff --git a/apps/login/src/lib/actions/flow.ts b/apps/login/src/lib/actions/flow.ts
+index efc97f6..8be2422 100644
+--- a/apps/login/src/lib/actions/flow.ts
++++ b/apps/login/src/lib/actions/flow.ts
+@@ -2,6 +2,7 @@
+ 
+ import { completeAuthFlow } from "@/lib/server/auth-flow";
+ import { FinishFlowCommand, getNextUrl } from "@/lib/server/next-url";
++import { setupReturnPath } from "@/lib/server/setup-freshness";
+ 
+ /**
+  * Complete authentication flow or get next URL for navigation
+@@ -31,6 +32,14 @@ export async function completeFlowOrGetUrl(
+     return result;
+   }
+ 
++  // Business OS: after "Confirm it's you" on an add-key page, go back to that page (setup-freshness.ts).
++  if ("loginName" in command) {
++    const setupReturn = await setupReturnPath(command.loginName, command.organization);
++    if (setupReturn) {
++      return { redirect: setupReturn };
++    }
++  }
++
+   console.log("completeFlowOrGetUrl: Regular flow, getting next URL");
+   // For all other cases, return URL for navigation
+   const url = await getNextUrl(command, defaultRedirectUri);
+diff --git a/apps/login/src/lib/actions/passkeys.ts b/apps/login/src/lib/actions/passkeys.ts
+index 6577242..ac54fed 100644
+--- a/apps/login/src/lib/actions/passkeys.ts
++++ b/apps/login/src/lib/actions/passkeys.ts
+@@ -7,6 +7,7 @@ import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
+ import { getPublicHost } from "@/lib/server/host";
+ import { createLogger } from "@/lib/server/logger";
+ import { getServiceConfig } from "@/lib/server/service-url";
++import { recentSignInRefusal } from "@/lib/server/setup-freshness";
+ import { createSessionAndUpdateCookie } from "@/lib/server/session-cookie";
+ import { checkEmailVerification } from "@/lib/server/verify-helper";
+ import {
+@@ -88,6 +89,11 @@ export async function registerPasskeyLink(
+       return { error: enrollmentError };
+     }
+ 
++    const staleSignIn = await recentSignInRefusal(session.session);
++    if (staleSignIn) {
++      return staleSignIn;
++    }
++
+     // Generate registration code if not provided
+     if (command.code && command.codeId) {
+       registerCode = {
+@@ -208,6 +214,11 @@ export async function verifyPasskeyRegistration(command: VerifyPasskeyCommand) {
+       return { error: setupError };
+     }
+ 
++    const staleSignIn = await recentSignInRefusal(session.session!);
++    if (staleSignIn) {
++      return staleSignIn;
++    }
++
+     currentUserId = userId;
+     loginName = session?.session?.factors?.user?.loginName;
+   } else {
+diff --git a/apps/login/src/lib/actions/setup-freshness.ts b/apps/login/src/lib/actions/setup-freshness.ts
+new file mode 100644
+index 0000000..e7dc820
+--- /dev/null
++++ b/apps/login/src/lib/actions/setup-freshness.ts
+@@ -0,0 +1,42 @@
++"use server";
++
++import { reauthenticate } from "@/lib/server/reauthenticate";
++import { getServiceConfig } from "@/lib/server/service-url";
++import { loadMostRecentSession } from "@/lib/server/session";
++import { isKeySetupKind, KeySetupKind, setSetupReturnCookie } from "@/lib/server/setup-freshness";
++import { getTranslations } from "next-intl/server";
++import { headers } from "next/headers";
++
++type ConfirmCommand = {
++  kind: KeySetupKind;
++  loginName?: string;
++  organization?: string;
++  requestId?: string;
++};
++
++/**
++ * "Confirm it's you" on an add-key page whose session signed in too long ago: starts the sign-in again for the
++ * session's user. Without an auth request, the browser then comes back to the add-key page (setup-freshness.ts).
++ * With one, the auth request carries on as usual, and a forced first authenticator setup asks again.
++ */
++export async function confirmBeforeKeySetup(command: ConfirmCommand) {
++  const t = await getTranslations("bosStepUp");
++  if (!isKeySetupKind(command.kind)) {
++    return { error: t("couldNotConfirm") };
++  }
++
++  const { serviceConfig } = getServiceConfig(await headers());
++  const session = await loadMostRecentSession({
++    serviceConfig,
++    sessionParams: { loginName: command.loginName, organization: command.organization },
++  });
++  const userId = session?.factors?.user?.id;
++  if (!session || !userId) {
++    return { error: t("couldNotConfirm") };
++  }
++
++  if (!command.requestId) {
++    await setSetupReturnCookie(command.kind, userId);
++  }
++  return (await reauthenticate(session, command.requestId)) ?? { error: t("couldNotConfirm") };
++}
+diff --git a/apps/login/src/lib/actions/u2f.ts b/apps/login/src/lib/actions/u2f.ts
+index a3c0d1d..a312060 100644
+--- a/apps/login/src/lib/actions/u2f.ts
++++ b/apps/login/src/lib/actions/u2f.ts
+@@ -4,6 +4,7 @@ import { getSessionCookieById } from "@/lib/server/cookies";
+ import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
+ import { getPublicHost } from "@/lib/server/host";
+ import { getServiceConfig } from "@/lib/server/service-url";
++import { recentSignInRefusal } from "@/lib/server/setup-freshness";
+ import { getSession, registerU2F, verifyU2FRegistration } from "@/lib/server/zitadel";
+ import { create } from "@zitadel/client";
+ import { VerifyU2FRegistrationRequestSchema } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+@@ -60,6 +61,11 @@ export async function addU2F(command: RegisterU2FCommand) {
+     return { error: enrollmentError };
+   }
+ 
++  const staleSignIn = await recentSignInRefusal(session.session!);
++  if (staleSignIn) {
++    return staleSignIn;
++  }
++
+   return registerU2F({ serviceConfig, userId, domain: hostname });
+ }
+ 
+@@ -104,6 +110,11 @@ export async function verifyU2F(command: VerifyU2FCommand) {
+     return { error: enrollmentError };
+   }
+ 
++  const staleSignIn = await recentSignInRefusal(session.session!);
++  if (staleSignIn) {
++    return staleSignIn;
++  }
++
+   const request = create(VerifyU2FRegistrationRequestSchema, {
+     u2fId: command.u2fId,
+     publicKeyCredential: command.publicKeyCredential,
+diff --git a/apps/login/src/lib/server/setup-freshness.ts b/apps/login/src/lib/server/setup-freshness.ts
+new file mode 100644
+index 0000000..f24a38d
+--- /dev/null
++++ b/apps/login/src/lib/server/setup-freshness.ts
+@@ -0,0 +1,129 @@
++import "server-only";
++
++import { getBindingIdCookie, getOrSetBindingId, setBrowserCookie } from "@/lib/server/fingerprint";
++import { getServiceConfig } from "@/lib/server/service-url";
++import { loadMostRecentSession } from "@/lib/server/session";
++import { createSignedProof, isSignedProofValid } from "@/lib/server/signed-proof";
++import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
++import { getTranslations } from "next-intl/server";
++import { cookies, headers } from "next/headers";
++
++/**
++ * Business OS: adding a passkey or a security key to an account that can already sign in needs a recent sign-in,
++ * like the workspace's own step-up. Otherwise anyone at an unattended browser with a live session could open
++ * `/passkey/set` or `/u2f/set` and add their own key.
++ */
++const RECENT_CHECK_SECONDS = 300;
++
++export type KeySetupKind = "passkey" | "u2f";
++
++/**
++ * When the session last proved the person: a password, passkey or security key, or code check. An identity provider
++ * check does not count: a provider with its own live session can finish it without asking the person anything.
++ */
++function lastCheckedAt(session: Partial<Session>): Date | undefined {
++  const factors = session.factors;
++  const times = [
++    factors?.password?.verifiedAt,
++    factors?.webAuthN?.verifiedAt,
++    factors?.totp?.verifiedAt,
++    factors?.otpSms?.verifiedAt,
++    factors?.otpEmail?.verifiedAt,
++  ]
++    .filter((t) => t !== undefined)
++    .map((t) => Number(t.seconds) * 1000 + Math.floor(t.nanos / 1e6));
++  return times.length ? new Date(Math.max(...times)) : undefined;
++}
++
++/**
++ * Whether the session must sign in again before it may add a passkey or security key. Only a session that signed in
++ * (a verified password, passkey or identity provider) is asked: an invitee who has no sign-in method yet sets up the
++ * first one through the invite's verification check, which this does not touch.
++ */
++export function needsRecentSignIn(session: Partial<Session>, now: number = Date.now()): boolean {
++  const factors = session.factors;
++  const signedIn =
++    !!factors?.password?.verifiedAt ||
++    !!(factors?.webAuthN?.verifiedAt && factors.webAuthN.userVerified) ||
++    !!factors?.intent?.verifiedAt;
++  if (!signedIn) {
++    return false;
++  }
++  const checked = lastCheckedAt(session);
++  return !checked || now - checked.getTime() > RECENT_CHECK_SECONDS * 1000;
++}
++
++/** For the add-key server actions: the refusal to return when `needsRecentSignIn`, otherwise undefined. */
++export async function recentSignInRefusal(
++  session: Partial<Session>,
++): Promise<{ error: string; signInAgain: true } | undefined> {
++  if (!needsRecentSignIn(session)) {
++    return undefined;
++  }
++  const t = await getTranslations("bosStepUp");
++  return { error: t("signInAgain"), signInAgain: true };
++}
++
++// After "Confirm it's you" outside an auth request, the next completed sign-in of the same user in the same browser
++// goes back to the add-key page instead of the default redirect. Cleared when read, 10 minutes, signed like the verification
++// check, and it names only which page: the address is rebuilt from the session.
++export const SETUP_RETURN_COOKIE = "bosSetupReturn";
++const SETUP_RETURN_MAX_AGE_SECONDS = 600;
++
++export function isKeySetupKind(value: unknown): value is KeySetupKind {
++  return value === "passkey" || value === "u2f";
++}
++
++export function createSetupReturn(kind: KeySetupKind, userId: string, bindingId: string, now: number = Date.now()) {
++  return `${kind}.${userId}.${createSignedProof("setup-return", [kind, userId, bindingId], SETUP_RETURN_MAX_AGE_SECONDS, now)}`;
++}
++
++export function readSetupReturn(
++  value: string | undefined,
++  userId: string,
++  bindingId: string | undefined,
++  now: number = Date.now(),
++): KeySetupKind | undefined {
++  const [kind, cookieUserId, ...proof] = (value ?? "").split(".");
++  if (!isKeySetupKind(kind) || cookieUserId !== userId) {
++    return undefined;
++  }
++  return isSignedProofValid("setup-return", proof.join("."), [kind, userId, bindingId], now) ? kind : undefined;
++}
++
++export async function setSetupReturnCookie(kind: KeySetupKind, userId: string): Promise<void> {
++  const bindingId = await getOrSetBindingId();
++  await setBrowserCookie(SETUP_RETURN_COOKIE, createSetupReturn(kind, userId, bindingId), SETUP_RETURN_MAX_AGE_SECONDS);
++}
++
++/** Reads and clears the return marker. Call only from a server action or route handler: it deletes a cookie. */
++export async function takeSetupReturn(userId: string): Promise<KeySetupKind | undefined> {
++  const cookiesList = await cookies();
++  const value = cookiesList.get(SETUP_RETURN_COOKIE)?.value;
++  if (!value) {
++    return undefined;
++  }
++  cookiesList.delete(SETUP_RETURN_COOKIE);
++  return readSetupReturn(value, userId, (await getBindingIdCookie())?.value);
++}
++
++/**
++ * The add-key page to go back to when this browser confirmed it's the person (see `takeSetupReturn`), for the session
++ * of `loginName` that just finished signing in; otherwise undefined.
++ */
++export async function setupReturnPath(loginName: string, organization?: string): Promise<string | undefined> {
++  if (!(await cookies()).has(SETUP_RETURN_COOKIE)) {
++    return undefined;
++  }
++  const { serviceConfig } = getServiceConfig(await headers());
++  const session = await loadMostRecentSession({ serviceConfig, sessionParams: { loginName, organization } });
++  const user = session?.factors?.user;
++  if (!user?.id) {
++    return undefined;
++  }
++  const kind = await takeSetupReturn(user.id);
++  if (!kind) {
++    return undefined;
++  }
++  return `/${kind}/set?` + new URLSearchParams({ loginName: user.loginName, organization: user.organizationId });
++}
+diff --git a/apps/login/src/lib/server/signed-proof.ts b/apps/login/src/lib/server/signed-proof.ts
+index 3aea214..576a488 100644
+--- a/apps/login/src/lib/server/signed-proof.ts
++++ b/apps/login/src/lib/server/signed-proof.ts
+@@ -14,7 +14,7 @@ const VERSION = "v1";
+  * Purposes a signed proof can be issued for. Each purpose gets its own HKDF-derived key, so a proof
+  * issued for one purpose can never be replayed as a proof for another one.
+  */
+-export type SignedProofPurpose = "verification-check" | "idp-flow" | "device-code";
++export type SignedProofPurpose = "verification-check" | "idp-flow" | "device-code" | "setup-return";
+ 
+ function computeSignature(secret: string, purpose: SignedProofPurpose, fields: string[], expiresAt: number): string {
+   // JSON array encoding keeps the fields unambiguous (no delimiter injection through any field)

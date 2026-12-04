@@ -515,6 +515,56 @@ async function decide(user: string, role: RoleKey, requestId: string) {
 
 // ---------------------------------------------------------------------------------------- check 6
 
+describe('a bill for a discarded (archived) vendor (PROD-U39)', () => {
+  const setVendorStatus = (client: { query: Pool['query'] }, id: string, status: string) =>
+    client.query(`UPDATE app.vendors SET status = $2 WHERE id = $1`, [id, status]);
+
+  it('is refused once the vendor is archived', async () => {
+    const documentId = await doc();
+    const vendorId = documentVendors.get(documentId)!;
+    const superPool = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    try {
+      const client = await superPool.connect();
+      try {
+        await client.query(`SET session_replication_role = replica`);
+        await setVendorStatus(client, vendorId, 'archived');
+      } finally {
+        client.release();
+      }
+    } finally {
+      await superPool.end();
+    }
+    expect((await httpErrorOf(billWithoutPo(documentId))).getStatus()).toBe(404);
+  });
+
+  it('waits for a discard that is committing, then refuses: no bill lands on the archived vendor', async () => {
+    const documentId = await doc();
+    const vendorId = documentVendors.get(documentId)!;
+    const superPool = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    const client = await superPool.connect();
+    let keyed: Promise<unknown> | undefined;
+    try {
+      await client.query(`SET session_replication_role = replica`);
+      await setVendorStatus(client, vendorId, 'pending_kyc');
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM app.vendors WHERE id = $1 FOR UPDATE', [vendorId]);
+      await setVendorStatus(client, vendorId, 'archived');
+      keyed = billWithoutPo(documentId);
+      keyed.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+      await superPool.end();
+    }
+    expect((await httpErrorOf(keyed)).getStatus()).toBe(404);
+    const { rows } = await ownerPool.query('SELECT id FROM app.vendor_bills WHERE vendor_id = $1', [
+      vendorId,
+    ]);
+    expect(rows).toEqual([]);
+  });
+});
+
 describe('discard draft bills', () => {
   it('retains the bill and releases the normalized duplicate key, with one audit on replay', async () => {
     const documentId = await doc();

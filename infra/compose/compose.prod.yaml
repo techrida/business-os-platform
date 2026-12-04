@@ -61,11 +61,12 @@
 #      --admin-password-file -` fed on stdin (`-T`, so compose passes stdin without a terminal; a file path inside
 #      the container works too). Never on the command line. The password is never overwritten later). It records the
 #      first-instance admin's id in BOS_RUNTIME_DIR/bootstrap-prod.state: back that file up with zitadel.env,
-#      zitadel-api.env and zitadel-portal.env, because finalize needs it. It refuses a local issuer, http, and any dev persona, dev org or dev party, then creates
+#      zitadel-api.env, zitadel-portal.env and zitadel-workspace.env, because finalize needs it. It refuses a local issuer, http, and any dev persona, dev org or dev party, then creates
 #      the project, roles, apps, the provisioner, the webhook (only once api is up, see step 5), the first admin
 #      (founder + ORG_OWNER on the staff org + IAM_OWNER on the instance, MFA forced on both the instance and the
-#      staff org) and the tenancy rows, and writes zitadel.env, zitadel-api.env and zitadel-portal.env into
-#      BOS_RUNTIME_DIR.
+#      staff org) and the tenancy rows, and writes zitadel.env, zitadel-api.env, zitadel-portal.env and
+#      zitadel-workspace.env into BOS_RUNTIME_DIR. Both apps are confidential clients: their client secrets go to
+#      zitadel-workspace.env and zitadel-portal.env, which only the workspace and the portal read.
 #   5. app:       the full `up` command above. bootstrap-prod registers the Actions webhook
 #      (http://api:3001/v1/hooks/zitadel) only once api resolves in Docker DNS, so after app is up: re-run step 4,
 #      then recreate api and worker (`... up -d --force-recreate api worker`) so they read the new
@@ -201,9 +202,11 @@ services:
       resources:
         limits:
           memory: 512M
-    command: start-from-init --masterkeyFromEnv --config /etc/zitadel/smtp-bootstrap.yaml
+    # email-template.yaml: the left-aligned email template, read only when ZITADEL creates the instance.
+    command: start-from-init --masterkeyFromEnv --config /etc/zitadel/smtp-bootstrap.yaml --config /etc/zitadel/email-template.yaml
     volumes:
       - ../zitadel/smtp-bootstrap.yaml:/etc/zitadel/smtp-bootstrap.yaml:ro
+      - ../zitadel/email-template.yaml:/etc/zitadel/email-template.yaml:ro
     environment:
       # Native SMTP bootstrap settings. They apply when the identity instance is first created.
       ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_SMTP_HOST: ${ZITADEL_SMTP_HOST:-}
@@ -346,6 +349,8 @@ services:
     # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
     env_file: !override
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-workspace.env
         required: false
     volumes:
       - *prod-ca-mount

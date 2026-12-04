@@ -30,6 +30,7 @@ const RING: Keyring = { currentId: 'k1', keys: new Map([['k1', ENC_KEY]]) };
 const ENV = {
   OIDC_ISSUER: 'https://auth.test',
   OIDC_CLIENT_ID: 'client-123',
+  OIDC_CLIENT_SECRET: 'client-secret',
   OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
   OIDC_AUDIENCE: 'proj-42',
   WORKSPACE_PUBLIC_URL: 'https://app.test',

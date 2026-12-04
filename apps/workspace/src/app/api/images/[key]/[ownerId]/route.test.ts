@@ -216,6 +216,14 @@ describe('POST upload', () => {
     expect(uploadImage).not.toHaveBeenCalled();
   });
 
+  it("passes an ImageError's code on, so the browser sees profile_locked", async () => {
+    const words = 'Your organisation does not let people change their name or picture.';
+    uploadImage.mockRejectedValueOnce(new ImageError(403, words, 'profile_locked'));
+    const res = await POST(await multipart(png()), ctx());
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: { code: 'profile_locked', message: words } });
+  });
+
   it("shows an ImageError's own status and words, and maps other failures like its neighbours", async () => {
     uploadImage.mockRejectedValueOnce(
       new ImageError(403, 'You do not have permission to change this picture.'),

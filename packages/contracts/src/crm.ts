@@ -1196,6 +1196,8 @@ export const VERIFICATION_STATUSES = [
   'approved',
   'rejected',
   'expired',
+  /** Closed because its party was discarded before KYB finished (PROD-U39). Terminal; the files stay. */
+  'withdrawn',
 ] as const;
 export const VerificationStatusSchema = z.enum(VERIFICATION_STATUSES);
 export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
@@ -1226,6 +1228,15 @@ export const REQUIRED_VENDOR_CHECKLIST_KEYS = [
   'tax_clearance',
   'bank_proof',
 ] as const satisfies readonly (typeof VENDOR_CHECKLIST_ITEM_KEYS)[number][];
+/**
+ * The checklist items whose document is valid only for a period (a tax clearance lapses each fiscal year). Attaching
+ * one without its expiry date is refused (`expiry_required`), so the forms ask for the date as a required field.
+ */
+export const EXPIRY_REQUIRED_CHECKLIST_KEYS = [
+  'tax_clearance',
+] as const satisfies readonly (typeof VENDOR_CHECKLIST_ITEM_KEYS)[number][];
+export const checklistKeyNeedsExpiry = (key: string): boolean =>
+  (EXPIRY_REQUIRED_CHECKLIST_KEYS as readonly string[]).includes(key);
 export const VERIFICATION_PARTY_KINDS = ['customer', 'vendor'] as const;
 export const VerificationPartyKindSchema = z.enum(VERIFICATION_PARTY_KINDS);
 export type VerificationPartyKind = z.infer<typeof VerificationPartyKindSchema>;

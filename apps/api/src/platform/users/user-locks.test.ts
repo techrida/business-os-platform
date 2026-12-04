@@ -9,7 +9,14 @@ import type { AuditService } from '../audit/audit.service';
 import type { Db, DbTransaction } from '../db/db.module';
 import { UserLocks } from './user-locks';
 import { lockoutPinnedCursor } from './users.constants';
-import { FakeUsersStore, STAFF_IDP, STAFF_ZORG, TENANT, zUser } from './users.fakes';
+import {
+  FakeSignOutMarks,
+  FakeUsersStore,
+  STAFF_IDP,
+  STAFF_ZORG,
+  TENANT,
+  zUser,
+} from './users.fakes';
 import {
   type OrgLockoutPolicy,
   type ZitadelAdminClient,
@@ -156,6 +163,7 @@ beforeEach(() => {
     store,
     zitadel as unknown as ZitadelAdminClient,
     audit as unknown as AuditService,
+    new FakeSignOutMarks(),
   );
   vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);

@@ -1,0 +1,1107 @@
+diff --git a/apps/login/src/app/(login)/otp/[method]/page.test.tsx b/apps/login/src/app/(login)/otp/[method]/page.test.tsx
+index bfe1268..7e14791 100644
+--- a/apps/login/src/app/(login)/otp/[method]/page.test.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/page.test.tsx
+@@ -183,3 +183,109 @@ describe("otp page", () => {
+     expect(screen.queryByTestId("restart-sign-in")).toBeNull();
+   });
+ });
++
++// PROD-U33: after a password reset the code step says the new password is saved. The marker in the
++// URL only picks the text.
++describe("otp page lead after a password reset", () => {
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const zitadel = await import("@/lib/server/zitadel");
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(zitadel.getBrandingSettings).mockResolvedValue({} as any);
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({} as any);
++    vi.mocked(sessionLib.resolveMostRecentSession).mockResolvedValue({
++      session: { id: "session-1", factors: { user: { loginName: "user" } } },
++    } as any);
++  });
++
++  afterEach(cleanup);
++
++  async function leadFor(method: string, searchParams: Record<string, string>) {
++    const result = await Page({
++      searchParams: Promise.resolve({ loginName: "user@example.com", ...searchParams }),
++      params: Promise.resolve({ method }),
++    });
++    const { container } = render(result);
++    return container.querySelector(".bos-auth-heading .ztdl-p")?.textContent;
++  }
++
++  test.each([
++    ["time-based", "verify.totpDescription"],
++    ["sms", "verify.smsDescription"],
++    ["email", "verify.emailDescription"],
++  ])("shows the usual %s lead without the marker", async (method, lead) => {
++    expect(await leadFor(method, {})).toBe(lead);
++  });
++
++  test("time-based says the new password is saved and asks for the authenticator code", async () => {
++    expect(await leadFor("time-based", { passwordReset: "true" })).toBe("totpAfterReset");
++  });
++
++  test.each([
++    ["sms", "passwordSaved verify.smsDescription"],
++    ["email", "passwordSaved verify.emailDescription"],
++  ])("%s puts the saved-password sentence before the usual lead", async (method, lead) => {
++    expect(await leadFor(method, { passwordReset: "true" })).toBe(lead);
++  });
++
++  test("ignores other marker values", async () => {
++    expect(await leadFor("time-based", { passwordReset: "1" })).toBe("verify.totpDescription");
++  });
++
++  test("still shows the code form after a reset", async () => {
++    await leadFor("time-based", { passwordReset: "true" });
++
++    expect(screen.getByTestId("login-otp")).toBeTruthy();
++  });
++});
++
++// PROD-U33: someone without their authenticator learns who can reset two-step sign-in.
++describe("otp page lost authenticator help", () => {
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const zitadel = await import("@/lib/server/zitadel");
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(zitadel.getBrandingSettings).mockResolvedValue({} as any);
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({} as any);
++    vi.mocked(sessionLib.resolveMostRecentSession).mockResolvedValue({
++      session: { id: "session-1", factors: { user: { loginName: "user" } } },
++    } as any);
++  });
++
++  afterEach(cleanup);
++
++  async function renderMethod(method: string) {
++    const result = await Page({
++      searchParams: Promise.resolve({ loginName: "user@example.com" }),
++      params: Promise.resolve({ method }),
++    });
++    return render(result).container;
++  }
++
++  test("time-based offers a disclosure with who to ask", async () => {
++    const container = await renderMethod("time-based");
++
++    const summary = screen.getByText("lostAuthenticator").closest("summary");
++    expect(summary).not.toBeNull();
++    const details = summary!.closest("details");
++    expect(details).not.toBeNull();
++    expect(details!.open).toBe(false);
++    expect(details!.textContent).toContain("lostAuthenticatorHelp");
++    expect(container.querySelectorAll("details")).toHaveLength(1);
++  });
++
++  test.each(["sms", "email"])("%s has no authenticator help", async (method) => {
++    await renderMethod(method);
++
++    expect(screen.queryByText("lostAuthenticator")).toBeNull();
++  });
++
++  test("is not shown when the session cannot be resolved", async () => {
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(sessionLib.resolveMostRecentSession).mockResolvedValue({ reason: "cookie_missing" } as any);
++
++    await renderMethod("time-based");
++
++    expect(screen.queryByText("lostAuthenticator")).toBeNull();
++  });
++});
+diff --git a/apps/login/src/app/(login)/passkey/page.test.tsx b/apps/login/src/app/(login)/passkey/page.test.tsx
+new file mode 100644
+index 0000000..a4038a7
+--- /dev/null
++++ b/apps/login/src/app/(login)/passkey/page.test.tsx
+@@ -0,0 +1,161 @@
++import { cleanup, render } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
++import Page from "./page";
++
++const passkeyProps = vi.hoisted(() => ({ current: undefined as any }));
++
++vi.mock("@/lib/server/zitadel", () => ({
++  getBrandingSettings: vi.fn(),
++  getDefaultOrg: vi.fn(),
++  getLoginSettings: vi.fn(),
++  getSession: vi.fn(),
++}));
++
++vi.mock("@/lib/server/cookies", () => ({
++  getSessionCookieById: vi.fn(),
++}));
++
++vi.mock("@/lib/server/session", () => ({
++  loadMostRecentSession: vi.fn(),
++}));
++
++vi.mock("@/lib/server/service-url", () => ({
++  getServiceConfig: vi.fn(() => ({ serviceConfig: { baseUrl: "https://example.com" } })),
++}));
++
++vi.mock("@/components/dynamic-theme", () => ({
++  DynamicTheme: ({ children }: any) => <div>{children}</div>,
++}));
++
++vi.mock("@/components/alert", () => ({
++  Alert: ({ children }: any) => <div role="alert">{children}</div>,
++}));
++
++vi.mock("@/components/translated", () => ({
++  Translated: ({ i18nKey }: any) => <span>{i18nKey}</span>,
++}));
++
++vi.mock("@/components/user-avatar", () => ({
++  UserAvatar: () => <div data-testid="user-avatar" />,
++}));
++
++vi.mock("@/components/login-passkey", () => ({
++  LoginPasskey: (props: any) => {
++    passkeyProps.current = props;
++    return <div data-testid="login-passkey" />;
++  },
++}));
++
++vi.mock("next-intl/server", () => ({
++  getTranslations: vi.fn(async () => (key: string) => key),
++}));
++
++vi.mock("next/headers", () => ({
++  headers: vi.fn(() => new Headers()),
++}));
++
++describe("passkey page recovery settings", () => {
++  let zitadel: typeof import("@/lib/server/zitadel");
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    passkeyProps.current = undefined;
++    zitadel = await import("@/lib/server/zitadel");
++    vi.mocked(zitadel.getBrandingSettings).mockResolvedValue({} as any);
++    vi.mocked(zitadel.getDefaultOrg).mockResolvedValue({ id: "default-org" } as any);
++  });
++
++  afterEach(cleanup);
++
++  test("passes the login policy, login name and default organization to the passkey step", async () => {
++    const loginSettings = { allowLocalAuthentication: true, hidePasswordReset: false };
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue(loginSettings as any);
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(undefined as any);
++
++    render(
++      await Page({
++        searchParams: Promise.resolve({ loginName: "user@example.com", requestId: "oidc_1" }),
++      }),
++    );
++
++    expect(zitadel.getLoginSettings).toHaveBeenCalledWith({
++      serviceConfig: { baseUrl: "https://example.com" },
++      organization: "default-org",
++    });
++    expect(passkeyProps.current.recovery).toEqual({
++      loginSettings,
++      loginName: "user@example.com",
++      defaultOrganization: "default-org",
++    });
++    expect(passkeyProps.current.loginName).toBe("user@example.com");
++  });
++
++  test("takes the login name for a reset from the session when the page has only a session id", async () => {
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({ allowLocalAuthentication: true } as any);
++    const cookies = await import("@/lib/server/cookies");
++    vi.mocked(cookies.getSessionCookieById).mockResolvedValue({ id: "session-1", token: "token-1" } as any);
++    vi.mocked(zitadel.getSession).mockResolvedValue({
++      session: { factors: { user: { loginName: "from-session@example.com", organizationId: "org-7" } } },
++    } as any);
++
++    render(await Page({ searchParams: Promise.resolve({ sessionId: "session-1", organization: "org-7" }) }));
++
++    expect(zitadel.getLoginSettings).toHaveBeenCalledWith({
++      serviceConfig: { baseUrl: "https://example.com" },
++      organization: "org-7",
++    });
++    expect(passkeyProps.current.recovery.loginName).toBe("from-session@example.com");
++    // the passkey checks keep using the session id, not a login name
++    expect(passkeyProps.current.loginName).toBeUndefined();
++    expect(passkeyProps.current.sessionId).toBe("session-1");
++  });
++  // Review round 1: the reset must be checked against the policy the page showed the links for.
++  test("gives the reset the session user's organization when the URL has none", async () => {
++    const policies: Record<string, any> = {
++      "org-7": { allowLocalAuthentication: true, hidePasswordReset: false },
++      "default-org": { allowLocalAuthentication: true, hidePasswordReset: true },
++    };
++    vi.mocked(zitadel.getLoginSettings).mockImplementation(async ({ organization }: any) => policies[organization]);
++    const cookies = await import("@/lib/server/cookies");
++    vi.mocked(cookies.getSessionCookieById).mockResolvedValue({ id: "session-1", token: "token-1" } as any);
++    vi.mocked(zitadel.getSession).mockResolvedValue({
++      session: { factors: { user: { loginName: "from-session@example.com", organizationId: "org-7" } } },
++    } as any);
++
++    render(await Page({ searchParams: Promise.resolve({ sessionId: "session-1" }) }));
++
++    expect(passkeyProps.current.recovery.loginSettings).toBe(policies["org-7"]);
++    expect(passkeyProps.current.recovery.organization).toBe("org-7");
++    // the passkey checks keep the URL's organization
++    expect(passkeyProps.current.organization).toBeUndefined();
++  });
++
++  test("leaves the reset organization open when neither the URL nor a session names one", async () => {
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({ allowLocalAuthentication: true } as any);
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(undefined as any);
++
++    render(await Page({ searchParams: Promise.resolve({ loginName: "user@example.com" }) }));
++
++    // resetPassword then reads the default organization's policy, as the page did, and searches all organizations
++    expect(passkeyProps.current.recovery.organization).toBeUndefined();
++    expect(passkeyProps.current.recovery.defaultOrganization).toBe("default-org");
++  });
++  // Review round 1: the policy is only needed for the recovery links, so its lookup must not take the
++  // passkey prompt down.
++  test.each([
++    ["fails", () => Promise.reject(new Error("settings service down"))],
++    ["returns nothing", () => Promise.resolve(undefined)],
++  ])("keeps the passkey step when the policy lookup %s", async (_name, lookup) => {
++    vi.mocked(zitadel.getLoginSettings).mockImplementation(lookup as any);
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(undefined as any);
++
++    const { getByTestId } = render(await Page({ searchParams: Promise.resolve({ loginName: "user@example.com" }) }));
++
++    expect(getByTestId("login-passkey")).toBeTruthy();
++    expect(passkeyProps.current.loginName).toBe("user@example.com");
++    expect(passkeyProps.current.recovery.loginSettings).toBeUndefined();
++  });
++});
+diff --git a/apps/login/src/components/login-passkey.test.tsx b/apps/login/src/components/login-passkey.test.tsx
+index d813e8a..495c91a 100644
+--- a/apps/login/src/components/login-passkey.test.tsx
++++ b/apps/login/src/components/login-passkey.test.tsx
+@@ -21,6 +21,10 @@ vi.mock("@/lib/actions/session", () => ({
+   updateOrCreateSession: vi.fn(),
+ }));
+ 
++vi.mock("@/lib/actions/password", () => ({
++  resetPassword: vi.fn(),
++}));
++
+ // Mock navigator.credentials
+ const mockCredentialsGet = vi.fn();
+ Object.defineProperty(global.navigator, "credentials", {
+@@ -57,6 +61,11 @@ describe("LoginPasskey Component", () => {
+         },
+       },
+     },
++    bosRecovery: {
++      usePasswordInstead: "Use password instead",
++      forgotPassword: "Forgot password?",
++      couldNotSendResetLink: "Could not send the reset email. Please try again.",
++    },
+   };
+ 
+   const renderWithIntl = (component: React.ReactElement) => {
+@@ -88,7 +97,7 @@ describe("LoginPasskey Component", () => {
+         error: "Challenge failed",
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("Challenge failed")).toBeInTheDocument();
+@@ -100,7 +109,7 @@ describe("LoginPasskey Component", () => {
+     test("should display translated error when the challenge request rejects", async () => {
+       mockUpdateSession.mockRejectedValue(new Error("network down"));
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("Could not request passkey challenge")).toBeInTheDocument();
+@@ -120,7 +129,6 @@ describe("LoginPasskey Component", () => {
+           loginName="test@example.com"
+           organization="org-1"
+           requestId="oidc_123"
+-          altPassword={false}
+           login={false}
+         />,
+       );
+@@ -143,7 +151,7 @@ describe("LoginPasskey Component", () => {
+         },
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("Could not request passkey challenge")).toBeInTheDocument();
+@@ -187,7 +195,7 @@ describe("LoginPasskey Component", () => {
+         redirect: "/success",
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(mockCredentialsGet).toHaveBeenCalled();
+@@ -239,7 +247,7 @@ describe("LoginPasskey Component", () => {
+         redirect: "/success",
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(mockPush).toHaveBeenCalledWith("/success");
+@@ -265,7 +273,7 @@ describe("LoginPasskey Component", () => {
+         error: "Verification failed",
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("Verification failed")).toBeInTheDocument();
+@@ -293,7 +301,7 @@ describe("LoginPasskey Component", () => {
+         sessionLost: true,
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" requestId="oidc_123" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" requestId="oidc_123" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("This login session has ended or expired.")).toBeInTheDocument();
+@@ -321,7 +329,7 @@ describe("LoginPasskey Component", () => {
+ 
+       mockSendPasskey.mockResolvedValue(undefined);
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("Passkey verification failed - no response received")).toBeInTheDocument();
+@@ -345,7 +353,7 @@ describe("LoginPasskey Component", () => {
+ 
+       mockSendPasskey.mockResolvedValue({});
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("Passkey verification completed but no redirect was provided")).toBeInTheDocument();
+@@ -356,7 +364,7 @@ describe("LoginPasskey Component", () => {
+       setupSuccessfulChallenge();
+       mockCredentialsGet.mockResolvedValue(null);
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("An error occurred while retrieving passkey")).toBeInTheDocument();
+@@ -390,7 +398,7 @@ describe("LoginPasskey Component", () => {
+       (notAllowedError as any).name = "NotAllowedError";
+       mockCredentialsGet.mockRejectedValue(notAllowedError);
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("Passkey verification was cancelled")).toBeInTheDocument();
+@@ -421,7 +429,7 @@ describe("LoginPasskey Component", () => {
+       const genericError = new Error("Unknown error");
+       mockCredentialsGet.mockRejectedValue(genericError);
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(screen.getByText("An error occurred during passkey verification")).toBeInTheDocument();
+@@ -435,7 +443,7 @@ describe("LoginPasskey Component", () => {
+         error: "Test error",
+       });
+ 
+-      renderWithIntl(<LoginPasskey sessionId="session-123" altPassword={false} />);
++      renderWithIntl(<LoginPasskey sessionId="session-123" />);
+ 
+       await waitFor(() => {
+         expect(mockUpdateSession).toHaveBeenCalledWith(
+@@ -451,7 +459,7 @@ describe("LoginPasskey Component", () => {
+         error: "Test error",
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(mockUpdateSession).toHaveBeenCalledWith(
+@@ -467,7 +475,7 @@ describe("LoginPasskey Component", () => {
+         error: "Test error",
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" organization="org-123" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" organization="org-123" />);
+ 
+       await waitFor(() => {
+         expect(mockUpdateSession).toHaveBeenCalledWith(
+@@ -483,7 +491,7 @@ describe("LoginPasskey Component", () => {
+         error: "Test error",
+       });
+ 
+-      renderWithIntl(<LoginPasskey loginName="test@example.com" requestId="request-123" altPassword={false} />);
++      renderWithIntl(<LoginPasskey loginName="test@example.com" requestId="request-123" />);
+ 
+       await waitFor(() => {
+         expect(mockUpdateSession).toHaveBeenCalledWith(
+@@ -545,7 +553,7 @@ describe("LoginPasskey Component", () => {
+       mockUpdateSession.mockResolvedValue(challengeResponse());
+       const prompt = holdPrompt();
+ 
+-      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+       const continueButton = within(container).getByTestId("submit-button");
+ 
+       await waitFor(() => {
+@@ -571,7 +579,7 @@ describe("LoginPasskey Component", () => {
+       mockUpdateSession.mockResolvedValue(challengeResponse());
+       mockCredentialsGet.mockRejectedValueOnce(notAllowed());
+ 
+-      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+       const continueButton = within(container).getByTestId("submit-button");
+ 
+       await waitFor(() => {
+@@ -600,7 +608,9 @@ describe("LoginPasskey Component", () => {
+       mockUpdateSession.mockResolvedValue(challengeResponse());
+       const prompt = holdPrompt();
+ 
+-      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={true} />);
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={{ loginSettings: { allowLocalAuthentication: true } as any }} />,
++      );
+ 
+       await waitFor(() => {
+         expect(mockCredentialsGet).toHaveBeenCalledTimes(1);
+@@ -624,7 +634,7 @@ describe("LoginPasskey Component", () => {
+       mockUpdateSession.mockResolvedValue(challengeResponse());
+       const prompt = holdPrompt();
+ 
+-      const { unmount } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      const { unmount } = renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(mockCredentialsGet).toHaveBeenCalledTimes(1);
+@@ -647,7 +657,7 @@ describe("LoginPasskey Component", () => {
+       render(
+         <StrictMode>
+           <NextIntlClientProvider locale="en" messages={messages}>
+-            <LoginPasskey loginName="test@example.com" altPassword={false} />
++            <LoginPasskey loginName="test@example.com" />
+           </NextIntlClientProvider>
+         </StrictMode>,
+       );
+@@ -669,7 +679,9 @@ describe("LoginPasskey Component", () => {
+           }),
+       );
+ 
+-      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={true} />);
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={{ loginSettings: { allowLocalAuthentication: true } as any }} />,
++      );
+ 
+       await waitFor(() => {
+         expect(mockSendPasskey).toHaveBeenCalledTimes(1);
+@@ -689,7 +701,7 @@ describe("LoginPasskey Component", () => {
+       mockCredentialsGet.mockResolvedValue(assertion);
+       mockSendPasskey.mockResolvedValue({ redirect: "/success" });
+ 
+-      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+       const continueButton = within(container).getByTestId("submit-button");
+ 
+       await waitFor(() => {
+@@ -725,7 +737,7 @@ describe("LoginPasskey Component", () => {
+           },
+         });
+ 
+-        const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++        const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+         const continueButton = within(container).getByTestId("submit-button");
+ 
+         await waitFor(() => {
+@@ -748,7 +760,7 @@ describe("LoginPasskey Component", () => {
+       mockCredentialsGet.mockResolvedValue(assertion);
+       mockSendPasskey.mockResolvedValue({ redirect: "/success" });
+ 
+-      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+       const continueButton = within(container).getByTestId("submit-button");
+ 
+       await waitFor(() => {
+@@ -765,7 +777,7 @@ describe("LoginPasskey Component", () => {
+       mockCredentialsGet.mockResolvedValue(assertion);
+       mockSendPasskey.mockResolvedValue({ error: "Verification failed" });
+ 
+-      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(within(container).getByText("Verification failed")).toBeInTheDocument();
+@@ -774,13 +786,421 @@ describe("LoginPasskey Component", () => {
+     });
+   });
+ 
++  // PROD-U33: the passkey page always offers a way back in, whether or not the account has a password.
++  describe("Recovery links on the passkey page", () => {
++    const challengeResponse = () => ({
++      challenges: {
++        webAuthN: {
++          publicKeyCredentialRequestOptions: {
++            publicKey: {
++              challenge: new Uint8Array([1, 2, 3]),
++              allowCredentials: [{ id: new Uint8Array([4, 5, 6]), type: "public-key" }],
++            },
++          },
++        },
++      },
++    });
++
++    const holdPrompt = () => {
++      const prompt: { signal?: AbortSignal } = {};
++      mockCredentialsGet.mockImplementation(
++        (options: CredentialRequestOptions) =>
++          new Promise(() => {
++            prompt.signal = options.signal ?? undefined;
++          }),
++      );
++      return prompt;
++    };
++
++    const cancelPrompt = () =>
++      mockCredentialsGet.mockRejectedValue(Object.assign(new Error("cancelled"), { name: "NotAllowedError" }));
++
++    const settings = (overrides: Record<string, boolean> = {}) =>
++      ({ allowLocalAuthentication: true, hidePasswordReset: false, ...overrides }) as any;
++
++    const recovery = (overrides: Record<string, unknown> = {}) => ({
++      loginSettings: settings(),
++      loginName: "test@example.com",
++      ...overrides,
++    });
++
++    let mockResetPassword: any;
++
++    beforeEach(async () => {
++      const { resetPassword } = await import("@/lib/actions/password");
++      mockResetPassword = vi.mocked(resetPassword);
++      mockUpdateSession.mockResolvedValue(challengeResponse());
++    });
++
++    test("shows both links while the first passkey prompt is open", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++
++      await waitFor(() => {
++        expect(mockCredentialsGet).toHaveBeenCalledTimes(1);
++      });
++      expect(within(container).getByRole("button", { name: "Use password instead" })).toBeEnabled();
++      expect(within(container).getByRole("button", { name: "Forgot password?" })).toBeEnabled();
++    });
++
++    test("shows both links after the passkey prompt was cancelled", async () => {
++      cancelPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++
++      await waitFor(() => {
++        expect(within(container).getByText("Passkey verification was cancelled")).toBeInTheDocument();
++      });
++      expect(within(container).getByRole("button", { name: "Use password instead" })).toBeEnabled();
++      expect(within(container).getByRole("button", { name: "Forgot password?" })).toBeEnabled();
++    });
++
++    // Showing them only for accounts with a password would tell anyone whether an account has one.
++    test("shows the same links whether or not the account has a password, with one password control", async () => {
++      holdPrompt();
++
++      const withPassword = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++      const withoutPassword = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++
++      for (const { container } of [withPassword, withoutPassword]) {
++        expect(within(container).getAllByTestId("password-button")).toHaveLength(1);
++        expect(within(container).getByRole("button", { name: "Use password instead" })).toBeInTheDocument();
++        expect(within(container).queryByRole("button", { name: "Use password" })).toBeNull();
++        expect(within(container).getByRole("button", { name: "Forgot password?" })).toBeInTheDocument();
++      }
++    });
++
++    // Review round 1: a password set by email would be refused at sign-in, so Forgot hides too.
++    test("hides both links when the login policy does not allow passwords", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey
++          loginName="test@example.com"
++          recovery={recovery({ loginSettings: settings({ allowLocalAuthentication: false }) })}
++        />,
++      );
++
++      expect(within(container).queryByRole("button", { name: "Use password instead" })).toBeNull();
++      expect(within(container).queryByTestId("password-button")).toBeNull();
++      expect(within(container).queryByRole("button", { name: "Forgot password?" })).toBeNull();
++    });
++
++    test("hides Forgot password? when the login policy hides password reset", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey
++          loginName="test@example.com"
++          recovery={recovery({ loginSettings: settings({ hidePasswordReset: true }) })}
++        />,
++      );
++
++      expect(within(container).queryByRole("button", { name: "Forgot password?" })).toBeNull();
++      expect(within(container).getByRole("button", { name: "Use password instead" })).toBeInTheDocument();
++    });
++
++    test("shows no recovery links on the security key step", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" login={false} />);
++
++      expect(within(container).queryByRole("button", { name: "Use password instead" })).toBeNull();
++      expect(within(container).queryByRole("button", { name: "Forgot password?" })).toBeNull();
++    });
++
++    test("Use password instead closes the prompt and opens the password step", async () => {
++      const prompt = holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey
++          loginName="test@example.com"
++          organization="org-1"
++          requestId="oidc_123"
++          recovery={recovery()}
++        />,
++      );
++
++      await waitFor(() => {
++        expect(prompt.signal).toBeDefined();
++      });
++      fireEvent.click(within(container).getByRole("button", { name: "Use password instead" }));
++
++      expect(prompt.signal?.aborted).toBe(true);
++      expect(mockPush).toHaveBeenCalledWith(
++        "/password?loginName=test%40example.com&requestId=oidc_123&organization=org-1",
++      );
++    });
++
++    test("Use password instead takes the session's login name when the page has only a session", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey sessionId="session-1" recovery={recovery({ loginName: "from-session@example.com" })} />,
++      );
++
++      fireEvent.click(within(container).getByRole("button", { name: "Use password instead" }));
++
++      expect(mockPush).toHaveBeenCalledWith("/password?loginName=from-session%40example.com&sessionId=session-1");
++    });
++
++    test("Forgot password? closes the prompt, requests the reset email and opens the new-password step", async () => {
++      const prompt = holdPrompt();
++      mockResetPassword.mockResolvedValue({});
++
++      const { container } = renderWithIntl(
++        <LoginPasskey
++          loginName="test@example.com"
++          organization="org-1"
++          requestId="oidc_123"
++          recovery={recovery({ defaultOrganization: "default-org" })}
++        />,
++      );
++
++      await waitFor(() => {
++        expect(prompt.signal).toBeDefined();
++      });
++      fireEvent.click(within(container).getByRole("button", { name: "Forgot password?" }));
++
++      expect(prompt.signal?.aborted).toBe(true);
++      await waitFor(() => {
++        expect(mockPush).toHaveBeenCalledWith(
++          "/password/set?loginName=test%40example.com&organization=org-1&requestId=oidc_123",
++        );
++      });
++      expect(mockResetPassword).toHaveBeenCalledTimes(1);
++      expect(mockResetPassword).toHaveBeenCalledWith({
++        loginName: "test@example.com",
++        organization: "org-1",
++        defaultOrganization: "default-org",
++        requestId: "oidc_123",
++      });
++    });
++
++    test("Forgot password? uses the session's login name when the page has only a session id", async () => {
++      holdPrompt();
++      mockResetPassword.mockResolvedValue({});
++
++      const { container } = renderWithIntl(
++        <LoginPasskey sessionId="session-1" recovery={recovery({ loginName: "from-session@example.com" })} />,
++      );
++
++      fireEvent.click(within(container).getByRole("button", { name: "Forgot password?" }));
++
++      await waitFor(() => {
++        expect(mockPush).toHaveBeenCalledWith("/password/set?loginName=from-session%40example.com");
++      });
++      expect(mockResetPassword).toHaveBeenCalledWith(expect.objectContaining({ loginName: "from-session@example.com" }));
++      // the passkey checks keep using the session id
++      expect(mockUpdateSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", loginName: undefined }));
++    });
++
++    // Review round 1: a session-only page resolves the user's organization; the reset and the
++    // confirmation page use it, while the passkey checks keep the URL's organization.
++    test("Forgot password? uses the organization the page resolved for its policy", async () => {
++      holdPrompt();
++      mockResetPassword.mockResolvedValue({});
++
++      const { container } = renderWithIntl(
++        <LoginPasskey
++          sessionId="session-1"
++          requestId="oidc_123"
++          recovery={recovery({
++            loginName: "from-session@example.com",
++            organization: "org-7",
++            defaultOrganization: "default-org",
++          })}
++        />,
++      );
++
++      fireEvent.click(within(container).getByRole("button", { name: "Forgot password?" }));
++
++      await waitFor(() => {
++        expect(mockPush).toHaveBeenCalledWith(
++          "/password/set?loginName=from-session%40example.com&organization=org-7&requestId=oidc_123",
++        );
++      });
++      expect(mockResetPassword).toHaveBeenCalledWith({
++        loginName: "from-session@example.com",
++        organization: "org-7",
++        defaultOrganization: "default-org",
++        requestId: "oidc_123",
++      });
++      expect(mockUpdateSession).toHaveBeenCalledWith(expect.objectContaining({ organization: undefined }));
++    });
++
++    // Review round 1: without the policy the links cannot be shown correctly, so neither is shown.
++    test("shows no links but still prompts for the passkey when the policy is unknown", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery({ loginSettings: undefined })} />,
++      );
++
++      await waitFor(() => {
++        expect(mockCredentialsGet).toHaveBeenCalledTimes(1);
++      });
++      expect(within(container).queryByRole("button", { name: "Use password instead" })).toBeNull();
++      expect(within(container).queryByRole("button", { name: "Forgot password?" })).toBeNull();
++    });
++
++    // Review round 1: a reset that answers after the user left must not pull them back.
++    test("does not open the new-password step when the user left before the reset answered", async () => {
++      holdPrompt();
++      let finishReset: (value: unknown) => void = () => {};
++      mockResetPassword.mockImplementation(
++        () =>
++          new Promise((resolve) => {
++            finishReset = resolve;
++          }),
++      );
++
++      const { container, unmount } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++      fireEvent.click(within(container).getByRole("button", { name: "Forgot password?" }));
++      expect(mockResetPassword).toHaveBeenCalledTimes(1);
++
++      // Back, or any other navigation, unmounts the step
++      unmount();
++      await act(async () => {
++        finishReset({});
++      });
++
++      expect(mockPush).not.toHaveBeenCalled();
++    });
++
++    // Review round 1: once the passkey is verified the page is leaving for the next step; the links
++    // must not send a reset email or move the signed-in user elsewhere.
++    test("disables both links once the passkey is verified", async () => {
++      mockCredentialsGet.mockResolvedValue({
++        id: "credential-id",
++        rawId: new ArrayBuffer(8),
++        type: "public-key",
++        response: {
++          authenticatorData: new ArrayBuffer(8),
++          clientDataJSON: new ArrayBuffer(8),
++          signature: new ArrayBuffer(8),
++          userHandle: new ArrayBuffer(8),
++        },
++      });
++      mockSendPasskey.mockResolvedValue({ redirect: "/signedin" });
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++
++      await waitFor(() => {
++        expect(mockPush).toHaveBeenCalledWith("/signedin");
++      });
++      const usePassword = within(container).getByRole("button", { name: "Use password instead" });
++      const forgot = within(container).getByRole("button", { name: "Forgot password?" });
++      await waitFor(() => {
++        expect(forgot).toBeDisabled();
++      });
++      expect(usePassword).toBeDisabled();
++
++      fireEvent.click(forgot);
++      fireEvent.click(usePassword);
++
++      expect(mockResetPassword).not.toHaveBeenCalled();
++      expect(mockPush).toHaveBeenCalledTimes(1);
++    });
++
++    test("hides Forgot password? when no login name is known", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey sessionId="session-1" recovery={recovery({ loginName: undefined })} />,
++      );
++
++      expect(within(container).queryByRole("button", { name: "Forgot password?" })).toBeNull();
++    });
++
++    test("sends one reset request for a double click and disables the controls while it runs", async () => {
++      cancelPrompt();
++      let finishReset: (value: unknown) => void = () => {};
++      mockResetPassword.mockImplementation(
++        () =>
++          new Promise((resolve) => {
++            finishReset = resolve;
++          }),
++      );
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++      await waitFor(() => {
++        expect(within(container).getByTestId("submit-button")).toBeEnabled();
++      });
++      const forgot = within(container).getByRole("button", { name: "Forgot password?" });
++
++      fireEvent.click(forgot);
++      fireEvent.click(forgot);
++
++      expect(mockResetPassword).toHaveBeenCalledTimes(1);
++      await waitFor(() => {
++        expect(forgot).toBeDisabled();
++      });
++      expect(within(container).getByTestId("submit-button")).toBeDisabled();
++
++      await act(async () => {
++        finishReset({});
++      });
++      expect(mockPush).toHaveBeenCalledTimes(1);
++    });
++
++    test("shows the reset error and lets the user try again", async () => {
++      holdPrompt();
++      mockResetPassword.mockResolvedValue({ error: "Password reset is not allowed" });
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++
++      fireEvent.click(within(container).getByRole("button", { name: "Forgot password?" }));
++
++      await waitFor(() => {
++        expect(within(container).getByText("Password reset is not allowed")).toBeInTheDocument();
++      });
++      expect(mockPush).not.toHaveBeenCalled();
++      expect(within(container).getByRole("button", { name: "Forgot password?" })).toBeEnabled();
++      expect(within(container).getByTestId("submit-button")).toBeEnabled();
++    });
++
++    test("shows a translated error when the reset request fails", async () => {
++      holdPrompt();
++      mockResetPassword.mockRejectedValue(new Error("network down"));
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++
++      fireEvent.click(within(container).getByRole("button", { name: "Forgot password?" }));
++
++      await waitFor(() => {
++        expect(within(container).getByText("Could not send the reset email. Please try again.")).toBeInTheDocument();
++      });
++      expect(mockPush).not.toHaveBeenCalled();
++    });
++  });
++
+   describe("useEffect Initialization Guard", () => {
+     test("should only initialize once even if component re-renders", async () => {
+       mockUpdateSession.mockResolvedValue({
+         error: "Test error",
+       });
+ 
+-      const { rerender } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={false} />);
++      const { rerender } = renderWithIntl(<LoginPasskey loginName="test@example.com" />);
+ 
+       await waitFor(() => {
+         expect(mockUpdateSession).toHaveBeenCalledTimes(1);
+@@ -789,7 +1209,7 @@ describe("LoginPasskey Component", () => {
+       // Rerender the component
+       rerender(
+         <NextIntlClientProvider locale="en" messages={messages}>
+-          <LoginPasskey loginName="test@example.com" altPassword={false} />
++          <LoginPasskey loginName="test@example.com" />
+         </NextIntlClientProvider>,
+       );
+ 
+diff --git a/apps/login/src/components/set-password-form.test.tsx b/apps/login/src/components/set-password-form.test.tsx
+index 01d7dbb..124e343 100644
+--- a/apps/login/src/components/set-password-form.test.tsx
++++ b/apps/login/src/components/set-password-form.test.tsx
+@@ -1,11 +1,12 @@
+-import { cleanup, render, screen } from "@testing-library/react";
++import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+ import { create } from "@zitadel/client";
+ import { PasswordComplexitySettingsSchema } from "@zitadel/proto/zitadel/settings/v2/password_settings_pb";
+-import { afterEach, describe, expect, test, vi } from "vitest";
++import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+ import { SetPasswordForm } from "./set-password-form";
+ 
++const mockPush = vi.hoisted(() => vi.fn());
+ vi.mock("next/navigation", () => ({
+-  useRouter: () => ({ push: vi.fn() }),
++  useRouter: () => ({ push: mockPush }),
+ }));
+ 
+ vi.mock("next-intl", () => ({
+@@ -70,3 +71,68 @@ describe("SetPasswordForm", () => {
+     expect(getByTestId("password-set-text-input")).toHaveFocus();
+   });
+ });
++
++// PROD-U33: after a reset, the next sign-in step learns that the new password is already saved.
++describe("SetPasswordForm redirect after the password is saved", () => {
++  let changePassword: any;
++  let sendPassword: any;
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const actions = await import("@/lib/actions/password");
++    changePassword = vi.mocked(actions.changePassword);
++    sendPassword = vi.mocked(actions.sendPassword);
++    changePassword.mockResolvedValue({});
++  });
++
++  afterEach(cleanup);
++
++  async function submit(codeRequired: boolean, redirect: string) {
++    sendPassword.mockResolvedValue({ redirect });
++    render(
++      <SetPasswordForm
++        passwordComplexitySettings={defaultComplexitySettings}
++        loginName="test@example.com"
++        userId="user-1"
++        code={codeRequired ? "reset-code" : undefined}
++        codeRequired={codeRequired}
++      />,
++    );
++    fireEvent.change(screen.getByTestId("password-set-text-input"), { target: { value: "new-password-1" } });
++    fireEvent.change(screen.getByTestId("password-set-confirm-text-input"), { target: { value: "new-password-1" } });
++    await waitFor(() => {
++      expect(screen.getByTestId("submit-button")).toBeEnabled();
++    });
++    fireEvent.click(screen.getByTestId("submit-button"));
++    // the form waits two seconds between saving and signing in
++    await waitFor(
++      () => {
++        expect(mockPush).toHaveBeenCalledTimes(1);
++      },
++      { timeout: 4000 },
++    );
++    return mockPush.mock.calls[0][0];
++  }
++
++  test("marks the code step after a reset", { timeout: 10000 }, async () => {
++    const url = await submit(true, "/otp/time-based?loginName=test%40example.com&organization=org-1");
++
++    expect(changePassword).toHaveBeenCalledWith(expect.objectContaining({ code: "reset-code" }));
++    expect(url).toBe("/otp/time-based?loginName=test%40example.com&organization=org-1&passwordReset=true");
++  });
++
++  test("marks the email code step after a reset", { timeout: 10000 }, async () => {
++    expect(await submit(true, "/otp/email?loginName=test%40example.com")).toBe(
++      "/otp/email?loginName=test%40example.com&passwordReset=true",
++    );
++  });
++
++  test.each([
++    ["the initial password", false, "/otp/time-based?loginName=test%40example.com"],
++    ["a reset that continues to the method chooser", true, "/mfa?loginName=test%40example.com"],
++    ["a reset that continues to a security key", true, "/u2f?loginName=test%40example.com"],
++    ["a reset that finishes the sign-in", true, "/signedin?loginName=test%40example.com"],
++  ])("leaves the redirect unchanged for %s", { timeout: 10000 }, async (_name, codeRequired, redirect) => {
++    expect(await submit(codeRequired, redirect)).toBe(redirect);
++  });
++});
+diff --git a/apps/login/src/lib/actions/loginname.test.ts b/apps/login/src/lib/actions/loginname.test.ts
+index 5d51cfa..00e7cad 100644
+--- a/apps/login/src/lib/actions/loginname.test.ts
++++ b/apps/login/src/lib/actions/loginname.test.ts
+@@ -600,7 +600,26 @@ describe("sendLoginname", () => {
+ 
+         expect(result).toHaveProperty("redirect");
+         expect((result as any).redirect).toMatch(/^\/passkey\?/);
+-        expect((result as any).redirect).toContain("altPassword=true"); // password is allowed
++        // PROD-U33: the passkey step offers the same ways back in to every account
++        expect((result as any).redirect).not.toContain("altPassword");
++      });
++
++      // PROD-U33: the address of the passkey step must not tell whether the account has a password.
++      test("sends accounts with and without a password to the same passkey address", async () => {
++        mockGetLoginSettings.mockResolvedValue({ passkeysType: PasskeysType.ALLOWED, allowLocalAuthentication: true });
++        const redirects: string[] = [];
++        for (const authMethodTypes of [
++          [AuthenticationMethodType.PASSKEY],
++          [AuthenticationMethodType.PASSKEY, AuthenticationMethodType.TOTP],
++          [AuthenticationMethodType.PASSWORD, AuthenticationMethodType.PASSKEY],
++        ]) {
++          mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes });
++          const result = await sendLoginname({ loginName: "user@example.com", requestId: "req123" });
++          redirects.push((result as any).redirect);
++        }
++
++        expect(redirects[0]).toMatch(/^\/passkey\?/);
++        expect(new Set(redirects).size).toBe(1);
+       });
+ 
+       test("should return error when allowLocalAuthentication is false (disabling both password and passkey)", async () => {

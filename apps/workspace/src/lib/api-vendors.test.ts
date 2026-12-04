@@ -107,6 +107,7 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({
     OIDC_ISSUER: 'https://auth.test',
     OIDC_CLIENT_ID: 'client-123',
+    OIDC_CLIENT_SECRET: 'client-secret',
     OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
     OIDC_AUDIENCE: 'proj-42',
     WORKSPACE_PUBLIC_URL: 'https://app.test',
@@ -205,6 +206,22 @@ describe('writes carry the Idempotency-Key', () => {
     await vendorLifecycle(session, ID_A, 'block', 'key-blk-1234', 'Unpaid dues');
     expect(JSON.parse(lastCall().init.body as string)).toEqual({ reason: 'Unpaid dues' });
     expect(lastCall().headers.get('idempotency-key')).toBe('key-blk-1234');
+  });
+
+  it('archive also sends the status its button was drawn for, so a stale Discard dialog is refused', async () => {
+    answer(reply(vendor));
+    await vendorLifecycle(
+      session,
+      ID_A,
+      'archive',
+      'key-arc-1234',
+      'Made by mistake',
+      'pending_kyc',
+    );
+    expect(JSON.parse(lastCall().init.body as string)).toEqual({
+      reason: 'Made by mistake',
+      expectedStatus: 'pending_kyc',
+    });
   });
 
   it('PATCH sends the version and no key', async () => {

@@ -5,7 +5,13 @@ import { z } from 'zod';
 
 import { AddressLinesSchema } from './addresses.js';
 import { CountryCodeSchema } from './countries.js';
-import { EmailSchema, NepalPanSchema, PanVatNoSchema, nepalPanProblem } from './crm.js';
+import {
+  checklistKeyNeedsExpiry,
+  EmailSchema,
+  NepalPanSchema,
+  PanVatNoSchema,
+  nepalPanProblem,
+} from './crm.js';
 import { CurrencySchema } from './money.js';
 import { PartyPhonesSchema } from './phones.js';
 
@@ -29,10 +35,14 @@ export const VENDOR_STATUSES = [
 export const VendorStatusSchema = z.enum(VENDOR_STATUSES);
 export type VendorStatus = z.infer<typeof VendorStatusSchema>;
 
-/** Allowed moves. The reviewer who approves is not the creator; that rule is enforced by the service, not here. */
+/**
+ * Allowed moves. The reviewer who approves is not the creator; that rule is enforced by the service, not here.
+ * A vendor that never finished KYB (draft, pending_kyc) can be discarded straight to archived; the service refuses
+ * that while the vendor has any purchasing or money record. From under_review on, a vendor is blocked first.
+ */
 export const VENDOR_TRANSITIONS: Readonly<Record<VendorStatus, readonly VendorStatus[]>> = {
-  draft: ['pending_kyc'],
-  pending_kyc: ['under_review'],
+  draft: ['pending_kyc', 'archived'],
+  pending_kyc: ['under_review', 'archived'],
   under_review: ['approved', 'pending_kyc'],
   approved: ['suspended', 'blocked'],
   suspended: ['approved', 'blocked'],
@@ -183,7 +193,7 @@ export const AddVendorKycDocumentBodySchema = z
     validFrom: isoDate.optional(),
     validUntil: isoDate.optional(),
   })
-  .refine((v) => v.docType !== 'tax_clearance' || v.validUntil !== undefined, {
+  .refine((v) => !checklistKeyNeedsExpiry(v.docType) || v.validUntil !== undefined, {
     message: 'tax clearance needs an expiry date',
     path: ['validUntil'],
   });

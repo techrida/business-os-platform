@@ -26,6 +26,27 @@ export const ZITADEL_ENDPOINTS = {
   listProjects: '/zitadel.project.v2.ProjectService/ListProjects',
   // UNVERIFIED: user v2 GetUserByID; body { userId }, response { user }.
   getUser: '/zitadel.user.v2.UserService/GetUserByID',
+  // UNVERIFIED with this client's PAT: user v2 UpdateHumanUser (deprecated in v4 but served at v4.20.8), body
+  // { userId, profile: { givenName, familyName, displayName } }. The proto requires both names (1 to 200 characters)
+  // and caps displayName at 200; a profile that did not change is a no-op success, not an error.
+  updateHumanUser: '/zitadel.user.v2.UserService/UpdateHumanUser',
+  // PROD-U34, a person's own sign-in methods. VERIFIED at v4.20.8 with this client's PAT on the bos-u34 stack
+  // (2026-12-04): ListAuthenticationFactors ({ userId } -> result[] of { state, otp | u2f{id,name} | otpSms | otpEmail },
+  // READY only by default, passkeys not included), ListPasskeys ({ userId } -> result[] of { id, state, name }, `result`
+  // left out when empty), SetPassword ({ userId, newPassword: { password, changeRequired }, currentPassword }; a wrong
+  // current password is 400 COMMAND-3M0fs and counts toward the lockout), RegisterTOTP ({ userId } -> { uri, secret };
+  // 409 already_exists while a READY app exists, a pending one is replaced), VerifyTOTPRegistration ({ userId, code })
+  // and RemoveTOTP ({ userId }). UNVERIFIED on a live instance: RemoveU2F ({ userId, u2fId }) and RemovePasskey
+  // ({ userId, passkeyId }); field names from user_service.proto, and the provisioner's IAM_ORG_MANAGER holds the
+  // user.credential.write and user.passkey.write they check.
+  listAuthenticationFactors: '/zitadel.user.v2.UserService/ListAuthenticationFactors',
+  listPasskeys: '/zitadel.user.v2.UserService/ListPasskeys',
+  setPassword: '/zitadel.user.v2.UserService/SetPassword',
+  registerTotp: '/zitadel.user.v2.UserService/RegisterTOTP',
+  verifyTotpRegistration: '/zitadel.user.v2.UserService/VerifyTOTPRegistration',
+  removeTotp: '/zitadel.user.v2.UserService/RemoveTOTP',
+  removeU2f: '/zitadel.user.v2.UserService/RemoveU2F',
+  removePasskey: '/zitadel.user.v2.UserService/RemovePasskey',
   passwordReset: '/zitadel.user.v2.UserService/PasswordReset',
   // F1-Q5. VERIFIED at v4.20.1 (2026-11-20): each path exists and takes body { userId } (an unknown id answers
   // 404 "User could not be found", an unknown method answers "404 page not found"). UNVERIFIED: a real state change
@@ -48,6 +69,21 @@ export const ZITADEL_ENDPOINTS = {
   // { authMethodTypes }. At v4.20.8 the list holds PASSWORD once a password is set, each passkey or second factor,
   // and IDP for each identity-provider link; a human who never accepted the invite has none.
   listAuthenticationMethodTypes: '/zitadel.user.v2.UserService/ListAuthenticationMethodTypes',
+  // PROD-U36 (two-step reset). VERIFIED at v4.20.8 (2026-12-04, local instance, this client's PAT: the provisioner is
+  // ORG_USER_MANAGER on the staff org and IAM_ORG_MANAGER on the instance). ListAuthenticationFactors body
+  // { userId, states } answers { result: [{ state, otp | u2f { id, name } | otpSms | otpEmail }] }, leaving `result`
+  // out when empty. RemoveTOTP { userId } answers 200, then 404 `not_found` once gone; RemoveU2F { userId, u2fId },
+  // RemovePasskey { userId, passkeyId }, RemoveOTPSMS and RemoveOTPEmail { userId } answer 404 `not_found` for nothing
+  // there. ListPasskeys { userId } -> { result: [{ id, state, name }] }. UNVERIFIED: removing a real U2F key or passkey.
+  removeOtpSms: '/zitadel.user.v2.UserService/RemoveOTPSMS',
+  removeOtpEmail: '/zitadel.user.v2.UserService/RemoveOTPEmail',
+  // PROD-U36. VERIFIED at v4.20.8 (2026-12-04, as above): session v2 ListSessions { queries: [{ userIdQuery: { id } }] }
+  // -> { sessions: [{ id, ... }] } lists the user's sessions; DeleteSession { sessionId } without the session token
+  // answers 200, also for a session already deleted. A deleted session stays in the list for a few seconds. Removing a
+  // factor does not end a session: each one is deleted. ListSessions takes query { offset, limit } (offset as a string):
+  // offset 0 limit 1 answered the user's one session and offset 1 limit 1 answered none. UNVERIFIED: a real second page.
+  listSessions: '/zitadel.session.v2.SessionService/ListSessions',
+  deleteSession: '/zitadel.session.v2.SessionService/DeleteSession',
   // UNVERIFIED with this client's PAT: user v2 DeleteUser, body { userId }. An unknown id answers 404.
   deleteUser: '/zitadel.user.v2.UserService/DeleteUser',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
@@ -80,7 +116,7 @@ export const ZITADEL_ENDPOINTS = {
 } as const;
 
 /** Where the login container serves Login V2 (infra/login/Dockerfile NEXT_PUBLIC_BASE_PATH). */
-const LOGIN_V2_BASE_PATH = '/ui/v2/login';
+export const LOGIN_V2_BASE_PATH = '/ui/v2/login';
 /**
  * The pages and query names the Login V2 app itself mails (ZITADEL v4.20.8 apps/login: verification-email.ts for the
  * invite, actions/password.ts for the reset). Built by concatenation: URL would percent-encode the {{.X}} placeholders.
@@ -114,6 +150,8 @@ export class ZitadelHttpError extends Error {
     readonly path: string,
     readonly status: number,
     detail: string,
+    /** ZITADEL's error code (`not_found`, ...), absent when the answer was not a ZITADEL error body. */
+    readonly code?: string,
   ) {
     super(`ZITADEL ${path} answered ${status}: ${detail}`);
     this.name = 'ZitadelHttpError';
@@ -184,6 +222,63 @@ export function portalLoginPolicy(portalPublicUrl: string): Readonly<OrgLoginPol
     mfaInitSkipLifetime: '0s',
     defaultRedirectUri: portalPublicUrl.replace(/\/+$/, '') + '/',
   };
+}
+
+/** A person's names as ZITADEL holds them. */
+export interface HumanName {
+  givenName: string;
+  familyName: string;
+  displayName: string;
+}
+
+/** A passkey or security key as ZITADEL lists it. */
+export interface NamedKey {
+  id: string;
+  name: string;
+}
+
+/** The person's ready second factors. */
+export interface SecondFactors {
+  authenticatorApp: boolean;
+  securityKeys: NamedKey[];
+  /** One-time codes by email or SMS: still a second factor, though the product does not offer them. */
+  otherOneTimeCodes: number;
+}
+
+/** What an org's login policy allows a person to sign in with (management v1 GetLoginPolicy). */
+export interface SignInPolicy {
+  /** A second step is required at sign-in: `forceMfa`, or `forceMfaLocalOnly` (staff sign in locally, by password). */
+  forceMfa: boolean;
+  /** `allowUsernamePassword`: a password is a way to sign in at all. */
+  passwordAllowed: boolean;
+  authenticatorAppAllowed: boolean;
+  securityKeysAllowed: boolean;
+  passkeysAllowed: boolean;
+}
+
+/** What resetSecondFactors removed: a factor that was already gone is not counted. */
+export interface SecondFactorsRemoved {
+  totp: boolean;
+  u2f: number;
+  otpSms: boolean;
+  otpEmail: boolean;
+  passkeys: number;
+  /**
+   * DeleteSession calls ZITADEL accepted. It answers 200 for a session already deleted, so a retry can count a session
+   * again; a 404 `not_found` is taken as gone and not counted.
+   */
+  sessionsEnded: number;
+}
+
+/** resetSecondFactors stopped after it had removed something: what it removed, and why it stopped. */
+export class SecondFactorsResetIncomplete extends Error {
+  constructor(
+    readonly removed: SecondFactorsRemoved,
+    readonly failure: unknown,
+  ) {
+    super('The two-step reset stopped after removing some factors');
+    this.name = 'SecondFactorsResetIncomplete';
+  }
 }
 
 export interface CreateHumanInput {
@@ -313,6 +408,50 @@ const CARRY_OVER = [
 const ErrorShape = z.object({ code: Str.optional(), message: Str.optional() });
 
 const AuthMethodTypesResponse = z.object({ authMethodTypes: z.array(Str).default([]) });
+const READY = 'AUTH_FACTOR_STATE_READY';
+const FactorList = z.object({
+  result: z
+    .array(
+      z.object({
+        state: Str.default(''),
+        otp: z.object({}).optional(),
+        u2f: z.object({ id: Str.min(1), name: Str.default('') }).optional(),
+        otpSms: z.object({}).optional(),
+        otpEmail: z.object({}).optional(),
+      }),
+    )
+    .default([]),
+});
+// Protobuf JSON leaves out an empty list and an empty message, so each factor kind shows as a present key.
+const AuthFactorsResponse = z.object({
+  result: z
+    .array(
+      z.object({
+        otp: z.object({}).optional(),
+        u2f: z.object({ id: Str.min(1) }).optional(),
+        otpSms: z.object({}).optional(),
+        otpEmail: z.object({}).optional(),
+      }),
+    )
+    .default([]),
+});
+const PasskeyList = z.object({
+  result: z
+    .array(z.object({ id: Str.min(1), state: Str.default(''), name: Str.default('') }))
+    .default([]),
+});
+// ZITADEL's JSON leaves out a false boolean, so every flag defaults to false.
+const PolicyFactors = z.object({
+  policy: z.object({
+    allowUsernamePassword: z.boolean().default(false),
+    forceMfa: z.boolean().default(false),
+    forceMfaLocalOnly: z.boolean().default(false),
+    secondFactors: z.array(Str).default([]),
+    passwordlessType: Str.default(''),
+  }),
+});
+const PasskeysResponse = z.object({ result: z.array(IdOnly).default([]) });
+const SessionsResponse = z.object({ sessions: z.array(IdOnly).default([]) });
 
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
@@ -379,6 +518,8 @@ function toUser(u: UserShape): ZitadelUser {
 const ROLE_KEY_SET: ReadonlySet<string> = new Set(ROLE_KEYS);
 
 const PAGE_SIZE = 100;
+/** The most ListSessions pages resetSecondFactors reads (5 000 sessions). */
+const SESSION_PAGES_MAX = 50;
 /** The most grant pages ensureProjectGrant reads looking for one org (100 000 orgs). */
 const GRANT_PAGES_MAX = 1000;
 
@@ -404,17 +545,286 @@ export class ZitadelAdminClient {
   }
 
   /**
-   * Whether the user can sign in some way: a password, a passkey or second factor, or an identity-provider link.
-   * False for an invited human who never accepted. ZITADEL's user state cannot tell: v2 CreateUser makes a user
-   * USER_STATE_ACTIVE at once.
+   * The login name the Login V2 pages take (`loginName`), or null when ZITADEL has no such user. Login V2 names its
+   * keys from the browser (" Linux, Chrome Headless"): the lists below trim the names; no rename exists.
    */
-  async hasSignInMethod(zitadelUserId: string): Promise<boolean> {
+  async preferredLoginName(zitadelUserId: string): Promise<string | null> {
+    try {
+      const res = parse(
+        GetUserResponse,
+        await this.post(ZITADEL_ENDPOINTS.getUser, { userId: zitadelUserId }),
+        'GetUserByID',
+      );
+      return res.user.preferredLoginName || null;
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /** The person's names, or null when ZITADEL has no such user or it is not a human. */
+  async getHumanName(zitadelUserId: string): Promise<HumanName | null> {
+    try {
+      const res = parse(
+        GetUserResponse,
+        await this.post(ZITADEL_ENDPOINTS.getUser, { userId: zitadelUserId }),
+        'GetUserByID',
+      );
+      const profile = res.user.human?.profile;
+      if (profile === undefined) return null;
+      return {
+        givenName: profile.givenName,
+        familyName: profile.familyName,
+        displayName: profile.displayName,
+      };
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /** Changes the person's names and nothing else of the user. */
+  async updateHumanName(zitadelUserId: string, name: HumanName): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.updateHumanUser, { userId: zitadelUserId, profile: name });
+  }
+
+  async listSecondFactors(zitadelUserId: string): Promise<SecondFactors> {
+    const res = parse(
+      FactorList,
+      await this.post(ZITADEL_ENDPOINTS.listAuthenticationFactors, { userId: zitadelUserId }),
+      'ListAuthenticationFactors',
+    );
+    const ready = res.result.filter((f) => f.state === READY);
+    return {
+      authenticatorApp: ready.some((f) => f.otp !== undefined),
+      securityKeys: ready.flatMap((f) =>
+        f.u2f ? [{ id: f.u2f.id, name: f.u2f.name.trim() }] : [],
+      ),
+      otherOneTimeCodes: ready.filter((f) => f.otpSms !== undefined || f.otpEmail !== undefined)
+        .length,
+    };
+  }
+
+  async listPasskeys(zitadelUserId: string): Promise<NamedKey[]> {
+    const res = parse(
+      PasskeyList,
+      await this.post(ZITADEL_ENDPOINTS.listPasskeys, { userId: zitadelUserId }),
+      'ListPasskeys',
+    );
+    return res.result
+      .filter((p) => p.state === READY)
+      .map(({ id, name }) => ({ id, name: name.trim() }));
+  }
+
+  async hasPassword(zitadelUserId: string): Promise<boolean> {
     const res = parse(
       AuthMethodTypesResponse,
       await this.post(ZITADEL_ENDPOINTS.listAuthenticationMethodTypes, { userId: zitadelUserId }),
       'ListAuthenticationMethodTypes',
     );
-    return res.authMethodTypes.length > 0;
+    return res.authMethodTypes.includes('AUTHENTICATION_METHOD_TYPE_PASSWORD');
+  }
+
+  /** The org's login policy (its own, or the instance's it inherits), read as the org. */
+  async signInPolicy(zitadelOrgId: string): Promise<SignInPolicy> {
+    const { policy } = parse(
+      PolicyFactors,
+      await this.request('GET', ZITADEL_ENDPOINTS.orgLoginPolicy, undefined, {
+        'x-zitadel-orgid': zitadelOrgId,
+      }),
+      'GetLoginPolicy',
+    );
+    return {
+      forceMfa: policy.forceMfa || policy.forceMfaLocalOnly,
+      passwordAllowed: policy.allowUsernamePassword,
+      authenticatorAppAllowed: policy.secondFactors.includes('SECOND_FACTOR_TYPE_OTP'),
+      securityKeysAllowed: policy.secondFactors.includes('SECOND_FACTOR_TYPE_U2F'),
+      passkeysAllowed: policy.passwordlessType === 'PASSWORDLESS_TYPE_ALLOWED',
+    };
+  }
+
+  /** ZITADEL checks `currentPassword` (a wrong one counts toward the lockout) and the complexity policy. */
+  async changePassword(
+    zitadelUserId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.setPassword, {
+      userId: zitadelUserId,
+      newPassword: { password: newPassword, changeRequired: false },
+      currentPassword,
+    });
+  }
+
+  /** Starts an authenticator app. The answer is a secret: never logged, and not echoed when it is malformed. */
+  async registerTotp(zitadelUserId: string): Promise<{ uri: string; secret: string }> {
+    const res = (await this.post(ZITADEL_ENDPOINTS.registerTotp, { userId: zitadelUserId })) as {
+      uri?: unknown;
+      secret?: unknown;
+    };
+    if (
+      typeof res.uri !== 'string' ||
+      res.uri === '' ||
+      typeof res.secret !== 'string' ||
+      res.secret === ''
+    ) {
+      throw new Error('Unexpected ZITADEL response for RegisterTOTP: no uri or secret');
+    }
+    return { uri: res.uri, secret: res.secret };
+  }
+
+  async verifyTotp(zitadelUserId: string, code: string): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.verifyTotpRegistration, { userId: zitadelUserId, code });
+  }
+
+  async removeTotp(zitadelUserId: string): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.removeTotp, { userId: zitadelUserId });
+  }
+
+  async removeSecurityKey(zitadelUserId: string, keyId: string): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.removeU2f, { userId: zitadelUserId, u2fId: keyId });
+  }
+
+  async removePasskey(zitadelUserId: string, passkeyId: string): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.removePasskey, { userId: zitadelUserId, passkeyId });
+  }
+
+  /**
+   * Whether the user can sign in some way: a password, a passkey or second factor, or an identity-provider link.
+   * False for an invited human who never accepted. ZITADEL's user state cannot tell: v2 CreateUser makes a user
+   * USER_STATE_ACTIVE at once.
+   */
+  async hasSignInMethod(zitadelUserId: string): Promise<boolean> {
+    return (await this.authenticationMethodTypes(zitadelUserId)).length > 0;
+  }
+
+  /** The user's sign-in method types (AUTHENTICATION_METHOD_TYPE_PASSWORD, _PASSKEY, _IDP, _TOTP, _U2F, ...). */
+  async authenticationMethodTypes(zitadelUserId: string): Promise<string[]> {
+    return parse(
+      AuthMethodTypesResponse,
+      await this.post(ZITADEL_ENDPOINTS.listAuthenticationMethodTypes, { userId: zitadelUserId }),
+      'ListAuthenticationMethodTypes',
+    ).authMethodTypes;
+  }
+
+  /**
+   * Removes every second factor (TOTP, each U2F key, OTP by SMS and by email) and every passkey of the user, then ends
+   * all their sessions, so they set up two-step sign-in again at their next sign-in. A remove that answers 404 found the
+   * thing already gone, so a retry after a partial failure finishes the job. A failure after something was removed
+   * throws SecondFactorsResetIncomplete, so the caller can record what is already gone.
+   */
+  async resetSecondFactors(userId: string): Promise<SecondFactorsRemoved> {
+    const factors = parse(
+      AuthFactorsResponse,
+      await this.post(ZITADEL_ENDPOINTS.listAuthenticationFactors, {
+        userId,
+        states: ['AUTH_FACTOR_STATE_READY', 'AUTH_FACTOR_STATE_NOT_READY'],
+      }),
+      'ListAuthenticationFactors',
+    ).result;
+    const removed: SecondFactorsRemoved = {
+      totp: false,
+      u2f: 0,
+      otpSms: false,
+      otpEmail: false,
+      passkeys: 0,
+      sessionsEnded: 0,
+    };
+    try {
+      return await this.removeFactorsAndSessions(userId, factors, removed);
+    } catch (error) {
+      const anyRemoved =
+        removed.totp ||
+        removed.u2f > 0 ||
+        removed.otpSms ||
+        removed.otpEmail ||
+        removed.passkeys > 0 ||
+        removed.sessionsEnded > 0;
+      if (anyRemoved) throw new SecondFactorsResetIncomplete({ ...removed }, error);
+      throw error;
+    }
+  }
+
+  /** The removes and deletes of resetSecondFactors; counts into `removed` as it goes. */
+  private async removeFactorsAndSessions(
+    userId: string,
+    factors: z.infer<typeof AuthFactorsResponse>['result'],
+    removed: SecondFactorsRemoved,
+  ): Promise<SecondFactorsRemoved> {
+    for (const f of factors) {
+      if (f.otp && (await this.remove(ZITADEL_ENDPOINTS.removeTotp, { userId }))) {
+        removed.totp = true;
+      }
+      if (f.u2f && (await this.remove(ZITADEL_ENDPOINTS.removeU2f, { userId, u2fId: f.u2f.id }))) {
+        removed.u2f += 1;
+      }
+      if (f.otpSms && (await this.remove(ZITADEL_ENDPOINTS.removeOtpSms, { userId }))) {
+        removed.otpSms = true;
+      }
+      if (f.otpEmail && (await this.remove(ZITADEL_ENDPOINTS.removeOtpEmail, { userId }))) {
+        removed.otpEmail = true;
+      }
+    }
+    const passkeys = parse(
+      PasskeysResponse,
+      await this.post(ZITADEL_ENDPOINTS.listPasskeys, { userId }),
+      'ListPasskeys',
+    ).result;
+    for (const p of passkeys) {
+      if (await this.remove(ZITADEL_ENDPOINTS.removePasskey, { userId, passkeyId: p.id })) {
+        removed.passkeys += 1;
+      }
+    }
+    await this.endSessions(userId, removed);
+    return removed;
+  }
+
+  /**
+   * Deletes every session of the user. All pages are read first, so no delete shifts a page still to be read; a list
+   * that lags still shows a session just deleted, so it is never re-read to confirm. Throws when the sessions fill
+   * SESSION_PAGES_MAX pages. Counts each delete ZITADEL accepted into `removed.sessionsEnded` as it goes.
+   */
+  private async endSessions(userId: string, removed: SecondFactorsRemoved): Promise<void> {
+    const ids = new Set<string>();
+    for (let page = 0; ; page++) {
+      if (page === SESSION_PAGES_MAX) {
+        throw new Error(
+          `ZITADEL lists more than ${SESSION_PAGES_MAX} pages of sessions for one user`,
+        );
+      }
+      const sessions = parse(
+        SessionsResponse,
+        await this.post(ZITADEL_ENDPOINTS.listSessions, {
+          query: { offset: String(page * PAGE_SIZE), limit: PAGE_SIZE },
+          queries: [{ userIdQuery: { id: userId } }],
+        }),
+        'ListSessions',
+      ).sessions;
+      for (const s of sessions) ids.add(s.id);
+      if (sessions.length < PAGE_SIZE) break;
+    }
+    for (const id of ids) {
+      if (await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId: id })) {
+        removed.sessionsEnded += 1;
+      }
+    }
+  }
+
+  /**
+   * One remove or delete call; false when ZITADEL answers 404 `not_found` (already gone). A 404 without that code is
+   * the router's answer for a path it does not serve, so it throws instead of passing for success.
+   */
+  private async remove(path: string, body: Record<string, string>): Promise<boolean> {
+    assertWithinOperationDeadline();
+    try {
+      await this.post(path, body);
+      return true;
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404 && error.code === 'not_found') {
+        return false;
+      }
+      throw error;
+    }
   }
 
   /**
@@ -865,13 +1275,17 @@ const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 function readAnswer(path: string, status: number, text: string): unknown {
   if (status < 200 || status > 299) {
     let detail = text.slice(0, 200);
+    let code: string | undefined;
     try {
       const parsed = ErrorShape.safeParse(JSON.parse(text));
-      if (parsed.success) detail = `${parsed.data.code ?? ''} ${parsed.data.message ?? ''}`.trim();
+      if (parsed.success) {
+        detail = `${parsed.data.code ?? ''} ${parsed.data.message ?? ''}`.trim();
+        code = parsed.data.code;
+      }
     } catch {
       // Not JSON (a proxy error page): keep the truncated text.
     }
-    throw new ZitadelHttpError(path, status, detail);
+    throw new ZitadelHttpError(path, status, detail, code);
   }
   return text.length > 0 ? (JSON.parse(text) as unknown) : {};
 }

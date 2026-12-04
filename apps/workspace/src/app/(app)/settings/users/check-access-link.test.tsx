@@ -30,6 +30,7 @@ function stubDirectory() {
               deactivated: 0,
               departments: [],
               canSendPasswordReset: false,
+              canResetTwoStep: false,
             }
           : {
               items: [

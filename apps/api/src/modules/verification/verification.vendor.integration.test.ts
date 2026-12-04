@@ -15,6 +15,7 @@ import { join } from 'node:path';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  ErrorBodySchema,
   VENDOR_CHECKLIST_ITEM_KEYS,
   VerificationCaseDtoSchema,
   type Permission,
@@ -498,8 +499,10 @@ describe('a vendor case, once the vendor adapter is registered', () => {
       dto.version,
     );
     expect(customerKey.status, JSON.stringify(customerKey.body)).toBe(422);
+    expect(ErrorBodySchema.parse(customerKey.body).error.code).toBe('not_on_checklist');
     const noExpiry = await putDocument(dto.id, 'tax_clearance', doc.documentId, dto.version);
     expect(noExpiry.status, JSON.stringify(noExpiry.body)).toBe(422);
+    expect(ErrorBodySchema.parse(noExpiry.body).error.code).toBe('expiry_required');
     const withExpiry = await putDocument(
       dto.id,
       'tax_clearance',

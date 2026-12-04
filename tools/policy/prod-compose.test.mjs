@@ -249,7 +249,7 @@ test('compose.yaml lets prod move the CA and the seed outputs out of .dev', () =
       // BOS_RUNTIME_DIR alone is enough: .dev is only the fallback when neither is set.
       assert.match(
         e.path,
-        /^\$\{BOS_ZITADEL_ENV_DIR:-\$\{BOS_RUNTIME_DIR:-\.\.\/\.\.\/\.dev\}\}\/zitadel(-api|-portal)?\.env$/,
+        /^\$\{BOS_ZITADEL_ENV_DIR:-\$\{BOS_RUNTIME_DIR:-\.\.\/\.\.\/\.dev\}\}\/zitadel(-api|-portal|-workspace)?\.env$/,
         name,
       );
     }
@@ -268,6 +268,28 @@ test('zitadel-api takes separate expiries for the bootstrap and the Login UI tok
   );
   const example = readFileSync(join(repo, '.env.example'), 'utf8');
   assert.match(example, /^# ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION=\d{4}-\d{2}-\d{2}T00:00:00Z$/m);
+});
+
+test('zitadel-api creates new instances with the left-aligned email template, in prod and dev', () => {
+  const mount = '../zitadel/email-template.yaml:/etc/zitadel/email-template.yaml:ro';
+  for (const [name, doc] of [
+    ['compose.prod.yaml', prod],
+    ['compose.yaml', base],
+  ]) {
+    const zitadel = svc(doc, 'zitadel-api');
+    assert.match(
+      String(zitadel.command),
+      /^start-from-init .*--config \/etc\/zitadel\/email-template\.yaml(\s|$)/,
+      `${name} zitadel-api command`,
+    );
+    assert.ok((zitadel.volumes ?? []).map(volumeText).includes(mount), `${name} mounts ${mount}`);
+  }
+  // The prod command replaces the dev one, so it must keep the SMTP bootstrap config as well.
+  assert.match(
+    String(svc(prod, 'zitadel-api').command),
+    /--config \/etc\/zitadel\/smtp-bootstrap\.yaml/,
+  );
+  assert.ok(existsSync(join(repo, 'infra/zitadel/email-template.yaml')));
 });
 
 test('api and worker clear SMTP_ALLOW_PLAINTEXT and require SMTP_URL and MAIL_FROM in prod', () => {
@@ -459,8 +481,8 @@ test('every auth-host URL the product sends is allowed by auth-restricted.caddy;
   const bootstrap = authSource('tools/seed-zitadel/src/bootstrap-prod.ts');
   assert.match(bootstrap, /const redirectUri = `\$\{origin\}\/auth\/callback`/);
   assert.match(bootstrap, /const postLogoutUri = `\$\{origin\}\/`/);
-  assert.match(bootstrap, /ensureApp\(APP_NAME, deps\.workspaceUrl/);
-  assert.match(bootstrap, /ensureApp\(PORTAL_APP_NAME, deps\.portalUrl/);
+  assert.match(bootstrap, /ensureApp\(\s*APP_NAME,\s*deps\.workspaceUrl/);
+  assert.match(bootstrap, /ensureApp\(\s*PORTAL_APP_NAME,\s*deps\.portalUrl/);
   assert.match(bootstrap, /const signedInRedirect = `\$\{deps\.workspaceUrl\}\/`/);
 });
 
@@ -1579,6 +1601,7 @@ test(
       writeFileSync(join(runtime, 'zitadel.env'), 'BOS_TEST_FROM_ZITADEL_ENV=1\n');
       writeFileSync(join(runtime, 'zitadel-api.env'), 'BOS_TEST_FROM_API_ENV=1\n');
       writeFileSync(join(runtime, 'zitadel-portal.env'), 'BOS_TEST_FROM_PORTAL_ENV=1\n');
+      writeFileSync(join(runtime, 'zitadel-workspace.env'), 'BOS_TEST_FROM_WORKSPACE_ENV=1\n');
       writeFileSync(join(runtime, 'caddy-root.crt'), '');
 
       const result = spawnSync(
@@ -1610,7 +1633,7 @@ test(
       const marks = {
         api: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_API_ENV'],
         worker: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_API_ENV'],
-        workspace: ['BOS_TEST_FROM_ZITADEL_ENV'],
+        workspace: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_WORKSPACE_ENV'],
         portal: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_PORTAL_ENV'],
         'bootstrap-prod': [],
       };
@@ -1624,6 +1647,12 @@ test(
             `${name} did not read the runtime dir env file for ${key}`,
           );
         }
+      }
+      // An OIDC client secret file reaches its own BFF only.
+      for (const [name, service] of Object.entries(services)) {
+        const env = service.environment ?? {};
+        if (name !== 'workspace') assert.equal('BOS_TEST_FROM_WORKSPACE_ENV' in env, false, name);
+        if (name !== 'portal') assert.equal('BOS_TEST_FROM_PORTAL_ENV' in env, false, name);
       }
       for (const name of ['api', 'worker']) {
         // compose escapes a literal `$` as `$$` in its output.

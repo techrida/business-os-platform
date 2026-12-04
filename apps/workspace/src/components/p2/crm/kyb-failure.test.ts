@@ -95,10 +95,39 @@ describe('kybFailure', () => {
 
   it('words the 422 for a document that is not on this case, not as "no response"', () => {
     const f = kybFailure(
-      err(422, 'bad_request', 'documentId is not a document of this verification case'),
+      err(422, 'document_not_in_case', 'documentId is not a document of this verification case'),
       'attach',
     );
     expect(f.message).toMatch(/does not belong to this case/);
+    expect(f.reupload).toBe(true);
+    expect(f.field).toBeUndefined();
+  });
+
+  it('words a missing expiry as a problem of the expiry field, without asking for a new upload', () => {
+    const f = kybFailure(err(422, 'expiry_required', 'tax_clearance needs expiresOn'), 'attach');
+    expect(f.message).toMatch(/expiry date/i);
+    expect(f.message).not.toMatch(/does not belong/);
+    expect(f.field).toBe('expiresOn');
+    expect(f.reupload).toBe(false);
+    expect(f.reload).toBe(false);
+  });
+
+  it('words a key that is not on the checklist and asks for a reload, not a new upload', () => {
+    const f = kybFailure(
+      err(422, 'not_on_checklist', 'pan_certificate is not on the checklist of a customer case'),
+      'attach',
+    );
+    expect(f.message).toMatch(/not on this case's checklist/);
+    expect(f.reload).toBe(true);
+    expect(f.reupload).toBe(false);
+  });
+
+  it('does not blame the file for a 422 it cannot name', () => {
+    const f = kybFailure(err(422, 'bad_request', 'Something else'), 'attach');
+    expect(f.message).not.toMatch(/does not belong/);
+    expect(f.message).not.toMatch(/did not respond/);
+    expect(f.message).toMatch(/did not accept/);
+    expect(f.reupload).toBe(false);
   });
 
   it('words a missing customer on open', () => {

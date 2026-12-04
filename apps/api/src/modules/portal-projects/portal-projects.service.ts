@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream';
-import { DocumentsService } from '../../platform/documents/documents.service';
+import { DocumentsService, toVersionDto } from '../../platform/documents/documents.service';
 // Customer project reads and actions (US-218/219). The authenticated party owns the parent
 // before any child lookup. Writes hold its NO KEY UPDATE lock through the domain change and audit.
 import * as contracts from '@bos/contracts';
@@ -23,7 +23,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, arrayContains, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, arrayContains, desc, eq, inArray, isNull, ne, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../../platform/db/db.module';
 import { withTx, READ_ONLY, type DbTransaction as Tx, type TxScope } from '../../platform/db/tx';
@@ -106,11 +106,10 @@ type Customer = ReturnType<ProjectsCaller['current']> & { partyId: string };
 
 type ProjectAction<T> = (tx: Tx, who: Customer, p: ProjectRow) => Promise<T>;
 
-async function customerEvidence(tx: Tx, who: Customer, ids: (string | null | undefined)[]) {
-  const wanted = [...new Set(ids.filter((id): id is string => !!id).map((id) => id.toLowerCase()))];
-  if (!wanted.length) return;
-  const found = await tx
-    .select({ id: documents.id })
+/** Live documents a user of the caller's customer party created. */
+function customerDocuments(tx: Tx, who: Customer, condition: SQL) {
+  return tx
+    .select({ id: documents.id, ownerType: documents.ownerType, ownerId: documents.ownerId })
     .from(documents)
     .innerJoin(
       users,
@@ -121,13 +120,19 @@ async function customerEvidence(tx: Tx, who: Customer, ids: (string | null | und
       scoped(who.scope).where(
         documents,
         and(
-          inArray(documents.id, wanted),
+          condition,
           isNull(documents.removedAt),
           eq(idpOrgs.kind, 'customer'),
           eq(idpOrgs.partyId, who.partyId),
         ),
       ),
     );
+}
+
+async function customerEvidence(tx: Tx, who: Customer, ids: (string | null | undefined)[]) {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id).map((id) => id.toLowerCase()))];
+  if (!wanted.length) return;
+  const found = await customerDocuments(tx, who, inArray(documents.id, wanted));
   if (found.length !== wanted.length) throw hidden();
 }
 
@@ -298,6 +303,44 @@ export class PortalProjectsService {
       return w;
     });
     return this.uploads.receiveContent(versionId, src, length, { documentId, who });
+  }
+  /**
+   * The scan state of a file the customer uploaded to this project, a change request or a UAT package of it. The
+   * newest version decides, as checkProjectDocument does when the file is later used.
+   */
+  uploadStatus(id: string, documentId: string) {
+    return this.readProject(id, async (tx, w, p) => {
+      const doc = one(await customerDocuments(tx, w, eq(documents.id, documentId)));
+      switch (doc.ownerType) {
+        case 'project_shared_document':
+          if (doc.ownerId !== p.id) throw hidden();
+          break;
+        case 'change_request':
+          one(await requests(tx, w.scope, p.id, doc.ownerId));
+          break;
+        case 'uat_package':
+          one(await sessions(tx, w.scope, p.id, doc.ownerId));
+          break;
+        default:
+          throw hidden();
+      }
+      const newest = toVersionDto(
+        one(
+          await tx
+            .select()
+            .from(documentVersions)
+            .where(scoped(w.scope).where(documentVersions, eq(documentVersions.documentId, doc.id)))
+            .orderBy(desc(documentVersions.version))
+            .limit(1),
+        ),
+      );
+      return {
+        documentId: doc.id,
+        versionId: newest.id,
+        status: newest.status,
+        scannedAt: newest.scannedAt,
+      };
+    });
   }
   async link(id: string, documentId: string) {
     const { scope, partyId } = this.customer();

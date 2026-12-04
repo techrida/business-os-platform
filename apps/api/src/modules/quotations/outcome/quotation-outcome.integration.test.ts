@@ -66,6 +66,7 @@ import { PricingService } from '../pricing/pricing.service';
 import { QuotationOutcomeService } from './quotation-outcome.service';
 import { RecordOutcomeService } from './record-outcome.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { FakeSignOutMarks } from '../../../platform/users/users.fakes';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -622,11 +623,12 @@ describe('Accountant and Finance notices on acceptance (S4: a drafted order, pen
     // The real directory chain, so the role lookup reads app.user_roles; ZITADEL and audit are never reached.
     const store = new SqlUsersStore(db);
     const directory = new UsersService(
-      new UserMirror(db, store, {} as never, {} as never),
+      new UserMirror(db, store, {} as never, {} as never, new FakeSignOutMarks()),
       store,
       {} as never,
       db,
       {} as never,
+      new FakeSignOutMarks(),
     );
     const realNotify = new NotifyService(
       db,

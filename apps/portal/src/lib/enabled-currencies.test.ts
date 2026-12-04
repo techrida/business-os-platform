@@ -136,6 +136,7 @@ describe('the API refusal as the vendor write path throws it', () => {
       API_INTERNAL_URL: 'http://api:3001',
       OIDC_ISSUER: 'https://auth.test',
       OIDC_CLIENT_ID: 'client-123',
+      OIDC_CLIENT_SECRET: 'client-secret',
       OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
       OIDC_AUDIENCE: 'proj-42',
       PORTAL_PUBLIC_URL: 'https://app.test',

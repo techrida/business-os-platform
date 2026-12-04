@@ -57,6 +57,7 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({
     OIDC_ISSUER: 'https://auth.test',
     OIDC_CLIENT_ID: 'client-123',
+    OIDC_CLIENT_SECRET: 'client-secret',
     OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
     OIDC_AUDIENCE: 'proj-42',
     WORKSPACE_PUBLIC_URL: 'https://app.test',
@@ -180,6 +181,31 @@ describe('removeImage', () => {
 });
 
 describe('error mapping', () => {
+  it('keeps the profile_locked code from an upload or a removal, in our own words', async () => {
+    const locked = {
+      error: { code: 'profile_locked', message: 'pg: internal', correlationId: 'c' },
+    };
+    fetchMock.mockResolvedValueOnce(reply(locked, 403)).mockResolvedValueOnce(reply(locked, 403));
+    for (const err of [
+      await uploadImage(session, 'user_avatar', ORG, file).catch((e: unknown) => e),
+      await removeImage(session, 'user_avatar', ORG).catch((e: unknown) => e),
+    ]) {
+      expect(err).toBeInstanceOf(ImageError);
+      expect(err).toMatchObject({
+        status: 403,
+        code: 'profile_locked',
+        message: 'Your organisation does not let people change their name or picture.',
+      });
+      expect(JSON.stringify(err)).not.toContain('pg:');
+    }
+  });
+
+  it('passes on no code the dialog does not know', async () => {
+    fetchMock.mockResolvedValueOnce(reply(internals, 403));
+    const err = await removeImage(session, 'entity_logo', ORG).catch((e: unknown) => e);
+    expect((err as ImageError).code).toBeNull();
+  });
+
   it.each([
     [413, /too large/],
     [415, /PNG, JPEG or WebP/],

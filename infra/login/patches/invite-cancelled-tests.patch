@@ -1,0 +1,75 @@
+diff --git a/apps/login/src/app/(login)/verify/page.test.tsx b/apps/login/src/app/(login)/verify/page.test.tsx
+index 7efbb69..73a6351 100644
+--- a/apps/login/src/app/(login)/verify/page.test.tsx
++++ b/apps/login/src/app/(login)/verify/page.test.tsx
+@@ -1,3 +1,4 @@
++import { AuthHeading } from "@/components/auth/auth-heading";
+ import { VerifyForm } from "@/components/verify-form";
+ import { Code, ConnectError } from "@connectrpc/connect";
+ import { isValidElement, ReactNode } from "react";
+@@ -75,3 +76,30 @@ describe("verify page", () => {
+     );
+   });
+ });
++
++// Business OS: the cancelled-invite page drops "Enter the code ..." since there is no code to enter.
++describe("verify page lead for a cancelled invitation", () => {
++  const leads = (node: ReactNode) =>
++    find(node, (type) => type === AuthHeading).map((p) => (p as { lead?: ReactNode }).lead);
++
++  test("shows no code instruction when the invitation is gone", async () => {
++    const { getUserByID } = await import("@/lib/server/zitadel");
++    vi.mocked(getUserByID).mockRejectedValueOnce(new ConnectError("User could not be found", Code.NotFound));
++
++    const page = await render({ userId: "gone-1", code: "ABC123", organization: "org-1", invite: "true" });
++
++    expect(leads(page)).toEqual([undefined]);
++  });
++
++  test("keeps the code instruction for a live invitation", async () => {
++    const { getUserByID } = await import("@/lib/server/zitadel");
++    vi.mocked(getUserByID).mockResolvedValueOnce({
++      user: { userId: "user-1", preferredLoginName: "new@example.com", type: { case: "human", value: {} } },
++    } as any);
++
++    const page = await render({ userId: "user-1", code: "ABC123", organization: "org-1", invite: "true" });
++
++    expect(leads(page)).toHaveLength(1);
++    expect(leads(page)[0]).toBeTruthy();
++  });
++});
+diff --git a/apps/login/src/lib/actions/verify.test.ts b/apps/login/src/lib/actions/verify.test.ts
+index d4524a6..ccd60dc 100644
+--- a/apps/login/src/lib/actions/verify.test.ts
++++ b/apps/login/src/lib/actions/verify.test.ts
+@@ -483,3 +483,30 @@ describe("verifyTOTP", () => {
+     });
+   });
+ });
++
++// Business OS: an invite page opened before the admin cancelled submits the code for a deleted user.
++describe("sendVerification for a cancelled invitation", () => {
++  test("says the invitation was cancelled when ZITADEL no longer knows the user", async () => {
++    const { verifyInviteCode } = await import("@/lib/server/zitadel");
++    vi.mocked(verifyInviteCode).mockRejectedValue(
++      new ConnectError("User could not be found (COMMAND-F5g2h)", Code.FailedPrecondition),
++    );
++
++    const result = await sendVerification({ userId: "user-1", code: "123456", isInvite: true });
++
++    expect(result).toEqual({ error: "errors.inviteGone" });
++  });
++
++  test.each([
++    ["a wrong code", new ConnectError("Code is invalid (COMMAND-Wgn4q)", Code.InvalidArgument)],
++    ["another precondition", new ConnectError("Code is expired (CODE-QvUQ4P)", Code.FailedPrecondition)],
++    ["an outage", new ConnectError("unavailable", Code.Unavailable)],
++  ])("keeps the generic invite error for %s", async (_name, error) => {
++    const { verifyInviteCode } = await import("@/lib/server/zitadel");
++    vi.mocked(verifyInviteCode).mockRejectedValue(error);
++
++    const result = await sendVerification({ userId: "user-1", code: "123456", isInvite: true });
++
++    expect(result).toEqual({ error: "errors.couldNotVerifyInvite" });
++  });
++});

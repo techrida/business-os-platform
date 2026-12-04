@@ -100,7 +100,7 @@ if [[ ${1:-} != restore || $(cat .dev/qa-build-revision) != "$GITHUB_SHA" ]]; th
   wait $pbuild || { tail -60 .dev/logs/portal-build.log; exit 1; }
   lap "next builds done"
 fi
-(cd apps/workspace && NODE_ENV=production BOS_BUILD_PROFILE=dev node node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port 3000 > ../../.dev/logs/workspace.log 2>&1 &)
+(cd apps/workspace && set -a && source ../../.dev/zitadel-workspace.env && set +a && NODE_ENV=production BOS_BUILD_PROFILE=dev node node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port 3000 > ../../.dev/logs/workspace.log 2>&1 &)
 (cd apps/portal && set -a && { [ ! -f ../../.dev/zitadel-portal.env ] || source ../../.dev/zitadel-portal.env; } && set +a && NODE_ENV=production SESSION_ENC_KEY="$PORTAL_SESSION_ENC_KEY" SESSION_ENC_KEY_ID="$PORTAL_SESSION_ENC_KEY_ID" \
   OIDC_REDIRECT_URI="$PORTAL_PUBLIC_URL/auth/callback" node node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port 3002 > ../../.dev/logs/portal.log 2>&1 &)
 for host in app portal; do

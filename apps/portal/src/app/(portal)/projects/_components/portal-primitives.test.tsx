@@ -157,6 +157,7 @@ it('uploads on selection, reports busy state, and removes the attached file', as
     const [files, onChange] = useState<UploadedFileItem[]>([]);
     return (
       <DirectFileUpload
+        projectId={projectId}
         label="Evidence"
         endpoint="/api/proof"
         files={files}
@@ -186,6 +187,7 @@ it('starts a dropped batch immediately and retains the first attachment when the
     .mockResolvedValueOnce(Response.json({ error: 'File refused.' }, { status: 422 }));
   await render(
     <DirectFileUpload
+      projectId={projectId}
       multiple
       maxFiles={2}
       label="Evidence"
@@ -219,6 +221,7 @@ it.each([
 ] as const)('labels %s with %s as %s', async (status, scannedAt, label) => {
   await render(
     <DirectFileUpload
+      projectId={projectId}
       label="Evidence"
       endpoint="/api/proof"
       files={[{ ...uploaded, status, scannedAt }]}
@@ -272,41 +275,165 @@ it('draws PDF bytes and keeps Download available for unsupported formats', async
   expect(button('Download').disabled).toBe(false);
 });
 
-it.each(['clean', 'quarantined'])(
-  'retries a refused sign-off using the same %s upload receipt',
-  async (status) => {
-    const onSignedOff = vi.fn();
-    const updated = { ...milestone, status: 'accepted' as const };
-    fetchMock
-      .mockResolvedValueOnce(Response.json({ ...uploaded, status }))
-      .mockResolvedValueOnce(Response.json({ error: 'Evidence is unavailable.' }, { status: 409 }))
-      .mockResolvedValueOnce(Response.json(updated));
-    await render(
-      <MilestoneSignoffDialog
+it('retries a refused sign-off using the same upload receipt', async () => {
+  const onSignedOff = vi.fn();
+  const updated = { ...milestone, status: 'accepted' as const };
+  fetchMock
+    .mockResolvedValueOnce(Response.json(uploaded))
+    .mockResolvedValueOnce(Response.json({ error: 'Evidence is unavailable.' }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json(updated));
+  await render(
+    <MilestoneSignoffDialog
+      projectId={projectId}
+      projectName="Rollout"
+      milestone={milestone}
+      open
+      onClose={vi.fn()}
+      onSignedOff={onSignedOff}
+    />,
+  );
+  expect(button('Sign off milestone').disabled).toBe(true);
+  await selectFile();
+  expect(fetchMock.mock.calls[0]?.[0]).toBe(
+    `/api/projects/${projectId}/files/project_shared_document/${projectId}`,
+  );
+  await click('Sign off milestone');
+  expect(host.textContent).toContain('Evidence is unavailable.');
+  expect(onSignedOff).not.toHaveBeenCalled();
+  await click('Sign off milestone');
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    `/api/projects/${projectId}/milestones/${milestone.id}/sign-off`,
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ signoffDocumentId: uploaded.documentId }),
+    }),
+  );
+  expect(onSignedOff).toHaveBeenCalledWith(updated);
+});
+
+it('keeps sign-off closed while the evidence is processing and opens it once the scan is clean', async () => {
+  vi.useFakeTimers();
+  const statusUrl = `/api/projects/${projectId}/uploads/${uploaded.documentId}`;
+  const signOffUrl = `/api/projects/${projectId}/milestones/${milestone.id}/sign-off`;
+  let scan = 'quarantined';
+  fetchMock.mockImplementation((input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === statusUrl)
+      return Promise.resolve(
+        Response.json({
+          documentId: uploaded.documentId,
+          versionId: uploaded.versionId,
+          status: scan,
+          scannedAt: scan === 'clean' ? '2026-12-04T06:12:11Z' : null,
+        }),
+      );
+    if (url === signOffUrl)
+      return Promise.resolve(Response.json({ ...milestone, status: 'accepted' }));
+    return Promise.resolve(Response.json({ ...uploaded, status: 'quarantined' }));
+  });
+  const onSignedOff = vi.fn();
+  await render(
+    <MilestoneSignoffDialog
+      projectId={projectId}
+      projectName="Rollout"
+      milestone={milestone}
+      open
+      onClose={vi.fn()}
+      onSignedOff={onSignedOff}
+    />,
+  );
+  await selectFile();
+  expect(host.textContent).toContain('Processing');
+  expect(button('Sign off milestone').disabled).toBe(true);
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(fetchMock).toHaveBeenCalledWith(statusUrl, expect.anything());
+  expect(button('Sign off milestone').disabled).toBe(true);
+  scan = 'clean';
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(host.textContent).toContain('Ready');
+  expect(button('Sign off milestone').disabled).toBe(false);
+  await click('Sign off milestone');
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    signOffUrl,
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ signoffDocumentId: uploaded.documentId }),
+    }),
+  );
+  expect(onSignedOff).toHaveBeenCalled();
+});
+
+it.each([
+  [
+    'the file is no longer found',
+    () => Response.json({ error: 'Not found.' }, { status: 404 }),
+    500,
+  ],
+  [
+    'the scan runs past two minutes',
+    () => Response.json({ ...uploaded, status: 'quarantined' }),
+    122_000,
+  ],
+] as const)('asks for a new upload when %s', async (_case, answer, wait) => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(() => Promise.resolve(answer()));
+  const onChange = vi.fn();
+  await render(
+    <DirectFileUpload
+      projectId={projectId}
+      label="Evidence"
+      endpoint="/api/proof"
+      files={[{ ...uploaded, status: 'quarantined' }]}
+      onChange={onChange}
+    />,
+  );
+  for (let elapsed = 0; elapsed < wait; elapsed += 500)
+    await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    'We could not finish checking receipt.pdf. Remove it and upload it again.',
+  );
+  expect(host.textContent).toContain('Processing');
+  expect(onChange).not.toHaveBeenCalled();
+  const calls = fetchMock.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(fetchMock).toHaveBeenCalledTimes(calls);
+});
+
+it('keeps each unconfirmed file’s message until that file is removed', async () => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(() =>
+    Promise.resolve(Response.json({ error: 'Not found.' }, { status: 404 })),
+  );
+  const second = {
+    ...uploaded,
+    documentId: '55555555-5555-4555-8555-555555555555',
+    filename: 'invoice.pdf',
+  };
+  function Example() {
+    const [files, setFiles] = useState<UploadedFileItem[]>([
+      { ...uploaded, status: 'quarantined' },
+      { ...second, status: 'quarantined' },
+    ]);
+    return (
+      <DirectFileUpload
         projectId={projectId}
-        projectName="Rollout"
-        milestone={milestone}
-        open
-        onClose={vi.fn()}
-        onSignedOff={onSignedOff}
-      />,
+        label="Evidence"
+        endpoint="/api/proof"
+        multiple
+        files={files}
+        onChange={setFiles}
+      />
     );
-    expect(button('Sign off milestone').disabled).toBe(true);
-    await selectFile();
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `/api/projects/${projectId}/files/project_shared_document/${projectId}`,
-    );
-    await click('Sign off milestone');
-    expect(host.textContent).toContain('Evidence is unavailable.');
-    expect(onSignedOff).not.toHaveBeenCalled();
-    await click('Sign off milestone');
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      `/api/projects/${projectId}/milestones/${milestone.id}/sign-off`,
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ signoffDocumentId: uploaded.documentId }),
-      }),
-    );
-    expect(onSignedOff).toHaveBeenCalledWith(updated);
-  },
-);
+  }
+  await render(<Example />);
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  const alerts = () => [...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent);
+  expect(alerts()).toEqual([
+    'We could not finish checking receipt.pdf. Remove it and upload it again.',
+    'We could not finish checking invoice.pdf. Remove it and upload it again.',
+  ]);
+  await click('Remove receipt.pdf');
+  expect(alerts()).toEqual([
+    'We could not finish checking invoice.pdf. Remove it and upload it again.',
+  ]);
+});

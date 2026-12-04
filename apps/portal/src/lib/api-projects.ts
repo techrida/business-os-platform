@@ -147,6 +147,22 @@ export async function uploadPortalProjectFile(
   };
 }
 
+const uploadStatus = z.strictObject({
+  documentId: uuid,
+  versionId: uuid,
+  status: DocumentVersionDtoSchema.shape.status,
+  scannedAt: DocumentVersionDtoSchema.shape.scannedAt,
+});
+
+/** The scan state of a file the customer uploaded to this project. */
+export async function getPortalProjectUploadStatus(
+  session: Session,
+  projectId: string,
+  documentId: string,
+) {
+  return call(session, `${project(projectId)}/files/${segment(documentId)}`, uploadStatus);
+}
+
 export async function listPortalProjects(session: Session) {
   return call(session, projects, z.array(PortalProjectSummarySchema));
 }

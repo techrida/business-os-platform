@@ -19,6 +19,9 @@ export async function buildHarness(): Promise<string> {
     resolve: {
       alias: [
         { find: /^next\/link$/, replacement: path.resolve(here, 'next-link-stub.tsx') },
+        { find: /^next\/navigation$/, replacement: path.resolve(here, 'next-navigation-stub.ts') },
+        // checklist-file.tsx and remove-file-dialog.tsx import the KYB server actions by this path.
+        { find: /^\.\.\/case-actions$/, replacement: path.resolve(here, 'case-actions-stub.ts') },
         { find: /^@bos\/contracts$/, replacement: pkg('contracts') },
         { find: /^@bos\/locale$/, replacement: pkg('locale') },
         { find: /^@bos\/pdf-viewer$/, replacement: pkg('pdf-viewer') },
@@ -26,7 +29,17 @@ export async function buildHarness(): Promise<string> {
       ],
     },
     esbuild: { jsx: 'automatic' },
-    build: { outDir, emptyOutDir: true, minify: false },
+    build: {
+      outDir,
+      emptyOutDir: true,
+      minify: false,
+      rollupOptions: {
+        input: {
+          index: path.resolve(here, 'index.html'),
+          checklist: path.resolve(here, 'checklist.html'),
+        },
+      },
+    },
   });
   return outDir;
 }
