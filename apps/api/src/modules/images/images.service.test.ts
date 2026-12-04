@@ -839,9 +839,11 @@ describe('set and upload: own picture when people may not change it (PROD-U34, u
   beforeEach(() => {
     selfEdit = false;
     // readSetting's one query on the transaction: the saved value, or no row (the default, on).
-    tx.execute.mockReset().mockImplementation(() =>
-      Promise.resolve({ rows: selfEdit ? [] : [{ version: 1, value: false }] }),
-    );
+    tx.execute
+      .mockReset()
+      .mockImplementation(() =>
+        Promise.resolve({ rows: selfEdit ? [] : [{ version: 1, value: false }] }),
+      );
   });
 
   const lockedBody = (call: Promise<unknown>) =>

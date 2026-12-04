@@ -22,7 +22,9 @@ import {
   IMAGE_MIME,
   isEntityLogoOwnerType,
   isImageOwnerType,
+  MY_PROFILE_ERROR_CODES,
   SetImageBodySchema,
+  type OwnPictureRule,
   type CompanyProfile,
   type EntityLogoOwnerType,
   type ImageOwnerType,
@@ -48,7 +50,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { DocumentsService, type ImageHandle } from '../../platform/documents/documents.service';
 import { isTenantWideImageOwner } from '../../platform/documents/image-scope';
-import { SettingsService } from '../../platform/settings/settings.service';
+import { readSetting, SettingsService } from '../../platform/settings/settings.service';
 import { measureLogo } from './logo-analysis';
 
 /** The pointer owners that are rows (the entity logo, in all three slots, is a setting). */
@@ -228,6 +230,30 @@ const Guid = z.guid();
 const OWNER_NOT_FOUND = 'Not found';
 const IMAGE_NOT_FOUND = 'Image not found';
 
+/**
+ * What a person may do with their own picture (PROD-U34). `selfEdit` is the `users.self_profile_edit` setting;
+ * `editsAnyone` is scope `all` on `profile.avatar.write`, which the setting never limits. With the setting off a
+ * person may add a picture only while they have no usable one: a picture whose scan refused or failed it does not
+ * count, so a bad file never uses up their one picture.
+ */
+export function ownPictureRule(
+  selfEdit: boolean,
+  editsAnyone: boolean,
+  hasUsablePicture: boolean,
+): OwnPictureRule {
+  if (selfEdit || editsAnyone) return 'editable';
+  return hasUsablePicture ? 'fixed' : 'add_once';
+}
+
+const PROFILE_LOCKED = {
+  code: MY_PROFILE_ERROR_CODES.profileLocked,
+  message: 'Your organisation does not let people change their picture.',
+};
+
+function editsAnyonesPicture(p: Principal | undefined): boolean {
+  return p?.grants.get('profile.avatar.write') === 'all';
+}
+
 function assertStaff(p: Principal | undefined): void {
   if (p?.orgKind !== 'staff') {
     throw new ForbiddenException({
@@ -385,6 +411,9 @@ export class ImagesService {
       if (current.documentId === next && !current.hasLegacy) {
         return { result: { documentId: next }, unclean: [] };
       }
+      if (ownerType === 'user_avatar' && !editsAnyonesPicture(caller.principal)) {
+        await this.assertMayChangeOwnPicture(tx, scope, current.documentId, next);
+      }
       await this.writeCurrent(tx, scope, ownerType, ownerId, next, current.profile);
       const removed =
         current.documentId !== null && current.documentId !== next
@@ -488,6 +517,28 @@ export class ImagesService {
       this.logger.warn(
         `logo ${documentId}: stats not recorded: ${error instanceof Error ? error.name : 'error'}`,
       );
+    }
+  }
+
+  /**
+   * The `users.self_profile_edit` check, under the owner row lock readCurrent took: a concurrent first upload waits
+   * there and then sees this one's picture, so two uploads cannot both use the one picture. Read on this
+   * transaction, not through SettingsService (a second pool connection while this one is held can deadlock).
+   */
+  private async assertMayChangeOwnPicture(
+    tx: DbTransaction,
+    scope: TxScope,
+    currentId: string | null,
+    next: string | null,
+  ): Promise<void> {
+    const { value: selfEdit } = await readSetting(tx, scope, 'users.self_profile_edit');
+    if (selfEdit) return;
+    const current =
+      currentId === null ? undefined : await this.store.findDocument(tx, scope, currentId);
+    const status = current?.status ?? null;
+    const usable = status !== null && USABLE_STATUSES.has(status);
+    if (next === null || ownPictureRule(selfEdit, false, usable) === 'fixed') {
+      throw new ForbiddenException(PROFILE_LOCKED);
     }
   }
 
