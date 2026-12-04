@@ -141,6 +141,14 @@ test('a file of another case still needs a new upload before Save comes back', a
   await expect(save).toBeDisabled();
   await shot(page, 'file-of-another-case');
 
+  const empty = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'Replace file' }).click();
+  await (
+    await empty
+  ).setFiles({ name: 'empty.png', mimeType: 'image/png', buffer: Buffer.alloc(0) });
+  await expect(dialog.getByText('That file is empty.')).toBeVisible();
+  await expect(save).toBeDisabled();
+
   const choose = page.waitForEvent('filechooser');
   await dialog.getByRole('button', { name: 'Replace file' }).click();
   await (await choose).setFiles({ name: 'again.png', mimeType: 'image/png', buffer: PNG });

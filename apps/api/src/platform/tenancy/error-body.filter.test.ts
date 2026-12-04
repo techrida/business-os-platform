@@ -606,7 +606,7 @@ describe('ErrorBodyFilter', () => {
     },
   );
 
-  it('logs every 422 as one structured line with its code, the route pattern and no user data', () => {
+  it('logs every 422 as one structured line with its code and route pattern, never its message', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     try {
       filter(
