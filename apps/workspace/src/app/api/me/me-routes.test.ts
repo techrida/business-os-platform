@@ -454,8 +454,15 @@ describe('adding a passkey or security key', () => {
     );
   });
 
-  it('answers 502 for a link that is not a URL', async () => {
-    fetchMock.mockResolvedValueOnce(reply({ url: 'not a url' }));
-    expect((await addKey.POST(request('POST'), kindParams('passkey'))).status).toBe(502);
+  it.each([
+    ['not a URL', 'not a url'],
+    ['plain http', 'http://auth.test/ui/v2/login/passkey/set'],
+    ['another host', 'https://evil.test/ui/v2/login/passkey/set'],
+    ['the sign-in host on another port', 'https://auth.test:8443/ui/v2/login/passkey/set'],
+  ])('answers 502, never the link, for %s', async (_label, url) => {
+    fetchMock.mockResolvedValueOnce(reply({ url }));
+    const res = await addKey.POST(request('POST'), kindParams('passkey'));
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain(url);
   });
 });
