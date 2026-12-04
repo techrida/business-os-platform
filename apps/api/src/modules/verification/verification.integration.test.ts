@@ -528,7 +528,7 @@ describe('PATCH /v1/verification-cases/:id/checklist', () => {
     const docOfB = await attach(b.id, 'clean');
     const foreign = await putDocument(a.id, 'other', docOfB.documentId, a.version);
     expect(foreign.status).toBe(422);
-    expect(foreign.body.error.code).toBe('document_not_in_case');
+    expect(ErrorBodySchema.parse(foreign.body).error.code).toBe('document_not_in_case');
     const docOfA = await attach(a.id, 'clean');
     expect((await putDocument(a.id, 'other', docOfA.documentId, a.version + 5)).status).toBe(409);
   });
