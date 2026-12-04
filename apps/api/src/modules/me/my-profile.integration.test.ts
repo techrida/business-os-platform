@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 
 import { createStaffUser, createTenantWithEntity, organizations } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { HttpException } from '@nestjs/common';
+import { HttpException, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -319,6 +319,33 @@ describe('PUT /v1/me/profile/name', () => {
     setTimeout(answer, 300);
     await Promise.all([first, second]);
     expect(await displayNameOf(userId)).toBe(zitadel.name?.displayName);
+  });
+
+  it('answers the new name when the write here fails after ZITADEL took it, and logs "audit missing"', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const failingAudit = { record: () => Promise.reject(new Error('audit down')) };
+    const withFailingAudit = new MyProfileService(
+      db,
+      zitadel as unknown as ZitadelAdminClient,
+      failingAudit as unknown as AuditService,
+      images as unknown as ImagesService,
+      new SqlUsersStore(db),
+    );
+    const result = await asCaller(staff(), () =>
+      withFailingAudit.updateName({ givenName: 'Penny', familyName: 'Pincher' }),
+    );
+    const lines = JSON.stringify(logged.mock.calls);
+    logged.mockRestore();
+    expect(result).toMatchObject({
+      givenName: 'Penny',
+      familyName: 'Pincher',
+      displayName: 'Penny Pincher',
+    });
+    expect(zitadel.name?.displayName).toBe('Penny Pincher');
+    expect(await displayNameOf(userId)).toBe('Rich Moneyworth');
+    expect(lines).toContain('audit missing');
+    expect(lines).toContain('users.name_changed');
+    expect(lines).toContain(userId);
   });
 
   it('saving the same name again is a 200 with no new audit row', async () => {
