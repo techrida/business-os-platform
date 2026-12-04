@@ -436,6 +436,45 @@ describe('passkeys', () => {
   });
 });
 
+describe('a verify whose lease ran out before ZITADEL answered (R6)', () => {
+  const expireLease = () =>
+    ownerPool.query(
+      `UPDATE ops.sync_cursors SET cursor = jsonb_set(cursor::jsonb, '{heldUntil}', '0')::text
+        WHERE name = $1`,
+      [`users.sign-in-methods:${sub}`],
+    );
+  const slowVerify = async () => {
+    zitadel.methods.get(sub)!.app = 'pending';
+    zitadel.startLag();
+    let answer!: () => void;
+    zitadel.holdVerifyAnswer = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const verify = as(() => service.verifyAuthenticatorApp({ code: '123456' }));
+    await vi.waitFor(() => expect(zitadel.methods.get(sub)?.app).toBe('ready'));
+    await expireLease();
+    return { verify, answer };
+  };
+
+  it('still succeeds and counts the app: ZITADEL took the code', async () => {
+    const { verify, answer } = await slowVerify();
+    answer();
+    await verify;
+    await expect(as(() => service.get())).resolves.toMatchObject({ authenticatorApp: true });
+    expect(await audits('users.mfa_added')).toHaveLength(1);
+  });
+
+  it('succeeds without recording when a newer app change came in meanwhile', async () => {
+    const { verify, answer } = await slowVerify();
+    const other = new SignInMethodChanges(db);
+    expect(await other.claim(sub, 'another-request')).toBe(true);
+    await other.record(sub, 'another-request', { kind: 'app_removed' });
+    answer();
+    await verify;
+    await expect(as(() => service.get())).resolves.toMatchObject({ authenticatorApp: false });
+  });
+});
+
 describe('a removal whose outcome is unknown (R1)', () => {
   const timeout = () => new Error('ZITADEL /x timed out after 10 s');
 
