@@ -5,7 +5,13 @@ import { z } from 'zod';
 
 import { AddressLinesSchema } from './addresses.js';
 import { CountryCodeSchema } from './countries.js';
-import { EmailSchema, NepalPanSchema, PanVatNoSchema, nepalPanProblem } from './crm.js';
+import {
+  checklistKeyNeedsExpiry,
+  EmailSchema,
+  NepalPanSchema,
+  PanVatNoSchema,
+  nepalPanProblem,
+} from './crm.js';
 import { CurrencySchema } from './money.js';
 import { PartyPhonesSchema } from './phones.js';
 
@@ -183,7 +189,7 @@ export const AddVendorKycDocumentBodySchema = z
     validFrom: isoDate.optional(),
     validUntil: isoDate.optional(),
   })
-  .refine((v) => v.docType !== 'tax_clearance' || v.validUntil !== undefined, {
+  .refine((v) => !checklistKeyNeedsExpiry(v.docType) || v.validUntil !== undefined, {
     message: 'tax clearance needs an expiry date',
     path: ['validUntil'],
   });
