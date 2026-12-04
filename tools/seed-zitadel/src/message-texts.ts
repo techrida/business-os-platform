@@ -12,6 +12,7 @@
 
 import { V053_MESSAGE_TEXTS } from './message-texts-v053.js';
 import { V054_MESSAGE_TEXTS } from './message-texts-v054.js';
+import { ZITADEL_SEEDED_MESSAGE_TEXTS } from './message-texts-zitadel-seeded.js';
 
 /** The message types bootstrap writes (the URL segment of each admin v1 message-text endpoint). */
 export const MESSAGE_TEXT_TYPES = [
@@ -227,13 +228,13 @@ export const PREVIOUS_BOS_VALUES: Record<MessageTextField, readonly string[]> = 
   footerText: [PRODUCT_NAME],
 };
 
-/**
- * The text bootstrap stores: each field that is empty, still ZITADEL's built-in for that language, or a value an
- * earlier Business OS release wrote (the v0.5.2 fill, or the v0.5.3 or v0.5.4 text for that message) gets the Business
- * OS text; anything else was set in the console and stays.
- */
 const SHIPPED_MESSAGE_TEXTS = [V053_MESSAGE_TEXTS, V054_MESSAGE_TEXTS] as const;
 
+/**
+ * The text bootstrap stores: each field that is empty, still ZITADEL's built-in for that language, still what ZITADEL
+ * stored when it created the instance, or a value an earlier Business OS release wrote (the v0.5.2 fill, or the v0.5.3
+ * or v0.5.4 text for that message) gets the Business OS text; anything else was set in the console and stays.
+ */
 export function brandedMessageText(
   type: MessageTextType,
   current: MessageText,
@@ -246,6 +247,7 @@ export function brandedMessageText(
     const untouched =
       value === '' ||
       value === builtIn[field] ||
+      (ZITADEL_SEEDED_MESSAGE_TEXTS[type]?.[field]?.includes(value) ?? false) ||
       PREVIOUS_BOS_VALUES[field].includes(value) ||
       SHIPPED_MESSAGE_TEXTS.some((shipped) => value === shipped[type][field]);
     if (untouched) next[field] = ours[field];
