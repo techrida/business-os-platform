@@ -516,9 +516,10 @@ export class ImagesService {
    * (`profile.avatar.write`, `customer.write`, ...) but without `documents.upload` uses. Checks in this order, all
    * before a byte of the body is read: 403 not staff (unless it is the caller's own picture); 404 unknown owner type
    * or malformed owner id; the owner's upload check (404 / 403); 415 a Content-Type outside PNG, JPEG, WebP; 400 a
-   * missing or bad `x-file-name`; 413 a Content-Length over the image cap. Then the body is read with a counting cap (413), stored and scanned
-   * (DocumentsService.createAndReceiveUpload), and the pointer moves (`set`). If the pointer move fails, the new
-   * document is removed (DocumentsService.removeManagedImage, best effort) and that error is thrown.
+   * missing or bad `x-file-name`; 413 a Content-Length over the image cap. Then the body is read with a counting
+   * cap (413), stored and scanned (DocumentsService.createAndReceiveUpload), and the pointer moves (`set`). If the
+   * pointer move fails, the new document is removed (DocumentsService.removeManagedImage, best effort) and that
+   * error is thrown.
    */
   async upload(
     ownerType: string,
