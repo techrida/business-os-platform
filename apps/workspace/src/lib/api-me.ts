@@ -1,6 +1,9 @@
 import 'server-only';
 
 import {
+  type AddKeyKind,
+  type AddKeyLink,
+  AddKeyLinkSchema,
   type AuthenticatorAppSetup,
   AuthenticatorAppSetupSchema,
   type ChangeMyPassword,
@@ -211,6 +214,13 @@ export const removeSecurityKey = (
   idToken: string | undefined,
 ): Promise<void> =>
   call(session, 'DELETE', `/v1/me/security/security-keys/${seg(id)}`, null, { idToken });
+
+export const addKeyLink = (
+  session: Session,
+  kind: AddKeyKind,
+  idToken: string | undefined,
+): Promise<AddKeyLink> =>
+  call(session, 'POST', `/v1/me/security/add-key/${kind}`, AddKeyLinkSchema, { idToken });
 
 /** 204 with no body, for a change that answers nothing. */
 export const noContent = (): Response =>
