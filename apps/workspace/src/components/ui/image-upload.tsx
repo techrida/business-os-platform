@@ -72,8 +72,9 @@ export interface ImageUploadProps {
   /** Only the picture and its preview: no drop zone, no remove button. */
   readOnly?: boolean | undefined;
   /**
-   * A picture may be added while there is none, and nothing more: once there is one it shows read only, and it is
-   * never removable (the own picture of someone whose organisation fixes pictures once set).
+   * A picture may be added but never removed (the own picture of someone whose organisation fixes pictures once
+   * set). It does not lock the upload by itself: a picture whose scan was refused still has a document id, so the
+   * caller passes `readOnly` from its own rule once a picture is really set.
    */
   addOnly?: boolean | undefined;
   /**
@@ -120,13 +121,12 @@ export function ImageUpload({
   label,
   onChange,
   disabled = false,
-  readOnly: readOnlyProp = false,
+  readOnly = false,
   addOnly = false,
   size = 'large',
   placeholder,
   stageBackground,
 }: ImageUploadProps) {
-  const readOnly = readOnlyProp || (addOnly && imageDocumentId !== null);
   const ids = useId();
   const titleId = `${ids}-title`;
   const hintId = `${ids}-hint`;
@@ -438,7 +438,7 @@ export function ImageUpload({
         </label>
       )}
 
-      {editable && hasPicture ? (
+      {editable && hasPicture && !addOnly ? (
         <ConfirmDialog
           trigger={
             <Button
