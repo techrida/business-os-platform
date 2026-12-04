@@ -1636,7 +1636,7 @@ describe('A close the system makes signs the person out of every workspace and p
     expect(signOuts.signedOut).toEqual(['z1']);
   });
 
-  it('a lock ZITADEL set after failed sign-ins does not sign the person out (a password guesser must not end real sessions)', async () => {
+  it('keeps: a lock ZITADEL set after failed sign-ins does not sign the person out (a password guesser must not end real sessions)', async () => {
     zitadel.users.set(
       'z1',
       zUser('z1', { status: 'inactive', locked: true, changedAt: new Date(Date.now() - 60_000) }),
@@ -1659,9 +1659,10 @@ describe('A close the system makes signs the person out of every workspace and p
     expect(signOuts.signedOut).toEqual(['z1']);
   });
 
-  it('a sync that changes nothing about access, or reopens the person, signs nobody out', async () => {
+  it('keeps: a sync that changes nothing about access, or reopens the person, signs nobody out', async () => {
     zitadel.users.set('z1', zUser('z1', { displayName: 'Renamed' }));
     await mirror.syncUser('z1');
+    expect(signOuts.signedOut).toEqual([]);
     zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
     await mirror.syncUser('z1');
     signOuts.signedOut = [];
