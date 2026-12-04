@@ -204,7 +204,7 @@ index d399ff7..55c8c35 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/actions/passkeys.test.ts b/apps/login/src/lib/actions/passkeys.test.ts
-index 72a7258..531230f 100644
+index 72a7258..bd43d12 100644
 --- a/apps/login/src/lib/actions/passkeys.test.ts
 +++ b/apps/login/src/lib/actions/passkeys.test.ts
 @@ -57,6 +57,13 @@ vi.mock("@/lib/server/host", () => ({
@@ -221,7 +221,7 @@ index 72a7258..531230f 100644
  vi.mock("@/lib/actions/flow", () => ({
    completeFlowOrGetUrl: vi.fn(),
  }));
-@@ -934,3 +941,85 @@ describe("recent sign-in before adding a passkey", () => {
+@@ -934,3 +941,86 @@ describe("recent sign-in before adding a passkey", () => {
      expect(zitadel.getSession).not.toHaveBeenCalled();
    });
  });
@@ -243,6 +243,7 @@ index 72a7258..531230f 100644
 +    freshness = await import("@/lib/server/setup-freshness");
 +
 +    vi.mocked(headers).mockResolvedValue(new Headers({ host: "test.com" }) as any);
++    vi.mocked((await import("@/lib/server/host")).getPublicHost).mockReturnValue("test.com");
 +    vi.mocked(getServiceConfig).mockReturnValue({ serviceConfig: { baseUrl: "https://example.com" } } as any);
 +    vi.mocked(getSessionCookieById).mockResolvedValue({ id: "session-123", token: "token" } as any);
 +    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({ passkeysType: PasskeysType.ALLOWED, secondFactors: [] });
