@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BOS_MESSAGE_TEXTS,
+  LINK_FALLBACK,
   MESSAGE_ARGS,
   MESSAGE_TEXT_FIELDS,
   MESSAGE_TEXT_TYPES,
@@ -12,6 +13,10 @@ import {
 const entries = MESSAGE_TEXT_TYPES.flatMap((type) =>
   MESSAGE_TEXT_FIELDS.map((field) => [type, field, BOS_MESSAGE_TEXTS[type][field]] as const),
 );
+
+/** A text without the link sentence at its end: ZITADEL's second render pass fills that one, not the text's own. */
+const withoutLink = (text: string): string =>
+  text.endsWith(` ${LINK_FALLBACK}`) ? text.slice(0, -LINK_FALLBACK.length - 1) : text;
 
 describe('Business OS message texts', () => {
   it.each(entries)('%s.%s never mentions ZITADEL or ApplicationName', (_type, _field, value) => {
@@ -24,7 +29,8 @@ describe('Business OS message texts', () => {
 
   it.each(entries)(
     '%s.%s uses only placeholders ZITADEL fills for that message',
-    (type, _field, value) => {
+    (type, field, value) => {
+      if (field === 'text') value = withoutLink(value);
       const used = [...value.matchAll(/\{\{\s*\.(\w+)\s*\}\}/g)].map((m) => m[1]);
       for (const name of used) expect(MESSAGE_ARGS[type]).toContain(name);
       // Anything template-like that is not a plain {{.Name}} would be a typo ZITADEL cannot render.
@@ -41,8 +47,8 @@ describe('Business OS message texts', () => {
   );
 
   it.each(MESSAGE_TEXT_TYPES)('%s body is short plain sentences of 12 words or fewer', (type) => {
-    // A placeholder counts as one word, and its dot is not a sentence end.
-    const text = BOS_MESSAGE_TEXTS[type].text.replace(/\{\{\s*\.\w+\s*\}\}/g, 'X');
+    // A placeholder counts as one word, and its dot is not a sentence end. The link sentence at the end is not counted.
+    const text = withoutLink(BOS_MESSAGE_TEXTS[type].text).replace(/\{\{\s*\.\w+\s*\}\}/g, 'X');
     const sentences = text.split(/[.?!](?:\s|$)/).filter((s) => s.trim() !== '');
     for (const sentence of sentences) {
       expect(sentence.trim().split(/\s+/).length, sentence).toBeLessThanOrEqual(12);
