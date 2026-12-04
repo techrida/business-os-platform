@@ -266,7 +266,7 @@ describe('POST /v1/me/security/password', () => {
     ['DOMAIN-ZDLwA Password must contain symbol', '400 password_policy'],
     ['failed_precondition User is locked (COMMAND-JLK35)', '403 forbidden'],
     ['failed_precondition Errors.User.Password.NotChanged (COMMAND-Aesh5)', '400 password_policy'],
-    ['failed_precondition Errors.User.Password.NotSet (COMMAND-3nJ4t)', '409 conflict'],
+    ['failed_precondition Errors.User.Password.NotSet (COMMAND-3nJ4t)', '409 no_password'],
     ['internal something else', '503 unavailable'],
   ])('maps ZITADEL %j to %s', async (detail, expected) => {
     zitadel.failNextWrite = new ZitadelHttpError(ZITADEL_ENDPOINTS.setPassword, 400, detail);
@@ -737,6 +737,18 @@ describe('the error codes over HTTP, through the real error filter', () => {
           .send({ currentPassword: 'current-pw', newPassword: 'x' }),
       ),
     ).toBe('400 password_policy');
+    zitadel.failNextWrite = new ZitadelHttpError(
+      ZITADEL_ENDPOINTS.setPassword,
+      400,
+      'failed_precondition Errors.User.Password.NotSet (COMMAND-3nJ4t)',
+    );
+    expect(
+      codeOf(
+        await http()
+          .post('/v1/me/security/password')
+          .send({ currentPassword: 'current-pw', newPassword: 'next-pw-123!' }),
+      ),
+    ).toBe('409 no_password');
 
     zitadel.policy = { ...zitadel.policy, passkeysAllowed: false };
     expect(
