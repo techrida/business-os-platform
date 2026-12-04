@@ -1247,6 +1247,42 @@ describe('runProdBootstrap', () => {
     ]);
   });
 
+  it('converts the public apps of an install bootstrapped before PROD-U42, keeping their client ids', async () => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    for (const app of api.apps.values()) app.authMethodType = 'OIDC_AUTH_METHOD_TYPE_NONE';
+    await files.write(WORKSPACE_ENV_FILE, '');
+    await files.write(PORTAL_ENV_FILE, 'OIDC_CLIENT_ID=client-2\n');
+
+    const run = await runProdBootstrap(deps);
+
+    const workspace = api.apps.get(APP_NAME)!;
+    const portal = api.apps.get(PORTAL_APP_NAME)!;
+    expect(workspace.authMethodType).toBe('OIDC_AUTH_METHOD_TYPE_BASIC');
+    expect(portal.authMethodType).toBe('OIDC_AUTH_METHOD_TYPE_BASIC');
+    expect(parseEnv(await files.read(WORKSPACE_ENV_FILE))).toEqual({
+      OIDC_CLIENT_SECRET: api.appSecrets.get(workspace.id),
+    });
+    expect(parseEnv(await files.read(PORTAL_ENV_FILE))).toEqual({
+      OIDC_CLIENT_ID: 'client-2',
+      OIDC_CLIENT_SECRET: api.appSecrets.get(portal.id),
+    });
+    expect(parseEnv(await files.read('zitadel.env'))['OIDC_CLIENT_ID']).toBe('client-1');
+    expect(run.changes.join('\n')).toMatch(/OIDC app "workspace" a confidential client/);
+    expect(run.changes.join('\n')).toMatch(/OIDC app "Business OS portal" a confidential client/);
+  });
+
+  it('keeps the saved client secrets on a rerun', async () => {
+    const { api, files, deps } = setup();
+    await runProdBootstrap(deps);
+    const before = [await files.read(WORKSPACE_ENV_FILE), await files.read(PORTAL_ENV_FILE)];
+    await runProdBootstrap(deps);
+    expect(api.secretsGenerated).toBe(0);
+    expect([await files.read(WORKSPACE_ENV_FILE), await files.read(PORTAL_ENV_FILE)]).toEqual(
+      before,
+    );
+  });
+
   it('keeps the webhook signing key on disk when a later step fails', async () => {
     const { api, files, deps } = setup();
     const addIamMember = api.addIamMember.bind(api);
@@ -1279,8 +1315,13 @@ describe('runProdBootstrap', () => {
     const { logs, files, deps } = setup();
     await runProdBootstrap(deps);
     const apiEnv = parseEnv(await files.read(API_ENV_FILE));
-    const secrets = [ADMIN_PASSWORD, ...Object.values(apiEnv)];
-    expect(secrets.length).toBeGreaterThanOrEqual(3);
+    const secrets = [
+      ADMIN_PASSWORD,
+      ...Object.values(apiEnv),
+      parseEnv(await files.read(WORKSPACE_ENV_FILE))['OIDC_CLIENT_SECRET'] ?? 'missing',
+      parseEnv(await files.read(PORTAL_ENV_FILE))['OIDC_CLIENT_SECRET'] ?? 'missing',
+    ];
+    expect(secrets.length).toBeGreaterThanOrEqual(5);
     const output = logs.join('\n');
     for (const secret of secrets) expect(output).not.toContain(secret);
   });
