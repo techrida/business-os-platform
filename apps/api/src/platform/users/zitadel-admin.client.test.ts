@@ -641,7 +641,6 @@ describe('resetSecondFactors (PROD-U36)', () => {
       { status: 200, body: { sessions: [{ id: 's-1' }, { id: 's-2' }] } },
       ok, // DeleteSession s-1
       ok, // DeleteSession s-2
-      ok, // ListSessions: none left
     );
 
     await expect(client().resetSecondFactors('u-1')).resolves.toEqual({
@@ -652,7 +651,10 @@ describe('resetSecondFactors (PROD-U36)', () => {
       passkeys: 1,
       sessionsEnded: 2,
     });
-    const sessionsQuery = { queries: [{ userIdQuery: { id: 'u-1' } }] };
+    const sessionsQuery = {
+      query: { offset: '0', limit: 100 },
+      queries: [{ userIdQuery: { id: 'u-1' } }],
+    };
     expect(calls).toEqual([
       {
         path: ZITADEL_ENDPOINTS.listAuthenticationFactors,
@@ -668,7 +670,6 @@ describe('resetSecondFactors (PROD-U36)', () => {
       { path: ZITADEL_ENDPOINTS.listSessions, body: sessionsQuery },
       { path: ZITADEL_ENDPOINTS.deleteSession, body: { sessionId: 's-1' } },
       { path: ZITADEL_ENDPOINTS.deleteSession, body: { sessionId: 's-2' } },
-      { path: ZITADEL_ENDPOINTS.listSessions, body: sessionsQuery },
     ]);
     expect(sent.every((s) => s.method === 'POST')).toBe(true);
   });
@@ -695,8 +696,7 @@ describe('resetSecondFactors (PROD-U36)', () => {
       passkeys: 0,
       sessionsEnded: 0,
     });
-    // The second session list brought no new id: the walk stopped instead of re-reading forever.
-    expect(calls.filter((c) => c.path === ZITADEL_ENDPOINTS.listSessions)).toHaveLength(2);
+    expect(calls.filter((c) => c.path === ZITADEL_ENDPOINTS.listSessions)).toHaveLength(1);
   });
 
   it('removes nothing and ends nothing when the lists are empty', async () => {
@@ -715,43 +715,59 @@ describe('resetSecondFactors (PROD-U36)', () => {
     ]);
   });
 
-  it('re-lists sessions until none is left, counting each session once', async () => {
-    answers.push(
-      { status: 200, body: {} },
-      { status: 200, body: {} },
-      { status: 200, body: { sessions: [{ id: 's-1' }, { id: 's-2' }] } },
-      { status: 200, body: {} },
-      { status: 200, body: {} },
-      // The list lags: s-2 shows again with a new one.
-      { status: 200, body: { sessions: [{ id: 's-2' }, { id: 's-3' }] } },
-      { status: 404, body: { code: 'not_found', message: 'gone' } },
-      { status: 200, body: {} },
-      { status: 200, body: {} },
-    );
+  /** Answers ListSessions with `pageOf(offset)` and every other call with {}, recording each call. */
+  const sessionPages = (pageOf: (offset: number) => Array<{ id: string }>) => {
+    vi.stubGlobal('fetch', (url: string, init: { body?: string }) => {
+      const path = url.replace('http://zitadel.test', '');
+      const body =
+        init.body === undefined ? {} : (JSON.parse(init.body) as Record<string, unknown>);
+      calls.push({ path, body });
+      const offset = Number((body.query as { offset?: string } | undefined)?.offset ?? 0);
+      const answer = path === ZITADEL_ENDPOINTS.listSessions ? { sessions: pageOf(offset) } : {};
+      return Promise.resolve(new Response(JSON.stringify(answer), { status: 200 }));
+    });
+  };
+  const ids = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `s-${from + i}` }));
+  const listedOffsets = () =>
+    calls
+      .filter((c) => c.path === ZITADEL_ENDPOINTS.listSessions)
+      .map((c) => (c.body.query as { offset: string }).offset);
+  const deleted = () =>
+    calls.filter((c) => c.path === ZITADEL_ENDPOINTS.deleteSession).map((c) => c.body.sessionId);
 
-    await expect(client().resetSecondFactors('u-1')).resolves.toMatchObject({ sessionsEnded: 3 });
-    expect(
-      calls.filter((c) => c.path === ZITADEL_ENDPOINTS.deleteSession).map((c) => c.body),
-    ).toEqual([
-      { sessionId: 's-1' },
-      { sessionId: 's-2' },
-      { sessionId: 's-2' },
-      { sessionId: 's-3' },
-    ]);
+  it('reads every page of sessions before deleting, and deletes the sessions past the first page', async () => {
+    sessionPages((offset) => (offset === 0 ? ids(0, 100) : offset === 100 ? ids(100, 1) : []));
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toMatchObject({
+      sessionsEnded: 101,
+    });
+    expect(listedOffsets()).toEqual(['0', '100']);
+    expect(deleted()).toEqual(ids(0, 101).map((s) => s.id));
+    // Every list call comes before the first delete: a delete cannot shift a page still to be read.
+    const paths = calls.map((c) => c.path);
+    expect(paths.lastIndexOf(ZITADEL_ENDPOINTS.listSessions)).toBeLessThan(
+      paths.indexOf(ZITADEL_ENDPOINTS.deleteSession),
+    );
   });
 
-  it('gives up with an error after 10 rounds that each still list new sessions', async () => {
-    let n = 0;
-    vi.stubGlobal('fetch', (url: string) => {
-      const path = url.replace('http://zitadel.test', '');
-      calls.push({ path, body: {} });
-      const body =
-        path === ZITADEL_ENDPOINTS.listSessions ? { sessions: [{ id: `s-${(n += 1)}` }] } : {};
-      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+  it('keeps walking when a page repeats ids it has seen, and deletes each session once', async () => {
+    // A list that ignores the offset would serve the same full page forever; here the second page repeats the first.
+    sessionPages((offset) => (offset <= 100 ? ids(0, 100) : offset === 200 ? ids(100, 2) : []));
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toMatchObject({
+      sessionsEnded: 102,
     });
+    expect(listedOffsets()).toEqual(['0', '100', '200']);
+    expect(deleted()).toEqual(ids(0, 102).map((s) => s.id));
+  });
+
+  it('gives up with an error, deleting nothing, when every page of sessions is full for 50 pages', async () => {
+    sessionPages((offset) => ids(offset, 100));
 
     await expect(client().resetSecondFactors('u-1')).rejects.toThrow(/sessions/);
-    expect(calls.filter((c) => c.path === ZITADEL_ENDPOINTS.listSessions)).toHaveLength(10);
+    expect(listedOffsets()).toHaveLength(50);
+    expect(deleted()).toEqual([]);
   });
 
   it('throws a remove answered by a 404 that is not ZITADEL not_found (an unknown method path)', async () => {
