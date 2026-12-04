@@ -392,7 +392,7 @@ index d9c9c61..240be93 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/server/setup-freshness.test.ts b/apps/login/src/lib/server/setup-freshness.test.ts
-index 03e3aed..6db5c83 100644
+index 03e3aed..424338a 100644
 --- a/apps/login/src/lib/server/setup-freshness.test.ts
 +++ b/apps/login/src/lib/server/setup-freshness.test.ts
 @@ -25,13 +25,24 @@ vi.mock("@/lib/server/session", () => ({
@@ -440,7 +440,7 @@ index 03e3aed..6db5c83 100644
    test("setupReturnPath leaves another user's sign-in on its default way", async () => {
      mockCookies.has.mockReturnValue(true);
      mockCookies.get.mockReturnValue({ value: createSetupReturn("passkey", "user-1", "binding-1") });
-@@ -165,3 +189,261 @@ describe("setup return marker", () => {
+@@ -165,3 +189,265 @@ describe("setup return marker", () => {
      expect(loadMostRecentSession).not.toHaveBeenCalled();
    });
  });
@@ -676,7 +676,8 @@ index 03e3aed..6db5c83 100644
 +    ["a challenge only under another case", `{"type":"webauthn.create","CHALLENGE":"chal-1"}`],
 +  ])("refuses client data with %s", async (_name, json) => {
 +    await rememberCodeRegistration(options("chal-1"), "user-1");
-+    const cred = { response: { clientDataJSON: Buffer.from(json).toString("base64url") } };
++    const complete = credential("chal-1");
++    const cred = { ...complete, response: { ...complete.response, clientDataJSON: Buffer.from(json).toString("base64url") } };
 +    await expect(codeRegistrationCredential(cred, "user-1")).resolves.toBeUndefined();
 +  });
 +
@@ -691,7 +692,10 @@ index 03e3aed..6db5c83 100644
 +  test.each([
 +    ["without the cookie", undefined],
 +    ["for a credential without client data", {}],
-+    ["for client data that is not JSON", { response: { clientDataJSON: "not-json" } }],
++    [
++      "for client data that is not JSON",
++      { ...credential("chal-1"), response: { attestationObject: "att-1", clientDataJSON: "not-json" } },
++    ],
 +  ])("names nothing %s", async (_name, cred) => {
 +    if (cred !== undefined) await rememberCodeRegistration(options("chal-1"), "user-1");
 +    await expect(codeRegistrationCredential(cred ?? credential("chal-1"), "user-1")).resolves.toBeUndefined();
