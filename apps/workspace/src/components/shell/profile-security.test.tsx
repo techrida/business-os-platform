@@ -361,6 +361,7 @@ describe('passkeys and security keys', () => {
     expect(tab.location.href).toBe(PAGE);
     expect(tab.close).not.toHaveBeenCalled();
 
+    fetchMock.mockImplementationOnce(() => Promise.resolve(json(200, { url: PAGE })));
     await click(button('Add security key (opens in a new tab)'));
     await settle();
     expect(call('/api/me/security/add-key/security_key')?.[1]?.method).toBe('POST');

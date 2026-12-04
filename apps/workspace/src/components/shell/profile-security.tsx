@@ -1,10 +1,10 @@
 'use client';
 
-import type { MySecurity, NamedCredential } from '@bos/contracts';
+import type { AddKeyKind, AddKeyLink, MySecurity, NamedCredential } from '@bos/contracts';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
-import { Button, LinkButton } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
@@ -223,12 +223,12 @@ function Methods({
         </Method>
       ) : null}
 
-      {policy.passkeysAllowed || data.passkeys.length > 0 || data.addPasskeyUrl ? (
+      {policy.passkeysAllowed || data.passkeys.length > 0 ? (
         <CredentialList
           title="Passkeys"
           noun="passkey"
           items={data.passkeys}
-          addUrl={data.addPasskeyUrl}
+          addKind={policy.passkeysAllowed ? 'passkey' : null}
           blockedReason={ONLY_SIGN_IN}
           onRemove={(item) =>
             remove(
@@ -240,12 +240,12 @@ function Methods({
         />
       ) : null}
 
-      {policy.securityKeysAllowed || data.securityKeys.length > 0 || data.addSecurityKeyUrl ? (
+      {policy.securityKeysAllowed || data.securityKeys.length > 0 ? (
         <CredentialList
           title="Security keys"
           noun="security key"
           items={data.securityKeys}
-          addUrl={data.addSecurityKeyUrl}
+          addKind={policy.securityKeysAllowed ? 'security_key' : null}
           blockedReason={SECOND_STEP_REQUIRED}
           onRemove={(item) =>
             remove(
@@ -341,14 +341,15 @@ function CredentialList({
   title,
   noun,
   items,
-  addUrl,
+  addKind,
   blockedReason,
   onRemove,
 }: {
   title: string;
   noun: string;
   items: readonly NamedCredential[];
-  addUrl: string | null;
+  /** The kind Add registers, or null when the organisation does not allow adding one. */
+  addKind: AddKeyKind | null;
   /** Why the API refuses an item it marks not `removable`: a passkey is a way in, a key a second step. */
   blockedReason: string;
   onRemove: (item: NamedCredential) => Promise<void>;
@@ -357,20 +358,7 @@ function CredentialList({
     <Method
       title={title}
       status={items.length === 0 ? 'None yet' : `${items.length} added`}
-      actions={
-        addUrl ? (
-          <LinkButton
-            variant="secondary"
-            size="small"
-            href={addUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Add {noun}
-            <span className="sr-only"> (opens in a new tab)</span>
-          </LinkButton>
-        ) : null
-      }
+      actions={addKind ? <AddKeyButton kind={addKind} noun={noun} /> : null}
     >
       {items.length > 0 ? (
         <ul className={styles.list} aria-label={title}>
@@ -394,6 +382,53 @@ function CredentialList({
         </ul>
       ) : null}
     </Method>
+  );
+}
+
+const TAB_BLOCKED = 'Your browser blocked the new tab. Allow pop-ups for this site and try again.';
+
+/**
+ * Add a passkey or security key on the sign-in host's own page, in a new tab: a key is bound to the host it was made
+ * on. The page's address needs a recent sign-in, so it comes from the API after the click; the tab is opened blank
+ * inside the click (a tab opened after an await is a popup the browser blocks), then pointed at the page, or closed
+ * if the API refuses. The list reads itself again when this window gets focus back.
+ */
+function AddKeyButton({ kind, noun }: { kind: AddKeyKind; noun: string }) {
+  const [busy, setBusy] = useState(false);
+
+  async function add() {
+    const tab = window.open('', '_blank');
+    if (tab === null) {
+      toast.error(TAB_BLOCKED);
+      return;
+    }
+    // Opened without `noopener` so the address can be set below; cut the link back to this page by hand.
+    tab.opener = null;
+    setBusy(true);
+    const result = await meRequest<AddKeyLink>(`/api/me/security/add-key/${kind}`, {
+      method: 'POST',
+    });
+    setBusy(false);
+    if (result.ok) {
+      tab.location.href = result.data.url;
+      return;
+    }
+    tab.close();
+    if (needsFreshSignIn(result)) goToFreshSignIn();
+    else toast.error(result.message);
+  }
+
+  return (
+    <Button
+      variant="secondary"
+      size="small"
+      disabled={busy}
+      aria-busy={busy || undefined}
+      onClick={() => void add()}
+    >
+      Add {noun}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </Button>
   );
 }
 
