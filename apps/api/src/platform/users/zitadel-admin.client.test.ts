@@ -815,6 +815,23 @@ describe('resetSecondFactors (PROD-U36)', () => {
     expect((error as SecondFactorsResetIncomplete).failure).toBeInstanceOf(ZitadelHttpError);
   });
 
+  it('counts the sessions it ended before a later delete failed, even with no factor removed', async () => {
+    answers.push(
+      { status: 200, body: { result: [] } }, // ListAuthenticationFactors
+      { status: 200, body: { result: [] } }, // ListPasskeys
+      { status: 200, body: { sessions: [{ id: 's-1' }, { id: 's-2' }] } },
+      ok, // DeleteSession s-1
+      { status: 503, body: {} }, // DeleteSession s-2
+    );
+
+    const error = await client()
+      .resetSecondFactors('u-1')
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(SecondFactorsResetIncomplete);
+    expect((error as SecondFactorsResetIncomplete).removed).toMatchObject({ sessionsEnded: 1 });
+  });
+
   it('starts no remove once the operation deadline has passed', async () => {
     answers.push({
       status: 200,
