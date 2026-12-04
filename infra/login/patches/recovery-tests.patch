@@ -280,7 +280,7 @@ index 0000000..a4038a7
 +  });
 +});
 diff --git a/apps/login/src/components/login-passkey.test.tsx b/apps/login/src/components/login-passkey.test.tsx
-index d813e8a..0f3bf3c 100644
+index d813e8a..312d75c 100644
 --- a/apps/login/src/components/login-passkey.test.tsx
 +++ b/apps/login/src/components/login-passkey.test.tsx
 @@ -21,6 +21,10 @@ vi.mock("@/lib/actions/session", () => ({
@@ -552,7 +552,7 @@ index d813e8a..0f3bf3c 100644
  
        await waitFor(() => {
          expect(within(container).getByText("Verification failed")).toBeInTheDocument();
-@@ -774,13 +786,357 @@ describe("LoginPasskey Component", () => {
+@@ -774,13 +786,420 @@ describe("LoginPasskey Component", () => {
      });
    });
  
@@ -822,6 +822,69 @@ index d813e8a..0f3bf3c 100644
 +      expect(within(container).queryByRole("button", { name: "Forgot password?" })).toBeNull();
 +    });
 +
++    // Review round 1: a reset that answers after the user left must not pull them back.
++    test("does not open the new-password step when the user left before the reset answered", async () => {
++      holdPrompt();
++      let finishReset: (value: unknown) => void = () => {};
++      mockResetPassword.mockImplementation(
++        () =>
++          new Promise((resolve) => {
++            finishReset = resolve;
++          }),
++      );
++
++      const { container, unmount } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++      fireEvent.click(within(container).getByRole("button", { name: "Forgot password?" }));
++      expect(mockResetPassword).toHaveBeenCalledTimes(1);
++
++      // Back, or any other navigation, unmounts the step
++      unmount();
++      await act(async () => {
++        finishReset({});
++      });
++
++      expect(mockPush).not.toHaveBeenCalled();
++    });
++
++    // Review round 1: once the passkey is verified the page is leaving for the next step; the links
++    // must not send a reset email or move the signed-in user elsewhere.
++    test("disables both links once the passkey is verified", async () => {
++      mockCredentialsGet.mockResolvedValue({
++        id: "credential-id",
++        rawId: new ArrayBuffer(8),
++        type: "public-key",
++        response: {
++          authenticatorData: new ArrayBuffer(8),
++          clientDataJSON: new ArrayBuffer(8),
++          signature: new ArrayBuffer(8),
++          userHandle: new ArrayBuffer(8),
++        },
++      });
++      mockSendPasskey.mockResolvedValue({ redirect: "/signedin" });
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++
++      await waitFor(() => {
++        expect(mockPush).toHaveBeenCalledWith("/signedin");
++      });
++      const usePassword = within(container).getByRole("button", { name: "Use password instead" });
++      const forgot = within(container).getByRole("button", { name: "Forgot password?" });
++      await waitFor(() => {
++        expect(forgot).toBeDisabled();
++      });
++      expect(usePassword).toBeDisabled();
++
++      fireEvent.click(forgot);
++      fireEvent.click(usePassword);
++
++      expect(mockResetPassword).not.toHaveBeenCalled();
++      expect(mockPush).toHaveBeenCalledTimes(1);
++    });
++
 +    test("hides Forgot password? when no login name is known", async () => {
 +      holdPrompt();
 +
@@ -911,7 +974,7 @@ index d813e8a..0f3bf3c 100644
  
        await waitFor(() => {
          expect(mockUpdateSession).toHaveBeenCalledTimes(1);
-@@ -789,7 +1145,7 @@ describe("LoginPasskey Component", () => {
+@@ -789,7 +1208,7 @@ describe("LoginPasskey Component", () => {
        // Rerender the component
        rerender(
          <NextIntlClientProvider locale="en" messages={messages}>
