@@ -19,10 +19,13 @@ import type { Db } from '../../platform/db/db.module';
 
 /** What a change is, before the record stamps it. */
 export type NewSignInMethodChange =
-  | { kind: 'passkey_removed'; id: string }
-  | { kind: 'security_key_removed'; id: string }
-  | { kind: 'app_removed' }
+  | { kind: 'passkey_removed'; id: string; pending?: boolean }
+  | { kind: 'security_key_removed'; id: string; pending?: boolean }
+  | { kind: 'app_removed'; pending?: boolean }
   | { kind: 'app_verified' };
+
+/** A removal: recorded pending before the ZITADEL call, settled when ZITADEL answers. */
+export type NewRemoval = Exclude<NewSignInMethodChange, { kind: 'app_verified' }>;
 
 /**
  * A change the guards must see before ZITADEL's lists do. `seq` is its place in the record, given under the row lock:
@@ -63,11 +66,20 @@ export interface SignInMethods {
   otherOneTimeCodes: number;
 }
 
-/** ZITADEL's lists with the recent changes applied: removed keys gone; the app as the last app change says. */
+/**
+ * ZITADEL's lists with the recent changes applied: removed keys gone; the app as the last app change says.
+ *
+ * A removal is `pending` from just before the ZITADEL call until ZITADEL answers, and stays pending when the answer
+ * never came (a timeout, a 5xx): the method may still work. The guards count a pending removal as done
+ * (`countPending`, fail closed); what the person is shown, and the DELETE's "is it there" check, do not, so the item
+ * stays listed and a retry calls ZITADEL again.
+ */
 export function withRecentChanges(
   listed: SignInMethods,
-  changes: readonly SignInMethodChange[],
+  all: readonly SignInMethodChange[],
+  countPending = true,
 ): SignInMethods {
+  const changes = countPending ? all : all.filter((c) => !('pending' in c && c.pending === true));
   const removed = (kind: SignInMethodChange['kind']) =>
     new Set(changes.flatMap((c) => (c.kind === kind && 'id' in c ? [c.id] : [])));
   const passkeys = removed('passkey_removed');
@@ -139,6 +151,14 @@ export class SignInMethodChanges {
     });
     if (held === null || stamped === null) throw busy();
     return stamped;
+  }
+
+  /** Marks a pending removal as done: ZITADEL answered that the method is gone. */
+  async settle(zitadelUserId: string, change: SignInMethodChange): Promise<void> {
+    await this.update(zitadelUserId, (r) => ({
+      ...r,
+      changes: r.changes.map((c) => (c.seq === change.seq ? { ...c, pending: false } : c)),
+    }));
   }
 
   /** Takes back a change ZITADEL refused outright, so the method is counted again. */

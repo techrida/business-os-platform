@@ -46,10 +46,11 @@ import {
   type SignInPolicy,
   ZitadelAdminClient,
   ZitadelHttpError,
+  ZitadelNotConfiguredError,
 } from '../../platform/users/zitadel-admin.client';
 import {
   busy,
-  type NewSignInMethodChange,
+  type NewRemoval,
   SignInMethodChanges,
   type SignInMethods,
   withRecentChanges,
@@ -74,6 +75,25 @@ const PASSWORD_RULES: Readonly<Record<string, string>> = {
   'DOMAIN-ZDLwA': 'The new password needs a symbol.',
   'COMMAND-Aesh5': 'The new password must be different from the current one.',
 };
+
+/**
+ * The person's methods two ways: `shown`, what they still have as far as anyone knows (a removal whose outcome is
+ * unknown is not applied), and `guarded`, what the guards may rely on (it is).
+ */
+interface MethodViews {
+  shown: SignInMethods;
+  guarded: SignInMethods;
+}
+
+/** True when the call never reached ZITADEL, so it changed nothing there. */
+function nothingReachedZitadel(error: unknown): boolean {
+  if (error instanceof ZitadelNotConfiguredError) return true;
+  const code = (e: unknown) =>
+    typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined;
+  const cause =
+    typeof error === 'object' && error !== null && 'cause' in error ? error.cause : undefined;
+  return [code(error), code(cause)].some((c) => c === 'ECONNREFUSED' || c === 'ENOTFOUND');
+}
 
 interface Caller {
   p: Principal;
@@ -117,19 +137,19 @@ export class MySecurityService {
 
   async get(): Promise<MySecurity> {
     const c = this.caller();
-    const [methods, policy] = await Promise.all([this.methods(c.sub), this.policy(c.p)]);
+    const [{ shown, guarded }, policy] = await Promise.all([this.methods(c.sub), this.policy(c.p)]);
     return {
-      hasPassword: methods.hasPassword,
-      authenticatorApp: methods.authenticatorApp,
+      hasPassword: shown.hasPassword,
+      authenticatorApp: shown.authenticatorApp,
       authenticatorAppRemovable:
-        methods.authenticatorApp && appRemovalRefusal(methods, policy) === null,
-      passkeys: methods.passkeys.map((k) => ({
+        shown.authenticatorApp && appRemovalRefusal(guarded, policy) === null,
+      passkeys: shown.passkeys.map((k) => ({
         ...k,
-        removable: passkeyRemovalRefusal(methods, policy, k.id) === null,
+        removable: passkeyRemovalRefusal(guarded, policy, k.id) === null,
       })),
-      securityKeys: methods.securityKeys.map((k) => ({
+      securityKeys: shown.securityKeys.map((k) => ({
         ...k,
-        removable: securityKeyRemovalRefusal(methods, policy, k.id) === null,
+        removable: securityKeyRemovalRefusal(guarded, policy, k.id) === null,
       })),
       policy: {
         forceMfa: policy.forceMfa,
@@ -235,11 +255,11 @@ export class MySecurityService {
     if (replace) {
       await this.removeWith(c, {
         change: { kind: 'app_removed' },
-        check: (methods) => methods.authenticatorApp,
+        check: ({ shown }) => shown.authenticatorApp,
         call: () => this.zitadel.removeTotp(c.sub),
         meta: { method: 'authenticator_app', replaced: true },
       });
-    } else if ((await this.methods(c.sub)).authenticatorApp) {
+    } else if ((await this.methods(c.sub)).shown.authenticatorApp) {
       throw appExists();
     }
     try {
@@ -280,9 +300,9 @@ export class MySecurityService {
     const policy = await this.policy(c.p);
     await this.removeWith(c, {
       change: { kind: 'app_removed' },
-      check: (methods) => {
-        if (!methods.authenticatorApp) throw notFound();
-        refuse(appRemovalRefusal(methods, policy));
+      check: ({ shown, guarded }) => {
+        if (!shown.authenticatorApp) throw notFound();
+        refuse(appRemovalRefusal(guarded, policy));
         return true;
       },
       call: () => this.zitadel.removeTotp(c.sub),
@@ -296,11 +316,11 @@ export class MySecurityService {
     let name = '';
     await this.removeWith(c, {
       change: { kind: 'security_key_removed', id: keyId },
-      check: (methods) => {
-        const key = methods.securityKeys.find((k) => k.id === keyId);
+      check: ({ shown, guarded }) => {
+        const key = shown.securityKeys.find((k) => k.id === keyId);
         if (key === undefined) throw notFound();
         name = key.name;
-        refuse(securityKeyRemovalRefusal(methods, policy, keyId));
+        refuse(securityKeyRemovalRefusal(guarded, policy, keyId));
         return true;
       },
       call: () => this.zitadel.removeSecurityKey(c.sub, keyId),
@@ -314,11 +334,11 @@ export class MySecurityService {
     let name = '';
     await this.removeWith(c, {
       change: { kind: 'passkey_removed', id: passkeyId },
-      check: (methods) => {
-        const key = methods.passkeys.find((k) => k.id === passkeyId);
+      check: ({ shown, guarded }) => {
+        const key = shown.passkeys.find((k) => k.id === passkeyId);
         if (key === undefined) throw notFound();
         name = key.name;
-        refuse(passkeyRemovalRefusal(methods, policy, passkeyId));
+        refuse(passkeyRemovalRefusal(guarded, policy, passkeyId));
         return true;
       },
       call: () => this.zitadel.removePasskey(c.sub, passkeyId),
@@ -328,31 +348,37 @@ export class MySecurityService {
 
   /**
    * One removal under the person's lease: read the methods (ZITADEL's lists plus recent changes), run `check` (it
-   * throws a refusal, or answers false when there is nothing to remove), record the change, call ZITADEL, audit.
-   * A refusal from ZITADEL takes the change back; an unknown outcome (timeout, 5xx) keeps it, so the guards treat
-   * the method as gone until ZITADEL's lists say otherwise.
+   * throws a refusal, or answers false when there is nothing to remove), record the removal as pending, call ZITADEL,
+   * settle it, audit.
+   *   - Removed, or 404 (already gone, say by an earlier try whose answer was lost): settled, success.
+   *   - Refused outright (another 4xx), or nothing reached ZITADEL (connection refused, not configured): forgotten.
+   *   - Unknown outcome (timeout, 5xx): left pending. The guards count it as gone (fail closed); the person still sees
+   *     the method, and a retry calls ZITADEL again.
    */
   private async removeWith(
     c: Caller,
     step: {
-      change: NewSignInMethodChange;
-      check: (methods: SignInMethods) => boolean;
+      change: NewRemoval;
+      check: (methods: MethodViews) => boolean;
       call: () => Promise<void>;
       meta: Record<string, unknown> | (() => Record<string, unknown>);
     },
   ): Promise<void> {
     await this.underLease(c, async (holder) => {
       if (!step.check(await this.methods(c.sub))) return;
-      const change = await this.changes.record(c.sub, holder, step.change);
+      const change = await this.changes.record(c.sub, holder, { ...step.change, pending: true });
       try {
         await step.call();
       } catch (error) {
-        if (error instanceof ZitadelHttpError && error.status === 404) throw notFound();
-        if (error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500) {
-          await this.changes.forget(c.sub, change);
+        const alreadyGone = error instanceof ZitadelHttpError && error.status === 404;
+        if (!alreadyGone) {
+          const refused =
+            error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500;
+          if (refused || nothingReachedZitadel(error)) await this.changes.forget(c.sub, change);
+          throw this.failed(change.kind, error);
         }
-        throw this.failed(change.kind, error);
       }
+      await this.changes.settle(c.sub, change);
       await this.audited(
         c,
         'users.mfa_removed',
@@ -384,7 +410,7 @@ export class MySecurityService {
     return { p, sub: ctx().userId };
   }
 
-  private async methods(sub: string): Promise<SignInMethods> {
+  private async methods(sub: string): Promise<MethodViews> {
     try {
       const [factors, passkeys, hasPassword, recent] = await Promise.all([
         this.zitadel.listSecondFactors(sub),
@@ -392,7 +418,11 @@ export class MySecurityService {
         this.zitadel.hasPassword(sub),
         this.changes.recent(sub),
       ]);
-      return withRecentChanges({ ...factors, passkeys, hasPassword }, recent);
+      const listed = { ...factors, passkeys, hasPassword };
+      return {
+        shown: withRecentChanges(listed, recent, false),
+        guarded: withRecentChanges(listed, recent, true),
+      };
     } catch (error) {
       throw this.failed('sign-in methods read', error);
     }
