@@ -19,7 +19,7 @@ import { JwksStatus } from './jwks-status';
 
 interface Fakes {
   db: 'up' | 'down' | 'hang';
-  valkey: 'up' | 'down';
+  valkey: 'up' | 'down' | 'full';
   jwks: boolean;
 }
 
@@ -48,17 +48,22 @@ describe('health', () => {
         connection: {
           client: Promise.resolve({
             ping: () =>
-              fakes.valkey === 'up'
+              fakes.valkey !== 'down'
                 ? Promise.resolve('PONG')
                 : Promise.reject(new Error('ECONNREFUSED')),
             set: (key: string, value: string, nx: 'NX') => {
+              if (fakes.valkey === 'full') {
+                return Promise.reject(
+                  new Error("OOM command not allowed when used memory > 'maxmemory'"),
+                );
+              }
               if (fakes.valkey !== 'up') return Promise.reject(new Error('ECONNREFUSED'));
               if (nx !== 'NX' || valkeyKeys.has(key)) return Promise.resolve(null);
               valkeyKeys.set(key, value);
               return Promise.resolve('OK');
             },
             get: (key: string) =>
-              fakes.valkey === 'up'
+              fakes.valkey !== 'down'
                 ? Promise.resolve(valkeyKeys.get(key) ?? null)
                 : Promise.reject(new Error('ECONNREFUSED')),
           }),
@@ -115,6 +120,15 @@ describe('health', () => {
       await start({ db: 'down', valkey: 'up', jwks: true })
     ).getHttpServer() as Server;
     const res = await request(server).get('/health/ready').expect(503);
+    expect(res.body).toMatchObject({ info: { valkey: { instance: 'existing-id' } } });
+  });
+
+  it('ready stays up on a Valkey at its memory limit once the instance id exists (it only reads then)', async () => {
+    valkeyKeys.set(VALKEY_INSTANCE_KEY, 'existing-id');
+    const server = (
+      await start({ db: 'up', valkey: 'full', jwks: true })
+    ).getHttpServer() as Server;
+    const res = await request(server).get('/health/ready').expect(200);
     expect(res.body).toMatchObject({ info: { valkey: { instance: 'existing-id' } } });
   });
 
