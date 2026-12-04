@@ -425,6 +425,62 @@ describe('passkeys', () => {
   });
 });
 
+describe('a removal whose outcome is unknown (R1)', () => {
+  const timeout = () => new Error('ZITADEL /x timed out after 10 s');
+
+  it('GET still lists the key, and a retry calls ZITADEL again and ends removed', async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.failNextWrite = timeout();
+    expect(await outcome(as(() => service.removePasskey('p-1')))).toBe('503 unavailable');
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      passkeys: [
+        { ...key('p-1'), removable: true },
+        { ...key('p-2'), removable: true },
+      ],
+    });
+    await as(() => service.removePasskey('p-1'));
+    expect(zitadel.securityCalls).toEqual([`RemovePasskey:${sub}:p-1`]);
+    expect(zitadel.methods.get(sub)?.passkeys).toEqual([key('p-2')]);
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      passkeys: [key('p-2')].map((k) => ({ ...k, removable: true })),
+    });
+  });
+
+  it('the same for the authenticator app', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    zitadel.failNextWrite = timeout();
+    expect(await outcome(as(() => service.removeAuthenticatorApp()))).toBe('503 unavailable');
+    await expect(as(() => service.get())).resolves.toMatchObject({ authenticatorApp: true });
+    await as(() => service.removeAuthenticatorApp());
+    expect(zitadel.securityCalls).toEqual([`RemoveTOTP:${sub}`]);
+    await expect(as(() => service.get())).resolves.toMatchObject({ authenticatorApp: false });
+  });
+
+  it('a 404 from ZITADEL means already gone: success, and the key stays hidden while ZITADEL lags', async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.startLag();
+    zitadel.methods.get(sub)!.passkeys = [key('p-2')];
+    await as(() => service.removePasskey('p-1'));
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      passkeys: [{ ...key('p-2'), removable: true }],
+    });
+    expect((await audits('users.mfa_removed')).map((r) => r.meta)).toEqual([
+      { method: 'passkey', name: key('p-1').name },
+    ]);
+  });
+
+  it('a refused connection reached nothing, so it records nothing', async () => {
+    zitadel.methods.get(sub)!.password = null;
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.failNextWrite = Object.assign(new TypeError('fetch failed'), {
+      cause: { code: 'ECONNREFUSED' },
+    });
+    expect(await outcome(as(() => service.removePasskey('p-1')))).toBe('503 unavailable');
+    await as(() => service.removePasskey('p-2'));
+    expect(zitadel.methods.get(sub)?.passkeys).toEqual([key('p-1')]);
+  });
+});
+
 describe('two removes at once', () => {
   it('cannot both pass the second-step guard: one is removed, the other refused', async () => {
     zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
