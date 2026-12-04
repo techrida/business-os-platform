@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { click, mountForm, submit } from '@/test/form-interactions';
@@ -133,5 +136,22 @@ describe('a yes/no setting', () => {
     expect(line?.getAttribute('role')).toBe('alert');
     expect(line?.textContent).toBe('Change this setting while working in the main company.');
     expect(box?.getAttribute('aria-describedby')?.split(' ')).toContain(line?.id);
+  });
+
+  it('reserves the height of the message line, so an error never moves the Save button (UIP-FORM-010)', async () => {
+    mounted = await mountForm(
+      <SettingsForm section="users" fields={[spec(true)]}>
+        <SettingCard section="users" title="Profiles" fields={[spec(true)]} />
+      </SettingsForm>,
+    );
+    const box = document.querySelector<HTMLButtonElement>('button[role="checkbox"]');
+    const line = document.getElementById(`${box?.id}-error`);
+    expect(line?.className).toMatch(/messageLine/);
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/app/(app)/settings/_components/settings.module.css'),
+      'utf8',
+    );
+    const rule = css.match(/(?:^|\n)\.messageLine(?:,[^{]*)?\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/min-height: var\(--line-height-caption\)/);
   });
 });
