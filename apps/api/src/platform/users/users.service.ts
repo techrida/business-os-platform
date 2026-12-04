@@ -29,11 +29,12 @@ import {
   isDefiniteRefusal,
   withFounderRemovalLease,
 } from './identity-reconcile';
-import { type IdpOrgRow, type ListedUsers, UsersStore } from './users.store';
+import { type IdpOrgRow, type ListedUsers, type UserRow, UsersStore } from './users.store';
 import {
   ZitadelAdminClient,
   ZitadelHttpError,
   ZitadelNotConfiguredError,
+  type MirroredStatus,
   type ZitadelUser,
 } from './zitadel-admin.client';
 
@@ -74,6 +75,33 @@ async function identityCall<T>(call: () => Promise<T>): Promise<T> {
     }
     throw new ServiceUnavailableException('The sign-in service did not answer. Try again.');
   }
+}
+
+/** A two-step reset needs a person who signed up and is not deactivated; a locked person is allowed. */
+function assertSignedUpAndNotDeactivated(status: MirroredStatus | null, locked: boolean): void {
+  if (status === 'invited') {
+    throw new ConflictException('This user has not accepted their invitation yet');
+  }
+  if (status === 'inactive' && !locked) throw new ConflictException('This user is deactivated');
+}
+
+/** The mirror row a two-step reset may touch: a visible staff user of the tenant (404), not the caller (409). */
+function assertTwoStepResettable(
+  user: UserRow | null,
+  staffIdpOrgId: string,
+  actor: Actor,
+): asserts user is UserRow {
+  // A hidden row (a service user, the first-instance admin) is not in the directory, so it is not found either.
+  if (!user || user.idpOrgId !== staffIdpOrgId || user.hiddenReason != null) {
+    throw new NotFoundException('User not found');
+  }
+  if (user.id === actor.id) {
+    throw new ConflictException({
+      code: 'own_account',
+      message: 'You cannot reset your own two-step sign-in.',
+    });
+  }
+  assertSignedUpAndNotDeactivated(user.status, Boolean(user.lockReason));
 }
 
 @Injectable()
@@ -247,9 +275,10 @@ export class UsersService extends UserDirectory {
    * passkey and ends their sessions, so they set it up again at their next sign-in. Their status and roles stay.
    *   (A) short READ_ONLY tx: the caller's live grant, then the person: a visible staff user of the tenant (404), not
    *       the caller (409), not invited or deactivated (409; a locked person is allowed).
-   *   (B) ZITADEL reads, no tx open: the same user in the staff org and human (404), and a password or identity-provider
-   *       sign-in left once the passkeys are gone (409 no_password).
-   *   (C) short tx: the live grant again, then the request audit, committed before any ZITADEL write.
+   *   (B) ZITADEL reads, no tx open: the same user in the staff org and human (404), not invited or deactivated there
+   *       (409), and a password or identity-provider sign-in left once the passkeys are gone (409 no_password).
+   *   (C) short tx: the live grant again, the person re-read with the guards of (A), then the request audit, committed
+   *       before any ZITADEL write.
    *   (D) ZITADEL removes, no tx open; then a short tx audits what was removed.
    * A retry after a failure in (D) finishes the job: the client treats a factor already gone as removed.
    */
@@ -267,22 +296,8 @@ export class UsersService extends UserDirectory {
         if (assertAccess) await assertAccess(tx);
         const found = await this.store.staffIdpOrgOf(scope.tenantId, tx);
         const user = await this.store.findById(tx, scope, userId);
-        // A hidden row (a service user, the first-instance admin) is not in the directory, so it is not found either.
-        if (!found || !user || user.idpOrgId !== found.idpOrgId || user.hiddenReason != null) {
-          throw new NotFoundException('User not found');
-        }
-        if (user.id === actor.id) {
-          throw new ConflictException({
-            code: 'own_account',
-            message: 'You cannot reset your own two-step sign-in.',
-          });
-        }
-        if (user.status === 'invited') {
-          throw new ConflictException('This user has not accepted their invitation yet');
-        }
-        if (user.status === 'inactive' && !user.lockReason) {
-          throw new ConflictException('This user is deactivated');
-        }
+        if (!found) throw new NotFoundException('User not found');
+        assertTwoStepResettable(user, found.idpOrgId, actor);
         return { target: user, org: found };
       },
       READ_ONLY,
@@ -292,6 +307,8 @@ export class UsersService extends UserDirectory {
     if (!live || live.orgId !== org.zitadelOrgId || live.machine === true) {
       throw new NotFoundException('User not found');
     }
+    // The mirror can lag ZITADEL: a person it already holds deactivated or invited is refused too.
+    assertSignedUpAndNotDeactivated(live.status, live.locked === true);
     const methods = await identityCall(() =>
       this.zitadel.authenticationMethodTypes(target.zitadelUserId),
     );
@@ -311,6 +328,8 @@ export class UsersService extends UserDirectory {
     // The request is recorded before ZITADEL changes anything, so it stays on record if the removes fail.
     await withTx(this.db, scope, actor, async (tx) => {
       if (assertAccess) await assertAccess(tx);
+      // The person may have been deactivated or removed from the directory while ZITADEL was being read.
+      assertTwoStepResettable(await this.store.findById(tx, scope, userId), org.idpOrgId, actor);
       await this.audit.record(tx, {
         action: 'users.two_step_reset_requested',
         entityType: 'users',
