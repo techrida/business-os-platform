@@ -58,6 +58,7 @@ const ORIGIN = 'https://app.test';
 const ENV = {
   OIDC_ISSUER: 'https://auth.test',
   OIDC_CLIENT_ID: 'client-123',
+  OIDC_CLIENT_SECRET: 'client-secret',
   OIDC_REDIRECT_URI: `${ORIGIN}/auth/callback`,
   OIDC_AUDIENCE: 'proj-42',
   PORTAL_PUBLIC_URL: ORIGIN,

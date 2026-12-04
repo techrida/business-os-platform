@@ -26,6 +26,7 @@ let sessionRedis: Redis;
 const ENV = {
   OIDC_ISSUER: 'https://auth.localhost',
   OIDC_CLIENT_ID: 'client-123',
+  OIDC_CLIENT_SECRET: 'client-secret',
   OIDC_REDIRECT_URI: 'https://app.localhost/auth/callback',
   OIDC_AUDIENCE: 'project-1',
   WORKSPACE_PUBLIC_URL: 'https://app.localhost',

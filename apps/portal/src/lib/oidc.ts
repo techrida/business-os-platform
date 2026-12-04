@@ -23,10 +23,11 @@ import { onClientError, safeReturnTo, VALKEY_CLIENT_OPTIONS, whenReady } from '.
  *
  * OIDC against ZITADEL with openid-client v6 (functional API).
  *
- * The portal is a public client with its own ZITADEL app (not the workspace one): Authorization
- * Code + PKCE (S256), no client secret, so client authentication is `None()`. State, nonce and
- * the PKCE verifier stay server-side in Valkey; the browser only carries `state` through the
- * redirect.
+ * The portal is a confidential client with its own ZITADEL app (not the workspace one):
+ * Authorization Code + PKCE (S256), and the code exchange and every refresh send
+ * OIDC_CLIENT_SECRET (client secret basic). A refresh token taken outside this server is useless
+ * without that secret. State, nonce and the PKCE verifier stay server-side in Valkey; the browser
+ * only carries `state` through the redirect.
  *
  * PKCE does not tie a login to a browser: anyone holding a valid `code&state` link could finish
  * it, so an attacker could send a victim their own callback link and sign the victim into the
@@ -230,7 +231,7 @@ export function getOidcConfig(): Promise<client.Configuration> {
         new URL(env.OIDC_ISSUER),
         env.OIDC_CLIENT_ID,
         undefined,
-        client.None(),
+        client.ClientSecretBasic(env.OIDC_CLIENT_SECRET),
       );
     })();
     configPromise = pending;

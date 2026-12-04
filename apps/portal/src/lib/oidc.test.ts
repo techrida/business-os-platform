@@ -49,6 +49,7 @@ const RedisMock = createRequire(import.meta.url)('ioredis-mock') as new () => Re
 const ENV = {
   OIDC_ISSUER: 'https://auth.test',
   OIDC_CLIENT_ID: 'client-123',
+  OIDC_CLIENT_SECRET: 'client-secret-7Hq2',
   OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
   OIDC_AUDIENCE: 'proj-42',
   PORTAL_PUBLIC_URL: 'https://app.test',
@@ -179,7 +180,7 @@ describe('getOidcConfig', () => {
     expect(client.discovery).not.toHaveBeenCalled();
   });
 
-  it('discovers once from the issuer as a public client and caches the result', async () => {
+  it('discovers once from the issuer as a confidential client and caches the result', async () => {
     const [a, b] = await Promise.all([getOidcConfig(), getOidcConfig()]);
     await getOidcConfig();
     expect(a).toBe(config);
@@ -189,7 +190,7 @@ describe('getOidcConfig', () => {
     expect(issuer?.href).toBe('https://auth.test/');
     expect(clientId).toBe('client-123');
     expect(metadata).toBeUndefined();
-    expect(typeof auth).toBe('function'); // None(): no client secret
+    expect(typeof auth).toBe('function');
   });
 
   it('does not cache a failed discovery', async () => {

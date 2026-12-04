@@ -8,6 +8,7 @@ const KEY_32 = Buffer.alloc(32, 7).toString('base64');
 const VALID = {
   OIDC_ISSUER: 'https://auth.test',
   OIDC_CLIENT_ID: 'client-123',
+  OIDC_CLIENT_SECRET: 'client-secret-7Hq2',
   OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
   OIDC_AUDIENCE: 'project-1',
   WORKSPACE_PUBLIC_URL: 'https://app.test',
