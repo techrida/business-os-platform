@@ -264,6 +264,7 @@ describe('POST /v1/customers/:id/portal-access', () => {
       new SqlUsersStore(db),
       zitadel as unknown as ZitadelAdminClient,
       queue,
+      new FakeSignOutMarks(),
     );
     const me = await mirror.resolve({
       zitadelUserId: user!.zitadel_user_id,

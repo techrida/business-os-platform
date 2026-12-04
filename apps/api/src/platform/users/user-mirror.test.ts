@@ -19,6 +19,7 @@ import { lockoutPinnedCursor, REOPEN_INVITES_DONE, type UsersSyncData } from './
 import {
   CUST_IDP,
   CUST_ZORG,
+  FakeSignOutMarks,
   FakeUsersStore,
   FakeZitadel,
   STAFF_IDP,
@@ -36,6 +37,7 @@ let zitadel: FakeZitadel;
 let queue: ReturnType<typeof fakeQueue>;
 let db: ReturnType<typeof fakeDb>;
 let mirror: UserMirror;
+let signOuts: FakeSignOutMarks;
 const scope = { tenantId: TENANT, organizationId: STAFF_ORG };
 const tx = {} as DbTransaction;
 
@@ -44,7 +46,14 @@ beforeEach(() => {
   zitadel = new FakeZitadel();
   queue = fakeQueue();
   db = fakeDb();
-  mirror = new UserMirror(db, store, zitadel.asClient(), queue as unknown as Queue<UsersSyncData>);
+  signOuts = new FakeSignOutMarks();
+  mirror = new UserMirror(
+    db,
+    store,
+    zitadel.asClient(),
+    queue as unknown as Queue<UsersSyncData>,
+    signOuts,
+  );
 });
 
 describe('UserMirror.syncUser', () => {
@@ -1200,7 +1209,7 @@ describe('UserMirror mirrors ZITADEL locks as a timed lock (F1-Q4)', () => {
     const unlockUser = vi.fn(() => Promise.resolve());
     const client = Object.assign(zitadel, { unlockUser }).asClient();
     const audit = { record: vi.fn(() => Promise.resolve()) } as unknown as AuditService;
-    const expiry = new UserLocks(db, store, client, audit);
+    const expiry = new UserLocks(db, store, client, audit, new FakeSignOutMarks());
 
     await mirror.reconcile();
     const result = await expiry.expire(new Date(Date.now() + 2 * 3_600_000));
@@ -1598,3 +1607,4 @@ describe('R6C1: identity lease follow-ups', () => {
     expect(store.founderLeases.has(TENANT)).toBe(false);
   }, 15_000);
 });
+

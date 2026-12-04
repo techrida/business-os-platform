@@ -48,6 +48,7 @@ import { type Actor, systemActor, type TxScope, withTx } from '../../platform/db
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { UserMirror } from '../../platform/users/user-mirror';
 import type { UsersSyncData } from '../../platform/users/users.constants';
+import { FakeSignOutMarks } from '../../platform/users/users.fakes';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import type { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
 import { lockAccessRevision } from '../access-settings/access-revision';
@@ -674,6 +675,7 @@ describe('Retiring a department with invited members', () => {
       new SqlUsersStore(db),
       {} as unknown as ZitadelAdminClient,
       { add: () => Promise.resolve() } as unknown as Queue<UsersSyncData>,
+      new FakeSignOutMarks(),
     );
   }
 

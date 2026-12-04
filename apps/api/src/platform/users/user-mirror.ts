@@ -46,6 +46,7 @@ import {
   type SettleOutstandingRemoval,
   withFounderRemovalLease,
 } from './identity-reconcile';
+import { SignOutMarks, signOutAfterClose } from './sign-out-marks';
 import {
   lockoutPinnedCursor,
   REOPEN_INVITES_DONE,
@@ -220,6 +221,18 @@ export async function holdsFounder(
   return founders.some((f) => f.userId === userId);
 }
 
+/**
+ * Whether writing `next` over `seen` takes an active person's access away (PROD-U40): ZITADEL deactivated or locked
+ * them (the console, or an app action whose own write was lost). Then their workspace and portal sessions end too. A
+ * lock ZITADEL set after failed sign-ins does not count: ending the real person's sessions would hand a password guesser
+ * a way to sign anyone out (the same rule as UserLocks).
+ */
+function closesAccess(seen: UserRow | null, next: NextState): boolean {
+  return (
+    seen?.status === 'active' && next.status !== 'active' && next.lock?.reason !== 'failed_sign_ins'
+  );
+}
+
 @Injectable()
 export class UserMirror implements OnApplicationShutdown {
   private readonly logger = new Logger(UserMirror.name);
@@ -231,9 +244,10 @@ export class UserMirror implements OnApplicationShutdown {
     private readonly store: UsersStore,
     private readonly zitadel: ZitadelAdminClient,
     @InjectQueue(USERS_QUEUE) private readonly queue: Queue<UsersSyncData>,
+    private readonly signOuts: SignOutMarks,
   ) {
     this.audit = new AuditService(db);
-    this.reconciler = new IdentityReconciler(db, store, zitadel, this.audit);
+    this.reconciler = new IdentityReconciler(db, store, zitadel, this.audit, signOuts);
   }
 
   /** Frees the tenant leases this process holds (see releaseHeldFounderLeases), so a restart does not wait out the TTL. */
@@ -1061,7 +1075,10 @@ export class UserMirror implements OnApplicationShutdown {
         },
         LOCKS_USER_ROW,
       );
-      if (changed !== null) return changed;
+      if (changed !== null) {
+        if (closesAccess(seen, next)) await signOutAfterClose(this.signOuts, read.id, this.logger);
+        return changed;
+      }
       if (attempt >= APPLY_ATTEMPTS) throw new UserSyncContendedError(read.id);
     }
   }
@@ -1377,6 +1394,7 @@ export class UserMirror implements OnApplicationShutdown {
       },
       LOCKS_USER_ROW,
     );
+    await signOutAfterClose(this.signOuts, user.zitadelUserId, this.logger);
   }
 
   /** The tenant's staff IdP org: invites are created and grants are set there. */

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { signOutMarkKey } from '@bos/contracts';
 import {
   Injectable,
+  type Logger,
   type OnApplicationShutdown,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -37,6 +38,23 @@ export async function signOutBeforeReopen(
     throw new ServiceUnavailableException(
       'Their old sessions could not be ended, so they were not reopened. Try again.',
     );
+  }
+}
+
+/**
+ * Signs the person out everywhere once their access is already gone (the row is closed, so the API refuses them), so an
+ * open browser lands on sign-in instead of a page refused piece by piece. Best effort: a failure is logged, never
+ * thrown.
+ */
+export async function signOutAfterClose(
+  signOuts: SignOutMarks,
+  zitadelUserId: string,
+  logger: Pick<Logger, 'warn'>,
+): Promise<void> {
+  try {
+    await signOuts.signOutEverywhere(zitadelUserId);
+  } catch {
+    logger.warn('Ending the sessions of a person whose access was removed failed');
   }
 }
 

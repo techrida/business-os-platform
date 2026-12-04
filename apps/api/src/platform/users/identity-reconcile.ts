@@ -26,6 +26,7 @@ import {
   runOutsideOperationDeadline,
   runWithOperationDeadline,
 } from './operation-deadline';
+import { type SignOutMarks, signOutAfterClose } from './sign-out-marks';
 import type { PendingFounderRemoval, UserLock, UsersStore } from './users.store';
 import {
   type ZitadelAdminClient,
@@ -94,13 +95,23 @@ export class IdentityReconciler {
     private readonly store: UsersStore,
     private readonly zitadel: CloseOnlyIdentity,
     private readonly audit: AuditService,
+    private readonly signOuts: SignOutMarks,
   ) {}
 
   /**
-   * Closes and flags the person in the database, then tries one remote close, then audits both separately. The remote
-   * close runs even when the local write failed. Never throws.
+   * Closes and flags the person in the database, then tries one remote close, then audits both separately, then signs
+   * them out of every workspace and portal session (best effort, also when a step before failed: ending sessions of a
+   * person being shut out is never wrong). The remote close runs even when the local write failed. Never throws.
    */
   async denyAfterFailure(scope: TxScope, actor: Actor, spec: DenySpec): Promise<void> {
+    try {
+      await this.closeFlagAndRecord(scope, actor, spec);
+    } finally {
+      await signOutAfterClose(this.signOuts, spec.zitadelUserId, this.logger);
+    }
+  }
+
+  private async closeFlagAndRecord(scope: TxScope, actor: Actor, spec: DenySpec): Promise<void> {
     let local: {
       id: string;
       before: Record<string, unknown>;
@@ -256,6 +267,7 @@ export class IdentityReconciler {
       AFTER_ACCESS_LOCK,
     );
     if (local) {
+      await signOutAfterClose(this.signOuts, removal.zitadelUserId, this.logger);
       await this.record(scope, actor, IDENTITY_REVIEW_REQUIRED, local.id, {
         reason: `users.${removal.intent}:lease_taken_over`,
         decision,

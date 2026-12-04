@@ -623,7 +623,7 @@ describe('Accountant and Finance notices on acceptance (S4: a drafted order, pen
     // The real directory chain, so the role lookup reads app.user_roles; ZITADEL and audit are never reached.
     const store = new SqlUsersStore(db);
     const directory = new UsersService(
-      new UserMirror(db, store, {} as never, {} as never),
+      new UserMirror(db, store, {} as never, {} as never, new FakeSignOutMarks()),
       store,
       {} as never,
       db,
