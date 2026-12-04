@@ -98,6 +98,24 @@
   white-space: nowrap;
 }
 
+/* Below a wide screen the navigation needs the room: the button keeps the picture, and the name stays its
+   accessible name (hidden visually only, like .sr-only). */
+@media (max-width: 1279px) {
+  .accountName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .account {
+    padding: 4px;
+  }
+}
+
 /* Phones: the brand name already says where you are; drop the label before anything wraps. */
 @media (max-width: 420px) {
   .label {
@@ -106,10 +124,6 @@
 
   .bar {
     flex-wrap: wrap;
-  }
-
-  .accountName {
-    display: none;
   }
 
   .nav {
