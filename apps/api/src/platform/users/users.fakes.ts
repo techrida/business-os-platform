@@ -640,9 +640,9 @@ export class FakeZitadel {
   signInPolicy(): Promise<SignInPolicy> {
     return Promise.resolve({ ...this.policy });
   }
-  addKeyPageUrl(kind: 'passkey' | 'u2f', loginName: string, orgId: string): string {
-    const query = new URLSearchParams({ loginName, organization: orgId });
-    return `https://auth.test/ui/v2/login/${kind}/set?${query.toString()}`;
+  loginNames = new Map<string, string>();
+  preferredLoginName(id: string): Promise<string | null> {
+    return Promise.resolve(this.loginNames.get(id) ?? null);
   }
   async changePassword(id: string, current: string, next: string): Promise<void> {
     await Promise.resolve();

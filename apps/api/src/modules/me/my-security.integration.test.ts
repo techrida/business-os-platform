@@ -15,15 +15,14 @@ import {
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
+import type { AppConfig } from '../../platform/config/config';
 import type { Db } from '../../platform/db/db.module';
-import { systemActor, withTx } from '../../platform/db/tx';
 import {
   bindIdentity,
   bindPrincipal,
@@ -48,7 +47,7 @@ let t: Tenant;
 let zitadelOrgId: string;
 let userId: string;
 let sub: string;
-let email: string;
+let loginName: string;
 
 function staff(orgKind: Principal['orgKind'] = 'staff', role: RoleKey = 'sales'): Principal {
   return {
@@ -103,6 +102,9 @@ async function audits(action: string) {
   return rows;
 }
 
+const keyPageQuery = () =>
+  new URLSearchParams({ loginName, organization: zitadelOrgId }).toString();
+
 const key = (id: string) => ({ id, name: ` Linux, Chrome ${id}` });
 
 beforeAll(async () => {
@@ -126,16 +128,14 @@ afterAll(async () => {
 
 beforeEach(async () => {
   ({ userId } = await createStaffUser(appPool, { ...t }));
-  const { rows } = await ownerPool.query<{ zitadel_user_id: string; email: string }>(
-    'SELECT zitadel_user_id, email FROM app.users WHERE id = $1',
+  const { rows } = await ownerPool.query<{ zitadel_user_id: string }>(
+    'SELECT zitadel_user_id FROM app.users WHERE id = $1',
     [userId],
   );
   sub = rows[0]?.zitadel_user_id ?? '';
-  email = `person-${userId.slice(0, 8)}@techrida.test`;
-  await withTx(db, t, systemActor('test'), (tx) =>
-    tx.execute(sql`UPDATE app.users SET email = ${email} WHERE id = ${userId}`),
-  );
+  loginName = `person-${userId.slice(0, 8)}@techrida.test`;
   zitadel = new FakeZitadel();
+  zitadel.loginNames.set(sub, loginName);
   zitadel.methods.set(sub, {
     ...emptySignInMethods(),
     password: 'current-pw',
@@ -146,6 +146,7 @@ beforeEach(async () => {
     zitadel.asClient(),
     new AuditService(db),
     new SqlUsersStore(db),
+    { OIDC_ISSUER: 'https://auth.bos.test' } as AppConfig,
   );
 });
 
@@ -165,8 +166,8 @@ describe('GET /v1/me/security', () => {
         securityKeysAllowed: true,
         passkeysAllowed: true,
       },
-      addPasskeyUrl: zitadel.addKeyPageUrl('passkey', email, zitadelOrgId),
-      addSecurityKeyUrl: zitadel.addKeyPageUrl('u2f', email, zitadelOrgId),
+      addPasskeyUrl: `https://auth.bos.test/ui/v2/login/passkey/set?${keyPageQuery()}`,
+      addSecurityKeyUrl: `https://auth.bos.test/ui/v2/login/u2f/set?${keyPageQuery()}`,
     });
   });
 

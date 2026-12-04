@@ -81,12 +81,6 @@ describe('ZitadelAdminClient on the internal route (ZITADEL_HOST_HEADER set)', (
     });
   });
 
-  it('links the passkey page on the public auth host, never the internal address (PROD-U34)', () => {
-    expect(client().addKeyPageUrl('passkey', 'a@x.test', 'o-1')).toBe(
-      `https://${PUBLIC_HOST}/ui/v2/login/passkey/set?loginName=a%40x.test&organization=o-1`,
-    );
-  });
-
   it('reads the login policy as the org on the internal route, with the public Host (PROD-U34)', async () => {
     reply = (res) => {
       res.writeHead(200, { 'content-type': 'application/json' });

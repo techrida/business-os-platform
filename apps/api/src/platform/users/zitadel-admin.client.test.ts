@@ -949,7 +949,7 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
 
     await expect(client().listSecondFactors('u-1')).resolves.toEqual({
       authenticatorApp: true,
-      securityKeys: [{ id: 'k-1', name: ' Linux, Chrome Headless' }],
+      securityKeys: [{ id: 'k-1', name: 'Linux, Chrome Headless' }],
       otherOneTimeCodes: 1,
     });
     expect(calls).toEqual([
@@ -971,7 +971,7 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
       status: 200,
       body: {
         result: [
-          { id: 'p-1', state: 'AUTH_FACTOR_STATE_READY', name: 'Laptop' },
+          { id: 'p-1', state: 'AUTH_FACTOR_STATE_READY', name: ' Laptop ' },
           { id: 'p-2', state: 'AUTH_FACTOR_STATE_NOT_READY', name: 'half done' },
         ],
       },
@@ -1104,17 +1104,22 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
     expect(calls).toEqual([{ path: `/zitadel.user.v2.UserService/${rpc}`, body }]);
   });
 
-  it('links the passkey and security key pages of Login V2 on the auth host, for this person and org', () => {
-    const c = new ZitadelAdminClient({
-      ZITADEL_API_URL: 'http://zitadel-api:8080',
-      ZITADEL_HOST_HEADER: 'auth.example.com',
-      ZITADEL_PROVISIONER_TOKEN: 'pat',
-    } as CoreConfig);
-    expect(c.addKeyPageUrl('passkey', 'a+b@x.test', 'o-1')).toBe(
-      'https://auth.example.com/ui/v2/login/passkey/set?loginName=a%2Bb%40x.test&organization=o-1',
-    );
-    expect(c.addKeyPageUrl('u2f', 'a@x.test', 'o-1')).toBe(
-      'https://auth.example.com/ui/v2/login/u2f/set?loginName=a%40x.test&organization=o-1',
-    );
+  it("reads the person's preferred login name, the name the Login V2 key pages take", async () => {
+    answers.push({
+      status: 200,
+      body: {
+        user: {
+          userId: 'u-1',
+          preferredLoginName: 'penny@techrida.com',
+          details: { resourceOwner: 'o-1' },
+        },
+      },
+    });
+    await expect(client().preferredLoginName('u-1')).resolves.toBe('penny@techrida.com');
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/GetUserByID', body: { userId: 'u-1' } },
+    ]);
+    answers.push({ status: 404, body: { code: 'not_found', message: 'User could not be found' } });
+    await expect(client().preferredLoginName('u-1')).resolves.toBeNull();
   });
 });
