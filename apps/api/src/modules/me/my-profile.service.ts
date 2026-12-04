@@ -8,7 +8,7 @@
 // and that change carries no `users.name_changed` row. Saves for one person run one at a time under the lease their
 // sign-in method changes use (sign-in-method-changes.ts), so two saves at once end equal in ZITADEL and here.
 //
-// `users.self_profile_edit` (on by default) is read for the request's entity, like every setting.
+// `users.self_profile_edit` (on by default) has one value per tenant, on its default entity (tenant-wide-settings.ts).
 import { randomUUID } from 'node:crypto';
 
 import { type MyProfile, MY_PROFILE_ERROR_CODES, UpdateMyNameSchema } from '@bos/contracts';
@@ -28,7 +28,7 @@ import { AuditService } from '../../platform/audit/audit.service';
 import { type Principal, principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
 import { requestTx, withTx } from '../../platform/db/tx';
-import { readSetting } from '../../platform/settings/settings.service';
+import { readSettingAt } from '../../platform/settings/tenant-wide-settings';
 import { ctx } from '../../platform/tenancy/request-context';
 import { UsersStore } from '../../platform/users/users.store';
 import { type HumanName, ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
@@ -92,7 +92,7 @@ export class MyProfileService {
       });
     }
     const { scope, actor } = requestTx();
-    if (!(await readSetting(this.db, scope, SELF_PROFILE_EDIT)).value) {
+    if (!(await readSettingAt(this.db, scope, SELF_PROFILE_EDIT)).value) {
       throw new ForbiddenException({
         code: MY_PROFILE_ERROR_CODES.profileLocked,
         message: 'Your organisation does not let people change their name.',
@@ -154,7 +154,7 @@ export class MyProfileService {
   private async assemble(p: Principal, name: HumanName | null): Promise<MyProfile> {
     const { scope, actor } = requestTx();
     const [selfEdit, row, picture] = await Promise.all([
-      readSetting(this.db, scope, SELF_PROFILE_EDIT),
+      readSettingAt(this.db, scope, SELF_PROFILE_EDIT),
       this.db
         .select({ displayName: users.displayName })
         .from(users)

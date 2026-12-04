@@ -50,7 +50,8 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { DocumentsService, type ImageHandle } from '../../platform/documents/documents.service';
 import { isTenantWideImageOwner } from '../../platform/documents/image-scope';
-import { readSetting, SettingsService } from '../../platform/settings/settings.service';
+import { SettingsService } from '../../platform/settings/settings.service';
+import { readSettingAt } from '../../platform/settings/tenant-wide-settings';
 import { measureLogo } from './logo-analysis';
 
 /** The pointer owners that are rows (the entity logo, in all three slots, is a setting). */
@@ -417,7 +418,7 @@ export class ImagesService {
       scope,
       caller.actor,
       async (tx) => {
-        const { value: selfEdit } = await readSetting(tx, scope, 'users.self_profile_edit');
+        const { value: selfEdit } = await readSettingAt(tx, scope, 'users.self_profile_edit');
         const { documentId, status } = await this.store.readPicture(tx, scope, userId);
         const usable = status !== null && USABLE_STATUSES.has(status);
         const rule = ownPictureRule(selfEdit, editsAnyonesPicture(caller.principal), usable);
@@ -585,7 +586,7 @@ export class ImagesService {
     currentId: string | null,
     next: string | null,
   ): Promise<void> {
-    const { value: selfEdit } = await readSetting(tx, scope, 'users.self_profile_edit');
+    const { value: selfEdit } = await readSettingAt(tx, scope, 'users.self_profile_edit');
     if (selfEdit) return;
     const current =
       currentId === null ? undefined : await this.store.findDocument(tx, scope, currentId);
