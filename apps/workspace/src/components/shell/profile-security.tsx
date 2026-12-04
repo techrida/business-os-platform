@@ -61,8 +61,9 @@ export function ProfileSecurity() {
   }, [apply]);
 
   /**
-   * One removal: a fresh sign-in when the API asks for one, otherwise a toast. ZITADEL's lists lag a few seconds
-   * after a write, so a success updates the list here instead of reading it again; a refusal reads it again.
+   * One removal: a fresh sign-in when the API asks for one, otherwise a toast. A success updates the list here at once,
+   * then reads it again for the `removable` flags of what is left; the API's read includes its own recent changes, so
+   * ZITADEL's lag does not bring the removed one back. A refusal reads it again too.
    */
   const remove = useCallback(
     async (path: string, done: string, removed: (data: MySecurity) => MySecurity) => {
@@ -72,6 +73,7 @@ export function ProfileSecurity() {
       } else if (result.ok) {
         toast.success(done);
         setData((current) => (current === null ? current : removed(current)));
+        reload();
       } else {
         toast.error(result.message);
         reload();
@@ -93,6 +95,8 @@ export function ProfileSecurity() {
           setData((current) =>
             current === null ? current : { ...current, authenticatorApp: true },
           );
+          // A new app can free a key that was the last second step: read the flags again.
+          reload();
         }}
         onSetupCancelled={() => {
           setSetup(null);
