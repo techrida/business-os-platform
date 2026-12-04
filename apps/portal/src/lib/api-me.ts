@@ -154,9 +154,11 @@ async function call<T>(
   const headers: Record<string, string> = {};
   if (init.body !== undefined) headers['content-type'] = 'application/json';
   if (init.idToken) headers['x-bos-id-token'] = init.idToken;
+  // The API never redirects. A redirect would carry the ID token and the access token to wherever it points.
   const res = await apiFetch(session, path, {
     method,
     headers,
+    redirect: 'error',
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
   });
   const body = await readBody(res);
