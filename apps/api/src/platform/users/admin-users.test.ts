@@ -2302,6 +2302,48 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
     expect(row.identityReviewRequired).toBe(true);
   });
 
+  it.each(['deactivate', 'lock'] as const)(
+    '%s signs the person out of every workspace and portal session (PROD-U37)',
+    async (action) => {
+      addUser(STAFF);
+      expect(await act(action, STAFF)).toBeNull();
+      expect(signOuts.signedOut).toEqual([`z-${STAFF}`]);
+    },
+  );
+
+  it('unlock and reactivate sign nobody out', async () => {
+    addUser(STAFF, { status: 'inactive', lockReason: 'admin' });
+    addUser(SECOND_FOUNDER, { status: 'inactive' });
+    expect(await act('unlock', STAFF)).toBeNull();
+    expect(await act('reactivate', SECOND_FOUNDER)).toBeNull();
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
+  it('signs nobody out on a ZITADEL refusal, and signs the person out when an outage closes them', async () => {
+    addUser(STAFF);
+    zitadel.failNextStatusCall = new ZitadelHttpError('/LockUser', 400, 'precondition');
+    expect(await act('lock', STAFF)).toBeInstanceOf(ConflictException);
+    expect(signOuts.signedOut).toEqual([]);
+
+    zitadel.failNextStatusCall = new Error('socket hang up');
+    expect(await act('lock', STAFF)).toBeInstanceOf(ServiceUnavailableException);
+    expect(signOuts.signedOut).toEqual([`z-${STAFF}`]);
+  });
+
+  it('still locks the person when their sessions cannot be ended, and logs it', async () => {
+    addUser(STAFF);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    signOuts.failNext = new Error('Command timed out');
+    expect(await act('lock', STAFF)).toBeNull();
+    expect(store.users.find((u) => u.id === STAFF)).toMatchObject({
+      status: 'inactive',
+      lockReason: 'admin',
+    });
+    expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
+      'Ending the sessions of a person whose access was removed failed',
+    );
+  });
+
   it('lists a locked person with why and until when, as the directory needs to offer Unlock (F1-Q4)', async () => {
     addUser(STAFF, { status: 'inactive', lockReason: 'failed_sign_ins' });
     addUser(SECOND_FOUNDER, { status: 'inactive', lockReason: 'admin' });
