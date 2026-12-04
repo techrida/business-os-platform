@@ -225,7 +225,7 @@ index d399ff7..55c8c35 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/actions/passkeys.test.ts b/apps/login/src/lib/actions/passkeys.test.ts
-index 72a7258..bd43d12 100644
+index 72a7258..7c6355c 100644
 --- a/apps/login/src/lib/actions/passkeys.test.ts
 +++ b/apps/login/src/lib/actions/passkeys.test.ts
 @@ -57,6 +57,13 @@ vi.mock("@/lib/server/host", () => ({
@@ -236,13 +236,13 @@ index 72a7258..bd43d12 100644
 +vi.mock("@/lib/server/setup-freshness", async () => ({
 +  ...(await vi.importActual<typeof import("@/lib/server/setup-freshness")>("@/lib/server/setup-freshness")),
 +  rememberCodeRegistration: vi.fn(),
-+  isCodeRegistration: vi.fn(async () => true),
++  codeRegistrationCredential: vi.fn(async (credential: unknown) => credential),
 +}));
 +
  vi.mock("@/lib/actions/flow", () => ({
    completeFlowOrGetUrl: vi.fn(),
  }));
-@@ -934,3 +941,86 @@ describe("recent sign-in before adding a passkey", () => {
+@@ -934,3 +941,90 @@ describe("recent sign-in before adding a passkey", () => {
      expect(zitadel.getSession).not.toHaveBeenCalled();
    });
  });
@@ -305,28 +305,32 @@ index 72a7258..bd43d12 100644
 +  });
 +
 +  test("refuses to finish a registration the code did not start, such as one started from a session", async () => {
-+    vi.mocked(freshness.isCodeRegistration).mockResolvedValue(false);
++    vi.mocked(freshness.codeRegistrationCredential).mockResolvedValue(undefined);
 +
 +    await expect(
 +      verifyPasskeyRegistration({ passkeyId: "passkey-1", passkeyName: "key", publicKeyCredential: {}, userId: "user-123" }),
 +    ).rejects.toThrow();
 +
-+    expect(freshness.isCodeRegistration).toHaveBeenCalledWith({}, "user-123");
++    expect(freshness.codeRegistrationCredential).toHaveBeenCalledWith({}, "user-123");
 +    expect(zitadel.verifyPasskeyRegistration).not.toHaveBeenCalled();
 +  });
 +
 +  test("finishes the registration the code started", async () => {
-+    vi.mocked(freshness.isCodeRegistration).mockResolvedValue(true);
++    const checked = { id: "cred-1", rawId: "cred-1", type: "public-key", response: { attestationObject: "a", clientDataJSON: "c" } };
++    vi.mocked(freshness.codeRegistrationCredential).mockResolvedValue(checked);
 +
 +    const result = await verifyPasskeyRegistration({
 +      passkeyId: "passkey-1",
 +      passkeyName: "key",
-+      publicKeyCredential: {},
++      publicKeyCredential: { ...checked, Response: { clientDataJSON: "other" } },
 +      userId: "user-123",
 +    });
 +
 +    expect(result).toMatchObject({ loginName: "max@zitadel.com" });
-+    expect(zitadel.verifyPasskeyRegistration).toHaveBeenCalled();
++    // ZITADEL gets the credential that was checked, not what the browser sent
++    expect(zitadel.verifyPasskeyRegistration).toHaveBeenCalledWith(
++      expect.objectContaining({ request: expect.objectContaining({ publicKeyCredential: checked }) }),
++    );
 +  });
 +});
 diff --git a/apps/login/src/lib/actions/verify.test.ts b/apps/login/src/lib/actions/verify.test.ts
@@ -388,7 +392,7 @@ index d9c9c61..240be93 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/server/setup-freshness.test.ts b/apps/login/src/lib/server/setup-freshness.test.ts
-index 03e3aed..66f9107 100644
+index 03e3aed..6db5c83 100644
 --- a/apps/login/src/lib/server/setup-freshness.test.ts
 +++ b/apps/login/src/lib/server/setup-freshness.test.ts
 @@ -25,13 +25,24 @@ vi.mock("@/lib/server/session", () => ({
@@ -409,7 +413,7 @@ index 03e3aed..66f9107 100644
    needsRecentSignIn,
    readSetupReturn,
 +  rememberCodeRegistration,
-+  isCodeRegistration,
++  codeRegistrationCredential,
 +  needsRecentSignInToAddFactor,
    recentSignInRefusal,
 +  recentSignInRefusalToAddFactor,
@@ -436,7 +440,7 @@ index 03e3aed..66f9107 100644
    test("setupReturnPath leaves another user's sign-in on its default way", async () => {
      mockCookies.has.mockReturnValue(true);
      mockCookies.get.mockReturnValue({ value: createSetupReturn("passkey", "user-1", "binding-1") });
-@@ -165,3 +189,238 @@ describe("setup return marker", () => {
+@@ -165,3 +189,261 @@ describe("setup return marker", () => {
      expect(loadMostRecentSession).not.toHaveBeenCalled();
    });
  });
@@ -586,8 +590,13 @@ index 03e3aed..66f9107 100644
 +  const originalSecret = process.env.ZITADEL_SESSION_COOKIE_SECRET;
 +  const jar = new Map<string, string>();
 +  const options = (challenge: string) => ({ publicKey: { challenge } });
++  const clientData = (challenge: string) =>
++    Buffer.from(JSON.stringify({ type: "webauthn.create", challenge })).toString("base64url");
 +  const credential = (challenge: string) => ({
-+    response: { clientDataJSON: Buffer.from(JSON.stringify({ type: "webauthn.create", challenge })).toString("base64url") },
++    id: "cred-1",
++    rawId: "cred-1",
++    type: "public-key",
++    response: { attestationObject: "att-1", clientDataJSON: clientData(challenge) },
 +  });
 +
 +  beforeEach(() => {
@@ -611,8 +620,8 @@ index 03e3aed..66f9107 100644
 +    await rememberCodeRegistration(options("chal-1"), "user-1");
 +    expect(setBrowserCookie).toHaveBeenCalledWith(expect.stringMatching(/^bosPasskeyCode-[0-9a-f]{16}$/), expect.any(String), 600);
 +
-+    await expect(isCodeRegistration(credential("chal-1"), "user-1")).resolves.toBe(true);
-+    await expect(isCodeRegistration(credential("chal-1"), "user-1")).resolves.toBe(false);
++    await expect(codeRegistrationCredential(credential("chal-1"), "user-1")).resolves.toBeDefined();
++    await expect(codeRegistrationCredential(credential("chal-1"), "user-1")).resolves.toBeUndefined();
 +  });
 +
 +  test.each([
@@ -622,14 +631,32 @@ index 03e3aed..66f9107 100644
 +    await rememberCodeRegistration(options("chal-1"), "user-1");
 +    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: bindingId } as any);
 +
-+    await expect(isCodeRegistration(credential(challenge), userId)).resolves.toBe(false);
++    await expect(codeRegistrationCredential(credential(challenge), userId)).resolves.toBeUndefined();
++  });
++
++  // what was checked is what ZITADEL gets: Go would also read case variants of the field names
++  test("returns only the checked fields, for the caller to forward instead of what the browser sent", async () => {
++    await rememberCodeRegistration(options("chal-1"), "user-1");
++    const sent = {
++      ...credential("chal-1"),
++      Response: { attestationObject: "att-2", clientDataJSON: clientData("chal-2") },
++      response: { ...credential("chal-1").response, ClientDataJSON: clientData("chal-2") },
++    };
++
++    await expect(codeRegistrationCredential(sent, "user-1")).resolves.toEqual(credential("chal-1"));
++  });
++
++  test("refuses a credential missing a field it would forward", async () => {
++    await rememberCodeRegistration(options("chal-1"), "user-1");
++    const { attestationObject: _dropped, ...response } = credential("chal-1").response;
++    await expect(codeRegistrationCredential({ ...credential("chal-1"), response }, "user-1")).resolves.toBeUndefined();
 +  });
 +
 +  test("works for user ids that are not cookie-name safe", async () => {
 +    await rememberCodeRegistration(options("chal-1"), "staff=7; x");
 +    const [name] = vi.mocked(setBrowserCookie).mock.calls[0];
 +    expect(name).toMatch(/^bosPasskeyCode-[0-9a-f]{16}$/);
-+    await expect(isCodeRegistration(credential("chal-1"), "staff=7; x")).resolves.toBe(true);
++    await expect(codeRegistrationCredential(credential("chal-1"), "staff=7; x")).resolves.toBeDefined();
 +  });
 +
 +  // a fresh browser gets its binding id with its first response, so two tabs started at once would hold different ones
@@ -639,7 +666,7 @@ index 03e3aed..66f9107 100644
 +    await rememberCodeRegistration(options("chal-a"), "user-a");
 +    await rememberCodeRegistration(options("chal-b"), "user-b");
 +
-+    await expect(isCodeRegistration(credential("chal-a"), "user-a")).resolves.toBe(true);
++    await expect(codeRegistrationCredential(credential("chal-a"), "user-a")).resolves.toBeDefined();
 +  });
 +
 +  // ZITADEL's Go decoder matches JSON field names case-insensitively, so client data naming the challenge twice
@@ -650,15 +677,15 @@ index 03e3aed..66f9107 100644
 +  ])("refuses client data with %s", async (_name, json) => {
 +    await rememberCodeRegistration(options("chal-1"), "user-1");
 +    const cred = { response: { clientDataJSON: Buffer.from(json).toString("base64url") } };
-+    await expect(isCodeRegistration(cred, "user-1")).resolves.toBe(false);
++    await expect(codeRegistrationCredential(cred, "user-1")).resolves.toBeUndefined();
 +  });
 +
 +  test("keeps another account's registration in the same browser", async () => {
 +    await rememberCodeRegistration(options("chal-a"), "user-a");
 +    await rememberCodeRegistration(options("chal-b"), "user-b");
 +
-+    await expect(isCodeRegistration(credential("chal-a"), "user-a")).resolves.toBe(true);
-+    await expect(isCodeRegistration(credential("chal-b"), "user-b")).resolves.toBe(true);
++    await expect(codeRegistrationCredential(credential("chal-a"), "user-a")).resolves.toBeDefined();
++    await expect(codeRegistrationCredential(credential("chal-b"), "user-b")).resolves.toBeDefined();
 +  });
 +
 +  test.each([
@@ -667,7 +694,7 @@ index 03e3aed..66f9107 100644
 +    ["for client data that is not JSON", { response: { clientDataJSON: "not-json" } }],
 +  ])("names nothing %s", async (_name, cred) => {
 +    if (cred !== undefined) await rememberCodeRegistration(options("chal-1"), "user-1");
-+    await expect(isCodeRegistration(cred ?? credential("chal-1"), "user-1")).resolves.toBe(false);
++    await expect(codeRegistrationCredential(cred ?? credential("chal-1"), "user-1")).resolves.toBeUndefined();
 +  });
 +
 +  test("writes no note for options without a challenge", async () => {
