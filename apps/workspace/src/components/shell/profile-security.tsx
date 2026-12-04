@@ -16,15 +16,16 @@ import styles from './profile-dialog.module.css';
 
 const SECOND_STEP_REQUIRED =
   'Your organisation requires a second step. Add another before removing this one.';
-const ONLY_SIGN_IN = 'This is your only way to sign in. Set a password before removing it.';
+const ONLY_SIGN_IN =
+  'This is your only way to sign in. Set a password or add another passkey first.';
 const REPLACE_WARNING =
   "Your current authenticator stops working now. If you close this before entering a code, you'll set up a new one at your next sign-in.";
 
 /**
  * The person's sign-in methods: password, authenticator app, passkeys and security keys. Read when the dialog opens
  * and again whenever the window regains focus, because passkeys and security keys are added on the sign-in pages in
- * another tab. The API is the authority on every removal; the blocked states here only explain in advance what it
- * would refuse.
+ * another tab. The API is the authority on every removal and says in advance which ones it would refuse
+ * (`removable`, `authenticatorAppRemovable`); the blocked states here only show that and explain why.
  */
 export function ProfileSecurity() {
   const [data, setData] = useState<MySecurity | null>(null);
@@ -154,10 +155,6 @@ function Methods({
   onSetupCancelled: () => void;
 }) {
   const { policy } = data;
-  const appBlocked = policy.forceMfa && data.securityKeys.length === 0;
-  const lastKeyBlocked =
-    policy.forceMfa && data.securityKeys.length === 1 && !data.authenticatorApp;
-  const lastPasskeyBlocked = data.passkeys.length === 1 && !data.hasPassword;
 
   return (
     <div className={styles.methods}>
@@ -199,7 +196,7 @@ function Methods({
                     title="Remove your authenticator app?"
                     description="You will no longer be asked for a code from it when you sign in."
                     confirmLabel="Remove app"
-                    blockedReason={appBlocked ? SECOND_STEP_REQUIRED : null}
+                    blockedReason={data.authenticatorAppRemovable ? null : SECOND_STEP_REQUIRED}
                     onConfirm={() =>
                       remove(
                         '/api/me/security/authenticator-app',
@@ -232,7 +229,7 @@ function Methods({
           noun="passkey"
           items={data.passkeys}
           addUrl={data.addPasskeyUrl}
-          blockedReason={lastPasskeyBlocked ? ONLY_SIGN_IN : null}
+          blockedReason={ONLY_SIGN_IN}
           onRemove={(item) =>
             remove(
               `/api/me/security/passkeys/${encodeURIComponent(item.id)}`,
@@ -249,7 +246,7 @@ function Methods({
           noun="security key"
           items={data.securityKeys}
           addUrl={data.addSecurityKeyUrl}
-          blockedReason={lastKeyBlocked ? SECOND_STEP_REQUIRED : null}
+          blockedReason={SECOND_STEP_REQUIRED}
           onRemove={(item) =>
             remove(
               `/api/me/security/security-keys/${encodeURIComponent(item.id)}`,
@@ -352,7 +349,8 @@ function CredentialList({
   noun: string;
   items: readonly NamedCredential[];
   addUrl: string | null;
-  blockedReason: string | null;
+  /** Why the API refuses an item it marks not `removable`: a passkey is a way in, a key a second step. */
+  blockedReason: string;
   onRemove: (item: NamedCredential) => Promise<void>;
 }) {
   return (
@@ -387,7 +385,7 @@ function CredentialList({
                   title={`Remove ${noun} “${shown}”?`}
                   description={`You can no longer sign in with this ${noun}.`}
                   confirmLabel={`Remove ${noun}`}
-                  blockedReason={blockedReason}
+                  blockedReason={item.removable ? null : blockedReason}
                   onConfirm={() => onRemove(item)}
                 />
               </li>
