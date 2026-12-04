@@ -757,11 +757,33 @@ describe('POST /v1/admin/users/:id/reset-two-step (PROD-U36)', () => {
 
   it('answers 409 identity_refused when ZITADEL refuses a remove', async () => {
     addTarget();
-    zitadel.failNextReset = new ZitadelHttpError('/RemoveU2F', 403, 'permission denied');
+    zitadel.failNextReset = new ZitadelHttpError('/RemoveU2F', 400, 'failed precondition');
     const error = await reset();
     expect(error).toBeInstanceOf(ConflictException);
     expect((error as ConflictException).getResponse()).toMatchObject({ code: 'identity_refused' });
   });
+
+  it.each([401, 403, 429])(
+    'answers 503, not a refusal, when ZITADEL answers %i, and logs only the path, status and code',
+    async (status) => {
+      addTarget();
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      zitadel.failNextReset = new ZitadelHttpError(
+        '/zitadel.user.v2.UserService/RemoveU2F',
+        status,
+        'permission_denied secret detail',
+        'permission_denied',
+      );
+
+      const error = await reset();
+
+      expect(error).toBeInstanceOf(ServiceUnavailableException);
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(lines).toEqual([
+        `ZITADEL /zitadel.user.v2.UserService/RemoveU2F answered ${status} (permission_denied)`,
+      ]);
+    },
+  );
 
   it('reports canResetTwoStep in the summary only for a company-wide grant', async () => {
     const yes = await asAdmin(['admin.users.read', 'admin.roles.write'], () =>
