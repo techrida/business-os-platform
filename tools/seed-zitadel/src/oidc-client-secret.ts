@@ -35,7 +35,10 @@ export async function ensureClientSecret(o: {
   const secret = await api.generateOidcClientSecret(projectId, app.id);
   await o.save(secret);
   if (confidential) {
-    o.changed(`generated a new client secret for OIDC app "${name}" (none was saved)`);
+    o.changed(
+      `generated a new client secret for OIDC app "${name}" (none was saved); ZITADEL refuses the old one from now: ` +
+        'recreate the workspace and portal so they send the new one',
+    );
     return;
   }
   await api.setOidcAppSecretBasic(projectId, app.id);
