@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { signOutMarkKey } from '@bos/contracts';
 import {
   Injectable,
-  type Logger,
+  Logger,
   type OnApplicationShutdown,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -61,6 +61,9 @@ export async function signOutAfterClose(
 @Injectable()
 export class ValkeySignOutMarks extends SignOutMarks implements OnApplicationShutdown {
   private readonly redis: Redis;
+  private readonly logger = new Logger('SignOutMarks');
+  /** The last error code logged, so a Valkey that stays down logs once per kind of failure, not on every retry. */
+  private lastErrorCode: string | null = null;
 
   constructor(config: CoreConfig) {
     super();
@@ -74,6 +77,22 @@ export class ValkeySignOutMarks extends SignOutMarks implements OnApplicationShu
       connectTimeout: SIGN_OUT_TIMEOUT_MS,
       commandTimeout: SIGN_OUT_TIMEOUT_MS,
       replyMapping: 'legacy',
+    });
+    // ioredis emits `error` on every failed connect and reconnect. With no listener it prints the whole error, which can
+    // carry the address; this logs the error code only.
+    this.redis.on('error', (error: unknown) => {
+      const code =
+        (error as { code?: unknown }).code !== undefined
+          ? String((error as { code?: unknown }).code)
+          : error instanceof Error
+            ? error.name
+            : 'unknown';
+      if (code === this.lastErrorCode) return;
+      this.lastErrorCode = code;
+      this.logger.warn(`Valkey client for sign-out marks failing (code=${code})`);
+    });
+    this.redis.on('ready', () => {
+      this.lastErrorCode = null;
     });
   }
 
