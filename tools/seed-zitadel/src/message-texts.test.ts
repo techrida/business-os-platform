@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BOS_MESSAGE_TEXTS,
+  EMAIL_MESSAGE_TYPES,
   LINK_FALLBACK,
   MESSAGE_ARGS,
   MESSAGE_TEXT_FIELDS,
@@ -66,6 +67,31 @@ describe('Business OS message texts', () => {
     }
     expect(BOS_MESSAGE_TEXTS.verifyemailotp.text).toContain('{{.OTP}}');
     expect(BOS_MESSAGE_TEXTS.domainclaimed.text).toContain('{{.TempUsername}}');
+  });
+});
+
+describe('link fallback', () => {
+  /** The text's own pass in ZITADEL (go-i18n, text/template): a quoted string literal prints as its contents. */
+  const firstPass = (text: string): string => text.replace(/\{\{"([^"]*)"\}\}/g, '$1');
+
+  it.each(EMAIL_MESSAGE_TYPES)('%s email ends with the button link as plain text', (type) => {
+    const text = BOS_MESSAGE_TEXTS[type].text;
+    expect(text.endsWith(` ${LINK_FALLBACK}`)).toBe(true);
+    // What the second pass sees: the button address, only when the message has one.
+    expect(firstPass(text)).toMatch(
+      / \{\{if \.URL\}\}If the button doesn't work, copy this link: \{\{\.URL\}\}\{\{end\}\}$/,
+    );
+    // No placeholder for the second pass anywhere else in the email: it would be filled from the template data.
+    for (const field of MESSAGE_TEXT_FIELDS) {
+      const value =
+        field === 'text' ? text.slice(0, -LINK_FALLBACK.length) : BOS_MESSAGE_TEXTS[type][field];
+      expect(firstPass(value), field).toBe(value);
+    }
+  });
+
+  it('is left out of the SMS-only phone confirmation, which gets no second pass', () => {
+    expect(EMAIL_MESSAGE_TYPES).not.toContain('verifyphone');
+    expect(JSON.stringify(BOS_MESSAGE_TEXTS.verifyphone)).not.toMatch(/URL|link/i);
   });
 });
 
