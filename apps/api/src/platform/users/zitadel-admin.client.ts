@@ -516,7 +516,8 @@ export class ZitadelAdminClient {
         removed.u2f > 0 ||
         removed.otpSms ||
         removed.otpEmail ||
-        removed.passkeys > 0;
+        removed.passkeys > 0 ||
+        removed.sessionsEnded > 0;
       if (anyRemoved) throw new SecondFactorsResetIncomplete({ ...removed }, error);
       throw error;
     }
@@ -552,16 +553,16 @@ export class ZitadelAdminClient {
         removed.passkeys += 1;
       }
     }
-    removed.sessionsEnded = await this.endSessions(userId);
+    await this.endSessions(userId, removed);
     return removed;
   }
 
   /**
    * Deletes every session of the user. All pages are read first, so no delete shifts a page still to be read; a list
    * that lags still shows a session just deleted, so it is never re-read to confirm. Throws when the sessions fill
-   * SESSION_PAGES_MAX pages. Answers how many deletes ZITADEL accepted.
+   * SESSION_PAGES_MAX pages. Counts each delete ZITADEL accepted into `removed.sessionsEnded` as it goes.
    */
-  private async endSessions(userId: string): Promise<number> {
+  private async endSessions(userId: string, removed: SecondFactorsRemoved): Promise<void> {
     const ids = new Set<string>();
     for (let page = 0; ; page++) {
       if (page === SESSION_PAGES_MAX) {
@@ -580,11 +581,11 @@ export class ZitadelAdminClient {
       for (const s of sessions) ids.add(s.id);
       if (sessions.length < PAGE_SIZE) break;
     }
-    let ended = 0;
     for (const id of ids) {
-      if (await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId: id })) ended += 1;
+      if (await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId: id })) {
+        removed.sessionsEnded += 1;
+      }
     }
-    return ended;
   }
 
   /**
