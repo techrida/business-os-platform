@@ -263,6 +263,27 @@ test('only api and worker read the provisioner token file', () => {
   }
 });
 
+test('each OIDC client secret file is read by its own BFF only', () => {
+  const owners = { 'zitadel-workspace.env': 'workspace', 'zitadel-portal.env': 'portal' };
+  for (const [file, doc] of Object.entries(allFiles)) {
+    for (const [name, svc] of Object.entries(doc.services ?? {})) {
+      for (const [secretFile, owner] of Object.entries(owners)) {
+        if (name === owner) continue;
+        assert.equal(
+          envFiles(svc).includes(secretFile),
+          false,
+          `${file}: ${name} reads ${secretFile}`,
+        );
+      }
+    }
+  }
+  // Both the base list and production's !override list, or a prod workspace starts without its secret.
+  for (const doc of [base, overlays['compose.prod.yaml']]) {
+    assert.ok(envFiles(service(doc, 'workspace')).includes('zitadel-workspace.env'));
+    assert.ok(envFiles(service(doc, 'portal')).includes('zitadel-portal.env'));
+  }
+});
+
 test('workspace and portal cannot see the provisioner token or signing key', () => {
   for (const [file, doc] of Object.entries(allFiles)) {
     for (const name of ['workspace', 'portal']) {
@@ -465,5 +486,18 @@ test('the CI stack script loads zitadel-api.env only inside the api and worker s
       /^\(set -a; source \.dev\/zitadel-api\.env; set \+a; .*dist\/(main|worker)\.js/,
       line,
     );
+  }
+});
+
+test('the CI stack script loads each OIDC client secret file in its own BFF only', () => {
+  const script = readFileSync(new URL('../../.github/qa/up.sh', import.meta.url), 'utf8');
+  const code = script.split(/\r?\n/).filter((l) => !/^\s*#/.test(l));
+  for (const [file, app] of [
+    ['zitadel-workspace.env', 'workspace'],
+    ['zitadel-portal.env', 'portal'],
+  ]) {
+    const lines = code.filter((l) => l.includes(file));
+    assert.ok(lines.length >= 1, `${app} must load ${file}`);
+    for (const line of lines) assert.match(line, new RegExp(`^\\(cd apps/${app} && `), line);
   }
 });

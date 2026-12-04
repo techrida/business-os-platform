@@ -1601,6 +1601,7 @@ test(
       writeFileSync(join(runtime, 'zitadel.env'), 'BOS_TEST_FROM_ZITADEL_ENV=1\n');
       writeFileSync(join(runtime, 'zitadel-api.env'), 'BOS_TEST_FROM_API_ENV=1\n');
       writeFileSync(join(runtime, 'zitadel-portal.env'), 'BOS_TEST_FROM_PORTAL_ENV=1\n');
+      writeFileSync(join(runtime, 'zitadel-workspace.env'), 'BOS_TEST_FROM_WORKSPACE_ENV=1\n');
       writeFileSync(join(runtime, 'caddy-root.crt'), '');
 
       const result = spawnSync(
@@ -1632,7 +1633,7 @@ test(
       const marks = {
         api: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_API_ENV'],
         worker: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_API_ENV'],
-        workspace: ['BOS_TEST_FROM_ZITADEL_ENV'],
+        workspace: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_WORKSPACE_ENV'],
         portal: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_PORTAL_ENV'],
         'bootstrap-prod': [],
       };
@@ -1646,6 +1647,12 @@ test(
             `${name} did not read the runtime dir env file for ${key}`,
           );
         }
+      }
+      // An OIDC client secret file reaches its own BFF only.
+      for (const [name, service] of Object.entries(services)) {
+        const env = service.environment ?? {};
+        if (name !== 'workspace') assert.equal('BOS_TEST_FROM_WORKSPACE_ENV' in env, false, name);
+        if (name !== 'portal') assert.equal('BOS_TEST_FROM_PORTAL_ENV' in env, false, name);
       }
       for (const name of ['api', 'worker']) {
         // compose escapes a literal `$` as `$$` in its output.

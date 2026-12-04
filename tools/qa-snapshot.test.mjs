@@ -33,6 +33,7 @@ test('the encrypted snapshot restores both databases, portal state, files and sa
     '.dev/zitadel.env',
     '.dev/zitadel-api.env',
     '.dev/zitadel-portal.env',
+    '.dev/zitadel-workspace.env',
     '.dev/portal-customer-admin.json',
     '.dev/portal-foreign-customer.json',
     '.dev/p5-fixture-ids.json',
