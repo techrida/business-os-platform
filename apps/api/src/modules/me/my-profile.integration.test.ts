@@ -16,9 +16,12 @@ import { randomUUID } from 'node:crypto';
 import { createStaffUser, createTenantWithEntity, organizations } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import request from 'supertest';
+import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -39,6 +42,8 @@ import {
   ZitadelNotConfiguredError,
 } from '../../platform/users/zitadel-admin.client';
 import type { ImagesService } from '../images/images.service';
+import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
+import { MyProfileController } from './my-profile.controller';
 import { MyProfileService } from './my-profile.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -360,5 +365,46 @@ describe('users.self_profile_edit has one value per tenant (F4)', () => {
       ),
     ).toBe('403 profile_locked');
     expect(zitadel.writes).toEqual([]);
+  });
+});
+
+describe('profile_locked over HTTP, through the real error filter', () => {
+  it('keeps the code instead of the plain forbidden', async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [MyProfileController],
+      providers: [{ provide: MyProfileService, useValue: service }],
+    }).compile();
+    const app = moduleRef.createNestApplication({ logger: false });
+    app.use((_req: unknown, _res: unknown, next: () => void) => {
+      const p = staff();
+      runWithRequestStore('it-my-profile-http', () => {
+        bindIdentity({
+          tenantId: p.tenantId,
+          organizationId: p.organizationId,
+          orgKind: p.orgKind,
+          partyId: p.partyId,
+          idpOrgId: p.idpOrgId,
+          userId: p.zitadelUserId,
+          roles: p.roles,
+          departmentId: p.departmentId,
+          tokenExp: Math.floor(Date.now() / 1000) + 300,
+        });
+        bindPrincipal(p);
+        next();
+      });
+    });
+    app.useGlobalFilters(new ErrorBodyFilter());
+    await app.init();
+    try {
+      await setSelfEdit(false);
+      const res = await request(app.getHttpServer() as Server)
+        .put('/v1/me/profile/name')
+        .send({ givenName: 'Penny', familyName: 'Pincher' });
+      expect(`${res.status} ${(res.body as { error?: { code?: string } }).error?.code}`).toBe(
+        '403 profile_locked',
+      );
+    } finally {
+      await app.close();
+    }
   });
 });

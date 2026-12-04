@@ -14,9 +14,12 @@ import {
 } from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { HttpException, Logger } from '@nestjs/common';
+import { HttpException, type INestApplication, Logger } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import request from 'supertest';
+import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -31,6 +34,10 @@ import {
 import { emptySignInMethods, FakeZitadel } from '../../platform/users/users.fakes';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { ZITADEL_ENDPOINTS, ZitadelHttpError } from '../../platform/users/zitadel-admin.client';
+import { JwtVerifier } from '../../platform/auth/jwt-verifier';
+import { ID_TOKEN_HEADER, STEP_UP_MAX_AGE_SECONDS } from '../../platform/auth/step-up';
+import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
+import { MySecurityController } from './my-security.controller';
 import { MySecurityService } from './my-security.service';
 import { SignInMethodChanges } from './sign-in-method-changes';
 
@@ -573,5 +580,127 @@ describe('starting an app right after removing one', () => {
     await expect(as(() => service.startAuthenticatorApp({}))).resolves.toMatchObject({
       secret: 'FAKESECRET',
     });
+  });
+});
+
+describe('the error codes over HTTP, through the real error filter', () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    // The current test's service: beforeEach builds a new one per test.
+    const current = new Proxy(
+      {},
+      {
+        get: (_t, name) => {
+          const method = (service as unknown as Record<string | symbol, unknown>)[name];
+          return typeof method === 'function'
+            ? (...args: unknown[]) => (method as (...a: unknown[]) => unknown).apply(service, args)
+            : undefined;
+        },
+      },
+    );
+    const moduleRef = await Test.createTestingModule({
+      controllers: [MySecurityController],
+      providers: [
+        { provide: MySecurityService, useValue: current },
+        {
+          provide: JwtVerifier,
+          useValue: {
+            verifyIdToken: () => Promise.resolve({ auth_time: Math.floor(Date.now() / 1000) }),
+          },
+        },
+        { provide: STEP_UP_MAX_AGE_SECONDS, useValue: 300 },
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    app.use((req: { auth?: unknown }, _res: unknown, next: () => void) => {
+      const p = staff();
+      req.auth = { userId: p.zitadelUserId };
+      runWithRequestStore('it-my-security-http', () => {
+        bindIdentity({
+          tenantId: p.tenantId,
+          organizationId: p.organizationId,
+          orgKind: p.orgKind,
+          partyId: p.partyId,
+          idpOrgId: p.idpOrgId,
+          userId: p.zitadelUserId,
+          roles: p.roles,
+          departmentId: p.departmentId,
+          tokenExp: Math.floor(Date.now() / 1000) + 300,
+        });
+        bindPrincipal(p);
+        next();
+      });
+    });
+    app.useGlobalFilters(new ErrorBodyFilter());
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  const http = () => request(app.getHttpServer() as Server);
+  const codeOf = (res: { status: number; body: { error?: { code?: string } } }) =>
+    `${res.status} ${res.body.error?.code ?? ''}`;
+
+  it('keeps every profile and security code the routes answer with', async () => {
+    zitadel.methods.get(sub)!.app = 'ready';
+    zitadel.methods.get(sub)!.password = null;
+    zitadel.methods.get(sub)!.passkeys = [key('p-1')];
+    expect(
+      codeOf(
+        await http()
+          .delete('/v1/me/security/authenticator-app')
+          .set(ID_TOKEN_HEADER, 'aaa.bbb.ccc'),
+      ),
+    ).toBe('409 last_second_factor');
+    expect(
+      codeOf(
+        await http().delete('/v1/me/security/passkeys/p-1').set(ID_TOKEN_HEADER, 'aaa.bbb.ccc'),
+      ),
+    ).toBe('409 last_sign_in_method');
+
+    zitadel.methods.get(sub)!.password = 'current-pw';
+    expect(
+      codeOf(
+        await http()
+          .post('/v1/me/security/password')
+          .send({ currentPassword: 'nope', newPassword: 'next-pw-123!' }),
+      ),
+    ).toBe('400 current_password_wrong');
+    zitadel.failNextWrite = new ZitadelHttpError(
+      ZITADEL_ENDPOINTS.setPassword,
+      400,
+      'DOMAIN-HuJf6 Password is too short',
+    );
+    expect(
+      codeOf(
+        await http()
+          .post('/v1/me/security/password')
+          .send({ currentPassword: 'current-pw', newPassword: 'x' }),
+      ),
+    ).toBe('400 password_policy');
+
+    zitadel.policy = { ...zitadel.policy, passkeysAllowed: false };
+    expect(
+      codeOf(
+        await http().post('/v1/me/security/add-key/passkey').set(ID_TOKEN_HEADER, 'aaa.bbb.ccc'),
+      ),
+    ).toBe('403 method_not_allowed');
+
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    expect(await new SignInMethodChanges(db).claim(sub, 'another-request')).toBe(true);
+    expect(
+      codeOf(
+        await http().delete('/v1/me/security/passkeys/p-1').set(ID_TOKEN_HEADER, 'aaa.bbb.ccc'),
+      ),
+    ).toBe('409 change_in_progress');
+  });
+
+  it('answers no-store on the read', async () => {
+    const res = await http().get('/v1/me/security');
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
   });
 });
