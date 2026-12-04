@@ -12,7 +12,7 @@ index ab5306f..eb18ceb 100644
  
        {identity && <div className="bos-identity">{identity}</div>}
 diff --git a/apps/login/src/lib/actions/verify.ts b/apps/login/src/lib/actions/verify.ts
-index f9c447f..47759b6 100644
+index f9c447f..3f1e3d6 100644
 --- a/apps/login/src/lib/actions/verify.ts
 +++ b/apps/login/src/lib/actions/verify.ts
 @@ -90,6 +90,13 @@ type VerifyUserByEmailCommand = {
@@ -29,12 +29,27 @@ index f9c447f..47759b6 100644
  export async function sendVerification(command: VerifyUserByEmailCommand) {
    const t = await getTranslations("verify");
    const _headers = await headers();
-@@ -98,7 +105,7 @@ export async function sendVerification(command: VerifyUserByEmailCommand) {
+@@ -98,6 +105,14 @@ export async function sendVerification(command: VerifyUserByEmailCommand) {
    const verifyResponse = command.isInvite
      ? await verifyInviteCode({ serviceConfig, userId: command.userId, verificationCode: command.code }).catch((error) => {
          logger.warn("Could not verify invite:", { error });
--        return { error: t("errors.couldNotVerifyInvite") };
-+        return { error: t(isCancelledInvite(error) ? "errors.inviteGone" : "errors.couldNotVerifyInvite") };
++        if (isCancelledInvite(error)) {
++          // the page for the link's user then says the invitation was cancelled, without the code form
++          const params = new URLSearchParams({ userId: command.userId, invite: "true" });
++          if (command.organization) {
++            params.set("organization", command.organization);
++          }
++          return { redirect: `/verify?${params}` };
++        }
+         return { error: t("errors.couldNotVerifyInvite") };
        })
      : await verifyEmail({ serviceConfig, userId: command.userId, verificationCode: command.code }).catch((error) => {
-         logger.warn("Could not verify email:", { error });
+@@ -105,7 +120,7 @@ export async function sendVerification(command: VerifyUserByEmailCommand) {
+         return { error: t("errors.couldNotVerifyEmail") };
+       });
+ 
+-  if ("error" in verifyResponse) {
++  if ("error" in verifyResponse || "redirect" in verifyResponse) {
+     return verifyResponse;
+   }
+ 
