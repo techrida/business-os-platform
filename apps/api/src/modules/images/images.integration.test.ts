@@ -90,6 +90,7 @@ let fakeClamd: FakeClamd;
 let processor: ScanProcessor;
 let documents: DocumentsService;
 let settings: SettingsService;
+let images: ImagesService;
 let controller: ImagesController;
 let publicLogo: PublicLogoController;
 let httpApp: INestApplication;
@@ -171,6 +172,13 @@ async function uploadClean(
   await processor.scanVersion(call[1] as ScanJobData, true);
   return created.documentId;
 }
+
+/** The ImageCaller the controller would build for `p`. */
+const callerOf = (p: Principal) => ({
+  scope: { tenantId: p.tenantId, organizationId: p.organizationId },
+  actor: { kind: 'user' as const, id: p.userId, correlationId: 'it-images' },
+  principal: p,
+});
 
 const putAs = (p: Principal, ownerType: string, ownerId: string, body: unknown) =>
   asCaller(p, () => controller.set(ownerType, ownerId, body));
@@ -327,9 +335,8 @@ beforeAll(async () => {
     documents.registerOwner(policy);
   }
   settings = new SettingsService(db);
-  controller = new ImagesController(
-    new ImagesService(db, documents, settings, audit, drizzleImagePointers()),
-  );
+  images = new ImagesService(db, documents, settings, audit, drizzleImagePointers());
+  controller = new ImagesController(images);
 
   publicLogo = new PublicLogoController(documents);
   branding = new BrandingController(db);
@@ -1140,6 +1147,25 @@ describe('own picture while people may not change it (PROD-U34, users.self_profi
     const second = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
     expect(await avatarOf(person.userId)).toBe(second.documentId);
     expect(await removedAt(first.documentId)).toBeInstanceOf(Date);
+  });
+
+  it('ownPicture reports the rule the routes enforce: add_once, then fixed, add_once again after a refused scan', async () => {
+    const mine = () => asCaller(asPerson(), () => images.ownPicture(callerOf(asPerson())));
+    await expect(mine()).resolves.toEqual({ documentId: null, rule: 'add_once' });
+    const first = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    await expect(mine()).resolves.toEqual({ documentId: first.documentId, rule: 'fixed' });
+    await withTx(db, a, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.document_versions SET status = 'infected' WHERE document_id = ${first.documentId}`,
+      ),
+    );
+    await expect(mine()).resolves.toEqual({ documentId: first.documentId, rule: 'add_once' });
+    const founder = staff({ ...a, userId: person.userId }, 'founder', entityA2);
+    await expect(images.ownPicture(callerOf(founder))).resolves.toMatchObject({ rule: 'editable' });
+    const elsewhere = staff(person, 'sales');
+    await expect(images.ownPicture(callerOf(elsewhere))).resolves.toMatchObject({
+      rule: 'editable',
+    });
   });
 
   it('a Founder (scope all) still changes and removes the picture', async () => {
