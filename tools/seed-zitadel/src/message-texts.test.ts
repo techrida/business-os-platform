@@ -123,4 +123,16 @@ describe('brandedMessageText', () => {
     const once = brandedMessageText('invite_user', builtIn, builtIn, 'en');
     expect(brandedMessageText('invite_user', once, builtIn, 'en')).toEqual(once);
   });
+
+  it('replaces what ZITADEL seeded for that language only: the same words in another language are an edit', () => {
+    const resetBuiltIn: MessageText = { ...builtIn, subject: 'Reset password' };
+    // ZITADEL seeds this subject for German. An admin typing it into the French text has edited that text.
+    const seededGerman: MessageText = { ...resetBuiltIn, subject: 'Passwort zurücksetzen' };
+    expect(brandedMessageText('passwordreset', seededGerman, resetBuiltIn, 'de').subject).toBe(
+      BOS_MESSAGE_TEXTS.passwordreset.subject,
+    );
+    expect(brandedMessageText('passwordreset', seededGerman, resetBuiltIn, 'fr').subject).toBe(
+      'Passwort zurücksetzen',
+    );
+  });
 });
