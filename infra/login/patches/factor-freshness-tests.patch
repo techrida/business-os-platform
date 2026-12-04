@@ -204,7 +204,7 @@ index d399ff7..55c8c35 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/actions/passkeys.test.ts b/apps/login/src/lib/actions/passkeys.test.ts
-index 72a7258..d93c181 100644
+index 72a7258..531230f 100644
 --- a/apps/login/src/lib/actions/passkeys.test.ts
 +++ b/apps/login/src/lib/actions/passkeys.test.ts
 @@ -57,6 +57,13 @@ vi.mock("@/lib/server/host", () => ({
@@ -221,7 +221,7 @@ index 72a7258..d93c181 100644
  vi.mock("@/lib/actions/flow", () => ({
    completeFlowOrGetUrl: vi.fn(),
  }));
-@@ -934,3 +941,82 @@ describe("recent sign-in before adding a passkey", () => {
+@@ -934,3 +941,85 @@ describe("recent sign-in before adding a passkey", () => {
      expect(zitadel.getSession).not.toHaveBeenCalled();
    });
  });
@@ -248,7 +248,10 @@ index 72a7258..d93c181 100644
 +    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({ passkeysType: PasskeysType.ALLOWED, secondFactors: [] });
 +    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes: [1, 4] }); // password + TOTP
 +    vi.mocked(zitadel.createPasskeyRegistrationLink).mockResolvedValue({ code: { id: "code-id", code: "code" } });
-+    vi.mocked(zitadel.registerPasskey).mockResolvedValue({ passkeyId: "passkey-1", publicKeyCredentialCreationOptions: {} });
++    vi.mocked(zitadel.registerPasskey).mockResolvedValue({
++      passkeyId: "passkey-1",
++      publicKeyCredentialCreationOptions: { publicKey: { challenge: "chal-1" } },
++    });
 +    vi.mocked(zitadel.verifyPasskeyRegistration).mockResolvedValue({ details: {} });
 +    vi.mocked(zitadel.getUserByID).mockResolvedValue({ user: { userId: "user-123", preferredLoginName: "max@zitadel.com" } });
 +  });
@@ -259,7 +262,7 @@ index 72a7258..d93c181 100644
 +
 +    await registerPasskeyLink({ userId: "user-123", code: "code", codeId: "code-id" });
 +
-+    expect(freshness.rememberCodeRegistration).toHaveBeenCalledWith("passkey-1", "user-123");
++    expect(freshness.rememberCodeRegistration).toHaveBeenCalledWith({ publicKey: { challenge: "chal-1" } }, "user-123");
 +  });
 +
 +  test("a registration started from a recent session is not remembered as the code's", async () => {
@@ -286,7 +289,7 @@ index 72a7258..d93c181 100644
 +      verifyPasskeyRegistration({ passkeyId: "passkey-1", passkeyName: "key", publicKeyCredential: {}, userId: "user-123" }),
 +    ).rejects.toThrow();
 +
-+    expect(freshness.isCodeRegistration).toHaveBeenCalledWith("passkey-1", "user-123");
++    expect(freshness.isCodeRegistration).toHaveBeenCalledWith({}, "user-123");
 +    expect(zitadel.verifyPasskeyRegistration).not.toHaveBeenCalled();
 +  });
 +
@@ -363,7 +366,7 @@ index d9c9c61..240be93 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/server/setup-freshness.test.ts b/apps/login/src/lib/server/setup-freshness.test.ts
-index 03e3aed..643d0c1 100644
+index 03e3aed..55a4ee2 100644
 --- a/apps/login/src/lib/server/setup-freshness.test.ts
 +++ b/apps/login/src/lib/server/setup-freshness.test.ts
 @@ -25,13 +25,24 @@ vi.mock("@/lib/server/session", () => ({
@@ -391,7 +394,27 @@ index 03e3aed..643d0c1 100644
    SETUP_RETURN_COOKIE,
    setSetupReturnCookie,
    setupReturnPath,
-@@ -165,3 +176,155 @@ describe("setup return marker", () => {
+@@ -148,6 +159,19 @@ describe("setup return marker", () => {
+     expect(mockCookies.delete).not.toHaveBeenCalled();
+   });
+ 
++  test("setupReturnPath keeps the default way and the marker for an expired session", async () => {
++    mockCookies.has.mockReturnValue(true);
++    mockCookies.get.mockReturnValue({ value: createSetupReturn("passkey", "user-1", "binding-1") });
++    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-1" } as any);
++    vi.mocked(loadMostRecentSession).mockResolvedValue({
++      factors: { user, password: { verifiedAt: secondsAgo(10) } },
++      expirationDate: secondsAgo(1),
++    } as any);
++
++    await expect(setupReturnPath("staff@example.com", "org-1")).resolves.toBeUndefined();
++    expect(mockCookies.delete).not.toHaveBeenCalled();
++  });
++
+   test("setupReturnPath leaves another user's sign-in on its default way", async () => {
+     mockCookies.has.mockReturnValue(true);
+     mockCookies.get.mockReturnValue({ value: createSetupReturn("passkey", "user-1", "binding-1") });
+@@ -165,3 +189,198 @@ describe("setup return marker", () => {
      expect(loadMostRecentSession).not.toHaveBeenCalled();
    });
  });
@@ -419,10 +442,21 @@ index 03e3aed..643d0c1 100644
 +    ["a security key", [PASSWORD, U2F]],
 +    ["email codes", [PASSWORD, OTP_EMAIL]],
 +    ["text message codes", [PASSWORD, OTP_SMS]],
-+    ["a passkey", [PASSKEY]],
 +  ])("asks an old sign-in of an account that already has %s", async (_name, authMethodTypes) => {
 +    methods(...authMethodTypes);
 +    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1" })).resolves.toBe(true);
++  });
++
++  test("asks an old passkey sign-in: the login does not force a second factor after a passkey", async () => {
++    methods(PASSKEY);
++    const passkey = { factors: { user, webAuthN: { verifiedAt: at(400), userVerified: true } } } as any;
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: passkey, userId: "user-1" })).resolves.toBe(true);
++  });
++
++  // the login sends a password sign-in without a second factor to the forced first setup, even when a passkey exists
++  test("does not ask a password sign-in of a passkey owner during forced first setup", async () => {
++    methods(PASSWORD, PASSKEY);
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1" })).resolves.toBe(false);
 +  });
 +
 +  test("does not ask a sign-in from the last 5 minutes, and does not look the account up", async () => {
@@ -451,6 +485,13 @@ index 03e3aed..643d0c1 100644
 +    methods(PASSWORD);
 +    vi.mocked(getLoginSettings).mockResolvedValue({ forceMfa: false, forceMfaLocalOnly: false } as any);
 +    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1" })).resolves.toBe(true);
++  });
++
++  test("asks a provider sign-in when MFA is forced only for local sign-ins: the login does not force setup then", async () => {
++    methods(IDP);
++    vi.mocked(getLoginSettings).mockResolvedValue({ forceMfaLocalOnly: true } as any);
++    const provider = { factors: { user, intent: { verifiedAt: at(10) } } } as any;
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: provider, userId: "user-1" })).resolves.toBe(true);
 +  });
 +
 +  test("asks a provider-only account when MFA is not forced", async () => {
@@ -504,46 +545,71 @@ index 03e3aed..643d0c1 100644
 +});
 +
 +// Business OS (PROD-U44): the emailed passkey code's finish step only completes the registration that code started.
++// ZITADEL finishes the account's pending registration whose challenge the credential signed, so the note names that
++// challenge, one cookie per user.
 +describe("code registration marker", () => {
 +  const originalSecret = process.env.ZITADEL_SESSION_COOKIE_SECRET;
-+  let stored: string | undefined;
++  const jar = new Map<string, string>();
++  const options = (challenge: string) => ({ publicKey: { challenge } });
++  const credential = (challenge: string) => ({
++    response: { clientDataJSON: Buffer.from(JSON.stringify({ type: "webauthn.create", challenge })).toString("base64url") },
++  });
 +
 +  beforeEach(() => {
 +    vi.clearAllMocks();
++    jar.clear();
 +    process.env.ZITADEL_SESSION_COOKIE_SECRET = "a".repeat(64);
 +    vi.mocked(getOrSetBindingId).mockResolvedValue("binding-1");
 +    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: "binding-1" } as any);
-+    vi.mocked(setBrowserCookie).mockImplementation(async (_name, value) => {
-+      stored = value as string;
++    vi.mocked(setBrowserCookie).mockImplementation(async (name, value) => {
++      jar.set(name as string, value as string);
 +    });
-+    mockCookies.get.mockImplementation(() => (stored === undefined ? undefined : { value: stored }));
++    mockCookies.get.mockImplementation((name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined));
++    mockCookies.delete.mockImplementation((name: string) => jar.delete(name));
 +  });
 +
 +  afterEach(() => {
 +    process.env.ZITADEL_SESSION_COOKIE_SECRET = originalSecret;
-+    stored = undefined;
 +  });
 +
-+  test("names the registration the code started, for this user and browser, once", async () => {
-+    await rememberCodeRegistration("passkey-1", "user-1");
-+    expect(setBrowserCookie).toHaveBeenCalledWith("bosPasskeyCode", expect.any(String), 600);
++  test("names the challenge the code's registration signs, for this user and browser, once", async () => {
++    await rememberCodeRegistration(options("chal-1"), "user-1");
++    expect(setBrowserCookie).toHaveBeenCalledWith("bosPasskeyCode-user-1", expect.any(String), 600);
 +
-+    await expect(isCodeRegistration("passkey-1", "user-1")).resolves.toBe(true);
-+    expect(mockCookies.delete).toHaveBeenCalledWith("bosPasskeyCode");
++    await expect(isCodeRegistration(credential("chal-1"), "user-1")).resolves.toBe(true);
++    await expect(isCodeRegistration(credential("chal-1"), "user-1")).resolves.toBe(false);
 +  });
 +
 +  test.each([
-+    ["another registration", "passkey-2", "user-1", "binding-1"],
-+    ["another user", "passkey-1", "user-2", "binding-1"],
-+    ["another browser", "passkey-1", "user-1", "binding-2"],
-+  ])("does not name %s", async (_name, passkeyId, userId, bindingId) => {
-+    await rememberCodeRegistration("passkey-1", "user-1");
++    ["a credential for another challenge (a registration started from a session)", "chal-2", "user-1", "binding-1"],
++    ["another user", "chal-1", "user-2", "binding-1"],
++    ["another browser", "chal-1", "user-1", "binding-2"],
++  ])("does not name %s", async (_name, challenge, userId, bindingId) => {
++    await rememberCodeRegistration(options("chal-1"), "user-1");
 +    vi.mocked(getBindingIdCookie).mockResolvedValue({ value: bindingId } as any);
 +
-+    await expect(isCodeRegistration(passkeyId, userId)).resolves.toBe(false);
++    await expect(isCodeRegistration(credential(challenge), userId)).resolves.toBe(false);
 +  });
 +
-+  test("names nothing without the cookie", async () => {
-+    await expect(isCodeRegistration("passkey-1", "user-1")).resolves.toBe(false);
++  test("keeps another account's registration in the same browser", async () => {
++    await rememberCodeRegistration(options("chal-a"), "user-a");
++    await rememberCodeRegistration(options("chal-b"), "user-b");
++
++    await expect(isCodeRegistration(credential("chal-a"), "user-a")).resolves.toBe(true);
++    await expect(isCodeRegistration(credential("chal-b"), "user-b")).resolves.toBe(true);
++  });
++
++  test.each([
++    ["without the cookie", undefined],
++    ["for a credential without client data", {}],
++    ["for client data that is not JSON", { response: { clientDataJSON: "not-json" } }],
++  ])("names nothing %s", async (_name, cred) => {
++    if (cred !== undefined) await rememberCodeRegistration(options("chal-1"), "user-1");
++    await expect(isCodeRegistration(cred ?? credential("chal-1"), "user-1")).resolves.toBe(false);
++  });
++
++  test("writes no note for options without a challenge", async () => {
++    await rememberCodeRegistration({}, "user-1");
++    expect(setBrowserCookie).not.toHaveBeenCalled();
 +  });
 +});
