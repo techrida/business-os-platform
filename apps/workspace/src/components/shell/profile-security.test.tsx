@@ -15,7 +15,13 @@ vi.mock('./me-client', async (importOriginal) => ({
 }));
 // The setup flow has its own tests.
 vi.mock('./authenticator-setup', () => ({
-  AuthenticatorSetup: () => <div data-testid="authenticator-setup" />,
+  AuthenticatorSetup: (props: { onDone: () => void }) => (
+    <div data-testid="authenticator-setup">
+      <button type="button" onClick={props.onDone}>
+        Fake verified
+      </button>
+    </div>
+  ),
 }));
 
 import type { MySecurity } from '@bos/contracts';
@@ -203,6 +209,16 @@ describe('authenticator app', () => {
     expect(section().querySelector('[data-testid="authenticator-setup"]')).not.toBeNull();
   });
 
+  it('shows the app as on after the code is verified, without re-reading the lagging list', async () => {
+    await show({ authenticatorApp: false });
+    await click(button('Set up'));
+    await click(button('Fake verified'));
+    await settle();
+    expect(section().querySelector('[data-testid="authenticator-setup"]')).toBeNull();
+    expect(section().textContent).toContain('On');
+    expect(securityReads()).toHaveLength(1);
+  });
+
   it('offers no Set up when the organisation does not allow authenticator apps', async () => {
     await show({
       authenticatorApp: false,
@@ -221,7 +237,9 @@ describe('authenticator app', () => {
     await settle();
     expect(call('/api/me/security/authenticator-app')?.[1]?.method).toBe('DELETE');
     expect(seen.toast.success).toHaveBeenCalledWith('Authenticator app removed');
-    expect(securityReads().length).toBeGreaterThanOrEqual(2);
+    // ZITADEL's lists lag after a write: the row follows the removal, not an immediate re-read.
+    expect(securityReads()).toHaveLength(1);
+    expect(section().textContent).toContain('Not set up');
   });
 
   it('keeps Remove focusable but blocked, with the reason, when it is the last second step the organisation requires', async () => {
@@ -273,6 +291,21 @@ describe('authenticator app', () => {
 });
 
 describe('passkeys and security keys', () => {
+  it('drops a removed passkey from the list at once, without re-reading the lagging list', async () => {
+    await show();
+    await click(button('Remove passkey Work laptop'));
+    await click(button('Remove passkey'));
+    await settle();
+    expect(section().textContent).not.toContain('Work laptop');
+    expect(securityReads()).toHaveLength(1);
+  });
+
+  it('trims the name the browser gave a key', async () => {
+    await show({ passkeys: [{ id: 'pk-9', name: ' Linux, Chrome Headless' }] });
+    expect(button('Remove passkey Linux, Chrome Headless')).toBeTruthy();
+    expect(section().querySelector('li span')?.textContent).toBe('Linux, Chrome Headless');
+  });
+
   it('lists them by name, each with Remove, and links to add more in a new tab', async () => {
     await show();
     expect(section().textContent).toContain('Work laptop');
