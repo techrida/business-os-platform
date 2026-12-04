@@ -1,8 +1,8 @@
 diff --git a/apps/login/locales/de.json b/apps/login/locales/de.json
-index c0877ee..00f9c1a 100644
+index c0877ee..90873f5 100644
 --- a/apps/login/locales/de.json
 +++ b/apps/login/locales/de.json
-@@ -502,5 +502,10 @@
+@@ -502,5 +502,12 @@
      "heading": "Sie haben noch keinen Zugriff",
      "description": "Ihr Konto hat noch keinen Zugriff auf Business OS. Bitten Sie Ihre Administration, Ihnen eine Rolle zuzuweisen.",
      "switchAccount": "Mit einem anderen Konto anmelden"
@@ -10,14 +10,16 @@ index c0877ee..00f9c1a 100644
 +  "bosRecovery": {
 +    "usePasswordInstead": "Stattdessen Passwort verwenden",
 +    "forgotPassword": "Passwort vergessen?",
-+    "couldNotSendResetLink": "Die E-Mail zum Zurücksetzen konnte nicht gesendet werden. Bitte versuchen Sie es erneut."
++    "couldNotSendResetLink": "Die E-Mail zum Zurücksetzen konnte nicht gesendet werden. Bitte versuchen Sie es erneut.",
++    "passwordSaved": "Ihr neues Passwort ist gespeichert.",
++    "totpAfterReset": "Ihr neues Passwort ist gespeichert. Geben Sie den Code aus Ihrer Authentifizierungs-App ein, um sich anzumelden."
    }
  }
 diff --git a/apps/login/locales/en.json b/apps/login/locales/en.json
-index 7593d0d..25e3a54 100644
+index 7593d0d..a24a770 100644
 --- a/apps/login/locales/en.json
 +++ b/apps/login/locales/en.json
-@@ -503,5 +503,10 @@
+@@ -503,5 +503,12 @@
      "heading": "You don't have access yet",
      "description": "Your account doesn't have access to Business OS yet. Ask your administrator to give you a role.",
      "switchAccount": "Sign in with a different account"
@@ -25,9 +27,46 @@ index 7593d0d..25e3a54 100644
 +  "bosRecovery": {
 +    "usePasswordInstead": "Use password instead",
 +    "forgotPassword": "Forgot password?",
-+    "couldNotSendResetLink": "Could not send the reset email. Please try again."
++    "couldNotSendResetLink": "Could not send the reset email. Please try again.",
++    "passwordSaved": "Your new password is saved.",
++    "totpAfterReset": "Your new password is saved. Enter the code from your authenticator app to sign in."
    }
  }
+diff --git a/apps/login/src/app/(login)/otp/[method]/page.tsx b/apps/login/src/app/(login)/otp/[method]/page.tsx
+index a87407e..829d9ee 100644
+--- a/apps/login/src/app/(login)/otp/[method]/page.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/page.tsx
+@@ -38,9 +38,11 @@ export default async function Page(props: {
+     sessionId,
+     organization,
+     code,
++    passwordReset, // set by the new-password form after a reset; only picks the lead text
+   } = searchParams;
+ 
+   const { method } = params;
++  const afterReset = passwordReset === "true";
+ 
+   // Without a session id or login name no particular session is expected (bookmarks, bots): the most
+   // recent one is used when there is one, and a miss is not a failure worth a reason or a log line.
+@@ -67,7 +69,17 @@ export default async function Page(props: {
+         title={<Translated i18nKey="verify.title" namespace="otp" />}
+         lead={
+           <>
+-            {method === "time-based" && <Translated i18nKey="verify.totpDescription" namespace="otp" />}
++            {method === "time-based" &&
++              (afterReset ? (
++                <Translated i18nKey="totpAfterReset" namespace="bosRecovery" />
++              ) : (
++                <Translated i18nKey="verify.totpDescription" namespace="otp" />
++              ))}
++            {(method === "sms" || method === "email") && afterReset && (
++              <>
++                <Translated i18nKey="passwordSaved" namespace="bosRecovery" />{" "}
++              </>
++            )}
+             {method === "sms" && <Translated i18nKey="verify.smsDescription" namespace="otp" />}
+             {method === "email" && <Translated i18nKey="verify.emailDescription" namespace="otp" />}
+           </>
 diff --git a/apps/login/src/app/(login)/passkey/page.tsx b/apps/login/src/app/(login)/passkey/page.tsx
 index e40791b..f4c378e 100644
 --- a/apps/login/src/app/(login)/passkey/page.tsx
@@ -293,3 +332,38 @@ index 4e2fdf5..7a5c58c 100644
      </div>
    );
  }
+diff --git a/apps/login/src/components/set-password-form.tsx b/apps/login/src/components/set-password-form.tsx
+index a59c3dd..d4cbecc 100644
+--- a/apps/login/src/components/set-password-form.tsx
++++ b/apps/login/src/components/set-password-form.tsx
+@@ -21,6 +21,17 @@ import { PasswordComplexity } from "./password-complexity";
+ import { Spinner } from "./spinner";
+ import { Translated } from "./translated";
+ 
++// After a reset the new password is saved before the second factor is checked. The marker only lets
++// the code step say so; nothing decides anything from it.
++function markPasswordReset(url: string): string {
++  if (!url.startsWith("/otp/")) {
++    return url;
++  }
++  const parsed = new URL(url, "http://login.invalid");
++  parsed.searchParams.set("passwordReset", "true");
++  return parsed.pathname + parsed.search;
++}
++
+ type Inputs =
+   | {
+       code: string;
+@@ -148,7 +159,11 @@ export function SetPasswordForm({
+     });
+ 
+     setLoading(false);
+-    handleServerActionResponse(passwordResponse as any, router, setError);
++    handleServerActionResponse(
++      passwordResponse as any,
++      codeRequired ? { push: (url: string) => router.push(markPasswordReset(url)) } : router,
++      setError,
++    );
+ 
+     return;
+   }
