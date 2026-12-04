@@ -383,6 +383,7 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
+  no_password: "You don't have a password yet. Use 'Set a password' to get a link by email.",
 };
 
 /** Pulls the text out of an HttpException body: a string, `{ message: string }` or `{ message: string[] }`. */

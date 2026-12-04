@@ -207,8 +207,8 @@ export class MySecurityService {
       }
       if (detail.includes(NO_PASSWORD)) {
         throw new ConflictException({
-          code: 'conflict',
-          message: 'You have no password yet. Use "Send me a link" to set one.',
+          code: MY_PROFILE_ERROR_CODES.noPassword,
+          message: "You don't have a password yet. Use 'Set a password' to get a link by email.",
         });
       }
       const rule = Object.keys(PASSWORD_RULES).find((id) => detail.includes(id));

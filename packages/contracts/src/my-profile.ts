@@ -132,4 +132,6 @@ export const MY_PROFILE_ERROR_CODES = {
   methodNotAllowed: 'method_not_allowed',
   /** Another change to this person's sign-in methods is still running. 409. */
   changeInProgress: 'change_in_progress',
+  /** A password change by a person who has no password yet; they set one through the emailed link. 409. */
+  noPassword: 'no_password',
 } as const;
