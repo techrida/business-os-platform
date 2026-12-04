@@ -588,6 +588,7 @@ export class FakeZitadel {
   methods = new Map<string, FakeSignInMethods>();
   policy: SignInPolicy = {
     forceMfa: true,
+    passwordAllowed: true,
     authenticatorAppAllowed: true,
     securityKeysAllowed: true,
     passkeysAllowed: true,

@@ -1002,6 +1002,7 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
       status: 200,
       body: {
         policy: {
+          allowUsernamePassword: true,
           forceMfa: true,
           secondFactors: ['SECOND_FACTOR_TYPE_OTP', 'SECOND_FACTOR_TYPE_U2F'],
           multiFactors: ['MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION'],
@@ -1011,6 +1012,7 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
     });
     await expect(client().signInPolicy('o-1')).resolves.toEqual({
       forceMfa: true,
+      passwordAllowed: true,
       authenticatorAppAllowed: true,
       securityKeysAllowed: true,
       passkeysAllowed: true,
@@ -1026,10 +1028,16 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
     });
     await expect(client().signInPolicy('o-1')).resolves.toEqual({
       forceMfa: false,
+      passwordAllowed: false,
       authenticatorAppAllowed: false,
       securityKeysAllowed: false,
       passkeysAllowed: false,
     });
+  });
+
+  it('requires a second step when only forceMfaLocalOnly is on: staff sign in locally, not through an IdP', async () => {
+    answers.push({ status: 200, body: { policy: { forceMfaLocalOnly: true } } });
+    await expect(client().signInPolicy('o-1')).resolves.toMatchObject({ forceMfa: true });
   });
 
   it('changes the password with the current one, which ZITADEL checks', async () => {

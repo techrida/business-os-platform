@@ -441,3 +441,54 @@ describe('a change already running', () => {
     expect(zitadel.securityCalls).toEqual([]);
   });
 });
+
+describe('what the login policy accepts', () => {
+  it('a password counts as the way back in only while the policy allows password sign-in', async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1')];
+    zitadel.policy = { ...zitadel.policy, passwordAllowed: false };
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      passkeys: [{ ...key('p-1'), removable: false }],
+    });
+    expect(await outcome(as(() => service.removePasskey('p-1')))).toBe('409 last_sign_in_method');
+  });
+
+  it('an authenticator app the policy does not accept is not a second step that remains', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    zitadel.policy = { ...zitadel.policy, authenticatorAppAllowed: false };
+    expect(await outcome(as(() => service.removeSecurityKey('k-1')))).toBe(
+      '409 last_second_factor',
+    );
+  });
+
+  it('a security key the policy does not accept is not a second step that remains', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    zitadel.policy = { ...zitadel.policy, securityKeysAllowed: false };
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      authenticatorAppRemovable: false,
+    });
+    expect(await outcome(as(() => service.removeAuthenticatorApp()))).toBe(
+      '409 last_second_factor',
+    );
+  });
+
+  it('email and SMS codes count whatever the policy says, as Login V2 does', async () => {
+    zitadel.methods.get(sub)!.otherOneTimeCodes = 1;
+    zitadel.policy = {
+      ...zitadel.policy,
+      authenticatorAppAllowed: false,
+      securityKeysAllowed: false,
+    };
+    await as(() => service.removeAuthenticatorApp());
+    expect(zitadel.methods.get(sub)?.app).toBeNull();
+  });
+
+  it('GET reports the policy fields of the contract only', async () => {
+    const got = await as(() => service.get());
+    expect(Object.keys(got.policy).sort()).toEqual([
+      'authenticatorAppAllowed',
+      'forceMfa',
+      'passkeysAllowed',
+      'securityKeysAllowed',
+    ]);
+  });
+});
