@@ -126,7 +126,7 @@ index e40791b..f4c378e 100644
          )}
        </div>
 diff --git a/apps/login/src/components/login-passkey.tsx b/apps/login/src/components/login-passkey.tsx
-index 4e2fdf5..7a5c58c 100644
+index 4e2fdf5..f33daf8 100644
 --- a/apps/login/src/components/login-passkey.tsx
 +++ b/apps/login/src/components/login-passkey.tsx
 @@ -2,16 +2,19 @@
@@ -197,7 +197,7 @@ index 4e2fdf5..7a5c58c 100644
    const router = useRouter();
    const runAction = useSettledAction();
  
-@@ -258,6 +284,74 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -258,6 +284,75 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
      }
    }
  
@@ -208,9 +208,10 @@ index 4e2fdf5..7a5c58c 100644
 +    // Close the open passkey prompt now, not only once the next page unmounts this one.
 +    abortCeremony();
 +    const params = new URLSearchParams();
++    const passwordLoginName = loginName ?? recovery?.loginName;
 +
-+    if (loginName) {
-+      params.append("loginName", loginName);
++    if (passwordLoginName) {
++      params.append("loginName", passwordLoginName);
 +    }
 +
 +    if (sessionId) {
@@ -272,7 +273,7 @@ index 4e2fdf5..7a5c58c 100644
    return (
      <div className="bos-stack">
        {error && (
-@@ -267,35 +361,11 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -267,35 +362,11 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
          </div>
        )}
        <div className="bos-step-actions">
@@ -310,7 +311,7 @@ index 4e2fdf5..7a5c58c 100644
              data-testid="password-button"
            >
              <Translated i18nKey="verify.usePassword" namespace="passkey" />
-@@ -307,7 +377,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -307,7 +378,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
          <Button
            type="submit"
            variant={ButtonVariants.Primary}
@@ -319,7 +320,7 @@ index 4e2fdf5..7a5c58c 100644
            onClick={() => {
              runCeremony();
            }}
-@@ -316,6 +386,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -316,6 +387,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
            {loading && <Spinner className="h-5 w-5" />} <Translated i18nKey="verify.submit" namespace="passkey" />
          </Button>
        </div>
