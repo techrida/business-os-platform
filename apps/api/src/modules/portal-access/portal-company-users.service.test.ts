@@ -243,6 +243,28 @@ describe('company user management', () => {
     );
   });
 
+  it('signs a disabled colleague out of every portal session (PROD-U37)', async () => {
+    await service.update(colleague.dto.id, { status: 'disabled' });
+    expect(signOuts.signedOut).toEqual([colleague.zitadelUserId]);
+  });
+
+  it('signs nobody out for a role change alone', async () => {
+    await service.update(colleague.dto.id, { role: 'customer_admin' });
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
+  it('still disables the colleague when their sessions cannot be ended', async () => {
+    signOuts.failNext = new Error('Command timed out');
+    await service.update(colleague.dto.id, { status: 'disabled' });
+    expect(z.statusCalls).toEqual(['deactivate:z-colleague']);
+    expect(session.finishUpdate).toHaveBeenCalledWith(colleague, 'customer_user', 'inactive', [
+      {
+        action: 'portal.company_user.status_changed',
+        meta: { zitadelUserId: colleague.zitadelUserId, status: 'inactive' },
+      },
+    ]);
+  });
+
   it('enables a disabled colleague who never enrolled as invited, so their invitation can still be cancelled', async () => {
     const disabled = { ...colleague, status: 'inactive' as const };
     records = [admin, disabled];
