@@ -259,7 +259,11 @@ describe('vendor list', () => {
       ),
     );
     const out = await list({ page: '5', rows: '10' });
-    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), { limit: 10, offset: 10 });
+    expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), {
+      status: VENDOR_STATUSES.filter((s) => s !== 'archived'),
+      limit: 10,
+      offset: 10,
+    });
     expect(out).toContain('Himal Traders Pvt. Ltd.');
     expect(out).toContain('Showing 2 of 12 vendors');
     expect(out).toContain('Showing 11–12 of 12');
@@ -333,8 +337,9 @@ describe('vendor list', () => {
   });
 
   it('leaves the KPI cards out when a count fails, and keeps the list', async () => {
-    api.listVendors.mockImplementation((_s: unknown, query: { status?: string[] }) =>
-      query.status !== undefined
+    // The KPI counts ask for one row; the page itself asks for a page.
+    api.listVendors.mockImplementation((_s: unknown, query: { limit: number }) =>
+      query.limit === 1
         ? Promise.reject(apiError(500, 'internal'))
         : Promise.resolve({ items: [vendor()], total: 1 }),
     );

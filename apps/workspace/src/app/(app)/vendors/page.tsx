@@ -50,6 +50,7 @@ const LIST = {
   multi: { status: VENDOR_STATUSES, kind: VENDOR_KINDS },
   rows: { allowed: [10, DEFAULT_PAGE_SIZE, 50, 100], default: DEFAULT_PAGE_SIZE },
 } as const;
+const LISTED_BY_DEFAULT = VENDOR_STATUSES.filter((s) => s !== 'archived');
 const FILTER_LABELS = {
   status: {
     label: 'Status',
@@ -132,7 +133,8 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
     const fetchPage = () =>
       listVendors(session, {
         ...(q !== undefined ? { q } : {}),
-        ...(status.length > 0 ? { status } : {}),
+        // Archived (and discarded) vendors stay out of the list until the Archived status is picked.
+        status: status.length > 0 ? status : LISTED_BY_DEFAULT,
         ...(kind.length > 0 ? { kind } : {}),
         limit: window.limit,
         offset: window.offset,

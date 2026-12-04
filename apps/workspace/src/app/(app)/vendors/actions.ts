@@ -288,7 +288,10 @@ export async function lifecycleAction(prev: PanelState, form: FormData): Promise
   }
   revalidatePath('/vendors');
   revalidatePath(`/vendors/${o.vendorId}`);
-  return done(prev, kycFrom !== undefined ? KYC_DONE[kycFrom] : COMMAND_DONE[command]);
+  if (kycFrom !== undefined) return done(prev, KYC_DONE[kycFrom]);
+  const from = text(form, 'expectedStatus');
+  const discarded = command === 'archive' && (from === 'draft' || from === 'pending_kyc');
+  return done(prev, discarded ? 'The vendor is discarded.' : COMMAND_DONE[command]);
 }
 
 export async function proposeBankAction(

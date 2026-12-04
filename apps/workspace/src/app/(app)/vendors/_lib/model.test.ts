@@ -68,7 +68,7 @@ describe('lifecycle options', () => {
   });
   it('pending_kyc can be sent for review only once the KYB case is submitted', () => {
     const pending = (kybSubmitted: boolean | undefined, write = true) =>
-      lifecycleOptions('pending_kyc', { write, activate: true }, kybSubmitted).map((o) => o.label);
+      lifecycleOptions('pending_kyc', { write, activate: false }, kybSubmitted).map((o) => o.label);
     expect(pending(true)).toEqual(['Send for review']);
     expect(pending(false)).toEqual([]);
     // Unknown fails closed: the button would be refused by the API.

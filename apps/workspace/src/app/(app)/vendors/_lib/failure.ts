@@ -111,6 +111,12 @@ function conflict(
           'The legal name, PAN, kind and country of an approved or suspended vendor cannot be edited.',
         reload: false,
       };
+    case 'vendor_has_records':
+      return {
+        message:
+          'This vendor already has purchasing or payment records (an RFQ, quotation, order, bill or payment), so it cannot be discarded.',
+        reload: false,
+      };
     case 'vendor_not_editable':
       return { message: "A blocked or archived vendor can't be edited.", reload: false };
     case 'callback_evidence_not_clean':
