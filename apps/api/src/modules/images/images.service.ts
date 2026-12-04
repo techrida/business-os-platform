@@ -262,8 +262,9 @@ const PROFILE_LOCKED = {
   message: 'Your organisation does not let people change their picture.',
 };
 
+/** Only staff edit anyone's picture: a portal role may hold scope own at most, and a stray `all` row widens nothing. */
 function editsAnyonesPicture(p: Principal | undefined): boolean {
-  return p?.grants.get('profile.avatar.write') === 'all';
+  return p?.orgKind === 'staff' && p.grants.get('profile.avatar.write') === 'all';
 }
 
 const forbidden = () =>
