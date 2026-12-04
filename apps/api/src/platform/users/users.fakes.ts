@@ -24,7 +24,11 @@ import {
   type ZitadelEventKey,
 } from './users.store';
 import {
+  type NamedKey,
+  type SecondFactors,
+  type SignInPolicy,
   type ZitadelAdminClient,
+  ZITADEL_ENDPOINTS,
   ZitadelHttpError,
   type ZitadelUser,
   type ZitadelUserPage,
@@ -578,9 +582,156 @@ export class FakeZitadel {
     return Promise.resolve();
   }
 
+  // ---- PROD-U34: a person's own sign-in methods. Writes change `methods` at once; while `lagging`, the lists answer
+  // the state frozen when the lag started, as ZITADEL's eventually consistent read side does for a few seconds.
+
+  methods = new Map<string, FakeSignInMethods>();
+  policy: SignInPolicy = {
+    forceMfa: true,
+    authenticatorAppAllowed: true,
+    securityKeysAllowed: true,
+    passkeysAllowed: true,
+  };
+  /** Every security write, as `<rpc>:<userId>[:<id>]`; never a password, code or secret. */
+  securityCalls: string[] = [];
+  /** The next security write throws this instead of running. */
+  failNextWrite: Error | null = null;
+  private frozen: Map<string, FakeSignInMethods> | null = null;
+
+  startLag(): void {
+    this.frozen = structuredClone(this.methods);
+  }
+  catchUp(): void {
+    this.frozen = null;
+  }
+
+  private seen(id: string): FakeSignInMethods {
+    return (this.frozen ?? this.methods).get(id) ?? emptySignInMethods();
+  }
+  private own(id: string): FakeSignInMethods {
+    let m = this.methods.get(id);
+    if (m === undefined) {
+      m = emptySignInMethods();
+      this.methods.set(id, m);
+    }
+    return m;
+  }
+  private write(call: string): void {
+    const failure = this.failNextWrite;
+    this.failNextWrite = null;
+    if (failure) throw failure;
+    this.securityCalls.push(call);
+  }
+
+  listSecondFactors(id: string): Promise<SecondFactors> {
+    const m = this.seen(id);
+    return Promise.resolve({
+      authenticatorApp: m.app === 'ready',
+      securityKeys: [...m.securityKeys],
+      otherOneTimeCodes: m.otherOneTimeCodes,
+    });
+  }
+  listPasskeys(id: string): Promise<NamedKey[]> {
+    return Promise.resolve([...this.seen(id).passkeys]);
+  }
+  hasPassword(id: string): Promise<boolean> {
+    return Promise.resolve(this.seen(id).password !== null);
+  }
+  signInPolicy(): Promise<SignInPolicy> {
+    return Promise.resolve({ ...this.policy });
+  }
+  addKeyPageUrl(kind: 'passkey' | 'u2f', loginName: string, orgId: string): string {
+    const query = new URLSearchParams({ loginName, organization: orgId });
+    return `https://auth.test/ui/v2/login/${kind}/set?${query.toString()}`;
+  }
+  async changePassword(id: string, current: string, next: string): Promise<void> {
+    await Promise.resolve();
+    const m = this.own(id);
+    if (m.password !== current) {
+      throw new ZitadelHttpError(
+        ZITADEL_ENDPOINTS.setPassword,
+        400,
+        'invalid_argument Password is invalid (COMMAND-3M0fs)',
+      );
+    }
+    this.write(`SetPassword:${id}`);
+    m.password = next;
+  }
+  async registerTotp(id: string): Promise<{ uri: string; secret: string }> {
+    await Promise.resolve();
+    const m = this.own(id);
+    if (m.app === 'ready') {
+      throw new ZitadelHttpError(
+        ZITADEL_ENDPOINTS.registerTotp,
+        409,
+        'already_exists Multifactor OTP (OneTimePassword) is already set up (COMMAND-do9se)',
+      );
+    }
+    this.write(`RegisterTOTP:${id}`);
+    m.app = 'pending';
+    return { uri: `otpauth://totp/BOS:${id}?secret=FAKESECRET`, secret: 'FAKESECRET' };
+  }
+  async verifyTotp(id: string, code: string): Promise<void> {
+    await Promise.resolve();
+    const m = this.own(id);
+    if (m.app !== 'pending' || code !== '123456') {
+      throw new ZitadelHttpError(
+        ZITADEL_ENDPOINTS.verifyTotpRegistration,
+        400,
+        'invalid_argument Code is invalid (EVENT-8isk2)',
+      );
+    }
+    this.write(`VerifyTOTPRegistration:${id}`);
+    m.app = 'ready';
+  }
+  async removeTotp(id: string): Promise<void> {
+    await Promise.resolve();
+    const m = this.own(id);
+    if (m.app === null) {
+      throw new ZitadelHttpError(ZITADEL_ENDPOINTS.removeTotp, 404, 'not_found (COMMAND-Hd9sd)');
+    }
+    this.write(`RemoveTOTP:${id}`);
+    m.app = null;
+  }
+  async removeSecurityKey(id: string, keyId: string): Promise<void> {
+    await Promise.resolve();
+    const m = this.own(id);
+    if (!m.securityKeys.some((k) => k.id === keyId)) {
+      throw new ZitadelHttpError(ZITADEL_ENDPOINTS.removeU2f, 404, 'not_found');
+    }
+    this.write(`RemoveU2F:${id}:${keyId}`);
+    m.securityKeys = m.securityKeys.filter((k) => k.id !== keyId);
+  }
+  async removePasskey(id: string, passkeyId: string): Promise<void> {
+    await Promise.resolve();
+    const m = this.own(id);
+    if (!m.passkeys.some((k) => k.id === passkeyId)) {
+      throw new ZitadelHttpError(ZITADEL_ENDPOINTS.removePasskey, 404, 'not_found');
+    }
+    this.write(`RemovePasskey:${id}:${passkeyId}`);
+    m.passkeys = m.passkeys.filter((k) => k.id !== passkeyId);
+  }
+  sendPasswordReset(id: string): Promise<void> {
+    this.write(`PasswordReset:${id}`);
+    return Promise.resolve();
+  }
+
   asClient(): ZitadelAdminClient {
     return this as unknown as ZitadelAdminClient;
   }
+}
+
+/** One person's sign-in methods in FakeZitadel. `app` is the authenticator app: none, started, or verified. */
+export interface FakeSignInMethods {
+  password: string | null;
+  app: 'pending' | 'ready' | null;
+  securityKeys: NamedKey[];
+  passkeys: NamedKey[];
+  otherOneTimeCodes: number;
+}
+
+export function emptySignInMethods(): FakeSignInMethods {
+  return { password: null, app: null, securityKeys: [], passkeys: [], otherOneTimeCodes: 0 };
 }
 
 /**

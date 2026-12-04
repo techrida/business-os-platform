@@ -1,0 +1,394 @@
+// Integration tests of the caller's own sign-in methods (PROD-U34): GET /v1/me/security and the password,
+// authenticator app, security key and passkey changes, on a real postgres (Testcontainers). Real: migrations, bos_app
+// queries, the users store, the per-person change record in ops.sync_cursors, AuditService. Fake: ZITADEL
+// (FakeZitadel), whose lists can lag behind its writes the way ZITADEL's read side does for a few seconds (bos-u34
+// spike S1). Step-up is the controller's job (my-security.controller.test.ts).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/me/my-security.integration.test.ts
+import 'reflect-metadata';
+
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  type Permission,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { HttpException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../platform/audit/audit.service';
+import type { Principal } from '../../platform/authz/principal';
+import type { Db } from '../../platform/db/db.module';
+import { systemActor, withTx } from '../../platform/db/tx';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../platform/tenancy/request-context';
+import { emptySignInMethods, FakeZitadel } from '../../platform/users/users.fakes';
+import { SqlUsersStore } from '../../platform/users/users.store';
+import { ZITADEL_ENDPOINTS, ZitadelHttpError } from '../../platform/users/zitadel-admin.client';
+import { MySecurityService } from './my-security.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let db: Db;
+let zitadel: FakeZitadel;
+let service: MySecurityService;
+
+type Tenant = { tenantId: string; organizationId: string; idpOrgId: string };
+let t: Tenant;
+let zitadelOrgId: string;
+let userId: string;
+let sub: string;
+let email: string;
+
+function staff(orgKind: Principal['orgKind'] = 'staff', role: RoleKey = 'sales'): Principal {
+  return {
+    userId,
+    zitadelUserId: sub,
+    tenantId: t.tenantId,
+    organizationId: t.organizationId,
+    orgKind,
+    partyId: null,
+    idpOrgId: t.idpOrgId,
+    roles: [role],
+    departmentId: null,
+    status: 'active',
+    grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>,
+  };
+}
+
+function as<T>(fn: () => Promise<T>, p: Principal = staff()): Promise<T> {
+  return runWithRequestStore('it-my-security', () => {
+    bindIdentity({
+      tenantId: p.tenantId,
+      organizationId: p.organizationId,
+      orgKind: p.orgKind,
+      partyId: p.partyId,
+      idpOrgId: p.idpOrgId,
+      userId: p.zitadelUserId,
+      roles: p.roles,
+      departmentId: p.departmentId,
+      tokenExp: Math.floor(Date.now() / 1000) + 300,
+    });
+    bindPrincipal(p);
+    return fn();
+  });
+}
+
+/** The refusal as `<status> <code>`, or 'resolved'. */
+const outcome = (call: Promise<unknown>) =>
+  call.then(
+    () => 'resolved',
+    (e: unknown) =>
+      e instanceof HttpException
+        ? `${e.getStatus()} ${(e.getResponse() as { code?: string }).code ?? ''}`.trim()
+        : String(e),
+  );
+
+async function audits(action: string) {
+  const { rows } = await ownerPool.query<{ actor_id: string; meta: unknown; after: unknown }>(
+    `SELECT actor_id, meta, after FROM audit.audit_events
+      WHERE entity_type = 'users' AND entity_id = $1 AND action = $2 ORDER BY seq`,
+    [userId, action],
+  );
+  return rows;
+}
+
+const key = (id: string) => ({ id, name: ` Linux, Chrome ${id}` });
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  db = drizzle({ client: appPool });
+  t = await createTenantWithEntity(appPool, { code: 'MS' });
+  const { rows } = await ownerPool.query<{ zitadel_org_id: string }>(
+    'SELECT zitadel_org_id FROM app.idp_orgs WHERE id = $1',
+    [t.idpOrgId],
+  );
+  zitadelOrgId = rows[0]?.zitadel_org_id ?? '';
+}, 180_000);
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+beforeEach(async () => {
+  ({ userId } = await createStaffUser(appPool, { ...t }));
+  const { rows } = await ownerPool.query<{ zitadel_user_id: string; email: string }>(
+    'SELECT zitadel_user_id, email FROM app.users WHERE id = $1',
+    [userId],
+  );
+  sub = rows[0]?.zitadel_user_id ?? '';
+  email = `person-${userId.slice(0, 8)}@techrida.test`;
+  await withTx(db, t, systemActor('test'), (tx) =>
+    tx.execute(sql`UPDATE app.users SET email = ${email} WHERE id = ${userId}`),
+  );
+  zitadel = new FakeZitadel();
+  zitadel.methods.set(sub, {
+    ...emptySignInMethods(),
+    password: 'current-pw',
+    app: 'ready',
+  });
+  service = new MySecurityService(
+    db,
+    zitadel.asClient(),
+    new AuditService(db),
+    new SqlUsersStore(db),
+  );
+});
+
+describe('GET /v1/me/security', () => {
+  it("lists the caller's methods, the org policy and the pages that add a key, for this person and org", async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    zitadel.methods.get(sub)!.passkeys = [key('p-1')];
+
+    await expect(as(() => service.get())).resolves.toEqual({
+      hasPassword: true,
+      authenticatorApp: true,
+      passkeys: [key('p-1')],
+      securityKeys: [key('k-1')],
+      policy: {
+        forceMfa: true,
+        authenticatorAppAllowed: true,
+        securityKeysAllowed: true,
+        passkeysAllowed: true,
+      },
+      addPasskeyUrl: zitadel.addKeyPageUrl('passkey', email, zitadelOrgId),
+      addSecurityKeyUrl: zitadel.addKeyPageUrl('u2f', email, zitadelOrgId),
+    });
+  });
+
+  it('has no add page for a kind the policy does not allow, but still lists what the person has', async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1')];
+    zitadel.policy = { ...zitadel.policy, passkeysAllowed: false, securityKeysAllowed: false };
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      passkeys: [key('p-1')],
+      addPasskeyUrl: null,
+      addSecurityKeyUrl: null,
+    });
+  });
+
+  it('does not list a key it just removed while ZITADEL still does', async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.startLag();
+    await as(() => service.removePasskey('p-1'));
+    await expect(as(() => service.get())).resolves.toMatchObject({ passkeys: [key('p-2')] });
+  });
+
+  it('is 403 for a portal caller', async () => {
+    expect(await outcome(as(() => service.get(), staff('customer')))).toBe('403 forbidden');
+  });
+});
+
+describe('POST /v1/me/security/password', () => {
+  it("changes the caller's own password and audits it without the password", async () => {
+    await as(() =>
+      service.changePassword({ currentPassword: 'current-pw', newPassword: 'next-pw-123!' }),
+    );
+    expect(zitadel.methods.get(sub)?.password).toBe('next-pw-123!');
+    expect(zitadel.securityCalls).toEqual([`SetPassword:${sub}`]);
+    const rows = await audits('users.password_changed');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.actor_id).toBe(userId);
+    expect(JSON.stringify(rows)).not.toMatch(/current-pw|next-pw/);
+  });
+
+  it('is 400 current_password_wrong for a wrong current password', async () => {
+    expect(
+      await outcome(
+        as(() => service.changePassword({ currentPassword: 'nope', newPassword: 'next-pw-123!' })),
+      ),
+    ).toBe('400 current_password_wrong');
+    expect(await audits('users.password_changed')).toEqual([]);
+  });
+
+  it.each([
+    ['DOMAIN-HuJf6 Password is too short', '400 password_policy'],
+    ['DOMAIN-ZDLwA Password must contain symbol', '400 password_policy'],
+    ['failed_precondition User is locked (COMMAND-JLK35)', '403 forbidden'],
+    ['internal something else', '503 unavailable'],
+  ])('maps ZITADEL %j to %s', async (detail, expected) => {
+    zitadel.failNextWrite = new ZitadelHttpError(ZITADEL_ENDPOINTS.setPassword, 400, detail);
+    expect(
+      await outcome(
+        as(() =>
+          service.changePassword({ currentPassword: 'current-pw', newPassword: 'next-pw-123!' }),
+        ),
+      ),
+    ).toBe(expected);
+  });
+
+  it('is 400 for a bad body, before ZITADEL', async () => {
+    expect(await outcome(as(() => service.changePassword({ currentPassword: 'x' })))).toBe(
+      '400 bad_request',
+    );
+    expect(zitadel.securityCalls).toEqual([]);
+  });
+});
+
+describe('POST /v1/me/security/password-link', () => {
+  it('mails the caller their own set-password link and audits it', async () => {
+    await as(() => service.sendPasswordLink());
+    expect(zitadel.securityCalls).toEqual([`PasswordReset:${sub}`]);
+    expect(await audits('users.password_link_sent')).toHaveLength(1);
+  });
+});
+
+describe('authenticator app', () => {
+  it('starts one for a person without, and a verified code makes it count', async () => {
+    zitadel.methods.get(sub)!.app = null;
+    await expect(as(() => service.startAuthenticatorApp({}))).resolves.toEqual({
+      uri: `otpauth://totp/BOS:${sub}?secret=FAKESECRET`,
+      secret: 'FAKESECRET',
+    });
+    expect(await outcome(as(() => service.verifyAuthenticatorApp({ code: '000000' })))).toBe(
+      '400 bad_request',
+    );
+    await as(() => service.verifyAuthenticatorApp({ code: '123456' }));
+    expect(zitadel.methods.get(sub)?.app).toBe('ready');
+    const rows = await audits('users.mfa_added');
+    expect(rows.map((r) => r.meta)).toEqual([{ method: 'authenticator_app' }]);
+    expect(JSON.stringify(rows)).not.toContain('FAKESECRET');
+  });
+
+  it('is 409 to start a second one without replace, and replace removes the old one first', async () => {
+    expect(await outcome(as(() => service.startAuthenticatorApp({})))).toBe('409 conflict');
+    await as(() => service.startAuthenticatorApp({ replace: true }));
+    expect(zitadel.securityCalls).toEqual([`RemoveTOTP:${sub}`, `RegisterTOTP:${sub}`]);
+    expect((await audits('users.mfa_removed')).map((r) => r.meta)).toEqual([
+      { method: 'authenticator_app', replaced: true },
+    ]);
+  });
+
+  it('is 403 method_not_allowed when the policy does not allow an authenticator app', async () => {
+    zitadel.methods.get(sub)!.app = null;
+    zitadel.policy = { ...zitadel.policy, authenticatorAppAllowed: false };
+    expect(await outcome(as(() => service.startAuthenticatorApp({})))).toBe(
+      '403 method_not_allowed',
+    );
+    expect(zitadel.securityCalls).toEqual([]);
+  });
+
+  it('removal is 409 last_second_factor while the org requires a second step and it is the only one', async () => {
+    expect(await outcome(as(() => service.removeAuthenticatorApp()))).toBe(
+      '409 last_second_factor',
+    );
+    expect(zitadel.methods.get(sub)?.app).toBe('ready');
+  });
+
+  it('removes it when a security key remains, or when the org does not require a second step', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    await as(() => service.removeAuthenticatorApp());
+    expect(zitadel.methods.get(sub)?.app).toBeNull();
+    expect((await audits('users.mfa_removed')).map((r) => r.meta)).toEqual([
+      { method: 'authenticator_app' },
+    ]);
+  });
+
+  it('is 404 when there is no app to remove', async () => {
+    zitadel.methods.get(sub)!.app = null;
+    zitadel.policy = { ...zitadel.policy, forceMfa: false };
+    expect(await outcome(as(() => service.removeAuthenticatorApp()))).toBe('404 not_found');
+  });
+});
+
+describe('security keys', () => {
+  it('removes a key while the app remains, audited with its name', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    await as(() => service.removeSecurityKey('k-1'));
+    expect(zitadel.methods.get(sub)?.securityKeys).toEqual([]);
+    expect((await audits('users.mfa_removed')).map((r) => r.meta)).toEqual([
+      { method: 'security_key', name: key('k-1').name },
+    ]);
+  });
+
+  it('refuses the last second step with 409 last_second_factor', async () => {
+    zitadel.methods.get(sub)!.app = null;
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    expect(await outcome(as(() => service.removeSecurityKey('k-1')))).toBe(
+      '409 last_second_factor',
+    );
+  });
+
+  it('is 404 for a key the caller does not have', async () => {
+    expect(await outcome(as(() => service.removeSecurityKey('someone-elses')))).toBe(
+      '404 not_found',
+    );
+    expect(zitadel.securityCalls).toEqual([]);
+  });
+
+  it('right after replacing the app, the new app does not count until verified, even while ZITADEL lags', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    zitadel.startLag();
+    await as(() => service.startAuthenticatorApp({ replace: true }));
+    expect(await outcome(as(() => service.removeSecurityKey('k-1')))).toBe(
+      '409 last_second_factor',
+    );
+  });
+});
+
+describe('passkeys', () => {
+  it('removes the last two in a row while ZITADEL lags: the second is 409 last_sign_in_method without a password', async () => {
+    zitadel.methods.get(sub)!.password = null;
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.startLag();
+    await as(() => service.removePasskey('p-1'));
+    expect(await outcome(as(() => service.removePasskey('p-2')))).toBe('409 last_sign_in_method');
+    expect(zitadel.methods.get(sub)?.passkeys).toEqual([key('p-2')]);
+    expect((await audits('users.mfa_removed')).map((r) => r.meta)).toEqual([
+      { method: 'passkey', name: key('p-1').name },
+    ]);
+  });
+
+  it('removes the last passkey of a person who has a password', async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1')];
+    await as(() => service.removePasskey('p-1'));
+    expect(zitadel.methods.get(sub)?.passkeys).toEqual([]);
+  });
+
+  it('a remove ZITADEL refuses outright is forgotten: the key is listed again', async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.failNextWrite = new ZitadelHttpError(ZITADEL_ENDPOINTS.removePasskey, 403, 'denied');
+    expect(await outcome(as(() => service.removePasskey('p-1')))).toBe('503 unavailable');
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      passkeys: [key('p-1'), key('p-2')],
+    });
+  });
+
+  it('a remove whose outcome is unknown (a timeout) still counts as removed for the guards', async () => {
+    zitadel.methods.get(sub)!.password = null;
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    zitadel.failNextWrite = new Error('ZITADEL /x timed out after 10 s');
+    expect(await outcome(as(() => service.removePasskey('p-1')))).toBe('503 unavailable');
+    expect(await outcome(as(() => service.removePasskey('p-2')))).toBe('409 last_sign_in_method');
+  });
+});
+
+describe('two removes at once', () => {
+  it('cannot both pass the second-step guard: one is removed, the other refused', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    zitadel.startLag();
+    const results = await Promise.all([
+      outcome(as(() => service.removeAuthenticatorApp())),
+      outcome(as(() => service.removeSecurityKey('k-1'))),
+    ]);
+    expect(results.filter((r) => r === 'resolved')).toHaveLength(1);
+    expect(
+      results.filter((r) => r === '409 last_second_factor' || r === '409 conflict'),
+    ).toHaveLength(1);
+    const left = zitadel.methods.get(sub);
+    expect((left?.app === 'ready' ? 1 : 0) + (left?.securityKeys.length ?? 0)).toBe(1);
+  });
+});
