@@ -325,6 +325,40 @@ describe('authenticator app', () => {
   });
 });
 
+describe('another change still running', () => {
+  const busy = () =>
+    apiError(
+      409,
+      'conflict',
+      'Another change to your sign-in methods is still running. Try again in a moment.',
+    );
+
+  it('reads a 409 on a plain start as an app that already exists', async () => {
+    fetchMock.mockResolvedValueOnce(apiError(409, 'conflict', 'x'));
+    const res = await app.POST(request('POST', { replace: false }));
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('app_exists');
+  });
+
+  it('reads a 409 on a replace or a removal as busy, never as an existing app', async () => {
+    fetchMock
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy());
+    for (const res of [
+      await app.POST(request('POST', { replace: true })),
+      await app.DELETE(request('DELETE')),
+      await passkey.DELETE(request('DELETE'), idParams('pk-1')),
+    ]) {
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { error: { code: string; message: string } };
+      expect(body.error).toEqual({
+        code: 'busy',
+        message: 'Another change to your sign-in methods is still running. Try again in a moment.',
+      });
+    }
+  });
+});
+
 describe('passkeys and security keys', () => {
   it('removes one by its encoded id with the ID token', async () => {
     fetchMock
