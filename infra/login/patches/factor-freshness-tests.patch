@@ -1,0 +1,401 @@
+diff --git a/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx b/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
+index b9127b0..dbed55a 100644
+--- a/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/set/page.test.tsx
+@@ -1,5 +1,6 @@
+ import { Alert } from "@/components/alert";
+ import { BackButton } from "@/components/back-button";
++import { ConfirmBeforeKeySetup } from "@/components/confirm-before-key-setup";
+ import { OTPAddForm } from "@/components/otp-add-form";
+ import { TotpRegister } from "@/components/totp-register";
+ import { Translated } from "@/components/translated";
+@@ -28,6 +29,10 @@ vi.mock("@/lib/actions/otp", () => ({
+   addOTP: vi.fn(),
+ }));
+ 
++vi.mock("@/lib/actions/setup-freshness", () => ({
++  confirmBeforeKeySetup: vi.fn(),
++}));
++
+ vi.mock("@/lib/server/session", () => ({
+   loadMostRecentSession: vi.fn(),
+   loadSessionById: vi.fn(),
+@@ -275,3 +280,78 @@ describe("otp set page", () => {
+     });
+   });
+ });
++
++// Business OS (PROD-U44): adding a code factor to an account that finished setting up sign-in needs a recent sign-in.
++describe("otp set page with a sign-in older than 5 minutes", () => {
++  const { PASSWORD, TOTP, U2F } = AuthenticationMethodType;
++  const secondsAgo = (seconds: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) - seconds), nanos: 0 });
++  const staleSession = { ...session, factors: { ...session.factors, password: { verifiedAt: secondsAgo(400) } } };
++  let zitadel: any;
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    zitadel = await import("@/lib/server/zitadel");
++    const sessionLib = await import("@/lib/server/session");
++    const guard = await import("@/lib/server/enrollment-guard");
++    vi.mocked(zitadel.getBrandingSettings).mockResolvedValue({} as any);
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({ forceMfa: true } as any);
++    vi.mocked(zitadel.registerTOTP).mockResolvedValue({ uri: "otpauth://totp/x", secret: "SECRET" } as any);
++    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(staleSession as any);
++    vi.mocked(sessionLib.loadSessionById).mockResolvedValue(staleSession as any);
++    vi.mocked(guard.getSetupAuthorizationError).mockResolvedValue(null);
++  });
++
++  test.each([
++    ["time-based", "totp", [PASSWORD, U2F]],
++    ["email", "otp_email", [PASSWORD, TOTP]],
++    ["sms", "otp_sms", [PASSWORD, TOTP]],
++  ])("asks to confirm it's you before %s setup for an account with a factor", async (method, kind, authMethodTypes) => {
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes } as any);
++
++    const result = await Page({ params: Promise.resolve({ method }), searchParams: Promise.resolve({ sessionId: "session-1" }) });
++
++    const confirm = findElements(result, ConfirmBeforeKeySetup);
++    expect(confirm).toHaveLength(1);
++    // opened with only the session: the confirm button signs in again as the session's user
++    expect(confirm[0].props).toMatchObject({ kind, loginName: "user@example.com", organization: "org-1" });
++    expect(findElements(result, TotpRegister)).toHaveLength(0);
++    expect(findElements(result, OTPAddForm)).toHaveLength(0);
++    expect(zitadel.registerTOTP).not.toHaveBeenCalled();
++  });
++
++  test("lets the first authenticator setup of forced MFA go ahead however long ago the password was", async () => {
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes: [PASSWORD] } as any);
++
++    const result = await Page({
++      params: Promise.resolve({ method: "time-based" }),
++      searchParams: Promise.resolve({ sessionId: "session-1", checkAfter: "true", requestId: "oidc_1" }),
++    });
++
++    expect(findElements(result, ConfirmBeforeKeySetup)).toHaveLength(0);
++    expect(findElements(result, TotpRegister)).toHaveLength(1);
++    expect(zitadel.registerTOTP).toHaveBeenCalled();
++  });
++
++  test("lets an invitee without a sign-in method set up the first authenticator", async () => {
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(sessionLib.loadSessionById).mockResolvedValue(session as any);
++
++    const result = await Page({ params: Promise.resolve({ method: "time-based" }), searchParams: Promise.resolve({ sessionId: "session-1" }) });
++
++    expect(findElements(result, ConfirmBeforeKeySetup)).toHaveLength(0);
++    expect(findElements(result, TotpRegister)).toHaveLength(1);
++  });
++
++  test("still says an authenticator is already set up after Back", async () => {
++    const guard = await import("@/lib/server/enrollment-guard");
++    vi.mocked(guard.getSetupAuthorizationError).mockResolvedValue(guard.SECOND_FACTOR_REQUIRED_ERROR);
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes: [PASSWORD, TOTP] } as any);
++
++    const result = await Page({ params: Promise.resolve({ method: "time-based" }), searchParams: Promise.resolve({ sessionId: "session-1" }) });
++
++    expect(findElements(result, ConfirmBeforeKeySetup)).toHaveLength(0);
++    expect(findElements(result, Translated).map((t) => t.props)).toContainEqual(
++      expect.objectContaining({ i18nKey: "set.alreadySetUp", namespace: "otp" }),
++    );
++  });
++});
+diff --git a/apps/login/src/lib/actions/idp-intent.test.ts b/apps/login/src/lib/actions/idp-intent.test.ts
+index f8bdac4..7547150 100644
+--- a/apps/login/src/lib/actions/idp-intent.test.ts
++++ b/apps/login/src/lib/actions/idp-intent.test.ts
+@@ -843,6 +843,48 @@ describe("processIDPCallback", () => {
+       expect(result.redirect).toBe("https://app.example.com/success");
+     });
+ 
++    // Business OS (PROD-U44): linking a provider to an account with a factor needs a sign-in from the last 5 minutes.
++    test("should refuse linking for a sign-in older than 5 minutes when the user has a second factor", async () => {
++      const now = Math.floor(Date.now() / 1000);
++      const future = { seconds: BigInt(now + 3600), nanos: 0 };
++      const old = { seconds: BigInt(now - 400), nanos: 0 };
++      mockGetSession.mockResolvedValue({
++        session: {
++          factors: { user: { id: "user123" }, password: { verifiedAt: old }, totp: { verifiedAt: old } },
++          expirationDate: future,
++        },
++      });
++      mockListAuthenticationMethodTypes.mockResolvedValue({
++        authMethodTypes: [AuthenticationMethodType.PASSWORD, AuthenticationMethodType.TOTP],
++      });
++      mockGetIDPByID.mockResolvedValue(linkingAllowedIdp);
++
++      const result = await processIDPCallback(linkParams);
++
++      expect(result.redirect).toBe("/idp/google/linking-failed?error=sign_in_again");
++      expect(mockAddIDPLink).not.toHaveBeenCalled();
++    });
++
++    test("should link for a sign-in from the last 5 minutes when the user has a second factor", async () => {
++      const now = Math.floor(Date.now() / 1000);
++      const recent = { seconds: BigInt(now - 60), nanos: 0 };
++      mockGetSession.mockResolvedValue({
++        session: {
++          factors: { user: { id: "user123" }, password: { verifiedAt: recent }, totp: { verifiedAt: recent } },
++          expirationDate: { seconds: BigInt(now + 3600), nanos: 0 },
++        },
++      });
++      mockListAuthenticationMethodTypes.mockResolvedValue({
++        authMethodTypes: [AuthenticationMethodType.PASSWORD, AuthenticationMethodType.TOTP],
++      });
++      mockGetIDPByID.mockResolvedValue(linkingAllowedIdp);
++
++      const result = await processIDPCallback(linkParams);
++
++      expect(mockAddIDPLink).toHaveBeenCalled();
++      expect(result.redirect).toBe("https://app.example.com/success");
++    });
++
+     test("should return error redirect when linking fails", async () => {
+       mockGetIDPByID.mockResolvedValue({
+         ...defaultIdp,
+diff --git a/apps/login/src/lib/actions/otp.test.ts b/apps/login/src/lib/actions/otp.test.ts
+index d399ff7..55c8c35 100644
+--- a/apps/login/src/lib/actions/otp.test.ts
++++ b/apps/login/src/lib/actions/otp.test.ts
+@@ -21,6 +21,10 @@ vi.mock("@/lib/server/enrollment-guard", () => ({
+   getSetupAuthorizationError: vi.fn(),
+ }));
+ 
++vi.mock("@/lib/server/setup-freshness", () => ({
++  recentSignInRefusalToAddFactor: vi.fn(),
++}));
++
+ vi.mock("next-intl/server", () => ({
+   getTranslations: vi.fn(async () => (key: string) => key),
+ }));
+@@ -150,3 +154,35 @@ describe("addOTP", () => {
+     expect(addOTPSMS).not.toHaveBeenCalled();
+   });
+ });
++
++// Business OS (PROD-U44): the add action refuses an old sign-in of an account that finished setting up sign-in.
++describe("addOTP with a sign-in older than 5 minutes", () => {
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    vi.mocked((await import("@/lib/server/cookies")).getSessionCookieById).mockResolvedValue({ id: "session-1", token: "t" } as any);
++    vi.mocked((await import("@/lib/server/zitadel")).getSession).mockResolvedValue(session as any);
++    vi.mocked((await import("@/lib/server/enrollment-guard")).getSetupAuthorizationError).mockResolvedValue(null);
++  });
++
++  test.each([
++    ["email", "OTP_EMAIL"],
++    ["sms", "OTP_SMS"],
++  ] as const)("refuses to add %s codes and says to confirm it's you", async (method, adding) => {
++    const { recentSignInRefusalToAddFactor } = await import("@/lib/server/setup-freshness");
++    const { AuthenticationMethodType } = await import("@zitadel/proto/zitadel/user/v2/user_service_pb");
++    vi.mocked(recentSignInRefusalToAddFactor).mockResolvedValue({ error: "signInAgain", signInAgain: true });
++    const zitadel = await import("@/lib/server/zitadel");
++
++    const result = await addOTP({ method, sessionId: "session-1" });
++
++    expect(result).toEqual({ error: "signInAgain", signInAgain: true });
++    expect(recentSignInRefusalToAddFactor).toHaveBeenCalledWith({
++      serviceConfig: { baseUrl: "https://example.com" },
++      session: session.session,
++      userId: "user-1",
++      adding: AuthenticationMethodType[adding],
++    });
++    expect(zitadel.addOTPEmail).not.toHaveBeenCalled();
++    expect(zitadel.addOTPSMS).not.toHaveBeenCalled();
++  });
++});
+diff --git a/apps/login/src/lib/actions/verify.test.ts b/apps/login/src/lib/actions/verify.test.ts
+index d9c9c61..240be93 100644
+--- a/apps/login/src/lib/actions/verify.test.ts
++++ b/apps/login/src/lib/actions/verify.test.ts
+@@ -63,6 +63,10 @@ vi.mock("@/lib/server/host", () => ({
+   getPublicHostWithProtocol: vi.fn(() => "https://example.com"),
+ }));
+ 
++vi.mock("@/lib/server/setup-freshness", () => ({
++  recentSignInRefusalToAddFactor: vi.fn(),
++}));
++
+ vi.mock("next-intl/server", () => ({
+   getTranslations: vi.fn(() => (key: string) => key),
+ }));
+@@ -518,3 +522,42 @@ describe("sendVerification for a cancelled invitation", () => {
+     expect(result).toEqual({ error: "errors.couldNotVerifyInvite" });
+   });
+ });
++
++// Business OS (PROD-U44): finishing an authenticator app setup refuses an old sign-in of an account with a factor.
++describe("verifyTOTP with a sign-in older than 5 minutes", () => {
++  const totpSession = { id: "session-1", factors: { user: { id: "user-1", loginName: "user@example.com" } } };
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    vi.mocked((await import("next/headers")).headers).mockResolvedValue(new Headers() as any);
++    vi.mocked((await import("@/lib/server/session")).loadMostRecentSession).mockResolvedValue(totpSession as any);
++    vi.mocked((await import("@/lib/server/enrollment-guard")).getSetupAuthorizationError).mockResolvedValue(null);
++  });
++
++  test("refuses before activating the authenticator", async () => {
++    const { recentSignInRefusalToAddFactor } = await import("@/lib/server/setup-freshness");
++    const { AuthenticationMethodType } = await import("@zitadel/proto/zitadel/user/v2/user_service_pb");
++    vi.mocked(recentSignInRefusalToAddFactor).mockResolvedValue({ error: "signInAgain", signInAgain: true });
++    const zitadel = await import("@/lib/server/zitadel");
++
++    const result = await verifyTOTP("123456", "user@example.com", "org-1");
++
++    expect(result).toEqual({ error: "signInAgain", signInAgain: true });
++    expect(recentSignInRefusalToAddFactor).toHaveBeenCalledWith({
++      serviceConfig: {},
++      session: totpSession,
++      userId: "user-1",
++      adding: AuthenticationMethodType.TOTP,
++    });
++    expect(zitadel.verifyTOTPRegistration).not.toHaveBeenCalled();
++  });
++
++  test("activates it when the rule does not ask (a first setup or a recent sign-in)", async () => {
++    const { recentSignInRefusalToAddFactor } = await import("@/lib/server/setup-freshness");
++    vi.mocked(recentSignInRefusalToAddFactor).mockResolvedValue(undefined);
++    const zitadel = await import("@/lib/server/zitadel");
++    vi.mocked(zitadel.verifyTOTPRegistration).mockResolvedValue({ done: true } as any);
++
++    await expect(verifyTOTP("123456", "user@example.com", "org-1")).resolves.toEqual({ done: true });
++  });
++});
+diff --git a/apps/login/src/lib/server/setup-freshness.test.ts b/apps/login/src/lib/server/setup-freshness.test.ts
+index 03e3aed..15683a1 100644
+--- a/apps/login/src/lib/server/setup-freshness.test.ts
++++ b/apps/login/src/lib/server/setup-freshness.test.ts
+@@ -25,13 +25,22 @@ vi.mock("@/lib/server/session", () => ({
+   loadMostRecentSession: vi.fn(),
+ }));
+ 
++vi.mock("@/lib/server/zitadel", () => ({
++  getLoginSettings: vi.fn(),
++  listAuthenticationMethodTypes: vi.fn(),
++}));
++
+ import { getBindingIdCookie, getOrSetBindingId, setBrowserCookie } from "@/lib/server/fingerprint";
+ import { loadMostRecentSession } from "@/lib/server/session";
++import { getLoginSettings, listAuthenticationMethodTypes } from "@/lib/server/zitadel";
++import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+ import {
+   createSetupReturn,
+   needsRecentSignIn,
+   readSetupReturn,
++  needsRecentSignInToAddFactor,
+   recentSignInRefusal,
++  recentSignInRefusalToAddFactor,
+   SETUP_RETURN_COOKIE,
+   setSetupReturnCookie,
+   setupReturnPath,
+@@ -165,3 +174,110 @@ describe("setup return marker", () => {
+     expect(loadMostRecentSession).not.toHaveBeenCalled();
+   });
+ });
++
++// Business OS (PROD-U44): adding a code factor or linking a provider asks an account that finished setting up sign-in.
++describe("needsRecentSignInToAddFactor", () => {
++  const { PASSWORD, PASSKEY, TOTP, U2F, OTP_EMAIL, OTP_SMS, IDP } = AuthenticationMethodType;
++  const serviceConfig = { baseUrl: "https://example.com" } as any;
++  const stale = { factors: { user, password: { verifiedAt: at(400) } } } as any;
++  const methods = (...authMethodTypes: AuthenticationMethodType[]) =>
++    vi.mocked(listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes } as any);
++
++  beforeEach(() => {
++    vi.clearAllMocks();
++    vi.useFakeTimers({ now: NOW });
++    vi.mocked(getLoginSettings).mockResolvedValue({ forceMfa: true } as any);
++  });
++
++  afterEach(() => {
++    vi.useRealTimers();
++  });
++
++  test.each([
++    ["an authenticator app", [PASSWORD, TOTP]],
++    ["a security key", [PASSWORD, U2F]],
++    ["email codes", [PASSWORD, OTP_EMAIL]],
++    ["text message codes", [PASSWORD, OTP_SMS]],
++    ["a passkey", [PASSKEY]],
++  ])("asks an old sign-in of an account that already has %s", async (_name, authMethodTypes) => {
++    methods(...authMethodTypes);
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1" })).resolves.toBe(true);
++  });
++
++  test("does not ask a sign-in from the last 5 minutes, and does not look the account up", async () => {
++    const fresh = { factors: { user, password: { verifiedAt: at(10) } } } as any;
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: fresh, userId: "user-1" })).resolves.toBe(false);
++    expect(listAuthenticationMethodTypes).not.toHaveBeenCalled();
++  });
++
++  test("does not ask an invitee who has only been identified", async () => {
++    const invitee = { factors: { user } } as any;
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: invitee, userId: "user-1" })).resolves.toBe(false);
++  });
++
++  test.each([
++    ["forced", { forceMfa: true }],
++    ["forced for local sign-ins", { forceMfaLocalOnly: true }],
++  ])("does not ask a first authenticator setup when MFA is %s, however long ago the password was", async (_name, settings) => {
++    methods(PASSWORD);
++    vi.mocked(getLoginSettings).mockResolvedValue(settings as any);
++    const longAgo = { factors: { user, password: { verifiedAt: at(3600) } } } as any;
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: longAgo, userId: "user-1" })).resolves.toBe(false);
++    expect(getLoginSettings).toHaveBeenCalledWith({ serviceConfig, organization: "org-1" });
++  });
++
++  test("asks a password-only account when MFA is not forced: it has finished setting up", async () => {
++    methods(PASSWORD);
++    vi.mocked(getLoginSettings).mockResolvedValue({ forceMfa: false, forceMfaLocalOnly: false } as any);
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1" })).resolves.toBe(true);
++  });
++
++  test("asks a provider-only account when MFA is not forced", async () => {
++    methods(IDP);
++    vi.mocked(getLoginSettings).mockResolvedValue({} as any);
++    const provider = { factors: { user, intent: { verifiedAt: at(10) } } } as any;
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: provider, userId: "user-1" })).resolves.toBe(true);
++  });
++
++  test("does not ask when the account already has the factor being added: nothing is added", async () => {
++    methods(PASSWORD, TOTP, OTP_EMAIL);
++    await expect(
++      needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1", adding: OTP_EMAIL }),
++    ).resolves.toBe(false);
++    await expect(
++      needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1", adding: OTP_SMS }),
++    ).resolves.toBe(true);
++  });
++
++  test.each([
++    ["the methods lookup", () => vi.mocked(listAuthenticationMethodTypes).mockRejectedValue(new Error("unavailable"))],
++    [
++      "the login settings lookup",
++      () => {
++        methods(PASSWORD);
++        vi.mocked(getLoginSettings).mockRejectedValue(new Error("unavailable"));
++      },
++    ],
++    [
++      "missing login settings",
++      () => {
++        methods(PASSWORD);
++        vi.mocked(getLoginSettings).mockResolvedValue(undefined as any);
++      },
++    ],
++  ])("asks when %s fails", async (_name, arrange) => {
++    arrange();
++    await expect(needsRecentSignInToAddFactor({ serviceConfig, session: stale, userId: "user-1" })).resolves.toBe(true);
++  });
++
++  test("recentSignInRefusalToAddFactor answers with the same refusal as the add-key actions", async () => {
++    methods(PASSWORD, TOTP);
++    await expect(
++      recentSignInRefusalToAddFactor({ serviceConfig, session: stale, userId: "user-1", adding: OTP_EMAIL }),
++    ).resolves.toEqual({ error: "signInAgain", signInAgain: true });
++    methods(PASSWORD);
++    await expect(
++      recentSignInRefusalToAddFactor({ serviceConfig, session: stale, userId: "user-1", adding: TOTP }),
++    ).resolves.toBeUndefined();
++  });
++});
