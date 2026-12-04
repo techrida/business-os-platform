@@ -11,6 +11,7 @@ const app = (
   clientId: 'client-1',
   accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
   authMethodType,
+  grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
   redirectUris: [],
   postLogoutRedirectUris: [],
   ...(clientSecret ? { clientSecret } : {}),
