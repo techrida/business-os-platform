@@ -78,6 +78,13 @@ const store: ImagePointerStore = {
     pointers.set(key(ownerType, ownerId), documentId);
     return Promise.resolve();
   },
+  readPicture: (_tx, _s, userId) => {
+    const documentId = pointers.get(key('user_avatar', userId)) ?? null;
+    return Promise.resolve({
+      documentId,
+      status: documentId === null ? null : (docs.get(documentId)?.status ?? null),
+    });
+  },
 };
 
 const documents = {
@@ -822,5 +829,123 @@ describe('upload', () => {
     expect(await statusOf(service.upload('customer_logo', ownerId, request(), staff))).toBe(415);
     expect(pointers.get(key('customer_logo', ownerId))).toBeNull();
     expect(documents.removeManagedImage).not.toHaveBeenCalled();
+  });
+});
+
+// ------------------------------------------------------------------------------------------- own picture rule
+
+describe('set and upload: own picture when people may not change it (PROD-U34, users.self_profile_edit off)', () => {
+  let selfEdit: boolean;
+  const withScope = (scope: 'own' | 'all'): ImageCaller => ({
+    ...staff,
+    principal: { ...principal(), grants: new Map([['profile.avatar.write', scope]]) },
+  });
+  const own = withScope('own');
+  const avatar = key('user_avatar', USER);
+
+  beforeEach(() => {
+    selfEdit = false;
+    // readSetting's one query on the transaction: the saved value, or no row (the default, on).
+    tx.execute
+      .mockReset()
+      .mockImplementation(() =>
+        Promise.resolve({ rows: selfEdit ? [] : [{ version: 1, value: false }] }),
+      );
+  });
+
+  const lockedBody = (call: Promise<unknown>) =>
+    call.then(
+      () => 'resolved',
+      (e: unknown) =>
+        e instanceof ForbiddenException ? (e.getResponse() as { code: string }).code : String(e),
+    );
+
+  it('lets a person add a first picture', async () => {
+    pointers.set(avatar, null);
+    const next = addDoc('user_avatar', USER, { status: 'quarantined' });
+    await expect(service.set(own, 'user_avatar', USER, { documentId: next })).resolves.toEqual({
+      documentId: next,
+    });
+    expect(pointers.get(avatar)).toBe(next);
+  });
+
+  it('refuses a change of a picture they already have with 403 profile_locked, writing nothing', async () => {
+    const old = addDoc('user_avatar', USER);
+    pointers.set(avatar, old);
+    const next = addDoc('user_avatar', USER);
+    expect(await lockedBody(service.set(own, 'user_avatar', USER, { documentId: next }))).toBe(
+      'profile_locked',
+    );
+    expect(pointers.get(avatar)).toBe(old);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('counts a picture whose scan is still pending as one they have', async () => {
+    const old = addDoc('user_avatar', USER, { status: 'quarantined' });
+    pointers.set(avatar, old);
+    const next = addDoc('user_avatar', USER);
+    expect(await lockedBody(service.set(own, 'user_avatar', USER, { documentId: next }))).toBe(
+      'profile_locked',
+    );
+  });
+
+  it('refuses removing their picture with 403 profile_locked', async () => {
+    const old = addDoc('user_avatar', USER);
+    pointers.set(avatar, old);
+    expect(await lockedBody(service.set(own, 'user_avatar', USER, { documentId: null }))).toBe(
+      'profile_locked',
+    );
+    expect(pointers.get(avatar)).toBe(old);
+  });
+
+  it('lets them replace a picture the scan refused: a failed scan does not use up their one picture', async () => {
+    for (const status of ['infected', 'rejected', 'scan_failed', null]) {
+      const old = addDoc('user_avatar', USER, { status });
+      pointers.set(avatar, old);
+      const next = addDoc('user_avatar', USER);
+      await expect(service.set(own, 'user_avatar', USER, { documentId: next })).resolves.toEqual({
+        documentId: next,
+      });
+    }
+  });
+
+  it('answers a repeat of the current picture as before (no change, no refusal)', async () => {
+    const old = addDoc('user_avatar', USER);
+    pointers.set(avatar, old);
+    await expect(service.set(own, 'user_avatar', USER, { documentId: old })).resolves.toEqual({
+      documentId: old,
+    });
+  });
+
+  it('leaves a holder of scope all (Founder, user managers) free to change and remove any picture', async () => {
+    const old = addDoc('user_avatar', USER);
+    pointers.set(avatar, old);
+    const next = addDoc('user_avatar', USER);
+    const all = withScope('all');
+    await expect(service.set(all, 'user_avatar', USER, { documentId: next })).resolves.toEqual({
+      documentId: next,
+    });
+    await expect(service.set(all, 'user_avatar', USER, { documentId: null })).resolves.toEqual({
+      documentId: null,
+    });
+  });
+
+  it('changes nothing while the setting is on', async () => {
+    selfEdit = true;
+    const old = addDoc('user_avatar', USER);
+    pointers.set(avatar, old);
+    const next = addDoc('user_avatar', USER);
+    await expect(service.set(own, 'user_avatar', USER, { documentId: next })).resolves.toEqual({
+      documentId: next,
+    });
+  });
+
+  it('upload: refuses a second picture with 403 and removes the uploaded file', async () => {
+    const old = addDoc('user_avatar', USER);
+    pointers.set(avatar, old);
+    const req = request({ contentType: 'image/png', fileNameHeader: 'me.png' }, [PNG_BYTES]);
+    expect(await lockedBody(service.upload('user_avatar', USER, req, own))).toBe('profile_locked');
+    expect(pointers.get(avatar)).toBe(old);
+    expect(documents.removeManagedImage).toHaveBeenCalledTimes(1);
   });
 });

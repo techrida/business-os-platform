@@ -69,9 +69,12 @@ const record = process.env.BOS_E2E_RECORD === '1';
 const common: NonNullable<PlaywrightTestConfig['use']> = {
   ...devices['Desktop Chrome'],
   ignoreHTTPSErrors: false,
-  // A stuck click or wait fails here with the locator it was waiting for, instead of running into the test timeout
-  // (five minutes on the long journeys) with no step named.
+  // A stuck click, wait or page load fails here with the step it was waiting for, instead of running into the test
+  // timeout (five minutes on the long journeys) with no step named. Navigation needs its own limit: actionTimeout does
+  // not cover goto, reload, waitForURL or waitForLoadState. At the test timeout Playwright closes the test's browser
+  // contexts first, so a spec's `finally { context.close() }` throws and its error is the only one reported.
   actionTimeout: 60_000,
+  navigationTimeout: 60_000,
   trace: 'off',
   video: record ? 'on' : 'off',
   screenshot: 'only-on-failure',

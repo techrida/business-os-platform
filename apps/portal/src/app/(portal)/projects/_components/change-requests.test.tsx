@@ -61,6 +61,7 @@ afterEach(async () => {
   host.remove();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function render(overrides: Partial<ComponentProps<typeof ChangeRequests>> = {}) {
@@ -209,6 +210,34 @@ it('shares supporting files with the project and reuses the submission key on re
   });
   expect(onChange).toHaveBeenCalledWith(submitted);
   expect(notify).toHaveBeenCalledWith('Change request submitted.');
+});
+
+it('waits for a processing supporting file to be scanned clean before submitting', async () => {
+  vi.useFakeTimers();
+  await render({ requests: [] });
+  await click('Submit change request');
+  await type('Title', 'Move delivery');
+  await type('Description', 'Change the delivery date.');
+  await type('Business justification', 'The site opens later.');
+  const file = new File(['signed'], receipt.filename, { type: 'application/pdf' });
+  const picker = host.querySelector('input[type="file"]')!;
+  Object.defineProperty(picker, 'files', { configurable: true, value: [file] });
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ ...receipt, status: 'quarantined' }))
+    .mockResolvedValueOnce(Response.json({ ...receipt, status: 'quarantined' }))
+    .mockResolvedValueOnce(Response.json({ ...receipt, status: 'clean' }));
+  await interact(() => {
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(button('Submit request').disabled).toBe(true);
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(button('Submit request').disabled).toBe(true);
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    `${base}/uploads/${receipt.documentId}`,
+    expect.anything(),
+  );
+  expect(button('Submit request').disabled).toBe(false);
 });
 
 it('hides approval without the grant and submission on completed projects', async () => {

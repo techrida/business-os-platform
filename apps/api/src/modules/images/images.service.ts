@@ -22,7 +22,9 @@ import {
   IMAGE_MIME,
   isEntityLogoOwnerType,
   isImageOwnerType,
+  MY_PROFILE_ERROR_CODES,
   SetImageBodySchema,
+  type OwnPictureRule,
   type CompanyProfile,
   type EntityLogoOwnerType,
   type ImageOwnerType,
@@ -45,10 +47,11 @@ import { z } from 'zod';
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { DocumentsService, type ImageHandle } from '../../platform/documents/documents.service';
 import { isTenantWideImageOwner } from '../../platform/documents/image-scope';
 import { SettingsService } from '../../platform/settings/settings.service';
+import { readSettingAt } from '../../platform/settings/tenant-wide-settings';
 import { measureLogo } from './logo-analysis';
 
 /** The pointer owners that are rows (the entity logo, in all three slots, is a setting). */
@@ -86,6 +89,15 @@ export interface ImagePointerStore {
     ownerId: string,
     documentId: string | null,
   ): Promise<void>;
+  /**
+   * The user's picture pointer and the status findDocument would give its document (null when it has no live one),
+   * without locking anything: what a profile read needs.
+   */
+  readPicture(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+  ): Promise<{ documentId: string | null; status: string | null }>;
 }
 
 export const IMAGE_POINTER_STORE = Symbol('IMAGE_POINTER_STORE');
@@ -228,7 +240,31 @@ const Guid = z.guid();
 const OWNER_NOT_FOUND = 'Not found';
 const IMAGE_NOT_FOUND = 'Image not found';
 
-function assertStaff(p: Principal | undefined): void {
+/**
+ * What a person may do with their own picture (PROD-U34). `selfEdit` is the `users.self_profile_edit` setting;
+ * `editsAnyone` is scope `all` on `profile.avatar.write`, which the setting never limits. With the setting off a
+ * person may add a picture only while they have no usable one: a picture whose scan refused or failed it does not
+ * count, so a bad file never uses up their one picture.
+ */
+export function ownPictureRule(
+  selfEdit: boolean,
+  editsAnyone: boolean,
+  hasUsablePicture: boolean,
+): OwnPictureRule {
+  if (selfEdit || editsAnyone) return 'editable';
+  return hasUsablePicture ? 'fixed' : 'add_once';
+}
+
+const PROFILE_LOCKED = {
+  code: MY_PROFILE_ERROR_CODES.profileLocked,
+  message: 'Your organisation does not let people change their picture.',
+};
+
+function editsAnyonesPicture(p: Principal | undefined): boolean {
+  return p?.grants.get('profile.avatar.write') === 'all';
+}
+
+function assertStaff(p: Principal | undefined): asserts p is Principal {
   if (p?.orgKind !== 'staff') {
     throw new ForbiddenException({
       code: 'forbidden',
@@ -259,6 +295,29 @@ const pointerColumn = {
   },
 } as const;
 
+/** The status of the document's newest version, or null when it has none. */
+async function newestStatus(
+  tx: DbTransaction,
+  scope: TxScope,
+  documentId: string,
+): Promise<string | null> {
+  const [newest] = await tx
+    .select({ status: documentVersions.status, sha256: documentVersions.sha256 })
+    .from(documentVersions)
+    .where(
+      and(
+        eq(documentVersions.tenantId, scope.tenantId),
+        eq(documentVersions.documentId, documentId),
+      ),
+    )
+    .orderBy(desc(documentVersions.version))
+    .limit(1);
+  if (newest === undefined) return null;
+  // A quarantined version with no sha256 is a failed write (EF3): its bytes never arrived, so it is not usable.
+  const received = newest.status !== 'quarantined' || newest.sha256 !== null;
+  return received ? newest.status : 'awaiting_content';
+}
+
 /** The database store: users, customers and vendors are tenant-wide, so the owner row is found by tenant and id. */
 export function drizzleImagePointers(): ImagePointerStore {
   return {
@@ -281,21 +340,7 @@ export function drizzleImagePointers(): ImagePointerStore {
         .limit(1)
         .for('update');
       if (doc === undefined) return undefined;
-      const [newest] = await tx
-        .select({ status: documentVersions.status, sha256: documentVersions.sha256 })
-        .from(documentVersions)
-        .where(
-          and(
-            eq(documentVersions.tenantId, scope.tenantId),
-            eq(documentVersions.documentId, documentId),
-          ),
-        )
-        .orderBy(desc(documentVersions.version))
-        .limit(1);
-      // A quarantined version with no sha256 is a failed write (EF3): its bytes never arrived, so it is not usable.
-      if (newest === undefined) return { ...doc, status: null };
-      const received = newest.status !== 'quarantined' || newest.sha256 !== null;
-      return { ...doc, status: received ? newest.status : 'awaiting_content' };
+      return { ...doc, status: await newestStatus(tx, scope, documentId) };
     },
     readPointer: async (tx, scope, ownerType, ownerId) => {
       const p = pointerColumn[ownerType];
@@ -306,6 +351,20 @@ export function drizzleImagePointers(): ImagePointerStore {
         .limit(1)
         .for('update');
       return row;
+    },
+    readPicture: async (tx, scope, userId) => {
+      const [row] = await tx
+        .select({ documentId: users.avatarDocumentId, removedAt: documents.removedAt })
+        .from(users)
+        .leftJoin(
+          documents,
+          and(eq(documents.tenantId, users.tenantId), eq(documents.id, users.avatarDocumentId)),
+        )
+        .where(and(eq(users.tenantId, scope.tenantId), eq(users.id, userId)))
+        .limit(1);
+      const documentId = row?.documentId ?? null;
+      if (documentId === null || row?.removedAt !== null) return { documentId, status: null };
+      return { documentId, status: await newestStatus(tx, scope, documentId) };
     },
     writePointer: async (tx, scope, ownerType, ownerId, documentId) => {
       // One branch per table: drizzle's update() needs the concrete table to type the set().
@@ -347,6 +406,28 @@ export class ImagesService {
     return await this.documents.openImage(caller.scope, documentId, ifNoneMatch);
   }
 
+  /** The caller's own picture and what they may do with it, for `GET /v1/me/profile`. Staff only. */
+  async ownPicture(
+    caller: ImageCaller,
+  ): Promise<{ documentId: string | null; rule: OwnPictureRule }> {
+    assertStaff(caller.principal);
+    const { scope } = caller;
+    const { userId } = caller.principal;
+    return await withTx(
+      this.db,
+      scope,
+      caller.actor,
+      async (tx) => {
+        const { value: selfEdit } = await readSettingAt(tx, scope, 'users.self_profile_edit');
+        const { documentId, status } = await this.store.readPicture(tx, scope, userId);
+        const usable = status !== null && USABLE_STATUSES.has(status);
+        const rule = ownPictureRule(selfEdit, editsAnyonesPicture(caller.principal), usable);
+        return { documentId, rule };
+      },
+      READ_ONLY,
+    );
+  }
+
   /**
    * Makes `body.documentId` the owner's current image, or removes it when null. Returns the pointer after the call.
    * 404: unknown owner type, malformed or unknown owner, or a document that is not a live image of exactly this owner.
@@ -384,6 +465,9 @@ export class ImagesService {
       if (next !== null) await this.assertUsableImage(tx, scope, ownerType, ownerId, next);
       if (current.documentId === next && !current.hasLegacy) {
         return { result: { documentId: next }, unclean: [] };
+      }
+      if (ownerType === 'user_avatar' && !editsAnyonesPicture(caller.principal)) {
+        await this.assertMayChangeOwnPicture(tx, scope, current.documentId, next);
       }
       await this.writeCurrent(tx, scope, ownerType, ownerId, next, current.profile);
       const removed =
@@ -488,6 +572,28 @@ export class ImagesService {
       this.logger.warn(
         `logo ${documentId}: stats not recorded: ${error instanceof Error ? error.name : 'error'}`,
       );
+    }
+  }
+
+  /**
+   * The `users.self_profile_edit` check, under the owner row lock readCurrent took: a concurrent first upload waits
+   * there and then sees this one's picture, so two uploads cannot both use the one picture. Read on this
+   * transaction, not through SettingsService (a second pool connection while this one is held can deadlock).
+   */
+  private async assertMayChangeOwnPicture(
+    tx: DbTransaction,
+    scope: TxScope,
+    currentId: string | null,
+    next: string | null,
+  ): Promise<void> {
+    const { value: selfEdit } = await readSettingAt(tx, scope, 'users.self_profile_edit');
+    if (selfEdit) return;
+    const current =
+      currentId === null ? undefined : await this.store.findDocument(tx, scope, currentId);
+    const status = current?.status ?? null;
+    const usable = status !== null && USABLE_STATUSES.has(status);
+    if (next === null || ownPictureRule(selfEdit, false, usable) === 'fixed') {
+      throw new ForbiddenException(PROFILE_LOCKED);
     }
   }
 

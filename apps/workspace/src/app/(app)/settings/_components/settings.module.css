@@ -288,6 +288,12 @@
   line-height: var(--line-height-caption);
 }
 
+.booleanField {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 .checkGrid {
   display: flex;
   flex-wrap: wrap;
@@ -368,4 +374,17 @@
   .scheduleRow > :first-child {
     grid-column: 1 / -1;
   }
+}
+
+/* A field's message line (UIP-FORM-010): one caption line is reserved before any error, so a message never moves
+   what sits below it. It overrides the collapse of an empty group error line. */
+.messageLine,
+.messageLine:empty {
+  position: static;
+  width: auto;
+  height: auto;
+  min-height: var(--line-height-caption);
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
 }

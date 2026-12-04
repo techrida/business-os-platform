@@ -26,6 +26,27 @@ export const ZITADEL_ENDPOINTS = {
   listProjects: '/zitadel.project.v2.ProjectService/ListProjects',
   // UNVERIFIED: user v2 GetUserByID; body { userId }, response { user }.
   getUser: '/zitadel.user.v2.UserService/GetUserByID',
+  // UNVERIFIED with this client's PAT: user v2 UpdateHumanUser (deprecated in v4 but served at v4.20.8), body
+  // { userId, profile: { givenName, familyName, displayName } }. The proto requires both names (1 to 200 characters)
+  // and caps displayName at 200; a profile that did not change is a no-op success, not an error.
+  updateHumanUser: '/zitadel.user.v2.UserService/UpdateHumanUser',
+  // PROD-U34, a person's own sign-in methods. VERIFIED at v4.20.8 with this client's PAT on the bos-u34 stack
+  // (2026-12-04): ListAuthenticationFactors ({ userId } -> result[] of { state, otp | u2f{id,name} | otpSms | otpEmail },
+  // READY only by default, passkeys not included), ListPasskeys ({ userId } -> result[] of { id, state, name }, `result`
+  // left out when empty), SetPassword ({ userId, newPassword: { password, changeRequired }, currentPassword }; a wrong
+  // current password is 400 COMMAND-3M0fs and counts toward the lockout), RegisterTOTP ({ userId } -> { uri, secret };
+  // 409 already_exists while a READY app exists, a pending one is replaced), VerifyTOTPRegistration ({ userId, code })
+  // and RemoveTOTP ({ userId }). UNVERIFIED on a live instance: RemoveU2F ({ userId, u2fId }) and RemovePasskey
+  // ({ userId, passkeyId }); field names from user_service.proto, and the provisioner's IAM_ORG_MANAGER holds the
+  // user.credential.write and user.passkey.write they check.
+  listAuthenticationFactors: '/zitadel.user.v2.UserService/ListAuthenticationFactors',
+  listPasskeys: '/zitadel.user.v2.UserService/ListPasskeys',
+  setPassword: '/zitadel.user.v2.UserService/SetPassword',
+  registerTotp: '/zitadel.user.v2.UserService/RegisterTOTP',
+  verifyTotpRegistration: '/zitadel.user.v2.UserService/VerifyTOTPRegistration',
+  removeTotp: '/zitadel.user.v2.UserService/RemoveTOTP',
+  removeU2f: '/zitadel.user.v2.UserService/RemoveU2F',
+  removePasskey: '/zitadel.user.v2.UserService/RemovePasskey',
   passwordReset: '/zitadel.user.v2.UserService/PasswordReset',
   // F1-Q5. VERIFIED at v4.20.1 (2026-11-20): each path exists and takes body { userId } (an unknown id answers
   // 404 "User could not be found", an unknown method answers "404 page not found"). UNVERIFIED: a real state change
@@ -54,13 +75,8 @@ export const ZITADEL_ENDPOINTS = {
   // out when empty. RemoveTOTP { userId } answers 200, then 404 `not_found` once gone; RemoveU2F { userId, u2fId },
   // RemovePasskey { userId, passkeyId }, RemoveOTPSMS and RemoveOTPEmail { userId } answer 404 `not_found` for nothing
   // there. ListPasskeys { userId } -> { result: [{ id, state, name }] }. UNVERIFIED: removing a real U2F key or passkey.
-  listAuthenticationFactors: '/zitadel.user.v2.UserService/ListAuthenticationFactors',
-  removeTotp: '/zitadel.user.v2.UserService/RemoveTOTP',
-  removeU2f: '/zitadel.user.v2.UserService/RemoveU2F',
   removeOtpSms: '/zitadel.user.v2.UserService/RemoveOTPSMS',
   removeOtpEmail: '/zitadel.user.v2.UserService/RemoveOTPEmail',
-  listPasskeys: '/zitadel.user.v2.UserService/ListPasskeys',
-  removePasskey: '/zitadel.user.v2.UserService/RemovePasskey',
   // PROD-U36. VERIFIED at v4.20.8 (2026-12-04, as above): session v2 ListSessions { queries: [{ userIdQuery: { id } }] }
   // -> { sessions: [{ id, ... }] } lists the user's sessions; DeleteSession { sessionId } without the session token
   // answers 200, also for a session already deleted. A deleted session stays in the list for a few seconds. Removing a
@@ -100,7 +116,7 @@ export const ZITADEL_ENDPOINTS = {
 } as const;
 
 /** Where the login container serves Login V2 (infra/login/Dockerfile NEXT_PUBLIC_BASE_PATH). */
-const LOGIN_V2_BASE_PATH = '/ui/v2/login';
+export const LOGIN_V2_BASE_PATH = '/ui/v2/login';
 /**
  * The pages and query names the Login V2 app itself mails (ZITADEL v4.20.8 apps/login: verification-email.ts for the
  * invite, actions/password.ts for the reset). Built by concatenation: URL would percent-encode the {{.X}} placeholders.
@@ -206,6 +222,38 @@ export function portalLoginPolicy(portalPublicUrl: string): Readonly<OrgLoginPol
     mfaInitSkipLifetime: '0s',
     defaultRedirectUri: portalPublicUrl.replace(/\/+$/, '') + '/',
   };
+}
+
+/** A person's names as ZITADEL holds them. */
+export interface HumanName {
+  givenName: string;
+  familyName: string;
+  displayName: string;
+}
+
+/** A passkey or security key as ZITADEL lists it. */
+export interface NamedKey {
+  id: string;
+  name: string;
+}
+
+/** The person's ready second factors. */
+export interface SecondFactors {
+  authenticatorApp: boolean;
+  securityKeys: NamedKey[];
+  /** One-time codes by email or SMS: still a second factor, though the product does not offer them. */
+  otherOneTimeCodes: number;
+}
+
+/** What an org's login policy allows a person to sign in with (management v1 GetLoginPolicy). */
+export interface SignInPolicy {
+  /** A second step is required at sign-in: `forceMfa`, or `forceMfaLocalOnly` (staff sign in locally, by password). */
+  forceMfa: boolean;
+  /** `allowUsernamePassword`: a password is a way to sign in at all. */
+  passwordAllowed: boolean;
+  authenticatorAppAllowed: boolean;
+  securityKeysAllowed: boolean;
+  passkeysAllowed: boolean;
 }
 
 /** What resetSecondFactors removed: a factor that was already gone is not counted. */
@@ -360,6 +408,20 @@ const CARRY_OVER = [
 const ErrorShape = z.object({ code: Str.optional(), message: Str.optional() });
 
 const AuthMethodTypesResponse = z.object({ authMethodTypes: z.array(Str).default([]) });
+const READY = 'AUTH_FACTOR_STATE_READY';
+const FactorList = z.object({
+  result: z
+    .array(
+      z.object({
+        state: Str.default(''),
+        otp: z.object({}).optional(),
+        u2f: z.object({ id: Str.min(1), name: Str.default('') }).optional(),
+        otpSms: z.object({}).optional(),
+        otpEmail: z.object({}).optional(),
+      }),
+    )
+    .default([]),
+});
 // Protobuf JSON leaves out an empty list and an empty message, so each factor kind shows as a present key.
 const AuthFactorsResponse = z.object({
   result: z
@@ -372,6 +434,21 @@ const AuthFactorsResponse = z.object({
       }),
     )
     .default([]),
+});
+const PasskeyList = z.object({
+  result: z
+    .array(z.object({ id: Str.min(1), state: Str.default(''), name: Str.default('') }))
+    .default([]),
+});
+// ZITADEL's JSON leaves out a false boolean, so every flag defaults to false.
+const PolicyFactors = z.object({
+  policy: z.object({
+    allowUsernamePassword: z.boolean().default(false),
+    forceMfa: z.boolean().default(false),
+    forceMfaLocalOnly: z.boolean().default(false),
+    secondFactors: z.array(Str).default([]),
+    passwordlessType: Str.default(''),
+  }),
 });
 const PasskeysResponse = z.object({ result: z.array(IdOnly).default([]) });
 const SessionsResponse = z.object({ sessions: z.array(IdOnly).default([]) });
@@ -465,6 +542,151 @@ export class ZitadelAdminClient {
       if (error instanceof ZitadelHttpError && error.status === 404) return null;
       throw error;
     }
+  }
+
+  /**
+   * The login name the Login V2 pages take (`loginName`), or null when ZITADEL has no such user. Login V2 names its
+   * keys from the browser (" Linux, Chrome Headless"): the lists below trim the names; no rename exists.
+   */
+  async preferredLoginName(zitadelUserId: string): Promise<string | null> {
+    try {
+      const res = parse(
+        GetUserResponse,
+        await this.post(ZITADEL_ENDPOINTS.getUser, { userId: zitadelUserId }),
+        'GetUserByID',
+      );
+      return res.user.preferredLoginName || null;
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /** The person's names, or null when ZITADEL has no such user or it is not a human. */
+  async getHumanName(zitadelUserId: string): Promise<HumanName | null> {
+    try {
+      const res = parse(
+        GetUserResponse,
+        await this.post(ZITADEL_ENDPOINTS.getUser, { userId: zitadelUserId }),
+        'GetUserByID',
+      );
+      const profile = res.user.human?.profile;
+      if (profile === undefined) return null;
+      return {
+        givenName: profile.givenName,
+        familyName: profile.familyName,
+        displayName: profile.displayName,
+      };
+    } catch (error) {
+      if (error instanceof ZitadelHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /** Changes the person's names and nothing else of the user. */
+  async updateHumanName(zitadelUserId: string, name: HumanName): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.updateHumanUser, { userId: zitadelUserId, profile: name });
+  }
+
+  async listSecondFactors(zitadelUserId: string): Promise<SecondFactors> {
+    const res = parse(
+      FactorList,
+      await this.post(ZITADEL_ENDPOINTS.listAuthenticationFactors, { userId: zitadelUserId }),
+      'ListAuthenticationFactors',
+    );
+    const ready = res.result.filter((f) => f.state === READY);
+    return {
+      authenticatorApp: ready.some((f) => f.otp !== undefined),
+      securityKeys: ready.flatMap((f) =>
+        f.u2f ? [{ id: f.u2f.id, name: f.u2f.name.trim() }] : [],
+      ),
+      otherOneTimeCodes: ready.filter((f) => f.otpSms !== undefined || f.otpEmail !== undefined)
+        .length,
+    };
+  }
+
+  async listPasskeys(zitadelUserId: string): Promise<NamedKey[]> {
+    const res = parse(
+      PasskeyList,
+      await this.post(ZITADEL_ENDPOINTS.listPasskeys, { userId: zitadelUserId }),
+      'ListPasskeys',
+    );
+    return res.result
+      .filter((p) => p.state === READY)
+      .map(({ id, name }) => ({ id, name: name.trim() }));
+  }
+
+  async hasPassword(zitadelUserId: string): Promise<boolean> {
+    const res = parse(
+      AuthMethodTypesResponse,
+      await this.post(ZITADEL_ENDPOINTS.listAuthenticationMethodTypes, { userId: zitadelUserId }),
+      'ListAuthenticationMethodTypes',
+    );
+    return res.authMethodTypes.includes('AUTHENTICATION_METHOD_TYPE_PASSWORD');
+  }
+
+  /** The org's login policy (its own, or the instance's it inherits), read as the org. */
+  async signInPolicy(zitadelOrgId: string): Promise<SignInPolicy> {
+    const { policy } = parse(
+      PolicyFactors,
+      await this.request('GET', ZITADEL_ENDPOINTS.orgLoginPolicy, undefined, {
+        'x-zitadel-orgid': zitadelOrgId,
+      }),
+      'GetLoginPolicy',
+    );
+    return {
+      forceMfa: policy.forceMfa || policy.forceMfaLocalOnly,
+      passwordAllowed: policy.allowUsernamePassword,
+      authenticatorAppAllowed: policy.secondFactors.includes('SECOND_FACTOR_TYPE_OTP'),
+      securityKeysAllowed: policy.secondFactors.includes('SECOND_FACTOR_TYPE_U2F'),
+      passkeysAllowed: policy.passwordlessType === 'PASSWORDLESS_TYPE_ALLOWED',
+    };
+  }
+
+  /** ZITADEL checks `currentPassword` (a wrong one counts toward the lockout) and the complexity policy. */
+  async changePassword(
+    zitadelUserId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.setPassword, {
+      userId: zitadelUserId,
+      newPassword: { password: newPassword, changeRequired: false },
+      currentPassword,
+    });
+  }
+
+  /** Starts an authenticator app. The answer is a secret: never logged, and not echoed when it is malformed. */
+  async registerTotp(zitadelUserId: string): Promise<{ uri: string; secret: string }> {
+    const res = (await this.post(ZITADEL_ENDPOINTS.registerTotp, { userId: zitadelUserId })) as {
+      uri?: unknown;
+      secret?: unknown;
+    };
+    if (
+      typeof res.uri !== 'string' ||
+      res.uri === '' ||
+      typeof res.secret !== 'string' ||
+      res.secret === ''
+    ) {
+      throw new Error('Unexpected ZITADEL response for RegisterTOTP: no uri or secret');
+    }
+    return { uri: res.uri, secret: res.secret };
+  }
+
+  async verifyTotp(zitadelUserId: string, code: string): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.verifyTotpRegistration, { userId: zitadelUserId, code });
+  }
+
+  async removeTotp(zitadelUserId: string): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.removeTotp, { userId: zitadelUserId });
+  }
+
+  async removeSecurityKey(zitadelUserId: string, keyId: string): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.removeU2f, { userId: zitadelUserId, u2fId: keyId });
+  }
+
+  async removePasskey(zitadelUserId: string, passkeyId: string): Promise<void> {
+    await this.post(ZITADEL_ENDPOINTS.removePasskey, { userId: zitadelUserId, passkeyId });
   }
 
   /**

@@ -24,6 +24,7 @@ export const CARD_KEYS = {
     'procurement.band.founder_npr',
   ],
   workflows: ['approvals.sla_defaults'],
+  users: ['users.self_profile_edit'],
 } as const satisfies Record<string, readonly SettingKey[]>;
 
 /**

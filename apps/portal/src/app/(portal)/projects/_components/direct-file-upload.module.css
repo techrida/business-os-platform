@@ -38,3 +38,11 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
+
+.problem {
+  margin: 0;
+  color: var(--status-error);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-caption);
+}

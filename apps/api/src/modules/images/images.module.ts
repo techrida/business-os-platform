@@ -1,6 +1,6 @@
 // Images module (U12, D33): logos and profile pictures are documents of the owner types in @bos/contracts images.ts.
 // It imports DocumentsModule for DocumentsService; AuthzModule and the database are global. ImageOwnerRegistrar
-// registers the image owner policies when the module starts. Only AppModule imports this module.
+// registers the image owner policies when the module starts. AppModule and MeModule import this module.
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -29,5 +29,7 @@ import {
     LegacyLogoMigrator,
     { provide: LEGACY_LOGO_STORE, inject: [DB], useFactory: drizzleLegacyLogoStore },
   ],
+  // MeModule reads the caller's own picture rule for GET /v1/me/profile.
+  exports: [ImagesService],
 })
 export class ImagesModule {}

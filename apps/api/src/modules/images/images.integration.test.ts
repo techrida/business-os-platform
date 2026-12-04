@@ -90,6 +90,7 @@ let fakeClamd: FakeClamd;
 let processor: ScanProcessor;
 let documents: DocumentsService;
 let settings: SettingsService;
+let images: ImagesService;
 let controller: ImagesController;
 let publicLogo: PublicLogoController;
 let httpApp: INestApplication;
@@ -171,6 +172,13 @@ async function uploadClean(
   await processor.scanVersion(call[1] as ScanJobData, true);
   return created.documentId;
 }
+
+/** The ImageCaller the controller would build for `p`. */
+const callerOf = (p: Principal) => ({
+  scope: { tenantId: p.tenantId, organizationId: p.organizationId },
+  actor: { kind: 'user' as const, id: p.userId, correlationId: 'it-images' },
+  principal: p,
+});
 
 const putAs = (p: Principal, ownerType: string, ownerId: string, body: unknown) =>
   asCaller(p, () => controller.set(ownerType, ownerId, body));
@@ -327,9 +335,8 @@ beforeAll(async () => {
     documents.registerOwner(policy);
   }
   settings = new SettingsService(db);
-  controller = new ImagesController(
-    new ImagesService(db, documents, settings, audit, drizzleImagePointers()),
-  );
+  images = new ImagesService(db, documents, settings, audit, drizzleImagePointers());
+  controller = new ImagesController(images);
 
   publicLogo = new PublicLogoController(documents);
   branding = new BrandingController(db);
@@ -1069,5 +1076,111 @@ describe('POST /v1/images/:ownerType/:ownerId', () => {
     ).toBe(403);
     expect(await documentCount('entity_logo', a.organizationId)).toBe(before);
     expect(queue.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('own picture while people may not change it (PROD-U34, users.self_profile_edit off)', () => {
+  // One value per tenant, on its default entity (F4): off there, and on in the second entity the person acts in, which
+  // must not matter. Switched back on after, so the other cases keep the default.
+  let person: Tenant;
+  const asPerson = () => staff(person, 'sales', entityA2);
+  const lockedCode = (call: Promise<unknown>) =>
+    call.then(
+      () => 'resolved',
+      (e: unknown) =>
+        e instanceof HttpException
+          ? `${e.getStatus()} ${(e.getResponse() as { code?: string }).code}`
+          : String(e),
+    );
+
+  const setSelfEdit = (organizationId: string, value: boolean) =>
+    withTx(db, { tenantId: a.tenantId, organizationId }, systemActor('test'), (tx) =>
+      settings.set(tx, 'users.self_profile_edit', value),
+    );
+
+  beforeAll(async () => {
+    await setSelfEdit(a.organizationId, false);
+    await setSelfEdit(entityA2, true);
+  });
+
+  afterAll(async () => {
+    await setSelfEdit(a.organizationId, true);
+  });
+
+  beforeEach(async () => {
+    const { userId } = await createStaffUser(pool, {
+      tenantId: a.tenantId,
+      organizationId: a.organizationId,
+      idpOrgId: a.idpOrgId,
+    });
+    person = { ...a, userId };
+  });
+
+  it('two concurrent first uploads: exactly one becomes the picture, the other is 403 and its file removed', async () => {
+    const results = await Promise.all([
+      lockedCode(postAs(asPerson(), 'user_avatar', person.userId, pngHeaders())),
+      lockedCode(postAs(asPerson(), 'user_avatar', person.userId, pngHeaders())),
+    ]);
+    expect(results.sort()).toEqual(['403 profile_locked', 'resolved']);
+    const { rows } = await pool.query<{ id: string; removed_at: Date | null }>(
+      'SELECT id, removed_at FROM app.documents WHERE owner_type = $1 AND owner_id = $2',
+      ['user_avatar', person.userId],
+    );
+    expect(rows).toHaveLength(2);
+    const live = rows.filter((r) => r.removed_at === null);
+    expect(live).toHaveLength(1);
+    expect(await avatarOf(person.userId)).toBe(live[0]?.id);
+  });
+
+  it('refuses a second picture and a removal, leaving the first in place', async () => {
+    const first = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    expect(await lockedCode(postAs(asPerson(), 'user_avatar', person.userId, pngHeaders()))).toBe(
+      '403 profile_locked',
+    );
+    expect(
+      await lockedCode(putAs(asPerson(), 'user_avatar', person.userId, { documentId: null })),
+    ).toBe('403 profile_locked');
+    expect(await avatarOf(person.userId)).toBe(first.documentId);
+  });
+
+  it('a picture the scan refused does not use up the one picture', async () => {
+    const first = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    await withTx(db, a, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.document_versions SET status = 'infected' WHERE document_id = ${first.documentId}`,
+      ),
+    );
+    const second = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    expect(await avatarOf(person.userId)).toBe(second.documentId);
+    expect(await removedAt(first.documentId)).toBeInstanceOf(Date);
+  });
+
+  it('ownPicture reports the rule the routes enforce: add_once, then fixed, add_once again after a refused scan', async () => {
+    const mine = () => asCaller(asPerson(), () => images.ownPicture(callerOf(asPerson())));
+    await expect(mine()).resolves.toEqual({ documentId: null, rule: 'add_once' });
+    const first = await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    await expect(mine()).resolves.toEqual({ documentId: first.documentId, rule: 'fixed' });
+    await withTx(db, a, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.document_versions SET status = 'infected' WHERE document_id = ${first.documentId}`,
+      ),
+    );
+    await expect(mine()).resolves.toEqual({ documentId: first.documentId, rule: 'add_once' });
+    const founder = staff({ ...a, userId: person.userId }, 'founder', entityA2);
+    await expect(images.ownPicture(callerOf(founder))).resolves.toMatchObject({ rule: 'editable' });
+    const inDefaultEntity = staff(person, 'sales');
+    await expect(images.ownPicture(callerOf(inDefaultEntity))).resolves.toMatchObject({
+      rule: 'add_once',
+    });
+  });
+
+  it('a Founder (scope all) still changes and removes the picture', async () => {
+    await postAs(asPerson(), 'user_avatar', person.userId, pngHeaders());
+    const founder = staff(a, 'founder', entityA2);
+    const replaced = await postAs(founder, 'user_avatar', person.userId, pngHeaders());
+    expect(await avatarOf(person.userId)).toBe(replaced.documentId);
+    await expect(
+      putAs(founder, 'user_avatar', person.userId, { documentId: null }),
+    ).resolves.toEqual({ documentId: null });
   });
 });
