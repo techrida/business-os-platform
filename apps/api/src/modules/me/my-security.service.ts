@@ -49,7 +49,7 @@ import {
 } from '../../platform/users/zitadel-admin.client';
 import {
   busy,
-  type SignInMethodChange,
+  type NewSignInMethodChange,
   SignInMethodChanges,
   type SignInMethods,
   withRecentChanges,
@@ -225,7 +225,7 @@ export class MySecurityService {
     if (!policy.authenticatorAppAllowed) throw methodNotAllowed();
     if (replace) {
       await this.removeWith(c, {
-        change: () => ({ kind: 'app_removed', at: Date.now() }),
+        change: { kind: 'app_removed' },
         check: (methods) => methods.authenticatorApp,
         call: () => this.zitadel.removeTotp(c.sub),
         meta: { method: 'authenticator_app', replaced: true },
@@ -241,29 +241,36 @@ export class MySecurityService {
     }
   }
 
+  /**
+   * Under the person's lease like the removals, so a removal cannot run between ZITADEL taking the code and the app
+   * being recorded here: a late answer would otherwise record the app after the removal and bring it back. An unknown
+   * outcome (timeout, 5xx) records nothing, so the app counts only once ZITADEL lists it.
+   */
   async verifyAuthenticatorApp(body: unknown): Promise<void> {
     const c = this.caller();
     const { code } = parseOr400(VerifyAuthenticatorAppSchema, body);
-    try {
-      await this.zitadel.verifyTotp(c.sub, code);
-    } catch (error) {
-      if (error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500) {
-        throw new BadRequestException({
-          code: 'bad_request',
-          message: 'That code is not right. Check the app and enter the newest code.',
-        });
+    await this.underLease(c, async (holder) => {
+      try {
+        await this.zitadel.verifyTotp(c.sub, code);
+      } catch (error) {
+        if (error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500) {
+          throw new BadRequestException({
+            code: 'bad_request',
+            message: 'That code is not right. Check the app and enter the newest code.',
+          });
+        }
+        throw this.failed('authenticator app verify', error);
       }
-      throw this.failed('authenticator app verify', error);
-    }
-    await this.changes.recordVerified(c.sub);
-    await this.audited(c, 'users.mfa_added', { method: 'authenticator_app' });
+      await this.changes.record(c.sub, holder, { kind: 'app_verified' });
+      await this.audited(c, 'users.mfa_added', { method: 'authenticator_app' });
+    });
   }
 
   async removeAuthenticatorApp(): Promise<void> {
     const c = this.caller();
     const policy = await this.policy(c.p);
     await this.removeWith(c, {
-      change: () => ({ kind: 'app_removed', at: Date.now() }),
+      change: { kind: 'app_removed' },
       check: (methods) => {
         if (!methods.authenticatorApp) throw notFound();
         refuse(appRemovalRefusal(methods, policy));
@@ -279,7 +286,7 @@ export class MySecurityService {
     const policy = await this.policy(c.p);
     let name = '';
     await this.removeWith(c, {
-      change: () => ({ kind: 'security_key_removed', id: keyId, at: Date.now() }),
+      change: { kind: 'security_key_removed', id: keyId },
       check: (methods) => {
         const key = methods.securityKeys.find((k) => k.id === keyId);
         if (key === undefined) throw notFound();
@@ -297,7 +304,7 @@ export class MySecurityService {
     const policy = await this.policy(c.p);
     let name = '';
     await this.removeWith(c, {
-      change: () => ({ kind: 'passkey_removed', id: passkeyId, at: Date.now() }),
+      change: { kind: 'passkey_removed', id: passkeyId },
       check: (methods) => {
         const key = methods.passkeys.find((k) => k.id === passkeyId);
         if (key === undefined) throw notFound();
@@ -319,18 +326,15 @@ export class MySecurityService {
   private async removeWith(
     c: Caller,
     step: {
-      change: () => SignInMethodChange;
+      change: NewSignInMethodChange;
       check: (methods: SignInMethods) => boolean;
       call: () => Promise<void>;
       meta: Record<string, unknown> | (() => Record<string, unknown>);
     },
   ): Promise<void> {
-    const holder = randomUUID();
-    if (!(await this.changes.claim(c.sub, holder))) throw busy();
-    try {
+    await this.underLease(c, async (holder) => {
       if (!step.check(await this.methods(c.sub))) return;
-      const change = step.change();
-      await this.changes.record(c.sub, holder, change);
+      const change = await this.changes.record(c.sub, holder, step.change);
       try {
         await step.call();
       } catch (error) {
@@ -345,6 +349,15 @@ export class MySecurityService {
         'users.mfa_removed',
         typeof step.meta === 'function' ? step.meta() : step.meta,
       );
+    });
+  }
+
+  /** Runs `fn` holding the person's lease: one change to their sign-in methods at a time. */
+  private async underLease(c: Caller, fn: (holder: string) => Promise<void>): Promise<void> {
+    const holder = randomUUID();
+    if (!(await this.changes.claim(c.sub, holder))) throw busy();
+    try {
+      await fn(holder);
     } finally {
       await this.changes.release(c.sub, holder);
     }

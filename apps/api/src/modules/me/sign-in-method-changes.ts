@@ -9,34 +9,48 @@
 // One row per person in ops.sync_cursors (`users.sign-in-methods:<ZITADEL user id>`), its cursor a JSON document. No
 // migration. Each step is its own short transaction, so no transaction is open during a ZITADEL call
 // (no-io-in-tx.test.ts). A change is recorded only by the lease holder, right before the ZITADEL call, which also
-// fences a holder whose lease expired while it stalled.
+// fences a holder whose lease expired while it stalled. Times are the database's, so API replicas whose clocks
+// differ still agree on who holds the lease and which changes are in force; changes apply in the order recorded.
 import { MY_PROFILE_ERROR_CODES } from '@bos/contracts';
 import { ConflictException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
 import type { Db } from '../../platform/db/db.module';
 
-/** A change the guards must see before ZITADEL's lists do. */
-export type SignInMethodChange =
-  | { kind: 'passkey_removed'; id: string; at: number }
-  | { kind: 'security_key_removed'; id: string; at: number }
-  | { kind: 'app_removed'; at: number }
-  | { kind: 'app_verified'; at: number };
+/** What a change is, before the record stamps it. */
+export type NewSignInMethodChange =
+  | { kind: 'passkey_removed'; id: string }
+  | { kind: 'security_key_removed'; id: string }
+  | { kind: 'app_removed' }
+  | { kind: 'app_verified' };
+
+/**
+ * A change the guards must see before ZITADEL's lists do. `seq` is its place in the record, given under the row lock:
+ * the order the changes happened in. `at` is the database clock (ms) when it was recorded, used only to expire it.
+ */
+export type SignInMethodChange = NewSignInMethodChange & { seq: number; at: number };
 
 interface ChangeLog {
   holder: string | null;
+  /** Database clock (ms). */
   heldUntil: number;
+  nextSeq: number;
   changes: SignInMethodChange[];
 }
 
-/** Longer than the lag seen in the spike (a few seconds) by a wide margin. */
-export const RECENT_MS = 60_000;
+/** How long an app change applies: longer than the lag seen in the spike (a few seconds) by a wide margin. */
+export const APP_CHANGE_MS = 60_000;
+/**
+ * How long a removed key or passkey stays hidden. Its id never comes back, so hiding it changes nothing once ZITADEL's
+ * list has caught up; the bound only keeps the record small.
+ */
+export const KEY_REMOVAL_MS = 15 * 60_000;
 /** One request's guard read plus at most two ZITADEL calls of up to 10 s each. */
 const LEASE_MS = 30_000;
 const CLAIM_TRIES = 20;
 const CLAIM_PAUSE_MS = 100;
 
-const EMPTY: ChangeLog = { holder: null, heldUntil: 0, changes: [] };
+const EMPTY: ChangeLog = { holder: null, heldUntil: 0, nextSeq: 1, changes: [] };
 
 const nameOf = (zitadelUserId: string) => `users.sign-in-methods:${zitadelUserId}`;
 
@@ -49,7 +63,7 @@ export interface SignInMethods {
   otherOneTimeCodes: number;
 }
 
-/** ZITADEL's lists with the recent changes applied: removed keys gone; the app as the newest app change says. */
+/** ZITADEL's lists with the recent changes applied: removed keys gone; the app as the last app change says. */
 export function withRecentChanges(
   listed: SignInMethods,
   changes: readonly SignInMethodChange[],
@@ -60,7 +74,7 @@ export function withRecentChanges(
   const keys = removed('security_key_removed');
   const lastApp = changes
     .filter((c) => c.kind === 'app_removed' || c.kind === 'app_verified')
-    .sort((a, b) => a.at - b.at)
+    .sort((a, b) => a.seq - b.seq)
     .at(-1);
   return {
     ...listed,
@@ -71,56 +85,67 @@ export function withRecentChanges(
   };
 }
 
-export class SignInMethodChanges {
-  constructor(
-    private readonly db: Db,
-    private readonly now: () => number = Date.now,
-  ) {}
+/** The changes still in force at database time `now`. */
+function fresh(changes: SignInMethodChange[], now: number): SignInMethodChange[] {
+  return changes.filter(
+    (c) =>
+      c.at >=
+      now -
+        (c.kind === 'app_removed' || c.kind === 'app_verified' ? APP_CHANGE_MS : KEY_REMOVAL_MS),
+  );
+}
 
-  /** The changes of the last minute. */
+// The database clock in ms. clock_timestamp(), not now(): now() is the transaction's start, taken before the wait for
+// the row lock, so a change recorded after a long wait would get a time earlier than the one it waited for.
+const DB_NOW_MS = sql`(extract(epoch from clock_timestamp()) * 1000)::float8`;
+
+export class SignInMethodChanges {
+  constructor(private readonly db: Db) {}
+
+  /** The changes still in force. */
   async recent(zitadelUserId: string): Promise<SignInMethodChange[]> {
-    const result = await this.db.execute<{ cursor: string }>(
-      sql`SELECT cursor FROM ops.sync_cursors WHERE name = ${nameOf(zitadelUserId)}`,
+    const result = await this.db.execute<{ cursor: string | null; now_ms: number }>(
+      sql`SELECT (SELECT cursor FROM ops.sync_cursors WHERE name = ${nameOf(zitadelUserId)}) AS cursor,
+                 ${DB_NOW_MS} AS now_ms`,
     );
-    return this.fresh(parse(result.rows[0]?.cursor).changes);
+    const row = result.rows[0];
+    return fresh(parse(row?.cursor ?? undefined).changes, Number(row?.now_ms ?? 0));
   }
 
   /** Takes the person's lease, waiting up to about two seconds for another holder. False when it stays busy. */
   async claim(zitadelUserId: string, holder: string): Promise<boolean> {
     for (let attempt = 0; attempt < CLAIM_TRIES; attempt += 1) {
-      const won = await this.update(zitadelUserId, (r) => {
-        if (r.holder !== null && r.holder !== holder && r.heldUntil > this.now()) return null;
-        return { ...r, holder, heldUntil: this.now() + LEASE_MS };
+      const won = await this.update(zitadelUserId, (r, now) => {
+        if (r.holder !== null && r.holder !== holder && r.heldUntil > now) return null;
+        return { ...r, holder, heldUntil: now + LEASE_MS };
       });
-      if (won) return true;
+      if (won !== null) return true;
       await new Promise((resolve) => setTimeout(resolve, CLAIM_PAUSE_MS));
     }
     return false;
   }
 
-  /** Records `change` for the holder of the lease; 409 when the lease is no longer theirs. */
-  async record(zitadelUserId: string, holder: string, change: SignInMethodChange): Promise<void> {
-    const held = await this.update(zitadelUserId, (r) =>
-      r.holder === holder && r.heldUntil > this.now()
-        ? { ...r, changes: [...r.changes, change] }
-        : null,
-    );
-    if (!held) throw busy();
-  }
-
-  /** Records a verified authenticator app. Needs no lease: it can only make the guards count what exists. */
-  async recordVerified(zitadelUserId: string): Promise<void> {
-    await this.update(zitadelUserId, (r) => ({
-      ...r,
-      changes: [...r.changes, { kind: 'app_verified', at: this.now() }],
-    }));
+  /** Records `change` for the holder of the lease and answers it stamped; 409 when the lease is no longer theirs. */
+  async record(
+    zitadelUserId: string,
+    holder: string,
+    change: NewSignInMethodChange,
+  ): Promise<SignInMethodChange> {
+    let stamped: SignInMethodChange | null = null;
+    const held = await this.update(zitadelUserId, (r, now) => {
+      if (r.holder !== holder || r.heldUntil <= now) return null;
+      stamped = { ...change, seq: r.nextSeq, at: now };
+      return { ...r, nextSeq: r.nextSeq + 1, changes: [...r.changes, stamped] };
+    });
+    if (held === null || stamped === null) throw busy();
+    return stamped;
   }
 
   /** Takes back a change ZITADEL refused outright, so the method is counted again. */
   async forget(zitadelUserId: string, change: SignInMethodChange): Promise<void> {
     await this.update(zitadelUserId, (r) => ({
       ...r,
-      changes: r.changes.filter((c) => JSON.stringify(c) !== JSON.stringify(change)),
+      changes: r.changes.filter((c) => c.seq !== change.seq),
     }));
   }
 
@@ -130,16 +155,11 @@ export class SignInMethodChanges {
     );
   }
 
-  private fresh(changes: SignInMethodChange[]): SignInMethodChange[] {
-    const since = this.now() - RECENT_MS;
-    return changes.filter((c) => c.at >= since);
-  }
-
-  /** Locks the row, applies `change` (null writes nothing) and says whether it wrote. */
+  /** Locks the row, applies `change` at database time (null writes nothing) and answers what it wrote. */
   private async update(
     zitadelUserId: string,
-    change: (r: ChangeLog) => ChangeLog | null,
-  ): Promise<boolean> {
+    change: (r: ChangeLog, now: number) => ChangeLog | null,
+  ): Promise<ChangeLog | null> {
     const name = nameOf(zitadelUserId);
     return await this.db.transaction(async (tx) => {
       await tx.execute(
@@ -149,14 +169,16 @@ export class SignInMethodChanges {
       const result = await tx.execute<{ cursor: string }>(
         sql`SELECT cursor FROM ops.sync_cursors WHERE name = ${name} FOR UPDATE`,
       );
+      const clock = await tx.execute<{ now_ms: number }>(sql`SELECT ${DB_NOW_MS} AS now_ms`);
+      const now = Number(clock.rows[0]?.now_ms ?? 0);
       const current = parse(result.rows[0]?.cursor);
-      const next = change({ ...current, changes: this.fresh(current.changes) });
-      if (next === null) return false;
+      const next = change({ ...current, changes: fresh(current.changes, now) }, now);
+      if (next === null) return null;
       await tx.execute(
         sql`UPDATE ops.sync_cursors SET cursor = ${JSON.stringify(next)}, updated_at = now()
             WHERE name = ${name}`,
       );
-      return true;
+      return next;
     });
   }
 }
@@ -172,10 +194,17 @@ function parse(cursor: string | undefined): ChangeLog {
   if (cursor === undefined) return EMPTY;
   try {
     const value = JSON.parse(cursor) as Partial<ChangeLog>;
+    const changes = Array.isArray(value.changes)
+      ? value.changes.filter((c) => typeof c.seq === 'number')
+      : [];
     return {
       holder: typeof value.holder === 'string' ? value.holder : null,
       heldUntil: typeof value.heldUntil === 'number' ? value.heldUntil : 0,
-      changes: Array.isArray(value.changes) ? value.changes : [],
+      nextSeq:
+        typeof value.nextSeq === 'number'
+          ? value.nextSeq
+          : Math.max(0, ...changes.map((c) => c.seq)) + 1,
+      changes,
     };
   } catch {
     return EMPTY;
