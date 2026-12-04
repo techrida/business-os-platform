@@ -43,6 +43,22 @@ describe('compareValkeyInstance (PROD-U40 F7)', () => {
     ).toBe('different');
   });
 
+  it('is the same on a first boot: the API creates the value while answering, and this app reads after it', async () => {
+    // One shared Valkey that holds no value yet; readiness creates it on the way (SET NX).
+    const shared = new Map<string, string>();
+    const fetchApi = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (!shared.has('instance')) shared.set('instance', 'v1');
+      return apiReady(shared.get('instance'));
+    };
+    expect(
+      await compareValkeyInstance({
+        readOwn: () => Promise.resolve(shared.get('instance') ?? null),
+        fetchApi,
+      }),
+    ).toBe('same');
+  });
+
   it('reads the value also from a 503 readiness answer (another dependency down)', async () => {
     expect(
       await compareValkeyInstance({
@@ -92,9 +108,9 @@ describe('watchValkeyInstance', () => {
   };
 
   it('stops a production server on a definite mismatch, logging it', async () => {
-    const d = deps(['unknown', 'different'], true);
+    const d = deps(['unknown', 'different', 'different'], true);
     await watchValkeyInstance(d);
-    expect(d.compare).toHaveBeenCalledTimes(2);
+    expect(d.compare).toHaveBeenCalledTimes(3);
     expect(d.log).toHaveBeenCalledWith(
       'error',
       expect.stringContaining('valkey.instance_mismatch'),
@@ -103,10 +119,21 @@ describe('watchValkeyInstance', () => {
   });
 
   it('only warns outside production', async () => {
-    const d = deps(['different'], false);
+    const d = deps(['different', 'different'], false);
     await watchValkeyInstance(d);
     expect(d.log).toHaveBeenCalledWith('warn', expect.stringContaining('valkey.instance_mismatch'));
     expect(d.exit).not.toHaveBeenCalled();
+  });
+
+  it('compares again before stopping the server, and keeps it when the second answer agrees', async () => {
+    const d = deps(['different', 'same'], true);
+    await watchValkeyInstance(d);
+    expect(d.compare).toHaveBeenCalledTimes(2);
+    expect(d.exit).not.toHaveBeenCalled();
+    expect(d.log).not.toHaveBeenCalledWith(
+      'error',
+      expect.stringContaining('valkey.instance_mismatch'),
+    );
   });
 
   it('stops checking once both sides agree, and never stops the server while it cannot tell', async () => {
