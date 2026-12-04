@@ -347,19 +347,22 @@ function CredentialList({
     >
       {items.length > 0 ? (
         <ul className={styles.list} aria-label={title}>
-          {items.map((item) => (
-            <li key={item.id} className={styles.listItem}>
-              <span className={styles.itemName}>{item.name || `Unnamed ${noun}`}</span>
-              <RemoveAction
-                label={`Remove ${noun} ${item.name}`}
-                title={`Remove ${noun} “${item.name || `Unnamed ${noun}`}”?`}
-                description={`You can no longer sign in with this ${noun}.`}
-                confirmLabel={`Remove ${noun}`}
-                blockedReason={blockedReason}
-                onConfirm={() => onRemove(item)}
-              />
-            </li>
-          ))}
+          {items.map((item) => {
+            const shown = item.name || `Unnamed ${noun}`;
+            return (
+              <li key={item.id} className={styles.listItem}>
+                <span className={styles.itemName}>{shown}</span>
+                <RemoveAction
+                  label={`Remove ${noun} ${shown}`}
+                  title={`Remove ${noun} “${shown}”?`}
+                  description={`You can no longer sign in with this ${noun}.`}
+                  confirmLabel={`Remove ${noun}`}
+                  blockedReason={blockedReason}
+                  onConfirm={() => onRemove(item)}
+                />
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </Method>
