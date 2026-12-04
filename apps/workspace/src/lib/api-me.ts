@@ -59,6 +59,7 @@ const MESSAGES: Readonly<Record<MeErrorCode, string>> = {
   step_up_required: 'Sign in again to change this.',
   code_wrong: 'That code did not match. Check the app and try again.',
   app_exists: 'You already have an authenticator app. Replace it instead.',
+  no_password: "You don't have a password yet. Use 'Set a password' to get a link by email.",
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
 };

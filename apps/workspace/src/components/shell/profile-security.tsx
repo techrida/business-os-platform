@@ -88,6 +88,7 @@ export function ProfileSecurity() {
       <Methods
         data={data}
         remove={remove}
+        reload={reload}
         setup={setup}
         onSetup={setSetup}
         onSetupDone={() => {
@@ -146,6 +147,7 @@ type Remove = (
 function Methods({
   data,
   remove,
+  reload,
   setup,
   onSetup,
   onSetupDone,
@@ -153,6 +155,7 @@ function Methods({
 }: {
   data: MySecurity;
   remove: Remove;
+  reload: () => void;
   setup: { replace: boolean } | null;
   onSetup: (setup: { replace: boolean }) => void;
   onSetupDone: () => void;
@@ -162,7 +165,7 @@ function Methods({
 
   return (
     <div className={styles.methods}>
-      <PasswordMethod hasPassword={data.hasPassword} />
+      <PasswordMethod hasPassword={data.hasPassword} onNoPassword={reload} />
 
       {policy.authenticatorAppAllowed || data.authenticatorApp ? (
         <Method
@@ -436,7 +439,14 @@ function AddKeyButton({ kind, noun }: { kind: AddKeyKind; noun: string }) {
   );
 }
 
-function PasswordMethod({ hasPassword }: { hasPassword: boolean }) {
+/** `onNoPassword`: the API says there is no password after all; reading the list again shows Set a password. */
+function PasswordMethod({
+  hasPassword,
+  onNoPassword,
+}: {
+  hasPassword: boolean;
+  onNoPassword: () => void;
+}) {
   const [changing, setChanging] = useState(false);
   const [sending, setSending] = useState(false);
 
@@ -481,7 +491,15 @@ function PasswordMethod({ hasPassword }: { hasPassword: boolean }) {
         )
       }
     >
-      {changing ? <PasswordForm onDone={() => setChanging(false)} /> : null}
+      {changing ? (
+        <PasswordForm
+          onDone={() => setChanging(false)}
+          onNoPassword={() => {
+            setChanging(false);
+            onNoPassword();
+          }}
+        />
+      ) : null}
     </Method>
   );
 }
@@ -498,7 +516,7 @@ const tooLong = (value: string): string | undefined =>
   value.length > PASSWORD_MAX ? `Use at most ${PASSWORD_MAX} characters.` : undefined;
 
 /** Current, new and confirm. The values live only while the form is open. */
-function PasswordForm({ onDone }: { onDone: () => void }) {
+function PasswordForm({ onDone, onNoPassword }: { onDone: () => void; onNoPassword: () => void }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -529,6 +547,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
     if (result.code === 'current_password_wrong') setErrors({ current: result.message });
     else if (result.code === 'password_policy') setErrors({ next: result.message });
     toast.error(result.message);
+    if (result.code === 'no_password') onNoPassword();
   }
 
   return (
