@@ -249,7 +249,7 @@ test('compose.yaml lets prod move the CA and the seed outputs out of .dev', () =
       // BOS_RUNTIME_DIR alone is enough: .dev is only the fallback when neither is set.
       assert.match(
         e.path,
-        /^\$\{BOS_ZITADEL_ENV_DIR:-\$\{BOS_RUNTIME_DIR:-\.\.\/\.\.\/\.dev\}\}\/zitadel(-api|-portal)?\.env$/,
+        /^\$\{BOS_ZITADEL_ENV_DIR:-\$\{BOS_RUNTIME_DIR:-\.\.\/\.\.\/\.dev\}\}\/zitadel(-api|-portal|-workspace)?\.env$/,
         name,
       );
     }
@@ -481,8 +481,8 @@ test('every auth-host URL the product sends is allowed by auth-restricted.caddy;
   const bootstrap = authSource('tools/seed-zitadel/src/bootstrap-prod.ts');
   assert.match(bootstrap, /const redirectUri = `\$\{origin\}\/auth\/callback`/);
   assert.match(bootstrap, /const postLogoutUri = `\$\{origin\}\/`/);
-  assert.match(bootstrap, /ensureApp\(APP_NAME, deps\.workspaceUrl/);
-  assert.match(bootstrap, /ensureApp\(PORTAL_APP_NAME, deps\.portalUrl/);
+  assert.match(bootstrap, /ensureApp\(\s*APP_NAME,\s*deps\.workspaceUrl/);
+  assert.match(bootstrap, /ensureApp\(\s*PORTAL_APP_NAME,\s*deps\.portalUrl/);
   assert.match(bootstrap, /const signedInRedirect = `\$\{deps\.workspaceUrl\}\/`/);
 });
 
