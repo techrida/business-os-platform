@@ -32,6 +32,8 @@ import {
 } from './identity-reconcile';
 import { type IdpOrgRow, type ListedUsers, type UserRow, UsersStore } from './users.store';
 import {
+  type SecondFactorsRemoved,
+  SecondFactorsResetIncomplete,
   ZitadelAdminClient,
   ZitadelHttpError,
   ZitadelNotConfiguredError,
@@ -293,7 +295,9 @@ export class UsersService extends UserDirectory {
    *   (C) short tx: the live grant again, the person re-read with the guards of (A), then the request audit, committed
    *       before any ZITADEL write.
    *   (D) ZITADEL removes, no tx open, then the person is signed out of every workspace and portal session (also when a
-   *       remove failed partway); then a short tx audits what was removed.
+   *       remove failed partway); then a short tx audits what was removed: `users.two_step_reset`, or
+   *       `users.two_step_reset_incomplete` with what is already gone when ZITADEL stopped partway or the sessions
+   *       could not be ended.
    * A retry after a failure in (D) finishes the job: the client treats a factor already gone as removed.
    */
   async resetTwoStep(
@@ -350,31 +354,40 @@ export class UsersService extends UserDirectory {
         entityId: target.id,
       });
     });
-    const removed = await identityCall(() =>
-      this.zitadel.resetSecondFactors(target.zitadelUserId),
-    ).catch(async (error: unknown) => {
-      // Some factors may be gone already: end the sessions anyway. The ZITADEL failure is what the admin hears.
-      await this.signOuts.signOutEverywhere(target.zitadelUserId).catch(() => {
-        identityLogger.warn('Ending the sessions after a failed two-step reset failed too');
-      });
-      throw error;
-    });
+    let removed: SecondFactorsRemoved | null = null;
+    let failure: unknown = null;
     try {
-      await this.signOuts.signOutEverywhere(target.zitadelUserId);
-    } catch {
-      identityLogger.warn('Ending the sessions after a two-step reset failed');
+      removed = await this.zitadel.resetSecondFactors(target.zitadelUserId);
+    } catch (error) {
+      if (error instanceof SecondFactorsResetIncomplete) removed = error.removed;
+      failure = error instanceof SecondFactorsResetIncomplete ? error.failure : error;
+    }
+    // Whatever ZITADEL managed, the person's open workspace and portal sessions end.
+    const appSessionsEnded = await this.signOuts.signOutEverywhere(target.zitadelUserId).then(
+      () => true,
+      () => {
+        identityLogger.warn('Ending the sessions after a two-step reset failed');
+        return false;
+      },
+    );
+    if (removed !== null) {
+      const finished = failure === null && appSessionsEnded;
+      await withTx(this.db, scope, actor, (tx) =>
+        this.audit.record(tx, {
+          action: finished ? 'users.two_step_reset' : 'users.two_step_reset_incomplete',
+          entityType: 'users',
+          entityId: target.id,
+          after: finished ? removed : { ...removed, appSessionsEnded },
+        }),
+      );
+    }
+    // ZITADEL's failure is what the admin hears: a refusal is a 409, anything else a 503.
+    if (failure !== null) await identityCall(() => Promise.reject(failure));
+    if (!appSessionsEnded) {
       throw new ServiceUnavailableException(
         'Their two-step sign-in was reset, but their open sessions could not be ended. Try again.',
       );
     }
-    await withTx(this.db, scope, actor, (tx) =>
-      this.audit.record(tx, {
-        action: 'users.two_step_reset',
-        entityType: 'users',
-        entityId: target.id,
-        after: removed,
-      }),
-    );
   }
 
   private async passwordResetProviderCall<T>(call: () => Promise<T>): Promise<T> {

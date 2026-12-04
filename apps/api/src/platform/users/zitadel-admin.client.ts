@@ -222,6 +222,17 @@ export interface SecondFactorsRemoved {
   sessionsEnded: number;
 }
 
+/** resetSecondFactors stopped after it had removed something: what it removed, and why it stopped. */
+export class SecondFactorsResetIncomplete extends Error {
+  constructor(
+    readonly removed: SecondFactorsRemoved,
+    readonly failure: unknown,
+  ) {
+    super('The two-step reset stopped after removing some factors');
+    this.name = 'SecondFactorsResetIncomplete';
+  }
+}
+
 export interface CreateHumanInput {
   email: string;
   givenName: string;
@@ -477,7 +488,8 @@ export class ZitadelAdminClient {
   /**
    * Removes every second factor (TOTP, each U2F key, OTP by SMS and by email) and every passkey of the user, then ends
    * all their sessions, so they set up two-step sign-in again at their next sign-in. A remove that answers 404 found the
-   * thing already gone, so a retry after a partial failure finishes the job.
+   * thing already gone, so a retry after a partial failure finishes the job. A failure after something was removed
+   * throws SecondFactorsResetIncomplete, so the caller can record what is already gone.
    */
   async resetSecondFactors(userId: string): Promise<SecondFactorsRemoved> {
     const factors = parse(
@@ -496,6 +508,22 @@ export class ZitadelAdminClient {
       passkeys: 0,
       sessionsEnded: 0,
     };
+    try {
+      return await this.removeFactorsAndSessions(userId, factors, removed);
+    } catch (error) {
+      const anyRemoved =
+        removed.totp || removed.u2f > 0 || removed.otpSms || removed.otpEmail || removed.passkeys > 0;
+      if (anyRemoved) throw new SecondFactorsResetIncomplete({ ...removed }, error);
+      throw error;
+    }
+  }
+
+  /** The removes and deletes of resetSecondFactors; counts into `removed` as it goes. */
+  private async removeFactorsAndSessions(
+    userId: string,
+    factors: z.infer<typeof AuthFactorsResponse>['result'],
+    removed: SecondFactorsRemoved,
+  ): Promise<SecondFactorsRemoved> {
     for (const f of factors) {
       if (f.otp && (await this.remove(ZITADEL_ENDPOINTS.removeTotp, { userId }))) {
         removed.totp = true;
