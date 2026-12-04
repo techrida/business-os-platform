@@ -342,6 +342,8 @@ export interface AppInfo {
   accessTokenType: string;
   /** OIDC_AUTH_METHOD_TYPE_*. BASIC when ZITADEL leaves it out (proto3 JSON omits enum 0). */
   authMethodType: string;
+  /** OIDC_GRANT_TYPE_* as ZITADEL stores them. */
+  grantTypes: string[];
   /** Allowed callback URIs as ZITADEL stores them (an empty list is omitted in its JSON). */
   redirectUris: string[];
   postLogoutRedirectUris: string[];
@@ -427,11 +429,13 @@ export interface ZitadelApi {
   createOidcApp(projectId: string, spec: OidcAppSpec): Promise<AppInfo & { clientSecret: string }>;
   /** Replaces the app's client secret with a new one and returns it. Secret material: never log it. */
   generateOidcClientSecret(projectId: string, appId: string): Promise<string>;
-  /** Sets only the app's auth method to client secret basic. */
+  /** Sets the app's auth method to client secret basic (and resends OIDC_GRANT_TYPES, which ZITADEL would reset). */
   setOidcAppSecretBasic(projectId: string, appId: string): Promise<void>;
+  /** Sets only the app's grant types to OIDC_GRANT_TYPES. */
+  setOidcAppGrantTypes(projectId: string, appId: string): Promise<void>;
   /**
    * Replaces the app's redirect and post-logout lists; send the full wanted lists, not a delta. Development mode
-   * changes only when `developmentMode` is given.
+   * changes only when `developmentMode` is given. Resends OIDC_GRANT_TYPES, which ZITADEL would reset.
    */
   setOidcAppRedirects(
     projectId: string,
@@ -755,6 +759,16 @@ const GrantList = z.object({
     .default([]),
 });
 export const OIDC_SECRET_BASIC = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+/**
+ * The grant types every BOS OIDC app needs: the code exchange, and refresh tokens so a BFF keeps a session without a
+ * new redirect every 15 minutes. Every UpdateApplication call must send this list: ZITADEL v4.20.8 resets an app to
+ * the code grant alone when an update leaves grant_types out (seen on the PROD-U42 stack), which signs everyone out
+ * at their next refresh with `unauthorized_client: grant_type "refresh_token" not allowed`.
+ */
+export const OIDC_GRANT_TYPES: readonly string[] = [
+  'OIDC_GRANT_TYPE_AUTHORIZATION_CODE',
+  'OIDC_GRANT_TYPE_REFRESH_TOKEN',
+];
 
 const AppList = z.object({
   applications: z
@@ -767,6 +781,7 @@ const AppList = z.object({
             clientId: Str,
             accessTokenType: Str.default('OIDC_TOKEN_TYPE_BEARER'),
             authMethodType: Str.default(OIDC_SECRET_BASIC),
+            grantTypes: z.array(Str).default([]),
             redirectUris: z.array(Str).default([]),
             postLogoutRedirectUris: z.array(Str).default([]),
             // Verified at tag v4.20.1 (proto/zitadel/application/v2/oidc.proto): OIDCConfiguration.development_mode.
@@ -1218,6 +1233,7 @@ export class ZitadelClient
       clientId: app.oidcConfiguration.clientId,
       accessTokenType: app.oidcConfiguration.accessTokenType,
       authMethodType: app.oidcConfiguration.authMethodType,
+      grantTypes: app.oidcConfiguration.grantTypes,
       redirectUris: app.oidcConfiguration.redirectUris,
       postLogoutRedirectUris: app.oidcConfiguration.postLogoutRedirectUris,
       ...(app.oidcConfiguration.developmentMode ? { developmentMode: true } : {}),
@@ -1237,8 +1253,7 @@ export class ZitadelClient
           redirectUris: spec.redirectUris,
           postLogoutRedirectUris: spec.postLogoutRedirectUris,
           responseTypes: ['OIDC_RESPONSE_TYPE_CODE'],
-          // Refresh tokens let the workspace keep a session without a new redirect every hour.
-          grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
+          grantTypes: OIDC_GRANT_TYPES,
           applicationType: 'OIDC_APP_TYPE_WEB',
           // Confidential: a code exchange or refresh needs the secret only the BFF holds, on top of PKCE. Without
           // it, tokens taken outside the BFF could be refreshed for up to 90 days (PROD-U40).
@@ -1262,6 +1277,7 @@ export class ZitadelClient
       clientSecret: res.oidcConfiguration.clientSecret,
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
       authMethodType: OIDC_SECRET_BASIC,
+      grantTypes: [...OIDC_GRANT_TYPES],
       redirectUris: spec.redirectUris,
       postLogoutRedirectUris: spec.postLogoutRedirectUris,
       ...(spec.developmentMode === false ? {} : { developmentMode: true }),
@@ -1273,13 +1289,14 @@ export class ZitadelClient
     appId: string,
     uris: Pick<OidcAppSpec, 'redirectUris' | 'postLogoutRedirectUris' | 'developmentMode'>,
   ): Promise<void> {
-    // Only the two URI lists (and development mode when given): every other OIDC setting is left out, so ZITADEL
-    // keeps it as it is. Verified at tag v4.20.1: UpdateOIDCApplicationConfigurationRequest.development_mode is
-    // optional.
+    // The two URI lists (and development mode when given), plus the grant types that ZITADEL would otherwise reset
+    // (OIDC_GRANT_TYPES). Every other OIDC setting is left out, so ZITADEL keeps it as it is. Verified at tag
+    // v4.20.1: UpdateOIDCApplicationConfigurationRequest.development_mode is optional.
     await this.transport.post(ENDPOINTS.updateApp, {
       applicationId: appId,
       projectId,
       oidcConfiguration: {
+        grantTypes: OIDC_GRANT_TYPES,
         redirectUris: uris.redirectUris,
         postLogoutRedirectUris: uris.postLogoutRedirectUris,
         ...(uris.developmentMode === undefined ? {} : { developmentMode: uris.developmentMode }),
@@ -1302,7 +1319,15 @@ export class ZitadelClient
     await this.transport.post(ENDPOINTS.updateApp, {
       applicationId: appId,
       projectId,
-      oidcConfiguration: { authMethodType: OIDC_SECRET_BASIC },
+      oidcConfiguration: { authMethodType: OIDC_SECRET_BASIC, grantTypes: OIDC_GRANT_TYPES },
+    });
+  }
+
+  async setOidcAppGrantTypes(projectId: string, appId: string): Promise<void> {
+    await this.transport.post(ENDPOINTS.updateApp, {
+      applicationId: appId,
+      projectId,
+      oidcConfiguration: { grantTypes: OIDC_GRANT_TYPES },
     });
   }
 

@@ -42,6 +42,7 @@ import {
 } from './index.js';
 import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
 import { ensureClientSecret } from './oidc-client-secret.js';
+import { ensureGrantTypes } from './oidc-grant-types.js';
 import {
   APP_NAME,
   EXTRA_CUSTOMERS,
@@ -142,6 +143,7 @@ export type ProdApi = Pick<
   | 'generateOidcClientSecret'
   | 'setOidcAppSecretBasic'
   | 'setOidcAppRedirects'
+  | 'setOidcAppGrantTypes'
   | 'findUser'
   | 'createHumanUser'
   | 'createMachineUser'
@@ -659,6 +661,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
           'Switch it in the console (Token Settings), then run bootstrap-prod again.',
       );
     }
+    await ensureGrantTypes({ api, projectId, name, app, changed });
     if (
       !sameSet(app.redirectUris, [redirectUri]) ||
       !sameSet(app.postLogoutRedirectUris, [postLogoutUri]) ||

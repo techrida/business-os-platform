@@ -33,6 +33,7 @@ import {
 } from './outputs.js';
 import { seedKernelRows, setSeedActor, type DevPersona } from './db-seed.js';
 import { ensureClientSecret } from './oidc-client-secret.js';
+import { ensureGrantTypes } from './oidc-grant-types.js';
 import {
   APP_NAME,
   EXTRA_CUSTOMERS,
@@ -402,6 +403,7 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
         'Last resort only: `BOS_CONFIRM_NUKE=yes pnpm stack:nuke` deletes the whole stack, including the database AND its backups.',
     );
   }
+  await ensureGrantTypes({ api, projectId, name: APP_NAME, app, changed });
   await ensureClientSecret({
     api,
     projectId,
@@ -454,7 +456,10 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
         `OIDC app "${PORTAL_APP_NAME}" exists with access token type ${portalApp.accessTokenType}, expected JWT. ` +
           'Switch it in the console (Token Settings), or delete the app there and run `pnpm seed` again (it recreates it).',
       );
-    } else if (
+    } else {
+      await ensureGrantTypes({ api, projectId, name: PORTAL_APP_NAME, app: portalApp, changed });
+    }
+    if (
       !portalApp.redirectUris.includes(redirectUri) ||
       !portalApp.postLogoutRedirectUris.includes(postLogoutUri)
     ) {
