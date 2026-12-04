@@ -473,6 +473,31 @@ describe('a verify whose lease ran out before ZITADEL answered (R6)', () => {
     await verify;
     await expect(as(() => service.get())).resolves.toMatchObject({ authenticatorApp: false });
   });
+
+  it('writes nothing when a removal came in meanwhile, even one already older than the app window', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    const { verify, answer } = await slowVerify();
+    const other = new SignInMethodChanges(db);
+    expect(await other.claim(sub, 'another-request')).toBe(true);
+    await other.record(sub, 'another-request', { kind: 'app_removed' });
+    await other.release(sub, 'another-request');
+    zitadel.methods.get(sub)!.app = null;
+    zitadel.catchUp();
+    // The removal ages out of the overlay before the stalled verifier writes.
+    await ownerPool.query(
+      `UPDATE ops.sync_cursors SET cursor = jsonb_set(cursor::jsonb, '{changes}',
+          (SELECT jsonb_agg(jsonb_set(c, '{at}', to_jsonb((c->>'at')::float8 - 61000)))
+             FROM jsonb_array_elements(cursor::jsonb->'changes') c))::text
+        WHERE name = $1`,
+      [`users.sign-in-methods:${sub}`],
+    );
+    answer();
+    await verify;
+    await expect(as(() => service.get())).resolves.toMatchObject({ authenticatorApp: false });
+    expect(await outcome(as(() => service.removeSecurityKey('k-1')))).toBe(
+      '409 last_second_factor',
+    );
+  });
 });
 
 describe('a removal whose outcome is unknown (R1)', () => {
