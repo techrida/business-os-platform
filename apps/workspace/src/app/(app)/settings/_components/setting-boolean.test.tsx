@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { click, mountForm, submit } from '@/test/form-interactions';
@@ -153,5 +154,77 @@ describe('a yes/no setting', () => {
     );
     const rule = css.match(/(?:^|\n)\.messageLine(?:,[^{]*)?\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(rule).toMatch(/min-height: var\(--line-height-caption\)/);
+  });
+});
+
+describe('a yes/no setting this entity may not change (a tenant-wide key outside the main company)', () => {
+  const reason = 'Change this setting while working in the main company';
+  const locked = (): FieldSpec => ({
+    ...spec(false),
+    help: 'People change their own picture and name.',
+    writable: false,
+  });
+
+  it('shows its value, stays focusable, and gives the reason only in the tooltip', async () => {
+    mounted = await mountForm(
+      <SettingsForm section="users" fields={[locked()]}>
+        <SettingCard section="users" title="Profiles" fields={[locked()]} />
+      </SettingsForm>,
+    );
+    const box = document.querySelector<HTMLButtonElement>('button[role="checkbox"]')!;
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    expect(box.getAttribute('aria-disabled')).toBe('true');
+    expect(box.disabled).toBe(false);
+    expect(box.hasAttribute('title')).toBe(false);
+    expect(document.body.textContent).not.toContain(reason);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+
+    await act(async () => {
+      box.focus();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(box);
+    const tip = document.querySelector('[role="tooltip"]');
+    expect(tip?.textContent).toContain(reason);
+    // A screen reader hears the reason on focus, alongside the help.
+    expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(tip?.id);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('cannot be changed or reset, so Save never sends it', async () => {
+    mounted = await mountForm(
+      <SettingsForm section="users" fields={[locked()]}>
+        <SettingCard section="users" title="Profiles" fields={[locked()]} />
+      </SettingsForm>,
+    );
+    const box = document.querySelector<HTMLButtonElement>('button[role="checkbox"]')!;
+    // Off is not the default, so a writable field would offer Reset to default here.
+    expect(document.querySelector('[data-field-actions]')).toBeNull();
+    await click(box);
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    expect(document.querySelector('[data-field-actions]')).toBeNull();
+    const save = Array.from(document.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Save',
+    );
+    expect(save?.disabled).toBe(true);
+    await submit(mounted.container);
+    expect(saveSettingsPageAction).not.toHaveBeenCalled();
+  });
+
+  it('a writable one is unchanged: no lock, and Reset to default is offered', async () => {
+    mounted = await mountForm(
+      <SettingCard
+        section="users"
+        title="Profiles"
+        fields={[{ ...spec(false), writable: true }]}
+      />,
+    );
+    const box = document.querySelector<HTMLButtonElement>('button[role="checkbox"]')!;
+    expect(box.hasAttribute('aria-disabled')).toBe(false);
+    expect(
+      document.querySelector(
+        'button[aria-label="Reset Allow people to change their picture and name to default"]',
+      ),
+    ).not.toBeNull();
   });
 });

@@ -86,6 +86,8 @@ const SettingCurrentSchema = z.object({
   value: z.unknown(),
   /** null: nobody has saved this key yet, and `value` is the built-in default. */
   version: z.number().int().nullable(),
+  /** false: the API would refuse a save from the entity this request acts in. Absent (an older API) means writable. */
+  writable: z.boolean().optional(),
 });
 const NumberSeriesSchema = z.object({
   items: z.array(

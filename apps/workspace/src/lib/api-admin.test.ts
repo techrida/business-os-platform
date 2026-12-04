@@ -210,6 +210,23 @@ describe('settings, number series and FX', () => {
     expect(lastCall().url.pathname).toBe('/v1/admin/settings/tax.vat_rate');
   });
 
+  it('keeps whether this entity may write the setting, and leaves it out when an older API sends none', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ key: 'users.self_profile_edit', value: true, version: 2, writable: false }),
+    );
+    await expect(getSetting(session, 'users.self_profile_edit')).resolves.toEqual({
+      key: 'users.self_profile_edit',
+      value: true,
+      version: 2,
+      writable: false,
+    });
+    fetchMock.mockResolvedValueOnce(
+      json({ key: 'users.self_profile_edit', value: true, version: 2 }),
+    );
+    const older = await getSetting(session, 'users.self_profile_edit');
+    expect(older.writable).toBeUndefined();
+  });
+
   it('reads the default approval times from the workflow-editor route, not the admin settings route', async () => {
     const value = {
       remindAfterHours: 8,
