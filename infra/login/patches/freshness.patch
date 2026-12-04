@@ -400,10 +400,10 @@ index a3c0d1d..a312060 100644
      publicKeyCredential: command.publicKeyCredential,
 diff --git a/apps/login/src/lib/server/setup-freshness.ts b/apps/login/src/lib/server/setup-freshness.ts
 new file mode 100644
-index 0000000..f24a38d
+index 0000000..e7caa85
 --- /dev/null
 +++ b/apps/login/src/lib/server/setup-freshness.ts
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,136 @@
 +import "server-only";
 +
 +import { getBindingIdCookie, getOrSetBindingId, setBrowserCookie } from "@/lib/server/fingerprint";
@@ -447,16 +447,22 @@ index 0000000..f24a38d
 + * first one through the invite's verification check, which this does not touch.
 + */
 +export function needsRecentSignIn(session: Partial<Session>, now: number = Date.now()): boolean {
++  return signedIn(session) && !signedInRecently(session, now);
++}
++
++function signedIn(session: Partial<Session>): boolean {
 +  const factors = session.factors;
-+  const signedIn =
++  return (
 +    !!factors?.password?.verifiedAt ||
 +    !!(factors?.webAuthN?.verifiedAt && factors.webAuthN.userVerified) ||
-+    !!factors?.intent?.verifiedAt;
-+  if (!signedIn) {
-+    return false;
-+  }
++    !!factors?.intent?.verifiedAt
++  );
++}
++
++/** The session signed in and proved the person within the last five minutes. */
++function signedInRecently(session: Partial<Session>, now: number = Date.now()): boolean {
 +  const checked = lastCheckedAt(session);
-+  return !checked || now - checked.getTime() > RECENT_CHECK_SECONDS * 1000;
++  return signedIn(session) && !!checked && now - checked.getTime() <= RECENT_CHECK_SECONDS * 1000;
 +}
 +
 +/** For the add-key server actions: the refusal to return when `needsRecentSignIn`, otherwise undefined. */
@@ -524,7 +530,8 @@ index 0000000..f24a38d
 +  const { serviceConfig } = getServiceConfig(await headers());
 +  const session = await loadMostRecentSession({ serviceConfig, sessionParams: { loginName, organization } });
 +  const user = session?.factors?.user;
-+  if (!user?.id) {
++  // only a sign-in that just proved the person goes back; the marker then waits for one
++  if (!session || !user?.id || !signedInRecently(session)) {
 +    return undefined;
 +  }
 +  const kind = await takeSetupReturn(user.id);
