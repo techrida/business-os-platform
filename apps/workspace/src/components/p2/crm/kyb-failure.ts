@@ -126,6 +126,13 @@ export function kybFailure(err: unknown, context: KybContext): KybFailure {
       };
     }
   }
+  if (status === 422) {
+    return {
+      message: 'The platform did not accept this request. Check what you entered and try again.',
+      reload: false,
+      reupload: false,
+    };
+  }
 
   if (status === 404 && context === 'open') {
     return {
