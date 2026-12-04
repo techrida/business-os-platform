@@ -483,7 +483,11 @@ function BooleanControl({
       ) : null}
       {/* The message line is always there (UIP-FORM-010), but it is an alert only while it holds an error: an empty
           alert region would read as a page error (e2e list-filters counts every role="alert" in main). */}
-      <p id={errorId} className={styles.fieldError} role={error ? 'alert' : undefined}>
+      <p
+        id={errorId}
+        className={`${styles.fieldError} ${styles.messageLine}`}
+        role={error ? 'alert' : undefined}
+      >
         {error ?? ''}
       </p>
     </div>
