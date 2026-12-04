@@ -594,10 +594,25 @@ describe('users.self_profile_edit (PROD-U34 F4): one value per tenant, on its de
     expect(fakeSettings.getCurrent).toHaveBeenCalledWith(home, 'users.self_profile_edit');
   });
 
-  it('PUT writes the default entity, whatever entity the request acts in', async () => {
+  it('PUT from another entity is 403: the editor must hold the grant in the default entity, where it is written', async () => {
+    await expect(
+      controller.putSetting('users.self_profile_edit', { value: false }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(fakeSettings.set).not.toHaveBeenCalled();
+    expect(txScopes).toEqual([]);
+  });
+
+  it('PUT acting in the default entity writes it', async () => {
+    const db = { execute: vi.fn().mockResolvedValue({ rows: [{ id: scope.organizationId }] }) };
+    controller = new SettingsController(
+      db as unknown as Db,
+      fakeSettings as unknown as SettingsService,
+      fakeMoney as unknown as MoneyService,
+      {} as RoleCache,
+    );
     fakeSettings.set.mockResolvedValue({ version: 3 });
     await controller.putSetting('users.self_profile_edit', { value: false });
-    expect(txScopes).toEqual([home]);
+    expect(txScopes).toEqual([scope]);
   });
 
   it('every other key stays on the request entity', async () => {
