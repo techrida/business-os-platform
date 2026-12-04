@@ -345,6 +345,10 @@ describe('0123 Finance and Accountant base reads', () => {
       'founder email_delivery.resend': 'all true',
       'management approvals.definitions.publish': 'all true',
       'management approvals.definitions.read': 'all true',
+      // 0239 gives the portal roles their own picture in a tenant that stores grants.
+      'customer_admin profile.avatar.write': 'own true',
+      'customer_user profile.avatar.write': 'own true',
+      'vendor_user profile.avatar.write': 'own true',
     });
   });
 });
@@ -398,11 +402,11 @@ describe('0123 level rows', () => {
 });
 
 describe('0123 tenants and versions', () => {
-  it('bumps the authz version once for each tenant whose rows changed, and only those (0104, 0127, 0128, 0150, 0155, 0175, 0178 and 0224 add eight more bumps where they seed rows)', async () => {
-    expect(await authzVersion(tenantSeeded.tenantId)).toBe(12);
-    expect(await authzVersion(tenantMaterialized.tenantId)).toBe(10);
-    expect(await authzVersion(tenantFounder.tenantId)).toBe(10);
-    expect(await authzVersion(tenantOtherRoles.tenantId)).toBe(13);
+  it('bumps the authz version once for each tenant whose rows changed, and only those (0104, 0127, 0128, 0150, 0155, 0175, 0178, 0224 and 0239 add nine more bumps where they seed rows)', async () => {
+    expect(await authzVersion(tenantSeeded.tenantId)).toBe(13);
+    expect(await authzVersion(tenantMaterialized.tenantId)).toBe(11);
+    expect(await authzVersion(tenantFounder.tenantId)).toBe(11);
+    expect(await authzVersion(tenantOtherRoles.tenantId)).toBe(14);
   });
 
   it('leaves a tenant with no role rows on the code defaults: no grant, no level row, no version', async () => {

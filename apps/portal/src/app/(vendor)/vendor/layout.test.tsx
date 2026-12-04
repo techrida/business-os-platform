@@ -10,14 +10,21 @@ const m = vi.hoisted(() => ({
   getSession: vi.fn(),
   getVendorOnboarding: vi.fn(),
   getBranding: vi.fn(),
+  getMe: vi.fn(),
   redirect: vi.fn((to: string): never => {
     throw new Error(`NEXT_REDIRECT ${to}`);
   }),
 }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  getMe: m.getMe,
+}));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => m.redirect(to),
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => '/vendor',
 }));
 vi.mock('@/lib/session', async (importOriginal) => ({
@@ -58,10 +65,23 @@ const session = (orgKind: Session['orgKind']): Session => ({
   lastSeenAt: 1,
 });
 
+const ME = {
+  userId: 'zitadel-user-1',
+  tenantId: '00000000-0000-4000-8000-000000000001',
+  organizationId: '00000000-0000-4000-8000-000000000002',
+  partyId: '00000000-0000-4000-8000-0000000000aa',
+  roles: [],
+  correlationId: 'c-1',
+  id: '00000000-0000-4000-8000-000000000011',
+  avatarDocumentId: null,
+  displayName: 'Penny Pincher',
+};
+
 beforeEach(() => {
   m.getSession.mockReset();
   m.getVendorOnboarding.mockReset();
   m.getBranding.mockReset().mockResolvedValue(null);
+  m.getMe.mockReset().mockResolvedValue({ ...ME, orgKind: 'vendor' });
   m.redirect.mockClear();
 });
 
@@ -136,5 +156,32 @@ describe('(vendor) layout', () => {
     await vi.waitFor(() => expect(m.getBranding).toHaveBeenCalledTimes(1));
     finishOnboarding(sampleOnboarding());
     await rendering;
+  });
+
+  // The account button: the caller's own picture and name, from /v1/me.
+  it("puts the signed-in person's account button in the top bar", async () => {
+    m.getSession.mockResolvedValue(session('vendor'));
+    m.getVendorOnboarding.mockResolvedValue(sampleOnboarding());
+    const html = renderToStaticMarkup(
+      (await VendorLayout({ children: <p>vendor page</p> })) as ReactElement,
+    );
+    expect(html).toContain('Penny Pincher');
+    expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"/);
+  });
+
+  it('still renders the pages, without the account button, when /v1/me cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    m.getSession.mockResolvedValue(session('vendor'));
+    m.getVendorOnboarding.mockResolvedValue(sampleOnboarding());
+    m.getMe.mockRejectedValue(
+      Object.assign(new Error('secret-token in message'), { name: 'ApiError' }),
+    );
+    const html = renderToStaticMarkup(
+      (await VendorLayout({ children: <p>vendor page</p> })) as ReactElement,
+    );
+    expect(html).toContain('vendor page');
+    expect(html).not.toContain('aria-haspopup="dialog"');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('secret-token');
+    warn.mockRestore();
   });
 });

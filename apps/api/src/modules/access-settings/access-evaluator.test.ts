@@ -278,6 +278,27 @@ describe('evaluateAccessChanges warnings W1 through W9', () => {
       expect.objectContaining({ code: 'W9', severity: 'blocked' }),
     );
   });
+
+  it('lets a portal role be given its own picture back after it was taken, and nothing wider (PROD-U45)', () => {
+    const snap = makeSnapshot();
+    const removed = evaluateAccessChanges(snap, [
+      { kind: 'grant', role: 'customer_user', permission: 'profile.avatar.write', scope: null },
+    ]);
+    expect(removed.warnings.filter((w) => w.severity === 'blocked')).toEqual([]);
+    expect(removed.fieldErrors).toEqual({});
+
+    const restored = evaluateAccessChanges(snap, [
+      { kind: 'grant', role: 'customer_user', permission: 'profile.avatar.write', scope: null },
+      { kind: 'grant', role: 'customer_user', permission: 'profile.avatar.write', scope: 'own' },
+    ]);
+    expect(restored.warnings.filter((w) => w.severity === 'blocked')).toEqual([]);
+    expect(restored.fieldErrors).toEqual({});
+
+    const anyone = evaluateAccessChanges(snap, [
+      { kind: 'grant', role: 'vendor_user', permission: 'profile.avatar.write', scope: 'all' },
+    ]);
+    expect(anyone.fieldErrors['changes.0.scope']).toBeTruthy();
+  });
 });
 
 describe('evaluateAccessChanges expansions, impact, and Why explanations', () => {

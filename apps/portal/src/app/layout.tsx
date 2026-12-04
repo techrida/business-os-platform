@@ -9,6 +9,7 @@ import '@/styles/token-overrides.css';
 import '@fontsource-variable/outfit';
 import '@/styles/globals.css';
 
+import { PortalToaster } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 export const metadata: Metadata = {
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" data-theme={BOS_LIGHT_ONLY ? 'light' : undefined}>
       <body>
         <TooltipProvider>{children}</TooltipProvider>
+        <PortalToaster />
       </body>
     </html>
   );

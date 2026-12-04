@@ -15,4 +15,10 @@ describe('setting labels', () => {
     expect(settingLabel('procurement.match.price_npr')).toBe('Price tolerance (NPR)');
     expect(settingLabel('quotation.validity_days')).toBe('Quotation validity (days)');
   });
+
+  it('says the self-profile setting covers portal users too', () => {
+    const help = SETTING_COPY['users.self_profile_edit']?.help ?? '';
+    expect(help).toMatch(/staff/i);
+    expect(help).toMatch(/portal/i);
+  });
 });

@@ -1,0 +1,192 @@
+.body {
+  display: grid;
+  gap: 24px;
+}
+
+.loading {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+/* A fixed picture sits beside name and role; on a narrow dialog they stack. A picture that can change carries the
+   upload box, which sizes itself to its container and has no width of its own, so it would be squeezed over the name:
+   it gets its own row, with name and role underneath. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 20px;
+}
+
+.picture {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.header[data-layout='stacked'] .picture {
+  flex-basis: 100%;
+}
+
+.note {
+  max-width: 32ch;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.identity {
+  display: grid;
+  flex: 1 1 240px;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-body);
+}
+
+.role {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.nameForm {
+  display: grid;
+  gap: 12px;
+}
+
+.nameFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.inlineActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.security {
+  display: grid;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.sectionTitle {
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-body);
+}
+
+.methods {
+  display: grid;
+}
+
+/* One sign-in method per row, divided by a hairline. */
+.method {
+  display: grid;
+  gap: 12px;
+  padding-block: 12px;
+}
+
+.method + .method {
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.methodHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.methodText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.methodTitle {
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body-small);
+}
+
+.methodStatus {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.methodActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  list-style: none;
+}
+
+.listItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 4px 4px 12px;
+}
+
+.listItem + .listItem {
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.itemName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+/* A Remove the API would refuse: muted, still focusable so its tooltip can say why. */
+.blocked,
+.blocked:hover {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.inlineForm {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}

@@ -5,7 +5,7 @@
 // cannot import anything, so it holds literal copies. This test is the drift alarm between them:
 //   * the grant rows are exactly DEFAULT_ROLE_PERMISSIONS's P5 permissions (every role), plus every grant of
 //     customer_admin (its pre-P5 portal ones too, since a tenant with rows reads no code default for a role
-//     without rows);
+//     without rows) except its own profile picture, which 0239 writes for every portal role;
 //   * the workflow specs are exactly this tool's copies (which apps/api's workflow-seed-parity test pins to the
 //     API's P5_WORKFLOW_SEEDS), with the same keys and names as the seed.
 import { readFileSync } from 'node:fs';
@@ -67,6 +67,8 @@ describe('migration 0224 against the seed', () => {
     const expected: string[] = [];
     for (const [role, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
       for (const [permission, scope] of Object.entries(grants as Record<string, string>)) {
+        // customer_admin's own picture came later, with the other portal roles' (0239).
+        if (permission === 'profile.avatar.write' && role === 'customer_admin') continue;
         if (p5.has(permission) || role === 'customer_admin') {
           expected.push(`${role}:${permission}:${scope}`);
         }

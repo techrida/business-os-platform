@@ -291,13 +291,14 @@ describe('DEFAULT_ROLE_PERMISSIONS', () => {
     }
   });
 
-  it('gives founder every permission at scope all and vendor users only the vendor-portal grants', () => {
+  it('gives founder every permission at scope all and vendor users only the vendor-portal grants and their picture', () => {
     expect(Object.keys(DEFAULT_ROLE_PERMISSIONS.founder).sort()).toEqual([...PERMISSIONS].sort());
     expect(new Set(Object.values(DEFAULT_ROLE_PERMISSIONS.founder))).toEqual(new Set(['all']));
-    // D03: a vendor user holds only the two vendor-portal grants, at its own company.
+    // D03: a vendor user holds only the two vendor-portal grants, at its own company, and its own picture (PROD-U45).
     expect(DEFAULT_ROLE_PERMISSIONS.vendor_user).toEqual({
       'portal.vendor.read': 'customer_org',
       'portal.vendor.submit': 'customer_org',
+      'profile.avatar.write': 'own',
     });
   });
 
@@ -322,14 +323,10 @@ describe('DEFAULT_ROLE_PERMISSIONS', () => {
     }
   });
 
-  it('lets every staff role set its own profile picture and founder anyone, and no portal role either', () => {
+  it('lets every staff and portal role set its own profile picture and founder anyone', () => {
+    // PROD-U45: the portal roles set their own picture too, and no one else's.
     for (const role of ROLE_KEYS) {
-      const expected =
-        role === 'founder'
-          ? 'all'
-          : role === 'customer_user' || role === 'customer_admin' || role === 'vendor_user'
-            ? undefined
-            : 'own';
+      const expected = role === 'founder' ? 'all' : 'own';
       expect(DEFAULT_ROLE_PERMISSIONS[role]['profile.avatar.write'], role).toBe(expected);
     }
     // Migration 0053 also gives `all` to a role holding admin.users.invite; by default only founder does.

@@ -23,6 +23,16 @@ type Prompt = (typeof ALLOWED_PROMPTS)[number];
 // because real e-mail addresses contain it.
 const LOGIN_HINT = /^[^\p{Cc}]{1,200}$/u;
 
+// OIDC max_age in seconds, at most one day (beginLogin checks the same bound again). Digits only,
+// so '0x10', '1e3', '1.5' and ' 0' never reach Number().
+const MAX_AGE_LIMIT = 86_400;
+
+function parseMaxAge(raw: string | null): number | undefined {
+  if (raw === null || !/^\d{1,5}$/.test(raw)) return undefined;
+  const value = Number(raw);
+  return value <= MAX_AGE_LIMIT ? value : undefined;
+}
+
 function parsePrompt(raw: string | null): Prompt | undefined {
   return ALLOWED_PROMPTS.find((p) => p === raw);
 }
@@ -56,10 +66,12 @@ export async function GET(req: Request): Promise<Response> {
     (name) => jar.get(name)?.value,
   );
   const prompt = reauth ? 'login' : parsePrompt(params.get('prompt'));
+  const maxAge = reauth ? 0 : parseMaxAge(params.get('max_age'));
   // Spread instead of `key: undefined`: the tsconfig has exactOptionalPropertyTypes on.
   const { url, binding } = await beginLogin({
     ...(loginHint !== undefined && { loginHint }),
     ...(prompt !== undefined && { prompt }),
+    ...(maxAge !== undefined && { maxAge }),
     ...(prompt === 'login' && { freshSignIn: true }),
     // Open-redirect guard: only a same-origin relative path survives, everything else is '/'.
     returnTo: safeReturnTo(params.get('returnTo')),

@@ -903,7 +903,8 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     [],
     'Invites new people into the company.',
   ),
-  perm('profile.avatar.write', 'Set profile pictures', 'record', RECORD_NO_DEPT, []),
+  // A portal user sets only their own picture (PROD-U45).
+  perm('profile.avatar.write', 'Set profile pictures', 'record', RECORD_NO_DEPT, ['own']),
   perm('admin.roles.read', 'See access settings', 'onOff', ON_OFF_STAFF, []),
   perm(
     'admin.roles.write',

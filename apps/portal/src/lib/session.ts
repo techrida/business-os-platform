@@ -73,7 +73,9 @@ export interface Session {
 
 /**
  * What is stored in Valkey: the session minus its id (the id is the key), plus the ID token,
- * which only `peekSession` hands out (to logout). `Session` leaves it out on purpose, so no
+ * which only `peekSession` hands out. It has two readers: logout (`id_token_hint`) and the
+ * `/api/me/security/**` route handlers, which forward it as `x-bos-id-token` on the steps that need
+ * a recent sign-in (the API reads `auth_time` from it). `Session` leaves it out on purpose, so no
  * Server Component holds it one prop away from the browser.
  */
 type StoredSession = Omit<Session, 'id'> & {
@@ -330,12 +332,13 @@ export async function destroySession(id: string): Promise<void> {
 }
 
 /**
- * Reads a live record by its cookie id for logout, which needs the ID token as `id_token_hint`
- * before it destroys the record. Unlike `getSession` it never slides the TTL, refreshes or
- * deletes anything. Null for a malformed id, a missing, undecryptable or expired record.
+ * Reads a live record's ID token by its cookie id: for logout, which needs it as `id_token_hint`
+ * before it destroys the record, and for the step-up routes, which forward it to the API. Unlike
+ * `getSession` it never slides the TTL, refreshes or deletes anything. Null for a malformed id, a
+ * missing, undecryptable or expired record.
  *
  * Throws on Valkey errors: the caller logs only the error name (ioredis errors carry the
- * command arguments) and carries on without a hint.
+ * command arguments).
  */
 export async function peekSession(id: string): Promise<{ idToken?: string } | null> {
   if (!SESSION_ID_PATTERN.test(id)) return null;

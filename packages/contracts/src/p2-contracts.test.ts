@@ -192,14 +192,15 @@ describe('P2 permissions', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.procurement['customer.write']).toBeUndefined();
   });
 
-  it('keeps vendor_user to the two vendor-portal grants', () => {
+  it('keeps vendor_user to the two vendor-portal grants and its own picture', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.vendor_user).toEqual({
       'portal.vendor.read': 'customer_org',
       'portal.vendor.submit': 'customer_org',
+      'profile.avatar.write': 'own',
     });
   });
 
-  it('gives customer_user only portal grants, at its own company (P3 adds the invoice and payment ones, P5 projects)', () => {
+  it('gives customer_user only portal grants, at its own company, and its own picture (P3 adds the invoice and payment ones, P5 projects)', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.customer_user).toEqual({
       'portal.quotation.read': 'customer_org',
       'portal.quotation.respond': 'customer_org',
@@ -209,6 +210,7 @@ describe('P2 permissions', () => {
       'portal.project.comment': 'customer_org',
       'portal.document.upload': 'customer_org',
       'portal.change_request.submit': 'customer_org',
+      'profile.avatar.write': 'own',
     });
   });
 

@@ -656,8 +656,10 @@ export class FakeZitadel {
   hasPassword(id: string): Promise<boolean> {
     return Promise.resolve(this.seen(id).password !== null);
   }
-  signInPolicy(): Promise<SignInPolicy> {
-    return Promise.resolve({ ...this.policy });
+  /** A login policy of its own for one ZITADEL org; every other org has `policy`. */
+  orgPolicies = new Map<string, SignInPolicy>();
+  signInPolicy(zitadelOrgId: string): Promise<SignInPolicy> {
+    return Promise.resolve({ ...(this.orgPolicies.get(zitadelOrgId) ?? this.policy) });
   }
   loginNames = new Map<string, string>();
   preferredLoginName(id: string): Promise<string | null> {

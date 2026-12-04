@@ -1,0 +1,265 @@
+/* Dialog on Radix. Layout: fixed header, body that scrolls by itself, fixed footer for the actions.
+   Stacking: dialog 100/101, popovers 110 (so an explanation can open inside a dialog), toasts above both. */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: color-mix(in srgb, var(--modal-overlay) 55%, transparent);
+}
+
+.content {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 101;
+  --dialog-gutter: 24px;
+  display: flex;
+  flex-direction: column;
+  width: calc(100vw - 32px);
+  max-width: var(--dialog-width);
+  max-height: calc(100dvh - 32px);
+  translate: -50% -50%;
+  border: var(--border-width-thin) solid var(--modal-border);
+  border-radius: var(--radius-xl);
+  background: var(--modal-bg);
+  color: var(--modal-text);
+  box-shadow: var(--shadow-section, var(--toast-shadow));
+  /* Visible, so a dropdown list portalled into the dialog can extend past its edge; the rounded corners are kept by the footer. */
+  overflow: visible;
+}
+
+.content:focus {
+  outline: none;
+}
+
+.small {
+  --dialog-width: 460px;
+}
+
+.medium {
+  --dialog-width: 560px;
+}
+
+.large {
+  --dialog-width: 760px;
+}
+
+/* Nearly the whole viewport: previews, long editors. */
+.full {
+  --dialog-width: 1200px;
+  height: calc(100dvh - 32px);
+}
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 56px 20px var(--dialog-gutter);
+  border-bottom: var(--border-width-thin) solid var(--modal-border);
+}
+
+.headerText {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: min(20px, var(--font-size-h3));
+  font-weight: var(--font-weight-semibold);
+  line-height: min(28px, var(--line-height-h3));
+  letter-spacing: var(--letter-spacing-tight);
+  overflow-wrap: anywhere;
+}
+
+.titleIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--alert-error-bg);
+  color: var(--alert-error-text);
+}
+
+.description {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+  overflow-wrap: anywhere;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 20px var(--dialog-gutter);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.body:empty {
+  padding: 0;
+}
+
+.body:focus-visible {
+  box-shadow: var(--bos-field-focus-shadow);
+}
+
+.footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px var(--dialog-gutter);
+  border-top: var(--border-width-thin) solid var(--modal-border);
+  background: var(--modal-bg);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+}
+
+.body:empty + .footer {
+  border-top: 0;
+}
+
+/* Confirmations (Figma 790:16324, 790:16245): no rules between header, body and actions. */
+.confirm .header,
+.confirm .footer {
+  border: 0;
+}
+
+.confirm .body:not(:empty) {
+  padding-block-start: 0;
+}
+
+/* On a phone the buttons use the full width and keep the same visual and keyboard order. */
+@media (max-width: 479px) {
+  .content {
+    --dialog-gutter: 16px;
+  }
+
+  .footer {
+    flex-direction: column;
+  }
+
+  .footer > * {
+    width: 100%;
+  }
+}
+
+@media (max-height: 420px) {
+  .header {
+    max-height: 35dvh;
+    overflow: auto;
+    padding-block: 12px 8px;
+  }
+
+  .footer {
+    flex-direction: row;
+    padding-block: 8px;
+  }
+
+  .footer > * {
+    width: auto;
+  }
+}
+
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--modal-close-icon);
+  cursor: pointer;
+}
+
+.close:hover:not(:disabled) {
+  background: var(--interactive-hover);
+}
+
+.close:disabled {
+  color: var(--icon-disabled);
+  cursor: not-allowed;
+}
+
+/* Beats `.primary` in button.module.css by selector weight, not by file order. */
+.footer .danger {
+  background: var(--button-danger-bg);
+  color: var(--button-danger-text);
+}
+
+.footer .dangerCancel:not(:disabled) {
+  border-color: var(--status-error);
+  color: var(--status-error);
+}
+
+.footer .dangerCancel:hover:not(:disabled) {
+  background: var(--alert-error-bg);
+}
+
+.footer .danger:hover:not(:disabled) {
+  background: var(--button-danger-bg-hover);
+}
+
+.footer .danger:active:not(:disabled) {
+  background: var(--button-danger-bg-active);
+}
+
+.footer button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overlay[data-state='open'] {
+    animation: fade-in 150ms ease-out;
+  }
+
+  .overlay[data-state='closed'] {
+    animation: fade-out 120ms ease-in;
+  }
+
+  .content[data-state='open'] {
+    animation: pop-in 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .content[data-state='closed'] {
+    animation: pop-out 120ms ease-in;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}

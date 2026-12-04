@@ -340,9 +340,10 @@ const deliveryReleaseGrants: RoleGrants = { 'sales_order.delivery_release': 'all
 const accountantRecordAcceptanceGrants: RoleGrants = { 'quotation.record_acceptance': 'all' };
 
 /**
- * Every staff role sets its own profile picture (U12). Founder holds it at `all` through PERMISSIONS, and so may
- * set anyone's; no other default role holds `admin.users.invite`. Migration 0053 gives existing staff roles `own`,
- * and `all` to founder and to any role that holds `admin.users.invite`. Portal roles get none.
+ * Every staff and portal role sets its own profile picture (U12, PROD-U45). Founder holds it at `all` through
+ * PERMISSIONS, and so may set anyone's; no other default role holds `admin.users.invite`. Migration 0053 gives
+ * existing staff roles `own`, and `all` to founder and to any role that holds `admin.users.invite`; 0239 gives the
+ * portal roles `own`.
  */
 const ownProfileGrants: RoleGrants = { 'profile.avatar.write': 'own' };
 
@@ -620,14 +621,15 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
   },
   // Portal users see and answer only quotations naming their own party (`customer_org`). Staff roles
   // get no portal grant; founder holds every permission at `all` by construction.
-  customer_user: { ...customerPortalBaseGrants, ...portalProjectUserGrants },
+  customer_user: { ...customerPortalBaseGrants, ...portalProjectUserGrants, ...ownProfileGrants },
   // D-P5-13: everything a customer user holds, plus approving change requests, signing off UAT and managing users.
   customer_admin: {
     ...customerPortalBaseGrants,
     ...portalProjectUserGrants,
     ...portalProjectAdminGrants,
+    ...ownProfileGrants,
   },
-  vendor_user: p4VendorUserGrants,
+  vendor_user: { ...p4VendorUserGrants, ...ownProfileGrants },
   pmo: {
     ...staffBaseGrants,
     ...crmCreatedReadGrants,
