@@ -14,6 +14,7 @@ import { Dec } from '@bos/locale';
 import {
   BadRequestException,
   Body,
+  ForbiddenException,
   Controller,
   Get,
   HttpCode,
@@ -177,8 +178,17 @@ export class SettingsController {
     const key = editableKey(rawKey);
     const { value, expectedVersion } = parse(SettingBody, body, 'setting');
     const { scope: requestScope, actor } = requestTx();
-    // A tenant-wide key is written to the tenant's default entity (tenant-wide-settings.ts).
+    // A tenant-wide key is written to the tenant's default entity (tenant-wide-settings.ts). The caller's grants were
+    // checked in the entity the request acts in, so only an editor acting in the default entity itself may write it:
+    // an admin of a subsidiary is refused rather than allowed to change the whole tenant.
     const scope = await settingScope(this.db, requestScope, key);
+    if (scope.organizationId !== requestScope.organizationId) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Change this setting while working in the main company.',
+        reason: 'no_permission',
+      });
+    }
     // The service validates `value` against SETTINGS[key] and answers 400 when it does not fit, and 409
     // `stale_setting` when `expectedVersion` is given and is no longer the saved version.
     return withTx(this.db, scope, actor, async (tx) => {
