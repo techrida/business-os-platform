@@ -14,3 +14,6 @@ architecture
 # Render tests compare these generated snapshots byte for byte.
 apps/api/src/modules/invoices/render/fixtures/legacy-invoice.html
 apps/api/src/modules/quotations/render/fixtures/legacy-quotation.html
+
+# ZITADEL's email template, vendored byte for byte: render-email-template.mjs edits it by exact match.
+tools/seed-zitadel/scripts/zitadel-email-template-v4.20.8.html
