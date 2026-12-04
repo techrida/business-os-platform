@@ -59,17 +59,22 @@ export function ProfileSecurity() {
     };
   }, [apply]);
 
-  /** One removal: a toast either way, a fresh sign-in when the API asks for one, then the list read again. */
+  /**
+   * One removal: a fresh sign-in when the API asks for one, otherwise a toast. ZITADEL's lists lag a few seconds
+   * after a write, so a success updates the list here instead of reading it again; a refusal reads it again.
+   */
   const remove = useCallback(
-    async (path: string, done: string) => {
+    async (path: string, done: string, removed: (data: MySecurity) => MySecurity) => {
       const result = await meRequest(path, { method: 'DELETE' });
       if (needsFreshSignIn(result)) {
         goToFreshSignIn();
-        return;
+      } else if (result.ok) {
+        toast.success(done);
+        setData((current) => (current === null ? current : removed(current)));
+      } else {
+        toast.error(result.message);
+        reload();
       }
-      if (result.ok) toast.success(done);
-      else toast.error(result.message);
-      reload();
     },
     [reload],
   );
@@ -82,7 +87,13 @@ export function ProfileSecurity() {
         remove={remove}
         setup={setup}
         onSetup={setSetup}
-        onSetupClosed={() => {
+        onSetupDone={() => {
+          setSetup(null);
+          setData((current) =>
+            current === null ? current : { ...current, authenticatorApp: true },
+          );
+        }}
+        onSetupCancelled={() => {
           setSetup(null);
           reload();
         }}
@@ -121,20 +132,26 @@ export function ProfileSecurity() {
   );
 }
 
-type Remove = (path: string, done: string) => Promise<void>;
+type Remove = (
+  path: string,
+  done: string,
+  removed: (data: MySecurity) => MySecurity,
+) => Promise<void>;
 
 function Methods({
   data,
   remove,
   setup,
   onSetup,
-  onSetupClosed,
+  onSetupDone,
+  onSetupCancelled,
 }: {
   data: MySecurity;
   remove: Remove;
   setup: { replace: boolean } | null;
   onSetup: (setup: { replace: boolean }) => void;
-  onSetupClosed: () => void;
+  onSetupDone: () => void;
+  onSetupCancelled: () => void;
 }) {
   const { policy } = data;
   const appBlocked = policy.forceMfa && data.securityKeys.length === 0;
@@ -184,7 +201,14 @@ function Methods({
                     confirmLabel="Remove app"
                     blockedReason={appBlocked ? SECOND_STEP_REQUIRED : null}
                     onConfirm={() =>
-                      remove('/api/me/security/authenticator-app', 'Authenticator app removed')
+                      remove(
+                        '/api/me/security/authenticator-app',
+                        'Authenticator app removed',
+                        (d) => ({
+                          ...d,
+                          authenticatorApp: false,
+                        }),
+                      )
                     }
                   />
                 ) : null}
@@ -195,8 +219,8 @@ function Methods({
           {setup !== null ? (
             <AuthenticatorSetup
               replace={setup.replace}
-              onDone={onSetupClosed}
-              onCancel={onSetupClosed}
+              onDone={onSetupDone}
+              onCancel={onSetupCancelled}
             />
           ) : null}
         </Method>
@@ -210,7 +234,11 @@ function Methods({
           addUrl={data.addPasskeyUrl}
           blockedReason={lastPasskeyBlocked ? ONLY_SIGN_IN : null}
           onRemove={(item) =>
-            remove(`/api/me/security/passkeys/${encodeURIComponent(item.id)}`, 'Passkey removed')
+            remove(
+              `/api/me/security/passkeys/${encodeURIComponent(item.id)}`,
+              'Passkey removed',
+              (d) => ({ ...d, passkeys: d.passkeys.filter((p) => p.id !== item.id) }),
+            )
           }
         />
       ) : null}
@@ -226,6 +254,7 @@ function Methods({
             remove(
               `/api/me/security/security-keys/${encodeURIComponent(item.id)}`,
               'Security key removed',
+              (d) => ({ ...d, securityKeys: d.securityKeys.filter((k) => k.id !== item.id) }),
             )
           }
         />
@@ -348,7 +377,8 @@ function CredentialList({
       {items.length > 0 ? (
         <ul className={styles.list} aria-label={title}>
           {items.map((item) => {
-            const shown = item.name || `Unnamed ${noun}`;
+            // Names come from the browser (" Linux, Chrome Headless") and cannot be renamed, so tidy them here.
+            const shown = item.name.trim() || `Unnamed ${noun}`;
             return (
               <li key={item.id} className={styles.listItem}>
                 <span className={styles.itemName}>{shown}</span>
