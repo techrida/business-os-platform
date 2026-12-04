@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 
+import { signOutMarkKey } from '@bos/contracts';
 import type { Redis, RedisKey } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -626,6 +627,92 @@ describe('destroySession', () => {
 });
 
 // CR-13: Valkey's AOF writes every value to disk, and KEYS/SCAN or a dump shows every key.
+describe('sign-out mark (an admin ends all of a person\'s sessions)', () => {
+  const MARK = signOutMarkKey(BASE.sub);
+
+  it('ends a session started before the mark changed, on the next read, and deletes its record', async () => {
+    const id = await signedIn();
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession()).toBeNull();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('ends it on a background read too', async () => {
+    const id = await signedIn();
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession({ slide: false })).toBeNull();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('keeps a session started after the mark, and keeps it across a slide and a refresh write', async () => {
+    await redis.set(MARK, 'mark-1');
+    const id = await signedIn({ accessExp: T0_SECONDS + 600 });
+    expect(await stored(id)).toHaveProperty('signOutMark', 'mark-1');
+    advance(120);
+    expect(await getSession()).not.toBeNull();
+    advance(500);
+    vi.mocked(refreshTokens).mockResolvedValue({ accessToken: 'access-2', accessExp: FAR_FUTURE });
+    expect(await getSession()).toMatchObject({ accessToken: 'access-2' });
+    expect(await stored(id)).toMatchObject({ accessToken: 'access-2', signOutMark: 'mark-1' });
+
+    await redis.set(MARK, 'mark-2');
+    expect(await getSession()).toBeNull();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('never spends the refresh token of a session that was signed out', async () => {
+    await signedIn({ accessExp: T0_SECONDS + 30 });
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession()).toBeNull();
+    expect(refreshTokens).not.toHaveBeenCalled();
+  });
+
+  it('ends a session when the mark changes while its token is being refreshed', async () => {
+    const id = await signedIn({ accessExp: T0_SECONDS + 30 });
+    const get = redis.get.bind(redis);
+    let reads = 0;
+    vi.spyOn(redis, 'get').mockImplementation((async (key: RedisKey) => {
+      // The first mark read (before the refresh lock) sees no mark; the admin signs the person out just after.
+      if (key === MARK && reads++ === 0) {
+        const before = await get(key);
+        await redis.set(MARK, 'mark-1');
+        return before;
+      }
+      return get(key);
+    }) as typeof redis.get);
+    expect(await getSession()).toBeNull();
+    expect(refreshTokens).not.toHaveBeenCalled();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('leaves other people signed in', async () => {
+    await signedIn({ sub: 'user-2' });
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession()).toMatchObject({ sub: 'user-2' });
+  });
+
+  it('treats a record stored before this field existed as seeing no mark', async () => {
+    const id = await signedIn();
+    const record = await stored(id);
+    expect(record).not.toHaveProperty('signOutMark');
+    expect(await getSession()).not.toBeNull();
+    await redis.set(MARK, 'mark-1');
+    expect(await getSession()).toBeNull();
+  });
+
+  it('is unavailable, not signed out, when the mark cannot be read, and keeps the record', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const id = await signedIn();
+    const get = redis.get.bind(redis);
+    vi.spyOn(redis, 'get').mockImplementation((async (key: RedisKey) => {
+      if (key === MARK) throw new Error('connect ECONNREFUSED');
+      return get(key);
+    }) as typeof redis.get);
+    await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
+    expect(await stored(id)).not.toBeNull();
+  });
+});
+
 describe('sessions at rest', () => {
   it('never uses the raw session id as or inside a Valkey key', async () => {
     const id = await signedIn({ accessExp: T0_SECONDS + 10 });
