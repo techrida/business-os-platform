@@ -39,25 +39,33 @@ index 7efbb69..73a6351 100644
 +  });
 +});
 diff --git a/apps/login/src/lib/actions/verify.test.ts b/apps/login/src/lib/actions/verify.test.ts
-index d4524a6..ccd60dc 100644
+index d4524a6..d9c9c61 100644
 --- a/apps/login/src/lib/actions/verify.test.ts
 +++ b/apps/login/src/lib/actions/verify.test.ts
-@@ -483,3 +483,30 @@ describe("verifyTOTP", () => {
+@@ -483,3 +483,38 @@ describe("verifyTOTP", () => {
      });
    });
  });
 +
 +// Business OS: an invite page opened before the admin cancelled submits the code for a deleted user.
 +describe("sendVerification for a cancelled invitation", () => {
-+  test("says the invitation was cancelled when ZITADEL no longer knows the user", async () => {
++  test("reopens the page for the cancelled invitation when ZITADEL no longer knows the user", async () => {
 +    const { verifyInviteCode } = await import("@/lib/server/zitadel");
 +    vi.mocked(verifyInviteCode).mockRejectedValue(
 +      new ConnectError("User could not be found (COMMAND-F5g2h)", Code.FailedPrecondition),
 +    );
 +
-+    const result = await sendVerification({ userId: "user-1", code: "123456", isInvite: true });
++    // the page then finds no user and shows the cancelled text without the code form and its lead
++    const result = await sendVerification({
++      userId: "user-1",
++      code: "123456",
++      isInvite: true,
++      loginName: "new@example.com",
++      organization: "org-1",
++      requestId: "oidc_1",
++    });
 +
-+    expect(result).toEqual({ error: "errors.inviteGone" });
++    expect(result).toEqual({ redirect: "/verify?userId=user-1&invite=true&organization=org-1" });
 +  });
 +
 +  test.each([
