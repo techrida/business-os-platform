@@ -19,6 +19,7 @@ import {
 import type { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
+import { getEnv } from './env';
 import {
   errorResponse,
   forbiddenOrigin,
@@ -216,12 +217,23 @@ export const removeSecurityKey = (
 ): Promise<void> =>
   call(session, 'DELETE', `/v1/me/security/security-keys/${seg(id)}`, null, { idToken });
 
-export const addKeyLink = (
+/**
+ * The sign-in host's page for a new key. The browser is sent there in a new tab, so the link must be https and on the
+ * sign-in host this workspace already trusts (the OIDC issuer's origin); anything else is a 502, never a redirect.
+ */
+export async function addKeyLink(
   session: Session,
   kind: AddKeyKind,
   idToken: string | undefined,
-): Promise<AddKeyLink> =>
-  call(session, 'POST', `/v1/me/security/add-key/${kind}`, AddKeyLinkSchema, { idToken });
+): Promise<AddKeyLink> {
+  const path = `/v1/me/security/add-key/${kind}`;
+  const link = await call(session, 'POST', path, AddKeyLinkSchema, { idToken });
+  const url = new URL(link.url);
+  if (url.protocol !== 'https:' || url.origin !== new URL(getEnv().OIDC_ISSUER).origin) {
+    throw new ApiError(502, `POST ${path} named a page off the sign-in host`);
+  }
+  return link;
+}
 
 /** 204 with no body, for a change that answers nothing. */
 export const noContent = (): Response =>
