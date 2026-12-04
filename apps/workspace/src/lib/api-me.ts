@@ -42,8 +42,7 @@ export type MeErrorCode =
   | (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES]
   | typeof STEP_UP_REQUIRED
   | 'code_wrong'
-  | 'app_exists'
-  | 'busy';
+  | 'app_exists';
 
 const MESSAGES: Readonly<Record<MeErrorCode, string>> = {
   profile_locked: 'Your organisation does not let people change their name or picture.',
@@ -51,12 +50,14 @@ const MESSAGES: Readonly<Record<MeErrorCode, string>> = {
   password_policy: 'The new password does not meet the password rules.',
   last_second_factor:
     'Your organisation requires a second step. Add another before removing this one.',
-  last_sign_in_method: 'This is your only way to sign in. Set a password before removing it.',
+  last_sign_in_method:
+    'This is your only way to sign in. Set a password or add another passkey first.',
   method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
   step_up_required: 'Sign in again to change this.',
   code_wrong: 'That code did not match. Check the app and try again.',
   app_exists: 'You already have an authenticator app. Replace it instead.',
-  busy: 'Another change to your sign-in methods is still running. Try again in a moment.',
+  change_in_progress:
+    'Another change to your sign-in methods is still running. Try again in a moment.',
 };
 
 const KNOWN = new Set<string>(Object.values(MY_PROFILE_ERROR_CODES));
@@ -70,10 +71,10 @@ function policyMessage(message: string): string {
 }
 
 /**
- * Which call a refusal came from. A replace or a removal (`locked`) runs under the per-person lock on sign-in changes,
- * so its bare 409 is another change still running; a plain start takes no lock, so its 409 is an app that exists.
+ * Which call a refusal came from, for the two refusals the API sends without a code of their own: a wrong code on
+ * verify (400) and an app that already exists on a plain start (409 `conflict`).
  */
-export type MeRoute = 'verify' | 'start' | 'locked' | 'other';
+export type MeRoute = 'verify' | 'start' | 'other';
 
 /** The code a refused call means for the dialog, or null when the generic handling fits. */
 function meCodeOf(err: unknown, route: MeRoute): MeErrorCode | null {
@@ -84,7 +85,6 @@ function meCodeOf(err: unknown, route: MeRoute): MeErrorCode | null {
   if (code !== undefined && KNOWN.has(code)) return code as MeErrorCode;
   if (route === 'verify' && err.status === 400) return 'code_wrong';
   if (route === 'start' && err.status === 409) return 'app_exists';
-  if (route === 'locked' && err.status === 409) return 'busy';
   return null;
 }
 

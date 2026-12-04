@@ -19,6 +19,6 @@ export async function DELETE(
     await removePasskey(session, id, await readIdToken(session));
     return noContent();
   } catch (err) {
-    return meFailure(err, 'locked');
+    return meFailure(err);
   }
 }
