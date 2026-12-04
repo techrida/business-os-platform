@@ -898,7 +898,9 @@ describe('own name (PROD-U34)', () => {
     await expect(client().getHumanName('u-1')).resolves.toBeNull();
     answers.push({
       status: 200,
-      body: { user: { userId: 'u-1', machine: { name: 'bot' }, details: { resourceOwner: 'o-1' } } },
+      body: {
+        user: { userId: 'u-1', machine: { name: 'bot' }, details: { resourceOwner: 'o-1' } },
+      },
     });
     await expect(client().getHumanName('u-1')).resolves.toBeNull();
   });
