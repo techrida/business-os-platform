@@ -1,7 +1,7 @@
 'use client';
 
 import type { MyProfile } from '@bos/contracts';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
@@ -13,7 +13,7 @@ import { ImageUpload } from '@/components/ui/image-upload';
 import { toast } from '@/components/ui/toast';
 
 import { accountLabel } from './account-label';
-import { meRequest, type MeResult } from './me-client';
+import { meRequest, PROFILE_PARAM, PROFILE_SECURITY, type MeResult } from './me-client';
 import { ProfileSecurity } from './profile-security';
 import styles from './profile-dialog.module.css';
 
@@ -44,12 +44,26 @@ export function ProfileDialog({
   // A new picture answers 404 until its scan clears, and Avatar does not retry a picture that failed. Closing the
   // dialog gives the card picture a fresh try, so it appears without a full reload.
   const [revision, setRevision] = useState(0);
+  // Back from the fresh sign-in a security change asked for: the page opens with the dialog showing again.
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [open, setOpen] = useState(() => params.get(PROFILE_PARAM) === PROFILE_SECURITY);
+  useEffect(() => {
+    if (params.get(PROFILE_PARAM) !== PROFILE_SECURITY) return;
+    const rest = new URLSearchParams(params.toString());
+    rest.delete(PROFILE_PARAM);
+    const query = rest.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [params, pathname, router]);
   return (
     <Dialog
       title="Your profile"
       size="medium"
-      onOpenChange={(open) => {
-        if (!open) setRevision((r) => r + 1);
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setRevision((r) => r + 1);
       }}
       trigger={
         <button type="button" className={className}>
