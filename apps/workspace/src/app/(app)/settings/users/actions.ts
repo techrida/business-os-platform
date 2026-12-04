@@ -4,10 +4,12 @@ import { AccessLevelSchema, RoleKeySchema, type RoleKey } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
+import { ApiError } from '@/lib/api';
 import {
   cancelUserInvite,
   changeUserStatus,
   inviteUser,
+  resetTwoStep,
   resolveUserIdentity,
   sendPasswordReset,
   setUserRoles,
@@ -120,6 +122,25 @@ export async function sendPasswordResetAction(userId: string): Promise<ActionSta
     return ok('Password reset email sent.');
   } catch (error) {
     return fail(describeError(error, 'send password reset emails'));
+  }
+}
+
+/** Removes the person's authenticators; a 409 (own account, invited, deactivated, ...) comes back as the API's message. */
+export async function resetTwoStepAction(userId: string): Promise<ActionState> {
+  const session = await requireSection('users');
+  const parsed = z.uuid().safeParse(userId);
+  if (!parsed.success) return fail('Missing user.');
+
+  try {
+    await resetTwoStep(session, parsed.data);
+    return ok(
+      'Two-step sign-in reset. They will set up a new authenticator the next time they sign in.',
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return fail('This user no longer exists. Reload the page.');
+    }
+    return fail(describeError(error, 'reset two-step sign-in'));
   }
 }
 

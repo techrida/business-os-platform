@@ -215,6 +215,11 @@ export async function sendPasswordReset(session: Session, userId: string): Promi
   await request(session, 'POST', `/v1/admin/users/${seg(userId)}/password-reset`);
 }
 
+/** Removes the person's authenticators and signs them out: 204, or 409 with a message the page shows. */
+export async function resetTwoStep(session: Session, userId: string): Promise<void> {
+  await request(session, 'POST', `/v1/admin/users/${seg(userId)}/reset-two-step`);
+}
+
 /** F1-Q5 account actions in Settings > Users; each answers 204, and 409 with a message the page shows. */
 export type UserStatusAction = 'deactivate' | 'reactivate' | 'lock' | 'unlock';
 
