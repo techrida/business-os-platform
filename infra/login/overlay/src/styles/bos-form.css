@@ -922,6 +922,13 @@
   color: var(--bos-lead);
 }
 
+/* Two links on one line, one at each end: the passkey step's "Use password instead" and "Forgot password?". */
+.bos-field-aside--split {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
 .bos-auth .bos-field-aside .bos-link {
   font-weight: var(--font-weight-regular);
 }

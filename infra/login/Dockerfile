@@ -15,7 +15,7 @@ RUN git apply --check /tmp/dependencies.patch \
     && pnpm --filter @zitadel/client build
 
 FROM dependencies AS overlay
-COPY infra/login/patches/login.patch infra/login/patches/otp.patch infra/login/patches/design.patch infra/login/patches/footer.patch infra/login/patches/theme.patch infra/login/patches/reset.patch infra/login/patches/loginname.patch infra/login/patches/noaccess.patch infra/login/patches/invite.patch infra/login/patches/totp-setup.patch /tmp/
+COPY infra/login/patches/login.patch infra/login/patches/otp.patch infra/login/patches/design.patch infra/login/patches/footer.patch infra/login/patches/theme.patch infra/login/patches/reset.patch infra/login/patches/loginname.patch infra/login/patches/noaccess.patch infra/login/patches/invite.patch infra/login/patches/totp-setup.patch infra/login/patches/recovery.patch /tmp/
 RUN git apply --check /tmp/login.patch /tmp/otp.patch \
     && git apply /tmp/login.patch /tmp/otp.patch \
     && git apply --check /tmp/design.patch \
@@ -26,7 +26,9 @@ RUN git apply --check /tmp/login.patch /tmp/otp.patch \
     && git apply /tmp/loginname.patch \
     && git apply /tmp/noaccess.patch \
     && git apply /tmp/invite.patch \
-    && git apply /tmp/totp-setup.patch
+    && git apply /tmp/totp-setup.patch \
+    && git apply --check /tmp/recovery.patch \
+    && git apply /tmp/recovery.patch
 COPY infra/login/overlay/ apps/login/
 COPY packages/locale/src/theme-mode.ts apps/login/src/lib/
 COPY apps/workspace/src/styles/tokens.css apps/workspace/src/styles/token-overrides.css apps/login/src/styles/

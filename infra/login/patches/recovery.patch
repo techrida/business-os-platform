@@ -1,0 +1,295 @@
+diff --git a/apps/login/locales/de.json b/apps/login/locales/de.json
+index c0877ee..00f9c1a 100644
+--- a/apps/login/locales/de.json
++++ b/apps/login/locales/de.json
+@@ -502,5 +502,10 @@
+     "heading": "Sie haben noch keinen Zugriff",
+     "description": "Ihr Konto hat noch keinen Zugriff auf Business OS. Bitten Sie Ihre Administration, Ihnen eine Rolle zuzuweisen.",
+     "switchAccount": "Mit einem anderen Konto anmelden"
++  },
++  "bosRecovery": {
++    "usePasswordInstead": "Stattdessen Passwort verwenden",
++    "forgotPassword": "Passwort vergessen?",
++    "couldNotSendResetLink": "Die E-Mail zum Zurücksetzen konnte nicht gesendet werden. Bitte versuchen Sie es erneut."
+   }
+ }
+diff --git a/apps/login/locales/en.json b/apps/login/locales/en.json
+index 7593d0d..25e3a54 100644
+--- a/apps/login/locales/en.json
++++ b/apps/login/locales/en.json
+@@ -503,5 +503,10 @@
+     "heading": "You don't have access yet",
+     "description": "Your account doesn't have access to Business OS yet. Ask your administrator to give you a role.",
+     "switchAccount": "Sign in with a different account"
++  },
++  "bosRecovery": {
++    "usePasswordInstead": "Use password instead",
++    "forgotPassword": "Forgot password?",
++    "couldNotSendResetLink": "Could not send the reset email. Please try again."
+   }
+ }
+diff --git a/apps/login/src/app/(login)/passkey/page.tsx b/apps/login/src/app/(login)/passkey/page.tsx
+index e40791b..f4c378e 100644
+--- a/apps/login/src/app/(login)/passkey/page.tsx
++++ b/apps/login/src/app/(login)/passkey/page.tsx
+@@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/user-avatar";
+ import { getSessionCookieById } from "@/lib/server/cookies";
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession } from "@/lib/server/session";
+-import { getBrandingSettings, getDefaultOrg, getSession } from "@/lib/server/zitadel";
++import { getBrandingSettings, getDefaultOrg, getLoginSettings, getSession } from "@/lib/server/zitadel";
+ import { Organization } from "@zitadel/proto/zitadel/org/v2/org_pb";
+ import { Metadata } from "next";
+ import { getTranslations } from "next-intl/server";
+@@ -61,6 +61,10 @@ export default async function Page(props: { searchParams: Promise<Record<string
+     serviceConfig,
+     organization: organization ?? sessionFactors?.factors?.user?.organizationId ?? defaultOrganization,
+   });
++  const loginSettings = await getLoginSettings({
++    serviceConfig,
++    organization: organization ?? sessionFactors?.factors?.user?.organizationId ?? defaultOrganization,
++  });
+ 
+   return (
+     <DynamicTheme branding={branding}>
+@@ -99,6 +103,11 @@ export default async function Page(props: { searchParams: Promise<Record<string
+             requestId={requestId}
+             altPassword={altPassword === "true"}
+             organization={organization}
++            recovery={{
++              loginSettings,
++              loginName: loginName ?? sessionFactors?.factors?.user?.loginName,
++              defaultOrganization,
++            }}
+           />
+         )}
+       </div>
+diff --git a/apps/login/src/components/login-passkey.tsx b/apps/login/src/components/login-passkey.tsx
+index 4e2fdf5..7a5c58c 100644
+--- a/apps/login/src/components/login-passkey.tsx
++++ b/apps/login/src/components/login-passkey.tsx
+@@ -2,16 +2,19 @@
+ 
+ import { coerceToArrayBuffer, coerceToBase64Url } from "@/helpers/base64";
+ import { sendPasskey } from "@/lib/actions/passkeys";
++import { resetPassword } from "@/lib/actions/password";
+ import { updateOrCreateSession } from "@/lib/actions/session";
+ import { handleServerActionResponse, isExternalUrl } from "@/lib/client-utils";
+ import { useSettledAction } from "@/lib/settled-action";
+ import { create, JsonObject } from "@zitadel/client";
+ import { RequestChallengesSchema, UserVerificationRequirement } from "@zitadel/proto/zitadel/session/v2/challenge_pb";
+ import { Checks } from "@zitadel/proto/zitadel/session/v2/session_service_pb";
++import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
+ import { useTranslations } from "next-intl";
+ import { useRouter } from "next/navigation";
+ import { useEffect, useRef, useState } from "react";
+ import { Alert } from "./alert";
++import { FieldAside } from "./auth/form-layout";
+ import { BackButton } from "./back-button";
+ import { Button, ButtonVariants } from "./button";
+ import { RestartSignIn } from "./restart-sign-in";
+@@ -24,6 +27,15 @@ const EXTERNAL_REDIRECT_RELEASE_MS = 5000;
+ // Shows an error of the running ceremony; sessionLost offers to restart the sign-in.
+ type ReportError = (message: string, sessionLost?: boolean) => void;
+ 
++// Ways back in from the passkey sign-in step. The links do not depend on whether the account
++// has a password, so they do not tell anyone which accounts have one.
++type Recovery = {
++  loginSettings?: LoginSettings;
++  // for the reset email; the session's login name when the page has only a session id
++  loginName?: string;
++  defaultOrganization?: string;
++};
++
+ // either loginName or sessionId must be provided
+ type Props = {
+   loginName?: string;
+@@ -32,16 +44,30 @@ type Props = {
+   altPassword: boolean;
+   login?: boolean;
+   organization?: string;
++  recovery?: Recovery;
+ };
+ 
+-export function LoginPasskey({ loginName, sessionId, requestId, altPassword, organization, login = true }: Props) {
++export function LoginPasskey({
++  loginName,
++  sessionId,
++  requestId,
++  altPassword,
++  organization,
++  recovery,
++  login = true,
++}: Props) {
+   const [error, setError] = useState<string>("");
+   // the session of this step is gone, retrying cannot succeed
+   const [sessionLost, setSessionLost] = useState<boolean>(false);
+   // The page starts the passkey ceremony on mount, so Continue starts disabled.
+   const [loading, setLoading] = useState<boolean>(true);
+ 
++  // a password reset request is running
++  const [resetting, setResetting] = useState<boolean>(false);
++  const resetRequest = useRef<boolean>(false);
++
+   const t = useTranslations("passkey");
++  const tRecovery = useTranslations("bosRecovery");
+   const router = useRouter();
+   const runAction = useSettledAction();
+ 
+@@ -258,6 +284,74 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+     }
+   }
+ 
++  const showUsePassword = !!recovery?.loginSettings?.allowLocalAuthentication;
++  const showForgotPassword = !!recovery && !recovery.loginSettings?.hidePasswordReset && !!recovery.loginName;
++
++  function continueWithPassword() {
++    // Close the open passkey prompt now, not only once the next page unmounts this one.
++    abortCeremony();
++    const params = new URLSearchParams();
++
++    if (loginName) {
++      params.append("loginName", loginName);
++    }
++
++    if (sessionId) {
++      params.append("sessionId", sessionId);
++    }
++
++    if (requestId) {
++      params.append("requestId", requestId);
++    }
++
++    if (organization) {
++      params.append("organization", organization);
++    }
++
++    router.push("/password?" + params);
++  }
++
++  // Same request and next step as Forgot password? on the password step.
++  async function forgotPassword() {
++    const resetLoginName = recovery?.loginName;
++    if (!resetLoginName || resetRequest.current) {
++      return;
++    }
++    resetRequest.current = true;
++    abortCeremony();
++    setError("");
++    setSessionLost(false);
++    setResetting(true);
++
++    const response = await resetPassword({
++      loginName: resetLoginName,
++      organization,
++      defaultOrganization: recovery?.defaultOrganization,
++      requestId,
++    }).catch(() => ({ error: tRecovery("couldNotSendResetLink") }));
++
++    if (response && "error" in response && response.error) {
++      resetRequest.current = false;
++      setResetting(false);
++      // the aborted ceremony left Continue disabled
++      releaseCeremony();
++      setError(response.error as string);
++      return;
++    }
++
++    const params = new URLSearchParams({ loginName: resetLoginName });
++
++    if (organization) {
++      params.append("organization", organization);
++    }
++
++    if (requestId) {
++      params.append("requestId", requestId);
++    }
++
++    router.push("/password/set?" + params);
++  }
++
+   return (
+     <div className="bos-stack">
+       {error && (
+@@ -267,35 +361,11 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+         </div>
+       )}
+       <div className="bos-step-actions">
+-        {altPassword ? (
++        {altPassword && !recovery ? (
+           <Button
+             type="button"
+             variant={ButtonVariants.Secondary}
+-            onClick={() => {
+-              // Close the open passkey prompt now, not only once the next page unmounts this one.
+-              abortCeremony();
+-              const params = new URLSearchParams();
+-
+-              if (loginName) {
+-                params.append("loginName", loginName);
+-              }
+-
+-              if (sessionId) {
+-                params.append("sessionId", sessionId);
+-              }
+-
+-              if (requestId) {
+-                params.append("requestId", requestId);
+-              }
+-
+-              if (organization) {
+-                params.append("organization", organization);
+-              }
+-
+-              return router.push(
+-                "/password?" + params, // alt is set because password is requested as alternative auth method, so passkey prompt can be escaped
+-              );
+-            }}
++            onClick={continueWithPassword}
+             data-testid="password-button"
+           >
+             <Translated i18nKey="verify.usePassword" namespace="passkey" />
+@@ -307,7 +377,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+         <Button
+           type="submit"
+           variant={ButtonVariants.Primary}
+-          disabled={loading}
++          disabled={loading || resetting}
+           onClick={() => {
+             runCeremony();
+           }}
+@@ -316,6 +386,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+           {loading && <Spinner className="h-5 w-5" />} <Translated i18nKey="verify.submit" namespace="passkey" />
+         </Button>
+       </div>
++      {(showUsePassword || showForgotPassword) && (
++        <FieldAside className="bos-field-aside--split">
++          {showUsePassword && (
++            <button
++              type="button"
++              className="bos-link bos-link--plain"
++              disabled={resetting}
++              onClick={continueWithPassword}
++              data-testid="password-button"
++            >
++              <Translated i18nKey="usePasswordInstead" namespace="bosRecovery" />
++            </button>
++          )}
++          {showForgotPassword && (
++            <button
++              type="button"
++              className="bos-link bos-link--plain"
++              disabled={resetting}
++              onClick={() => {
++                void forgotPassword();
++              }}
++              data-testid="reset-button"
++            >
++              <Translated i18nKey="forgotPassword" namespace="bosRecovery" />
++            </button>
++          )}
++        </FieldAside>
++      )}
+     </div>
+   );
+ }
