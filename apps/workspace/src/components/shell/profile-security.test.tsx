@@ -201,6 +201,33 @@ describe('password', () => {
     expect(seen.toast.error).toHaveBeenLastCalledWith('Use at least 12 characters.');
   });
 
+  it('switches the row to Set a password when the API says the person has none', async () => {
+    await show();
+    await click(button('Change password'));
+    await fill(input('Current password'), 'old');
+    await fill(input('New password'), 'new-secret-123');
+    await fill(input('Confirm new password'), 'new-secret-123');
+    security = { ...security, hasPassword: false };
+    const before = securityReads().length;
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(
+        refused(
+          409,
+          'no_password',
+          "You don't have a password yet. Use 'Set a password' to get a link by email.",
+        ),
+      ),
+    );
+    await click(button('Save password'));
+    await settle();
+    expect(seen.toast.error).toHaveBeenCalledWith(
+      "You don't have a password yet. Use 'Set a password' to get a link by email.",
+    );
+    expect(securityReads().length).toBe(before + 1);
+    expect(button('Set a password')).toBeTruthy();
+    expect(() => input('Current password')).toThrow();
+  });
+
   it('emails a set-password link to someone with no password', async () => {
     await show({ hasPassword: false });
     expect(buttons('Change password')).toHaveLength(0);

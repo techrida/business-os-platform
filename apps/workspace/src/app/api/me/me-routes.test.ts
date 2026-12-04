@@ -233,6 +233,16 @@ describe('password', () => {
     });
   });
 
+  it('keeps no_password for a person with no password, in our own words', async () => {
+    fetchMock.mockResolvedValueOnce(apiError(409, 'no_password'));
+    const res = await password.POST(request('POST', { currentPassword: 'x', newPassword: 'y' }));
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: unknown }).error).toEqual({
+      code: 'no_password',
+      message: "You don't have a password yet. Use 'Set a password' to get a link by email.",
+    });
+  });
+
   it('never echoes the passwords in a refusal', async () => {
     fetchMock.mockResolvedValueOnce(
       reply({ error: { code: 'x', message: 'boom', correlationId: 'c' } }, 500),
