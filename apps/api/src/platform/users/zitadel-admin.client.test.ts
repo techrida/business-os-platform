@@ -1083,12 +1083,24 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
   });
 
   it.each([
-    ['verifyTotp', ['u-1', '123456'], 'VerifyTOTPRegistration', { userId: 'u-1', code: '123456' }],
-    ['removeTotp', ['u-1'], 'RemoveTOTP', { userId: 'u-1' }],
-    ['removeSecurityKey', ['u-1', 'k-1'], 'RemoveU2F', { userId: 'u-1', u2fId: 'k-1' }],
-    ['removePasskey', ['u-1', 'p-1'], 'RemovePasskey', { userId: 'u-1', passkeyId: 'p-1' }],
-  ] as const)('%s posts to %s', async (method, args, rpc, body) => {
-    await (client()[method] as (...a: string[]) => Promise<void>)(...args);
+    [
+      'VerifyTOTPRegistration',
+      (c: ZitadelAdminClient) => c.verifyTotp('u-1', '123456'),
+      { userId: 'u-1', code: '123456' },
+    ],
+    ['RemoveTOTP', (c: ZitadelAdminClient) => c.removeTotp('u-1'), { userId: 'u-1' }],
+    [
+      'RemoveU2F',
+      (c: ZitadelAdminClient) => c.removeSecurityKey('u-1', 'k-1'),
+      { userId: 'u-1', u2fId: 'k-1' },
+    ],
+    [
+      'RemovePasskey',
+      (c: ZitadelAdminClient) => c.removePasskey('u-1', 'p-1'),
+      { userId: 'u-1', passkeyId: 'p-1' },
+    ],
+  ] as const)('posts to %s', async (rpc, call, body) => {
+    await call(client());
     expect(calls).toEqual([{ path: `/zitadel.user.v2.UserService/${rpc}`, body }]);
   });
 
