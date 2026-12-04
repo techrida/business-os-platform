@@ -1723,6 +1723,86 @@ describe('ensureMessageTexts', () => {
     expect(zitadel.puts).toEqual([]);
   });
 
+  it('rewrites what v0.5.4 and v0.5.5 stored to the text with the link, keeps an admin edit, and settles', async () => {
+    // Literal copies of two v0.5.4 messages (v0.5.5 wrote the same), as live instances hold them.
+    const v054Reset: MessageText = {
+      title: 'Reset your password',
+      preHeader: 'Choose a new Business OS password.',
+      subject: 'Reset your Business OS password',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'Use the button to choose a new password. ' +
+        'Did not ask for this? Ignore this email. Your password stays the same.',
+      buttonText: 'Reset password',
+      footerText: 'Sent by Business OS',
+    };
+    const v054Invite: MessageText = {
+      title: 'You are invited to Business OS',
+      preHeader: 'Accept your invite and choose a password.',
+      subject: 'You are invited to Business OS',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'Your team invited you to Business OS. ' +
+        'Use the button to accept and choose a password. ' +
+        'Not expecting this? You can ignore this email.',
+      buttonText: 'Accept invite',
+      footerText: 'Sent by Business OS',
+    };
+    const zitadel = messageTextZitadel(['en']);
+    zitadel.stored.set('passwordreset/en', v054Reset);
+    zitadel.stored.set('invite_user/en', { ...v054Invite, footerText: 'Techrida' });
+
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('passwordreset/en')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
+    expect(zitadel.stored.get('passwordreset/en')?.text).toContain('{{"{{.URL}}"}}');
+    expect(zitadel.stored.get('invite_user/en')).toEqual({
+      ...BOS_MESSAGE_TEXTS.invite_user,
+      footerText: 'Techrida',
+    });
+
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
+    expect(zitadel.puts).toEqual([]);
+  });
+
+  it('rewrites the texts a new ZITADEL instance stores for itself, and settles', async () => {
+    // Literal copies of what a fresh v4.20.8 instance holds (read live), not the built-in texts.
+    const freshInit: MessageText = {
+      title: 'Zitadel - Initialize User',
+      preHeader: 'Initialize User',
+      subject: 'Initialize User',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'This user was created in Zitadel. Use the username {{.PreferredLoginName}} to login. ' +
+        'Please click the button below to finish the initialization process. (Code {{.Code}}) ' +
+        "If you didn't ask for this mail, please ignore it.",
+      buttonText: 'Finish initialization',
+      footerText: '',
+    };
+    const freshResetDe: MessageText = {
+      title: 'Zitadel - Passwort zurücksetzen',
+      preHeader: 'Passwort zurücksetzen',
+      subject: 'Passwort zurücksetzen',
+      greeting: 'Hallo {{.DisplayName}},',
+      text:
+        'Wir haben eine Anfrage für das Zurücksetzen deines Passwortes bekommen. Du kannst den untenstehenden ' +
+        'Button verwenden, um dein Passwort zurückzusetzen <br>(Code <strong>{{.Code}}</strong>).<br> Falls du ' +
+        'dieses Mail nicht angefordert hast, kannst du es ignorieren.',
+      buttonText: 'Passwort zurücksetzen',
+      footerText: '',
+    };
+    const zitadel = messageTextZitadel(['en', 'de']);
+    zitadel.stored.set('init/en', freshInit);
+    zitadel.stored.set('passwordreset/de', freshResetDe);
+
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('init/en')).toEqual(BOS_MESSAGE_TEXTS.init);
+    expect(zitadel.stored.get('passwordreset/de')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
+
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
+  });
+
   it('covers the proto paths, including password_change and invite_user, and leaves verifysmsotp alone', () => {
     expect(MESSAGE_TEXT_TYPES).toEqual([
       'init',

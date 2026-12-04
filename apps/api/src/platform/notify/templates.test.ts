@@ -105,6 +105,22 @@ describe('renderEmail', () => {
     expect(subject).not.toMatch(/[\r\n]/);
   });
 
+  it.each(EMAIL_TEMPLATES)(
+    '%s html shows the link as a button, then the address as text above the footer note',
+    (template) => {
+      const { html } = renderEmail(template, varsFor(template), opts);
+      const link = `${baseOf(template)}${LINK_PATH_OF[template]}`;
+      const button = html.match(/<a href="[^"]*" style="([^"]*)">/);
+      expect(button?.[1]).toMatch(/background-color: #2563eb;.*color: #ffffff;/);
+      const fallback = `<p style="color: #444; font-size: 14px;">If the button doesn&#39;t work, copy this link: ${link}</p>`;
+      expect(html).toContain(fallback);
+      // Order: button, fallback, then the sign-in note that closes the email.
+      const at = (needle: string): number => html.indexOf(needle);
+      expect(at('<a href=')).toBeLessThan(at(fallback));
+      expect(at(fallback)).toBeLessThan(at('You need to sign in'));
+    },
+  );
+
   it('lists the allowed variables of every template, each with linkPath', () => {
     for (const template of EMAIL_TEMPLATES) {
       expect(EMAIL_TEMPLATE_VARS[template]).toContain('linkPath');
