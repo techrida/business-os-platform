@@ -1,0 +1,312 @@
+// Integration tests of the caller's own profile (PROD-U34): GET /v1/me/profile and PUT /v1/me/profile/name on a real
+// postgres (Testcontainers). Real: migrations, bos_app queries, readSetting, the users store row lock, AuditService.
+// Fakes: ZITADEL (records calls, answers names) and the picture rule (ImagesService.ownPicture, covered in
+// images.integration.test.ts).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/me/my-profile.integration.test.ts
+import 'reflect-metadata';
+
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  type Permission,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { HttpException } from '@nestjs/common';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../platform/audit/audit.service';
+import type { Principal } from '../../platform/authz/principal';
+import type { Db } from '../../platform/db/db.module';
+import { systemActor, withTx } from '../../platform/db/tx';
+import { SettingsService } from '../../platform/settings/settings.service';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../platform/tenancy/request-context';
+import { SqlUsersStore } from '../../platform/users/users.store';
+import {
+  type HumanName,
+  type ZitadelAdminClient,
+  ZitadelHttpError,
+  ZitadelNotConfiguredError,
+} from '../../platform/users/zitadel-admin.client';
+import type { ImagesService } from '../images/images.service';
+import { MyProfileService } from './my-profile.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let db: Db;
+let service: MyProfileService;
+
+type Tenant = { tenantId: string; organizationId: string; idpOrgId: string };
+let t: Tenant;
+let userId: string;
+const ZITADEL_ID = 'zitadel-sub-1';
+
+/** ZITADEL as far as the profile uses it. */
+const zitadel = {
+  name: null as HumanName | null,
+  failRead: null as Error | null,
+  failWrite: null as Error | null,
+  writes: [] as Array<{ id: string; name: HumanName }>,
+  getHumanName(id: string): Promise<HumanName | null> {
+    if (this.failRead) return Promise.reject(this.failRead);
+    return Promise.resolve(id === ZITADEL_ID ? this.name : null);
+  },
+  updateHumanName(id: string, name: HumanName): Promise<void> {
+    if (this.failWrite) return Promise.reject(this.failWrite);
+    this.writes.push({ id, name });
+    this.name = name;
+    return Promise.resolve();
+  },
+};
+const images = {
+  ownPicture: vi.fn().mockResolvedValue({ documentId: null, rule: 'editable' }),
+};
+
+function staff(role: RoleKey = 'sales', orgKind: Principal['orgKind'] = 'staff'): Principal {
+  return {
+    userId,
+    zitadelUserId: ZITADEL_ID,
+    tenantId: t.tenantId,
+    organizationId: t.organizationId,
+    orgKind,
+    partyId: null,
+    idpOrgId: t.idpOrgId,
+    roles: [role],
+    departmentId: null,
+    status: 'active',
+    grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>,
+  };
+}
+
+function asCaller<T>(p: Principal, fn: () => Promise<T>): Promise<T> {
+  return runWithRequestStore('it-my-profile', () => {
+    bindIdentity({
+      tenantId: p.tenantId,
+      organizationId: p.organizationId,
+      orgKind: p.orgKind,
+      partyId: p.partyId,
+      idpOrgId: p.idpOrgId,
+      userId: p.zitadelUserId,
+      roles: p.roles,
+      departmentId: p.departmentId,
+      tokenExp: Math.floor(Date.now() / 1000) + 300,
+    });
+    bindPrincipal(p);
+    return fn();
+  });
+}
+
+const failure = (call: Promise<unknown>) =>
+  call.then(
+    () => 'resolved',
+    (e: unknown) =>
+      e instanceof HttpException
+        ? `${e.getStatus()} ${(e.getResponse() as { code?: string }).code ?? ''}`.trim()
+        : String(e),
+  );
+
+async function setSelfEdit(value: boolean): Promise<void> {
+  await withTx(db, t, systemActor('test'), (tx) =>
+    new SettingsService(db).set(tx, 'users.self_profile_edit', value),
+  );
+}
+
+async function displayNameOf(id: string): Promise<string | null> {
+  const { rows } = await ownerPool.query<{ display_name: string | null }>(
+    'SELECT display_name FROM app.users WHERE id = $1',
+    [id],
+  );
+  return rows[0]?.display_name ?? null;
+}
+
+async function nameAudits(id: string) {
+  const { rows } = await ownerPool.query<{ actor_id: string; before: unknown; after: unknown }>(
+    `SELECT actor_id, before, after FROM audit.audit_events
+      WHERE entity_type = 'users' AND entity_id = $1 AND action = 'users.name_changed'`,
+    [id],
+  );
+  return rows;
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  db = drizzle({ client: appPool });
+  t = await createTenantWithEntity(appPool, { code: 'MP' });
+  service = new MyProfileService(
+    db,
+    zitadel as unknown as ZitadelAdminClient,
+    new AuditService(db),
+    images as unknown as ImagesService,
+    new SqlUsersStore(db),
+  );
+}, 180_000);
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+beforeEach(async () => {
+  ({ userId } = await createStaffUser(appPool, { ...t }));
+  await ownerPool.query(
+    `UPDATE app.users SET display_name = 'Rich Moneyworth', zitadel_user_id = $2 WHERE id = $1`,
+    [userId, `${ZITADEL_ID}-${userId}`],
+  );
+  zitadel.name = { givenName: 'Rich', familyName: 'Moneyworth', displayName: 'Rich Moneyworth' };
+  zitadel.failRead = null;
+  zitadel.failWrite = null;
+  zitadel.writes = [];
+  images.ownPicture.mockClear();
+  await setSelfEdit(true);
+});
+
+describe('GET /v1/me/profile', () => {
+  it('answers the names from ZITADEL, the shown name, roles, the picture rule and canEditName', async () => {
+    images.ownPicture.mockResolvedValueOnce({ documentId: null, rule: 'add_once' });
+    await expect(asCaller(staff(), () => service.get())).resolves.toEqual({
+      id: userId,
+      givenName: 'Rich',
+      familyName: 'Moneyworth',
+      displayName: 'Rich Moneyworth',
+      avatarDocumentId: null,
+      roles: ['sales'],
+      canEditName: true,
+      picture: 'add_once',
+    });
+  });
+
+  it('says the name is not editable while the setting is off', async () => {
+    await setSelfEdit(false);
+    await expect(asCaller(staff(), () => service.get())).resolves.toMatchObject({
+      canEditName: false,
+    });
+  });
+
+  it('splits the shown name (first word, the rest) when ZITADEL cannot answer', async () => {
+    await ownerPool.query(
+      `UPDATE app.users SET display_name = 'Rich  Van Moneyworth' WHERE id = $1`,
+      [userId],
+    );
+    for (const error of [
+      new ZitadelNotConfiguredError(),
+      new ZitadelHttpError('/x', 503, 'down'),
+    ]) {
+      zitadel.failRead = error;
+      await expect(asCaller(staff(), () => service.get())).resolves.toMatchObject({
+        givenName: 'Rich',
+        familyName: 'Van Moneyworth',
+      });
+    }
+    zitadel.failRead = null;
+    zitadel.name = null;
+    await expect(asCaller(staff(), () => service.get())).resolves.toMatchObject({
+      givenName: 'Rich',
+      familyName: 'Van Moneyworth',
+    });
+  });
+
+  it('is 403 for a portal caller', async () => {
+    expect(await failure(asCaller(staff('sales', 'customer'), () => service.get()))).toBe(
+      '403 forbidden',
+    );
+  });
+});
+
+describe('PUT /v1/me/profile/name', () => {
+  it("writes ZITADEL first with the caller's own id, then the shown name here, audited as the caller", async () => {
+    const profile = await asCaller(staff(), () =>
+      service.updateName({ givenName: ' Penny ', familyName: 'Pincher' }),
+    );
+
+    expect(zitadel.writes).toEqual([
+      {
+        id: ZITADEL_ID,
+        name: { givenName: 'Penny', familyName: 'Pincher', displayName: 'Penny Pincher' },
+      },
+    ]);
+    expect(await displayNameOf(userId)).toBe('Penny Pincher');
+    expect(await nameAudits(userId)).toEqual([
+      {
+        actor_id: userId,
+        before: { displayName: 'Rich Moneyworth' },
+        after: { displayName: 'Penny Pincher' },
+      },
+    ]);
+    expect(profile).toMatchObject({
+      givenName: 'Penny',
+      familyName: 'Pincher',
+      displayName: 'Penny Pincher',
+      canEditName: true,
+    });
+  });
+
+  it('is 403 profile_locked while the setting is off, and calls nobody', async () => {
+    await setSelfEdit(false);
+    expect(
+      await failure(
+        asCaller(staff(), () => service.updateName({ givenName: 'Penny', familyName: 'Pincher' })),
+      ),
+    ).toBe('403 profile_locked');
+    expect(zitadel.writes).toEqual([]);
+    expect(await displayNameOf(userId)).toBe('Rich Moneyworth');
+  });
+
+  it('is 400 for a bad body, before ZITADEL', async () => {
+    for (const body of [
+      {},
+      { givenName: ' ', familyName: 'x' },
+      { givenName: 'a'.repeat(150), familyName: 'b'.repeat(60) },
+    ]) {
+      expect(await failure(asCaller(staff(), () => service.updateName(body)))).toBe(
+        '400 bad_request',
+      );
+    }
+    expect(zitadel.writes).toEqual([]);
+  });
+
+  it('is 503 and changes nothing here when ZITADEL refuses or is not configured', async () => {
+    for (const error of [
+      new ZitadelNotConfiguredError(),
+      new ZitadelHttpError('/x', 500, 'boom'),
+    ]) {
+      zitadel.failWrite = error;
+      const result = await failure(
+        asCaller(staff(), () => service.updateName({ givenName: 'Penny', familyName: 'Pincher' })),
+      );
+      expect(result).toMatch(/^503/);
+    }
+    expect(await displayNameOf(userId)).toBe('Rich Moneyworth');
+    expect(await nameAudits(userId)).toEqual([]);
+  });
+
+  it('saving the same name again is a 200 with no new audit row', async () => {
+    await asCaller(staff(), () =>
+      service.updateName({ givenName: 'Rich', familyName: 'Moneyworth' }),
+    );
+    expect(await nameAudits(userId)).toEqual([]);
+  });
+
+  it('is 403 for a portal caller', async () => {
+    expect(
+      await failure(
+        asCaller(staff('sales', 'customer'), () =>
+          service.updateName({ givenName: 'Penny', familyName: 'Pincher' }),
+        ),
+      ),
+    ).toBe('403 forbidden');
+    expect(zitadel.writes).toEqual([]);
+  });
+});
