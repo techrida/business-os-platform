@@ -171,6 +171,33 @@ describe('password', () => {
 });
 
 describe('authenticator app', () => {
+  it('opens the setup from Set up when there is no app', async () => {
+    await show({ authenticatorApp: false });
+    expect(section().textContent).toContain('Not set up');
+    await click(button('Set up'));
+    expect(section().querySelector('[data-testid="authenticator-setup"]')).not.toBeNull();
+  });
+
+  it('warns before Replace, then opens the setup', async () => {
+    await show();
+    await click(button('Replace'));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      "Your current authenticator stops working now. If you close this before entering a code, you'll set up a new one at your next sign-in.",
+    );
+    expect(section().querySelector('[data-testid="authenticator-setup"]')).toBeNull();
+    await click(button('Replace app'));
+    await settle();
+    expect(section().querySelector('[data-testid="authenticator-setup"]')).not.toBeNull();
+  });
+
+  it('offers no Set up when the organisation does not allow authenticator apps', async () => {
+    await show({
+      authenticatorApp: false,
+      policy: { ...BASE.policy, authenticatorAppAllowed: false },
+    });
+    expect(section().textContent).not.toContain('Authenticator app');
+  });
+
   it('removes the app after a confirmation', async () => {
     await show();
     await click(button('Remove authenticator app'));
