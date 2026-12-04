@@ -630,6 +630,17 @@ describe('GET /auth/callback', () => {
     expect(res.headers.get('location')).toBe('https://portal.localhost/');
   });
 
+  it('keeps ?profile=security on a customer returnTo, so the profile dialog reopens after step-up', async () => {
+    m.completeLogin.mockResolvedValue({ tokens, sub: 'u', returnTo: '/invoices?profile=security' });
+    m.getMe.mockResolvedValue(CUSTOMER_ME);
+    m.createSession.mockResolvedValue('sid');
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.headers.get('location')).toBe('https://portal.localhost/invoices?profile=security');
+  });
+
   // P4: a vendor user whose IdP org maps to a party gets a vendor session and the vendor screens.
   // A returnTo outside /vendor (the customer landing page, or a look-alike prefix) is dropped.
   it.each([
@@ -640,6 +651,9 @@ describe('GET /auth/callback', () => {
     ['/vendor', '/vendor'],
     ['/vendor/bills?x=1', '/vendor/bills?x=1'],
     ['/vendor?tab=po', '/vendor?tab=po'],
+    // Back from the profile dialog's step-up: the dialog reopens on its security section.
+    ['/vendor?profile=security', '/vendor?profile=security'],
+    ['/vendor/bills?profile=security', '/vendor/bills?profile=security'],
   ])('signs a vendor in with a vendor session; returnTo %s lands on %s', async (returnTo, page) => {
     m.completeLogin.mockResolvedValue({ tokens, sub: 'vendor-user', returnTo });
     m.getMe.mockResolvedValue({ ...CUSTOMER_ME, orgKind: 'vendor', roles: ['vendor_admin'] });

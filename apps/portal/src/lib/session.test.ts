@@ -880,6 +880,9 @@ describe('safeReturnTo', () => {
     // A literal `%` followed by two hex digits in the query is still data, not a broken escape.
     ['/search?q=50%25cash'],
     ['/search?q=50%25ca%25fe#50%25be'],
+    // The profile dialog's step-up comes back here and reopens on its security section.
+    ['/?profile=security'],
+    ['/vendor/bills?status=open&profile=security'],
   ])('accepts the local path %s', (path) => {
     expect(safeReturnTo(path)).toBe(path);
   });
