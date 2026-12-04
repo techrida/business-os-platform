@@ -345,6 +345,87 @@ describe('passkeys and security keys', () => {
     expect(seen.toast.success).toHaveBeenCalledWith('Security key removed');
   });
 
+  it('opens a blank tab on the click, then points it at the page the API names for that kind', async () => {
+    const PAGE = 'https://auth.test/ui/v2/login/passkey/set?loginName=rich';
+    const tab = { opener: {} as unknown, location: { href: '' }, close: vi.fn() };
+    const open = vi.fn(() => tab);
+    vi.stubGlobal('open', open);
+    await show();
+    fetchMock.mockImplementationOnce(() => Promise.resolve(json(200, { url: PAGE })));
+    await click(button('Add passkey (opens in a new tab)'));
+    // Opened inside the click itself, before the API answers, so no popup blocker stops it.
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    await settle();
+    expect(call('/api/me/security/add-key/passkey')?.[1]?.method).toBe('POST');
+    expect(tab.opener).toBeNull();
+    expect(tab.location.href).toBe(PAGE);
+    expect(tab.close).not.toHaveBeenCalled();
+
+    await click(button('Add security key (opens in a new tab)'));
+    await settle();
+    expect(call('/api/me/security/add-key/security_key')?.[1]?.method).toBe('POST');
+  });
+
+  it('closes the blank tab and says why when the API refuses', async () => {
+    const tab = { opener: null, location: { href: '' }, close: vi.fn() };
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => tab),
+    );
+    await show();
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(
+        refused(
+          403,
+          'method_not_allowed',
+          'Your organisation does not allow this kind of sign-in method.',
+        ),
+      ),
+    );
+    await click(button('Add security key (opens in a new tab)'));
+    await settle();
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    expect(tab.location.href).toBe('');
+    expect(seen.toast.error).toHaveBeenCalledWith(
+      'Your organisation does not allow this kind of sign-in method.',
+    );
+  });
+
+  it('closes the blank tab and sends the person to sign in again when the API asks for it', async () => {
+    const tab = { opener: null, location: { href: '' }, close: vi.fn() };
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => tab),
+    );
+    await show();
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(refused(401, 'step_up_required', 'Sign in again to change this.')),
+    );
+    await click(button('Add passkey (opens in a new tab)'));
+    await settle();
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    expect(seen.freshSignIn).toHaveBeenCalledTimes(1);
+    expect(seen.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('says so, without calling the API, when the browser blocks the new tab', async () => {
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => null),
+    );
+    await show();
+    await click(button('Add passkey (opens in a new tab)'));
+    await settle();
+    expect(call('/api/me/security/add-key/passkey')).toBeUndefined();
+    expect(seen.toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides Add when the organisation does not allow the kind', async () => {
+    await show({ policy: { ...BASE.policy, passkeysAllowed: false, securityKeysAllowed: false } });
+    expect(buttons('Add passkey (opens in a new tab)')).toHaveLength(0);
+    expect(buttons('Add security key (opens in a new tab)')).toHaveLength(0);
+  });
+
   it('still lets existing ones go when the organisation no longer allows the kind', async () => {
     await show({ policy: { ...BASE.policy, passkeysAllowed: false, securityKeysAllowed: false } });
     expect(button('Remove passkey Work laptop').getAttribute('aria-disabled')).toBeNull();
