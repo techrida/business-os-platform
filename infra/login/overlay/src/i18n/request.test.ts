@@ -138,6 +138,9 @@ const RECOVERY_TEXTS: Record<string, string> = {
   'bosRecovery.passwordSaved': 'Your new password is saved.',
   'bosRecovery.totpAfterReset':
     'Your new password is saved. Enter the code from your authenticator app to sign in.',
+  'bosRecovery.lostAuthenticator': 'Lost your authenticator?',
+  'bosRecovery.lostAuthenticatorHelp':
+    'Ask your founder or an admin to reset your two-step sign-in. You can then set up a new authenticator.',
 };
 
 describe('sign-in recovery texts', () => {

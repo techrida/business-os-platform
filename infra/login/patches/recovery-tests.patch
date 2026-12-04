@@ -1,8 +1,8 @@
 diff --git a/apps/login/src/app/(login)/otp/[method]/page.test.tsx b/apps/login/src/app/(login)/otp/[method]/page.test.tsx
-index bfe1268..b205bff 100644
+index bfe1268..7e14791 100644
 --- a/apps/login/src/app/(login)/otp/[method]/page.test.tsx
 +++ b/apps/login/src/app/(login)/otp/[method]/page.test.tsx
-@@ -183,3 +183,58 @@ describe("otp page", () => {
+@@ -183,3 +183,109 @@ describe("otp page", () => {
      expect(screen.queryByTestId("restart-sign-in")).toBeNull();
    });
  });
@@ -59,6 +59,57 @@ index bfe1268..b205bff 100644
 +    await leadFor("time-based", { passwordReset: "true" });
 +
 +    expect(screen.getByTestId("login-otp")).toBeTruthy();
++  });
++});
++
++// PROD-U33: someone without their authenticator learns who can reset two-step sign-in.
++describe("otp page lost authenticator help", () => {
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const zitadel = await import("@/lib/server/zitadel");
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(zitadel.getBrandingSettings).mockResolvedValue({} as any);
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({} as any);
++    vi.mocked(sessionLib.resolveMostRecentSession).mockResolvedValue({
++      session: { id: "session-1", factors: { user: { loginName: "user" } } },
++    } as any);
++  });
++
++  afterEach(cleanup);
++
++  async function renderMethod(method: string) {
++    const result = await Page({
++      searchParams: Promise.resolve({ loginName: "user@example.com" }),
++      params: Promise.resolve({ method }),
++    });
++    return render(result).container;
++  }
++
++  test("time-based offers a disclosure with who to ask", async () => {
++    const container = await renderMethod("time-based");
++
++    const summary = screen.getByText("lostAuthenticator").closest("summary");
++    expect(summary).not.toBeNull();
++    const details = summary!.closest("details");
++    expect(details).not.toBeNull();
++    expect(details!.open).toBe(false);
++    expect(details!.textContent).toContain("lostAuthenticatorHelp");
++    expect(container.querySelectorAll("details")).toHaveLength(1);
++  });
++
++  test.each(["sms", "email"])("%s has no authenticator help", async (method) => {
++    await renderMethod(method);
++
++    expect(screen.queryByText("lostAuthenticator")).toBeNull();
++  });
++
++  test("is not shown when the session cannot be resolved", async () => {
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(sessionLib.resolveMostRecentSession).mockResolvedValue({ reason: "cookie_missing" } as any);
++
++    await renderMethod("time-based");
++
++    expect(screen.queryByText("lostAuthenticator")).toBeNull();
 +  });
 +});
 diff --git a/apps/login/src/app/(login)/passkey/page.test.tsx b/apps/login/src/app/(login)/passkey/page.test.tsx
