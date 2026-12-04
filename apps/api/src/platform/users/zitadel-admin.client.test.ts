@@ -584,6 +584,212 @@ describe('hasSignInMethod', () => {
   });
 });
 
+describe('authenticationMethodTypes (PROD-U36)', () => {
+  it('answers the listed method types, and none when ZITADEL leaves the list out', async () => {
+    answers.push(
+      {
+        status: 200,
+        body: {
+          authMethodTypes: [
+            'AUTHENTICATION_METHOD_TYPE_PASSWORD',
+            'AUTHENTICATION_METHOD_TYPE_TOTP',
+          ],
+        },
+      },
+      { status: 200, body: {} },
+    );
+    await expect(client().authenticationMethodTypes('u-1')).resolves.toEqual([
+      'AUTHENTICATION_METHOD_TYPE_PASSWORD',
+      'AUTHENTICATION_METHOD_TYPE_TOTP',
+    ]);
+    await expect(client().authenticationMethodTypes('u-1')).resolves.toEqual([]);
+    expect(calls[0]).toEqual({
+      path: ZITADEL_ENDPOINTS.listAuthenticationMethodTypes,
+      body: { userId: 'u-1' },
+    });
+  });
+});
+
+describe('resetSecondFactors (PROD-U36)', () => {
+  const FACTOR_STATES = ['AUTH_FACTOR_STATE_READY', 'AUTH_FACTOR_STATE_NOT_READY'];
+  const ok = { status: 200, body: {} };
+
+  it('removes every second factor and passkey the lists show, then ends every session', async () => {
+    answers.push(
+      {
+        status: 200,
+        body: {
+          result: [
+            { state: 'AUTH_FACTOR_STATE_READY', otp: {} },
+            { state: 'AUTH_FACTOR_STATE_READY', u2f: { id: 'k-1', name: 'Key' } },
+            { state: 'AUTH_FACTOR_STATE_NOT_READY', u2f: { id: 'k-2', name: 'Half' } },
+            { state: 'AUTH_FACTOR_STATE_READY', otpSms: {} },
+            { state: 'AUTH_FACTOR_STATE_READY', otpEmail: {} },
+          ],
+        },
+      },
+      ok, // RemoveTOTP
+      ok, // RemoveU2F k-1
+      ok, // RemoveU2F k-2
+      ok, // RemoveOTPSMS
+      ok, // RemoveOTPEmail
+      {
+        status: 200,
+        body: { result: [{ id: 'p-1', state: 'PASSKEY_STATE_ACTIVE', name: 'Phone' }] },
+      },
+      ok, // RemovePasskey
+      { status: 200, body: { sessions: [{ id: 's-1' }, { id: 's-2' }] } },
+      ok, // DeleteSession s-1
+      ok, // DeleteSession s-2
+      ok, // ListSessions: none left
+    );
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toEqual({
+      totp: true,
+      u2f: 2,
+      otpSms: true,
+      otpEmail: true,
+      passkeys: 1,
+      sessionsEnded: 2,
+    });
+    const sessionsQuery = { queries: [{ userIdQuery: { id: 'u-1' } }] };
+    expect(calls).toEqual([
+      {
+        path: ZITADEL_ENDPOINTS.listAuthenticationFactors,
+        body: { userId: 'u-1', states: FACTOR_STATES },
+      },
+      { path: ZITADEL_ENDPOINTS.removeTotp, body: { userId: 'u-1' } },
+      { path: ZITADEL_ENDPOINTS.removeU2f, body: { userId: 'u-1', u2fId: 'k-1' } },
+      { path: ZITADEL_ENDPOINTS.removeU2f, body: { userId: 'u-1', u2fId: 'k-2' } },
+      { path: ZITADEL_ENDPOINTS.removeOtpSms, body: { userId: 'u-1' } },
+      { path: ZITADEL_ENDPOINTS.removeOtpEmail, body: { userId: 'u-1' } },
+      { path: ZITADEL_ENDPOINTS.listPasskeys, body: { userId: 'u-1' } },
+      { path: ZITADEL_ENDPOINTS.removePasskey, body: { userId: 'u-1', passkeyId: 'p-1' } },
+      { path: ZITADEL_ENDPOINTS.listSessions, body: sessionsQuery },
+      { path: ZITADEL_ENDPOINTS.deleteSession, body: { sessionId: 's-1' } },
+      { path: ZITADEL_ENDPOINTS.deleteSession, body: { sessionId: 's-2' } },
+      { path: ZITADEL_ENDPOINTS.listSessions, body: sessionsQuery },
+    ]);
+    expect(sent.every((s) => s.method === 'POST')).toBe(true);
+  });
+
+  it('counts a remove or delete that answers 404 as already gone, so a retry finishes', async () => {
+    const gone = { status: 404, body: { code: 'not_found', message: 'gone' } };
+    answers.push(
+      { status: 200, body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] } },
+      gone,
+      {
+        status: 200,
+        body: { result: [{ id: 'p-1', state: 'PASSKEY_STATE_ACTIVE', name: 'Phone' }] },
+      },
+      gone,
+      { status: 200, body: { sessions: [{ id: 's-1' }] } },
+      gone,
+    );
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toEqual({
+      totp: false,
+      u2f: 0,
+      otpSms: false,
+      otpEmail: false,
+      passkeys: 0,
+      sessionsEnded: 0,
+    });
+    // The second session list brought no new id: the walk stopped instead of re-reading forever.
+    expect(calls.filter((c) => c.path === ZITADEL_ENDPOINTS.listSessions)).toHaveLength(2);
+  });
+
+  it('removes nothing and ends nothing when the lists are empty', async () => {
+    await expect(client().resetSecondFactors('u-1')).resolves.toEqual({
+      totp: false,
+      u2f: 0,
+      otpSms: false,
+      otpEmail: false,
+      passkeys: 0,
+      sessionsEnded: 0,
+    });
+    expect(calls.map((c) => c.path)).toEqual([
+      ZITADEL_ENDPOINTS.listAuthenticationFactors,
+      ZITADEL_ENDPOINTS.listPasskeys,
+      ZITADEL_ENDPOINTS.listSessions,
+    ]);
+  });
+
+  it('re-lists sessions until none is left, counting each session once', async () => {
+    answers.push(
+      { status: 200, body: {} },
+      { status: 200, body: {} },
+      { status: 200, body: { sessions: [{ id: 's-1' }, { id: 's-2' }] } },
+      { status: 200, body: {} },
+      { status: 200, body: {} },
+      // The list lags: s-2 shows again with a new one.
+      { status: 200, body: { sessions: [{ id: 's-2' }, { id: 's-3' }] } },
+      { status: 404, body: { code: 'not_found', message: 'gone' } },
+      { status: 200, body: {} },
+      { status: 200, body: {} },
+    );
+
+    await expect(client().resetSecondFactors('u-1')).resolves.toMatchObject({ sessionsEnded: 3 });
+    expect(
+      calls.filter((c) => c.path === ZITADEL_ENDPOINTS.deleteSession).map((c) => c.body),
+    ).toEqual([
+      { sessionId: 's-1' },
+      { sessionId: 's-2' },
+      { sessionId: 's-2' },
+      { sessionId: 's-3' },
+    ]);
+  });
+
+  it('gives up with an error after 10 rounds that each still list new sessions', async () => {
+    let n = 0;
+    vi.stubGlobal('fetch', (url: string) => {
+      const path = url.replace('http://zitadel.test', '');
+      calls.push({ path, body: {} });
+      const body =
+        path === ZITADEL_ENDPOINTS.listSessions ? { sessions: [{ id: `s-${(n += 1)}` }] } : {};
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    });
+
+    await expect(client().resetSecondFactors('u-1')).rejects.toThrow(/sessions/);
+    expect(calls.filter((c) => c.path === ZITADEL_ENDPOINTS.listSessions)).toHaveLength(10);
+  });
+
+  it('throws a remove answered by a 404 that is not ZITADEL not_found (an unknown method path)', async () => {
+    answers.push(
+      { status: 200, body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] } },
+      // The router's answer for a path it does not serve, not a ZITADEL error body.
+      { status: 404, body: '404 page not found' },
+    );
+    await expect(client().resetSecondFactors('u-1')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('throws a list that fails, even with 404, and a remove that fails with anything but 404', async () => {
+    answers.push({ status: 404, body: {} });
+    await expect(client().resetSecondFactors('u-1')).rejects.toMatchObject({ status: 404 });
+
+    answers.push(
+      { status: 200, body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] } },
+      { status: 503, body: {} },
+    );
+    await expect(client().resetSecondFactors('u-1')).rejects.toBeInstanceOf(ZitadelHttpError);
+  });
+
+  it('starts no remove once the operation deadline has passed', async () => {
+    answers.push({
+      status: 200,
+      body: { result: [{ state: 'AUTH_FACTOR_STATE_READY', otp: {} }] },
+    });
+    await expect(
+      runWithOperationDeadline(5, async () => {
+        const c = client();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        return c.resetSecondFactors('u-1');
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(calls.map((c) => c.path)).not.toContain(ZITADEL_ENDPOINTS.removeTotp);
+  });
+});
+
 describe('deleteUser (cancel invitation)', () => {
   it('posts { userId } to DeleteUser', async () => {
     await client().deleteUser('u-1');
