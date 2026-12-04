@@ -60,6 +60,8 @@ Link under the button in ZITADEL's emails (v0.5.6). Every email ZITADEL sends (i
 
 Left-aligned text in ZITADEL's emails (new installs only, v0.5.6). An instance created from this release's compose files gets ZITADEL's email template with the body text, button and footer on the left; the greeting stays centred. ZITADEL reads its email template only when it creates the instance and has no setting to change it later, so an existing install keeps the centred text, and the bootstrap-prod rerun does not change that. The api's own emails were already left-aligned.
 
+Confidential sign-in clients (v0.5.6, required on upgrade). Before v0.5.6 the workspace and the portal were public OpenID Connect clients: a refresh token taken out of a session (a stolen session record, a log, a memory dump) could be used directly against ZITADEL without any secret until it expired, up to 90 days, and no admin action revokes it. From v0.5.6 both are confidential clients: ZITADEL accepts their code exchange and their refreshes only with a client secret (sent as HTTP Basic, on top of PKCE) that only that service holds. bootstrap-prod converts the existing apps in place, so their client ids stay the same. It generates one secret per app, writes the workspace's to `zitadel-workspace.env` and the portal's to `zitadel-portal.env` in the runtime directory (mode 0600, each read only by its own service), and never prints them; a rerun keeps the saved secrets. It also gives back the refresh token grant to an app that lost it: ZITADEL v4.20.8 drops it on any app update that does not resend it. An upgrade does not run bootstrap-prod, and the upgraded workspace and portal start and report healthy without their secret but cannot sign anyone in, so upgrading to v0.5.6 needs the procedure in "Manual steps", at the points it names.
+
 ## How to run compose
 
 Every command below runs from the unpacked bundle directory (`bos-release-{{tag}}`), in a root shell (`sudo -i`; plain `sudo` drops the exported variable). The production env file lives outside the bundle, owned by root, mode 0600:
@@ -179,7 +181,7 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
    sudo -v && sudo -n env BOS_ENV_FILE="$BOS_ENV_FILE" scripts/bos-dc.sh --profile core --profile tools run --rm -T bootstrap-prod node dist/bootstrap-prod.js --admin-password-file - < <password file>
    ```
 
-   Back up `bootstrap-prod.state`, `zitadel.env`, `zitadel-api.env` and `zitadel-portal.env` from the runtime directory: finalize needs the state file.
+   Back up `bootstrap-prod.state`, `zitadel.env`, `zitadel-api.env`, `zitadel-portal.env` and `zitadel-workspace.env` from the runtime directory: finalize needs the state file.
 
 7. Start the app:
 
