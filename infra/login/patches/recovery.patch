@@ -90,7 +90,7 @@ index a87407e..8b70c91 100644
    );
  }
 diff --git a/apps/login/src/app/(login)/passkey/page.tsx b/apps/login/src/app/(login)/passkey/page.tsx
-index e40791b..7cc4489 100644
+index e40791b..a9541bc 100644
 --- a/apps/login/src/app/(login)/passkey/page.tsx
 +++ b/apps/login/src/app/(login)/passkey/page.tsx
 @@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/user-avatar";
@@ -111,18 +111,22 @@ index e40791b..7cc4489 100644
  
    const _headers = await headers();
    const { serviceConfig } = getServiceConfig(_headers);
-@@ -61,6 +61,10 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -61,6 +61,14 @@ export default async function Page(props: { searchParams: Promise<Record<string
      serviceConfig,
      organization: organization ?? sessionFactors?.factors?.user?.organizationId ?? defaultOrganization,
    });
++  // Only the recovery links need the policy; without it they stay hidden and the passkey prompt still works.
 +  const loginSettings = await getLoginSettings({
 +    serviceConfig,
 +    organization: organization ?? sessionFactors?.factors?.user?.organizationId ?? defaultOrganization,
++  }).catch((error) => {
++    console.warn("passkey page: could not load the login policy", error);
++    return undefined;
 +  });
  
    return (
      <DynamicTheme branding={branding}>
-@@ -97,8 +101,15 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -97,8 +105,15 @@ export default async function Page(props: { searchParams: Promise<Record<string
              loginName={loginName}
              sessionId={sessionId}
              requestId={requestId}
@@ -152,7 +156,7 @@ index c4e448c..58baf56 100644
              login={false} // this sets the userVerificationRequirement to discouraged as its used as second factor
            />
 diff --git a/apps/login/src/components/login-passkey.tsx b/apps/login/src/components/login-passkey.tsx
-index 4e2fdf5..6ef5942 100644
+index 4e2fdf5..dcddd33 100644
 --- a/apps/login/src/components/login-passkey.tsx
 +++ b/apps/login/src/components/login-passkey.tsx
 @@ -2,16 +2,19 @@
@@ -230,7 +234,7 @@ index 4e2fdf5..6ef5942 100644
    }
  
 +  const showUsePassword = !!recovery?.loginSettings?.allowLocalAuthentication;
-+  const showForgotPassword = !!recovery && !recovery.loginSettings?.hidePasswordReset && !!recovery.loginName;
++  const showForgotPassword = !!recovery?.loginSettings && !recovery.loginSettings.hidePasswordReset && !!recovery.loginName;
 +
 +  function continueWithPassword() {
 +    // Close the open passkey prompt now, not only once the next page unmounts this one.
