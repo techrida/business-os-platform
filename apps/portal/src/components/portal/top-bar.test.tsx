@@ -5,7 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { TopBar } from './top-bar';
 
 let pathname = '/';
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => pathname,
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const USER_ID = '00000000-0000-4000-8000-000000000011';
 
 describe('TopBar across customer and vendor portals', () => {
   it.each([
@@ -66,6 +72,42 @@ describe('TopBar across customer and vendor portals', () => {
     if (links.includes('Bills')) {
       expect(html).toMatch(/aria-current="page"[^>]*>Bills<\/a>/);
     }
+    expect(html).toMatch(/<form(?=[^>]*method="post")(?=[^>]*action="\/auth\/logout")/);
+  });
+
+  it.each(['customer', 'vendor'] as const)(
+    'shows the %s their own account button with picture and name, which opens the profile',
+    (kind) => {
+      pathname = kind === 'vendor' ? '/vendor' : '/';
+      const html = renderToStaticMarkup(
+        <TopBar
+          kind={kind}
+          account={{ id: USER_ID, name: 'Penny Pincher', imageDocumentId: null }}
+        />,
+      );
+      expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>/);
+      expect(html).toContain('Your profile: </span>');
+      expect(html).toContain('Penny Pincher');
+      // Initials, not a picture, when there is none.
+      expect(html).toContain('>PP<');
+      // The account button sits before sign-out.
+      expect(html.indexOf('Penny Pincher')).toBeLessThan(html.indexOf('action="/auth/logout"'));
+    },
+  );
+
+  it('shows the name without a profile button when the own user id is unknown', () => {
+    pathname = '/';
+    const html = renderToStaticMarkup(
+      <TopBar account={{ id: null, name: 'Penny Pincher', imageDocumentId: null }} />,
+    );
+    expect(html).toContain('Penny Pincher');
+    expect(html).not.toContain('aria-haspopup="dialog"');
+  });
+
+  it('shows no account at all when it could not be read', () => {
+    pathname = '/';
+    const html = renderToStaticMarkup(<TopBar />);
+    expect(html).not.toContain('aria-haspopup="dialog"');
     expect(html).toMatch(/<form(?=[^>]*method="post")(?=[^>]*action="\/auth\/logout")/);
   });
 });

@@ -13,7 +13,13 @@ import {
 } from '@bos/contracts';
 import { randomUUID } from 'node:crypto';
 
-import { createStaffUser, createTenantWithEntity, organizations } from '@bos/db';
+import {
+  createParty,
+  createPortalUser,
+  createStaffUser,
+  createTenantWithEntity,
+  organizations,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -229,12 +235,6 @@ describe('GET /v1/me/profile', () => {
       familyName: 'Van Moneyworth',
     });
   });
-
-  it('is 403 for a portal caller', async () => {
-    expect(await failure(asCaller(staff('sales', 'customer'), () => service.get()))).toBe(
-      '403 forbidden',
-    );
-  });
 });
 
 describe('PUT /v1/me/profile/name', () => {
@@ -354,16 +354,82 @@ describe('PUT /v1/me/profile/name', () => {
     );
     expect(await nameAudits(userId)).toEqual([]);
   });
+});
 
-  it('is 403 for a portal caller', async () => {
+describe('a portal caller (PROD-U45)', () => {
+  /** A customer or vendor portal user of this tenant, signed in as ZITADEL_ID. */
+  async function portalCaller(kind: 'customer' | 'vendor', role: RoleKey): Promise<Principal> {
+    const party = await createParty(appPool, { tenantId: t.tenantId, kind });
+    const { userId: id } = await createPortalUser(appPool, {
+      tenantId: t.tenantId,
+      idpOrgId: party.idpOrgId,
+    });
+    await withTx(db, t, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET display_name = 'Penny Pincher' WHERE id = ${id}`),
+    );
+    zitadel.name = { givenName: 'Penny', familyName: 'Pincher', displayName: 'Penny Pincher' };
+    return {
+      ...staff(role, kind),
+      userId: id,
+      partyId: party.partyId,
+      idpOrgId: party.idpOrgId,
+    };
+  }
+
+  it.each([
+    ['customer', 'customer_admin'],
+    ['customer', 'customer_user'],
+    ['vendor', 'vendor_user'],
+  ] as const)('reads a %s caller (%s) its own profile with its portal role', async (kind, role) => {
+    const p = await portalCaller(kind, role);
+    await expect(asCaller(p, () => service.get())).resolves.toEqual({
+      id: p.userId,
+      givenName: 'Penny',
+      familyName: 'Pincher',
+      displayName: 'Penny Pincher',
+      avatarDocumentId: null,
+      roles: [role],
+      canEditName: true,
+      picture: 'editable',
+    });
+    const [caller] = images.ownPicture.mock.lastCall as [{ principal: Principal }];
+    expect(caller.principal.userId).toBe(p.userId);
+  });
+
+  it.each([
+    ['customer', 'customer_user'],
+    ['vendor', 'vendor_user'],
+  ] as const)(
+    'saves a %s caller (%s) its own name in ZITADEL and here, audited as itself',
+    async (kind, role) => {
+      const p = await portalCaller(kind, role);
+      await expect(
+        asCaller(p, () => service.updateName({ givenName: 'Penny', familyName: 'Saver' })),
+      ).resolves.toMatchObject({ id: p.userId, displayName: 'Penny Saver', roles: [role] });
+      expect(zitadel.writes.map((w) => w.id)).toEqual([ZITADEL_ID]);
+      expect(await displayNameOf(p.userId)).toBe('Penny Saver');
+      expect(await nameAudits(p.userId)).toEqual([
+        {
+          actor_id: p.userId,
+          before: { displayName: 'Penny Pincher' },
+          after: { displayName: 'Penny Saver' },
+        },
+      ]);
+      expect(await displayNameOf(userId)).toBe('Rich Moneyworth');
+    },
+  );
+
+  it('is 403 profile_locked for a portal caller while the setting is off, and calls nobody', async () => {
+    const p = await portalCaller('customer', 'customer_user');
+    await setSelfEdit(false);
+    await expect(asCaller(p, () => service.get())).resolves.toMatchObject({ canEditName: false });
     expect(
       await failure(
-        asCaller(staff('sales', 'customer'), () =>
-          service.updateName({ givenName: 'Penny', familyName: 'Pincher' }),
-        ),
+        asCaller(p, () => service.updateName({ givenName: 'Penny', familyName: 'Saver' })),
       ),
-    ).toBe('403 forbidden');
+    ).toBe('403 profile_locked');
     expect(zitadel.writes).toEqual([]);
+    expect(await displayNameOf(p.userId)).toBe('Penny Pincher');
   });
 });
 

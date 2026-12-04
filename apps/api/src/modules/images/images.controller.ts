@@ -1,11 +1,12 @@
-// Staff routes of images (U12, D33). Any signed-in staff principal may see the tenant's logos and profile pictures
-// (no permission beyond being staff, checked in ImagesService), so both routes are @AnyAuthenticated; changing a
-// picture is then checked per owner type in the service. Path ids are not parsed with ParseUUIDPipe: a malformed id
-// is the same 404 as a missing one, never a 400.
+// Routes of images (U12, D33). Any signed-in staff principal may see the tenant's logos and profile pictures (no
+// permission beyond being staff, checked in ImagesService), and a customer or vendor user only their own picture
+// (PROD-U45), so both routes are @AnyAuthenticated; changing a picture is then checked per owner type in the service.
+// Path ids are not parsed with ParseUUIDPipe: a malformed id is the same 404 as a missing one, never a 400.
 //   GET /v1/images/:documentId               -> the bytes (inline, never sniffed), or 304 for a matching If-None-Match
 //   PUT /v1/images/:ownerType/:ownerId       -> {documentId} after making that image current (null removes it)
-//   POST /v1/images/:ownerType/:ownerId      -> 200 {documentId}: the raw body is the image, stored, queued for scanning and made
-//                                               current in one request (Content-Type image/png|jpeg|webp, x-file-name)
+//   POST /v1/images/:ownerType/:ownerId      -> 200 {documentId}: the raw body is the image, stored, queued for
+//                                               scanning and made current in one request
+//                                               (Content-Type image/png|jpeg|webp, x-file-name)
 import { pipeline } from 'node:stream/promises';
 
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, Res } from '@nestjs/common';

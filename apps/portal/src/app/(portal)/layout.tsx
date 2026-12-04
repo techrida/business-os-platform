@@ -6,6 +6,7 @@ import { PortalFooter } from '@/components/portal/portal-footer';
 import { SessionWatch } from '@/components/portal/session-watch';
 import { TopBar } from '@/components/portal/top-bar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
+import { getAccount } from '@/lib/portal-account';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
 import { getSession, signInPath } from '@/lib/session';
 
@@ -23,7 +24,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   if (!session) redirect(signInPath((await headers()).get(REQUESTED_PATH_HEADER)));
   if (session.orgKind !== 'customer') redirect('/vendor');
 
-  const branding = await getBranding(session);
+  // Independent reads, so neither waits for the other; neither throws (null when unreadable).
+  const [branding, account] = await Promise.all([getBranding(session), getAccount(session)]);
 
   return (
     <div className={styles.shell}>
@@ -31,6 +33,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       <TopBar
         showUsers={session.roles.includes('customer_admin')}
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
+        account={account}
       />
       <div className={styles.content}>{children}</div>
       <PortalFooter />

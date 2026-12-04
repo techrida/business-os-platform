@@ -626,7 +626,8 @@ describe('AccessSettingsService integration (real Postgres)', () => {
     expect(byUser.get(env.salesStaffAId)).toBe('head');
     expect(byUser.get(env.salesHeadId)).toBe('manager');
 
-    const events = await env.audit.list(env.scope, { limit: 1000 });
+    // Newest first: the seeded grants alone fill the first pages of the trail.
+    const events = await env.audit.list(env.scope, { limit: 500, order: 'desc' });
     expect(events.some((e) => e.action === 'department.head.changed')).toBe(true);
   });
 

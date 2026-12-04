@@ -212,6 +212,27 @@ export function SettingsForm({
     setBaselines(nextBaselines);
   }
 
+  // A field that locks (writable false) drops its edit for good: draft and baseline take the server's value and
+  // version, so the edit does not come back if the field unlocks later.
+  const lockedEdits = fields.filter(
+    (field) =>
+      field.writable === false &&
+      (!sameFieldValue(drafts[field.key] ?? field.current, field.current) ||
+        baselines[field.key]?.version !== field.version),
+  );
+  if (lockedEdits.length > 0) {
+    setDrafts((prev) => ({
+      ...prev,
+      ...Object.fromEntries(lockedEdits.map((f) => [f.key, f.current])),
+    }));
+    setBaselines((prev) => ({
+      ...prev,
+      ...Object.fromEntries(
+        lockedEdits.map((f) => [f.key, { value: f.current, version: f.version }]),
+      ),
+    }));
+  }
+
   /** Reload on a stale refusal: take the server's newer value for the refused keys, drop those edits. */
   const reloadStale = () => {
     const stale = fields.filter((field) => staleKeys.includes(field.key));
@@ -232,6 +253,8 @@ export function SettingsForm({
   const dirtyFields = useMemo(
     () =>
       fields.filter((field) => {
+        // A locked field always shows the server value (its edit is dropped above).
+        if (field.writable === false) return false;
         const baseline = baselines[field.key]?.value ?? field.current;
         const draft = drafts[field.key] ?? field.current;
         return !sameFieldValue(draft, baseline);
@@ -300,8 +323,9 @@ export function SettingsForm({
 
   const getFieldState = useCallback(
     (spec: FieldSpec): SettingsFieldState => {
-      const baseline = baselines[spec.key]?.value ?? spec.current;
-      const value = drafts[spec.key] ?? spec.current;
+      const locked = spec.writable === false;
+      const baseline = locked ? spec.current : (baselines[spec.key]?.value ?? spec.current);
+      const value = locked ? spec.current : (drafts[spec.key] ?? spec.current);
       const fieldDirty = !sameFieldValue(value, baseline);
       const atDefault = fieldDirty
         ? isFieldAtDefault(spec.key, value)

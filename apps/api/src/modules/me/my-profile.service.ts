@@ -1,5 +1,5 @@
-// The caller's own profile (PROD-U34): `GET /v1/me/profile` and `PUT /v1/me/profile/name`. Staff only: the portal
-// has no profile dialog, and pictures are staff-only (images.service.ts).
+// The caller's own profile (PROD-U34): `GET /v1/me/profile` and `PUT /v1/me/profile/name`, for staff and portal users
+// alike (PROD-U45). The caller is always the signed-in person: the ZITADEL id is ctx().userId, never from the body.
 //
 // ZITADEL is the source of truth for names: the user mirror copies its name over app.users.display_name on every
 // sync. So a name edit is written to ZITADEL first, with no transaction open (no-io-in-tx.test.ts), and then here
@@ -50,16 +50,6 @@ export function splitDisplayName(displayName: string | null): {
   return { givenName, familyName: rest.join(' ') };
 }
 
-function assertStaff(p: Principal): void {
-  if (p.orgKind !== 'staff') {
-    throw new ForbiddenException({
-      code: 'forbidden',
-      message: 'Forbidden',
-      reason: 'no_permission',
-    });
-  }
-}
-
 @Injectable()
 export class MyProfileService {
   private readonly logger = new Logger(MyProfileService.name);
@@ -77,14 +67,12 @@ export class MyProfileService {
 
   async get(): Promise<MyProfile> {
     const p = principal();
-    assertStaff(p);
     const name = await this.zitadelName(ctx().userId);
     return await this.assemble(p, name);
   }
 
   async updateName(body: unknown): Promise<MyProfile> {
     const p = principal();
-    assertStaff(p);
     const parsed = UpdateMyNameSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException({

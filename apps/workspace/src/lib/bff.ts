@@ -82,6 +82,14 @@ export function errorResponse(err: unknown, context: FailureContext = 'generic')
     );
   }
   const failure = failureOf(err, context);
+  if (failure.status === 503) {
+    // The API answered and said it cannot do this right now (`unavailable`: a dependency such as ZITADEL failed, and
+    // nothing changed). Keep its status and code so the browser can tell that from a gateway fault; the API's own
+    // text still never reaches it.
+    const parsed = ErrorBodySchema.safeParse((err as ApiError).body);
+    const code = parsed.success ? { code: parsed.data.error.code } : {};
+    return jsonResponse({ error: { ...code, message: failure.message, reload: false } }, 503);
+  }
   // Pass client errors through; anything else (API down, 5xx) is a gateway problem from the
   // browser's point of view.
   const status = failure.status >= 400 && failure.status < 500 ? failure.status : 502;

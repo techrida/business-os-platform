@@ -110,6 +110,7 @@ describe('SettingsController', () => {
       key: 'tax.vat_rate',
       value: '13',
       version: null,
+      writable: true,
     });
     expect(fakeSettings.getCurrent).toHaveBeenCalledWith(scope, 'tax.vat_rate');
   });
@@ -340,6 +341,7 @@ describe('GET approval-sla-defaults (the default approval times for workflow edi
       key: 'approvals.sla_defaults',
       value: saved,
       version: 3,
+      writable: true,
     });
     expect(fakeSettings.getCurrent).toHaveBeenCalledWith(scope, 'approvals.sla_defaults');
   });
@@ -592,6 +594,30 @@ describe('users.self_profile_edit (PROD-U34 F4): one value per tenant, on its de
     fakeSettings.getCurrent.mockResolvedValue({ value: false, version: 2 });
     await controller.getSetting('users.self_profile_edit');
     expect(fakeSettings.getCurrent).toHaveBeenCalledWith(home, 'users.self_profile_edit');
+  });
+
+  it('GET from another entity says the value is not writable there, so the screen can lock it before a save fails', async () => {
+    fakeSettings.getCurrent.mockResolvedValue({ value: false, version: 2 });
+    await expect(controller.getSetting('users.self_profile_edit')).resolves.toEqual({
+      key: 'users.self_profile_edit',
+      value: false,
+      version: 2,
+      writable: false,
+    });
+  });
+
+  it('GET acting in the default entity says it is writable', async () => {
+    const db = { execute: vi.fn().mockResolvedValue({ rows: [{ id: scope.organizationId }] }) };
+    controller = new SettingsController(
+      db as unknown as Db,
+      fakeSettings as unknown as SettingsService,
+      fakeMoney as unknown as MoneyService,
+      {} as RoleCache,
+    );
+    fakeSettings.getCurrent.mockResolvedValue({ value: false, version: 2 });
+    await expect(controller.getSetting('users.self_profile_edit')).resolves.toMatchObject({
+      writable: true,
+    });
   });
 
   it('PUT from another entity is 403: the editor must hold the grant in the default entity, where it is written', async () => {

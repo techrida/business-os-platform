@@ -165,8 +165,9 @@ export class SettingsController {
     const { scope } = requestTx();
     const at = await settingScope(this.db, scope, key);
     const { value, version } = await this.settings.getCurrent(at, key);
-    // version null means nobody has saved this key yet and `value` is the built-in default.
-    return { key, value, version };
+    // version null means nobody has saved this key yet and `value` is the built-in default. `writable` is putSetting's
+    // own check, so a screen can lock a tenant-wide key outside the default entity instead of letting the save fail.
+    return { key, value, version, writable: at.organizationId === scope.organizationId };
   }
 
   @Put('settings/:key')

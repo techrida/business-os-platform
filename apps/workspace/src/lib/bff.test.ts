@@ -162,13 +162,37 @@ describe('errorResponse', () => {
     expect(body.error).toEqual({ message: 'Busy, please try again.', reload: false });
   });
 
-  it('waits one second when the busy refusal names no wait, and keeps other 503s a 502', () => {
+  it('waits one second when the busy refusal names no wait', () => {
     expect(errorResponse(busy()).headers.get('retry-after')).toBe('1');
-    const plain503 = new ApiError(503, 'x', {
-      error: { code: 'unavailable', message: 'x', correlationId: 'c' },
+  });
+
+  it('passes any other API 503 through as a 503 with the API code, in our own words', async () => {
+    const unavailable = new ApiError(503, 'x', {
+      error: { code: 'unavailable', message: 'ZITADEL timed out', correlationId: 'c' },
     });
-    expect(errorResponse(plain503).status).toBe(502);
-    expect(errorResponse(new ApiError(503, 'x')).status).toBe(502);
+    const res = errorResponse(unavailable);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBeNull();
+    const body = (await res.json()) as { error: Record<string, unknown> };
+    expect(body.error).toEqual({
+      code: 'unavailable',
+      message: 'The platform did not respond. Nothing was lost; try again in a moment.',
+      reload: false,
+    });
+    // A 503 without the API's error body has no code to pass on.
+    const bare = errorResponse(new ApiError(503, 'x'));
+    expect(bare.status).toBe(503);
+    expect(((await bare.json()) as { error: Record<string, unknown> }).error).not.toHaveProperty(
+      'code',
+    );
+    // Other server failures stay a gateway fault, with no code.
+    const failed = errorResponse(
+      new ApiError(500, 'x', { error: { code: 'internal', message: 'x', correlationId: 'c' } }),
+    );
+    expect(failed.status).toBe(502);
+    expect(((await failed.json()) as { error: Record<string, unknown> }).error).not.toHaveProperty(
+      'code',
+    );
   });
 });
 

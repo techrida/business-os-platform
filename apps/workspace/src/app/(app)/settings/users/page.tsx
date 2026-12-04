@@ -8,6 +8,7 @@ import {
   type AdminUsersQuery,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
+import { Fragment, type ReactNode } from 'react';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -63,6 +64,19 @@ const STATUS_LABELS: Record<AdminUser['status'], string> = {
   invited: 'Invited',
   inactive: 'Deactivated',
 };
+
+/**
+ * `text` with a line-break chance at each `at` match, so a long email (after its @, before each dot) or department
+ * name (after each slash) wraps there instead of mid-word.
+ */
+function wrappable(text: string, at: RegExp): ReactNode {
+  return text.split(at).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
 
 /** Up to five page numbers around the current one. */
 function pageNumbers(current: number, count: number): number[] {
@@ -266,12 +280,18 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                             />
                             <span className={styles.personText}>
                               <span className={styles.name}>{name}</span>
-                              {user.email && <span className={styles.email}>{user.email}</span>}
+                              {user.email && (
+                                <span className={styles.email}>
+                                  {wrappable(user.email, /(?<=@)|(?=\.)/)}
+                                </span>
+                              )}
                             </span>
                           </div>
                         </Th>
                         <Td className={styles.department}>
-                          {user.department?.name ?? (
+                          {user.department ? (
+                            wrappable(user.department.name, /(?<=\/)/)
+                          ) : (
                             <>
                               <span aria-hidden="true">—</span>
                               <span className="sr-only">No department</span>

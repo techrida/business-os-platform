@@ -75,6 +75,11 @@ export interface FieldSpec {
   defaultText: string;
   /** True when the saved value already equals the default. */
   isDefault: boolean;
+  /**
+   * false: a save from the entity this screen acts in would be refused (a tenant-wide key outside the main company),
+   * so the control is locked. Absent means writable.
+   */
+  writable?: boolean;
   /** Number input constraints derived from the contract schema (UIP-FORM-004). */
   numberBounds?: NumberBounds;
   /** For `select`. */
@@ -208,7 +213,7 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
   },
   'users.self_profile_edit': {
     label: 'Allow people to change their picture and name',
-    help: 'When off, someone without a picture can add one once, and only an admin can change names and pictures.',
+    help: 'Applies to staff and portal users. When off, someone without a picture can add one once, and only an admin can change names and pictures.',
     kind: 'boolean',
   },
 };

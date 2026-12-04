@@ -1,0 +1,126 @@
+.panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-subtle);
+}
+
+.waiting,
+.stepText {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.notice {
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 20px;
+}
+
+/* A QR code scans only dark on light, so its stage stays white in every theme. */
+.qr {
+  display: grid;
+  flex: none;
+  padding: 4px;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+.steps {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 16px;
+  min-width: 0;
+}
+
+.step {
+  display: grid;
+  gap: 8px;
+}
+
+.secretRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.secret {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+
+.otp {
+  width: fit-content;
+}
+
+.slots {
+  display: flex;
+  gap: 8px;
+}
+
+.slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border: var(--border-width-thin) solid var(--input-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-default);
+  color: var(--input-text);
+  font-size: var(--font-size-body);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-body);
+}
+
+.slot[data-active='true'] {
+  border-color: var(--input-focus-border);
+  box-shadow: inset 0 0 0 1px var(--input-focus-border);
+}
+
+.slots[data-invalid='true'] .slot {
+  border-color: var(--input-error-border);
+}
+
+.caret {
+  width: 1px;
+  height: 20px;
+  background: var(--text-primary);
+  animation: caret-blink 1s steps(2, start) infinite;
+}
+
+@keyframes caret-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    animation: none;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

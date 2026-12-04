@@ -95,6 +95,7 @@ function toSpec(
     version: current.version,
     defaultText: defaultLabel(key, copy.kind),
     isDefault: isDefaultValue(key, current.value),
+    writable: current.writable !== false,
     ...(copy.numberBounds ? { numberBounds: copy.numberBounds } : {}),
     ...(options ? { options } : {}),
     ...(copy.kind === 'person' ? personFields(people, current.value) : {}),

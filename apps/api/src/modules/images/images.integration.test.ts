@@ -24,7 +24,13 @@ import {
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
-import { createParty, createStaffUser, createTenantWithEntity, organizations } from '@bos/db';
+import {
+  createParty,
+  createPortalUser,
+  createStaffUser,
+  createTenantWithEntity,
+  organizations,
+} from '@bos/db';
 import { type INestApplication, HttpException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
@@ -1182,5 +1188,157 @@ describe('own picture while people may not change it (PROD-U34, users.self_profi
     await expect(
       putAs(founder, 'user_avatar', person.userId, { documentId: null }),
     ).resolves.toEqual({ documentId: null });
+  });
+});
+
+describe('a portal caller (PROD-U45): its own picture and nothing else', () => {
+  /** A customer or vendor portal user of tenant A, with the default grants of its role (its own picture included). */
+  async function portalUser(kind: 'customer' | 'vendor'): Promise<Principal> {
+    const party = await createParty(pool, { tenantId: a.tenantId, kind });
+    const { userId } = await createPortalUser(pool, {
+      tenantId: a.tenantId,
+      idpOrgId: party.idpOrgId,
+    });
+    const role: RoleKey = kind === 'customer' ? 'customer_user' : 'vendor_user';
+    return {
+      ...staff({ ...a, userId }, role),
+      orgKind: kind,
+      partyId: party.partyId,
+      idpOrgId: party.idpOrgId,
+    };
+  }
+
+  /** Runs the scan the last upload of `documentId` queued, so the picture is clean. */
+  async function scanQueued(documentId: string): Promise<void> {
+    const { rows } = await pool.query<{ id: string }>(
+      'SELECT id FROM app.document_versions WHERE document_id = $1',
+      [documentId],
+    );
+    const call = queue.add.mock.calls.find((c) => (c[1] as ScanJobData).versionId === rows[0]?.id);
+    if (call === undefined) throw new Error(`no scan was queued for ${documentId}`);
+    await processor.scanVersion(call[1] as ScanJobData, true);
+  }
+
+  let customer: Principal;
+  let vendor: Principal;
+
+  beforeEach(async () => {
+    customer = await portalUser('customer');
+    vendor = await portalUser('vendor');
+  });
+
+  it('a customer and a vendor upload, see, replace and remove their own picture', async () => {
+    for (const p of [customer, vendor]) {
+      await expect(asCaller(p, () => images.ownPicture(callerOf(p)))).resolves.toEqual({
+        documentId: null,
+        rule: 'editable',
+      });
+      const first = await postAs(p, 'user_avatar', p.userId, pngHeaders());
+      expect(await avatarOf(p.userId)).toBe(first.documentId);
+      await scanQueued(first.documentId);
+      const served = await getAs(p, first.documentId);
+      expect(served.status).toBe(200);
+      expect(served.body.equals(PNG)).toBe(true);
+      await expect(asCaller(p, () => images.ownPicture(callerOf(p)))).resolves.toEqual({
+        documentId: first.documentId,
+        rule: 'editable',
+      });
+
+      const second = await uploadClean(p, 'user_avatar', p.userId);
+      await expect(putAs(p, 'user_avatar', p.userId, { documentId: second })).resolves.toEqual({
+        documentId: second,
+      });
+      expect(await removedAt(first.documentId)).toBeInstanceOf(Date);
+      await expect(putAs(p, 'user_avatar', p.userId, { documentId: null })).resolves.toEqual({
+        documentId: null,
+      });
+      expect(await avatarOf(p.userId)).toBeNull();
+      expect(await removedAt(second)).toBeInstanceOf(Date);
+    }
+  });
+
+  it("opens only its own current picture: anyone else's picture, any logo and an unapplied upload are 404", async () => {
+    const staffPicture = await uploadClean(staff(a), 'user_avatar', a.userId);
+    await putAs(staff(a), 'user_avatar', a.userId, { documentId: staffPicture });
+    const vendorPicture = await uploadClean(vendor, 'user_avatar', vendor.userId);
+    await putAs(vendor, 'user_avatar', vendor.userId, { documentId: vendorPicture });
+    const entityLogo = await uploadClean(staff(a), 'entity_logo', a.organizationId);
+    const customerId = await partyOfA('customer_logo');
+    const customerLogo = await uploadClean(staff(a), 'customer_logo', customerId);
+    await putAs(staff(a), 'customer_logo', customerId, { documentId: customerLogo });
+    const notApplied = await uploadClean(customer, 'user_avatar', customer.userId);
+
+    for (const documentId of [staffPicture, vendorPicture, entityLogo, customerLogo, notApplied]) {
+      expect((await getAs(customer, documentId)).status, documentId).toBe(404);
+    }
+    // Staff still see them all.
+    expect((await getAs(staff(a), vendorPicture)).status).toBe(200);
+    expect((await getAs(staff(a), customerLogo)).status).toBe(200);
+  });
+
+  it("cannot upload or set anyone else's picture or any logo: 403, and nothing is stored", async () => {
+    const other = await portalUser('customer');
+    const customerId = await partyOfA('customer_logo');
+    const vendorId = await partyOfA('vendor_logo');
+    const targets: [ImageOwnerType, string][] = [
+      ['user_avatar', a.userId],
+      ['user_avatar', other.userId],
+      ['user_avatar', vendor.userId],
+      ['customer_logo', customerId],
+      ['vendor_logo', vendorId],
+      ['entity_logo', a.organizationId],
+      ['entity_logo_on_dark', a.organizationId],
+    ];
+    for (const [ownerType, ownerId] of targets) {
+      const before = await documentCount(ownerType, ownerId);
+      expect(await statusOf(postAs(customer, ownerType, ownerId, pngHeaders())), ownerType).toBe(
+        403,
+      );
+      expect(
+        await statusOf(putAs(customer, ownerType, ownerId, { documentId: null })),
+        ownerType,
+      ).toBe(403);
+      expect(await documentCount(ownerType, ownerId), ownerType).toBe(before);
+    }
+    // Their own picture document cannot be put on someone else either.
+    const mine = await uploadClean(customer, 'user_avatar', customer.userId);
+    expect(await statusOf(putAs(customer, 'user_avatar', other.userId, { documentId: mine }))).toBe(
+      403,
+    );
+    expect(await avatarOf(other.userId)).toBeNull();
+  });
+
+  it('keeps to the add-once rule while people may not change their picture', async () => {
+    const setSelfEdit = (value: boolean) =>
+      withTx(db, a, systemActor('test'), (tx) =>
+        settings.set(tx, 'users.self_profile_edit', value),
+      );
+    await setSelfEdit(false);
+    try {
+      await expect(
+        asCaller(customer, () => images.ownPicture(callerOf(customer))),
+      ).resolves.toEqual({ documentId: null, rule: 'add_once' });
+      const first = await postAs(customer, 'user_avatar', customer.userId, pngHeaders());
+      await expect(
+        asCaller(customer, () => images.ownPicture(callerOf(customer))),
+      ).resolves.toEqual({ documentId: first.documentId, rule: 'fixed' });
+      const locked = (call: Promise<unknown>) =>
+        call.then(
+          () => 'resolved',
+          (e: unknown) =>
+            e instanceof HttpException
+              ? `${e.getStatus()} ${(e.getResponse() as { code?: string }).code}`
+              : String(e),
+        );
+      expect(await locked(postAs(customer, 'user_avatar', customer.userId, pngHeaders()))).toBe(
+        '403 profile_locked',
+      );
+      expect(
+        await locked(putAs(customer, 'user_avatar', customer.userId, { documentId: null })),
+      ).toBe('403 profile_locked');
+      expect(await avatarOf(customer.userId)).toBe(first.documentId);
+    } finally {
+      await setSelfEdit(true);
+    }
   });
 });

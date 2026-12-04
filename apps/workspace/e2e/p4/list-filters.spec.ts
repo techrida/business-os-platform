@@ -61,6 +61,21 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(EVIDENCE_DIR, `${name}.png`), fullPage: true });
 }
 
+/** The failing page itself and every alert in its main region, attached to the test's report. */
+async function attachFailedPage(page: Page, name: string): Promise<void> {
+  const alerts = await page
+    .locator('main [role="alert"]')
+    .evaluateAll((els) => els.map((el) => el.outerHTML));
+  await test.info().attach(`${name}-failed.png`, {
+    body: await page.screenshot({ fullPage: true }),
+    contentType: 'image/png',
+  });
+  await test.info().attach(`${name}-failed-alerts.txt`, {
+    body: alerts.join('\n') || '(none)',
+    contentType: 'text/plain',
+  });
+}
+
 /** Creates a lead through the real form, as the persona that is signed in. */
 async function createLead(
   page: Page,
@@ -338,6 +353,11 @@ test.describe('every list page: no filter button, search is live', () => {
           await expect(page.locator('main [role="alert"]')).toHaveCount(0);
           await noFilterButtons(page);
         }
+      } catch (err) {
+        // Playwright's own failure screenshot comes after `finally` closed this page, so it would show the group's
+        // sign-in tab instead (run 47282219126 showed the dashboard for a /settings/users failure).
+        await attachFailedPage(page, slug(route)).catch(() => undefined);
+        throw err;
       } finally {
         await page.close();
       }

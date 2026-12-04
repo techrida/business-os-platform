@@ -106,10 +106,11 @@ describe('P4 permissions', () => {
     expect(r.vendor_user['portal.vendor.submit']).toBe('customer_org');
   });
 
-  it('keeps vendor users on portal permissions only', () => {
+  it('keeps vendor users on portal permissions and their own picture only', () => {
     expect(Object.keys(DEFAULT_ROLE_PERMISSIONS.vendor_user).sort()).toEqual([
       'portal.vendor.read',
       'portal.vendor.submit',
+      'profile.avatar.write',
     ]);
   });
 
