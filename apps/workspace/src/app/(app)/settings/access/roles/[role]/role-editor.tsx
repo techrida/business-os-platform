@@ -17,7 +17,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { Select } from '@/components/ui/select';
 
 import { previewAccessAction, saveAccessAction } from '../actions';
-import { NOTHING_VALUE, peopleText, reachFromValue, reachHint, REACH_LABEL } from '../_lib/reach';
+import { NOTHING_VALUE, peopleText, portalNote, reachFromValue, reachHint } from '../_lib/reach';
 import {
   currentReach,
   differsFromDefault,
@@ -78,7 +78,7 @@ function PermissionControl({
   const controlId = `${base}-control`;
   const notes = [
     row.separationOfDuties ? SEPARATION_NOTE : null,
-    row.kind === 'portal' ? REACH_LABEL.customer_org : null,
+    row.kind === 'portal' ? portalNote(row.onValue) : null,
     row.risk,
   ].filter((note): note is string => note !== null);
   const noteIds = notes.map((_, i) => `${base}-note-${i}`);
