@@ -55,6 +55,49 @@
   background: var(--surface-muted);
 }
 
+/* The account button and sign-out, kept together at the end of the bar. */
+.end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 10px 4px 4px;
+  border-radius: var(--radius-full);
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+}
+
+.accountButton {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.accountButton:hover {
+  background: var(--surface-muted);
+}
+
+.accountButton:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--bos-focus-shadow);
+}
+
+/* A long name is cut with an ellipsis; the dialog shows it in full. */
+.accountName {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Phones: the brand name already says where you are; drop the label before anything wraps. */
 @media (max-width: 420px) {
   .label {
@@ -63,6 +106,10 @@
 
   .bar {
     flex-wrap: wrap;
+  }
+
+  .accountName {
+    display: none;
   }
 
   .nav {
