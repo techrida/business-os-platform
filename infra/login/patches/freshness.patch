@@ -400,10 +400,10 @@ index a3c0d1d..a312060 100644
      publicKeyCredential: command.publicKeyCredential,
 diff --git a/apps/login/src/lib/server/setup-freshness.ts b/apps/login/src/lib/server/setup-freshness.ts
 new file mode 100644
-index 0000000..44242ab
+index 0000000..f24a38d
 --- /dev/null
 +++ b/apps/login/src/lib/server/setup-freshness.ts
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,129 @@
 +import "server-only";
 +
 +import { getBindingIdCookie, getOrSetBindingId, setBrowserCookie } from "@/lib/server/fingerprint";
@@ -423,7 +423,10 @@ index 0000000..44242ab
 +
 +export type KeySetupKind = "passkey" | "u2f";
 +
-+/** When the session last proved the person: a password, passkey or security key, code, or identity provider check. */
++/**
++ * When the session last proved the person: a password, passkey or security key, or code check. An identity provider
++ * check does not count: a provider with its own live session can finish it without asking the person anything.
++ */
 +function lastCheckedAt(session: Partial<Session>): Date | undefined {
 +  const factors = session.factors;
 +  const times = [
@@ -432,7 +435,6 @@ index 0000000..44242ab
 +    factors?.totp?.verifiedAt,
 +    factors?.otpSms?.verifiedAt,
 +    factors?.otpEmail?.verifiedAt,
-+    factors?.intent?.verifiedAt,
 +  ]
 +    .filter((t) => t !== undefined)
 +    .map((t) => Number(t.seconds) * 1000 + Math.floor(t.nanos / 1e6));
@@ -469,7 +471,7 @@ index 0000000..44242ab
 +}
 +
 +// After "Confirm it's you" outside an auth request, the next completed sign-in of the same user in the same browser
-+// goes back to the add-key page instead of the default redirect. One use, 10 minutes, signed like the verification
++// goes back to the add-key page instead of the default redirect. Cleared when read, 10 minutes, signed like the verification
 +// check, and it names only which page: the address is rebuilt from the session.
 +export const SETUP_RETURN_COOKIE = "bosSetupReturn";
 +const SETUP_RETURN_MAX_AGE_SECONDS = 600;
