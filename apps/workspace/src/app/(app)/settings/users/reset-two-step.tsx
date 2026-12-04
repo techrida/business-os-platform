@@ -30,7 +30,7 @@ export function ResetTwoStep({
         </Tooltip>
       }
       title="Reset two-step sign-in?"
-      description={`${name}’s authenticator app, passkeys and security keys will be removed and they will be signed out. They will set up a new authenticator the next time they sign in.`}
+      description={`${name}’s authenticator app, passkeys and security keys will be removed. They will set up a new authenticator the next time they sign in.`}
       confirmLabel="Reset"
       destructive
       onConfirm={async () => {
