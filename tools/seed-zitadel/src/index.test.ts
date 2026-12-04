@@ -1086,7 +1086,7 @@ describe('@bos/seed-zitadel', () => {
       expect(api.appSecrets.get(id)).toBe('regenerated-1');
       expect(files.data.get(WORKSPACE_ENV_FILE)).toBe('OIDC_CLIENT_SECRET=regenerated-1\n');
       expect(result.changes).toContain(
-        'generated a new client secret for OIDC app "workspace" (none was saved)',
+        'generated a new client secret for OIDC app "workspace" (none was saved); ZITADEL refuses the old one from now: recreate the workspace and portal so they send the new one',
       );
     });
 

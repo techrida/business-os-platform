@@ -102,6 +102,8 @@ describe('ensureClientSecret', () => {
     });
     expect(h.events).toEqual(['generate app-1', 'save generated-1']);
     expect(h.changes.join('\n')).toMatch(/new client secret.*Business OS portal/);
+    // The running BFFs still hold the replaced secret: the operator must recreate them.
+    expect(h.changes.join('\n')).toMatch(/recreate the workspace and portal/);
   });
 
   it('switches an app on another secret method (post, private key JWT) to basic', async () => {
