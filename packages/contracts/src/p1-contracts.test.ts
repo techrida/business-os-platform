@@ -291,13 +291,14 @@ describe('DEFAULT_ROLE_PERMISSIONS', () => {
     }
   });
 
-  it('gives founder every permission at scope all and vendor users only the vendor-portal grants', () => {
+  it('gives founder every permission at scope all and vendor users only the vendor-portal grants and their picture', () => {
     expect(Object.keys(DEFAULT_ROLE_PERMISSIONS.founder).sort()).toEqual([...PERMISSIONS].sort());
     expect(new Set(Object.values(DEFAULT_ROLE_PERMISSIONS.founder))).toEqual(new Set(['all']));
-    // D03: a vendor user holds only the two vendor-portal grants, at its own company.
+    // D03: a vendor user holds only the two vendor-portal grants, at its own company, and its own picture (PROD-U45).
     expect(DEFAULT_ROLE_PERMISSIONS.vendor_user).toEqual({
       'portal.vendor.read': 'customer_org',
       'portal.vendor.submit': 'customer_org',
+      'profile.avatar.write': 'own',
     });
   });
 

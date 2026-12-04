@@ -109,7 +109,8 @@ describe('access-catalogue completeness', () => {
         expect(perm.scopesFor.staff).toEqual([]);
         expect(perm.scopesFor.portal).toEqual(['customer_org']);
       } else {
-        expect(perm.scopesFor.portal).toEqual([]);
+        // A portal user may hold only their own picture (PROD-U45); no other staff permission is offered to them.
+        expect(perm.scopesFor.portal).toEqual(perm.key === 'profile.avatar.write' ? ['own'] : []);
         expect(perm.scopesFor.staff).not.toContain('customer_org');
       }
     }
@@ -366,7 +367,10 @@ describe('P5 access catalogue', () => {
       'portal.uat.sign_off',
       'portal.users.manage',
     ]);
-    expect(new Set(Object.values(admin))).toEqual(new Set(['customer_org']));
+    // Every portal grant is at the customer's company; the own picture (PROD-U45) is the one `own` grant.
+    const { 'profile.avatar.write': picture, ...portal } = admin;
+    expect(picture).toBe('own');
+    expect(new Set(Object.values(portal))).toEqual(new Set(['customer_org']));
   });
 
   it('keeps every portal P5 permission on portal roles only, and every staff one off them', () => {
@@ -383,10 +387,11 @@ describe('P5 access catalogue', () => {
   it('never lets a portal user act on internal project work, cost or rates', () => {
     for (const role of ['customer_user', 'customer_admin'] as const) {
       const keys = Object.keys(DEFAULT_ROLE_PERMISSIONS[role]);
+      // Their own profile picture (PROD-U45) is the one grant outside the portal group.
       expect(
         keys.filter((p) => !p.startsWith('portal.')),
         role,
-      ).toEqual([]);
+      ).toEqual(['profile.avatar.write']);
     }
   });
 
