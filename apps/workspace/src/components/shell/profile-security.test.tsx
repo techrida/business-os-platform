@@ -137,6 +137,19 @@ describe('password', () => {
     expect(call('/api/me/security/password')).toBeUndefined();
   });
 
+  it('says a pasted password is too long instead of cutting it short', async () => {
+    await show();
+    await click(button('Change password'));
+    const long = 'x'.repeat(201);
+    await fill(input('Current password'), 'old');
+    await fill(input('New password'), long);
+    expect(input('New password').value).toBe(long);
+    await fill(input('Confirm new password'), long);
+    await click(button('Save password'));
+    expect(section().textContent).toContain('Use at most 200 characters.');
+    expect(call('/api/me/security/password')).toBeUndefined();
+  });
+
   it('puts a wrong current password and a weak new one on their own fields', async () => {
     await show();
     await click(button('Change password'));
