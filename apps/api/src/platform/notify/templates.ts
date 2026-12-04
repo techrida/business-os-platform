@@ -377,6 +377,13 @@ export function buildLogoUrl(baseUrl: string, logo: EmailLogo): string {
   return `${baseUrl.replace(/\/+$/, '')}/brand/logo/${logo.tenantId.toLowerCase()}`;
 }
 
+/** The one link, drawn as a button in the colour of the workspace's primary button (and ZITADEL's emails). */
+const BUTTON_STYLE =
+  'display: inline-block; background-color: #2563eb; color: #ffffff; font-weight: 600; text-decoration: none; padding: 10px 20px; border-radius: 6px;';
+
+/** Printed under the button with the full address, for a mail client that breaks the button. */
+const LINK_FALLBACK = "If the button doesn't work, copy this link:";
+
 const LOGO_IMG_STYLE =
   'display: block; height: 40px; max-width: 200px; width: auto; border: 0; margin: 0 0 16px;';
 
@@ -525,7 +532,8 @@ export function renderEmail(
     ...(logoTag === null ? [] : [logoTag]),
     `<h2 style="font-size: 18px;">${escapeHtml(p.heading)}</h2>`,
     ...p.lines.map((line) => `<p>${escapeHtml(line)}</p>`),
-    `<p><a href="${escapeHtml(link)}">${escapeHtml(p.linkLabel)}</a></p>`,
+    `<p><a href="${escapeHtml(link)}" style="${BUTTON_STYLE}">${escapeHtml(p.linkLabel)}</a></p>`,
+    `<p style="color: #444; font-size: 14px;">${escapeHtml(`${LINK_FALLBACK} ${link}`)}</p>`,
     `<p style="color: #666; font-size: 13px;">${escapeHtml(note)}</p>`,
     '</body></html>',
   ].join('\n');

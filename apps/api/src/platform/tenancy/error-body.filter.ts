@@ -70,6 +70,7 @@ export type ErrorCode =
   | 'kyb_not_submitted'
   | 'kyc_expired'
   | 'vendor_not_editable'
+  | 'vendor_has_records'
   | 'vendor_identity_locked'
   | 'customer_identity_locked'
   | 'account_exists'
@@ -255,6 +256,8 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   kyb_not_submitted: 'The KYB verification has not been submitted yet',
   kyc_expired: 'The vendor tax clearance has expired',
   vendor_not_editable: 'This vendor can no longer be edited',
+  vendor_has_records:
+    'This vendor already has purchasing or payment records, so it cannot be discarded',
   vendor_identity_locked: 'The legal name and tax numbers of an approved vendor cannot be changed',
   customer_identity_locked:
     'The legal name, PAN and country of a verified customer cannot be edited',
@@ -475,6 +478,8 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'kyb_not_submitted',
   'kyc_expired',
   'vendor_not_editable',
+  // PROD-U39: a vendor that never finished KYB is discarded only while nothing names it.
+  'vendor_has_records',
   'vendor_identity_locked',
   'customer_identity_locked',
   'account_exists',

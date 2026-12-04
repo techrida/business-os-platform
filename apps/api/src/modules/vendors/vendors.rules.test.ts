@@ -18,6 +18,7 @@ import {
   kindFromRow,
   kindToRow,
   lapsedTaxClearance,
+  isDiscard,
   LIFECYCLE,
   lifecycleAllowed,
   phoneRowsOf,
@@ -148,10 +149,24 @@ describe('lifecycle', () => {
     }
   });
 
-  it('archives only a blocked vendor', () => {
+  it('archives a blocked vendor, and discards one that never finished KYB', () => {
     expect(lifecycleAllowed('archive', 'blocked')).toBe(true);
+    expect(lifecycleAllowed('archive', 'draft')).toBe(true);
+    expect(lifecycleAllowed('archive', 'pending_kyc')).toBe(true);
+  });
+
+  it('calls only the archive of a draft or pending_kyc vendor a discard (the no-records guard)', () => {
+    expect(isDiscard('archive', 'draft')).toBe(true);
+    expect(isDiscard('archive', 'pending_kyc')).toBe(true);
+    expect(isDiscard('archive', 'blocked')).toBe(false);
+    expect(isDiscard('block', 'draft')).toBe(false);
+  });
+
+  it('never archives a vendor under review, approved or suspended: those are blocked first', () => {
+    expect(lifecycleAllowed('archive', 'under_review')).toBe(false);
     expect(lifecycleAllowed('archive', 'approved')).toBe(false);
-    expect(lifecycleAllowed('archive', 'draft')).toBe(false);
+    expect(lifecycleAllowed('archive', 'suspended')).toBe(false);
+    expect(lifecycleAllowed('archive', 'archived')).toBe(false);
   });
 });
 

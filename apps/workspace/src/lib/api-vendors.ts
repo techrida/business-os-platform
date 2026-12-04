@@ -263,7 +263,8 @@ export function submitVendorKyc(
 
 /**
  * `POST /v1/vendors/:id/{activate|suspend|block|archive}` (needs `vendor.activate`). Activate sends
- * no body; the others send the reason the audit trail keeps.
+ * no body; the others send the reason the audit trail keeps. Archive also sends the status its button
+ * was drawn for, so the API refuses a stale Discard dialog (409).
  */
 export function vendorLifecycle(
   session: Session,
@@ -271,6 +272,7 @@ export function vendorLifecycle(
   command: VendorLifecycleCommand,
   idempotencyKey: string,
   reason?: string,
+  expectedStatus?: VendorStatus,
 ): Promise<VendorDto> {
   return call(
     session,
@@ -278,7 +280,11 @@ export function vendorLifecycle(
     VendorDtoSchema,
     command === 'activate'
       ? { method: 'POST', headers: { 'idempotency-key': idempotencyKey } }
-      : jsonInit('POST', { reason: reason ?? '' }, idempotencyKey),
+      : jsonInit(
+          'POST',
+          { reason: reason ?? '', ...(expectedStatus !== undefined && { expectedStatus }) },
+          idempotencyKey,
+        ),
   );
 }
 

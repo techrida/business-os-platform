@@ -45,11 +45,30 @@ describe('lifecycle options', () => {
 
   it('a draft can start KYB review, for writers only', () => {
     expect(names('draft', true, false)).toEqual(['submit_kyc']);
-    expect(names('draft', false, true)).toEqual([]);
+    expect(names('draft', false, false)).toEqual([]);
+  });
+  it('a vendor that never finished KYB can be discarded, with a reason, by vendor.activate', () => {
+    const draft = lifecycleOptions('draft', { write: true, activate: true, archive: true });
+    expect(draft.map((o) => o.label)).toEqual(['Start KYB review', 'Discard vendor']);
+    expect(draft[1]).toMatchObject({ command: 'archive', needsReason: true });
+    const pending = lifecycleOptions(
+      'pending_kyc',
+      { write: true, activate: true, archive: true },
+      false,
+    );
+    expect(pending.map((o) => o.label)).toEqual(['Discard vendor']);
+    expect(lifecycleOptions('draft', { write: true, activate: false, archive: false })).toEqual([
+      expect.objectContaining({ command: 'submit_kyc' }),
+    ]);
+    // A vendor under review or later is blocked first; only a blocked one is archived.
+    expect(names('under_review', true, true)).not.toContain('archive');
+    expect(lifecycleOptions('blocked', { write: false, activate: true })[0]?.label).toBe(
+      'Archive vendor',
+    );
   });
   it('pending_kyc can be sent for review only once the KYB case is submitted', () => {
     const pending = (kybSubmitted: boolean | undefined, write = true) =>
-      lifecycleOptions('pending_kyc', { write, activate: true }, kybSubmitted).map((o) => o.label);
+      lifecycleOptions('pending_kyc', { write, activate: false }, kybSubmitted).map((o) => o.label);
     expect(pending(true)).toEqual(['Send for review']);
     expect(pending(false)).toEqual([]);
     // Unknown fails closed: the button would be refused by the API.

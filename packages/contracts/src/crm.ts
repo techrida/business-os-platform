@@ -1196,6 +1196,8 @@ export const VERIFICATION_STATUSES = [
   'approved',
   'rejected',
   'expired',
+  /** Closed because its party was discarded before KYB finished (PROD-U39). Terminal; the files stay. */
+  'withdrawn',
 ] as const;
 export const VerificationStatusSchema = z.enum(VERIFICATION_STATUSES);
 export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;

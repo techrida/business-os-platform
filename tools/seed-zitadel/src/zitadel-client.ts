@@ -1715,7 +1715,7 @@ export class ZitadelClient
       parse(MessageTextResponse, await this.transport.get(path), path).customText;
     const current = await read(ENDPOINTS.messageText(type, language));
     const builtIn = await read(ENDPOINTS.defaultMessageText(type, language));
-    const next = brandedMessageText(type, current, builtIn);
+    const next = brandedMessageText(type, current, builtIn, language);
     if (MESSAGE_TEXT_FIELDS.every((field) => next[field] === current[field])) return false;
     // The PUT removes every field it is sent empty, so it always carries all seven.
     await this.transport.put(ENDPOINTS.messageText(type, language), next);
