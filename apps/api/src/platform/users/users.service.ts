@@ -30,7 +30,12 @@ import {
   withFounderRemovalLease,
 } from './identity-reconcile';
 import { type IdpOrgRow, type ListedUsers, UsersStore } from './users.store';
-import { ZitadelAdminClient, ZitadelHttpError, type ZitadelUser } from './zitadel-admin.client';
+import {
+  ZitadelAdminClient,
+  ZitadelHttpError,
+  ZitadelNotConfiguredError,
+  type ZitadelUser,
+} from './zitadel-admin.client';
 
 export interface InvitePlacement {
   departmentId: string | null;
@@ -51,6 +56,25 @@ export type CancelAccessCheck = (
   tx: DbTransaction,
   invite: { carriesRoles: boolean },
 ) => Promise<void>;
+
+/**
+ * A ZITADEL call whose failure reaches the admin: a refusal (4xx) is a 409 and anything else a 503, never with ZITADEL's
+ * text, which can carry identity data. A missing provisioner token passes through for the controller's 503.
+ */
+async function identityCall<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof ZitadelNotConfiguredError) throw error;
+    if (error instanceof ZitadelHttpError && error.status >= 400 && error.status < 500) {
+      throw new ConflictException({
+        code: 'identity_refused',
+        message: 'The sign-in service did not accept this change. Reload the page and try again.',
+      });
+    }
+    throw new ServiceUnavailableException('The sign-in service did not answer. Try again.');
+  }
+}
 
 @Injectable()
 export class UsersService extends UserDirectory {
@@ -215,6 +239,92 @@ export class UsersService extends UserDirectory {
     );
     await this.passwordResetProviderCall(() =>
       this.zitadel.sendPasswordReset(target.zitadelUserId),
+    );
+  }
+
+  /**
+   * Resets a staff person's two-step sign-in (they lost their authenticator): ZITADEL removes every second factor and
+   * passkey and ends their sessions, so they set it up again at their next sign-in. Their status and roles stay.
+   *   (A) short READ_ONLY tx: the caller's live grant, then the person: a visible staff user of the tenant (404), not
+   *       the caller (409), not invited or deactivated (409; a locked person is allowed).
+   *   (B) ZITADEL reads, no tx open: the same user in the staff org and human (404), and a password or identity-provider
+   *       sign-in left once the passkeys are gone (409 no_password).
+   *   (C) short tx: the live grant again, then the request audit, committed before any ZITADEL write.
+   *   (D) ZITADEL removes, no tx open; then a short tx audits what was removed.
+   * A retry after a failure in (D) finishes the job: the client treats a factor already gone as removed.
+   */
+  async resetTwoStep(
+    scope: TxScope,
+    actor: Actor,
+    userId: string,
+    assertAccess?: (tx: DbTransaction) => Promise<void>,
+  ): Promise<void> {
+    const { target, org } = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        if (assertAccess) await assertAccess(tx);
+        const found = await this.store.staffIdpOrgOf(scope.tenantId, tx);
+        const user = await this.store.findById(tx, scope, userId);
+        // A hidden row (a service user, the first-instance admin) is not in the directory, so it is not found either.
+        if (!found || !user || user.idpOrgId !== found.idpOrgId || user.hiddenReason != null) {
+          throw new NotFoundException('User not found');
+        }
+        if (user.id === actor.id) {
+          throw new ConflictException({
+            code: 'own_account',
+            message: 'You cannot reset your own two-step sign-in.',
+          });
+        }
+        if (user.status === 'invited') {
+          throw new ConflictException('This user has not accepted their invitation yet');
+        }
+        if (user.status === 'inactive' && !user.lockReason) {
+          throw new ConflictException('This user is deactivated');
+        }
+        return { target: user, org: found };
+      },
+      READ_ONLY,
+    );
+
+    const live = await identityCall(() => this.zitadel.getUser(target.zitadelUserId));
+    if (!live || live.orgId !== org.zitadelOrgId || live.machine === true) {
+      throw new NotFoundException('User not found');
+    }
+    const methods = await identityCall(() =>
+      this.zitadel.authenticationMethodTypes(target.zitadelUserId),
+    );
+    // Without a password or an identity provider, removing the passkeys leaves no way to sign in, and the invite repair
+    // could turn the person back into an open invite.
+    if (
+      !methods.includes('AUTHENTICATION_METHOD_TYPE_PASSWORD') &&
+      !methods.includes('AUTHENTICATION_METHOD_TYPE_IDP')
+    ) {
+      throw new ConflictException({
+        code: 'no_password',
+        message:
+          'This person signs in with a passkey only. Removing it would leave no way to sign in. Send them a password reset email first.',
+      });
+    }
+
+    // The request is recorded before ZITADEL changes anything, so it stays on record if the removes fail.
+    await withTx(this.db, scope, actor, async (tx) => {
+      if (assertAccess) await assertAccess(tx);
+      await this.audit.record(tx, {
+        action: 'users.two_step_reset_requested',
+        entityType: 'users',
+        entityId: target.id,
+      });
+    });
+    const removed = await identityCall(() => this.zitadel.resetSecondFactors(target.zitadelUserId));
+    await withTx(this.db, scope, actor, (tx) =>
+      this.audit.record(tx, {
+        action: 'users.two_step_reset',
+        entityType: 'users',
+        entityId: target.id,
+        after: removed,
+      }),
     );
   }
 

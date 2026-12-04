@@ -95,6 +95,8 @@ export const AdminUsersSummarySchema = z.object({
   canCancelInvite: z.boolean().optional(),
   /** May also cancel an invite that carries roles (admin.roles.write as well). */
   canCancelInviteWithRoles: z.boolean().optional(),
+  /** Whether the caller may reset a person's two-step sign-in (the password-reset rule); absent from an older API. */
+  canResetTwoStep: z.boolean().optional(),
 });
 export type AdminUsersSummary = z.infer<typeof AdminUsersSummarySchema>;
 
