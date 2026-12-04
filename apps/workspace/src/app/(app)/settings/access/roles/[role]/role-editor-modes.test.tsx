@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { AccessRoleInfo, RoleKey } from '@bos/contracts';
+import type { AccessCatalogueResponse, AccessRoleInfo, RoleKey } from '@bos/contracts';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -91,6 +91,56 @@ describe('By role modes', () => {
     expect(text).not.toContain('Their department');
     expect(text).not.toContain('Everything');
     expect(text).not.toMatch(/Their own(?! company)/);
+  });
+
+  it('words the own-picture row of a portal role as their own, not their company', async () => {
+    // The API offers a portal role exactly one `own` permission: their own profile picture (PROD-U45).
+    const withPicture: AccessCatalogueResponse = {
+      ...catalogue,
+      permissions: [
+        ...catalogue.permissions,
+        {
+          key: 'profile.avatar.write',
+          label: 'Set profile pictures',
+          kind: 'record',
+          separationOfDuties: false,
+          scopesFor: { staff: ['own', 'all'], portal: ['own'] },
+        },
+      ],
+      groups: catalogue.groups.map((g) =>
+        g.key === 'administration'
+          ? { ...g, permissions: [...g.permissions, 'profile.avatar.write'] }
+          : g,
+      ),
+      grants: [
+        ...catalogue.grants,
+        {
+          role: 'customer_user',
+          permission: 'profile.avatar.write',
+          scope: 'own',
+          defaultScope: 'own',
+          isDefault: true,
+        },
+      ],
+    };
+    const role = roleOf('customer_user');
+    view = await mountForm(
+      <RoleEditor
+        role={role}
+        roles={catalogue.roles.map((r) => ({ key: r.key, label: r.label }))}
+        groups={roleGroups(withPicture, role)}
+        edited={false}
+        canWrite
+        revision="rev-7"
+      />,
+    );
+    const rowText = (label: string) =>
+      Array.from(document.querySelectorAll('ul li')).find((li) =>
+        li.textContent?.includes(label),
+      )?.textContent ?? '';
+    expect(rowText('Set profile pictures')).toContain('Only their own');
+    expect(rowText('Set profile pictures')).not.toContain('company');
+    expect(rowText('View company quotations in portal')).toContain("Their own company's records");
   });
 
   it('shows no permission key or underscore role key anywhere a person can read or hear', async () => {
