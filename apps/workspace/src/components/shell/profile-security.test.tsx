@@ -1,0 +1,309 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+
+import { click, fill, mountForm } from '@/test/form-interactions';
+
+const seen = vi.hoisted(() => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() },
+  freshSignIn: vi.fn(),
+}));
+vi.mock('@/components/ui/toast', () => ({ toast: seen.toast }));
+vi.mock('./me-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./me-client')>()),
+  goToFreshSignIn: seen.freshSignIn,
+}));
+// The setup flow has its own tests.
+vi.mock('./authenticator-setup', () => ({
+  AuthenticatorSetup: () => <div data-testid="authenticator-setup" />,
+}));
+
+import type { MySecurity } from '@bos/contracts';
+
+import { ProfileSecurity } from './profile-security';
+
+const BASE: MySecurity = {
+  hasPassword: true,
+  authenticatorApp: true,
+  passkeys: [{ id: 'pk-1', name: 'Work laptop' }],
+  securityKeys: [{ id: 'u2f-1', name: 'Blue key' }],
+  policy: {
+    forceMfa: false,
+    authenticatorAppAllowed: true,
+    securityKeysAllowed: true,
+    passkeysAllowed: true,
+  },
+  addPasskeyUrl: 'https://auth.test/ui/v2/login/passkey/set',
+  addSecurityKeyUrl: 'https://auth.test/ui/v2/login/u2f/set',
+};
+
+type FetchMock = Mock<(url: string, init?: RequestInit) => Promise<Response>>;
+let fetchMock: FetchMock;
+let security: MySecurity;
+let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const refused = (status: number, code: string, message: string) =>
+  json(status, { error: { code, message } });
+
+async function settle() {
+  await act(async () => {
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  });
+}
+
+function buttons(name: string): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('button, a')).filter(
+    (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name,
+  );
+}
+function button(name: string): HTMLElement {
+  const found = buttons(name)[0];
+  if (!found) throw new Error(`No button ${name}`);
+  return found;
+}
+function input(label: string): HTMLInputElement {
+  const labelEl = Array.from(document.querySelectorAll('label')).find(
+    (l) => l.textContent?.trim() === label,
+  );
+  const el = labelEl ? document.getElementById(labelEl.htmlFor) : null;
+  if (!(el instanceof HTMLInputElement)) throw new Error(`No input ${label}`);
+  return el;
+}
+const section = () => document.querySelector('section') as HTMLElement;
+const securityReads = () => fetchMock.mock.calls.filter(([url]) => url === '/api/me/security');
+const call = (url: string) => fetchMock.mock.calls.find(([u]) => u === url);
+
+async function show(overrides: Partial<MySecurity> = {}) {
+  security = { ...BASE, ...overrides, policy: { ...BASE.policy, ...overrides.policy } };
+  mounted = await mountForm(<ProfileSecurity />);
+  await settle();
+}
+
+beforeEach(() => {
+  for (const fn of Object.values(seen.toast)) fn.mockReset();
+  seen.freshSignIn.mockReset();
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  fetchMock = vi.fn((url: string) => {
+    if (url === '/api/me/security') return Promise.resolve(json(200, security));
+    return Promise.resolve(new Response(null, { status: 204 }));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+});
+
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = undefined;
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+describe('password', () => {
+  it('changes the password with the current one as proof', async () => {
+    await show();
+    await click(button('Change password'));
+    await fill(input('Current password'), 'old-secret');
+    await fill(input('New password'), 'new-secret-123');
+    await fill(input('Confirm new password'), 'new-secret-123');
+    await click(button('Save password'));
+    await settle();
+    const sent = call('/api/me/security/password');
+    expect(sent?.[1]?.method).toBe('POST');
+    expect(JSON.parse(sent?.[1]?.body as string)).toEqual({
+      currentPassword: 'old-secret',
+      newPassword: 'new-secret-123',
+    });
+    expect(seen.toast.success).toHaveBeenCalledWith('Password changed');
+    expect(() => input('Current password')).toThrow();
+  });
+
+  it('checks the fields before sending: empty and not matching', async () => {
+    await show();
+    await click(button('Change password'));
+    await fill(input('New password'), 'a');
+    await fill(input('Confirm new password'), 'b');
+    await click(button('Save password'));
+    expect(section().textContent).toContain('Enter your current password.');
+    expect(section().textContent).toContain('The passwords do not match.');
+    expect(input('Confirm new password').getAttribute('aria-invalid')).toBe('true');
+    expect(call('/api/me/security/password')).toBeUndefined();
+  });
+
+  it('puts a wrong current password and a weak new one on their own fields', async () => {
+    await show();
+    await click(button('Change password'));
+    await fill(input('Current password'), 'nope');
+    await fill(input('New password'), 'short');
+    await fill(input('Confirm new password'), 'short');
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(refused(400, 'current_password_wrong', 'The current password is not right.')),
+    );
+    await click(button('Save password'));
+    await settle();
+    expect(input('Current password').getAttribute('aria-invalid')).toBe('true');
+    expect(section().textContent).toContain('The current password is not right.');
+
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(refused(400, 'password_policy', 'Use at least 12 characters.')),
+    );
+    await click(button('Save password'));
+    await settle();
+    expect(input('New password').getAttribute('aria-invalid')).toBe('true');
+    expect(section().textContent).toContain('Use at least 12 characters.');
+  });
+
+  it('emails a set-password link to someone with no password', async () => {
+    await show({ hasPassword: false });
+    expect(buttons('Change password')).toHaveLength(0);
+    await click(button('Set a password'));
+    await settle();
+    expect(call('/api/me/security/password-link')?.[1]?.method).toBe('POST');
+    expect(seen.toast.success).toHaveBeenCalledWith('We emailed you a link to set your password.');
+  });
+});
+
+describe('authenticator app', () => {
+  it('removes the app after a confirmation', async () => {
+    await show();
+    await click(button('Remove authenticator app'));
+    const confirm = document.querySelector('[role="dialog"]');
+    expect(confirm?.textContent).toContain('Remove your authenticator app?');
+    expect(call('/api/me/security/authenticator-app')).toBeUndefined();
+    await click(button('Remove app'));
+    await settle();
+    expect(call('/api/me/security/authenticator-app')?.[1]?.method).toBe('DELETE');
+    expect(seen.toast.success).toHaveBeenCalledWith('Authenticator app removed');
+    expect(securityReads().length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('keeps Remove focusable but blocked, with the reason, when it is the last second step the organisation requires', async () => {
+    await show({ securityKeys: [], policy: { ...BASE.policy, forceMfa: true } });
+    const remove = button('Remove authenticator app');
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    expect(remove.hasAttribute('disabled')).toBe(false);
+    await click(remove);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await act(() => Promise.resolve(remove.focus()));
+    await settle();
+    expect(document.body.textContent).toContain(
+      'Your organisation requires a second step. Add another before removing this one.',
+    );
+  });
+
+  it('sends the person to sign in again when the API asks for a recent sign-in', async () => {
+    await show();
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(refused(401, 'step_up_required', 'Sign in again to change this.')),
+    );
+    await click(button('Remove authenticator app'));
+    await click(button('Remove app'));
+    await settle();
+    expect(seen.freshSignIn).toHaveBeenCalledTimes(1);
+    expect(seen.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('toasts a guard refusal from the server and reloads the list', async () => {
+    await show();
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(
+        refused(
+          409,
+          'last_second_factor',
+          'Your organisation requires a second step. Add another before removing this one.',
+        ),
+      ),
+    );
+    const before = securityReads().length;
+    await click(button('Remove authenticator app'));
+    await click(button('Remove app'));
+    await settle();
+    expect(seen.toast.error).toHaveBeenCalledWith(
+      'Your organisation requires a second step. Add another before removing this one.',
+    );
+    expect(securityReads().length).toBe(before + 1);
+  });
+});
+
+describe('passkeys and security keys', () => {
+  it('lists them by name, each with Remove, and links to add more in a new tab', async () => {
+    await show();
+    expect(section().textContent).toContain('Work laptop');
+    expect(section().textContent).toContain('Blue key');
+    const add = button('Add passkey (opens in a new tab)') as HTMLAnchorElement;
+    expect(add.getAttribute('href')).toBe(BASE.addPasskeyUrl);
+    expect(add.getAttribute('target')).toBe('_blank');
+    expect(add.getAttribute('rel')).toContain('noopener');
+    expect(button('Add security key (opens in a new tab)').getAttribute('href')).toBe(
+      BASE.addSecurityKeyUrl,
+    );
+  });
+
+  it('removes a passkey by its id after a confirmation naming it', async () => {
+    await show();
+    await click(button('Remove passkey Work laptop'));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Work laptop');
+    await click(button('Remove passkey'));
+    await settle();
+    expect(call('/api/me/security/passkeys/pk-1')?.[1]?.method).toBe('DELETE');
+    expect(seen.toast.success).toHaveBeenCalledWith('Passkey removed');
+  });
+
+  it('removes a security key by its id', async () => {
+    await show();
+    await click(button('Remove security key Blue key'));
+    await click(button('Remove security key'));
+    await settle();
+    expect(call('/api/me/security/security-keys/u2f-1')?.[1]?.method).toBe('DELETE');
+    expect(seen.toast.success).toHaveBeenCalledWith('Security key removed');
+  });
+
+  it('hides Add when the organisation does not allow the kind, and still lets existing ones go', async () => {
+    await show({
+      addPasskeyUrl: null,
+      addSecurityKeyUrl: null,
+      policy: { ...BASE.policy, passkeysAllowed: false, securityKeysAllowed: false },
+    });
+    expect(buttons('Add passkey (opens in a new tab)')).toHaveLength(0);
+    expect(buttons('Add security key (opens in a new tab)')).toHaveLength(0);
+    expect(button('Remove passkey Work laptop').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('blocks removing the last passkey of someone with no password', async () => {
+    await show({ hasPassword: false });
+    expect(button('Remove passkey Work laptop').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('blocks removing the last security key when it is the only second step required', async () => {
+    await show({ authenticatorApp: false, policy: { ...BASE.policy, forceMfa: true } });
+    expect(button('Remove security key Blue key').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('reads the list again when the window regains focus, so a key added in the other tab shows', async () => {
+    await show();
+    security = { ...security, passkeys: [...security.passkeys, { id: 'pk-2', name: 'Phone' }] };
+    await act(() => Promise.resolve(window.dispatchEvent(new Event('focus'))));
+    await settle();
+    expect(section().textContent).toContain('Phone');
+  });
+});
+
+describe('loading', () => {
+  it('says so, with a retry, when the methods cannot be read', async () => {
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(json(502, { error: { message: 'The server is not answering.' } })),
+    );
+    await show();
+    expect(section().textContent).toContain('Your sign-in methods could not be loaded.');
+    await click(button('Try again'));
+    await settle();
+    expect(section().textContent).toContain('Work laptop');
+  });
+});
