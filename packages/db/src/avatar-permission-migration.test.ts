@@ -214,12 +214,16 @@ afterAll(async () => {
 
 describe('0053 profile.avatar.write, applied in journal order (before 0081 and 0083)', () => {
   it('gives all to founder and the user manager and own to the staff roles; 0081 marks them seeded', async () => {
+    // The portal roles' own picture rows are 0239's (PROD-U45), not 0053's.
     expect(await avatarGrants(inOrder, inOrderTenant)).toEqual({
       founder: { scope: 'all', seeded: true },
       user_admin: { scope: 'all', seeded: true },
+      customer_admin: { scope: 'own', seeded: true },
+      customer_user: { scope: 'own', seeded: true },
       finance: { scope: 'own', seeded: true },
       marketing: { scope: 'own', seeded: true },
       sales: { scope: 'own', seeded: true },
+      vendor_user: { scope: 'own', seeded: true },
     });
   });
 
@@ -242,12 +246,15 @@ describe('0053 profile.avatar.write, applied late on a database that already ran
     // (credit.override) has also given management its first row here, so management is a staff role with rows when
     // 0053 runs and gets its own picture too, as the code defaults give it. 0224 (the P5 grants) gives pmo,
     // operations_head, operations_officer, procurement and warehouse their first rows the same way, so they get
-    // their own picture too; 0224's customer_admin is a portal role, not one 0053 names, and gets nothing.
+    // their own picture too. 0053 names no portal role; 0239 (run before 0053 on this path) gives the three portal
+    // roles their own picture (PROD-U45).
     const grants = await avatarGrants(ahead, aheadTenant);
     expect(Object.fromEntries(Object.entries(grants).map(([role, g]) => [role, g.scope]))).toEqual({
       founder: 'all',
       user_admin: 'all',
       accountant: 'own',
+      customer_admin: 'own',
+      customer_user: 'own',
       finance: 'own',
       management: 'own',
       marketing: 'own',
@@ -256,6 +263,7 @@ describe('0053 profile.avatar.write, applied late on a database that already ran
       pmo: 'own',
       procurement: 'own',
       sales: 'own',
+      vendor_user: 'own',
       warehouse: 'own',
     });
   });
@@ -267,6 +275,8 @@ describe('0053 profile.avatar.write, applied late on a database that already ran
       founder: { scope: 'all', seeded: true },
       user_admin: { scope: 'all', seeded: true },
       accountant: { scope: 'own', seeded: true },
+      customer_admin: { scope: 'own', seeded: true },
+      customer_user: { scope: 'own', seeded: true },
       finance: { scope: 'own', seeded: true },
       management: { scope: 'own', seeded: true },
       marketing: { scope: 'own', seeded: true },
@@ -275,6 +285,7 @@ describe('0053 profile.avatar.write, applied late on a database that already ran
       pmo: { scope: 'own', seeded: true },
       procurement: { scope: 'own', seeded: true },
       sales: { scope: 'own', seeded: true },
+      vendor_user: { scope: 'own', seeded: true },
       warehouse: { scope: 'own', seeded: true },
     });
   });

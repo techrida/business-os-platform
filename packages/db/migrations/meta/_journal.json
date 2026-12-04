@@ -953,6 +953,13 @@
       "when": 1783000000184,
       "tag": "0238_verification_case_withdrawn",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1783000000185,
+      "tag": "0239_portal_avatar_permission",
+      "breakpoints": true
     }
   ]
 }
