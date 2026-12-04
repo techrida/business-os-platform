@@ -1723,6 +1723,48 @@ describe('ensureMessageTexts', () => {
     expect(zitadel.puts).toEqual([]);
   });
 
+  it('rewrites what v0.5.4 and v0.5.5 stored to the text with the link, keeps an admin edit, and settles', async () => {
+    // Literal copies of two v0.5.4 messages (v0.5.5 wrote the same), as live instances hold them.
+    const v054Reset: MessageText = {
+      title: 'Reset your password',
+      preHeader: 'Choose a new Business OS password.',
+      subject: 'Reset your Business OS password',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'Use the button to choose a new password. ' +
+        'Did not ask for this? Ignore this email. Your password stays the same.',
+      buttonText: 'Reset password',
+      footerText: 'Sent by Business OS',
+    };
+    const v054Invite: MessageText = {
+      title: 'You are invited to Business OS',
+      preHeader: 'Accept your invite and choose a password.',
+      subject: 'You are invited to Business OS',
+      greeting: 'Hello {{.DisplayName}},',
+      text:
+        'Your team invited you to Business OS. ' +
+        'Use the button to accept and choose a password. ' +
+        'Not expecting this? You can ignore this email.',
+      buttonText: 'Accept invite',
+      footerText: 'Sent by Business OS',
+    };
+    const zitadel = messageTextZitadel(['en']);
+    zitadel.stored.set('passwordreset/en', v054Reset);
+    zitadel.stored.set('invite_user/en', { ...v054Invite, footerText: 'Techrida' });
+
+    await client(zitadel.transport).ensureMessageTexts();
+    expect(zitadel.stored.get('passwordreset/en')).toEqual(BOS_MESSAGE_TEXTS.passwordreset);
+    expect(zitadel.stored.get('passwordreset/en')?.text).toContain('{{"{{.URL}}"}}');
+    expect(zitadel.stored.get('invite_user/en')).toEqual({
+      ...BOS_MESSAGE_TEXTS.invite_user,
+      footerText: 'Techrida',
+    });
+
+    zitadel.puts.length = 0;
+    expect(await client(zitadel.transport).ensureMessageTexts()).toEqual([]);
+    expect(zitadel.puts).toEqual([]);
+  });
+
   it('covers the proto paths, including password_change and invite_user, and leaves verifysmsotp alone', () => {
     expect(MESSAGE_TEXT_TYPES).toEqual([
       'init',
