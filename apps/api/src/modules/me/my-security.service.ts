@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import {
   type AddKeyLink,
   AddKeyKindSchema,
+  AddKeyLinkSchema,
   type AuthenticatorAppSetup,
   ChangeMyPasswordSchema,
   type MySecurity,
@@ -188,7 +189,16 @@ export class MySecurityService {
       });
     }
     if (loginName === null) throw unavailable();
-    return { url: this.addKeyPageUrl(kind === 'passkey' ? 'passkey' : 'u2f', loginName, org) };
+    // Built only from the OIDC issuer's origin; checked against the contract so a misconfigured (non-https) issuer
+    // answers 503 instead of a link the browser would follow.
+    const link = AddKeyLinkSchema.safeParse({
+      url: this.addKeyPageUrl(kind === 'passkey' ? 'passkey' : 'u2f', loginName, org),
+    });
+    if (!link.success) {
+      this.logger.error('add-key link refused: the OIDC issuer is not https');
+      throw unavailable();
+    }
+    return link.data;
   }
 
   /** No step-up: the current password is the proof, and ZITADEL counts wrong ones toward the lockout. */

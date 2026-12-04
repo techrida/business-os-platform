@@ -80,7 +80,7 @@ export type AddKeyKind = z.infer<typeof AddKeyKindSchema>;
  * browser registers the key. A key is bound to the host it was made on, and the sign-in pages only offer keys made
  * there, so the workspace cannot run the ceremony itself.
  */
-export const AddKeyLinkSchema = z.object({ url: z.url() });
+export const AddKeyLinkSchema = z.object({ url: z.url({ protocol: /^https$/ }) });
 export type AddKeyLink = z.infer<typeof AddKeyLinkSchema>;
 
 /** Body of `POST /v1/me/security/password`. ZITADEL checks the current password and the complexity policy. */
