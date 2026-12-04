@@ -135,6 +135,9 @@ const RECOVERY_TEXTS: Record<string, string> = {
   'bosRecovery.usePasswordInstead': 'Use password instead',
   'bosRecovery.forgotPassword': 'Forgot password?',
   'bosRecovery.couldNotSendResetLink': 'Could not send the reset email. Please try again.',
+  'bosRecovery.passwordSaved': 'Your new password is saved.',
+  'bosRecovery.totpAfterReset':
+    'Your new password is saved. Enter the code from your authenticator app to sign in.',
 };
 
 describe('sign-in recovery texts', () => {

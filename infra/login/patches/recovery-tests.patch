@@ -1,3 +1,66 @@
+diff --git a/apps/login/src/app/(login)/otp/[method]/page.test.tsx b/apps/login/src/app/(login)/otp/[method]/page.test.tsx
+index bfe1268..b205bff 100644
+--- a/apps/login/src/app/(login)/otp/[method]/page.test.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/page.test.tsx
+@@ -183,3 +183,58 @@ describe("otp page", () => {
+     expect(screen.queryByTestId("restart-sign-in")).toBeNull();
+   });
+ });
++
++// PROD-U33: after a password reset the code step says the new password is saved. The marker in the
++// URL only picks the text.
++describe("otp page lead after a password reset", () => {
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const zitadel = await import("@/lib/server/zitadel");
++    const sessionLib = await import("@/lib/server/session");
++    vi.mocked(zitadel.getBrandingSettings).mockResolvedValue({} as any);
++    vi.mocked(zitadel.getLoginSettings).mockResolvedValue({} as any);
++    vi.mocked(sessionLib.resolveMostRecentSession).mockResolvedValue({
++      session: { id: "session-1", factors: { user: { loginName: "user" } } },
++    } as any);
++  });
++
++  afterEach(cleanup);
++
++  async function leadFor(method: string, searchParams: Record<string, string>) {
++    const result = await Page({
++      searchParams: Promise.resolve({ loginName: "user@example.com", ...searchParams }),
++      params: Promise.resolve({ method }),
++    });
++    const { container } = render(result);
++    return container.querySelector(".bos-auth-heading .ztdl-p")?.textContent;
++  }
++
++  test.each([
++    ["time-based", "verify.totpDescription"],
++    ["sms", "verify.smsDescription"],
++    ["email", "verify.emailDescription"],
++  ])("shows the usual %s lead without the marker", async (method, lead) => {
++    expect(await leadFor(method, {})).toBe(lead);
++  });
++
++  test("time-based says the new password is saved and asks for the authenticator code", async () => {
++    expect(await leadFor("time-based", { passwordReset: "true" })).toBe("totpAfterReset");
++  });
++
++  test.each([
++    ["sms", "passwordSaved verify.smsDescription"],
++    ["email", "passwordSaved verify.emailDescription"],
++  ])("%s puts the saved-password sentence before the usual lead", async (method, lead) => {
++    expect(await leadFor(method, { passwordReset: "true" })).toBe(lead);
++  });
++
++  test("ignores other marker values", async () => {
++    expect(await leadFor("time-based", { passwordReset: "1" })).toBe("verify.totpDescription");
++  });
++
++  test("still shows the code form after a reset", async () => {
++    await leadFor("time-based", { passwordReset: "true" });
++
++    expect(screen.getByTestId("login-otp")).toBeTruthy();
++  });
++});
 diff --git a/apps/login/src/app/(login)/passkey/page.test.tsx b/apps/login/src/app/(login)/passkey/page.test.tsx
 new file mode 100644
 index 0000000..4a912a7
@@ -438,3 +501,92 @@ index d813e8a..2d14483 100644
    describe("useEffect Initialization Guard", () => {
      test("should only initialize once even if component re-renders", async () => {
        mockUpdateSession.mockResolvedValue({
+diff --git a/apps/login/src/components/set-password-form.test.tsx b/apps/login/src/components/set-password-form.test.tsx
+index 01d7dbb..124e343 100644
+--- a/apps/login/src/components/set-password-form.test.tsx
++++ b/apps/login/src/components/set-password-form.test.tsx
+@@ -1,11 +1,12 @@
+-import { cleanup, render, screen } from "@testing-library/react";
++import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+ import { create } from "@zitadel/client";
+ import { PasswordComplexitySettingsSchema } from "@zitadel/proto/zitadel/settings/v2/password_settings_pb";
+-import { afterEach, describe, expect, test, vi } from "vitest";
++import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+ import { SetPasswordForm } from "./set-password-form";
+ 
++const mockPush = vi.hoisted(() => vi.fn());
+ vi.mock("next/navigation", () => ({
+-  useRouter: () => ({ push: vi.fn() }),
++  useRouter: () => ({ push: mockPush }),
+ }));
+ 
+ vi.mock("next-intl", () => ({
+@@ -70,3 +71,68 @@ describe("SetPasswordForm", () => {
+     expect(getByTestId("password-set-text-input")).toHaveFocus();
+   });
+ });
++
++// PROD-U33: after a reset, the next sign-in step learns that the new password is already saved.
++describe("SetPasswordForm redirect after the password is saved", () => {
++  let changePassword: any;
++  let sendPassword: any;
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const actions = await import("@/lib/actions/password");
++    changePassword = vi.mocked(actions.changePassword);
++    sendPassword = vi.mocked(actions.sendPassword);
++    changePassword.mockResolvedValue({});
++  });
++
++  afterEach(cleanup);
++
++  async function submit(codeRequired: boolean, redirect: string) {
++    sendPassword.mockResolvedValue({ redirect });
++    render(
++      <SetPasswordForm
++        passwordComplexitySettings={defaultComplexitySettings}
++        loginName="test@example.com"
++        userId="user-1"
++        code={codeRequired ? "reset-code" : undefined}
++        codeRequired={codeRequired}
++      />,
++    );
++    fireEvent.change(screen.getByTestId("password-set-text-input"), { target: { value: "new-password-1" } });
++    fireEvent.change(screen.getByTestId("password-set-confirm-text-input"), { target: { value: "new-password-1" } });
++    await waitFor(() => {
++      expect(screen.getByTestId("submit-button")).toBeEnabled();
++    });
++    fireEvent.click(screen.getByTestId("submit-button"));
++    // the form waits two seconds between saving and signing in
++    await waitFor(
++      () => {
++        expect(mockPush).toHaveBeenCalledTimes(1);
++      },
++      { timeout: 4000 },
++    );
++    return mockPush.mock.calls[0][0];
++  }
++
++  test("marks the code step after a reset", { timeout: 10000 }, async () => {
++    const url = await submit(true, "/otp/time-based?loginName=test%40example.com&organization=org-1");
++
++    expect(changePassword).toHaveBeenCalledWith(expect.objectContaining({ code: "reset-code" }));
++    expect(url).toBe("/otp/time-based?loginName=test%40example.com&organization=org-1&passwordReset=true");
++  });
++
++  test("marks the email code step after a reset", { timeout: 10000 }, async () => {
++    expect(await submit(true, "/otp/email?loginName=test%40example.com")).toBe(
++      "/otp/email?loginName=test%40example.com&passwordReset=true",
++    );
++  });
++
++  test.each([
++    ["the initial password", false, "/otp/time-based?loginName=test%40example.com"],
++    ["a reset that continues to the method chooser", true, "/mfa?loginName=test%40example.com"],
++    ["a reset that continues to a security key", true, "/u2f?loginName=test%40example.com"],
++    ["a reset that finishes the sign-in", true, "/signedin?loginName=test%40example.com"],
++  ])("leaves the redirect unchanged for %s", { timeout: 10000 }, async (_name, codeRequired, redirect) => {
++    expect(await submit(codeRequired, redirect)).toBe(redirect);
++  });
++});
