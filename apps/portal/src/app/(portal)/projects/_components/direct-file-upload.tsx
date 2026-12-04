@@ -46,7 +46,9 @@ function FileStatus({ status, scannedAt }: UploadedFileItem) {
   return <Badge tone="error">Rejected</Badge>;
 }
 
-// The scan runs after the upload answers. Ask again after these pauses, then every 2 s, for up to 2 minutes.
+// The scan runs after the upload answers. Ask again after these pauses, then every 2 s, for up to 2 minutes. The
+// scanner itself keeps retrying for about 30 minutes, so a file still processing then gets "Check again", which asks
+// for another 2 minutes without a new upload.
 const POLL_PAUSES_MS = [500, 1000];
 const POLL_EVERY_MS = 2000;
 const POLL_FOR_MS = 120_000;
@@ -65,6 +67,9 @@ function pause(ms: number, signal: AbortSignal) {
 }
 
 type ScanCheck = Pick<UploadedFileItem, 'status' | 'scannedAt'> | 'missing' | null;
+
+/** Why polling stopped before a result: the portal no longer finds the file, or the scan outlasted the window. */
+type Unconfirmed = 'missing' | 'slow';
 
 /** The file's scan state; `missing` when the portal no longer finds it, null when this check failed. */
 async function checkScan(url: string, signal: AbortSignal): Promise<ScanCheck> {
@@ -126,7 +131,9 @@ export function DirectFileUpload({
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(new Set());
+  const [unconfirmed, setUnconfirmed] = useState<ReadonlyMap<string, Unconfirmed>>(new Map());
+  // Bumped by "Check again", so the polling effect runs and restarts the file it no longer watches.
+  const [round, setRound] = useState(0);
   const limit = multiple ? (maxFiles ?? Infinity) : 1;
   const full = files.length >= limit;
   const releaseBusy = useRef<(() => void) | null>(null);
@@ -166,7 +173,8 @@ export function DirectFileUpload({
           return;
         }
         if (scan === 'missing' || Date.now() >= deadline) {
-          setUnconfirmed((ids) => new Set(ids).add(documentId));
+          const reason = scan === 'missing' ? 'missing' : 'slow';
+          setUnconfirmed((ids) => new Map(ids).set(documentId, reason));
           return;
         }
       }
@@ -177,7 +185,7 @@ export function DirectFileUpload({
       polls.current.set(id, poll);
       void watch(id, poll.signal);
     }
-  }, [waiting, projectId]);
+  }, [waiting, projectId, round]);
   useEffect(() => {
     const running = polls.current;
     return () => {
@@ -187,6 +195,17 @@ export function DirectFileUpload({
       running.clear();
     };
   }, []);
+
+  function checkAgain(documentId: string) {
+    polls.current.get(documentId)?.abort();
+    polls.current.delete(documentId);
+    setUnconfirmed((ids) => {
+      const next = new Map(ids);
+      next.delete(documentId);
+      return next;
+    });
+    setRound((n) => n + 1);
+  }
 
   async function upload(selection: File[]) {
     if (disabled || request.current || selection.length === 0) return;
@@ -322,11 +341,25 @@ export function DirectFileUpload({
       )}
       {files
         .filter((file) => unconfirmed.has(file.documentId))
-        .map((file) => (
-          <p key={file.documentId} role="alert" className={styles.problem}>
-            We could not finish checking {file.filename}. Remove it and upload it again.
-          </p>
-        ))}
+        .map((file) =>
+          unconfirmed.get(file.documentId) === 'slow' ? (
+            <p key={file.documentId} role="status" className={styles.slow}>
+              Checking {file.filename} is taking longer than usual. It can take up to 30 minutes.
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={disabled}
+                onClick={() => checkAgain(file.documentId)}
+              >
+                Check again
+              </Button>
+            </p>
+          ) : (
+            <p key={file.documentId} role="alert" className={styles.problem}>
+              We could not finish checking {file.filename}. Remove it and upload it again.
+            </p>
+          ),
+        )}
     </div>
   );
 }
