@@ -118,7 +118,9 @@ export const LIFECYCLE = {
   activate: { to: 'approved', from: ['under_review', 'suspended'] },
   suspend: { to: 'suspended', from: ['approved'] },
   block: { to: 'blocked', from: ['approved', 'suspended'] },
-  archive: { to: 'archived', from: ['blocked'] },
+  // From draft or pending_kyc this is the "Discard vendor" of a vendor that never finished KYB (no-records guard
+  // in the service); any later vendor is blocked first.
+  archive: { to: 'archived', from: ['blocked', 'draft', 'pending_kyc'] },
 } as const satisfies Record<string, { to: VendorStatus; from: readonly VendorStatus[] }>;
 export type LifecycleCommand = keyof typeof LIFECYCLE;
 
@@ -129,6 +131,11 @@ export function lifecycleAllowed(command: LifecycleCommand, from: VendorStatus):
     (LIFECYCLE[command].from as readonly VendorStatus[]).includes(from) &&
     canTransitionVendor(from, to)
   );
+}
+
+/** True when `archive` from `from` is the discard of a vendor that never finished KYB (the no-records guard applies). */
+export function isDiscard(command: LifecycleCommand, from: VendorStatus): boolean {
+  return command === 'archive' && (from === 'draft' || from === 'pending_kyc');
 }
 
 /** A checklist item as the vendor KYB case stores it (only what the expiry check reads). */
@@ -194,3 +201,50 @@ export function sameNameVendors<T extends { legalName: string }>(
   if (key === '') return [];
   return rows.filter((r) => vendorNameKey(r.legalName) === key);
 }
+
+/**
+ * The records that keep a vendor from being discarded (archive from draft or pending_kyc): any purchasing or money
+ * record that names it, by `table.column` in schema `app`. A row in one of these means the vendor took part in
+ * business, so it is blocked, not discarded. Child rows (bill lines, payment request lines, goods receipts,
+ * comparison scores, match results) hang off one of these parents and need no entry of their own.
+ */
+export const DISCARD_BLOCKERS = [
+  { table: 'rfq_vendors', column: 'vendor_id', label: 'RFQ invitations' },
+  { table: 'vendor_quotations', column: 'vendor_id', label: 'quotations' },
+  { table: 'vendor_quotation_submissions', column: 'vendor_id', label: 'quotation submissions' },
+  { table: 'purchase_orders', column: 'vendor_id', label: 'purchase orders' },
+  { table: 'vendor_bills', column: 'vendor_id', label: 'bills' },
+  { table: 'vendor_bill_submissions', column: 'vendor_party_id', label: 'bill submissions' },
+  { table: 'payment_requests', column: 'vendor_id', label: 'payment requests' },
+  { table: 'open_items', column: 'vendor_party_id', label: 'open payables' },
+] as const;
+
+/**
+ * Every other `table.column` that can name a vendor, and why it does not block a discard: the vendor's own record
+ * and setup (archived with it, nothing deleted), its KYB case (withdrawn in the same transaction), or a column
+ * that only ever names a customer party. The integration test reads the database catalog and fails when a column
+ * that can point at a vendor is in neither list.
+ */
+export const DISCARD_NON_BLOCKING = [
+  // The vendor and its own setup.
+  'vendors.id',
+  'vendor_accounts.vendor_id',
+  'vendor_bank_accounts.vendor_id',
+  'vendor_contacts.vendor_id',
+  // The vendor's portal org (portal access follows the vendor status: none once archived).
+  'idp_orgs.party_id',
+  // The KYB case: withdrawn, with its files kept.
+  'verification_cases.party_id',
+  // A view over open_items, which is a blocker already.
+  'open_item_balances.vendor_party_id',
+  // Customer-only columns (the FK's generated kind is 'customer').
+  'customers.id',
+  'invoices.customer_party_id',
+  'open_items.customer_party_id',
+  'payments.customer_party_id',
+  'project_handovers.customer_party_id',
+  'projects.customer_party_id',
+  'quotations.customer_party_id',
+  'sales_orders.customer_party_id',
+  'test_memos.customer_party_id',
+] as const;
