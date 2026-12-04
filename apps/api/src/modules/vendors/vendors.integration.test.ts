@@ -41,6 +41,7 @@ import { VerificationService } from '../verification/verification.service';
 import { VendorKycExpiryService } from './vendor-kyc-expiry.service';
 import { VendorsController } from './vendors.controller';
 import { VendorPartyOwnerRegistrar } from './vendors.module';
+import { DISCARD_BLOCKERS, DISCARD_NON_BLOCKING } from './vendors.rules';
 import { VendorsService } from './vendors.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -1291,5 +1292,212 @@ describe('address, country and phones (FX9)', () => {
     const res = await createVendor({ kind: 'foreign', country: 'US', pan: 'US-12-3456789' });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body.pan).toBe('US-12-3456789');
+  });
+});
+
+describe('discard a vendor that never finished KYB (PROD-U39)', () => {
+  const discard = (id: string, body: unknown = { reason: 'Test vendor made by mistake' }) =>
+    post(`/v1/vendors/${id}/archive`, body);
+  const vendorStatus = async (id: string) =>
+    (await rowOf<{ status: string }>('SELECT status FROM app.vendors WHERE id = $1', [id]))[0]
+      ?.status;
+  const caseOf = async (partyId: string) =>
+    (
+      await rowOf<{ id: string; status: string; reason: string | null; checklist: unknown }>(
+        'SELECT id, status, reason, checklist FROM app.verification_cases WHERE tenant_id = $1 AND party_id = $2',
+        [tenantId, partyId],
+      )
+    )[0];
+  const auditRows = (entityId: string, action: string) =>
+    rowOf<{ before: Record<string, unknown> | null; after: Record<string, unknown> | null }>(
+      `SELECT before, after FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_id = $2 AND action = $3 ORDER BY id`,
+      [tenantId, entityId, action],
+    );
+  /** draft -> pending_kyc by `procurement`, which opens the vendor's KYB case as a draft. */
+  async function pendingKyc() {
+    const v = await newVendor();
+    as('procurement', 'procurement');
+    expect((await post(`/v1/vendors/${v.id}/submit-kyc`)).status).toBe(200);
+    as('founder', 'founder');
+    return v;
+  }
+  /** Runs `fn` as the superuser with triggers (foreign keys included) off: a row that only has to exist. */
+  async function asSuperuserWithoutTriggers(fn: (client: PoolClient) => Promise<void>) {
+    const superPool = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    try {
+      const client = await superPool.connect();
+      try {
+        await client.query(`SET session_replication_role = replica`);
+        await fn(client);
+      } finally {
+        client.release();
+      }
+    } finally {
+      await superPool.end();
+    }
+  }
+
+  it('discards a draft vendor with a reason, audited as an archive', async () => {
+    const v = await newVendor();
+    const res = await discard(v.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.status).toBe('archived');
+    expect(await auditRows(v.id, 'vendor.archived')).toEqual([
+      {
+        before: { status: 'draft' },
+        after: { status: 'archived', reason: 'Test vendor made by mistake' },
+      },
+    ]);
+    expect(await caseOf(v.id)).toBeUndefined();
+  });
+
+  it('discards a pending_kyc vendor and withdraws its open KYB case in the same transaction, keeping its files', async () => {
+    const v = await pendingKyc();
+    const documentId = randomUUID();
+    await ownerTx(async (client) => {
+      await client.query(
+        `UPDATE app.verification_cases SET checklist = $3::jsonb WHERE tenant_id = $1 AND party_id = $2`,
+        [
+          tenantId,
+          v.id,
+          JSON.stringify([
+            {
+              key: 'pan_certificate',
+              required: true,
+              status: 'provided',
+              documentId,
+              expiresOn: null,
+            },
+          ]),
+        ],
+      );
+    });
+    const before = await caseOf(v.id);
+    expect(before?.status).toBe('draft');
+
+    const res = await discard(v.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.status).toBe('archived');
+    const after = await caseOf(v.id);
+    expect(after).toMatchObject({ id: before!.id, status: 'withdrawn' });
+    expect(after?.reason).toContain('Test vendor made by mistake');
+    // The uploaded files stay on the case (retention): nothing on the checklist is emptied.
+    expect(after?.checklist).toEqual(before?.checklist);
+    expect(await auditRows(before!.id, 'verification.withdrawn')).toEqual([
+      expect.objectContaining({
+        before: expect.objectContaining({ status: 'draft' }),
+        after: expect.objectContaining({ status: 'withdrawn' }),
+      }),
+    ]);
+  });
+
+  it('withdraws a submitted KYB case too, so no reviewer is left deciding it', async () => {
+    const v = await pendingKyc();
+    await setCase(v.id, 'submitted');
+    expect((await discard(v.id)).status).toBe(200);
+    expect((await caseOf(v.id))?.status).toBe('withdrawn');
+    const caseId = (await caseOf(v.id))!.id;
+    const version = (
+      await rowOf<{ version: number }>('SELECT version FROM app.verification_cases WHERE id = $1', [
+        caseId,
+      ])
+    )[0]!.version;
+    const decided = await api()
+      .post(`/v1/verification-cases/${caseId}/decision`)
+      .send({ decision: 'approve', comment: 'ok', expectedVersion: version });
+    expect(decided.status, JSON.stringify(decided.body)).toBe(409);
+  });
+
+  it('refuses with 409 vendor_has_records while a payable is open for the vendor, and changes nothing', async () => {
+    const v = await pendingKyc();
+    await ownerTx(async (client) => {
+      await client.query(
+        `INSERT INTO app.open_items (tenant_id, organization_id, side, direction, vendor_party_id, source_type,
+                                     source_id, currency, amount, amount_npr, fx_rate, document_date)
+         VALUES ($1, $2, 'payable', 'credit', $3, 'vendor_bill', $4, 'NPR', 100, 100, 1, current_date)`,
+        [tenantId, orgA, v.id, randomUUID()],
+      );
+    });
+    const caseBefore = await caseOf(v.id);
+    const res = await discard(v.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe('vendor_has_records');
+    expect(await vendorStatus(v.id)).toBe('pending_kyc');
+    expect(await caseOf(v.id)).toEqual(caseBefore);
+    expect(await auditRows(v.id, 'vendor.archived')).toEqual([]);
+  });
+
+  it('refuses with 409 vendor_has_records once the vendor is invited to an RFQ', async () => {
+    const v = await newVendor();
+    await asSuperuserWithoutTriggers(async (client) => {
+      await client.query(
+        `INSERT INTO app.rfq_vendors (tenant_id, organization_id, rfq_id, vendor_id, invited_by)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [tenantId, orgA, randomUUID(), v.id, U.founder],
+      );
+    });
+    const res = await discard(v.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe('vendor_has_records');
+    expect(await vendorStatus(v.id)).toBe('draft');
+  });
+
+  it('still refuses to archive a vendor under review: it is blocked first', async () => {
+    const v = await newVendor();
+    await toUnderReview(v);
+    const res = await discard(v.id);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('invalid_transition');
+  });
+
+  it('needs a reason and vendor.activate, the same as the archive of a blocked vendor', async () => {
+    const v = await newVendor();
+    expect((await discard(v.id, {})).status).toBe(400);
+    as('procurement', 'procurement');
+    expect((await discard(v.id)).status).toBe(403);
+    expect(await vendorStatus(v.id)).toBe('draft');
+  });
+
+  it('replays the first answer for the same Idempotency-Key, with one audit row', async () => {
+    const v = await pendingKyc();
+    const key = randomUUID();
+    const send = () =>
+      api().post(`/v1/vendors/${v.id}/archive`).set('Idempotency-Key', key).send({ reason: 'dup' });
+    const first = await send();
+    const second = await send();
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+    expect(await auditRows(v.id, 'vendor.archived')).toHaveLength(1);
+    expect(await auditRows((await caseOf(v.id))!.id, 'verification.withdrawn')).toHaveLength(1);
+  });
+
+  it("classifies every column that can point at a vendor as a discard blocker or as the vendor's own record", async () => {
+    // Every foreign key into vendors, vendor_accounts or parties, and every column named like a vendor id. A new
+    // table that references a vendor fails here until it is put in one of the lists of vendors.rules.ts.
+    const found = await rowOf<{ ref: string }>(
+      `SELECT DISTINCT format('%s.%s', rel.relname, a.attname) AS ref
+         FROM pg_constraint c
+         JOIN pg_class rel ON rel.oid = c.conrelid
+         JOIN pg_namespace n ON n.oid = rel.relnamespace AND n.nspname = 'app'
+         JOIN LATERAL unnest(c.conkey) AS k(attnum) ON true
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+        WHERE c.contype = 'f'
+          AND c.confrelid IN ('app.vendors'::regclass, 'app.vendor_accounts'::regclass, 'app.parties'::regclass)
+          AND a.attname NOT IN ('tenant_id', 'organization_id')
+          AND a.attname NOT LIKE '%kind'
+       UNION
+       SELECT format('%s.%s', table_name, column_name)
+         FROM information_schema.columns
+        WHERE table_schema = 'app' AND column_name IN ('vendor_id', 'vendor_party_id')
+        ORDER BY 1`,
+      [],
+    );
+    const classified = [
+      ...DISCARD_BLOCKERS.map((b) => `${b.table}.${b.column}`),
+      ...DISCARD_NON_BLOCKING,
+    ].sort();
+    expect(found.map((r) => r.ref)).toEqual(classified);
   });
 });
