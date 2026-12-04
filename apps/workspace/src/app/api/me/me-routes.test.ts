@@ -13,6 +13,7 @@ import * as app from './security/authenticator-app/route';
 import * as verify from './security/authenticator-app/verify/route';
 import * as passkey from './security/passkeys/[id]/route';
 import * as securityKey from './security/security-keys/[id]/route';
+import * as addKey from './security/add-key/[kind]/route';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -70,6 +71,7 @@ function request(method: string, body?: unknown, origin = 'https://app.test') {
   });
 }
 const idParams = (id: string) => ({ params: Promise.resolve({ id }) });
+const kindParams = (kind: string) => ({ params: Promise.resolve({ kind }) });
 
 function sent(index = 0) {
   const [, path, init] = fetchMock.mock.calls[index] ?? [];
@@ -151,6 +153,10 @@ describe('every change', () => {
       'remove key',
       () =>
         securityKey.DELETE(request('DELETE', undefined, 'https://evil.test'), idParams('u2f-1')),
+    ],
+    [
+      'add key link',
+      () => addKey.POST(request('POST', undefined, 'https://evil.test'), kindParams('passkey')),
     ],
   ];
 
@@ -396,5 +402,50 @@ describe('passkeys and security keys', () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
       'last_sign_in_method',
     );
+  });
+});
+
+describe('adding a passkey or security key', () => {
+  const LINK = { url: 'https://auth.test/ui/v2/login/passkey/set?loginName=rich' };
+
+  it('asks the API for the sign-in host page with the ID token, for either kind', async () => {
+    fetchMock.mockResolvedValueOnce(reply(LINK)).mockResolvedValueOnce(reply(LINK));
+    const res = await addKey.POST(request('POST'), kindParams('passkey'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual(LINK);
+    expect(sent(0)).toMatchObject({
+      path: '/v1/me/security/add-key/passkey',
+      method: 'POST',
+      idToken: ID_TOKEN,
+    });
+    await addKey.POST(request('POST'), kindParams('security_key'));
+    expect(sent(1)).toMatchObject({ path: '/v1/me/security/add-key/security_key' });
+  });
+
+  it('refuses an unknown kind without calling the API', async () => {
+    expect((await addKey.POST(request('POST'), kindParams('../password'))).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps step_up_required and method_not_allowed', async () => {
+    fetchMock
+      .mockResolvedValueOnce(apiError(401, 'step_up_required'))
+      .mockResolvedValueOnce(apiError(403, 'method_not_allowed'));
+    const stepUp = await addKey.POST(request('POST'), kindParams('passkey'));
+    expect(stepUp.status).toBe(401);
+    expect(((await stepUp.json()) as { error: { code: string } }).error.code).toBe(
+      'step_up_required',
+    );
+    const refused = await addKey.POST(request('POST'), kindParams('security_key'));
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe(
+      'method_not_allowed',
+    );
+  });
+
+  it('answers 502 for a link that is not a URL', async () => {
+    fetchMock.mockResolvedValueOnce(reply({ url: 'not a url' }));
+    expect((await addKey.POST(request('POST'), kindParams('passkey'))).status).toBe(502);
   });
 });
