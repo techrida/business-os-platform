@@ -363,10 +363,10 @@ index aca68c1..0ee1037 100644
  
  export function isKnownIdpError(code: string | undefined): code is string {
 diff --git a/apps/login/src/lib/server/setup-freshness.ts b/apps/login/src/lib/server/setup-freshness.ts
-index e7caa85..86c8674 100644
+index e7caa85..2f4e961 100644
 --- a/apps/login/src/lib/server/setup-freshness.ts
 +++ b/apps/login/src/lib/server/setup-freshness.ts
-@@ -1,10 +1,13 @@
+@@ -1,11 +1,15 @@
  import "server-only";
  
 +import { shouldEnforceMFA } from "@/lib/server/mfa-helper";
@@ -378,9 +378,11 @@ index e7caa85..86c8674 100644
  import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
 +import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
  import { getTranslations } from "next-intl/server";
++import { createHash } from "crypto";
  import { cookies, headers } from "next/headers";
  
-@@ -15,7 +18,16 @@ import { cookies, headers } from "next/headers";
+ /**
+@@ -15,7 +19,16 @@ import { cookies, headers } from "next/headers";
   */
  const RECENT_CHECK_SECONDS = 300;
  
@@ -398,7 +400,7 @@ index e7caa85..86c8674 100644
  
  /**
   * When the session last proved the person: a password, passkey or security key, or code check. An identity provider
-@@ -63,13 +75,59 @@ function signedInRecently(session: Partial<Session>, now: number = Date.now()):
+@@ -63,13 +76,60 @@ function signedInRecently(session: Partial<Session>, now: number = Date.now()):
  export async function recentSignInRefusal(
    session: Partial<Session>,
  ): Promise<{ error: string; signInAgain: true } | undefined> {
@@ -429,10 +431,11 @@ index e7caa85..86c8674 100644
 +};
 +
 +/**
-+ * Like `needsRecentSignIn`, for adding a TOTP, email or SMS code factor, or linking an identity provider. The session
-+ * the login is sending to the forced first second-factor setup is not asked, however long ago the person signed in:
-+ * the account has no second factor and the login forces MFA for this sign-in (`shouldEnforceMFA`, which also covers a
-+ * passkey owner who chose the password). Every other old sign-in is. A failed lookup asks.
++ * Like `needsRecentSignIn`, for adding a TOTP, email or SMS code factor (`adding`), or linking an identity provider (no
++ * `adding`). Adding the second factor the login's forced first setup asks for is not asked, however long ago the
++ * person signed in: the account has no second factor and the login forces MFA for this sign-in (`shouldEnforceMFA`,
++ * which also covers a passkey owner who chose the password). Every other old sign-in is, provider links included. A
++ * failed lookup asks.
 + */
 +export async function needsRecentSignInToAddFactor({ serviceConfig, session, userId, adding }: AddFactorCheck) {
 +  if (!needsRecentSignIn(session)) {
@@ -443,7 +446,7 @@ index e7caa85..86c8674 100644
 +    if (adding !== undefined && authMethodTypes.includes(adding)) {
 +      return false;
 +    }
-+    if (authMethodTypes.some((method) => SECOND_FACTORS.includes(method))) {
++    if (adding === undefined || authMethodTypes.some((method) => SECOND_FACTORS.includes(method))) {
 +      return true;
 +    }
 +    const loginSettings = await getLoginSettings({ serviceConfig, organization: session.factors?.user?.organizationId });
@@ -461,7 +464,7 @@ index e7caa85..86c8674 100644
  // After "Confirm it's you" outside an auth request, the next completed sign-in of the same user in the same browser
  // goes back to the add-key page instead of the default redirect. Cleared when read, 10 minutes, signed like the verification
  // check, and it names only which page: the address is rebuilt from the session.
-@@ -77,7 +135,7 @@ export const SETUP_RETURN_COOKIE = "bosSetupReturn";
+@@ -77,7 +137,7 @@ export const SETUP_RETURN_COOKIE = "bosSetupReturn";
  const SETUP_RETURN_MAX_AGE_SECONDS = 600;
  
  export function isKeySetupKind(value: unknown): value is KeySetupKind {
@@ -470,14 +473,16 @@ index e7caa85..86c8674 100644
  }
  
  export function createSetupReturn(kind: KeySetupKind, userId: string, bindingId: string, now: number = Date.now()) {
-@@ -113,6 +171,57 @@ export async function takeSetupReturn(userId: string): Promise<KeySetupKind | un
+@@ -113,6 +173,71 @@ export async function takeSetupReturn(userId: string): Promise<KeySetupKind | un
    return readSetupReturn(value, userId, (await getBindingIdCookie())?.value);
  }
  
 +// The emailed passkey code authorizes its own registration, and its finish step names only the user. ZITADEL then
 +// finishes the account's pending registration whose challenge the credential signed. So this browser keeps a signed
 +// note of the challenge the code's registration issued, one per user, and that step finishes only a credential for it:
-+// a registration started from a session can't be finished there, past the session's recent sign-in check.
++// a registration started from a session can't be finished there, past the session's recent sign-in check. The note
++// is not bound to the browser binding id: a fresh browser gets that with its first response, so two tabs started at
++// once would hold different ones; the cookie itself stays in this browser.
 +const CODE_REGISTRATION_COOKIE = "bosPasskeyCode";
 +const CODE_REGISTRATION_MAX_AGE_SECONDS = 600;
 +
@@ -486,17 +491,31 @@ index e7caa85..86c8674 100644
 +  return typeof challenge === "string" && challenge ? challenge.replace(/=+$/, "") : undefined;
 +}
 +
++/**
++ * The challenge in the credential's client data. ZITADEL's Go decoder matches field names case-insensitively, so client
++ * data naming a challenge field more than once in any case has none here.
++ */
 +function signedChallenge(credential: unknown): string | undefined {
 +  const clientDataJSON = (credential as { response?: { clientDataJSON?: unknown } } | undefined)?.response?.clientDataJSON;
 +  if (typeof clientDataJSON !== "string") {
 +    return undefined;
 +  }
 +  try {
-+    const { challenge } = JSON.parse(Buffer.from(clientDataJSON, "base64url").toString("utf8"));
-+    return typeof challenge === "string" && challenge ? challenge.replace(/=+$/, "") : undefined;
++    const clientData = JSON.parse(Buffer.from(clientDataJSON, "base64url").toString("utf8"));
++    const challengeKeys = Object.keys(clientData ?? {}).filter((key) => key.toLowerCase() === "challenge");
++    const challenge = clientData?.challenge;
++    if (challengeKeys.length !== 1 || typeof challenge !== "string" || !challenge) {
++      return undefined;
++    }
++    return challenge.replace(/=+$/, "");
 +  } catch {
 +    return undefined;
 +  }
++}
++
++/** A cookie-name-safe name per user: ZITADEL user ids may hold characters a cookie name can't. */
++function codeRegistrationCookie(userId: string): string {
++  return `${CODE_REGISTRATION_COOKIE}-${createHash("sha256").update(userId).digest("hex").slice(0, 16)}`;
 +}
 +
 +export async function rememberCodeRegistration(creationOptions: unknown, userId: string): Promise<void> {
@@ -504,9 +523,8 @@ index e7caa85..86c8674 100644
 +  if (!challenge) {
 +    return;
 +  }
-+  const bindingId = await getOrSetBindingId();
-+  const proof = createSignedProof("passkey-code", [challenge, userId, bindingId], CODE_REGISTRATION_MAX_AGE_SECONDS);
-+  await setBrowserCookie(`${CODE_REGISTRATION_COOKIE}-${userId}`, proof, CODE_REGISTRATION_MAX_AGE_SECONDS);
++  const proof = createSignedProof("passkey-code", [challenge, userId], CODE_REGISTRATION_MAX_AGE_SECONDS);
++  await setBrowserCookie(codeRegistrationCookie(userId), proof, CODE_REGISTRATION_MAX_AGE_SECONDS);
 +}
 +
 +/**
@@ -515,20 +533,19 @@ index e7caa85..86c8674 100644
 + */
 +export async function isCodeRegistration(credential: unknown, userId: string): Promise<boolean> {
 +  const cookiesList = await cookies();
-+  const name = `${CODE_REGISTRATION_COOKIE}-${userId}`;
++  const name = codeRegistrationCookie(userId);
 +  const proof = cookiesList.get(name)?.value;
 +  if (!proof) {
 +    return false;
 +  }
 +  cookiesList.delete(name);
-+  const bindingId = (await getBindingIdCookie())?.value;
-+  return isSignedProofValid("passkey-code", proof, [signedChallenge(credential), userId, bindingId]);
++  return isSignedProofValid("passkey-code", proof, [signedChallenge(credential), userId]);
 +}
 +
  /**
   * The add-key page to go back to when this browser confirmed it's the person (see `takeSetupReturn`), for the session
   * of `loginName` that just finished signing in; otherwise undefined.
-@@ -125,12 +234,13 @@ export async function setupReturnPath(loginName: string, organization?: string):
+@@ -125,12 +250,13 @@ export async function setupReturnPath(loginName: string, organization?: string):
    const session = await loadMostRecentSession({ serviceConfig, sessionParams: { loginName, organization } });
    const user = session?.factors?.user;
    // only a sign-in that just proved the person goes back; the marker then waits for one
