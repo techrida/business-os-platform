@@ -36,8 +36,7 @@ function SignoffForm({
   const [error, setError] = useState('');
   const pending = useRef(false);
   const evidence = files[0];
-  // Processing can finish after the upload response. The sign-off endpoint checks the current version.
-  const canSubmit = evidence && (evidence.status === 'clean' || evidence.status === 'quarantined');
+  const canSubmit = evidence?.status === 'clean';
   const project = `/api/projects/${encodeURIComponent(projectId)}`;
 
   function close() {
@@ -98,6 +97,7 @@ function SignoffForm({
     >
       <div className={styles.form}>
         <DirectFileUpload
+          projectId={projectId}
           endpoint={`${project}/files/project_shared_document/${encodeURIComponent(projectId)}`}
           label="Sign-off evidence"
           hint="Attach the document that records your acceptance."

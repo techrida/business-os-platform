@@ -30,7 +30,7 @@ export function EvidenceDialog({
   const pending = useRef(false);
   const attempt = useRef<{ documentId: string; key: string } | null>(null);
   const file = files[0];
-  const ready = file && (file.status === 'clean' || file.status === 'quarantined');
+  const ready = file?.status === 'clean';
   const base = `/api/projects/${projectId}`;
   function close() {
     if (!pending.current) onClose();
@@ -84,6 +84,7 @@ export function EvidenceDialog({
       }
     >
       <DirectFileUpload
+        projectId={projectId}
         endpoint={`${base}/files/project_shared_document/${projectId}`}
         label="Delivery evidence"
         files={files}

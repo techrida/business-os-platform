@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Field, Input } from '@/components/portal/field';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +18,7 @@ export interface UploadedFileItem {
 }
 
 interface Props {
+  projectId: string;
   endpoint: string;
   label: string;
   optional?: boolean;
@@ -32,12 +33,62 @@ interface Props {
   disabled?: boolean;
 }
 
+/** Whether the virus scan of the file has not finished yet. */
+export function isProcessing({ status }: Pick<UploadedFileItem, 'status'>): boolean {
+  return status === 'quarantined' || status === 'awaiting_content';
+}
+
 function FileStatus({ status, scannedAt }: UploadedFileItem) {
   if (status === 'clean') {
     return scannedAt === null ? <Badge>Not scanned</Badge> : <Badge tone="success">Ready</Badge>;
   }
-  if (status === 'quarantined') return <Badge tone="info">Processing</Badge>;
+  if (isProcessing({ status })) return <Badge tone="info">Processing</Badge>;
   return <Badge tone="error">Rejected</Badge>;
+}
+
+// The scan runs after the upload answers. Ask again after these pauses, then every 2 s, for up to 2 minutes.
+const POLL_PAUSES_MS = [500, 1000];
+const POLL_EVERY_MS = 2000;
+const POLL_FOR_MS = 120_000;
+const CHECK_TIMEOUT_MS = 10_000;
+
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done);
+  });
+}
+
+type ScanCheck = Pick<UploadedFileItem, 'status' | 'scannedAt'> | 'missing' | null;
+
+/** The file's scan state; `missing` when the portal no longer finds it, null when this check failed. */
+async function checkScan(url: string, signal: AbortSignal): Promise<ScanCheck> {
+  const request = new AbortController();
+  const stop = () => request.abort();
+  signal.addEventListener('abort', stop, { once: true });
+  const timer = setTimeout(stop, CHECK_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: request.signal, cache: 'no-store' });
+    if (response.status === 404) return 'missing';
+    if (!response.ok) return null;
+    const body = (await response.json()) as Record<string, unknown> | null;
+    if (
+      typeof body?.status !== 'string' ||
+      !(body.scannedAt === null || typeof body.scannedAt === 'string')
+    )
+      return null;
+    return { status: body.status, scannedAt: body.scannedAt };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
 }
 
 function fileProblem(file: File, accept?: string): string | null {
@@ -57,6 +108,7 @@ function fileProblem(file: File, accept?: string): string | null {
 }
 
 export function DirectFileUpload({
+  projectId,
   endpoint,
   label,
   optional = false,
@@ -77,13 +129,67 @@ export function DirectFileUpload({
   const limit = multiple ? (maxFiles ?? Infinity) : 1;
   const full = files.length >= limit;
   const releaseBusy = useRef<(() => void) | null>(null);
-  useEffect(
-    () => () => {
+  // Uploads and scan results arrive after renders; each applies to the newest list, not the one it started with.
+  const latest = useRef(files);
+  const changed = useRef(onChange);
+  useLayoutEffect(() => {
+    latest.current = files;
+    changed.current = onChange;
+  });
+  const polls = useRef(new Map<string, AbortController>());
+  const waiting = files
+    .filter(isProcessing)
+    .map((file) => file.documentId)
+    .join(' ');
+  useEffect(() => {
+    const ids = new Set(waiting ? waiting.split(' ') : []);
+    for (const [id, poll] of polls.current) {
+      if (ids.has(id)) continue;
+      poll.abort();
+      polls.current.delete(id);
+    }
+    async function watch(documentId: string, signal: AbortSignal) {
+      const url = `/api/projects/${encodeURIComponent(projectId)}/uploads/${encodeURIComponent(documentId)}`;
+      const deadline = Date.now() + POLL_FOR_MS;
+      for (let attempt = 0; ; attempt++) {
+        await pause(POLL_PAUSES_MS[attempt] ?? POLL_EVERY_MS, signal);
+        if (signal.aborted) return;
+        const scan = await checkScan(url, signal);
+        if (signal.aborted) return;
+        if (scan && scan !== 'missing' && !isProcessing(scan)) {
+          const next = latest.current.map((file) =>
+            file.documentId === documentId ? { ...file, ...scan } : file,
+          );
+          latest.current = next;
+          changed.current(next);
+          return;
+        }
+        if (scan === 'missing' || Date.now() >= deadline) {
+          const file = latest.current.find((item) => item.documentId === documentId);
+          if (file)
+            setProblem(
+              `We could not finish checking ${file.filename}. Remove it and upload it again.`,
+            );
+          return;
+        }
+      }
+    }
+    for (const id of ids) {
+      if (polls.current.has(id)) continue;
+      const poll = new AbortController();
+      polls.current.set(id, poll);
+      void watch(id, poll.signal);
+    }
+  }, [waiting, projectId]);
+  useEffect(() => {
+    const running = polls.current;
+    return () => {
       request.current?.abort();
       releaseBusy.current?.();
-    },
-    [],
-  );
+      for (const poll of running.values()) poll.abort();
+      running.clear();
+    };
+  }, []);
 
   async function upload(selection: File[]) {
     if (disabled || request.current || selection.length === 0) return;
@@ -106,7 +212,6 @@ export function DirectFileUpload({
     setBusy(true);
     onBusyChange?.(true);
     releaseBusy.current = () => onBusyChange?.(false);
-    let uploaded = files;
     try {
       for (const file of selection) {
         const response = await fetch(endpoint, {
@@ -133,7 +238,8 @@ export function DirectFileUpload({
           return;
         }
         const { documentId, filename, status, scannedAt } = item;
-        uploaded = [...uploaded, { documentId, filename, status, scannedAt }];
+        const uploaded = [...latest.current, { documentId, filename, status, scannedAt }];
+        latest.current = uploaded;
         onChange(uploaded);
       }
     } catch {
@@ -207,7 +313,7 @@ export function DirectFileUpload({
                   disabled={disabled || busy}
                   onClick={() => {
                     setProblem('');
-                    onChange(files.filter((item) => item.documentId !== file.documentId));
+                    onChange(latest.current.filter((item) => item.documentId !== file.documentId));
                   }}
                 >
                   <Icon name="x" size={16} />

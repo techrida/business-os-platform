@@ -149,9 +149,7 @@ function ChangeRequestDialog({
   const [writeKey] = useState(projectWriteKey);
   const project = `/api/projects/${projectId}`;
   const endpoint = `${project}/change-requests`;
-  const validFiles = files.every(
-    (file) => file.status === 'clean' || file.status === 'quarantined',
-  );
+  const validFiles = files.every((file) => file.status === 'clean');
   const canSubmit = request
     ? decision === 'reject'
       ? Boolean(comment.trim())
@@ -251,6 +249,7 @@ function ChangeRequestDialog({
             </Field>
             {decision === 'approve' && (
               <DirectFileUpload
+                projectId={projectId}
                 endpoint={`${project}/files/change_request/${request.id}`}
                 label="Signed PO or addendum"
                 optional={!request.requiresSignedAddendum}
@@ -303,6 +302,7 @@ function ChangeRequestDialog({
               )}
             </Field>
             <DirectFileUpload
+              projectId={projectId}
               endpoint={`${project}/files/project_shared_document/${projectId}`}
               label="Supporting files"
               multiple

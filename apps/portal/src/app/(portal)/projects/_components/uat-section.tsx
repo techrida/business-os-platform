@@ -15,7 +15,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/select';
 import { displayFormat } from '@/lib/display';
 
-import { DirectFileUpload, type UploadedFileItem } from './direct-file-upload';
+import { DirectFileUpload, isProcessing, type UploadedFileItem } from './direct-file-upload';
 import { PortalDialog } from './portal-dialog';
 import { ProjectFilePreviewDialog } from './project-file-preview';
 import { postProject, projectWriteKey } from './project-write';
@@ -304,10 +304,11 @@ function UatDialog({
   const endpoint = `${base}/uat/${session.id}`;
   const needsObservation = !observing && decision !== 'accept' && session.observations.length === 0;
   const commentRequired = !observing && decision === 'reject' && !rows.length;
+  const processing = files.some(isProcessing);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending.current || uploading) return;
+    if (pending.current || uploading || processing) return;
     setError('');
     if (changedSinceOpen) {
       return setError(
@@ -324,7 +325,7 @@ function UatDialog({
     if (rows.some((row) => !row.description.trim())) return setError('Describe each observation.');
     if (commentRequired && !comment.trim())
       return setError('Explain the rejection or add an observation.');
-    if (files.some((file) => file.status !== 'clean' && file.status !== 'quarantined'))
+    if (files.some((file) => file.status !== 'clean'))
       return setError('Remove or replace the rejected file.');
     const observations = rows.map((row) => ({
       testCaseId: row.testCaseId || null,
@@ -388,7 +389,7 @@ function UatDialog({
           <Button variant="secondary" disabled={saving} onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} disabled={saving || uploading}>
+          <Button type="submit" form={formId} disabled={saving || uploading || processing}>
             {saving ? 'Saving…' : observing ? 'Save observation' : 'Save decision'}
           </Button>
         </>
@@ -473,6 +474,7 @@ function UatDialog({
             </>
           )}
           <DirectFileUpload
+            projectId={projectId}
             endpoint={`${base}/files/uat_package/${session.id}`}
             multiple={observing}
             maxFiles={observing ? 20 : 1}

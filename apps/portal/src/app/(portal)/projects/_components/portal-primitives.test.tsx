@@ -157,6 +157,7 @@ it('uploads on selection, reports busy state, and removes the attached file', as
     const [files, onChange] = useState<UploadedFileItem[]>([]);
     return (
       <DirectFileUpload
+        projectId={projectId}
         label="Evidence"
         endpoint="/api/proof"
         files={files}
@@ -186,6 +187,7 @@ it('starts a dropped batch immediately and retains the first attachment when the
     .mockResolvedValueOnce(Response.json({ error: 'File refused.' }, { status: 422 }));
   await render(
     <DirectFileUpload
+      projectId={projectId}
       multiple
       maxFiles={2}
       label="Evidence"
@@ -219,6 +221,7 @@ it.each([
 ] as const)('labels %s with %s as %s', async (status, scannedAt, label) => {
   await render(
     <DirectFileUpload
+      projectId={projectId}
       label="Evidence"
       endpoint="/api/proof"
       files={[{ ...uploaded, status, scannedAt }]}
@@ -272,44 +275,41 @@ it('draws PDF bytes and keeps Download available for unsupported formats', async
   expect(button('Download').disabled).toBe(false);
 });
 
-it.each(['clean', 'quarantined'])(
-  'retries a refused sign-off using the same %s upload receipt',
-  async (status) => {
-    const onSignedOff = vi.fn();
-    const updated = { ...milestone, status: 'accepted' as const };
-    fetchMock
-      .mockResolvedValueOnce(Response.json({ ...uploaded, status }))
-      .mockResolvedValueOnce(Response.json({ error: 'Evidence is unavailable.' }, { status: 409 }))
-      .mockResolvedValueOnce(Response.json(updated));
-    await render(
-      <MilestoneSignoffDialog
-        projectId={projectId}
-        projectName="Rollout"
-        milestone={milestone}
-        open
-        onClose={vi.fn()}
-        onSignedOff={onSignedOff}
-      />,
-    );
-    expect(button('Sign off milestone').disabled).toBe(true);
-    await selectFile();
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `/api/projects/${projectId}/files/project_shared_document/${projectId}`,
-    );
-    await click('Sign off milestone');
-    expect(host.textContent).toContain('Evidence is unavailable.');
-    expect(onSignedOff).not.toHaveBeenCalled();
-    await click('Sign off milestone');
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      `/api/projects/${projectId}/milestones/${milestone.id}/sign-off`,
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ signoffDocumentId: uploaded.documentId }),
-      }),
-    );
-    expect(onSignedOff).toHaveBeenCalledWith(updated);
-  },
-);
+it('retries a refused sign-off using the same upload receipt', async () => {
+  const onSignedOff = vi.fn();
+  const updated = { ...milestone, status: 'accepted' as const };
+  fetchMock
+    .mockResolvedValueOnce(Response.json(uploaded))
+    .mockResolvedValueOnce(Response.json({ error: 'Evidence is unavailable.' }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json(updated));
+  await render(
+    <MilestoneSignoffDialog
+      projectId={projectId}
+      projectName="Rollout"
+      milestone={milestone}
+      open
+      onClose={vi.fn()}
+      onSignedOff={onSignedOff}
+    />,
+  );
+  expect(button('Sign off milestone').disabled).toBe(true);
+  await selectFile();
+  expect(fetchMock.mock.calls[0]?.[0]).toBe(
+    `/api/projects/${projectId}/files/project_shared_document/${projectId}`,
+  );
+  await click('Sign off milestone');
+  expect(host.textContent).toContain('Evidence is unavailable.');
+  expect(onSignedOff).not.toHaveBeenCalled();
+  await click('Sign off milestone');
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    `/api/projects/${projectId}/milestones/${milestone.id}/sign-off`,
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ signoffDocumentId: uploaded.documentId }),
+    }),
+  );
+  expect(onSignedOff).toHaveBeenCalledWith(updated);
+});
 
 it('keeps sign-off closed while the evidence is processing and opens it once the scan is clean', async () => {
   vi.useFakeTimers();
@@ -317,7 +317,7 @@ it('keeps sign-off closed while the evidence is processing and opens it once the
   const signOffUrl = `/api/projects/${projectId}/milestones/${milestone.id}/sign-off`;
   let scan = 'quarantined';
   fetchMock.mockImplementation((input) => {
-    const url = String(input);
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (url === statusUrl)
       return Promise.resolve(
         Response.json({
@@ -345,11 +345,11 @@ it('keeps sign-off closed while the evidence is processing and opens it once the
   await selectFile();
   expect(host.textContent).toContain('Processing');
   expect(button('Sign off milestone').disabled).toBe(true);
-  await interact(() => vi.advanceTimersByTimeAsync(500));
+  await act(() => vi.advanceTimersByTimeAsync(500));
   expect(fetchMock).toHaveBeenCalledWith(statusUrl, expect.anything());
   expect(button('Sign off milestone').disabled).toBe(true);
   scan = 'clean';
-  await interact(() => vi.advanceTimersByTimeAsync(1000));
+  await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(host.textContent).toContain('Ready');
   expect(button('Sign off milestone').disabled).toBe(false);
   await click('Sign off milestone');
