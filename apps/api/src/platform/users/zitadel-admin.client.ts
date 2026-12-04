@@ -64,7 +64,8 @@ export const ZITADEL_ENDPOINTS = {
   // PROD-U36. VERIFIED at v4.20.8 (2026-12-04, as above): session v2 ListSessions { queries: [{ userIdQuery: { id } }] }
   // -> { sessions: [{ id, ... }] } lists the user's sessions; DeleteSession { sessionId } without the session token
   // answers 200, also for a session already deleted. A deleted session stays in the list for a few seconds. Removing a
-  // factor does not end a session: each one is deleted.
+  // factor does not end a session: each one is deleted. UNVERIFIED: paging ListSessions with query { offset, limit }
+  // (the v2 ListQuery that ListUsers takes); the probe only read users with fewer than 100 sessions.
   listSessions: '/zitadel.session.v2.SessionService/ListSessions',
   deleteSession: '/zitadel.session.v2.SessionService/DeleteSession',
   // UNVERIFIED with this client's PAT: user v2 DeleteUser, body { userId }. An unknown id answers 404.
@@ -207,13 +208,17 @@ export function portalLoginPolicy(portalPublicUrl: string): Readonly<OrgLoginPol
   };
 }
 
-/** What resetSecondFactors removed: a factor or session that was already gone is not counted. */
+/** What resetSecondFactors removed: a factor that was already gone is not counted. */
 export interface SecondFactorsRemoved {
   totp: boolean;
   u2f: number;
   otpSms: boolean;
   otpEmail: boolean;
   passkeys: number;
+  /**
+   * DeleteSession calls ZITADEL accepted. It answers 200 for a session already deleted, so a retry can count a session
+   * again; a 404 `not_found` is taken as gone and not counted.
+   */
   sessionsEnded: number;
 }
 
@@ -425,8 +430,8 @@ function toUser(u: UserShape): ZitadelUser {
 const ROLE_KEY_SET: ReadonlySet<string> = new Set(ROLE_KEYS);
 
 const PAGE_SIZE = 100;
-/** The most ListSessions rounds resetSecondFactors runs while each still lists sessions it has not deleted. */
-const SESSION_ROUNDS_MAX = 10;
+/** The most ListSessions pages resetSecondFactors reads (5 000 sessions). */
+const SESSION_PAGES_MAX = 50;
 /** The most grant pages ensureProjectGrant reads looking for one org (100 000 orgs). */
 const GRANT_PAGES_MAX = 1000;
 
@@ -520,31 +525,34 @@ export class ZitadelAdminClient {
   }
 
   /**
-   * Deletes the user's sessions by listing them again until none is left, not by paging (each delete shifts the pages).
-   * Stops when a list brings no session it has not deleted yet (a list that lags), and throws when sessions keep coming
-   * after SESSION_ROUNDS_MAX rounds. Answers how many distinct sessions it deleted (a 404 found one already gone).
+   * Deletes every session of the user. All pages are read first, so no delete shifts a page still to be read; a list
+   * that lags still shows a session just deleted, so it is never re-read to confirm. Throws when the sessions fill
+   * SESSION_PAGES_MAX pages. Answers how many deletes ZITADEL accepted.
    */
   private async endSessions(userId: string): Promise<number> {
-    const seen = new Set<string>();
-    const ended = new Set<string>();
-    for (let round = 0; round < SESSION_ROUNDS_MAX; round++) {
+    const ids = new Set<string>();
+    for (let page = 0; ; page++) {
+      if (page === SESSION_PAGES_MAX) {
+        throw new Error(
+          `ZITADEL lists more than ${SESSION_PAGES_MAX} pages of sessions for one user`,
+        );
+      }
       const sessions = parse(
         SessionsResponse,
         await this.post(ZITADEL_ENDPOINTS.listSessions, {
+          query: { offset: String(page * PAGE_SIZE), limit: PAGE_SIZE },
           queries: [{ userIdQuery: { id: userId } }],
         }),
         'ListSessions',
       ).sessions;
-      if (sessions.every((s) => seen.has(s.id))) return ended.size;
-      for (const s of sessions) {
-        seen.add(s.id);
-        if (await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId: s.id }))
-          ended.add(s.id);
-      }
+      for (const s of sessions) ids.add(s.id);
+      if (sessions.length < PAGE_SIZE) break;
     }
-    throw new Error(
-      `ZITADEL still lists sessions after ${SESSION_ROUNDS_MAX} rounds of deleting them`,
-    );
+    let ended = 0;
+    for (const id of ids) {
+      if (await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId: id })) ended += 1;
+    }
+    return ended;
   }
 
   /**
