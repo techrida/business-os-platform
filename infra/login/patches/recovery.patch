@@ -90,7 +90,7 @@ index a87407e..8b70c91 100644
    );
  }
 diff --git a/apps/login/src/app/(login)/passkey/page.tsx b/apps/login/src/app/(login)/passkey/page.tsx
-index e40791b..29d32e0 100644
+index e40791b..7cc4489 100644
 --- a/apps/login/src/app/(login)/passkey/page.tsx
 +++ b/apps/login/src/app/(login)/passkey/page.tsx
 @@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/user-avatar";
@@ -122,7 +122,7 @@ index e40791b..29d32e0 100644
  
    return (
      <DynamicTheme branding={branding}>
-@@ -97,8 +101,12 @@ export default async function Page(props: { searchParams: Promise<Record<string
+@@ -97,8 +101,15 @@ export default async function Page(props: { searchParams: Promise<Record<string
              loginName={loginName}
              sessionId={sessionId}
              requestId={requestId}
@@ -131,6 +131,9 @@ index e40791b..29d32e0 100644
 +            recovery={{
 +              loginSettings,
 +              loginName: loginName ?? sessionFactors?.factors?.user?.loginName,
++              // Not the default organization: resetPassword falls back to it for the policy, and
++              // naming it would limit the user search to that organization.
++              organization: organization ?? sessionFactors?.factors?.user?.organizationId,
 +              defaultOrganization,
 +            }}
            />
@@ -149,7 +152,7 @@ index c4e448c..58baf56 100644
              login={false} // this sets the userVerificationRequirement to discouraged as its used as second factor
            />
 diff --git a/apps/login/src/components/login-passkey.tsx b/apps/login/src/components/login-passkey.tsx
-index 4e2fdf5..1e568c3 100644
+index 4e2fdf5..6ef5942 100644
 --- a/apps/login/src/components/login-passkey.tsx
 +++ b/apps/login/src/components/login-passkey.tsx
 @@ -2,16 +2,19 @@
@@ -172,7 +175,7 @@ index 4e2fdf5..1e568c3 100644
  import { BackButton } from "./back-button";
  import { Button, ButtonVariants } from "./button";
  import { RestartSignIn } from "./restart-sign-in";
-@@ -24,24 +27,45 @@ const EXTERNAL_REDIRECT_RELEASE_MS = 5000;
+@@ -24,24 +27,47 @@ const EXTERNAL_REDIRECT_RELEASE_MS = 5000;
  // Shows an error of the running ceremony; sessionLost offers to restart the sign-in.
  type ReportError = (message: string, sessionLost?: boolean) => void;
  
@@ -182,6 +185,8 @@ index 4e2fdf5..1e568c3 100644
 +  loginSettings?: LoginSettings;
 +  // for the reset email; the session's login name when the page has only a session id
 +  loginName?: string;
++  // the URL's organization, else the session user's; loginSettings were read for it (or the default)
++  organization?: string;
 +  defaultOrganization?: string;
 +};
 +
@@ -220,7 +225,7 @@ index 4e2fdf5..1e568c3 100644
    const router = useRouter();
    const runAction = useSettledAction();
  
-@@ -258,6 +282,75 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -258,6 +284,76 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
      }
    }
  
@@ -258,6 +263,7 @@ index 4e2fdf5..1e568c3 100644
 +    if (!resetLoginName || resetRequest.current) {
 +      return;
 +    }
++    const resetOrganization = recovery?.organization ?? organization;
 +    resetRequest.current = true;
 +    abortCeremony();
 +    setError("");
@@ -266,7 +272,7 @@ index 4e2fdf5..1e568c3 100644
 +
 +    const response = await resetPassword({
 +      loginName: resetLoginName,
-+      organization,
++      organization: resetOrganization,
 +      defaultOrganization: recovery?.defaultOrganization,
 +      requestId,
 +    }).catch(() => ({ error: tRecovery("couldNotSendResetLink") }));
@@ -282,8 +288,8 @@ index 4e2fdf5..1e568c3 100644
 +
 +    const params = new URLSearchParams({ loginName: resetLoginName });
 +
-+    if (organization) {
-+      params.append("organization", organization);
++    if (resetOrganization) {
++      params.append("organization", resetOrganization);
 +    }
 +
 +    if (requestId) {
@@ -296,7 +302,7 @@ index 4e2fdf5..1e568c3 100644
    return (
      <div className="bos-stack">
        {error && (
-@@ -267,47 +360,12 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -267,47 +363,12 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
          </div>
        )}
        <div className="bos-step-actions">
@@ -346,7 +352,7 @@ index 4e2fdf5..1e568c3 100644
            onClick={() => {
              runCeremony();
            }}
-@@ -316,6 +374,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+@@ -316,6 +377,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
            {loading && <Spinner className="h-5 w-5" />} <Translated i18nKey="verify.submit" namespace="passkey" />
          </Button>
        </div>
