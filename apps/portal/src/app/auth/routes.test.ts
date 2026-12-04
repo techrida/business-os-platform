@@ -194,15 +194,18 @@ describe('GET /auth/login', () => {
   it('sends no prompt of its own without the marker', async () => {
     await call();
     expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('prompt');
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('maxAge');
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('freshSignIn');
   });
 
   // Kuu 2026-11-27: after an hour idle the password is needed again. The session record is gone, but ZITADEL's
   // session is not, so a reload, new tab or Back reaching a plain /auth/login must still ask for the password.
-  it('forces prompt=login on a plain or silent link once this browser has signed in', async () => {
+  it('forces prompt=login and max_age=0 on a plain or silent link once this browser has signed in', async () => {
     requestCookies.set(SIGNED_IN_COOKIE, '1');
     await call('?returnTo=%2Finvoices');
     expect(m.beginLogin.mock.calls[0]?.[0]).toEqual({
       prompt: 'login',
+      maxAge: 0,
       freshSignIn: true,
       returnTo: '/invoices',
     });
@@ -214,8 +217,41 @@ describe('GET /auth/login', () => {
   it('forces prompt=login while the session cookie is present without the marker', async () => {
     requestCookies.set(SESSION_COOKIE, SESSION_ID);
     await call();
-    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({ prompt: 'login', freshSignIn: true });
+    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({
+      prompt: 'login',
+      maxAge: 0,
+      freshSignIn: true,
+    });
   });
+
+  it('overrides a silent prompt and a long max_age from the link once this browser has signed in', async () => {
+    requestCookies.set(SIGNED_IN_COOKIE, '1');
+    await call('?prompt=none&max_age=86400');
+    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({ prompt: 'login', maxAge: 0 });
+  });
+
+  // The profile dialog's step-up (K7) for a factor change: a fresh sign-in with auth_time reported.
+  it('passes max_age=0 through as a number for step-up (K7), and asks for a fresh sign-in', async () => {
+    await call('?prompt=login&max_age=0');
+    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({
+      prompt: 'login',
+      maxAge: 0,
+      freshSignIn: true,
+    });
+  });
+
+  it('passes a max_age of up to one day through', async () => {
+    await call('?max_age=86400');
+    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({ maxAge: 86_400 });
+  });
+
+  it.each(['-1', '1.5', 'abc', '0x10', '1e3', ' 0', '', '86401', '9999999'])(
+    'drops max_age=%s',
+    async (raw) => {
+      await call(`?max_age=${encodeURIComponent(raw)}`);
+      expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('maxAge');
+    },
+  );
 
   it('falls back to / for an unsafe returnTo', async () => {
     await call('?returnTo=' + encodeURIComponent('https://evil.example/steal'));
