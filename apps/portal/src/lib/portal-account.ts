@@ -9,6 +9,8 @@ export interface PortalAccount {
   id: string | null;
   name: string;
   imageDocumentId: string | null;
+  /** The caller holds `profile.avatar.write`; without it the API refuses a picture, so the dialog offers none. */
+  canSetPicture: boolean;
 }
 
 /**
@@ -22,6 +24,7 @@ export async function getAccount(session: Session): Promise<PortalAccount | null
       id: me.id ?? null,
       name: me.displayName?.trim() || 'Your profile',
       imageDocumentId: me.avatarDocumentId ?? null,
+      canSetPicture: (me.permissions ?? []).some((p) => p.permission === 'profile.avatar.write'),
     };
   } catch (err) {
     console.warn(

@@ -82,7 +82,12 @@ describe('TopBar across customer and vendor portals', () => {
       const html = renderToStaticMarkup(
         <TopBar
           kind={kind}
-          account={{ id: USER_ID, name: 'Penny Pincher', imageDocumentId: null }}
+          account={{
+            id: USER_ID,
+            name: 'Penny Pincher',
+            imageDocumentId: null,
+            canSetPicture: true,
+          }}
         />,
       );
       expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>/);
@@ -98,7 +103,9 @@ describe('TopBar across customer and vendor portals', () => {
   it('shows the name without a profile button when the own user id is unknown', () => {
     pathname = '/';
     const html = renderToStaticMarkup(
-      <TopBar account={{ id: null, name: 'Penny Pincher', imageDocumentId: null }} />,
+      <TopBar
+        account={{ id: null, name: 'Penny Pincher', imageDocumentId: null, canSetPicture: false }}
+      />,
     );
     expect(html).toContain('Penny Pincher');
     expect(html).not.toContain('aria-haspopup="dialog"');

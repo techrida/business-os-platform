@@ -74,6 +74,7 @@ function AccountButton({ account }: { account: PortalAccount }) {
       userId={account.id}
       name={account.name}
       imageDocumentId={account.imageDocumentId}
+      canSetPicture={account.canSetPicture}
       className={`${styles.account} ${styles.accountButton}`}
     >
       {name}
