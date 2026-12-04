@@ -287,6 +287,15 @@ function Control({
           actions={groupActions}
         />
       );
+    case 'boolean':
+      return (
+        <BooleanControl
+          spec={spec}
+          checked={value.kind === 'boolean' && value.value}
+          onChange={(checked) => onChange({ kind: 'boolean', value: checked })}
+          error={error}
+        />
+      );
     case 'select': {
       const textValue = value.kind === 'text' ? value.value : '';
       return (
@@ -438,6 +447,43 @@ function inGroup(
     'aria-invalid': true,
     'aria-describedby': [control['aria-describedby'], errorId].filter(Boolean).join(' '),
   };
+}
+
+/** One yes/no setting: the design-system checkbox with its label beside it, the help and the message line under. */
+function BooleanControl({
+  spec,
+  checked,
+  onChange,
+  error,
+}: {
+  spec: FieldSpec;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  error: string | undefined;
+}) {
+  const id = useId();
+  const helpId = `${id}-help`;
+  const errorId = `${id}-error`;
+  return (
+    <div className={styles.booleanField} data-invalid={error ? 'true' : undefined}>
+      <label className={styles.checkLabel} htmlFor={id}>
+        <Checkbox
+          id={id}
+          checked={checked}
+          onCheckedChange={onChange}
+          aria-describedby={groupDescribedBy(spec.help ? helpId : undefined, errorId, error)}
+          aria-invalid={error ? true : undefined}
+        />
+        {spec.label}
+      </label>
+      {spec.help ? (
+        <p id={helpId} className={styles.help}>
+          {spec.help}
+        </p>
+      ) : null}
+      <GroupError id={errorId} error={error} />
+    </div>
+  );
 }
 
 function CurrenciesControl({

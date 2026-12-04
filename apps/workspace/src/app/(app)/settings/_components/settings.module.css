@@ -288,6 +288,12 @@
   line-height: var(--line-height-caption);
 }
 
+.booleanField {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 .checkGrid {
   display: flex;
   flex-wrap: wrap;

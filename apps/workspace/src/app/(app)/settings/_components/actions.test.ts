@@ -190,7 +190,7 @@ describe('saveSettingsPageAction', () => {
 
   it('refuses unknown sections, cross-section keys, duplicate keys, bad versions and unauthorised roles', async () => {
     getSession.mockResolvedValue(session(['founder']));
-    expect((await saveSettingsPageAction('users', [])).status).toBe('error');
+    expect((await saveSettingsPageAction('departments', [])).status).toBe('error');
     expect(
       (
         await saveSettingsPageAction('sales', [
@@ -378,7 +378,7 @@ describe('resetSettingAction', () => {
     await expect(
       resetSettingAction('tax', 'not.a.setting' as unknown as 'tax.vat_rate', 1),
     ).resolves.toMatchObject({ status: 'error', message: 'Unknown setting.' });
-    await expect(resetSettingAction('users', 'tax.vat_rate', 1)).resolves.toMatchObject({
+    await expect(resetSettingAction('departments', 'tax.vat_rate', 1)).resolves.toMatchObject({
       status: 'error',
       message: 'Unknown settings section.',
     });
