@@ -27,7 +27,7 @@ export async function POST(req: Request): Promise<Response> {
     const idToken = await readIdToken(session);
     return jsonResponse(await startAuthenticatorApp(session, body.replace, idToken));
   } catch (err) {
-    return meFailure(err, 'start');
+    return meFailure(err, body.replace ? 'locked' : 'start');
   }
 }
 
@@ -39,6 +39,6 @@ export async function DELETE(req: Request): Promise<Response> {
     await removeAuthenticatorApp(session, await readIdToken(session));
     return noContent();
   } catch (err) {
-    return meFailure(err);
+    return meFailure(err, 'locked');
   }
 }

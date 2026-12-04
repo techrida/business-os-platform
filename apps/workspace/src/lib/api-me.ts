@@ -42,7 +42,8 @@ export type MeErrorCode =
   | (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES]
   | typeof STEP_UP_REQUIRED
   | 'code_wrong'
-  | 'app_exists';
+  | 'app_exists'
+  | 'busy';
 
 const MESSAGES: Readonly<Record<MeErrorCode, string>> = {
   profile_locked: 'Your organisation does not let people change their name or picture.',
@@ -55,6 +56,7 @@ const MESSAGES: Readonly<Record<MeErrorCode, string>> = {
   step_up_required: 'Sign in again to change this.',
   code_wrong: 'That code did not match. Check the app and try again.',
   app_exists: 'You already have an authenticator app. Replace it instead.',
+  busy: 'Another change to your sign-in methods is still running. Try again in a moment.',
 };
 
 const KNOWN = new Set<string>(Object.values(MY_PROFILE_ERROR_CODES));
@@ -67,8 +69,14 @@ function policyMessage(message: string): string {
     : MESSAGES.password_policy;
 }
 
+/**
+ * Which call a refusal came from. A replace or a removal (`locked`) runs under the per-person lock on sign-in changes,
+ * so its bare 409 is another change still running; a plain start takes no lock, so its 409 is an app that exists.
+ */
+export type MeRoute = 'verify' | 'start' | 'locked' | 'other';
+
 /** The code a refused call means for the dialog, or null when the generic handling fits. */
-function meCodeOf(err: unknown, route: 'verify' | 'start' | 'other'): MeErrorCode | null {
+function meCodeOf(err: unknown, route: MeRoute): MeErrorCode | null {
   if (isStepUpRequired(err)) return STEP_UP_REQUIRED;
   if (!(err instanceof ApiError)) return null;
   const parsed = ErrorBodySchema.safeParse(err.body);
@@ -76,6 +84,7 @@ function meCodeOf(err: unknown, route: 'verify' | 'start' | 'other'): MeErrorCod
   if (code !== undefined && KNOWN.has(code)) return code as MeErrorCode;
   if (route === 'verify' && err.status === 400) return 'code_wrong';
   if (route === 'start' && err.status === 409) return 'app_exists';
+  if (route === 'locked' && err.status === 409) return 'busy';
   return null;
 }
 
@@ -83,12 +92,11 @@ function meCodeOf(err: unknown, route: 'verify' | 'start' | 'other'): MeErrorCod
  * The route handlers' answer to a failed call: `{error:{code, message}}` for the codes the dialog acts on, in our
  * own words (the API's text is never passed on, except a plain password rule), else the shared `errorResponse`.
  */
-export function meFailure(err: unknown, route: 'verify' | 'start' | 'other' = 'other'): Response {
+export function meFailure(err: unknown, route: MeRoute = 'other'): Response {
   if (err instanceof SessionUnavailableError) return sessionUnavailableResponse();
   const code = meCodeOf(err, route);
   if (code === null) return errorResponse(err);
-  const status =
-    code === 'code_wrong' ? 400 : code === 'app_exists' ? 409 : (err as ApiError).status;
+  const status = code === 'code_wrong' ? 400 : (err as ApiError).status;
   let message = MESSAGES[code];
   if (code === 'password_policy') {
     const parsed = ErrorBodySchema.safeParse((err as ApiError).body);
