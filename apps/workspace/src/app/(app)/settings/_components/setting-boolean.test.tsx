@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { click, mountForm } from '@/test/form-interactions';
+import { click, mountForm, submit } from '@/test/form-interactions';
 
+const saveSettingsPageAction = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 vi.mock('@/app/(app)/settings/_components/actions', () => ({
-  saveSettingsPageAction: vi.fn(),
+  saveSettingsPageAction,
   saveCardAction: vi.fn(),
   resetSettingAction: vi.fn(),
 }));
@@ -12,6 +16,7 @@ vi.mock('@/components/ui/toast', () => ({ toast: { success: vi.fn(), error: vi.f
 
 import { CARD_KEYS } from './card-keys';
 import { SettingCard } from './setting-card';
+import { SettingsForm } from './settings-form';
 import { SETTING_COPY, sameFieldValue, toFieldValue, type FieldSpec } from './setting-fields';
 import { isFieldAtDefault, parseSettingInput } from './setting-input';
 
@@ -98,5 +103,35 @@ describe('a yes/no setting', () => {
         'button[aria-label="Undo change to Allow people to change their picture and name"]',
       ),
     ).not.toBeNull();
+  });
+
+  it('keeps an empty message line with no alert role, and makes it an alert only while it holds an error', async () => {
+    mounted = await mountForm(
+      <SettingsForm section="users" fields={[spec(true)]}>
+        <SettingCard section="users" title="Profiles" fields={[spec(true)]} />
+      </SettingsForm>,
+    );
+    const box = document.querySelector<HTMLButtonElement>('button[role="checkbox"]');
+    const line = document.getElementById(`${box?.id}-error`);
+    // UIP-FORM-010: the message line is reserved before any error. With no role it is not a page error either.
+    expect(line).not.toBeNull();
+    expect(line?.textContent).toBe('');
+    expect(line?.hasAttribute('role')).toBe(false);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+
+    saveSettingsPageAction.mockResolvedValueOnce({
+      status: 'error',
+      message: 'Could not save.',
+      saved: [],
+      fieldErrors: { [KEY]: 'Change this setting while working in the main company.' },
+      staleKeys: [],
+    });
+    await click(box);
+    await submit(mounted.container);
+
+    expect(line?.isConnected).toBe(true);
+    expect(line?.getAttribute('role')).toBe('alert');
+    expect(line?.textContent).toBe('Change this setting while working in the main company.');
+    expect(box?.getAttribute('aria-describedby')?.split(' ')).toContain(line?.id);
   });
 });
