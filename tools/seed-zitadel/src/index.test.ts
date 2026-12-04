@@ -1108,6 +1108,24 @@ describe('@bos/seed-zitadel', () => {
       expect(parseEnv(files.data.get(PORTAL_ENV_FILE))['OIDC_CLIENT_SECRET']).toBe('app-secret-2');
     });
 
+    it('makes an existing public portal app confidential, with its grants back, even when a rerun has no portal URL', async () => {
+      const { api, files, deps } = setup();
+      await runSeed({ ...deps, portalUrl });
+      const portal = api.apps.get(PORTAL_APP_NAME)!;
+      portal.authMethodType = NONE;
+      portal.grantTypes = ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE'];
+      files.data.set(PORTAL_ENV_FILE, 'OIDC_CLIENT_ID=client-2\n');
+
+      await runSeed(deps);
+
+      expect(portal.authMethodType).toBe(BASIC);
+      expect(portal.grantTypes).toContain('OIDC_GRANT_TYPE_REFRESH_TOKEN');
+      expect(parseEnv(files.data.get(PORTAL_ENV_FILE))).toEqual({
+        OIDC_CLIENT_ID: 'client-2',
+        OIDC_CLIENT_SECRET: api.appSecrets.get(portal.id),
+      });
+    });
+
     it('puts the secrets in no other file and no log or change line', async () => {
       const { api, files, deps, logs } = setup();
       const first = await runSeed({ ...deps, portalUrl });
