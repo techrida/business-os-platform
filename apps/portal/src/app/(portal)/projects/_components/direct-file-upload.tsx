@@ -126,6 +126,7 @@ export function DirectFileUpload({
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(new Set());
   const limit = multiple ? (maxFiles ?? Infinity) : 1;
   const full = files.length >= limit;
   const releaseBusy = useRef<(() => void) | null>(null);
@@ -165,11 +166,7 @@ export function DirectFileUpload({
           return;
         }
         if (scan === 'missing' || Date.now() >= deadline) {
-          const file = latest.current.find((item) => item.documentId === documentId);
-          if (file)
-            setProblem(
-              `We could not finish checking ${file.filename}. Remove it and upload it again.`,
-            );
+          setUnconfirmed((ids) => new Set(ids).add(documentId));
           return;
         }
       }
@@ -323,6 +320,13 @@ export function DirectFileUpload({
           ))}
         </ul>
       )}
+      {files
+        .filter((file) => unconfirmed.has(file.documentId))
+        .map((file) => (
+          <p key={file.documentId} role="alert" className={styles.problem}>
+            We could not finish checking {file.filename}. Remove it and upload it again.
+          </p>
+        ))}
     </div>
   );
 }
