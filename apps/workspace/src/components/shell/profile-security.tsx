@@ -425,6 +425,11 @@ type PasswordErrors = {
   confirm?: string | undefined;
 };
 
+/** The contract's limit on either password. */
+const PASSWORD_MAX = 200;
+const tooLong = (value: string): string | undefined =>
+  value.length > PASSWORD_MAX ? `Use at most ${PASSWORD_MAX} characters.` : undefined;
+
 /** Current, new and confirm. The values live only while the form is open. */
 function PasswordForm({ onDone }: { onDone: () => void }) {
   const [current, setCurrent] = useState('');
@@ -436,8 +441,8 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
   async function save(event: FormEvent) {
     event.preventDefault();
     const found: PasswordErrors = {
-      current: current === '' ? 'Enter your current password.' : undefined,
-      next: next === '' ? 'Enter a new password.' : undefined,
+      current: current === '' ? 'Enter your current password.' : tooLong(current),
+      next: next === '' ? 'Enter a new password.' : tooLong(next),
       confirm: next !== confirm ? 'The passwords do not match.' : undefined,
     };
     setErrors(found);
@@ -468,7 +473,6 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
             autoComplete="current-password"
             value={current}
             onChange={(e) => setCurrent(e.currentTarget.value)}
-            maxLength={200}
           />
         )}
       </Field>
@@ -480,7 +484,6 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
             autoComplete="new-password"
             value={next}
             onChange={(e) => setNext(e.currentTarget.value)}
-            maxLength={200}
           />
         )}
       </Field>
@@ -492,7 +495,6 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.currentTarget.value)}
-            maxLength={200}
           />
         )}
       </Field>
