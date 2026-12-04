@@ -663,6 +663,30 @@ describe("sign-out mark (an admin ends all of a person's sessions)", () => {
     expect(await stored(id)).toBeNull();
   });
 
+  it('ends a session when the mark changes during the token exchange itself', async () => {
+    const id = await signedIn({ accessExp: T0_SECONDS + 30 });
+    vi.mocked(refreshTokens).mockImplementation(async () => {
+      await redis.set(MARK, 'mark-1');
+      return { accessToken: 'access-2', accessExp: FAR_FUTURE };
+    });
+    expect(await getSession()).toBeNull();
+    expect(await stored(id)).toBeNull();
+  });
+
+  it('is unavailable, not served its old token, when the mark read inside the refresh lock fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const id = await signedIn({ accessExp: T0_SECONDS + 30 });
+    const get = redis.get.bind(redis);
+    let markReads = 0;
+    vi.spyOn(redis, 'get').mockImplementation(async (key: RedisKey) => {
+      if (key === MARK && markReads++ > 0) throw new Error('Command timed out');
+      return get(key);
+    });
+    await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
+    expect(refreshTokens).not.toHaveBeenCalled();
+    expect(await stored(id)).not.toBeNull();
+  });
+
   it('leaves other people signed in', async () => {
     await signedIn({ sub: 'user-2' });
     await redis.set(MARK, 'mark-1');
