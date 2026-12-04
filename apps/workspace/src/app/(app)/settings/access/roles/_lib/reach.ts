@@ -27,6 +27,16 @@ const REACH_HINT: Readonly<Record<AccessScope, string>> = {
   customer_org: 'Records of their own company only.',
 };
 
+/**
+ * The fixed note on a portal role's row, from the one reach the API offers it: almost every portal permission reaches
+ * the person's company; their own profile picture reaches only their own. Any other reach (an old saved grant) reads
+ * as its usual words.
+ */
+export function portalNote(scope: AccessScope | null): string | null {
+  if (scope === null) return null;
+  return scope === 'own' ? 'Only their own' : REACH_LABEL[scope];
+}
+
 export const NOTHING_LABEL = 'Nothing';
 
 /** The value the reach `Select` uses for "Nothing" (no grant). */

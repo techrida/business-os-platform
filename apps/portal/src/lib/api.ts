@@ -18,6 +18,7 @@ import {
   SignedLinkDtoSchema,
 } from '@bos/contracts';
 import { headers as requestHeaders } from 'next/headers';
+import { cache } from 'react';
 import { z } from 'zod';
 
 import { getEnv } from './env';
@@ -205,9 +206,8 @@ export const PortalMeSchema = MeResponseSchema.extend({
 });
 export type PortalMe = z.infer<typeof PortalMeSchema>;
 
-/** `GET /v1/me`, validated against the contract above. Throws `ApiError` on any mismatch. */
-export async function getMe(session: Pick<Session, 'accessToken'>): Promise<PortalMe> {
-  const res = await authedFetch(session.accessToken, '/v1/me', { method: 'GET' });
+const readMe = cache(async (accessToken: string): Promise<PortalMe> => {
+  const res = await authedFetch(accessToken, '/v1/me', { method: 'GET' });
   const body = await readBody(res);
   if (!res.ok) throw new ApiError(res.status, `GET /v1/me failed with ${res.status}`, body);
   // A newer API may send a permission or scope this build has no name for: drop those rows, warn, keep signing in.
@@ -221,6 +221,15 @@ export async function getMe(session: Pick<Session, 'accessToken'>): Promise<Port
     throw new ApiError(502, 'GET /v1/me returned an invalid body', parsed.error.issues);
   }
   return parsed.data;
+});
+
+/**
+ * `GET /v1/me`, validated against the contract above. Throws `ApiError` on any mismatch. Read once per server request:
+ * the layout and the page share one call. React's `cache` lives for one request only and is keyed on the token, so it
+ * never answers one person or session with another's body.
+ */
+export function getMe(session: Pick<Session, 'accessToken'>): Promise<PortalMe> {
+  return readMe(session.accessToken);
 }
 
 // ---------------------------------------------------------------------------------------------

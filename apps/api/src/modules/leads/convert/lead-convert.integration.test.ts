@@ -1260,14 +1260,23 @@ describe("a lead's open follow-ups carry to the opportunity (U16-Q6)", () => {
         settled = true;
         return res;
       });
-      // Wait for a signal, not a clock: either the convert is blocked on a lock, or it finished.
-      let blocked: { query: string; wait_event: string } | undefined;
+      // Wait for a signal, not a clock: either the convert is blocked on a lock, or it finished. The lock is named
+      // from pg_locks, not from pg_stat_activity's query text: that view copies each session's query once per
+      // transaction but reads its wait live, so it can pair the convert's previous statement with its new wait.
+      let blocked: { locktype: string; audit_chain: boolean } | undefined;
       while (blocked === undefined && !settled) {
         const { rows } = await h.appPool.query(
-          `SELECT query, wait_event FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          `SELECT l.locktype,
+                  l.locktype = 'advisory' AND l.objsubid = 1
+                    AND l.classid = ((k.key >> 32) & 4294967295)::oid
+                    AND l.objid = (k.key & 4294967295)::oid AS audit_chain
+             FROM pg_locks l
+             JOIN pg_stat_activity a ON a.pid = l.pid
+            CROSS JOIN (SELECT hashtextextended('audit.chain:' || $1::uuid::text, 0) AS key) k
+            WHERE NOT l.granted AND a.datname = current_database()`,
+          [h.scopeA.tenantId],
         );
-        blocked = (rows as { query: string; wait_event: string }[])[0];
+        blocked = (rows as { locktype: string; audit_chain: boolean }[])[0];
         if (blocked === undefined) await new Promise((resolve) => setImmediate(resolve));
       }
       const pendingAtCommit = !settled;
@@ -1292,8 +1301,7 @@ describe("a lead's open follow-ups carry to the opportunity (U16-Q6)", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(pendingAtCommit, 'the convert did not wait for the colleague').toBe(true);
     // It waits for the tenant audit lock withTx takes first, before it reads the lead's follow-ups.
-    expect(blocked).toMatchObject({ wait_event: 'advisory' });
-    expect(blocked?.query).toMatch(/pg_advisory_xact_lock\(hashtextextended\('audit\.chain:'/);
+    expect(blocked).toEqual({ locktype: 'advisory', audit_chain: true });
     const after = await activityRow(call.id);
     expect(after).toMatchObject({ leadId: lead.id, opportunityId: null });
     expect(after.completedAt).not.toBeNull();
@@ -1310,7 +1318,7 @@ describe("a lead's open follow-ups carry to the opportunity (U16-Q6)", () => {
     );
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(pendingAtCommit, 'the convert did not wait for the colleague').toBe(true);
-    expect(blocked).toMatchObject({ wait_event: 'advisory' });
+    expect(blocked).toEqual({ locktype: 'advisory', audit_chain: true });
     expect(await activityRow(call.id)).toMatchObject({
       leadId: lead.id,
       opportunityId: null,

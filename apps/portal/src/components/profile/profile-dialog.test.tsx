@@ -81,10 +81,15 @@ function input(label: string): HTMLInputElement {
   return el;
 }
 
-async function open(overrides: Partial<MyProfile> = {}) {
+async function open(overrides: Partial<MyProfile> = {}, canSetPicture = true) {
   profile = { ...PROFILE, ...overrides };
   mounted = await mountForm(
-    <ProfileDialog userId={USER_ID} name="Penny Pincher" imageDocumentId={PICTURE}>
+    <ProfileDialog
+      userId={USER_ID}
+      name="Penny Pincher"
+      imageDocumentId={PICTURE}
+      canSetPicture={canSetPicture}
+    >
       <span>Penny Pincher</span>
       <span>Customer admin</span>
     </ProfileDialog>,
@@ -157,6 +162,18 @@ describe('ProfileDialog header', () => {
     await open({ picture: 'fixed' });
     expect(seen.uploads.at(-1)?.readOnly).toBe(true);
   });
+
+  it.each(['editable', 'add_once'] as const)(
+    'offers no upload when the person may not set their picture (%s)',
+    async (picture) => {
+      await open({ picture }, false);
+      expect(seen.uploads.at(-1)?.readOnly).toBe(true);
+      expect(seen.uploads.at(-1)?.addOnly).toBeFalsy();
+      expect(dialog().textContent).not.toContain('You can add a picture once.');
+      const header = dialog().querySelector<HTMLElement>('section[aria-label="Picture and name"]');
+      expect(header?.dataset.layout).toBe('beside');
+    },
+  );
 
   it('lets a person with no picture add one once, and says so', async () => {
     await open({ picture: 'add_once', avatarDocumentId: null });
@@ -306,7 +323,7 @@ describe('coming back from a fresh sign-in', () => {
     seen.params = new URLSearchParams('profile=security&tab=open');
     profile = PROFILE;
     mounted = await mountForm(
-      <ProfileDialog userId={USER_ID} name="Penny Pincher" imageDocumentId={PICTURE}>
+      <ProfileDialog userId={USER_ID} name="Penny Pincher" imageDocumentId={PICTURE} canSetPicture>
         <span>Penny Pincher</span>
       </ProfileDialog>,
     );
@@ -319,7 +336,7 @@ describe('coming back from a fresh sign-in', () => {
   it('stays closed and leaves the address alone otherwise', async () => {
     seen.params = new URLSearchParams('tab=open');
     mounted = await mountForm(
-      <ProfileDialog userId={USER_ID} name="Penny Pincher" imageDocumentId={PICTURE}>
+      <ProfileDialog userId={USER_ID} name="Penny Pincher" imageDocumentId={PICTURE} canSetPicture>
         <span>Penny Pincher</span>
       </ProfileDialog>,
     );

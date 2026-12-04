@@ -22,6 +22,8 @@ export interface ProfileDialogProps {
   /** The name on the button: the picture's initials and alt text. */
   name: string;
   imageDocumentId: string | null;
+  /** The person holds `profile.avatar.write` (from `/v1/me`). Without it the picture shows but offers no upload. */
+  canSetPicture: boolean;
   /** The trigger button's class: the whole button opens the dialog. */
   className?: string | undefined;
   /** The text beside the picture (the name). */
@@ -38,6 +40,7 @@ export function ProfileDialog({
   userId,
   name,
   imageDocumentId,
+  canSetPicture,
   className,
   children,
 }: ProfileDialogProps) {
@@ -78,13 +81,13 @@ export function ProfileDialog({
         </DialogClose>
       }
     >
-      <ProfileBody />
+      <ProfileBody canSetPicture={canSetPicture} />
     </Dialog>
   );
 }
 
 /** Mounted only while the dialog is open, so every opening reads fresh data and closing drops it. */
-function ProfileBody() {
+function ProfileBody({ canSetPicture }: { canSetPicture: boolean }) {
   const router = useRouter();
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -134,12 +137,14 @@ function ProfileBody() {
 
   const shownName =
     profile.displayName?.trim() || `${profile.givenName} ${profile.familyName}`.trim();
+  // The company setting decides how a picture may change; without the grant the API refuses any change, so it is fixed.
+  const picture = canSetPicture ? profile.picture : 'fixed';
   return (
     <div className={styles.body}>
       <section
         className={styles.header}
         aria-label="Picture and name"
-        data-layout={profile.picture === 'fixed' ? 'beside' : 'stacked'}
+        data-layout={picture === 'fixed' ? 'beside' : 'stacked'}
       >
         <div className={styles.picture}>
           <ImageUpload
@@ -152,14 +157,14 @@ function ProfileBody() {
             fit="cover"
             size="xlarge"
             label="Your profile picture"
-            readOnly={profile.picture === 'fixed'}
-            addOnly={profile.picture === 'add_once'}
+            readOnly={picture === 'fixed'}
+            addOnly={picture === 'add_once'}
             onChange={() => {
               load();
               router.refresh();
             }}
           />
-          {profile.picture === 'add_once' ? (
+          {picture === 'add_once' ? (
             <p className={styles.note}>
               You can add a picture once. It cannot be changed after that.
             </p>

@@ -76,6 +76,22 @@ async function attachFailedPage(page: Page, name: string): Promise<void> {
   });
 }
 
+/**
+ * Runs `body` on `page` and closes it after. Playwright's own failure screenshot comes after `finally`, when this page
+ * is already closed, so it would show another tab (run 47282219126 showed the dashboard for a /settings/users
+ * failure): a failing body attaches the page and its alerts first.
+ */
+async function withEvidence(page: Page, name: string, body: () => Promise<void>): Promise<void> {
+  try {
+    await body();
+  } catch (err) {
+    await attachFailedPage(page, name).catch(() => undefined);
+    throw err;
+  } finally {
+    await page.close();
+  }
+}
+
 /** Creates a lead through the real form, as the persona that is signed in. */
 async function createLead(
   page: Page,
@@ -236,6 +252,10 @@ test.describe('leads: live, URL-backed filters', () => {
         await expect(page.getByRole('heading', { name: 'No leads match' })).toBeVisible();
         await expect(page.locator('main [role="alert"]')).toHaveCount(0);
       });
+    } catch (err) {
+      // Same reason as withEvidence: closing the context first would lose the failure screenshot.
+      await attachFailedPage(page, 'leads-filters').catch(() => undefined);
+      throw err;
     } finally {
       await context.close();
     }
@@ -289,6 +309,10 @@ test.describe('leads: live, URL-backed filters', () => {
       await page.waitForLoadState('networkidle');
       await expect.poll(fitsViewport).toBe(true);
       await shoot(page, 'leads-390');
+    } catch (err) {
+      // Same reason as withEvidence: closing the context first would lose the failure screenshot.
+      await attachFailedPage(page, 'leads-390').catch(() => undefined);
+      throw err;
     } finally {
       await context.close();
     }
@@ -334,7 +358,7 @@ test.describe('every list page: no filter button, search is live', () => {
     test(`${route} renders, has no Apply or Search button, and searches as you type`, async () => {
       test.setTimeout(90_000);
       const page = await context.newPage();
-      try {
+      await withEvidence(page, slug(route), async () => {
         await listRendered(page, route);
         await noFilterButtons(page);
         await page.waitForLoadState('networkidle');
@@ -353,38 +377,27 @@ test.describe('every list page: no filter button, search is live', () => {
           await expect(page.locator('main [role="alert"]')).toHaveCount(0);
           await noFilterButtons(page);
         }
-      } catch (err) {
-        // Playwright's own failure screenshot comes after `finally` closed this page, so it would show the group's
-        // sign-in tab instead (run 47282219126 showed the dashboard for a /settings/users failure).
-        await attachFailedPage(page, slug(route)).catch(() => undefined);
-        throw err;
-      } finally {
-        await page.close();
-      }
+      });
     });
   }
 
   test('a repeated status param shows every selection on the invoices list', async () => {
     const page = await context.newPage();
-    try {
+    await withEvidence(page, 'invoices-repeated-status', async () => {
       await listRendered(page, '/invoices?status=draft&status=issued');
       await expect(pickedValues(page, 'status')).toHaveCount(2);
       await expect(trigger(page, /status/i)).toContainText('2 statuses');
       await noFilterButtons(page);
-    } finally {
-      await page.close();
-    }
+    });
   });
 
   test('a repeated status param shows every selection on the sales orders list', async () => {
     const page = await context.newPage();
-    try {
+    await withEvidence(page, 'sales-orders-repeated-status', async () => {
       await listRendered(page, '/sales-orders?status=draft&status=confirmed');
       await expect(pickedValues(page, 'status')).toHaveCount(2);
       await expect(trigger(page, /status/i)).toContainText('2 statuses');
       await noFilterButtons(page);
-    } finally {
-      await page.close();
-    }
+    });
   });
 });

@@ -7,7 +7,9 @@
 .results {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding-inline: clamp(6px, 2vw, 24px);
+  /* At most 12px: the six columns' minimums add up to 851px, and a 1440px window leaves the card 890px inside its
+     border; 24px each side left the table 842px, so it scrolled 9px sideways. The cells add their own 8px. */
+  padding-inline: clamp(6px, 1vw, 12px);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   background: var(--card-bg);
@@ -22,7 +24,7 @@
   height: 84px;
 }
 
-/* The table shares its row with the shell and Settings sidebars (842px wide in a 1440px window), so cells pad
+/* The table shares its row with the shell and Settings sidebars (866px wide in a 1440px window), so cells pad
    8px and the actions sit in two rows (.rowActions below); then all six columns fit without scrolling sideways. */
 .directory thead th,
 .directory tbody td,
