@@ -78,6 +78,13 @@ const store: ImagePointerStore = {
     pointers.set(key(ownerType, ownerId), documentId);
     return Promise.resolve();
   },
+  readPicture: (_tx, _s, userId) => {
+    const documentId = pointers.get(key('user_avatar', userId)) ?? null;
+    return Promise.resolve({
+      documentId,
+      status: documentId === null ? null : (docs.get(documentId)?.status ?? null),
+    });
+  },
 };
 
 const documents = {

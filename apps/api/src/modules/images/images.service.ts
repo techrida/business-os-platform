@@ -47,7 +47,7 @@ import { z } from 'zod';
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { DocumentsService, type ImageHandle } from '../../platform/documents/documents.service';
 import { isTenantWideImageOwner } from '../../platform/documents/image-scope';
 import { readSetting, SettingsService } from '../../platform/settings/settings.service';
@@ -88,6 +88,15 @@ export interface ImagePointerStore {
     ownerId: string,
     documentId: string | null,
   ): Promise<void>;
+  /**
+   * The user's picture pointer and the status findDocument would give its document (null when it has no live one),
+   * without locking anything: what a profile read needs.
+   */
+  readPicture(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+  ): Promise<{ documentId: string | null; status: string | null }>;
 }
 
 export const IMAGE_POINTER_STORE = Symbol('IMAGE_POINTER_STORE');
@@ -254,7 +263,7 @@ function editsAnyonesPicture(p: Principal | undefined): boolean {
   return p?.grants.get('profile.avatar.write') === 'all';
 }
 
-function assertStaff(p: Principal | undefined): void {
+function assertStaff(p: Principal | undefined): asserts p is Principal {
   if (p?.orgKind !== 'staff') {
     throw new ForbiddenException({
       code: 'forbidden',
@@ -285,6 +294,29 @@ const pointerColumn = {
   },
 } as const;
 
+/** The status of the document's newest version, or null when it has none. */
+async function newestStatus(
+  tx: DbTransaction,
+  scope: TxScope,
+  documentId: string,
+): Promise<string | null> {
+  const [newest] = await tx
+    .select({ status: documentVersions.status, sha256: documentVersions.sha256 })
+    .from(documentVersions)
+    .where(
+      and(
+        eq(documentVersions.tenantId, scope.tenantId),
+        eq(documentVersions.documentId, documentId),
+      ),
+    )
+    .orderBy(desc(documentVersions.version))
+    .limit(1);
+  if (newest === undefined) return null;
+  // A quarantined version with no sha256 is a failed write (EF3): its bytes never arrived, so it is not usable.
+  const received = newest.status !== 'quarantined' || newest.sha256 !== null;
+  return received ? newest.status : 'awaiting_content';
+}
+
 /** The database store: users, customers and vendors are tenant-wide, so the owner row is found by tenant and id. */
 export function drizzleImagePointers(): ImagePointerStore {
   return {
@@ -307,21 +339,7 @@ export function drizzleImagePointers(): ImagePointerStore {
         .limit(1)
         .for('update');
       if (doc === undefined) return undefined;
-      const [newest] = await tx
-        .select({ status: documentVersions.status, sha256: documentVersions.sha256 })
-        .from(documentVersions)
-        .where(
-          and(
-            eq(documentVersions.tenantId, scope.tenantId),
-            eq(documentVersions.documentId, documentId),
-          ),
-        )
-        .orderBy(desc(documentVersions.version))
-        .limit(1);
-      // A quarantined version with no sha256 is a failed write (EF3): its bytes never arrived, so it is not usable.
-      if (newest === undefined) return { ...doc, status: null };
-      const received = newest.status !== 'quarantined' || newest.sha256 !== null;
-      return { ...doc, status: received ? newest.status : 'awaiting_content' };
+      return { ...doc, status: await newestStatus(tx, scope, documentId) };
     },
     readPointer: async (tx, scope, ownerType, ownerId) => {
       const p = pointerColumn[ownerType];
@@ -332,6 +350,20 @@ export function drizzleImagePointers(): ImagePointerStore {
         .limit(1)
         .for('update');
       return row;
+    },
+    readPicture: async (tx, scope, userId) => {
+      const [row] = await tx
+        .select({ documentId: users.avatarDocumentId, removedAt: documents.removedAt })
+        .from(users)
+        .leftJoin(
+          documents,
+          and(eq(documents.tenantId, users.tenantId), eq(documents.id, users.avatarDocumentId)),
+        )
+        .where(and(eq(users.tenantId, scope.tenantId), eq(users.id, userId)))
+        .limit(1);
+      const documentId = row?.documentId ?? null;
+      if (documentId === null || row?.removedAt !== null) return { documentId, status: null };
+      return { documentId, status: await newestStatus(tx, scope, documentId) };
     },
     writePointer: async (tx, scope, ownerType, ownerId, documentId) => {
       // One branch per table: drizzle's update() needs the concrete table to type the set().
@@ -371,6 +403,28 @@ export class ImagesService {
   async open(caller: ImageCaller, documentId: string, ifNoneMatch?: string): Promise<ImageHandle> {
     assertStaff(caller.principal);
     return await this.documents.openImage(caller.scope, documentId, ifNoneMatch);
+  }
+
+  /** The caller's own picture and what they may do with it, for `GET /v1/me/profile`. Staff only. */
+  async ownPicture(
+    caller: ImageCaller,
+  ): Promise<{ documentId: string | null; rule: OwnPictureRule }> {
+    assertStaff(caller.principal);
+    const { scope } = caller;
+    const { userId } = caller.principal;
+    return await withTx(
+      this.db,
+      scope,
+      caller.actor,
+      async (tx) => {
+        const { value: selfEdit } = await readSetting(tx, scope, 'users.self_profile_edit');
+        const { documentId, status } = await this.store.readPicture(tx, scope, userId);
+        const usable = status !== null && USABLE_STATUSES.has(status);
+        const rule = ownPictureRule(selfEdit, editsAnyonesPicture(caller.principal), usable);
+        return { documentId, rule };
+      },
+      READ_ONLY,
+    );
   }
 
   /**
