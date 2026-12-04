@@ -1080,7 +1080,8 @@ describe('POST /v1/images/:ownerType/:ownerId', () => {
 });
 
 describe('own picture while people may not change it (PROD-U34, users.self_profile_edit off)', () => {
-  // The setting is per entity: switched off on the second entity only, so the other cases keep the default.
+  // One value per tenant, on its default entity (F4): off there, and on in the second entity the person acts in, which
+  // must not matter. Switched back on after, so the other cases keep the default.
   let person: Tenant;
   const asPerson = () => staff(person, 'sales', entityA2);
   const lockedCode = (call: Promise<unknown>) =>
@@ -1092,13 +1093,18 @@ describe('own picture while people may not change it (PROD-U34, users.self_profi
           : String(e),
     );
 
-  beforeAll(async () => {
-    await withTx(
-      db,
-      { tenantId: a.tenantId, organizationId: entityA2 },
-      systemActor('test'),
-      (tx) => settings.set(tx, 'users.self_profile_edit', false),
+  const setSelfEdit = (organizationId: string, value: boolean) =>
+    withTx(db, { tenantId: a.tenantId, organizationId }, systemActor('test'), (tx) =>
+      settings.set(tx, 'users.self_profile_edit', value),
     );
+
+  beforeAll(async () => {
+    await setSelfEdit(a.organizationId, false);
+    await setSelfEdit(entityA2, true);
+  });
+
+  afterAll(async () => {
+    await setSelfEdit(a.organizationId, true);
   });
 
   beforeEach(async () => {
@@ -1162,9 +1168,9 @@ describe('own picture while people may not change it (PROD-U34, users.self_profi
     await expect(mine()).resolves.toEqual({ documentId: first.documentId, rule: 'add_once' });
     const founder = staff({ ...a, userId: person.userId }, 'founder', entityA2);
     await expect(images.ownPicture(callerOf(founder))).resolves.toMatchObject({ rule: 'editable' });
-    const elsewhere = staff(person, 'sales');
-    await expect(images.ownPicture(callerOf(elsewhere))).resolves.toMatchObject({
-      rule: 'editable',
+    const inDefaultEntity = staff(person, 'sales');
+    await expect(images.ownPicture(callerOf(inDefaultEntity))).resolves.toMatchObject({
+      rule: 'add_once',
     });
   });
 

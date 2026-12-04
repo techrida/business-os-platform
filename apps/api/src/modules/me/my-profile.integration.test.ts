@@ -11,7 +11,9 @@ import {
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
-import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { randomUUID } from 'node:crypto';
+
+import { createStaffUser, createTenantWithEntity, organizations } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -120,8 +122,8 @@ const failure = (call: Promise<unknown>) =>
         : String(e),
   );
 
-async function setSelfEdit(value: boolean): Promise<void> {
-  await withTx(db, t, systemActor('test'), (tx) =>
+async function setSelfEdit(value: boolean, organizationId = t.organizationId): Promise<void> {
+  await withTx(db, { ...t, organizationId }, systemActor('test'), (tx) =>
     new SettingsService(db).set(tx, 'users.self_profile_edit', value),
   );
 }
@@ -329,6 +331,34 @@ describe('PUT /v1/me/profile/name', () => {
         ),
       ),
     ).toBe('403 forbidden');
+    expect(zitadel.writes).toEqual([]);
+  });
+});
+
+describe('users.self_profile_edit has one value per tenant (F4)', () => {
+  it('off on the default entity locks the name for a caller acting in another entity where it is on', async () => {
+    const second = randomUUID();
+    await withTx(db, { ...t, organizationId: second }, systemActor('test'), (tx) =>
+      tx.insert(organizations).values({
+        id: second,
+        tenantId: t.tenantId,
+        organizationId: second,
+        code: 'MP2',
+        name: 'Second entity',
+        legalName: 'Second entity',
+      }),
+    );
+    await setSelfEdit(true, second);
+    await setSelfEdit(false);
+    const inSecond = { ...staff(), organizationId: second };
+    await expect(asCaller(inSecond, () => service.get())).resolves.toMatchObject({
+      canEditName: false,
+    });
+    expect(
+      await failure(
+        asCaller(inSecond, () => service.updateName({ givenName: 'Penny', familyName: 'Pincher' })),
+      ),
+    ).toBe('403 profile_locked');
     expect(zitadel.writes).toEqual([]);
   });
 });
