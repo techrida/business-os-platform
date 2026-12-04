@@ -308,6 +308,7 @@ describe('lifecycleAction', () => {
       'archive',
       KEY,
       'Test vendor made by mistake',
+      'pending_kyc',
     );
   });
 

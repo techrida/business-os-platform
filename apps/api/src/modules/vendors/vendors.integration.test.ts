@@ -1380,8 +1380,7 @@ describe('discard a vendor that never finished KYB (PROD-U39)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.status).toBe('archived');
     const after = await caseOf(v.id);
-    expect(after).toMatchObject({ id: before!.id, status: 'withdrawn' });
-    expect(after?.reason).toContain('Test vendor made by mistake');
+    expect(after).toMatchObject({ id: before!.id, status: 'withdrawn', reason: before!.reason });
     // The uploaded files stay on the case (retention): nothing on the checklist is emptied.
     expect(after?.checklist).toEqual(before?.checklist);
     expect(await auditRows(before!.id, 'verification.withdrawn')).toEqual([
@@ -1390,6 +1389,65 @@ describe('discard a vendor that never finished KYB (PROD-U39)', () => {
         after: expect.objectContaining({ status: 'withdrawn' }),
       }),
     ]);
+    const [withdrawn] = await rowOf<{ meta: Record<string, unknown> }>(
+      `SELECT meta FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_id = $2 AND action = 'verification.withdrawn'`,
+      [tenantId, before!.id],
+    );
+    expect(withdrawn?.meta).toMatchObject({ reason: 'Test vendor made by mistake' });
+  });
+
+  it("keeps a rejected case's reviewer note when it is withdrawn; the discard reason is in the audit", async () => {
+    const v = await pendingKyc();
+    await ownerTx(async (client) => {
+      await client.query(
+        `UPDATE app.verification_cases
+            SET status = 'rejected', submitted_by_user_id = $3, submitted_at = now(),
+                reviewer_user_id = $4, decided_at = now(), reason = 'PAN certificate is unreadable'
+          WHERE tenant_id = $1 AND party_id = $2`,
+        [tenantId, v.id, U.accountant, U.founder],
+      );
+    });
+    expect((await discard(v.id)).status).toBe(200);
+    expect(await caseOf(v.id)).toMatchObject({
+      status: 'withdrawn',
+      reason: 'PAN certificate is unreadable',
+    });
+  });
+
+  it('refuses a stale Discard dialog: the status it was drawn for must still hold (409, nothing changed)', async () => {
+    const v = await newVendor();
+    const res = await discard(v.id, { reason: 'mistake', expectedStatus: 'pending_kyc' });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe('conflict');
+    expect(await vendorStatus(v.id)).toBe('draft');
+    expect((await discard(v.id, { reason: 'mistake', expectedStatus: 'draft' })).status).toBe(200);
+  });
+
+  it('opens no KYB case for a vendor whose discard commits while the case is being opened', async () => {
+    const v = await newVendor();
+    const superPool = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    const client = await superPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SET LOCAL session_replication_role = replica`);
+      await client.query('SELECT id FROM app.vendors WHERE id = $1 FOR UPDATE', [v.id]);
+      await client.query(`UPDATE app.vendors SET status = 'archived' WHERE id = $1`, [v.id]);
+      as('procurement', 'procurement');
+      const opening = api()
+        .post('/v1/verification-cases')
+        .set(idem())
+        .send({ partyId: v.id })
+        .then((r) => r);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await client.query('COMMIT');
+      const res = await opening;
+      expect(res.status, JSON.stringify(res.body)).toBe(404);
+    } finally {
+      client.release();
+      await superPool.end();
+    }
+    expect(await caseOf(v.id)).toBeUndefined();
   });
 
   it('withdraws a submitted KYB case too, so no reviewer is left deciding it', async () => {
