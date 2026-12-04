@@ -62,6 +62,20 @@ describe('saveSettingsPageAction', () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
+  it('saves the profile toggle switched off as false on the Users section', async () => {
+    const founder = session(['founder']);
+    getSession.mockResolvedValue(founder);
+    const result = await saveSettingsPageAction('users', [
+      {
+        key: 'users.self_profile_edit',
+        value: { kind: 'boolean', value: false },
+        expectedVersion: null,
+      },
+    ]);
+    expect(result.status).toBe('ok');
+    expect(putSetting).toHaveBeenCalledWith(founder, 'users.self_profile_edit', false, null);
+  });
+
   it('refuses a version below 1 before writing anything', async () => {
     getSession.mockResolvedValue(session(['founder']));
     putSetting.mockReset();
