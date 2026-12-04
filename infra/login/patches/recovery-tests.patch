@@ -280,7 +280,7 @@ index 0000000..a4038a7
 +  });
 +});
 diff --git a/apps/login/src/components/login-passkey.test.tsx b/apps/login/src/components/login-passkey.test.tsx
-index d813e8a..312d75c 100644
+index d813e8a..495c91a 100644
 --- a/apps/login/src/components/login-passkey.test.tsx
 +++ b/apps/login/src/components/login-passkey.test.tsx
 @@ -21,6 +21,10 @@ vi.mock("@/lib/actions/session", () => ({
@@ -552,7 +552,7 @@ index d813e8a..312d75c 100644
  
        await waitFor(() => {
          expect(within(container).getByText("Verification failed")).toBeInTheDocument();
-@@ -774,13 +786,420 @@ describe("LoginPasskey Component", () => {
+@@ -774,13 +786,421 @@ describe("LoginPasskey Component", () => {
      });
    });
  
@@ -649,7 +649,8 @@ index d813e8a..312d75c 100644
 +      }
 +    });
 +
-+    test("hides Use password instead when the login policy does not allow passwords", async () => {
++    // Review round 1: a password set by email would be refused at sign-in, so Forgot hides too.
++    test("hides both links when the login policy does not allow passwords", async () => {
 +      holdPrompt();
 +
 +      const { container } = renderWithIntl(
@@ -661,7 +662,7 @@ index d813e8a..312d75c 100644
 +
 +      expect(within(container).queryByRole("button", { name: "Use password instead" })).toBeNull();
 +      expect(within(container).queryByTestId("password-button")).toBeNull();
-+      expect(within(container).getByRole("button", { name: "Forgot password?" })).toBeInTheDocument();
++      expect(within(container).queryByRole("button", { name: "Forgot password?" })).toBeNull();
 +    });
 +
 +    test("hides Forgot password? when the login policy hides password reset", async () => {
@@ -974,7 +975,7 @@ index d813e8a..312d75c 100644
  
        await waitFor(() => {
          expect(mockUpdateSession).toHaveBeenCalledTimes(1);
-@@ -789,7 +1208,7 @@ describe("LoginPasskey Component", () => {
+@@ -789,7 +1209,7 @@ describe("LoginPasskey Component", () => {
        // Rerender the component
        rerender(
          <NextIntlClientProvider locale="en" messages={messages}>
