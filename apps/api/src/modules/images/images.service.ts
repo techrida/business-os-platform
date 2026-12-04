@@ -6,9 +6,11 @@
 //   customer_logo -> app.customers.logo_document_id
 //   vendor_logo   -> app.vendors.logo_document_id
 // Serves the NFRs:
-// - "deny by default": only staff read or write here; changing a pointer needs the owner type's upload grant on the
-//   owner's ref (DocumentsService.assertCanManage, the check uploads use: 404 for an owner outside the scope, 403
-//   without the grant), and the new document must be a live image of exactly that owner (404 otherwise);
+// - "deny by default": only staff read or write here, except that a customer or vendor user reads and changes their
+//   own picture (PROD-U45: they open only the picture their own pointer names, 404 for anything else, and anything
+//   but their own picture is the 403 a non-staff caller always got); changing a pointer needs the owner type's upload
+//   grant on the owner's ref (DocumentsService.assertCanManage, the check uploads use: 404 for an owner outside the
+//   scope, 403 without the grant), and the new document must be a live image of exactly that owner (404 otherwise);
 // - "every change is audited and nothing is lost": the pointer moves, the previous image is soft-removed
 //   (DocumentsService.removeInTransaction) and `image.set` / `image.removed` is recorded, all in one transaction.
 //   This is the only way a picture is removed: DELETE /v1/documents/:id refuses one with 409, so no pointer is left
@@ -264,14 +266,21 @@ function editsAnyonesPicture(p: Principal | undefined): boolean {
   return p?.grants.get('profile.avatar.write') === 'all';
 }
 
+const forbidden = () =>
+  new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
+
 function assertStaff(p: Principal | undefined): asserts p is Principal {
-  if (p?.orgKind !== 'staff') {
-    throw new ForbiddenException({
-      code: 'forbidden',
-      message: 'Forbidden',
-      reason: 'no_permission',
-    });
-  }
+  if (p?.orgKind !== 'staff') throw forbidden();
+}
+
+/** Staff on any owner; a customer or vendor user only on their own picture (PROD-U45). */
+function assertStaffOrOwnPicture(
+  p: Principal | undefined,
+  ownerType: string,
+  ownerId: string,
+): asserts p is Principal {
+  if (p !== undefined && ownerType === 'user_avatar' && ownerId === p.userId) return;
+  assertStaff(p);
 }
 
 const pointerColumn = {
@@ -400,17 +409,32 @@ export class ImagesService {
     @Inject(IMAGE_POINTER_STORE) private readonly store: ImagePointerStore,
   ) {}
 
-  /** A clean image of the tenant (and entity) for any signed-in staff principal; every refusal is one 404. */
+  /**
+   * A clean image of the tenant (and entity) for any signed-in staff principal, and for a customer or vendor user only
+   * the picture their own pointer names; every refusal is one 404.
+   */
   async open(caller: ImageCaller, documentId: string, ifNoneMatch?: string): Promise<ImageHandle> {
-    assertStaff(caller.principal);
+    const p = caller.principal;
+    if (p !== undefined && p.orgKind !== 'staff') {
+      const own = await withTx(
+        this.db,
+        caller.scope,
+        caller.actor,
+        (tx) => this.store.readPicture(tx, caller.scope, p.userId),
+        READ_ONLY,
+      );
+      if (own.documentId !== documentId) throw new NotFoundException(IMAGE_NOT_FOUND);
+    } else {
+      assertStaff(p);
+    }
     return await this.documents.openImage(caller.scope, documentId, ifNoneMatch);
   }
 
-  /** The caller's own picture and what they may do with it, for `GET /v1/me/profile`. Staff only. */
+  /** The caller's own picture and what they may do with it, for `GET /v1/me/profile`. */
   async ownPicture(
     caller: ImageCaller,
   ): Promise<{ documentId: string | null; rule: OwnPictureRule }> {
-    assertStaff(caller.principal);
+    if (caller.principal === undefined) throw forbidden();
     const { scope } = caller;
     const { userId } = caller.principal;
     return await withTx(
@@ -431,9 +455,9 @@ export class ImagesService {
   /**
    * Makes `body.documentId` the owner's current image, or removes it when null. Returns the pointer after the call.
    * 404: unknown owner type, malformed or unknown owner, or a document that is not a live image of exactly this owner.
-   * 403: not staff, or no upload grant on the owner. 409: the image's newest version is not `quarantined` or `clean`
-   * (refused, infected, still waiting for its bytes, or its scan failed), checked even when it is already the current
-   * one. 400: a bad body.
+   * 403: not staff (unless it is the caller's own picture), or no upload grant on the owner. 409: the image's newest
+   * version is not `quarantined` or `clean` (refused, infected, still waiting for its bytes, or its scan failed),
+   * checked even when it is already the current one. 400: a bad body.
    */
   async set(
     caller: ImageCaller,
@@ -441,7 +465,7 @@ export class ImagesService {
     ownerId: string,
     body: unknown,
   ): Promise<{ documentId: string | null }> {
-    assertStaff(caller.principal);
+    assertStaffOrOwnPicture(caller.principal, ownerType, ownerId);
     if (!isImageOwnerType(ownerType) || !Guid.safeParse(ownerId).success) {
       throw new NotFoundException(OWNER_NOT_FOUND);
     }
@@ -489,9 +513,9 @@ export class ImagesService {
   /**
    * Uploads an image and makes it the owner's current one, in one request: the route a caller with the owner's grant
    * (`profile.avatar.write`, `customer.write`, ...) but without `documents.upload` uses. Checks in this order, all
-   * before a byte of the body is read: 403 not staff; 404 unknown owner type or malformed owner id; the owner's
-   * upload check (404 / 403); 415 a Content-Type outside PNG, JPEG, WebP; 400 a missing or bad `x-file-name`; 413 a
-   * Content-Length over the image cap. Then the body is read with a counting cap (413), stored and scanned
+   * before a byte of the body is read: 403 not staff (unless it is the caller's own picture); 404 unknown owner type
+   * or malformed owner id; the owner's upload check (404 / 403); 415 a Content-Type outside PNG, JPEG, WebP; 400 a
+   * missing or bad `x-file-name`; 413 a Content-Length over the image cap. Then the body is read with a counting cap (413), stored and scanned
    * (DocumentsService.createAndReceiveUpload), and the pointer moves (`set`). If the pointer move fails, the new
    * document is removed (DocumentsService.removeManagedImage, best effort) and that error is thrown.
    */
@@ -501,7 +525,7 @@ export class ImagesService {
     req: ImageUploadRequest,
     who: ImageCaller,
   ): Promise<{ documentId: string }> {
-    assertStaff(who.principal);
+    assertStaffOrOwnPicture(who.principal, ownerType, ownerId);
     if (!isImageOwnerType(ownerType) || !Guid.safeParse(ownerId).success) {
       throw new NotFoundException(OWNER_NOT_FOUND);
     }
