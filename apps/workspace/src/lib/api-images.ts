@@ -1,6 +1,11 @@
 import 'server-only';
 
-import type { ImageOwnerType, SetImageBody } from '@bos/contracts';
+import {
+  ErrorBodySchema,
+  type ImageOwnerType,
+  MY_PROFILE_ERROR_CODES,
+  type SetImageBody,
+} from '@bos/contracts';
 
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
@@ -16,15 +21,18 @@ const seg = (id: string): string => encodeURIComponent(id);
 
 /**
  * A failure a route can show as is: `message` is written for the person uploading, `status` is the HTTP status
- * to answer with. It never carries the API's body, so no server detail reaches the browser.
+ * to answer with. It never carries the API's body, so no server detail reaches the browser; only a profile code the
+ * screen acts on (`profile_locked`), the same set `lib/api-me.ts` passes on.
  */
 export class ImageError extends Error {
   readonly status: number;
+  readonly code: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: string | null = null) {
     super(message);
     this.name = 'ImageError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -40,19 +48,37 @@ const MESSAGES: Readonly<Record<number, string>> = {
  * Maps a picture-related API failure to an `ImageError`. Statuses outside the list stay as they were (an
  * `ApiError` or a network error), so the usual `errorResponse` handling (sign in again, API down) still applies.
  */
+const PROFILE_CODES = new Set<string>(Object.values(MY_PROFILE_ERROR_CODES));
+/** All `failed` keeps of an API error body. */
+type KeptCode = { code: string };
+const PROFILE_LOCKED = 'Your organisation does not let people change their name or picture.';
+
 function toImageError(err: unknown): unknown {
   if (err instanceof ApiError) {
     const message = MESSAGES[err.status];
-    if (message !== undefined) return new ImageError(err.status, message);
+    if (message !== undefined) {
+      const code = (err.body as KeptCode | undefined)?.code ?? null;
+      const words = code === MY_PROFILE_ERROR_CODES.profileLocked ? PROFILE_LOCKED : message;
+      return new ImageError(err.status, words, code);
+    }
   }
   return err;
 }
 
 async function failed(res: Response, label: string): Promise<ApiError> {
-  // Read the (small, JSON) error body so the connection is released; it is never put in the error. Awaiting
-  // `body.cancel()` here never settles on a keep-alive response in this runtime, which hung every 404.
-  await res.arrayBuffer().catch(() => undefined);
-  return new ApiError(res.status, `${label} failed with ${res.status}`);
+  // Read the (small, JSON) error body so the connection is released. Only a known profile code is kept from it, as
+  // the error's body; the rest never enters the error. Awaiting `body.cancel()` here never settles on a keep-alive
+  // response in this runtime, which hung every 404.
+  const text = await res.text().catch(() => '');
+  let code: string | null = null;
+  try {
+    const parsed = ErrorBodySchema.safeParse(JSON.parse(text));
+    if (parsed.success && PROFILE_CODES.has(parsed.data.error.code)) code = parsed.data.error.code;
+  } catch {
+    // Not JSON: no code.
+  }
+  const kept: KeptCode | undefined = code === null ? undefined : { code };
+  return new ApiError(res.status, `${label} failed with ${res.status}`, kept);
 }
 
 /** `PUT /v1/images/:ownerType/:ownerId`: make a document the record's current picture, or null to remove it. */

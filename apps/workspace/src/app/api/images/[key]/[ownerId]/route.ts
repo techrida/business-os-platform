@@ -23,8 +23,8 @@ const MAX_BODY = IMAGE_MAX_BYTES + MULTIPART_OVERHEAD;
 const TOO_LARGE = 'The picture is too large. Use one up to 512 KB.';
 const WRONG_TYPE = 'Only PNG, JPEG or WebP pictures can be used.';
 
-const fail = (status: number, message: string): Response =>
-  jsonResponse({ error: { message } }, status);
+const fail = (status: number, message: string, code: string | null = null): Response =>
+  jsonResponse({ error: code === null ? { message } : { code, message } }, status);
 
 /**
  * `/api/images/:ownerType/:ownerId`: set (POST) or remove (DELETE) the picture of a record: `entity_logo`,
@@ -51,7 +51,7 @@ async function gate(
 }
 
 function failure(err: unknown, context: 'upload' | 'remove'): Response {
-  if (err instanceof ImageError) return fail(err.status, err.message);
+  if (err instanceof ImageError) return fail(err.status, err.message, err.code);
   return errorResponse(err, context);
 }
 
