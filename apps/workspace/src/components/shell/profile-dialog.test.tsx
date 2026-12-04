@@ -166,6 +166,33 @@ describe('ProfileDialog header', () => {
     );
   });
 
+  it.each([
+    ['editable', 'stacked'],
+    ['add_once', 'stacked'],
+    ['fixed', 'beside'],
+  ] as const)(
+    'keeps a %s picture out of the name and role block, on its own row while it can change',
+    async (picture, layout) => {
+      await open({ picture, ...(picture === 'add_once' ? { avatarDocumentId: null } : {}) });
+      const header = dialog().querySelector<HTMLElement>('section[aria-label="Picture and name"]');
+      const upload = header?.querySelector('[data-testid="image-upload"]');
+      const role = Array.from(header?.querySelectorAll('p') ?? []).find(
+        (p) => p.textContent === 'Finance, Project Manager',
+      );
+      const identity = role?.parentElement;
+      expect(upload).toBeTruthy();
+      expect(identity?.textContent).toContain('Rich Moneyworth');
+      // The upload box never sits inside, or between, the name and the role.
+      expect(identity?.contains(upload ?? null)).toBe(false);
+      // The picture comes first, then the name and role.
+      expect(
+        upload!.compareDocumentPosition(identity!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      // An upload box is too wide to sit beside the name, so it takes its own row (profile-dialog.module.css).
+      expect(header?.dataset.layout).toBe(layout);
+    },
+  );
+
   it('edits the name in place and saves both parts', async () => {
     await open();
     await click(button('Edit name'));
