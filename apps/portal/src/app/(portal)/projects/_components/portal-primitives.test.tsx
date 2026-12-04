@@ -362,3 +362,39 @@ it('keeps sign-off closed while the evidence is processing and opens it once the
   );
   expect(onSignedOff).toHaveBeenCalled();
 });
+
+it.each([
+  [
+    'the file is no longer found',
+    () => Response.json({ error: 'Not found.' }, { status: 404 }),
+    500,
+  ],
+  [
+    'the scan runs past two minutes',
+    () => Response.json({ ...uploaded, status: 'quarantined' }),
+    122_000,
+  ],
+] as const)('asks for a new upload when %s', async (_case, answer, wait) => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(() => Promise.resolve(answer()));
+  const onChange = vi.fn();
+  await render(
+    <DirectFileUpload
+      projectId={projectId}
+      label="Evidence"
+      endpoint="/api/proof"
+      files={[{ ...uploaded, status: 'quarantined' }]}
+      onChange={onChange}
+    />,
+  );
+  for (let elapsed = 0; elapsed < wait; elapsed += 500)
+    await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    'We could not finish checking receipt.pdf. Remove it and upload it again.',
+  );
+  expect(host.textContent).toContain('Processing');
+  expect(onChange).not.toHaveBeenCalled();
+  const calls = fetchMock.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(fetchMock).toHaveBeenCalledTimes(calls);
+});
