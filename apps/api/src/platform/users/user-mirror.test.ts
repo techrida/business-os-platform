@@ -1674,6 +1674,23 @@ describe('A close the system makes signs the person out of every workspace and p
     expect(signOuts.signedOut).toEqual([]);
   });
 
+  it('a reconcile pass that finds a missing person locked after failed sign-ins records the timed lock and signs nobody out', async () => {
+    zitadel.users.set(
+      'z1',
+      zUser('z1', { status: 'inactive', locked: true, changedAt: new Date(Date.now() - 60_000) }),
+    );
+    zitadel.hiddenFromList.add('z1');
+    zitadel.users.set('live', zUser('live'));
+
+    await mirror.reconcile();
+
+    expect(store.users.find((u) => u.zitadelUserId === 'z1')).toMatchObject({
+      status: 'inactive',
+      lockReason: 'failed_sign_ins',
+    });
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
   it('a failed sign-out still writes the close; the API already refuses the person', async () => {
     signOuts.failNext = new Error('valkey down');
     zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
