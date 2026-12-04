@@ -14,6 +14,7 @@ import {
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -121,6 +122,12 @@ async function setSelfEdit(value: boolean): Promise<void> {
   );
 }
 
+async function setDisplayName(name: string): Promise<void> {
+  await withTx(db, t, systemActor('test'), (tx) =>
+    tx.execute(sql`UPDATE app.users SET display_name = ${name} WHERE id = ${userId}`),
+  );
+}
+
 async function displayNameOf(id: string): Promise<string | null> {
   const { rows } = await ownerPool.query<{ display_name: string | null }>(
     'SELECT display_name FROM app.users WHERE id = $1',
@@ -161,10 +168,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   ({ userId } = await createStaffUser(appPool, { ...t }));
-  await ownerPool.query(
-    `UPDATE app.users SET display_name = 'Rich Moneyworth', zitadel_user_id = $2 WHERE id = $1`,
-    [userId, `${ZITADEL_ID}-${userId}`],
-  );
+  await setDisplayName('Rich Moneyworth');
   zitadel.name = { givenName: 'Rich', familyName: 'Moneyworth', displayName: 'Rich Moneyworth' };
   zitadel.failRead = null;
   zitadel.failWrite = null;
@@ -196,10 +200,7 @@ describe('GET /v1/me/profile', () => {
   });
 
   it('splits the shown name (first word, the rest) when ZITADEL cannot answer', async () => {
-    await ownerPool.query(
-      `UPDATE app.users SET display_name = 'Rich  Van Moneyworth' WHERE id = $1`,
-      [userId],
-    );
+    await setDisplayName('Rich  Van Moneyworth');
     for (const error of [
       new ZitadelNotConfiguredError(),
       new ZitadelHttpError('/x', 503, 'down'),
