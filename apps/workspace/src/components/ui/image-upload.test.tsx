@@ -202,17 +202,16 @@ describe('ImageUpload', () => {
     expect(byName('Close')).toBeTruthy();
   });
 
-  it('add only offers an upload while there is no picture, and nothing to change once there is one', async () => {
+  it("add only offers an upload and never a removal; whether a picture may still be added is the caller's rule", async () => {
     mounted = await mountForm(picker({ imageDocumentId: null, addOnly: true }));
     expect(document.querySelector('input[type="file"]')).not.toBeNull();
     await mounted.unmount();
 
+    // A picture whose scan was refused still has a document id, while the API still says it may be added: the
+    // upload stays open. Locking it once set is the caller's `readOnly`, from the API's rule.
     mounted = await mountForm(picker({ addOnly: true }));
-    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(document.querySelector('input[type="file"]')).not.toBeNull();
     expect(() => byName('Remove Ada Lovelace picture')).toThrow();
-    await click(byName('View Ada Lovelace picture'));
-    expect(() => byName('Replace')).toThrow();
-    expect(byName('Close')).toBeTruthy();
   });
 
   it('opens the preview with Replace and Close in the footer', async () => {
