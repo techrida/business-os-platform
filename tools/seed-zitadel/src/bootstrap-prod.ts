@@ -25,6 +25,7 @@ import {
   LOADTEST_USER,
   PORTAL_APP_NAME,
   PORTAL_ENV_FILE,
+  WORKSPACE_ENV_FILE,
   PROVISIONER_IAM_ROLES,
   PROVISIONER_PAT_LIFETIME_MS,
   PROVISIONER_ROLES,
@@ -40,6 +41,7 @@ import {
   type TenancyStore,
 } from './index.js';
 import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
+import { ensureClientSecret } from './oidc-client-secret.js';
 import {
   APP_NAME,
   EXTRA_CUSTOMERS,
@@ -137,6 +139,8 @@ export type ProdApi = Pick<
   | 'addProjectRole'
   | 'findOidcApp'
   | 'createOidcApp'
+  | 'generateOidcClientSecret'
+  | 'setOidcAppSecretBasic'
   | 'setOidcAppRedirects'
   | 'findUser'
   | 'createHumanUser'
@@ -609,10 +613,27 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     }
   }
 
-  // --- The workspace and portal OIDC apps (public PKCE clients, JWT access tokens). ---
-  const ensureApp = async (name: string, origin: string): Promise<AppInfo> => {
+  // --- The workspace and portal OIDC apps (confidential PKCE clients, JWT access tokens). Each app's client secret
+  // goes to the env file only its BFF reads; `extraEnv` is what else that file holds. ---
+  const ensureApp = async (
+    name: string,
+    origin: string,
+    envFile: string,
+    extraEnv: (app: AppInfo) => Record<string, string>,
+  ): Promise<AppInfo> => {
     const redirectUri = `${origin}/auth/callback`;
     const postLogoutUri = `${origin}/`;
+    const saved = parseEnv(await files.read(envFile))['OIDC_CLIENT_SECRET'];
+    const secretFile = (app: AppInfo) => ({
+      saved,
+      save: async (secret: string) => {
+        if (
+          await files.write(envFile, renderEnv({ ...extraEnv(app), OIDC_CLIENT_SECRET: secret }))
+        ) {
+          changed(`wrote ${envFile}`);
+        }
+      },
+    });
     const app = await api.findOidcApp(projectId, name);
     if (!app) {
       const created = await api.createOidcApp(projectId, {
@@ -622,6 +643,14 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
         developmentMode: false,
       });
       changed(`created OIDC app "${name}"`);
+      await ensureClientSecret({
+        api,
+        projectId,
+        name,
+        app: created,
+        ...secretFile(created),
+        changed,
+      });
       return created;
     }
     if (app.accessTokenType !== 'OIDC_TOKEN_TYPE_JWT') {
@@ -646,10 +675,21 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
         `set OIDC app "${name}" to the redirect URIs of ${origin} only, development mode off`,
       );
     }
+    await ensureClientSecret({ api, projectId, name, app, ...secretFile(app), changed });
     return app;
   };
-  const workspaceApp = await ensureApp(APP_NAME, deps.workspaceUrl.replace(/\/+$/, ''));
-  const portalApp = await ensureApp(PORTAL_APP_NAME, deps.portalUrl.replace(/\/+$/, ''));
+  const workspaceApp = await ensureApp(
+    APP_NAME,
+    deps.workspaceUrl.replace(/\/+$/, ''),
+    WORKSPACE_ENV_FILE,
+    () => ({}),
+  );
+  const portalApp = await ensureApp(
+    PORTAL_APP_NAME,
+    deps.portalUrl.replace(/\/+$/, ''),
+    PORTAL_ENV_FILE,
+    (app) => ({ OIDC_CLIENT_ID: app.clientId }),
+  );
 
   const ensureAuthorization = async (userId: string, roleKeys: string[], label: string) => {
     const existing = await api.findAuthorization(userId, projectId);
@@ -859,9 +899,6 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     ZITADEL_STAFF_ORG_ID: staffOrgId,
   };
   if (await files.write('zitadel.env', renderEnv(zitadelEnv))) changed('wrote zitadel.env');
-  if (await files.write(PORTAL_ENV_FILE, renderEnv({ OIDC_CLIENT_ID: portalApp.clientId }))) {
-    changed(`wrote ${PORTAL_ENV_FILE}`);
-  }
 
   // --- Postgres: the entity and the staff IdP org, then the kernel rows. No dev parties, no dev people. ---
   const tenancy: TenancySeed = {

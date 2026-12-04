@@ -123,6 +123,9 @@ class FakeZitadel implements SeedApi {
   private readonly grants = new Map<string, string[]>(); // org id -> roles
   /** OIDC apps by name, with the spec they were created from. Client ids count up from client-1. */
   readonly apps = new Map<string, AppInfo & { spec: OidcAppSpec }>();
+  /** The secret ZITADEL holds for each app id (the last one created or generated). */
+  readonly appSecrets = new Map<string, string>();
+  secretsGenerated = 0;
   /** Every setOidcAppRedirects call, so a test can see the full lists the seed sent. */
   readonly redirectUpdates: { appId: string; redirectUris: string[]; postLogout: string[] }[] = [];
   private readonly users = new Map<string, UserInfo & { orgId: string; username: string }>();
@@ -266,23 +269,40 @@ class FakeZitadel implements SeedApi {
         id: app.id,
         clientId: app.clientId,
         accessTokenType: this.appTokenTypes.get(name) ?? this.appTokenType,
+        authMethodType: app.authMethodType,
         redirectUris: [...app.redirectUris],
         postLogoutRedirectUris: [...app.postLogoutRedirectUris],
       },
     );
   }
-  createOidcApp(_p: string, spec: OidcAppSpec): Promise<AppInfo> {
+  createOidcApp(_p: string, spec: OidcAppSpec): Promise<AppInfo & { clientSecret: string }> {
     this.mutate();
+    const n = this.apps.size + 1;
     const app = {
       id: this.id('app'),
-      clientId: `client-${this.apps.size + 1}`,
+      clientId: `client-${n}`,
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
+      authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
       redirectUris: [...spec.redirectUris],
       postLogoutRedirectUris: [...spec.postLogoutRedirectUris],
       spec,
     };
     this.apps.set(spec.name, app);
-    return Promise.resolve(app);
+    this.appSecrets.set(app.id, `app-secret-${n}`);
+    return Promise.resolve({ ...app, clientSecret: `app-secret-${n}` });
+  }
+  generateOidcClientSecret(_p: string, appId: string): Promise<string> {
+    this.mutate();
+    const secret = `regenerated-${(this.secretsGenerated += 1)}`;
+    this.appSecrets.set(appId, secret);
+    return Promise.resolve(secret);
+  }
+  setOidcAppSecretBasic(_p: string, appId: string): Promise<void> {
+    this.mutate();
+    for (const app of this.apps.values()) {
+      if (app.id === appId) app.authMethodType = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+    }
+    return Promise.resolve();
   }
   setOidcAppRedirects(
     _p: string,
@@ -605,8 +625,11 @@ describe('@bos/seed-zitadel', () => {
       'k6.env',
       'personas.json',
       'zitadel-api.env',
+      'zitadel-workspace.env',
       'zitadel.env',
     ]);
+    // The workspace's client secret, in the file only the workspace reads.
+    expect(files.data.get('zitadel-workspace.env')).toBe('OIDC_CLIENT_SECRET=app-secret-1\n');
     expect(files.data.get('zitadel.env')).toContain('OIDC_CLIENT_ID=client-1');
     // zitadel.env is read by the web apps too: ids only, no TOKEN or KEY entry (U1-01).
     for (const key of Object.keys(parseEnv(files.data.get('zitadel.env')))) {
@@ -998,7 +1021,7 @@ describe('@bos/seed-zitadel', () => {
       expect(result.warnings).toEqual([]);
       expect([...api.apps.keys()]).toEqual(['workspace', PORTAL_APP_NAME]);
       const portal = api.apps.get(PORTAL_APP_NAME);
-      // The same createOidcApp as the workspace: public PKCE client, JWT access tokens.
+      // The same createOidcApp as the workspace: confidential PKCE client, JWT access tokens.
       expect(portal?.spec).toEqual({
         name: PORTAL_APP_NAME,
         redirectUris: ['https://portal.localhost/auth/callback'],
@@ -1007,7 +1030,9 @@ describe('@bos/seed-zitadel', () => {
       expect(api.apps.get('workspace')?.spec.redirectUris).toEqual([
         'https://app.localhost/auth/callback',
       ]);
-      expect(files.data.get(PORTAL_ENV_FILE)).toBe('OIDC_CLIENT_ID=client-2\n');
+      expect(files.data.get(PORTAL_ENV_FILE)).toBe(
+        'OIDC_CLIENT_ID=client-2\nOIDC_CLIENT_SECRET=app-secret-2\n',
+      );
       // zitadel.env keeps the workspace client; the API also accepts the portal's tokens.
       const env = parseEnv(files.data.get('zitadel.env'));
       expect(env['OIDC_CLIENT_ID']).toBe('client-1');
@@ -1026,7 +1051,9 @@ describe('@bos/seed-zitadel', () => {
       expect(second.changes).toEqual([]);
       expect(api.mutations).toBe(mutationsAfterFirst);
       expect(api.apps.size).toBe(2);
-      expect(files.data.get(PORTAL_ENV_FILE)).toBe('OIDC_CLIENT_ID=client-2\n');
+      expect(files.data.get(PORTAL_ENV_FILE)).toBe(
+        'OIDC_CLIENT_ID=client-2\nOIDC_CLIENT_SECRET=app-secret-2\n',
+      );
       const env = parseEnv(files.data.get('zitadel.env'));
       expect(env['OIDC_ALLOWED_AZP']).toBe('client-1,client-2,bos-loadtest,bos-loadtest-approver');
     });
@@ -1069,7 +1096,9 @@ describe('@bos/seed-zitadel', () => {
       ]);
       // Still the same app and client: nothing new to write.
       expect(api.apps.size).toBe(2);
-      expect(files.data.get(PORTAL_ENV_FILE)).toBe('OIDC_CLIENT_ID=client-2\n');
+      expect(files.data.get(PORTAL_ENV_FILE)).toBe(
+        'OIDC_CLIENT_ID=client-2\nOIDC_CLIENT_SECRET=app-secret-2\n',
+      );
     });
 
     it('fails when the portal app issues non-JWT tokens', async () => {

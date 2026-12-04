@@ -58,9 +58,12 @@ const client = (transport: Transport): ZitadelClient =>
   new ZitadelClient({ transport, baseUrl: 'https://auth.localhost', projectionWaitMs: 0 });
 
 describe('ZitadelClient request shapes', () => {
-  it('creates the OIDC app as web + code + NONE auth with JWT access tokens and role assertion', async () => {
+  it('creates the OIDC app as a confidential web + code client (secret basic) with JWT access tokens and role assertion', async () => {
     const { transport, calls } = recording({
-      [ENDPOINTS.createApp]: { applicationId: 'a1', oidcConfiguration: { clientId: 'c1' } },
+      [ENDPOINTS.createApp]: {
+        applicationId: 'a1',
+        oidcConfiguration: { clientId: 'c1', clientSecret: 's1' },
+      },
     });
     const app = await client(transport).createOidcApp('p1', {
       name: 'workspace',
@@ -68,12 +71,14 @@ describe('ZitadelClient request shapes', () => {
       postLogoutRedirectUris: ['https://app.localhost/'],
     });
     expect(app.clientId).toBe('c1');
+    expect(app.clientSecret).toBe('s1');
+    expect(app.authMethodType).toBe('OIDC_AUTH_METHOD_TYPE_BASIC');
     expect(calls[0]?.body).toMatchObject({
       projectId: 'p1',
       oidcConfiguration: {
         responseTypes: ['OIDC_RESPONSE_TYPE_CODE'],
         applicationType: 'OIDC_APP_TYPE_WEB',
-        authMethodType: 'OIDC_AUTH_METHOD_TYPE_NONE',
+        authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
         accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
         accessTokenRoleAssertion: true,
         developmentMode: true,
@@ -83,7 +88,10 @@ describe('ZitadelClient request shapes', () => {
 
   it('creates a production OIDC app with development mode off when asked', async () => {
     const { transport, calls } = recording({
-      [ENDPOINTS.createApp]: { applicationId: 'a1', oidcConfiguration: { clientId: 'c1' } },
+      [ENDPOINTS.createApp]: {
+        applicationId: 'a1',
+        oidcConfiguration: { clientId: 'c1', clientSecret: 's1' },
+      },
     });
     await client(transport).createOidcApp('p1', {
       name: 'workspace',
@@ -143,6 +151,7 @@ describe('ZitadelClient request shapes', () => {
       id: 'a2',
       clientId: 'c2',
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
+      authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
       redirectUris: ['https://portal.localhost/auth/callback'],
       postLogoutRedirectUris: ['https://portal.localhost/'],
     });

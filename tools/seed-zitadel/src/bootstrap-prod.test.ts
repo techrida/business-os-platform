@@ -29,6 +29,7 @@ import {
   LOADTEST_USER,
   PORTAL_APP_NAME,
   PORTAL_ENV_FILE,
+  WORKSPACE_ENV_FILE,
   PROVISIONER_IAM_ROLES,
   PROVISIONER_ROLES,
   PROVISIONER_USER,
@@ -228,19 +229,38 @@ class FakeProdZitadel implements ProdApi {
     const app = this.apps.get(name);
     return Promise.resolve(app && { ...app });
   }
-  createOidcApp(_p: string, spec: OidcAppSpec): Promise<AppInfo> {
+  createOidcApp(_p: string, spec: OidcAppSpec): Promise<AppInfo & { clientSecret: string }> {
     this.mutate();
+    const n = this.apps.size + 1;
     const app: AppInfo = {
       id: this.id('app'),
-      clientId: `client-${this.apps.size + 1}`,
+      clientId: `client-${n}`,
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
+      authMethodType: 'OIDC_AUTH_METHOD_TYPE_BASIC',
       redirectUris: [...spec.redirectUris],
       postLogoutRedirectUris: [...spec.postLogoutRedirectUris],
       // Like the real client: development mode unless the spec turns it off.
       ...(spec.developmentMode === false ? {} : { developmentMode: true }),
     };
     this.apps.set(spec.name, app);
-    return Promise.resolve({ ...app });
+    this.appSecrets.set(app.id, `app-secret-${n}`);
+    return Promise.resolve({ ...app, clientSecret: `app-secret-${n}` });
+  }
+  /** The secret ZITADEL holds for each app id (the last one created or generated). */
+  readonly appSecrets = new Map<string, string>();
+  secretsGenerated = 0;
+  generateOidcClientSecret(_p: string, appId: string): Promise<string> {
+    this.mutate();
+    const secret = `regenerated-${(this.secretsGenerated += 1)}`;
+    this.appSecrets.set(appId, secret);
+    return Promise.resolve(secret);
+  }
+  setOidcAppSecretBasic(_p: string, appId: string): Promise<void> {
+    this.mutate();
+    for (const app of this.apps.values()) {
+      if (app.id === appId) app.authMethodType = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+    }
+    return Promise.resolve();
   }
   setOidcAppRedirects(
     _p: string,
@@ -1273,12 +1293,12 @@ describe('runtime files on disk', () => {
     dir = undefined;
   });
 
-  it('writes exactly the three env files, mode 0600, with no dev or load-test clients', async () => {
+  it('writes exactly the four env files, mode 0600, with no dev or load-test clients', async () => {
     dir = await mkdtemp(join(tmpdir(), 'bos-bootstrap-prod-'));
     const { deps } = setup(new DevDir(dir));
     await runProdBootstrap(deps);
     expect((await readdir(dir)).sort()).toEqual(
-      [API_ENV_FILE, 'zitadel.env', PORTAL_ENV_FILE, STATE_FILE].sort(),
+      [API_ENV_FILE, 'zitadel.env', PORTAL_ENV_FILE, WORKSPACE_ENV_FILE, STATE_FILE].sort(),
     );
     for (const name of await readdir(dir)) {
       expect((await stat(join(dir, name))).mode & 0o777).toBe(0o600);
@@ -1287,7 +1307,15 @@ describe('runtime files on disk', () => {
     const azp = parseEnv(await files.read('zitadel.env'))['OIDC_ALLOWED_AZP'] ?? '';
     expect(azp.split(',')).toHaveLength(2);
     expect(azp).not.toMatch(/loadtest|perf/);
-    expect(parseEnv(await files.read(PORTAL_ENV_FILE))).toEqual({ OIDC_CLIENT_ID: 'client-2' });
+    expect(parseEnv(await files.read(PORTAL_ENV_FILE))).toEqual({
+      OIDC_CLIENT_ID: 'client-2',
+      OIDC_CLIENT_SECRET: 'app-secret-2',
+    });
+    expect(parseEnv(await files.read(WORKSPACE_ENV_FILE))).toEqual({
+      OIDC_CLIENT_SECRET: 'app-secret-1',
+    });
+    // zitadel.env reaches api, worker and portal too: no client secret there.
+    expect(await files.read('zitadel.env')).not.toMatch(/SECRET/);
     expect(Object.keys(parseEnv(await files.read(API_ENV_FILE))).sort()).toEqual([
       'ZITADEL_ACTIONS_SIGNING_KEY',
       'ZITADEL_PROVISIONER_TOKEN',

@@ -51,6 +51,8 @@ export const ENDPOINTS = {
   // Verified at tag v4.20.1 (proto/zitadel/application/v2/application_service.proto): a repeated field that
   // is sent replaces the stored list, one that is left out stays unchanged.
   updateApp: '/zitadel.application.v2.ApplicationService/UpdateApplication',
+  // Verified at tag v4.20.8: replaces the app's one secret whatever its auth method; UpdateApplication never makes one.
+  generateClientSecret: '/zitadel.application.v2.ApplicationService/GenerateClientSecret',
 
   listUsers: '/zitadel.user.v2.UserService/ListUsers',
   createUser: '/zitadel.user.v2.UserService/CreateUser',
@@ -338,6 +340,8 @@ export interface AppInfo {
   id: string;
   clientId: string;
   accessTokenType: string;
+  /** OIDC_AUTH_METHOD_TYPE_*. BASIC when ZITADEL leaves it out (proto3 JSON omits enum 0). */
+  authMethodType: string;
   /** Allowed callback URIs as ZITADEL stores them (an empty list is omitted in its JSON). */
   redirectUris: string[];
   postLogoutRedirectUris: string[];
@@ -419,7 +423,12 @@ export interface ZitadelApi {
   updateProjectGrant(projectId: string, orgId: string, roleKeys: string[]): Promise<void>;
 
   findOidcApp(projectId: string, name: string): Promise<AppInfo | undefined>;
-  createOidcApp(projectId: string, spec: OidcAppSpec): Promise<AppInfo>;
+  /** Creates a confidential app (client secret basic). The secret is in the answer only: ZITADEL never shows it again. */
+  createOidcApp(projectId: string, spec: OidcAppSpec): Promise<AppInfo & { clientSecret: string }>;
+  /** Replaces the app's client secret with a new one and returns it. Secret material: never log it. */
+  generateOidcClientSecret(projectId: string, appId: string): Promise<string>;
+  /** Sets only the app's auth method to client secret basic. */
+  setOidcAppSecretBasic(projectId: string, appId: string): Promise<void>;
   /**
    * Replaces the app's redirect and post-logout lists; send the full wanted lists, not a delta. Development mode
    * changes only when `developmentMode` is given.
@@ -745,6 +754,8 @@ const GrantList = z.object({
     )
     .default([]),
 });
+export const OIDC_SECRET_BASIC = 'OIDC_AUTH_METHOD_TYPE_BASIC';
+
 const AppList = z.object({
   applications: z
     .array(
@@ -755,6 +766,7 @@ const AppList = z.object({
           .object({
             clientId: Str,
             accessTokenType: Str.default('OIDC_TOKEN_TYPE_BEARER'),
+            authMethodType: Str.default(OIDC_SECRET_BASIC),
             redirectUris: z.array(Str).default([]),
             postLogoutRedirectUris: z.array(Str).default([]),
             // Verified at tag v4.20.1 (proto/zitadel/application/v2/oidc.proto): OIDCConfiguration.development_mode.
@@ -767,8 +779,9 @@ const AppList = z.object({
 });
 const CreateAppResponse = z.object({
   applicationId: Str.min(1),
-  oidcConfiguration: z.object({ clientId: Str.min(1) }),
+  oidcConfiguration: z.object({ clientId: Str.min(1), clientSecret: Str.min(1) }),
 });
+const ClientSecretResponse = z.object({ clientSecret: Str.min(1) });
 const UserList = z.object({
   result: z
     .array(
@@ -1204,13 +1217,17 @@ export class ZitadelClient
       id: app.applicationId,
       clientId: app.oidcConfiguration.clientId,
       accessTokenType: app.oidcConfiguration.accessTokenType,
+      authMethodType: app.oidcConfiguration.authMethodType,
       redirectUris: app.oidcConfiguration.redirectUris,
       postLogoutRedirectUris: app.oidcConfiguration.postLogoutRedirectUris,
       ...(app.oidcConfiguration.developmentMode ? { developmentMode: true } : {}),
     };
   }
 
-  async createOidcApp(projectId: string, spec: OidcAppSpec): Promise<AppInfo> {
+  async createOidcApp(
+    projectId: string,
+    spec: OidcAppSpec,
+  ): Promise<AppInfo & { clientSecret: string }> {
     const res = parse(
       CreateAppResponse,
       await this.transport.post(ENDPOINTS.createApp, {
@@ -1223,8 +1240,9 @@ export class ZitadelClient
           // Refresh tokens let the workspace keep a session without a new redirect every hour.
           grantTypes: ['OIDC_GRANT_TYPE_AUTHORIZATION_CODE', 'OIDC_GRANT_TYPE_REFRESH_TOKEN'],
           applicationType: 'OIDC_APP_TYPE_WEB',
-          // NONE = public client without a secret; PKCE protects the code exchange.
-          authMethodType: 'OIDC_AUTH_METHOD_TYPE_NONE',
+          // Confidential: a code exchange or refresh needs the secret only the BFF holds, on top of PKCE. Without
+          // it, tokens taken outside the BFF could be refreshed for up to 90 days (PROD-U40).
+          authMethodType: OIDC_SECRET_BASIC,
           version: 'OIDC_VERSION_1_0',
           // Allows http/localhost-style redirect URIs. Harmless for https://app.localhost; production turns it off.
           developmentMode: spec.developmentMode ?? true,
@@ -1241,7 +1259,9 @@ export class ZitadelClient
     return {
       id: res.applicationId,
       clientId: res.oidcConfiguration.clientId,
+      clientSecret: res.oidcConfiguration.clientSecret,
       accessTokenType: 'OIDC_TOKEN_TYPE_JWT',
+      authMethodType: OIDC_SECRET_BASIC,
       redirectUris: spec.redirectUris,
       postLogoutRedirectUris: spec.postLogoutRedirectUris,
       ...(spec.developmentMode === false ? {} : { developmentMode: true }),
@@ -1264,6 +1284,25 @@ export class ZitadelClient
         postLogoutRedirectUris: uris.postLogoutRedirectUris,
         ...(uris.developmentMode === undefined ? {} : { developmentMode: uris.developmentMode }),
       },
+    });
+  }
+
+  async generateOidcClientSecret(projectId: string, appId: string): Promise<string> {
+    return parse(
+      ClientSecretResponse,
+      await this.transport.post(ENDPOINTS.generateClientSecret, {
+        applicationId: appId,
+        projectId,
+      }),
+      'GenerateClientSecret',
+    ).clientSecret;
+  }
+
+  async setOidcAppSecretBasic(projectId: string, appId: string): Promise<void> {
+    await this.transport.post(ENDPOINTS.updateApp, {
+      applicationId: appId,
+      projectId,
+      oidcConfiguration: { authMethodType: OIDC_SECRET_BASIC },
     });
   }
 
