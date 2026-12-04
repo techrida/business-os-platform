@@ -10,12 +10,15 @@ import { Field, Input } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 
+import { AuthenticatorSetup } from './authenticator-setup';
 import { goToFreshSignIn, meRequest, needsFreshSignIn, type MeResult } from './me-client';
 import styles from './profile-dialog.module.css';
 
 const SECOND_STEP_REQUIRED =
   'Your organisation requires a second step. Add another before removing this one.';
 const ONLY_SIGN_IN = 'This is your only way to sign in. Set a password before removing it.';
+const REPLACE_WARNING =
+  "Your current authenticator stops working now. If you close this before entering a code, you'll set up a new one at your next sign-in.";
 
 /**
  * The person's sign-in methods: password, authenticator app, passkeys and security keys. Read when the dialog opens
@@ -26,6 +29,8 @@ const ONLY_SIGN_IN = 'This is your only way to sign in. Set a password before re
 export function ProfileSecurity() {
   const [data, setData] = useState<MySecurity | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** An authenticator setup in progress; kept here so a refresh on focus does not close it. */
+  const [setup, setSetup] = useState<{ replace: boolean } | null>(null);
 
   const apply = useCallback((result: MeResult<MySecurity>) => {
     if (result.ok) {
@@ -71,7 +76,18 @@ export function ProfileSecurity() {
 
   let content: ReactNode;
   if (data !== null) {
-    content = <Methods data={data} remove={remove} />;
+    content = (
+      <Methods
+        data={data}
+        remove={remove}
+        setup={setup}
+        onSetup={setSetup}
+        onSetupClosed={() => {
+          setSetup(null);
+          reload();
+        }}
+      />
+    );
   } else if (loadError !== null) {
     content = (
       <Alert
@@ -107,7 +123,19 @@ export function ProfileSecurity() {
 
 type Remove = (path: string, done: string) => Promise<void>;
 
-function Methods({ data, remove }: { data: MySecurity; remove: Remove }) {
+function Methods({
+  data,
+  remove,
+  setup,
+  onSetup,
+  onSetupClosed,
+}: {
+  data: MySecurity;
+  remove: Remove;
+  setup: { replace: boolean } | null;
+  onSetup: (setup: { replace: boolean }) => void;
+  onSetupClosed: () => void;
+}) {
   const { policy } = data;
   const appBlocked = policy.forceMfa && data.securityKeys.length === 0;
   const lastKeyBlocked =
@@ -123,20 +151,55 @@ function Methods({ data, remove }: { data: MySecurity; remove: Remove }) {
           title="Authenticator app"
           status={data.authenticatorApp ? 'On' : 'Not set up'}
           actions={
-            data.authenticatorApp ? (
-              <RemoveAction
-                label="Remove authenticator app"
-                title="Remove your authenticator app?"
-                description="You will no longer be asked for a code from it when you sign in."
-                confirmLabel="Remove app"
-                blockedReason={appBlocked ? SECOND_STEP_REQUIRED : null}
-                onConfirm={() =>
-                  remove('/api/me/security/authenticator-app', 'Authenticator app removed')
-                }
-              />
-            ) : null
+            setup !== null ? null : (
+              <>
+                {policy.authenticatorAppAllowed && !data.authenticatorApp ? (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={() => onSetup({ replace: false })}
+                  >
+                    Set up
+                  </Button>
+                ) : null}
+                {policy.authenticatorAppAllowed && data.authenticatorApp ? (
+                  <ConfirmDialog
+                    trigger={
+                      <Button variant="secondary" size="small">
+                        Replace
+                      </Button>
+                    }
+                    title="Replace your authenticator app?"
+                    description={REPLACE_WARNING}
+                    confirmLabel="Replace app"
+                    destructive
+                    onConfirm={() => onSetup({ replace: true })}
+                  />
+                ) : null}
+                {data.authenticatorApp ? (
+                  <RemoveAction
+                    label="Remove authenticator app"
+                    title="Remove your authenticator app?"
+                    description="You will no longer be asked for a code from it when you sign in."
+                    confirmLabel="Remove app"
+                    blockedReason={appBlocked ? SECOND_STEP_REQUIRED : null}
+                    onConfirm={() =>
+                      remove('/api/me/security/authenticator-app', 'Authenticator app removed')
+                    }
+                  />
+                ) : null}
+              </>
+            )
           }
-        />
+        >
+          {setup !== null ? (
+            <AuthenticatorSetup
+              replace={setup.replace}
+              onDone={onSetupClosed}
+              onCancel={onSetupClosed}
+            />
+          ) : null}
+        </Method>
       ) : null}
 
       {policy.passkeysAllowed || data.passkeys.length > 0 || data.addPasskeyUrl ? (
