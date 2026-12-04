@@ -1,13 +1,39 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Browser } from '@playwright/test';
+import { signInAs } from '../../workspace/e2e/helpers/memo-flow';
 
 test.describe.configure({ mode: 'serial' });
 
 const adminState = process.env.PORTAL_E2E_CUSTOMER_ADMIN_STATE;
 const userState = process.env.PORTAL_E2E_CUSTOMER_USER_STATE;
 const evidence = process.env.BOS_E2E_P5_EVIDENCE_DIR;
+const portal = process.env.PORTAL_E2E_BASE_URL;
+
+/** A page with the customer user's saved fixture session lands on the ZITADEL sign-in page. */
+async function expectCustomerSignedOut(browser: Browser) {
+  const context = await browser.newContext({ baseURL: portal!, storageState: userState! });
+  try {
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/ui\/v2\/login\//, { timeout: 30_000 });
+  } finally {
+    await context.close();
+  }
+}
+
+/** Deactivating the customer user ends their sessions, so the later specs need a fresh saved sign-in. */
+async function saveFreshCustomerSignIn(browser: Browser) {
+  const { context, page } = await signInAs(browser, portal!, 'customer');
+  try {
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL((url) => url.origin === new URL(portal!).origin);
+    await context.storageState({ path: userState! });
+  } finally {
+    await context.close();
+  }
+}
 test.skip(
   process.env.BOS_E2E_P5 !== '1' || !process.env.PORTAL_E2E_BASE_URL,
   'Requires the Phase 5 portal stack',
@@ -38,8 +64,14 @@ test.describe('Company administrator', () => {
   });
 
   test('the administrator deactivates and reactivates the seeded customer user', async ({
+    browser,
     page,
   }) => {
+    test.skip(
+      !userState || !existsSync(userState) || !process.env.BOS_DEV_PERSONAS_FILE,
+      'Requires the customer user sign-in state and the personas file',
+    );
+    test.setTimeout(180_000);
     await page.goto('/users');
     const row = page.getByRole('row').filter({ hasText: 'customer@dev.bos.test' });
     const button = (name: string) => row.getByRole('button', { name, exact: true });
@@ -53,16 +85,23 @@ test.describe('Company administrator', () => {
     }
     await expect(row.getByRole('cell', { name: 'Active', exact: true })).toBeVisible();
     try {
-      await change('Deactivate');
-      await page.reload();
-      await expect(row.getByRole('cell', { name: 'Disabled', exact: true })).toBeVisible();
+      try {
+        await change('Deactivate');
+        await page.reload();
+        await expect(row.getByRole('cell', { name: 'Disabled', exact: true })).toBeVisible();
+        await expectCustomerSignedOut(browser);
+      } finally {
+        await page.reload();
+        const status = row.getByRole('cell', { name: /^(Active|Disabled)$/ });
+        await expect(status).toBeVisible();
+        if ((await status.innerText()) === 'Disabled') await change('Reactivate');
+        await page.reload();
+        await expect(row.getByRole('cell', { name: 'Active', exact: true })).toBeVisible();
+      }
+      // Reactivating never brings the session from before the deactivation back.
+      await expectCustomerSignedOut(browser);
     } finally {
-      await page.reload();
-      const status = row.getByRole('cell', { name: /^(Active|Disabled)$/ });
-      await expect(status).toBeVisible();
-      if ((await status.innerText()) === 'Disabled') await change('Reactivate');
-      await page.reload();
-      await expect(row.getByRole('cell', { name: 'Active', exact: true })).toBeVisible();
+      await saveFreshCustomerSignIn(browser);
     }
   });
 

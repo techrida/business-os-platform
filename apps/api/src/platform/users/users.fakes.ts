@@ -5,6 +5,7 @@ import type { AccessLevel, RoleKey } from '@bos/contracts';
 
 import type { Db, DbTransaction } from '../db/db.module';
 import type { TxScope } from '../db/tx';
+import { SignOutMarks } from './sign-out-marks';
 import {
   type EffectiveRoleHolder,
   type IdpOrgRow,
@@ -500,6 +501,21 @@ export class FakeUsersStore extends UsersStore {
  * (a user getUser still returns but the list omits), `totalOverride`/`omitTotal` (a wrong or absent
  * totalResult) and `onListUsers` (something happens in ZITADEL while a pass is running).
  */
+/** Records whom `signOutEverywhere` signed out; `failNext` makes the next call reject once. */
+export class FakeSignOutMarks extends SignOutMarks {
+  signedOut: string[] = [];
+  failNext: Error | null = null;
+  signOutEverywhere(zitadelUserId: string): Promise<void> {
+    if (this.failNext) {
+      const error = this.failNext;
+      this.failNext = null;
+      return Promise.reject(error);
+    }
+    this.signedOut.push(zitadelUserId);
+    return Promise.resolve();
+  }
+}
+
 export class FakeZitadel {
   users = new Map<string, ZitadelUser>();
   grants = new Map<string, RoleKey[]>();

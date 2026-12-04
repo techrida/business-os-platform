@@ -250,9 +250,10 @@ describe('DeliveryLogService.resend through the real drainer', () => {
     const events = await resentEvents(id);
     expect(events).toHaveLength(1);
     expect(events[0]?.actor_id).toBe(home.founderId);
-    // The address and the error text stay out of the trail.
+    // The address and the error text stay out of the trail. The full error text, as a bare '550' can occur in a
+    // random UUID of the trail (the actor id).
     expect(JSON.stringify(events)).not.toContain('example.test');
-    expect(JSON.stringify(events)).not.toContain('550');
+    expect(JSON.stringify(events)).not.toContain('550 nope');
 
     nowMs = Date.now() + MINUTE;
     const { provider, sentTo } = fakeProvider();

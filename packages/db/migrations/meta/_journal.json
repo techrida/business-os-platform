@@ -946,6 +946,13 @@
       "when": 1783000000181,
       "tag": "0235_users_hidden",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1783000000184,
+      "tag": "0238_verification_case_withdrawn",
+      "breakpoints": true
     }
   ]
 }

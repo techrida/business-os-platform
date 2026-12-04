@@ -33,6 +33,7 @@ import {
   UpdateVendorBodySchema,
   UpdateVendorContactBodySchema,
   VendorNameMatchesQuerySchema,
+  ArchiveVendorBodySchema,
   VendorReasonBodySchema,
   type VendorContactDto,
   type VendorList,
@@ -148,7 +149,7 @@ export class VendorsController {
     return this.vendors.lifecycle(id, 'block', reason, requireIdempotencyKey(idempotencyKey));
   }
 
-  /** Only a blocked vendor can be archived (the contract's state machine). */
+  /** A blocked vendor is archived; a draft or pending_kyc one with no records is discarded (the service's guard). */
   @Post(':id/archive')
   @HttpCode(200)
   @Can('vendor.activate')
@@ -157,8 +158,14 @@ export class VendorsController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body() body: unknown,
   ): Promise<VendorDto> {
-    const { reason } = parseOr400(VendorReasonBodySchema, body);
-    return this.vendors.lifecycle(id, 'archive', reason, requireIdempotencyKey(idempotencyKey));
+    const { reason, expectedStatus } = parseOr400(ArchiveVendorBodySchema, body);
+    return this.vendors.lifecycle(
+      id,
+      'archive',
+      reason,
+      requireIdempotencyKey(idempotencyKey),
+      expectedStatus,
+    );
   }
 
   // -------------------------------------------------------------------------------------------- contacts

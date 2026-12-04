@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { VendorStatusSchema } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
@@ -276,7 +277,20 @@ export async function lifecycleAction(prev: PanelState, form: FormData): Promise
   try {
     if (kycFrom !== undefined) await submitVendorKyc(o.session, o.vendorId, o.key, kycFrom);
     else if (command !== 'submit_kyc') {
-      await vendorLifecycle(o.session, o.vendorId, command, o.key, reason);
+      if (command === 'archive') {
+        // The status the Archive or Discard button was drawn for: a stale Discard dialog is refused (409).
+        const from = text(form, 'expectedStatus');
+        await vendorLifecycle(
+          o.session,
+          o.vendorId,
+          command,
+          o.key,
+          reason,
+          VendorStatusSchema.safeParse(from).data,
+        );
+      } else {
+        await vendorLifecycle(o.session, o.vendorId, command, o.key, reason);
+      }
     }
   } catch (err) {
     const f = vendorFailure(err, COMMAND_OP[command]);
@@ -288,7 +302,10 @@ export async function lifecycleAction(prev: PanelState, form: FormData): Promise
   }
   revalidatePath('/vendors');
   revalidatePath(`/vendors/${o.vendorId}`);
-  return done(prev, kycFrom !== undefined ? KYC_DONE[kycFrom] : COMMAND_DONE[command]);
+  if (kycFrom !== undefined) return done(prev, KYC_DONE[kycFrom]);
+  const from = text(form, 'expectedStatus');
+  const discarded = command === 'archive' && (from === 'draft' || from === 'pending_kyc');
+  return done(prev, discarded ? 'The vendor is discarded.' : COMMAND_DONE[command]);
 }
 
 export async function proposeBankAction(

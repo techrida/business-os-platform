@@ -38,6 +38,7 @@ export const VERIFICATION_STATUSES = [
   'approved',
   'rejected',
   'expired',
+  'withdrawn',
 ] as const;
 export const LEAD_STAGES = [
   'new',
@@ -310,7 +311,7 @@ export const verificationCases = appSchema.table(
     check('verification_cases_party_kind_check', sql`${t.partyKind} in ('customer', 'vendor')`),
     check(
       'verification_cases_status_check',
-      sql`${t.status} in ('draft', 'submitted', 'approved', 'rejected', 'expired')`,
+      sql`${t.status} in ('draft', 'submitted', 'approved', 'rejected', 'expired', 'withdrawn')`,
     ),
     check('verification_cases_checklist_check', sql`jsonb_typeof(${t.checklist}) = 'array'`),
     check(

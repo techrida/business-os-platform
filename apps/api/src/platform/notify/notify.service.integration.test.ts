@@ -28,6 +28,7 @@ import { SqlUsersStore } from '../users/users.store';
 import { SettingsService } from '../settings/settings.service';
 import { NotifyService } from './notify.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { FakeSignOutMarks } from '../users/users.fakes';
 
 /** A directory that knows the seeded users; `roleHolders` is what userIdsWithRole answers. */
 class FakeDirectory extends UserDirectory {
@@ -279,6 +280,7 @@ describe('NotifyService reads the directory through the caller transaction', () 
       {} as never,
       guard.db,
       {} as never,
+      new FakeSignOutMarks(),
     );
     const guarded = new NotifyService(
       guard.db,

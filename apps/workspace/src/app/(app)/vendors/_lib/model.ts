@@ -120,6 +120,14 @@ const ARCHIVE: LifecycleOption = {
   tone: 'secondary',
 };
 
+const DISCARD: LifecycleOption = {
+  command: 'archive',
+  label: 'Discard vendor',
+  help: 'For a vendor added by mistake. Its KYB case is withdrawn and its files are kept. A vendor with any RFQ, quotation, order, bill or payment cannot be discarded.',
+  needsReason: true,
+  tone: 'secondary',
+};
+
 /**
  * The lifecycle buttons for this status and these grants. `vendor.write` starts and sends the KYB
  * review; `vendor.activate` approves, suspends, blocks and archives (the API's own split).
@@ -138,10 +146,16 @@ export function lifecycleOptions(
   kybSubmitted?: boolean,
 ): LifecycleOption[] {
   switch (status) {
-    case 'draft':
-      return can.write ? [SUBMIT_DRAFT] : [];
-    case 'pending_kyc':
-      return can.write && kybSubmitted === true ? [SUBMIT_PENDING] : [];
+    case 'draft': {
+      const options: LifecycleOption[] = can.write ? [SUBMIT_DRAFT] : [];
+      if (can.archive ?? can.activate) options.push(DISCARD);
+      return options;
+    }
+    case 'pending_kyc': {
+      const options: LifecycleOption[] = can.write && kybSubmitted === true ? [SUBMIT_PENDING] : [];
+      if (can.archive ?? can.activate) options.push(DISCARD);
+      return options;
+    }
     case 'under_review':
       return can.activate ? [ACTIVATE] : [];
     case 'approved': {

@@ -58,6 +58,8 @@ import { kybCaseOf, lockVendor, type VendorRow } from './vendors.queries';
 import {
   addressColumns,
   addressFromRow,
+  DISCARD_BLOCKERS,
+  isDiscard,
   isoDay,
   kindCountryProblem,
   kybReadyForReview,
@@ -251,6 +253,25 @@ const invalidTransition = (command: LifecycleCommand, from: VendorStatus) =>
     code: 'invalid_transition',
     message: `A vendor in status ${from} cannot be moved to ${LIFECYCLE[command].to}`,
   });
+
+/**
+ * The labels of the DISCARD_BLOCKERS that hold a row for this vendor, in list order; empty when it can be discarded.
+ * One statement, run under the vendor's row lock in the discard's transaction. Table and column names come from the
+ * constant list only.
+ */
+async function discardBlockersOf(
+  tx: DbTransaction,
+  tenantId: string,
+  vendorId: string,
+): Promise<string[]> {
+  const checks = DISCARD_BLOCKERS.map(
+    (b) =>
+      sql`SELECT ${b.label}::text AS label WHERE EXISTS (SELECT 1 FROM ${sql.identifier('app')}.${sql.identifier(b.table)} t WHERE t.tenant_id = ${tenantId} AND t.${sql.identifier(b.column)} = ${vendorId})`,
+  );
+  const found = await tx.execute<{ label: string }>(sql.join(checks, sql` UNION ALL `));
+  const hit = new Set(found.rows.map((r) => r.label));
+  return DISCARD_BLOCKERS.filter((b) => hit.has(b.label)).map((b) => b.label);
+}
 
 @Injectable()
 export class VendorsService {
@@ -701,12 +722,16 @@ export class VendorsService {
    * activate, suspend, block and archive (`vendor.activate`). Activation needs the creator to be someone else
    * (403 `separation_of_duties`) and an approved KYB case with no lapsed tax clearance (409 `kyb_not_verified`,
    * `kyc_expired`). The order of the answers is: not found, wrong status, own vendor, KYB.
+   * Archive from draft or pending_kyc is the discard of a vendor that never finished KYB: refused with 409
+   * `vendor_has_records` while any DISCARD_BLOCKERS row names it, and otherwise it withdraws the vendor's open KYB
+   * case in the same transaction (VerificationService audits that on the case).
    */
   async lifecycle(
     id: string,
     command: LifecycleCommand,
     reason: string | undefined,
     idempotencyKey: string,
+    expectedStatus?: VendorStatus,
   ): Promise<VendorDto> {
     const { scope, actor, principal } = this.caller.current();
     this.assertStaff(principal);
@@ -714,11 +739,21 @@ export class VendorsService {
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
-        { command: `vendor.${command}`, key: idempotencyKey, body: { id, reason: reason ?? null } },
+        {
+          command: `vendor.${command}`,
+          key: idempotencyKey,
+          body: { id, reason: reason ?? null, ...(expectedStatus && { expectedStatus }) },
+        },
         async () => {
           const row = await lockVendor(tx, scope.tenantId, id);
           if (row === undefined) throw vendorNotFound();
           this.assertVisible('vendor.activate', row, principal);
+          if (expectedStatus !== undefined && expectedStatus !== row.status) {
+            throw new ConflictException({
+              code: 'conflict',
+              message: 'This vendor was changed by someone else; reload it and try again',
+            });
+          }
           if (!lifecycleAllowed(command, row.status)) {
             throw invalidTransition(command, row.status);
           }
@@ -745,6 +780,17 @@ export class VendorsService {
                 message: 'The tax clearance of the vendor has expired; renew it in the KYB case',
               });
             }
+          }
+          if (isDiscard(command, row.status)) {
+            const records = await discardBlockersOf(tx, scope.tenantId, id);
+            if (records.length > 0) {
+              throw new ConflictException({
+                code: 'vendor_has_records',
+                message: `This vendor already has ${records.join(', ')}, so it cannot be discarded`,
+                details: { records },
+              });
+            }
+            await this.verification.withdrawForDiscardedPartyInTx(tx, scope, id, reason ?? null);
           }
           const updated = await updateVersioned(tx, vendors, id, row.version, {
             status: to,

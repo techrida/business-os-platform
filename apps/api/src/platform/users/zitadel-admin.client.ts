@@ -270,6 +270,17 @@ export interface SecondFactorsRemoved {
   sessionsEnded: number;
 }
 
+/** resetSecondFactors stopped after it had removed something: what it removed, and why it stopped. */
+export class SecondFactorsResetIncomplete extends Error {
+  constructor(
+    readonly removed: SecondFactorsRemoved,
+    readonly failure: unknown,
+  ) {
+    super('The two-step reset stopped after removing some factors');
+    this.name = 'SecondFactorsResetIncomplete';
+  }
+}
+
 export interface CreateHumanInput {
   email: string;
   givenName: string;
@@ -699,7 +710,8 @@ export class ZitadelAdminClient {
   /**
    * Removes every second factor (TOTP, each U2F key, OTP by SMS and by email) and every passkey of the user, then ends
    * all their sessions, so they set up two-step sign-in again at their next sign-in. A remove that answers 404 found the
-   * thing already gone, so a retry after a partial failure finishes the job.
+   * thing already gone, so a retry after a partial failure finishes the job. A failure after something was removed
+   * throws SecondFactorsResetIncomplete, so the caller can record what is already gone.
    */
   async resetSecondFactors(userId: string): Promise<SecondFactorsRemoved> {
     const factors = parse(
@@ -718,6 +730,27 @@ export class ZitadelAdminClient {
       passkeys: 0,
       sessionsEnded: 0,
     };
+    try {
+      return await this.removeFactorsAndSessions(userId, factors, removed);
+    } catch (error) {
+      const anyRemoved =
+        removed.totp ||
+        removed.u2f > 0 ||
+        removed.otpSms ||
+        removed.otpEmail ||
+        removed.passkeys > 0 ||
+        removed.sessionsEnded > 0;
+      if (anyRemoved) throw new SecondFactorsResetIncomplete({ ...removed }, error);
+      throw error;
+    }
+  }
+
+  /** The removes and deletes of resetSecondFactors; counts into `removed` as it goes. */
+  private async removeFactorsAndSessions(
+    userId: string,
+    factors: z.infer<typeof AuthFactorsResponse>['result'],
+    removed: SecondFactorsRemoved,
+  ): Promise<SecondFactorsRemoved> {
     for (const f of factors) {
       if (f.otp && (await this.remove(ZITADEL_ENDPOINTS.removeTotp, { userId }))) {
         removed.totp = true;
@@ -742,16 +775,16 @@ export class ZitadelAdminClient {
         removed.passkeys += 1;
       }
     }
-    removed.sessionsEnded = await this.endSessions(userId);
+    await this.endSessions(userId, removed);
     return removed;
   }
 
   /**
    * Deletes every session of the user. All pages are read first, so no delete shifts a page still to be read; a list
    * that lags still shows a session just deleted, so it is never re-read to confirm. Throws when the sessions fill
-   * SESSION_PAGES_MAX pages. Answers how many deletes ZITADEL accepted.
+   * SESSION_PAGES_MAX pages. Counts each delete ZITADEL accepted into `removed.sessionsEnded` as it goes.
    */
-  private async endSessions(userId: string): Promise<number> {
+  private async endSessions(userId: string, removed: SecondFactorsRemoved): Promise<void> {
     const ids = new Set<string>();
     for (let page = 0; ; page++) {
       if (page === SESSION_PAGES_MAX) {
@@ -770,11 +803,11 @@ export class ZitadelAdminClient {
       for (const s of sessions) ids.add(s.id);
       if (sessions.length < PAGE_SIZE) break;
     }
-    let ended = 0;
     for (const id of ids) {
-      if (await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId: id })) ended += 1;
+      if (await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId: id })) {
+        removed.sessionsEnded += 1;
+      }
     }
-    return ended;
   }
 
   /**

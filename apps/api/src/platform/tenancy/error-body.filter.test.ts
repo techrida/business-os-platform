@@ -289,6 +289,28 @@ describe('ErrorBodyFilter', () => {
   );
 
   it.each([
+    'own_account',
+    'no_password',
+    'identity_refused',
+    'wrong_status',
+    'identity_review_required',
+  ])(
+    'keeps %s on a 409 (Settings > Users status and two-step reset), and only on a 409',
+    (code) => {
+      const out = filter(new ConflictException({ code, message: 'Cannot change this user' }));
+
+      expect(out.status).toBe(409);
+      const parsed = ErrorBodySchema.parse(out.body);
+      expect(parsed.error.code).toBe(code);
+      expect(parsed.error.message).toBe('Cannot change this user');
+      expect(
+        ErrorBodySchema.parse(filter(new ForbiddenException({ code, message: 'm' })).body).error
+          .code,
+      ).toBe('forbidden');
+    },
+  );
+
+  it.each([
     'kyb_not_verified',
     'customer_merged',
     'idp_org_taken',
