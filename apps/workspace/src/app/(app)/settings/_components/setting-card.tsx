@@ -481,7 +481,13 @@ function BooleanControl({
           {spec.help}
         </p>
       ) : null}
-      <GroupError id={errorId} error={error} />
+      {/* One checkbox is not a group: like a Field, its error line exists only while there is an error. An empty
+          alert region would read as a page error (e2e list-filters counts every role="alert" in main). */}
+      {error ? (
+        <p id={errorId} className={styles.fieldError} role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
