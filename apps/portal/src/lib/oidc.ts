@@ -39,7 +39,7 @@ import { onClientError, safeReturnTo, VALKEY_CLIENT_OPTIONS, whenReady } from '.
 /**
  * Requested scopes. `{aud}` is replaced with OIDC_AUDIENCE (the ZITADEL project id) when the
  * login URL is built. It stays a template so importing this module never reads the env, which
- * keeps `next build` and `next start` working without the auth configuration.
+ * keeps `next build` working without the auth configuration.
  */
 export const OIDC_SCOPES =
   'openid profile email offline_access urn:zitadel:iam:org:project:id:{aud}:aud urn:zitadel:iam:user:resourceowner';

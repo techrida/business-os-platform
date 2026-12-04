@@ -138,7 +138,8 @@ export default defineConfig({
 
   ...(startsProdServer && {
     webServer: {
-      // `next build` must have run (the heavy command does it). `/healthz` touches no dependency.
+      // `next build` must have run (the heavy command does it). `/healthz` touches no dependency. The server stops at
+      // start without its env (instrumentation.ts), so load the .dev env files first, as .github/qa/up.sh does.
       command: 'pnpm exec next start -p 3100',
       url: 'http://localhost:3100/healthz',
       reuseExistingServer: !process.env.CI,

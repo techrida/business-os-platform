@@ -3,8 +3,9 @@ import { z } from 'zod';
 /**
  * Server-side configuration for the workspace BFF.
  *
- * Read lazily (on first use, not at import) so `next build` and `next start` work without the
- * auth stack or its env present. Validated once and cached for the life of the process.
+ * Read lazily (on first use, not at import) so `next build` works without the auth stack or its env.
+ * `next start` checks it once at server start (instrumentation.ts) and stops on a missing or invalid
+ * value. Validated once and cached for the life of the process.
  */
 export interface WorkspaceEnv {
   OIDC_ISSUER: string;
