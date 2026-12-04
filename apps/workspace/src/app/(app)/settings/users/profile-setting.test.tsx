@@ -20,7 +20,7 @@ vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
   getMe: () => getMe(),
 }));
-const getSetting = vi.fn();
+const getSetting = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 vi.mock('@/lib/api-admin', () => ({
   getSetting: (...args: unknown[]) => getSetting(...args),
   listUsers: vi.fn(() => Promise.resolve({ items: [], nextPage: null, total: 0 })),
