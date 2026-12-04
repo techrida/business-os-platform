@@ -270,6 +270,28 @@ test('zitadel-api takes separate expiries for the bootstrap and the Login UI tok
   assert.match(example, /^# ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION=\d{4}-\d{2}-\d{2}T00:00:00Z$/m);
 });
 
+test('zitadel-api creates new instances with the left-aligned email template, in prod and dev', () => {
+  const mount = '../zitadel/email-template.yaml:/etc/zitadel/email-template.yaml:ro';
+  for (const [name, doc] of [
+    ['compose.prod.yaml', prod],
+    ['compose.yaml', base],
+  ]) {
+    const zitadel = svc(doc, 'zitadel-api');
+    assert.match(
+      String(zitadel.command),
+      /^start-from-init .*--config \/etc\/zitadel\/email-template\.yaml(\s|$)/,
+      `${name} zitadel-api command`,
+    );
+    assert.ok((zitadel.volumes ?? []).map(volumeText).includes(mount), `${name} mounts ${mount}`);
+  }
+  // The prod command replaces the dev one, so it must keep the SMTP bootstrap config as well.
+  assert.match(
+    String(svc(prod, 'zitadel-api').command),
+    /--config \/etc\/zitadel\/smtp-bootstrap\.yaml/,
+  );
+  assert.ok(existsSync(join(repo, 'infra/zitadel/email-template.yaml')));
+});
+
 test('api and worker clear SMTP_ALLOW_PLAINTEXT and require SMTP_URL and MAIL_FROM in prod', () => {
   for (const name of ['api', 'worker']) {
     const env = svc(prod, name).environment ?? {};
