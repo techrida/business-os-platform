@@ -283,6 +283,44 @@ index 3ee982c..92a3b23 100644
    try {
      if (command.method === "email") {
        await addOTPEmail({ serviceConfig, userId });
+diff --git a/apps/login/src/lib/actions/passkeys.ts b/apps/login/src/lib/actions/passkeys.ts
+index ac54fed..a2443b8 100644
+--- a/apps/login/src/lib/actions/passkeys.ts
++++ b/apps/login/src/lib/actions/passkeys.ts
+@@ -7,7 +7,7 @@ import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
+ import { getPublicHost } from "@/lib/server/host";
+ import { createLogger } from "@/lib/server/logger";
+ import { getServiceConfig } from "@/lib/server/service-url";
+-import { recentSignInRefusal } from "@/lib/server/setup-freshness";
++import { isCodeRegistration, recentSignInRefusal, rememberCodeRegistration } from "@/lib/server/setup-freshness";
+ import { createSessionAndUpdateCookie } from "@/lib/server/session-cookie";
+ import { checkEmailVerification } from "@/lib/server/verify-helper";
+ import {
+@@ -158,7 +158,11 @@ export async function registerPasskeyLink(
+     throw new Error("Could not determine user");
+   }
+ 
+-  return registerPasskey({ serviceConfig, userId: currentUserId, code: registerCode, domain: hostname });
++  const registration = await registerPasskey({ serviceConfig, userId: currentUserId, code: registerCode, domain: hostname });
++  if (!command.sessionId) {
++    await rememberCodeRegistration(registration.passkeyId, currentUserId);
++  }
++  return registration;
+ }
+ 
+ export async function verifyPasskeyRegistration(command: VerifyPasskeyCommand) {
+@@ -225,6 +229,11 @@ export async function verifyPasskeyRegistration(command: VerifyPasskeyCommand) {
+     // UserId-based flow
+     currentUserId = command.userId!;
+ 
++    // Business OS: only the registration the emailed code started in this browser (setup-freshness.ts)
++    if (!(await isCodeRegistration(command.passkeyId, currentUserId))) {
++      throw new Error("This passkey registration was not started with a registration code");
++    }
++
+     // Verify user exists
+     const userResponse = await getUserByID({ serviceConfig, userId: currentUserId });
+ 
 diff --git a/apps/login/src/lib/actions/verify.ts b/apps/login/src/lib/actions/verify.ts
 index 3f1e3d6..e37f637 100644
 --- a/apps/login/src/lib/actions/verify.ts
@@ -325,7 +363,7 @@ index aca68c1..0ee1037 100644
  
  export function isKnownIdpError(code: string | undefined): code is string {
 diff --git a/apps/login/src/lib/server/setup-freshness.ts b/apps/login/src/lib/server/setup-freshness.ts
-index e7caa85..4dcd675 100644
+index e7caa85..8c76fee 100644
 --- a/apps/login/src/lib/server/setup-freshness.ts
 +++ b/apps/login/src/lib/server/setup-freshness.ts
 @@ -4,7 +4,9 @@ import { getBindingIdCookie, getOrSetBindingId, setBrowserCookie } from "@/lib/s
@@ -431,10 +469,54 @@ index e7caa85..4dcd675 100644
  }
  
  export function createSetupReturn(kind: KeySetupKind, userId: string, bindingId: string, now: number = Date.now()) {
-@@ -132,5 +192,5 @@ export async function setupReturnPath(loginName: string, organization?: string):
+@@ -113,6 +173,30 @@ export async function takeSetupReturn(userId: string): Promise<KeySetupKind | un
+   return readSetupReturn(value, userId, (await getBindingIdCookie())?.value);
+ }
+ 
++// The emailed passkey code authorizes its own registration, and its finish step names only the user. So this browser
++// keeps a signed note of the registration the code started, and that step finishes only that one: a registration
++// started from a session can't be finished there, past the session's recent sign-in check.
++const CODE_REGISTRATION_COOKIE = "bosPasskeyCode";
++const CODE_REGISTRATION_MAX_AGE_SECONDS = 600;
++
++export async function rememberCodeRegistration(passkeyId: string, userId: string): Promise<void> {
++  const bindingId = await getOrSetBindingId();
++  const proof = createSignedProof("passkey-code", [passkeyId, userId, bindingId], CODE_REGISTRATION_MAX_AGE_SECONDS);
++  await setBrowserCookie(CODE_REGISTRATION_COOKIE, proof, CODE_REGISTRATION_MAX_AGE_SECONDS);
++}
++
++/** Whether the emailed code started this registration in this browser. Clears the note: call from a server action. */
++export async function isCodeRegistration(passkeyId: string, userId: string): Promise<boolean> {
++  const cookiesList = await cookies();
++  const proof = cookiesList.get(CODE_REGISTRATION_COOKIE)?.value;
++  if (!proof) {
++    return false;
++  }
++  cookiesList.delete(CODE_REGISTRATION_COOKIE);
++  const bindingId = (await getBindingIdCookie())?.value;
++  return isSignedProofValid("passkey-code", proof, [passkeyId, userId, bindingId]);
++}
++
+ /**
+  * The add-key page to go back to when this browser confirmed it's the person (see `takeSetupReturn`), for the session
+  * of `loginName` that just finished signing in; otherwise undefined.
+@@ -132,5 +216,5 @@ export async function setupReturnPath(loginName: string, organization?: string):
    if (!kind) {
      return undefined;
    }
 -  return `/${kind}/set?` + new URLSearchParams({ loginName: user.loginName, organization: user.organizationId });
 +  return `${SETUP_PATHS[kind]}?` + new URLSearchParams({ loginName: user.loginName, organization: user.organizationId });
  }
+diff --git a/apps/login/src/lib/server/signed-proof.ts b/apps/login/src/lib/server/signed-proof.ts
+index 576a488..c6dfcbc 100644
+--- a/apps/login/src/lib/server/signed-proof.ts
++++ b/apps/login/src/lib/server/signed-proof.ts
+@@ -14,7 +14,7 @@ const VERSION = "v1";
+  * Purposes a signed proof can be issued for. Each purpose gets its own HKDF-derived key, so a proof
+  * issued for one purpose can never be replayed as a proof for another one.
+  */
+-export type SignedProofPurpose = "verification-check" | "idp-flow" | "device-code" | "setup-return";
++export type SignedProofPurpose = "verification-check" | "idp-flow" | "device-code" | "setup-return" | "passkey-code";
+ 
+ function computeSignature(secret: string, purpose: SignedProofPurpose, fields: string[], expiresAt: number): string {
+   // JSON array encoding keeps the fields unambiguous (no delimiter injection through any field)
