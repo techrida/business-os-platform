@@ -232,7 +232,7 @@ index 0000000..4a912a7
 +  });
 +});
 diff --git a/apps/login/src/components/login-passkey.test.tsx b/apps/login/src/components/login-passkey.test.tsx
-index d813e8a..2d14483 100644
+index d813e8a..206b0df 100644
 --- a/apps/login/src/components/login-passkey.test.tsx
 +++ b/apps/login/src/components/login-passkey.test.tsx
 @@ -21,6 +21,10 @@ vi.mock("@/lib/actions/session", () => ({
@@ -258,7 +258,7 @@ index d813e8a..2d14483 100644
    };
  
    const renderWithIntl = (component: React.ReactElement) => {
-@@ -774,6 +783,293 @@ describe("LoginPasskey Component", () => {
+@@ -774,6 +783,305 @@ describe("LoginPasskey Component", () => {
      });
    });
  
@@ -417,6 +417,18 @@ index d813e8a..2d14483 100644
 +      expect(mockPush).toHaveBeenCalledWith(
 +        "/password?loginName=test%40example.com&requestId=oidc_123&organization=org-1",
 +      );
++    });
++
++    test("Use password instead takes the session's login name when the page has only a session", async () => {
++      holdPrompt();
++
++      const { container } = renderWithIntl(
++        <LoginPasskey sessionId="session-1" altPassword={false} recovery={recovery({ loginName: "from-session@example.com" })} />,
++      );
++
++      fireEvent.click(within(container).getByRole("button", { name: "Use password instead" }));
++
++      expect(mockPush).toHaveBeenCalledWith("/password?loginName=from-session%40example.com&sessionId=session-1");
 +    });
 +
 +    test("Forgot password? closes the prompt, requests the reset email and opens the new-password step", async () => {
