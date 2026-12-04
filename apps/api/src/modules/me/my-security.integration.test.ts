@@ -32,6 +32,7 @@ import { emptySignInMethods, FakeZitadel } from '../../platform/users/users.fake
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { ZITADEL_ENDPOINTS, ZitadelHttpError } from '../../platform/users/zitadel-admin.client';
 import { MySecurityService } from './my-security.service';
+import { SignInMethodChanges } from './sign-in-method-changes';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -151,34 +152,46 @@ beforeEach(async () => {
 });
 
 describe('GET /v1/me/security', () => {
-  it("lists the caller's methods, the org policy and the pages that add a key, for this person and org", async () => {
+  it("lists the caller's methods, the org policy, and what the DELETE routes would allow", async () => {
     zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
     zitadel.methods.get(sub)!.passkeys = [key('p-1')];
 
     await expect(as(() => service.get())).resolves.toEqual({
       hasPassword: true,
       authenticatorApp: true,
-      passkeys: [key('p-1')],
-      securityKeys: [key('k-1')],
+      authenticatorAppRemovable: true,
+      passkeys: [{ ...key('p-1'), removable: true }],
+      securityKeys: [{ ...key('k-1'), removable: true }],
       policy: {
         forceMfa: true,
         authenticatorAppAllowed: true,
         securityKeysAllowed: true,
         passkeysAllowed: true,
       },
-      addPasskeyUrl: `https://auth.bos.test/ui/v2/login/passkey/set?${keyPageQuery()}`,
-      addSecurityKeyUrl: `https://auth.bos.test/ui/v2/login/u2f/set?${keyPageQuery()}`,
     });
   });
 
-  it('has no add page for a kind the policy does not allow, but still lists what the person has', async () => {
+  it('marks as not removable what the DELETE routes would refuse', async () => {
+    zitadel.methods.get(sub)!.password = null;
     zitadel.methods.get(sub)!.passkeys = [key('p-1')];
-    zitadel.policy = { ...zitadel.policy, passkeysAllowed: false, securityKeysAllowed: false };
     await expect(as(() => service.get())).resolves.toMatchObject({
-      passkeys: [key('p-1')],
-      addPasskeyUrl: null,
-      addSecurityKeyUrl: null,
+      authenticatorAppRemovable: false,
+      passkeys: [{ ...key('p-1'), removable: false }],
     });
+    expect(await outcome(as(() => service.removeAuthenticatorApp()))).toBe(
+      '409 last_second_factor',
+    );
+    expect(await outcome(as(() => service.removePasskey('p-1')))).toBe('409 last_sign_in_method');
+
+    zitadel.methods.get(sub)!.app = null;
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
+    await expect(as(() => service.get())).resolves.toMatchObject({
+      authenticatorAppRemovable: false,
+      securityKeys: [{ ...key('k-1'), removable: false }],
+    });
+    expect(await outcome(as(() => service.removeSecurityKey('k-1')))).toBe(
+      '409 last_second_factor',
+    );
   });
 
   it('does not list a key it just removed while ZITADEL still does', async () => {
@@ -190,6 +203,32 @@ describe('GET /v1/me/security', () => {
 
   it('is 403 for a portal caller', async () => {
     expect(await outcome(as(() => service.get(), staff('customer')))).toBe('403 forbidden');
+  });
+});
+
+describe('POST /v1/me/security/add-key/:kind', () => {
+  it('answers the page on the sign-in host that adds a passkey or a security key, for this person and org', async () => {
+    await expect(as(() => service.addKeyLink('passkey'))).resolves.toEqual({
+      url: `https://auth.bos.test/ui/v2/login/passkey/set?${keyPageQuery()}`,
+    });
+    await expect(as(() => service.addKeyLink('security_key'))).resolves.toEqual({
+      url: `https://auth.bos.test/ui/v2/login/u2f/set?${keyPageQuery()}`,
+    });
+  });
+
+  it('is 403 method_not_allowed for a kind the policy does not allow, and 400 for an unknown kind', async () => {
+    zitadel.policy = { ...zitadel.policy, passkeysAllowed: false, securityKeysAllowed: false };
+    expect(await outcome(as(() => service.addKeyLink('passkey')))).toBe('403 method_not_allowed');
+    expect(await outcome(as(() => service.addKeyLink('security_key')))).toBe(
+      '403 method_not_allowed',
+    );
+    expect(await outcome(as(() => service.addKeyLink('u2f')))).toBe('400 bad_request');
+  });
+
+  it('is 403 for a portal caller', async () => {
+    expect(await outcome(as(() => service.addKeyLink('passkey'), staff('customer')))).toBe(
+      '403 forbidden',
+    );
   });
 });
 
@@ -387,9 +426,18 @@ describe('two removes at once', () => {
     ]);
     expect(results.filter((r) => r === 'resolved')).toHaveLength(1);
     expect(
-      results.filter((r) => r === '409 last_second_factor' || r === '409 conflict'),
+      results.filter((r) => r === '409 last_second_factor' || r === '409 change_in_progress'),
     ).toHaveLength(1);
     const left = zitadel.methods.get(sub);
     expect((left?.app === 'ready' ? 1 : 0) + (left?.securityKeys.length ?? 0)).toBe(1);
+  });
+});
+
+describe('a change already running', () => {
+  it('is 409 change_in_progress once the wait for the other change runs out', async () => {
+    zitadel.methods.get(sub)!.passkeys = [key('p-1'), key('p-2')];
+    expect(await new SignInMethodChanges(db).claim(sub, 'another-request')).toBe(true);
+    expect(await outcome(as(() => service.removePasskey('p-1')))).toBe('409 change_in_progress');
+    expect(zitadel.securityCalls).toEqual([]);
   });
 });

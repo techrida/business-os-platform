@@ -21,6 +21,7 @@ const service = {
   removeAuthenticatorApp: vi.fn(),
   removeSecurityKey: vi.fn(),
   removePasskey: vi.fn(),
+  addKeyLink: vi.fn(),
 };
 let authTime: number | null;
 const verifier = {
@@ -69,6 +70,11 @@ const STEP_UP_ROUTES = [
     'removeSecurityKey',
   ],
   ['remove a passkey', (t?: string) => controller.removePasskey('p-1', req, t), 'removePasskey'],
+  [
+    'open the page that adds a key',
+    (t?: string) => controller.addKeyLink('passkey', req, t),
+    'addKeyLink',
+  ],
 ] as const;
 
 describe('step-up', () => {
@@ -93,6 +99,8 @@ describe('step-up', () => {
     await controller.startAuthenticatorApp({ replace: true }, req, TOKEN);
     expect(service.removeSecurityKey).toHaveBeenCalledWith('k-9');
     expect(service.removePasskey).toHaveBeenCalledWith('p-9');
+    await controller.addKeyLink('security_key', req, TOKEN);
+    expect(service.addKeyLink).toHaveBeenCalledWith('security_key');
     expect(service.startAuthenticatorApp).toHaveBeenCalledWith({ replace: true });
   });
 
