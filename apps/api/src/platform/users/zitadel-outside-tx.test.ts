@@ -39,6 +39,7 @@ import {
   type ZitadelUser,
   type ZitadelUserPage,
 } from './zitadel-admin.client';
+import { FakeSignOutMarks } from './users.fakes';
 
 let testDb: TestDatabase;
 let appPool: Pool;
@@ -315,7 +316,13 @@ describe('An invited person who set up a way to sign in, against Postgres (PROD-
     for (const f of [deactivated, cancelled]) {
       expect((await store.findByZitadelId(db, f.zitadelUserId))?.status).toBe('active');
     }
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
     await status.apply(
       deactivated.scope,
       adminActor(deactivated.adminId),
@@ -323,7 +330,14 @@ describe('An invited person who set up a way to sign in, against Postgres (PROD-
       'deactivate',
     );
     expect((await store.findByZitadelId(db, deactivated.zitadelUserId))?.status).toBe('inactive');
-    const users = new UsersService(mirror, store, zitadel.asClient(), db, audit);
+    const users = new UsersService(
+      mirror,
+      store,
+      zitadel.asClient(),
+      db,
+      audit,
+      new FakeSignOutMarks(),
+    );
     await expect(
       users.cancelInvite(cancelled.scope, adminActor(cancelled.adminId), cancelled.userId),
     ).rejects.toThrow(ConflictException);
@@ -653,7 +667,13 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
         await concurrentAuditWrite(f.scope, `during-${action}-${op}`);
         concurrentWrites += 1;
       };
-      const statusService = new UserStatusService(db, store, zitadel.asClient(), audit);
+      const statusService = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
 
       await statusService.apply(f.scope, adminActor(f.adminId), f.userId, action);
 
@@ -732,7 +752,13 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       const failingAudit = {
         record: vi.fn(() => Promise.reject(new Error('audit write boom'))),
       } as unknown as AuditService;
-      const statusService = new UserStatusService(db, store, zitadel.asClient(), failingAudit);
+      const statusService = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        failingAudit,
+        new FakeSignOutMarks(),
+      );
 
       await expect(
         statusService.apply(f.scope, adminActor(f.adminId), f.userId, action),
@@ -765,7 +791,13 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
         lock: adminLock(),
       });
     };
-    const statusService = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const statusService = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     const error = await statusService
       .apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate')
@@ -872,7 +904,13 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
         mutated = true;
         await write(f, concurrentWrite);
       };
-      const statusService = new UserStatusService(db, store, zitadel.asClient(), audit);
+      const statusService = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
 
       const error = await statusService
         .apply(f.scope, adminActor(f.adminId), f.userId, action)
@@ -912,7 +950,13 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
         },
       });
     };
-    const statusService = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const statusService = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     await statusService.apply(f.scope, adminActor(f.adminId), f.userId, 'lock');
 
@@ -946,7 +990,13 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
         status: 'inactive',
       });
     };
-    const statusService = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const statusService = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     await statusService.apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate');
 
@@ -976,7 +1026,13 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
     const failingAudit = {
       record: vi.fn(() => Promise.reject(new Error('audit write boom'))),
     } as unknown as AuditService;
-    const statusService = new UserStatusService(db, store, zitadel.asClient(), failingAudit);
+    const statusService = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      failingAudit,
+      new FakeSignOutMarks(),
+    );
 
     await expect(
       statusService.apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate'),
@@ -1010,7 +1066,13 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       if (lockAttempts < 3) return Promise.reject(new Error('transient relock 503'));
       return realLock(id);
     });
-    const statusService = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const statusService = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     const error = await statusService
       .apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate')
@@ -1048,7 +1110,7 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       });
       revoked1 = true;
     };
-    const s1 = new UserStatusService(db, store, z1.asClient(), audit);
+    const s1 = new UserStatusService(db, store, z1.asClient(), audit, new FakeSignOutMarks());
     const e1 = await s1
       .apply(f1.scope, adminActor(f1.adminId), f1.userId, 'unlock', () =>
         revoked1 ? Promise.reject(new ForbiddenException('revoked')) : Promise.resolve(),
@@ -1079,7 +1141,7 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
     vi.spyOn(z2, 'lockUser').mockRejectedValueOnce(
       new ZitadelHttpError('/LockUser', 400, 'failed_precondition'),
     );
-    const s2 = new UserStatusService(db, store, z2.asClient(), audit);
+    const s2 = new UserStatusService(db, store, z2.asClient(), audit, new FakeSignOutMarks());
     const e2 = await s2
       .apply(f2.scope, adminActor(f2.adminId), f2.userId, 'unlock', () =>
         revoked2 ? Promise.reject(new ForbiddenException('revoked')) : Promise.resolve(),
@@ -1110,7 +1172,7 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       });
       revoked3 = true;
     };
-    const s3 = new UserStatusService(db, store, z3.asClient(), audit);
+    const s3 = new UserStatusService(db, store, z3.asClient(), audit, new FakeSignOutMarks());
     const e3 = await s3
       .apply(f3.scope, adminActor(f3.adminId), f3.userId, 'reactivate', () =>
         revoked3 ? Promise.reject(new ForbiddenException('revoked')) : Promise.resolve(),
@@ -1134,7 +1196,14 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
     );
-    const users = new UsersService(mirror, store, zitadel.asClient(), db, audit);
+    const users = new UsersService(
+      mirror,
+      store,
+      zitadel.asClient(),
+      db,
+      audit,
+      new FakeSignOutMarks(),
+    );
     return { mirror, users };
   }
 
@@ -1531,8 +1600,21 @@ describe('Concurrent admin actions and invites in one tenant against Postgres (F
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
     );
-    const users = new UsersService(mirror, store, zitadel.asClient(), db, audit);
-    const statusService = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const users = new UsersService(
+      mirror,
+      store,
+      zitadel.asClient(),
+      db,
+      audit,
+      new FakeSignOutMarks(),
+    );
+    const statusService = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
     const actor = adminActor(f.adminId);
 
     const tasks: Promise<unknown>[] = [
@@ -1609,7 +1691,10 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       zitadel.asClient(),
       fakeQueue() as unknown as Queue<UsersSyncData>,
     );
-    return { mirror, users: new UsersService(mirror, store, zitadel.asClient(), db, audit) };
+    return {
+      mirror,
+      users: new UsersService(mirror, store, zitadel.asClient(), db, audit, new FakeSignOutMarks()),
+    };
   };
   const reconciledAudits = async (entityId: string) =>
     (
@@ -1625,7 +1710,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     const zitadel = zitadelFor(f, 'active');
     zitadel.users.set(adminZ, zUser(adminZ, { orgId: f.zitadelOrgId, status: 'active' }));
     const rowOf = (zId: string) => (zId === adminZ ? f.adminId : f.userId);
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
     // A webhook sync copies each deactivation into the row as soon as ZITADEL has it, so phase C of the second
     // request would see "already done" and skip its guard. Both requests are already in phase B by then.
     zitadel.onCall = async (op, zId) => {
@@ -1670,7 +1761,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       });
       revoked = true;
     };
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     const error = await status
       .apply(f.scope, adminActor(f.adminId), f.userId, 'unlock', () =>
@@ -1884,7 +1981,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     const f = await fixture('inactive', { lock: adminLock() });
     const zitadel = zitadelFor(f, 'inactive', true);
     vi.spyOn(zitadel, 'deactivateUser').mockRejectedValue(new Error('ZITADEL 503'));
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     await expect(
       status.apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate'),
@@ -1908,7 +2011,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
         lock: null,
       });
     };
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     await expect(
       status.apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate'),
@@ -1925,7 +2034,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     const f = await fixture('active');
     const zitadel = zitadelFor(f, 'active');
     vi.spyOn(zitadel, 'getUser').mockRejectedValue(new Error('ZITADEL 503'));
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
     let checks = 0;
 
     const error = await status
@@ -1960,7 +2075,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
         },
       });
     };
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     const error = await status
       .apply(f.scope, adminActor(f.adminId), f.userId, 'lock', () =>
@@ -1983,7 +2104,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       await real(id);
       throw new Error('timed out');
     });
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     await expect(
       status.apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate'),
@@ -2010,7 +2137,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       }
       if (op === 'lock') await write(f, open);
     };
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
 
     await status
       .apply(f.scope, adminActor(f.adminId), f.userId, 'unlock', () =>
@@ -2032,7 +2165,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       await real(id);
       throw new Error('timed out');
     });
-    const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
     await status
       .apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate')
       .catch(() => undefined);
@@ -2092,7 +2231,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       record: vi.fn(() => Promise.reject(new Error('audit write boom'))),
     } as unknown as AuditService;
     vi.spyOn(store, 'flagIdentityReview').mockRejectedValueOnce(new Error('flag write boom'));
-    const status = new UserStatusService(db, store, zitadel.asClient(), failingAudit);
+    const status = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      failingAudit,
+      new FakeSignOutMarks(),
+    );
 
     await expect(status.apply(f.scope, adminActor(f.adminId), f.userId, 'unlock')).rejects.toThrow(
       'audit write boom',
@@ -2199,7 +2344,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
           await stalled;
         }
       };
-      const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+      const status = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
       const h1 = status.apply(f.scope, adminActor(opsId), f.userId, 'deactivate').then(
         () => 'done' as const,
         (error: unknown) => error,
@@ -2248,7 +2399,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
           ? Promise.reject(new ZitadelHttpError('/v2/users/deactivate', 503, 'unavailable'))
           : Promise.resolve();
       vi.spyOn(store, 'flagIdentityReview').mockRejectedValueOnce(new Error('flag write boom'));
-      const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+      const status = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
       await expect(
         status.apply(f.scope, adminActor(opsId), f.userId, 'deactivate'),
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
@@ -2272,7 +2429,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
 
     it('a Founder removal that finishes clears its record: the lease is plain free again', async () => {
       const { f, opsId, zitadel, leaseCursor } = await twoFounders();
-      const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+      const status = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
       await status.apply(f.scope, adminActor(opsId), f.userId, 'deactivate');
       expect(await leaseCursor()).toBe('free');
       expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
@@ -2317,7 +2480,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
           await stall.stalled;
         }
       };
-      const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+      const status = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
       const h1 = status.apply(f.scope, adminActor(opsId), f.userId, 'lock').then(
         () => 'done' as const,
         (error: unknown) => error,
@@ -2374,7 +2543,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
           await stall.stalled;
         }
       };
-      const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+      const status = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
       // H1 locks Ops (no Founder, so nothing is recorded); ZITADEL applies the lock, then H1 stalls.
       const h1 = status.apply(f.scope, adminActor(f.adminId), opsId, 'lock').then(
         () => 'done' as const,
@@ -2498,6 +2673,26 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       input.email,
     ]);
     expect(rows).toHaveLength(1);
+  }, 60_000);
+
+  it('signs the person out before a resolve can reopen them, and resolves nothing when that fails (PROD-U37)', async () => {
+    const f = await fixture('active');
+    const zitadel = zitadelFor(f, 'active');
+    const { mirror } = services(zitadel);
+    const signOuts = new FakeSignOutMarks();
+    const users = new UsersService(mirror, store, zitadel.asClient(), db, audit, signOuts);
+    await timedOutDeactivate(f, zitadel);
+
+    signOuts.failNext = new Error('Command timed out');
+    await expect(
+      users.resolveIdentityReview(f.scope, adminActor(f.adminId), f.userId),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
+      identityReviewRequired: true,
+    });
+
+    await users.resolveIdentityReview(f.scope, adminActor(f.adminId), f.userId);
+    expect(signOuts.signedOut).toEqual([f.zitadelUserId]);
   }, 60_000);
 
   it('lists the flagged person with the reason and time of the flag, and drops them once resolved', async () => {
@@ -2877,7 +3072,13 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
           await gate.stalled;
         }
       };
-      const status = new UserStatusService(db, store, zitadel.asClient(), audit);
+      const status = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
       const h1 = status.apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate').then(
         () => 'done' as const,
         (error: unknown) => error,
@@ -3249,6 +3450,7 @@ describe('Admin two-step reset outside any tx against Postgres (PROD-U36)', () =
       zitadel.asClient(),
       db,
       audit,
+      new FakeSignOutMarks(),
     );
 
   const recording = (f: Fixture) => {

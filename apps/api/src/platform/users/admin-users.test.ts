@@ -53,6 +53,7 @@ import {
   TENANT,
   applyZitadelStatusTransition,
   fakeDb,
+  FakeSignOutMarks,
   fakeQueue,
   zUser,
 } from './users.fakes';
@@ -61,6 +62,7 @@ import { SqlUsersStore } from './users.store';
 import {
   type CreateHumanInput,
   type SecondFactorsRemoved,
+  SecondFactorsResetIncomplete,
   type ZitadelAdminClient,
   ZitadelHttpError,
   type ZitadelUser,
@@ -262,11 +264,13 @@ let zitadel: RepairableZitadel;
 let authz: TestAuthz;
 let controller: AdminUsersController;
 let audit: AuditService;
+let signOuts: FakeSignOutMarks;
 
 beforeEach(() => {
   store = new FakeUsersStore();
   zitadel = new RepairableZitadel();
   db = fakeDb();
+  signOuts = new FakeSignOutMarks();
   const client = zitadel as never;
   const mirror = new UserMirror(db, store, client, fakeQueue() as unknown as Queue<UsersSyncData>);
   authz = new TestAuthz(db, {} as RoleCache);
@@ -294,11 +298,11 @@ beforeEach(() => {
   liveAdminGrants = new Map();
   const roleCache = { grantsFor: () => Promise.resolve(liveAdminGrants) } as unknown as RoleCache;
   controller = new AdminUsersController(
-    new UsersService(mirror, store, client, db, audit),
+    new UsersService(mirror, store, client, db, audit, signOuts),
     authz,
     liveStore,
     roleCache,
-    new UserStatusService(db, store, client, audit),
+    new UserStatusService(db, store, client, audit, signOuts),
   );
 });
 
@@ -784,6 +788,81 @@ describe('POST /v1/admin/users/:id/reset-two-step (PROD-U36)', () => {
       ]);
     },
   );
+
+  it('signs the person out of every workspace and portal session (PROD-U37)', async () => {
+    const zitadelUserId = addTarget();
+    expect(await reset()).toBeNull();
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+  });
+
+  it('signs nobody out when the reset is refused before ZITADEL is changed', async () => {
+    addTarget({ methods: ['AUTHENTICATION_METHOD_TYPE_PASSKEY'] });
+    expect(await reset()).toBeInstanceOf(ConflictException);
+    expect(signOuts.signedOut).toEqual([]);
+  });
+
+  it('still signs the person out when a ZITADEL remove fails partway', async () => {
+    const zitadelUserId = addTarget();
+    zitadel.failNextReset = new ZitadelHttpError('/RemoveU2F', 503, 'internal detail of zitadel');
+    expect(await reset()).toBeInstanceOf(ServiceUnavailableException);
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+  });
+
+  it('answers 503 when the sessions cannot be ended, and a retry ends them', async () => {
+    const zitadelUserId = addTarget();
+    signOuts.failNext = new Error('Command timed out');
+
+    const error = await reset();
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect((error as Error).message).toBe(
+      'Their two-step sign-in was reset, but their open sessions could not be ended. Try again.',
+    );
+    expect(zitadel.twoStepResets).toEqual([zitadelUserId]);
+    expect(await reset()).toBeNull();
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+  });
+
+  it('records what was removed when the app sessions cannot be ended', async () => {
+    addTarget();
+    const record = vi.spyOn(audit, 'record');
+    signOuts.failNext = new Error('Command timed out');
+
+    expect(await reset()).toBeInstanceOf(ServiceUnavailableException);
+
+    expect(record).toHaveBeenNthCalledWith(2, expect.anything(), {
+      action: 'users.two_step_reset_incomplete',
+      entityType: 'users',
+      entityId: TARGET,
+      after: { ...ENROLLED, appSessionsEnded: false },
+    });
+  });
+
+  it('records what was removed when ZITADEL fails after removing factors, with its usual answer', async () => {
+    const zitadelUserId = addTarget();
+    const record = vi.spyOn(audit, 'record');
+    const removedBeforeFailure = { ...ENROLLED, sessionsEnded: 0 };
+    zitadel.failNextReset = new SecondFactorsResetIncomplete(
+      removedBeforeFailure,
+      new ZitadelHttpError('/zitadel.session.v2.SessionService/ListSessions', 503, 'detail'),
+    );
+
+    const error = await reset();
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect((error as Error).message).toBe('The sign-in service did not answer. Try again.');
+    expect(auditActions(record)).toEqual([
+      'users.two_step_reset_requested',
+      'users.two_step_reset_incomplete',
+    ]);
+    expect(record).toHaveBeenNthCalledWith(2, expect.anything(), {
+      action: 'users.two_step_reset_incomplete',
+      entityType: 'users',
+      entityId: TARGET,
+      after: { ...removedBeforeFailure, appSessionsEnded: true },
+    });
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+  });
 
   it('reports canResetTwoStep in the summary only for a company-wide grant', async () => {
     const yes = await asAdmin(['admin.users.read', 'admin.roles.write'], () =>
@@ -2263,6 +2342,74 @@ describe('POST /v1/admin/users/:id/deactivate, /reactivate, /lock and /unlock (F
     const row = store.users.find((u) => u.id === STAFF)!;
     expect(row.status).not.toBe('active');
     expect(row.identityReviewRequired).toBe(true);
+  });
+
+  it.each(['deactivate', 'lock'] as const)(
+    '%s signs the person out of every workspace and portal session (PROD-U37)',
+    async (action) => {
+      addUser(STAFF);
+      expect(await act(action, STAFF)).toBeNull();
+      expect(signOuts.signedOut).toEqual([`z-${STAFF}`]);
+    },
+  );
+
+  it('unlock and reactivate sign the person out before ZITADEL reopens them, so no old session comes back', async () => {
+    addUser(STAFF, { status: 'inactive', lockReason: 'admin' });
+    addUser(SECOND_FOUNDER, { status: 'inactive' });
+    const order: string[] = [];
+    const signOut = signOuts.signOutEverywhere.bind(signOuts);
+    vi.spyOn(signOuts, 'signOutEverywhere').mockImplementation((id: string) => {
+      order.push(`signOut:${id}`);
+      return signOut(id);
+    });
+    const unlock = zitadel.unlockUser.bind(zitadel);
+    vi.spyOn(zitadel, 'unlockUser').mockImplementation((id: string) => {
+      order.push(`unlock:${id}`);
+      return unlock(id);
+    });
+    expect(await act('unlock', STAFF)).toBeNull();
+    expect(order).toEqual([`signOut:z-${STAFF}`, `unlock:z-${STAFF}`]);
+    expect(await act('reactivate', SECOND_FOUNDER)).toBeNull();
+    expect(signOuts.signedOut).toEqual([`z-${STAFF}`, `z-${SECOND_FOUNDER}`]);
+  });
+
+  it('refuses to reopen with 503, changing nothing, when the old sessions cannot be ended', async () => {
+    addUser(STAFF, { status: 'inactive', lockReason: 'admin' });
+    signOuts.failNext = new Error('Command timed out');
+
+    const error = await act('unlock', STAFF);
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect((error as Error).message).toBe(
+      'Their old sessions could not be ended, so they were not reopened. Try again.',
+    );
+    expect(zitadel.statusCalls).toEqual([]);
+    expect(store.users.find((u) => u.id === STAFF)).toMatchObject({ lockReason: 'admin' });
+  });
+
+  it('signs nobody out on a ZITADEL refusal, and signs the person out when an outage closes them', async () => {
+    addUser(STAFF);
+    zitadel.failNextStatusCall = new ZitadelHttpError('/LockUser', 400, 'precondition');
+    expect(await act('lock', STAFF)).toBeInstanceOf(ConflictException);
+    expect(signOuts.signedOut).toEqual([]);
+
+    zitadel.failNextStatusCall = new Error('socket hang up');
+    expect(await act('lock', STAFF)).toBeInstanceOf(ServiceUnavailableException);
+    expect(signOuts.signedOut).toEqual([`z-${STAFF}`]);
+  });
+
+  it('still locks the person when their sessions cannot be ended, and logs it', async () => {
+    addUser(STAFF);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    signOuts.failNext = new Error('Command timed out');
+    expect(await act('lock', STAFF)).toBeNull();
+    expect(store.users.find((u) => u.id === STAFF)).toMatchObject({
+      status: 'inactive',
+      lockReason: 'admin',
+    });
+    expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
+      'Ending the sessions of a person whose access was removed failed',
+    );
   });
 
   it('lists a locked person with why and until when, as the directory needs to offer Unlock (F1-Q4)', async () => {

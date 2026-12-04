@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash, randomBytes } from 'node:crypto';
 
-import { OrgKindSchema } from '@bos/contracts';
+import { OrgKindSchema, signOutMarkKey } from '@bos/contracts';
 import { Redis, type RedisOptions } from 'ioredis';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
@@ -70,7 +70,14 @@ export interface Session {
  * which only `peekSession` hands out (to logout). `Session` leaves it out on purpose, so no
  * Server Component holds it one prop away from the browser.
  */
-type StoredSession = Omit<Session, 'id'> & { idToken?: string };
+type StoredSession = Omit<Session, 'id'> & {
+  idToken?: string;
+  /**
+   * The person's sign-out mark when this session started (`signOutMarkKey`), absent when they had none. The session
+   * ends as soon as the current mark differs.
+   */
+  signOutMark?: string;
+};
 
 const StoredSessionSchema = z.object({
   sub: z.string().min(1),
@@ -83,6 +90,7 @@ const StoredSessionSchema = z.object({
   accessExp: z.number().int(),
   createdAt: z.number().int(),
   lastSeenAt: z.number().int(),
+  signOutMark: z.string().min(1).optional(),
 });
 
 /** 32 random bytes in base64url is exactly 43 characters with no padding. */
@@ -197,6 +205,7 @@ function toRecord(data: StoredSession): StoredSession {
     accessExp: data.accessExp,
     createdAt: data.createdAt,
     lastSeenAt: data.lastSeenAt,
+    ...(data.signOutMark !== undefined ? { signOutMark: data.signOutMark } : {}),
   };
 }
 
@@ -210,11 +219,12 @@ function parseRecord(raw: string): StoredSession | null {
   }
   const parsed = StoredSessionSchema.safeParse(json);
   if (!parsed.success) return null;
-  const { refreshToken, idToken, ...rest } = parsed.data;
+  const { refreshToken, idToken, signOutMark, ...rest } = parsed.data;
   return toRecord({
     ...rest,
     ...(refreshToken !== undefined ? { refreshToken } : {}),
     ...(idToken !== undefined ? { idToken } : {}),
+    ...(signOutMark !== undefined ? { signOutMark } : {}),
   });
 }
 
@@ -262,15 +272,21 @@ function isExpired(record: StoredSession, now: number): boolean {
 
 /** Stores a new session and returns its id. The caller sets the cookie with `setSessionCookie`. */
 export async function createSession(
-  data: Omit<StoredSession, 'createdAt' | 'lastSeenAt'>,
+  data: Omit<StoredSession, 'createdAt' | 'lastSeenAt' | 'signOutMark'>,
 ): Promise<string> {
   const id = randomBytes(32).toString('base64url');
+  const client = await readyRedis();
+  // The mark as it is now: a sign-out written from here on ends this session too.
+  const mark = await client.get(signOutMarkKey(data.sub));
   const now = nowSeconds();
-  const record = toRecord({ ...data, createdAt: now, lastSeenAt: now });
+  const record = toRecord({
+    ...data,
+    createdAt: now,
+    lastSeenAt: now,
+    ...(mark !== null ? { signOutMark: mark } : {}),
+  });
   // NX: a collision on 256 random bits is not a real risk, but never overwrite an existing session.
-  const ok = await (
-    await readyRedis()
-  ).set(sessionKey(id), seal(id, record), 'EX', ttlFor(record, now), 'NX');
+  const ok = await client.set(sessionKey(id), seal(id, record), 'EX', ttlFor(record, now), 'NX');
   if (ok !== 'OK') throw new Error('session id collision');
   return id;
 }
@@ -326,7 +342,7 @@ export async function peekSession(id: string): Promise<{ idToken?: string } | nu
 const READ_DEADLINE_MS = 2000;
 
 /** Where a store failure happened. `cleanup` is the best-effort delete of an invalid record. */
-type StoreStage = 'read' | 'slide' | 'rotate' | 'cleanup';
+type StoreStage = 'read' | 'sign_out_mark' | 'slide' | 'rotate' | 'cleanup';
 /** What the failure meant for this request. */
 type StoreOutcome = 'unavailable' | 'kept' | 'signed_out';
 
@@ -431,7 +447,27 @@ async function destroyQuietly(id: string, started: number): Promise<void> {
   }
 }
 
-/** The rest of `getSession` once the record was read: expiry, refresh and the sliding TTL. */
+/** How long the sign-out mark read may take, readiness wait included. */
+const MARK_READ_DEADLINE_MS = 1000;
+
+/**
+ * True when the person was signed out everywhere after this session started: their sign-out mark is no longer the
+ * one the session recorded. A read that fails or times out throws SessionUnavailableError, so a store outage neither
+ * signs the person out nor serves a session that may have been ended.
+ */
+async function signedOutSince(record: StoredSession, started: number): Promise<boolean> {
+  let mark: string | null;
+  try {
+    const client = await whenReady(getRedis(), MARK_READ_DEADLINE_MS);
+    mark = await withDeadline(client.get(signOutMarkKey(record.sub)), MARK_READ_DEADLINE_MS);
+  } catch (err) {
+    logStoreFailure('sign_out_mark', 'unavailable', started, err);
+    throw new SessionUnavailableError();
+  }
+  return (mark ?? undefined) !== record.signOutMark;
+}
+
+/** The rest of `getSession` once the record was read: expiry, sign-out mark, refresh and the sliding TTL. */
 async function resolveRecord(
   id: string,
   raw: string,
@@ -440,7 +476,7 @@ async function resolveRecord(
 ): Promise<Session | null> {
   const record = unseal(id, raw);
   const now = nowSeconds();
-  if (!record || isExpired(record, now)) {
+  if (!record || isExpired(record, now) || (await signedOutSince(record, started))) {
     await destroyQuietly(id, started);
     return null;
   }
@@ -450,6 +486,8 @@ async function resolveRecord(
     try {
       refreshed = await refreshUnderLock(id, record, now, started, slide);
     } catch (err) {
+      // The sign-out mark could not be read again: the session may have been ended, so it is not served.
+      if (err instanceof SessionUnavailableError) throw err;
       // Valkey failed around the refresh. The record we read is valid; use its access token while
       // it lasts. Never retry: the refresh may already have rotated the refresh token.
       if (record.accessExp > nowSeconds() && !isExpired(record, nowSeconds())) {
@@ -529,6 +567,11 @@ async function refreshUnderLock(
       return null;
     }
     if (latest.accessExp - now >= REFRESH_MARGIN_SECONDS) return latest;
+    // Checked again just before the refresh token is spent: a sign-out since the first check must not be outrun.
+    if (await signedOutSince(latest, started)) {
+      await destroyQuietly(id, started);
+      return null;
+    }
 
     if (latest.refreshToken === undefined) {
       // No way to get a fresh token: treat it as a failed refresh.
@@ -541,6 +584,12 @@ async function refreshUnderLock(
       tokens = await refreshTokens(latest.refreshToken);
     } catch {
       // Deliberately not logging the error: it can echo request parameters, including the token.
+      await destroyQuietly(id, started);
+      return null;
+    }
+
+    // A sign-out written while the tokens were being exchanged ends the session before it gets them.
+    if (await signedOutSince(latest, started)) {
       await destroyQuietly(id, started);
       return null;
     }
@@ -578,7 +627,7 @@ async function refreshUnderLock(
 
 /** The public form: never carries the ID token (see StoredSession). */
 function toSession(id: string, record: StoredSession): Session {
-  const { idToken: _idToken, ...rest } = toRecord(record);
+  const { idToken: _idToken, signOutMark: _signOutMark, ...rest } = toRecord(record);
   return { id, ...rest };
 }
 

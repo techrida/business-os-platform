@@ -37,6 +37,7 @@ import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { IdpOrgResolver } from '../../platform/tenancy/idp-org-resolver';
 import { UserMirror } from '../../platform/users/user-mirror';
 import type { UsersSyncData } from '../../platform/users/users.constants';
+import { FakeSignOutMarks } from '../../platform/users/users.fakes';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import type { ZitadelAdminClient } from '../../platform/users/zitadel-admin.client';
 import { FakePortalZitadel } from './test/portal-company-users.fake';
@@ -123,6 +124,7 @@ beforeAll(async () => {
           new PortalCompanyUsersStore(db, new SqlUsersStore(db), audit),
           zitadel.asClient(),
           caller,
+          new FakeSignOutMarks(),
         ),
       },
     ],
