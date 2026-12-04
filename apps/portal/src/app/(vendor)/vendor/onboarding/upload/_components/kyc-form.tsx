@@ -1,6 +1,6 @@
 'use client';
 
-import type { VendorKycDocType } from '@bos/contracts';
+import { checklistKeyNeedsExpiry, type VendorKycDocType } from '@bos/contracts';
 import { useActionState, useEffect, useRef, useState } from 'react';
 
 import { Alert } from '@/components/portal/alert';
@@ -24,7 +24,7 @@ export interface KycChoice {
  * Send one KYC document. A Client Component so the file uploads as it is chosen and the typed
  * values survive a refusal. What it submits goes to a server action. The Idempotency-Key and the
  * uploaded document id live in the form, so a retry after a timeout sends the very same request.
- * The expiry date shows only for a tax clearance, which is per fiscal year.
+ * The expiry date shows only for a document valid for a period (a tax clearance, per fiscal year).
  */
 export function KycForm({
   idempotencyKey,
@@ -87,7 +87,7 @@ export function KycForm({
         )}
       </Field>
 
-      {docType === 'tax_clearance' ? (
+      {checklistKeyNeedsExpiry(docType) ? (
         <Field
           label="Valid until"
           hint="The date on the certificate when it stops being valid."

@@ -15,6 +15,7 @@
 // starts with assertKybWriter: a caller holding no kind's write permission is refused before anything is read.
 import {
   ChecklistItemSchema,
+  checklistKeyNeedsExpiry,
   VERIFICATION_PARTY_KINDS,
   VerificationEvidenceSchema,
   VerificationReviewHistorySchema,
@@ -78,7 +79,6 @@ import {
   isOpenCase,
   missingRequired,
   reopenChecklist,
-  requiresExpiry,
 } from './verification.rules';
 import {
   VERIFICATION_OWNER_TYPE,
@@ -754,20 +754,20 @@ export class VerificationService implements OnModuleInit {
       // The key must be on this kind's checklist, and a key with a validity period needs its expiry.
       if (!checklistKeysFor(l.row.partyKind).includes(body.key)) {
         throw new UnprocessableEntityException({
-          code: 'unprocessable',
+          code: 'not_on_checklist',
           message: `${body.key} is not on the checklist of a ${l.row.partyKind} case`,
         });
       }
-      if (requiresExpiry(body.key) && body.expiresOn === undefined) {
+      if (checklistKeyNeedsExpiry(body.key) && body.expiresOn === undefined) {
         throw new UnprocessableEntityException({
-          code: 'unprocessable',
+          code: 'expiry_required',
           message: `${body.key} needs expiresOn`,
         });
       }
       const versions = await this.documents.listForOwner(scope, VERIFICATION_OWNER_TYPE, id, tx);
       if (!versions.some((v) => v.documentId === body.documentId)) {
         throw new UnprocessableEntityException({
-          code: 'unprocessable',
+          code: 'document_not_in_case',
           message: 'documentId is not a document of this verification case',
         });
       }

@@ -66,6 +66,8 @@ export interface AttachDocumentState extends CaseFormState {
   attached?: string;
   /** Set when the API said the uploaded file is not this case's: the form must upload it again. */
   reupload?: true;
+  /** The field the refusal is about (a missing expiry date): editing it clears the error. */
+  field?: 'expiresOn';
 }
 
 /**
@@ -100,12 +102,12 @@ export async function attachDocumentAction(
     await attachChecklistDocument(session, caseId, body.data, key);
   } catch (err) {
     const f = kybFailure(err, 'attach');
-    const refused = (err as { status?: unknown } | null)?.status === 422;
     return {
       key: nextKey(err, key),
       error: f.message,
       ...(f.reload ? { reload: true } : {}),
-      ...(refused ? { reupload: true as const } : {}),
+      ...(f.reupload ? { reupload: true as const } : {}),
+      ...(f.field ? { field: f.field } : {}),
     };
   }
   // The queue lists the status too: attaching on a rejected case reopens it as a draft.

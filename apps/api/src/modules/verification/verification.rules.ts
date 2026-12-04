@@ -5,6 +5,7 @@
 import {
   CHECKLIST_ITEM_KEYS,
   REQUIRED_VENDOR_CHECKLIST_KEYS,
+  checklistKeyNeedsExpiry,
   VENDOR_CHECKLIST_ITEM_KEYS,
   type ChecklistItem,
   type DocumentVersionDto,
@@ -52,11 +53,6 @@ export function checklistKeysFor(kind: VerificationPartyKind): readonly ItemKey[
   return kind === 'vendor' ? VENDOR_CHECKLIST_ITEM_KEYS : CHECKLIST_ITEM_KEYS;
 }
 
-/** Items whose document is only valid for a period: attaching one without an expiry is refused. */
-const EXPIRY_REQUIRED_KEYS: readonly ItemKey[] = ['tax_clearance'];
-
-export const requiresExpiry = (key: ItemKey): boolean => EXPIRY_REQUIRED_KEYS.includes(key);
-
 /** A case still in progress: what discarding its party withdraws. An approved or expired case is already closed. */
 export function isOpenCase(status: VerificationStatus): boolean {
   return status === 'draft' || status === 'submitted' || status === 'rejected';
@@ -85,7 +81,7 @@ export function attachDocument(
 const hasDocument = (i: ChecklistItem): boolean =>
   (i.status === 'provided' || i.status === 'accepted') &&
   i.documentId !== null &&
-  (!requiresExpiry(i.key) || i.expiresOn !== null);
+  (!checklistKeyNeedsExpiry(i.key) || i.expiresOn !== null);
 
 /**
  * The required items that do not have a document yet (where an expiry is required, a document without one
