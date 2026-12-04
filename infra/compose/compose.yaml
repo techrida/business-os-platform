@@ -312,7 +312,9 @@ services:
     # the PAT (personal access token) files. Same as ZITADEL's official compose.
     user: '0'
     # --masterkeyFromEnv reads ZITADEL_MASTERKEY (official compose passes --masterkey "<value>" instead).
-    command: start-from-init --masterkeyFromEnv
+    # email-template.yaml (tools/seed-zitadel/scripts/render-email-template.mjs): ZITADEL's email template with the
+    # body left-aligned. ZITADEL reads it only when it creates the instance, so an existing stack keeps its template.
+    command: start-from-init --masterkeyFromEnv --config /etc/zitadel/email-template.yaml
     environment:
       ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:?set ZITADEL_MASTERKEY in .env (exactly 32 characters)}
       ZITADEL_PORT: '8080'
@@ -356,6 +358,7 @@ services:
     volumes:
       - zitadel-bootstrap:/zitadel/bootstrap:rw
       - zitadel-admin:/zitadel/admin:rw
+      - ../zitadel/email-template.yaml:/etc/zitadel/email-template.yaml:ro
     depends_on:
       postgres:
         condition: service_healthy

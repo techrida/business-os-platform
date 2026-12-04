@@ -49,6 +49,7 @@ function stub(flagged: number) {
               flagged,
               departments: [],
               canSendPasswordReset: false,
+              canResetTwoStep: false,
               canChangeStatus: true,
             }
           : { items: [], nextPage: null, nextAfter: null },

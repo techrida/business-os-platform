@@ -281,11 +281,11 @@
 
 .rowActions {
   display: grid;
-  /* Fixed slots in two rows, so every row's actions line up: picture, roles, check access, password reset on the
-     first; lock/unlock (its dialog also offers Keep locked, over the first two tracks), deactivate/reactivate and
-     cancel invitation on the second. The slots keep their DOM order, so the tab order reads row by row. One row of
-     seven slots needs about 470px, more than the column gets in a 1440px window. */
-  grid-template-columns: 40px 40px 88px 40px;
+  /* Fixed slots in two rows, so every row's actions line up: picture, roles, check access, password reset and
+     two-step reset on the first; lock/unlock (its dialog also offers Keep locked, over the first two tracks),
+     deactivate/reactivate and cancel invitation on the second. The slots keep their DOM order, so the tab order reads
+     row by row. One row of eight slots needs about 510px, more than the column gets in a 1440px window. */
+  grid-template-columns: 40px 40px 88px 40px 40px;
   justify-content: end;
   gap: 2px;
 }

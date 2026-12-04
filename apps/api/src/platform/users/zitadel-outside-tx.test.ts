@@ -207,6 +207,18 @@ class RecordingZitadel {
     return Promise.resolve(this.enrolled.has(userId));
   }
 
+  /** ListAuthenticationMethodTypes answers; a user missing here has a password. */
+  methodTypes = new Map<string, string[]>();
+  async authenticationMethodTypes(userId: string): Promise<string[]> {
+    await this.observe('authenticationMethodTypes', userId);
+    return this.methodTypes.get(userId) ?? ['AUTHENTICATION_METHOD_TYPE_PASSWORD'];
+  }
+
+  async resetSecondFactors(userId: string) {
+    await this.observe('resetSecondFactors', userId);
+    return { totp: true, u2f: 0, otpSms: false, otpEmail: false, passkeys: 1, sessionsEnded: 2 };
+  }
+
   async deleteUser(userId: string): Promise<void> {
     await this.observe('deleteUser', userId);
     this.users.delete(userId);
@@ -3226,5 +3238,73 @@ describe('R6C1: identity follow-ups against Postgres', () => {
       expect(cursor).not.toBe('free');
     }
     expect(await store.findById(db, f.scope, f.userId)).toMatchObject({ status: 'inactive' });
+  }, 60_000);
+});
+
+describe('Admin two-step reset outside any tx against Postgres (PROD-U36)', () => {
+  const usersWith = (zitadel: RecordingZitadel) =>
+    new UsersService(
+      new UserMirror(db, store, zitadel.asClient(), fakeQueue() as unknown as Queue<UsersSyncData>),
+      store,
+      zitadel.asClient(),
+      db,
+      audit,
+    );
+
+  const recording = (f: Fixture) => {
+    const zitadel = new RecordingZitadel();
+    zitadel.users.set(f.zitadelUserId, zUser(f.zitadelUserId, { orgId: f.zitadelOrgId }));
+    return zitadel;
+  };
+
+  it('holds no transaction during the ZITADEL calls and commits the request and result audit rows', async () => {
+    const f = await fixture('active');
+    const zitadel = recording(f);
+    const idle: number[] = [];
+    zitadel.onCall = async () => {
+      idle.push(await idleInTransaction());
+    };
+
+    await usersWith(zitadel).resetTwoStep(f.scope, adminActor(f.adminId), f.userId);
+
+    expect(zitadel.calls).toEqual([
+      `getUser:${f.zitadelUserId}`,
+      `authenticationMethodTypes:${f.zitadelUserId}`,
+      `resetSecondFactors:${f.zitadelUserId}`,
+    ]);
+    expect(idle).toEqual([0, 0, 0]);
+    const { rows } = await adminPool.query<{ action: string; actor_id: string; after: unknown }>(
+      `SELECT action, actor_id, after FROM audit.audit_events
+        WHERE entity_id = $1 AND action LIKE 'users.two_step_reset%' ORDER BY id`,
+      [f.userId],
+    );
+    expect(rows).toEqual([
+      { action: 'users.two_step_reset_requested', actor_id: f.adminId, after: null },
+      {
+        action: 'users.two_step_reset',
+        actor_id: f.adminId,
+        after: {
+          totp: true,
+          u2f: 0,
+          otpSms: false,
+          otpEmail: false,
+          passkeys: 1,
+          sessionsEnded: 2,
+        },
+      },
+    ]);
+  }, 60_000);
+
+  it('answers 404 for a hidden row read through the real store, calling ZITADEL not at all', async () => {
+    const f = await fixture('active');
+    await withTx(db, f.scope, systemActor('test'), (tx) =>
+      store.hideUser(tx, f.userId, 'service_account'),
+    );
+    const zitadel = recording(f);
+
+    await expect(
+      usersWith(zitadel).resetTwoStep(f.scope, adminActor(f.adminId), f.userId),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(zitadel.calls).toEqual([]);
   }, 60_000);
 });

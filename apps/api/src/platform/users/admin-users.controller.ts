@@ -148,6 +148,7 @@ export class AdminUsersController {
       canChangeStatus: canChangeStatus(),
       canCancelInvite: canCancelInvite(),
       canCancelInviteWithRoles: canCancelInvite() && principal().grants.has('admin.roles.write'),
+      canResetTwoStep: canSendPasswordReset(),
     };
   }
 
@@ -254,6 +255,25 @@ export class AdminUsersController {
     if (!canSendPasswordReset()) throw new ForbiddenException('Forbidden');
     const { scope, actor } = requestTx();
     await this.users.sendPasswordReset(scope, actor, id);
+  }
+
+  /**
+   * POST /v1/admin/users/:id/reset-two-step: removes a person's second factors and passkeys and ends their sessions
+   * (PROD-U36). The same company-wide grant as a password reset, re-checked live. 204 on success and on a retry; 404
+   * for anyone who is not a visible staff user of the tenant; 409 for the caller's own account, an invited or
+   * deactivated person, or a passkey-only person (no_password).
+   */
+  @Post(':id/reset-two-step')
+  @HttpCode(204)
+  @Can(RESET_PERMISSION)
+  async resetTwoStep(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    if (!canSendPasswordReset()) throw new ForbiddenException('Forbidden');
+    const { scope, actor } = requestTx();
+    await zitadelCall(() =>
+      this.users.resetTwoStep(scope, actor, id, async (tx) => {
+        await assertLiveGrant(tx, this.liveGrants, scope, actor, RESET_PERMISSION);
+      }),
+    );
   }
 
   @Post('invite')

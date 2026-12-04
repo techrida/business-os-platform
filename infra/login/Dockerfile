@@ -15,7 +15,7 @@ RUN git apply --check /tmp/dependencies.patch \
     && pnpm --filter @zitadel/client build
 
 FROM dependencies AS overlay
-COPY infra/login/patches/login.patch infra/login/patches/otp.patch infra/login/patches/design.patch infra/login/patches/footer.patch infra/login/patches/theme.patch infra/login/patches/reset.patch infra/login/patches/loginname.patch infra/login/patches/noaccess.patch infra/login/patches/invite.patch infra/login/patches/totp-setup.patch /tmp/
+COPY infra/login/patches/login.patch infra/login/patches/otp.patch infra/login/patches/design.patch infra/login/patches/footer.patch infra/login/patches/theme.patch infra/login/patches/reset.patch infra/login/patches/loginname.patch infra/login/patches/noaccess.patch infra/login/patches/invite.patch infra/login/patches/totp-setup.patch infra/login/patches/recovery.patch /tmp/
 RUN git apply --check /tmp/login.patch /tmp/otp.patch \
     && git apply /tmp/login.patch /tmp/otp.patch \
     && git apply --check /tmp/design.patch \
@@ -26,7 +26,9 @@ RUN git apply --check /tmp/login.patch /tmp/otp.patch \
     && git apply /tmp/loginname.patch \
     && git apply /tmp/noaccess.patch \
     && git apply /tmp/invite.patch \
-    && git apply /tmp/totp-setup.patch
+    && git apply /tmp/totp-setup.patch \
+    && git apply --check /tmp/recovery.patch \
+    && git apply /tmp/recovery.patch
 COPY infra/login/overlay/ apps/login/
 COPY packages/locale/src/theme-mode.ts apps/login/src/lib/
 COPY apps/workspace/src/styles/tokens.css apps/workspace/src/styles/token-overrides.css apps/login/src/styles/
@@ -34,11 +36,13 @@ COPY apps/workspace/src/styles/tokens.css apps/workspace/src/styles/token-overri
 FROM overlay AS test
 # The upstream API tests generate a temporary RSA fixture using the OpenSSL CLI.
 RUN apk add --no-cache openssl
-COPY infra/login/patches/otp-tests.patch infra/login/patches/reset-tests.patch infra/login/patches/loginname-tests.patch infra/login/patches/noaccess-tests.patch infra/login/patches/invite-tests.patch infra/login/patches/totp-setup-tests.patch /tmp/
+COPY infra/login/patches/otp-tests.patch infra/login/patches/reset-tests.patch infra/login/patches/loginname-tests.patch infra/login/patches/noaccess-tests.patch infra/login/patches/invite-tests.patch infra/login/patches/totp-setup-tests.patch infra/login/patches/recovery-tests.patch /tmp/
 RUN git apply --check /tmp/otp-tests.patch /tmp/reset-tests.patch /tmp/loginname-tests.patch /tmp/noaccess-tests.patch /tmp/invite-tests.patch \
     && git apply /tmp/otp-tests.patch /tmp/reset-tests.patch /tmp/loginname-tests.patch /tmp/noaccess-tests.patch /tmp/invite-tests.patch \
     && git apply --check /tmp/totp-setup-tests.patch \
-    && git apply /tmp/totp-setup-tests.patch
+    && git apply /tmp/totp-setup-tests.patch \
+    && git apply --check /tmp/recovery-tests.patch \
+    && git apply /tmp/recovery-tests.patch
 RUN pnpm --filter @zitadel/login test-unit --maxWorkers=4
 
 FROM overlay AS build

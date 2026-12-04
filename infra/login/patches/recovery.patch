@@ -1,0 +1,494 @@
+diff --git a/apps/login/locales/de.json b/apps/login/locales/de.json
+index c0877ee..44fc5db 100644
+--- a/apps/login/locales/de.json
++++ b/apps/login/locales/de.json
+@@ -502,5 +502,14 @@
+     "heading": "Sie haben noch keinen Zugriff",
+     "description": "Ihr Konto hat noch keinen Zugriff auf Business OS. Bitten Sie Ihre Administration, Ihnen eine Rolle zuzuweisen.",
+     "switchAccount": "Mit einem anderen Konto anmelden"
++  },
++  "bosRecovery": {
++    "usePasswordInstead": "Stattdessen Passwort verwenden",
++    "forgotPassword": "Passwort vergessen?",
++    "couldNotSendResetLink": "Die E-Mail zum Zurücksetzen konnte nicht gesendet werden. Bitte versuchen Sie es erneut.",
++    "passwordSaved": "Ihr neues Passwort ist gespeichert.",
++    "totpAfterReset": "Ihr neues Passwort ist gespeichert. Geben Sie den Code aus Ihrer Authentifizierungs-App ein, um sich anzumelden.",
++    "lostAuthenticator": "Authentifizierungs-App verloren?",
++    "lostAuthenticatorHelp": "Bitten Sie Ihre Gründungsperson oder Ihre Administration, Ihre Zwei-Schritt-Anmeldung zurückzusetzen. Danach können Sie eine neue Authentifizierungs-App einrichten."
+   }
+ }
+diff --git a/apps/login/locales/en.json b/apps/login/locales/en.json
+index 7593d0d..d5edc7d 100644
+--- a/apps/login/locales/en.json
++++ b/apps/login/locales/en.json
+@@ -503,5 +503,14 @@
+     "heading": "You don't have access yet",
+     "description": "Your account doesn't have access to Business OS yet. Ask your administrator to give you a role.",
+     "switchAccount": "Sign in with a different account"
++  },
++  "bosRecovery": {
++    "usePasswordInstead": "Use password instead",
++    "forgotPassword": "Forgot password?",
++    "couldNotSendResetLink": "Could not send the reset email. Please try again.",
++    "passwordSaved": "Your new password is saved.",
++    "totpAfterReset": "Your new password is saved. Enter the code from your authenticator app to sign in.",
++    "lostAuthenticator": "Lost your authenticator?",
++    "lostAuthenticatorHelp": "Ask your founder or an admin to reset your two-step sign-in. You can then set up a new authenticator."
+   }
+ }
+diff --git a/apps/login/src/app/(login)/otp/[method]/page.tsx b/apps/login/src/app/(login)/otp/[method]/page.tsx
+index a87407e..8b70c91 100644
+--- a/apps/login/src/app/(login)/otp/[method]/page.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/page.tsx
+@@ -38,9 +38,11 @@ export default async function Page(props: {
+     sessionId,
+     organization,
+     code,
++    passwordReset, // set by the new-password form after a reset; only picks the lead text
+   } = searchParams;
+ 
+   const { method } = params;
++  const afterReset = passwordReset === "true";
+ 
+   // Without a session id or login name no particular session is expected (bookmarks, bots): the most
+   // recent one is used when there is one, and a miss is not a failure worth a reason or a log line.
+@@ -67,7 +69,17 @@ export default async function Page(props: {
+         title={<Translated i18nKey="verify.title" namespace="otp" />}
+         lead={
+           <>
+-            {method === "time-based" && <Translated i18nKey="verify.totpDescription" namespace="otp" />}
++            {method === "time-based" &&
++              (afterReset ? (
++                <Translated i18nKey="totpAfterReset" namespace="bosRecovery" />
++              ) : (
++                <Translated i18nKey="verify.totpDescription" namespace="otp" />
++              ))}
++            {(method === "sms" || method === "email") && afterReset && (
++              <>
++                <Translated i18nKey="passwordSaved" namespace="bosRecovery" />{" "}
++              </>
++            )}
+             {method === "sms" && <Translated i18nKey="verify.smsDescription" namespace="otp" />}
+             {method === "email" && <Translated i18nKey="verify.emailDescription" namespace="otp" />}
+           </>
+@@ -104,6 +116,17 @@ export default async function Page(props: {
+           code={code}
+         ></LoginOTP>
+       )}
++
++      {method === "time-based" && session && (
++        <details className="bos-disclosure">
++          <summary className="bos-link bos-link--plain">
++            <Translated i18nKey="lostAuthenticator" namespace="bosRecovery" />
++          </summary>
++          <p className="bos-disclosure__body">
++            <Translated i18nKey="lostAuthenticatorHelp" namespace="bosRecovery" />
++          </p>
++        </details>
++      )}
+     </DynamicTheme>
+   );
+ }
+diff --git a/apps/login/src/app/(login)/passkey/page.tsx b/apps/login/src/app/(login)/passkey/page.tsx
+index e40791b..a9541bc 100644
+--- a/apps/login/src/app/(login)/passkey/page.tsx
++++ b/apps/login/src/app/(login)/passkey/page.tsx
+@@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/user-avatar";
+ import { getSessionCookieById } from "@/lib/server/cookies";
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession } from "@/lib/server/session";
+-import { getBrandingSettings, getDefaultOrg, getSession } from "@/lib/server/zitadel";
++import { getBrandingSettings, getDefaultOrg, getLoginSettings, getSession } from "@/lib/server/zitadel";
+ import { Organization } from "@zitadel/proto/zitadel/org/v2/org_pb";
+ import { Metadata } from "next";
+ import { getTranslations } from "next-intl/server";
+@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
+ export default async function Page(props: { searchParams: Promise<Record<string | number | symbol, string | undefined>> }) {
+   const searchParams = await props.searchParams;
+ 
+-  const { loginName, altPassword, requestId, organization, sessionId } = searchParams;
++  const { loginName, requestId, organization, sessionId } = searchParams;
+ 
+   const _headers = await headers();
+   const { serviceConfig } = getServiceConfig(_headers);
+@@ -61,6 +61,14 @@ export default async function Page(props: { searchParams: Promise<Record<string
+     serviceConfig,
+     organization: organization ?? sessionFactors?.factors?.user?.organizationId ?? defaultOrganization,
+   });
++  // Only the recovery links need the policy; without it they stay hidden and the passkey prompt still works.
++  const loginSettings = await getLoginSettings({
++    serviceConfig,
++    organization: organization ?? sessionFactors?.factors?.user?.organizationId ?? defaultOrganization,
++  }).catch((error) => {
++    console.warn("passkey page: could not load the login policy", error);
++    return undefined;
++  });
+ 
+   return (
+     <DynamicTheme branding={branding}>
+@@ -97,8 +105,15 @@ export default async function Page(props: { searchParams: Promise<Record<string
+             loginName={loginName}
+             sessionId={sessionId}
+             requestId={requestId}
+-            altPassword={altPassword === "true"}
+             organization={organization}
++            recovery={{
++              loginSettings,
++              loginName: loginName ?? sessionFactors?.factors?.user?.loginName,
++              // Not the default organization: resetPassword falls back to it for the policy, and
++              // naming it would limit the user search to that organization.
++              organization: organization ?? sessionFactors?.factors?.user?.organizationId,
++              defaultOrganization,
++            }}
+           />
+         )}
+       </div>
+diff --git a/apps/login/src/app/(login)/u2f/page.tsx b/apps/login/src/app/(login)/u2f/page.tsx
+index c4e448c..58baf56 100644
+--- a/apps/login/src/app/(login)/u2f/page.tsx
++++ b/apps/login/src/app/(login)/u2f/page.tsx
+@@ -77,7 +77,6 @@ export default async function Page(props: { searchParams: Promise<Record<string
+             loginName={loginName}
+             sessionId={sessionId}
+             requestId={requestId}
+-            altPassword={false}
+             organization={organization}
+             login={false} // this sets the userVerificationRequirement to discouraged as its used as second factor
+           />
+diff --git a/apps/login/src/components/login-passkey.tsx b/apps/login/src/components/login-passkey.tsx
+index 4e2fdf5..6a3507e 100644
+--- a/apps/login/src/components/login-passkey.tsx
++++ b/apps/login/src/components/login-passkey.tsx
+@@ -2,16 +2,19 @@
+ 
+ import { coerceToArrayBuffer, coerceToBase64Url } from "@/helpers/base64";
+ import { sendPasskey } from "@/lib/actions/passkeys";
++import { resetPassword } from "@/lib/actions/password";
+ import { updateOrCreateSession } from "@/lib/actions/session";
+ import { handleServerActionResponse, isExternalUrl } from "@/lib/client-utils";
+ import { useSettledAction } from "@/lib/settled-action";
+ import { create, JsonObject } from "@zitadel/client";
+ import { RequestChallengesSchema, UserVerificationRequirement } from "@zitadel/proto/zitadel/session/v2/challenge_pb";
+ import { Checks } from "@zitadel/proto/zitadel/session/v2/session_service_pb";
++import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
+ import { useTranslations } from "next-intl";
+ import { useRouter } from "next/navigation";
+ import { useEffect, useRef, useState } from "react";
+ import { Alert } from "./alert";
++import { FieldAside } from "./auth/form-layout";
+ import { BackButton } from "./back-button";
+ import { Button, ButtonVariants } from "./button";
+ import { RestartSignIn } from "./restart-sign-in";
+@@ -24,24 +27,53 @@ const EXTERNAL_REDIRECT_RELEASE_MS = 5000;
+ // Shows an error of the running ceremony; sessionLost offers to restart the sign-in.
+ type ReportError = (message: string, sessionLost?: boolean) => void;
+ 
++// Ways back in from the passkey sign-in step. The links do not depend on whether the account
++// has a password, so they do not tell anyone which accounts have one.
++type Recovery = {
++  loginSettings?: LoginSettings;
++  // for the reset email; the session's login name when the page has only a session id
++  loginName?: string;
++  // the URL's organization, else the session user's; loginSettings were read for it (or the default)
++  organization?: string;
++  defaultOrganization?: string;
++};
++
+ // either loginName or sessionId must be provided
+ type Props = {
+   loginName?: string;
+   sessionId?: string;
+   requestId?: string;
+-  altPassword: boolean;
+   login?: boolean;
+   organization?: string;
++  recovery?: Recovery;
+ };
+ 
+-export function LoginPasskey({ loginName, sessionId, requestId, altPassword, organization, login = true }: Props) {
++export function LoginPasskey({
++  loginName,
++  sessionId,
++  requestId,
++  organization,
++  recovery,
++  login = true,
++}: Props) {
+   const [error, setError] = useState<string>("");
+   // the session of this step is gone, retrying cannot succeed
+   const [sessionLost, setSessionLost] = useState<boolean>(false);
+   // The page starts the passkey ceremony on mount, so Continue starts disabled.
+   const [loading, setLoading] = useState<boolean>(true);
+ 
++  // a password reset request is running
++  const [resetting, setResetting] = useState<boolean>(false);
++  const resetRequest = useRef<boolean>(false);
++  // The passkey is verified and the page is leaving for the next step: the recovery links must
++  // not send a reset email or move the signed-in user elsewhere.
++  const [verified, setVerified] = useState<boolean>(false);
++  const verifiedRef = useRef<boolean>(false);
++  // The step was left (unmounted); a late reset answer must not navigate.
++  const left = useRef<boolean>(false);
++
+   const t = useTranslations("passkey");
++  const tRecovery = useTranslations("bosRecovery");
+   const router = useRouter();
+   const runAction = useSettledAction();
+ 
+@@ -52,6 +84,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+   const releaseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+ 
+   useEffect(() => {
++    left.current = false;
+     runCeremony();
+ 
+     // Safari can restore the page from the back/forward cache after it navigated away,
+@@ -66,6 +99,7 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+     // Leaving the page any way (Use Password, Back, navigation) aborts the ceremony.
+     // Under strict mode the first run is aborted here before it reaches the prompt.
+     return () => {
++      left.current = true;
+       window.removeEventListener("pageshow", onPageShow);
+       abortCeremony();
+     };
+@@ -113,6 +147,10 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+           ceremony.current = null;
+           setLoading(false);
+         }
++        if (isCurrent() && navigating) {
++          verifiedRef.current = true;
++          setVerified(true);
++        }
+       }
+     })();
+   }
+@@ -127,6 +165,9 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+     clearTimeout(releaseTimer.current);
+     ceremony.current = null;
+     setLoading(false);
++    // the page stayed (an external redirect that did not unload it, or back/forward cache)
++    verifiedRef.current = false;
++    setVerified(false);
+   }
+ 
+   async function requestChallenge(report: ReportError): Promise<any> {
+@@ -258,6 +299,84 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+     }
+   }
+ 
++  const showUsePassword = !!recovery?.loginSettings?.allowLocalAuthentication;
++  // A password set by email is only usable when the policy allows passwords.
++  const showForgotPassword = showUsePassword && !recovery?.loginSettings?.hidePasswordReset && !!recovery?.loginName;
++
++  function continueWithPassword() {
++    if (verifiedRef.current || resetRequest.current) {
++      return;
++    }
++    // Close the open passkey prompt now, not only once the next page unmounts this one.
++    abortCeremony();
++    const params = new URLSearchParams();
++    const passwordLoginName = loginName ?? recovery?.loginName;
++
++    if (passwordLoginName) {
++      params.append("loginName", passwordLoginName);
++    }
++
++    if (sessionId) {
++      params.append("sessionId", sessionId);
++    }
++
++    if (requestId) {
++      params.append("requestId", requestId);
++    }
++
++    if (organization) {
++      params.append("organization", organization);
++    }
++
++    router.push("/password?" + params);
++  }
++
++  // Same request and next step as Forgot password? on the password step.
++  async function forgotPassword() {
++    const resetLoginName = recovery?.loginName;
++    if (!resetLoginName || resetRequest.current || verifiedRef.current) {
++      return;
++    }
++    const resetOrganization = recovery?.organization ?? organization;
++    resetRequest.current = true;
++    abortCeremony();
++    setError("");
++    setSessionLost(false);
++    setResetting(true);
++
++    const response = await resetPassword({
++      loginName: resetLoginName,
++      organization: resetOrganization,
++      defaultOrganization: recovery?.defaultOrganization,
++      requestId,
++    }).catch(() => ({ error: tRecovery("couldNotSendResetLink") }));
++
++    if (left.current) {
++      return;
++    }
++
++    if (response && "error" in response && response.error) {
++      resetRequest.current = false;
++      setResetting(false);
++      // the aborted ceremony left Continue disabled
++      releaseCeremony();
++      setError(response.error as string);
++      return;
++    }
++
++    const params = new URLSearchParams({ loginName: resetLoginName });
++
++    if (resetOrganization) {
++      params.append("organization", resetOrganization);
++    }
++
++    if (requestId) {
++      params.append("requestId", requestId);
++    }
++
++    router.push("/password/set?" + params);
++  }
++
+   return (
+     <div className="bos-stack">
+       {error && (
+@@ -267,47 +386,12 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+         </div>
+       )}
+       <div className="bos-step-actions">
+-        {altPassword ? (
+-          <Button
+-            type="button"
+-            variant={ButtonVariants.Secondary}
+-            onClick={() => {
+-              // Close the open passkey prompt now, not only once the next page unmounts this one.
+-              abortCeremony();
+-              const params = new URLSearchParams();
+-
+-              if (loginName) {
+-                params.append("loginName", loginName);
+-              }
+-
+-              if (sessionId) {
+-                params.append("sessionId", sessionId);
+-              }
+-
+-              if (requestId) {
+-                params.append("requestId", requestId);
+-              }
+-
+-              if (organization) {
+-                params.append("organization", organization);
+-              }
+-
+-              return router.push(
+-                "/password?" + params, // alt is set because password is requested as alternative auth method, so passkey prompt can be escaped
+-              );
+-            }}
+-            data-testid="password-button"
+-          >
+-            <Translated i18nKey="verify.usePassword" namespace="passkey" />
+-          </Button>
+-        ) : (
+-          <BackButton />
+-        )}
++        <BackButton />
+ 
+         <Button
+           type="submit"
+           variant={ButtonVariants.Primary}
+-          disabled={loading}
++          disabled={loading || resetting}
+           onClick={() => {
+             runCeremony();
+           }}
+@@ -316,6 +400,34 @@ export function LoginPasskey({ loginName, sessionId, requestId, altPassword, org
+           {loading && <Spinner className="h-5 w-5" />} <Translated i18nKey="verify.submit" namespace="passkey" />
+         </Button>
+       </div>
++      {(showUsePassword || showForgotPassword) && (
++        <FieldAside className="bos-field-aside--split">
++          {showUsePassword && (
++            <button
++              type="button"
++              className="bos-link bos-link--plain"
++              disabled={resetting || verified}
++              onClick={continueWithPassword}
++              data-testid="password-button"
++            >
++              <Translated i18nKey="usePasswordInstead" namespace="bosRecovery" />
++            </button>
++          )}
++          {showForgotPassword && (
++            <button
++              type="button"
++              className="bos-link bos-link--plain"
++              disabled={resetting || verified}
++              onClick={() => {
++                void forgotPassword();
++              }}
++              data-testid="reset-button"
++            >
++              <Translated i18nKey="forgotPassword" namespace="bosRecovery" />
++            </button>
++          )}
++        </FieldAside>
++      )}
+     </div>
+   );
+ }
+diff --git a/apps/login/src/components/set-password-form.tsx b/apps/login/src/components/set-password-form.tsx
+index a59c3dd..d4cbecc 100644
+--- a/apps/login/src/components/set-password-form.tsx
++++ b/apps/login/src/components/set-password-form.tsx
+@@ -21,6 +21,17 @@ import { PasswordComplexity } from "./password-complexity";
+ import { Spinner } from "./spinner";
+ import { Translated } from "./translated";
+ 
++// After a reset the new password is saved before the second factor is checked. The marker only lets
++// the code step say so; nothing decides anything from it.
++function markPasswordReset(url: string): string {
++  if (!url.startsWith("/otp/")) {
++    return url;
++  }
++  const parsed = new URL(url, "http://login.invalid");
++  parsed.searchParams.set("passwordReset", "true");
++  return parsed.pathname + parsed.search;
++}
++
+ type Inputs =
+   | {
+       code: string;
+@@ -148,7 +159,11 @@ export function SetPasswordForm({
+     });
+ 
+     setLoading(false);
+-    handleServerActionResponse(passwordResponse as any, router, setError);
++    handleServerActionResponse(
++      passwordResponse as any,
++      codeRequired ? { push: (url: string) => router.push(markPasswordReset(url)) } : router,
++      setError,
++    );
+ 
+     return;
+   }
+diff --git a/apps/login/src/lib/actions/loginname.ts b/apps/login/src/lib/actions/loginname.ts
+index 3e78fd5..024e544 100644
+--- a/apps/login/src/lib/actions/loginname.ts
++++ b/apps/login/src/lib/actions/loginname.ts
+@@ -508,9 +508,9 @@ export async function sendLoginname(input: SendLoginnameCommand) {
+         userLoginSettings?.passkeysType !== PasskeysType.NOT_ALLOWED &&
+         userLoginSettings?.allowLocalAuthentication
+       ) {
++        // No hint of the account's other methods: the passkey step looks the same for every account.
+         const passkeyParams = new URLSearchParams({
+           loginName: redirectLoginName,
+-          altPassword: `${methods.authMethodTypes.includes(AuthenticationMethodType.PASSWORD) && userLoginSettings?.allowLocalAuthentication}`, // show alternative password option only if allowed
+         });
+ 
+         if (command.requestId) {
