@@ -397,7 +397,6 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
-  no_password: "You don't have a password yet. Use 'Set a password' to get a link by email.",
 };
 
 /** Pulls the text out of an HttpException body: a string, `{ message: string }` or `{ message: string[] }`. */
@@ -571,7 +570,11 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'identity_review_required',
 ];
 
-const MY_PROFILE_CODES: readonly MyProfileErrorCode[] = Object.values(MY_PROFILE_ERROR_CODES);
+// no_password is shared with the Settings > Users reset (PROD-U36), which passes it only on a 409; the profile
+// routes throw it as a 409 too, so it is left to that list.
+const MY_PROFILE_CODES: readonly MyProfileErrorCode[] = Object.values(
+  MY_PROFILE_ERROR_CODES,
+).filter((code) => code !== MY_PROFILE_ERROR_CODES.noPassword);
 
 /**
  * The profile and security routes' codes (PROD-U34) on the 4xx they are thrown with (403 profile_locked and
