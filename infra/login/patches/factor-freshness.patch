@@ -1,0 +1,440 @@
+diff --git a/apps/login/locales/de.json b/apps/login/locales/de.json
+index 178b353..504be88 100644
+--- a/apps/login/locales/de.json
++++ b/apps/login/locales/de.json
+@@ -515,8 +515,12 @@
+   "bosStepUp": {
+     "leadPasskey": "Bestätigen Sie zu Ihrer Sicherheit Ihre Identität, bevor Sie einen Passkey hinzufügen. Ihre letzte Anmeldung ist mehr als 5 Minuten her.",
+     "leadSecurityKey": "Bestätigen Sie zu Ihrer Sicherheit Ihre Identität, bevor Sie einen Sicherheitsschlüssel hinzufügen. Ihre letzte Anmeldung ist mehr als 5 Minuten her.",
++    "leadAuthenticator": "Bestätigen Sie zu Ihrer Sicherheit Ihre Identität, bevor Sie eine Authenticator-App einrichten. Ihre letzte Anmeldung ist mehr als 5 Minuten her.",
++    "leadEmailCode": "Bestätigen Sie zu Ihrer Sicherheit Ihre Identität, bevor Sie Anmeldecodes per E-Mail hinzufügen. Ihre letzte Anmeldung ist mehr als 5 Minuten her.",
++    "leadSmsCode": "Bestätigen Sie zu Ihrer Sicherheit Ihre Identität, bevor Sie Anmeldecodes per SMS hinzufügen. Ihre letzte Anmeldung ist mehr als 5 Minuten her.",
+     "confirm": "Identität bestätigen",
+-    "signInAgain": "Ihre letzte Anmeldung ist mehr als 5 Minuten her. Bestätigen Sie Ihre Identität und fügen Sie den Schlüssel dann hinzu.",
+-    "couldNotConfirm": "Die Anmeldung konnte nicht gestartet werden. Bitte versuchen Sie es erneut."
++    "signInAgain": "Ihre letzte Anmeldung ist mehr als 5 Minuten her. Bestätigen Sie Ihre Identität und fahren Sie dann fort.",
++    "couldNotConfirm": "Die Anmeldung konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",
++    "linkSignInAgain": "Zu Ihrer Sicherheit erfordert das Verknüpfen eines Kontos eine Anmeldung in den letzten 5 Minuten. Melden Sie sich erneut an und verknüpfen Sie es dann."
+   }
+ }
+diff --git a/apps/login/locales/en.json b/apps/login/locales/en.json
+index 167d1d9..d0a4f04 100644
+--- a/apps/login/locales/en.json
++++ b/apps/login/locales/en.json
+@@ -516,8 +516,12 @@
+   "bosStepUp": {
+     "leadPasskey": "For your security, confirm it's you before you add a passkey. You last signed in more than 5 minutes ago.",
+     "leadSecurityKey": "For your security, confirm it's you before you add a security key. You last signed in more than 5 minutes ago.",
++    "leadAuthenticator": "For your security, confirm it's you before you set up an authenticator app. You last signed in more than 5 minutes ago.",
++    "leadEmailCode": "For your security, confirm it's you before you add sign-in codes by email. You last signed in more than 5 minutes ago.",
++    "leadSmsCode": "For your security, confirm it's you before you add sign-in codes by text message. You last signed in more than 5 minutes ago.",
+     "confirm": "Confirm it's you",
+-    "signInAgain": "Your last sign-in was more than 5 minutes ago. Confirm it's you, then add the key.",
+-    "couldNotConfirm": "Could not start the sign-in. Please try again."
++    "signInAgain": "Your last sign-in was more than 5 minutes ago. Confirm it's you, then continue.",
++    "couldNotConfirm": "Could not start the sign-in. Please try again.",
++    "linkSignInAgain": "For your security, linking an account needs a sign-in from the last 5 minutes. Sign in again, then link it."
+   }
+ }
+diff --git a/apps/login/src/app/(login)/idp/[provider]/linking-failed/page.tsx b/apps/login/src/app/(login)/idp/[provider]/linking-failed/page.tsx
+index c0e32e4..7fae21c 100644
+--- a/apps/login/src/app/(login)/idp/[provider]/linking-failed/page.tsx
++++ b/apps/login/src/app/(login)/idp/[provider]/linking-failed/page.tsx
+@@ -29,7 +29,13 @@ export default async function LinkingFailedPage(props: {
+         <p className="ztdl-p text-center">
+           <Translated i18nKey="errors.linkingFailed" namespace="idp" />
+         </p>
+-        {isKnownIdpError(error) && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
++        {error === "sign_in_again" ? (
++          <p className="ztdl-p text-center">
++            <Translated i18nKey="linkSignInAgain" namespace="bosStepUp" />
++          </p>
++        ) : (
++          isKnownIdpError(error) && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
++        )}
+       </div>
+     </DynamicTheme>
+   );
+diff --git a/apps/login/src/app/(login)/otp/[method]/set/page.tsx b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
+index e35cd5b..8aced47 100644
+--- a/apps/login/src/app/(login)/otp/[method]/set/page.tsx
++++ b/apps/login/src/app/(login)/otp/[method]/set/page.tsx
+@@ -1,5 +1,6 @@
+ import { Alert } from "@/components/alert";
+ import { BackButton } from "@/components/back-button";
++import { ConfirmBeforeKeySetup } from "@/components/confirm-before-key-setup";
+ import { DynamicTheme } from "@/components/dynamic-theme";
+ import { OTPAddForm } from "@/components/otp-add-form";
+ import { RestartSignIn } from "@/components/restart-sign-in";
+@@ -14,12 +15,21 @@ import {
+ } from "@/lib/server/enrollment-guard";
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession, loadSessionById } from "@/lib/server/session";
++import { needsRecentSignInToAddFactor } from "@/lib/server/setup-freshness";
+ import { getBrandingSettings, getLoginSettings, listAuthenticationMethodTypes, registerTOTP } from "@/lib/server/zitadel";
+ import { Code, ConnectError } from "@connectrpc/connect";
+ import { AuthenticationMethodType, RegisterTOTPResponse } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+ import { headers } from "next/headers";
+ import Link from "next/link";
+ 
++type CodeSetupMethod = Exclude<SetupMethod, "passkey" | "u2f">;
++
++const ADDED_METHOD: Record<CodeSetupMethod, AuthenticationMethodType> = {
++  totp: AuthenticationMethodType.TOTP,
++  otp_email: AuthenticationMethodType.OTP_EMAIL,
++  otp_sms: AuthenticationMethodType.OTP_SMS,
++};
++
+ export default async function Page(props: {
+   searchParams: Promise<Record<string | number | symbol, string | undefined>>;
+   params: Promise<Record<string | number | symbol, string | undefined>>;
+@@ -47,15 +57,18 @@ export default async function Page(props: {
+         },
+       });
+ 
++  const setupMethod: CodeSetupMethod | undefined =
++    method === "time-based" ? "totp" : method === "sms" ? "otp_sms" : method === "email" ? "otp_email" : undefined;
++
+   let totpResponse: RegisterTOTPResponse | undefined, error: Error | undefined;
+   let setupError: string | null = null;
+   // Back or refresh after enrolment renders this page again once the factor is active
+   let alreadySetUp = false;
++  // Business OS: an account that finished setting up sign-in confirms it's the person first (setup-freshness.ts)
++  let confirmFirst = false;
+   if (session && session.factors?.user?.id) {
+     // Enrollment must be authorized: a bare identify-only session must not be able to
+     // attach a new OTP/TOTP factor to the account (GHSA-45f2-5q3r-xgg6).
+-    const setupMethod: SetupMethod | undefined =
+-      method === "time-based" ? "totp" : method === "sms" ? "otp_sms" : method === "email" ? "otp_email" : undefined;
+     if (!setupMethod) {
+       throw new Error("Invalid method");
+     }
+@@ -79,6 +92,15 @@ export default async function Page(props: {
+     } else if (enrollmentError) {
+       setupError = enrollmentError;
+       error = new Error(enrollmentError);
++    } else if (
++      await needsRecentSignInToAddFactor({
++        serviceConfig,
++        session,
++        userId: session.factors.user.id,
++        adding: ADDED_METHOD[setupMethod],
++      })
++    ) {
++      confirmFirst = true;
+     } else if (method === "time-based") {
+       // registering only creates a pending secret, which is not used for authentication until
+       // the user verified a code from it, so it's safe to do while rendering
+@@ -141,7 +163,7 @@ export default async function Page(props: {
+           <Translated i18nKey="set.title" namespace="otp" />
+         </h1>
+ 
+-        {alreadySetUp ? (
++        {confirmFirst ? null : alreadySetUp ? (
+           <p className="ztdl-p">
+             <Translated i18nKey="set.alreadySetUp" namespace="otp" />
+           </p>
+@@ -184,7 +206,14 @@ export default async function Page(props: {
+       </div>
+ 
+       <div className="bos-stack">
+-        {alreadySetUp ? (
++        {confirmFirst && session && setupMethod ? (
++          <ConfirmBeforeKeySetup
++            kind={setupMethod}
++            loginName={loginName ?? session.factors?.user?.loginName}
++            organization={organization ?? session.factors?.user?.organizationId}
++            requestId={requestId}
++          />
++        ) : alreadySetUp ? (
+           <div className="bos-step-actions">
+             {/* no prefetch: prefetching /login?authRequest= could finish the auth request */}
+             <Link href={urlToContinue} prefetch={false} className="bos-btn bos-btn--primary">
+diff --git a/apps/login/src/components/confirm-before-key-setup.tsx b/apps/login/src/components/confirm-before-key-setup.tsx
+index 4be1058..bbf395f 100644
+--- a/apps/login/src/components/confirm-before-key-setup.tsx
++++ b/apps/login/src/components/confirm-before-key-setup.tsx
+@@ -10,14 +10,22 @@ import { Button, ButtonVariants } from "./button";
+ import { Spinner } from "./spinner";
+ import { Translated } from "./translated";
+ 
++const LEADS = {
++  passkey: "leadPasskey",
++  u2f: "leadSecurityKey",
++  totp: "leadAuthenticator",
++  otp_email: "leadEmailCode",
++  otp_sms: "leadSmsCode",
++} as const;
++
+ type Props = {
+-  kind: "passkey" | "u2f";
++  kind: keyof typeof LEADS;
+   loginName?: string;
+   organization?: string;
+   requestId?: string;
+ };
+ 
+-/** Shown instead of the add-key form when the session signed in more than five minutes ago. */
++/** Shown instead of the setup form when the session signed in more than five minutes ago. */
+ export function ConfirmBeforeKeySetup({ kind, loginName, organization, requestId }: Props) {
+   const router = useRouter();
+   const [error, setError] = useState("");
+@@ -40,7 +48,7 @@ export function ConfirmBeforeKeySetup({ kind, loginName, organization, requestId
+   return (
+     <div className="bos-form-stack" data-testid="confirm-before-key-setup">
+       <Alert type={AlertType.INFO}>
+-        <Translated i18nKey={kind === "passkey" ? "leadPasskey" : "leadSecurityKey"} namespace="bosStepUp" />
++        <Translated i18nKey={LEADS[kind]} namespace="bosStepUp" />
+       </Alert>
+       {error && <Alert>{error}</Alert>}
+       {failed && (
+diff --git a/apps/login/src/components/otp-add-form.tsx b/apps/login/src/components/otp-add-form.tsx
+index e4ec414..cc9b86e 100644
+--- a/apps/login/src/components/otp-add-form.tsx
++++ b/apps/login/src/components/otp-add-form.tsx
+@@ -35,6 +35,8 @@ export function OTPAddForm({ method, sessionId, urlToContinue, checkAfter }: Pro
+ 
+     if ("error" in response) {
+       setError(response.error);
++      // the sign-in is too old: the page then shows "Confirm it's you"
++      if ("signInAgain" in response) router.refresh();
+       return;
+     }
+ 
+diff --git a/apps/login/src/components/totp-register.tsx b/apps/login/src/components/totp-register.tsx
+index ef24208..d2531aa 100644
+--- a/apps/login/src/components/totp-register.tsx
++++ b/apps/login/src/components/totp-register.tsx
+@@ -108,6 +108,8 @@ export function TotpRegister({
+       }
+       if (response && "error" in response && response.error) {
+         fail(response.error);
++        // the sign-in is too old: the page then shows "Confirm it's you"
++        if ("signInAgain" in response) router.refresh();
+         return;
+       }
+       enrolled = true;
+diff --git a/apps/login/src/lib/actions/idp-intent.ts b/apps/login/src/lib/actions/idp-intent.ts
+index a949969..6406917 100644
+--- a/apps/login/src/lib/actions/idp-intent.ts
++++ b/apps/login/src/lib/actions/idp-intent.ts
+@@ -10,6 +10,7 @@ import { createNewSessionFromIdpIntent } from "@/lib/server/idp-session";
+ import { syncInstanceRolesFromIdpIntent } from "@/lib/server/instance-roles";
+ import { createLogger } from "@/lib/server/logger";
+ import { getServiceConfig } from "@/lib/server/service-url";
++import { needsRecentSignInToAddFactor } from "@/lib/server/setup-freshness";
+ import {
+   addIDPLink,
+   createUser,
+@@ -304,6 +305,13 @@ async function resolveUserIdFromSession({
+       return { redirect: `/idp/${provider}/linking-failed?error=session_invalid` };
+     }
+ 
++    // Business OS: like adding a key, linking a provider to an account that finished setting up sign-in needs a recent
++    // sign-in (setup-freshness.ts). The first provider linked during an invitation is not asked.
++    if (await needsRecentSignInToAddFactor({ serviceConfig, session, userId: session.factors.user.id })) {
++      logger.warn("Session for linking signed in too long ago");
++      return { redirect: `/idp/${provider}/linking-failed?error=sign_in_again` };
++    }
++
+     return { userId: session.factors.user.id };
+   } catch (error) {
+     logger.warn("Error retrieving session for linking", { error });
+diff --git a/apps/login/src/lib/actions/otp.ts b/apps/login/src/lib/actions/otp.ts
+index 3ee982c..92a3b23 100644
+--- a/apps/login/src/lib/actions/otp.ts
++++ b/apps/login/src/lib/actions/otp.ts
+@@ -5,8 +5,10 @@ import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
+ import { isClassifiedError } from "@/lib/server/grpc/interceptors/error-classification";
+ import { createLogger } from "@/lib/server/logger";
+ import { getServiceConfig } from "@/lib/server/service-url";
++import { recentSignInRefusalToAddFactor } from "@/lib/server/setup-freshness";
+ import { addOTPEmail, addOTPSMS, getSession } from "@/lib/server/zitadel";
+ import { Code } from "@connectrpc/connect";
++import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+ import { getTranslations } from "next-intl/server";
+ import { headers } from "next/headers";
+ 
+@@ -22,7 +24,9 @@ type AddOTPCommand = {
+  * This must only be called from an explicit user action (never while rendering a page),
+  * so that a link alone can't change the authentication methods of a signed-in user.
+  */
+-export async function addOTP(command: AddOTPCommand): Promise<{ error: string } | { success: true }> {
++export async function addOTP(
++  command: AddOTPCommand,
++): Promise<{ error: string } | { error: string; signInAgain: true } | { success: true }> {
+   const { serviceConfig } = getServiceConfig(await headers());
+   const t = await getTranslations("otp");
+ 
+@@ -57,6 +61,16 @@ export async function addOTP(command: AddOTPCommand): Promise<{ error: string }
+     return { error: enrollmentError };
+   }
+ 
++  const staleSignIn = await recentSignInRefusalToAddFactor({
++    serviceConfig,
++    session: session.session,
++    userId,
++    adding: command.method === "email" ? AuthenticationMethodType.OTP_EMAIL : AuthenticationMethodType.OTP_SMS,
++  });
++  if (staleSignIn) {
++    return staleSignIn;
++  }
++
+   try {
+     if (command.method === "email") {
+       await addOTPEmail({ serviceConfig, userId });
+diff --git a/apps/login/src/lib/actions/verify.ts b/apps/login/src/lib/actions/verify.ts
+index 3f1e3d6..e37f637 100644
+--- a/apps/login/src/lib/actions/verify.ts
++++ b/apps/login/src/lib/actions/verify.ts
+@@ -19,6 +19,7 @@ import { getSetupAuthorizationError, SECOND_FACTOR_REQUIRED_ERROR } from "@/lib/
+ import { getPublicHostWithProtocol } from "@/lib/server/host";
+ import { checkMFAFactors } from "@/lib/server/mfa-helper";
+ import { getServiceConfig } from "@/lib/server/service-url";
++import { recentSignInRefusalToAddFactor } from "@/lib/server/setup-freshness";
+ import { loadMostRecentSession } from "@/lib/server/session";
+ import { createSessionAndUpdateCookie } from "@/lib/server/session-cookie";
+ import { setUserVerificationCheckCookie } from "@/lib/server/verification-check";
+@@ -69,6 +70,16 @@ export async function verifyTOTP(code: string, loginName?: string, organization?
+         return { error: enrollmentError };
+       }
+ 
++      const staleSignIn = await recentSignInRefusalToAddFactor({
++        serviceConfig,
++        session,
++        userId,
++        adding: AuthenticationMethodType.TOTP,
++      });
++      if (staleSignIn) {
++        return staleSignIn;
++      }
++
+       return verifyTOTPRegistration({ serviceConfig, code, userId }).catch(async (error) => {
+         if (error instanceof ConnectError && error.code === Code.FailedPrecondition && (await totpActive())) {
+           return { alreadySetUp: true as const };
+diff --git a/apps/login/src/lib/idp-errors.ts b/apps/login/src/lib/idp-errors.ts
+index aca68c1..0ee1037 100644
+--- a/apps/login/src/lib/idp-errors.ts
++++ b/apps/login/src/lib/idp-errors.ts
+@@ -12,6 +12,7 @@ const KNOWN_IDP_ERRORS = new Set([
+   "validation_failed",
+   "missing_organization",
+   "external_idp_taken",
++  "sign_in_again",
+ ]);
+ 
+ export function isKnownIdpError(code: string | undefined): code is string {
+diff --git a/apps/login/src/lib/server/setup-freshness.ts b/apps/login/src/lib/server/setup-freshness.ts
+index e7caa85..4dcd675 100644
+--- a/apps/login/src/lib/server/setup-freshness.ts
++++ b/apps/login/src/lib/server/setup-freshness.ts
+@@ -4,7 +4,9 @@ import { getBindingIdCookie, getOrSetBindingId, setBrowserCookie } from "@/lib/s
+ import { getServiceConfig } from "@/lib/server/service-url";
+ import { loadMostRecentSession } from "@/lib/server/session";
+ import { createSignedProof, isSignedProofValid } from "@/lib/server/signed-proof";
++import { getLoginSettings, listAuthenticationMethodTypes, ServiceConfig } from "@/lib/server/zitadel";
+ import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
++import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+ import { getTranslations } from "next-intl/server";
+ import { cookies, headers } from "next/headers";
+ 
+@@ -15,7 +17,16 @@ import { cookies, headers } from "next/headers";
+  */
+ const RECENT_CHECK_SECONDS = 300;
+ 
+-export type KeySetupKind = "passkey" | "u2f";
++/** The setup pages that ask for a recent sign-in, and their addresses. */
++const SETUP_PATHS = {
++  passkey: "/passkey/set",
++  u2f: "/u2f/set",
++  totp: "/otp/time-based/set",
++  otp_email: "/otp/email/set",
++  otp_sms: "/otp/sms/set",
++} as const;
++
++export type KeySetupKind = keyof typeof SETUP_PATHS;
+ 
+ /**
+  * When the session last proved the person: a password, passkey or security key, or code check. An identity provider
+@@ -63,13 +74,62 @@ function signedInRecently(session: Partial<Session>, now: number = Date.now()):
+ export async function recentSignInRefusal(
+   session: Partial<Session>,
+ ): Promise<{ error: string; signInAgain: true } | undefined> {
+-  if (!needsRecentSignIn(session)) {
+-    return undefined;
+-  }
++  return needsRecentSignIn(session) ? refusal() : undefined;
++}
++
++async function refusal(): Promise<{ error: string; signInAgain: true }> {
+   const t = await getTranslations("bosStepUp");
+   return { error: t("signInAgain"), signInAgain: true };
+ }
+ 
++// Methods that show the account finished setting up sign-in. A password or provider alone can still be the start of a
++// forced first authenticator setup.
++const FINISHED_SETUP_METHODS = [
++  AuthenticationMethodType.PASSKEY,
++  AuthenticationMethodType.TOTP,
++  AuthenticationMethodType.U2F,
++  AuthenticationMethodType.OTP_EMAIL,
++  AuthenticationMethodType.OTP_SMS,
++];
++
++type AddFactorCheck = {
++  serviceConfig: ServiceConfig;
++  session: Partial<Session>;
++  userId: string;
++  /** The factor being added; an account that already has it adds nothing, so it isn't asked. */
++  adding?: AuthenticationMethodType;
++};
++
++/**
++ * Like `needsRecentSignIn`, for adding a TOTP, email or SMS code factor, or linking an identity provider. Only an
++ * account that finished setting up sign-in is asked: one with a passkey or second factor, or with any method when its
++ * organization does not force MFA. The first authenticator set up during an invitation or forced MFA is not, however
++ * long ago the password was entered. A failed lookup asks.
++ */
++export async function needsRecentSignInToAddFactor({ serviceConfig, session, userId, adding }: AddFactorCheck) {
++  if (!needsRecentSignIn(session)) {
++    return false;
++  }
++  try {
++    const { authMethodTypes } = await listAuthenticationMethodTypes({ serviceConfig, userId });
++    if (adding !== undefined && authMethodTypes.includes(adding)) {
++      return false;
++    }
++    if (authMethodTypes.some((method) => FINISHED_SETUP_METHODS.includes(method))) {
++      return true;
++    }
++    const loginSettings = await getLoginSettings({ serviceConfig, organization: session.factors?.user?.organizationId });
++    return !loginSettings || !(loginSettings.forceMfa || loginSettings.forceMfaLocalOnly);
++  } catch {
++    return true;
++  }
++}
++
++/** For the code-factor server actions: the refusal to return when `needsRecentSignInToAddFactor`, otherwise undefined. */
++export async function recentSignInRefusalToAddFactor(check: AddFactorCheck) {
++  return (await needsRecentSignInToAddFactor(check)) ? refusal() : undefined;
++}
++
+ // After "Confirm it's you" outside an auth request, the next completed sign-in of the same user in the same browser
+ // goes back to the add-key page instead of the default redirect. Cleared when read, 10 minutes, signed like the verification
+ // check, and it names only which page: the address is rebuilt from the session.
+@@ -77,7 +137,7 @@ export const SETUP_RETURN_COOKIE = "bosSetupReturn";
+ const SETUP_RETURN_MAX_AGE_SECONDS = 600;
+ 
+ export function isKeySetupKind(value: unknown): value is KeySetupKind {
+-  return value === "passkey" || value === "u2f";
++  return typeof value === "string" && Object.hasOwn(SETUP_PATHS, value);
+ }
+ 
+ export function createSetupReturn(kind: KeySetupKind, userId: string, bindingId: string, now: number = Date.now()) {
+@@ -132,5 +192,5 @@ export async function setupReturnPath(loginName: string, organization?: string):
+   if (!kind) {
+     return undefined;
+   }
+-  return `/${kind}/set?` + new URLSearchParams({ loginName: user.loginName, organization: user.organizationId });
++  return `${SETUP_PATHS[kind]}?` + new URLSearchParams({ loginName: user.loginName, organization: user.organizationId });
+ }
