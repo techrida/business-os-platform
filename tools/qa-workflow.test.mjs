@@ -291,3 +291,22 @@ test('Phase 5 exports its required project and three portal sessions', () => {
     assert.ok(script.includes(`need_file PORTAL_E2E_${key}_STATE "$PWD/.dev/portal-${file}.json"`));
   }
 });
+
+test('a rerun keeps the failed attempt’s browser reports; flow timings stay one set per job', () => {
+  const action = (name) =>
+    readFileSync(new URL(`../.github/actions/${name}/action.yml`, import.meta.url), 'utf8');
+  // A rerun uploads under its own name, so the failed attempt's screenshots, videos and traces are still there.
+  assert.match(
+    action('qa-reports'),
+    /name: playwright-\$\{\{ inputs\.lane \}\}-attempt-\$\{\{ github\.run_attempt \}\}\n/,
+  );
+  // Timings keep one name per job and the rerun replaces them: qa required downloads every qa-timings-* artifact and
+  // concatenates them, so a second attempt's samples must never sit beside the first one's.
+  const timings = action('qa-timings');
+  assert.match(timings, /name: qa-timings-\$\{\{ inputs\.lane \}\}\n/);
+  assert.match(timings, /overwrite: true/);
+  assert.match(text, /pattern: qa-timings-\*\n/);
+  // Later jobs download the fixtures by this exact name.
+  assert.match(text, /name: qa-fixtures\n {10}path: \$\{\{ runner\.temp \}\}\/fixtures\.gpg/);
+  assert.match(text, /download-artifact@\w+\n(.*\n){0,2} {10}name: qa-fixtures\n/);
+});

@@ -52,6 +52,8 @@ function percentScale(step: string): 0 | 2 | 4 {
 /** A number bound as the plain decimal string the number inputs compare exactly. */
 const bound = (value: number | undefined) => (value === undefined ? undefined : String(value));
 
+const MAIN_COMPANY_ONLY = 'Change this setting while working in the main company';
+
 export interface SettingCardProps {
   /** Required only when rendered standalone outside `<SettingsForm>`. */
   section?: SettingsSectionId;
@@ -199,8 +201,10 @@ function SettingCardPanel({
           const state = form.getFieldState(spec);
           const isGroup =
             spec.kind === 'currencies' || spec.kind === 'schedule' || spec.kind === 'sla';
-          const actionCount = (state.dirty ? 1 : 0) + (state.atDefault ? 0 : 1);
-          const actions = (
+          // A locked field offers no Reset to default either: it would stage a change the save then refuses.
+          const locked = spec.writable === false;
+          const actionCount = locked ? 0 : (state.dirty ? 1 : 0) + (state.atDefault ? 0 : 1);
+          const actions = locked ? null : (
             <FieldActions
               spec={spec}
               dirty={state.dirty}
@@ -471,6 +475,7 @@ function BooleanControl({
           id={id}
           checked={checked}
           onCheckedChange={onChange}
+          disabledReason={spec.writable === false ? MAIN_COMPANY_ONLY : undefined}
           aria-describedby={groupDescribedBy(spec.help ? helpId : undefined, errorId, error)}
           aria-invalid={error ? true : undefined}
         />

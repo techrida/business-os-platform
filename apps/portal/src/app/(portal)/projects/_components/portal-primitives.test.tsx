@@ -363,20 +363,11 @@ it('keeps sign-off closed while the evidence is processing and opens it once the
   expect(onSignedOff).toHaveBeenCalled();
 });
 
-it.each([
-  [
-    'the file is no longer found',
-    () => Response.json({ error: 'Not found.' }, { status: 404 }),
-    500,
-  ],
-  [
-    'the scan runs past two minutes',
-    () => Response.json({ ...uploaded, status: 'quarantined' }),
-    122_000,
-  ],
-] as const)('asks for a new upload when %s', async (_case, answer, wait) => {
+it('asks for a new upload when the file is no longer found', async () => {
   vi.useFakeTimers();
-  fetchMock.mockImplementation(() => Promise.resolve(answer()));
+  fetchMock.mockImplementation(() =>
+    Promise.resolve(Response.json({ error: 'Not found.' }, { status: 404 })),
+  );
   const onChange = vi.fn();
   await render(
     <DirectFileUpload
@@ -387,16 +378,61 @@ it.each([
       onChange={onChange}
     />,
   );
-  for (let elapsed = 0; elapsed < wait; elapsed += 500)
-    await act(() => vi.advanceTimersByTimeAsync(500));
+  await act(() => vi.advanceTimersByTimeAsync(500));
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(
     'We could not finish checking receipt.pdf. Remove it and upload it again.',
   );
+  expect(() => button('Check again')).toThrow();
   expect(host.textContent).toContain('Processing');
   expect(onChange).not.toHaveBeenCalled();
   const calls = fetchMock.mock.calls.length;
   await act(() => vi.advanceTimersByTimeAsync(10_000));
   expect(fetchMock).toHaveBeenCalledTimes(calls);
+});
+
+it('offers Check again, without a new upload, when the scan runs past two minutes', async () => {
+  vi.useFakeTimers();
+  let status = 'quarantined';
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json({ ...uploaded, status })));
+  function Example() {
+    const [files, setFiles] = useState<UploadedFileItem[]>([
+      { ...uploaded, status: 'quarantined' },
+    ]);
+    return (
+      <DirectFileUpload
+        projectId={projectId}
+        label="Evidence"
+        endpoint="/api/proof"
+        files={files}
+        onChange={setFiles}
+      />
+    );
+  }
+  await render(<Example />);
+  for (let elapsed = 0; elapsed < 122_000; elapsed += 500)
+    await act(() => vi.advanceTimersByTimeAsync(500));
+  // Not an error: the scan is still running, so the note is a polite status, not an alert.
+  const slow = () => host.querySelector('p[role="status"]');
+  expect(slow()?.textContent).toBe(
+    'Checking receipt.pdf is taking longer than usual. It can take up to 30 minutes.Check again',
+  );
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.textContent).toContain('Processing');
+  // Given up: nothing is asked until the person chooses to check again.
+  const calls = fetchMock.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(fetchMock).toHaveBeenCalledTimes(calls);
+
+  status = 'clean';
+  await click('Check again');
+  expect(slow()).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(fetchMock).toHaveBeenCalledTimes(calls + 1);
+  expect(fetchMock.mock.calls.at(-1)?.[0]).toBe(
+    `/api/projects/${projectId}/uploads/${uploaded.documentId}`,
+  );
+  expect(host.textContent).toContain('Not scanned');
+  expect(slow()).toBeNull();
 });
 
 it('keeps each unconfirmed file’s message until that file is removed', async () => {

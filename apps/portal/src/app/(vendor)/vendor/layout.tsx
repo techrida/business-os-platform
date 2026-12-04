@@ -33,7 +33,14 @@ export default async function VendorLayout({ children }: { children: ReactNode }
     loadVendor(() => getVendorOnboarding(session), '/vendor'),
     getBranding(session),
   ]);
-  if (onboarding.kind !== 'ok') return <VendorNoAccess />;
+  if (onboarding.kind !== 'ok') {
+    return (
+      <>
+        <SessionWatch />
+        <VendorNoAccess />
+      </>
+    );
+  }
 
   return (
     <>

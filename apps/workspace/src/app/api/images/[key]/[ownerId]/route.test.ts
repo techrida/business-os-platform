@@ -266,6 +266,6 @@ describe('DELETE remove', () => {
     expect(conflict.status).toBe(409);
     expect(await message(conflict)).toContain('Reload');
     removeImage.mockRejectedValueOnce(new ApiError(503, 'down'));
-    expect((await del()).status).toBe(502);
+    expect((await del()).status).toBe(503);
   });
 });

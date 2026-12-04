@@ -102,8 +102,7 @@ describe('watchValkeyInstance', () => {
       production,
       exit: vi.fn(),
       log: vi.fn(),
-      sleep: vi.fn(() => Promise.resolve()),
-      attempts: 5,
+      sleep: vi.fn((_ms: number) => Promise.resolve()),
     };
   };
 
@@ -142,13 +141,24 @@ describe('watchValkeyInstance', () => {
     expect(same.compare).toHaveBeenCalledTimes(2);
     expect(same.exit).not.toHaveBeenCalled();
 
-    const never = deps([], true);
-    await watchValkeyInstance(never);
-    expect(never.compare).toHaveBeenCalledTimes(5);
-    expect(never.exit).not.toHaveBeenCalled();
-    expect(never.log).toHaveBeenCalledWith(
-      'warn',
-      expect.stringContaining('valkey.instance_unchecked'),
+    const late = deps([...Array<'unknown'>(30).fill('unknown'), 'same'], true);
+    await watchValkeyInstance(late);
+    expect(late.compare).toHaveBeenCalledTimes(31);
+    expect(late.exit).not.toHaveBeenCalled();
+  });
+
+  it('keeps comparing with a capped backoff while it cannot tell, and warns once', async () => {
+    // Long past the old 40-attempt give-up, a mismatch still stops a production server.
+    const d = deps([...Array<'unknown'>(60).fill('unknown'), 'different', 'different'], true);
+    await watchValkeyInstance(d);
+    expect(d.compare).toHaveBeenCalledTimes(62);
+    expect(d.exit).toHaveBeenCalledWith(1);
+    const waits = d.sleep.mock.calls.map(([ms]) => ms);
+    expect(waits.slice(0, 6)).toEqual([15_000, 30_000, 60_000, 120_000, 240_000, 300_000]);
+    expect(Math.max(...waits)).toBe(300_000);
+    const unchecked = d.log.mock.calls.filter(([, line]) =>
+      String(line).includes('valkey.instance_unchecked'),
     );
+    expect(unchecked).toEqual([['warn', expect.any(String)]]);
   });
 });

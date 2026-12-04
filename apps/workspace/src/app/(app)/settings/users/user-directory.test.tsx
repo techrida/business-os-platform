@@ -393,3 +393,44 @@ it('offers Lock, Deactivate, Unlock and Reactivate to a company-wide admin, neve
     request.mockRestore();
   }
 });
+
+it('lets a long email wrap only after the @ and before a dot, and a department after a slash', async () => {
+  const row = {
+    id: '00000000-0000-4000-9000-00000000000c',
+    displayName: 'Penny Pincher',
+    email: 'penny.pincher-accounts@finance.example.test',
+    idpOrgId: IDP,
+    status: 'active',
+    roles: [],
+    department: { id: DEPARTMENT, name: 'Warehouse/Logistics/Dispatch' },
+    createdAt: '2026-11-19T00:00:00.000Z',
+    lastActiveAt: null,
+  };
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    return Promise.resolve(
+      Response.json(
+        url.pathname.endsWith('/summary')
+          ? {
+              total: 1,
+              active: 1,
+              invited: 0,
+              deactivated: 0,
+              departments: [],
+              canSendPasswordReset: false,
+              canResetTwoStep: false,
+            }
+          : { items: [row], nextPage: null, nextAfter: null },
+      ),
+    );
+  });
+  try {
+    const html = renderToStaticMarkup(await UsersPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain(
+      'penny<wbr/>.pincher-accounts@<wbr/>finance<wbr/>.example<wbr/>.test</span>',
+    );
+    expect(html).toContain('Warehouse/<wbr/>Logistics/<wbr/>Dispatch</td>');
+  } finally {
+    request.mockRestore();
+  }
+});

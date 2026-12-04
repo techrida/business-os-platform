@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sampleOnboarding } from '@/components/vendor/vendor-fixtures';
+import { ApiError } from '@/lib/api';
 import type { Session } from '@/lib/session';
 
 const m = vi.hoisted(() => ({
@@ -37,6 +38,10 @@ vi.mock('@/lib/api-branding', () => ({
   logoSrc: () => null,
 }));
 vi.mock('@/lib/api.vendor', () => ({ getVendorOnboarding: m.getVendorOnboarding }));
+// The real watch renders nothing; a marker shows where the layout mounts it.
+vi.mock('@/components/portal/session-watch', () => ({
+  SessionWatch: () => <i data-testid="session-watch" />,
+}));
 
 const { default: VendorLayout } = await import('./layout');
 
@@ -104,6 +109,19 @@ describe('(vendor) layout', () => {
     expect(m.getVendorOnboarding).toHaveBeenCalledWith(s);
     expect(html).toContain('vendor page');
     expect(html).toContain('Vendor portal');
+    expect(html).toContain('data-testid="session-watch"');
+  });
+
+  // An idle no-access tab must also leave once an admin signs the person out (PROD-U40).
+  it('watches the session on the no-access notice too', async () => {
+    m.getSession.mockResolvedValue(session('vendor'));
+    m.getVendorOnboarding.mockRejectedValue(new ApiError(403, 'forbidden'));
+    const html = renderToStaticMarkup(
+      (await VendorLayout({ children: <p>vendor page</p> })) as ReactElement,
+    );
+    expect(html).toContain('Your vendor account cannot use this page');
+    expect(html).not.toContain('vendor page');
+    expect(html).toContain('data-testid="session-watch"');
   });
 
   it('reads the company branding while the onboarding read is still pending, not after it', async () => {
