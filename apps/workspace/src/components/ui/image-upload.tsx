@@ -72,6 +72,11 @@ export interface ImageUploadProps {
   /** Only the picture and its preview: no drop zone, no remove button. */
   readOnly?: boolean | undefined;
   /**
+   * A picture may be added while there is none, and nothing more: once there is one it shows read only, and it is
+   * never removable (the own picture of someone whose organisation fixes pictures once set).
+   */
+  addOnly?: boolean | undefined;
+  /**
    * The picture's size: `large` (40 px, the default, for settings rows) or `xlarge` (76 px) for the picture at the
    * head of a record's profile card. Initials, preview and scanning state are the same at either size.
    */
@@ -115,11 +120,13 @@ export function ImageUpload({
   label,
   onChange,
   disabled = false,
-  readOnly = false,
+  readOnly: readOnlyProp = false,
+  addOnly = false,
   size = 'large',
   placeholder,
   stageBackground,
 }: ImageUploadProps) {
+  const readOnly = readOnlyProp || (addOnly && imageDocumentId !== null);
   const ids = useId();
   const titleId = `${ids}-title`;
   const hintId = `${ids}-hint`;
