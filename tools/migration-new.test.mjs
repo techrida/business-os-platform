@@ -92,3 +92,9 @@ test('exits 1 on a bad name and on a number outside every block', () => {
     assert.equal(result.status, 1, `${args.join(' ')}: ${result.stderr}`);
   }
 });
+
+test('exits 1 when the file exists', () => {
+  const result = run('--table', 'tenant_rls_helpers', '--number', '0300', '--dry-run');
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /already exists/);
+});
