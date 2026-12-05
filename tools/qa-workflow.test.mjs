@@ -310,3 +310,32 @@ test('a rerun keeps the failed attempt’s browser reports; flow timings stay on
   assert.match(text, /name: qa-fixtures\n {10}path: \$\{\{ runner\.temp \}\}\/fixtures\.gpg/);
   assert.match(text, /download-artifact@\w+\n(.*\n){0,2} {10}name: qa-fixtures\n/);
 });
+
+test('a gate run may use 14 shards; every other run keeps 10 unless asked', () => {
+  assert.ok(
+    text.includes(
+      "  QA_SHARD_CEILING: ${{ inputs.shard_ceiling || (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && '14') || '10' }}",
+    ),
+  );
+});
+
+test('the workspace step and the quarantined step run the dev and p7 projects', () => {
+  const step = text.slice(text.indexOf('- name: Playwright (workspace, dev project)'));
+  const run = step.slice(0, step.indexOf('\n      - name:', 10));
+  assert.match(run, /playwright test --project=dev --project=p7 "\$\{shard\[@\]\}"/);
+  const quarantined = text.slice(text.indexOf('- name: Playwright (quarantined specs, informational)'));
+  const quarantinedRun = quarantined.slice(0, quarantined.indexOf('\n      - name:', 10));
+  assert.match(quarantinedRun, /playwright test --project=dev --project=p7 --timeout=60000/);
+});
+
+test('the Playwright config has the p7 project and trusts the local CA for it', () => {
+  const config = readFileSync(
+    new URL('../apps/workspace/playwright.config.ts', import.meta.url),
+    'utf8',
+  );
+  assert.ok(config.includes("name: 'p7'"));
+  assert.ok(config.includes("testMatch: ['p7/**/*.spec.ts']"));
+  assert.ok(config.includes("selected.includes('p7')"));
+  const counts = readFileSync(new URL('../.github/qa/spec-counts.mjs', import.meta.url), 'utf8');
+  assert.equal(counts.split("'--project=p7'").length - 1, 2);
+});
