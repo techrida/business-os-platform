@@ -48,6 +48,7 @@ test('the reporter fails the run on a skipped P7 test and leaves a clean run alo
         location: { file: test.file },
         titlePath: () => ['', test.title],
         outcome: () => test.outcome,
+        results: [{}],
       })),
   });
   t.mock.method(console, 'error', () => {});
@@ -74,4 +75,27 @@ test('the reporter fails the run on a skipped P7 test and leaves a clean run alo
     log.mock.calls.some((call) => call.arguments[0] === 'p7 skip guard: 1 P7 tests, 0 skipped'),
   );
   assert.equal(clean.printsToStdio(), false);
+});
+
+test('a listing run (tests with no results) passes', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const log = t.mock.method(console, 'log', () => {});
+  const guard = new P7SkipGuard();
+  guard.onBegin(
+    {},
+    {
+      allTests: () => [
+        {
+          location: { file: `/r/apps/workspace${P7_FOLDER}platform/a.spec.ts` },
+          titlePath: () => ['', 'listed'],
+          outcome: () => 'skipped',
+          results: [],
+        },
+      ],
+    },
+  );
+  assert.equal(guard.onEnd({ status: 'passed' }), undefined);
+  assert.ok(
+    log.mock.calls.some((call) => call.arguments[0] === 'p7 skip guard: 0 P7 tests, 0 skipped'),
+  );
 });
