@@ -55,6 +55,14 @@ export function renderMigration(input) {
   return `${lines.join('\n')}\n`;
 }
 
+/**
+ * Creates `path` with `text` only if no file is there, even one written after an earlier check by another session.
+ * @param {string} path @param {string} text @returns {boolean} false when the file already exists
+ */
+export function writeExclusive(path, text) {
+  throw new Error('not implemented');
+}
+
 function parseArgs(argv) {
   const parsed = {
     table: undefined,
