@@ -185,4 +185,13 @@ describe('check-rls', () => {
     );
     expect(violations).toEqual([]);
   });
+
+  it('the migrated schema passes and every pending name is a real table', async () => {
+    await expect(assertRls(owner)).resolves.toBeUndefined();
+    const { rows } = await owner.query<{ name: string }>(
+      'SELECT name FROM unnest($1::text[]) AS name WHERE to_regclass(name) IS NULL',
+      [[...RLS_PENDING]],
+    );
+    expect(rows).toEqual([]);
+  });
 });
