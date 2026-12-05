@@ -170,4 +170,21 @@ describe('migration 0300: tenant policy helpers', () => {
       { code: '42501' },
     );
   });
+
+  it('the helper builds the policy on another column', async () => {
+    await owner.query('CREATE TABLE app.rls_sample_root (id uuid PRIMARY KEY)');
+    await owner.query('INSERT INTO app.rls_sample_root (id) VALUES ($1), ($2)', [
+      tenantA.tenantId,
+      tenantB.tenantId,
+    ]);
+    await owner.query("SELECT app.enable_tenant_rls('app.rls_sample_root', 'id')");
+    const ids = await withAppClient((client) =>
+      asTenant(client, tenantA.tenantId, async (c) =>
+        (await c.query<{ id: string }>('SELECT id FROM app.rls_sample_root')).rows.map(
+          (row) => row.id,
+        ),
+      ),
+    );
+    expect(ids).toEqual([tenantA.tenantId]);
+  });
 });
