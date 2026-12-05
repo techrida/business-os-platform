@@ -339,3 +339,18 @@ test('the Playwright config has the p7 project and trusts the local CA for it', 
   const counts = readFileSync(new URL('../.github/qa/spec-counts.mjs', import.meta.url), 'utf8');
   assert.equal(counts.split("'--project=p7'").length - 1, 2);
 });
+
+test('both Playwright configs load the P7 skip guard, and the portal has no p7 project', () => {
+  const workspace = readFileSync(
+    new URL('../apps/workspace/playwright.config.ts', import.meta.url),
+    'utf8',
+  );
+  const portal = readFileSync(new URL('../apps/portal/playwright.config.ts', import.meta.url), 'utf8');
+  assert.ok(workspace.includes("'../../.github/qa/p7-skip-guard.mjs'"));
+  assert.ok(portal.includes("'../../.github/qa/p7-skip-guard.mjs'"));
+  assert.equal(workspace.split('p7SkipGuard').length - 1, 3);
+  assert.ok(!portal.includes("name: 'p7'"));
+  const step = text.slice(text.indexOf('- name: Portal specs'));
+  const run = step.slice(0, step.indexOf('\n      - name:', 10));
+  assert.ok(!run.includes('--project'));
+});
