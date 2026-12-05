@@ -1,0 +1,47 @@
+// Run: node --test tools/migration-new.test.mjs
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { renderMigration } from './migration-new.mjs';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const tool = join(repoRoot, 'tools/migration-new.mjs');
+const run = (...args) => spawnSync(process.execPath, [tool, ...args], { encoding: 'utf8' });
+
+const ENTITY_OWNED = [
+  '-- 0300_sample_things: say here what this table stores (unit X-T01).',
+  '',
+  "SET LOCAL lock_timeout = '5s';",
+  '--> statement-breakpoint',
+  'CREATE TABLE "app"."sample_things" (',
+  '\t"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,',
+  '\t"tenant_id" uuid NOT NULL,',
+  '\t"organization_id" uuid NOT NULL,',
+  "\t-- add the table's own columns and constraints here",
+  '\tCONSTRAINT "sample_things_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "app"."tenants"("id"),',
+  '\tCONSTRAINT "sample_things_tenant_org_fk" FOREIGN KEY ("tenant_id", "organization_id") REFERENCES "app"."organizations"("tenant_id", "id"),',
+  '\tCONSTRAINT "sample_things_tenant_id_unique" UNIQUE("tenant_id", "id"),',
+  '\tCONSTRAINT "sample_things_tenant_org_id_unique" UNIQUE("tenant_id", "organization_id", "id")',
+  ');',
+  '--> statement-breakpoint',
+  "SELECT audit.attach('app.sample_things');",
+  '--> statement-breakpoint',
+  "SELECT app.enable_tenant_rls('app.sample_things');",
+  '',
+].join('\n');
+
+test('renders an entity-owned table', () => {
+  assert.equal(
+    renderMigration({
+      table: 'sample_things',
+      number: '0300',
+      owner: 'x-t01',
+      tenantScoped: false,
+    }),
+    ENTITY_OWNED,
+  );
+});
