@@ -215,3 +215,17 @@ test('syncProblems lets only pinned hotfix files arrive from main', () => {
   }
   assert.deepEqual(syncProblems([{ status: 'M', file: '0239_old_b.sql' }], manifest), []);
 });
+
+test('fileProblems and parseNameStatus', () => {
+  const files = ['0238_old_a.sql', '0300_a.sql', '0520_c.sql'];
+  assert.deepEqual(fileProblems(files, BLOCKS), []);
+  one(fileProblems([...files, '0400_x.sql'], BLOCKS), 'outside every block');
+  one(fileProblems([...files, '0320_x.sql'], BLOCKS), 'spare block');
+  one(fileProblems([...files, '0300_b.sql'], BLOCKS), 'also used by 0300_a.sql');
+  assert.deepEqual(
+    parseNameStatus(
+      'A\tpackages/db/migrations/0520_c.sql\nM\tpackages/db/migrations/meta/_journal.json\nM\tpackages/db/src/x.ts\n',
+    ),
+    [{ status: 'A', file: '0520_c.sql' }],
+  );
+});
