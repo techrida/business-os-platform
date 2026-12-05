@@ -4,6 +4,7 @@ import { type ActivityDto, type LeadStage, OPPORTUNITY_STAGES } from '@bos/contr
 import type { IconName } from '@/components/ui/icon';
 
 import { documentTypeWords, DRAFT_REFERENCE_SOURCE } from './kernel-format';
+import { ALL_QUICK_ACTIONS } from './registry/assemble';
 
 const KATHMANDU = 'Asia/Kathmandu';
 
@@ -68,31 +69,17 @@ export interface QuickAction {
   icon: IconName;
 }
 
-/**
- * The shortcut tiles the caller may use. A tile for something the caller cannot do is not built.
- * There is no Opportunity tile: an opportunity is created by converting a lead, so it has no form.
- */
+/** The shortcut tiles the caller may use, from the lane registries: the first six by order. A tile for something the caller cannot do is not built. */
 export function quickActions(can: (permission: string) => boolean): QuickAction[] {
-  const tiles: [allowed: boolean, tile: QuickAction][] = [
-    [can('crm.lead.write'), { key: 'lead', label: 'New lead', href: '/leads/new', icon: 'target' }],
-    [
-      can('customer.write'),
-      { key: 'customer', label: 'New customer', href: '/customers/new', icon: 'building' },
-    ],
-    [
-      can('quotation.draft'),
-      { key: 'quotation', label: 'Quotation', href: '/opportunities', icon: 'file-text' },
-    ],
-    [
-      can('memo.read') || can('memo.create'),
-      { key: 'memos', label: 'Memos', href: '/memos', icon: 'file-text' },
-    ],
-    [
-      can('admin.users.invite'),
-      { key: 'user', label: 'Add user', href: '/settings/users/new', icon: 'users' },
-    ],
-  ];
-  return tiles.filter(([allowed]) => allowed).map(([, tile]) => tile);
+  return [...ALL_QUICK_ACTIONS]
+    .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
+    .filter((tile) =>
+      (typeof tile.permission === 'string' ? [tile.permission] : tile.permission).some((p) =>
+        can(p),
+      ),
+    )
+    .slice(0, 6)
+    .map(({ key, label, href, icon }) => ({ key, label, href, icon }));
 }
 
 const DID: Partial<Record<ActivityDto['kind'], string>> = {
