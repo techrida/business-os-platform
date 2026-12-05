@@ -12,5 +12,10 @@ export function visiblePortalLinks(who: {
   isAdmin: boolean;
   can: (permission: string) => boolean;
 }): readonly PortalNavLink[] {
-  throw new Error('not implemented');
+  return PORTAL_LINKS.filter(
+    (link) =>
+      link.ready &&
+      (link.adminOnly !== true || who.isAdmin) &&
+      (link.permission === undefined || who.can(link.permission)),
+  ).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
