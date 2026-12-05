@@ -1,0 +1,119 @@
+// Run: node --test tools/migration-tools.test.mjs
+// Runs the real migration-append, pin-migrations and check-migration-blocks files on a throwaway copy of the tree.
+// The tools find the repository from their own location, so a copy under a temporary folder works on the copy.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const REAL_TOOLS = dirname(fileURLToPath(import.meta.url));
+const TOOL_FILES = [
+  'migration-lib.mjs',
+  'migration-append.mjs',
+  'pin-migrations.mjs',
+  'check-migration-blocks.mjs',
+];
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+
+const BLOCKS = [
+  { from: 240, to: 299, owner: 'main' },
+  { from: 300, to: 300, owner: 'x-t01' },
+  { from: 301, to: 301, owner: 'x-s03' },
+  { from: 316, to: 339, owner: 'platform-spare' },
+  { from: 520, to: 524, owner: 'f03' },
+];
+const entry = (idx, when, tag) => ({ idx, version: '7', when, tag, breakpoints: true });
+const baseJournal = () => ({
+  version: '7',
+  dialect: 'postgresql',
+  entries: [entry(137, 1783000000184, '0238_old_a'), entry(138, 1783000000185, '0239_old_b')],
+});
+const p7 = (number, tag) => entry(number, 1783000001000 + number, tag);
+const asText = (journal) => `${JSON.stringify(journal, null, 2)}\n`;
+
+const JOURNAL = 'packages/db/migrations/meta/_journal.json';
+const migrations = (dir) => join(dir, 'packages/db/migrations');
+const journalText = (dir) => readFileSync(join(dir, JOURNAL), 'utf8');
+const writeJournal = (dir, journal) => writeFileSync(join(dir, JOURNAL), asText(journal));
+
+/** A temporary tree with the tools, the ledger BLOCKS, an empty manifest and two released migrations. */
+const makeTree = (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'migration-tools-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'tools'));
+  mkdirSync(join(migrations(dir), 'meta'), { recursive: true });
+  for (const file of TOOL_FILES) {
+    if (existsSync(join(REAL_TOOLS, file)))
+      copyFileSync(join(REAL_TOOLS, file), join(dir, 'tools', file));
+  }
+  writeFileSync(join(dir, 'packages/db/migration-blocks.json'), `${JSON.stringify(BLOCKS, null, 2)}\n`);
+  writeFileSync(join(dir, 'packages/db/migrations-pinned.json'), '{}\n');
+  sql(dir, '0238_old_a.sql');
+  sql(dir, '0239_old_b.sql');
+  writeJournal(dir, baseJournal());
+  return dir;
+};
+const run = (dir, script, ...args) => {
+  const result = spawnSync('node', [join(dir, 'tools', script), ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    env,
+  });
+  return { ...result, out: `${result.stdout}${result.stderr}` };
+};
+const sql = (dir, name) => writeFileSync(join(migrations(dir), name), 'SELECT 1;\n');
+const tags = (dir) => JSON.parse(journalText(dir)).entries.map((e) => e.tag);
+const git = (dir, ...args) =>
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+    cwd: dir,
+    env,
+    encoding: 'utf8',
+  });
+const must = (dir, ...args) => {
+  const r = git(dir, ...args);
+  assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+  return r;
+};
+/** Asserts the exit status and, when given, a text the output contains. */
+const expectRun = (result, status, text) => {
+  assert.equal(result.status, status, result.out);
+  if (text !== undefined) assert.ok(result.out.includes(text), result.out);
+};
+const append = (dir, file) => expectRun(run(dir, 'migration-append.mjs', file), 0);
+const commitAll = (dir, message) => {
+  must(dir, 'add', '-A');
+  must(dir, 'commit', '-q', '-m', message);
+};
+
+test('migration-append inserts P7 entries in number order and refuses a number outside a block', (t) => {
+  const dir = makeTree(t);
+  for (const file of ['0520_c.sql', '0300_a.sql', '0301_b.sql']) sql(dir, file);
+  for (const file of ['0520_c.sql', '0301_b.sql', '0300_a.sql']) append(dir, file);
+  assert.deepEqual(tags(dir), ['0238_old_a', '0239_old_b', '0300_a', '0301_b', '0520_c']);
+  const entries = JSON.parse(journalText(dir)).entries;
+  assert.deepEqual(entries.slice(0, 2), baseJournal().entries);
+  assert.deepEqual(entries.slice(2), [p7(300, '0300_a'), p7(301, '0301_b'), p7(520, '0520_c')]);
+  const saved = journalText(dir);
+  sql(dir, '0521_d.sql');
+  expectRun(run(dir, 'migration-append.mjs', '0521_d.sql', '--dry-run'), 0, 'would add');
+  assert.equal(journalText(dir), saved);
+  sql(dir, '0320_e.sql');
+  expectRun(run(dir, 'migration-append.mjs', '0320_e.sql'), 1, 'spare block');
+  sql(dir, '0400_f.sql');
+  expectRun(run(dir, 'migration-append.mjs', '0400_f.sql'), 1, 'outside every block');
+  expectRun(run(dir, 'migration-append.mjs', '0300_a.sql'), 1, 'already in the journal');
+  assert.equal(journalText(dir), saved);
+});
