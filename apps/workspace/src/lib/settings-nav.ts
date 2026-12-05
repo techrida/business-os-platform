@@ -8,6 +8,7 @@
  * is still the authority. Flip `ready` to true in the same change that adds the section's page.
  */
 import type { NavIconName } from './nav';
+import type { SettingsGroupId } from './registry/types';
 
 /** Icons the Settings menu can draw. The drawings live in components/ui/icon.tsx. */
 export type SettingsIconName =
@@ -46,7 +47,7 @@ export interface SettingsSection {
   ready: boolean;
 }
 
-export type SettingsGroupId = 'company-setup' | 'organisation' | 'finance' | 'sales-and-purchasing';
+export type { SettingsGroupId } from './registry/types';
 
 export interface SettingsGroup {
   id: SettingsGroupId;

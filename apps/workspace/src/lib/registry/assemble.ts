@@ -98,19 +98,51 @@ export const ALL_INBOX_TYPES: readonly InboxTypeEntry[] = [
   ...COMMERCIAL_INBOX_TYPES,
 ];
 
+const byOrderThenId = <T extends { order: number; id: string }>(a: T, b: T) =>
+  a.order - b.order || a.id.localeCompare(b.id);
+
+/** A `string` permission is a one-element list; `can` must grant at least one element. */
+const grantsAny = (permission: string | readonly string[], can: (permission: string) => boolean) =>
+  (typeof permission === 'string' ? [permission] : permission).some((p) => can(p));
+
 export function buildNavGroups(
   defs: readonly NavGroupDef[],
   entries: readonly NavEntry[],
   tabs: readonly NavTabEntry[],
 ): readonly NavGroup[] {
-  throw new Error('not implemented');
+  const groups: NavGroup[] = [];
+  for (const def of defs) {
+    const items = entries
+      .filter((entry) => entry.group === def.id)
+      .sort(byOrderThenId)
+      .map((item) => {
+        const ready = tabs.filter((tab) => tab.entry === item.id && tab.ready).sort(byOrderThenId);
+        return ready.length > 0 ? { ...item, owns: ready.map((tab) => tab.href) } : item;
+      });
+    const group = { id: def.id, label: def.label, items };
+    groups.push(group);
+  }
+  return groups;
 }
 
 export function buildSettingsGroups(
   defs: readonly SettingsGroupDef[],
   entries: readonly SettingsEntry[],
 ): readonly SettingsGroup[] {
-  throw new Error('not implemented');
+  const groups: SettingsGroup[] = [];
+  for (const def of defs) {
+    const sections = entries.filter((entry) => entry.group === def.id).sort(byOrderThenId);
+    const group = {
+      id: def.id,
+      label: def.label,
+      href: def.href,
+      icon: def.icon,
+      description: def.description,
+      sections,
+    };
+    groups.push(group);
+  }
+  return groups;
 }
 
 /** The ready tabs of one hub the person may open, in `order`. */
@@ -118,7 +150,9 @@ export function visibleTabs(
   entryId: string,
   can: (permission: string) => boolean,
 ): readonly NavTabEntry[] {
-  throw new Error('not implemented');
+  return ALL_NAV_TABS.filter(
+    (tab) => tab.entry === entryId && tab.ready && grantsAny(tab.permission, can),
+  ).sort(byOrderThenId);
 }
 
 /** Where the sidebar links an entry: the `href` of its first visible tab, else the entry's own `href`. */
@@ -126,5 +160,5 @@ export function entryHref(
   entry: NavEntry,
   can: (permission: string) => boolean,
 ): string | undefined {
-  throw new Error('not implemented');
+  return visibleTabs(entry.id, can)[0]?.href ?? entry.href;
 }
