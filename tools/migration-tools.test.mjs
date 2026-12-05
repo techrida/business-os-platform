@@ -117,3 +117,26 @@ test('migration-append inserts P7 entries in number order and refuses a number o
   expectRun(run(dir, 'migration-append.mjs', '0300_a.sql'), 1, 'already in the journal');
   assert.equal(journalText(dir), saved);
 });
+
+test('--rebuild writes the journal from 0300 on from the files and gives the same journal twice', (t) => {
+  const dir = makeTree(t);
+  sql(dir, '0300_a.sql');
+  sql(dir, '0520_c.sql');
+  const badMerge = baseJournal();
+  badMerge.entries.push(entry(139, 1783000000186, '0520_c'));
+  writeJournal(dir, badMerge);
+  const base = asText(baseJournal());
+  const releasedText = base.slice(0, base.indexOf('}', base.indexOf('"0239_old_b"')) + 1);
+  const before = journalText(dir);
+  expectRun(run(dir, 'migration-append.mjs', '--rebuild', '--dry-run'), 0);
+  assert.equal(journalText(dir), before);
+  expectRun(run(dir, 'migration-append.mjs', '--rebuild'), 0);
+  assert.deepEqual(tags(dir), ['0238_old_a', '0239_old_b', '0300_a', '0520_c']);
+  assert.ok(journalText(dir).startsWith(releasedText));
+  const saved = journalText(dir);
+  expectRun(run(dir, 'migration-append.mjs', '--rebuild'), 0, 'already in order');
+  assert.equal(journalText(dir), saved);
+  sql(dir, '0240_hot.sql');
+  expectRun(run(dir, 'migration-append.mjs', '--rebuild'), 1, '0240_hot.sql has no journal entry');
+  assert.equal(journalText(dir), saved);
+});
