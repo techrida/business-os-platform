@@ -198,3 +198,20 @@ test('unitProblems keeps a unit inside its own block', () => {
   const twoRows = [...BLOCKS, { from: 600, to: 604, owner: 'f03' }];
   assert.deepEqual(unitProblems([{ status: 'A', file: '0601_x.sql' }], twoRows, 'f03'), []);
 });
+
+test('syncProblems lets only pinned hotfix files arrive from main', () => {
+  const manifest = { '0240_fix.sql': 'h' };
+  assert.deepEqual(syncProblems([{ status: 'A', file: '0240_fix.sql' }], manifest), []);
+  one(syncProblems([{ status: 'A', file: '0241_more.sql' }], manifest), 'without a pin');
+  const old = syncProblems([{ status: 'A', file: '0222_old.sql' }], manifest);
+  assert.equal(old.length, 2, JSON.stringify(old));
+  assert.ok(old.some((problem) => problem.includes('0223 to 0299')));
+  for (const change of [
+    { status: 'A', file: '0300_a.sql' },
+    { status: 'M', file: '0520_c.sql' },
+    { status: 'D', file: '0520_c.sql' },
+  ]) {
+    one(syncProblems([change], manifest), 'must not change in a sync');
+  }
+  assert.deepEqual(syncProblems([{ status: 'M', file: '0239_old_b.sql' }], manifest), []);
+});
