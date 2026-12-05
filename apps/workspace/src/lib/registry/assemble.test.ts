@@ -6,6 +6,7 @@ import {
   ALL_NAV_TABS,
   ALL_QUICK_ACTIONS,
   ALL_SETTINGS,
+  buildNavGroups,
 } from './assemble';
 import * as commercial from './commercial';
 import * as core from './core';
@@ -13,6 +14,7 @@ import * as finance from './finance';
 import * as people from './people';
 import * as platform from './platform';
 import * as supply from './supply';
+import type { NavEntry, NavTabEntry } from './types';
 
 const unique = (list: readonly string[]) => new Set(list).size === list.length;
 
@@ -141,5 +143,58 @@ describe('registry rules', () => {
         commercial.COMMERCIAL_INBOX_TYPES,
       ]),
     );
+  });
+});
+
+describe('buildNavGroups', () => {
+  const entry = (id: string, group: NavEntry['group'], order: number): NavEntry => ({
+    id,
+    group,
+    order,
+    label: id,
+    href: `/${id}`,
+    icon: 'inbox',
+    phase: 'P1',
+  });
+  const tab = (id: string, href: string, order: number, ready: boolean): NavTabEntry => ({
+    id,
+    entry: 'core.hub',
+    label: id,
+    href,
+    order,
+    permission: 'any',
+    ready,
+  });
+
+  it('returns every group in order and sorts entries by order, then id', () => {
+    const groups = buildNavGroups(
+      [
+        { id: 'work', label: 'Work' },
+        { id: 'crm', label: 'CRM' },
+      ],
+      [entry('core.b', 'work', 20), entry('core.a', 'work', 20), entry('core.c', 'work', 10)],
+      [],
+    );
+    expect(groups).toMatchObject([
+      { id: 'work', label: 'Work', items: [{ id: 'core.c' }, { id: 'core.a' }, { id: 'core.b' }] },
+      { id: 'crm', label: 'CRM', items: [] },
+    ]);
+  });
+
+  it('sets owns from the ready tabs only, in tab order', () => {
+    const [work] = buildNavGroups(
+      [{ id: 'work', label: 'Work' }],
+      [{ ...entry('core.hub', 'work', 10), href: '/hub' }, entry('core.plain', 'work', 20)],
+      [
+        tab('core.hub.x', '/hub/x', 20, true),
+        tab('core.hub.y', '/y', 10, true),
+        tab('core.hub.z', '/hub/z', 5, false),
+      ],
+    );
+    const hub = work?.items.find((item) => item.label === 'core.hub');
+    const plain = work?.items.find((item) => item.label === 'core.plain');
+    expect(hub).toMatchObject({ owns: ['/y', '/hub/x'] });
+    expect(plain).toBeDefined();
+    expect('owns' in (plain ?? {})).toBe(false);
   });
 });
