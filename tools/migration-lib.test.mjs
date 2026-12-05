@@ -70,3 +70,18 @@ test('blockProblems reports a bad ledger', () => {
   assert.ok(below.some((problem) => problem.includes('starts at 0300 or higher')));
   one(blockProblems([{ from: 300, to: 300, owner: 'x-t01' }]), 'row 0 must be');
 });
+
+test('insertEntry stamps a P7 entry from its number and inserts it in number order', () => {
+  const j = baseJournal();
+  insertEntry(j, '0520_c', BLOCKS);
+  insertEntry(j, '0300_a', BLOCKS);
+  const third = insertEntry(j, '0301_b', BLOCKS);
+  assert.deepEqual(j.entries, [
+    ...baseJournal().entries,
+    p7(300, '0300_a'),
+    p7(301, '0301_b'),
+    p7(520, '0520_c'),
+  ]);
+  assert.deepEqual(third, p7(301, '0301_b'));
+  assert.deepEqual(Object.keys(third), ['idx', 'version', 'when', 'tag', 'breakpoints']);
+});
