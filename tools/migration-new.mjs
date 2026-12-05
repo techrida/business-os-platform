@@ -110,7 +110,13 @@ function main() {
     process.stdout.write(text);
     return;
   }
-  writeFileSync(path, text);
+  try {
+    // wx: create only. Another session may have written the file since the check above.
+    writeFileSync(path, text, { flag: 'wx' });
+  } catch (error) {
+    if (error.code === 'EEXIST') fail(`${file} already exists`);
+    throw error;
+  }
   console.log(`migration-new: wrote ${relative}`);
   console.log(`next: node tools/migration-append.mjs ${relative}`);
   console.log('then: node tools/pin-migrations.mjs');
