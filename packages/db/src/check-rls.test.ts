@@ -70,4 +70,10 @@ describe('check-rls', () => {
     await expect(checkRls(bare, { pending: [] })).resolves.toEqual([]);
     await expect(assertRls(bare, { pending: [] })).resolves.toBeUndefined();
   });
+
+  it('flags a tenant table with row-level security off', async () => {
+    expect(await violationsFor([TABLE])).toEqual([
+      { table: 'app.t', rule: 'missing_policy', detail: 'row-level security is not enabled' },
+    ]);
+  });
 });
