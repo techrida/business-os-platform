@@ -76,4 +76,10 @@ describe('check-rls', () => {
       { table: 'app.t', rule: 'missing_policy', detail: 'row-level security is not enabled' },
     ]);
   });
+
+  it('flags row-level security on with no policy', async () => {
+    expect(await violationsFor([TABLE, ENABLE])).toEqual([
+      { table: 'app.t', rule: 'missing_policy', detail: 'no policy' },
+    ]);
+  });
 });
