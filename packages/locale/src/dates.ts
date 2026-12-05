@@ -2,7 +2,7 @@
 // Why the indirection: nepali-date-converter reads the *local* components of a JS Date, so passing a raw instant
 // would give a different BS day on a server in UTC or New York. We first work out the calendar day in
 // Asia/Kathmandu (UTC+05:45, no DST) and hand the library a Date built from those components at noon local time.
-import NepaliDate from 'nepali-date-converter';
+import NepaliDate, { dateConfigMap } from 'nepali-date-converter';
 
 const KATHMANDU = 'Asia/Kathmandu';
 const BS_RANGE_ERROR = 'BS date out of supported range 2000–2090';
@@ -130,29 +130,78 @@ export function fiscalYearOf(instant: Date): string {
   return `${start}/${String(end % 100).padStart(2, '0')}`;
 }
 
+function requireBsYearMonth(bsYear: number, bsMonth: number): void {
+  if (!Number.isInteger(bsMonth) || bsMonth < 1 || bsMonth > 12) {
+    throw new RangeError(BS_MONTH_ERROR);
+  }
+  if (!Number.isInteger(bsYear) || bsYear < BS_FIRST_YEAR || bsYear > BS_LAST_YEAR) {
+    throw new RangeError(BS_RANGE_ERROR);
+  }
+}
+
+function adIso(nd: NepaliDate): string {
+  const ad = nd.getAD();
+  const pad = (n: number, width: number) => String(n).padStart(width, '0');
+  return `${pad(ad.year, 4)}-${pad(ad.month + 1, 2)}-${pad(ad.date, 2)}`;
+}
+
+function fiscalStartYear(fiscalYear: string): number {
+  const match = /^(\d{4})\/(\d{2})$/.exec(fiscalYear);
+  if (!match) throw new RangeError(FISCAL_YEAR_ERROR);
+  const start = Number(match[1]);
+  if ((start + 1) % 100 !== Number(match[2])) throw new RangeError(FISCAL_YEAR_ERROR);
+  return start;
+}
+
 /** How many days the BS month has (29 to 32). bsMonth is 1-12 (Baisakh = 1). */
 export function daysInBsMonth(bsYear: number, bsMonth: number): number {
-  throw new Error('not implemented');
+  requireBsYearMonth(bsYear, bsMonth);
+  const year = dateConfigMap[String(bsYear)];
+  const name = BS_MONTH_NAMES_EN[bsMonth - 1];
+  if (year === undefined || name === undefined) throw new RangeError(BS_RANGE_ERROR);
+  return year[name];
 }
 
 /** The AD day (YYYY-MM-DD) of a BS date. Throws RangeError for a date that does not exist or is outside BS 2000-2090. */
 export function bsToAd(bs: { year: number; month: number; day: number }): string {
-  throw new Error('not implemented');
+  requireBsYearMonth(bs.year, bs.month);
+  // The library rolls a too-large day into the next month instead of refusing it.
+  if (!Number.isInteger(bs.day) || bs.day < 1 || bs.day > daysInBsMonth(bs.year, bs.month)) {
+    throw new RangeError(BS_DAY_ERROR);
+  }
+  let nd: NepaliDate;
+  try {
+    nd = new NepaliDate(bs.year, bs.month - 1, bs.day);
+  } catch {
+    throw new RangeError(BS_RANGE_ERROR);
+  }
+  return adIso(nd);
 }
 
 /** The BS year and month (1-12) the AD day `YYYY-MM-DD` falls in. */
 export function bsMonthOfDay(isoDate: string): { bsYear: number; bsMonth: number } {
-  throw new Error('not implemented');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) throw new RangeError(AD_DAY_ERROR);
+  const utcDay = new Date(isoDate);
+  if (Number.isNaN(utcDay.getTime()) || utcDay.toISOString().slice(0, 10) !== isoDate) {
+    throw new RangeError(AD_DAY_ERROR);
+  }
+  const bs = toBs(new Date(`${isoDate}T12:00:00+05:45`));
+  return { bsYear: bs.year, bsMonth: bs.month };
 }
 
 /** First and last AD day of a BS month, both inclusive. */
 export function bsMonthRange(bsYear: number, bsMonth: number): { start: string; end: string } {
-  throw new Error('not implemented');
+  const days = daysInBsMonth(bsYear, bsMonth);
+  return {
+    start: bsToAd({ year: bsYear, month: bsMonth, day: 1 }),
+    end: bsToAd({ year: bsYear, month: bsMonth, day: days }),
+  };
 }
 
 /** First and last AD day of a fiscal year, both inclusive. `fiscalYear` is the label fiscalYearOf returns, e.g. `2082/83`. */
 export function bsYearRange(fiscalYear: string): { start: string; end: string } {
-  throw new Error('not implemented');
+  const start = fiscalStartYear(fiscalYear);
+  return { start: bsMonthRange(start, 4).start, end: bsMonthRange(start + 1, 3).end };
 }
 
 /** One BS month of a fiscal year. periodNo 1 is Shrawan, 12 is Asar. `name` is e.g. `Shrawan 2083`. */
@@ -167,7 +216,16 @@ export interface BsPeriod {
 
 /** The 12 periods of a fiscal year, Shrawan first. */
 export function bsPeriodsOf(fiscalYear: string): BsPeriod[] {
-  throw new Error('not implemented');
+  const start = fiscalStartYear(fiscalYear);
+  const periods: BsPeriod[] = [];
+  for (let periodNo = 1; periodNo <= 12; periodNo++) {
+    const bsMonth = ((periodNo + 2) % 12) + 1;
+    const bsYear = periodNo <= 9 ? start : start + 1;
+    const range = bsMonthRange(bsYear, bsMonth);
+    const name = `${BS_MONTH_NAMES_EN[bsMonth - 1]} ${bsYear}`;
+    periods.push({ periodNo, bsYear, bsMonth, name, start: range.start, end: range.end });
+  }
+  return periods;
 }
 
 /** Display in Kathmandu time, e.g. `17 Jul 2025` or `17 Jul 2025, 05:45`. */
