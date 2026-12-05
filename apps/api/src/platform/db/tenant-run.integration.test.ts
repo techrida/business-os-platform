@@ -110,4 +110,23 @@ describe('TenantRunner', () => {
     );
     expect(rows).toEqual([]);
   });
+
+  it("a job for tenant B cannot read or change tenant A's row", async () => {
+    const seen = await runner.runInTenant(scopeB, systemActor('t'), async (tx) => ({
+      rows: (await tx.execute(sql`SELECT id FROM app.rls_job_sample`)).rows.length,
+      updated: (await tx.execute(sql`UPDATE app.rls_job_sample SET note = 'changed by B'`))
+        .rowCount,
+    }));
+    expect(seen).toEqual({ rows: 0, updated: 0 });
+    const insert = runner.runInTenant(scopeB, systemActor('t'), (tx) =>
+      tx.execute(
+        sql`INSERT INTO app.rls_job_sample (tenant_id, note) VALUES (${scopeA.tenantId}, 'forged')`,
+      ),
+    );
+    const error = await insert.then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(sqlState(error)).toBe('42501');
+  });
 });
