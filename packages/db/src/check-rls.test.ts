@@ -82,4 +82,8 @@ describe('check-rls', () => {
       { table: 'app.t', rule: 'missing_policy', detail: 'no policy' },
     ]);
   });
+
+  it('accepts the standard policy', async () => {
+    expect(await violationsFor([TABLE, ENABLE, policy()])).toEqual([]);
+  });
 });
