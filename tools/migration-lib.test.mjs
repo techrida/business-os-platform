@@ -149,3 +149,18 @@ test('rebuildJournal refuses what it cannot fix', () => {
   refuses([...BASE_FILES, '0320_x.sql'], 'spare block');
   refuses([...BASE_FILES, 'Bad-Name.sql'], 'must be named');
 });
+
+test('pinProblems reports unpinned, changed and missing files', () => {
+  assert.deepEqual(
+    pinProblems(
+      { 'a.sql': '1', 'b.sql': '2', 'gone.sql': '9' },
+      { 'a.sql': '1', 'b.sql': 'X', 'new.sql': '3' },
+    ),
+    { unpinned: ['new.sql'], changed: ['b.sql'], missing: ['gone.sql'] },
+  );
+  assert.deepEqual(pinProblems({ 'a.sql': '1' }, { 'a.sql': '1' }), {
+    unpinned: [],
+    changed: [],
+    missing: [],
+  });
+});
