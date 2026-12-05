@@ -5,6 +5,7 @@
 // Run: pnpm --filter @bos/api exec vitest run src/platform/db/tenant-run.wiring.test.ts
 import 'reflect-metadata';
 
+import { Inject, Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 
@@ -13,6 +14,15 @@ describe('TenantRunner wiring', () => {
     const { TenantRunner } = await import('./tenant-run');
     const { DbModule } = await import('./db.module');
     const { ConfigModule } = await import('../config/config.module');
+
+    // A provider in another module, as a job processor is: it sees TenantRunner only if DbModule exports it.
+    @Injectable()
+    class SweepJob {
+      constructor(@Inject(TenantRunner) readonly tenants: InstanceType<typeof TenantRunner>) {}
+    }
+    @Module({ providers: [SweepJob] })
+    class SweepJobModule {}
+
     const moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
@@ -23,10 +33,12 @@ describe('TenantRunner wiring', () => {
           },
         }),
         DbModule,
+        SweepJobModule,
       ],
     }).compile();
     try {
       expect(moduleRef.get(TenantRunner)).toBeInstanceOf(TenantRunner);
+      expect(moduleRef.get(SweepJob).tenants).toBe(moduleRef.get(TenantRunner));
     } finally {
       await moduleRef.close();
     }
