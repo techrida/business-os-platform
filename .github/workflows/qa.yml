@@ -42,7 +42,8 @@ concurrency:
 
 env:
   CI: 'true'
-  QA_SHARD_CEILING: ${{ inputs.shard_ceiling || '10' }}
+  # A gate run (a kuu/release-* pull request into main) may use 14 shards; every other pull request, push and schedule 10.
+  QA_SHARD_CEILING: ${{ inputs.shard_ceiling || (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && '14') || '10' }}
   NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
@@ -387,7 +388,7 @@ jobs:
             if (( ${#targets[@]} == 0 )); then echo "Only Phase 5 specs on this shard."; exit 0; fi
             shard=()
           fi
-          pnpm exec playwright test --project=dev "${shard[@]}" --repeat-each="$REPEAT_EACH" --grep-invert "$skip" "${extra[@]}" "${targets[@]}"
+          pnpm exec playwright test --project=dev --project=p7 "${shard[@]}" --repeat-each="$REPEAT_EACH" --grep-invert "$skip" "${extra[@]}" "${targets[@]}"
 
       - name: Playwright (quarantined specs, informational)
         if: ${{ matrix.mode == 'quarantined' }}
@@ -402,7 +403,7 @@ jobs:
           # A shorter test limit: these fail by timeout, and 4 minutes each would run the job for half an hour.
           quarantine="$(cat ../../.github/qa/quarantine.txt)"
           if [ -z "$quarantine" ]; then echo "Nothing is quarantined."; exit 0; fi
-          pnpm exec playwright test --project=dev --timeout=60000 --grep "$quarantine"
+          pnpm exec playwright test --project=dev --project=p7 --timeout=60000 --grep "$quarantine"
 
       # Portal sessions end after an hour idle. The sign-in states were made before the workspace specs, which can take
       # longer than that when few runners are free and one shard runs them all.
