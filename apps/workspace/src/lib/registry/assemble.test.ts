@@ -202,7 +202,7 @@ describe('buildNavGroups', () => {
 
 describe('buildSettingsGroups', () => {
   const section = (id: string, order: number): SettingsEntry => ({
-    id: id as SettingsEntry['id'],
+    id,
     group: 'company-setup',
     order,
     label: id,
