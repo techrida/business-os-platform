@@ -53,3 +53,20 @@ const one = (problems, text) => {
 test('blockProblems accepts the committed ledger', () => {
   assert.deepEqual(blockProblems(realBlocks()), []);
 });
+
+test('blockProblems reports a bad ledger', () => {
+  one(blockProblems([]), 'non-empty array');
+  one(blockProblems([...BLOCKS.slice(0, 3), BLOCKS[4], BLOCKS[3]]), 'not after the row before it');
+  one(
+    blockProblems([
+      BLOCKS[0],
+      { from: 300, to: 305, owner: 'a' },
+      { from: 305, to: 309, owner: 'b' },
+    ]),
+    'not after the row before it',
+  );
+  const below = blockProblems([BLOCKS[0], { from: 250, to: 260, owner: 'a' }]);
+  assert.equal(below.length, 2, JSON.stringify(below));
+  assert.ok(below.some((problem) => problem.includes('starts at 0300 or higher')));
+  one(blockProblems([{ from: 300, to: 300, owner: 'x-t01' }]), 'row 0 must be');
+});
