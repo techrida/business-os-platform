@@ -157,4 +157,20 @@ describe('check-rls', () => {
       { table: 'ops.t', rule: 'missing_policy', detail: 'row-level security is not enabled' },
     ]);
   });
+
+  it('assertRls names the table and the rule', async () => {
+    const message = await inRollback(
+      bare,
+      ['CREATE TABLE app.bad (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)'],
+      async (client) => {
+        try {
+          await assertRls(client, { pending: [] });
+          return '';
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      },
+    );
+    expect(message).toContain('app.bad: missing_policy');
+  });
 });
