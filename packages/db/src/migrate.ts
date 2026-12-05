@@ -38,6 +38,10 @@ export async function runMigrations(
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // A lock wait ends in 55P03 instead of freezing the upgrade. Set before the advisory lock, so a second runner gives up too.
+      await client.query("SELECT set_config('lock_timeout', $1, true)", [
+        `${options.lockTimeoutMs ?? MIGRATION_LOCK_TIMEOUT_MS}ms`,
+      ]);
       // Serialize all phase runners before reading the shared ledger.
       await client.query("SELECT pg_advisory_xact_lock(hashtext('bos:migrations'))");
       await client.query('CREATE SCHEMA IF NOT EXISTS drizzle');
