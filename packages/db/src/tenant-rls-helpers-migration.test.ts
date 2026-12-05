@@ -124,4 +124,16 @@ describe('migration 0300: tenant policy helpers', () => {
       expect(await sampleNotes(client)).toEqual([]);
     });
   });
+
+  it('an insert for another tenant or with no tenant is refused', async () => {
+    const insert = (c: Pick<Pool, 'query'>) =>
+      c.query('INSERT INTO app.rls_sample (tenant_id, note) VALUES ($1, $2)', [
+        tenantA.tenantId,
+        'forged',
+      ]);
+    await withAppClient((client) =>
+      expect(asTenant(client, tenantB.tenantId, insert)).rejects.toMatchObject({ code: '42501' }),
+    );
+    await withFreshAppPool((pool) => expect(insert(pool)).rejects.toMatchObject({ code: '42501' }));
+  });
 });
