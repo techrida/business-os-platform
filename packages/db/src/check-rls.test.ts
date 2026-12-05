@@ -173,4 +173,16 @@ describe('check-rls', () => {
     );
     expect(message).toContain('app.bad: missing_policy');
   });
+
+  it('the real helper builds a policy the check accepts', async () => {
+    const violations = await inRollback(
+      owner,
+      [
+        'CREATE TABLE app.rls_check_sample (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)',
+        "SELECT app.enable_tenant_rls('app.rls_check_sample')",
+      ],
+      (client) => checkRls(client),
+    );
+    expect(violations).toEqual([]);
+  });
 });
