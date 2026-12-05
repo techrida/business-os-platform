@@ -17,6 +17,19 @@ test('a clean tree passes', () => {
   );
 });
 
+test('a manual-step fragment is a public file', () => {
+  assert.deepEqual(
+    findProblems(
+      ['package.json', 'tools/release/manual-steps/p7/x-t03.md'],
+      reader({
+        'package.json': pkg('AGPL-3.0-only'),
+        'tools/release/manual-steps/p7/x-t03.md': 'destructive migration: no\n\nCreate the role.\n',
+      }),
+    ),
+    [],
+  );
+});
+
 test('internal files, private paths and a wrong license are reported', () => {
   const files = ['AGENTS.md', 'tools/manual-run/run.mjs', 'a.ts', 'b.ts', 'package.json'];
   const out = findProblems(
