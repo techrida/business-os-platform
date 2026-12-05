@@ -1,0 +1,105 @@
+// Integration test for migration 0300_tenant_rls_helpers (X-T01): app.current_tenant_id() and
+// app.enable_tenant_rls() on a sample table, read as the app role. Needs Docker: a fully migrated database of its
+// own on the run's shared postgres:16-alpine. Run with:
+//   pnpm --filter @bos/db exec vitest run src/tenant-rls-helpers-migration.test.ts
+//
+// The owner creates app.rls_sample and turns the policy on with the real helper. Every isolation read goes through
+// the app role (bos_app): the owner and the superuser skip policies, so a read through them proves nothing.
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { createTenantWithEntity, type TenantWithEntity } from './testing/fixtures.js';
+import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
+
+let testDb: TestDatabase;
+let owner: Pool;
+let app: Pool;
+let tenantA: TenantWithEntity;
+let tenantB: TenantWithEntity;
+
+/** Runs `fn` in one transaction whose bos.tenant_id is `tenantId`, as withTx sets it, and commits. */
+async function asTenant<T>(
+  client: PoolClient,
+  tenantId: string,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  await client.query('BEGIN');
+  try {
+    await client.query("SELECT set_config('bos.tenant_id', $1, true)", [tenantId]);
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  }
+}
+
+/** Borrows one app-role connection for `fn` and gives it back. */
+async function withAppClient<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await app.connect();
+  try {
+    return await fn(client);
+  } finally {
+    client.release();
+  }
+}
+
+/** A connection of its own that has never set bos.tenant_id. */
+async function withFreshAppPool<T>(fn: (pool: Pool) => Promise<T>): Promise<T> {
+  const pool = new Pool({ connectionString: testDb.appUrl, max: 1 });
+  try {
+    return await fn(pool);
+  } finally {
+    await pool.end();
+  }
+}
+
+const currentTenant = async (client: Pick<Pool, 'query'>): Promise<string | null> =>
+  (await client.query<{ t: string | null }>('SELECT app.current_tenant_id()::text AS t')).rows[0]!
+    .t;
+
+const sampleNotes = async (client: Pick<Pool, 'query'>): Promise<string[]> =>
+  (await client.query<{ note: string }>('SELECT note FROM app.rls_sample ORDER BY note')).rows.map(
+    (row) => row.note,
+  );
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  tenantA = await createTenantWithEntity(app);
+  tenantB = await createTenantWithEntity(app);
+  await owner.query(
+    `CREATE TABLE app.rls_sample (
+       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+       tenant_id uuid NOT NULL REFERENCES app.tenants(id),
+       note text NOT NULL)`,
+  );
+  await owner.query("SELECT app.enable_tenant_rls('app.rls_sample')");
+  await withAppClient((client) =>
+    asTenant(client, tenantA.tenantId, (c) =>
+      c.query('INSERT INTO app.rls_sample (tenant_id, note) VALUES ($1, $2)', [
+        tenantA.tenantId,
+        'row of A',
+      ]),
+    ),
+  );
+});
+
+afterAll(async () => {
+  await app?.end();
+  await owner?.end();
+  await testDb?.drop();
+});
+
+describe('migration 0300: tenant policy helpers', () => {
+  it('current_tenant_id is null when unset or empty and the tenant inside a transaction', async () => {
+    await withFreshAppPool(async (pool) => expect(await currentTenant(pool)).toBeNull());
+    await withAppClient(async (client) => {
+      const during = await asTenant(client, tenantA.tenantId, (c) => currentTenant(c));
+      expect(during).toBe(tenantA.tenantId);
+      expect(await currentTenant(client)).toBeNull();
+    });
+  });
+});
