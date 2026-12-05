@@ -70,3 +70,15 @@ test('a dry run prints and writes nothing', () => {
   assert.ok(result.stdout.includes(ENTITY_OWNED), result.stdout);
   assert.equal(existsSync(join(repoRoot, 'packages/db/migrations/0300_sample_things.sql')), false);
 });
+
+test('exits 2 on a usage error', () => {
+  for (const args of [
+    ['--number', '0300'],
+    ['--table', 'sample_things'],
+    ['--table', 'sample_things', '--number', '0300', '--nope'],
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 2, `${args.join(' ')}: ${result.stderr}`);
+    assert.match(result.stderr, /^usage: node tools\/migration-new\.mjs/);
+  }
+});
