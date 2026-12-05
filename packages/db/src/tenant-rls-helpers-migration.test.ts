@@ -154,4 +154,13 @@ describe('migration 0300: tenant policy helpers', () => {
     );
     expect(rows).toEqual([{ tenant_id: tenantA.tenantId, note: 'row of A' }]);
   });
+
+  it('the helper refuses a missing column and a second call', async () => {
+    await expect(
+      owner.query("SELECT app.enable_tenant_rls('app.rls_sample', 'nope')"),
+    ).rejects.toThrow(/no such column/);
+    await expect(owner.query("SELECT app.enable_tenant_rls('app.rls_sample')")).rejects.toThrow(
+      /already exists/,
+    );
+  });
 });
