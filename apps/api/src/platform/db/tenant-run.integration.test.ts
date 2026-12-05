@@ -129,4 +129,16 @@ describe('TenantRunner', () => {
     );
     expect(sqlState(error)).toBe('42501');
   });
+
+  it('forEachTenant calls once per tenant with its default entity', async () => {
+    const expected = await expectedSweep();
+    expect(expected).toEqual(expect.arrayContaining([scopeA, scopeB]));
+    const calls: { scope: TxScope; actor: Actor }[] = [];
+    const result = await runner.forEachTenant('t', async (scope, actor) => {
+      calls.push({ scope, actor });
+    });
+    expect(calls.map((call) => call.scope)).toEqual(expected);
+    expect(new Set(calls.map((call) => call.actor.id))).toEqual(new Set(['system:t']));
+    expect(result).toEqual({ tenants: expected.length, failed: [] });
+  });
 });
