@@ -58,3 +58,14 @@ test('a missing or empty folder joins to an empty string and other file types ar
     assert.equal(joinManualStepFragments(dir), '');
   });
 });
+
+test("the repository's own fragments are well formed", () => {
+  const dir = path.join(import.meta.dirname, 'manual-steps', 'p7');
+  assert.ok(joinManualStepFragments(dir).includes('### X-P07\n\ndestructive migration: no'));
+  for (const name of fs.readdirSync(dir)) {
+    assert.match(name, /^(x-)?[a-z][0-9]{2}\.md$/);
+    for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split(/\r?\n/)) {
+      assert.doesNotMatch(line, /^#{1,3} /, `${name}: headings inside a fragment start at ####`);
+    }
+  }
+});
