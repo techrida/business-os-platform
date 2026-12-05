@@ -638,3 +638,11 @@ export function sha256sumsText(entries) {
     .map(({ hash, name }) => `${hash}  ${name}\n`)
     .join('');
 }
+
+// Per-unit manual steps: every *.md file in `dir`, sorted by file name, each as a section headed
+// "### <FILE NAME WITHOUT .md, UPPER CASE>". Returns '' when the folder is missing or holds no *.md file.
+// Throws when a file's first line is not exactly "destructive migration: yes" or "destructive migration: no".
+// This is the one function in this file that reads the disk.
+export function joinManualStepFragments(_dir) {
+  throw new Error('not implemented');
+}
