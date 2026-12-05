@@ -139,3 +139,13 @@ test('rebuildJournal gives the same journal twice and keeps the released part by
     assert.equal(rebuilt.entries[position].when, 1783000000037);
   }
 });
+
+test('rebuildJournal refuses what it cannot fix', () => {
+  const refuses = (files, text) => throwsWith(() => rebuildJournal(baseJournal(), files, BLOCKS), text);
+  refuses([...BASE_FILES, '0240_hot.sql'], '0240_hot.sql has no journal entry');
+  refuses(['0239_old_b.sql'], '0238_old_a is in the journal but has no file');
+  refuses([...BASE_FILES, '0300_a.sql', '0300_b.sql'], 'also used by 0300_a.sql');
+  refuses([...BASE_FILES, '0400_x.sql'], 'outside every block');
+  refuses([...BASE_FILES, '0320_x.sql'], 'spare block');
+  refuses([...BASE_FILES, 'Bad-Name.sql'], 'must be named');
+});
