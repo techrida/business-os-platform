@@ -149,4 +149,12 @@ describe('check-rls', () => {
       ]),
     ).toEqual([]);
   });
+
+  it('checks only the schemas asked for', async () => {
+    const opsTable = 'CREATE TABLE ops.t (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)';
+    expect(await violationsFor([opsTable])).toEqual([]);
+    expect(await violationsFor([opsTable], { pending: [], schemas: ['ops'] })).toEqual([
+      { table: 'ops.t', rule: 'missing_policy', detail: 'row-level security is not enabled' },
+    ]);
+  });
 });
