@@ -60,7 +60,13 @@ export function renderMigration(input) {
  * @param {string} path @param {string} text @returns {boolean} false when the file already exists
  */
 export function writeExclusive(path, text) {
-  throw new Error('not implemented');
+  try {
+    writeFileSync(path, text, { flag: 'wx' });
+    return true;
+  } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    throw error;
+  }
 }
 
 function parseArgs(argv) {
@@ -118,13 +124,7 @@ function main() {
     process.stdout.write(text);
     return;
   }
-  try {
-    // wx: create only. Another session may have written the file since the check above.
-    writeFileSync(path, text, { flag: 'wx' });
-  } catch (error) {
-    if (error.code === 'EEXIST') fail(`${file} already exists`);
-    throw error;
-  }
+  if (!writeExclusive(path, text)) fail(`${file} already exists`);
   console.log(`migration-new: wrote ${relative}`);
   console.log(`next: node tools/migration-append.mjs ${relative}`);
   console.log('then: node tools/pin-migrations.mjs');
