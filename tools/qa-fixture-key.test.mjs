@@ -25,6 +25,7 @@ test('a change to fixture inputs or encryption key invalidates the exact cache k
     'apps/workspace/e2e/p4/qa-fixtures-new.spec.ts',
     'apps/workspace/e2e/p5-01-qa-fixtures.spec.ts',
     'infra/compose/compose.yaml',
+    '.github/qa/demo-data-p7.sql',
     'pnpm-lock.yaml',
   ]) {
     const previous = fixtureKey(cwd, 'test');
