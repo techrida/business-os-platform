@@ -1,11 +1,14 @@
 // Inner file of bs-periods.matrix.test.ts: it only runs when that parent re-launches vitest with TZ set.
 import { describe, expect, it } from 'vitest';
 import {
+  type BsPeriod,
   bsMonthOfDay,
   bsMonthRange,
+  bsPeriodsOf,
   bsToAd,
   bsYearRange,
   daysInBsMonth,
+  toBs,
 } from './dates.js';
 
 function noon(iso: string): Date {
@@ -108,6 +111,59 @@ describe.skipIf(!process.env['LOCALE_TZ_RUN'])(
       ])('%s lies in fiscal year %s', (ad, fiscalYear) => {
         const r = bsYearRange(fiscalYear);
         expect(r.start <= ad && ad <= r.end).toBe(true);
+      });
+    });
+
+    describe('bsPeriodsOf lists the 12 months of a fiscal year, Shrawan first', () => {
+      it('numbers and names the 12 periods', () => {
+        const periods: BsPeriod[] = bsPeriodsOf('2083/84');
+        expect(periods).toHaveLength(12);
+        expect(periods.map((p) => p.periodNo)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        expect(periods.map((p) => p.bsMonth)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]);
+        expect(periods.map((p) => p.bsYear)).toEqual([
+          2083, 2083, 2083, 2083, 2083, 2083, 2083, 2083, 2083, 2084, 2084, 2084,
+        ]);
+        expect(periods.map((p) => p.name)).toEqual([
+          'Shrawan 2083',
+          'Bhadra 2083',
+          'Aswin 2083',
+          'Kartik 2083',
+          'Mangsir 2083',
+          'Poush 2083',
+          'Magh 2083',
+          'Falgun 2083',
+          'Chaitra 2083',
+          'Baisakh 2084',
+          'Jestha 2084',
+          'Asar 2084',
+        ]);
+      });
+
+      it('leaves no gap between periods and covers the whole fiscal year', () => {
+        const periods: BsPeriod[] = bsPeriodsOf('2083/84');
+        for (let i = 1; i < 12; i++) {
+          const previous = periods[i - 1];
+          expect(previous).toBeDefined();
+          expect(periods[i]?.start).toBe(previous && dayAfter(previous.end));
+        }
+        const year = bsYearRange('2083/84');
+        const first = periods[0];
+        expect(first).toBeDefined();
+        expect(first?.start).toBe(year.start);
+        expect(periods[11]?.end).toBe(year.end);
+        expect(first && toBs(noon(first.start))).toMatchObject({ year: 2083, month: 4, day: 1 });
+      });
+
+      it('puts 2026-11-09 in period 4, Kartik 2083', () => {
+        const periods: BsPeriod[] = bsPeriodsOf('2083/84');
+        const hits = periods.filter((p) => p.start <= '2026-11-09' && '2026-11-09' <= p.end);
+        expect(hits).toHaveLength(1);
+        expect(hits[0]?.periodNo).toBe(4);
+        expect(hits[0]?.name).toBe('Kartik 2083');
+      });
+
+      it('starts fiscal year 2082/83 on 2025-07-17', () => {
+        expect(bsPeriodsOf('2082/83')[0]?.start).toBe('2025-07-17');
       });
     });
   },
