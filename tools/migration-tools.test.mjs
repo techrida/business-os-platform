@@ -203,3 +203,37 @@ test('check-migration-blocks holds a unit to its block and a sync to pinned hotf
   expectRun(check('--sync', '--base', base), 0, 'ok (sync)');
   expectRun(check('--branch', 'kuu/sync-main-v0.5.9', '--base', base), 0, 'ok (sync)');
 });
+
+test('two branches that add migrations merge; entries that land side by side need one --rebuild', (t) => {
+  const dir = makeTree(t);
+  sql(dir, '0300_a.sql');
+  sql(dir, '0520_c.sql');
+  append(dir, '0300_a.sql');
+  append(dir, '0520_c.sql');
+  must(dir, 'init', '-q', '-b', 'work');
+  commitAll(dir, 'base');
+  const branchWith = (branch, file) => {
+    must(dir, 'checkout', '-q', '-b', branch, 'work');
+    sql(dir, file);
+    append(dir, file);
+    commitAll(dir, file);
+    must(dir, 'checkout', '-q', 'work');
+  };
+
+  branchWith('a', '0301_b.sql');
+  branchWith('b', '0521_d.sql');
+  must(dir, 'merge', '-q', '--no-edit', 'a');
+  must(dir, 'merge', '-q', '--no-edit', 'b');
+  assert.deepEqual(tags(dir).slice(-4), ['0300_a', '0301_b', '0520_c', '0521_d']);
+
+  branchWith('c', '0522_e.sql');
+  branchWith('d', '0523_f.sql');
+  must(dir, 'merge', '-q', '--no-edit', 'c');
+  assert.notEqual(git(dir, 'merge', '-q', '--no-edit', 'd').status, 0);
+  assert.ok(git(dir, 'status', '--porcelain').stdout.includes(`UU ${JOURNAL}`));
+  must(dir, 'checkout', '--ours', JOURNAL);
+  expectRun(run(dir, 'migration-append.mjs', '--rebuild'), 0);
+  commitAll(dir, 'merge d');
+  assert.deepEqual(tags(dir).slice(-4), ['0520_c', '0521_d', '0522_e', '0523_f']);
+  expectRun(run(dir, 'migration-append.mjs', '--rebuild'), 0, 'already in order');
+});
