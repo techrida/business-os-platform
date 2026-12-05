@@ -1,0 +1,32 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { visibleOverviewCards } from './cards';
+
+vi.mock('./platform', () => {
+  const Card = async () => null;
+  return {
+    PLATFORM_OVERVIEW_CARDS: [
+      { id: 'platform.b', slot: 'needs-you', order: 20, permission: null, Card },
+      { id: 'platform.a', slot: 'needs-you', order: 20, permission: 'x', Card },
+      { id: 'platform.c', slot: 'needs-you', order: 10, permission: ['y', 'z'], Card },
+      { id: 'platform.d', slot: 'recent', order: 10, permission: null, Card },
+    ],
+  };
+});
+
+const ids = (cards: readonly { id: string }[]) => cards.map((card) => card.id);
+
+describe('visibleOverviewCards', () => {
+  it('visible cards follow the slot, the permission and the order', () => {
+    expect(ids(visibleOverviewCards('needs-you', (p) => p === 'z'))).toEqual([
+      'platform.c',
+      'platform.b',
+    ]);
+    expect(ids(visibleOverviewCards('needs-you', () => true))).toEqual([
+      'platform.c',
+      'platform.a',
+      'platform.b',
+    ]);
+    expect(visibleOverviewCards('your-day', () => true)).toEqual([]);
+  });
+});
