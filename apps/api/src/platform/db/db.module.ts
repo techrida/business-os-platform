@@ -8,12 +8,14 @@ import {
   type OnModuleInit,
   Optional,
 } from '@nestjs/common';
-import { createDb, runtimePoolOptions, warmPool } from '@bos/db';
+import { createDb, organizations, runtimePoolOptions, warmPool } from '@bos/db';
+import { asc, eq } from 'drizzle-orm';
 import { type NodePgDatabase, drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 
 import { CoreConfig } from '../config/config';
 import { MetricsService } from '../obs/metrics.service';
+import { type Actor, type TxOptions, type TxScope, systemActor, withTx } from './tx';
 import { configureTx, setTxObserver } from './tx-settings';
 
 /** The raw `pg.Pool`. Use it for health checks and anything drizzle cannot express. */
@@ -53,7 +55,9 @@ export function guardClientErrors(pool: Pool): void {
 export class DbMetrics implements OnModuleInit, OnApplicationShutdown {
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool,
-    @Optional() @Inject(MetricsService) private readonly metrics?: MetricsService,
+    @Optional()
+    @Inject(MetricsService)
+    private readonly metrics?: MetricsService,
   ) {}
 
   onModuleInit(): void {
@@ -88,6 +92,49 @@ export class PoolLifecycle implements OnModuleInit, OnApplicationShutdown {
   }
 }
 
+/** Every job payload carries these two fields. */
+export interface TenantJobData {
+  tenantId: string;
+  organizationId: string;
+}
+
+export interface TenantSweepResult {
+  /** Tenants the callback was called for, failed ones included. */
+  tenants: number;
+  failed: readonly { tenantId: string; message: string }[];
+}
+
+/**
+ * Background work in its tenant. A queue processor wraps its work in `runInTenant` with the `tenantId` and
+ * `organizationId` of its payload; a sweep finds its work through `forEachTenant`. Import it from `./tenant-run`.
+ * Defined here, next to the module that provides it, because `tx.ts` imports this file: a class in its own file
+ * that this module imports would meet that cycle half-loaded.
+ */
+@Injectable()
+export class TenantRunner {
+  private readonly logger = new Logger(TenantRunner.name);
+
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  /** One job's work for one tenant. */
+  runInTenant<T>(
+    scope: TxScope,
+    actor: Actor,
+    fn: (tx: DbTransaction) => Promise<T>,
+    options?: TxOptions,
+  ): Promise<T> {
+    throw new Error('not implemented');
+  }
+
+  /** A sweep: calls `fn` once per tenant, with that tenant's default legal entity and a system actor named `job`. */
+  forEachTenant(
+    job: string,
+    fn: (scope: TxScope, actor: Actor) => Promise<void>,
+  ): Promise<TenantSweepResult> {
+    throw new Error('not implemented');
+  }
+}
+
 /**
  * Postgres connection from `DATABASE_URL` (the `bos_app` role, which has DML only: schema changes
  * go through the migrate job as `bos_owner`). Global so any module can inject `DB`.
@@ -119,7 +166,11 @@ export class PoolLifecycle implements OnModuleInit, OnApplicationShutdown {
         return pool;
       },
     },
-    { provide: DB, inject: [PG_POOL], useFactory: (pool: Pool): Db => drizzle({ client: pool }) },
+    {
+      provide: DB,
+      inject: [PG_POOL],
+      useFactory: (pool: Pool): Db => drizzle({ client: pool }),
+    },
     PoolLifecycle,
     DbMetrics,
   ],
