@@ -1,0 +1,55 @@
+// Run: node --test tools/migration-lib.test.mjs
+// The pure rules of tools/migration-lib.mjs. Only A1 and A6 part 2 read the real repository, and only to read it.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import {
+  blockProblems,
+  fileProblems,
+  formatJournal,
+  insertEntry,
+  modeForBranch,
+  parseNameStatus,
+  pinProblems,
+  rebuildJournal,
+  syncProblems,
+  unitProblems,
+} from './migration-lib.mjs';
+
+const dbRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'db');
+const realBlocks = () => JSON.parse(readFileSync(join(dbRoot, 'migration-blocks.json'), 'utf8'));
+
+const BLOCKS = [
+  { from: 240, to: 299, owner: 'main' },
+  { from: 300, to: 300, owner: 'x-t01' },
+  { from: 301, to: 301, owner: 'x-s03' },
+  { from: 316, to: 339, owner: 'platform-spare' },
+  { from: 520, to: 524, owner: 'f03' },
+];
+const entry = (idx, when, tag) => ({ idx, version: '7', when, tag, breakpoints: true });
+const baseJournal = () => ({
+  version: '7',
+  dialect: 'postgresql',
+  entries: [entry(137, 1783000000184, '0238_old_a'), entry(138, 1783000000185, '0239_old_b')],
+});
+const p7 = (number, tag) => entry(number, 1783000001000 + number, tag);
+const BASE_FILES = ['0238_old_a.sql', '0239_old_b.sql'];
+
+/** Asserts `fn` throws an error whose message contains `text`. */
+const throwsWith = (fn, text) =>
+  assert.throws(fn, (error) => {
+    assert.ok(error.message.includes(text), `"${error.message}" should contain "${text}"`);
+    return true;
+  });
+/** Asserts `problems` holds exactly one message and that it contains `text`. */
+const one = (problems, text) => {
+  assert.equal(problems.length, 1, JSON.stringify(problems));
+  assert.ok(problems[0].includes(text), `"${problems[0]}" should contain "${text}"`);
+};
+
+test('blockProblems accepts the committed ledger', () => {
+  assert.deepEqual(blockProblems(realBlocks()), []);
+});
