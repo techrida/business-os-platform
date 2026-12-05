@@ -134,8 +134,9 @@ describe('TenantRunner', () => {
     const expected = await expectedSweep();
     expect(expected).toEqual(expect.arrayContaining([scopeA, scopeB]));
     const calls: { scope: TxScope; actor: Actor }[] = [];
-    const result = await runner.forEachTenant('t', async (scope, actor) => {
+    const result = await runner.forEachTenant('t', (scope, actor) => {
       calls.push({ scope, actor });
+      return Promise.resolve();
     });
     expect(calls.map((call) => call.scope)).toEqual(expected);
     expect(new Set(calls.map((call) => call.actor.id))).toEqual(new Set(['system:t']));
@@ -145,18 +146,22 @@ describe('TenantRunner', () => {
   it('forEachTenant goes on after one tenant fails', async () => {
     const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const expected = await expectedSweep();
+    // The first tenant in sweep order fails, so a sweep that stopped there would visit no other tenant.
+    const failing = expected[0]!.tenantId;
     const visited: string[] = [];
-    const result = await runner.forEachTenant('t', async (scope) => {
+    const result = await runner.forEachTenant('t', (scope) => {
       visited.push(scope.tenantId);
-      if (scope.tenantId === scopeA.tenantId) throw new Error('tenant A broke');
+      return scope.tenantId === failing
+        ? Promise.reject(new Error('the first tenant broke'))
+        : Promise.resolve();
     });
-    expect(visited).toContain(scopeB.tenantId);
+    expect(visited).toEqual(expected.map((scope) => scope.tenantId));
     expect(result).toEqual({
       tenants: expected.length,
-      failed: [{ tenantId: scopeA.tenantId, message: 'tenant A broke' }],
+      failed: [{ tenantId: failing, message: 'the first tenant broke' }],
     });
     expect(logged).toHaveBeenCalledWith(
-      `t: tenant ${scopeA.tenantId} failed: tenant A broke`,
+      `t: tenant ${failing} failed: the first tenant broke`,
       expect.any(String),
     );
   });
@@ -171,8 +176,9 @@ describe('TenantRunner', () => {
       ),
     );
     const callsForA: TxScope[] = [];
-    await runner.forEachTenant('t', async (scope) => {
+    await runner.forEachTenant('t', (scope) => {
       if (scope.tenantId === scopeA.tenantId) callsForA.push(scope);
+      return Promise.resolve();
     });
     expect(callsForA).toEqual([scopeA]);
   });
