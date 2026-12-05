@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bsMonthOfDay,
+  bsMonthRange,
   bsToAd,
   daysInBsMonth,
 } from './dates.js';
@@ -77,6 +78,16 @@ describe.skipIf(!process.env['LOCALE_TZ_RUN'])(
 
       it('BS 2082 months 1 to 3 have 94 days together', () => {
         expect(daysInBsMonth(2082, 1) + daysInBsMonth(2082, 2) + daysInBsMonth(2082, 3)).toBe(94);
+      });
+    });
+
+    describe('bsMonthRange gives the first and last AD day of a BS month', () => {
+      it('matches the known first and last days', () => {
+        expect(bsMonthRange(2082, 4).start).toBe('2025-07-17');
+        expect(bsMonthRange(2082, 3).end).toBe('2025-07-16');
+        expect(bsMonthRange(2082, 1).start).toBe('2025-04-14');
+        expect(bsMonthRange(2081, 1).start).toBe('2024-04-13');
+        expect(bsMonthRange(2081, 12).end).toBe('2025-04-13');
       });
     });
   },
