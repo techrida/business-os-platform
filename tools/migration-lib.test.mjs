@@ -114,3 +114,28 @@ test('insertEntry refuses a number or a tag it must not add', () => {
   badMerge.entries.push(entry(139, 1783000000186, '0520_c'));
   refuses(badMerge, '0300_a', 'out of order');
 });
+
+test('rebuildJournal gives the same journal twice and keeps the released part byte for byte', () => {
+  const j = baseJournal();
+  j.entries.push(entry(139, 1783000000186, '0520_c'));
+  const files = [...BASE_FILES, '0520_c.sql', '0300_a.sql'];
+  const r1 = rebuildJournal(j, files, BLOCKS);
+  const r2 = rebuildJournal(r1, files, BLOCKS);
+  assert.deepEqual(r1.entries, [...baseJournal().entries, p7(300, '0300_a'), p7(520, '0520_c')]);
+  assert.equal(formatJournal(r2), formatJournal(r1));
+  assert.equal(r1.entries[0], j.entries[0]);
+
+  const migrations = join(dbRoot, 'migrations');
+  const raw = readFileSync(join(migrations, 'meta/_journal.json'), 'utf8');
+  const realFiles = readdirSync(migrations).filter((name) => name.endsWith('.sql'));
+  const rebuilt = rebuildJournal(JSON.parse(raw), realFiles, realBlocks());
+  const out = formatJournal(rebuilt);
+  const END = '"tag": "0239_portal_avatar_permission",\n      "breakpoints": true\n    }';
+  assert.notEqual(raw.indexOf(END), -1);
+  const cut = raw.indexOf(END) + END.length;
+  assert.equal(out.slice(0, cut), raw.slice(0, cut));
+  for (const position of [32, 33]) {
+    assert.match(rebuilt.entries[position].tag, /^0037_/);
+    assert.equal(rebuilt.entries[position].when, 1783000000037);
+  }
+});
