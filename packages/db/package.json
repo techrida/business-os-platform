@@ -28,7 +28,8 @@
     "generate": "drizzle-kit generate",
     "migrate": "node dist/migrate.js",
     "check-tenancy": "node dist/check-tenancy.js",
-    "check-audit": "node dist/check-audit.js"
+    "check-audit": "node dist/check-audit.js",
+    "check-rls": "node dist/check-rls.js"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",
