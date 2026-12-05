@@ -82,6 +82,9 @@ const common: NonNullable<PlaywrightTestConfig['use']> = {
   launchOptions: { args: launchArgs },
 };
 
+// Fails the run when a P7 test was skipped (.github/qa/p7-skip-guard.mjs).
+const p7SkipGuard: [string] = [path.resolve(__dirname, '../../.github/qa/p7-skip-guard.mjs')];
+
 export default defineConfig({
   testDir: './e2e',
   // One browser at a time: six logins against one ZITADEL are quick, and it keeps failures readable.
@@ -99,8 +102,9 @@ export default defineConfig({
           'html',
           { open: 'never', outputFolder: process.env.BOS_E2E_REPORT_DIR ?? 'playwright-report' },
         ],
+        p7SkipGuard,
       ]
-    : [['list']],
+    : [['list'], p7SkipGuard],
   outputDir: 'test-results',
 
   projects: [
