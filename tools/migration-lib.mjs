@@ -81,7 +81,13 @@ function numberError(name, number, block) {
 
 /** The entry of a file numbered 0300 or higher: its values come from the number alone. */
 function p7Entry(journal, number, tag) {
-  return { idx: number, version: journal.version ?? '7', when: P7_WHEN_BASE + number, tag, breakpoints: true };
+  return {
+    idx: number,
+    version: journal.version ?? '7',
+    when: P7_WHEN_BASE + number,
+    tag,
+    breakpoints: true,
+  };
 }
 
 /** True when the journal is NOT in order: a released entry after a P7 one, a P7 entry not stamped from its number, or P7 numbers not rising. */
@@ -111,7 +117,8 @@ export function formatJournal(journal) {
 export function insertEntry(journal, tag, blocks) {
   const number = numberOf(tag);
   // The tag check comes first: an entry that exists is the plainer answer, also for a released tag in no block.
-  if (journal.entries.some((entry) => entry.tag === tag)) throw new Error(`${tag} is already in the journal`);
+  if (journal.entries.some((entry) => entry.tag === tag))
+    throw new Error(`${tag} is already in the journal`);
   const block = blockOf(blocks, number);
   const blockError = numberError(tag, number, block);
   if (blockError !== undefined) throw new Error(blockError);
@@ -136,7 +143,8 @@ export function insertEntry(journal, tag, blocks) {
   const taken = journal.entries.find(
     (entry) => numberOf(entry.tag) >= P7_FIRST_NUMBER && numberOf(entry.tag) === number,
   );
-  if (taken !== undefined) throw new Error(`${tag}: number ${pad(number)} is already used by ${taken.tag}`);
+  if (taken !== undefined)
+    throw new Error(`${tag}: number ${pad(number)} is already used by ${taken.tag}`);
   const entry = p7Entry(journal, number, tag);
   const at = journal.entries.findIndex(
     (e) => numberOf(e.tag) >= P7_FIRST_NUMBER && numberOf(e.tag) > number,
@@ -150,7 +158,8 @@ export function rebuildJournal(journal, files, blocks) {
   const released = journal.entries.filter((entry) => numberOf(entry.tag) < P7_FIRST_NUMBER);
   const sorted = [...files].sort();
   const badName = sorted.find((file) => !MIGRATION_FILE_NAME.test(file));
-  if (badName !== undefined) throw new Error(`${badName} must be named <NNNN>_<snake_case_name>.sql`);
+  if (badName !== undefined)
+    throw new Error(`${badName} must be named <NNNN>_<snake_case_name>.sql`);
   const releasedTags = new Set(released.map((entry) => entry.tag));
   const tagOf = (file) => file.slice(0, -'.sql'.length);
   for (const file of sorted) {
@@ -214,7 +223,9 @@ export function parseNameStatus(text) {
     })
     .filter(
       ({ path }) =>
-        path.startsWith(folder) && !path.slice(folder.length).includes('/') && path.endsWith('.sql'),
+        path.startsWith(folder) &&
+        !path.slice(folder.length).includes('/') &&
+        path.endsWith('.sql'),
     )
     .map(({ status, path }) => ({ status, file: path.slice(folder.length) }));
 }
@@ -235,7 +246,8 @@ export function fileProblems(files, blocks) {
     const earlier = sorted
       .slice(0, i)
       .find((other) => MIGRATION_FILE_NAME.test(other) && numberOf(other) === number);
-    if (earlier !== undefined) problems.push(`${file}: number ${pad(number)} is also used by ${earlier}`);
+    if (earlier !== undefined)
+      problems.push(`${file}: number ${pad(number)} is also used by ${earlier}`);
   });
   return problems;
 }
@@ -251,7 +263,9 @@ export function unitProblems(changes, blocks, unit) {
       problems.push(`${file}: unit ${unit} has no migration block, so it may not add a migration`);
     } else if (!own.some((row) => row.from <= number && number <= row.to)) {
       const ranges = own.map((row) => `${pad(row.from)} to ${pad(row.to)}`).join(', ');
-      problems.push(`${file}: number ${pad(number)} is outside the block of unit ${unit} (${ranges})`);
+      problems.push(
+        `${file}: number ${pad(number)} is outside the block of unit ${unit} (${ranges})`,
+      );
     }
   }
   return problems;
@@ -267,9 +281,12 @@ export function syncProblems(changes, manifest) {
         `${file}: a migration numbered 0300 or higher must not change in a sync from main (git status ${status})`,
       );
     } else if (status === 'A') {
-      if (number < 223) problems.push(`${file}: a migration arriving from main must be numbered 0223 to 0299`);
+      if (number < 223)
+        problems.push(`${file}: a migration arriving from main must be numbered 0223 to 0299`);
       if (manifest[file] === undefined)
-        problems.push(`${file}: arrives from main without a pin in packages/db/migrations-pinned.json`);
+        problems.push(
+          `${file}: arrives from main without a pin in packages/db/migrations-pinned.json`,
+        );
     }
   }
   return problems;

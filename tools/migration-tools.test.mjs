@@ -59,7 +59,10 @@ const makeTree = (t) => {
     if (existsSync(join(REAL_TOOLS, file)))
       copyFileSync(join(REAL_TOOLS, file), join(dir, 'tools', file));
   }
-  writeFileSync(join(dir, 'packages/db/migration-blocks.json'), `${JSON.stringify(BLOCKS, null, 2)}\n`);
+  writeFileSync(
+    join(dir, 'packages/db/migration-blocks.json'),
+    `${JSON.stringify(BLOCKS, null, 2)}\n`,
+  );
   writeFileSync(join(dir, 'packages/db/migrations-pinned.json'), '{}\n');
   sql(dir, '0238_old_a.sql');
   sql(dir, '0239_old_b.sql');

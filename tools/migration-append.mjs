@@ -47,7 +47,8 @@ const unknown = args.filter(
 if (unknown.length > 0)
   fail(`unknown option ${unknown.join(' ')}; the options are --dry-run and --rebuild`);
 const positional = args.filter((arg) => !arg.startsWith('--'));
-const usage = 'usage: node tools/migration-append.mjs <file.sql> [--dry-run] | --rebuild [--dry-run]';
+const usage =
+  'usage: node tools/migration-append.mjs <file.sql> [--dry-run] | --rebuild [--dry-run]';
 if (rebuild ? positional.length !== 0 : positional.length !== 1) fail(usage);
 
 let blocks;
@@ -63,7 +64,8 @@ const raw = readFileSync(journalPath, 'utf8');
 const journal = JSON.parse(raw);
 if (!Array.isArray(journal.entries)) fail('the journal has no entries array');
 // Same formatting as drizzle-kit and the existing file: 2 spaces and a final newline.
-if (formatJournal(journal) !== raw) fail('the journal is not in the standard 2-space format; fix it first');
+if (formatJournal(journal) !== raw)
+  fail('the journal is not in the standard 2-space format; fix it first');
 
 if (!rebuild) {
   const given = positional[0];
@@ -102,7 +104,9 @@ if (!rebuild) {
   const text = formatJournal(next);
   const count = next.entries.filter((entry) => numberOf(entry.tag) >= P7_FIRST_NUMBER).length;
   if (text === raw) {
-    console.log(`migration-append: the journal is already in order (${count} entries from 0300 on)`);
+    console.log(
+      `migration-append: the journal is already in order (${count} entries from 0300 on)`,
+    );
   } else if (dryRun) {
     console.log(`migration-append: would rewrite the journal from 0300 on (${count} entries)`);
   } else {
