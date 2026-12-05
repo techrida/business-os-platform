@@ -243,5 +243,53 @@ describe.skipIf(!process.env['LOCALE_TZ_RUN'])(
         60_000,
       );
     });
+
+    describe('bad input throws RangeError with a clear message', () => {
+      function expectRangeError(fn: () => unknown, message: string): void {
+        expect(fn).toThrow(RangeError);
+        expect(fn).toThrow(message);
+      }
+
+      it('refuses a day that is not in the month', () => {
+        const message = 'BS day is not a day of that month';
+        expectRangeError(() => bsToAd({ year: 2082, month: 3, day: 33 }), message);
+        expectRangeError(() => bsToAd({ year: 2082, month: 3, day: 0 }), message);
+        expectRangeError(() => bsToAd({ year: 2082, month: 3, day: 1.5 }), message);
+        expect(() => bsToAd({ year: 2082, month: 3, day: 32 })).not.toThrow();
+      });
+
+      it('refuses a month that is not 1 to 12', () => {
+        const message = 'BS month must be a whole number from 1 to 12';
+        expectRangeError(() => bsToAd({ year: 2082, month: 13, day: 1 }), message);
+        expectRangeError(() => daysInBsMonth(2082, 0), message);
+        expectRangeError(() => bsMonthRange(2082, 1.5), message);
+      });
+
+      it('refuses dates outside BS 2000-2090', () => {
+        const message = 'BS date out of supported range 2000–2090';
+        expectRangeError(() => bsToAd({ year: 1999, month: 1, day: 1 }), message);
+        expectRangeError(() => daysInBsMonth(2091, 1), message);
+        expectRangeError(() => bsMonthOfDay('1900-01-01'), message);
+        expectRangeError(() => bsMonthOfDay('2200-01-01'), message);
+        expectRangeError(() => bsYearRange('1999/00'), message);
+        expectRangeError(() => bsYearRange('2090/91'), message);
+        expectRangeError(() => bsPeriodsOf('2090/91'), message);
+      });
+
+      it('refuses text that is not a calendar day', () => {
+        const message = 'Not a calendar day in the form YYYY-MM-DD';
+        expectRangeError(() => bsMonthOfDay('On receipt'), message);
+        expectRangeError(() => bsMonthOfDay('2026-02-30'), message);
+        expectRangeError(() => bsMonthOfDay('2026-2-3'), message);
+      });
+
+      it('refuses a malformed fiscal year label', () => {
+        const message = 'Not a fiscal year label such as 2082/83';
+        expectRangeError(() => bsYearRange('2082-83'), message);
+        expectRangeError(() => bsYearRange('2082/84'), message);
+        expectRangeError(() => bsYearRange('82/83'), message);
+        expectRangeError(() => bsPeriodsOf(''), message);
+      });
+    });
   },
 );
