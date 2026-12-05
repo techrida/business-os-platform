@@ -160,4 +160,20 @@ describe('TenantRunner', () => {
       expect.any(String),
     );
   });
+
+  it('a tenant with a second entity is visited once', async () => {
+    const otherEntityId = randomUUID();
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+            VALUES (${otherEntityId}, ${scopeA.tenantId}, ${otherEntityId}, ${`E-${otherEntityId}`},
+                    ${`E-${otherEntityId}`}, ${`E-${otherEntityId}`}, false)`,
+      ),
+    );
+    const callsForA: TxScope[] = [];
+    await runner.forEachTenant('t', async (scope) => {
+      if (scope.tenantId === scopeA.tenantId) callsForA.push(scope);
+    });
+    expect(callsForA).toEqual([scopeA]);
+  });
 });
