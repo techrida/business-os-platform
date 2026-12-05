@@ -175,3 +175,26 @@ test('modeForBranch reads the unit or the sync from a branch name', () => {
     assert.deepEqual(modeForBranch(branch), { mode: 'all' }, String(branch));
   }
 });
+
+test('unitProblems keeps a unit inside its own block', () => {
+  const added = [{ status: 'A', file: '0520_c.sql' }];
+  assert.deepEqual(unitProblems(added, BLOCKS, 'f03'), []);
+  const wrongUnit = unitProblems(added, BLOCKS, 'x-t01');
+  one(wrongUnit, '0520_c.sql');
+  assert.ok(wrongUnit[0].includes('0300 to 0300'), wrongUnit[0]);
+  one(unitProblems(added, BLOCKS, 'x-p02'), 'has no migration block');
+  assert.deepEqual(
+    unitProblems(
+      [
+        { status: 'M', file: '0239_old_b.sql' },
+        { status: 'D', file: '0300_a.sql' },
+      ],
+      BLOCKS,
+      'f03',
+    ),
+    [],
+  );
+  one(unitProblems([{ status: 'A', file: '0240_fix.sql' }], BLOCKS, 'f03'), '0520 to 0524');
+  const twoRows = [...BLOCKS, { from: 600, to: 604, owner: 'f03' }];
+  assert.deepEqual(unitProblems([{ status: 'A', file: '0601_x.sql' }], twoRows, 'f03'), []);
+});
