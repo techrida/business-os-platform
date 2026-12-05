@@ -163,4 +163,11 @@ describe('migration 0300: tenant policy helpers', () => {
       /already exists/,
     );
   });
+
+  it('the app role may call current_tenant_id and may not call enable_tenant_rls', async () => {
+    await expect(app.query('SELECT app.current_tenant_id()')).resolves.toBeDefined();
+    await expect(app.query("SELECT app.enable_tenant_rls('app.rls_sample')")).rejects.toMatchObject(
+      { code: '42501' },
+    );
+  });
 });
