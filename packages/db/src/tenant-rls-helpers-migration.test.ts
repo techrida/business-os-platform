@@ -136,4 +136,15 @@ describe('migration 0300: tenant policy helpers', () => {
     );
     await withFreshAppPool((pool) => expect(insert(pool)).rejects.toMatchObject({ code: '42501' }));
   });
+
+  it("tenant B cannot update or delete tenant A's row", async () => {
+    await withAppClient(async (client) => {
+      const counts = await asTenant(client, tenantB.tenantId, async (c) => ({
+        updated: (await c.query("UPDATE app.rls_sample SET note = 'changed by B'")).rowCount,
+        deleted: (await c.query('DELETE FROM app.rls_sample')).rowCount,
+      }));
+      expect(counts).toEqual({ updated: 0, deleted: 0 });
+      expect(await asTenant(client, tenantA.tenantId, (c) => sampleNotes(c))).toEqual(['row of A']);
+    });
+  });
 });
