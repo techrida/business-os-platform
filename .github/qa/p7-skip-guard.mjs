@@ -27,7 +27,7 @@ export default class P7SkipGuard {
     this.suite = suite;
   }
 
-  onEnd(result) {
+  onEnd() {
     // A listing run (playwright test --list) loads reporters too; its tests have no results and read as skipped.
     const ran = (this.suite?.allTests() ?? []).filter((t) => t.results.length > 0);
     const tests = ran.map((t) => ({
