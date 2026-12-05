@@ -45,3 +45,21 @@ test('renders an entity-owned table', () => {
     ENTITY_OWNED,
   );
 });
+
+test('renders a tenant-scoped table without the entity column', () => {
+  const text = renderMigration({
+    table: 'sample_things',
+    number: '0300',
+    owner: 'x-t01',
+    tenantScoped: true,
+  });
+  assert.doesNotMatch(text, /organization_id/);
+  assert.doesNotMatch(text, /_tenant_org_fk/);
+  assert.doesNotMatch(text, /_tenant_org_id_unique/);
+  assert.match(
+    text,
+    /\tCONSTRAINT "sample_things_tenant_id_unique" UNIQUE\("tenant_id", "id"\)\n\);/,
+  );
+  assert.match(text, /^SELECT audit\.attach\('app\.sample_things'\);$/m);
+  assert.match(text, /^SELECT app\.enable_tenant_rls\('app\.sample_things'\);$/m);
+});
