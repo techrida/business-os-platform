@@ -6,6 +6,12 @@ import NepaliDate from 'nepali-date-converter';
 
 const KATHMANDU = 'Asia/Kathmandu';
 const BS_RANGE_ERROR = 'BS date out of supported range 2000–2090';
+const BS_FIRST_YEAR = 2000;
+const BS_LAST_YEAR = 2090;
+const BS_MONTH_ERROR = 'BS month must be a whole number from 1 to 12';
+const BS_DAY_ERROR = 'BS day is not a day of that month';
+const AD_DAY_ERROR = 'Not a calendar day in the form YYYY-MM-DD';
+const FISCAL_YEAR_ERROR = 'Not a fiscal year label such as 2082/83';
 
 const dayParts = new Intl.DateTimeFormat('en-CA', {
   timeZone: KATHMANDU,
@@ -122,6 +128,46 @@ export function fiscalYearOf(instant: Date): string {
   const { year, month } = toBs(instant);
   const [start, end] = month >= 4 ? [year, year + 1] : [year - 1, year];
   return `${start}/${String(end % 100).padStart(2, '0')}`;
+}
+
+/** How many days the BS month has (29 to 32). bsMonth is 1-12 (Baisakh = 1). */
+export function daysInBsMonth(bsYear: number, bsMonth: number): number {
+  throw new Error('not implemented');
+}
+
+/** The AD day (YYYY-MM-DD) of a BS date. Throws RangeError for a date that does not exist or is outside BS 2000-2090. */
+export function bsToAd(bs: { year: number; month: number; day: number }): string {
+  throw new Error('not implemented');
+}
+
+/** The BS year and month (1-12) the AD day `YYYY-MM-DD` falls in. */
+export function bsMonthOfDay(isoDate: string): { bsYear: number; bsMonth: number } {
+  throw new Error('not implemented');
+}
+
+/** First and last AD day of a BS month, both inclusive. */
+export function bsMonthRange(bsYear: number, bsMonth: number): { start: string; end: string } {
+  throw new Error('not implemented');
+}
+
+/** First and last AD day of a fiscal year, both inclusive. `fiscalYear` is the label fiscalYearOf returns, e.g. `2082/83`. */
+export function bsYearRange(fiscalYear: string): { start: string; end: string } {
+  throw new Error('not implemented');
+}
+
+/** One BS month of a fiscal year. periodNo 1 is Shrawan, 12 is Asar. `name` is e.g. `Shrawan 2083`. */
+export interface BsPeriod {
+  periodNo: number;
+  bsYear: number;
+  bsMonth: number;
+  name: string;
+  start: string;
+  end: string;
+}
+
+/** The 12 periods of a fiscal year, Shrawan first. */
+export function bsPeriodsOf(fiscalYear: string): BsPeriod[] {
+  throw new Error('not implemented');
 }
 
 /** Display in Kathmandu time, e.g. `17 Jul 2025` or `17 Jul 2025, 05:45`. */
