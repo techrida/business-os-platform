@@ -85,3 +85,14 @@ test('insertEntry stamps a P7 entry from its number and inserts it in number ord
   assert.deepEqual(third, p7(301, '0301_b'));
   assert.deepEqual(Object.keys(third), ['idx', 'version', 'when', 'tag', 'breakpoints']);
 });
+
+test('insertEntry gives a hotfix number the next released values, before every P7 entry', () => {
+  const j = baseJournal();
+  insertEntry(j, '0300_a', BLOCKS);
+  const added = insertEntry(j, '0240_fix', BLOCKS);
+  assert.deepEqual(
+    j.entries.map((e) => e.tag),
+    ['0238_old_a', '0239_old_b', '0240_fix', '0300_a'],
+  );
+  assert.deepEqual(added, entry(139, 1783000000186, '0240_fix'));
+});
