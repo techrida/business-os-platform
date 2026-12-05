@@ -4,6 +4,7 @@ import {
   bsMonthOfDay,
   bsMonthRange,
   bsToAd,
+  bsYearRange,
   daysInBsMonth,
 } from './dates.js';
 
@@ -88,6 +89,25 @@ describe.skipIf(!process.env['LOCALE_TZ_RUN'])(
         expect(bsMonthRange(2082, 1).start).toBe('2025-04-14');
         expect(bsMonthRange(2081, 1).start).toBe('2024-04-13');
         expect(bsMonthRange(2081, 12).end).toBe('2025-04-13');
+      });
+    });
+
+    describe('bsYearRange gives the first and last AD day of a fiscal year', () => {
+      it('starts on Shrawan 1 and ends on the last day of Asar', () => {
+        expect(bsYearRange('2082/83').start).toBe('2025-07-17');
+        expect(bsYearRange('2081/82').end).toBe('2025-07-16');
+      });
+
+      it.each([
+        ['2025-07-17', '2082/83'],
+        ['2025-07-16', '2081/82'],
+        ['2025-04-14', '2081/82'],
+        ['2026-04-01', '2082/83'],
+        ['1943-08-01', '2000/01'],
+        ['2026-11-09', '2083/84'],
+      ])('%s lies in fiscal year %s', (ad, fiscalYear) => {
+        const r = bsYearRange(fiscalYear);
+        expect(r.start <= ad && ad <= r.end).toBe(true);
       });
     });
   },
