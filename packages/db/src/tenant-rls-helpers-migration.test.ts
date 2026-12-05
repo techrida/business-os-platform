@@ -109,4 +109,8 @@ describe('migration 0300: tenant policy helpers', () => {
       expect(await asTenant(client, tenantA.tenantId, (c) => sampleNotes(c))).toEqual(['row of A']);
     });
   });
+
+  it('a connection that never set the tenant reads no row', async () => {
+    await withFreshAppPool(async (pool) => expect(await sampleNotes(pool)).toEqual([]));
+  });
 });
