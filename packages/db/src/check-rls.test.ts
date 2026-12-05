@@ -86,4 +86,34 @@ describe('check-rls', () => {
   it('accepts the standard policy', async () => {
     expect(await violationsFor([TABLE, ENABLE, policy()])).toEqual([]);
   });
+
+  it.each([
+    { case: 'another policy name', setup: [policy(STANDARD, 'other_name')], detail: /^name/ },
+    {
+      case: 'two policies',
+      setup: [policy(), policy(STANDARD, 'second')],
+      detail: /^expected one policy, found: second, tenant_isolation$/,
+    },
+    {
+      case: 'FOR SELECT',
+      setup: [policy('FOR SELECT USING (tenant_id = app.current_tenant_id())')],
+      detail: /^command/,
+    },
+    { case: 'TO bos_app', setup: [policy(`TO bos_app ${STANDARD}`)], detail: /^roles/ },
+    {
+      case: 'USING (true)',
+      setup: [policy('USING (true) WITH CHECK (tenant_id = app.current_tenant_id())')],
+      detail: /^using/,
+    },
+    {
+      case: 'the standard USING with no WITH CHECK',
+      setup: [policy('USING (tenant_id = app.current_tenant_id())')],
+      detail: /^check/,
+    },
+  ])('flags a policy that is not the standard one: $case', async ({ setup, detail }) => {
+    const violations = await violationsFor([TABLE, ENABLE, ...setup]);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toMatchObject({ table: 'app.t', rule: 'wrong_policy' });
+    expect(violations[0]!.detail).toMatch(detail);
+  });
 });
