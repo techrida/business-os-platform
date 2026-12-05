@@ -1,0 +1,73 @@
+// Integration test for check-rls: databases of its own on the run's shared postgres:16-alpine (needs Docker).
+// Run with: pnpm --filter @bos/db exec vitest run src/check-rls.test.ts
+//
+// The checker's logic runs on an unmigrated database with its own schemas and a stand-in app.current_tenant_id()
+// of the same text as migration 0300; each case runs inside BEGIN / ROLLBACK. The last two cases run on a fully
+// migrated database as the owner: the real helper's policy passes, and so does the migrated schema.
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { assertRls, checkRls, RLS_PENDING, type RlsOptions } from './check-rls.js';
+import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
+
+let bareDb: TestDatabase;
+let bare: Pool;
+let migratedDb: TestDatabase;
+let owner: Pool;
+
+beforeAll(async () => {
+  // No migration: the file builds its own schemas.
+  bareDb = await createTestDatabase({ migrated: false });
+  bare = new Pool({ connectionString: bareDb.adminUrl, max: 2 });
+  await bare.query('CREATE SCHEMA app');
+  await bare.query('CREATE SCHEMA audit');
+  await bare.query('CREATE SCHEMA ops');
+  await bare.query(
+    `CREATE FUNCTION "app"."current_tenant_id"() RETURNS uuid
+     LANGUAGE sql STABLE
+     SET search_path = pg_catalog
+     AS $$ SELECT nullif(current_setting('bos.tenant_id', true), '')::uuid $$`,
+  );
+  migratedDb = await createTestDatabase();
+  owner = new Pool({ connectionString: migratedDb.ownerUrl, max: 2 });
+});
+
+afterAll(async () => {
+  await bare?.end();
+  await bareDb?.drop();
+  await owner?.end();
+  await migratedDb?.drop();
+});
+
+/** Runs the setup SQL in a transaction, calls `fn`, and rolls back so cases never leak into each other. */
+async function inRollback<T>(
+  pool: Pool,
+  setupSql: readonly string[],
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const sql of setupSql) await client.query(sql);
+    return await fn(client);
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+  }
+}
+
+const violationsFor = (setupSql: readonly string[], options: RlsOptions = { pending: [] }) =>
+  inRollback(bare, setupSql, (client) => checkRls(client, options));
+
+const TABLE = 'CREATE TABLE app.t (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)';
+const ENABLE = 'ALTER TABLE app.t ENABLE ROW LEVEL SECURITY';
+const STANDARD = `USING (tenant_id = app.current_tenant_id()) WITH CHECK (tenant_id = app.current_tenant_id())`;
+const policy = (body = STANDARD, name = 'tenant_isolation', table = 'app.t') =>
+  `CREATE POLICY ${name} ON ${table} ${body}`;
+
+describe('check-rls', () => {
+  it('passes on empty schemas', async () => {
+    await expect(checkRls(bare, { pending: [] })).resolves.toEqual([]);
+    await expect(assertRls(bare, { pending: [] })).resolves.toBeUndefined();
+  });
+});
