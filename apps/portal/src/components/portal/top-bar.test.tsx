@@ -2,6 +2,8 @@ import type { VendorPortalCapability } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import { visiblePortalLinks } from '@/lib/nav/links';
+
 import { TopBar } from './top-bar';
 
 let pathname = '/';
@@ -35,7 +37,9 @@ describe('TopBar across customer and vendor portals', () => {
 
   it('puts Users last when company administration is available', () => {
     pathname = '/users';
-    const html = renderToStaticMarkup(<TopBar showUsers />);
+    const html = renderToStaticMarkup(
+      <TopBar links={visiblePortalLinks({ isAdmin: true, can: () => false })} />,
+    );
     const labels = [
       ...html.matchAll(/>(Quotations|Projects|Milestones|Invoices|Payments|Users)<\/a>/g),
     ];
