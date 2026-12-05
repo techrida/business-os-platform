@@ -8,6 +8,7 @@ import {
   bsToAd,
   bsYearRange,
   daysInBsMonth,
+  fiscalYearOf,
   toBs,
 } from './dates.js';
 
@@ -165,6 +166,82 @@ describe.skipIf(!process.env['LOCALE_TZ_RUN'])(
       it('starts fiscal year 2082/83 on 2025-07-17', () => {
         expect(bsPeriodsOf('2082/83')[0]?.start).toBe('2025-07-17');
       });
+    });
+
+    describe('every BS day from 2000 to 2090 round-trips through toBs', () => {
+      it(
+        'bsToAd then toBs gives back the same BS day',
+        () => {
+          const mismatches: string[] = [];
+          for (let year = 2000; year <= 2090; year++) {
+            for (let month = 1; month <= 12; month++) {
+              const days = daysInBsMonth(year, month);
+              for (let day = 1; day <= days; day++) {
+                const ad = bsToAd({ year, month, day });
+                const back = toBs(noon(ad));
+                if (back.year !== year || back.month !== month || back.day !== day) {
+                  mismatches.push(`${year}-${month}-${day} -> ${ad} -> ${back.year}-${back.month}-${back.day}`);
+                }
+              }
+            }
+          }
+          expect(mismatches).toEqual([]);
+        },
+        60_000,
+      );
+
+      it(
+        'every month has 29 to 32 days and its first and last days fall in it',
+        () => {
+          const mismatches: string[] = [];
+          for (let year = 2000; year <= 2090; year++) {
+            for (let month = 1; month <= 12; month++) {
+              const days = daysInBsMonth(year, month);
+              const range = bsMonthRange(year, month);
+              const atStart = bsMonthOfDay(range.start);
+              const atEnd = bsMonthOfDay(range.end);
+              if (
+                days < 29 ||
+                days > 32 ||
+                atStart.bsYear !== year ||
+                atStart.bsMonth !== month ||
+                atEnd.bsYear !== year ||
+                atEnd.bsMonth !== month
+              ) {
+                mismatches.push(`${year}-${month}: ${days} days, ${range.start}..${range.end}`);
+              }
+            }
+          }
+          expect(mismatches).toEqual([]);
+        },
+        60_000,
+      );
+
+      it(
+        'months touch and every fiscal year range agrees with fiscalYearOf',
+        () => {
+          const mismatches: string[] = [];
+          for (let year = 2000; year <= 2090; year++) {
+            for (let month = 1; month <= 12; month++) {
+              if (year === 2090 && month === 12) continue;
+              const next = month === 12 ? bsMonthRange(year + 1, 1) : bsMonthRange(year, month + 1);
+              const end = bsMonthRange(year, month).end;
+              if (dayAfter(end) !== next.start) {
+                mismatches.push(`${year}-${month} ends ${end}, next starts ${next.start}`);
+              }
+            }
+          }
+          for (let start = 2000; start <= 2089; start++) {
+            const label = `${start}/${String((start + 1) % 100).padStart(2, '0')}`;
+            const r = bsYearRange(label);
+            if (fiscalYearOf(noon(r.start)) !== label || fiscalYearOf(noon(r.end)) !== label) {
+              mismatches.push(`${label}: ${r.start}..${r.end}`);
+            }
+          }
+          expect(mismatches).toEqual([]);
+        },
+        60_000,
+      );
     });
   },
 );
