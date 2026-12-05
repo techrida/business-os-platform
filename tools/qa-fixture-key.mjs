@@ -32,6 +32,7 @@ const inputs = [
   '.github/actions/qa-fixtures',
   '.github/qa/compose.qa.yaml',
   '.github/qa/demo-data.sql',
+  '.github/qa/demo-data-p7.sql',
   '.github/qa/up.sh',
   '.github/qa/scan-mode.sh',
   '.github/qa/export-ids.sh',
