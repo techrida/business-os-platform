@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { visibleOverviewCards } from './cards';
 
 vi.mock('./platform', () => {
-  const Card = async () => null;
+  const Card = () => Promise.resolve(null);
   return {
     PLATFORM_OVERVIEW_CARDS: [
       { id: 'platform.b', slot: 'needs-you', order: 20, permission: null, Card },

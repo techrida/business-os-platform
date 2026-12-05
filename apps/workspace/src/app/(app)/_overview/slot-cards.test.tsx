@@ -16,8 +16,8 @@ describe('OverviewSlotCards', () => {
   });
 
   it('renders each visible card with the session and can', () => {
-    const A = async () => null;
-    const B = async () => null;
+    const A = () => Promise.resolve(null);
+    const B = () => Promise.resolve(null);
     vi.mocked(visibleOverviewCards).mockReturnValueOnce([
       { id: 'platform.a', slot: 'needs-you', order: 10, permission: null, Card: A },
       { id: 'platform.b', slot: 'needs-you', order: 20, permission: null, Card: B },
@@ -25,8 +25,12 @@ describe('OverviewSlotCards', () => {
     const element = OverviewSlotCards({ slot: 'needs-you', session, can });
     expect(visibleOverviewCards).toHaveBeenCalledWith('needs-you', can);
     expect(element?.type).toBe('div');
-    expect(element?.props['data-overview-slot']).toBe('needs-you');
-    const children = element?.props.children as { type: unknown; props: unknown }[];
+    const props = element?.props as {
+      'data-overview-slot': string;
+      children: { type: unknown; props: unknown }[];
+    };
+    expect(props['data-overview-slot']).toBe('needs-you');
+    const children = props.children;
     expect(children).toHaveLength(2);
     expect(children.map((child) => child.type)).toEqual([A, B]);
     for (const child of children) expect(child.props).toEqual({ session, can });
