@@ -24,6 +24,16 @@ runs:
       shell: bash
       run: docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml -f .github/qa/compose.qa.yaml exec -T postgres psql -U postgres -d bos -v ON_ERROR_STOP=1 -P pager=off < .github/qa/demo-data.sql
 
+    # P7 rows come from SQL too. The file is applied twice: a statement that is not safe to repeat fails here, on every
+    # fresh fixture build, and not on somebody's re-seeded stack.
+    - name: P7 demo fixtures (SQL, applied twice)
+      shell: bash
+      run: |
+        psql() { docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml -f .github/qa/compose.qa.yaml exec -T postgres psql -U postgres -d bos -v ON_ERROR_STOP=1 -P pager=off "$@"; }
+        for pass in 1 2; do psql < .github/qa/demo-data-p7.sql; done
+        count="$(psql -At -c "select count(*) from app.cost_centers where code = 'ZZ-QA-P7'")"
+        [ "$count" = "1" ] || { echo "::error::expected one ZZ-QA-P7 cost centre after two passes, found $count"; exit 1; }
+
     # The fixture rows came from demo-data.sql; the purchase order is issued through the screen, not by SQL.
     - name: Playwright fixtures (documents made through the product screens)
       env:
