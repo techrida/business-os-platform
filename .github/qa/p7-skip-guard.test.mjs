@@ -6,7 +6,11 @@ import P7SkipGuard, { P7_FOLDER, p7SkipProblems } from './p7-skip-guard.mjs';
 
 test('a skipped test under e2e/p7 is a problem', () => {
   const problems = p7SkipProblems([
-    { file: '/r/apps/workspace/e2e/p7/finance/a.spec.ts', title: 'pays a bill', outcome: 'skipped' },
+    {
+      file: '/r/apps/workspace/e2e/p7/finance/a.spec.ts',
+      title: 'pays a bill',
+      outcome: 'skipped',
+    },
   ]);
   assert.equal(problems.length, 1);
   assert.ok(problems[0].includes('e2e/p7/finance/a.spec.ts'));

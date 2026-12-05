@@ -323,7 +323,9 @@ test('the workspace step and the quarantined step run the dev and p7 projects', 
   const step = text.slice(text.indexOf('- name: Playwright (workspace, dev project)'));
   const run = step.slice(0, step.indexOf('\n      - name:', 10));
   assert.match(run, /playwright test --project=dev --project=p7 "\$\{shard\[@\]\}"/);
-  const quarantined = text.slice(text.indexOf('- name: Playwright (quarantined specs, informational)'));
+  const quarantined = text.slice(
+    text.indexOf('- name: Playwright (quarantined specs, informational)'),
+  );
   const quarantinedRun = quarantined.slice(0, quarantined.indexOf('\n      - name:', 10));
   assert.match(quarantinedRun, /playwright test --project=dev --project=p7 --timeout=60000/);
 });
@@ -345,7 +347,10 @@ test('both Playwright configs load the P7 skip guard, and the portal has no p7 p
     new URL('../apps/workspace/playwright.config.ts', import.meta.url),
     'utf8',
   );
-  const portal = readFileSync(new URL('../apps/portal/playwright.config.ts', import.meta.url), 'utf8');
+  const portal = readFileSync(
+    new URL('../apps/portal/playwright.config.ts', import.meta.url),
+    'utf8',
+  );
   assert.ok(workspace.includes("'../../.github/qa/p7-skip-guard.mjs'"));
   assert.ok(portal.includes("'../../.github/qa/p7-skip-guard.mjs'"));
   assert.equal(workspace.split('p7SkipGuard').length - 1, 3);
