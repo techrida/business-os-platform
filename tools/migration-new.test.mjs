@@ -63,3 +63,10 @@ test('renders a tenant-scoped table without the entity column', () => {
   assert.match(text, /^SELECT audit\.attach\('app\.sample_things'\);$/m);
   assert.match(text, /^SELECT app\.enable_tenant_rls\('app\.sample_things'\);$/m);
 });
+
+test('a dry run prints and writes nothing', () => {
+  const result = run('--table', 'sample_things', '--number', '0300', '--dry-run');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes(ENTITY_OWNED), result.stdout);
+  assert.equal(existsSync(join(repoRoot, 'packages/db/migrations/0300_sample_things.sql')), false);
+});
