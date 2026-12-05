@@ -114,3 +114,10 @@ test('the final write never replaces a file that appeared after the check', () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('exits 1 on a number in a spare block', () => {
+  // 0318 to 0339 belong to "platform-spare": the lead hands those numbers out.
+  const result = run('--table', 'sample_things', '--number', '0318', '--dry-run');
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /spare block/);
+});
