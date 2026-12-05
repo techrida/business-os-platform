@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
   checkLists,
@@ -120,9 +121,7 @@ test('the committed shard lists cover every dev-project spec file exactly once (
       !['prod-no-switcher.spec.ts', 'lcp.spec.ts'].includes(f) &&
       !/^(p4\/qa-fixtures|p5-01-qa-fixtures)/.test(f),
   );
-  const seconds = JSON.parse(
-    readFileSync(new URL('../.github/qa/spec-seconds.json', import.meta.url)),
-  );
+  const seconds = readSpecSeconds(fileURLToPath(new URL('../', import.meta.url)));
   for (const count of Array.from({ length: 14 }, (_, i) => i + 1)) {
     const buckets = partition(seconds, count);
     assert.ok(buckets.every(({ files }) => files.length));

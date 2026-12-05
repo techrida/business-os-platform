@@ -30,7 +30,35 @@ export function partition(seconds, count, files = Object.keys(seconds)) {
 
 /** Every measured spec time: .github/qa/spec-seconds.json plus each .github/qa/spec-seconds/<module>.json. */
 export function readSpecSeconds(root = '.') {
-  throw new Error('not implemented');
+  const seconds = JSON.parse(readFileSync(path.join(root, '.github/qa/spec-seconds.json'), 'utf8'));
+  for (const key of Object.keys(seconds)) {
+    if (key.startsWith('e2e/p7/')) {
+      const module = key.slice('e2e/p7/'.length).split('/')[0];
+      throw new Error(
+        `.github/qa/spec-seconds.json: ${key} belongs in .github/qa/spec-seconds/${module}.json`,
+      );
+    }
+  }
+  const dir = path.join(root, '.github/qa/spec-seconds');
+  if (!existsSync(dir)) return seconds;
+  for (const name of readdirSync(dir).sort()) {
+    if (!/^[a-z0-9-]+\.json$/.test(name))
+      throw new Error(
+        `.github/qa/spec-seconds/${name}: the file name must be <module>.json in lower case`,
+      );
+    const module = name.slice(0, -'.json'.length);
+    const entries = JSON.parse(readFileSync(path.join(dir, name), 'utf8'));
+    for (const [key, value] of Object.entries(entries)) {
+      if (!key.startsWith(`e2e/p7/${module}/`))
+        throw new Error(`.github/qa/spec-seconds/${name}: ${key} is not under e2e/p7/${module}/`);
+      if (!Number.isInteger(value) || value < 1)
+        throw new Error(
+          `.github/qa/spec-seconds/${name}: ${key} needs a whole number of seconds, 1 or more`,
+        );
+      seconds[key] = value;
+    }
+  }
+  return seconds;
 }
 
 export function matrix(selected, count) {
@@ -54,7 +82,7 @@ export function matrix(selected, count) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const count = Number(process.env.QA_SHARDS);
-  const seconds = JSON.parse(readFileSync('.github/qa/spec-seconds.json', 'utf8'));
+  const seconds = readSpecSeconds();
   if (process.argv[2] === '--matrix') {
     const result = matrix(JSON.parse(process.env.SELECTED), count);
     appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(result)}\n`);
