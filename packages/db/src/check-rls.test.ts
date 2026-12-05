@@ -124,4 +124,10 @@ describe('check-rls', () => {
       { table: 'app.t', rule: 'pending_has_policy', detail: 'remove it from RLS_PENDING' },
     ]);
   });
+
+  it('flags FORCE ROW LEVEL SECURITY', async () => {
+    expect(
+      await violationsFor([TABLE, ENABLE, policy(), 'ALTER TABLE app.t FORCE ROW LEVEL SECURITY']),
+    ).toEqual([{ table: 'app.t', rule: 'forced', detail: 'FORCE ROW LEVEL SECURITY is set' }]);
+  });
 });
