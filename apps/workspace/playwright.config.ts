@@ -5,11 +5,12 @@ import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/te
 import { devCaLaunchArgs } from './e2e/helpers/dev-ca';
 
 /**
- * Two projects, two questions.
+ * Three projects against a stack, one without.
  *
  * - `dev`: do the six personas sign in through the real ZITADEL, and does sign-out end the
  *   session? Runs against the running stack (Caddy, ZITADEL, API, Workspace). The Workspace behind
  *   `BASE_URL` may be `next dev` or the prod-like `app` compose profile; both work.
+ * - `p7`: the P7 specs under e2e/p7/<module>/. Same stack and same settings as `dev`.
  * - `prod`: is the persona switcher absent from a production build, and is the signed-in shell's
  *   LCP under 1.5 s?
  *   - `BASE_URL` unset: Playwright starts `next start -p 3100` (build first). Enough for the 404
@@ -52,7 +53,7 @@ const startsProdServer = appOrigin === undefined && selected.includes('prod');
 
 // Pins are only needed for projects that are actually selected, so `e2e:prod` without the stack
 // (the CI job) never tries to reach ZITADEL.
-const wantsDev = selected.length === 0 || selected.includes('dev');
+const wantsDev = selected.length === 0 || selected.includes('dev') || selected.includes('p7');
 const wantsHttpsProd = selected.length === 0 || selected.includes('prod');
 const tlsOrigins = [
   ...(wantsDev ? [devBaseURL, authOrigin] : []),
@@ -81,6 +82,9 @@ const common: NonNullable<PlaywrightTestConfig['use']> = {
   launchOptions: { args: launchArgs },
 };
 
+// Fails the run when a P7 test was skipped (.github/qa/p7-skip-guard.mjs).
+const p7SkipGuard: [string] = [path.resolve(__dirname, '../../.github/qa/p7-skip-guard.mjs')];
+
 export default defineConfig({
   testDir: './e2e',
   // One browser at a time: six logins against one ZITADEL are quick, and it keeps failures readable.
@@ -98,8 +102,9 @@ export default defineConfig({
           'html',
           { open: 'never', outputFolder: process.env.BOS_E2E_REPORT_DIR ?? 'playwright-report' },
         ],
+        p7SkipGuard,
       ]
-    : [['list']],
+    : [['list'], p7SkipGuard],
   outputDir: 'test-results',
 
   projects: [
@@ -119,6 +124,12 @@ export default defineConfig({
         // Repeated timed actions for the release speed gate; they sort after every other dev spec, so run last in a shard.
         'timing/*.spec.ts',
       ],
+      use: { ...common, baseURL: devBaseURL },
+    },
+    {
+      // P7 specs: one folder per module, each spec makes its own records and runs in any order.
+      name: 'p7',
+      testMatch: ['p7/**/*.spec.ts'],
       use: { ...common, baseURL: devBaseURL },
     },
     {

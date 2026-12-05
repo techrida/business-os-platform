@@ -1,9 +1,12 @@
 // Run: node --test tools/qa-spec-counts.test.mjs
 // A mistyped spec filter makes both Playwright steps pass with no tests (--pass-with-no-tests). The check must fail then.
 import assert from 'node:assert/strict';
-import { partition, matrix } from './qa-shards.mjs';
-import { readdirSync, readFileSync } from 'node:fs';
+import { partition, matrix, readSpecSeconds } from './qa-shards.mjs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
   checkLists,
@@ -118,9 +121,7 @@ test('the committed shard lists cover every dev-project spec file exactly once (
       !['prod-no-switcher.spec.ts', 'lcp.spec.ts'].includes(f) &&
       !/^(p4\/qa-fixtures|p5-01-qa-fixtures)/.test(f),
   );
-  const seconds = JSON.parse(
-    readFileSync(new URL('../.github/qa/spec-seconds.json', import.meta.url)),
-  );
+  const seconds = readSpecSeconds(fileURLToPath(new URL('../', import.meta.url)));
   for (const count of Array.from({ length: 14 }, (_, i) => i + 1)) {
     const buckets = partition(seconds, count);
     assert.ok(buckets.every(({ files }) => files.length));
@@ -148,4 +149,72 @@ test('Phase 5 workspace files stay sorted on the portal shard for every shard co
     assert.equal(portal.seconds, 104);
     assert.ok(others.every((bucket) => !bucket.files.length));
   }
+});
+
+function specSecondsRoot(t, files) {
+  const root = mkdtempSync(join(tmpdir(), 'qa-seconds-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), JSON.stringify(content));
+  }
+  return root;
+}
+
+test('readSpecSeconds joins the old file and every module file', (t) => {
+  const root = specSecondsRoot(t, {
+    '.github/qa/spec-seconds.json': { 'e2e/a.spec.ts': 5 },
+    '.github/qa/spec-seconds/platform.json': { 'e2e/p7/platform/b.spec.ts': 7 },
+  });
+  assert.deepEqual(readSpecSeconds(root), {
+    'e2e/a.spec.ts': 5,
+    'e2e/p7/platform/b.spec.ts': 7,
+  });
+});
+
+test('readSpecSeconds works when the module folder is missing', (t) => {
+  const root = specSecondsRoot(t, { '.github/qa/spec-seconds.json': { 'e2e/a.spec.ts': 5 } });
+  assert.deepEqual(readSpecSeconds(root), { 'e2e/a.spec.ts': 5 });
+});
+
+test('a P7 spec listed in the old file is refused', (t) => {
+  const root = specSecondsRoot(t, {
+    '.github/qa/spec-seconds.json': { 'e2e/p7/platform/b.spec.ts': 7 },
+  });
+  assert.throws(
+    () => readSpecSeconds(root),
+    /belongs in \.github\/qa\/spec-seconds\/platform\.json/,
+  );
+});
+
+test('a module file may list only its own folder', (t) => {
+  const wrongFolder = specSecondsRoot(t, {
+    '.github/qa/spec-seconds.json': {},
+    '.github/qa/spec-seconds/finance.json': { 'e2e/p7/platform/b.spec.ts': 7 },
+  });
+  assert.throws(() => readSpecSeconds(wrongFolder), /is not under e2e\/p7\/finance\//);
+  const wrongName = specSecondsRoot(t, {
+    '.github/qa/spec-seconds.json': {},
+    '.github/qa/spec-seconds/Finance.JSON': { 'e2e/p7/finance/b.spec.ts': 7 },
+  });
+  assert.throws(() => readSpecSeconds(wrongName), /file name must be/);
+});
+
+test('a module file needs whole seconds of 1 or more', (t) => {
+  for (const value of [0, 1.5, '7']) {
+    const root = specSecondsRoot(t, {
+      '.github/qa/spec-seconds.json': {},
+      '.github/qa/spec-seconds/platform.json': { 'e2e/p7/platform/b.spec.ts': value },
+    });
+    assert.throws(() => readSpecSeconds(root), /whole number of seconds/, String(value));
+  }
+});
+
+test('a spec under e2e/p7 is spread over the shards, not pinned to shard 1', () => {
+  const buckets = partition({ 'e2e/p7/platform/a.spec.ts': 50, 'e2e/p5-a.spec.ts': 5 }, 2, [
+    'e2e/p7/platform/a.spec.ts',
+    'e2e/p5-a.spec.ts',
+  ]);
+  assert.deepEqual(buckets[0].files, ['e2e/p5-a.spec.ts']);
+  assert.deepEqual(buckets[1].files, ['e2e/p7/platform/a.spec.ts']);
 });

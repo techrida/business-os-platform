@@ -23,7 +23,7 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 15_000 },
   forbidOnly: !!process.env.CI,
-  reporter: [['list']],
+  reporter: [['list'], [path.resolve(__dirname, '../../.github/qa/p7-skip-guard.mjs')]],
   outputDir: 'test-results',
   use: {
     ...devices['Desktop Chrome'],
