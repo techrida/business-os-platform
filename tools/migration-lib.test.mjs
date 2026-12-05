@@ -164,3 +164,14 @@ test('pinProblems reports unpinned, changed and missing files', () => {
     missing: [],
   });
 });
+
+test('modeForBranch reads the unit or the sync from a branch name', () => {
+  assert.deepEqual(modeForBranch('kuu/sync-main-v0.5.9'), { mode: 'sync' });
+  assert.deepEqual(modeForBranch('kuu/p7-x-t01-rls-foundation'), { mode: 'unit', unit: 'x-t01' });
+  assert.deepEqual(modeForBranch('kuu/p7-f03-gl-core'), { mode: 'unit', unit: 'f03' });
+  assert.deepEqual(modeForBranch('kuu/p7-x-p10-platform-wire'), { mode: 'unit', unit: 'x-p10' });
+  assert.deepEqual(modeForBranch('kuu/p7-f03'), { mode: 'unit', unit: 'f03' });
+  for (const branch of ['kuu/release-p7-gate', 'kuu/p7-wire-nav', 'main', '', undefined]) {
+    assert.deepEqual(modeForBranch(branch), { mode: 'all' }, String(branch));
+  }
+});
