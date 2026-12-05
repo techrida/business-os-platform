@@ -18,10 +18,19 @@ import { createDb } from './client.js';
  */
 export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
 
+/** How long a statement of the migration transaction may wait for a lock: 30 s, then SQLSTATE 55P03. */
+export const MIGRATION_LOCK_TIMEOUT_MS = 30_000;
+
+export interface RunMigrationsOptions {
+  /** Lock wait limit for the whole migration transaction, the wait for the runner's own advisory lock included. */
+  lockTimeoutMs?: number;
+}
+
 /** Connects as the given role (it must be able to create schemas: bos_owner) and applies pending migrations. */
 export async function runMigrations(
   connectionString: string,
   migrationsFolder = MIGRATIONS_FOLDER,
+  options: RunMigrationsOptions = {},
 ): Promise<void> {
   const { pool, close } = createDb(connectionString, { max: 1 });
   try {
