@@ -49,3 +49,45 @@ it('runs the migration transaction with a 30 s lock timeout', async () => {
     await testDb.drop();
   }
 }, 60_000);
+
+it('gives up with 55P03 when another session holds the migration lock', async () => {
+  const testDb = await createTestDatabase({ migrated: false });
+  const url = testDb.adminUrl;
+  const holder = new Pool({ connectionString: url, max: 1 });
+  let timer: NodeJS.Timeout | undefined;
+  let first: string | undefined;
+  try {
+    const held = await holder.connect();
+    await held.query("SELECT pg_advisory_lock(hashtext('bos:migrations'))");
+    const outcome = runMigrations(url, folder, { lockTimeoutMs: 300 }).then(
+      () => 'applied',
+      (error: unknown) => (error as { code?: string }).code ?? 'no code',
+    );
+    try {
+      first = await Promise.race([
+        outcome,
+        new Promise<string>((resolve) => {
+          timer = setTimeout(() => resolve('still waiting'), 5_000);
+        }),
+      ]);
+    } finally {
+      // Release the lock and let the runner finish before the pool ends, also when the race failed.
+      await held.query("SELECT pg_advisory_unlock(hashtext('bos:migrations'))");
+      held.release();
+      await outcome;
+      await holder.end();
+      clearTimeout(timer);
+    }
+    expect(first).toBe('55P03');
+    const check = new Pool({ connectionString: url });
+    try {
+      expect((await check.query("SELECT to_regclass('public.lock_probe') AS name")).rows).toEqual([
+        { name: null },
+      ]);
+    } finally {
+      await check.end();
+    }
+  } finally {
+    await testDb.drop();
+  }
+}, 60_000);
