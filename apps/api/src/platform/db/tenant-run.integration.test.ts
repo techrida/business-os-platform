@@ -141,4 +141,23 @@ describe('TenantRunner', () => {
     expect(new Set(calls.map((call) => call.actor.id))).toEqual(new Set(['system:t']));
     expect(result).toEqual({ tenants: expected.length, failed: [] });
   });
+
+  it('forEachTenant goes on after one tenant fails', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const expected = await expectedSweep();
+    const visited: string[] = [];
+    const result = await runner.forEachTenant('t', async (scope) => {
+      visited.push(scope.tenantId);
+      if (scope.tenantId === scopeA.tenantId) throw new Error('tenant A broke');
+    });
+    expect(visited).toContain(scopeB.tenantId);
+    expect(result).toEqual({
+      tenants: expected.length,
+      failed: [{ tenantId: scopeA.tenantId, message: 'tenant A broke' }],
+    });
+    expect(logged).toHaveBeenCalledWith(
+      `t: tenant ${scopeA.tenantId} failed: tenant A broke`,
+      expect.any(String),
+    );
+  });
 });
