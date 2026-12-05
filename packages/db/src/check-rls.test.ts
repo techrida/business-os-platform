@@ -130,4 +130,23 @@ describe('check-rls', () => {
       await violationsFor([TABLE, ENABLE, policy(), 'ALTER TABLE app.t FORCE ROW LEVEL SECURITY']),
     ).toEqual([{ table: 'app.t', rule: 'forced', detail: 'FORCE ROW LEVEL SECURITY is set' }]);
   });
+
+  it('ignores a table with no tenant_id but checks app.tenants on id', async () => {
+    const tenants = 'CREATE TABLE app.tenants (id uuid PRIMARY KEY)';
+    expect(await violationsFor(['CREATE TABLE app.plain (id uuid PRIMARY KEY)'])).toEqual([]);
+    expect(await violationsFor([tenants])).toEqual([
+      { table: 'app.tenants', rule: 'missing_policy', detail: 'row-level security is not enabled' },
+    ]);
+    expect(
+      await violationsFor([
+        tenants,
+        'ALTER TABLE app.tenants ENABLE ROW LEVEL SECURITY',
+        policy(
+          'USING (id = app.current_tenant_id()) WITH CHECK (id = app.current_tenant_id())',
+          'tenant_isolation',
+          'app.tenants',
+        ),
+      ]),
+    ).toEqual([]);
+  });
 });
