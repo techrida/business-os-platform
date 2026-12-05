@@ -102,4 +102,11 @@ describe('migration 0300: tenant policy helpers', () => {
       expect(await currentTenant(client)).toBeNull();
     });
   });
+
+  it('tenant B reads no row of tenant A as the app role', async () => {
+    await withAppClient(async (client) => {
+      expect(await asTenant(client, tenantB.tenantId, (c) => sampleNotes(c))).toEqual([]);
+      expect(await asTenant(client, tenantA.tenantId, (c) => sampleNotes(c))).toEqual(['row of A']);
+    });
+  });
 });
