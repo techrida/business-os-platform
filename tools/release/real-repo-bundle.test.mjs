@@ -127,3 +127,10 @@ test('the known gaps name the release being installed, not an older one', () => 
   assert.match(gaps, /^v0\.5\.1 supports recovery on the same host only\./m);
   assert.doesNotMatch(gaps, /v0\.5\.0/);
 });
+
+test("the guide shows the P7 fragments after the tag's own manual steps", () => {
+  const manual = section(guide(), 'Manual steps');
+  assert.match(manual, /needs no new texts/);
+  assert.match(manual, /\n### X-P07\n\ndestructive migration: no\n/);
+  assert.ok(manual.indexOf('needs no new texts') < manual.indexOf('### X-P07'));
+});
