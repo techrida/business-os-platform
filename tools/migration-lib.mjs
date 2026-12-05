@@ -120,7 +120,7 @@ export function insertEntry(journal, tag, blocks) {
       'the journal is out of order from 0300 on; run node tools/migration-append.mjs --rebuild',
     );
   const released = journal.entries.filter((entry) => numberOf(entry.tag) < P7_FIRST_NUMBER);
-  if (block?.owner === MAIN_OWNER) {
+  if (block.owner === MAIN_OWNER) {
     // A correction on the released line (main's block): what main's tool gives, counted over the released part.
     const last = released.at(-1);
     const entry = {
@@ -182,30 +182,95 @@ export function rebuildJournal(journal, files, blocks) {
 
 /** @param {Record<string, string>} manifest @param {Record<string, string>} hashes @returns {{ unpinned: string[], changed: string[], missing: string[] }} */
 export function pinProblems(manifest, hashes) {
-  throw new Error('not implemented');
+  const unpinned = Object.keys(hashes)
+    .filter((name) => manifest[name] === undefined)
+    .sort();
+  const changed = Object.keys(hashes)
+    .filter((name) => manifest[name] !== undefined && manifest[name] !== hashes[name])
+    .sort();
+  const missing = Object.keys(manifest)
+    .filter((name) => hashes[name] === undefined)
+    .sort();
+  return { unpinned, changed, missing };
 }
 
 /** @param {string | undefined} branch @returns {BlockCheckMode} */
 export function modeForBranch(branch) {
-  throw new Error('not implemented');
+  if (typeof branch !== 'string' || branch === '') return { mode: 'all' };
+  if (branch.startsWith(SYNC_BRANCH_PREFIX)) return { mode: 'sync' };
+  const match = UNIT_BRANCH.exec(branch);
+  return match === null ? { mode: 'all' } : { mode: 'unit', unit: match[1] };
 }
 
 /** @param {string} text output of `git diff --name-status` @returns {Change[]} */
 export function parseNameStatus(text) {
-  throw new Error('not implemented');
+  const folder = 'packages/db/migrations/';
+  return text
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const fields = line.split('\t');
+      return { status: fields[0].charAt(0), path: fields.at(-1) };
+    })
+    .filter(
+      ({ path }) =>
+        path.startsWith(folder) && !path.slice(folder.length).includes('/') && path.endsWith('.sql'),
+    )
+    .map(({ status, path }) => ({ status, file: path.slice(folder.length) }));
 }
 
 /** @param {string[]} files @param {Block[]} blocks @returns {string[]} */
 export function fileProblems(files, blocks) {
-  throw new Error('not implemented');
+  const problems = [];
+  const sorted = [...files].sort();
+  sorted.forEach((file, i) => {
+    if (!MIGRATION_FILE_NAME.test(file)) {
+      problems.push(`${file} must be named <NNNN>_<snake_case_name>.sql`);
+      return;
+    }
+    const number = numberOf(file);
+    if (number < P7_FIRST_NUMBER) return;
+    const blockError = numberError(file, number, blockOf(blocks, number));
+    if (blockError !== undefined) problems.push(blockError);
+    const earlier = sorted
+      .slice(0, i)
+      .find((other) => MIGRATION_FILE_NAME.test(other) && numberOf(other) === number);
+    if (earlier !== undefined) problems.push(`${file}: number ${pad(number)} is also used by ${earlier}`);
+  });
+  return problems;
 }
 
 /** @param {Change[]} changes @param {Block[]} blocks @param {string} unit @returns {string[]} */
 export function unitProblems(changes, blocks, unit) {
-  throw new Error('not implemented');
+  const own = blocks.filter((row) => row.owner === unit);
+  const problems = [];
+  for (const { status, file } of changes) {
+    if (status !== 'A') continue;
+    const number = numberOf(file);
+    if (own.length === 0) {
+      problems.push(`${file}: unit ${unit} has no migration block, so it may not add a migration`);
+    } else if (!own.some((row) => row.from <= number && number <= row.to)) {
+      const ranges = own.map((row) => `${pad(row.from)} to ${pad(row.to)}`).join(', ');
+      problems.push(`${file}: number ${pad(number)} is outside the block of unit ${unit} (${ranges})`);
+    }
+  }
+  return problems;
 }
 
 /** @param {Change[]} changes @param {Record<string, string>} manifest @returns {string[]} */
 export function syncProblems(changes, manifest) {
-  throw new Error('not implemented');
+  const problems = [];
+  for (const { status, file } of changes) {
+    const number = numberOf(file);
+    if (number >= P7_FIRST_NUMBER) {
+      problems.push(
+        `${file}: a migration numbered 0300 or higher must not change in a sync from main (git status ${status})`,
+      );
+    } else if (status === 'A') {
+      if (number < 223) problems.push(`${file}: a migration arriving from main must be numbered 0223 to 0299`);
+      if (manifest[file] === undefined)
+        problems.push(`${file}: arrives from main without a pin in packages/db/migrations-pinned.json`);
+    }
+  }
+  return problems;
 }
