@@ -82,3 +82,13 @@ test('exits 2 on a usage error', () => {
     assert.match(result.stderr, /^usage: node tools\/migration-new\.mjs/);
   }
 });
+
+test('exits 1 on a bad name and on a number outside every block', () => {
+  for (const args of [
+    ['--table', 'Bad-Name', '--number', '0300'],
+    ['--table', 'sample_things', '--number', '0200'],
+  ]) {
+    const result = run(...args, '--dry-run');
+    assert.equal(result.status, 1, `${args.join(' ')}: ${result.stderr}`);
+  }
+});
