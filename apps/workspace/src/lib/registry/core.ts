@@ -1,5 +1,11 @@
 // The menu, Settings sections, quick actions and Inbox types that existed before the lane registries. Change it only to move or rename an existing entry.
-import type { InboxTypeEntry, NavEntry, NavTabEntry, QuickActionEntry, SettingsEntry } from './types';
+import type {
+  InboxTypeEntry,
+  NavEntry,
+  NavTabEntry,
+  QuickActionEntry,
+  SettingsEntry,
+} from './types';
 
 // Company profile, document templates and formats stay with `admin.settings.write` (the Founder).
 const COMPANY_PERMISSION = 'admin.settings.write';
@@ -11,9 +17,33 @@ const FX_RATE_PERMISSION = ['settings.fx_rate.write', 'admin.settings.write'] as
 const FINANCE_SETTINGS_PERMISSION = ['settings.finance.write', 'admin.settings.write'] as const;
 
 export const CORE_NAV: readonly NavEntry[] = [
-  { id: 'core.overview', group: 'overview', order: 10, label: 'Overview', href: '/', icon: 'home', phase: 'P0' },
-  { id: 'core.inbox', group: 'work', order: 10, label: 'Inbox', href: '/inbox', icon: 'inbox', phase: 'P1' },
-  { id: 'core.memos', group: 'work', order: 20, label: 'Memos', href: '/memos', icon: 'file-text', phase: 'P1' },
+  {
+    id: 'core.overview',
+    group: 'overview',
+    order: 10,
+    label: 'Overview',
+    href: '/',
+    icon: 'home',
+    phase: 'P0',
+  },
+  {
+    id: 'core.inbox',
+    group: 'work',
+    order: 10,
+    label: 'Inbox',
+    href: '/inbox',
+    icon: 'inbox',
+    phase: 'P1',
+  },
+  {
+    id: 'core.memos',
+    group: 'work',
+    order: 20,
+    label: 'Memos',
+    href: '/memos',
+    icon: 'file-text',
+    phase: 'P1',
+  },
   // The Figma sidebar says "Organizations"; the brief and ADR 0027 call the record a customer.
   {
     id: 'core.customers',
@@ -301,7 +331,14 @@ export const CORE_NAV: readonly NavEntry[] = [
     phase: 'P1',
     audience: 'admin',
   },
-  { id: 'core.help', group: 'system', order: 20, label: 'Help', icon: 'help-circle', phase: 'later' },
+  {
+    id: 'core.help',
+    group: 'system',
+    order: 20,
+    label: 'Help',
+    icon: 'help-circle',
+    phase: 'later',
+  },
 ];
 
 export const CORE_NAV_TABS: readonly NavTabEntry[] = [];

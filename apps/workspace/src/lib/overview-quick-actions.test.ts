@@ -38,6 +38,7 @@ describe('quickActions', () => {
     expect(quickActions((p) => p === 'p.platform.late').map((t) => t.key)).toEqual([
       'platform.late',
     ]);
-    for (const tile of all) expect(Object.keys(tile).sort()).toEqual(['href', 'icon', 'key', 'label']);
+    for (const tile of all)
+      expect(Object.keys(tile).sort()).toEqual(['href', 'icon', 'key', 'label']);
   });
 });

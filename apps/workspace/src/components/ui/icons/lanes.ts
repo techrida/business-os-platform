@@ -7,11 +7,7 @@ import { PLATFORM_ICONS, type PlatformIconName } from './platform';
 import { SUPPLY_ICONS, type SupplyIconName } from './supply';
 
 export type LaneIconName =
-  | PlatformIconName
-  | FinanceIconName
-  | PeopleIconName
-  | SupplyIconName
-  | CommercialIconName;
+  PlatformIconName | FinanceIconName | PeopleIconName | SupplyIconName | CommercialIconName;
 
 export const LANE_ICONS: Record<LaneIconName, ReactNode> = {
   ...PLATFORM_ICONS,

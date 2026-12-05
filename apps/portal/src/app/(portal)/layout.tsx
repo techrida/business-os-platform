@@ -33,7 +33,10 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       <SessionWatch />
       <TopBar
         /* No customer link needs a permission yet; the first one that does reads the person's grants here. */
-        links={visiblePortalLinks({ isAdmin: session.roles.includes('customer_admin'), can: () => false })}
+        links={visiblePortalLinks({
+          isAdmin: session.roles.includes('customer_admin'),
+          can: () => false,
+        })}
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
         account={account}
       />

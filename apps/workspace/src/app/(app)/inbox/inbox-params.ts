@@ -11,9 +11,8 @@ export const INBOX_LIST = {
 } as const;
 
 /** Types that reach an approver, from the lane registries; a type missing here still filters, it just shows its raw key. */
-export const DOCUMENT_TYPE_OPTIONS: readonly { value: string; label: string }[] = ALL_INBOX_TYPES.map(
-  ({ documentType, label }) => ({ value: documentType, label }),
-);
+export const DOCUMENT_TYPE_OPTIONS: readonly { value: string; label: string }[] =
+  ALL_INBOX_TYPES.map(({ documentType, label }) => ({ value: documentType, label }));
 
 export function documentTypeLabel(value: string): string {
   return DOCUMENT_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value;

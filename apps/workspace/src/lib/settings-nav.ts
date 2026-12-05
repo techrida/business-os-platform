@@ -70,7 +70,10 @@ export interface SettingsGroup {
 }
 
 /** The Settings menu, assembled from the lane registries (lib/registry/). Every group of SETTINGS_GROUP_DEFS is listed, even an empty one. */
-export const SETTINGS_GROUPS: readonly SettingsGroup[] = buildSettingsGroups(SETTINGS_GROUP_DEFS, ALL_SETTINGS);
+export const SETTINGS_GROUPS: readonly SettingsGroup[] = buildSettingsGroups(
+  SETTINGS_GROUP_DEFS,
+  ALL_SETTINGS,
+);
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = SETTINGS_GROUPS.flatMap(
   (group) => group.sections,

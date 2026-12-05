@@ -44,11 +44,7 @@ export function TopBar({
           {kind === 'vendor' ? VENDOR_PORTAL_LABEL : PORTAL_LABEL}
         </span>
       </div>
-      {kind === 'vendor' ? (
-        <VendorNav capability={capability} />
-      ) : (
-        <TopBarNav links={links} />
-      )}
+      {kind === 'vendor' ? <VendorNav capability={capability} /> : <TopBarNav links={links} />}
       <div className={styles.end}>
         {account ? <AccountButton account={account} /> : null}
         {/* POST, not a link: signing out changes state, so a crawler or prefetch must not trigger it. */}

@@ -90,7 +90,11 @@ export interface NavGroup {
 export const SHIPPED_PHASES: readonly Phase[] = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P7'];
 
 /** The sidebar, assembled from the lane registries (lib/registry/). Every group of NAV_GROUP_DEFS is listed, even an empty one. */
-export const NAV_GROUPS: readonly NavGroup[] = buildNavGroups(NAV_GROUP_DEFS, ALL_NAV, ALL_NAV_TABS);
+export const NAV_GROUPS: readonly NavGroup[] = buildNavGroups(
+  NAV_GROUP_DEFS,
+  ALL_NAV,
+  ALL_NAV_TABS,
+);
 
 export const APP_NAME = 'Business OS';
 

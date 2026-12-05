@@ -1,5 +1,11 @@
 // People lane: sidebar entries, hub tabs, Settings sections, quick actions and Inbox types. Only People units edit this file.
-import type { InboxTypeEntry, NavEntry, NavTabEntry, QuickActionEntry, SettingsEntry } from './types';
+import type {
+  InboxTypeEntry,
+  NavEntry,
+  NavTabEntry,
+  QuickActionEntry,
+  SettingsEntry,
+} from './types';
 
 export const PEOPLE_NAV: readonly NavEntry[] = [];
 export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [];

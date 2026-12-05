@@ -1,5 +1,11 @@
 // Finance lane: sidebar entries, hub tabs, Settings sections, quick actions and Inbox types. Only Finance units edit this file.
-import type { InboxTypeEntry, NavEntry, NavTabEntry, QuickActionEntry, SettingsEntry } from './types';
+import type {
+  InboxTypeEntry,
+  NavEntry,
+  NavTabEntry,
+  QuickActionEntry,
+  SettingsEntry,
+} from './types';
 
 export const FINANCE_NAV: readonly NavEntry[] = [];
 export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [];

@@ -43,9 +43,9 @@ describe('registry rules', () => {
     expect(unique(ALL_SETTINGS.map((section) => section.id))).toBe(true);
     expect(unique(ALL_QUICK_ACTIONS.map((tile) => tile.key))).toBe(true);
     expect(unique(ALL_INBOX_TYPES.map((type) => type.documentType))).toBe(true);
-    expect(unique([...ALL_NAV.map((entry) => entry.id), ...ALL_NAV_TABS.map((tab) => tab.id)])).toBe(
-      true,
-    );
+    expect(
+      unique([...ALL_NAV.map((entry) => entry.id), ...ALL_NAV_TABS.map((tab) => tab.id)]),
+    ).toBe(true);
   });
 
   it('every id starts with its lane name and a dot', () => {
