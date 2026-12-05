@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bsMonthOfDay,
   bsToAd,
+  daysInBsMonth,
 } from './dates.js';
 
 function noon(iso: string): Date {
@@ -60,6 +61,22 @@ describe.skipIf(!process.env['LOCALE_TZ_RUN'])(
         ['2027-03-25', 2083, 12],
       ])('%s is in BS %i month %i', (ad, bsYear, bsMonth) => {
         expect(bsMonthOfDay(ad)).toEqual({ bsYear, bsMonth });
+      });
+    });
+
+    describe('daysInBsMonth reads the month length', () => {
+      it('BS 2082 Asar has 32 days', () => {
+        expect(daysInBsMonth(2082, 3)).toBe(32);
+      });
+
+      it('BS year 2081 has 366 days', () => {
+        let total = 0;
+        for (let m = 1; m <= 12; m++) total += daysInBsMonth(2081, m);
+        expect(total).toBe(366);
+      });
+
+      it('BS 2082 months 1 to 3 have 94 days together', () => {
+        expect(daysInBsMonth(2082, 1) + daysInBsMonth(2082, 2) + daysInBsMonth(2082, 3)).toBe(94);
       });
     });
   },
