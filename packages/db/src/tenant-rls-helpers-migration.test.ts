@@ -147,4 +147,11 @@ describe('migration 0300: tenant policy helpers', () => {
       expect(await asTenant(client, tenantA.tenantId, (c) => sampleNotes(c))).toEqual(['row of A']);
     });
   });
+
+  it('the owner role still reads every row', async () => {
+    const { rows } = await owner.query<{ tenant_id: string; note: string }>(
+      'SELECT tenant_id, note FROM app.rls_sample',
+    );
+    expect(rows).toEqual([{ tenant_id: tenantA.tenantId, note: 'row of A' }]);
+  });
 });
