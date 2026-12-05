@@ -81,6 +81,18 @@ describe('ZitadelAdminClient on the internal route (ZITADEL_HOST_HEADER set)', (
     });
   });
 
+  it('builds the reset link on the public auth host, never the internal address', async () => {
+    reply = replyEmpty;
+    await client().sendPasswordReset('u-1');
+    expect(JSON.parse(seen[0]?.body ?? '')).toEqual({
+      userId: 'u-1',
+      sendLink: {
+        notificationType: 'NOTIFICATION_TYPE_Email',
+        urlTemplate: `https://${PUBLIC_HOST}/ui/v2/login/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}`,
+      },
+    });
+  });
+
   it('reads the login policy as the org on the internal route, with the public Host (PROD-U34)', async () => {
     reply = (res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
