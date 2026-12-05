@@ -7,6 +7,7 @@ import {
   ALL_QUICK_ACTIONS,
   ALL_SETTINGS,
   buildNavGroups,
+  buildSettingsGroups,
 } from './assemble';
 import * as commercial from './commercial';
 import * as core from './core';
@@ -14,7 +15,7 @@ import * as finance from './finance';
 import * as people from './people';
 import * as platform from './platform';
 import * as supply from './supply';
-import type { NavEntry, NavTabEntry } from './types';
+import type { NavEntry, NavTabEntry, SettingsEntry } from './types';
 
 const unique = (list: readonly string[]) => new Set(list).size === list.length;
 
@@ -196,5 +197,57 @@ describe('buildNavGroups', () => {
     expect(hub).toMatchObject({ owns: ['/y', '/hub/x'] });
     expect(plain).toBeDefined();
     expect('owns' in (plain ?? {})).toBe(false);
+  });
+});
+
+describe('buildSettingsGroups', () => {
+  const section = (id: string, order: number): SettingsEntry => ({
+    id: id as SettingsEntry['id'],
+    group: 'company-setup',
+    order,
+    label: id,
+    href: `/settings/${id}`,
+    icon: 'building',
+    description: `Section ${id}`,
+    permission: 'admin.settings.write',
+    ready: true,
+  });
+
+  it('puts each section in its group, sorted, and keeps empty groups', () => {
+    const groups = buildSettingsGroups(
+      [
+        {
+          id: 'company-setup',
+          label: 'Company',
+          href: '/settings/company-setup',
+          icon: 'users',
+          description: 'Company things.',
+        },
+        {
+          id: 'people',
+          label: 'People',
+          href: '/settings/people',
+          icon: 'users',
+          description: 'People things.',
+        },
+      ],
+      [section('b', 20), section('a', 10)],
+    );
+    expect(groups).toMatchObject([
+      {
+        id: 'company-setup',
+        href: '/settings/company-setup',
+        icon: 'users',
+        description: 'Company things.',
+        sections: [{ id: 'a' }, { id: 'b' }],
+      },
+      {
+        id: 'people',
+        href: '/settings/people',
+        icon: 'users',
+        description: 'People things.',
+        sections: [],
+      },
+    ]);
   });
 });
