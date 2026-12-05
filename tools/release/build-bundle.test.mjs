@@ -325,6 +325,91 @@ test('second release lists only new migrations and env key changes since --prev-
   }
 });
 
+test("per-unit manual-step fragments follow the tag's own steps in the guide", () => {
+  write('tools/release/manual-steps/v0.2.0.md', '- Rotate the webhook secret before deploying.\n');
+  write(
+    'tools/release/manual-steps/p7/x-t03.md',
+    'destructive migration: no\n\nCreate the role.\n',
+  );
+  write(
+    'tools/release/manual-steps/p7/f03.md',
+    'destructive migration: yes\n\nTake a backup first.\n',
+  );
+  git('add', '-A');
+  git('commit', '-q', '-m', 'fragments');
+  try {
+    const out = outDir('out-frag');
+    const r = run(
+      '--tag',
+      'v0.2.0',
+      '--digests',
+      digestsPath,
+      '--out',
+      out,
+      '--prev-tag',
+      'v0.1.0',
+    );
+    assert.equal(r.code, 0, r.stderr);
+    const notes = fs.readFileSync(path.join(out, 'bos-release-v0.2.0', 'RELEASE.md'), 'utf8');
+    assert.match(
+      notes,
+      /## Manual steps\n\n- Rotate the webhook secret before deploying\.\n\n### F03\n\ndestructive migration: yes\n\nTake a backup first\.\n\n### X-T03\n\ndestructive migration: no\n\nCreate the role\.\n/,
+    );
+
+    // A tag without its own file still gets the fragments, and not the "nothing recorded" line.
+    const outOnly = outDir('out-frag-only');
+    const r2 = run(
+      '--tag',
+      'v0.3.0',
+      '--digests',
+      digestsPath,
+      '--out',
+      outOnly,
+      '--prev-tag',
+      'v0.1.0',
+    );
+    assert.equal(r2.code, 0, r2.stderr);
+    const onlyNotes = fs.readFileSync(
+      path.join(outOnly, 'bos-release-v0.3.0', 'RELEASE.md'),
+      'utf8',
+    );
+    assert.match(onlyNotes, /## Manual steps\n\n### F03\n/);
+    assert.doesNotMatch(onlyNotes, /No release-specific manual steps/);
+  } finally {
+    git('reset', '-q', '--hard', 'v0.1.0');
+  }
+});
+
+test('a fragment without the destructive-migration line fails the build', () => {
+  write('tools/release/manual-steps/p7/x-t03.md', '### Steps\n\nCreate the role.\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'bad fragment');
+  try {
+    const out = outDir('out-frag-bad');
+    const r = run(
+      '--tag',
+      'v0.2.0',
+      '--digests',
+      digestsPath,
+      '--out',
+      out,
+      '--prev-tag',
+      'v0.1.0',
+    );
+    assert.equal(r.code, 1);
+    assert.match(
+      r.stderr,
+      /manual steps: x-t03\.md: the first line must be "destructive migration: yes" or "destructive migration: no"/,
+    );
+    assert.deepEqual(
+      fs.readdirSync(out).filter((name) => name.endsWith('.tar.gz')),
+      [],
+    );
+  } finally {
+    git('reset', '-q', '--hard', 'v0.1.0');
+  }
+});
+
 test('a changed or deleted released migration fails the build', () => {
   write('packages/db/migrations/0000_a.sql', 'select 1; -- edited\n');
   write('packages/db/migrations/0001_b.sql', 'select 2;\n');
