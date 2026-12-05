@@ -58,6 +58,14 @@ vi.mock('@/components/p2/quotations/api', () => ({
   listQuotationsPage: mocks.listQuotationsPage,
 }));
 
+// Lane cards are async Server Components, which renderToStaticMarkup cannot render: each slot is a marker here.
+vi.mock('../_overview/slot-cards', async () => {
+  const { createElement } = await import('react');
+  return {
+    OverviewSlotCards: ({ slot }: { slot: string }) => createElement('i', { 'data-slot': slot }),
+  };
+});
+
 const quotation = {
   id: '55555555-5555-4555-8555-555555555551',
   number: 'QT-2082-0001',
@@ -147,6 +155,15 @@ beforeEach(() => {
 });
 
 describe('overview page', () => {
+  it('draws the four card slots in a fixed order', async () => {
+    const html = await render();
+    const at = ['needs-you', 'your-day', 'your-numbers', 'recent'].map((slot) =>
+      html.indexOf(`data-slot="${slot}"`),
+    );
+    for (const index of at) expect(index).toBeGreaterThanOrEqual(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
   it('greets the caller by first name and shows every card its read supports', async () => {
     const html = await render();
     expect(html).toMatch(/Good (morning|afternoon|evening), Amanda</);
