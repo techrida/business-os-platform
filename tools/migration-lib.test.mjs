@@ -96,3 +96,21 @@ test('insertEntry gives a hotfix number the next released values, before every P
   );
   assert.deepEqual(added, entry(139, 1783000000186, '0240_fix'));
 });
+
+test('insertEntry refuses a number or a tag it must not add', () => {
+  const refuses = (journal, tag, text) => {
+    const before = structuredClone(journal.entries);
+    throwsWith(() => insertEntry(journal, tag, BLOCKS), text);
+    assert.deepEqual(journal.entries, before);
+  };
+  refuses(baseJournal(), '0400_x', 'outside every block');
+  refuses(baseJournal(), '0100_x', 'outside every block');
+  refuses(baseJournal(), '0320_x', 'spare block');
+  refuses(baseJournal(), '0239_old_b', 'already in the journal');
+  const withA = baseJournal();
+  withA.entries.push(p7(300, '0300_a'));
+  refuses(withA, '0300_other', 'already used by 0300_a');
+  const badMerge = baseJournal();
+  badMerge.entries.push(entry(139, 1783000000186, '0520_c'));
+  refuses(badMerge, '0300_a', 'out of order');
+});
