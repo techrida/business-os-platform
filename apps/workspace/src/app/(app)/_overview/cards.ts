@@ -17,5 +17,12 @@ export function visibleOverviewCards(
   slot: OverviewSlot,
   can: (permission: string) => boolean,
 ): readonly OverviewCardEntry[] {
-  throw new Error('not implemented');
+  return OVERVIEW_CARDS.filter(
+    (card) =>
+      card.slot === slot &&
+      (card.permission === null ||
+        (typeof card.permission === 'string' ? [card.permission] : card.permission).some((p) =>
+          can(p),
+        )),
+  ).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
