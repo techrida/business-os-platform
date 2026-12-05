@@ -1,6 +1,7 @@
 // Longest measured spec first. Portal work occupies one bucket before assigning workspace files.
 import { listedWorkspaceSpecs } from '../.github/qa/spec-counts.mjs';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export function partition(seconds, count, files = Object.keys(seconds)) {
@@ -25,6 +26,11 @@ export function partition(seconds, count, files = Object.keys(seconds)) {
     bucket.seconds += duration;
   }
   return buckets;
+}
+
+/** Every measured spec time: .github/qa/spec-seconds.json plus each .github/qa/spec-seconds/<module>.json. */
+export function readSpecSeconds(root = '.') {
+  throw new Error('not implemented');
 }
 
 export function matrix(selected, count) {
