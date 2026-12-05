@@ -123,15 +123,44 @@ export class TenantRunner {
     fn: (tx: DbTransaction) => Promise<T>,
     options?: TxOptions,
   ): Promise<T> {
-    throw new Error('not implemented');
+    return withTx(this.db, scope, actor, fn, options);
   }
 
   /** A sweep: calls `fn` once per tenant, with that tenant's default legal entity and a system actor named `job`. */
-  forEachTenant(
+  async forEachTenant(
     job: string,
     fn: (scope: TxScope, actor: Actor) => Promise<void>,
   ): Promise<TenantSweepResult> {
-    throw new Error('not implemented');
+    // Cross-tenant on purpose: the work list is every tenant's default entity, read outside any tenant's
+    // transaction. Each tenant's work then runs in its own transaction through runInTenant.
+    const rows = await this.db
+      .select({
+        tenantId: organizations.tenantId,
+        organizationId: organizations.id,
+      })
+      .from(organizations)
+      .where(eq(organizations.isDefault, true))
+      .orderBy(asc(organizations.tenantId));
+
+    let tenants = 0;
+    const failed: { tenantId: string; message: string }[] = [];
+    for (const { tenantId, organizationId } of rows) {
+      const scope = { tenantId, organizationId };
+      const actor = systemActor(job);
+      tenants += 1;
+      try {
+        await fn(scope, actor);
+      } catch (error) {
+        // One tenant's failure must not stop the sweep for the others.
+        const message = error instanceof Error ? error.message : String(error);
+        failed.push({ tenantId, message });
+        this.logger.error(
+          `${job}: tenant ${tenantId} failed: ${message}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
+    return { tenants, failed };
   }
 }
 
@@ -173,7 +202,8 @@ export class TenantRunner {
     },
     PoolLifecycle,
     DbMetrics,
+    TenantRunner,
   ],
-  exports: [PG_POOL, DB],
+  exports: [PG_POOL, DB, TenantRunner],
 })
 export class DbModule {}
