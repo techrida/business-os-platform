@@ -116,4 +116,12 @@ describe('check-rls', () => {
     expect(violations[0]).toMatchObject({ table: 'app.t', rule: 'wrong_policy' });
     expect(violations[0]!.detail).toMatch(detail);
   });
+
+  it('a pending table passes bare and fails once it has a policy', async () => {
+    const pending = { pending: ['app.t'] };
+    expect(await violationsFor([TABLE], pending)).toEqual([]);
+    expect(await violationsFor([TABLE, ENABLE], pending)).toEqual([
+      { table: 'app.t', rule: 'pending_has_policy', detail: 'remove it from RLS_PENDING' },
+    ]);
+  });
 });
