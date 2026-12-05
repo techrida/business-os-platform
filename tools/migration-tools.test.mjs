@@ -140,3 +140,25 @@ test('--rebuild writes the journal from 0300 on from the files and gives the sam
   expectRun(run(dir, 'migration-append.mjs', '--rebuild'), 1, '0240_hot.sql has no journal entry');
   assert.equal(journalText(dir), saved);
 });
+
+test('pin-migrations --check exits 1 for an unpinned, a changed and a missing file', (t) => {
+  const dir = makeTree(t);
+  const check = () => run(dir, 'pin-migrations.mjs', '--check');
+  let r = check();
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.stdout.includes('unpinned: 0238_old_a.sql, 0239_old_b.sql'), r.out);
+  r = run(dir, 'pin-migrations.mjs');
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.stdout.includes('pinned: 0238_old_a.sql, 0239_old_b.sql'), r.out);
+  r = check();
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.stdout.includes('every migration is pinned'), r.out);
+  appendFileSync(join(migrations(dir), '0239_old_b.sql'), '-- x\n');
+  r = check();
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.stdout.includes('changed after pinning: 0239_old_b.sql'), r.out);
+  unlinkSync(join(migrations(dir), '0238_old_a.sql'));
+  r = check();
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.stdout.includes('pinned file is missing: 0238_old_a.sql'), r.out);
+});
