@@ -17,6 +17,7 @@ import {
   settingsSection,
   visibleSettingsGroups,
 } from './settings-nav';
+import { CORE_SETTINGS } from './registry/core';
 
 const founder = permissionChecker(['founder']);
 const sales = permissionChecker(['sales']);
@@ -24,14 +25,19 @@ const labels = (can: ((p: string) => boolean) | undefined) =>
   visibleSettingsGroups(can).flatMap((g) => g.sections.map((s) => s.label));
 
 describe('SETTINGS_GROUPS', () => {
-  it('lists the seventeen sub-tabs across four left-hand sections in order', () => {
+  it('lists the seven left-hand sections and the seventeen core sub-tabs in order', () => {
     expect(SETTINGS_GROUPS.map((g) => [g.id, g.label, g.href])).toEqual([
       ['company-setup', 'Company', '/settings/company-setup'],
       ['organisation', 'Organisation', '/settings/organisation'],
       ['finance', 'Finance', '/settings/finance'],
       ['sales-and-purchasing', 'Sales and purchasing', '/settings/sales-and-purchasing'],
+      ['people', 'People', '/settings/people'],
+      ['inventory', 'Inventory', '/settings/inventory'],
+      ['integrations', 'Integrations', '/settings/integrations'],
     ]);
-    expect(SETTINGS_SECTIONS.map((s) => s.href)).toEqual([
+    expect(
+      SETTINGS_SECTIONS.filter((s) => CORE_SETTINGS.some((c) => c.id === s.id)).map((s) => s.href),
+    ).toEqual([
       '/settings/company',
       '/settings/documents',
       '/settings/formats',
@@ -81,7 +87,7 @@ describe('SETTINGS_GROUPS', () => {
 
   it('never links to a page that does not exist: every section index and ready sub-tab has its page.tsx', () => {
     const root = join(process.cwd(), 'src', 'app', '(app)');
-    for (const group of SETTINGS_GROUPS) {
+    for (const group of SETTINGS_GROUPS.filter((g) => g.sections.some((s) => s.ready))) {
       const indexPage = join(root, group.href, 'page.tsx');
       expect(existsSync(indexPage), group.href).toBe(true);
     }
@@ -111,8 +117,10 @@ describe('visibleSettingsGroups', () => {
     expect(labels(permissionChecker(['finance']))).toContain('Cost rates');
   });
   it('shows every ready section to the founder, grouped', () => {
-    const ready = SETTINGS_SECTIONS.filter((s) => s.ready).map((s) => s.label);
-    expect(labels(founder)).toEqual(ready);
+    const core = new Set(CORE_SETTINGS.map((s) => s.label));
+    expect(labels(founder).filter((l) => core.has(l))).toEqual(
+      SETTINGS_SECTIONS.filter((s) => s.ready && core.has(s.label)).map((s) => s.label),
+    );
   });
 
   it('shows nothing to a role without a settings permission, and nothing with no predicate', () => {

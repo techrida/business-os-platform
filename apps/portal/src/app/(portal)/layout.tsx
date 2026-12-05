@@ -6,6 +6,7 @@ import { PortalFooter } from '@/components/portal/portal-footer';
 import { SessionWatch } from '@/components/portal/session-watch';
 import { TopBar } from '@/components/portal/top-bar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
+import { visiblePortalLinks } from '@/lib/nav/links';
 import { getAccount } from '@/lib/portal-account';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
 import { getSession, signInPath } from '@/lib/session';
@@ -31,7 +32,11 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     <div className={styles.shell}>
       <SessionWatch />
       <TopBar
-        showUsers={session.roles.includes('customer_admin')}
+        /* No customer link needs a permission yet; the first one that does reads the person's grants here. */
+        links={visiblePortalLinks({
+          isAdmin: session.roles.includes('customer_admin'),
+          can: () => false,
+        })}
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
         account={account}
       />

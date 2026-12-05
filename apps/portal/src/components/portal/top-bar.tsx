@@ -6,6 +6,8 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { VendorNav } from '@/components/vendor/vendor-nav';
 import { PORTAL_LABEL } from '@/lib/brand';
+import { visiblePortalLinks } from '@/lib/nav/links';
+import type { PortalNavLink } from '@/lib/nav/types';
 import type { PortalAccount } from '@/lib/portal-account';
 
 import styles from './top-bar.module.css';
@@ -21,13 +23,14 @@ const VENDOR_PORTAL_LABEL = 'Vendor portal';
 export function TopBar({
   kind = 'customer',
   capability = 'none',
-  showUsers = false,
+  links = visiblePortalLinks({ isAdmin: false, can: () => false }),
   brand = {},
   account,
 }: {
   kind?: 'customer' | 'vendor';
   capability?: VendorPortalCapability;
-  showUsers?: boolean;
+  /** The customer bar's links; the layout passes them. Default: what every customer user sees. */
+  links?: readonly Pick<PortalNavLink, 'label' | 'href' | 'owns'>[];
   /** The company's name and logo address (R6Q20); absent or empty shows the product name. */
   brand?: Pick<BrandProps, 'name' | 'logoSrc'>;
   /** The signed-in person; absent when it could not be read. */
@@ -41,11 +44,7 @@ export function TopBar({
           {kind === 'vendor' ? VENDOR_PORTAL_LABEL : PORTAL_LABEL}
         </span>
       </div>
-      {kind === 'vendor' ? (
-        <VendorNav capability={capability} />
-      ) : (
-        <TopBarNav showUsers={showUsers} />
-      )}
+      {kind === 'vendor' ? <VendorNav capability={capability} /> : <TopBarNav links={links} />}
       <div className={styles.end}>
         {account ? <AccountButton account={account} /> : null}
         {/* POST, not a link: signing out changes state, so a crawler or prefetch must not trigger it. */}

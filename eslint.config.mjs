@@ -144,6 +144,24 @@ export default defineConfig([
     },
   },
 
+  // The lane icon unions (apps/workspace/src/components/ui/icons/) are `never` until a lane adds a
+  // drawing, so every union that includes LaneIconName trips these two rules. Remove once every lane
+  // icon union has at least one name.
+  {
+    files: [
+      'apps/workspace/src/components/ui/icons/lanes.ts',
+      'apps/workspace/src/components/ui/icon.tsx',
+      'apps/workspace/src/components/shell/nav-link.tsx',
+      'apps/workspace/src/lib/nav.ts',
+      'apps/workspace/src/lib/settings-nav.ts',
+      'apps/workspace/src/lib/registry/types.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-redundant-type-constituents': 'off',
+      '@typescript-eslint/no-duplicate-type-constituents': 'off',
+    },
+  },
+
   // k6 scripts run inside k6's own JS runtime, which provides these globals.
   {
     files: ['perf/k6/**/*.js'],

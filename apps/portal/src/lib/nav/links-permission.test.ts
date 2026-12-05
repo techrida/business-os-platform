@@ -1,0 +1,31 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { visiblePortalLinks } from './links';
+
+vi.mock('./commercial', () => ({
+  COMMERCIAL_PORTAL_LINKS: [
+    { id: 'commercial.a', label: 'A', href: '/a', owns: ['/a'], order: 60, ready: false },
+    {
+      id: 'commercial.b',
+      label: 'B',
+      href: '/b',
+      owns: ['/b'],
+      order: 15,
+      ready: true,
+      permission: 'portal.b',
+    },
+  ],
+}));
+
+const ids = (links: readonly { id: string }[]) => links.map((link) => link.id);
+
+describe('portal links with a permission', () => {
+  it('a link that is not ready, or needs a permission the person lacks, is hidden', () => {
+    const none = ids(visiblePortalLinks({ isAdmin: true, can: () => false }));
+    expect(none).not.toContain('commercial.a');
+    expect(none).not.toContain('commercial.b');
+    const withB = ids(visiblePortalLinks({ isAdmin: false, can: (p) => p === 'portal.b' }));
+    expect(withB.slice(0, 2)).toEqual(['core.quotations', 'commercial.b']);
+    expect(withB).not.toContain('commercial.a');
+  });
+});

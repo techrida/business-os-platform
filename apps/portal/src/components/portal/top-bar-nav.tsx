@@ -3,15 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import styles from './top-bar.module.css';
+import type { PortalNavLink } from '@/lib/nav/types';
 
-const LINKS = [
-  { label: 'Quotations', href: '/', owns: ['/', '/quotations'] },
-  { label: 'Projects', href: '/projects', owns: ['/projects'] },
-  { label: 'Milestones', href: '/milestones', owns: ['/milestones'] },
-  { label: 'Invoices', href: '/invoices', owns: ['/invoices'] },
-  { label: 'Payments', href: '/payments', owns: ['/payments'] },
-] as const;
+import styles from './top-bar.module.css';
 
 /** True when `pathname` is the area's page or one under it (`/invoices` owns `/invoices/abc`). */
 export function ownsPortalPath(owns: readonly string[], pathname: string): boolean {
@@ -21,11 +15,12 @@ export function ownsPortalPath(owns: readonly string[], pathname: string): boole
 }
 
 /** Client component only to know the current path, for the highlight and `aria-current`. */
-export function TopBarNav({ showUsers = false }: { showUsers?: boolean }) {
+export function TopBarNav({
+  links,
+}: {
+  links: readonly Pick<PortalNavLink, 'label' | 'href' | 'owns'>[];
+}) {
   const pathname = usePathname();
-  const links = showUsers
-    ? [...LINKS, { label: 'Users', href: '/users', owns: ['/users'] }]
-    : LINKS;
   return (
     <nav className={styles.nav} aria-label="Customer portal">
       {links.map((link) => {
