@@ -162,3 +162,44 @@ test('pin-migrations --check exits 1 for an unpinned, a changed and a missing fi
   assert.equal(r.status, 1, r.out);
   assert.ok(r.stdout.includes('pinned file is missing: 0238_old_a.sql'), r.out);
 });
+
+test('check-migration-blocks holds a unit to its block and a sync to pinned hotfix files', (t) => {
+  const dir = makeTree(t);
+  must(dir, 'init', '-q', '-b', 'work');
+  commitAll(dir, 'base');
+  const base = must(dir, 'rev-parse', 'HEAD').stdout.trim();
+  const check = (...args) => run(dir, 'check-migration-blocks.mjs', ...args);
+
+  must(dir, 'checkout', '-q', '-b', 'kuu/p7-x-s03-domain-events');
+  sql(dir, '0301_b.sql');
+  append(dir, '0301_b.sql');
+  expectRun(run(dir, 'pin-migrations.mjs'), 0);
+  commitAll(dir, 'x-s03 migration');
+  expectRun(check(), 0, 'ok (all files)');
+  expectRun(check('--unit', 'x-s03', '--base', base), 0, 'ok (unit x-s03)');
+  expectRun(check('--unit', 'X-S03', '--base', base), 0);
+  const wrongUnit = check('--unit', 'x-t01', '--base', base);
+  expectRun(wrongUnit, 1, '0301_b.sql');
+  assert.ok(wrongUnit.out.includes('0300 to 0300'), wrongUnit.out);
+  expectRun(check('--unit', 'x-p02', '--base', base), 1, 'has no migration block');
+  expectRun(check('--branch', 'kuu/p7-x-s03-domain-events', '--base', base), 0);
+  expectRun(check('--branch', 'kuu/p7-x-t01-rls-foundation', '--base', base), 1);
+  expectRun(check('--branch', 'kuu/release-p7-gate', '--base', base), 0, 'ok (all files)');
+  expectRun(check('--branch', '', '--base', '', '--head', ''), 0, 'ok (all files)');
+  expectRun(check('--sync', '--base', base), 1, 'must not change in a sync');
+  expectRun(check('--unit', 'x-s03'), 2);
+  expectRun(check('--sync', '--unit', 'x-s03', '--base', base), 2);
+  expectRun(check('--bogus'), 2);
+  expectRun(check('--unit', 'x-s03', '--base', 'no-such-ref'), 1, 'cannot diff');
+
+  must(dir, 'checkout', '-q', '-b', 'kuu/sync-main-v0.5.9', base);
+  sql(dir, '0240_hot.sql');
+  append(dir, '0240_hot.sql');
+  assert.equal(JSON.parse(journalText(dir)).entries.at(-1).idx, 139);
+  commitAll(dir, 'hotfix from main');
+  expectRun(check('--sync', '--base', base), 1, 'without a pin');
+  expectRun(run(dir, 'pin-migrations.mjs'), 0);
+  commitAll(dir, 'pin the hotfix');
+  expectRun(check('--sync', '--base', base), 0, 'ok (sync)');
+  expectRun(check('--branch', 'kuu/sync-main-v0.5.9', '--base', base), 0, 'ok (sync)');
+});
