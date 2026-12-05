@@ -94,4 +94,20 @@ describe('TenantRunner', () => {
       actor: 'system:t',
     });
   });
+
+  it('runInTenant rolls back when the work throws', async () => {
+    const note = `rolled back ${randomUUID()}`;
+    await expect(
+      runner.runInTenant(scopeA, systemActor('t'), async (tx) => {
+        await tx.execute(
+          sql`INSERT INTO app.rls_job_sample (tenant_id, note) VALUES (${scopeA.tenantId}, ${note})`,
+        );
+        throw new Error('the job failed');
+      }),
+    ).rejects.toThrow('the job failed');
+    const { rows } = await runner.runInTenant(scopeA, systemActor('t'), (tx) =>
+      tx.execute(sql`SELECT id FROM app.rls_job_sample WHERE note = ${note}`),
+    );
+    expect(rows).toEqual([]);
+  });
 });
