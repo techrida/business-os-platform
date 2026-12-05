@@ -5,8 +5,10 @@
  *
  * An item is "built" when it has an `href`: it renders as a link. Unbuilt items stay out of
  * navigation. `phase` and SHIPPED_PHASES are internal and never shown to users.
- * When an item ships, give it an `href` and a phase in SHIPPED_PHASES; nav.test.ts keeps
- * the two in step.
+ * The items live in the lane registry files (lib/registry/<lane>.ts); an entry is declared early
+ * with phase 'later' and gets phase 'P7' when its page ships. A hub is an entry with ready tabs
+ * (lib/registry/assemble.ts): the sidebar shows it when one of its tabs is visible, links it to the
+ * first visible tab and highlights it on every tab's address.
  *
  * Items with `audience: 'admin'` are shown only to people who can open at least one settings
  * section. The sidebar decides that from the live grants (`visibleSettingsGroups`, the same check
@@ -19,7 +21,13 @@
  * (Users, Departments, Access, Approval workflows) live under Settings (settings-nav.ts).
  */
 
-export type Phase = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'later';
+import type { LaneIconName } from '@/components/ui/icons/lanes';
+
+import { ALL_NAV, ALL_NAV_TABS, buildNavGroups, visibleTabs } from './registry/assemble';
+import { NAV_GROUP_DEFS } from './registry/groups';
+import type { NavGroupId } from './registry/types';
+
+export type Phase = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P7' | 'later';
 
 /** Icons the sidebar can show. The drawings live in components/ui/icon.tsx. */
 export type NavIconName =
@@ -47,7 +55,7 @@ export interface NavItem {
   label: string;
   /** Present only on built items. */
   href?: string;
-  icon: NavIconName;
+  icon: NavIconName | LaneIconName;
   /** Internal: the phase that builds this item. Never shown to users. */
   phase: Phase;
   /**
@@ -66,263 +74,23 @@ export interface NavItem {
    * The pages and the API still enforce the permission themselves.
    */
   permission?: string | readonly string[];
+  /** Registry id (`<lane>.<kebab-name>`). Set on every item of NAV_GROUPS. */
+  id?: string;
+  /** Hub only: the `href` of each ready tab. The sidebar highlights the item on these addresses too. */
+  owns?: readonly string[];
 }
 
 export interface NavGroup {
+  id: NavGroupId;
   label: string;
   items: readonly NavItem[];
 }
 
 /** Internal phases whose items may be built and linked. Never shown to users. */
-export const SHIPPED_PHASES: readonly Phase[] = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'];
+export const SHIPPED_PHASES: readonly Phase[] = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P7'];
 
-export const NAV_GROUPS: readonly NavGroup[] = [
-  {
-    label: 'Overview',
-    items: [{ label: 'Overview', href: '/', icon: 'home', phase: 'P0' }],
-  },
-  {
-    label: 'Work',
-    items: [
-      { label: 'Inbox', href: '/inbox', icon: 'inbox', phase: 'P1' },
-      { label: 'Memos', href: '/memos', icon: 'file-text', phase: 'P1' },
-    ],
-  },
-  {
-    label: 'CRM',
-    items: [
-      // The Figma sidebar says "Organizations"; the brief and ADR 0027 call the record a customer.
-      {
-        label: 'Customers',
-        href: '/customers',
-        icon: 'building',
-        phase: 'P2',
-        permission: 'customer.read',
-      },
-      { label: 'Contacts', icon: 'users', phase: 'P2' },
-      {
-        label: 'Leads',
-        href: '/leads',
-        icon: 'target',
-        phase: 'P2',
-        permission: 'crm.lead.read',
-      },
-      {
-        label: 'Opportunities',
-        href: '/opportunities',
-        icon: 'trending-up',
-        phase: 'P2',
-        permission: 'crm.opportunity.read',
-      },
-      // The lost-deal report reads only deals, so it follows the deal read grant, as its API does.
-      {
-        label: 'Lost deals',
-        href: '/reports/lost-deals',
-        icon: 'trending-up',
-        phase: 'P2',
-        permission: 'crm.opportunity.read',
-      },
-      {
-        label: 'Quotations',
-        href: '/quotations',
-        icon: 'file-text',
-        phase: 'P2',
-        permission: 'quotation.read',
-      },
-      // Not in Figma: the KYB review queue sits next to the customers it verifies.
-      {
-        label: 'Verification',
-        href: '/verification',
-        icon: 'shield-check',
-        phase: 'P2',
-        permission: 'verification.read',
-      },
-      // No activity permission exists in the contracts yet: the feed covers leads and opportunities,
-      // so it follows the lead read grant (deny by default). The API still decides every call.
-      {
-        label: 'Activities & Tasks',
-        href: '/activities',
-        icon: 'list-checks',
-        phase: 'P2',
-        permission: 'crm.lead.read',
-      },
-    ],
-  },
-  {
-    label: 'Sales Management',
-    items: [{ label: 'Sales Pipeline', icon: 'kanban', phase: 'P2' }],
-  },
-  {
-    label: 'Sales',
-    items: [
-      {
-        label: 'Sales Orders',
-        href: '/sales-orders',
-        icon: 'file-text',
-        phase: 'P3',
-        permission: 'sales_order.read',
-      },
-      {
-        label: 'Invoices',
-        href: '/invoices',
-        icon: 'receipt',
-        phase: 'P3',
-        permission: 'invoice.read',
-      },
-      {
-        label: 'Sales VAT register',
-        href: '/invoices/vat-register',
-        icon: 'file-text',
-        phase: 'P3',
-        permission: 'vat.sales.read',
-      },
-      // Not in the PRD yet (see the Figma notes), so parked at "later" until it is confirmed.
-      { label: 'Recurring Invoices', icon: 'repeat', phase: 'later' },
-    ],
-  },
-  {
-    label: 'Payments',
-    items: [
-      {
-        label: 'Payments',
-        href: '/payments',
-        icon: 'banknote',
-        phase: 'P3',
-        permission: 'payment.read',
-      },
-      {
-        label: 'Receivables',
-        href: '/receivables/aging',
-        icon: 'trending-up',
-        phase: 'P3',
-        permission: 'ar.read',
-      },
-      // No screen yet: methods are fixed in the contract, so it waits for a later phase.
-      { label: 'Payment Methods', icon: 'credit-card', phase: 'later' },
-    ],
-  },
-  {
-    label: 'Purchases',
-    items: [
-      {
-        label: 'Purchase requests',
-        href: '/procurement/requests',
-        icon: 'list-checks',
-        phase: 'P4',
-        permission: 'procurement.pr.read',
-      },
-      {
-        label: 'Requests for quotation',
-        href: '/procurement/rfqs',
-        icon: 'file-text',
-        phase: 'P4',
-        permission: 'procurement.sourcing',
-      },
-      {
-        label: 'Purchase orders',
-        href: '/procurement/orders',
-        icon: 'file-text',
-        phase: 'P4',
-        permission: [
-          'procurement.po.issue',
-          'payables.bill.enter',
-          'payables.bill.read',
-          'procurement.receipt.confirm',
-        ],
-      },
-      {
-        label: 'Receipts',
-        href: '/procurement/receipts',
-        icon: 'receipt',
-        phase: 'P4',
-        permission: [
-          'procurement.receipt.confirm',
-          'procurement.po.issue',
-          'procurement.pr.create',
-        ],
-      },
-      {
-        label: 'Vendors',
-        href: '/vendors',
-        icon: 'building',
-        phase: 'P4',
-        permission: 'vendor.read',
-      },
-    ],
-  },
-  {
-    label: 'Payables',
-    items: [
-      {
-        label: 'Bill inbox',
-        href: '/payables/inbox',
-        icon: 'inbox',
-        phase: 'P4',
-        permission: 'payables.bill.enter',
-      },
-      {
-        label: 'Bills',
-        href: '/payables/bills',
-        icon: 'receipt',
-        phase: 'P4',
-        permission: 'payables.bill.read',
-      },
-      {
-        label: 'Payment requests',
-        href: '/payables/payment-requests',
-        icon: 'banknote',
-        phase: 'P4',
-        permission: 'payables.payment.request',
-      },
-      {
-        label: 'Purchase VAT register',
-        href: '/payables/vat-register',
-        icon: 'file-text',
-        phase: 'P4',
-        permission: 'payables.vat_register.read',
-      },
-    ],
-  },
-  {
-    label: 'Delivery',
-    items: [
-      {
-        label: 'Handovers',
-        href: '/handovers',
-        icon: 'list-checks',
-        phase: 'P5',
-        permission: 'project.handover.read',
-      },
-      {
-        label: 'Projects',
-        href: '/projects',
-        icon: 'briefcase',
-        phase: 'P5',
-        permission: 'project.read',
-      },
-      {
-        label: 'Timesheets',
-        href: '/timesheets',
-        icon: 'layers',
-        phase: 'P5',
-        permission: 'timesheet.read',
-      },
-    ],
-  },
-  {
-    label: 'System',
-    items: [
-      {
-        label: 'Settings',
-        href: '/settings',
-        icon: 'settings',
-        phase: 'P1',
-        audience: 'admin',
-      },
-      { label: 'Help', icon: 'help-circle', phase: 'later' },
-    ],
-  },
-];
+/** The sidebar, assembled from the lane registries (lib/registry/). Every group of NAV_GROUP_DEFS is listed, even an empty one. */
+export const NAV_GROUPS: readonly NavGroup[] = buildNavGroups(NAV_GROUP_DEFS, ALL_NAV, ALL_NAV_TABS);
 
 export const APP_NAME = 'Business OS';
 
@@ -339,30 +107,48 @@ export function visibleGroups(
   showAdmin: boolean,
   can?: (permission: string) => boolean,
 ): readonly NavGroup[] {
+  const grants = (permission: string) => can?.(permission) === true;
   return NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter(
-      (item) =>
-        isBuilt(item) &&
-        (item.audience !== 'admin' || showAdmin) &&
-        (item.permission === undefined ||
-          (typeof item.permission === 'string' ? [item.permission] : item.permission).some(
-            (permission) => can?.(permission) === true,
-          )),
-    ),
+    items: group.items.flatMap((item): NavItem[] => {
+      if (!isBuilt(item)) return [];
+      if (item.audience === 'admin' && !showAdmin) return [];
+      if (item.owns !== undefined && item.id !== undefined) {
+        // A hub: shown when one of its tabs is, linked to the first; its own permission is not asked.
+        const tabs = visibleTabs(item.id, grants);
+        if (tabs.length === 0) return [];
+        return [{ ...item, href: tabs[0]?.href ?? item.href }];
+      }
+      const allowed =
+        item.permission === undefined ||
+        (typeof item.permission === 'string' ? [item.permission] : item.permission).some(grants);
+      return allowed ? [item] : [];
+    }),
   })).filter((group) => group.items.length > 0);
 }
 
-/** True when `pathname` is the item's page or one under it (`/inbox` owns `/inbox/abc`). */
+/** True when `pathname` is the item's page, one of its hub tabs, or a page under one of them, and no other item claims it with a longer address. */
 export function ownsPath(href: string, pathname: string): boolean {
-  const under = (base: string) =>
-    base === '/' ? pathname === '/' : pathname === base || pathname.startsWith(`${base}/`);
-  if (!under(href)) return false;
+  // A tab address may carry a query string; only the path part is compared.
+  const pathOf = (base: string) => base.split('?')[0] ?? base;
+  const under = (base: string) => {
+    const path = pathOf(base);
+    return path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`);
+  };
+  const basesOf = (item: NavItem) => [
+    ...(item.href === undefined ? [] : [item.href]),
+    ...(item.owns ?? []),
+  ];
+  const built = NAV_GROUPS.flatMap((group) => group.items).filter(isBuilt);
+  const owner = built.find((item) => item.href === href || (item.owns?.includes(href) ?? false));
+  const bases = owner === undefined ? [href] : basesOf(owner);
+  const matched = bases.filter(under).map((base) => pathOf(base).length);
+  if (matched.length === 0) return false;
+  const longest = Math.max(...matched);
   // A page that has its own item (the sales VAT register under /invoices) belongs to that item alone.
-  return !NAV_GROUPS.some((group) =>
-    group.items.some(
-      (item) => item.href !== undefined && item.href.length > href.length && under(item.href),
-    ),
+  return !built.some(
+    (item) =>
+      item !== owner && basesOf(item).some((base) => pathOf(base).length > longest && under(base)),
   );
 }
 

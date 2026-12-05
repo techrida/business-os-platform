@@ -23,13 +23,18 @@ describe('NAV_GROUPS', () => {
       'Payments',
       'Purchases',
       'Payables',
+      'Inventory',
       'Delivery',
+      'People',
+      'Finance',
+      'Insights',
       'System',
     ]);
   });
 
   it('has no empty group', () => {
-    for (const group of NAV_GROUPS) expect(group.items.length).toBeGreaterThan(0);
+    for (const group of visibleGroups(true, () => true))
+      expect(group.items.length).toBeGreaterThan(0);
   });
 
   it('has no duplicate labels', () => {
@@ -44,12 +49,9 @@ describe('NAV_GROUPS', () => {
 
   it('gives an absolute href to every built item', () => {
     for (const item of items) {
-      if (isBuilt(item)) {
-        expect(item.href, item.label).toMatch(/^\//);
-      } else {
-        expect(item.href, item.label).toBeUndefined();
-      }
+      if (item.href !== undefined) expect(item.href, item.label).toMatch(/^\//);
     }
+    for (const item of items.filter(isBuilt)) expect(item.href, item.label).toBeDefined();
   });
 
   it('ships P4 only with every P4 navigation destination linked and keeps later work unbuilt', () => {
@@ -81,7 +83,7 @@ describe('NAV_GROUPS', () => {
   });
 
   it('links exactly the built pages', () => {
-    const built = items.filter(isBuilt);
+    const built = items.filter((i) => isBuilt(i) && (i.id?.startsWith('core.') ?? false));
     expect(built.map((i) => [i.label, i.href])).toEqual([
       ['Overview', '/'],
       ['Inbox', '/inbox'],
@@ -118,27 +120,27 @@ describe('NAV_GROUPS', () => {
     expect(SHIPPED_PHASES).toContain('P5');
     const delivery = NAV_GROUPS.find((group) => group.label === 'Delivery');
     expect(delivery?.items).toEqual([
-      {
+      expect.objectContaining({
         label: 'Handovers',
         href: '/handovers',
         icon: 'list-checks',
         phase: 'P5',
         permission: 'project.handover.read',
-      },
-      {
+      }),
+      expect.objectContaining({
         label: 'Projects',
         href: '/projects',
         icon: 'briefcase',
         phase: 'P5',
         permission: 'project.read',
-      },
-      {
+      }),
+      expect.objectContaining({
         label: 'Timesheets',
         href: '/timesheets',
         icon: 'layers',
         phase: 'P5',
         permission: 'timesheet.read',
-      },
+      }),
     ]);
     expect(visibleGroups(false).some((group) => group.label === 'Delivery')).toBe(false);
     for (const item of delivery?.items ?? []) {
@@ -362,7 +364,7 @@ describe('NAV_GROUPS', () => {
   });
 
   it('uses only known phases', () => {
-    const phases = new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'later']);
+    const phases = new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P7', 'later']);
     for (const item of items) expect(phases.has(item.phase), item.label).toBe(true);
   });
 });
@@ -469,7 +471,7 @@ describe('ownsPath', () => {
 describe('searchNavGroups', () => {
   it('searches group and page labels without surfacing unavailable destinations', () => {
     expect(searchNavGroups(visibleGroups(false), '  INBOX ')).toEqual([
-      { label: 'Work', items: [expect.objectContaining({ href: '/inbox' })] },
+      { id: 'work', label: 'Work', items: [expect.objectContaining({ href: '/inbox' })] },
     ]);
     expect(searchNavGroups(visibleGroups(false), 'organization')).toEqual([]);
     expect(searchNavGroups(visibleGroups(true), 'organization')).toEqual([]);

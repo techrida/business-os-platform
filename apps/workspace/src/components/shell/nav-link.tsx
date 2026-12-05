@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { Icon } from '@/components/ui/icon';
+import type { LaneIconName } from '@/components/ui/icons/lanes';
 import { ownsPath, type NavIconName } from '@/lib/nav';
 
 import styles from './sidebar.module.css';
@@ -22,7 +23,7 @@ export function NavLink({
 }: {
   href: string;
   label: string;
-  icon: NavIconName;
+  icon: NavIconName | LaneIconName;
   count?: number | undefined;
 }) {
   const pathname = usePathname();
