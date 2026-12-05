@@ -1,12 +1,13 @@
 // Run: node --test tools/migration-new.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { renderMigration } from './migration-new.mjs';
+import { renderMigration, writeExclusive } from './migration-new.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tool = join(repoRoot, 'tools/migration-new.mjs');
@@ -97,4 +98,19 @@ test('exits 1 when the file exists', () => {
   const result = run('--table', 'tenant_rls_helpers', '--number', '0300', '--dry-run');
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /already exists/);
+});
+
+test('the final write never replaces a file that appeared after the check', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'migration-new-'));
+  try {
+    const path = join(dir, '0300_sample_things.sql');
+    writeFileSync(path, 'written by another session\n');
+    assert.equal(writeExclusive(path, ENTITY_OWNED), false);
+    assert.equal(readFileSync(path, 'utf8'), 'written by another session\n');
+    const fresh = join(dir, '0300_other_things.sql');
+    assert.equal(writeExclusive(fresh, ENTITY_OWNED), true);
+    assert.equal(readFileSync(fresh, 'utf8'), ENTITY_OWNED);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
