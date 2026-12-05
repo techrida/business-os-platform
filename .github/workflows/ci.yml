@@ -106,6 +106,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The migration block check diffs against the base commit of the pull request.
+          fetch-depth: 0
           persist-credentials: false
 
       # Order matters: pnpm must exist before setup-node asks it for the store path (cache: pnpm).
@@ -125,6 +127,17 @@ jobs:
       # and unit tests. It also runs on a docs-only change, which skips the steps below.
       - name: Format check
         run: pnpm format:check
+
+      # Every migration file is pinned, and every new one has a number from the block of the unit that adds it
+      # (packages/db/migration-blocks.json). The branch name picks the mode: a unit branch, a sync from main, or neither.
+      - name: migration blocks (pin check)
+        env:
+          BRANCH: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node tools/pin-migrations.mjs --check
+          node tools/check-migration-blocks.mjs --branch "$BRANCH" --base "$BASE_SHA" --head "$HEAD_SHA"
 
       - name: Typecheck
         if: ${{ needs.changes.outputs.docs-only != 'true' }}
