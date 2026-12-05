@@ -1,6 +1,7 @@
-// Pure logic for the release bundle builder. No I/O here: build-bundle.mjs reads files, runs docker and git,
-// and passes plain data in. Every check returns a list of violations (strings) instead of throwing, so the CLI
-// can print all of them at once.
+// Pure logic for the release bundle builder. No I/O here, with one exception (joinManualStepFragments reads a
+// folder): build-bundle.mjs reads files, runs docker and git, and passes plain data in. Every check returns a list
+// of violations (strings) instead of throwing, so the CLI can print all of them at once.
+import fs from 'node:fs';
 import path from 'node:path';
 
 // Images built from this repository: repo name in the compose files -> release name.
@@ -643,6 +644,22 @@ export function sha256sumsText(entries) {
 // "### <FILE NAME WITHOUT .md, UPPER CASE>". Returns '' when the folder is missing or holds no *.md file.
 // Throws when a file's first line is not exactly "destructive migration: yes" or "destructive migration: no".
 // This is the one function in this file that reads the disk.
-export function joinManualStepFragments(_dir) {
-  throw new Error('not implemented');
+export function joinManualStepFragments(dir) {
+  if (!fs.existsSync(dir)) return '';
+  const names = fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.md'))
+    .sort();
+  const sections = [];
+  for (const name of names) {
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    const first = text.split(/\r?\n/)[0];
+    if (first !== 'destructive migration: yes' && first !== 'destructive migration: no') {
+      throw new Error(
+        `${name}: the first line must be "destructive migration: yes" or "destructive migration: no"`,
+      );
+    }
+    sections.push(`### ${name.slice(0, -3).toUpperCase()}\n\n${text.trim()}`);
+  }
+  return sections.join('\n\n');
 }
