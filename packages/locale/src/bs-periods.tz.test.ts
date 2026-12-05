@@ -1,6 +1,9 @@
 // Inner file of bs-periods.matrix.test.ts: it only runs when that parent re-launches vitest with TZ set.
 import { describe, expect, it } from 'vitest';
-import { bsToAd } from './dates.js';
+import {
+  bsMonthOfDay,
+  bsToAd,
+} from './dates.js';
 
 function noon(iso: string): Date {
   return new Date(`${iso}T12:00:00+05:45`);
@@ -33,6 +36,30 @@ describe.skipIf(!process.env['LOCALE_TZ_RUN'])(
         [2083, 7, 23, '2026-11-09'],
       ])('BS %i-%i-%i is %s', (year, month, day, ad) => {
         expect(bsToAd({ year, month, day })).toBe(ad);
+      });
+    });
+
+    describe('bsMonthOfDay names the BS year and month of an AD day', () => {
+      it.each([
+        ['2025-04-14', 2082, 1],
+        ['2024-04-13', 2081, 1],
+        ['2025-07-17', 2082, 4],
+        ['2025-07-16', 2082, 3],
+        ['2026-11-09', 2083, 7],
+        ['2026-04-20', 2083, 1],
+        ['2026-05-20', 2083, 2],
+        ['2026-06-20', 2083, 3],
+        ['2026-07-25', 2083, 4],
+        ['2026-08-25', 2083, 5],
+        ['2026-09-25', 2083, 6],
+        ['2026-10-25', 2083, 7],
+        ['2026-11-25', 2083, 8],
+        ['2026-12-25', 2083, 9],
+        ['2027-01-25', 2083, 10],
+        ['2027-02-20', 2083, 11],
+        ['2027-03-25', 2083, 12],
+      ])('%s is in BS %i month %i', (ad, bsYear, bsMonth) => {
+        expect(bsMonthOfDay(ad)).toEqual({ bsYear, bsMonth });
       });
     });
   },
