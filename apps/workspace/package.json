@@ -12,7 +12,7 @@
     "start:devtools": "BOS_BUILD_PROFILE=dev next start",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "e2e": "playwright test --project=dev",
+    "e2e": "playwright test --project=dev --project=p7",
     "e2e:prod": "playwright test --project=prod"
   },
   "dependencies": {

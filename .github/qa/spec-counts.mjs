@@ -103,6 +103,7 @@ export function listedWorkspaceSpecs(root) {
       'test',
       '--list',
       '--project=dev',
+      '--project=p7',
       '--grep-invert',
       skipPattern(quarantine),
     ],
@@ -123,7 +124,7 @@ function checkShardLists(root) {
   console.log(
     verdict.ok
       ? 'Every workspace spec is in exactly one shard list.'
-      : 'The shard lists and the specs disagree: update .github/qa/spec-seconds.json.',
+      : 'The shard lists and the specs disagree: update .github/qa/spec-seconds.json, or .github/qa/spec-seconds/<module>.json for a spec under e2e/p7/.',
   );
   if (!verdict.ok) process.exit(1);
 }
@@ -141,7 +142,7 @@ function main() {
   // The same --grep-invert as the workspace step: the persona sign-ins ran in the warm-up, quarantined specs stay out.
   const skip = skipPattern(readFileSync(`${root}.github/qa/quarantine.txt`, 'utf8'));
   const ws = `${root}apps/workspace`;
-  const wsArgs = ['--project=dev', '--grep-invert', skip, ...words];
+  const wsArgs = ['--project=dev', '--project=p7', '--grep-invert', skip, ...words];
   const wsTotal = listTotal(ws, wsArgs) * repeat;
   if (process.env.SHARD) {
     const inShard = listTotal(ws, [...wsArgs, `--shard=${process.env.SHARD}`]) * repeat;
