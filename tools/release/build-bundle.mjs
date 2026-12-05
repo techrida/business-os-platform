@@ -313,6 +313,18 @@ const envDiff = prevTag
       lib.envKeySet(envExampleText, makeProdEnvText),
     )
   : null;
+// Manual steps: the tag's own file, then every per-unit fragment (tools/release/manual-steps/p7/*.md).
+const tagSteps = readIf(`tools/release/manual-steps/${tag}.md`);
+let fragmentSteps = '';
+try {
+  fragmentSteps = lib.joinManualStepFragments(repoFile('tools/release/manual-steps/p7'));
+} catch (e) {
+  violations.push(`manual steps: ${e.message}`);
+}
+const manualSteps = [tagSteps ?? '', fragmentSteps]
+  .map((text) => text.trim())
+  .filter((text) => text !== '')
+  .join('\n\n');
 const tmpl = fs.readFileSync(path.join(here, 'RELEASE.md.tmpl'), 'utf8');
 fs.writeFileSync(
   path.join(stage, 'RELEASE.md'),
@@ -326,7 +338,7 @@ fs.writeFileSync(
       prevTag,
       migrations,
       envDiff,
-      manualSteps: readIf(`tools/release/manual-steps/${tag}.md`),
+      manualSteps,
     }),
   ),
 );
