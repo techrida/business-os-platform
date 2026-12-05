@@ -5,8 +5,9 @@
 //
 // The file has the tenant columns, the composite keys, the audit attach line and the row-level security line
 // `SELECT app.enable_tenant_rls('app.<name>');`. --tenant-scoped leaves out organization_id and its keys.
-// --number must lie in a block of packages/db/migration-blocks.json that starts at 0300 or higher; the header
-// names the block's owner as the unit. --dry-run prints the file and writes nothing. It never overwrites a file.
+// --number must lie in a block of packages/db/migration-blocks.json that starts at 0300 or higher and is not a spare
+// block (the lead hands those numbers out); the header names the block's owner as the unit. --dry-run prints the
+// file and writes nothing. It never overwrites a file.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -108,6 +109,8 @@ function main() {
     entry = undefined;
   }
   if (entry === undefined) fail(`number ${number} is outside every P7 migration block`);
+  if (entry.owner.endsWith('-spare'))
+    fail(`number ${number} is in a spare block; ask the lead for one`);
 
   const relative = `packages/db/migrations/${file}`;
   const path = join(repoRoot, relative);
