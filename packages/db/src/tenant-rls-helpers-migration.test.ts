@@ -113,4 +113,15 @@ describe('migration 0300: tenant policy helpers', () => {
   it('a connection that never set the tenant reads no row', async () => {
     await withFreshAppPool(async (pool) => expect(await sampleNotes(pool)).toEqual([]));
   });
+
+  it('a pooled connection left with an empty tenant reads no row', async () => {
+    await withAppClient(async (client) => {
+      await asTenant(client, tenantA.tenantId, (c) => c.query('SELECT 1'));
+      const { rows } = await client.query<{ setting: string | null }>(
+        "SELECT current_setting('bos.tenant_id', true) AS setting",
+      );
+      expect(rows[0]!.setting).toBe('');
+      expect(await sampleNotes(client)).toEqual([]);
+    });
+  });
 });
