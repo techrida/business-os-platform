@@ -209,3 +209,12 @@ test('a module file needs whole seconds of 1 or more', (t) => {
     assert.throws(() => readSpecSeconds(root), /whole number of seconds/, String(value));
   }
 });
+
+test('a spec under e2e/p7 is spread over the shards, not pinned to shard 1', () => {
+  const buckets = partition({ 'e2e/p7/platform/a.spec.ts': 50, 'e2e/p5-a.spec.ts': 5 }, 2, [
+    'e2e/p7/platform/a.spec.ts',
+    'e2e/p5-a.spec.ts',
+  ]);
+  assert.deepEqual(buckets[0].files, ['e2e/p5-a.spec.ts']);
+  assert.deepEqual(buckets[1].files, ['e2e/p7/platform/a.spec.ts']);
+});
