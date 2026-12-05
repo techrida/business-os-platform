@@ -121,5 +121,19 @@
   "0199_lead_address.sql": "fcfa8d9bdc71604fa75c67c7def39240bbd04ab33baa35befff160b2a17e2e7c",
   "0218_logo_image_stats.sql": "0835c1c65a598f8932e7ab805e057e77bd996d47daf65263d4b4a61172f70b04",
   "0220_verification_identity_reset.sql": "24c9a4b1896d6a611ef4c34133418c0ef0770a8a2a687844e665db76e98ebad0",
-  "0222_vendor_quotation_line_description.sql": "dfc98d6bb58276d996862157ae3dddf37c52bd9243d5ca17d720ef76b80a3de2"
+  "0222_vendor_quotation_line_description.sql": "dfc98d6bb58276d996862157ae3dddf37c52bd9243d5ca17d720ef76b80a3de2",
+  "0223_audit_entity_user_actors.sql": "e271333de193e386633bbdef38844a2979666c6311211c4a11db8be2f19d4295",
+  "0224_p5_projects_core.sql": "69562e8b643e9fb2d2486b1edf0ecdf0c0223900308ada63ad342a172bf21f37",
+  "0225_p5_pm_execution.sql": "1a1f76e53a0790843345a002f41b2639fe336417d2f2b0387ed5f265960c38bc",
+  "0226_p5_project_lifecycle.sql": "d0bb171c1c8f8854bc1c39d4cf956b11b7224ec9d76aca80d5fafba0095c04d3",
+  "0227_p5_timesheet_workflow.sql": "fd62fdb3003baad834d548fcaad8469dfbadd13dd8f8ab9c562dad175a2773fa",
+  "0228_p5_uat_waiver_freeze.sql": "96c494890caeba58df4d1c113656637f7179026a7a6d1d0a14950ea1cd610c32",
+  "0229_sales_units_hs_codes.sql": "f7d7edb32ea05c9cda7b9dec3b38955e7101b905ff6932e97819bae9c643d167",
+  "0230_sales_line_classification.sql": "cc56ae3ad02dae3392a5b0aa81ccbe6fa791bf5faa0d74b51ef08b4f3ce073a7",
+  "0231_sales_supply_type.sql": "b011106da59c945d209855cf52c2487a8a40d9c449997664a71bde4cb030502b",
+  "0233_untyped_draft_quotations_mixed.sql": "7c8409815cb3ac5eb4d9dcd0a621d6f813446c7cc227a60fbf2b656e325ec311",
+  "0234_users_invite_cancelled.sql": "5afae6ec5ec54b8adb099047278846092e67fb70cc00288d295525ea6560c3aa",
+  "0235_users_hidden.sql": "148698060bec0c2234ca21311d816242259e7b84572fcfe2c63303c88fa46828",
+  "0238_verification_case_withdrawn.sql": "5e43ef198fcff164a17c63a0ab8f20c5ebc28bbc2ce96511d27fb356a219fec9",
+  "0239_portal_avatar_permission.sql": "840eb35267fbb1a45a4f62d367c13542b2b296775fb9950c09acaabe2cc2913e"
 }
