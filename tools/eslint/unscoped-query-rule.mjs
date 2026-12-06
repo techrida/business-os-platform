@@ -143,8 +143,95 @@ export const noUnscopedQuery = {
       baselineTooHigh: BASELINE_TOO_HIGH,
     },
   },
-  create() {
-    return {};
+  create(context) {
+    const tables = new Set();
+    const counted = [];
+
+    /**
+     * True when the subtree of `node` holds a tenant filter. At depth 0 a bare identifier is followed once
+     * to its `const` initializer, so `const cond = scoped(s).where(t); ....where(cond)` passes.
+     */
+    function namesTenant(node, depth) {
+      if (node.type === 'Identifier' && node.name === 'tenantId') return true;
+      if (
+        node.type === 'CallExpression' &&
+        node.callee.type === 'Identifier' &&
+        TENANT_CALLS.includes(node.callee.name)
+      ) {
+        return true;
+      }
+      if (depth === 0 && node.type === 'Identifier') {
+        let scope = context.sourceCode.getScope(node);
+        let variable;
+        while (scope) {
+          variable = scope.set.get(node.name);
+          if (variable) break;
+          scope = scope.upper;
+        }
+        const def = variable?.defs[0];
+        if (def?.type === 'Variable' && def.parent.kind === 'const' && def.node.init) {
+          return namesTenant(def.node.init, 1);
+        }
+        return false;
+      }
+      for (const key of context.sourceCode.visitorKeys[node.type] ?? []) {
+        const child = node[key];
+        if (Array.isArray(child)) {
+          for (const item of child) {
+            if (item && namesTenant(item, depth)) return true;
+          }
+        } else if (child && typeof child === 'object' && child.type) {
+          if (namesTenant(child, depth)) return true;
+        }
+      }
+      return false;
+    }
+
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== '@bos/db' || node.importKind === 'type') return;
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier' && specifier.importKind !== 'type') {
+            tables.add(specifier.local.name);
+          }
+        }
+      },
+      CallExpression(node) {
+        if (
+          node.callee.type !== 'MemberExpression' ||
+          node.callee.computed !== false ||
+          node.callee.property.type !== 'Identifier' ||
+          !QUERY_ANCHORS.includes(node.callee.property.name)
+        ) {
+          return;
+        }
+        if (node.arguments[0]?.type !== 'Identifier' || !tables.has(node.arguments[0].name)) return;
+
+        const whereArgs = [];
+        if (node.callee.property.name === '$count' && node.arguments[1]) {
+          whereArgs.push(node.arguments[1]);
+        }
+        let current = node;
+        for (;;) {
+          const member = current.parent;
+          if (member.type !== 'MemberExpression' || member.object !== current) break;
+          const call = member.parent;
+          if (call.type !== 'CallExpression' || call.callee !== member) break;
+          if (
+            member.property.type === 'Identifier' &&
+            member.property.name === 'where' &&
+            call.arguments[0]
+          ) {
+            whereArgs.push(call.arguments[0]);
+          }
+          current = call;
+        }
+        if (!whereArgs.some((element) => namesTenant(element, 0))) counted.push(node);
+      },
+      'Program:exit'() {
+        ratchet(context, 'noTenant', counted, 'noTenant');
+      },
+    };
   },
 };
 
