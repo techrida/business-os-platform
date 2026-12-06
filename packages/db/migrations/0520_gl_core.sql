@@ -133,6 +133,7 @@ CREATE TABLE "app"."journals" (
 	"total_npr" numeric(18, 2) NOT NULL,
 	"posted_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"created_xid" xid8 DEFAULT pg_current_xact_id() NOT NULL,
 	CONSTRAINT "journals_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "app"."tenants"("id"),
 	CONSTRAINT "journals_tenant_org_fk" FOREIGN KEY ("tenant_id", "organization_id") REFERENCES "app"."organizations"("tenant_id", "id"),
 	CONSTRAINT "journals_tenant_org_id_unique" UNIQUE("tenant_id", "organization_id", "id"),

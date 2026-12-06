@@ -2,12 +2,13 @@
 // Money is numeric(18,2) and FX rates numeric(18,6), read as strings; wrap them in decimal.js, never Number().
 // The SQL is the source of truth; this file only types the queries, so keep the two in step.
 // gl-schema.test.ts compares them. journals and journal_lines are append-only and written only by the posting
-// engine (apps/api modules/gl/engine). Never set createdAt on an insert: journal_lines_same_transaction
-// compares journals.created_at with the transaction start time.
+// engine (apps/api modules/gl/engine). Never set createdXid on an insert: journal_lines_same_transaction
+// compares journals.created_xid with the current transaction id.
 // Not modelled here (SQL only): the triggers of 0521, the privileges and the tenant policy.
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  customType,
   boolean,
   char,
   check,
@@ -49,6 +50,8 @@ export const JOURNAL_TYPES = [
 ] as const;
 
 const money = (name: string) => numeric(name, { precision: 18, scale: 2 });
+/** Postgres xid8, read as a string. */
+const xid8 = customType<{ data: string }>({ dataType: () => 'xid8' });
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
 /** The chart of accounts of one entity. `effectiveTo` is exclusive. `currency` null means NPR only. */
@@ -260,6 +263,10 @@ export const journals = appSchema.table(
     /** Null for a system actor. */
     postedBy: uuid('posted_by'),
     createdAt: createdAt(),
+    /** The creating transaction (pg_current_xact_id()); journal_lines_same_transaction compares it. Not inserted. */
+    createdXid: xid8('created_xid')
+      .notNull()
+      .default(sql`pg_current_xact_id()`),
   },
   (t) => [
     unique('journals_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),

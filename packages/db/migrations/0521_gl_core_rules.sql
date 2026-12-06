@@ -166,16 +166,17 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
 AS $$
 DECLARE
-	v_created_at timestamp with time zone;
+	v_created_xid xid8;
 BEGIN
-	SELECT "created_at" INTO v_created_at FROM "app"."journals"
+	SELECT "created_xid" INTO v_created_xid FROM "app"."journals"
 	 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
 	   AND "id" = NEW."journal_id";
 	IF NOT FOUND THEN
 		RAISE EXCEPTION 'journal_lines: journal % not found in this entity', NEW."journal_id"
 			USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'journal_lines_journal_fk';
 	END IF;
-	IF v_created_at <> now() THEN
+	-- pg_current_xact_id() is the top-level transaction, so a line written after a SAVEPOINT still matches.
+	IF v_created_xid <> pg_current_xact_id() THEN
 		RAISE EXCEPTION 'journal_lines: a line is written in the transaction that creates journal %', NEW."journal_id"
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'journal_lines_same_transaction_check';
 	END IF;
