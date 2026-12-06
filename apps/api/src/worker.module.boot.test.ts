@@ -19,6 +19,8 @@ import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.
 import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
+import { PerformanceCyclesService } from './modules/performance/cycles.service';
+import { PerformanceCoreModule } from './modules/performance/performance.core.module';
 import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
@@ -257,5 +259,12 @@ describe('WorkerModule boot (DI graph)', () => {
         workerModule,
       );
     }
+  });
+
+  it('the worker loads PerformanceCoreModule, not the performance routes', () => {
+    expect(moduleRef.get(PerformanceCoreModule, { strict: false })).toBeInstanceOf(
+      PerformanceCoreModule,
+    );
+    expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
   });
 });
