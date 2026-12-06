@@ -42,8 +42,10 @@ describe('Finance registry rows (F00)', () => {
       expect(row.phase, row.id).toBe('later');
       expect(row.group, row.id).toBe('finance');
     }
+    // Shipped since: Vendor payments (F11).
+    const shipped = new Set(['finance.payments.vendor']);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
-      expect(row.ready, row.id).toBe(false);
+      expect(row.ready, row.id).toBe(shipped.has(row.id));
     for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);
     const hrefs = FINANCE_NAV_TABS.map((row) => row.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);

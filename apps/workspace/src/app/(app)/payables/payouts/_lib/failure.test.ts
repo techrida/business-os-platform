@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { ApiError } from '@/lib/api';
+
+import { payoutFailure } from './failure';
+
+vi.mock('server-only', () => ({}));
+
+const refusal = (status: number, error: Record<string, string>) =>
+  new ApiError(status, `failed with ${status}`, {
+    error: { message: 'refused', correlationId: 'corr-0001', ...error },
+  });
+
+const SELF = 'You recorded this payment, so someone else must confirm it.';
+const NOT_RECORDER = 'Only the person who recorded this payment can withdraw it.';
+
+describe('payoutFailure', () => {
+  it('words the two 403 reasons the payout API sends', () => {
+    expect(
+      payoutFailure(refusal(403, { code: 'forbidden', reason: 'separation_of_duties' })),
+    ).toEqual({ message: SELF, reload: false, definite: true, status: 403 });
+    // `not_recorder` is not one of the shared error reasons, so it is read from the raw body.
+    expect(payoutFailure(refusal(403, { code: 'forbidden', reason: 'not_recorder' }))).toEqual({
+      message: NOT_RECORDER,
+      reload: false,
+      definite: true,
+      status: 403,
+    });
+  });
+
+  it('keeps the generic permission text for a plain 403', () => {
+    expect(payoutFailure(refusal(403, { code: 'forbidden' })).message).toBe(
+      'Your roles do not include payments made.',
+    );
+  });
+
+  it('still words the codes self_verification and not_recorder', () => {
+    expect(payoutFailure(refusal(403, { code: 'self_verification' })).message).toBe(SELF);
+    expect(payoutFailure(refusal(403, { code: 'not_recorder' })).message).toBe(NOT_RECORDER);
+  });
+
+  it('words the payout codes and asks for a reload when the payout moved', () => {
+    expect(payoutFailure(refusal(409, { code: 'PAYOUT_EXCEEDS_REQUEST' })).message).toBe(
+      'The amount is more than is left to pay on this request.',
+    );
+    expect(payoutFailure(refusal(422, { code: 'sole_eligible_reason_required' })).message).toBe(
+      'Nobody else can confirm this payment. Give a reason to confirm it yourself.',
+    );
+    expect(payoutFailure(refusal(409, { code: 'invalid_transition' }))).toEqual({
+      message: 'This payment changed. Reload the page.',
+      reload: true,
+      definite: true,
+      status: 409,
+    });
+  });
+});
