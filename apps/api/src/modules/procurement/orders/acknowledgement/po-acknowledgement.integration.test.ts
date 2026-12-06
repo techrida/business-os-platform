@@ -31,6 +31,7 @@ import {
   type Harness,
   type TestVendor,
 } from './acknowledgement.test-harness';
+import { PoAcknowledgementOwnerPolicy } from './po-acknowledgement-owner.policy';
 import { PO_ACK_OWNER_TYPE } from './po-acknowledgement.rules';
 import { PoAcknowledgementService } from './po-acknowledgement.service';
 
@@ -221,6 +222,17 @@ describe('staff record', () => {
     expect(view.recordedByStaffName).not.toBeNull();
     expect(view.acknowledgedByName).toBeNull();
     expect(view.evidenceDocumentId).toBe(proof);
+  });
+
+  it('I8b a proof an answer cites can no longer be removed or replaced', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    const proof = await documentFor(h, h.scopeA, PO_ACK_OWNER_TYPE, po);
+    const spare = await documentFor(h, h.scopeA, PO_ACK_OWNER_TYPE, po);
+    await service.record(po, recordBody(proof), randomUUID());
+    const policy = new PoAcknowledgementOwnerPolicy(h.db);
+    expect(await policy.canAttach(h.scopeA, po, undefined, proof)).toBe(false);
+    expect(await policy.canAttach(h.scopeA, po, undefined, spare)).toBe(true);
+    expect(await policy.canAttach(h.scopeA, po)).toBe(true);
   });
 
   it('I9 an infected proof is 409', async () => {
