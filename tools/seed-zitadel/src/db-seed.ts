@@ -1213,7 +1213,7 @@ export async function seedKernelRows(
     let changed = await seedRolePermissions(client, scope);
     changed += await seedWorkflow(client, scope, {
       key: 'test_memo',
-      name: 'Test memo approval',
+      name: 'Memo approval',
       documentType: 'test_memo',
       spec: memoSpec,
     });
