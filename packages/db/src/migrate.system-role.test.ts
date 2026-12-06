@@ -52,7 +52,8 @@ const appliedCount = async (): Promise<number> =>
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  lock = new Client({ connectionString: testDb.adminUrl });
+  // Advisory locks are per database: both files lock in database postgres, as test-database.ts does.
+  lock = new Client({ connectionString: testDb.urlFor('test', 'test', 'postgres') });
   await lock.connect();
   await lock.query('SELECT pg_advisory_lock($1)', [SYSTEM_ROLE_LOCK]);
   admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });

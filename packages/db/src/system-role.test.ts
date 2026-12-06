@@ -67,7 +67,8 @@ async function writePolicyFolder(): Promise<string> {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  lock = new Client({ connectionString: testDb.adminUrl });
+  // Advisory locks are per database: both files lock in database postgres, as test-database.ts does.
+  lock = new Client({ connectionString: testDb.urlFor('test', 'test', 'postgres') });
   await lock.connect();
   await lock.query('SELECT pg_advisory_lock($1)', [SYSTEM_ROLE_LOCK]);
   admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
@@ -79,7 +80,8 @@ afterEach(async () => {
   await admin.query('ALTER ROLE bos_system BYPASSRLS');
   await admin.query('GRANT SELECT ON app.idp_orgs TO bos_system');
   await admin.query('REVOKE ALL ON app.customers FROM bos_system');
-  await admin.query('REVOKE INSERT ON app.outbox FROM bos_system');
+  await admin.query('REVOKE INSERT, UPDATE ON app.outbox FROM bos_system');
+  await admin.query('GRANT SELECT ON app.outbox TO bos_system');
   await admin.query('GRANT USAGE ON SCHEMA app TO bos_system');
 });
 
@@ -186,5 +188,18 @@ describe('the bos_system role', () => {
       detail: 'schema app: USAGE is missing',
     });
     expect(await probeTableExists()).toBe(false);
+  });
+
+  it('a column grant is rejected', async () => {
+    await admin.query('GRANT SELECT (id) ON app.customers TO bos_system');
+    await admin.query('GRANT UPDATE (status) ON app.outbox TO bos_system');
+    const result = await probeSystemRole(testDb.systemUrl, testDb.ownerUrl);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toEqual(
+      expect.arrayContaining([
+        { check: 'no_extra_grant', detail: 'app.customers.id: column privilege SELECT' },
+        { check: 'no_extra_grant', detail: 'app.outbox.status: column privilege UPDATE' },
+      ]),
+    );
   });
 });
