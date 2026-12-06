@@ -278,31 +278,30 @@ export class BillSubmissionsService {
       const found: InvoiceDuplicateDto[] = [
         ...bills
           .filter((b) => b.vendorId === k.vendorId && b.norm === k.norm)
-          .map(
-            (b): InvoiceDuplicateDto =>
-              b.readable
-                ? {
-                    kind: 'bill',
-                    id: b.id,
-                    number: b.number,
-                    vendorInvoiceNo: b.vendorInvoiceNo,
-                    status: b.status,
-                    amount: b.amount,
-                    currency: b.currency,
-                    at: b.at.toISOString(),
-                    readable: true,
-                  }
-                : {
-                    kind: 'bill',
-                    id: b.id,
-                    number: null,
-                    vendorInvoiceNo: b.vendorInvoiceNo,
-                    status: 'hidden',
-                    amount: null,
-                    currency: null,
-                    at: b.at.toISOString(),
-                    readable: false,
-                  },
+          .map((b): InvoiceDuplicateDto =>
+            b.readable
+              ? {
+                  kind: 'bill',
+                  id: b.id,
+                  number: b.number,
+                  vendorInvoiceNo: b.vendorInvoiceNo,
+                  status: b.status,
+                  amount: b.amount,
+                  currency: b.currency,
+                  at: b.at.toISOString(),
+                  readable: true,
+                }
+              : {
+                  kind: 'bill',
+                  id: b.id,
+                  number: null,
+                  vendorInvoiceNo: b.vendorInvoiceNo,
+                  status: 'hidden',
+                  amount: null,
+                  currency: null,
+                  at: b.at.toISOString(),
+                  readable: false,
+                },
           ),
         ...others
           .filter((o) => o.id !== k.id && o.vendorId === k.vendorId && o.norm === k.norm)

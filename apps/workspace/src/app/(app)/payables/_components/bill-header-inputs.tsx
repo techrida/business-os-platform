@@ -50,10 +50,13 @@ const searchVendors: PickSearcher = async (query, signal) => {
 /** The chosen vendor's billable orders matching the typed number, from the BFF. */
 function orderSearcher(vendorId: string): PickSearcher {
   return async (query, signal) => {
-    const res = await fetch(`/payables/order-search?${new URLSearchParams({ vendorId, q: query })}`, {
-      cache: 'no-store',
-      signal,
-    });
+    const res = await fetch(
+      `/payables/order-search?${new URLSearchParams({ vendorId, q: query })}`,
+      {
+        cache: 'no-store',
+        signal,
+      },
+    );
     if (!res.ok) throw new Error(`Order search failed with ${res.status}`);
     const body = (await res.json()) as { orders?: ComboboxOption[] };
     return body.orders ?? [];
