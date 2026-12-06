@@ -292,6 +292,14 @@ export function toVersionDto(v: VersionRow): DocumentVersionDto {
   };
 }
 
+/** Version statuses whose bytes, if any, sit in quarantine: purgeBytes deletes them there. */
+const PURGEABLE_QUARANTINE: ReadonlySet<string> = new Set([
+  'quarantined',
+  'scan_failed',
+  'infected',
+  'rejected',
+]);
+
 @Injectable()
 export class DocumentsService {
   private readonly logger = new Logger(DocumentsService.name);
@@ -786,8 +794,60 @@ export class DocumentsService {
    * file was still stored (and is now deleted), false when there was nothing left to delete (already purged).
    */
   async purgeBytes(tx: DbTransaction, scope: TxScope, documentId: string): Promise<boolean> {
-    void [tx, scope, documentId];
-    throw new Error('not implemented');
+    const s = scoped(scope);
+    // Not loadDocument: it hides removed documents, and a removed document's bytes are purged too.
+    const [doc] = await tx
+      .select({ id: documents.id, removedAt: documents.removedAt })
+      .from(documents)
+      .where(s.where(documents, eq(documents.id, documentId)))
+      .for('update')
+      .limit(1);
+    if (!doc) throw new NotFoundException({ code: 'not_found', message: 'Document not found' });
+
+    const versions = await tx
+      .select({
+        id: documentVersions.id,
+        storageKey: documentVersions.storageKey,
+        status: documentVersions.status,
+      })
+      .from(documentVersions)
+      .where(s.where(documentVersions, eq(documentVersions.documentId, documentId)))
+      .orderBy(asc(documentVersions.version));
+
+    // Deleted before the commit, unlike cleanupRemoved: a rolled-back run finds no file next time and answers false.
+    let hadClean = false;
+    for (const v of versions) {
+      if (v.status === 'clean') {
+        try {
+          const stream = await this.storage.openClean(v.storageKey);
+          stream.destroy();
+          hadClean = true;
+        } catch (error) {
+          if (!(error instanceof StoredFileNotFoundError)) throw error;
+        }
+        await this.storage.removeClean(v.storageKey);
+      } else if (PURGEABLE_QUARANTINE.has(v.status)) {
+        await this.storage.removeQuarantine(v.storageKey);
+      }
+    }
+
+    if (doc.removedAt === null) {
+      const now = new Date();
+      await tx
+        .update(documents)
+        .set({ removedAt: now, updatedAt: now })
+        .where(s.where(documents, eq(documents.id, documentId)));
+    }
+
+    if (hadClean) {
+      await this.audit.record(tx, {
+        action: 'document.purged',
+        entityType: 'document',
+        entityId: documentId,
+        meta: { versions: versions.map((v) => ({ id: v.id, status: v.status })) },
+      });
+    }
+    return hadClean;
   }
 
   // -------------------------------------------------------------------------------------- receive
