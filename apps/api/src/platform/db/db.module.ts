@@ -16,6 +16,11 @@ import type { Pool } from 'pg';
 import { CoreConfig } from '../config/config';
 import { MetricsService } from '../obs/metrics.service';
 import { type Actor, type TxOptions, type TxScope, systemActor, withTx } from './tx';
+import {
+  TenantScopeMissingError,
+  resolveTenantScope,
+  scopedBeginSql,
+} from './tenant-scope';
 import { configureTx, setTxObserver } from './tx-settings';
 
 /** The raw `pg.Pool`. Use it for health checks and anything drizzle cannot express. */
@@ -52,8 +57,39 @@ export function guardClientErrors(pool: Pool): void {
 
 /** The pool drizzle gets for DB: a bare statement runs in its own short transaction with the tenant set. */
 export function tenantScopedPool(pool: Pool): Pool {
-  void pool;
-  throw new Error('not implemented');
+  return new Proxy(pool, {
+    get(target, prop) {
+      if (prop === 'query') return (...args: unknown[]) => scopedQuery(target, args);
+      // Everything else is the real pool's, so `connect` (drizzle's transactions), `end`, `on` and the counters
+      // behave as before, and `proxy instanceof Pool` stays true, which drizzle needs to keep a transaction on one connection.
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+}
+
+async function scopedQuery(pool: Pool, args: unknown[]): Promise<unknown> {
+  const decision = resolveTenantScope();
+  if (decision.kind === 'pass') return Reflect.apply(pool.query, pool, args) as Promise<unknown>;
+  if (decision.kind === 'missing') throw new TenantScopeMissingError();
+  // Built before a connection is taken, so a bad id takes none.
+  const begin = scopedBeginSql(decision.tenantId);
+  const client = await pool.connect();
+  let failed = false;
+  try {
+    await client.query(begin);
+    const result: unknown = await Reflect.apply(client.query, client, args);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    failed = true;
+    // Unchanged, so dbBusyKindOf (busy.ts) still sees the original SQLSTATE.
+    throw error;
+  } finally {
+    // A connection that failed mid-transaction is destroyed, not reused.
+    client.release(failed);
+  }
 }
 
 /** Feeds the pool counts and every withTx's timing to /metrics, where an ObsModule is loaded. */
@@ -204,7 +240,7 @@ export class TenantRunner {
     {
       provide: DB,
       inject: [PG_POOL],
-      useFactory: (pool: Pool): Db => drizzle({ client: pool }),
+      useFactory: (pool: Pool): Db => drizzle({ client: tenantScopedPool(pool) }),
     },
     PoolLifecycle,
     DbMetrics,
