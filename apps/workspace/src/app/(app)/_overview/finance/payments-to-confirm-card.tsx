@@ -2,7 +2,6 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { StatCard } from '@/components/ui/stat-card';
-import { listPayouts } from '@/lib/api-payouts';
 
 import type { OverviewCardProps } from '../types';
 
@@ -10,6 +9,9 @@ import type { OverviewCardProps } from '../types';
 export async function PaymentsToConfirmCard(props: OverviewCardProps): Promise<ReactNode> {
   let total: number;
   try {
+    // Loaded here, not at the top: the card registry is read by client-safe code and tests, and the API client is
+    // server-only.
+    const { listPayouts } = await import('@/lib/api-payouts');
     total = (await listPayouts(props.session, { status: ['recorded'], limit: 1 })).total;
   } catch {
     return (
