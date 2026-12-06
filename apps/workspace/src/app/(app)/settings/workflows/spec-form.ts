@@ -39,8 +39,13 @@ export function headIssues(input: {
   key: string;
   documentType: string;
 }): Partial<Record<HeadField, string>> {
-  void input;
-  throw new Error('not implemented');
+  const out: Partial<Record<HeadField, string>> = {};
+  if (input.mode === 'create') {
+    if (input.name.trim() === '') out.name = 'Enter a name.';
+    if (!WORKFLOW_KEY_PATTERN.test(input.key.trim())) out.key = WORKFLOW_KEY_MESSAGE;
+  }
+  if (input.documentType.trim() === '') out.documentType = 'Choose a document type.';
+  return out;
 }
 
 /** The field of the placeholder condition a new rule gets when its document type sends no fact the builder can test. */
