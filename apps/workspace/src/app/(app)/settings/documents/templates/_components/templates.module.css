@@ -1,0 +1,6 @@
+/* Template library and editor. Shared tokens only (src/styles/tokens.css). */
+
+.library {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
