@@ -1,95 +1,170 @@
 import 'server-only';
 
-import type {
-  CreatePerformanceCycleBody,
-  CreatePerformanceTemplateBody,
-  PerformanceCycleDetailDto,
-  PerformanceCycleDto,
-  PerformanceTemplateDto,
-  PutCycleParticipantsBody,
-  SavePerformanceTemplateVersionBody,
-  UpdatePerformanceCycleBody,
+import {
+  PerformanceCycleDetailDtoSchema,
+  PerformanceCycleDtoSchema,
+  PerformanceTemplateDtoSchema,
+  type CreatePerformanceCycleBody,
+  type CreatePerformanceTemplateBody,
+  type PerformanceCycleDetailDto,
+  type PerformanceCycleDto,
+  type PerformanceTemplateDto,
+  type PutCycleParticipantsBody,
+  type SavePerformanceTemplateVersionBody,
+  type UpdatePerformanceCycleBody,
 } from '@bos/contracts';
+import { z } from 'zod';
 
+import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
 
 // The workspace's client of `/v1/performance/templates` and `/v1/performance/cycles` (P7 unit H24). H25 and H26 add
 // their review routes to this file and reuse its private helpers.
 
-export function listPerformanceTemplates(_session: Session): Promise<PerformanceTemplateDto[]> {
-  throw new Error('not implemented');
+async function send(
+  session: Session,
+  path: string,
+  init?: RequestInit,
+): Promise<{ res: Response; body: unknown }> {
+  const res = await apiFetch(session, path, init);
+  const text = await res.text();
+  let body: unknown = text || undefined;
+  try {
+    body = JSON.parse(text) as unknown;
+  } catch {
+    /* Keep a non-JSON error body as text. */
+  }
+  if (!res.ok) {
+    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
+    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
+  }
+  return { res, body };
 }
 
-export function getPerformanceTemplate(
-  _session: Session,
-  _id: string,
+async function call<T>(
+  session: Session,
+  path: string,
+  schema: z.ZodType<T>,
+  init?: RequestInit,
+): Promise<T> {
+  const { body } = await send(session, path, init);
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
+    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
+  }
+  return parsed.data;
+}
+
+const seg = encodeURIComponent;
+
+function json(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+}
+
+const TEMPLATES = '/v1/performance/templates';
+const CYCLES = '/v1/performance/cycles';
+
+export function listPerformanceTemplates(session: Session): Promise<PerformanceTemplateDto[]> {
+  return call(session, TEMPLATES, z.array(PerformanceTemplateDtoSchema));
+}
+
+/** The API has no single-template route: the list, then the one with this id. */
+export async function getPerformanceTemplate(
+  session: Session,
+  id: string,
 ): Promise<PerformanceTemplateDto | null> {
-  throw new Error('not implemented');
+  const templates = await listPerformanceTemplates(session);
+  return templates.find((t) => t.id === id) ?? null;
 }
 
 export function createPerformanceTemplate(
-  _session: Session,
-  _body: CreatePerformanceTemplateBody,
+  session: Session,
+  body: CreatePerformanceTemplateBody,
 ): Promise<PerformanceTemplateDto> {
-  throw new Error('not implemented');
+  return call(session, TEMPLATES, PerformanceTemplateDtoSchema, json('POST', body));
 }
 
 export function savePerformanceTemplateVersion(
-  _session: Session,
-  _id: string,
-  _body: SavePerformanceTemplateVersionBody,
+  session: Session,
+  id: string,
+  body: SavePerformanceTemplateVersionBody,
 ): Promise<PerformanceTemplateDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${TEMPLATES}/${seg(id)}/versions`,
+    PerformanceTemplateDtoSchema,
+    json('POST', body),
+  );
 }
 
 export function publishPerformanceTemplateVersion(
-  _session: Session,
-  _id: string,
-  _versionId: string,
-  _expectedVersion: number,
+  session: Session,
+  id: string,
+  versionId: string,
+  expectedVersion: number,
 ): Promise<PerformanceTemplateDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${TEMPLATES}/${seg(id)}/versions/${seg(versionId)}/publish`,
+    PerformanceTemplateDtoSchema,
+    json('POST', { expectedVersion }),
+  );
 }
 
-export function listPerformanceCycles(_session: Session): Promise<PerformanceCycleDto[]> {
-  throw new Error('not implemented');
+export function listPerformanceCycles(session: Session): Promise<PerformanceCycleDto[]> {
+  return call(session, CYCLES, z.array(PerformanceCycleDtoSchema));
 }
 
 export function getPerformanceCycle(
-  _session: Session,
-  _id: string,
+  session: Session,
+  id: string,
 ): Promise<PerformanceCycleDetailDto> {
-  throw new Error('not implemented');
+  return call(session, `${CYCLES}/${seg(id)}`, PerformanceCycleDetailDtoSchema);
 }
 
 export function createPerformanceCycle(
-  _session: Session,
-  _body: CreatePerformanceCycleBody,
+  session: Session,
+  body: CreatePerformanceCycleBody,
 ): Promise<PerformanceCycleDto> {
-  throw new Error('not implemented');
+  return call(session, CYCLES, PerformanceCycleDtoSchema, json('POST', body));
 }
 
 export function updatePerformanceCycle(
-  _session: Session,
-  _id: string,
-  _body: UpdatePerformanceCycleBody,
+  session: Session,
+  id: string,
+  body: UpdatePerformanceCycleBody,
 ): Promise<PerformanceCycleDto> {
-  throw new Error('not implemented');
+  return call(session, `${CYCLES}/${seg(id)}`, PerformanceCycleDtoSchema, json('PATCH', body));
 }
 
 export function putCycleParticipants(
-  _session: Session,
-  _id: string,
-  _body: PutCycleParticipantsBody,
+  session: Session,
+  id: string,
+  body: PutCycleParticipantsBody,
 ): Promise<PerformanceCycleDetailDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${CYCLES}/${seg(id)}/participants`,
+    PerformanceCycleDetailDtoSchema,
+    json('PUT', body),
+  );
 }
 
 export function movePerformanceCycle(
-  _session: Session,
-  _id: string,
-  _move: 'open' | 'advance' | 'close' | 'discard',
-  _expectedVersion: number,
+  session: Session,
+  id: string,
+  move: 'open' | 'advance' | 'close' | 'discard',
+  expectedVersion: number,
 ): Promise<PerformanceCycleDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${CYCLES}/${seg(id)}/${move}`,
+    PerformanceCycleDtoSchema,
+    json('POST', { expectedVersion }),
+  );
 }
