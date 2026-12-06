@@ -46,7 +46,7 @@ test('the warehouse person opens Stock and Movements and filters them', async ({
       await page.getByRole('link', { name: 'Movements', exact: true }).click();
       await expect(page).toHaveURL(/\/inventory\/movements(\?|$)/);
       await expect(page.getByRole('heading', { level: 1, name: 'Movements' })).toBeVisible();
-      await trigger(page, /^Type/).click();
+      await trigger(page, /type/i).click();
       await page.locator('[role="option"][data-key="receipt"]').click();
       await expect(page).toHaveURL(/[?&]movementType=receipt/);
       await page.keyboard.press('Escape');
