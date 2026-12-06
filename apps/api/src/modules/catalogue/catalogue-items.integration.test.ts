@@ -435,14 +435,19 @@ describe('items in categories', () => {
   });
 
   it('a replay shows the item with the grants the caller holds now', async () => {
+    const item = await items.create(
+      { ...serviceBody(a, 'SRV-REPLAY'), standardCost: '75.00' },
+      randomUUID(),
+    );
     const key = randomUUID();
-    const body = { ...serviceBody(a, 'SRV-REPLAY'), standardCost: '75.00' };
-    expect(await items.create(body, key)).toMatchObject({ standardCost: '75.00' });
+    const rename = { name: 'Renamed service', expectedVersion: item.version };
+    expect(await items.update(item.id, rename, key)).toMatchObject({ standardCost: '75.00' });
     current.grants = new Map([
       ['catalogue.read', 'all'],
       ['catalogue.write', 'all'],
     ]);
-    const replay = await items.create(body, key);
+    const replay = await items.update(item.id, rename, key);
+    expect(replay).toMatchObject({ id: item.id, name: 'Renamed service' });
     expect(replay).not.toHaveProperty('standardCost');
     expect(replay).not.toHaveProperty('unitCostNpr');
   });
