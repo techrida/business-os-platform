@@ -757,6 +757,19 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
     expect(config.FIELD_ENC_KEYS).toBeInstanceOf(FieldKeyring);
     expect((config.FIELD_ENC_KEYS as FieldKeyring).activeKid).toBe('k1');
   });
+
+  it('a worker without the keyring still loads, in production too', () => {
+    const { FIELD_ENC_KEYS: _drop, ...kernelWithoutKeys } = kernelProd;
+    const workerProd = {
+      DATABASE_URL: base.DATABASE_URL,
+      VALKEY_URL: base.VALKEY_URL,
+      ...kernelWithoutKeys,
+      NODE_ENV: 'production',
+      GOTENBERG_URL: 'http://pdf:3000',
+    };
+    const config = loadCoreConfig(workerProd, 'worker') as unknown as WorkerExtras;
+    expect(config.FIELD_ENC_KEYS).toBeUndefined();
+  });
 });
 
 describe('ZITADEL_HOST_HEADER (the internal route to the ZITADEL admin APIs)', () => {
