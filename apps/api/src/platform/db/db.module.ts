@@ -50,6 +50,12 @@ export function guardClientErrors(pool: Pool): void {
   });
 }
 
+/** The pool drizzle gets for DB: a bare statement runs in its own short transaction with the tenant set. */
+export function tenantScopedPool(pool: Pool): Pool {
+  void pool;
+  throw new Error('not implemented');
+}
+
 /** Feeds the pool counts and every withTx's timing to /metrics, where an ObsModule is loaded. */
 @Injectable()
 export class DbMetrics implements OnModuleInit, OnApplicationShutdown {
