@@ -150,4 +150,10 @@ describe('tenantScopedPool', () => {
     const rows = await runWithTenantScope(tenantB, () => db.select().from(scopeSample));
     expect(notes(rows)).toEqual(['row of B']);
   });
+
+  it('outside a request and outside a scope a statement still runs', async () => {
+    const db = drizzle({ client: tenantScopedPool(pool) });
+    // The policy hides both rows when no tenant is set; the statement is not refused (staging rule, X-T05).
+    expect(await db.select().from(scopeSample)).toEqual([]);
+  });
 });
