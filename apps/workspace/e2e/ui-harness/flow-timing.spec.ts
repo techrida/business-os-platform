@@ -48,7 +48,8 @@ for (const delayMs of [300, 600]) {
     const [row] = rows(process.env.BOS_QA_FLOW_TIMINGS_FILE!);
     expect(row).toMatchObject({ name: 'save', ok: true });
     expect(row!.pageMs).toBeGreaterThanOrEqual(delayMs);
-    expect(row!.pageMs).toBeLessThan(delayMs + 50);
+    // 50 ms plus 10 ms for a busy CI runner (one run read 650.08 ms): a retry poll lands 100 ms or more late.
+    expect(row!.pageMs).toBeLessThan(delayMs + 50 + 10);
   });
 }
 
