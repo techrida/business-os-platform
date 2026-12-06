@@ -58,6 +58,7 @@ need BOS_E2E_QUOTATION_REVISABLE "$(fid quotationRevisable)"
 need BOS_E2E_QUOTATION_APPROVED "$(fid quotationApproved)"
 echo "BOS_E2E_QUOTATION_CONTACT=customer@dev.bos.test" >> "$out"
 need PORTAL_E2E_SENT_ID "$(versions_of "$(fid quotationPortalSent)")"
+need PORTAL_E2E_PO_SENT_ID "$(versions_of "$(fid quotationPortalPoSent)")"
 need PORTAL_E2E_FOREIGN_ID "$(versions_of "$(fid quotationDraft)")"
 
 # The draft payment request of e2e/p4/qa-fixtures-payables.spec.ts (verified vendor account, approved and posted bill).
@@ -70,6 +71,7 @@ echo "BOS_E2E_P4_EXIT_WORKSPACE_URL=https://app.localhost" >> "$out"
 need BOS_E2E_P4_EXIT_VENDOR_IDS "$(q "select string_agg(v.id::text, ',' order by p.code) from app.vendors v join app.parties p on p.id = v.id where v.status = 'approved' and p.code in ('VEND-DEV', 'VEND-DEV2', 'VEND-IN-DEV') having count(*) = 3")"
 need BOS_E2E_P4_EXIT_PR_ID "$(fid p4ExitPr)"
 need BOS_E2E_P4_EXIT_RFQ_ID "$(fid p4ExitRfq)"
+need BOS_E2E_COMPARE_RFQ_ID "$(fid p4ExitRfq)"
 need BOS_E2E_P4_EXIT_PO_ID "$(fid p4ExitPo)"
 need BOS_E2E_P4_EXIT_RECEIPT_ID "$(fid p4ExitReceipt)"
 need BOS_E2E_P4_EXIT_BILL_ID "$(fid p4ExitBill)"
@@ -87,5 +89,6 @@ need_file() {
 need_file PORTAL_E2E_CUSTOMER_USER_STATE "$PWD/.dev/portal-customer.json"
 need_file PORTAL_E2E_CUSTOMER_ADMIN_STATE "$PWD/.dev/portal-customer-admin.json"
 need_file PORTAL_E2E_FOREIGN_CUSTOMER_STATE "$PWD/.dev/portal-foreign-customer.json"
+need_file PORTAL_E2E_VENDOR_STATE "$PWD/.dev/portal-vendor.json"
 p5fid() { node -p "require('./.dev/p5-fixture-ids.json')['$1'] || ''"; }
 need BOS_E2E_P5_PROJECT_ID "$(p5fid projectId)"

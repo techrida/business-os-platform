@@ -80,6 +80,9 @@ export interface BuilderValues {
   assumptions: string;
   exclusions: string;
   termsAndConditions: string;
+  /** C09: the "Non-standard terms" tick and what is different. */
+  nonStandardTerms: boolean;
+  nonStandardTermsNote: string;
   deliveryTimeline: string;
   /** P7 C22: a T&M quotation keeps no milestones; its order bills approved hours up to the total. */
   billingMode: BuilderBillingMode;
@@ -106,6 +109,8 @@ export function emptyValues(
     assumptions: '',
     exclusions: '',
     termsAndConditions: '',
+    nonStandardTerms: false,
+    nonStandardTermsNote: '',
     deliveryTimeline: '',
     billingMode: 'schedule',
     discountMode: 'none',
@@ -354,6 +359,8 @@ export function toContent(
     assumptions: opt(v.assumptions) ?? blank,
     exclusions: opt(v.exclusions) ?? blank,
     termsAndConditions: opt(v.termsAndConditions) ?? blank,
+    nonStandardTerms: v.nonStandardTerms,
+    nonStandardTermsNote: v.nonStandardTerms ? (opt(v.nonStandardTermsNote) ?? blank) : blank,
     deliveryTimeline: opt(v.deliveryTimeline) ?? blank,
     billingMode: v.billingMode,
     paymentTermId: opt(v.paymentTermId) ?? blank,
@@ -403,6 +410,8 @@ export interface VersionLike {
   assumptions: string | null;
   exclusions: string | null;
   termsAndConditions: string | null;
+  nonStandardTerms?: boolean | undefined;
+  nonStandardTermsNote?: string | null | undefined;
   deliveryTimeline: string | null;
   billingMode?: SalesOrderBillingMode | undefined;
   discount: { mode: 'pct' | 'amount'; value: string } | null;
@@ -436,6 +445,8 @@ export function valuesFromVersion(d: VersionLike): BuilderValues {
     assumptions: d.assumptions ?? '',
     exclusions: d.exclusions ?? '',
     termsAndConditions: d.termsAndConditions ?? '',
+    nonStandardTerms: d.nonStandardTerms ?? false,
+    nonStandardTermsNote: d.nonStandardTermsNote ?? '',
     deliveryTimeline: d.deliveryTimeline ?? '',
     billingMode: d.billingMode === 'time_material' ? 'time_material' : 'schedule',
     discountMode: d.discount?.mode ?? 'none',

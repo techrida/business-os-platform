@@ -19,6 +19,7 @@ import {
   type Permission,
   type QuotationVersionDto,
   type SubmitQuotationBody,
+  TermsDeviationSchema,
 } from '@bos/contracts';
 import {
   customers,
@@ -46,9 +47,10 @@ import { type ResourceRef } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
-import { SettingsService } from '../../../platform/settings/settings.service';
+import { readSetting, SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { defaultScheduleFor } from '../../sales-orders/rules';
 import { versionVisibleTo } from '../drafting/cost-visibility';
 import { paymentScheduleAmounts } from '../drafting/payment-schedule';
 import {
@@ -63,11 +65,18 @@ import { quotationRef } from '../preview/quotation-preview.service';
 import { PricingService } from '../pricing/pricing.service';
 import type { PricedVersion, PricingInput } from '../pricing/pricing.types';
 import {
+  detectTermsDeviation,
+  keepDetectedAt,
+  termPresetTextsOf,
+} from '../pricing/terms-deviation';
+import { assertNonStandardNote, readCustomerPaymentTermId } from '../pricing/terms-facts';
+import {
   buildApprovalSnapshot,
   contentSha256,
   materialFieldsOf,
   snapshotSha256,
 } from './quotation-approval-snapshot';
+import { paymentTermSnapshotOf } from './payment-term-snapshot';
 import { QuotationSubmitCaller } from './quotation-submit.caller';
 import { QUOTATION_VERSION_DOCUMENT_TYPE } from './quotation-version.subject';
 
@@ -173,7 +182,7 @@ export function assertNoZeroInstalment(
   totals: { total: string; amountNpr: string },
   currency: string,
   paymentSchedule: unknown,
-  /** The company's default schedule (`sales.default_schedule`): what an order bills on when the quotation has none. */
+  /** The company's default schedule for the sale kind (`defaultScheduleFor`): what an order bills on when the quotation has none. */
   fallbackSchedule: readonly { label: string; percent: string }[] = [],
 ): void {
   const own = PaymentMilestoneSchema.array().parse(paymentSchedule);
@@ -448,9 +457,32 @@ export class QuotationSubmitService {
       priced.columns,
       version.currency,
       version.paymentSchedule,
-      await this.settings.get(scope, 'sales.default_schedule'),
+      defaultScheduleFor(
+        await this.settings.get(scope, 'sales.default_schedule_by_kind'),
+        quotation.supplyType,
+      ),
     );
-    const facts = approvalFactsOf(priced.facts);
+    const deviation = keepDetectedAt(
+      TermsDeviationSchema.nullable().parse(version.termsDeviation),
+      detectTermsDeviation({
+        paymentTermId: version.paymentTermId,
+        customerPaymentTermId: await readCustomerPaymentTermId(
+          tx,
+          scope,
+          quotation.customerPartyId,
+        ),
+        termsText: version.termsAndConditions ?? '',
+        termPresetTexts: termPresetTextsOf(
+          (await readSetting(tx, scope, 'quotation.term_presets')).value,
+        ),
+        now: i.now,
+      }),
+    );
+    assertNonStandardNote(version.nonStandardTerms, version.nonStandardTermsNote);
+    const facts = approvalFactsOf(priced.facts, {
+      nonStandardTerms: version.nonStandardTerms,
+      termsDeviation: deviation,
+    });
     const ownerUserId = quotation.ownerUserId ?? callerUserId;
     const sodUserIds = [...new Set([ownerUserId, callerUserId])];
 
@@ -494,8 +526,10 @@ export class QuotationSubmitService {
     // The content hash is taken from the rows as Postgres returns them, at full column scale (fx_rate '1.000000',
     // quantity and rates '8.0000'), because the subject's onDecided recomputes it from those rows; the in-memory
     // priced strings may be written at a shorter scale and would hash differently.
+    // The deviation is written here, while the version is still draft or returned (0860's trigger freezes it after).
     const repriced = await updateVersioned(tx, quotationVersions, version.id, i.expectedVersion, {
       ...priced.columns,
+      termsDeviation: deviation,
       updatedAt: i.now,
     });
     const classified = preserveLineClassification(priced.lines, storedLines);
@@ -507,11 +541,17 @@ export class QuotationSubmitService {
       customerName,
       quotationNumber: quotation.number,
       revisionNo: version.revisionNo,
+      terms: {
+        nonStandardTerms: version.nonStandardTerms,
+        nonStandardTermsNote: version.nonStandardTermsNote,
+        termsDeviation: deviation,
+      },
     });
     const snapshotHash = snapshotSha256(snapshot);
 
     // One statement moves the status and writes both hashes with the FX snapshot and NPR amounts (S2's
     // quotation_versions_snapshot_check); the priced values are the read-back ones, so nothing material changes.
+    const termSnapshot = await paymentTermSnapshotOf(tx, scope, version.paymentTermId);
     const submitted = await updateVersioned(tx, quotationVersions, version.id, repriced.version, {
       status: 'submitted',
       fxRate: repriced.fxRate,
@@ -521,6 +561,7 @@ export class QuotationSubmitService {
       nprTaxableAmount: repriced.nprTaxableAmount,
       contentSha256: contentHash,
       snapshotSha256: snapshotHash,
+      paymentTermSnapshot: termSnapshot,
       submittedAt: i.now,
       updatedAt: i.now,
     });

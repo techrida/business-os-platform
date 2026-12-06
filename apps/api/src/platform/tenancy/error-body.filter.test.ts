@@ -66,6 +66,12 @@ function filter(
 }
 
 describe('ErrorBodyFilter', () => {
+  it('labels every error body as JSON, even when the route already set another Content-Type', () => {
+    // POST /v1/document-templates/preview sets application/pdf before @Can runs in the tenancy interceptor; Express's
+    // res.json keeps a Content-Type that is already set, so the 403 body went out as a PDF that no client parsed.
+    const out = filter(new ForbiddenException({ code: 'forbidden', message: 'No' }));
+    expect(out.headers['Content-Type']).toBe('application/json; charset=utf-8');
+  });
   it.each([
     ['pm_only', pmOnly],
     ['not_assignee', notAssignee],

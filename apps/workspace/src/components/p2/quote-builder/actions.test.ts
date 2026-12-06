@@ -187,7 +187,9 @@ describe('previewQuoteAction', () => {
     const res = await previewQuoteAction({ ...ref, values: values() });
     expect(res.ok).toBe(true);
     const body = api.previewVersion.mock.calls[0]?.[3] as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(['currency', 'lines']);
+    // C09: the tick goes with every preview, so an unsaved change to it reaches the route.
+    expect(Object.keys(body).sort()).toEqual(['currency', 'lines', 'nonStandardTerms']);
+    expect(body.nonStandardTerms).toBe(false);
   });
 
   it('reports incomplete lines without calling the API', async () => {

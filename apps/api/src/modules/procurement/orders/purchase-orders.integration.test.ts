@@ -173,7 +173,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -958,6 +958,100 @@ describe('review of an emergency purchase after receipt (F1-Q41)', () => {
 
 // ---------------------------------------------------------------------------------------- versions
 
+describe('terms and conditions, and the remaining value (S04)', () => {
+  const termsOfVersion = async (poId: string, version: number) => {
+    const v = (await service.versions(poId)).find((x) => x.version === version);
+    return (v?.snapshot as { purchaseOrder?: { termsText?: unknown } } | undefined)?.purchaseOrder
+      ?.termsText;
+  };
+
+  it('issues with the terms given and freezes them in version 1', async () => {
+    const po = await draftPo();
+    await service.issue(po.id, randomUUID(), { termsText: '  Deliver to Teku.  ' });
+    expect((await service.get(po.id)).termsText).toBe('Deliver to Teku.');
+    expect(await termsOfVersion(po.id, 1)).toBe('Deliver to Teku.');
+  });
+
+  it('prefills a draft with the default terms and issues with them', async () => {
+    const withDefaults = new PurchaseOrdersService(
+      db,
+      approvals,
+      audit,
+      caller,
+      () => now,
+      undefined,
+      undefined,
+      new NumberingService(),
+      undefined,
+      {
+        get: (_s: TxScope, k: string) =>
+          Promise.resolve(k === 'procurement.po_default_terms' ? 'Standard terms' : undefined),
+      } as never,
+    );
+    const draft = await draftPo();
+    expect((await withDefaults.get(draft.id)).termsText).toBe('Standard terms');
+    await withDefaults.issue(draft.id, randomUUID());
+    expect(await termsOfVersion(draft.id, 1)).toBe('Standard terms');
+    const other = await draftPo();
+    expect((await service.get(other.id)).termsText).toBeNull();
+  });
+
+  it('sends a change of the terms text alone for approval and writes it on approval', async () => {
+    const po = await issued();
+    const r = await service.amend(
+      po.id,
+      { reason, lines: [], termsText: 'New terms' },
+      randomUUID(),
+    );
+    expect(r.outcome).toBe('pending_approval');
+    expect((await approvals.get(r.approvalRequestId!)).snapshot).toMatchObject({
+      approvalReasons: ['terms_text_change'],
+    });
+    await decide(U.acct, 'accountant', r.approvalRequestId!);
+    await decide(U.fin, 'finance', r.approvalRequestId!);
+    expect(await service.get(po.id)).toMatchObject({ currentVersion: 2, termsText: 'New terms' });
+    expect(await termsOfVersion(po.id, 2)).toBe('New terms');
+
+    const same = await httpErrorOf(
+      service.amend(po.id, { reason, lines: [], termsText: 'New terms' }, randomUUID()),
+    );
+    expect(same.getStatus()).toBe(422);
+    expect(codeOf(same)).toBe('PO_AMENDMENT_INVALID');
+  });
+
+  it('keeps the terms when an amendment does not name them', async () => {
+    const po = await draftPo();
+    await service.issue(po.id, randomUUID(), { termsText: 'Keep me' });
+    const r = await service.amend(
+      po.id,
+      { reason, lines: [{ poLineId: po.lineId, unitPrice: '70000.00' }] },
+      randomUUID(),
+    );
+    expect(r.outcome).toBe('applied');
+    expect(await termsOfVersion(po.id, 2)).toBe('Keep me');
+  });
+
+  it('shows the remaining value after a part receipt and after a short-close', async () => {
+    const po = await issued({ quantity: '5', unitPrice: '100.00' });
+    expect((await service.get(po.id)).remaining).toEqual({
+      currency: 'NPR',
+      orderedTotal: '565.00',
+      receivedValue: '0.00',
+      remainingValue: '565.00',
+    });
+    await receive(po, '2');
+    expect((await service.get(po.id)).remaining).toMatchObject({
+      receivedValue: '226.00',
+      remainingValue: '339.00',
+    });
+    await service.shortClose(po.id, { reason: 'Vendor out of stock' }, randomUUID());
+    expect((await service.get(po.id)).remaining).toMatchObject({
+      receivedValue: '226.00',
+      remainingValue: '0.00',
+    });
+  });
+});
+
 describe('versions are immutable', () => {
   it('refuses UPDATE and DELETE of a version row', async () => {
     const po = await issued();
@@ -1552,16 +1646,16 @@ describe("names on an amendment's approval (U18 #3)", () => {
 // ---------------------------------------------------------------------------------------- render on commit (S3)
 
 describe('render on commit (S3): each new version enqueues its render once it commits', () => {
-  it('issue enqueues one purchase-order.render.one job for version 1, keyed by the order and version', async () => {
+  it('issue enqueues one document.render.one job for version 1, keyed by the order and version', async () => {
     const po = await draftPo();
     renderQueue.add.mockClear();
     await service.issue(po.id, randomUUID());
     expect(renderQueue.add).toHaveBeenCalledTimes(1);
     expect(renderQueue.add).toHaveBeenCalledWith(
-      'purchase-order.render.one',
-      { ...scopeA, id: po.id },
+      'document.render.one',
+      { kind: 'purchase_order', ...scopeA, id: po.id },
       {
-        jobId: `purchase-order.render.one-${po.id}-v1`,
+        jobId: `document.render.one-${po.id}-v1`,
         removeOnComplete: true,
         removeOnFail: true,
       },
@@ -1576,7 +1670,7 @@ describe('render on commit (S3): each new version enqueues its render once it co
       { reason, lines: [{ poLineId: po.lineId, unitPrice: '71681.42' }] },
       randomUUID(),
     );
-    expect(renderJobIds()).toEqual([`purchase-order.render.one-${po.id}-v2`]);
+    expect(renderJobIds()).toEqual([`document.render.one-${po.id}-v2`]);
   });
 
   it('an amendment waiting for approval enqueues nothing until the last approval commits', async () => {
@@ -1592,7 +1686,7 @@ describe('render on commit (S3): each new version enqueues its render once it co
     await decide(U.fin, 'finance', requestId);
     expect(renderJobIds()).toEqual([]);
     await decide(U.mgmt, 'management', requestId);
-    expect(renderJobIds()).toEqual([`purchase-order.render.one-${po.id}-v2`]);
+    expect(renderJobIds()).toEqual([`document.render.one-${po.id}-v2`]);
   });
 
   it('a rejected amendment enqueues nothing', async () => {

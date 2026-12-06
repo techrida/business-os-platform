@@ -124,6 +124,10 @@ export const QUOTATION_VERSION_MATERIAL_COLUMNS = [
   'content_sha256',
   'snapshot_sha256',
   'revision_reason',
+  // C09 (0860): frozen by quotation_versions_terms_facts_guard, hashed from calc_version 2.
+  'non_standard_terms',
+  'non_standard_terms_note',
+  'terms_deviation',
 ] as const;
 /** quotation_versions columns that stay updatable after submit: status, timestamps, reasons, links, rendering. */
 export const QUOTATION_VERSION_UPDATABLE_COLUMNS = [
@@ -137,6 +141,7 @@ export const QUOTATION_VERSION_UPDATABLE_COLUMNS = [
   'document_style',
   'billing_mode',
   'template_snapshot',
+  'payment_term_snapshot',
   'superseded_by_version_id',
   'cancel_reason',
   'submitted_at',
@@ -392,8 +397,16 @@ export const quotationVersions = appSchema.table(
      * render job at the first render and never changed after (quotation_versions_document_style_guard, 0046).
      */
     documentStyle: jsonb('document_style'),
+    /** C09 (0860): the author ticked "Non-standard terms". Material from calc_version 2. */
+    nonStandardTerms: boolean('non_standard_terms').notNull().default(false),
+    /** C09 (0860): "What is different"; required when nonStandardTerms is true. */
+    nonStandardTermsNote: text('non_standard_terms_note'),
+    /** C09 (0860): the TermsDeviation of @bos/contracts the server detected, or null. */
+    termsDeviation: jsonb('terms_deviation'),
     /** The TemplateSnapshot of @bos/contracts, captured with document_style at the first render (0865). */
     templateSnapshot: jsonb('template_snapshot'),
+    /** The payment term as it was at submit (PaymentTermSnapshot of @bos/contracts), frozen after (0871). */
+    paymentTermSnapshot: jsonb('payment_term_snapshot'),
     /** P7 C22: schedule, time_material or recurring; frozen once the version leaves draft (0880 trigger). */
     billingMode: text('billing_mode').$type<SalesOrderBillingMode>().notNull().default('schedule'),
     supersedesVersionId: uuid('supersedes_version_id'),
@@ -579,12 +592,24 @@ export const quotationVersions = appSchema.table(
       sql`${t.documentStyle} IS NULL OR jsonb_typeof(${t.documentStyle}) = 'object'`,
     ),
     check(
+      'quotation_versions_non_standard_terms_note_check',
+      sql`NOT ${t.nonStandardTerms} OR btrim(coalesce(${t.nonStandardTermsNote}, '')) <> ''`,
+    ),
+    check(
+      'quotation_versions_terms_deviation_check',
+      sql`${t.termsDeviation} IS NULL OR jsonb_typeof(${t.termsDeviation}) = 'object'`,
+    ),
+    check(
       'quotation_versions_billing_mode_check',
       sql`${t.billingMode} in ('schedule', 'time_material', 'recurring')`,
     ),
     check(
       'quotation_versions_template_snapshot_check',
       sql`${t.templateSnapshot} IS NULL OR jsonb_typeof(${t.templateSnapshot}) = 'object'`,
+    ),
+    check(
+      'quotation_versions_payment_term_snapshot_check',
+      sql`${t.paymentTermSnapshot} IS NULL OR jsonb_typeof(${t.paymentTermSnapshot}) = 'object'`,
     ),
     check('quotation_versions_version_check', sql`${t.version} >= 1`),
   ],
@@ -901,6 +926,76 @@ export const quotationEvidenceConfirmations = appSchema.table(
     ),
   ],
 );
+
+/**
+ * The evidence files a customer uploaded in the portal for a quotation version (migration 0890, C28): one row per
+ * file, with the kind the customer chose, its number and its date. Append-only. The sales order's confirm files each
+ * document under this kind.
+ */
+export const quotationEvidenceFiles = appSchema.table(
+  'quotation_evidence_files',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    organizationId: uuid('organization_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    kind: text('kind', { enum: QUOTATION_EVIDENCE_KINDS }).notNull(),
+    reference: text('reference'),
+    evidenceDate: date('evidence_date', { mode: 'string' }),
+    uploadedBy: uuid('uploaded_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('quotation_evidence_files_tenant_id_unique').on(t.tenantId, t.id),
+    unique('quotation_evidence_files_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('quotation_evidence_files_tenant_version_document_unique').on(
+      t.tenantId,
+      t.versionId,
+      t.documentId,
+    ),
+    foreignKey({
+      name: 'quotation_evidence_files_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'quotation_evidence_files_version_fk',
+      columns: [t.tenantId, t.organizationId, t.versionId],
+      foreignColumns: [
+        quotationVersions.tenantId,
+        quotationVersions.organizationId,
+        quotationVersions.id,
+      ],
+    }),
+    foreignKey({
+      name: 'quotation_evidence_files_document_fk',
+      columns: [t.tenantId, t.organizationId, t.documentId],
+      foreignColumns: [documents.tenantId, documents.organizationId, documents.id],
+    }),
+    foreignKey({
+      name: 'quotation_evidence_files_uploaded_by_user_fk',
+      columns: [t.tenantId, t.uploadedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check(
+      'quotation_evidence_files_kind_check',
+      sql`${t.kind} IN ('contract', 'purchase_order', 'signed_quote')`,
+    ),
+    check(
+      'quotation_evidence_files_reference_check',
+      sql`${t.reference} IS NULL OR (btrim(${t.reference}) <> '' AND char_length(${t.reference}) <= 80)`,
+    ),
+    index('quotation_evidence_files_tenant_org_version_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.versionId,
+    ),
+  ],
+);
+
 /** Every status change of a version. Append-only. `actorId` null = the system. */
 export const quotationStatusHistory = appSchema.table(
   'quotation_status_history',

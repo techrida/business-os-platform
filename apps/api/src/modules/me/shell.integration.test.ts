@@ -82,7 +82,7 @@ async function setDisplayName(t: Tenant, displayName: string): Promise<void> {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
   db = drizzle({ client: appPool });
   settings = new SettingsService(db);
   controller = new ShellController(db, settings);

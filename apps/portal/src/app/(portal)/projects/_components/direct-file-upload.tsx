@@ -19,6 +19,8 @@ export interface UploadedFileItem {
 
 interface Props {
   projectId: string;
+  /** Where the scan state of a file is read (default: this project's uploads). */
+  statusBase?: string;
   endpoint: string;
   label: string;
   optional?: boolean;
@@ -114,6 +116,7 @@ function fileProblem(file: File, accept?: string): string | null {
 
 export function DirectFileUpload({
   projectId,
+  statusBase,
   endpoint,
   label,
   optional = false,
@@ -157,7 +160,8 @@ export function DirectFileUpload({
       polls.current.delete(id);
     }
     async function watch(documentId: string, signal: AbortSignal) {
-      const url = `/api/projects/${encodeURIComponent(projectId)}/uploads/${encodeURIComponent(documentId)}`;
+      const base = statusBase ?? `/api/projects/${encodeURIComponent(projectId)}/uploads`;
+      const url = `${base}/${encodeURIComponent(documentId)}`;
       const deadline = Date.now() + POLL_FOR_MS;
       for (let attempt = 0; ; attempt++) {
         await pause(POLL_PAUSES_MS[attempt] ?? POLL_EVERY_MS, signal);
@@ -185,7 +189,7 @@ export function DirectFileUpload({
       polls.current.set(id, poll);
       void watch(id, poll.signal);
     }
-  }, [waiting, projectId, round]);
+  }, [waiting, projectId, statusBase, round]);
   useEffect(() => {
     const running = polls.current;
     return () => {

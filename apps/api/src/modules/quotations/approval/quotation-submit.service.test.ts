@@ -45,6 +45,15 @@ vi.mock('../../../platform/db/idempotency', () => ({
   withIdempotency: vi.fn(),
   updateVersioned: vi.fn(),
 }));
+// C09: the terms-deviation reads go to the database; here the customer has no agreed term and no saved sets exist.
+vi.mock('../pricing/terms-facts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../pricing/terms-facts')>()),
+  readCustomerPaymentTermId: vi.fn(() => Promise.resolve(null)),
+}));
+vi.mock('../../../platform/settings/settings.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/settings/settings.service')>()),
+  readSetting: vi.fn(() => Promise.resolve({ value: [] })),
+}));
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TENANT = id(1);
@@ -58,6 +67,16 @@ const CALLER = id(51);
 const REQUEST = id(60);
 const NOW = new Date('2026-11-09T06:00:00.000Z');
 const T0 = new Date('2026-11-01T08:00:00.000Z');
+/** The routing facts of the fixture: no line is costed, so the margin is unknown (C09). */
+const FACTS = {
+  amountNpr: '1039.60',
+  effectiveDiscountPct: '8',
+  discountApprovalRequired: false,
+  discountAmountNpr: '80.00',
+  marginPct: null,
+  marginKnown: false,
+  nonStandardTerms: false,
+};
 const SCOPE = { tenantId: TENANT, organizationId: ORG };
 const ACTOR = { kind: 'user' as const, id: CALLER };
 
@@ -104,8 +123,12 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   renderedSha256: null,
   renderState: 'none',
   documentStyle: null,
+  nonStandardTerms: false,
+  nonStandardTermsNote: null,
+  termsDeviation: null,
   templateSnapshot: null,
   billingMode: 'schedule',
+  paymentTermSnapshot: null,
   renderAttempts: 0,
   supersedesVersionId: null,
   supersededByVersionId: null,
@@ -340,12 +363,10 @@ describe('QuotationSubmitService.submit', () => {
       status: 422,
       response: { code: 'NO_ELIGIBLE_APPROVER' },
     });
-    expect(approvals.preview).toHaveBeenCalledWith(
-      SCOPE,
-      'quotation_version',
-      { amountNpr: '1039.60', effectiveDiscountPct: '8', discountApprovalRequired: false },
-      [OWNER, CALLER],
-    );
+    expect(approvals.preview).toHaveBeenCalledWith(SCOPE, 'quotation_version', FACTS, [
+      OWNER,
+      CALLER,
+    ]);
     expect(updateVersioned).not.toHaveBeenCalled();
     expect(store.replacePriced).not.toHaveBeenCalled();
     expect(store.appendHistory).not.toHaveBeenCalled();
@@ -409,6 +430,7 @@ describe('QuotationSubmitService.submit', () => {
       customerName: 'Himal Traders Pvt Ltd',
       quotationNumber: 'QT-2082/83-00042',
       revisionNo: 1,
+      terms: { nonStandardTerms: false, nonStandardTermsNote: null, termsDeviation: null },
     });
     expect(input).toEqual({
       documentType: 'quotation_version',
@@ -416,7 +438,7 @@ describe('QuotationSubmitService.submit', () => {
       documentNumber: 'QT-2082/83-00042',
       title: 'Quotation QT-2082/83-00042 revision 1',
       snapshot,
-      facts: { amountNpr: '1039.60', effectiveDiscountPct: '8', discountApprovalRequired: false },
+      facts: FACTS,
       requesterUserId: OWNER,
       submittedByUserId: CALLER,
       sodUserIds: [OWNER, CALLER],

@@ -102,6 +102,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import { creditPosition, overrideCovers } from '../opportunities/credit-hold';
 import { missingEvidence } from '../quotations/outcome/evidence-policy';
 import { readEvidenceState } from '../quotations/outcome/evidence-state';
+import { readPortalEvidenceFiles } from '../quotations/outcome/portal-evidence-files';
 import {
   applyChangeRequestAmendment,
   type ChangeRequestAmendmentInput,
@@ -559,6 +560,8 @@ export class SalesOrdersService {
       kinds: acceptedKinds,
       documentIds: acceptedDocuments,
     } = await this.assertEvidenceReady(tx, scope, version.id);
+    const portalFiles = await readPortalEvidenceFiles(tx, scope, version.id);
+    const portalKinds = new Map(portalFiles.map((f) => [f.documentId, f.kind]));
     const documentIds = await this.evidenceDocuments(
       tx,
       scope,
@@ -566,6 +569,7 @@ export class SalesOrdersService {
       acceptedDocuments,
       live?.id ?? null,
       version.id,
+      [...portalKinds.keys()],
     );
 
     const now = this.clock();
@@ -591,15 +595,15 @@ export class SalesOrdersService {
     ]);
 
     if (documentIds.length > 0) {
-      // The accepted evidence says which kinds exist, not which file is which: every file is filed under the first
-      // kind the policy asks for that the acceptance carries (else the first kind it carries).
+      // Each file the customer uploaded in the portal goes under the kind they chose (0890, C28); any other file under
+      // the first kind the policy asks for that the acceptance carries (else the first kind it carries).
       const kind = this.kindToFileUnder(policy, acceptedKinds);
       await tx.insert(salesOrderEvidence).values(
         documentIds.map((documentId) => ({
           tenantId: scope.tenantId,
           organizationId: scope.organizationId,
           salesOrderId: orderId,
-          evidenceKind: kind,
+          evidenceKind: portalKinds.get(documentId) ?? kind,
           documentId,
           createdBy: userId,
         })),
@@ -1139,6 +1143,7 @@ export class SalesOrdersService {
    * ones recorded with the acceptance that are still live. Distinct, in order. Mark billable takes what the order
    * filed, so a file uploaded as the evidence of another record is never filed here: named, it is 422; recorded with
    * the acceptance, it is left out. `orderId` is the order being confirmed, when it already exists as a draft.
+   * Files the customer uploaded in the portal for this version (0890) are kept too: they are this version's evidence.
    */
   private async evidenceDocuments(
     tx: DbTransaction,
@@ -1147,13 +1152,14 @@ export class SalesOrdersService {
     accepted: readonly string[],
     orderId: string | null,
     versionId: string,
+    portalOfVersion: readonly string[],
   ): Promise<string[]> {
     const namedIds = [...new Set(named)];
     // FU7: a file named at confirm is evidence uploaded to this quotation version through its evidence route (live,
     // not infected, bytes recorded). Any other file, of another version, record, entity or kind, is refused alike.
     for (const id of namedIds) await assertEvidenceDocument(tx, scope, id, versionId);
     const acceptedIds = [...new Set(accepted)].filter((id) => !namedIds.includes(id));
-    const live = await this.liveDocuments(tx, scope, acceptedIds, orderId);
+    const live = await this.liveDocuments(tx, scope, acceptedIds, orderId, portalOfVersion);
     // A file that passed the acceptance while still scanning may have been found infected since (TR-Q12e).
     await assertNotInfected(tx, scope, [...live]);
     return [...namedIds, ...acceptedIds.filter((id) => live.has(id))];
@@ -1165,6 +1171,7 @@ export class SalesOrdersService {
     scope: TxScope,
     ids: readonly string[],
     exceptForeignEvidenceOf?: string | null,
+    alsoEvidenceIds: readonly string[] = [],
   ): Promise<Set<string>> {
     if (ids.length === 0) return new Set();
     const rows = await tx
@@ -1182,7 +1189,8 @@ export class SalesOrdersService {
           (r) =>
             exceptForeignEvidenceOf === undefined ||
             r.ownerType !== EVIDENCE_OWNER_TYPE ||
-            r.ownerId === exceptForeignEvidenceOf,
+            r.ownerId === exceptForeignEvidenceOf ||
+            alsoEvidenceIds.includes(r.id),
         )
         .map((r) => r.id),
     );

@@ -19,6 +19,7 @@ import {
   PortalQuotationListItemSchema,
   type Currency,
   type CustomerQuotationView,
+  type EvidenceKind,
   type PortalDisplay,
   type PortalQuotationListItem,
 } from '@bos/contracts';
@@ -270,6 +271,10 @@ export class PortalService {
       source.version.status === 'accepted'
         ? await this.afterAcceptance(p, scope, versionId)
         : undefined;
+    const evidence =
+      source.version.status === 'sent' || source.version.status === 'accepted'
+        ? await this.evidenceOf(p, scope, versionId, source.version.status, afterAcceptance)
+        : undefined;
     const pdf = await this.pdfState(scope, { ...source.version, renderAttempts });
     try {
       const view = toCustomerQuotationView(
@@ -282,7 +287,11 @@ export class PortalService {
         },
         { purpose: 'portal' },
       );
-      return afterAcceptance === undefined ? view : { ...view, afterAcceptance };
+      return {
+        ...view,
+        ...(afterAcceptance === undefined ? {} : { afterAcceptance }),
+        ...(evidence ?? {}),
+      };
     } catch (error) {
       if (error instanceof QuotationNotCustomerVisibleError) throw notFound();
       throw error;
@@ -305,6 +314,36 @@ export class PortalService {
     if (status === 'confirmed') return { status, needs: [] };
     const policy = await this.settings.get(scope, 'sales.evidence_policy');
     return { status, needs: missingEvidence(policy, acceptance.evidenceKinds) };
+  }
+
+  /** C28: what the policy still needs from the customer and what they uploaded (portal reads only). */
+  private async evidenceOf(
+    p: Principal,
+    scope: TxScope,
+    versionId: string,
+    status: 'sent' | 'accepted',
+    after: CustomerQuotationView['afterAcceptance'],
+  ): Promise<
+    Pick<CustomerQuotationView, 'evidenceNeeded' | 'evidenceUploaded' | 'contractToSign'>
+  > {
+    const files = await this.store.loadEvidenceFiles(p, versionId);
+    let evidenceNeeded: EvidenceKind[] = [];
+    if (status === 'sent') {
+      evidenceNeeded = missingEvidence(await this.settings.get(scope, 'sales.evidence_policy'), [
+        'signed_quote',
+      ]);
+    } else if (after?.status === 'pending') {
+      evidenceNeeded = after.needs.filter((k) => !files.some((f) => f.kind === k));
+    }
+    return {
+      evidenceNeeded,
+      evidenceUploaded: files.map((f) => ({
+        kind: f.kind,
+        reference: f.reference,
+        confirmed: after?.status === 'confirmed',
+      })),
+      contractToSign: null,
+    };
   }
 
   /**

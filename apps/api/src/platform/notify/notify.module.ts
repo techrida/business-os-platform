@@ -6,6 +6,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../audit/audit.module';
+import { BadgeStreamService } from './badge-stream.service';
 import { BounceController } from './bounce.controller';
 import { BounceService, BounceStore } from './bounce.service';
 import { SqlBounceStore } from './bounce.store';
@@ -31,6 +32,7 @@ export class NotifyModule {}
     BounceService,
     { provide: BounceStore, useClass: SqlBounceStore },
     DeliveryLogService,
+    BadgeStreamService,
   ],
 })
 export class NotifyHttpModule {}

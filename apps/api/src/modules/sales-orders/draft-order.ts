@@ -27,6 +27,7 @@ import { type DbTransaction } from '../../platform/db/db.module';
 import { type TxScope } from '../../platform/db/tx';
 import { type SettingsService } from '../../platform/settings/settings.service';
 import {
+  defaultScheduleFor,
   type PlannedScheduleLine,
   planSchedule,
   ScheduleRuleError,
@@ -84,7 +85,10 @@ export async function planDraftOrder(
       },
     };
   }
-  const defaultSchedule = await settings.get(scope, 'sales.default_schedule');
+  const defaultSchedule = defaultScheduleFor(
+    await settings.get(scope, 'sales.default_schedule_by_kind'),
+    quotation.supplyType,
+  );
   let schedule: PlannedScheduleLine[];
   try {
     schedule =

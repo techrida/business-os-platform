@@ -257,6 +257,20 @@ export type PaymentMilestoneDto = z.infer<typeof PaymentMilestoneDtoSchema>;
 // Draft content (the material fields) and bodies
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * C09 (US-126): what the server found different from the customer's agreed terms, stored in
+ * quotation_versions.terms_deviation. `paymentTermDiffers`: the customer has an agreed payment term and the
+ * quotation names another. `termsTextUnmatched`: the terms text matches none of the saved "Terms and conditions"
+ * sets. `detectedAt` is kept while the finding stays the same.
+ */
+export const TermsDeviationSchema = z.strictObject({
+  paymentTermDiffers: z.boolean(),
+  termsTextUnmatched: z.boolean(),
+  customerPaymentTermId: z.guid().nullable(),
+  detectedAt: isoDateTime,
+});
+export type TermsDeviation = z.infer<typeof TermsDeviationSchema>;
+
 const contentObject = z.strictObject({
   contactId: z.guid().optional(),
   templateId: z.guid().optional(),
@@ -273,6 +287,10 @@ const contentObject = z.strictObject({
   paymentTermId: z.guid().optional(),
   paymentSchedule: z.array(PaymentMilestoneSchema).max(12).optional(),
   discount: DiscountSchema.optional(),
+  /** C09: the author's "Non-standard terms" tick. Absent means false on create and "keep" on update. */
+  nonStandardTerms: z.boolean().optional(),
+  /** C09: "What is different". The API requires it when nonStandardTerms is true (400 non_standard_terms_note_required). */
+  nonStandardTermsNote: text(1000).optional(),
   lines: z.array(QuotationLineInputSchema).min(1).max(500),
   attachmentDocumentIds: z.array(z.guid()).max(20).optional(),
 });
@@ -339,6 +357,7 @@ export const UpdateQuotationDraftBodySchema = contentObject
     paymentTermId: contentObject.shape.paymentTermId.nullable(),
     paymentSchedule: contentObject.shape.paymentSchedule.nullable(),
     discount: contentObject.shape.discount.nullable(),
+    nonStandardTermsNote: contentObject.shape.nonStandardTermsNote.nullable(),
     /** The row version the client saw; a different current version means 409. */
     expectedVersion: z.number().int().min(1),
   })
@@ -356,6 +375,8 @@ export type UpdateQuotationVersionBody = UpdateQuotationDraftBody;
 export const QuotationPreviewBodySchema = z.strictObject({
   currency: CurrencySchema,
   discount: DiscountSchema.optional(),
+  /** C09: the tick on screen, so the route preview follows it before a save. Absent: the saved value. */
+  nonStandardTerms: z.boolean().optional(),
   lines: z.array(QuotationLineInputSchema).min(1).max(500),
 });
 export type QuotationPreviewBody = z.infer<typeof QuotationPreviewBodySchema>;
@@ -493,6 +514,15 @@ export const QuotationTotalsSchema = z.object({
 });
 export type QuotationTotals = z.infer<typeof QuotationTotalsSchema>;
 
+/** The payment term as it stood when the version was submitted (C18). Stored on the version; never changes after. */
+export const PaymentTermSnapshotSchema = z.object({
+  id: z.guid(),
+  code: z.string().min(1),
+  name: z.string().min(1),
+  netDays: z.number().int().min(0).max(365),
+});
+export type PaymentTermSnapshot = z.infer<typeof PaymentTermSnapshotSchema>;
+
 export const QuotationVersionDtoSchema = z
   .object({
     id: z.guid(),
@@ -515,10 +545,15 @@ export const QuotationVersionDtoSchema = z
     assumptions: z.string().nullable(),
     exclusions: z.string().nullable(),
     termsAndConditions: z.string().nullable(),
+    nonStandardTerms: z.boolean(),
+    nonStandardTermsNote: z.string().nullable(),
+    termsDeviation: TermsDeviationSchema.nullable(),
     deliveryTimeline: z.string().nullable(),
     /** P7 C22. The API always sends it; optional so a reader built before C22 still parses. */
     billingMode: SalesOrderBillingModeSchema.optional(),
     paymentTermId: z.guid().nullable(),
+    /** The payment term frozen at submit; null for a draft and for versions submitted before 0871. */
+    paymentTermSnapshot: PaymentTermSnapshotSchema.nullable().default(null),
     paymentSchedule: z.array(PaymentMilestoneDtoSchema),
     discount: DiscountSchema.nullable(),
     lines: z.array(QuotationLineDtoSchema),
@@ -772,6 +807,14 @@ export const QuotationApprovalSnapshotSchema = z.object({
    * reads this flag and never re-derives the rule from the rounded `effectiveDiscountPct` text.
    */
   discountApprovalRequired: z.boolean(),
+  /** C09: false when no internal cost is recorded, so a margin rule could not be checked. Absent before C09. */
+  marginKnown: z.boolean().optional(),
+  /** C09: the non-standard-terms fact the route used (ticked, or a detected deviation). Absent before C09. */
+  nonStandardTerms: z.boolean().optional(),
+  /** C09: the author's note; null when not ticked. Absent before C09. */
+  nonStandardTermsNote: z.string().nullable().optional(),
+  /** C09: what the server detected at submit; null when nothing. Absent before C09. */
+  termsDeviation: TermsDeviationSchema.nullable().optional(),
 });
 export type QuotationApprovalSnapshot = z.infer<typeof QuotationApprovalSnapshotSchema>;
 

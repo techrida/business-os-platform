@@ -6,11 +6,13 @@
   "e2e/p7/platform/demo-people.spec.ts": 40,
   "e2e/p7/platform/inbox-chips.spec.ts": 60,
   "e2e/p7/platform/lazy-editor.spec.ts": 120,
+  "e2e/p7/platform/live-badge.spec.ts": 90,
   "e2e/p7/platform/memo-workflow-name.spec.ts": 45,
   "e2e/p7/platform/menu.spec.ts": 90,
   "e2e/p7/platform/p7-fixtures.spec.ts": 15,
   "e2e/p7/platform/sample.spec.ts": 20,
   "e2e/p7/platform/sign-in-pages.spec.ts": 180,
   "e2e/p7/platform/signed-in-reuse.spec.ts": 120,
-  "e2e/p7/platform/tooltips.spec.ts": 60
+  "e2e/p7/platform/tooltips.spec.ts": 60,
+  "e2e/p7/platform/two-window-sign-in.spec.ts": 90
 }

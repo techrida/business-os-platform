@@ -1,6 +1,7 @@
 import type { PortalDisplay, PortalInvoiceListItem } from '@bos/contracts';
 
 import styles from '@/components/portal/quotation.module.css';
+import { Badge } from '@/components/ui/badge';
 import { displayFormat } from '@/lib/display';
 
 import { KIND_LABEL } from './invoice-status';
@@ -44,6 +45,12 @@ export function InvoiceList({
                 <a className={styles.rowLink} href={`/invoices/${inv.id}`}>
                   {inv.number}
                 </a>
+                {inv.underReview === true ? (
+                  <>
+                    {' '}
+                    <Badge tone="warning">Under review</Badge>
+                  </>
+                ) : null}
               </th>
               <td className={styles.nowrap}>{KIND_LABEL[inv.kind]}</td>
               <td className={styles.nowrap}>{formatDay(inv.issueDate)}</td>

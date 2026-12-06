@@ -20,6 +20,8 @@ import type { SettingsSectionId } from '@/lib/settings-nav';
 
 import { roleLabel } from '../users/role-checkboxes';
 import {
+  SCHEDULE_KIND_LABEL,
+  SCHEDULE_KINDS,
   TRIGGER_OPTIONS,
   scheduleSummary,
   type FieldSpec,
@@ -200,7 +202,10 @@ function SettingCardPanel({
         {fields.map((spec) => {
           const state = form.getFieldState(spec);
           const isGroup =
-            spec.kind === 'currencies' || spec.kind === 'schedule' || spec.kind === 'sla';
+            spec.kind === 'currencies' ||
+            spec.kind === 'schedule' ||
+            spec.kind === 'sla' ||
+            spec.kind === 'scheduleByKind';
           // A locked field offers no Reset to default either: it would stage a change the save then refuses.
           const locked = spec.writable === false;
           const actionCount = locked ? 0 : (state.dirty ? 1 : 0) + (state.atDefault ? 0 : 1);
@@ -291,6 +296,32 @@ function Control({
           actions={groupActions}
         />
       );
+    case 'scheduleByKind': {
+      const { help: _help, ...base } = spec;
+      const rows =
+        value.kind === 'scheduleByKind' ? value.rows : { goods: [], service: [], mixed: [] };
+      return (
+        <div>
+          {SCHEDULE_KINDS.map((kind) => (
+            <ScheduleControl
+              key={kind}
+              spec={{ ...base, label: SCHEDULE_KIND_LABEL[kind] }}
+              rows={rows[kind]}
+              onChange={(next) =>
+                onChange({ kind: 'scheduleByKind', rows: { ...rows, [kind]: next } })
+              }
+              error={undefined}
+              {...(kind === 'goods' ? { actions: groupActions } : {})}
+            />
+          ))}
+          {error ? (
+            <p className={styles.fieldError} role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      );
+    }
     case 'boolean':
       return (
         <BooleanControl

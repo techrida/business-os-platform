@@ -83,6 +83,7 @@ export function InvoiceView({
         <div className={styles.statusRow}>
           <div className={styles.statusLead}>
             {look ? <Badge tone={look.tone}>{look.label}</Badge> : null}
+            {view.underReview === true ? <Badge tone="warning">Under review</Badge> : null}
             {settlement ? (
               <dl className={styles.balance}>
                 <dt>Amount open</dt>

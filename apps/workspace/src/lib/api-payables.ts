@@ -146,6 +146,8 @@ export const BillSubmissionSchema = z.object({
         amount: Text.nullable(),
         currency: Text.nullable(),
         at: Text,
+        /** False when the caller may not open this bill: only "a bill exists" is shown. Older APIs leave it out. */
+        readable: z.boolean().default(true),
       }),
     )
     .default([]),

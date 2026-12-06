@@ -11,28 +11,25 @@ import {
   PortalLoginPolicyReconciler,
 } from './modules/portal-access/portal-login-policy.reconciler';
 import { EVIDENCE_SWEEP_JOB, EvidenceSweepProcessor } from './modules/evidence/evidence-sweeper';
-import { INVOICE_RENDER_ONE_JOB } from './modules/invoices/render/invoice-render.nudge';
 import {
   INVOICE_RENDER_SWEEP_JOB,
-  InvoiceRenderProcessor,
+  invoiceRenderHandler,
 } from './modules/invoices/render/invoice-render.sweeper';
 import {
   PARTY_IMPORT_EXPIRY_SWEEP_JOB,
   PartyImportExpiryProcessor,
 } from './modules/party-imports/party-import-expiry.sweeper';
-import { PO_RENDER_ONE_JOB } from './modules/procurement/orders/render/purchase-order-render.nudge';
 import {
   PO_RENDER_SWEEP_JOB,
-  PurchaseOrderRenderProcessor,
+  purchaseOrderRenderHandler,
 } from './modules/procurement/orders/render/purchase-order-render.sweeper';
 import {
   QUOTATION_EXPIRY_SWEEP_JOB,
   QuotationExpiryProcessor,
 } from './modules/quotations/expiry/quotation-expiry.sweeper';
-import { QUOTATION_RENDER_ONE_JOB } from './modules/quotations/render/quotation-render.nudge';
 import {
   QUOTATION_RENDER_SWEEP_JOB,
-  QuotationRenderProcessor,
+  quotationRenderHandler,
 } from './modules/quotations/render/quotation-render.sweeper';
 import {
   PAYMENT_PROMISE_SWEEP_JOB,
@@ -45,6 +42,16 @@ import {
 } from './platform/db/test/fake-tenant-runner';
 import type { TenantRunner } from './platform/db/tenant-run';
 import { OUTBOX_DRAIN_JOB } from './platform/notify/notify.constants';
+import {
+  DOCUMENT_RENDER_ONE_JOB,
+  DOCUMENT_RENDER_SWEEP_JOB,
+  type DocumentRenderKind,
+} from './platform/render/document-render.constants';
+import { DocumentRenderProcessor } from './platform/render/document-render.processor';
+import {
+  type DocumentRenderHandler,
+  DocumentRenderRegistry,
+} from './platform/render/document-render.registry';
 import { OutboxProcessor } from './platform/notify/outbox.processor';
 import {
   USERS_LOCK_EXPIRY_JOB,
@@ -79,11 +86,19 @@ interface Processing {
 
 type ProcessorClass = new (service: never, tenants: TenantRunner) => Processing;
 
+type RenderHandlerFor = (sweeper: never, tenants: TenantRunner) => DocumentRenderHandler;
+
+/** The shared document render processor with one document type's handler registered. */
+function renderProcessor(handlerFor: RenderHandlerFor, sweeper: unknown, tenants: TenantRunner) {
+  const registry = new DocumentRenderRegistry();
+  registry.register(handlerFor(sweeper as never, tenants));
+  return new DocumentRenderProcessor(registry);
+}
+
 describe('sweeps', () => {
   const rows: [string, ProcessorClass, string, string, unknown][] = [
     ['approvals', ApprovalsSlaProcessor, 'tick', SLA_JOB, undefined],
     ['evidence.sweep', EvidenceSweepProcessor, 'sweep', EVIDENCE_SWEEP_JOB, { removed: 0 }],
-    ['invoice.render', InvoiceRenderProcessor, 'sweep', INVOICE_RENDER_SWEEP_JOB, undefined],
     [
       'party-import.expiry',
       PartyImportExpiryProcessor,
@@ -91,15 +106,7 @@ describe('sweeps', () => {
       PARTY_IMPORT_EXPIRY_SWEEP_JOB,
       undefined,
     ],
-    [
-      'purchase-order.render',
-      PurchaseOrderRenderProcessor,
-      'sweep',
-      PO_RENDER_SWEEP_JOB,
-      undefined,
-    ],
     ['quotation.expiry', QuotationExpiryProcessor, 'sweep', QUOTATION_EXPIRY_SWEEP_JOB, undefined],
-    ['quotation.render', QuotationRenderProcessor, 'sweep', QUOTATION_RENDER_SWEEP_JOB, undefined],
     ['payment-promise', PaymentPromiseProcessor, 'sweep', PAYMENT_PROMISE_SWEEP_JOB, undefined],
   ];
 
@@ -116,6 +123,34 @@ describe('sweeps', () => {
       };
       await new Processor(service as never, runner).process(job(name));
       expect(jobs).toEqual([name]);
+      expect(seen).toEqual([
+        { kind: 'tenant', tenantId: A },
+        { kind: 'tenant', tenantId: B },
+      ]);
+    },
+  );
+
+  // The render sweeps run as handlers of the shared document.render.sweep job; each still labels its forEachTenant
+  // run with its own old sweep name.
+  const renderSweepRows: [DocumentRenderKind, RenderHandlerFor, string][] = [
+    ['quotation', quotationRenderHandler, QUOTATION_RENDER_SWEEP_JOB],
+    ['invoice', invoiceRenderHandler, INVOICE_RENDER_SWEEP_JOB],
+    ['purchase_order', purchaseOrderRenderHandler, PO_RENDER_SWEEP_JOB],
+  ];
+
+  it.each(renderSweepRows)(
+    'G1 document.render %s: the sweep runs once in every tenant',
+    async (_kind, handlerFor, label) => {
+      const { runner, jobs } = twoTenants();
+      const seen: TenantScopeDecision[] = [];
+      const sweeper = {
+        sweep: vi.fn(() => {
+          seen.push(resolveTenantScope());
+          return Promise.resolve();
+        }),
+      };
+      await renderProcessor(handlerFor, sweeper, runner).process(job(DOCUMENT_RENDER_SWEEP_JOB));
+      expect(jobs).toEqual([label]);
       expect(seen).toEqual([
         { kind: 'tenant', tenantId: A },
         { kind: 'tenant', tenantId: B },
@@ -143,25 +178,25 @@ describe('sweeps', () => {
 describe('payload jobs', () => {
   const B_ORG = FAKE_SCOPE_B.organizationId;
   const ID = '00000000-0000-4000-8000-0000000000c1';
-  const renderRows: [string, ProcessorClass, string, string][] = [
-    ['invoice.render one', InvoiceRenderProcessor, 'renderNow', INVOICE_RENDER_ONE_JOB],
-    ['purchase-order.render one', PurchaseOrderRenderProcessor, 'renderNow', PO_RENDER_ONE_JOB],
-    ['quotation.render one', QuotationRenderProcessor, 'renderOne', QUOTATION_RENDER_ONE_JOB],
+  const renderOneRows: [DocumentRenderKind, RenderHandlerFor, string][] = [
+    ['quotation', quotationRenderHandler, 'renderOne'],
+    ['invoice', invoiceRenderHandler, 'renderNow'],
+    ['purchase_order', purchaseOrderRenderHandler, 'renderNow'],
   ];
 
-  it.each(renderRows)(
-    "G3 %s: a payload job runs in the payload's tenant only",
-    async (_queue, Processor, method, name) => {
+  it.each(renderOneRows)(
+    "G3 document.render one %s: a payload job runs in the payload's tenant only",
+    async (kind, handlerFor, method) => {
       const { runner, jobs } = twoTenants();
       const seen: TenantScopeDecision[] = [];
-      const service = {
+      const sweeper = {
         [method]: vi.fn(() => {
           seen.push(resolveTenantScope());
           return Promise.resolve();
         }),
       };
-      await new Processor(service as never, runner).process(
-        job(name, { tenantId: B, organizationId: B_ORG, id: ID }),
+      await renderProcessor(handlerFor, sweeper, runner).process(
+        job(DOCUMENT_RENDER_ONE_JOB, { kind, tenantId: B, organizationId: B_ORG, id: ID }),
       );
       expect(seen).toEqual([{ kind: 'tenant', tenantId: B }]);
       expect(jobs).toEqual([]);

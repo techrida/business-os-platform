@@ -84,3 +84,9 @@
   color: var(--text-error, var(--text-primary));
   font-size: var(--font-size-body-small);
 }
+
+.terms {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
