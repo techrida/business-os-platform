@@ -1,5 +1,6 @@
-// The digit limits of every numeric string the contracts take, written once. The patterns below are built from
-// them, and the number inputs import the same constants, so a field can never accept what the schema refuses.
+// The digit limits of every numeric string the contracts take, written once. The patterns are built from them, and
+// the number inputs import the same constants, so a field can never accept what the schema refuses. Zod-free: the
+// constants entry exports this file, and `number-limits.ts` re-exports it for the root.
 
 /** How many whole digits and decimals a plain decimal string may have. */
 export interface NumberLimits {

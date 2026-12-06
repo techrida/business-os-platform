@@ -5,6 +5,7 @@ export * from './crm.js';
 export * from './document-style.js';
 export * from './invoicing.js';
 export * from './money.js';
+export * from './number-limits.js';
 export * from './phones.js';
 export * from './procurement.js';
 export * from './quotations.js';
