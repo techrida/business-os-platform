@@ -90,6 +90,7 @@ export function NewHandover() {
       }
     >
       <form
+        noValidate
         id="new-handover"
         onSubmit={(e) => {
           e.preventDefault();
