@@ -9,7 +9,7 @@ import { fill, mountForm } from '@/test/form-interactions';
 import { INVOICE_ID, PAYMENT_ID } from '../_lib/fixtures';
 
 import { INVOICE_2_ID, settlement } from './allocate-fixtures';
-import { AllocatePanel, type AllocatePanelProps } from './allocate-panel';
+import { AllocatePanel, type AllocatePanelProps, prefill } from './allocate-panel';
 import { DeallocateDialog } from './deallocate-dialog';
 
 // The panel imports the server actions, which import server-only modules.
@@ -39,6 +39,7 @@ function render(over: Partial<AllocatePanelProps> = {}): string {
       items={[settlement()]}
       idempotencyKey={KEY}
       reloadHref={`/payments/${PAYMENT_ID}`}
+      intendedInvoices={[]}
       {...over}
     />,
   );
@@ -168,6 +169,7 @@ describe('allocate panel running total', () => {
         items={[settlement(), SECOND]}
         idempotencyKey={KEY}
         reloadHref={`/payments/${PAYMENT_ID}`}
+        intendedInvoices={[]}
         {...over}
       />,
     );
@@ -267,6 +269,47 @@ describe('allocate panel running total', () => {
     } finally {
       await mounted.unmount();
     }
+  });
+
+  const posted = (root: HTMLElement, invoiceId: string) => {
+    const form = root.querySelector('form');
+    if (!form) throw new Error('No allocate form');
+    return new FormData(form).get(`amount:${invoiceId}`);
+  };
+
+  it('says which invoices the customer meant and pre-fills them', async () => {
+    const mounted = await mount({
+      remaining: '600.00',
+      items: [
+        settlement({ openAmount: '500.00', allocatedAmount: '0.00', total: '500.00' }),
+        { ...SECOND, number: 'INV-2', openAmount: '300.00', total: '300.00' },
+      ],
+      intendedInvoices: [
+        { id: INVOICE_2_ID, number: 'INV-2' },
+        { id: INVOICE_ID, number: 'INV-1' },
+      ],
+    });
+    try {
+      const root = mounted.container;
+      expect(root.textContent).toContain('The customer said this pays: INV-2, INV-1');
+      expect(posted(root, INVOICE_2_ID)).toBe('300.00');
+      expect(posted(root, INVOICE_ID)).toBe('300.00');
+    } finally {
+      await mounted.unmount();
+    }
+  });
+
+  it('pre-fills nothing without intended invoices', async () => {
+    const mounted = await mount({ intendedInvoices: [] });
+    try {
+      const root = mounted.container;
+      expect(root.textContent).not.toContain('The customer said this pays');
+      expect(posted(root, INVOICE_ID) ?? '').toBe('');
+      expect(posted(root, INVOICE_2_ID) ?? '').toBe('');
+    } finally {
+      await mounted.unmount();
+    }
+    expect(prefill([settlement()], [{ id: 'unknown' }], '100.00')).toEqual({});
   });
 });
 

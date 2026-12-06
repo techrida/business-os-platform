@@ -30,12 +30,23 @@ export interface AllocatePanelProps {
   /** One UUID for this render's first allocation, generated on the server. */
   idempotencyKey: string;
   reloadHref: string;
+  /** Invoices the customer said this payment is for (C18). */
+  intendedInvoices: readonly { id: string; number: string }[];
 }
 
 /** A typed amount as the box posts it; anything else (empty, partial) counts as nothing. */
 const AMOUNT = /^\d+(\.\d+)?$/;
 const amountOf = (value: string | undefined): Dec =>
   value !== undefined && AMOUNT.test(value) ? new Dec(value) : new Dec(0);
+
+/** The intended invoices' amounts, in the customer's order, each at most its open amount and what is left. */
+export function prefill(
+  _items: readonly InvoiceSettlement[],
+  _intended: readonly { id: string }[],
+  _remaining: string,
+): Record<string, string> {
+  return {};
+}
 
 /**
  * Spreads a verified payment over the customer's open invoices. The person types an amount per

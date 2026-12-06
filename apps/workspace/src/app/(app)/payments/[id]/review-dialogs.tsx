@@ -14,6 +14,8 @@ export interface ReviewDialogsProps {
   number: string | null;
   actions: PaymentActions;
   keys: { verify: string; reject: string; reverse: string };
+  /** outbound.payment_notices is on: the customer will see the reason. */
+  noticesOn: boolean;
 }
 
 export function ReviewDialogs({ paymentId, version, number, actions, keys }: ReviewDialogsProps) {
