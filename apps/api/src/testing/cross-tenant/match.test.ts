@@ -101,4 +101,18 @@ describe('cross-tenant matching', () => {
     ];
     expect(uncoveredFamilies(routes, [builder('/v1/c')])).toEqual(['/v1/a', '/v1/b']);
   });
+
+  it.each([
+    [['POST /v1/a/:id/x', 'GET /v1/a/:id'], 'GET /v1/a/:id'],
+    [['POST /v1/a/:id/x', 'PATCH /v1/a/:id'], 'PATCH /v1/a/:id'],
+    [['DELETE /v1/a/:id', 'POST /v1/a/:id/x'], 'POST /v1/a/:id/x'],
+    [[], undefined],
+  ] as const)(
+    'pickControlRoute prefers GET, then PATCH, PUT, POST, DELETE: %j',
+    (keys, expected) => {
+      expect(pickControlRoute(keys.map(route))).toEqual(
+        expected === undefined ? undefined : route(expected),
+      );
+    },
+  );
 });
