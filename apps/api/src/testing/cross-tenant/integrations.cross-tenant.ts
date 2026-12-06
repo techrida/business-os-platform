@@ -31,7 +31,9 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
   {
     families: ['/v1/integrations/connections'],
     build: async (ctx) =>
-      inBuilderTx(ctx, scopeOf(ctx), async (client) => ({ id: await insertConnection(client, ctx) })),
+      inBuilderTx(ctx, scopeOf(ctx), async (client) => ({
+        id: await insertConnection(client, ctx),
+      })),
     bodies: {
       'PATCH /v1/integrations/connections/:id': { version: 1, config: {} },
     },
