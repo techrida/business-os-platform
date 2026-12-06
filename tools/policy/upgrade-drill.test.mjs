@@ -215,3 +215,11 @@ test('Q13 table grants list only grantable relkinds, and a symlinked or non-regu
   assert.ok(refuse !== -1, 'the lock path is checked for a symlink or non-regular file');
   assert.ok(refuse < script.indexOf(`exec 9>>${lock}`), 'the check comes before the open');
 });
+
+test('Q14 cleanup owes the drill volume a wipe only after the first wipe in restore_copy succeeded', () => {
+  const restore = script.match(/^restore_copy\(\) \{\n([\s\S]*?)^\}/m)?.[1] ?? '';
+  const wipe = restore.indexOf('wipe_drill_volume');
+  const owed = restore.indexOf('CLEAN_NEEDED=1');
+  assert.ok(wipe !== -1 && owed !== -1);
+  assert.ok(owed > wipe, 'a refused first wipe must not leave a wipe for the EXIT trap');
+});
