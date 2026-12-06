@@ -37,6 +37,7 @@ export function projectVersion(v: DocumentVersionDto): FileView {
     sizeBytes: v.sizeBytes,
     mimeType: v.detectedMime ?? v.declaredMime,
     status: v.status,
+    scannedAt: v.scannedAt,
   };
 }
 

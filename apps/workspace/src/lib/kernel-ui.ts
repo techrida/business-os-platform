@@ -207,11 +207,17 @@ export interface ScanLabel {
   tone: 'good' | 'wait' | 'bad';
 }
 
-/** What a document version's scan status means to the person holding the memo. */
-export function scanLabel(status: string, _scannedAt?: string | null): ScanLabel {
+/**
+ * What a document version's scan status means to the person holding the memo. A clean version with no scan time
+ * was stored without a virus scan (scanning off for the server or the company, X-C11): it says "Not scanned".
+ * Leave `scannedAt` out where the caller does not know it; the file then reads as scanned, as before.
+ */
+export function scanLabel(status: string, scannedAt?: string | null): ScanLabel {
   switch (status) {
     case 'clean':
-      return { text: 'Checks passed', tone: 'good' };
+      return scannedAt === null
+        ? { text: 'Not scanned', tone: 'good' }
+        : { text: 'Checks passed', tone: 'good' };
     case 'quarantined':
       return { text: 'Scanning', tone: 'wait' };
     case 'awaiting_content':
@@ -238,6 +244,8 @@ export interface AttachmentView {
   detectedMime?: string;
   sizeBytes: number;
   status: string;
+  /** Null for a file stored without a virus scan. */
+  scannedAt?: string | null;
 }
 
 export function toAttachmentView(v: {
@@ -247,6 +255,7 @@ export function toAttachmentView(v: {
   detectedMime?: string | null;
   sizeBytes: number;
   status: string;
+  scannedAt?: string | null;
 }): AttachmentView {
   return {
     id: v.id,
@@ -255,6 +264,7 @@ export function toAttachmentView(v: {
     ...(v.detectedMime ? { detectedMime: v.detectedMime } : {}),
     sizeBytes: v.sizeBytes,
     status: v.status,
+    ...(v.scannedAt !== undefined ? { scannedAt: v.scannedAt } : {}),
   };
 }
 

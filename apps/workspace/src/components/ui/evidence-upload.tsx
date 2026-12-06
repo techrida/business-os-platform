@@ -228,7 +228,7 @@ export function EvidenceUpload({
     status === 'infected' ? INFECTED_FILE : status === 'rejected' ? REJECTED : null;
   const shownProblem = problem ?? fileProblem ?? error ?? null;
   const percent = progress === null ? 0 : Math.round(progress.fraction * 100);
-  const scanText = file ? scanLabel(file.status) : null;
+  const scanText = file ? scanLabel(file.status, file.scannedAt) : null;
   const describedBy =
     [hint ? hintId : undefined, shownProblem ? problemId : undefined].filter(Boolean).join(' ') ||
     undefined;
