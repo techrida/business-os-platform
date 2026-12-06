@@ -21,11 +21,8 @@ export class EmployeeFileRetentionHandler implements RetentionHandler {
    */
   async purge(tx: DbTransaction, scope: TxScope, cutOff: string): Promise<number> {
     const s = scoped(scope);
-    const left = s.where(
-      employees,
-      and(eq(employees.status, 'exited'), lt(employees.exitDate, cutOff)),
-    );
-    const leftIds = tx.select({ id: employees.id }).from(employees).where(left);
+    const left = and(eq(employees.status, 'exited'), lt(employees.exitDate, cutOff));
+    const leftIds = tx.select({ id: employees.id }).from(employees).where(s.where(employees, left));
     const now = new Date();
 
     const people = await tx
@@ -43,17 +40,20 @@ export class EmployeeFileRetentionHandler implements RetentionHandler {
         updatedAt: now,
       })
       .where(
-        and(
-          left,
-          or(
-            isNull(employees.personalPurgedAt),
-            isNotNull(employees.gender),
-            isNotNull(employees.dateOfBirth),
-            isNotNull(employees.personalEmail),
-            isNotNull(employees.personalPhone),
-            isNotNull(employees.currentAddress),
-            isNotNull(employees.permanentAddress),
-            isNotNull(employees.emergencyContact),
+        s.where(
+          employees,
+          and(
+            left,
+            or(
+              isNull(employees.personalPurgedAt),
+              isNotNull(employees.gender),
+              isNotNull(employees.dateOfBirth),
+              isNotNull(employees.personalEmail),
+              isNotNull(employees.personalPhone),
+              isNotNull(employees.currentAddress),
+              isNotNull(employees.permanentAddress),
+              isNotNull(employees.emergencyContact),
+            ),
           ),
         ),
       )
