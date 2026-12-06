@@ -16,6 +16,9 @@ import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { checkAudit } from './check-audit.js';
+import { checkRls, describeRlsViolations } from './check-rls.js';
+import { checkTenancy, describeViolations } from './check-tenancy.js';
 import {
   performanceCycleParticipants,
   performanceCycles,
@@ -232,5 +235,12 @@ describe('performance tables (0430)', () => {
         WHERE tgrelid = 'app.performance_template_versions'::regclass AND NOT tgisinternal`,
     );
     expect(rows.map((r) => r.tgname)).toContain('performance_template_versions_guard');
+  });
+  it('D2 checkTenancy, checkAudit and checkRls find nothing', async () => {
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const rls = await checkRls(owner);
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
 });
