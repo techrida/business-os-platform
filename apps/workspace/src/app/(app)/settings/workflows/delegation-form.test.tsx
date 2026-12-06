@@ -39,7 +39,10 @@ afterEach(async () => {
 /** Types into a textarea the way React sees it (the shared `fill` helper takes inputs and selects only). */
 async function typeInto(element: Element | null, value: string) {
   if (!(element instanceof HTMLTextAreaElement)) throw new Error('Missing textarea');
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(element, value);
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+    element,
+    value,
+  );
   await act(() => {
     element.dispatchEvent(new Event('input', { bubbles: true }));
     return Promise.resolve();
@@ -106,7 +109,10 @@ it('says which delegation time is missing and does not submit', async () => {
 });
 
 it('W3 the delegation form posts the reason', async () => {
-  actions.createDelegationAction.mockResolvedValue({ status: 'ok', message: 'Delegation created.' });
+  actions.createDelegationAction.mockResolvedValue({
+    status: 'ok',
+    message: 'Delegation created.',
+  });
   mounted = await mountForm(<DelegationForm users={USERS} documentTypes={[]} />);
   const { container } = mounted;
   await choose(container, 'fromUserId', 'Mina');

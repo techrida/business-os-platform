@@ -3189,7 +3189,7 @@ describe('X-W04 groups, delegations and eligible names', () => {
         expect.anything(),
         expect.objectContaining({
           action: 'approvals.delegation.create',
-          after: expect.objectContaining({ reason: 'Annual leave' }),
+          after: expect.objectContaining({ reason: 'Annual leave' }) as unknown,
         }),
       );
     } finally {
@@ -3212,8 +3212,8 @@ describe('X-W04 groups, delegations and eligible names', () => {
       const { requestId } = await submit();
       me = U.founder;
       const dto = await service.get(requestId);
-      const person = (userId: string, via: string) =>
-        expect.objectContaining({ userId, name: expect.any(String), via });
+      const person = (userId: string, via: string): unknown =>
+        expect.objectContaining({ userId, name: expect.any(String) as unknown, via });
       const snapshot = dto.eligibleSnapshot;
       expect(snapshot?.capturedAt).toBe(T0.toISOString());
       // test_memo is on version 2 by now ('a new published version affects only new requests'): accountant,

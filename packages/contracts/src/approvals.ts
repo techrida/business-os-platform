@@ -443,9 +443,7 @@ export const EligibleSnapshotSchema = z.object({
   steps: z.array(
     z.object({
       seq: z.number().int().min(1),
-      eligible: z.array(
-        z.object({ userId: z.string(), name: z.string(), via: EligibleViaSchema }),
-      ),
+      eligible: z.array(z.object({ userId: z.string(), name: z.string(), via: EligibleViaSchema })),
     }),
   ),
   /** ISO instant of the submit. */

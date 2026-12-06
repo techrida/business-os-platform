@@ -183,7 +183,12 @@ describe('delegations and group members (X-W04)', () => {
     api.addApprovalGroupMember.mockClear();
     const backwards = await addMemberAction(
       IDLE,
-      form({ groupId: 'g', userId: 'u', validFrom: '2026-11-11T09:00', validTo: '2026-11-10T09:00' }),
+      form({
+        groupId: 'g',
+        userId: 'u',
+        validFrom: '2026-11-11T09:00',
+        validTo: '2026-11-10T09:00',
+      }),
     );
     expect(backwards.message).toBe('The membership must end after it starts.');
     expect(api.addApprovalGroupMember).not.toHaveBeenCalled();
