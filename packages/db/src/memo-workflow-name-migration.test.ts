@@ -187,4 +187,9 @@ describe('0317 memo workflow name', () => {
     );
     expect(rows.map((r) => r.status)).toEqual(['published']);
   });
+
+  it('keeps a memo route someone named differently, and every other route', async () => {
+    expect((await definition(bMemo)).name).toBe('Internal memo');
+    expect((await definition(aQuotation)).name).toBe(OLD_NAME);
+  });
 });
