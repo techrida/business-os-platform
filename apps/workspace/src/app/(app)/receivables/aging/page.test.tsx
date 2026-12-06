@@ -334,3 +334,24 @@ describe('receivables aging', () => {
     expect(html).toMatch(/class="[^"]*customer/);
   });
 });
+
+describe('cross-links on the aging', () => {
+  it('shows promise invoice numbers as text without invoice.read', async () => {
+    mocks.getMe.mockResolvedValue(liveGrants('ar.read'));
+    mocks.getAging.mockResolvedValue(
+      agingReport({
+        rows: [
+          agingRow({
+            openPromiseDate: '2026-11-25',
+            openPromiseInvoice: { id: OTHER_INVOICE_ID, number: 'INV-2083/84-00009' },
+          }),
+        ],
+        totals: [],
+      }),
+    );
+    const html = await render();
+
+    expect(html).toContain('INV-2083/84-00009');
+    expect(html).not.toContain('href="/invoices/');
+  });
+});

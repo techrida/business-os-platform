@@ -7,8 +7,8 @@ import { ApiError } from '@/lib/api';
 import { when } from '@/lib/kernel-format';
 import type { Session } from '@/lib/session';
 
-import { ApprovalActions } from '../../procurement/approval-actions';
-import { ApprovalTimeline } from '../../procurement/approval-timeline';
+import { ApprovalActions } from '@/components/ui/approval/approval-actions';
+import { ApprovalTimeline } from '@/components/ui/approval/approval-timeline';
 import { approvalSummary } from '../../procurement/requests/_lib/model';
 
 /** The read failed for a reason other than "not yours" or "not there": the page says so instead of going quiet. */

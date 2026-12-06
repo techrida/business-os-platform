@@ -60,7 +60,7 @@ export default async function BillsPage({
 
   const session = await requireStaffSession(PATH);
 
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const grants = billGrants(await getGrants(session));
 
   const header = (
@@ -144,6 +144,7 @@ export default async function BillsPage({
   const cards = await counts;
   const payable = await requestable;
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       {header}

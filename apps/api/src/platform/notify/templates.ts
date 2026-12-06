@@ -46,6 +46,8 @@ export const EMAIL_TEMPLATES = [
   'people.review.phase_opened',
   'people.review.reminder',
   'people.review.released',
+  // P7 Finance (F00, sent by F31): staff only, links to the workspace. No amount and no attachment.
+  'payroll.payslip_ready',
   // P7 Supply. The first four go to vendors and link to the vendor portal; inventory.reorder goes to staff.
   'procurement.rfq_invited',
   'procurement.po_issued',
@@ -92,6 +94,7 @@ export const EMAIL_TEMPLATE_VARS = {
   'people.review.phase_opened': ['actorName', 'linkPath'],
   'people.review.reminder': ['linkPath'],
   'people.review.released': ['actorName', 'linkPath'],
+  'payroll.payslip_ready': ['periodName', 'linkPath'],
   'procurement.rfq_invited': ['rfqNumber', 'buyerName', 'deadline', 'linkPath'],
   'procurement.po_issued': ['poNumber', 'buyerName', 'linkPath'],
   'procurement.po_amended': ['poNumber', 'buyerName', 'versionNo', 'linkPath'],
@@ -256,6 +259,8 @@ const TEMPLATE_LINKS: Record<
     areas: ['performance', 'me'],
     fallback: '/performance/',
   },
+  // The person's own payslips; the email never names an amount.
+  'payroll.payslip_ready': { base: 'workspace', areas: ['me'], fallback: '/me/payslips' },
   // P7 Supply: a vendor opens the RFQ or the purchase order in the vendor portal (/vendor/rfqs/<id>,
   // /vendor/purchase-orders/<id>); staff open the reorder list.
   'procurement.rfq_invited': PORTAL_VENDOR_LINK,
@@ -556,6 +561,13 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
         heading: 'Your performance review was released',
         lines: [`${v.actorName} released your performance review.`],
         linkLabel: 'Open your review',
+      };
+    case 'payroll.payslip_ready':
+      return {
+        subject: 'Your payslip is ready',
+        heading: 'Your payslip is ready',
+        lines: [`Your payslip for ${v.periodName} is ready.`],
+        linkLabel: 'Open your payslips',
       };
     case 'procurement.rfq_invited':
       return {

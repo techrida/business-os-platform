@@ -387,7 +387,7 @@ export default async function SalesOrderPage({
   const justDrafted = searchParams !== undefined && (await searchParams).drafted === '1';
   const path = `/sales-orders/${encodeURIComponent(id)}`;
   const session = await requireStaffSession(path);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   let data: SalesOrderDetail;
   try {
@@ -432,6 +432,7 @@ export default async function SalesOrderPage({
     label: `${evidenceKindLabel(item.kind)} · Document ${index + 1}`,
   }));
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <Breadcrumb

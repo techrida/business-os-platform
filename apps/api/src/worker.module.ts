@@ -10,11 +10,18 @@ import { QuotationRenderWorkerModule } from './modules/quotations/render/quotati
 import { PaymentPromiseWorkerModule } from './modules/receivables/promises/payment-promise.worker.module';
 import { PartyImportExpiryWorkerModule } from './modules/party-imports/party-import-expiry.worker.module';
 import { VendorKycExpiryJobsModule } from './modules/vendors/vendor-kyc-expiry.worker.module';
+import { GlPostWorkerModule } from './modules/gl/engine/gl-post.worker.module';
+import { GlRebuildWorkerModule } from './modules/gl/books/gl-rebuild.worker.module';
+import { FinanceRemindersWorkerModule } from './modules/gl/close/finance-reminders.worker.module';
+import { BankStatementWorkerModule } from './modules/bank/statements/bank-statement.worker.module';
+import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.module';
+import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-render.worker.module';
 import { AuditWorkerModule } from './platform/audit/audit.worker.module';
 import { ConfigModule } from './platform/config/config.module';
 import { DbModule } from './platform/db/db.module';
 import { EventsModule } from './platform/events/events.module';
 import { DocumentsWorkerModule } from './platform/documents/documents.worker.module';
+import { AlertsWorkerModule } from './platform/alerts/alerts.worker.module';
 import { NotifyWorkerModule } from './platform/notify/notify.worker.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
@@ -50,6 +57,7 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     DocumentsWorkerModule,
     EvidenceWorkerModule,
     NotifyWorkerModule,
+    AlertsWorkerModule,
     UsersWorkerModule,
     ApprovalsWorkerModule,
     QuotationRenderWorkerModule,
@@ -65,6 +73,13 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     PeopleRetentionWorkerModule,
     AttendanceWorkerModule,
     PeopleJobsWorkerModule,
+    // P7 Finance (F00): empty until each unit fills its worker module.
+    GlPostWorkerModule,
+    GlRebuildWorkerModule,
+    FinanceRemindersWorkerModule,
+    BankStatementWorkerModule,
+    PayrollWorkerModule,
+    PayslipRenderWorkerModule,
     // P7 Supply (S00): the ports, and the worker modules each Supply unit fills.
     InventoryPortsModule,
     StockReconcileWorkerModule,

@@ -27,7 +27,12 @@ const STAFF_TEMPLATES = [
   'document.infected',
   'outbox.dead_letter',
 ] as const;
-const NEW_STAFF_TEMPLATES = ['quotation.accepted', 'crm.assigned', 'crm.follow_up_digest'] as const;
+const NEW_STAFF_TEMPLATES = [
+  'quotation.accepted',
+  'crm.assigned',
+  'crm.follow_up_digest',
+  'payroll.payslip_ready',
+] as const;
 const PORTAL_TEMPLATES = [
   'quotation.sent',
   'quotation.expiring',
@@ -81,6 +86,7 @@ const LINK_PATH_OF: Record<EmailTemplate, string> = {
   'people.review.phase_opened': '/me/reviews',
   'people.review.reminder': '/me/reviews',
   'people.review.released': '/me/reviews',
+  'payroll.payslip_ready': '/me/payslips',
   'procurement.rfq_invited': '/vendor/rfqs/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'procurement.po_issued': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'procurement.po_amended': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
@@ -115,6 +121,7 @@ const sample: Record<string, string> = {
   overdueCount: '2',
   employeeName: 'Rich Moneyworth',
   actorName: 'Hari Gurung',
+  periodName: 'Shrawan 2083',
   rfqNumber: 'RFQ-2082/83-00003',
   buyerName: 'Techrida Pvt. Ltd.',
   deadline: '2026-12-20',
@@ -442,6 +449,28 @@ describe('renderEmail', () => {
     expect(() =>
       renderEmail('portal.invite', { ...varsFor('portal.invite'), [key]: 'x' }, opts),
     ).toThrow(EmailTemplateError);
+  });
+
+  it('renders the payslip notice with the period and no amount', () => {
+    const { subject, text } = renderEmail(
+      'payroll.payslip_ready',
+      varsFor('payroll.payslip_ready'),
+      opts,
+    );
+    expect(subject).toBe('Your payslip is ready');
+    expect(text).toContain('Shrawan 2083');
+    expect(text).toContain('/me/payslips');
+    expect(text).not.toContain('NPR');
+    expect(() =>
+      renderEmail(
+        'payroll.payslip_ready',
+        {
+          ...varsFor('payroll.payslip_ready'),
+          linkPath: '/inbox/6f1c2a9e-1b7d-4c55-9a53-0d6f3e2b7a10',
+        },
+        opts,
+      ),
+    ).toThrow();
   });
 
   it('throws for an unknown template and a non-http workspace URL', () => {

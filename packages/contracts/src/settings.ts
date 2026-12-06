@@ -182,6 +182,26 @@ export const P7_PEOPLE_SETTING_DEFAULTS = {
 };
 
 /**
+ * P7 Finance switches and targets (F00, names/finance/keys.md section 2). Per entity.
+ * - tax.vat_filing_enabled: off until the accountant approves the VAT month rule; filing answers 409 while off (F21).
+ * - payables.bank_file_format_confirmed: off until the bank confirms the bank file format (F14).
+ * - gl.period_close_target_days: days after a period ends by which it should be closed; 0 = no reminder (F25).
+ */
+export const FINANCE_SETTINGS = {
+  'tax.vat_filing_enabled': z.boolean(),
+  'payables.bank_file_format_confirmed': z.boolean(),
+  'gl.period_close_target_days': z.number().int().min(0).max(60),
+} as const;
+
+export const FINANCE_SETTING_DEFAULTS = {
+  'tax.vat_filing_enabled': false,
+  'payables.bank_file_format_confirmed': false,
+  'gl.period_close_target_days': 0,
+} as const satisfies {
+  [K in keyof typeof FINANCE_SETTINGS]: z.infer<(typeof FINANCE_SETTINGS)[K]>;
+};
+
+/**
  * Supply settings and outbound switches (P7 S00). A block of their own so parallel edits merge cleanly. None is in
  * KEY_EDITORS or KEY_PREFIX_EDITORS (apps/api settings-access.ts), so only admin.settings.write changes them.
  */
@@ -271,6 +291,7 @@ export const SETTINGS = {
   ...PROFILE_SETTINGS,
   ...PLATFORM_SETTINGS,
   ...P7_PEOPLE_SETTINGS,
+  ...FINANCE_SETTINGS,
   ...P7_SUPPLY_SETTINGS,
 } as const;
 
@@ -343,6 +364,7 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   ...PROFILE_SETTING_DEFAULTS,
   ...PLATFORM_SETTING_DEFAULTS,
   ...P7_PEOPLE_SETTING_DEFAULTS,
+  ...FINANCE_SETTING_DEFAULTS,
   ...P7_SUPPLY_SETTING_DEFAULTS,
   ...DOCUMENT_SETTING_DEFAULTS,
 };

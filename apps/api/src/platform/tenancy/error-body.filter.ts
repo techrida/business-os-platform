@@ -28,6 +28,12 @@ import { DB_BUSY_RETRY_AFTER_SECONDS, type DbBusyKind, dbBusyKindOf } from '../d
 import { newCorrelationId } from '../obs/correlation';
 import { describeErrorForLog } from '../obs/logger';
 import { REQUEST_ID_HEADER, type CorrelatedRequest } from './correlation.middleware';
+import {
+  FINANCE_CONFLICT_CODES,
+  FINANCE_ERROR_MESSAGES,
+  FINANCE_UNPROCESSABLE_CODES,
+  type FinanceErrorCode,
+} from './finance-error-codes';
 import { currentCorrelationId } from './request-context';
 
 /** Machine-readable codes clients can switch on. The message is for humans and may change. */
@@ -222,7 +228,9 @@ export type ErrorCode =
   // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
   | MyProfileErrorCode
   // P7 People (H01): the lane's named codes (PEOPLE_ERROR_CODES), each only on its own status.
-  | PeopleErrorCode;
+  | PeopleErrorCode
+  // P7 Finance (F00): the lane's named codes, each bound to its status in finance-error-codes.ts.
+  | FinanceErrorCode;
 
 type MyProfileErrorCode = (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES];
 
@@ -439,6 +447,7 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
   ...PEOPLE_GENERIC_MESSAGES,
+  ...FINANCE_ERROR_MESSAGES,
   // P7 Supply (S00): named codes of names/supply/api.md 0.2.
   approval_workflow_missing: 'No approval workflow is published for this document type',
   stock_insufficient: 'There is not enough stock available for this quantity',
@@ -630,6 +639,7 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'webhook_test_failed',
   'webhook_delivery_not_final',
   'integration_call_not_dead',
+  ...FINANCE_CONFLICT_CODES,
   // P7 Supply (S00): named codes of names/supply/api.md 0.2.
   'approval_workflow_missing',
   'stock_insufficient',
@@ -762,6 +772,7 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   'document_not_in_case',
   'unprocessable',
   'supporting_document_unsupported',
+  ...FINANCE_UNPROCESSABLE_CODES,
   // P7 Supply (S00): named codes of names/supply/api.md 0.2.
   'stock_date_in_future',
   'batch_required',

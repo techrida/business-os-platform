@@ -1,5 +1,6 @@
 import { defaultPortalDisplay } from '@bos/contracts';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { callOf, json, session, stubPortalEnv } from '@/lib/billing-test-support';
@@ -55,8 +56,9 @@ afterEach(() => {
 
 describe('NewPaymentPage', () => {
   it("hands the form the company's enabled currencies from the portal display read", async () => {
-    fetchMock.mockResolvedValue(
-      json({ ...defaultPortalDisplay(), enabledCurrencies: ['NPR', 'USD'] }),
+    // A fresh body per call: the page also reads /v1/me, which consumes the response it is given.
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(json({ ...defaultPortalDisplay(), enabledCurrencies: ['NPR', 'USD'] })),
     );
     const props = formProps(await page());
     expect(callOf(fetchMock).url).toBe('http://api:3001/v1/portal/display');
@@ -68,5 +70,27 @@ describe('NewPaymentPage', () => {
     fetchMock.mockResolvedValue(new Response('down', { status: 503 }));
     const props = formProps(await page());
     expect(props?.enabledCurrencies).toEqual(['NPR', 'INR', 'USD']);
+  });
+
+  it('shows a notice and no form without portal.payment.submit', async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(
+        (url instanceof Request ? url.url : url.toString()).endsWith('/v1/me')
+          ? json({
+              userId: 'user-1',
+              tenantId: '00000000-0000-4000-8000-000000000001',
+              organizationId: session.orgId,
+              orgKind: 'customer',
+              partyId: session.partyId,
+              roles: [],
+              correlationId: 'corr-0001',
+              permissions: [],
+            })
+          : json(defaultPortalDisplay()),
+      ),
+    );
+    const out = await page();
+    expect(formProps(out)).toBeUndefined();
+    expect(renderToStaticMarkup(out as ReactElement)).toContain('cannot submit one');
   });
 });

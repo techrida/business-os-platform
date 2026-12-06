@@ -4,6 +4,8 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
+import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
 import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
@@ -192,5 +194,11 @@ describe('WorkerModule boot (DI graph)', () => {
       .filter((m) => m.controllers.size > 0)
       .map((m) => m.metatype.name);
     expect(withControllers).toEqual([]);
+  });
+
+  it('compiles and resolves the alert evaluator, processor and scheduler', () => {
+    expect(moduleRef.get(AlertRuleEvaluator, { strict: false })).toBeInstanceOf(AlertRuleEvaluator);
+    expect(moduleRef.get(AlertsProcessor, { strict: false })).toBeInstanceOf(AlertsProcessor);
+    expect(moduleRef.get(AlertsScheduler, { strict: false })).toBeInstanceOf(AlertsScheduler);
   });
 });

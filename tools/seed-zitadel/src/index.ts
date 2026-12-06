@@ -32,6 +32,7 @@ import {
   type TokenReport,
 } from './outputs.js';
 import { seedKernelRows, setSeedActor, type DevPersona } from './db-seed.js';
+import { DEV_FOREIGN_CUSTOMER_NAME } from './demo-names.js';
 import { ensureClientSecret } from './oidc-client-secret.js';
 import { ensureGrantTypes } from './oidc-grant-types.js';
 import {
@@ -187,7 +188,7 @@ export const SEED_PARTIES = {
   customer: { code: 'CUST-DEV', name: ORG_NAMES.customer },
   vendor: { code: 'VEND-DEV', name: ORG_NAMES.vendor },
   /** A US customer with no PAN (FX9). */
-  foreignCustomer: { code: 'CUST-US-DEV', name: 'Acme Robotics Inc' },
+  foreignCustomer: { code: 'CUST-US-DEV', name: DEV_FOREIGN_CUSTOMER_NAME },
   /** An Indian vendor with an address and a loose tax id (FX9). */
   foreignVendor: { code: 'VEND-IN-DEV', name: 'Mumbai Industrial Supplies Pvt Ltd' },
 } as const satisfies Record<'customer' | 'vendor' | 'foreignCustomer' | 'foreignVendor', PartySeed>;

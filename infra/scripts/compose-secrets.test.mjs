@@ -129,7 +129,12 @@ test('first-boot psql receives no role password on argv', () => {
       mode: 0o755,
     });
     const env = { PATH: `${dir}:${process.env.PATH}`, POSTGRES_USER: 'postgres' };
-    for (const key of ['ZITADEL_DB_PASSWORD', 'BOS_DB_OWNER_PASSWORD', 'BOS_DB_APP_PASSWORD']) {
+    for (const key of [
+      'ZITADEL_DB_PASSWORD',
+      'BOS_DB_OWNER_PASSWORD',
+      'BOS_DB_APP_PASSWORD',
+      'BOS_DB_SYSTEM_PASSWORD',
+    ]) {
       env[key] = `sentinel-${key}`;
     }
     const result = spawnSync('bash', [join(repo, 'infra/postgres/init-dbs.sh')], {

@@ -24,8 +24,8 @@ import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
-import { ApprovalActions } from '../../approval-actions';
-import { ApprovalTimeline } from '../../approval-timeline';
+import { ApprovalActions } from '@/components/ui/approval/approval-actions';
+import { ApprovalTimeline } from '@/components/ui/approval/approval-timeline';
 import { PO_STATUS_LABEL, qtyText } from '../../orders/_lib/model';
 import layout from '../../procurement.module.css';
 import { CancelForm, SubmitForm } from '../_components/command-forms';
@@ -237,7 +237,7 @@ export default async function PurchaseRequestPage({
   const { id } = await params;
   if (!isGuid(id)) notFound();
   const session = await requireStaffSession(`/procurement/requests/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const sp = await searchParams;
   const self = `/procurement/requests/${encodeURIComponent(id)}`;
 
@@ -292,6 +292,7 @@ export default async function PurchaseRequestPage({
   const showFx = pr.currency !== 'NPR' && pr.estimatedTotalNpr !== null;
   const label = pr.number ?? 'Draft purchase request';
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={layout.detail}>
       <div className={layout.detailHeader}>

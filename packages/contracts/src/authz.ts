@@ -2,6 +2,48 @@
 // Serves the NFR "authorization is deny-by-default": a route needs one of these strings or it is refused.
 import { z } from 'zod';
 
+/**
+ * P7 Finance permissions (F00), spread as one block at the end of PERMISSIONS.
+ * The payroll keys go to no role but the Founder (card A-11).
+ */
+export const FINANCE_P7_PERMISSIONS = [
+  'gl.account.read',
+  'gl.account.write',
+  'gl.rules.write',
+  'gl.journal.read',
+  'gl.report.read',
+  'gl.journal.prepare',
+  'gl.books.manage',
+  'gl.exception.resolve',
+  'gl.books.open',
+  'gl.period.close',
+  'gl.period.post_soft_closed',
+  'ap.read',
+  'payables.payout.record',
+  'payables.payout.confirm',
+  'bank.read',
+  'bank.entry.record',
+  'bank.entry.confirm',
+  'bank.statement.import',
+  'bank.reconcile',
+  'tax.register.read',
+  'tax.return.prepare',
+  'tax.return.file',
+  'fx.revalue',
+  'asset.read',
+  'asset.write',
+  'asset.depreciate',
+  'payroll.config.write',
+  'payroll.salary.read',
+  'payroll.salary.write',
+  'payroll.run.read',
+  'payroll.run.prepare',
+  'payroll.payslip.publish',
+  'payroll.payslip.read',
+  'payroll.report.read',
+  'payroll.payout.read',
+] as const;
+
 export const PERMISSIONS = [
   'admin.users.read',
   'admin.users.invite',
@@ -221,6 +263,8 @@ export const PERMISSIONS = [
   'payroll_input.lock',
   'payroll_input.manual.approve',
   'people.retention.manage',
+  // P7 Finance (F00): FINANCE_P7_PERMISSIONS, appended after the P5, Platform and People blocks.
+  ...FINANCE_P7_PERMISSIONS,
   // P7 Supply (S00): catalogue, inventory, procurement reports.
   'catalogue.read',
   'catalogue.write',
@@ -710,6 +754,69 @@ const peopleCalendarManageGrants: RoleGrants = { 'calendar.manage': 'all' };
 /** P7 People (H01): Finance owns expense categories, limits and bands. */
 const peopleExpenseConfigGrants: RoleGrants = { 'expense.config.manage': 'all' };
 
+/** P7 Finance keys the finance role holds by default (F00, finance/keys.md 1a). */
+const financeP7FinanceGrants: RoleGrants = {
+  'gl.account.read': 'all',
+  'gl.account.write': 'all',
+  'gl.rules.write': 'all',
+  'gl.journal.read': 'all',
+  'gl.report.read': 'all',
+  'gl.journal.prepare': 'all',
+  'gl.books.manage': 'all',
+  'gl.exception.resolve': 'all',
+  'gl.period.close': 'all',
+  'gl.period.post_soft_closed': 'all',
+  'ap.read': 'all',
+  'payables.payout.record': 'all',
+  'payables.payout.confirm': 'all',
+  'bank.read': 'all',
+  'bank.entry.record': 'all',
+  'bank.entry.confirm': 'all',
+  'bank.statement.import': 'all',
+  'bank.reconcile': 'all',
+  'tax.register.read': 'all',
+  'tax.return.prepare': 'all',
+  'tax.return.file': 'all',
+  'fx.revalue': 'all',
+  'asset.read': 'all',
+  'asset.write': 'all',
+  'asset.depreciate': 'all',
+};
+/** P7 Finance keys the accountant role holds by default (F00, finance/keys.md 1a). */
+const financeP7AccountantGrants: RoleGrants = {
+  'gl.account.read': 'all',
+  'gl.account.write': 'all',
+  'gl.rules.write': 'all',
+  'gl.journal.read': 'all',
+  'gl.report.read': 'all',
+  'gl.journal.prepare': 'all',
+  'ap.read': 'all',
+  'payables.payout.record': 'all',
+  'bank.read': 'all',
+  'bank.entry.record': 'all',
+  'bank.statement.import': 'all',
+  'bank.reconcile': 'all',
+  'tax.register.read': 'all',
+  'tax.return.prepare': 'all',
+  'asset.read': 'all',
+  'asset.write': 'all',
+};
+/** P7 Finance keys the management role holds by default (F00, finance/keys.md 1a). */
+const financeP7ManagementGrants: RoleGrants = {
+  'gl.account.read': 'all',
+  'gl.journal.read': 'all',
+  'gl.report.read': 'all',
+  'ap.read': 'all',
+};
+/** P7 Finance keys the operations_head role holds by default (F00, finance/keys.md 1a). */
+const financeP7OperationsHeadGrants: RoleGrants = {
+  'asset.read': 'all',
+};
+/** Every staff role but the Founder sees its own payslips (F00). The Founder holds every key at `all`. */
+const financeP7OwnPayslipGrants: RoleGrants = {
+  'payroll.payslip.read': 'own',
+};
+
 /**
  * What each role may do before an admin edits `app.role_permissions`. The seed copies this into
  * the table, so the table (not this constant) is the live truth at runtime.
@@ -734,6 +841,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectCostGrants,
     ...projectAdminGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7ManagementGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyManagementGrants,
   },
   finance: {
@@ -762,6 +871,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleSelfServiceGrants,
     ...peopleCalendarManageGrants,
     ...peopleExpenseConfigGrants,
+    ...financeP7FinanceGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyFinanceGrants,
   },
   accountant: {
@@ -782,6 +893,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectReadAllGrants,
     ...changeRequestApplyGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7AccountantGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyAccountantGrants,
   },
   sales: {
@@ -807,6 +920,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...handoverPreparerGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplySalesGrants,
   },
   // Marketing starts and works its own leads (create, read, qualify, hand off) and nothing else in sales: no
@@ -820,6 +934,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'customer.read': 'own',
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyMarketingGrants,
   },
   // Portal users see and answer only quotations naming their own party (`customer_org`). Staff roles
@@ -851,6 +966,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     // Stage 2 of a timesheet is the Project Manager (D-P5-11), so PMO reads every timesheet.
     'timesheet.read': 'all',
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyPmoGrants,
   },
   // D50: Operations does not work leads, so no lead or opportunity read.
@@ -863,6 +979,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'timesheet.read': 'all',
     ...peopleSelfServiceGrants,
     ...peopleCalendarManageGrants,
+    ...financeP7OperationsHeadGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyOperationsHeadGrants,
   },
   procurement: {
@@ -870,6 +988,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...p4ProcurementGrants,
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyProcurementGrants,
   },
   warehouse: {
@@ -877,6 +996,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...p4WarehouseGrants,
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyWarehouseGrants,
   },
   operations_officer: {
@@ -884,6 +1004,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...prRequesterGrants,
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyOperationsOfficerGrants,
   },
   // P7 (H01): HR. Sensitive People grants at `all` are not defaults: Kuu names their holders (PEOPLE_PROPOSED_GRANTS).
@@ -891,6 +1012,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...staffBaseGrants,
     ...peopleSelfServiceGrants,
     ...peopleHrConfigGrants,
+    ...financeP7OwnPayslipGrants,
     ...p7SupplyHrGrants,
   },
 };
