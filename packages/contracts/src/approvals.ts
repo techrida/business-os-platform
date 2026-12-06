@@ -194,7 +194,23 @@ export function workflowAmountIssue(value: unknown): string | null {
  * step, starting with its own step id; null when there is no loop through this rule.
  */
 export function positionLoopOf(rules: readonly WorkflowRule[], index: number): string[] | null {
-  throw new Error('not implemented');
+  const rule = rules[index];
+  if (rule === undefined || rule.position === 'end') return null;
+  const after = new Map<string, string>();
+  for (const r of rules) {
+    if (r.position !== 'end') after.set(r.add.id, r.position.after);
+  }
+  const start = rule.add.id;
+  const seen = [start];
+  let current = after.get(start);
+  while (current !== undefined) {
+    if (current === start) return seen;
+    // A loop that does not pass through this rule: the rules inside it report it.
+    if (seen.includes(current)) return null;
+    seen.push(current);
+    current = after.get(current);
+  }
+  return null;
 }
 
 /** Published versions retain their original rules. Validate new, edited and newly published specs. */
@@ -212,6 +228,16 @@ export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx
   }
 
   spec.rules.forEach((rule, i) => checkAmount(rule.when, ['rules', i, 'when']));
+  spec.rules.forEach((_rule, i) => {
+    const loop = positionLoopOf(spec.rules, i);
+    if (loop !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['rules', i, 'position'],
+        message: `steps are placed after each other in a loop: ${[...loop, loop[0]].join(' -> ')}`,
+      });
+    }
+  });
 });
 
 /** A step nobody can approve right now. Returned by a workflow save and by the route preview. */
@@ -225,7 +251,11 @@ export type WorkflowSaveWarning = z.infer<typeof WorkflowSaveWarningSchema>;
 
 /** The one warning this code has, with its fixed sentence. */
 export function stepWithoutApproverWarning(stepId: string): WorkflowSaveWarning {
-  throw new Error('not implemented');
+  return {
+    code: 'step_without_approver',
+    stepId,
+    message: `No one can approve step "${stepId}" right now.`,
+  };
 }
 
 export const RoutePlanSchema = z.object({
