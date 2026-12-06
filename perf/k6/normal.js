@@ -74,6 +74,7 @@ const reads = {
   receivables: (d) => get(d.finance, 'open-receivables', 'receivables/aging'),
   itemSearch: (d) =>
     get(d.procurement, 'search-items', 'catalogue/items?q=it&status=active&limit=25'),
+  stockList: (d) => get(d.warehouse, 'list-stock', 'inventory/stock?onlyAvailable=true&limit=25'),
   portalInvoices: (d) =>
     get(d.portalCustomer, 'portal-invoices', 'portal/invoices?limit=25&offset=0'),
   preview: (d) =>
@@ -119,6 +120,7 @@ const weights = {
   receivables: 30,
   portal: 30,
   itemSearch: 20,
+  stockList: 20,
 };
 function pick(table) {
   const total = Object.values(table).reduce((a, b) => a + b, 0);
