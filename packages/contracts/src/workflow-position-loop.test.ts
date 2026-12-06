@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   positionLoopOf,
+  stepWithoutApproverWarning,
   WorkflowRuleSchema,
+  WorkflowSaveWarningSchema,
   WorkflowSpecSchema,
   WorkflowWriteSpecSchema,
   type WorkflowRule,
@@ -59,5 +61,15 @@ describe('workflow position loop', () => {
 
   it('the read schema still accepts a stored spec with a loop', () => {
     expect(WorkflowSpecSchema.safeParse(loopSpec).success).toBe(true);
+  });
+
+  it('stepWithoutApproverWarning gives the fixed sentence', () => {
+    const warning = stepWithoutApproverWarning('finance');
+    expect(warning).toEqual({
+      code: 'step_without_approver',
+      stepId: 'finance',
+      message: 'No one can approve step "finance" right now.',
+    });
+    expect(WorkflowSaveWarningSchema.parse(warning)).toEqual(warning);
   });
 });
