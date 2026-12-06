@@ -18,7 +18,7 @@ import {
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
-import { billingScheduleLines, opportunities, salesOrders } from '@bos/db';
+import { billingScheduleLines, createStaffUser, opportunities, salesOrders } from '@bos/db';
 import { Dec } from '@bos/locale';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { asc, eq, sql } from 'drizzle-orm';
@@ -54,7 +54,7 @@ import { SalesOrdersService } from '../sales-orders.service';
 import { BillableTimeService } from './billable-time.service';
 import { lineAmount } from './rate-resolution';
 import { BillingRatesService } from './rates.service';
-import { createStaffUser, createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -120,7 +120,7 @@ const notify = {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
