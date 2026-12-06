@@ -369,3 +369,23 @@ describe('lock order', () => {
     expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual(['ok', 'ok']);
   });
 });
+
+describe('move', () => {
+  it('a move keeps the value and moves the availability', async () => {
+    const item = await newItem();
+    await receive(item, '4', '400.00');
+    const before = await coverage(item);
+    const rows = await run((tx) =>
+      service.move(tx, scopeA, userActor(), doc('stock_transfer'), [
+        { sourceLineId: randomUUID(), itemId: item, from: places.main, to: places.shelf, quantity: '3' },
+      ]),
+    );
+    expect(rows.map((r) => [r.movementType, r.quantity, r.valueNpr])).toEqual([
+      ['transfer_out', '-3.0000', '0.00'],
+      ['transfer_in', '3.0000', '0.00'],
+    ]);
+    expect((await balance(item, places.shelf))?.quantity).toBe('3.0000');
+    expect(await coverage(item)).toEqual(before);
+    expect(await failure(issue(item, '2'))).toMatchObject({ status: 409, code: 'stock_insufficient' });
+  });
+});
