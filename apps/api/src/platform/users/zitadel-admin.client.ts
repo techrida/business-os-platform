@@ -658,16 +658,24 @@ export class ZitadelAdminClient {
     return res.authMethodTypes.includes('AUTHENTICATION_METHOD_TYPE_PASSWORD');
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- skeleton
   async getSessionFactors(sessionId: string): Promise<SessionFactors> {
-    void sessionId;
-    throw new Error('not implemented');
+    const res = parse(
+      SessionResponse,
+      await this.post(ZITADEL_ENDPOINTS.getSession, { sessionId }),
+      'GetSession',
+    );
+    const f = res.session.factors;
+    return {
+      userId: f.user?.id ? f.user.id : null,
+      passwordAt: epochSeconds(f.password?.verifiedAt),
+      passkeyAt: f.webAuthN?.userVerified ? epochSeconds(f.webAuthN.verifiedAt) : null,
+      identityProviderAt: epochSeconds(f.intent?.verifiedAt),
+    };
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- skeleton
+  /** Ends one ZITADEL session. A 404 `not_found` counts as already ended. */
   async endSession(sessionId: string): Promise<void> {
-    void sessionId;
-    throw new Error('not implemented');
+    await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId });
   }
 
   /** The org's login policy (its own, or the instance's it inherits), read as the org. */
