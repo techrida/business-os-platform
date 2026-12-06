@@ -39,6 +39,11 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'time of the last good backup of the whole server; holds no tenant data',
   },
   {
+    prefix: 'bos:ops:restore-drill:last',
+    tenantScoped: false,
+    why: 'the last restore drill result of this server; holds no tenant data',
+  },
+  {
     prefix: 'bos:ops:size:database',
     tenantScoped: false,
     why: 'daily size samples of the whole database; describes the server and holds no tenant data',
