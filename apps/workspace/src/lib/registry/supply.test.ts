@@ -42,7 +42,7 @@ describe('Supply registry (S00)', () => {
     }
   });
 
-  it('declares the twelve tabs, none ready yet', () => {
+  it('declares the twelve tabs, only Warehouses ready (S21)', () => {
     const tab = (
       id: string,
       entry: string,
@@ -133,14 +133,17 @@ describe('Supply registry (S00)', () => {
         'inventory.stock.read',
       ),
       tab('supply.items.items', 'supply.items', 'Items', '/inventory/items', 10, 'catalogue.read'),
-      tab(
-        'supply.items.warehouses',
-        'supply.items',
-        'Warehouses',
-        '/settings/inventory/warehouses',
-        20,
-        'inventory.warehouse.manage',
-      ),
+      {
+        ...tab(
+          'supply.items.warehouses',
+          'supply.items',
+          'Warehouses',
+          '/settings/inventory/warehouses',
+          20,
+          'inventory.warehouse.manage',
+        ),
+        ready: true,
+      },
     ]);
     const entries = new Set(SUPPLY_NAV.map((e) => e.id));
     for (const t of SUPPLY_NAV_TABS) expect(entries.has(t.entry), t.id).toBe(true);
@@ -155,7 +158,7 @@ describe('Supply registry (S00)', () => {
         icon: 'building',
         description: 'Warehouses and the locations inside them.',
         permission: 'inventory.warehouse.manage',
-        ready: false,
+        ready: true,
         group: 'inventory',
         order: 10,
       },
