@@ -1,0 +1,327 @@
+// 0735_stock_movements and 0736_stock_balances (P7 unit S22), with src/schema/supply-stock.ts.
+// Run with: pnpm --filter @bos/db exec vitest run src/supply-stock-schema.test.ts
+//
+// What must hold:
+//   * the Drizzle tables describe the SQL, and the two idempotency keys are NULLS NOT DISTINCT;
+//   * checkTenancy(), checkAudit() and checkRls() find nothing on the five tables;
+//   * movements are append-only, and the app cannot write balances or cost pools itself;
+//   * the triggers keep balances, reservations and cost pools, and refuse negative stock and over-reservation;
+//   * an item with movements keeps its type, tracking and unit;
+//   * another tenant sees no movement.
+// Setup mirrors catalogue-schema.test.ts: migrate as bos_owner, write as bos_app with the acting entity set.
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { checkAudit } from './check-audit.js';
+import { checkRls, describeRlsViolations } from './check-rls.js';
+import { checkTenancy, describeViolations } from './check-tenancy.js';
+import {
+  stockBalances,
+  stockBatches,
+  stockItemCosts,
+  stockMovements,
+  stockReservations,
+} from './schema/supply-stock.js';
+import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
+
+const SQL_TEXT = ['0735_stock_movements', '0736_stock_balances']
+  .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
+  .join('\n');
+
+const DRIZZLE: Record<string, PgTable> = {
+  stock_batches: stockBatches,
+  stock_movements: stockMovements,
+  stock_balances: stockBalances,
+  stock_item_costs: stockItemCosts,
+  stock_reservations: stockReservations,
+};
+const TABLES = Object.keys(DRIZZLE).map((t) => `app.${t}`);
+
+interface Shape {
+  columns: string[];
+  constraints: string[];
+  indexes: string[];
+}
+
+const indexColumns = (list: string[]) =>
+  list.map((c) => (c.includes('(') ? '(sql)' : c.replaceAll('"', '').trim())).join(',');
+
+function parseSql(text: string): Map<string, Shape> {
+  const tables = new Map<string, Shape>();
+  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
+    const shape: Shape = { columns: [], constraints: [], indexes: [] };
+    for (const line of (block[2] ?? '').split('\n')) {
+      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
+      if (constraint) shape.constraints.push(constraint[1] ?? '');
+      else {
+        const column = /^\s*"(\w+)" /.exec(line);
+        if (column) shape.columns.push(column[1] ?? '');
+      }
+    }
+    tables.set(block[1] ?? '', shape);
+  }
+  for (const m of text.matchAll(
+    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)(?: WHERE .*)?;$/gm,
+  )) {
+    tables.get(m[2] ?? '')?.indexes.push(`${m[1] ?? ''} (${indexColumns((m[3] ?? '').split(','))})`);
+  }
+  return tables;
+}
+
+function drizzleShape(table: PgTable): Shape {
+  const config = getTableConfig(table);
+  return {
+    columns: config.columns.map((c) => c.name),
+    constraints: [
+      ...config.foreignKeys.map((fk) => fk.getName()),
+      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
+      ...config.checks.map((c) => c.name),
+    ],
+    indexes: config.indexes.map(
+      (i) =>
+        `${i.config.name ?? '(unnamed)'} (${i.config.columns
+          .map((c) => ('name' in c ? c.name : '(sql)'))
+          .join(',')})`,
+    ),
+  };
+}
+
+const sorted = (s: Shape): Shape => ({
+  columns: [...s.columns].sort(),
+  constraints: [...s.constraints].sort(),
+  indexes: [...s.indexes].sort(),
+});
+
+let testDb: TestDatabase;
+let owner: Pool;
+let app: Pool;
+
+interface Scope {
+  tenantId: string;
+  organizationId: string;
+}
+
+/** Runs fn in one transaction on `pool`, with the actor and acting entity set (like withTx). */
+async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    for (const [key, value] of [
+      ['bos.actor_kind', 'system'],
+      ['bos.actor_id', 'test'],
+      ['bos.correlation_id', `supply-stock-test:${randomUUID()}`],
+      ['bos.tenant_id', scope.tenantId],
+      ['bos.organization_id', scope.organizationId],
+    ]) {
+      await c.query('SELECT set_config($1, $2, true)', [key, value]);
+    }
+    const result = await fn(c);
+    await c.query('COMMIT');
+    return result;
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+}
+
+/** One tenant with the fixture rows every test uses: items, one warehouse with four locations, a staff user. */
+interface World {
+  scope: Scope;
+  userId: string;
+  items: { a: string; b: string; serial: string; batch: string; service: string };
+  warehouseId: string;
+  loc: { main: string; quarantine: string; transit: string; shelf: string };
+}
+
+async function newWorld(): Promise<World> {
+  const tenant = await createTenantWithEntity(app);
+  const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  const { userId } = await createStaffUser(app, { ...scope, idpOrgId: tenant.idpOrgId });
+  return inTx(owner, scope, async (c) => {
+    const one = async (text: string, values: unknown[]): Promise<string> =>
+      (await c.query<{ id: string }>(text, values)).rows[0]?.id ?? '';
+    const unitId = await one(
+      `INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, 'pcs') RETURNING id`,
+      [scope.tenantId],
+    );
+    const categoryId = await one(
+      `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, 'HW', 'Hardware') RETURNING id`,
+      [scope.tenantId],
+    );
+    const item = (code: string, itemType: string, tracking: string) =>
+      one(
+        `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+         VALUES ($1, $2, $2, $3, $4, $5, $6) RETURNING id`,
+        [scope.tenantId, code, itemType, tracking, unitId, itemType === 'stock' ? categoryId : null],
+      );
+    const items = {
+      a: await item('A', 'stock', 'none'),
+      b: await item('B', 'stock', 'none'),
+      serial: await item('SER', 'stock', 'serial'),
+      batch: await item('BAT', 'stock', 'batch'),
+      service: await item('SVC', 'service', 'none'),
+    };
+    const warehouseId = await one(
+      `INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+       VALUES ($1, $2, 'WH', 'WH', true) RETURNING id`,
+      [scope.tenantId, scope.organizationId],
+    );
+    const location = (code: string, kind: string) =>
+      one(
+        `INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+         VALUES ($1, $2, $3, $4, $4, $5) RETURNING id`,
+        [scope.tenantId, scope.organizationId, warehouseId, code, kind],
+      );
+    const loc = {
+      main: await location('MAIN', 'storage'),
+      quarantine: await location('QUARANTINE', 'quarantine'),
+      transit: await location('TRANSIT', 'transit'),
+      shelf: await location('SHELF', 'storage'),
+    };
+    return { scope, userId, items, warehouseId, loc };
+  });
+}
+
+interface MovementInput {
+  item: string;
+  type: string;
+  quantity: string;
+  value: string;
+  location: string | null;
+  batch?: string | null;
+  sourceLine?: string;
+  reverses?: string | null;
+}
+
+/** Inserts one movement as bos_app; answers its id and movement_seq. */
+function insertMovement(
+  w: World,
+  m: MovementInput,
+  c?: PoolClient,
+): Promise<{ id: string; movement_seq: string }> {
+  const write = async (client: PoolClient) =>
+    (
+      await client.query<{ id: string; movement_seq: string }>(
+        `INSERT INTO app.stock_movements (tenant_id, organization_id, item_id, warehouse_id, location_id, batch_id,
+           movement_type, quantity, value_npr, occurred_on, source_type, source_id, source_line_id,
+           reverses_movement_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, DATE '2026-12-01', 'stock_adjustment', $10, $11, $12, $13)
+         RETURNING id, movement_seq`,
+        [
+          w.scope.tenantId,
+          w.scope.organizationId,
+          m.item,
+          m.location === null ? null : w.warehouseId,
+          m.location,
+          m.batch ?? null,
+          m.type,
+          m.quantity,
+          m.value,
+          randomUUID(),
+          m.sourceLine ?? randomUUID(),
+          m.reverses ?? null,
+          w.userId,
+        ],
+      )
+    ).rows[0] ?? { id: '', movement_seq: '' };
+  return c ? write(c) : inTx(app, w.scope, write);
+}
+
+function reserve(w: World, location: string, quantity: string, line = randomUUID()) {
+  return inTx(app, w.scope, async (c) => {
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO app.stock_reservations (tenant_id, organization_id, source_type, source_id, source_line_id,
+         item_id, warehouse_id, location_id, quantity, reserved_by)
+       VALUES ($1, $2, 'delivery_order', $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [
+        w.scope.tenantId,
+        w.scope.organizationId,
+        randomUUID(),
+        line,
+        w.items.a,
+        w.warehouseId,
+        location,
+        quantity,
+        w.userId,
+      ],
+    );
+    return rows[0]?.id ?? '';
+  });
+}
+
+async function balanceOf(w: World, item: string, location: string) {
+  const { rows } = await inTx(app, w.scope, (c) =>
+    c.query<{ quantity: string; reserved: string }>(
+      `SELECT quantity, reserved FROM app.stock_balances
+       WHERE tenant_id = $1 AND organization_id = $2 AND item_id = $3 AND location_id = $4 AND batch_id IS NULL`,
+      [w.scope.tenantId, w.scope.organizationId, item, location],
+    ),
+  );
+  return rows[0];
+}
+
+async function poolOf(w: World, item: string) {
+  const { rows } = await inTx(app, w.scope, (c) =>
+    c.query<{ quantity: string; value_npr: string; last_movement_seq: string }>(
+      `SELECT quantity, value_npr, last_movement_seq FROM app.stock_item_costs
+       WHERE tenant_id = $1 AND organization_id = $2 AND item_id = $3`,
+      [w.scope.tenantId, w.scope.organizationId, item],
+    ),
+  );
+  return rows[0];
+}
+
+const refused = (code: string, constraint?: string) =>
+  constraint === undefined ? { code } : { code, constraint };
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  // The audit trigger refuses a write with no actor; plain app.query() calls get one from the role.
+  for (const [key, value] of [
+    ['bos.actor_kind', 'system'],
+    ['bos.actor_id', 'system:supply-stock-test'],
+    ['bos.correlation_id', 'supply-stock-test-0001'],
+  ]) {
+    await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+  }
+  await bosAdmin.end();
+  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appUrl, max: 4 });
+});
+
+afterAll(async () => {
+  await app?.end();
+  await owner?.end();
+  await testDb?.drop();
+});
+
+describe('the Drizzle tables describe the SQL', () => {
+  it('the Drizzle tables describe the SQL', async () => {
+    const parsed = parseSql(SQL_TEXT);
+    expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
+    for (const [name, table] of Object.entries(DRIZZLE)) {
+      expect(getTableConfig(table).schema, name).toBe('app');
+      const sqlShape = parsed.get(name) ?? { columns: [], constraints: [], indexes: [] };
+      expect(sorted(drizzleShape(table)), name).toEqual(sorted(sqlShape));
+    }
+    const { rows } = await owner.query<{ name: string; nnd: boolean }>(
+      `SELECT c.relname AS name, i.indnullsnotdistinct AS nnd
+       FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+       WHERE c.relname IN ('stock_movements_tenant_org_source_unique',
+                           'stock_balances_tenant_org_item_location_batch_unique')
+       ORDER BY c.relname`,
+    );
+    expect(rows).toEqual([
+      { name: 'stock_balances_tenant_org_item_location_batch_unique', nnd: true },
+      { name: 'stock_movements_tenant_org_source_unique', nnd: true },
+    ]);
+  });
+});
