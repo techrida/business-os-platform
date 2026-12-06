@@ -1,5 +1,6 @@
 // Run: node --test tools/unscoped-query-rule.test.mjs
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { Linter } from 'eslint';
@@ -87,7 +88,10 @@ test('a baseline count that is too high fails and names the new count', () => {
 });
 
 test('a baseline entry for a file with no violation fails', () => {
-  const found = ids(lint(CLASS('return 1;'), { noTenant: { 'apps/api/src/sample.ts': 1 } }), TENANT);
+  const found = ids(
+    lint(CLASS('return 1;'), { noTenant: { 'apps/api/src/sample.ts': 1 } }),
+    TENANT,
+  );
   assert.equal(found.length, 1);
   assert.match(found[0].message, /Lower it to 0/);
   assert.match(found[0].message, /remove the entry/);
@@ -112,7 +116,10 @@ test('a tenantId condition names the tenant', () => {
 });
 
 test('scopeWhereFor and purchaseRequestScopeWhere name the tenant', () => {
-  for (const condition of ["scopeWhereFor(p, quotations, 'x')", "purchaseRequestScopeWhere(p, 'x')"]) {
+  for (const condition of [
+    "scopeWhereFor(p, quotations, 'x')",
+    "purchaseRequestScopeWhere(p, 'x')",
+  ]) {
     const code = `${IMPORTS}export const f = (tx, p) => tx.select().from(quotations).where(${condition});`;
     assert.deepEqual(ids(lint(code), TENANT), [], condition);
   }
@@ -177,4 +184,26 @@ test('an unscoped subquery inside a scoped query is counted', () => {
 test('a where after joins is found', () => {
   const code = `${IMPORTS}export const f = (tx, s) => tx.select().from(quotations).innerJoin(quotationLines, eq(quotationLines.quotationId, quotations.id)).where(scoped(s).where(quotations)).limit(1);`;
   assert.deepEqual(ids(lint(code), TENANT), []);
+});
+
+test('the baseline names existing API files with positive counts', () => {
+  const baseline = JSON.parse(
+    readFileSync(new URL('./eslint/unscoped-baseline.json', import.meta.url), 'utf8'),
+  );
+  const repoRoot = new URL('../', import.meta.url);
+  assert.deepEqual(Object.keys(baseline), ['barePool', 'noTenant']);
+  for (const [section, entries] of Object.entries(baseline)) {
+    const keys = Object.keys(entries);
+    assert.deepEqual(
+      keys,
+      [...keys].sort((a, b) => a.localeCompare(b)),
+      `${section} is sorted`,
+    );
+    for (const [file, count] of Object.entries(entries)) {
+      assert.ok(file.startsWith('apps/api/src/'), `${section}: ${file} is API code`);
+      assert.ok(!file.endsWith('.test.ts'), `${section}: ${file} is not a test file`);
+      assert.ok(existsSync(new URL(file, repoRoot)), `${section}: ${file} exists`);
+      assert.ok(Number.isInteger(count) && count >= 1, `${section}: ${file} has a positive count`);
+    }
+  }
 });
