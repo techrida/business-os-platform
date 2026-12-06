@@ -378,3 +378,17 @@ describe('a removed or returned unit comes back as the same record', () => {
     expect(await count('stock_serials', item)).toBe(2);
   });
 });
+describe('the unit leaves at its own cost', () => {
+  it('the unit leaves at its own cost', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [
+      ['SN-1', '100.00'],
+      ['SN-2', '150.00'],
+    ]);
+    const [issued] = await postOut(item, 'issue', [idOf(ids, 'SN-2')]);
+    expect(issued?.valueNpr).toBe('-150.00');
+    const [pool] = await run((tx) => ledger.coverage(tx, scopeA, [item]));
+    expect(pool).toMatchObject({ onHand: '1.0000', poolValueNpr: '100.00' });
+    expect(await unit(idOf(ids, 'SN-2'))).toMatchObject({ status: 'issued', location_id: null });
+  });
+});
