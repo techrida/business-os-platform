@@ -140,7 +140,7 @@ SELECT audit.attach('app.gl_books');
 --> statement-breakpoint
 SELECT app.enable_tenant_rls('app.gl_books');
 --> statement-breakpoint
--- A books row is never deleted, its state only moves forward (setup, trial, live), its generation never goes
+-- A books row is never deleted and stays with its entity, its state only moves forward (setup, trial, live), its generation never goes
 -- down, the stock valuation start date is fixed once set, and the books start date is fixed once the books are live.
 CREATE FUNCTION "app"."gl_books_guard"() RETURNS trigger
 LANGUAGE plpgsql
@@ -149,6 +149,9 @@ AS $$
 BEGIN
 	IF TG_OP = 'DELETE' THEN
 		RAISE EXCEPTION 'gl_books: a books row is never deleted' USING ERRCODE = 'check_violation', CONSTRAINT = 'gl_books_no_delete';
+	END IF;
+	IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id OR NEW.organization_id IS DISTINCT FROM OLD.organization_id THEN
+		RAISE EXCEPTION 'gl_books: a books row stays with its entity' USING ERRCODE = 'check_violation', CONSTRAINT = 'gl_books_entity_fixed';
 	END IF;
 	IF (CASE NEW.state WHEN 'setup' THEN 0 WHEN 'trial' THEN 1 WHEN 'live' THEN 2 END)
 		< (CASE OLD.state WHEN 'setup' THEN 0 WHEN 'trial' THEN 1 WHEN 'live' THEN 2 END) THEN
