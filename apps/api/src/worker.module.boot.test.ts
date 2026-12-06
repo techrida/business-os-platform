@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 
 import { Test, type TestingModule } from '@nestjs/testing';
+import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
@@ -163,5 +164,13 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(() => {
       documents.registerOwner({ ownerType: QUOTATION_OWNER_TYPE } as DocumentOwnerPolicy);
     }).toThrow(`document owner type "${QUOTATION_OWNER_TYPE}" is already registered`);
+  });
+
+  // RESOLUTIONS-R3 R-10: no module the worker compiles, directly or through a global module, has controllers.
+  it('compiles no module with controllers', () => {
+    const withControllers = [...moduleRef.get(ModulesContainer, { strict: false }).values()]
+      .filter((m) => m.controllers.size > 0)
+      .map((m) => m.metatype.name);
+    expect(withControllers).toEqual([]);
   });
 });

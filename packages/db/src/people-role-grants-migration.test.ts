@@ -240,9 +240,11 @@ beforeAll(async () => {
   }
   const text = await readFile(join(MIGRATIONS_FOLDER, `${TAG}.sql`), 'utf8');
   sql0355 = text.split('--> statement-breakpoint');
-  DONE_ROWS = [...text.matchAll(/^\s*\('(\w+)', '([\w.]+)', '(\w+)'\),?$/gm)].map(
-    (m): Row => [m[1] ?? '', m[2] ?? '', m[3] ?? ''],
-  );
+  DONE_ROWS = [...text.matchAll(/^\s*\('(\w+)', '([\w.]+)', '(\w+)'\),?$/gm)].map((m): Row => [
+    m[1] ?? '',
+    m[2] ?? '',
+    m[3] ?? '',
+  ]);
   expect(DONE_ROWS).toHaveLength(261);
 
   testDb = await createTestDatabase({ migrated: false });

@@ -334,7 +334,9 @@ describe('AuditService.listWithApprovalTypes (P7, H01; R-13)', () => {
 
   it('reads the page and its approval types on the same read-only transaction', async () => {
     const { tx, db } = fakeTxDb([row]);
-    const result = await new AuditService(db as unknown as Db).listWithApprovalTypes(scope, { limit: 10 });
+    const result = await new AuditService(db as unknown as Db).listWithApprovalTypes(scope, {
+      limit: 10,
+    });
     expect(result.items.map((e) => e.entityType)).toEqual(['approval_steps']);
     expect(result.approvalTypes).toEqual(new Map([[R1, 'quotation']]));
     expect(db.transaction).toHaveBeenCalledTimes(1);
@@ -346,7 +348,9 @@ describe('AuditService.listWithApprovalTypes (P7, H01; R-13)', () => {
 
   it('runs no approval query for a page without approval-linked rows', async () => {
     const { tx, db } = fakeTxDb([{ ...row, entity_type: 'memo' }]);
-    const result = await new AuditService(db as unknown as Db).listWithApprovalTypes(scope, { limit: 10 });
+    const result = await new AuditService(db as unknown as Db).listWithApprovalTypes(scope, {
+      limit: 10,
+    });
     expect(result.approvalTypes.size).toBe(0);
     expect(tx.select).not.toHaveBeenCalled();
     expect(db.transaction).toHaveBeenCalledTimes(1);

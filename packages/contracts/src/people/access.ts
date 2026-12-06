@@ -79,53 +79,54 @@ export const PEOPLE_SENSITIVE_PERMISSIONS: readonly Permission[] = [
 ];
 
 /** The lane's proposed holders of the sensitive grants. Applied by the demo seed only (X-U08); never by a migration. */
-export const PEOPLE_PROPOSED_GRANTS: Partial<Record<RoleKey, Partial<Record<Permission, 'all'>>>> = {
-  hr: {
-    'employee.read': 'all',
-    'employee.write': 'all',
-    'employee.personal.read': 'all',
-    'employee.personal.write': 'all',
-    'employee.identifier.read': 'all',
-    'employee.bank.read': 'all',
-    'employee.bank.write': 'all',
-    'employee.document.read': 'all',
-    'employee.document.restricted.read': 'all',
-    'employee.document.write': 'all',
-    'people.structure.manage': 'all',
-    'leave.read': 'all',
-    'leave.sensitive.read': 'all',
-    'leave.request': 'all',
-    'leave.balance.adjust': 'all',
-    'attendance.read': 'all',
-    'attendance.correct': 'all',
-    'attendance.location.read': 'all',
-    'attendance.raw.read': 'all',
-    'attendance.import': 'all',
-    'attendance.period.lock': 'all',
-    'performance.read': 'all',
-    'performance.manage': 'all',
-    'payroll_input.read': 'all',
-    'payroll_input.prepare': 'all',
-    'payroll_input.lock': 'all',
-    'people.retention.manage': 'all',
-  },
-  finance: {
-    'employee.read': 'all',
-    'employee.identifier.read': 'all',
-    'employee.bank.read': 'all',
-    'expense.read': 'all',
-    'expense.advance.recover': 'all',
-    'payroll_input.read': 'all',
-    'payroll_input.manual.approve': 'all',
-  },
-  management: {
-    'employee.read': 'all',
-    'expense.read': 'all',
-  },
-  accountant: {
-    'expense.read': 'all',
-  },
-};
+export const PEOPLE_PROPOSED_GRANTS: Partial<Record<RoleKey, Partial<Record<Permission, 'all'>>>> =
+  {
+    hr: {
+      'employee.read': 'all',
+      'employee.write': 'all',
+      'employee.personal.read': 'all',
+      'employee.personal.write': 'all',
+      'employee.identifier.read': 'all',
+      'employee.bank.read': 'all',
+      'employee.bank.write': 'all',
+      'employee.document.read': 'all',
+      'employee.document.restricted.read': 'all',
+      'employee.document.write': 'all',
+      'people.structure.manage': 'all',
+      'leave.read': 'all',
+      'leave.sensitive.read': 'all',
+      'leave.request': 'all',
+      'leave.balance.adjust': 'all',
+      'attendance.read': 'all',
+      'attendance.correct': 'all',
+      'attendance.location.read': 'all',
+      'attendance.raw.read': 'all',
+      'attendance.import': 'all',
+      'attendance.period.lock': 'all',
+      'performance.read': 'all',
+      'performance.manage': 'all',
+      'payroll_input.read': 'all',
+      'payroll_input.prepare': 'all',
+      'payroll_input.lock': 'all',
+      'people.retention.manage': 'all',
+    },
+    finance: {
+      'employee.read': 'all',
+      'employee.identifier.read': 'all',
+      'employee.bank.read': 'all',
+      'expense.read': 'all',
+      'expense.advance.recover': 'all',
+      'payroll_input.read': 'all',
+      'payroll_input.manual.approve': 'all',
+    },
+    management: {
+      'employee.read': 'all',
+      'expense.read': 'all',
+    },
+    accountant: {
+      'expense.read': 'all',
+    },
+  };
 
 /** The five read permissions whose `own` grant also reaches direct reports (from H04). */
 export const PEOPLE_TEAM_READ_PERMISSIONS = [
