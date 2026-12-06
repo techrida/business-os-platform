@@ -21,7 +21,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-admin', () => api);
 
-const { createWorkflowAction, saveDraftAction } = await import('./actions');
+const { createDelegationAction, createWorkflowAction, saveDraftAction } = await import('./actions');
 
 const specWith = (value: string) =>
   JSON.stringify({
@@ -139,5 +139,28 @@ describe('workflow save warnings', () => {
     expect(state.status).toBe('error');
     expect(state.message).toContain('steps are placed after each other in a loop');
     expect(api.addWorkflowVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('delegations and group members (X-W04)', () => {
+  it('W1 a delegation needs a reason and sends it trimmed', async () => {
+    const valid = {
+      fromUserId: 'a',
+      toUserId: 'b',
+      startsAt: '2026-11-10T09:00',
+      endsAt: '2026-11-11T09:00',
+    };
+    const blank = await createDelegationAction(IDLE, form({ ...valid, reason: '   ' }));
+    expect(blank).toMatchObject({
+      status: 'error',
+      message: 'Enter why the person is standing in.',
+    });
+    expect(api.createDelegation).not.toHaveBeenCalled();
+
+    await createDelegationAction(IDLE, form({ ...valid, reason: '  Annual leave ' }));
+    expect(api.createDelegation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ reason: 'Annual leave' }),
+    );
   });
 });
