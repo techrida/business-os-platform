@@ -3435,3 +3435,60 @@ describe('X-W04 groups, delegations and eligible names', () => {
     }
   });
 });
+
+describe('X-W03 restore a workflow version', () => {
+  const specFor = (documentType: string) => ({
+    documentType,
+    steps: [{ id: 'fin', kind: 'role', role: 'finance', reason: 'Finance signs' }],
+  });
+  const specBFor = (documentType: string) => ({
+    ...specFor(documentType),
+    steps: [{ id: 'mgmt', kind: 'role', role: 'management', reason: 'Management signs' }],
+  });
+  const versionsOf = async (key: string) =>
+    (await admin.listWorkflows()).find((w) => w.key === key)?.versions ?? [];
+  /** Version 1 published then retired by version 2, each published by Management. */
+  const twoPublished = async (key: string, name: string) => {
+    me = U.founder;
+    await admin.createWorkflow({ key, name, spec: specFor(key) });
+    me = U.mgmt;
+    await admin.publish(key, 1, SKIP_LIVE_PUBLISHER_CHECK);
+    me = U.founder;
+    await admin.addVersion(key, specBFor(key));
+    me = U.mgmt;
+    await admin.publish(key, 2, SKIP_LIVE_PUBLISHER_CHECK);
+    me = U.founder;
+  };
+
+  it('restores a retired version as the next draft, audited with its source', async () => {
+    await twoPublished('restore_me_1', 'Restore one');
+    audit.record.mockClear();
+
+    const restored = await admin.restoreVersion('restore_me_1', 1);
+
+    expect(restored).toMatchObject({
+      version: 3,
+      status: 'draft',
+      createdBy: U.founder,
+      savedByCaller: true,
+    });
+    expect(Array.isArray(restored.warnings)).toBe(true);
+    const versions = await versionsOf('restore_me_1');
+    expect(restored.spec).toEqual(versions.find((v) => v.version === 1)?.spec);
+    expect(versions.map((v) => [v.version, v.status])).toEqual([
+      [1, 'retired'],
+      [2, 'published'],
+      [3, 'draft'],
+    ]);
+    const entries = (audit.record.mock.calls as unknown as [unknown, { action: string }][]).map(
+      ([, entry]) => entry,
+    );
+    expect(entries.find((e) => e.action === 'approvals.workflow.restore')).toEqual({
+      action: 'approvals.workflow.restore',
+      entityType: 'workflow_version',
+      entityId: restored.id,
+      after: { key: 'restore_me_1', version: 3 },
+      meta: { restoredFrom: 1 },
+    });
+  });
+});
