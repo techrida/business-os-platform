@@ -112,6 +112,8 @@ export class StockReadService {
             expiryOn: stockBatches.expiryOn,
             quantity: stockBalances.quantity,
             reserved: stockBalances.reserved,
+            poolQuantity: stockItemCosts.quantity,
+            poolValueNpr: stockItemCosts.valueNpr,
           })
           .from(stockBalances)
           .innerJoin(catalogItems, itemJoin)
@@ -136,6 +138,15 @@ export class StockReadService {
             ),
           )
           .leftJoin(stockBatches, batchJoin)
+          // The item's cost pool, in the same statement as the balances so value and quantity share one snapshot.
+          .leftJoin(
+            stockItemCosts,
+            and(
+              eq(stockItemCosts.tenantId, tenantId),
+              eq(stockItemCosts.organizationId, organizationId),
+              eq(stockItemCosts.itemId, stockBalances.itemId),
+            ),
+          )
           .where(and(...where))
           .orderBy(
             asc(sql`lower(${catalogItems.code})`),
@@ -162,27 +173,7 @@ export class StockReadService {
                 .innerJoin(catalogItems, itemJoin)
                 .where(and(...where));
 
-        const pools = new Map<string, { quantity: string; valueNpr: string }>();
-        const itemIds = [...new Set(found.map((r) => r.itemId))];
-        if (showValue && itemIds.length > 0) {
-          const costs = await tx
-            .select({
-              itemId: stockItemCosts.itemId,
-              quantity: stockItemCosts.quantity,
-              valueNpr: stockItemCosts.valueNpr,
-            })
-            .from(stockItemCosts)
-            .where(
-              and(
-                eq(stockItemCosts.tenantId, tenantId),
-                eq(stockItemCosts.organizationId, organizationId),
-                inArray(stockItemCosts.itemId, itemIds),
-              ),
-            );
-          for (const c of costs) pools.set(c.itemId, c);
-        }
-
-        const rows = found.map((r): StockRow => {
+        const rows = found.map(({ poolQuantity, poolValueNpr, ...r }): StockRow => {
           const row: StockRow = {
             ...r,
             quantity: quantityText(r.quantity),
@@ -191,13 +182,10 @@ export class StockReadService {
               r.locationKind === 'storage' ? freeOf(r.quantity, r.reserved) : quantityText(0),
           };
           if (showValue) {
-            const pool = pools.get(r.itemId);
             row.valueNpr =
-              pool === undefined || new Dec(pool.quantity).isZero()
+              poolQuantity === null || poolValueNpr === null || new Dec(poolQuantity).isZero()
                 ? '0.00'
-                : roundMoney(new Dec(pool.valueNpr).times(r.quantity).div(pool.quantity)).toFixed(
-                    2,
-                  );
+                : roundMoney(new Dec(poolValueNpr).times(r.quantity).div(poolQuantity)).toFixed(2);
           }
           return row;
         });
@@ -325,10 +313,11 @@ export class StockReadService {
                     and m2.item_id = m.item_id and m2.movement_type <> 'revaluation'
                     and m2.movement_seq <= m.movement_seq ${sql.join(place, sql` `)})::text as running
                 from app.stock_movements m
-                where m.id in (${sql.join(
-                  found.map((r) => sql`${r.id}`),
-                  sql`, `,
-                )})`,
+                where m.tenant_id = ${tenantId} and m.organization_id = ${organizationId}
+                  and m.id in (${sql.join(
+                    found.map((r) => sql`${r.id}`),
+                    sql`, `,
+                  )})`,
           );
           for (const r of result.rows) running.set(r.id, r.running);
         }
