@@ -17,17 +17,21 @@ const USER_ID = '00000000-0000-4000-8000-000000000011';
 
 describe('TopBar across customer and vendor portals', () => {
   it.each([
-    ['/invoices/invoice-1', 'Invoices'],
-    ['/payments/new', 'Payments'],
+    ['/', 'Home'],
+    ['/quotations/q-1', 'Quotations'],
     ['/projects/project-1', 'Projects'],
-    ['/milestones/order-1', 'Milestones'],
-  ])('keeps the customer billing navigation and active area at %s', (path, active) => {
+    ['/milestones/order-1', 'Projects'],
+    ['/invoices/invoice-1', 'Billing'],
+    ['/payments/new', 'Billing'],
+  ])('keeps the customer navigation and active area at %s', (path, active) => {
     pathname = path;
     const html = renderToStaticMarkup(<TopBar />);
     expect(html).toContain('aria-label="Customer portal"');
-    for (const label of ['Quotations', 'Projects', 'Milestones', 'Invoices', 'Payments']) {
+    for (const label of ['Home', 'Quotations', 'Projects', 'Billing']) {
       expect(html).toContain(`>${label}</a>`);
     }
+    for (const gone of ['Milestones', 'Invoices', 'Payments'])
+      expect(html).not.toContain(`>${gone}</a>`);
     expect(html).toMatch(new RegExp(`aria-current="page"[^>]*>${active}</a>`));
     expect(html).not.toContain('aria-label="Vendor portal"');
     expect(html).not.toContain('href="/vendor');
@@ -40,15 +44,12 @@ describe('TopBar across customer and vendor portals', () => {
     const html = renderToStaticMarkup(
       <TopBar links={visiblePortalLinks({ isAdmin: true, can: () => false })} />,
     );
-    const labels = [
-      ...html.matchAll(/>(Quotations|Projects|Milestones|Invoices|Payments|Users)<\/a>/g),
-    ];
+    const labels = [...html.matchAll(/>(Home|Quotations|Projects|Billing|Users)<\/a>/g)];
     expect(labels.map((match) => match[1])).toEqual([
+      'Home',
       'Quotations',
       'Projects',
-      'Milestones',
-      'Invoices',
-      'Payments',
+      'Billing',
       'Users',
     ]);
     expect(html).toMatch(/aria-current="page"[^>]*>Users<\/a>/);
