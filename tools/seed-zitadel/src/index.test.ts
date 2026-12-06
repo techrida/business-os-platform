@@ -1601,7 +1601,10 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     // A persona an older seed wrote and the list no longer has.
     files.data.set(
       'personas.json',
-      JSON.stringify([...personasOf(files), { ...demoEntries[0], key: 'retired', username: 'retired@dev.bos.test' }]),
+      JSON.stringify([
+        ...personasOf(files),
+        { ...demoEntries[0], key: 'retired', username: 'retired@dev.bos.test' },
+      ]),
     );
 
     await runSeed(deps);
@@ -1621,4 +1624,3 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     );
   });
 });
-
