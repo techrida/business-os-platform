@@ -25,7 +25,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Ledger',
     href: '/accounting/journals',
     icon: 'layers',
-    phase: 'later',
+    phase: 'P7',
     permission: 'gl.journal.read',
   },
   {
@@ -148,7 +148,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/accounts',
     order: 20,
     permission: 'gl.account.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.trial-balance',
@@ -310,4 +310,5 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
 export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [];
 export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
+  { documentType: 'gl_config_change', label: 'Chart change', chip: 'Ledger' },
 ];
