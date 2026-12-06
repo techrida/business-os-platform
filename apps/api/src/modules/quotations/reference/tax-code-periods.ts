@@ -154,3 +154,19 @@ export function planTaxCodeRetire(
     close: { id: open.latest.id, version: open.latest.version, effectiveTo: input.effectiveTo },
   };
 }
+
+export type CancelPlan = {
+  ok: true;
+  remove: { id: string; version: number };
+  reopen: { id: string; version: number };
+};
+
+/** Removes a change that has not started: deletes the last period and reopens the one it closed. */
+export function planTaxCodeChangeCancel(
+  periods: readonly TaxCodePeriodRow[],
+  input: ExpectedPeriod & { today: string },
+): CancelPlan | PeriodRefusal {
+  void periods;
+  void input;
+  throw new Error('not implemented');
+}
