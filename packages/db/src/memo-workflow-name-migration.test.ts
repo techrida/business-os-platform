@@ -192,4 +192,13 @@ describe('0317 memo workflow name', () => {
     expect((await definition(bMemo)).name).toBe('Internal memo');
     expect((await definition(aQuotation)).name).toBe(OLD_NAME);
   });
+
+  it('writes the rename to the audit trail as system:migration-0317, for the renamed entity only', async () => {
+    const { rows } = await pool.query<{ tenant_id: string }>(
+      `SELECT DISTINCT tenant_id FROM audit.audit_events
+       WHERE actor_id = $1 AND entity_type = 'workflow_definitions'`,
+      [ACTOR],
+    );
+    expect(rows.map((r) => r.tenant_id)).toEqual([a.tenantId]);
+  });
 });
