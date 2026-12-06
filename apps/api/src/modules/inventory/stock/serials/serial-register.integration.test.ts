@@ -447,3 +447,90 @@ describe('a transfer keeps the status and writes one line with the same from and
     });
   });
 });
+describe('a unit can be traced from receipt to customer', () => {
+  it('a unit can be traced from receipt to customer', async () => {
+    const salesOrderId = await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      const one = async (q: ReturnType<typeof sql>) =>
+        (await tx.execute<{ id: string }>(q)).rows[0]?.id ?? '';
+      const quotationId = await one(
+        sql`INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${`QT-${randomUUID().slice(0, 8)}`},
+                    ${f.customerPartyId}, ${f.opportunityId}) RETURNING id`,
+      );
+      const versionId = await one(
+        sql`INSERT INTO app.quotation_versions (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${quotationId}, 1, 'NPR', '2026-11-09', '2026-12-09') RETURNING id`,
+      );
+      return one(
+        sql`INSERT INTO app.sales_orders (tenant_id, organization_id, number, seq, fiscal_year, customer_party_id,
+              quotation_id, quotation_version_id, status, currency, subtotal, discount_amount, taxable_amount, tax_amount,
+              total, fx_rate, amount_npr, credit_days, confirmed_at)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'SO-2083/84-00001', 1, '2083/84', ${f.customerPartyId},
+              ${quotationId}, ${versionId}, 'confirmed', 'NPR', 100.00, 0, 100.00, 13.00, 113.00, 1,
+              113.00, 30, now()) RETURNING id`,
+      );
+    });
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [['SN-1', '100.00']]);
+    const sn1 = idOf(ids, 'SN-1');
+    const deliveryOrderId = randomUUID();
+    const lineId = randomUUID();
+    await run((tx) =>
+      ledger.reserve(
+        tx,
+        scopeA,
+        userActor(),
+        { sourceType: 'delivery_order', sourceId: deliveryOrderId },
+        [{ sourceLineId: lineId, itemId: item, place: places.main, quantity: '1', serialIds: [sn1] }],
+      ),
+    );
+    expect(await unit(sn1)).toMatchObject({ status: 'reserved' });
+    expect((await events(sn1)).at(-1)).toMatchObject({ to_status: 'reserved', movement_id: null });
+    expect(await links(sn1)).toHaveLength(1);
+
+    await run((tx) =>
+      ledger.postOut(
+        tx,
+        scopeA,
+        userActor(),
+        {
+          sourceType: 'delivery_order',
+          sourceId: deliveryOrderId,
+          occurredOn: kathmanduDay(new Date()),
+        },
+        [
+          {
+            sourceLineId: lineId,
+            movementType: 'delivery',
+            itemId: item,
+            place: places.main,
+            quantity: '1',
+            fromReservation: true,
+            serialIds: [sn1],
+            delivery: {
+              customerPartyId: f.customerPartyId,
+              salesOrderId,
+              projectId: null,
+              deliveryOrderLineId: randomUUID(),
+              customerWarrantyUntil: '2027-12-31',
+            },
+          },
+        ],
+      ),
+    );
+    expect(await unit(sn1)).toMatchObject({
+      status: 'delivered',
+      location_id: null,
+      customer_party_id: f.customerPartyId,
+      sales_order_id: salesOrderId,
+      customer_warranty_until: '2027-12-31',
+    });
+    expect(
+      (await events(sn1)).map((e) => [e.document_type, e.from_status, e.to_status]),
+    ).toEqual([
+      ['receipt', null, 'in_stock'],
+      ['delivery_order', 'in_stock', 'reserved'],
+      ['delivery_order', 'reserved', 'delivered'],
+    ]);
+  });
+});
