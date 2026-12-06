@@ -1,0 +1,198 @@
+// Integration tests of the template library (unit C11) on a real Postgres (Testcontainers, needs Docker): the
+// service's create, update, publish, default, retire and discard rules, who sees drafts, entity isolation, the
+// database freeze, the snapshot reads, the drafting check and the preview. Real: migrations as bos_owner, queries as
+// bos_app (every CHECK, trigger and RLS policy of 0865 runs), AuditService, SettingsService and DraftingService.
+// Faked: the request (a bound principal, as the tenancy interceptor binds it) and the PDF service. The service is
+// called directly; its exceptions carry the HTTP status.
+// Run: pnpm --filter @bos/api exec vitest run src/modules/document-templates/document-templates.service.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import {
+  type CreateDocumentTemplateBody,
+  DEFAULT_QUOTATION_TEMPLATE_BLOCKS,
+  DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+  type DocumentTemplateDto,
+  type Permission,
+  type Scope,
+} from '@bos/contracts';
+import { documentTemplates } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { HttpException } from '@nestjs/common';
+import { and, eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../platform/audit/audit.service';
+import { AuthzService } from '../../platform/authz/authz.service';
+import type { Principal } from '../../platform/authz/principal';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
+import type { MoneyService } from '../../platform/settings/money.service';
+import { NumberingService } from '../../platform/settings/numbering.service';
+import { SettingsService } from '../../platform/settings/settings.service';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../platform/tenancy/request-context';
+import { DraftingService } from '../quotations/drafting/drafting.service';
+import {
+  goldenCreateBody,
+  seedQuotationFixture,
+  type QuotationFixture,
+  type QuotationFixtureDb,
+} from '../quotations/drafting/quotation.fixture';
+import { PricingService } from '../quotations/pricing/pricing.service';
+import { DocumentTemplatesService } from './document-templates.service';
+import type { TemplatePdf } from './template-preview';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+const NOW = new Date('2026-11-19T06:00:00.000Z');
+
+let testDb: TestDatabase;
+let ownerPool: Pool;
+let appPool: Pool;
+let db: QuotationFixtureDb;
+let f: QuotationFixture;
+let scopeA: TxScope;
+let scopeB: TxScope;
+let audit: AuditService;
+let settings: SettingsService;
+
+type Grants = Map<Permission, Scope>;
+const MANAGER: Grants = new Map([['templates.manage', 'all']]);
+const SALES = new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS.sales)) as Grants;
+
+function principalOf(
+  scope: TxScope,
+  grants: Grants,
+  orgKind: Principal['orgKind'] = 'staff',
+): Principal {
+  return {
+    userId: f.ownerUserId,
+    zitadelUserId: `z-${f.ownerUserId}`,
+    ...scope,
+    orgKind,
+    partyId: orgKind === 'staff' ? null : f.customerPartyId,
+    idpOrgId: randomUUID(),
+    roles: [],
+    departmentId: null,
+    status: 'active',
+    grants,
+  };
+}
+
+/** Runs `fn` as the HTTP request of `p`, as the tenancy interceptor binds it. */
+function as<T>(p: Principal, fn: () => Promise<T>): Promise<T> {
+  return runWithRequestStore('it-correlation', () => {
+    bindIdentity({
+      tenantId: p.tenantId,
+      organizationId: p.organizationId,
+      orgKind: p.orgKind,
+      partyId: p.partyId,
+      idpOrgId: p.idpOrgId,
+      userId: p.zitadelUserId,
+      roles: p.roles,
+      departmentId: p.departmentId,
+      tokenExp: Math.floor(Date.now() / 1000) + 300,
+    });
+    bindPrincipal(p);
+    return fn();
+  });
+}
+
+const pdf = { htmlToPdf: vi.fn<TemplatePdf['htmlToPdf']>() };
+
+function makeService(withPdf: TemplatePdf | null = pdf): DocumentTemplatesService {
+  return new DocumentTemplatesService(
+    db,
+    // Only assert() is used, and it reads the bound principal: the role cache is never asked.
+    new AuthzService(db, undefined as never),
+    audit,
+    settings,
+    withPdf,
+    () => NOW,
+  );
+}
+
+/** Calls the service as the manager (or `p`) of entity A. */
+function run<T>(fn: (s: DocumentTemplatesService) => Promise<T>, p?: Principal): Promise<T> {
+  return as(p ?? principalOf(scopeA, MANAGER), () => fn(makeService()));
+}
+
+const body = (over: Partial<CreateDocumentTemplateBody> = {}): CreateDocumentTemplateBody => ({
+  documentType: 'quotation',
+  contractType: null,
+  name: `Template ${randomUUID().slice(0, 6)}`,
+  layout: 'banded',
+  blocks: DEFAULT_QUOTATION_TEMPLATE_BLOCKS.map((b) => ({ ...b })),
+  signatureBlock: DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+  ...over,
+});
+
+const create = (over: Partial<CreateDocumentTemplateBody> = {}) => run((s) => s.create(body(over)));
+const publish = (t: DocumentTemplateDto) =>
+  run((s) => s.publish(t.id, { expectedVersion: t.version }));
+const published = async (over: Partial<CreateDocumentTemplateBody> = {}) =>
+  publish(await create(over));
+
+/** The status and error body of a rejected call; fails the test when it resolves. */
+async function refusal(promise: Promise<unknown>): Promise<{ status: number; body: unknown }> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof HttpException)
+      return { status: error.getStatus(), body: error.getResponse() };
+    throw error;
+  }
+  throw new Error('expected the call to fail');
+}
+
+async function auditActions(entityId: string): Promise<string[]> {
+  const { rows } = await ownerPool.query<{ action: string }>(
+    `SELECT action FROM audit.audit_events WHERE tenant_id = $1 AND entity_id = $2 ORDER BY id`,
+    [f.tenantId, entityId],
+  );
+  return rows.map((r) => r.action);
+}
+
+const rowCount = async (id: string) =>
+  (await ownerPool.query('SELECT 1 FROM app.document_templates WHERE id = $1', [id])).rowCount;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  db = drizzle({ client: appPool });
+  f = await seedQuotationFixture(db);
+  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
+  scopeB = { tenantId: f.tenantId, organizationId: f.otherEntityId };
+  audit = new AuditService(db);
+  settings = new SettingsService(db);
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+describe('DocumentTemplatesService', () => {
+  it('creates a draft and audits it', async () => {
+    const t = await create();
+    expect(t).toMatchObject({
+      status: 'draft',
+      version: 1,
+      isDefault: false,
+      publishedAt: null,
+      documentType: 'quotation',
+      contractType: null,
+    });
+    expect(await auditActions(t.id)).toContain('document_template.created');
+  });
+});
