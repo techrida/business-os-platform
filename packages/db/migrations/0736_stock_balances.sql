@@ -115,6 +115,11 @@ BEGIN
 				SET "quantity" = "app"."stock_balances"."quantity" + EXCLUDED."quantity", "updated_at" = now();
 		END IF;
 	END IF;
+	-- A transfer pair moves stock between places of one entity and leaves its pool as it was. Applying the legs one
+	-- by one would leave a pool of no units with a value after a full transfer_out (stock_item_costs_empty_check).
+	IF NEW."movement_type" IN ('transfer_out', 'transfer_in') THEN
+		RETURN NULL;
+	END IF;
 	UPDATE "app"."stock_item_costs"
 		SET "quantity" = "quantity" + NEW."quantity",
 			"value_npr" = "value_npr" + NEW."value_npr",
@@ -150,6 +155,7 @@ BEGIN
 	END IF;
 	IF OLD."released_at" IS NOT NULL
 		OR NEW."released_at" IS NULL
+		OR NEW."id" IS DISTINCT FROM OLD."id"
 		OR NEW."tenant_id" IS DISTINCT FROM OLD."tenant_id"
 		OR NEW."organization_id" IS DISTINCT FROM OLD."organization_id"
 		OR NEW."source_type" IS DISTINCT FROM OLD."source_type"
@@ -181,6 +187,10 @@ SET search_path = pg_catalog, app, pg_temp
 AS $$
 BEGIN
 	IF TG_OP = 'INSERT' THEN
+		IF NEW."released_at" IS NOT NULL THEN
+			RAISE EXCEPTION 'stock_reservations: a reservation starts open'
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'stock_reservations_guard';
+		END IF;
 		UPDATE "app"."stock_balances" SET "reserved" = "reserved" + NEW."quantity", "updated_at" = now()
 			WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id" AND "item_id" = NEW."item_id"
 				AND "location_id" = NEW."location_id" AND "batch_id" IS NOT DISTINCT FROM NEW."batch_id";
