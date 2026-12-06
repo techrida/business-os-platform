@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '@/lib/api';
+vi.mock('server-only', () => ({}));
 
-import { kycRefusal } from './kyc-refusal';
+const { ApiError } = await import('@/lib/api');
+const { kycRefusal } = await import('./kyc-refusal');
 
 const refused = (status: number, code: string, message: string) =>
   new ApiError(status, `POST failed with ${status}`, { error: { code, message } });
