@@ -8,6 +8,7 @@ import {
   assertStatusMove,
   EMPLOYEE_STATUS_MOVES,
   type EmployeeStatusMove,
+  statusAfterExit,
 } from './employees.rules';
 
 /** The error `fn` throws, or undefined when it returns. */
@@ -53,4 +54,10 @@ describe('employees.rules', () => {
       }
     },
   );
+
+  it('R2 an exit takes effect the day after the exit date', () => {
+    expect(statusAfterExit('2026-12-01', '2026-12-02')).toBe('exited');
+    expect(statusAfterExit('2026-12-02', '2026-12-02')).toBeNull();
+    expect(statusAfterExit('2026-12-03', '2026-12-02')).toBeNull();
+  });
 });
