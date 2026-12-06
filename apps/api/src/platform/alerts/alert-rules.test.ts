@@ -1,0 +1,60 @@
+// The eight alert rules, the monthly size report and formatBytes: pure functions, no clock, no I/O.
+// Run with: pnpm --filter @bos/api exec vitest run src/platform/alerts/alert-rules.test.ts
+import { describe, expect, it } from 'vitest';
+
+import {
+  evaluateRules,
+  formatBytes,
+  monthlySizeReport,
+  type OpsSnapshot,
+} from './alert-rules';
+import type { QueueCounts } from './queue-counts';
+
+const NOW_MS = Date.parse('2027-03-10T12:00:00Z');
+const NOW_SEC = NOW_MS / 1000;
+const GIB = 1024 ** 3;
+const MIB = 1024 ** 2;
+
+/** A quiet system: a fresh heartbeat, empty queues, no outbox rows, no size history. */
+function snapshot(over: Partial<OpsSnapshot> = {}): OpsSnapshot {
+  return {
+    nowMs: NOW_MS,
+    startedAtMs: NOW_MS - 3_600_000,
+    lastHeartbeatSeconds: NOW_SEC - 5,
+    queues: [],
+    backlogSince: {},
+    backupLastSuccessSeconds: { database: null, files: null },
+    outbox: { pending: 0, sending: 0, sent: 0, dead: 0 },
+    oldestPendingSeconds: null,
+    recentDead: [],
+    databaseSizeBytes: 0,
+    databaseSizeBytesWeekAgo: null,
+    fileStoreSizeBytes: 0,
+    fileStoreSizeBytesWeekAgo: null,
+    ...over,
+  };
+}
+
+function queue(over: Partial<QueueCounts> = {}): QueueCounts {
+  return { queue: 'outbox', waiting: 0, active: 0, delayed: 0, failed: 0, recentFailed: [], ...over };
+}
+
+const rules = (s: OpsSnapshot): string[] => evaluateRules(s).map((o) => o.rule);
+
+describe('evaluateRules', () => {
+  it.each([
+    [501, NOW_SEC - 299, 0],
+    [501, NOW_SEC - 300, 1],
+    [500, NOW_SEC - 900, 0],
+    [900, undefined, 0],
+  ])('queue.backlog fires only after five minutes above 500 (waiting %i, since %s)', (waiting, since, count) => {
+    const list = evaluateRules(
+      snapshot({
+        queues: [queue({ waiting })],
+        backlogSince: since === undefined ? {} : { outbox: since },
+      }),
+    ).filter((o) => o.rule === 'queue.backlog');
+    expect(list).toHaveLength(count);
+    if (count === 1) expect(list[0]?.dedupeKey).toBe(`queue.backlog:outbox:${since}`);
+  });
+});
