@@ -50,3 +50,23 @@ describe('startWatchdog', () => {
     await expect(exited).resolves.toBeTypeOf('number');
   });
 });
+
+describe('EventLoopWatchdog', () => {
+  it('starts only in production', async () => {
+    const running = (watchdog: EventLoopWatchdog) =>
+      (watchdog as unknown as { running?: RunningWatchdog }).running;
+
+    const inTest = new EventLoopWatchdog({ NODE_ENV: 'test' } as CoreConfig);
+    inTest.onApplicationBootstrap();
+    expect(running(inTest)).toBeUndefined();
+    await inTest.onApplicationShutdown();
+
+    const inProduction = new EventLoopWatchdog({ NODE_ENV: 'production' } as CoreConfig);
+    inProduction.onApplicationBootstrap();
+    const helper = running(inProduction);
+    expect(helper).toBeDefined();
+    const exited = new Promise<number>((resolve) => helper!.thread.once('exit', resolve));
+    await inProduction.onApplicationShutdown();
+    await expect(exited).resolves.toBeTypeOf('number');
+  });
+});
