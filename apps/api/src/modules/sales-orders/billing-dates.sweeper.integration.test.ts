@@ -465,4 +465,16 @@ describe('BillingDatesSweeper.sweep', () => {
     expect(audits).toHaveLength(1);
     expect(audits[0]!.organization_id).toBe(f.otherEntityId);
   });
+
+  it('leaves a dated line with no planned date and a manual line alone', async () => {
+    const undated = await makeDated(await confirmedOrderId(), 2, null);
+    const manualOrderId = await confirmedOrderId();
+    const manual = (await lineRows(manualOrderId)).find((l) => l.seq === 2)!;
+
+    await sweeper.sweep();
+
+    expect((await lineRow(undated)).status).toBe('planned');
+    expect((await lineRow(manual.id)).status).toBe('planned');
+    expect((await lineRow(manual.id)).trigger).toBe(manual.trigger);
+  });
 });
