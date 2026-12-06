@@ -229,3 +229,34 @@ describe('K5 primaryAccountFor gives the open number of the active primary or nu
     expect(await primaryOf(without.id)).toBeNull();
   });
 });
+
+describe('K6 a retried create returns the same account and stores no number in the key row', () => {
+  it('replays the first answer and keeps the number out of app.idempotency_keys', async () => {
+    const employee = await insertEmployee();
+    const key = randomUUID();
+    const body = {
+      bankName: 'Nabil Bank',
+      accountName: 'Anita Break',
+      accountNumber: '0012 3456 7890',
+      isPrimary: true,
+    };
+    const first = await service.create(employee.id, body, key);
+    const replay = await service.create(employee.id, body, key);
+    expect(replay.id).toBe(first.id);
+
+    const { rows: accounts } = await ownerPool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM app.employee_bank_accounts WHERE employee_id = $1',
+      [employee.id],
+    );
+    expect(accounts[0]!.n).toBe(1);
+
+    const { rows } = await ownerPool.query<{ response: string; request_hash: string }>(
+      `SELECT response::text AS response, encode(request_hash, 'escape') AS request_hash
+         FROM app.idempotency_keys WHERE key = $1`,
+      [key],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.response).not.toContain(NUMBER);
+    expect(rows[0]!.request_hash).not.toContain(NUMBER);
+  });
+});
