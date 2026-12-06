@@ -7,6 +7,7 @@ import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
 import { LedgerModule } from '../ledger/ledger.module';
+import { AgingService } from './aging/aging.service';
 import { AllocationsService } from './allocations.service';
 import {
   PaymentAllocationsController,
@@ -20,7 +21,13 @@ import { PaymentPromisesService } from './promises/payment-promises.service';
 @Module({
   imports: [AuditModule, LedgerModule],
   controllers: [PaymentAllocationsController, ReceivablesController, PaymentPromisesController],
-  providers: [AllocationsService, ReceivablesService, ReceivablesCaller, PaymentPromisesService],
-  exports: [AllocationsService, ReceivablesService],
+  providers: [
+    AllocationsService,
+    ReceivablesService,
+    ReceivablesCaller,
+    PaymentPromisesService,
+    AgingService,
+  ],
+  exports: [AllocationsService, ReceivablesService, AgingService],
 })
 export class ReceivablesModule {}
