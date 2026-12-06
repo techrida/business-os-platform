@@ -1,0 +1,122 @@
+// AlertSettingsService (Settings > Alerts, X-G05) against a real Postgres: settings, organisations, audit trail. The
+// outbound guard and the Discord post are fakes, so no test opens a network connection.
+// Run with: pnpm --filter @bos/api exec vitest run src/platform/alerts/alerts-settings.service.integration.test.ts
+import 'reflect-metadata';
+
+import { randomBytes, randomUUID } from 'node:crypto';
+
+import { ALERT_RULE_LABELS, ALERT_RULES, type SettingKey } from '@bos/contracts';
+import { createTenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../audit/audit.service';
+import { type AppConfig, FieldKeyring } from '../config/config';
+import { FieldCipher } from '../crypto/field-cipher';
+import type { Db } from '../db/db.module';
+import { systemActor, type TxScope, withTx } from '../db/tx';
+import { OutboundCallError } from '../net/pinned-https';
+import { OutboundUrlRefusedError } from '../net/outbound-url.guard';
+import { SettingsService } from '../settings/settings.service';
+import { readSettingAt } from '../settings/tenant-wide-settings';
+import {
+  ALERTS_AVATAR_FORMAT,
+  ALERTS_MAIN_COMPANY,
+  ALERTS_NO_KEYRING,
+  ALERTS_TEST_CANNOT_OPEN,
+  ALERTS_TEST_CONTENT,
+  ALERTS_TEST_NO_WEBHOOK,
+  ALERTS_TEST_NOT_PUBLIC,
+  ALERTS_TEST_UNREACHABLE,
+  ALERTS_WEBHOOK_FORMAT,
+  ALERTS_WEBHOOK_NOT_PUBLIC,
+  AlertSettingsService,
+} from './alerts-settings.service';
+import { type DiscordOutbound, DiscordSender } from './discord.sender';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+const WEBHOOK = 'https://discord.com/api/webhooks/123/secret-token';
+const DISCORD_TARGET = { hostname: 'discord.com', address: '162.159.128.233' };
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let db: Db;
+const testCipherRing = new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]]));
+const testCipher = new FieldCipher(testCipherRing);
+const actor = systemActor('test');
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  db = drizzle({ client: appPool });
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+async function newTenant(): Promise<TxScope> {
+  const t = await createTenantWithEntity(appPool);
+  return { tenantId: t.tenantId, organizationId: t.organizationId };
+}
+
+/** The name of the tenant's default entity, read with the owner pool. */
+async function orgName(scope: TxScope): Promise<string> {
+  const { rows } = await ownerPool.query<{ name: string }>(
+    'SELECT name FROM app.organizations WHERE tenant_id = $1 AND is_default LIMIT 1',
+    [scope.tenantId],
+  );
+  return rows[0]?.name ?? '';
+}
+
+function stored(scope: TxScope, key: SettingKey) {
+  return withTx(db, scope, actor, (tx) => readSettingAt(tx, scope, key));
+}
+
+function build(config: Record<string, unknown> = { FIELD_ENC_KEYS: testCipherRing }) {
+  const guard = vi.fn<DiscordOutbound['guard']>(() => Promise.resolve(DISCORD_TARGET));
+  const post = vi.fn<DiscordOutbound['post']>(() => Promise.resolve({ status: 204, bodyText: '' }));
+  const outbound: DiscordOutbound = { guard, post };
+  const service = new AlertSettingsService(
+    db,
+    new SettingsService(db),
+    new AuditService(db),
+    config as unknown as AppConfig,
+    outbound,
+    new DiscordSender(outbound),
+  );
+  return { service, guard, post };
+}
+
+/** The JSON body of the n-th post. */
+function postedBody(post: ReturnType<typeof build>['post'], n = 0): Record<string, unknown> {
+  const call = post.mock.calls[n];
+  if (call === undefined) throw new Error(`no post number ${n}`);
+  return JSON.parse(call[2]) as Record<string, unknown>;
+}
+
+describe('reading alert settings', () => {
+  it('reads the defaults and lists every rule with its label', async () => {
+    const scope = await newTenant();
+    const { service } = build();
+    await expect(service.getSettings(scope, actor)).resolves.toEqual({
+      webhookSet: false,
+      webhookSource: 'none',
+      botName: 'Business OS',
+      botNameShown: `${await orgName(scope)} OS Bot`,
+      botAvatarUrl: '',
+      botAvatarShown: null,
+      mutedRules: [],
+      rules: ALERT_RULES.map((key) => ({ key, label: ALERT_RULE_LABELS[key] })),
+    });
+  });
+});
