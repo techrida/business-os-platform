@@ -292,8 +292,8 @@ describe('allocate panel running total', () => {
     try {
       const root = mounted.container;
       expect(root.textContent).toContain('The customer said this pays: INV-2, INV-1');
-      expect(posted(root, INVOICE_2_ID)).toBe('300.00');
-      expect(posted(root, INVOICE_ID)).toBe('300.00');
+      expect(box(root, 'INV-2')?.value).toBe('300.00');
+      expect(box(root, 'INV-2083/84-00007')?.value).toBe('300.00');
     } finally {
       await mounted.unmount();
     }
