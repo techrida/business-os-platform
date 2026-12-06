@@ -647,4 +647,25 @@ describe('the workflow list (X-W03)', () => {
     expect(html).not.toContain('memo_review</span>');
     expect(html).not.toContain('test_memo</span>');
   });
+
+  it('gives Try it to whoever may read drafts and act on approvals', async () => {
+    held = new Set([
+      'approvals.definitions.read',
+      'approvals.definitions.publish',
+      'approvals.requests.read',
+      'approvals.requests.act',
+    ]);
+    answer(
+      Response.json({
+        facts: { test_memo: [{ key: 'amountNpr', label: 'Memo amount (NPR)', kind: 'money' }] },
+      }),
+    );
+    const html = renderToStaticMarkup(await WorkflowsPage());
+    expect(html).toContain('Try it');
+    expect(html).toContain('Memo amount (NPR)');
+    expect(vi.mocked(apiFetch).mock.calls.map(([, path]) => path)).toContain(
+      '/v1/admin/workflows/facts',
+    );
+    expect(html).not.toContain('Edit as a new draft');
+  });
 });
