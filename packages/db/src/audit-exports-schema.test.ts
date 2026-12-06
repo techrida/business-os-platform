@@ -178,3 +178,18 @@ afterAll(async () => {
   await owner?.end();
   await testDb?.drop();
 });
+
+describe('the migrated schema passes checkTenancy and checkAudit, and audit_exports has its tenant policy', () => {
+  it('passes checkTenancy() with the strict defaults and checkAudit()', async () => {
+    const violations = await checkTenancy(owner);
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+  });
+
+  it('gives audit_exports the tenant_isolation policy', async () => {
+    const { rows } = await owner.query<{ policyname: string }>(
+      `SELECT policyname FROM pg_policies WHERE schemaname = 'app' AND tablename = 'audit_exports'`,
+    );
+    expect(rows.map((r) => r.policyname)).toEqual(['tenant_isolation']);
+  });
+});
