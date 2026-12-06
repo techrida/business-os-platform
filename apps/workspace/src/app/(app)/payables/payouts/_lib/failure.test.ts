@@ -75,6 +75,40 @@ describe('payoutFailure', () => {
       definite: true,
       status: 409,
     });
+    const overclaimWith = (details: Record<string, string>) =>
+      payoutFailure(
+        new ApiError(409, 'failed with 409', {
+          error: {
+            code: 'PAYOUT_REVERSAL_OVERCLAIMS',
+            message: 'refused',
+            correlationId: 'corr-0001',
+            details,
+          },
+        }),
+      ).message;
+    // Two requests, and the largest amount money takes (16 whole digits).
+    expect(
+      overclaimWith({
+        requestNumbers: 'PR-2083-0002,PR-2083-0003',
+        restoredClaim: '1000000000000000.00',
+        freeAmount: '0.00',
+      }),
+    ).toBe(
+      'Reversing this payment would ask for 1000000000000000.00 on the bill again, but only 0.00 is free: PR-2083-0002, PR-2083-0003 have claimed or paid the rest. Sort out those requests first, then reverse this payment.',
+    );
+    // One malformed request number, or a malformed amount: the fixed words, never a partial list.
+    const fixed =
+      'Another payment request has claimed or paid what this payment released, so reversing it would ask for more than the bill has left. Sort out that request first, then reverse this payment.';
+    expect(
+      overclaimWith({
+        requestNumbers: 'PR-2083-0002,Bad Number',
+        restoredClaim: '100.00',
+        freeAmount: '40.00',
+      }),
+    ).toBe(fixed);
+    expect(
+      overclaimWith({ requestNumbers: 'PR-2083-0002', restoredClaim: '100', freeAmount: '40.00' }),
+    ).toBe(fixed);
     expect(payoutFailure(refusal(422, { code: 'PAYOUT_LINES_INVALID' })).message).toContain(
       'exchange rate',
     );

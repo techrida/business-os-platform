@@ -58,7 +58,11 @@ import { ApprovalsService } from '../approvals/requests.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { VendorBillsService } from '../payables/bills/vendor-bills.service';
 import { PaymentRequestsService } from '../payables/payment-requests/payment-requests.service';
-import { drizzlePayoutHeadLoader, PayoutDocumentOwnerPolicy } from './payout-owner.policy';
+import {
+  drizzlePayoutHeadLoader,
+  drizzlePayoutProofFrozen,
+  PayoutDocumentOwnerPolicy,
+} from './payout-owner.policy';
 import { PayoutReadService } from './payout-read.service';
 import { PayoutsService } from './payouts.service';
 import { VendorPayeeHandler } from './vendor-payee.handler';
@@ -147,7 +151,9 @@ function payoutsAs(userId: string, role: RoleKey, w: World = A): PayoutsService 
   // The real create path of a proof file (owner policy, upload grant, attach rule); storage, signed links and the
   // scan queue are never reached by create.
   const documents = new DocumentsService(db, {} as never, {} as never, {} as never, authz, audit);
-  documents.registerOwner(new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db)));
+  documents.registerOwner(
+    new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db), drizzlePayoutProofFrozen(db)),
+  );
   const service = new PayoutsService(
     db,
     audit,
@@ -1617,5 +1623,66 @@ describe('reversing a payout of a closed-short request (R-89)', () => {
     expect(named).toContain(numberB);
     expect(named).not.toContain(numberC);
     expect((await payoutRow(payout.id)).status).toBe('confirmed');
+  });
+
+  it('I36 the proof of a confirmed part payment cannot be removed, but new proof can still be added for the rest', async () => {
+    const v = await vendor();
+    const bill = await approvedBill(v, A, '100.00');
+    const req = await requestFor(v, [{ openItemId: bill.openItemId, amount: '100.00' }]);
+    const p = await proof(req.requestId);
+    const recorded = await payoutsAs(U.acct, 'accountant').record(
+      recordBody(req, '40.00', { proofDocumentIds: [p] }),
+      randomUUID(),
+    );
+    await payoutsAs(U.fin, 'finance').confirmCommand(
+      recorded.id,
+      { expectedVersion: 1 },
+      randomUUID(),
+    );
+    expect(await requestStatus(req.requestId)).toBe('partially_paid');
+
+    // The generic DELETE /v1/documents/:id path (DocumentsService.remove), as the accountant who uploads proofs.
+    const { authz } = callerFor(A.scope, U.acct, 'accountant');
+    const audit = new AuditService(db);
+    const documents = new DocumentsService(
+      db,
+      { removeQuarantine: () => Promise.resolve() } as never,
+      {} as never,
+      {} as never,
+      authz,
+      audit,
+    );
+    documents.registerOwner(
+      new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db), drizzlePayoutProofFrozen(db)),
+    );
+    const who = {
+      scope: A.scope,
+      actor: { kind: 'user' as const, id: U.acct, correlationId: 'test-corr' },
+    };
+    const removedAt = async (documentId: string) => {
+      const { rows } = await exec(
+        A.scope,
+        sql`SELECT removed_at FROM app.documents WHERE id = ${documentId}`,
+      );
+      return (rows[0] as { removed_at: Date | null }).removed_at;
+    };
+
+    const e = await httpErrorOf(documents.remove(p, { who }));
+    expect(e.getStatus()).toBe(409);
+    expect(await removedAt(p)).toBeNull();
+
+    const fresh = await payoutsAs(U.acct, 'accountant').createProofFile(
+      {
+        paymentRequestId: req.requestId,
+        filename: 'second-slip.pdf',
+        declaredMime: 'application/pdf',
+        sizeBytes: 2048,
+      },
+      randomUUID(),
+    );
+    expect(fresh.documentId).not.toBe(p);
+
+    await documents.remove(fresh.documentId, { who });
+    expect(await removedAt(fresh.documentId)).not.toBeNull();
   });
 });
