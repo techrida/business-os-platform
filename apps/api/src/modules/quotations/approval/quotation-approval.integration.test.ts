@@ -991,6 +991,23 @@ describe('quotation approval: payment term snapshot (C18)', () => {
     );
     expect((await versionRow(d.versionId)).paymentTermSnapshot).toEqual(expected);
   });
+
+  it('refuses to change the payment term snapshot of a submitted version', async () => {
+    const d = await draftWithTerm();
+    await submit(d, d.rowVersion);
+    const error = await read((tx) =>
+      tx.execute(
+        sql`UPDATE app.quotation_versions SET payment_term_snapshot = '{}'::jsonb WHERE id = ${d.versionId}`,
+      ),
+    ).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(pgErrorOf(error)).toEqual({
+      code: '23514',
+      constraint: 'quotation_versions_payment_term_snapshot_frozen_check',
+    });
+  });
 });
 
 describe('quotation approval: tamper after submit', () => {
