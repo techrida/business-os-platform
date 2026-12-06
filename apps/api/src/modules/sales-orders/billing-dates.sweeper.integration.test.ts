@@ -37,7 +37,6 @@ import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { InvoiceDraftingService } from '../invoices/invoice-drafting.service';
-import type { InvoiceCaller } from '../invoices/invoice-support';
 import { LedgerService } from '../ledger/ledger.service';
 import { LeadLostReasonsService } from '../leads/lost-reasons.service';
 import { OpportunitiesService } from '../opportunities/opportunities.service';
@@ -181,7 +180,7 @@ beforeAll(async () => {
       current: () => {
         throw new Error('no caller in a job');
       },
-    } as unknown as InvoiceCaller,
+    },
     new LedgerService(),
     new CurrencyEnabledService(settings),
     () => clockNow,
@@ -322,7 +321,11 @@ async function scopeOf(orderId: string): Promise<TxScope> {
 }
 
 /** Makes schedule line `seq` of the order a `date` line on `plannedDate`; returns the line id. */
-async function makeDated(orderId: string, seq: number, plannedDate: string | null): Promise<string> {
+async function makeDated(
+  orderId: string,
+  seq: number,
+  plannedDate: string | null,
+): Promise<string> {
   const result = await withTx(db, await scopeOf(orderId), systemActor('test'), (tx) =>
     tx.execute<{ id: string }>(
       sql`UPDATE app.billing_schedule_lines SET trigger = 'date', planned_date = ${plannedDate}

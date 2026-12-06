@@ -14,7 +14,12 @@ import { type Job, Queue } from 'bullmq';
 import { and, asc, eq, isNotNull, lte } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import { DB, type Db, type DbTransaction, type TenantSweepResult } from '../../platform/db/db.module';
+import {
+  DB,
+  type Db,
+  type DbTransaction,
+  type TenantSweepResult,
+} from '../../platform/db/db.module';
 import { updateVersioned } from '../../platform/db/idempotency';
 import { TenantRunner } from '../../platform/db/tenant-run';
 import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
