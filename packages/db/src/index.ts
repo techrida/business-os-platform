@@ -93,3 +93,22 @@ export * from './schema/pm.js';
 export * from './schema/verification-review.js';
 
 export * from './schema/sales-reference.js';
+// P7 People lane (H01 creates the files empty; each People unit fills its own).
+export * from './schema/people.js';
+export * from './schema/people-structure.js';
+export * from './schema/people-retention.js';
+export * from './schema/people-documents.js';
+export * from './schema/work-calendar.js';
+export * from './schema/leave.js';
+export * from './schema/leave-requests.js';
+export * from './schema/expenses.js';
+export * from './schema/expenses-handoffs.js';
+export * from './schema/expenses-advances.js';
+export * from './schema/attendance.js';
+export * from './schema/attendance-checkins.js';
+export * from './schema/attendance-shifts.js';
+export * from './schema/attendance-days.js';
+export * from './schema/attendance-periods.js';
+export * from './schema/payroll-inputs.js';
+export * from './schema/performance.js';
+export * from './schema/performance-reviews.js';
