@@ -807,7 +807,20 @@ export class ApprovalsService {
       ) {
         throw forbidden('out_of_scope', 'You are not an approver for the active step');
       }
-      const sod = new Set(request.sodUserIds);
+      // R-91: a preparer exempted under R-66 may decide only while they are still the entity's sole present
+      // Founder, read now, in this transaction. Once that lapses they count as SoD people again, so the delegate
+      // lookup below skips them and the SoD refusal applies.
+      const sole =
+        request.sodExemptedUserIds.length === 0
+          ? null
+          : await soleFounderOf(tx, {
+              tenantId: request.tenantId,
+              organizationId: request.organizationId,
+            });
+      const lapsed = request.sodExemptedUserIds.filter(
+        (id) => id.toLowerCase() !== sole?.toLowerCase(),
+      );
+      const sod = new Set([...request.sodUserIds, ...lapsed]);
       const earlier = spec.distinctApprovers
         ? earlierDeciders(decisionsOf(steps), current.seq)
         : new Set<string>();
@@ -844,23 +857,6 @@ export class ApprovalsService {
       }
       if (sod.has(userId) || (who.onBehalfOf !== null && sod.has(who.onBehalfOf))) {
         throw new SelfApprovalRefused(current.seq, who.onBehalfOf);
-      }
-      // R-91: a preparer exempted under R-66 may decide only while they are still the entity's sole present
-      // Founder, read now, in this transaction. Otherwise they are refused like any other preparer.
-      const exempted = new Set(request.sodExemptedUserIds);
-      const preparer = exempted.has(userId)
-        ? userId
-        : who.onBehalfOf !== null && exempted.has(who.onBehalfOf)
-          ? who.onBehalfOf
-          : null;
-      if (preparer !== null) {
-        const sole = await soleFounderOf(tx, {
-          tenantId: request.tenantId,
-          organizationId: request.organizationId,
-        });
-        if (sole?.toLowerCase() !== preparer.toLowerCase()) {
-          throw new SelfApprovalRefused(current.seq, who.onBehalfOf);
-        }
       }
       if (earlier.has(userId) || (who.onBehalfOf !== null && earlier.has(who.onBehalfOf))) {
         throw forbidden(
