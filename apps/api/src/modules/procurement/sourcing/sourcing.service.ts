@@ -47,7 +47,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
-import { withTx, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type TxScope } from '../../../platform/db/tx';
 import { assertNotInfected } from '../../../platform/documents/documents.service';
 import { assertEvidenceDocument } from '../../../platform/documents/evidence-document';
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
@@ -450,12 +450,12 @@ export class SourcingService {
 
   /** One RFQ with its invited vendors; 404 outside the acting entity. */
   async getRfq(id: string): Promise<RfqDto> {
-    const { scope } = this.caller.current();
+    const { scope, actor } = this.caller.current();
     const rfq = await this.findRfq(this.db, scope, id);
     return {
       ...this.toRfqDto(rfq, await this.invitedOf(this.db, scope, id)),
       quoteExemptBelowNpr: await this.exemptBelowNpr(scope),
-      isEmergency: await this.isEmergencyRequest(scope, rfq.purchaseRequestId),
+      isEmergency: await this.isEmergencyRequest(scope, actor, rfq.purchaseRequestId),
     };
   }
 
@@ -1351,12 +1351,24 @@ export class SourcingService {
   }
 
   /** S06: whether the RFQ's purchase request is an emergency (a plain read; `prOf` locks the row). */
-  private async isEmergencyRequest(scope: TxScope, purchaseRequestId: string): Promise<boolean> {
-    const [pr] = await this.db
-      .select({ isEmergency: purchaseRequests.isEmergency })
-      .from(purchaseRequests)
-      .where(scoped(scope).where(purchaseRequests, eq(purchaseRequests.id, purchaseRequestId)));
-    return pr?.isEmergency === true;
+  private async isEmergencyRequest(
+    scope: TxScope,
+    actor: Parameters<typeof withTx>[2],
+    purchaseRequestId: string,
+  ): Promise<boolean> {
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [pr] = await tx
+          .select({ isEmergency: purchaseRequests.isEmergency })
+          .from(purchaseRequests)
+          .where(scoped(scope).where(purchaseRequests, eq(purchaseRequests.id, purchaseRequestId)));
+        return pr?.isEmergency === true;
+      },
+      READ_ONLY,
+    );
   }
 
   /** S06: `procurement.min_quotes.exempt_below_npr`, or null when unset or not a decimal string. */
