@@ -89,6 +89,27 @@ export * from './schema/access-settings.js';
 // P5 projects and delivery (0224) and project management work (0225).
 export * from './schema/projects.js';
 export * from './schema/pm.js';
+// P7 Finance (F00): one file per Finance unit, empty until that unit fills it.
+export * from './schema/gl.js';
+export * from './schema/gl-config.js';
+export * from './schema/gl-rules.js';
+export * from './schema/gl-runs.js';
+export * from './schema/gl-manual.js';
+export * from './schema/gl-opening.js';
+export * from './schema/gl-close.js';
+export * from './schema/gl-reports.js';
+export * from './schema/payouts.js';
+export * from './schema/payout-batches.js';
+export * from './schema/bank.js';
+export * from './schema/bank-statements.js';
+export * from './schema/bank-reconciliations.js';
+export * from './schema/tax.js';
+export * from './schema/fx.js';
+export * from './schema/assets.js';
+export * from './schema/assets-depreciation.js';
+export * from './schema/payroll.js';
+export * from './schema/payroll-salaries.js';
+export * from './schema/payroll-runs.js';
 
 export * from './schema/verification-review.js';
 
