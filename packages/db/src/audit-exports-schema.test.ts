@@ -224,3 +224,44 @@ describe('row_count is capped and requested_by belongs to the tenant', () => {
     expect(audited.rows.map((r) => r.action)).toEqual(['audit_exports.insert']);
   });
 });
+
+describe('audit search functions check the transaction tenant (R-08)', () => {
+  const REFUSED = 'audit: bos.tenant_id is not set or is not the tenant asked for';
+
+  it.each([
+    [
+      'search_events',
+      'SELECT count(*)::int AS n FROM audit.search_events($1::uuid, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 10)',
+    ],
+    ['list_actions', 'SELECT count(*)::int AS n FROM audit.list_actions($1::uuid, NULL)'],
+  ])(
+    'as the app role, %s answers only for the tenant set in the transaction',
+    async (_name, query) => {
+      const a = await newScope();
+      const b = await newScope();
+      await inTx(app, a, (c) =>
+        c.query(`SELECT audit.record('memo.submitted', 'memo', 'm-1', NULL, NULL, NULL)`),
+      );
+      // (1) matching
+      const matching = await inTx(app, a, (c) => c.query<{ n: number }>(query, [a.tenantId]));
+      expect(matching.rows[0]?.n).toBeGreaterThanOrEqual(1);
+      // (2) absent, never set: a fresh connection outside any transaction
+      await expect(app.query(query, [a.tenantId])).rejects.toMatchObject({
+        code: '42501',
+        message: REFUSED,
+      });
+      // (3) absent, empty
+      await expect(
+        inTx(app, a, async (c) => {
+          await c.query(`SELECT set_config('bos.tenant_id', '', true)`);
+          return c.query(query, [a.tenantId]);
+        }),
+      ).rejects.toMatchObject({ code: '42501', message: REFUSED });
+      // (4) mismatched
+      await expect(inTx(app, b, (c) => c.query(query, [a.tenantId]))).rejects.toMatchObject({
+        code: '42501',
+        message: REFUSED,
+      });
+    },
+  );
+});
