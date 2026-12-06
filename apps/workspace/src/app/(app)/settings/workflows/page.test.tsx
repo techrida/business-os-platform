@@ -590,4 +590,11 @@ describe('the fact list (X-W02)', () => {
     expect(html).toContain('<option value="amountNpr" selected="">Memo amount (NPR)</option>');
     expect(paths()).toContain('/v1/admin/workflows/facts');
   });
+
+  it('keeps the editors working with every condition as text when the fact list cannot be read', async () => {
+    answer(new Response(null, { status: 503 }));
+    const html = renderToStaticMarkup(await WorkflowsPage());
+    expect(html).toContain('Condition (advanced)');
+    expect(html).toContain('Edit as a new draft');
+  });
 });
