@@ -6,8 +6,8 @@ import type { Session } from '@/lib/session';
 const mocks = vi.hoisted(() => ({ getApprovalRequest: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api-kernel', () => ({ getApprovalRequest: mocks.getApprovalRequest }));
-vi.mock('../../procurement/approval-actions', () => ({ ApprovalActions: () => null }));
-vi.mock('../../procurement/approval-timeline', () => ({ ApprovalTimeline: () => null }));
+vi.mock('@/components/ui/approval/approval-actions', () => ({ ApprovalActions: () => null }));
+vi.mock('@/components/ui/approval/approval-timeline', () => ({ ApprovalTimeline: () => null }));
 
 import { ApiError } from '@/lib/api';
 

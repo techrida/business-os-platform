@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { click, fill, mountForm } from '@/test/form-interactions';
@@ -102,4 +103,24 @@ it('searches as the user types, keeping the chosen types and dropping the page',
   expect(router.replace).toHaveBeenCalledWith('/inbox?documentType=test_memo&q=laptop', {
     scroll: false,
   });
+});
+
+it('follows new types from the page (a chip click) without remounting the toolbar', async () => {
+  params = new URLSearchParams('q=fuel');
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(() => Promise.resolve(root.render(<InboxFilters documentType={[]} rows={25} />)));
+  const search = container.querySelector('input[type="search"]');
+  expect(container.textContent).toContain('All document types');
+
+  await act(() =>
+    Promise.resolve(root.render(<InboxFilters documentType={['test_memo']} rows={25} />)),
+  );
+  expect(container.querySelector('input[type="search"]')).toBe(search);
+  expect(container.textContent).toContain('Memo');
+  expect(container.textContent).not.toContain('All document types');
+
+  await act(() => Promise.resolve(root.unmount()));
+  container.remove();
 });
