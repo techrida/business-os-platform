@@ -31,6 +31,8 @@ export interface CommentHead {
 
 @Injectable()
 export class CommentsService {
+  private readonly subjects = new Map<string, CommentSubject>();
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly caller: CommentsCaller,
@@ -40,14 +42,19 @@ export class CommentsService {
     private readonly roles: RoleCache,
   ) {}
 
+  /** Called once per record module on init; a second subject of one type is a wiring bug. */
   registerSubject(subject: CommentSubject): void {
-    void subject;
-    throw new Error('not implemented');
+    if (this.subjects.has(subject.type)) {
+      throw new Error(`comment subject ${subject.type} registered twice`);
+    }
+    if (!/^[a-z][a-z0-9_]{1,39}$/.test(subject.type)) {
+      throw new Error(`comment subject type ${subject.type} is not snake_case`);
+    }
+    this.subjects.set(subject.type, subject);
   }
 
   subjectOf(type: string): CommentSubject | undefined {
-    void type;
-    throw new Error('not implemented');
+    return this.subjects.get(type);
   }
 
   list(query: ListCommentsQuery): Promise<{ rows: CommentDto[]; total: number }> {

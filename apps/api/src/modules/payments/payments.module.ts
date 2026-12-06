@@ -9,7 +9,10 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { DocumentsModule } from '../../platform/documents/documents.module';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SettingsModule } from '../../platform/settings/settings.module';
+import { CommentsModule } from '../comments/comments.module';
+import { CommentsService } from '../comments/comments.service';
 import { LedgerModule } from '../ledger/ledger.module';
+import { PaymentCommentSubject } from './payment.comment-subject';
 import {
   drizzleCustomerPartyLoader,
   drizzlePaymentHeadLoader,
@@ -21,7 +24,7 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 
 @Module({
-  imports: [AuditModule, DocumentsModule, LedgerModule, SettingsModule],
+  imports: [AuditModule, DocumentsModule, LedgerModule, SettingsModule, CommentsModule],
   controllers: [PaymentsController],
   providers: [PaymentsService, PaymentsCaller],
   exports: [PaymentsService],
@@ -30,11 +33,13 @@ export class PaymentsModule implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly documents: DocumentsService,
+    private readonly comments: CommentsService,
   ) {}
 
   /** The registry throws on a duplicate owner type, so this runs once, when the module starts. */
   onModuleInit(): void {
     this.documents.registerOwner(new PaymentOwnerPolicy(drizzlePaymentHeadLoader(this.db)));
     this.documents.registerOwner(new PaymentIntakeOwnerPolicy(drizzleCustomerPartyLoader(this.db)));
+    this.comments.registerSubject(new PaymentCommentSubject());
   }
 }
