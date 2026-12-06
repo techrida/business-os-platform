@@ -399,6 +399,23 @@ describe('aging groups', () => {
       expect([dueDate, row?.buckets[band]]).toEqual([dueDate, '1.00']);
     }
   });
+  it('counts the missed promises of a row', () => {
+    const report = agingReport(
+      [item(a, '10.00'), item(b, '10.00'), item(b, '5.00', { currency: 'USD' })],
+      '2026-11-09',
+      [
+        promise(a, 'missed', 1),
+        promise(a, 'missed', 2),
+        promise(a, 'open', 3),
+        promise(b, 'missed', 4),
+      ],
+    );
+    expect(report.rows.map((r) => [r.customerName, r.currency, r.missedPromises])).toEqual([
+      ['A', 'NPR', 2],
+      ['B', 'NPR', 1],
+      ['B', 'USD', 0],
+    ]);
+  });
   void promise;
 });
 
