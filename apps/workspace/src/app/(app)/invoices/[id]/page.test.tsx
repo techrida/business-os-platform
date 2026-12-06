@@ -904,3 +904,44 @@ describe('cross-links on the invoice page', () => {
     expect(html).not.toContain('Open sales order');
   });
 });
+
+describe('hold card', () => {
+  const HOLDS = `/v1/receivables/invoices/${ID}/holds`;
+  /** `GET .../holds` as the API answers it; every other call answers nothing. */
+  function holdsAnswer(res: () => Response) {
+    mocks.apiFetch.mockImplementation((_session: unknown, path: string) =>
+      path === HOLDS ? Promise.resolve(res()) : Promise.resolve(undefined),
+    );
+  }
+  const holdCalls = () => mocks.apiFetch.mock.calls.filter((call: unknown[]) => call[1] === HOLDS);
+  const EMPTY = 'This invoice is not on hold.';
+
+  it("shows the hold card from the API's list on an issued invoice", async () => {
+    holdsAnswer(() => Response.json([]));
+    const out = textOf(await render());
+    expect(holdCalls()).toHaveLength(1);
+    expect(out).toContain('Hold');
+    expect(out).toContain(EMPTY);
+    expect(out).toContain('Put on hold');
+  });
+
+  it('leaves the card out on a draft, for a role without ar.read, or when the API refuses', async () => {
+    holdsAnswer(() => Response.json([]));
+    mocks.getInvoice.mockResolvedValue(invoiceDetail({ status: 'draft' }));
+    expect(textOf(await render())).not.toContain(EMPTY);
+    expect(holdCalls()).toHaveLength(0);
+
+    mocks.getInvoice.mockResolvedValue(issued());
+    mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['sales'] });
+    expect(textOf(await render())).not.toContain(EMPTY);
+    expect(holdCalls()).toHaveLength(0);
+
+    mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['finance'] });
+    holdsAnswer(() => Response.json({ error: { code: 'forbidden' } }, { status: 403 }));
+    const refused = textOf(await render());
+    expect(holdCalls()).toHaveLength(1);
+    expect(refused).not.toContain(EMPTY);
+    expect(refused).not.toContain('Put on hold');
+    expect(refused).toContain('INV-2083/84-00001');
+  });
+});

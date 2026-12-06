@@ -116,6 +116,9 @@ describe('toPurchaseOrderRenderView', () => {
       'lines',
       'totals',
       'taxSummary',
+      'termsText',
+      'buyerContact',
+      'signatory',
     ]);
     expect(view.number).toBe('PO-2083/84-00007');
     expect(view.version).toBe(1);
@@ -295,6 +298,37 @@ describe('toPurchaseOrderRenderView', () => {
     expect(() => toPurchaseOrderRenderView(input({ taxCodes: new Map() }))).toThrow(
       PurchaseOrderNotRenderableError,
     );
+  });
+
+  it('takes the terms from the snapshot, and none from an older snapshot', () => {
+    const plain = snapshot();
+    const withTerms = {
+      ...plain,
+      purchaseOrder: { ...plain.purchaseOrder, termsText: 'Net 30 after delivery' },
+    };
+    const view = toPurchaseOrderRenderView(
+      input({ version: { ...input().version, snapshot: withTerms } }),
+    );
+    expect(view.termsText).toBe('Net 30 after delivery');
+    expect(toPurchaseOrderRenderView(input()).termsText).toBeNull();
+  });
+
+  it('prints the buyer contact and the signatory from the profile', () => {
+    const view = toPurchaseOrderRenderView(
+      input({
+        profile: {
+          phonesE164: ['+97714123456'],
+          email: 'buy@techrida.com',
+          signatoryName: 'Sita Sharma',
+          signatoryTitle: 'Director',
+        },
+      }),
+    );
+    expect(view.buyerContact).toEqual({ phones: ['+977 1-4123456'], email: 'buy@techrida.com' });
+    expect(view.signatory).toEqual({ name: 'Sita Sharma', title: 'Director' });
+    const bare = toPurchaseOrderRenderView(input());
+    expect(bare.buyerContact).toEqual({ phones: [], email: null });
+    expect(bare.signatory).toEqual({ name: null, title: null });
   });
 });
 

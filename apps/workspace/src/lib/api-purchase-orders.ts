@@ -3,6 +3,7 @@ import 'server-only';
 import {
   type AmendPurchaseOrderBody,
   type ConfirmReceiptBody,
+  PoRemainingValueSchema,
   PoStatusSchema,
   PurchaseOrderAdvancePercentSchema,
   ReceiptKindSchema,
@@ -67,6 +68,7 @@ const poFields = {
   currentVersion: z.number().int(),
   issuedAt: Text.nullable(),
   closedReason: Text.nullable(),
+  replacesPoId: z.guid().nullable().optional(),
   version: z.number().int(),
 };
 
@@ -92,6 +94,13 @@ export const PurchaseOrderSchema = z.object({
     .object({ approvalRequestId: z.guid(), vendorId: z.guid(), total: Text })
     .nullable()
     .optional(),
+  /** Terms and conditions; a draft shows the default it would be issued with. */
+  termsText: z.string().nullable().optional(),
+  replacesPoNumber: Text.nullable().optional(),
+  replacedByPoId: z.guid().nullable().optional(),
+  replacedByPoNumber: Text.nullable().optional(),
+  /** Detail only: what is still to be received, in the order's currency. */
+  remaining: PoRemainingValueSchema.optional(),
 });
 export type PurchaseOrder = z.infer<typeof PurchaseOrderSchema>;
 
@@ -269,19 +278,25 @@ export function getPoProgress(session: Session, id: string): Promise<PoProgress>
 
 /**
  * 409 `VENDOR_NOT_APPROVED`, `VENDOR_NOT_IN_ENTITY`, `PO_HAS_NO_LINES`, or `invalid_transition` unless a draft. With
- * `expectedVersion` (the `version` the person saw), 409 `PO_CHANGED` when the order was edited since; without it, no body.
+ * `expectedVersion` (the `version` the person saw), 409 `PO_CHANGED` when the order was edited since. `termsText` is
+ * the terms and conditions to issue with; left out, the draft's own or the default setting. With neither, no body.
  */
 export function issuePurchaseOrder(
   session: Session,
   id: string,
   idempotencyKey: string,
   expectedVersion?: number,
+  termsText?: string,
 ): Promise<PurchaseOrder> {
+  const body = {
+    ...(expectedVersion === undefined ? {} : { expectedVersion }),
+    ...(termsText === undefined ? {} : { termsText }),
+  };
   return call(
     session,
     `${PO}/${seg(id)}/issue`,
     PurchaseOrderSchema,
-    post(idempotencyKey, expectedVersion === undefined ? undefined : { expectedVersion }),
+    post(idempotencyKey, Object.keys(body).length === 0 ? undefined : body),
   );
 }
 

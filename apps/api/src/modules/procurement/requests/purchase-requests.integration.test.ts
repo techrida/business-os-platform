@@ -202,7 +202,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   // One tenant, entity A (the acting one) and entity B.

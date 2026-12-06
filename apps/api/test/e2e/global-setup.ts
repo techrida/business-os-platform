@@ -73,7 +73,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
   // The fixtures mint a random ZITADEL org id per IdP org. The test issuer must put the same id in
   // `urn:zitadel:iam:user:resourceowner:id`, so read back what was stored instead of assuming it.
-  const { rows: idpRows } = await appPool.query<{ id: string; zitadel_org_id: string }>(
+  // Read back as the owner: with row-level security the app role sees no row outside a tenant.
+  const ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  const { rows: idpRows } = await ownerPool.query<{ id: string; zitadel_org_id: string }>(
     'SELECT id, zitadel_org_id FROM app.idp_orgs WHERE id = ANY($1::uuid[])',
     [[tenantEntity.idpOrgId, party.idpOrgId]],
   );
@@ -95,6 +97,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     partyId: party.partyId,
   };
   await appPool.end();
+  await ownerPool.end();
 
   project.provide('e2e', {
     databaseUrl,

@@ -7,7 +7,7 @@
 #
 # Run it after migrate. Safe to run again: the role keeps its name, gets its password and attributes re-applied, loses
 # every privilege it holds and gets back exactly the list below (packages/db/src/system-role.ts,
-# SYSTEM_ROLE_SELECT_TABLES; tools/policy/system-role.test.mjs keeps the two equal). Exit 0 when the role is correct,
+# SYSTEM_ROLE_SELECT_TABLES and SYSTEM_ROLE_SELECT_COLUMNS; tools/policy/system-role.test.mjs keeps them equal). Exit 0 when the role is correct,
 # 1 when any step failed. The password is never printed and never put on a command line.
 set -euo pipefail
 
@@ -70,7 +70,7 @@ GRANT SELECT ON app.organizations TO bos_system;
 GRANT SELECT ON app.idp_orgs TO bos_system;
 GRANT SELECT ON app.users TO bos_system;
 GRANT SELECT ON app.outbox TO bos_system;
-GRANT SELECT ON app.document_versions TO bos_system;
+GRANT SELECT (id, tenant_id) ON app.document_versions TO bos_system;
 -- Memberships are not reset above: a role bos_system belongs to would lend it that role's privileges. Refuse instead.
 DO $$
 DECLARE v_group text;

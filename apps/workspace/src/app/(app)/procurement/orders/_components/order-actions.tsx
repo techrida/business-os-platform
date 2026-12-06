@@ -30,14 +30,44 @@ interface Common {
   reloadHref: string;
 }
 
-/** `version` is the order's row version as the page showed it: issue is refused if the order changed since. */
-export function IssueDialog(props: Common & { version: number }) {
+/** The terms and conditions box of the issue and amend forms; controlled, so a refusal keeps the text. */
+function TermsField({
+  initial,
+  errors,
+  hint = 'Printed on the purchase order PDF.',
+}: {
+  initial: string;
+  errors: Record<string, string>;
+  hint?: string;
+}) {
+  const [terms, setTerms] = useState(initial);
+  return (
+    <Field label="Terms and conditions" optional hint={hint} error={errors['termsText']}>
+      {(control) => (
+        <Textarea
+          name="termsText"
+          value={terms}
+          onChange={(e) => setTerms(e.target.value)}
+          rows={6}
+          maxLength={10000}
+          {...control}
+        />
+      )}
+    </Field>
+  );
+}
+
+/**
+ * `version` is the order's row version as the page showed it: issue is refused if the order changed since.
+ * `termsText` prefills the terms box (the draft's own, or the default setting).
+ */
+export function IssueDialog(props: Common & { version: number; termsText: string | null }) {
   return (
     <ProcurementActionDialog
       triggerLabel="Issue purchase order"
       triggerVariant="primary"
       title={`Issue ${props.number}`}
-      intro="Issuing makes version 1 final and gives it a PDF. The vendor must be approved and have an active account with your legal entity. It cannot be undone, only amended."
+      intro="Issuing makes version 1 final and gives it a PDF. The vendor must be approved and have an active account with your legal entity. It cannot be undone, only amended. The terms and conditions below print on it."
       action={issueAction}
       idempotencyKey={props.idempotencyKey}
       recordField="purchaseOrderId"
@@ -46,7 +76,12 @@ export function IssueDialog(props: Common & { version: number }) {
       reloadLabel="Reload this purchase order"
       submitLabel="Issue purchase order"
       pendingWords="Issuing the purchase order"
-      fields={() => <input type="hidden" name="expectedVersion" value={props.version} />}
+      fields={(errors) => (
+        <>
+          <input type="hidden" name="expectedVersion" value={props.version} />
+          <TermsField initial={props.termsText ?? ''} errors={errors} />
+        </>
+      )}
     />
   );
 }
@@ -235,11 +270,13 @@ export interface AmendLine {
 function AmendFields({
   lines,
   paymentTermsDays,
+  termsText,
   currency,
   errors,
 }: {
   lines: readonly AmendLine[];
   paymentTermsDays: number;
+  termsText: string | null;
   currency: string;
   errors: Record<string, string>;
 }) {
@@ -321,6 +358,11 @@ function AmendFields({
           />
         )}
       </Field>
+      <TermsField
+        initial={termsText ?? ''}
+        errors={errors}
+        hint="Printed on the PDF. A change waits for approval."
+      />
       <Field
         label="Reason"
         hint="Why the order changes. The audit trail keeps this."
@@ -345,15 +387,21 @@ function AmendFields({
 export function AmendDialog({
   lines,
   paymentTermsDays,
+  termsText,
   currency,
   ...common
-}: Common & { lines: readonly AmendLine[]; paymentTermsDays: number; currency: string }) {
+}: Common & {
+  lines: readonly AmendLine[];
+  paymentTermsDays: number;
+  termsText: string | null;
+  currency: string;
+}) {
   return (
     <ProcurementActionDialog
       size="large"
       triggerLabel="Amend order"
       title={`Amend ${common.number}`}
-      intro="Change a quantity, a price or the payment terms. If the total goes up or the payment terms change, the order waits for approval and keeps its current version until then. Any other change becomes the next version straight away."
+      intro="Change a quantity, a price, the payment terms or the terms and conditions. If the total goes up or either kind of terms changes, the order waits for approval and keeps its current version until then. Any other change becomes the next version straight away."
       action={amendAction}
       idempotencyKey={common.idempotencyKey}
       recordField="purchaseOrderId"
@@ -366,6 +414,7 @@ export function AmendDialog({
         <AmendFields
           lines={lines}
           paymentTermsDays={paymentTermsDays}
+          termsText={termsText}
           currency={currency}
           errors={errors}
         />
