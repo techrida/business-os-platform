@@ -230,4 +230,52 @@ describe('restore and Try it (X-W03)', () => {
     const state = await restoreVersionAction(IDLE, form({ key: 'match_exception', version: '1' }));
     expect(state).toEqual({ status: 'error', message });
   });
+
+  it('AT1 tryWorkflowAction previews the version and the version in use without a requester', async () => {
+    const plan = {
+      steps: [
+        {
+          seq: 1,
+          kind: 'role',
+          roleKey: 'finance',
+          reason: 'Finance signs',
+          eligibleUserIds: ['u1'],
+          blocked: false,
+        },
+      ],
+      blocked: false,
+      warnings: [],
+    };
+    kernel.previewRoute.mockResolvedValue(plan);
+    const input = {
+      documentType: 'match_exception',
+      version: 3,
+      publishedVersion: 2,
+      facts: { amountNpr: '5000' },
+    };
+    const result = await tryWorkflowAction(input);
+    expect(kernel.previewRoute).toHaveBeenCalledTimes(2);
+    const sent = { documentType: 'match_exception', facts: { amountNpr: '5000' }, sodUserIds: [] };
+    expect(kernel.previewRoute).toHaveBeenNthCalledWith(
+      1,
+      { accessToken: 't' },
+      { ...sent, version: 3 },
+    );
+    expect(kernel.previewRoute).toHaveBeenNthCalledWith(
+      2,
+      { accessToken: 't' },
+      { ...sent, version: 2 },
+    );
+    expect(result).toEqual({
+      ok: true,
+      runs: [
+        { version: 3, inUse: false, plan },
+        { version: 2, inUse: true, plan },
+      ],
+    });
+
+    const same = await tryWorkflowAction({ ...input, publishedVersion: 3 });
+    expect(kernel.previewRoute).toHaveBeenCalledTimes(3);
+    expect(same).toEqual({ ok: true, runs: [{ version: 3, inUse: true, plan }] });
+  });
 });
