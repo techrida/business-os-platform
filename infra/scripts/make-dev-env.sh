@@ -32,11 +32,12 @@ else
   echo "make-dev-env: .env written with random secrets (mode 600). Back up ZITADEL_MASTERKEY and PGBACKREST_REPO1_CIPHER_PASS with it (no backup can be restored without the second)."
 fi
 
-# The seven secrets .env.example leaves blank (U1-02), so copying it by hand never gives a stack shared passwords.
+# The eight secrets .env.example leaves blank (U1-02), so copying it by hand never gives a stack shared passwords.
 # Hex only where the value sits inside a URL. ZITADEL_MASTERKEY must be exactly 32 characters (hex 16).
 ensure POSTGRES_PASSWORD "$(r 16)"
 ensure BOS_DB_OWNER_PASSWORD "$(r 16)"
 ensure BOS_DB_APP_PASSWORD "$(r 16)"
+ensure BOS_DB_SYSTEM_PASSWORD "$(r 16)"
 ensure ZITADEL_DB_PASSWORD "$(r 16)"
 ensure ZITADEL_MASTERKEY "$(r 16)"
 ensure ZITADEL_LOGIN_COOKIE_SECRET "$(r 32)"
@@ -45,9 +46,11 @@ ensure ZITADEL_ADMIN_PASSWORD "Bos-$(r 8)-Aa1#"
 # values; a URL the operator already changed stays as it is.
 owner_pw=$(grep '^BOS_DB_OWNER_PASSWORD=' .env | head -n1 | cut -d= -f2-)
 app_pw=$(grep '^BOS_DB_APP_PASSWORD=' .env | head -n1 | cut -d= -f2-)
+system_pw=$(grep '^BOS_DB_SYSTEM_PASSWORD=' .env | head -n1 | cut -d= -f2-)
 sed -i \
   -e "s|^\(DATABASE_URL=postgresql://bos_app:\)dev-app-pw@|\1${app_pw}@|" \
-  -e "s|^\(DATABASE_MIGRATE_URL=postgresql://bos_owner:\)dev-owner-pw@|\1${owner_pw}@|" .env
+  -e "s|^\(DATABASE_MIGRATE_URL=postgresql://bos_owner:\)dev-owner-pw@|\1${owner_pw}@|" \
+  -e "s|^\(DATABASE_SYSTEM_URL=postgresql://bos_system:\)dev-system-pw@|\1${system_pw}@|" .env
 
 # Session encryption key (32 random bytes, base64) and its id. Not read by the apps yet.
 ensure SESSION_ENC_KEY "$(openssl rand -base64 32)"
