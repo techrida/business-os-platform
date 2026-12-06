@@ -9,6 +9,7 @@ import type {
 
 import styles from './button.module.css';
 import { linkKind } from './link-kind';
+import { ReasonButton } from './reason-button';
 
 type Variant = 'primary' | 'secondary' | 'tertiary' | 'ghost';
 type Size = 'small' | 'medium' | 'large';
@@ -28,7 +29,7 @@ export function Button({
   size,
   className,
   type = 'button',
-  disabledReason: _disabledReason,
+  disabledReason,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> &
   Look & {
@@ -40,7 +41,11 @@ export function Button({
      */
     disabledReason?: ReactNode;
   }) {
-  return <button type={type} className={classes({ variant, size }, className)} {...rest} />;
+  const cls = classes({ variant, size }, className);
+  if (disabledReason !== undefined && disabledReason !== null && disabledReason !== '') {
+    return <ReasonButton {...rest} type={type} className={cls} reason={disabledReason} />;
+  }
+  return <button type={type} className={cls} {...rest} />;
 }
 
 type LinkRest = Omit<ComponentProps<typeof Link>, 'href' | 'className' | 'prefetch'>;
