@@ -158,3 +158,18 @@ export * from './schema/supply-receipt-batches.js';
 export * from './schema/supply-counts.js';
 export * from './schema/supply-imports.js';
 export * from './schema/supply-returns.js';
+
+// Commercial P7 (C00 creates these files empty; the named unit fills each).
+export * from './schema/comments.js';
+export * from './schema/record-editors.js';
+export * from './schema/document-templates.js';
+export * from './schema/contracts.js';
+export * from './schema/contract-signing.js';
+export * from './schema/project-billing-rates.js';
+export * from './schema/invoice-time-entries.js';
+export * from './schema/sales-order-recurrences.js';
+export * from './schema/payment-intended-invoices.js';
+export * from './schema/invoice-holds.js';
+export * from './schema/invoice-reminders.js';
+export * from './schema/user-sign-ins.js';
+export * from './schema/report-views.js';
