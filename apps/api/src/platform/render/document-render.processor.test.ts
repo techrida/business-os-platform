@@ -118,4 +118,15 @@ describe('DocumentRenderScheduler', () => {
       expect.objectContaining({ name: 'document.render.sweep' }),
     );
   });
+
+  it('removes the three old schedules and does not fail when one removal fails', async () => {
+    const { instance, queues } = scheduler(vi.fn(() => Promise.reject(new Error('valkey down'))));
+    await expect(instance.onApplicationBootstrap()).resolves.toBeUndefined();
+    expect(queues.quotation.removeJobScheduler).toHaveBeenCalledExactlyOnceWith('quotation.render.sweep');
+    expect(queues.invoice.removeJobScheduler).toHaveBeenCalledExactlyOnceWith('invoice.render.sweep');
+    expect(queues.purchaseOrder.removeJobScheduler).toHaveBeenCalledExactlyOnceWith(
+      'purchase-order.render.sweep',
+    );
+    expect(queues.main.removeJobScheduler).not.toHaveBeenCalled();
+  });
 });
