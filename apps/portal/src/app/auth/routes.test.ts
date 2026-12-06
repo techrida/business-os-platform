@@ -744,6 +744,28 @@ describe('GET /auth/callback', () => {
     });
   });
 
+  it('an idle sign-in goes back to the password page', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    m.completeLogin.mockRejectedValue(
+      new IdleSignInError('/auth/login?prompt=login&returnTo=%2Forders'),
+    );
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(
+      'https://portal.localhost/auth/login?prompt=login&returnTo=%2Forders',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.idle_sign_in',
+    });
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('also fails closed when the state is missing or already used', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     m.completeLogin.mockRejectedValue(new Error('state not found'));
