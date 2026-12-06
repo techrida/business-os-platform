@@ -68,19 +68,22 @@ describe('the proxy', () => {
     );
   });
 
-  it.each(['/inbox/ee82db59', '/', '/projects/7?tab=files', '/auth/error?code=idp_error'])(
-    'runs for the page %s',
-    (path) => {
-      expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(true);
-    },
-  );
+  it.each([
+    '/inbox/ee82db59',
+    '/',
+    '/projects/7?tab=files',
+    '/auth/error?code=idp_error',
+    // The sign-out confirmation page posts to /auth/logout, which redirects to the issuer.
+    '/auth/logout',
+  ])('runs for the page %s', (path) => {
+    expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(true);
+  });
 
   it.each([
     '/_next/static/chunks/main.js',
     '/_next/image?url=x',
     '/auth/login',
     '/auth/callback?code=x',
-    '/auth/logout',
     '/favicon.ico',
     '/api/files/f-1',
     '/invoices/2f0c/document/preview',
