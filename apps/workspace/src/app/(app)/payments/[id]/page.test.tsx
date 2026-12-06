@@ -374,3 +374,16 @@ describe('allocations table labels and deallocate', () => {
     expect(await render()).not.toContain('Deallocate');
   });
 });
+
+describe('cross-links on the payment page', () => {
+  it('names the customer and invoices without links for a reader without their read grants', async () => {
+    mocks.getPayment.mockResolvedValue(verifiedPayment());
+    mocks.listPaymentAllocations.mockResolvedValue([allocationRow()]);
+    mocks.getMe.mockResolvedValue(liveGrants('payment.read'));
+    const html = await render();
+
+    expect(html).toContain('Himalayan Traders Pvt. Ltd.');
+    expect(html).not.toContain('href="/customers/');
+    expect(html).not.toContain('href="/invoices/');
+  });
+});

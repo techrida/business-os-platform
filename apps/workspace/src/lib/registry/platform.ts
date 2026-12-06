@@ -39,7 +39,7 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'The cost centres purchase requests are charged to.',
     permission: 'admin.settings.write',
-    ready: false,
+    ready: true,
     group: 'finance',
     order: 70,
   },

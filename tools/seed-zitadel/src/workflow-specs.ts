@@ -628,3 +628,427 @@ export const TIMESHEET_ENTRY_WORKFLOW_SPEC: unknown = {
   distinctApprovers: true,
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
 };
+
+/** Copy of LEAVE_REQUEST_WORKFLOW_SPEC (P7 People, H01); the unit named in access-catalogue.ts publishes it. */
+export const LEAVE_REQUEST_WORKFLOW_SPEC: unknown = {
+  documentType: 'leave_request',
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'fact_user',
+      fact: 'lineManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Line manager approval',
+    },
+    { id: 'hr', kind: 'role', role: 'hr', reason: 'HR checks the balance and the leave rules' },
+  ],
+  rules: [],
+  distinctApprovers: false,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'management' } },
+};
+
+/** Copy of ATTENDANCE_CORRECTION_WORKFLOW_SPEC (P7 People, H01); the unit named in access-catalogue.ts publishes it. */
+export const ATTENDANCE_CORRECTION_WORKFLOW_SPEC: unknown = {
+  documentType: 'attendance_correction',
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'fact_user',
+      fact: 'lineManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Line manager approval',
+    },
+    { id: 'hr', kind: 'role', role: 'hr', reason: 'HR applies the correction' },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: { field: 'lockedPeriod', op: 'eq', value: true },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason: 'Management approval because the attendance period is locked',
+      },
+      position: 'end',
+      reason: 'The correction is for a locked attendance period',
+    },
+  ],
+  distinctApprovers: false,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'management' } },
+};
+
+/** Copy of EXPENSE_CLAIM_WORKFLOW_SPEC (P7 People, H01); the unit named in access-catalogue.ts publishes it. */
+export const EXPENSE_CLAIM_WORKFLOW_SPEC: unknown = {
+  documentType: 'expense_claim',
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'fact_user',
+      fact: 'lineManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Line manager approval',
+    },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the receipts',
+    },
+    { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the payable' },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: {
+        any: [
+          { field: 'band', op: 'in', value: ['management', 'founder'] },
+          { field: 'overPolicy', op: 'eq', value: true },
+        ],
+      },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason:
+          'Management approval because the amount is above the Management band or over a policy limit',
+      },
+      position: 'end',
+      reason: 'NPR {amountNpr} is above the Management band, or a line is over a policy limit',
+    },
+    {
+      id: 'founder',
+      when: { field: 'band', op: 'eq', value: 'founder' },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: 'Founder approval because the amount is above the Founder band',
+      },
+      position: 'end',
+      reason: 'NPR {amountNpr} is above the Founder band',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'management' } },
+};
+
+/** Copy of TRAVEL_ADVANCE_WORKFLOW_SPEC (P7 People, H01); the unit named in access-catalogue.ts publishes it. */
+export const TRAVEL_ADVANCE_WORKFLOW_SPEC: unknown = {
+  documentType: 'travel_advance',
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'fact_user',
+      fact: 'lineManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Line manager approval',
+    },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the request',
+    },
+    { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the advance' },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: {
+        any: [
+          { field: 'band', op: 'in', value: ['management', 'founder'] },
+          { field: 'overPolicy', op: 'eq', value: true },
+        ],
+      },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason:
+          'Management approval because the amount is above the Management band or over a policy limit',
+      },
+      position: 'end',
+      reason: 'NPR {amountNpr} is above the Management band, or a line is over a policy limit',
+    },
+    {
+      id: 'founder',
+      when: { field: 'band', op: 'eq', value: 'founder' },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: 'Founder approval because the amount is above the Founder band',
+      },
+      position: 'end',
+      reason: 'NPR {amountNpr} is above the Founder band',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'management' } },
+};
+
+/** Copy of PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC (P7 People, H01); the unit named in access-catalogue.ts publishes it. */
+export const PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC: unknown = {
+  documentType: 'payroll_period_reopen',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance confirms the payroll run has not used the register',
+    },
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Management approves reopening a locked period',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'management' } },
+};
+
+/** Copy of TIMESHEET_ENTRY_WORKFLOW_SPEC_V2 (P7 People, H01); the unit named in access-catalogue.ts publishes it. */
+export const TIMESHEET_ENTRY_WORKFLOW_SPEC_V2: unknown = {
+  documentType: 'timesheet_entry',
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'fact_user',
+      fact: 'lineManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Line manager approval: the reporting line of the employee',
+    },
+    {
+      id: 'project_manager',
+      kind: 'fact_user',
+      fact: 'projectManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Project Manager approval of time logged on the project',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
+};
+
+/** Copy of the gl_config_change workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const GL_CONFIG_CHANGE_WORKFLOW_SPEC: unknown = {
+  documentType: 'gl_config_change',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves every change to the chart of accounts, its account roles and links',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the gl_rule_set workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const GL_RULE_SET_WORKFLOW_SPEC: unknown = {
+  documentType: 'gl_rule_set',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a new set of posting rules before it becomes active',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the gl_period_reopen workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const GL_PERIOD_REOPEN_WORKFLOW_SPEC: unknown = {
+  documentType: 'gl_period_reopen',
+  steps: [
+    {
+      id: 'founder',
+      kind: 'role',
+      role: 'founder',
+      reason: 'The Founder approves reopening a closed accounting period',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the gl_manual_journal workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const GL_MANUAL_JOURNAL_WORKFLOW_SPEC: unknown = {
+  documentType: 'gl_manual_journal',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Base route: Finance approves every manual journal',
+    },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: { field: 'amountNpr', op: 'gt', value: '100000.00' },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason: 'Management approval because the manual journal exceeds NPR 100,000.00',
+      },
+      position: 'end',
+      reason: 'Manual journal of NPR {amountNpr} is above NPR 100,000.00',
+    },
+    {
+      id: 'founder',
+      when: { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: 'Founder approval because the manual journal exceeds NPR 1,000,000.00',
+      },
+      position: 'end',
+      reason: 'Manual journal of NPR {amountNpr} is above NPR 1,000,000.00',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the bank_reconciliation workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const BANK_RECONCILIATION_WORKFLOW_SPEC: unknown = {
+  documentType: 'bank_reconciliation',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a bank reconciliation another person prepared',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the fx_rate_correction workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const FX_RATE_CORRECTION_WORKFLOW_SPEC: unknown = {
+  documentType: 'fx_rate_correction',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a correction of a saved exchange rate',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the fx_revaluation workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const FX_REVALUATION_WORKFLOW_SPEC: unknown = {
+  documentType: 'fx_revaluation',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a currency revaluation before it is posted',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the asset_depreciation_run workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC: unknown = {
+  documentType: 'asset_depreciation_run',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a depreciation run before it is posted',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the asset_disposal workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const ASSET_DISPOSAL_WORKFLOW_SPEC: unknown = {
+  documentType: 'asset_disposal',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance checks the disposal of a fixed asset',
+    },
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Management approves the disposal of a fixed asset',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the employee_salary_change workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC: unknown = {
+  documentType: 'employee_salary_change',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance checks a salary change',
+    },
+    {
+      id: 'founder',
+      kind: 'role',
+      role: 'founder',
+      reason: 'The Founder approves a salary change',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the payroll_run workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const PAYROLL_RUN_WORKFLOW_SPEC: unknown = {
+  documentType: 'payroll_run',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance checks the payroll run',
+    },
+    {
+      id: 'founder',
+      kind: 'role',
+      role: 'founder',
+      reason: 'The Founder approves the payroll run',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};

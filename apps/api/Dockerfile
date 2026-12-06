@@ -29,6 +29,7 @@ COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/db/package.json packages/db/package.json
 COPY packages/locale/package.json packages/locale/package.json
 COPY packages/money-rules/package.json packages/money-rules/package.json
+COPY packages/people-rules/package.json packages/people-rules/package.json
 COPY packages/pm-core/package.json packages/pm-core/package.json
 COPY packages/pdf-viewer/package.json packages/pdf-viewer/package.json
 COPY tools/seed-zitadel/package.json tools/seed-zitadel/package.json
@@ -42,9 +43,10 @@ COPY packages/contracts packages/contracts
 COPY packages/db packages/db
 COPY packages/locale packages/locale
 COPY packages/money-rules packages/money-rules
+COPY packages/people-rules packages/people-rules
 COPY packages/pm-core packages/pm-core
 COPY apps/api apps/api
-RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter @bos/money-rules --filter @bos/pm-core run build \
+RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter @bos/money-rules --filter @bos/people-rules --filter @bos/pm-core run build \
  && pnpm --filter @bos/api run build \
  # Tests are compiled too; they import vitest, which is not in the production image. The test doubles and fixtures
  # the tests share (fake virus scanner, harness, fixtures) are compiled as well and must not ship. Source maps are
@@ -52,7 +54,8 @@ RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter 
  && find apps/api/dist \( -name '*.test.js*' -o -name '*.map' \
       -o -name 'users.fakes.js*' -o -name 'harness.js*' -o -name 'quotation.fixture.js*' \
       -o -name 'invoice-test-rows.js*' -o -name 'fake-clamd.js*' -o -name 'evidence.fixture.js*' \
-      -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \) -delete
+      -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \
+      -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \) -delete
 
 # 3. Production dependencies only. `--legacy` because pnpm 11's default deploy needs
 #    `injectWorkspacePackages: true` in pnpm-workspace.yaml (a root file this image does not own).
@@ -63,13 +66,15 @@ RUN --mount=type=cache,id=bos-pnpm-store,target=/pnpm-store \
 # The first one fails the build when a test double, fixture or source map is still in dist (a new test-support
 # file needs its name in the delete above).
 RUN test -z "$(find apps/api/dist \( -name '*.map' -o -name '*fake*' -o -name '*fixture*' -o -name 'harness.js*' \
-      -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \))" \
+      -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \
+      -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \))" \
  && test -f apps/api/dist/main.js \
  && test -f apps/api/dist/worker.js \
  && test -f /out/node_modules/@bos/db/dist/index.js \
  && test -f /out/node_modules/@bos/contracts/dist/index.js \
  && test -f /out/node_modules/@bos/locale/dist/index.js \
  && test -f /out/node_modules/@bos/money-rules/dist/index.js \
+ && test -f /out/node_modules/@bos/people-rules/dist/index.js \
  && test -f /out/node_modules/@bos/pm-core/dist/index.js
 
 # ---------------------------------------------------------------- runtime

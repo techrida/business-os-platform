@@ -2286,10 +2286,54 @@ describe('inbox filters: search and type narrow the list, never widen who may de
     });
   });
 
-  // Not covered: another tenant's request. Nothing in this file builds a workflow in a second tenant, and the
-  // only other scope (scopeB) is an entity of the same tenant with no published route. The tenant and entity
-  // predicates in eligibleInbox are asserted by the SQL where-clause, not by a fixture here.
-  it.skip('never lists another tenant’s request (needs a second-tenant workflow fixture)', () => {});
+  it('never lists another tenant’s request', async () => {
+    const t = token();
+    const foreign = await createTenantWithEntity(ownerPool);
+    const foreignScope = { tenantId: foreign.tenantId, organizationId: foreign.organizationId };
+    const person = async (roleKeys: RoleKey[]) =>
+      (await createStaffUser(ownerPool, { ...foreign, roleKeys })).userId;
+    const fFounder = await person(['founder']);
+    const fMgmt = await person(['management']);
+    const fAcc = await person(['accountant']);
+    await person(['finance']);
+    const fRequester = await person([]);
+
+    // A workflow of the second tenant's own, created and published by its own people.
+    callerScope = foreignScope;
+    realDirectory = true;
+    me = fFounder;
+    await admin.createWorkflow({ key: 'test_memo', name: 'Test memo', spec: seedSpec });
+    me = fMgmt;
+    await admin.publish('test_memo', 1, SKIP_LIVE_PUBLISHER_CHECK);
+    const theirs = await withTx(db, foreignScope, systemActor('test'), (tx) =>
+      service.submit(tx, {
+        documentType: 'test_memo',
+        documentId: randomUUID(),
+        documentNumber: `${t}-THEIRS`,
+        title: `${t} theirs`,
+        snapshot: { title: 'Office chairs', amount: '50000.00', currency: 'NPR' },
+        facts: { amountNpr: '50000.00' },
+        requesterUserId: fRequester,
+        sodUserIds: [fRequester],
+      }),
+    );
+
+    callerScope = scope;
+    realDirectory = false;
+    const ours = await memo(`${t} ours`);
+    me = U.acc;
+    grants = allGrants;
+    const mine = idsOf(await service.inboxPage({ q: t }));
+    expect(mine).toEqual([ours.requestId]);
+    expect(mine).not.toContain(theirs.requestId);
+
+    callerScope = foreignScope;
+    realDirectory = true;
+    me = fAcc;
+    // The fake caller takes roles from the first tenant's `roles` map; fAcc is an accountant of the second tenant.
+    tokenRoles = ['accountant'];
+    expect(idsOf(await service.inboxPage({ q: t }))).toEqual([theirs.requestId]);
+  });
 });
 
 describe('approvals.sla_defaults setting (a spec that leaves sla out)', () => {

@@ -29,6 +29,10 @@ const DEFINER_FUNCTIONS: Readonly<Record<string, string>> = {
     "LEAD (X-T06): trusts the caller's p_tenant argument, and writes",
   'audit.tenants_with_rows(p_month date)':
     'LEAD (X-T05): cross-tenant read on the app role, returns ids only',
+  'audit.search_events(p_tenant_id uuid, p_organization_id uuid, p_entity_type text, p_entity_id text, p_actor_id text, p_action text, p_from timestamp with time zone, p_to timestamp with time zone, p_before_id bigint, p_after_id bigint, p_lim integer)':
+    'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant_id',
+  'audit.list_actions(p_tenant_id uuid, p_organization_id uuid)':
+    'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant_id',
 };
 
 let testDb: TestDatabase;

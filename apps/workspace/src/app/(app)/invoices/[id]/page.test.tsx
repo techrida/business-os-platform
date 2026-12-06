@@ -889,3 +889,18 @@ describe('actions above the invoice', () => {
     expect(text).not.toContain('Record promise');
   });
 });
+
+describe('cross-links on the invoice page', () => {
+  it('shows the customer and leaves out the order link for a reader without customer.read and sales_order.read', async () => {
+    mocks.requireStaffSession.mockResolvedValue({
+      accessToken: 't',
+      roles: ['finance'],
+      permissions: ['invoice.read'],
+    });
+    const html = await render();
+
+    expect(html).toContain('Himalayan Agro Foods');
+    expect(html).not.toContain('href="/customers/');
+    expect(html).not.toContain('Open sales order');
+  });
+});

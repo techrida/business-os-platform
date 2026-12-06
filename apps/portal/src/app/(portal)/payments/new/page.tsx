@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
 import { todayInKathmandu } from '@/components/portal/quotation-status';
+import { Alert } from '@/components/portal/alert';
 import styles from '@/components/portal/page.module.css';
 import { ApiError } from '@/lib/api';
 import { getPortalInvoice, getPortalInvoiceSettlement } from '@/lib/api.billing';
 import { getPortalDisplay } from '@/lib/portal-display';
+import { portalGrantCheck } from '@/lib/portal-grants';
 import { getSession } from '@/lib/session';
 
 import { PaymentForm } from '../_components/payment-form';
@@ -38,6 +40,20 @@ export default async function NewPaymentPage({
 
   const session = await getSession();
   if (!session) redirect(returnTo);
+  const check = await portalGrantCheck(session);
+  if (check !== null && !check('portal.payment.submit')) {
+    return (
+      <main className={styles.main}>
+        <p className={styles.back}>
+          <Link href="/payments">← Your payments</Link>
+        </p>
+        <Alert tone="info" role="status">
+          Your account can view payments but cannot submit one. Ask your company&rsquo;s portal
+          administrator if you need to.
+        </Alert>
+      </main>
+    );
+  }
   // Started before the invoice reads so they overlap; it never throws.
   const display = getPortalDisplay(session);
 
