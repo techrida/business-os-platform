@@ -4,11 +4,7 @@ import { z } from 'zod';
 
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5DateTime, p5Id } from './common.js';
 
-import {
-  HANDOVER_STATUSES,
-  HANDOVER_CHECKLIST_ITEMS,
-  missingHandoverItems,
-} from '../constants/projects-handovers.js';
+import { HANDOVER_STATUSES, HANDOVER_CHECKLIST_ITEMS } from '../constants/projects-handovers.js';
 export {
   HANDOVER_STATUSES,
   HANDOVER_CHECKLIST_ITEMS,
