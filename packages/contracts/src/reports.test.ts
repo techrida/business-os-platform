@@ -7,7 +7,9 @@ describe('report contracts', () => {
   it('filters and results parse', () => {
     expect(ReportFiltersSchema.safeParse({ groupBy: '' }).success).toBe(false);
     expect(ReportFiltersSchema.safeParse({ from: '2026-13-01' }).success).toBe(false);
-    expect(ReportFiltersSchema.safeParse({ from: '2026-11-01', groupBy: 'stage' }).success).toBe(true);
+    expect(ReportFiltersSchema.safeParse({ from: '2026-11-01', groupBy: 'stage' }).success).toBe(
+      true,
+    );
     expect(
       ReportResultSchema.safeParse({
         key: 'pipeline',

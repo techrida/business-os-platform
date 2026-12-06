@@ -64,12 +64,22 @@ async function seedCustomer(scope: Scope): Promise<string> {
 }
 
 /** An opportunity in `negotiation` created `createdDaysAgo` days ago; returns its id. */
-async function seedNegotiation(scope: Scope, customerId: string, createdDaysAgo: number): Promise<string> {
+async function seedNegotiation(
+  scope: Scope,
+  customerId: string,
+  createdDaysAgo: number,
+): Promise<string> {
   return inTx(app, scope, async (c) => {
     const { rows } = await c.query<{ id: string }>(
       `INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id, stage, created_at)
        VALUES ($1, $2, $3, 'Deal', $4, 'negotiation', now() - make_interval(days => $5::int)) RETURNING id`,
-      [scope.tenantId, scope.organizationId, `OPP-${randomUUID().slice(0, 8)}`, customerId, createdDaysAgo],
+      [
+        scope.tenantId,
+        scope.organizationId,
+        `OPP-${randomUUID().slice(0, 8)}`,
+        customerId,
+        createdDaysAgo,
+      ],
     );
     return rows[0]!.id;
   });

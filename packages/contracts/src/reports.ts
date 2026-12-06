@@ -20,10 +20,18 @@ export const REPORT_COLUMN_KINDS = ['text', 'number', 'money', 'percent', 'date'
 export const ReportColumnKindSchema = z.enum(REPORT_COLUMN_KINDS);
 export type ReportColumnKind = z.infer<typeof ReportColumnKindSchema>;
 
-export const ReportColumnSchema = z.object({ key: z.string(), label: z.string(), kind: ReportColumnKindSchema });
+export const ReportColumnSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  kind: ReportColumnKindSchema,
+});
 export type ReportColumn = z.infer<typeof ReportColumnSchema>;
 
-export const ReportPointSchema = z.object({ x: z.string(), y: DecimalString, href: z.string().nullable() });
+export const ReportPointSchema = z.object({
+  x: z.string(),
+  y: DecimalString,
+  href: z.string().nullable(),
+});
 export type ReportPoint = z.infer<typeof ReportPointSchema>;
 
 export const ReportSeriesSchema = z.object({
