@@ -17,9 +17,12 @@ import {
 /** The BFF route both shell counts come from (app/api/shell/counts/route.ts). */
 export const SHELL_COUNTS_URL = '/api/shell/counts';
 
-export const POLL_MS = 15_000;
+/** The fallback timer read; the live stream (SHELL_STREAM_URL) normally re-reads within a second of a change. */
+export const POLL_MS = 90_000;
 /** The BFF route of the live badge stream (app/api/shell/stream/route.ts). */
 export const SHELL_STREAM_URL = '/api/shell/stream';
+/** After the stream fails closed (blocked, or the session ended) it is opened again after this long. */
+const STREAM_RETRY_MS = 30_000;
 /** A page change within this long of the last read waits for the end of it before reading, so a run of page changes makes one read. */
 const PATH_READ_MIN_MS = 5_000;
 const READ_TIMEOUT_MS = 10_000;
@@ -129,8 +132,8 @@ const knownCount = (value: unknown): number | undefined =>
 /**
  * The one counts poller per tab, mounted once by the app layout. It feeds the sidebar's Inbox badge and the
  * header bell from a single read of `/api/shell/counts`: on page changes (at most one per 5 s, the last one is not dropped),
- * when the window regains focus or the tab becomes visible, and every 15 s. A hidden tab does not poll. When
- * the layout has no unread count (it no longer waits for one) it reads once on arrival.
+ * when the window regains focus or the tab becomes visible, when the live stream says the counts changed, and
+ * every 90 s as a fallback. A hidden tab does not poll. When the layout has no unread count (it no longer waits for one) it reads once on arrival.
  *
  * A field the route returns as `null` (refused or failed) keeps its last known value. Only the newest read may
  * write: a read overtaken by a newer read, or by a fresh number from the layout, is dropped when it lands.
@@ -162,6 +165,8 @@ export function ShellCountsProvider({
   const seenPath = useRef(pathname);
   // When the last read started (null: none yet), so a quick run of page changes makes one read.
   const lastReadAt = useRef<number | null>(null);
+  // A push arrived while a read was on the wire: that read may predate the change, so one more read follows it.
+  const readAgain = useRef(false);
 
   // A fresh layout number outranks any read already in flight: that read started before it. A new number from
   // the layout replaces the live one; a missing one keeps it.
@@ -177,7 +182,7 @@ export function ShellCountsProvider({
     }));
   }, [store, initialInbox, initialNotifications]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async function read(): Promise<void> {
     if (document.hidden || signedOut.current || inFlight.current || marksOut.current > 0) return;
     inFlight.current = true;
     lastReadAt.current = Date.now();
@@ -208,6 +213,10 @@ export function ShellCountsProvider({
       // Offline or API restarting: keep the last counts and try again at the next tick.
     } finally {
       inFlight.current = false;
+      if (readAgain.current) {
+        readAgain.current = false;
+        void read();
+      }
     }
   }, [store]);
 
@@ -269,6 +278,47 @@ export function ShellCountsProvider({
     };
   }, [refresh]);
 
+  useEffect(() => {
+    // Old browsers and the unit-test DOM have no EventSource: the poll alone serves.
+    if (typeof EventSource === 'undefined') return;
+    let source: EventSource | null = null;
+    let retry: number | undefined;
+    let stopped = false;
+    const onCounts = () => {
+      if (inFlight.current) {
+        readAgain.current = true;
+        return;
+      }
+      void refresh();
+    };
+    const open = () => {
+      if (stopped || signedOut.current) return;
+      const current = new EventSource(SHELL_STREAM_URL);
+      source = current;
+      current.addEventListener('counts', onCounts);
+      // The stream ends every 240 s and the browser reopens it; a change committed in the gap sends no event, so
+      // every reopen after the first re-reads once.
+      let opened = false;
+      current.onopen = () => {
+        if (opened) onCounts();
+        opened = true;
+      };
+      // CLOSED: the browser gave up (a non-200 answer such as 401). The read finds out whether the session ended,
+      // and `signedOut` then stops the retry. CONNECTING is the browser's own reconnect: nothing to do.
+      current.onerror = () => {
+        if (current.readyState !== EventSource.CLOSED) return;
+        source = null;
+        void refresh();
+        retry = window.setTimeout(open, STREAM_RETRY_MS);
+      };
+    };
+    open();
+    return () => {
+      stopped = true;
+      window.clearTimeout(retry);
+      source?.close();
+    };
+  }, [refresh]);
   const source = useMemo<ShellCountsSource>(
     () => ({ store, lowerNotifications }),
     [store, lowerNotifications],
