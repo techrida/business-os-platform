@@ -12,10 +12,9 @@ import { after, before, test } from 'node:test';
 const CLI = path.join(import.meta.dirname, 'build-bundle.mjs');
 const REAL_BOS_DC = path.join(import.meta.dirname, '..', '..', 'infra', 'scripts', 'bos-dc.sh');
 const DIGESTS = Object.fromEntries(
-  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel'].map((n, i) => [
-    n,
-    `sha256:${'abcdef'[i].repeat(64)}`,
-  ]),
+  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
+    (n, i) => [n, `sha256:${'abcdef1'[i].repeat(64)}`],
+  ),
 );
 const COMPOSE = `name: fixture
 services:
@@ -28,6 +27,7 @@ services:
   portal: { image: 'bos/portal:\${BOS_IMAGE_TAG:-dev}' }
   zitadel-login: { image: 'bos/zitadel-login:\${BOS_IMAGE_TAG:-dev}' }
   bootstrap-prod: { image: 'bos/seed-zitadel:\${BOS_IMAGE_TAG:-dev}' }
+  caddy: { image: 'bos/caddy:2.11-rl-test' }
 `;
 
 let root;
@@ -79,8 +79,8 @@ before(() => {
     { encoding: 'utf8' },
   );
   stage = path.join(out, 'bos-release-v1.2.3');
-  // A failed build keeps its staging dir; the assertions below then say what is missing.
-  if (r.status !== 0) console.error(r.stderr);
+  // Every test below reads the staged bundle: a failed build must stop them, not leave a half-written stage.
+  assert.equal(r.status, 0, `build-bundle failed:\n${r.stderr}`);
 
   fakeBin = path.join(root, 'bin');
   callDir = path.join(root, 'calls');
