@@ -94,7 +94,7 @@ describe('Settings > People > Performance templates', () => {
     expect(html).toContain('href="/performance/cycles"');
     expect(html).toContain(`href="/settings/people/performance-templates/${TEMPLATE}"`);
 
-    const row = html.split('<tr').find((r) => r.includes('Annual review')) ?? '';
+    const row = html.split('<tr').find((r) => r.includes('Annual review'))?.split('</tr>')[0] ?? '';
     const cells = row
       .split(/<t[dh]\b/)
       .slice(1)
