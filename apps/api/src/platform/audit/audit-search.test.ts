@@ -126,3 +126,22 @@ describe('search by person and by action, forward pages', () => {
     expect(await service.list(scope, { actorId: A, from: later, limit: 10 })).toEqual([]);
   });
 });
+
+describe('newest first with beforeId pages back without gaps or repeats', () => {
+  it('newest first with beforeId pages back without gaps or repeats', async () => {
+    const { scope, users } = await seed(1);
+    const [A] = users as [string];
+    for (let i = 1; i <= 7; i += 1) {
+      await write(scope, userActor(A), { action: `memo.e${i}`, entityType: 'memo', entityId: 'i2' });
+    }
+    const p1 = await service.list(scope, { actorId: A, order: 'desc', limit: 3 });
+    expect(actions(p1)).toEqual(['memo.e7', 'memo.e6', 'memo.e5']);
+    const p2 = await service.list(scope, { actorId: A, order: 'desc', beforeId: p1[2]!.id, limit: 3 });
+    expect(actions(p2)).toEqual(['memo.e4', 'memo.e3', 'memo.e2']);
+    const p3 = await service.list(scope, { actorId: A, order: 'desc', beforeId: p2[2]!.id, limit: 3 });
+    expect(actions(p3)).toEqual(['memo.e1']);
+    for (const page of [p1, p2, p3]) expect(descending(page)).toBe(true);
+    const all = [...p1, ...p2, ...p3].map((e) => e.id);
+    expect(new Set(all).size).toBe(7);
+  });
+});
