@@ -292,4 +292,14 @@ describe('cross-tenant suite', () => {
       expect(list.status, JSON.stringify(list.body)).toBe(200);
     }
   });
+
+  it('every addressable route has a builder or is pending', () => {
+    const found = builders.map((b) => b.builder);
+    console.log(
+      'cross-tenant: families with no builder (the pending list): ' +
+        JSON.stringify(uncoveredFamilies(sweepRoutes(), found)),
+    );
+    const problems = checkCoverage(sweepRoutes(), found, CROSS_TENANT_PENDING);
+    expect(problems).toEqual([]);
+  });
 });
