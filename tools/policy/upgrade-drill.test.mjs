@@ -206,3 +206,12 @@ test('Q12 every acldefault call casts its kind to "char", and the volume wipe fi
   assert.ok(check !== -1, 'the wipe lists containers mounting the volume');
   assert.ok(check < wipe.indexOf('-delete'), 'the listing comes before the delete');
 });
+
+test('Q13 table grants list only grantable relkinds, and a symlinked or non-regular lock file is refused before it is opened', () => {
+  const grants = script.match(/\\echo ## table-grants\n([\s\S]*?)\\echo/)?.[1] ?? '';
+  assert.match(grants, /c\.relkind IN \('r', 'p', 'v', 'm', 'f', 'S'\)/);
+  const lock = '/tmp/bos-upgrade-drill.lock';
+  const refuse = script.indexOf(`[[ -L ${lock} ||`);
+  assert.ok(refuse !== -1, 'the lock path is checked for a symlink or non-regular file');
+  assert.ok(refuse < script.indexOf(`exec 9>>${lock}`), 'the check comes before the open');
+});
