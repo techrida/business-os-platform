@@ -391,7 +391,7 @@ jobs:
             if (( ${#targets[@]} == 0 )); then echo "Only Phase 5 specs on this shard."; exit 0; fi
             shard=()
           fi
-          pnpm exec playwright test --project=dev --project=p7 "${shard[@]}" --repeat-each="$REPEAT_EACH" --grep-invert "$skip" "${extra[@]}" "${targets[@]}"
+          pnpm exec playwright test --project=dev --project=p7 --project=phone --project=tablet "${shard[@]}" --repeat-each="$REPEAT_EACH" --grep-invert "$skip" "${extra[@]}" "${targets[@]}"
 
       - name: Playwright (quarantined specs, informational)
         if: ${{ matrix.mode == 'quarantined' }}
