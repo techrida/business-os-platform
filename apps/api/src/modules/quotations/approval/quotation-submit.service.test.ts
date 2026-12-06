@@ -410,6 +410,7 @@ describe('QuotationSubmitService.submit', () => {
       customerName: 'Himal Traders Pvt Ltd',
       quotationNumber: 'QT-2082/83-00042',
       revisionNo: 1,
+      terms: { nonStandardTerms: false, nonStandardTermsNote: null, termsDeviation: null },
     });
     expect(input).toEqual({
       documentType: 'quotation_version',
