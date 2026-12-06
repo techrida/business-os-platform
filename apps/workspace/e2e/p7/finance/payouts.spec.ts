@@ -60,9 +60,25 @@ async function recordPayment(page: Page, requestId: string, amount: string): Pro
   return idFromUrl(page);
 }
 
+/**
+ * Approves the request's own approval from its page (the link names the exact inbox item, so other runs' requests on a
+ * shared stack never match).
+ */
+async function approveRequest(page: Page, requestId: string): Promise<void> {
+  await page.goto(`/payables/payment-requests/${requestId}`);
+  await page.getByRole('link', { name: 'Open the approval request', exact: true }).click();
+  await page.waitForURL(/\/inbox\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Approve request' });
+  await dialog.getByPlaceholder('Anything the requester should know').fill('F11: pay it');
+  await dialog.getByRole('button', { name: 'Approve', exact: true }).click();
+  await page.waitForURL(/\/inbox\?decided=approve/, { timeout: 30_000 });
+}
+
 /** Confirms a recorded payout, waiting until its proof has passed the virus scan. */
 async function confirmPayment(page: Page, payoutId: string): Promise<void> {
-  await until(page, `/payables/payouts/${payoutId}`, 'Clean');
+  await until(page, `/payables/payouts/${payoutId}`, 'Checks passed');
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Confirm' });
   await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -122,8 +138,10 @@ test('E1 a bill is paid in two parts through recorded and confirmed payments', a
     });
 
     let requestId = '';
-    await test.step('Finance drafts the request through the review dialog; finance2 approves it', async () => {
-      const finance = await as('finance');
+    // finance2 drafts and finance approves: the request's approvers exclude its requester, the bill's enterer and the
+    // bill's approvers (accountant and finance2 above), which leaves finance.
+    await test.step('finance2 drafts the request through the review dialog; finance approves it', async () => {
+      const finance = await as('finance2');
       await finance.goto(`/payables/payment-requests/new?bill=${billId}`);
       await finance.waitForLoadState('networkidle');
       const bill = selectByLabel(finance, 'Bill 1');
@@ -148,7 +166,7 @@ test('E1 a bill is paid in two parts through recorded and confirmed payments', a
         .getByRole('button', { name: 'Submit for approval', exact: true })
         .click();
       await until(finance, `/payables/payment-requests/${requestId}`, 'Awaiting approval');
-      await approveInboxRequest(await as('finance2'), VENDOR, 'F11: pay it');
+      await approveRequest(await as('finance'), requestId);
       await until(finance, `/payables/payment-requests/${requestId}`, 'Approved');
     });
 
