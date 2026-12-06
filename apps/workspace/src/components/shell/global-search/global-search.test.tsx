@@ -58,8 +58,16 @@ let container: HTMLDivElement;
 let root: Root | undefined;
 
 function NavQueryProbe() {
-  const { navQuery } = useShell();
-  return <output data-testid="nav-query">{navQuery}</output>;
+  const { navQuery, setNavQuery } = useShell();
+  return (
+    <>
+      <output data-testid="nav-query">{navQuery}</output>
+      {/* What a sidebar link does on click (nav-link.tsx). */}
+      <button type="button" onClick={() => setNavQuery('')}>
+        Sidebar link
+      </button>
+    </>
+  );
 }
 
 async function render() {
@@ -165,5 +173,30 @@ describe('GlobalSearch', () => {
     await render();
     await type('Pay');
     expect(container.querySelector('[data-testid="nav-query"]')?.textContent).toBe('Pay');
+  });
+
+  it('a sidebar link that clears the menu filter also clears the box', async () => {
+    fetchMock.mockImplementation(answer(TWO_GROUPS));
+    await render();
+    await type('acme');
+    expect(container.querySelector('[role="region"]')).not.toBeNull();
+    const sidebarLink = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Sidebar link',
+    );
+    await act(() => Promise.resolve(sidebarLink?.click()));
+    expect(box()?.value).toBe('');
+    expect(container.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it('Escape on a result closes the panel and returns to the box', async () => {
+    fetchMock.mockImplementation(answer(TWO_GROUPS));
+    await render();
+    await type('acme');
+    await key(box()!, { key: 'ArrowDown' });
+    const link = document.activeElement;
+    expect(link?.tagName).toBe('A');
+    await key(link!, { key: 'Escape' });
+    expect(container.querySelector('[role="region"]')).toBeNull();
+    expect(document.activeElement).toBe(box());
   });
 });
