@@ -85,4 +85,9 @@ describe('RuleBuilder', () => {
     expect(two).toContain('> condition 1<');
     expect(two).toContain('> condition 2<');
   });
+
+  it('Add group stops at the deepest level', () => {
+    const html = render(MEMO, { all: [{ all: [{ all: [leaf] }] }] });
+    expect(html.match(/>Add group</g)).toHaveLength(2);
+  });
 });
