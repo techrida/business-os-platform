@@ -1,7 +1,7 @@
 // The documents owner policy of comment files (owner type `record_comment`, owner id = the comment id; US-113,
-// unit C01). Whoever may read the comment's parent record may open its files; only the comment's author may add one,
-// while the comment is live, at most COMMENT_ATTACHMENTS_MAX. No system path (no allowsSystemActor): principal()
-// throws outside a request.
+// unit C01). Whoever may read the parent record of a live comment may open its files; only the comment's author
+// may add one, while the comment is live, at most COMMENT_ATTACHMENTS_MAX. No system path (no allowsSystemActor):
+// principal() throws outside a request.
 import { COMMENT_ATTACHMENTS_MAX, COMMENT_DOCUMENT_OWNER_TYPE } from '@bos/contracts';
 import { documents } from '@bos/db';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -24,7 +24,9 @@ export class CommentDocumentPolicy implements DocumentOwnerPolicy {
    * The caller is named as owner once they may read the comment's parent, so every reader of the parent passes the
    * staff `documents.read` / `documents.upload` (`own`) check; who may add a file is narrowed in canAttach. Reads in
    * its own short transaction: the tables carry the tenant row rule, and the documents service may call this from
-   * inside its upload transaction without handing that transaction over.
+   * inside its upload transaction without handing that transaction over. A removed comment has no owner: its files
+   * stay stored (a comment is removed, never deleted) but every read, upload and remove of them answers 404, as the
+   * list already hides them.
    */
   async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
     const p = principal();
@@ -34,7 +36,11 @@ export class CommentDocumentPolicy implements DocumentOwnerPolicy {
       systemActor('record-comment-documents'),
       async (tx) => {
         const head = await this.comments.head(tx, scope, ownerId);
-        return head !== undefined && (await this.comments.canReadParent(tx, p, head));
+        return (
+          head !== undefined &&
+          head.removedAt === null &&
+          (await this.comments.canReadParent(tx, p, head))
+        );
       },
       READ_ONLY,
     );
