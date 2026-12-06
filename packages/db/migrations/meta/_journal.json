@@ -1023,6 +1023,13 @@
       "when": 1783000001360,
       "tag": "0360_supply_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 525,
+      "version": "7",
+      "when": 1783000001525,
+      "tag": "0525_payouts",
+      "breakpoints": true
     }
   ]
 }
