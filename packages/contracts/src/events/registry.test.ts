@@ -1,0 +1,29 @@
+// The domain event registry (unit X-S03): one list per lane, merged into DOMAIN_EVENTS, and the webhook envelope.
+// Run with: pnpm --filter @bos/contracts test
+import { randomUUID } from 'node:crypto';
+
+import { describe, expect, it } from 'vitest';
+
+import { COMMERCIAL_DOMAIN_EVENTS } from './commercial.js';
+import { DomainEventEnvelopeSchema } from './envelope.js';
+import { FINANCE_DOMAIN_EVENTS } from './finance.js';
+import { PEOPLE_DOMAIN_EVENTS } from './people.js';
+import { PLATFORM_DOMAIN_EVENTS } from './platform.js';
+import { DOMAIN_EVENTS, DOMAIN_EVENT_TYPES, domainEvent, isDomainEventType } from './registry.js';
+import { SUPPLY_DOMAIN_EVENTS } from './supply.js';
+
+const LANES = [
+  ['platform', PLATFORM_DOMAIN_EVENTS],
+  ['finance', FINANCE_DOMAIN_EVENTS],
+  ['people', PEOPLE_DOMAIN_EVENTS],
+  ['supply', SUPPLY_DOMAIN_EVENTS],
+  ['commercial', COMMERCIAL_DOMAIN_EVENTS],
+] as const;
+const ALL = LANES.flatMap(([, list]) => list);
+
+describe('domain event registry', () => {
+  it('registers each type once', () => {
+    expect(DOMAIN_EVENT_TYPES).toHaveLength(ALL.length);
+    for (const d of ALL) expect(DOMAIN_EVENTS[d.type]).toBe(d);
+  });
+});
