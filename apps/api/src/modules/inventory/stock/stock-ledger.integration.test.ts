@@ -293,3 +293,17 @@ describe('emptying the pool', () => {
     expect(await coverage(item)).toMatchObject({ onHand: '0.0000', poolValueNpr: '0.00' });
   });
 });
+
+describe('repost', () => {
+  it('a repeated post inserts nothing and returns the stored rows', async () => {
+    const item = await newItem();
+    await receive(item, '5', '500.00');
+    const d = doc('delivery_order');
+    const line = { sourceLineId: randomUUID(), movementType: 'delivery' as const, itemId: item, place: places.main, quantity: '4' };
+    const [first] = await run((tx) => service.postOut(tx, scopeA, userActor(), d, [line]));
+    const [second] = await run((tx) => service.postOut(tx, scopeA, userActor(), d, [line]));
+    expect(second?.movementId).toBe(first?.movementId);
+    expect(second).toMatchObject({ quantity: '-4.0000', valueNpr: '-400.00', serials: [] });
+    expect(await movementCount(sql`source_line_id = ${line.sourceLineId}`)).toBe(1);
+  });
+});
