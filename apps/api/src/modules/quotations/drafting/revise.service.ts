@@ -306,6 +306,7 @@ export class ReviseService {
         termsAndConditions: old.termsAndConditions,
         deliveryTimeline: old.deliveryTimeline,
         billingMode: old.billingMode,
+        recurrence: old.recurrence,
         paymentTermId: old.paymentTermId,
         paymentSchedule: old.paymentSchedule,
         discountMode: old.discountMode,
