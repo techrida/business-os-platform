@@ -121,7 +121,11 @@ export function findProblems(nextDir, profile = 'production') {
   for (const file of walk(nextDir, true)) {
     const content = readFileSync(file);
     // Source maps carry the original source text, so only executable files can show a surviving read.
-    if (!wantDev && !file.endsWith('.map') && RUNTIME_SWITCH_READ.test(content.toString('latin1'))) {
+    if (
+      !wantDev &&
+      !file.endsWith('.map') &&
+      RUNTIME_SWITCH_READ.test(content.toString('latin1'))
+    ) {
       problems.push(
         `${RUNTIME_SWITCH} is read at run time (not inlined at build time) in ${path.relative(nextDir, file)}`,
       );
