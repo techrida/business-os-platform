@@ -460,4 +460,16 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       }),
     ).rejects.toMatchObject(check('journals_number_complete_check'));
   });
+
+  it('keeps an account code unique per entity, ignoring case, and free in another entity', async () => {
+    const scope = await newScope();
+    await insertAccount(scope, { code: 'Cash-1' });
+    await expect(insertAccount(scope, { code: 'CASH-1' })).rejects.toMatchObject(
+      dup('gl_accounts_tenant_org_code_unique'),
+    );
+    const entityB = await insertEntity(scope.tenantId);
+    await expect(
+      insertAccount({ tenantId: scope.tenantId, organizationId: entityB }, { code: 'CASH-1' }),
+    ).resolves.toEqual(expect.any(String));
+  });
 });
