@@ -201,7 +201,8 @@ const expectHttp = (status: number, code?: string): object => {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  // The no-RLS test role: the services read outside a request here, where row-level security shows no row (X-T06).
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   db = drizzle({ client: appPool });
 
