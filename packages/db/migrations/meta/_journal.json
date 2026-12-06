@@ -1095,6 +1095,13 @@
       "breakpoints": true
     },
     {
+      "idx": 380,
+      "version": "7",
+      "when": 1783000001380,
+      "tag": "0380_people_structure",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
@@ -1165,6 +1172,13 @@
       "breakpoints": true
     },
     {
+      "idx": 730,
+      "version": "7",
+      "when": 1783000001730,
+      "tag": "0730_purchase_order_terms",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
@@ -1232,6 +1246,13 @@
       "version": "7",
       "when": 1783000001873,
       "tag": "0873_payment_rejection_reason_shared",
+      "breakpoints": true
+    },
+    {
+      "idx": 885,
+      "version": "7",
+      "when": 1783000001885,
+      "tag": "0885_invoice_holds",
       "breakpoints": true
     }
   ]

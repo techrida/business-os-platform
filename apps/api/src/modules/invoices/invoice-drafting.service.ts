@@ -460,6 +460,20 @@ export class InvoiceDraftingService {
   }
 
   /**
+   * The draft of a billable schedule line, made by a job in the job's own transaction (no caller, no permission check:
+   * the job is the system). Same rules and errors as draftFromSchedule. Used by the billing-dates job (C20).
+   */
+  async draftFromScheduleAsSystem(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    scheduleLineId: string,
+  ): Promise<{ invoiceId: string }> {
+    const detail = await this.fromScheduleInTx(tx, scope, actor, { scheduleLineId }, this.clock());
+    return { invoiceId: detail.invoice.id };
+  }
+
+  /**
    * Discards a draft (or a returned invoice): the invoice becomes `discarded`, and the schedule line it held goes back
    * to billable with no invoice, so it can be drafted again. `reason` goes to the audit log (the table has no column
    * for it). 404 outside the entity; 409 for a status that cannot be discarded or a stale `expectedVersion`.
