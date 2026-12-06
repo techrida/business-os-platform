@@ -1,6 +1,13 @@
 // Words and card looks for the aging buckets, and one text test for zero. The buckets themselves
 // and every amount come from the server: nothing here adds, subtracts or converts money.
-import type { AgingBucket } from '@bos/contracts';
+import {
+  AGING_GROUP_BY,
+  type AgingBucket,
+  type AgingGroupBy,
+  CURRENCIES,
+  DEFAULT_ROWS,
+  ROWS_OPTIONS,
+} from '@bos/contracts';
 
 import type { IconName } from '@/components/ui/icon';
 
@@ -36,3 +43,25 @@ export const BUCKET_CARD: Record<AgingBucket, BucketCard> = {
 export function isZeroAmount(amount: string): boolean {
   return /^-?0+(\.0+)?$/.test(amount);
 }
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The aging page's URL params (`readList`): invalid values are dropped, never an error. */
+export const AGING_LIST_SPEC = {
+  single: {
+    groupBy: AGING_GROUP_BY,
+    customer: GUID,
+    currency: CURRENCIES,
+    asOf: /^\d{4}-\d{2}-\d{2}$/,
+  },
+  rows: { allowed: ROWS_OPTIONS, default: DEFAULT_ROWS },
+} as const;
+
+export const GROUP_BY_LABEL: Record<AgingGroupBy, string> = {
+  customer: 'Customer',
+  project: 'Project',
+  currency: 'Currency',
+};
+
+export const NO_PROJECT = 'No project';
+export const HOLD_LABEL = 'Disputed / on hold';
