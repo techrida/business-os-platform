@@ -23,7 +23,8 @@ const FLAVOURS = ['agree', 'differ', 'policy', 'grant'];
 /** X-P02 journal rule for numbers 0300 and up: `when` = this base + the file number. */
 const WHEN_BASE = 1783000001000;
 
-const HOTFIX_TABLE = 'CREATE TABLE "app"."drill_made_up_hotfix" ("code" text PRIMARY KEY, "note" text NOT NULL);';
+const HOTFIX_TABLE =
+  'CREATE TABLE "app"."drill_made_up_hotfix" ("code" text PRIMARY KEY, "note" text NOT NULL);';
 const MADE_UP = {
   hotfixAgree: {
     tag: '0299_drill_made_up_hotfix',
@@ -191,7 +192,8 @@ function main(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const value = argv[i + 1];
     if (argv[i] === '--out' && value !== undefined && out === undefined) out = value;
-    else if (argv[i] === '--made-up' && FLAVOURS.includes(value) && madeUp === undefined) madeUp = value;
+    else if (argv[i] === '--made-up' && FLAVOURS.includes(value) && madeUp === undefined)
+      madeUp = value;
     else usage();
     i += 1;
   }

@@ -30,7 +30,8 @@ function fixture() {
   return { source, out: join(dir, 'out') };
 }
 
-const journalOf = (folder) => JSON.parse(readFileSync(join(folder, 'meta', '_journal.json'), 'utf8'));
+const journalOf = (folder) =>
+  JSON.parse(readFileSync(join(folder, 'meta', '_journal.json'), 'utf8'));
 const tagsOf = (folder) => journalOf(folder).entries.map((e) => e.tag);
 const sqlOf = (folder, tag) => readFileSync(join(folder, `${tag}.sql`), 'utf8');
 
@@ -62,7 +63,10 @@ test('insertSorted places an entry by its number and refuses a duplicate', () =>
     ['0001_a', '0239_b', '0240_c', '0299_z', '0300_d', '0301_e'],
   );
   assert.equal(ENTRIES.length, 5);
-  assert.throws(() => insertSorted(ENTRIES, entry('0240_c', 9)), /tag already in the journal: 0240_c/);
+  assert.throws(
+    () => insertSorted(ENTRIES, entry('0240_c', 9)),
+    /tag already in the journal: 0240_c/,
+  );
 });
 
 test('the real tree gives hotfix-first, p7-first and full', () => {
@@ -84,7 +88,11 @@ test('made-up agree and differ add the same two tags with different hotfix text'
   const texts = {};
   for (const flavour of ['agree', 'differ']) {
     const { source, out } = fixture();
-    assert.deepEqual(writeFolders({ source, out, madeUp: flavour }), ['hotfix-first', 'p7-first', 'full']);
+    assert.deepEqual(writeFolders({ source, out, madeUp: flavour }), [
+      'hotfix-first',
+      'p7-first',
+      'full',
+    ]);
     assert.deepEqual(tagsOf(join(out, 'hotfix-first')), [
       '0001_a',
       '0239_b',

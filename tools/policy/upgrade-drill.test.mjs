@@ -89,7 +89,9 @@ test('names every step of the error table', () => {
 });
 
 test('the sink image is pinned and no drill container publishes a port', () => {
-  const images = compose.split('\n').filter((line) => /image:\s*(axllent\/mailpit|valkey\/valkey)/.test(line));
+  const images = compose
+    .split('\n')
+    .filter((line) => /image:\s*(axllent\/mailpit|valkey\/valkey)/.test(line));
   assert.equal(images.length, 2);
   for (const line of images) assert.match(line, /@sha256:[0-9a-f]{64}/, line.trim());
   for (const line of commands.filter((l) => /\b(docker|compose) run\b/.test(l))) {
@@ -122,7 +124,10 @@ test('the drill API runs in its own compose project and never reaches the origin
     const host = key.endsWith('_HOST')
       ? value
       : new URL(value.replace(/\$\{[^}]*\}/g, 'x')).hostname;
-    assert.ok(host.startsWith('bos-upgrade-drill-') || host.endsWith('.invalid'), `${key}: ${host}`);
+    assert.ok(
+      host.startsWith('bos-upgrade-drill-') || host.endsWith('.invalid'),
+      `${key}: ${host}`,
+    );
   }
   assert.ok(script.includes('STEP=isolation'));
   assert.ok(script.includes('config --format json'));
@@ -140,7 +145,11 @@ test('grants are existence-aware and checked after migration', () => {
   for (const line of script.split('\n').filter((l) => l.includes('GRANT SELECT ON'))) {
     assert.ok(line.includes('to_regclass'), line.trim());
   }
-  assert.ok(script.includes('STEP=role-grants\n') || script.includes('STEP=role-grants;') || script.includes('STEP=role-grants '));
+  assert.ok(
+    script.includes('STEP=role-grants\n') ||
+      script.includes('STEP=role-grants;') ||
+      script.includes('STEP=role-grants '),
+  );
   assert.ok(script.includes('STEP=role-grants-final'));
 });
 
@@ -152,17 +161,36 @@ test('readiness is judged from the API health log: db and valkey up, nothing but
     JSON.stringify({ level: 'error', msg: `Health Check has failed! ${JSON.stringify(result)}` });
   const up = { status: 'up' };
   const jwksDown = { status: 'down', message: 'signing keys not loaded yet' };
-  const judge = (input) => spawnSync(process.execPath, ['-e', code[1]], { input, encoding: 'utf8' }).status;
+  const judge = (input) =>
+    spawnSync(process.execPath, ['-e', code[1]], { input, encoding: 'utf8' }).status;
   assert.equal(judge(line({ db: up, valkey: up, jwks: jwksDown })), 0);
-  assert.equal(judge(`${line({ db: { status: 'down' }, valkey: up, jwks: jwksDown })}\n`), 1, 'db down');
-  assert.equal(judge(line({ db: up, valkey: { status: 'down' }, jwks: jwksDown })), 1, 'valkey down');
-  assert.equal(judge(line({ db: up, valkey: up, jwks: jwksDown, other: { status: 'down' } })), 1, 'other down');
+  assert.equal(
+    judge(`${line({ db: { status: 'down' }, valkey: up, jwks: jwksDown })}\n`),
+    1,
+    'db down',
+  );
+  assert.equal(
+    judge(line({ db: up, valkey: { status: 'down' }, jwks: jwksDown })),
+    1,
+    'valkey down',
+  );
+  assert.equal(
+    judge(line({ db: up, valkey: up, jwks: jwksDown, other: { status: 'down' } })),
+    1,
+    'other down',
+  );
   assert.equal(judge(line({ valkey: up, jwks: jwksDown })), 1, 'db missing');
   assert.equal(judge('{"level":"info","msg":"started"}\n'), 1, 'no health line');
-  assert.equal(judge('{"level":"error","msg":"Health Check has failed! {not json"}\n'), 1, 'bad JSON');
+  assert.equal(
+    judge('{"level":"error","msg":"Health Check has failed! {not json"}\n'),
+    1,
+    'bad JSON',
+  );
   // The newest line decides.
   assert.equal(
-    judge(`${line({ db: up, valkey: up, jwks: jwksDown })}\n${line({ db: { status: 'down' }, valkey: up })}\n`),
+    judge(
+      `${line({ db: up, valkey: up, jwks: jwksDown })}\n${line({ db: { status: 'down' }, valkey: up })}\n`,
+    ),
     1,
   );
 });
