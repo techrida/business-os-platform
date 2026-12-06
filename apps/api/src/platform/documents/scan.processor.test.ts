@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-import { createTenantWithEntity, documentVersions } from '@bos/db';
+import { createTenantWithEntity, documentVersions, settings } from '@bos/db';
 import { Logger } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
@@ -25,9 +25,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { Db } from '../db/db.module';
 import { FAKE_SCOPE_A, FAKE_SCOPE_B, fakeTenantRunner } from '../db/test/fake-tenant-runner';
+import { runWithTenantScope } from '../db/tenant-scope';
 import { systemActor, withTx, type TxScope } from '../db/tx';
 import { ClamdClient } from './clamd.client';
 import { DOCS_SCAN_JOB, type ScanJobData } from './documents.ports';
+import { UNSCANNED_ENGINE } from './finish-unscanned';
 import { startFakeClamd, type FakeClamd } from './fake-clamd';
 import {
   DOCS_SCAN_SWEEP_JOB,
@@ -673,5 +675,30 @@ describe('the scanner runs on demand', () => {
       scan_engine: SCAN_FAILED_INFRA,
     });
     expect(scan).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tenant's virus scanning switch", () => {
+  it('a tenant with scanning off finishes the version unscanned without asking clamd', async () => {
+    const shared = scope;
+    // A tenant of its own: the switch is tenant-wide, and the other tests here scan.
+    scope = await createTenantWithEntity(pool);
+    try {
+      await withTx(db, scope, systemActor('test'), async (tx) => {
+        await tx
+          .insert(settings)
+          .values({ ...scope, key: 'documents.scan_enabled', version: 1, value: false });
+      });
+      const s = await seed();
+      const refuse = () => Promise.reject(new Error('clamd must not be asked'));
+      const clamd = { waitUntilReady: refuse, scan: refuse, version: refuse };
+      const processor = processorFor(clamd as unknown as ClamdClient);
+      expect(await runWithTenantScope(scope.tenantId, () => processor.scanVersion(s.job, false))).toBe(
+        'clean',
+      );
+      expect((await row(s.versionId)).scan_engine).toBe(UNSCANNED_ENGINE);
+    } finally {
+      scope = shared;
+    }
   });
 });
