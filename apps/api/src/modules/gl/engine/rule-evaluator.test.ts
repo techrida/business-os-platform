@@ -151,3 +151,35 @@ describe('rule matching and facts', () => {
     });
   });
 });
+
+describe('balance and rounding tolerance', () => {
+  it('balance: exact, within tolerance gives a rounding line, beyond is a signed difference', () => {
+    const lines = (debit: string, credit: string) => [
+      { side: 'debit' as const, amountNpr: debit },
+      { side: 'credit' as const, amountNpr: credit },
+    ];
+    expect(balanceLines(lines('100.00', '100.00'), '0.05')).toEqual({
+      ok: true,
+      totalNpr: '100.00',
+      rounding: null,
+    });
+    expect(balanceLines(lines('100.03', '100.00'), '0.05')).toEqual({
+      ok: true,
+      totalNpr: '100.03',
+      rounding: { side: 'credit', amountNpr: '0.03' },
+    });
+    expect(balanceLines(lines('100.06', '100.00'), '0.05')).toEqual({
+      ok: false,
+      differenceNpr: '0.06',
+    });
+    expect(balanceLines(lines('100.00', '100.04'), '0.05')).toEqual({
+      ok: true,
+      totalNpr: '100.04',
+      rounding: { side: 'debit', amountNpr: '0.04' },
+    });
+    expect(balanceLines(lines('100.00', '100.06'), '0.05')).toEqual({
+      ok: false,
+      differenceNpr: '-0.06',
+    });
+  });
+});
