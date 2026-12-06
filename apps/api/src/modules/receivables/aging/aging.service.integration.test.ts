@@ -317,4 +317,11 @@ describe('AgingService.report', () => {
     const other = (await aging.report(h.scopeB, query())).report;
     expect(other.rows.map((r) => [r.customerId, r.totalOpen])).toEqual([[party, '45.00']]);
   });
+
+  it('takes today from the Kathmandu clock at the day edge', async () => {
+    // 18:20 UTC on the 24th is 00:05 on the 25th in Kathmandu.
+    const edge = new AgingService(h.db, allow, () => new Date('2026-12-24T18:20:00Z'));
+    expect((await edge.report(h.scopeA, query())).report.asOf).toBe('2026-12-25');
+    expect((await edge.report(h.scopeA, query({ asOf: '2026-12-25' }))).report.asOf).toBe('2026-12-25');
+  });
 });
