@@ -139,4 +139,47 @@ describe('LeaveBalancesService', () => {
     );
     expect(balance).toBe('6.50');
   });
+
+  it('W10 adjustments: closed years, wrong dates, signs and negative balances', async () => {
+    const body = {
+      employeeId: e2.id,
+      leaveTypeId: annualId,
+      leaveYearId: yearId,
+      entryKind: 'opening' as const,
+      days: '5',
+      effectiveDate: yearStart,
+      note: 'Opening balance from the old system',
+    };
+    const opened = await world.balances.adjust(body, 'k1');
+    expect(LeaveBalanceEntryDtoSchema.parse(opened)).toMatchObject({
+      days: '5.00',
+      entryKind: 'opening',
+      sourceType: 'manual',
+      sourceId: opened.id,
+      createdBy: world.userU1,
+    });
+    expect(await world.balances.adjust(body, 'k1')).toEqual(opened);
+
+    await expect(
+      world.balances.adjust({ ...body, entryKind: 'adjustment', days: '-10' }, 'k2'),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });
+    await expect(
+      world.balances.adjust({ ...body, entryKind: 'comp_credit', days: '-1' }, 'k3'),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      world.balances.adjust(
+        { ...body, entryKind: 'adjustment', effectiveDate: '2027-08-01' },
+        'k4',
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      world.balances.adjust(
+        { ...body, leaveYearId: closedYearId, effectiveDate: '2026-01-01' },
+        'k5',
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'conflict', message: 'This leave year is closed.' },
+    });
+  });
 });
