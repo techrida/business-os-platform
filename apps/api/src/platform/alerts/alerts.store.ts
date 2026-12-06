@@ -73,39 +73,63 @@ export class AlertsStore implements OnApplicationShutdown {
   }
 
   /** True when this call claimed the occurrence: it was not claimed in the last ALERT_DEDUPE_TTL_SECONDS. */
-  claimOccurrence(_tenantId: string, _dedupeKey: string): Promise<boolean> {
-    throw new Error('not implemented');
+  async claimOccurrence(tenantId: string, dedupeKey: string): Promise<boolean> {
+    // SET key value EX ttl NX answers "OK" only when the key did not exist.
+    const answer = await this.redis.set(
+      this.dedupeKey(tenantId, dedupeKey),
+      '1',
+      'EX',
+      ALERT_DEDUPE_TTL_SECONDS,
+      'NX',
+    );
+    return answer === 'OK';
   }
 
-  releaseOccurrence(_tenantId: string, _dedupeKey: string): Promise<void> {
-    throw new Error('not implemented');
+  async releaseOccurrence(tenantId: string, dedupeKey: string): Promise<void> {
+    await this.redis.del(this.dedupeKey(tenantId, dedupeKey));
   }
 
   /** Unix seconds since when `subject` has been over its limit: the stored value, or `nowSeconds`, stored now. */
-  markSince(_rule: AlertRule, _subject: string, _nowSeconds: number): Promise<number> {
-    throw new Error('not implemented');
+  async markSince(rule: AlertRule, subject: string, nowSeconds: number): Promise<number> {
+    const key = alertSinceKey(rule, subject);
+    await this.redis.set(key, String(nowSeconds), 'NX');
+    const stored = await this.redis.get(key);
+    const since = stored === null ? Number.NaN : Number(stored);
+    return Number.isFinite(since) ? since : nowSeconds;
   }
 
-  clearSince(_rule: AlertRule, _subject: string): Promise<void> {
-    throw new Error('not implemented');
+  async clearSince(rule: AlertRule, subject: string): Promise<void> {
+    await this.redis.del(alertSinceKey(rule, subject));
   }
 
   /** Unix seconds of the last successful backup of `kind`, or null when nothing recorded it. */
-  backupLastSuccess(_kind: BackupKind): Promise<number | null> {
-    throw new Error('not implemented');
+  async backupLastSuccess(kind: BackupKind): Promise<number | null> {
+    const raw = await this.redis.get(backupLastSuccessKey(kind));
+    if (raw === null) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
   }
 
   /** Stores `bytes` as the sample of `day` (days since 1970-01-01 UTC) unless that day already has one. */
-  recordSizeSample(_series: string, _day: number, _bytes: number): Promise<void> {
-    throw new Error('not implemented');
+  async recordSizeSample(series: string, day: number, bytes: number): Promise<void> {
+    await this.redis.hsetnx(series, String(day), String(bytes));
+    await this.redis.hdel(series, String(day - SIZE_SAMPLE_KEEP_DAYS));
   }
 
   /**
    * The sample of the newest day in `day .. day + 6` that has one, or null. The tick passes `today - 13`, so it reads
    * the newest sample from 7 to 13 days ago.
    */
-  sizeSampleOnOrAfter(_series: string, _day: number): Promise<number | null> {
-    throw new Error('not implemented');
+  async sizeSampleOnOrAfter(series: string, day: number): Promise<number | null> {
+    const fields = Array.from({ length: 7 }, (_, i) => String(day + i));
+    const values = await this.redis.hmget(series, ...fields);
+    for (let i = values.length - 1; i >= 0; i -= 1) {
+      const value = values[i];
+      if (value === null || value === undefined) continue;
+      const bytes = Number(value);
+      if (Number.isFinite(bytes)) return bytes;
+    }
+    return null;
   }
 
   onApplicationShutdown(): void {
