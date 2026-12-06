@@ -561,4 +561,26 @@ describe('advanced conditions and person steps', () => {
     if (built.ok) return;
     expect(built.issues).toContain('rules[1].when: The advanced condition is not valid JSON.');
   });
+
+  it('a money fact other than the amount is checked before saving', () => {
+    const spec = WorkflowSpecSchema.parse({
+      documentType: 'quotation_version',
+      steps: [seedSpec.steps[0]],
+      rules: [
+        {
+          id: 'disc',
+          when: { field: 'discountAmountNpr', op: 'gt', value: '5000' },
+          add: { id: 'm', kind: 'role', role: 'management', reason: 'x' },
+          reason: 'x',
+        },
+      ],
+    });
+    const converted = specToForm(spec);
+    if (!converted.ok) throw new Error('should convert');
+    converted.form.rules[0]!.when = { field: 'discountAmountNpr', op: 'gt', value: '1.005' };
+    expect(formToSpec(converted.form)).toMatchObject({
+      ok: false,
+      issues: ['rules[1].when.value: Enter an amount with up to two decimal places.'],
+    });
+  });
 });
