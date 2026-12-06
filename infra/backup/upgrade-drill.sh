@@ -851,7 +851,30 @@ sink_check() {
   C_SINK=true
 }
 
-grants_mode() { log "mode grants is not built yet"; exit 1; }
+# ---- 8j step 5. grants on an old backup ----------------------------------------------------------------------------
+grants_mode() {
+  STEP=role-grants
+  clone bos_grants
+  ensure_system_role
+  grant_system_role bos_grants
+  absent_before bos_grants
+  local folder=""
+  if [[ "$MADE_UP" == grant ]]; then
+    [[ " ${ABSENT_BEFORE[*]} " == *" app.drill_made_up_lookup "* ]] || { log "app.drill_made_up_lookup is not absent before the migration"; exit 1; }
+    node tools/upgrade-drill-folders.mjs --out "$TMP" --made-up grant >&2
+    folder="$TMP/grant"
+  fi
+  STEP=migrate
+  run_node bos_grants "$folder" 2>&1 | mask_urls >&2
+  STEP=role-grants-final
+  grant_system_role bos_grants
+  check_grant_manifest bos_grants
+  if [[ "$MADE_UP" == grant && "$GRANTS_ADDED" != *'"app.drill_made_up_lookup"'* ]]; then
+    C_GRANTS=false
+    log "app.drill_made_up_lookup is not in the grants added after migration"
+    exit 1
+  fi
+}
 
 # ---- run ---------------------------------------------------------------------------------------------------------
 restore_copy
