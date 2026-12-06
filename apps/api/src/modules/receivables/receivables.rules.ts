@@ -2,6 +2,7 @@
 // ledger reads return. Nothing here is stored: paid, open and the settlement status are derived on every read.
 import {
   type AgingBucket,
+  type AgingGroupBy,
   type ArAgingReport,
   type ArAgingRow,
   type Currency,
@@ -98,6 +99,11 @@ export interface AgingItem {
   openAmount: string;
   /** The item's due date, or its document date when it has none. */
   dueDate: string;
+  /** The project of the item's invoice; both null when it has none ("No project"). */
+  projectId: string | null;
+  projectName: string | null;
+  /** True when the item's invoice has an open hold. C19's read always gives false; C24 fills it. */
+  hasOpenHold: boolean;
 }
 
 function emptyBuckets(): Record<AgingBucket, InstanceType<typeof Dec>> {
@@ -137,6 +143,8 @@ export function agingRowKey(customerId: string, currency: Currency): string {
 export interface AgingPromise {
   customerId: string;
   currency: Currency;
+  /** The project of the promise's invoice; null when it has none. */
+  projectId: string | null;
   status: 'open' | 'missed';
   promisedDate: string;
   invoiceId: string;
@@ -199,6 +207,7 @@ export function agingReport(
   items: readonly AgingItem[],
   today: string,
   promises: readonly AgingPromise[] = [],
+  groupBy: AgingGroupBy = 'customer',
 ): ArAgingReport {
   const rows = new Map<
     string,
@@ -234,6 +243,7 @@ export function agingReport(
   const flags = promisesByRow(promises);
   return {
     asOf: today,
+    groupBy,
     rows: [...rows.values()]
       .sort(
         (x, y) =>
@@ -255,6 +265,10 @@ export function agingReport(
           promiseMissedInvoice: invoiceRef(missed),
           openPromiseDate: open?.promisedDate ?? null,
           openPromiseInvoice: invoiceRef(open),
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
+          missedPromises: 0,
         };
       }),
     totals: [...totals.entries()]

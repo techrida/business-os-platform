@@ -92,6 +92,7 @@ const BUCKETS = {
 };
 const aging = (totals: { currency: 'NPR' | 'USD'; totalOpen: string }[]) => ({
   asOf: '2026-11-20',
+  groupBy: 'customer',
   rows: [],
   totals: totals.map((t) => ({ ...t, buckets: BUCKETS })),
 });

@@ -29,6 +29,10 @@ export function agingRow(over: Record<string, unknown> = {}) {
     promiseMissedInvoice: null,
     openPromiseDate: null,
     openPromiseInvoice: null,
+    projectId: null,
+    projectName: null,
+    hasOpenHold: false,
+    missedPromises: 0,
     ...over,
   };
 }
@@ -36,6 +40,7 @@ export function agingRow(over: Record<string, unknown> = {}) {
 export function agingReport(over: Record<string, unknown> = {}): ArAgingReport {
   return ArAgingReportSchema.parse({
     asOf: '2026-11-09',
+    groupBy: 'customer',
     rows: [agingRow()],
     totals: [
       {

@@ -163,6 +163,9 @@ export class ReceivablesService {
             currency: r.currency,
             openAmount: r.openAmount ?? '0',
             dueDate: r.dueDate ?? r.documentDate ?? this.today(),
+            projectId: null,
+            projectName: null,
+            hasOpenHold: false,
           })),
           this.today(),
           await this.promisesOnOpenInvoices(tx, scope),
@@ -272,6 +275,7 @@ export class ReceivablesService {
             {
               customerId: r.customerId,
               currency: r.currency,
+              projectId: null,
               status: r.status === 'open' ? ('open' as const) : ('missed' as const),
               promisedDate: r.promisedDate,
               invoiceId: r.invoiceId,

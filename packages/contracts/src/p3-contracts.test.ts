@@ -975,6 +975,7 @@ describe('receivables read models', () => {
     ).toBe(true);
     const report = {
       asOf: '2026-11-09',
+      groupBy: 'customer',
       rows: [
         {
           customerId: id(2),
@@ -987,6 +988,10 @@ describe('receivables read models', () => {
           promiseMissedInvoice: null,
           openPromiseDate: null,
           openPromiseInvoice: null,
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
+          missedPromises: 0,
         },
       ],
       totals: [{ currency: 'NPR', buckets, totalOpen: '150.00' }],

@@ -239,7 +239,7 @@ describe('payment commands', () => {
 describe('receivable reads', () => {
   it('reads the aging report with the server date', async () => {
     mocks.apiFetch.mockImplementation(() =>
-      answer(200, { asOf: '2026-11-09', rows: [], totals: [] }),
+      answer(200, { asOf: '2026-11-09', groupBy: 'customer', rows: [], totals: [] }),
     );
     const report = await getAging(session);
     expect(last()[1]).toBe('/v1/receivables/aging');

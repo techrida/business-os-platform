@@ -108,6 +108,9 @@ describe('agingReport', () => {
           currency: 'NPR',
           openAmount: '100.00',
           dueDate: '2026-11-20',
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
         },
         {
           customerId: a,
@@ -115,6 +118,9 @@ describe('agingReport', () => {
           currency: 'NPR',
           openAmount: '250.50',
           dueDate: '2026-11-01',
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
         },
         {
           customerId: a,
@@ -122,6 +128,9 @@ describe('agingReport', () => {
           currency: 'NPR',
           openAmount: '49.50',
           dueDate: '2026-07-01',
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
         },
         {
           customerId: a,
@@ -129,12 +138,16 @@ describe('agingReport', () => {
           currency: 'USD',
           openAmount: '10.00',
           dueDate: '2026-09-30',
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
         },
       ],
       '2026-11-09',
     );
     expect(ArAgingReportSchema.parse(report)).toEqual({
       asOf: '2026-11-09',
+      groupBy: 'customer',
       rows: [
         {
           customerId: a,
@@ -154,6 +167,10 @@ describe('agingReport', () => {
           promiseMissedInvoice: null,
           openPromiseDate: null,
           openPromiseInvoice: null,
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
+          missedPromises: 0,
         },
         {
           customerId: a,
@@ -173,6 +190,10 @@ describe('agingReport', () => {
           promiseMissedInvoice: null,
           openPromiseDate: null,
           openPromiseInvoice: null,
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
+          missedPromises: 0,
         },
         {
           customerId: b,
@@ -192,6 +213,10 @@ describe('agingReport', () => {
           promiseMissedInvoice: null,
           openPromiseDate: null,
           openPromiseInvoice: null,
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
+          missedPromises: 0,
         },
       ],
       totals: [
@@ -230,6 +255,9 @@ describe('agingReport', () => {
       currency,
       openAmount: '10.00',
       dueDate: '2026-11-01',
+      projectId: null,
+      projectName: null,
+      hasOpenHold: false,
     });
     const inv = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
     const promise = (
@@ -241,6 +269,7 @@ describe('agingReport', () => {
     ) => ({
       customerId,
       currency,
+      projectId: null,
       status,
       promisedDate,
       invoiceId: inv(n),
@@ -279,6 +308,11 @@ describe('agingReport', () => {
   });
 
   it('is empty with nothing open', () => {
-    expect(agingReport([], '2026-11-09')).toEqual({ asOf: '2026-11-09', rows: [], totals: [] });
+    expect(agingReport([], '2026-11-09')).toEqual({
+      asOf: '2026-11-09',
+      groupBy: 'customer',
+      rows: [],
+      totals: [],
+    });
   });
 });
