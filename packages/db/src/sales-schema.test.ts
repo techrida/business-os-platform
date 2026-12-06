@@ -41,6 +41,14 @@ const BILLING_MODE_SQL = readFileSync(
   new URL('../migrations/0880_sales_billing_mode.sql', import.meta.url),
   'utf8',
 );
+/** 0910 (P7 C27): the catalogue item on sales_order_lines; only that table's statements belong to this group. */
+const CATALOG_SQL = readFileSync(
+  new URL('../migrations/0910_order_invoice_lines_catalog_item.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('"app"."sales_order_lines"'))
+  .join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -183,7 +191,10 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('sales migrations and src/schema/sales.ts', () => {
-  const parsed = parseSql(`${SQL_TEXT}\n${PRECISION_SQL}\n${BILLING_MODE_SQL}`);
+  const parsed = parseSql(`${SQL_TEXT}
+${PRECISION_SQL}
+${BILLING_MODE_SQL}
+${CATALOG_SQL}`);
   // 0880 also alters quotation_versions, which belongs to quotations-schema.test.ts.
   parsed.delete('quotation_versions');
 

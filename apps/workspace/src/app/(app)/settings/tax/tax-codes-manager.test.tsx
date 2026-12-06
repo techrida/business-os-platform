@@ -12,6 +12,7 @@ const actions = vi.hoisted(() => ({
   addTaxCodeAction: vi.fn(),
   changeTaxCodeAction: vi.fn(),
   retireTaxCodeAction: vi.fn(),
+  cancelTaxCodeChangeAction: vi.fn(),
 }));
 vi.mock('./actions', () => actions);
 vi.mock('@/components/ui/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -201,6 +202,54 @@ describe('TaxCodesManager', () => {
     expect(dialog.textContent).not.toContain('up to two decimals');
     expect(dialog.querySelector('input[placeholder="VAT-13"]')).not.toBeNull();
     expect(dialog.querySelector('input[placeholder="VAT 13%"]')).not.toBeNull();
+    await mounted.unmount();
+  });
+});
+
+// R-44: a rate change that has not started can be cancelled; the earlier rate stays in force.
+describe('cancelling a scheduled change', () => {
+  it('Cancel change shows only for a change not started', async () => {
+    actions.cancelTaxCodeChangeAction.mockResolvedValue({
+      status: 'ok',
+      message: 'VAT13 keeps its current rate.',
+    });
+    const closedOld = period({ effectiveTo: '2026-12-01' });
+    const scheduled = period({
+      id: '33333333-3333-4333-8333-333333333333',
+      rate: '15',
+      rateBp: 1500,
+      effectiveFrom: '2026-12-01',
+      version: 1,
+    });
+    const changing: AdminTaxCode = {
+      ...VAT13,
+      periods: [closedOld, scheduled],
+      current: closedOld,
+      next: scheduled,
+      latest: scheduled,
+    };
+    const steady: AdminTaxCode = { ...VAT13, code: 'VAT5' };
+    const mounted = await mountForm(
+      <TaxCodesManager codes={[changing, steady, OLD]} today={TODAY} />,
+    );
+    expect(buttonByText('Cancel change VAT13')).not.toBeNull();
+    expect(buttonByText('Cancel change VAT5')).toBeNull();
+    expect(buttonByText('Cancel change OLD')).toBeNull();
+
+    await click(buttonByText('Cancel change VAT13'));
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"], [role="dialog"]')!;
+    expect(dialog.textContent).toContain('Cancel the change to VAT13?');
+    expect(dialog.textContent).toContain(
+      'The rate from 2026-12-01 is removed. The current rate stays in force.',
+    );
+    const confirm = Array.from(dialog.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Cancel change',
+    );
+    await click(confirm ?? null);
+    expect(actions.cancelTaxCodeChangeAction).toHaveBeenCalledWith('VAT13', {
+      expectedPeriodId: scheduled.id,
+      expectedVersion: 1,
+    });
     await mounted.unmount();
   });
 });

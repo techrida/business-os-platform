@@ -17,6 +17,7 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
   },
+  usePathname: () => '/vendor/bank-account',
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/session', () => ({ getSession: m.getSession }));

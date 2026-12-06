@@ -59,7 +59,7 @@ test('the sidebar has collapsible groups with the new names', async ({ browser, 
     await expect(customers).toBeHidden();
 
     // 4. The search box still finds a page in a closed group.
-    const search = page.getByRole('searchbox', { name: 'Search menu' });
+    const search = page.getByRole('searchbox', { name: 'Search', exact: true });
     await search.fill('RFQs');
     await expect(nav.getByRole('link', { name: 'RFQs', exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'RFQs', exact: true })).toHaveAttribute(

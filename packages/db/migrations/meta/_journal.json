@@ -1144,6 +1144,13 @@
       "breakpoints": true
     },
     {
+      "idx": 530,
+      "version": "7",
+      "when": 1783000001530,
+      "tag": "0530_tax_code_example_flags",
+      "breakpoints": true
+    },
+    {
       "idx": 545,
       "version": "7",
       "when": 1783000001545,
@@ -1211,6 +1218,20 @@
       "version": "7",
       "when": 1783000001720,
       "tag": "0720_warehouses",
+      "breakpoints": true
+    },
+    {
+      "idx": 725,
+      "version": "7",
+      "when": 1783000001725,
+      "tag": "0725_rfq_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 726,
+      "version": "7",
+      "when": 1783000001726,
+      "tag": "0726_vendor_quotation_revisions",
       "breakpoints": true
     },
     {
@@ -1333,6 +1354,20 @@
       "breakpoints": true
     },
     {
+      "idx": 910,
+      "version": "7",
+      "when": 1783000001910,
+      "tag": "0910_order_invoice_lines_catalog_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 911,
+      "version": "7",
+      "when": 1783000001911,
+      "tag": "0911_sales_order_lines_freeze",
+      "breakpoints": true
+    },
+    {
       "idx": 920,
       "version": "7",
       "when": 1783000001920,
@@ -1344,6 +1379,13 @@
       "version": "7",
       "when": 1783000001921,
       "tag": "0921_approval_sod_exempted",
+      "breakpoints": true
+    },
+    {
+      "idx": 925,
+      "version": "7",
+      "when": 1783000001925,
+      "tag": "0925_contracts",
       "breakpoints": true
     }
   ]

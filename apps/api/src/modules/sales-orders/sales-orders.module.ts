@@ -4,6 +4,7 @@
 // delivery sign-off makes a line billable, P5); the database is global. Exports the service
 // so P4's delivery module and the invoicing units can call it. Only AppModule imports this module.
 // P7 C22 adds project billing rates and the billable-time read (time-billing/).
+// Exports DeliveryGate for Supply's dispatch (P7 C27).
 import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -11,7 +12,10 @@ import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { SearchModule } from '../search/search.module';
+import { SearchService } from '../search/search.service';
 import { LedgerModule } from '../ledger/ledger.module';
+import { DeliveryGate } from './delivery-gate';
 import { SalesOrdersCaller } from './sales-orders.caller';
 import { SalesOrdersController } from './sales-orders.controller';
 import { SalesOrdersService } from './sales-orders.service';
@@ -22,15 +26,25 @@ import { BillingRatesController } from './time-billing/rates.controller';
 import { BillingRatesService } from './time-billing/rates.service';
 
 @Module({
-  imports: [AuditModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
+  imports: [SearchModule, AuditModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
   controllers: [SalesOrdersController, BillingRatesController, BillableTimeController],
-  providers: [SalesOrdersService, SalesOrdersCaller, BillingRatesService, BillableTimeService],
-  exports: [SalesOrdersService],
+  providers: [
+    SalesOrdersService,
+    SalesOrdersCaller,
+    DeliveryGate,
+    BillingRatesService,
+    BillableTimeService,
+  ],
+  exports: [SalesOrdersService, DeliveryGate],
 })
 export class SalesOrdersModule implements OnModuleInit {
-  constructor(private readonly comments: CommentsService) {}
+  constructor(
+    private readonly comments: CommentsService,
+    private readonly search: SearchService,
+  ) {}
 
   onModuleInit(): void {
     this.comments.registerSubject(new SalesOrderCommentSubject());
+    this.search.registerProvider(SALES_ORDER_SEARCH);
   }
 }

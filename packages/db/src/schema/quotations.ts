@@ -32,6 +32,7 @@ import { approvalRequests } from './approvals.js';
 import { customerContacts, customers, opportunities } from './crm.js';
 import { documentTemplates } from './document-templates.js';
 import { documents } from './documents.js';
+import { adviserSignoffs } from './gl-books.js';
 import { departments, users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
 import type { SalesOrderBillingMode } from './sales.js';
@@ -187,11 +188,20 @@ export const taxCodes = appSchema.table(
     effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
     /** Exclusive. */
     effectiveTo: date('effective_to', { mode: 'string' }),
+    /** True until an accountant's sign-off covers the row. */
+    isExample: boolean('is_example').notNull().default(false),
+    /** The sign-off that cleared isExample (written by P7 unit F08). */
+    signoffId: uuid('signoff_id'),
     version: integer('version').notNull().default(1),
     ...timestamps,
   },
   (t) => [
     unique('tax_codes_tenant_id_unique').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'tax_codes_signoff_fk',
+      columns: [t.tenantId, t.signoffId],
+      foreignColumns: [adviserSignoffs.tenantId, adviserSignoffs.id],
+    }),
     check('tax_codes_kind_check', sql`${t.kind} in ('vat', 'exempt', 'zero', 'reverse_charge')`),
     check('tax_codes_rate_bp_check', sql`${t.rateBp} BETWEEN 0 AND 10000`),
     check('tax_codes_rate_kind_check', sql`(${t.kind} IN ('exempt', 'zero')) = (${t.rateBp} = 0)`),

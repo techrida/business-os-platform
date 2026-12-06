@@ -10,6 +10,7 @@
 // lock and checks first; sales_orders_one_live_per_quotation is the backstop.
 import {
   billingScheduleLines,
+  catalogItems,
   paymentTerms,
   quotationLines,
   type quotations,
@@ -20,7 +21,7 @@ import {
   salesOrderTaxSummary,
   scoped,
 } from '@bos/db';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 
 import { type AuditService } from '../../platform/audit/audit.service';
 import { type DbTransaction } from '../../platform/db/db.module';
@@ -166,11 +167,31 @@ export async function insertDraftOrder(
     organizationId: scope.organizationId,
     salesOrderId: orderId,
   };
+  // quotation_lines.catalog_item_id has had no foreign key (0016); an id that names no catalogue item is not copied, so
+  // the order line's key (0910) cannot refuse the confirm.
+  const itemIds = [
+    ...new Set(plan.lines.map((l) => l.catalogItemId).filter((id): id is string => id !== null)),
+  ];
+  const known =
+    itemIds.length > 0
+      ? new Set(
+          (
+            await tx
+              .select({ id: catalogItems.id })
+              .from(catalogItems)
+              .where(
+                and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)),
+              )
+          ).map((r) => r.id),
+        )
+      : new Set<string>();
   if (plan.lines.length > 0) {
     await tx.insert(salesOrderLines).values(
       plan.lines.map((l) => ({
         ...own,
         lineNo: l.lineNo,
+        catalogItemId:
+          l.catalogItemId !== null && known.has(l.catalogItemId) ? l.catalogItemId : null,
         description: l.description,
         supplyKind: l.supplyKind,
         hsCode: l.hsCode,

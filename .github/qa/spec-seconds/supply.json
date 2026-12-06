@@ -4,6 +4,7 @@
   "e2e/p7/supply/po-terms-amend-twice.spec.ts": 90,
   "e2e/p7/supply/pr-files.spec.ts": 120,
   "e2e/p7/supply/rfq-compare-lines.spec.ts": 45,
+  "e2e/p7/supply/rfq-files-revisions.spec.ts": 150,
   "e2e/p7/supply/rfq-invite-email.spec.ts": 60,
   "e2e/p7/supply/warehouses.spec.ts": 60
 }
