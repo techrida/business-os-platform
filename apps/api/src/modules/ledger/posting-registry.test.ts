@@ -102,6 +102,14 @@ describe('assertRegisteredPosting and assertPostingFx', () => {
         v2({ currency: 'USD', fxRate: '133.5', fxSource: 'NRB', fxDate: '2026-11-09' }),
       ),
     ).not.toThrow();
+    // R-70 B: a foreign-currency rate must be above zero, even with its source and date.
+    expect(
+      ledgerErrorOf(() =>
+        assertPostingFx(
+          v2({ currency: 'USD', fxRate: '0', fxSource: 'NRB', fxDate: '2026-11-09' }),
+        ),
+      ).code,
+    ).toBe('posting_fx_invalid');
   });
 
   it('reports the event type in details', () => {
