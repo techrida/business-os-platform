@@ -52,7 +52,10 @@ const caller = {
   }),
 };
 
-const listener = { key: 'test', onCalendarChanged: vi.fn(async (..._args: unknown[]) => {}) };
+const listener = {
+  key: 'test',
+  onCalendarChanged: vi.fn((..._args: unknown[]) => Promise.resolve()),
+};
 const changes = (): WorkCalendarChange[] =>
   listener.onCalendarChanged.mock.calls.map((call) => call[2] as WorkCalendarChange);
 
