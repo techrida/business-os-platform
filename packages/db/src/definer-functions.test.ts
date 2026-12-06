@@ -33,6 +33,9 @@ const DEFINER_FUNCTIONS: Readonly<Record<string, string>> = {
     'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant_id',
   'audit.list_actions(p_tenant_id uuid, p_organization_id uuid)':
     'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant_id',
+  'app.stock_movements_apply()':
+    'safe: trigger; writes only the balance and cost rows of the inserted row',
+  'app.stock_reservations_apply()': 'safe: trigger; writes only the balance row of the reservation',
 };
 
 let testDb: TestDatabase;

@@ -1172,6 +1172,13 @@
       "breakpoints": true
     },
     {
+      "idx": 736,
+      "version": "7",
+      "when": 1783000001736,
+      "tag": "0736_stock_balances",
+      "breakpoints": true
+    },
+    {
       "idx": 855,
       "version": "7",
       "when": 1783000001855,

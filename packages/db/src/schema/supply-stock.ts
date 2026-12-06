@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -238,5 +239,174 @@ export const stockMovements = appSchema.table(
       'stock_movements_transfer_value_check',
       sql`${t.movementType} NOT IN ('transfer_out', 'transfer_in') OR ${t.valueNpr} = 0`,
     ),
+  ],
+);
+
+/** On hand and reserved per item, location and batch (0736). Written only by the database triggers. */
+export const stockBalances = appSchema.table(
+  'stock_balances',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    organizationId: uuid('organization_id').notNull(),
+    itemId: uuid('item_id').notNull(),
+    warehouseId: uuid('warehouse_id').notNull(),
+    locationId: uuid('location_id').notNull(),
+    batchId: uuid('batch_id'),
+    quantity: quantity('quantity').notNull().default('0'),
+    reserved: quantity('reserved').notNull().default('0'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('stock_balances_tenant_id_unique').on(t.tenantId, t.id),
+    unique('stock_balances_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('stock_balances_tenant_org_item_location_batch_unique')
+      .on(t.tenantId, t.organizationId, t.itemId, t.locationId, t.batchId)
+      .nullsNotDistinct(),
+    index('stock_balances_tenant_org_warehouse_item_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.warehouseId,
+      t.itemId,
+    ),
+    foreignKey({
+      name: 'stock_balances_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'stock_balances_item_fk',
+      columns: [t.tenantId, t.itemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
+    }),
+    foreignKey({
+      name: 'stock_balances_location_fk',
+      columns: [t.tenantId, t.organizationId, t.warehouseId, t.locationId],
+      foreignColumns: [
+        warehouseLocations.tenantId,
+        warehouseLocations.organizationId,
+        warehouseLocations.warehouseId,
+        warehouseLocations.id,
+      ],
+    }),
+    foreignKey({
+      name: 'stock_balances_batch_fk',
+      columns: [t.tenantId, t.organizationId, t.itemId, t.batchId],
+      foreignColumns: [
+        stockBatches.tenantId,
+        stockBatches.organizationId,
+        stockBatches.itemId,
+        stockBatches.id,
+      ],
+    }),
+    check('stock_balances_quantity_check', sql`${t.quantity} >= 0`),
+    check(
+      'stock_balances_reserved_check',
+      sql`${t.reserved} >= 0 AND ${t.reserved} <= ${t.quantity}`,
+    ),
+  ],
+);
+
+/** The cost pool: one row per entity and stock item (0736). Written only by the database trigger. */
+export const stockItemCosts = appSchema.table(
+  'stock_item_costs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    organizationId: uuid('organization_id').notNull(),
+    itemId: uuid('item_id').notNull(),
+    quantity: quantity('quantity').notNull().default('0'),
+    valueNpr: money('value_npr').notNull().default('0'),
+    lastMovementSeq: bigint('last_movement_seq', { mode: 'number' }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('stock_item_costs_tenant_id_unique').on(t.tenantId, t.id),
+    unique('stock_item_costs_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('stock_item_costs_tenant_org_item_unique').on(t.tenantId, t.organizationId, t.itemId),
+    foreignKey({
+      name: 'stock_item_costs_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'stock_item_costs_item_fk',
+      columns: [t.tenantId, t.itemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
+    }),
+    check('stock_item_costs_quantity_check', sql`${t.quantity} >= 0`),
+    check('stock_item_costs_value_check', sql`${t.valueNpr} >= 0`),
+    check('stock_item_costs_empty_check', sql`${t.quantity} <> 0 OR ${t.valueNpr} = 0`),
+  ],
+);
+
+/** Stock held for a document line (0736). Never deleted; released once by setting released_at. */
+export const stockReservations = appSchema.table(
+  'stock_reservations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    organizationId: uuid('organization_id').notNull(),
+    sourceType: text('source_type', { enum: STOCK_RESERVATION_SOURCE_TYPES }).notNull(),
+    sourceId: uuid('source_id').notNull(),
+    sourceLineId: uuid('source_line_id').notNull(),
+    itemId: uuid('item_id').notNull(),
+    warehouseId: uuid('warehouse_id').notNull(),
+    locationId: uuid('location_id').notNull(),
+    batchId: uuid('batch_id'),
+    quantity: quantity('quantity').notNull(),
+    reservedBy: uuid('reserved_by').notNull(),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('stock_reservations_tenant_id_unique').on(t.tenantId, t.id),
+    unique('stock_reservations_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    uniqueIndex('stock_reservations_tenant_org_source_line_open_unique')
+      .on(t.tenantId, t.organizationId, t.sourceType, t.sourceLineId)
+      .where(sql`${t.releasedAt} IS NULL`),
+    foreignKey({
+      name: 'stock_reservations_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'stock_reservations_item_fk',
+      columns: [t.tenantId, t.itemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
+    }),
+    foreignKey({
+      name: 'stock_reservations_location_fk',
+      columns: [t.tenantId, t.organizationId, t.warehouseId, t.locationId],
+      foreignColumns: [
+        warehouseLocations.tenantId,
+        warehouseLocations.organizationId,
+        warehouseLocations.warehouseId,
+        warehouseLocations.id,
+      ],
+    }),
+    foreignKey({
+      name: 'stock_reservations_batch_fk',
+      columns: [t.tenantId, t.organizationId, t.itemId, t.batchId],
+      foreignColumns: [
+        stockBatches.tenantId,
+        stockBatches.organizationId,
+        stockBatches.itemId,
+        stockBatches.id,
+      ],
+    }),
+    foreignKey({
+      name: 'stock_reservations_reserved_by_fk',
+      columns: [t.tenantId, t.reservedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check('stock_reservations_source_type_check', sql`${t.sourceType} in ('delivery_order')`),
+    check('stock_reservations_quantity_check', sql`${t.quantity} > 0`),
   ],
 );
