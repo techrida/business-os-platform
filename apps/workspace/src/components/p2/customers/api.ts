@@ -10,6 +10,7 @@ import {
   CustomerVerificationPresenceSchema,
   PartyAccountDtoSchema,
   PaymentTermSchema,
+  RemindersOptOutDtoSchema,
   type CustomerActingEntity,
   type CustomerCan,
   type CustomerOwnerOption,
@@ -24,7 +25,11 @@ import {
   type CustomerDto,
   type PartyAccountDto,
   type PaymentTerm,
+  type RemindersOptOutDto,
+  type RemoveContactBody,
   type ReviewVerificationBody,
+  type SetRemindersOptOutBody,
+  type UpdateContactBody,
   type UpdateCustomerBody,
   type UpdateCustomerTermsBody,
   type VerificationCaseDto,
@@ -312,6 +317,50 @@ export function createContact(
     `/v1/customers/${seg(customerId)}/contacts`,
     ContactDtoSchema,
     jsonInit('POST', body, { 'idempotency-key': idempotencyKey }),
+  );
+}
+
+/** `PATCH /v1/customers/:id/contacts/:contactId` (C31). */
+export function updateContact(
+  session: Session,
+  customerId: string,
+  contactId: string,
+  body: UpdateContactBody,
+): Promise<ContactDto> {
+  return call(
+    session,
+    `/v1/customers/${seg(customerId)}/contacts/${seg(contactId)}`,
+    ContactDtoSchema,
+    jsonInit('PATCH', body),
+  );
+}
+
+/** `POST /v1/customers/:id/contacts/:contactId/remove` (C31); 204. */
+export function removeContact(
+  session: Session,
+  customerId: string,
+  contactId: string,
+  body: RemoveContactBody,
+): Promise<void> {
+  return call(
+    session,
+    `/v1/customers/${seg(customerId)}/contacts/${seg(contactId)}/remove`,
+    z.undefined(),
+    jsonInit('POST', body),
+  );
+}
+
+/** `PUT /v1/customers/:id/reminders-opt-out` (C31). */
+export function setRemindersOptOut(
+  session: Session,
+  customerId: string,
+  body: SetRemindersOptOutBody,
+): Promise<RemindersOptOutDto> {
+  return call(
+    session,
+    `/v1/customers/${seg(customerId)}/reminders-opt-out`,
+    RemindersOptOutDtoSchema,
+    jsonInit('PUT', body),
   );
 }
 
