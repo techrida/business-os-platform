@@ -37,6 +37,7 @@ const GL_TABLES = [
 ] as const;
 
 const DATE = '2026-11-09';
+const check = (constraint: string) => ({ code: '23514', constraint });
 const fk = (constraint: string) => ({ code: '23503', constraint });
 
 let testDb: TestDatabase;
@@ -348,5 +349,16 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     await expect(
       inTx(app, scope, (c) => insertJournal(c, scope, { eventId: randomUUID() })),
     ).rejects.toMatchObject(fk('journals_posting_event_fk'));
+  });
+
+  it('refuses a line with a negative amount on the other side even when the totals balance', async () => {
+    const { scope, a, b } = await twoAccounts();
+    // Debits 150.00 - 50.00 = 100.00, credits 100.00.
+    await expect(
+      post(scope, [
+        { accountId: a, debit: '150.00', credit: '0' },
+        { accountId: b, debit: '-50.00', credit: '100.00' },
+      ]),
+    ).rejects.toMatchObject(check('journal_lines_amounts_check'));
   });
 });
