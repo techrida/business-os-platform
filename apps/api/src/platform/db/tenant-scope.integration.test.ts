@@ -156,4 +156,30 @@ describe('tenantScopedPool', () => {
     // The policy hides both rows when no tenant is set; the statement is not refused (staging rule, X-T05).
     expect(await db.select().from(scopeSample)).toEqual([]);
   });
+
+  it('a scoped statement costs two extra round trips', async () => {
+    const counted = new Pool({ connectionString: testDb.appUrl, max: 1 });
+    try {
+      const texts: unknown[] = [];
+      const connect = counted.connect.bind(counted) as () => Promise<PoolClient>;
+      vi.spyOn(counted, 'connect').mockImplementation((async () => {
+        const client = await connect();
+        const query = client.query.bind(client) as (...args: unknown[]) => unknown;
+        vi.spyOn(client, 'query').mockImplementation(((...args: unknown[]) => {
+          const first = args[0];
+          texts.push(typeof first === 'string' ? first : (first as { text: string }).text);
+          return query(...args);
+        }) as never);
+        return client;
+      }) as never);
+      const db = drizzle({ client: tenantScopedPool(counted) });
+      await inBoundRequest(tenantA, () => db.select().from(scopeSample));
+      expect(texts).toHaveLength(3);
+      expect(texts[0]).toBe(scopedBeginSql(tenantA));
+      expect(texts[1]).toMatch(/from "app"\."scope_sample"/);
+      expect(texts[2]).toBe('COMMIT');
+    } finally {
+      await counted.end();
+    }
+  });
 });
