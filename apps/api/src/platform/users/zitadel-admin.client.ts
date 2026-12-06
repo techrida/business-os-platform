@@ -1315,7 +1315,17 @@ export class ZitadelAdminClient {
       // A hung ZITADEL must not hold a worker slot or an admin request forever.
       signal: AbortSignal.timeout(10_000),
     });
-    return readAnswer(path, res.status, await res.text());
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (error) {
+      // The status arrived: a refusal stays a refusal (the sign-in check reads a TypeError as unreachable, X-C06).
+      if (res.status < 200 || res.status > 299) {
+        throw new ZitadelHttpError(path, res.status, 'the answer body could not be read');
+      }
+      throw error;
+    }
+    return readAnswer(path, res.status, text);
   }
 }
 
