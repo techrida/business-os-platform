@@ -714,3 +714,72 @@ describe('the company logo (R6Q20)', () => {
     expect(() => buildLogoUrl(PORTAL, { tenantId: '../x' })).toThrow(EmailTemplateError);
   });
 });
+
+describe('Commercial P7 emails (C00)', () => {
+  const CUSTOMER_TEMPLATES = [
+    'contract.signing_requested',
+    'contract.signing_reminder',
+    'contract.signing_code',
+    'invoice.reminder',
+    'payment.rejected',
+    'payment.received',
+  ] as const;
+
+  it.each(CUSTOMER_TEMPLATES)('the customer emails link to the portal area of their template: %s', (template) => {
+    const { text } = renderEmail(template, varsFor(template), opts);
+    expect(text).toContain(`${PORTAL}${LINK_PATH_OF[template]}`);
+    expect(text).not.toContain('app.example.com');
+  });
+
+  it('a signing request names the contract, the company and the closing date', () => {
+    const { subject, text } = renderEmail(
+      'contract.signing_requested',
+      varsFor('contract.signing_requested'),
+      opts,
+    );
+    expect(subject).toContain('CON-2082/83-00003');
+    expect(text).toContain('Sample Company');
+    expect(text).toContain('19 Dec 2026');
+  });
+
+  it('the signing code email shows the code and how long it works', () => {
+    const rendered = renderEmail('contract.signing_code', varsFor('contract.signing_code'), opts);
+    expect(rendered.text).toContain('482913');
+    expect(rendered.text).toContain('10 minutes');
+    for (const part of [rendered.subject, rendered.text, rendered.html]) {
+      expect(part).not.toMatch(/token|password/i);
+    }
+  });
+
+  it('the reminder lists the invoices, the amount due and the oldest due date', () => {
+    const { text } = renderEmail('invoice.reminder', varsFor('invoice.reminder'), opts);
+    expect(text).toContain('INV-2082/83-00011, INV-2082/83-00012');
+    expect(text).toContain('NPR 45,200.00');
+    expect(text).toContain('30 Nov 2026');
+  });
+
+  it('a rejected payment gives the reason, a received one does not', () => {
+    const reason = 'the amount does not match';
+    const rejected = renderEmail(
+      'payment.rejected',
+      { ...varsFor('payment.rejected'), reason },
+      opts,
+    );
+    const received = renderEmail(
+      'payment.received',
+      { ...varsFor('payment.received'), reason },
+      opts,
+    );
+    expect(rejected.text).toContain(reason);
+    expect(received.text).not.toContain(reason);
+  });
+
+  it.each(['contract.completed', 'contract.declined'] as const)(
+    'the staff contract emails link to the workspace contract page: %s',
+    (template) => {
+      const { text } = renderEmail(template, varsFor(template), opts);
+      expect(text).toContain(`${WORKSPACE}/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4`);
+      expect(text).not.toContain('portal.example.com');
+    },
+  );
+});
