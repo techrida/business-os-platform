@@ -974,6 +974,13 @@
       "when": 1783000001316,
       "tag": "0316_platform_founder_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 355,
+      "version": "7",
+      "when": 1783000001355,
+      "tag": "0355_people_role_grants",
+      "breakpoints": true
     }
   ]
 }
