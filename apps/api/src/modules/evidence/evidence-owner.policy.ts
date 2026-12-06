@@ -4,19 +4,20 @@
 //   confirmed it or as the owner of its quotation (the same two refs SalesOrdersService's canOnOrder checks);
 //   attachable while the order is confirmed and still has a planned schedule line;
 // - a quotation version (confirming its sales order, FU7): `sales_order.confirm`, reached through the quotation's
-//   owner; attachable while the version is accepted and no confirmed order exists yet. The order does not exist when
-//   the dialog opens, so the file belongs to the version and the confirm files it as the order's evidence;
+//   owner; attachable while the version is sent or accepted (C28) and no confirmed order exists yet. The order does
+//   not exist when the dialog opens, so the file belongs to the version and the confirm files it as the order's
+//   evidence;
 // - a vendor bill (match exception): `payables.bill.enter` on the bill (its enterer owns it, as lockEnterable
 //   checks); attachable before the bill is submitted (draft, matching, variance, exception_pending);
 // - an RFQ (recording a vendor quotation): `procurement.sourcing` on the RFQ (its creator owns it); attachable
 //   while the RFQ is open.
 // A ResourceRef carries no record kind, so a plain `uploadPermission` list would let any one grant reach every kind
 // (a sales-order grant uploading to a bill). `uploadGrants` resolves the id first and names only that kind's
-// permission. Staff only: no portal hook (`allowsCounterparty`) and no background job (`allowsSystemActor`), so
-// both are refused. A file a record already took (a billable line's evidence, a match exception's, a recorded
-// quotation's) is frozen: no new bytes and no removal on the record's routes while the record stays open. The generic
-// new-version and remove routes refuse every evidence file (`ownRoutesOnly`), and only a file's uploader sends its
-// bytes or removes it.
+// permission. No background job (`allowsSystemActor`). One portal hook (`allowsCounterparty`, C28): a customer
+// uploads evidence to a Sent or Accepted version of its own quotation; every other portal caller is refused. A file
+// a record already took (a billable line's evidence, a match exception's, a recorded quotation's) is frozen: no new
+// bytes and no removal on the record's routes while the record stays open. The generic new-version and remove routes
+// refuse every evidence file (`ownRoutesOnly`), and only a file's uploader sends its bytes or removes it.
 // The type, size and scan rules are the generic ones: photos stay allowed, because a photographed
 // delivery note is valid evidence. Every lookup is scoped to the caller's tenant and acting entity, so a record
 // of another entity is null (404).
@@ -39,7 +40,11 @@ import type { ResourceRef } from '../../platform/authz/can';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
 import { EVIDENCE_OWNER_TYPE } from '../../platform/documents/evidence-document';
-import type { DocumentOwnerPolicy, UploadGrant } from '../../platform/documents/documents.ports';
+import type {
+  CounterpartyPrincipal,
+  DocumentOwnerPolicy,
+  UploadGrant,
+} from '../../platform/documents/documents.ports';
 
 const Id = z.guid();
 
@@ -67,6 +72,8 @@ export type EvidenceRecord =
       /** The version's own status: only an accepted one is confirmed into an order. */
       status: string;
       quotationOwnerUserId: string | null;
+      /** The quotation's customer: the only portal caller who may upload to this version (C28). */
+      customerPartyId: string | null;
       /** An order of the quotation that is no longer a draft (confirmed or beyond): confirming is over. */
       hasConfirmedOrder: boolean;
     }
@@ -120,7 +127,10 @@ export function evidenceAttachable(record: EvidenceRecord): boolean {
     case 'sales_order':
       return record.status === 'confirmed' && record.hasPlannedLine;
     case 'quotation_version':
-      return record.status === 'accepted' && !record.hasConfirmedOrder;
+      // C28: the customer uploads while the version is Sent, before accepting; staff upload once it is Accepted.
+      return (
+        (record.status === 'sent' || record.status === 'accepted') && !record.hasConfirmedOrder
+      );
     case 'vendor_bill':
       return BILL_EVIDENCE_STATES.includes(record.status);
     case 'rfq':
@@ -182,6 +192,28 @@ export class EvidenceOwnerPolicy implements DocumentOwnerPolicy {
   /** No job adds evidence. */
   allowsSystemActor(): Promise<boolean> {
     return Promise.resolve(false);
+  }
+
+  /**
+   * C28: a customer uploads evidence to a Sent or Accepted version of its own quotation, in the entity it acts in.
+   * Every other record kind and every other caller gets the usual grant check (and fails it). `canAttach` still
+   * applies after this (a confirmed order closes the version: 409).
+   */
+  async allowsCounterparty(
+    principal: CounterpartyPrincipal,
+    ownerId: string,
+    tx: DbTransaction,
+  ): Promise<boolean> {
+    if (principal.kind !== 'customer') return false;
+    const scope = { tenantId: principal.tenantId, organizationId: principal.organizationId };
+    const record = await this.load(scope, ownerId, tx);
+    return (
+      record !== undefined &&
+      record.kind === 'quotation_version' &&
+      (record.status === 'sent' || record.status === 'accepted') &&
+      record.customerPartyId !== null &&
+      record.customerPartyId === principal.partyId
+    );
   }
 }
 
@@ -257,7 +289,10 @@ export function drizzleEvidenceRecordLoader(db: Db): EvidenceRecordLoader {
       .limit(1);
     if (versionPeek[0] !== undefined) {
       const quotationQuery = reader
-        .select({ ownerUserId: quotations.ownerUserId })
+        .select({
+          ownerUserId: quotations.ownerUserId,
+          customerPartyId: quotations.customerPartyId,
+        })
         .from(quotations)
         .where(s.where(quotations, eq(quotations.id, versionPeek[0].quotationId)))
         .limit(1);
@@ -288,6 +323,7 @@ export function drizzleEvidenceRecordLoader(db: Db): EvidenceRecordLoader {
         kind: 'quotation_version',
         status: version.status,
         quotationOwnerUserId: quotation.ownerUserId,
+        customerPartyId: quotation.customerPartyId,
         hasConfirmedOrder: confirmed !== undefined,
       };
     }

@@ -918,6 +918,76 @@ export const quotationEvidenceConfirmations = appSchema.table(
     ),
   ],
 );
+
+/**
+ * The evidence files a customer uploaded in the portal for a quotation version (migration 0890, C28): one row per
+ * file, with the kind the customer chose, its number and its date. Append-only. The sales order's confirm files each
+ * document under this kind.
+ */
+export const quotationEvidenceFiles = appSchema.table(
+  'quotation_evidence_files',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    organizationId: uuid('organization_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    kind: text('kind', { enum: QUOTATION_EVIDENCE_KINDS }).notNull(),
+    reference: text('reference'),
+    evidenceDate: date('evidence_date', { mode: 'string' }),
+    uploadedBy: uuid('uploaded_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('quotation_evidence_files_tenant_id_unique').on(t.tenantId, t.id),
+    unique('quotation_evidence_files_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('quotation_evidence_files_tenant_version_document_unique').on(
+      t.tenantId,
+      t.versionId,
+      t.documentId,
+    ),
+    foreignKey({
+      name: 'quotation_evidence_files_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'quotation_evidence_files_version_fk',
+      columns: [t.tenantId, t.organizationId, t.versionId],
+      foreignColumns: [
+        quotationVersions.tenantId,
+        quotationVersions.organizationId,
+        quotationVersions.id,
+      ],
+    }),
+    foreignKey({
+      name: 'quotation_evidence_files_document_fk',
+      columns: [t.tenantId, t.organizationId, t.documentId],
+      foreignColumns: [documents.tenantId, documents.organizationId, documents.id],
+    }),
+    foreignKey({
+      name: 'quotation_evidence_files_uploaded_by_user_fk',
+      columns: [t.tenantId, t.uploadedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check(
+      'quotation_evidence_files_kind_check',
+      sql`${t.kind} IN ('contract', 'purchase_order', 'signed_quote')`,
+    ),
+    check(
+      'quotation_evidence_files_reference_check',
+      sql`${t.reference} IS NULL OR (btrim(${t.reference}) <> '' AND char_length(${t.reference}) <= 80)`,
+    ),
+    index('quotation_evidence_files_tenant_org_version_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.versionId,
+    ),
+  ],
+);
+
 /** Every status change of a version. Append-only. `actorId` null = the system. */
 export const quotationStatusHistory = appSchema.table(
   'quotation_status_history',
