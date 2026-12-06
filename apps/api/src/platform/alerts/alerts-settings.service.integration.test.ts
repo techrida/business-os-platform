@@ -314,14 +314,14 @@ describe('the test alert', () => {
 
       const { rows } = await ownerPool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM audit.audit_events
-          WHERE tenant_id = $1 AND action = 'alerts.test' AND entity_type = 'alert_settings'
-            AND entity_id::text = $1`,
-        [scope.tenantId],
+          WHERE tenant_id = $1::uuid AND action = 'alerts.test' AND entity_type = 'alert_settings'
+            AND entity_id::text = $2`,
+        [scope.tenantId, scope.tenantId],
       );
       expect(rows[0]?.n).toBe(1);
       const leaks = await ownerPool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM audit.audit_events e
-          WHERE e.tenant_id = $1 AND e::text LIKE '%secret-token%'`,
+          WHERE e.tenant_id = $1::uuid AND e::text LIKE '%secret-token%'`,
         [scope.tenantId],
       );
       expect(leaks.rows[0]?.n).toBe(0);
