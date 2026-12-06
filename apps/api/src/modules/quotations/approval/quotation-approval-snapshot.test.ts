@@ -358,6 +358,30 @@ describe('materialFieldsOf and the content hash', () => {
   });
 });
 
+describe('C09 terms facts in the content hash', () => {
+  const v1 = golden();
+  const deviation = {
+    paymentTermDiffers: true,
+    termsTextUnmatched: false,
+    customerPaymentTermId: '77777777-7777-4777-8777-777777777777',
+    detectedAt: '2026-12-01T00:00:00.000Z',
+  };
+  const withTerms = (calcVersion: number, nonStandardTerms: boolean) =>
+    materialFieldsOf(
+      versionRowOf(v1, { calcVersion, nonStandardTerms, nonStandardTermsNote: 'x', termsDeviation: deviation }),
+      v1.lines,
+      v1.taxSummary,
+    );
+
+  it('H1 a calc_version 1 version hashes as before C09', () => {
+    // Pinned from the code before C09 (the same bytes as PRE_0047 above): a calc_version 1 version ignores the
+    // three terms facts, so versions approved before C09 keep their stored hash.
+    expect(contentSha256(withTerms(1, true)).toString('hex')).toBe(
+      '880195ac5b89d8d4612fc3ea3c3c12baf244405bba1b483627b34ea9148e6ce8',
+    );
+  });
+});
+
 describe('snapshotSha256', () => {
   const snapshot = buildApprovalSnapshot({ priced: golden(), ...IDENTITY });
 
