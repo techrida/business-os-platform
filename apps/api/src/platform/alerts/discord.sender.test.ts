@@ -50,4 +50,13 @@ describe('DiscordSender', () => {
     expect(error).toBeInstanceOf(DiscordSendError);
     expect((error as Error).message).toBe('Discord answered 404');
   });
+
+  it('a transport failure becomes a fixed message', async () => {
+    const { sender: s } = sender(
+      () => Promise.reject(new Error('connect ECONNREFUSED 93.184.216.34:443')),
+    );
+    await expect(s.send(WEBHOOK, { username: 'Business OS', content: 'hi' })).rejects.toThrow(
+      new DiscordSendError('outbound call failed'),
+    );
+  });
 });
