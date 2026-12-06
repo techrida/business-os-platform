@@ -68,7 +68,10 @@ export const invoiceTimeEntries = appSchema.table(
     }),
     check('invoice_time_entries_hours_check', sql`${t.hours} > 0`),
     check('invoice_time_entries_rate_check', sql`${t.rate} > 0`),
-    check('invoice_time_entries_rate_source_check', sql`${t.rateSource} in ('project_rate', 'rate_card')`),
+    check(
+      'invoice_time_entries_rate_source_check',
+      sql`${t.rateSource} in ('project_rate', 'rate_card')`,
+    ),
     check('invoice_time_entries_amount_check', sql`${t.amount} = round(${t.hours} * ${t.rate}, 2)`),
     check(
       'invoice_time_entries_release_reason_check',
