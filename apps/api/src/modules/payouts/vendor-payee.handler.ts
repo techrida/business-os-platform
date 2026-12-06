@@ -13,7 +13,7 @@ import {
   type PayoutLineRow,
   type PayoutRow,
 } from '@bos/db';
-import { parseDecimal } from '@bos/money-rules';
+import { moneyToString, parseDecimal } from '@bos/money-rules';
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
@@ -336,16 +336,60 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
     for (const itemId of itemIds) {
       const onItem = claims.filter((c) => c.openItemId === itemId);
       const total = onItem.reduce((acc, c) => acc.plus(parseDecimal(c.claimed)), parseDecimal('0'));
-      if (total.lte(parseDecimal(open.get(itemId) ?? '0.00'))) continue;
-      const others = onItem
-        .filter((c) => c.requestId !== requestId && parseDecimal(c.claimed).gt(0))
-        .map((c) => c.number ?? c.requestId);
+      const openAmount = parseDecimal(open.get(itemId) ?? '0.00');
+      if (total.lte(openAmount)) continue;
+      const restored = onItem
+        .filter((c) => c.requestId === requestId)
+        .reduce((acc, c) => acc.plus(parseDecimal(c.claimed)), parseDecimal('0'));
+      // What this request could claim again: the open amount after the reversal less the other live claims.
+      const free = openAmount.minus(total.minus(restored));
+      const freeShown = free.gt(0) ? free : parseDecimal('0');
+      // What it released may be claimed by a live request or already paid on one, so both are named.
+      const others = await this.holdersOf(tx, scope, itemId, requestId);
       throw new PayoutError(
         'PAYOUT_REVERSAL_OVERCLAIMS',
-        `Reversing this payment would re-open its request, but ${others.join(', ')} already claims what it released. Cancel or reduce that request first.`,
-        { openItemId: itemId, requestNumbers: others.join(',') },
+        `Reversing this payment would re-open its request with ${moneyToString(restored)} to pay on this bill, but only ${moneyToString(freeShown)} of the bill is free` +
+          (others.length > 0 ? `; the rest is claimed or paid by ${others.join(', ')}.` : '.'),
+        {
+          openItemId: itemId,
+          requestNumbers: others.join(','),
+          restoredClaim: moneyToString(restored),
+          openAmount: moneyToString(openAmount),
+          freeAmount: moneyToString(freeShown),
+        },
       );
     }
+  }
+
+  /** The other requests that claim or have paid part of an item: the ones a refused reversal names. */
+  private async holdersOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    itemId: string,
+    requestId: string,
+  ): Promise<string[]> {
+    const rows = await tx
+      .selectDistinct({ id: paymentRequests.id, number: paymentRequests.number })
+      .from(paymentRequestLines)
+      .innerJoin(
+        paymentRequests,
+        and(
+          eq(paymentRequests.tenantId, paymentRequestLines.tenantId),
+          eq(paymentRequests.organizationId, paymentRequestLines.organizationId),
+          eq(paymentRequests.id, paymentRequestLines.paymentRequestId),
+        ),
+      )
+      .where(
+        scoped(scope).where(
+          paymentRequestLines,
+          and(
+            eq(paymentRequestLines.openItemId, itemId),
+            ne(paymentRequests.id, requestId),
+            inArray(paymentRequests.status, [...CLAIMING_REQUEST_STATUSES, 'paid']),
+          ),
+        ),
+      );
+    return rows.map((r) => r.number ?? r.id).sort();
   }
 
   /** Lock order step 3: the bills, ascending id, FOR UPDATE, in one statement. */

@@ -548,6 +548,11 @@ export class PayoutsService {
       soleReason = reason;
     }
 
+    // The request lock comes before the proof check: removing a proof holds a share lock on the request, so a removal
+    // that is still open is waited for here and then seen by the check.
+    const request = await this.lockRequest(tx, scope, row.paymentRequestId ?? '');
+    if (!isPayable(request.status)) throw notPayable(request.status);
+
     const proofs = await this.proofIds(tx, scope, row.id);
     if (proofs.length === 0 || !(await this.allClean(tx, scope, proofs))) {
       throw new PayoutError(
@@ -555,9 +560,6 @@ export class PayoutsService {
         'Add a proof file that has passed the virus scan before confirming',
       );
     }
-
-    const request = await this.lockRequest(tx, scope, row.paymentRequestId ?? '');
-    if (!isPayable(request.status)) throw notPayable(request.status);
     const lines = await this.linesOf(tx, scope, row.id);
 
     const paidAt = new Date(`${row.paidOn}T00:00:00+05:45`);
@@ -582,6 +584,13 @@ export class PayoutsService {
         fxDate: snap.rateDate,
         amountNpr: snap.amountNpr,
       };
+    }
+    // A rate from settings is checked only here, and an older recorded rate may predate the record-time check.
+    if (!parseDecimal(fx.amountNpr).gt(0)) {
+      throw new PayoutError(
+        'PAYOUT_LINES_INVALID',
+        'At this exchange rate the payment is worth less than NPR 0.01',
+      );
     }
     const withSnapshot: PayoutRow = { ...row, ...fx };
 
@@ -1025,9 +1034,10 @@ export class PayoutsService {
     const key = bankReferenceKey(reference);
     if (key === '') return;
     // Two records on different requests lock different request rows and only share the account, so the check and
-    // the insert are serialized per (account, reference key) for the rest of the transaction.
+    // the insert are serialized per (account, reference key) for the rest of the transaction. The lock key comes from
+    // the same SQL expression as the clash test, so two references the database calls equal always share one lock.
     await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountId.toLowerCase()}:${key}`}, 0))`,
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountId.toLowerCase()}:`} || ${referenceKeySql(sql`${reference}::text`)}, 0))`,
     );
     const [clash] = await tx
       .select({ id: payouts.id })
