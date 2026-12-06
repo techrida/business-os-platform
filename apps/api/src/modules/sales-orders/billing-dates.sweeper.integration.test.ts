@@ -438,4 +438,17 @@ describe('BillingDatesSweeper.sweep', () => {
     expect(bellsFor(lineId)).toHaveLength(1);
     expect((await orderRow(orderId)).version).toBe(orderBefore.version + 1);
   });
+
+  it('a second run changes nothing', async () => {
+    const orderId = await confirmedOrderId();
+    const lineId = await makeDated(orderId, 2, '2026-12-04');
+    await sweeper.sweep();
+    const after1 = await lineRow(lineId);
+    expect(after1.status).toBe('billable');
+
+    await sweeper.sweep();
+
+    expect(await auditRows(lineId)).toHaveLength(1);
+    expect((await lineRow(lineId)).version).toBe(after1.version);
+  });
 });
