@@ -77,4 +77,15 @@ describe('probeBeforeMigrate', () => {
   it('no pending policy migration: no probe', async () => {
     expect(await probeBeforeMigrate(testDb.ownerUrl, undefined)).toEqual({ ok: true });
   });
+
+  it('a pending policy migration with no system URL is refused', async () => {
+    const before = await appliedCount();
+    const result = await probeBeforeMigrate(testDb.ownerUrl, undefined, folder);
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'DATABASE_SYSTEM_URL is not set',
+      pending: ['9001_policy_existing.sql'],
+    });
+    expect(await appliedCount()).toBe(before);
+  });
 });
