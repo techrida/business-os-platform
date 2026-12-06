@@ -66,6 +66,12 @@ function filter(
 }
 
 describe('ErrorBodyFilter', () => {
+  it('labels every error body as JSON, even when the route already set another Content-Type', () => {
+    // POST /v1/document-templates/preview sets application/pdf before @Can runs in the tenancy interceptor; Express's
+    // res.json keeps a Content-Type that is already set, so the 403 body went out as a PDF that no client parsed.
+    const out = filter(new ForbiddenException({ code: 'forbidden', message: 'No' }));
+    expect(out.headers['Content-Type']).toBe('application/json; charset=utf-8');
+  });
   it.each([
     ['pm_only', pmOnly],
     ['not_assignee', notAssignee],
@@ -1030,6 +1036,9 @@ describe('database busy errors on the HTTP boundary', () => {
     ['40P01', 'deadlock detected', '1'],
     ['55P03', 'canceling statement due to lock timeout', '2'],
     ['57014', 'canceling statement due to statement timeout', '5'],
+    ['57P03', 'the database system is starting up', '5'],
+    ['53300', 'sorry, too many clients already', '5'],
+    ['ECONNREFUSED', 'connect ECONNREFUSED 10.0.0.5:5432', '5'],
   ])(
     'answers %s as a retryable 503 db_busy with Retry-After %s, also when drizzle wraps it',
     (code, message, retryAfter) => {
@@ -1046,6 +1055,16 @@ describe('database busy errors on the HTTP boundary', () => {
       }
     },
   );
+
+  it('answers the pool connect timeout as a retryable 503 db_busy with Retry-After 5', () => {
+    const out = filter(new Error('timeout exceeded when trying to connect'));
+    expect(out.status).toBe(503);
+    expect(out.headers['Retry-After']).toBe('5');
+    const parsed = ErrorBodySchema.parse(out.body);
+    expect(parsed.error.code).toBe('db_busy');
+    expect(parsed.error.message).toBe('Busy, please try again');
+    expect(parsed.error.details).toEqual({ retryAfterSeconds: 5 });
+  });
 
   it('logs a warning without the stack, not an error', () => {
     const warn = vi.mocked(Logger.prototype.warn);

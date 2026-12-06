@@ -5,6 +5,7 @@ import { useActionState, useState, useTransition } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox, Radio, RadioGroup } from '@/components/ui/checkbox';
+import { DatePicker } from '@/components/ui/date-picker';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
@@ -69,7 +70,7 @@ export function WeekendForm({
   const choiceOf = (iso: number) =>
     weekendDays.includes(iso) ? 'weekend' : halfDays.includes(iso) ? 'half' : 'work';
   return (
-    <form aria-label="Weekend days" action={formAction} className={styles.form}>
+    <form noValidate aria-label="Weekend days" action={formAction} className={styles.form}>
       {WEEK.map(({ iso, name }) => (
         <div key={iso} className={local.weekRow}>
           <span>{name}</span>
@@ -87,13 +88,7 @@ export function WeekendForm({
       ))}
       <Field label="Starts on" error={errors.effectiveFrom}>
         {(control) => (
-          <Input
-            type="date"
-            name="effectiveFrom"
-            defaultValue={defaultFrom}
-            required
-            {...control}
-          />
+          <DatePicker {...control} name="effectiveFrom" required defaultValue={defaultFrom} />
         )}
       </Field>
       <div className={styles.actions}>

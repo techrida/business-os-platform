@@ -31,15 +31,13 @@ import {
 import { peekSession, type Session } from './session';
 import { SessionUnavailableError, sessionUnavailableResponse } from './session-unavailable';
 import { STEP_UP_REQUIRED } from './step-up';
+import { seg } from './api-call';
 
 /**
  * Server-only calls for the caller's own profile and sign-in methods (`/v1/me/profile`, `/v1/me/security`), and the
  * one way the `/api/me/**` route handlers answer a refusal. The API acts only on the signed-in person; nothing here
  * names a user.
  */
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
 
 /** Codes the dialog reacts to beyond showing the message: an inline field error, a disabled control, a fresh sign-in. */
 export type MeErrorCode =

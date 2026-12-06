@@ -1,7 +1,8 @@
 // How a quotation status looks and reads in the workspace. Pure data and functions with no React
 // import, so a list, a detail header and a test can all use them. Serves the NFR "the UI never
 // shows data the contract does not promise": the filter accepts only the contract's statuses.
-import { QUOTATION_STATUSES, type QuotationStatus } from '@bos/contracts';
+import type { QuotationStatus } from '@bos/contracts';
+import { QUOTATION_STATUSES } from '@bos/contracts/constants';
 
 import type { IconName } from '@/components/ui/icon';
 

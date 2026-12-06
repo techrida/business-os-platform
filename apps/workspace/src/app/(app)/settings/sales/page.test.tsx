@@ -62,6 +62,11 @@ const SAVED: Record<string, unknown> = {
   'quotation.validity_days': 15,
   'sales.evidence_policy': 'signed_quote',
   'sales.default_schedule': [{ label: 'Full payment', percent: '100', trigger: 'delivery' }],
+  'sales.default_schedule_by_kind': {
+    goods: [{ label: 'Advance 100%', percent: '100', trigger: 'advance' }],
+    service: [{ label: 'Full payment', percent: '100', trigger: 'delivery' }],
+    mixed: [{ label: 'Full payment', percent: '100', trigger: 'delivery' }],
+  },
   [KEY]: '250000.50',
 };
 
@@ -84,6 +89,18 @@ beforeEach(() => {
     Promise.resolve(settingDto(key)),
   );
   admin.listDefaultLeadOwnerPeople.mockResolvedValue(OWNERS);
+});
+
+describe('the billing schedule card (C18)', () => {
+  it('the Sales page loads the default schedule per sale kind', async () => {
+    persona('founder-live', ['sales'], 'admin.settings.write');
+    await render();
+    expect(admin.getSetting).toHaveBeenCalledWith(
+      expect.anything(),
+      'sales.default_schedule_by_kind',
+    );
+    expect(admin.getSetting).not.toHaveBeenCalledWith(expect.anything(), 'sales.default_schedule');
+  });
 });
 
 describe('the delivery hold card', () => {

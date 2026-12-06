@@ -61,7 +61,10 @@ describe('NewPaymentPage', () => {
       Promise.resolve(json({ ...defaultPortalDisplay(), enabledCurrencies: ['NPR', 'USD'] })),
     );
     const props = formProps(await page());
-    expect(callOf(fetchMock).url).toBe('http://api:3001/v1/portal/display');
+    // The page also reads the customer's open invoices (C18), so the display read is not the last call.
+    expect(fetchMock.mock.calls.map((_, i) => callOf(fetchMock, i).url)).toContain(
+      'http://api:3001/v1/portal/display',
+    );
     expect(props?.enabledCurrencies).toEqual(['NPR', 'USD']);
     expect(props?.defaultCurrency).toBe('NPR');
   });

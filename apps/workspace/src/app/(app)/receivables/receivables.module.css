@@ -151,3 +151,7 @@
   line-height: 26px;
   overflow-wrap: normal;
 }
+
+.holdCell {
+  white-space: nowrap;
+}

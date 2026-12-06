@@ -83,6 +83,19 @@ function describe(key: SettingKey, value: unknown): string {
     };
     return `remind after ${sla.remindAfterHours} h, escalate after ${sla.escalateAfterHours} h to ${sla.escalateTo?.role}`;
   }
+  if (key === 'sales.default_schedule_by_kind' && typeof value === 'object') {
+    const byKind = value as Partial<Record<'goods' | 'service' | 'mixed', unknown>>;
+    const labels = (rows: unknown): string =>
+      Array.isArray(rows)
+        ? rows
+            .map((r) =>
+              typeof r === 'object' && r !== null ? (r as { label?: unknown }).label : undefined,
+            )
+            .filter((l): l is string => typeof l === 'string')
+            .join(', ')
+        : '';
+    return `Goods: ${labels(byKind.goods)}; Services: ${labels(byKind.service)}; Goods and services: ${labels(byKind.mixed)}`;
+  }
   if (Array.isArray(value)) {
     if (value.length === 0) return 'none';
     if (value.every((v) => typeof v === 'string' || typeof v === 'number')) return value.join(', ');

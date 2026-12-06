@@ -15,6 +15,21 @@ import {
   phoneProblem,
 } from './phones.js';
 
+import {
+  CUSTOMER_RELATIONSHIPS,
+  LEAD_STAGES,
+  OPPORTUNITY_STAGES,
+  ACTIVITY_SUBJECT_KEYS,
+  VERIFICATION_STATUSES,
+} from './constants/crm.js';
+export {
+  CUSTOMER_RELATIONSHIPS,
+  LEAD_STAGES,
+  OPPORTUNITY_STAGES,
+  ACTIVITY_SUBJECT_KEYS,
+  VERIFICATION_STATUSES,
+} from './constants/crm.js';
+
 const isoDateTime = z.iso.datetime({ offset: true });
 const isoDate = z.iso.date();
 
@@ -53,7 +68,6 @@ export const EmailSchema = emailInput(254);
 /** The most customers one GET /v1/customers page returns. The API rejects a larger `limit`; screens size their pickers by it. */
 export const CUSTOMER_LIST_MAX_LIMIT = 100;
 
-export const CUSTOMER_RELATIONSHIPS = ['prospect', 'active', 'inactive'] as const;
 export const CustomerRelationshipSchema = z.enum(CUSTOMER_RELATIONSHIPS);
 export type CustomerRelationship = z.infer<typeof CustomerRelationshipSchema>;
 
@@ -263,28 +277,9 @@ export type ContactDto = z.infer<typeof ContactDtoSchema>;
 // Stage catalogue and transitions (A2 section 2.2)
 // ---------------------------------------------------------------------------------------------
 
-/** "Engaged" and "Prospect" are not stages: Prospect is New, and Engaged was dropped (A2 C4). */
-export const LEAD_STAGES = [
-  'new',
-  'contacted',
-  'qualified',
-  'converted',
-  'lost',
-  'on_hold',
-] as const;
 export const LeadStageSchema = z.enum(LEAD_STAGES);
 export type LeadStage = z.infer<typeof LeadStageSchema>;
 
-export const OPPORTUNITY_STAGES = [
-  'qualified',
-  'requirement_received',
-  'proposal_sent',
-  'quotation_sent',
-  'negotiation',
-  'won',
-  'lost',
-  'on_hold',
-] as const;
 export const OpportunityStageSchema = z.enum(OPPORTUNITY_STAGES);
 export type OpportunityStage = z.infer<typeof OpportunityStageSchema>;
 
@@ -1078,15 +1073,6 @@ export type ActivityKind = z.infer<typeof ActivityKindSchema>;
 export const USER_ACTIVITY_KINDS = ['call', 'meeting', 'email', 'note'] as const;
 export const UserActivityKindSchema = z.enum(USER_ACTIVITY_KINDS);
 
-/** An activity hangs off exactly one of these records. */
-export const ACTIVITY_SUBJECT_KEYS = [
-  'leadId',
-  'opportunityId',
-  'customerId',
-  'contactId',
-  'quotationId',
-] as const;
-
 const exactlyOneSubject = (
   a: Partial<Record<(typeof ACTIVITY_SUBJECT_KEYS)[number], string | null | undefined>>,
 ) => ACTIVITY_SUBJECT_KEYS.filter((k) => a[k] !== undefined && a[k] !== null).length === 1;
@@ -1190,15 +1176,6 @@ export type CancelActivityBody = z.infer<typeof CancelActivityBodySchema>;
 // Verification case (KYB). Tenant-level, like the party it verifies.
 // ---------------------------------------------------------------------------------------------
 
-export const VERIFICATION_STATUSES = [
-  'draft',
-  'submitted',
-  'approved',
-  'rejected',
-  'expired',
-  /** Closed because its party was discarded before KYB finished (PROD-U39). Terminal; the files stay. */
-  'withdrawn',
-] as const;
 export const VerificationStatusSchema = z.enum(VERIFICATION_STATUSES);
 export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
 

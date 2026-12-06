@@ -13,6 +13,8 @@ import {
   type Permission,
   type PreviewResult,
   type QuotationPreviewBody,
+  type TermsDeviation,
+  TermsDeviationSchema,
 } from '@bos/contracts';
 import { idpOrgs, quotations, quotationVersions, scoped, userEntities, users } from '@bos/db';
 import {
@@ -43,6 +45,8 @@ interface VersionHead {
   status: typeof quotationVersions.$inferSelect.status;
   issueDate: string;
   ref: ResourceRef;
+  nonStandardTerms: boolean;
+  termsDeviation: TermsDeviation | null;
 }
 
 /**
@@ -85,7 +89,7 @@ export class QuotationPreviewService {
   ): Promise<PreviewResult> {
     const { scope, actor, principal } = this.caller.current();
 
-    const { priced, sodUserIds } = await withTx(
+    const { priced, head, sodUserIds } = await withTx(
       this.db,
       scope,
       actor,
@@ -106,6 +110,7 @@ export class QuotationPreviewService {
         const people = [head.ref.ownerUserId, principal.userId];
         return {
           priced,
+          head,
           sodUserIds: [...new Set(people.filter((id): id is string => typeof id === 'string'))],
         };
       },
@@ -113,7 +118,10 @@ export class QuotationPreviewService {
     );
 
     // Read after the pricing transaction, on the committed workflow; it writes nothing either.
-    const facts = approvalFactsOf(priced.facts);
+    const facts = approvalFactsOf(priced.facts, {
+      nonStandardTerms: body.nonStandardTerms ?? head.nonStandardTerms,
+      termsDeviation: head.termsDeviation,
+    });
     const route = await this.approvals.preview(scope, QUOTATION_OWNER_TYPE, facts, sodUserIds);
     // Who the author may name for the first step of THIS quotation (never the author or the caller). Not
     // redacted like the route: choosing one is the point. A lookup failure leaves the choice out.
@@ -229,6 +237,8 @@ export class QuotationPreviewService {
       .select({
         status: quotationVersions.status,
         issueDate: quotationVersions.issueDate,
+        nonStandardTerms: quotationVersions.nonStandardTerms,
+        termsDeviation: quotationVersions.termsDeviation,
         tenantId: quotationVersions.tenantId,
         organizationId: quotationVersions.organizationId,
         ownerUserId: quotations.ownerUserId,
@@ -252,7 +262,13 @@ export class QuotationPreviewService {
       )
       .limit(1);
     if (row === undefined) throw notFound();
-    return { status: row.status, issueDate: row.issueDate, ref: quotationRef(row) };
+    return {
+      status: row.status,
+      issueDate: row.issueDate,
+      ref: quotationRef(row),
+      nonStandardTerms: row.nonStandardTerms,
+      termsDeviation: TermsDeviationSchema.nullable().parse(row.termsDeviation),
+    };
   }
 
   /**

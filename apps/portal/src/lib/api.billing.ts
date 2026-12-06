@@ -197,7 +197,7 @@ export function getPortalInvoiceLink(
 /**
  * One of the customer's payments as the portal shows it. A local strict whitelist, because the
  * staff payment DTO carries submitter, verifier, NPR value and version. The API must answer with
- * exactly these keys. `rejectionReason` is left out on purpose (a question for Kuu).
+ * exactly these keys. `rejectionReason` is null unless the company shares rejection reasons (C18).
  */
 export const PortalPaymentListItemSchema = z.strictObject({
   id: z.guid(),
@@ -209,14 +209,43 @@ export const PortalPaymentListItemSchema = z.strictObject({
   amount: DecimalString,
   receivedOn: z.iso.date(),
   bankReference: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
 });
 export type PortalPaymentListItem = z.infer<typeof PortalPaymentListItemSchema>;
 
-/** `GET /v1/portal/payments`: the customer's own payments, newest first as the API orders them. */
-export function listPortalPayments(
+/** One page of `GET /v1/portal/payments`, newest first, with the number of all the caller's payments. */
+export async function listPortalPaymentsPage(
+  session: Pick<Session, 'accessToken'>,
+  query: { page: number; limit: number },
+): Promise<{ items: PortalPaymentListItem[]; total: number }> {
+  const params = new URLSearchParams();
+  params.set('page', String(query.page));
+  params.set('limit', String(query.limit));
+  const path = `/v1/portal/payments?${params.toString()}`;
+  const { data, res } = await callWithResponse(session, path, z.array(PortalPaymentListItemSchema));
+  const header = res.headers.get('x-total-count');
+  const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;
+  // A missing count would render a wrong pager, so it fails like any other contract drift.
+  if (!Number.isSafeInteger(total)) {
+    throw new ApiError(502, 'GET /v1/portal/payments returned no valid X-Total-Count', header);
+  }
+  return { items: data, total };
+}
+
+/**
+ * The customer's own payments, newest first as the API orders them, read page by page: at most 1,000 payments (10
+ * pages of 100). The filtered list page uses it.
+ */
+export async function listPortalPayments(
   session: Pick<Session, 'accessToken'>,
 ): Promise<PortalPaymentListItem[]> {
-  return call(session, '/v1/portal/payments', z.array(PortalPaymentListItemSchema));
+  const items: PortalPaymentListItem[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await listPortalPaymentsPage(session, { page, limit: 100 });
+    items.push(...r.items);
+    if (items.length >= r.total || r.items.length === 0) break;
+  }
+  return items;
 }
 
 // ---------------------------------------------------------------------------------------------

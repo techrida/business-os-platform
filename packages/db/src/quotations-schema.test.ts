@@ -46,6 +46,12 @@ const DOCUMENT_STYLE_SQL = readFileSync(
   'utf8',
 );
 
+/** 0871 adds payment_term_snapshot, written at submit, and its own freeze trigger (C18). */
+const PAYMENT_TERM_SNAPSHOT_SQL = readFileSync(
+  new URL('../migrations/0871_quotation_payment_term_snapshot.sql', import.meta.url),
+  'utf8',
+);
+
 /** 0047 adds the terms_and_conditions column and replaces the freeze function with the 0016 body plus that column. */
 const TERMS_SQL = readFileSync(
   new URL('../migrations/0047_quotation_terms_conditions.sql', import.meta.url),
@@ -67,6 +73,24 @@ const RENDER_ATTEMPTS_SQL = readFileSync(
   'utf8',
 )
   .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
+  .join('\n');
+
+/** 0860 (C09) adds the three terms-facts columns, their checks and their own freeze trigger. */
+const TERMS_FACTS_SQL = readFileSync(
+  new URL('../migrations/0860_quotation_terms_facts.sql', import.meta.url),
+  'utf8',
+);
+/**
+ * 0865 adds the write-once template_snapshot column, its own guard trigger and the template_id foreign key (and
+ * creates document_templates, which is not a quotation table): only its quotation_versions statements are part of
+ * this shape.
+ */
+const TEMPLATE_FULL_SQL = readFileSync(
+  new URL('../migrations/0865_document_templates.sql', import.meta.url),
+  'utf8',
+);
+const TEMPLATE_SQL = TEMPLATE_FULL_SQL.split('\n')
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
@@ -216,7 +240,10 @@ ${ACCEPTANCE_EVIDENCE_SQL}
 ${DOCUMENT_STYLE_SQL}
 ${TERMS_SQL}
 ${DEPARTMENT_SQL}
-${RENDER_ATTEMPTS_SQL}`);
+${RENDER_ATTEMPTS_SQL}
+${TERMS_FACTS_SQL}
+${TEMPLATE_SQL}
+${PAYMENT_TERM_SNAPSHOT_SQL}`);
   // 0045 writes its check unquoted (app.quotation_versions), which parseSql does not read. The Drizzle table
   // declares it, so name it here instead of leaving the shape test red.
   parsed
@@ -271,7 +298,21 @@ ${RENDER_ATTEMPTS_SQL}`);
     const compared = [...frozen.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
       (m) => m[1],
     );
-    expect(compared.sort()).toEqual([...QUOTATION_VERSION_MATERIAL_COLUMNS].sort());
+    const termsFrozen =
+      functionBody('quotation_versions_terms_facts_guard', TERMS_FACTS_SQL).split(
+        '-- frozen:',
+      )[1] ?? '';
+    const termsCompared = [...termsFrozen.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
+      (m) => m[1],
+    );
+    expect(termsCompared.sort()).toEqual([
+      'non_standard_terms',
+      'non_standard_terms_note',
+      'terms_deviation',
+    ]);
+    expect([...compared, ...termsCompared].sort()).toEqual(
+      [...QUOTATION_VERSION_MATERIAL_COLUMNS].sort(),
+    );
     const identity = body.split('-- identity:')[1]?.split('-- transitions:')[0] ?? '';
     const immutable = [...identity.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
       (m) => m[1],
@@ -361,6 +402,42 @@ ${RENDER_ATTEMPTS_SQL}`);
     );
     expect(DOCUMENT_STYLE_SQL).toContain(
       `NEW."document_style" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+  });
+
+  it('0871 keeps payment_term_snapshot out of the freeze list and guards it with its own trigger', () => {
+    expect(QUOTATION_VERSION_UPDATABLE_COLUMNS).toContain('payment_term_snapshot');
+    expect(QUOTATION_VERSION_MATERIAL_COLUMNS).not.toContain('payment_term_snapshot');
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).not.toMatch(
+      /CREATE (OR REPLACE )?FUNCTION "app"\."quotation_versions_guard"/,
+    );
+    expect(currentGuardBody()).not.toContain('payment_term_snapshot');
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).toContain(
+      `CREATE TRIGGER "quotation_versions_payment_term_snapshot_guard" BEFORE UPDATE ON "app"."quotation_versions"`,
+    );
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).toContain(
+      `CONSTRAINT = 'quotation_versions_payment_term_snapshot_frozen_check'`,
+    );
+  });
+
+  it('0865 keeps template_snapshot out of the freeze list and guards it with its own write-once trigger', () => {
+    expect(QUOTATION_VERSION_UPDATABLE_COLUMNS).toContain('template_snapshot');
+    expect(QUOTATION_VERSION_MATERIAL_COLUMNS).not.toContain('template_snapshot');
+    expect(TEMPLATE_FULL_SQL).not.toMatch(
+      /CREATE (OR REPLACE )?FUNCTION "app"\."quotation_versions_guard"/,
+    );
+    expect(currentGuardBody()).not.toContain('template_snapshot');
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `CREATE TRIGGER "quotation_versions_template_snapshot_guard" BEFORE INSERT OR UPDATE ON "app"."quotation_versions"`,
+    );
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `NEW."template_snapshot" IS DISTINCT FROM OLD."template_snapshot"`,
+    );
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `NEW."template_snapshot" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+    expect(parsed.get('quotation_versions')?.names.foreignKey).toContain(
+      'quotation_versions_template_fk (tenant_id,organization_id,template_id) -> document_templates(tenant_id,organization_id,id)',
     );
   });
 

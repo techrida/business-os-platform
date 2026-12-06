@@ -148,8 +148,8 @@ describe('parseLines: digit limits', () => {
 
   it('follows the contract limits when they change, with no copy of its own', async () => {
     vi.resetModules();
-    vi.doMock('@bos/contracts', async (original) => ({
-      ...(await original<typeof import('@bos/contracts')>()),
+    vi.doMock('@bos/contracts/constants', async (original) => ({
+      ...(await original<typeof import('@bos/contracts/constants')>()),
       QUANTITY_LIMITS: { intDigits: 2, scale: 0 },
       MONEY_LIMITS: { intDigits: 3, scale: 0 },
     }));
@@ -162,7 +162,7 @@ describe('parseLines: digit limits', () => {
       ]);
       expect(fresh.parseLines([line({ quantity: '99', unitPrice: '999' })]).ok).toBe(true);
     } finally {
-      vi.doUnmock('@bos/contracts');
+      vi.doUnmock('@bos/contracts/constants');
       vi.resetModules();
     }
   });

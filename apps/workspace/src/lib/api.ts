@@ -173,7 +173,7 @@ export function apiFetch(session: Session, path: string, init?: RequestInit): Pr
   return authedFetch(session.accessToken, path, init);
 }
 
-async function readBody(res: Response): Promise<unknown> {
+export async function readBody(res: Response): Promise<unknown> {
   const text = await res.text();
   if (text === '') return undefined;
   try {

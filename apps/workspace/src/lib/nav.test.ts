@@ -104,7 +104,6 @@ describe('NAV_GROUPS', () => {
       ['Projects', '/projects'],
       ['Payments', '/payments'],
       ['Tax', '/invoices/vat-register'],
-      ['Lost deals', '/reports/lost-deals'],
       ['Settings', '/settings'],
     ]);
   });
@@ -158,7 +157,6 @@ describe('NAV_GROUPS', () => {
       Customers: 'customer.read',
       Leads: 'crm.lead.read',
       Opportunities: 'crm.opportunity.read',
-      'Lost deals': 'crm.opportunity.read',
       Quotations: 'quotation.read',
       Activities: 'crm.lead.read',
     });
@@ -329,7 +327,6 @@ describe('visibleGroups with permissions', () => {
       'Customers',
       'Leads',
       'Opportunities',
-      'Lost deals',
       'Quotations',
       'Verification',
       'Activities & Tasks',
