@@ -242,7 +242,607 @@ type StoreOutcome = 'unavailable' | 'kept' | 'signed_out';
 
 /** One app's session store. The facade in each app passes its cookie name, env and Next's request APIs. */
 export function createSessionStore<S extends Session = Session>(
-  _config: SessionStoreConfig,
+  config: SessionStoreConfig,
 ): SessionStore<S> {
-  throw new Error('not implemented');
+  const KEY_PREFIX = config.app === 'workspace' ? 'ws' : 'pt';
+  /** Which app wrote a session record; also the prefix of its member in the person's index set. */
+  const SESSION_APP = config.app;
+  /** `__Host-` makes the browser insist on Secure, Path=/ and no Domain, so no subdomain can plant or read it. */
+  const SESSION_COOKIE = config.sessionCookie;
+  const UnavailableError = config.unavailableError;
+
+  const StoredSessionSchema = z.object({
+    sub: z.string().min(1),
+    orgId: z.string().min(1),
+    orgKind: z.enum(config.orgKinds),
+    ...(config.partyRequired ? { partyId: z.guid() } : {}),
+    roles: z.array(z.string()),
+    accessToken: z.string().min(1),
+    refreshToken: z.string().min(1).optional(),
+    idToken: z.string().min(1).optional(),
+    accessExp: z.number().int(),
+    createdAt: z.number().int(),
+    lastSeenAt: z.number().int(),
+    signOutMark: z.string().min(1).optional(),
+    app: z.enum(['workspace', 'portal']).optional(),
+    ip: z.string().max(64).nullable().optional(),
+    userAgent: z.string().max(500).nullable().optional(),
+  });
+
+  let redis: Redis | undefined;
+
+  const sessionKey = (id: string) => `${KEY_PREFIX}:sess:${hashId(id)}`;
+  const refreshLockKey = (id: string) => `${sessionKey(id)}:refresh`;
+
+  // -------------------------------------------------------------------------------------------
+  // Redis
+  // -------------------------------------------------------------------------------------------
+
+  /** One shared connection per process, created on first use (so `next build` needs no Valkey). */
+  function getRedis(): Redis {
+    if (!redis) {
+      redis = new Redis(config.env().VALKEY_URL, { ...VALKEY_CLIENT_OPTIONS });
+      onClientError(redis, 'session');
+    }
+    return redis;
+  }
+
+  /** `getRedis()` once it can take commands; see `whenReady`. */
+  function readyRedis(): Promise<Redis> {
+    return whenReady(getRedis());
+  }
+
+  /** Tests only: inject an ioredis-mock instance, or pass undefined to drop the injected one. */
+  function __setRedisForTests(client: Redis | undefined): void {
+    redis = client;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Record helpers
+  // -------------------------------------------------------------------------------------------
+
+  /** Explicit field copy: never persist stray properties a caller happened to pass in. */
+  function toRecord(data: StoredSession): StoredSession {
+    return {
+      sub: data.sub,
+      orgId: data.orgId,
+      orgKind: data.orgKind,
+      ...(config.partyRequired && data.partyId !== undefined ? { partyId: data.partyId } : {}),
+      roles: [...data.roles],
+      accessToken: data.accessToken,
+      ...(data.refreshToken !== undefined ? { refreshToken: data.refreshToken } : {}),
+      ...(data.idToken !== undefined ? { idToken: data.idToken } : {}),
+      accessExp: data.accessExp,
+      createdAt: data.createdAt,
+      lastSeenAt: data.lastSeenAt,
+      ...(data.signOutMark !== undefined ? { signOutMark: data.signOutMark } : {}),
+      ...(data.app !== undefined ? { app: data.app } : {}),
+      ...(data.ip !== undefined ? { ip: data.ip } : {}),
+      ...(data.userAgent !== undefined ? { userAgent: data.userAgent } : {}),
+    };
+  }
+
+  /** Returns null for anything that is not a well-formed record (corrupt or tampered data). */
+  function parseRecord(raw: string): StoredSession | null {
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    const parsed = StoredSessionSchema.safeParse(json);
+    if (!parsed.success) return null;
+    const { partyId, refreshToken, idToken, signOutMark, app, ip, userAgent, ...rest } =
+      parsed.data as z.infer<typeof StoredSessionSchema> & { partyId?: string };
+    return toRecord({
+      ...rest,
+      ...(partyId !== undefined ? { partyId } : {}),
+      ...(refreshToken !== undefined ? { refreshToken } : {}),
+      ...(idToken !== undefined ? { idToken } : {}),
+      ...(signOutMark !== undefined ? { signOutMark } : {}),
+      ...(app !== undefined ? { app } : {}),
+      ...(ip !== undefined ? { ip } : {}),
+      ...(userAgent !== undefined ? { userAgent } : {}),
+    });
+  }
+
+  /** Built from the env on each call, so it never outlives a reset env in tests. */
+  function keyring(): Keyring {
+    const env = config.env();
+    return {
+      currentId: env.SESSION_ENC_KEY_ID,
+      keys: new Map([[env.SESSION_ENC_KEY_ID, Buffer.from(env.SESSION_ENC_KEY, 'base64')]]),
+    };
+  }
+
+  /** The stored form of a record: encrypted, and bound to the session's Valkey key. */
+  function seal(id: string, record: StoredSession): string {
+    return sealSessionValue(JSON.stringify(record), sessionKey(id), keyring());
+  }
+
+  /**
+   * Decrypts and parses a stored value, or null. A value that does not decrypt (old plaintext
+   * format, another key, tampering) counts as no session. Only the event name is logged.
+   */
+  function unseal(id: string, raw: string): StoredSession | null {
+    const plaintext = openSessionValue(raw, sessionKey(id), keyring());
+    if (plaintext === null) {
+      console.warn(JSON.stringify({ event: 'session.decrypt_failed' }));
+      return null;
+    }
+    return parseRecord(plaintext);
+  }
+
+  /** Seconds the key may live: whichever of the idle and absolute limits comes first. */
+  function ttlFor(record: StoredSession, now: number): number {
+    const { idle, absolute } = config.limits(record.roles);
+    const idleLeft = idle - (now - record.lastSeenAt);
+    const absoluteLeft = absolute - (now - record.createdAt);
+    return Math.min(idleLeft, absoluteLeft);
+  }
+
+  function isExpired(record: StoredSession, now: number): boolean {
+    const { idle, absolute } = config.limits(record.roles);
+    return now - record.lastSeenAt >= idle || now - record.createdAt >= absolute;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Public API
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * Adds a new session to the person's index set (C08's session list) and drops this app's members whose session key
+   * is gone. Best effort: the session works without it, so a failure logs one line and does not fail the sign-in.
+   */
+  async function indexSession(client: Redis, sub: string, ref: string): Promise<void> {
+    const key = sessionIndexKey(sub);
+    const prefix = `${SESSION_APP}:`;
+    try {
+      const members = await client.smembers(key);
+      const stale: string[] = [];
+      for (const member of members) {
+        if (!member.startsWith(prefix)) continue;
+        if ((await client.exists(`${KEY_PREFIX}:sess:${member.slice(prefix.length)}`)) === 0)
+          stale.push(member);
+      }
+      if (stale.length > 0) await client.srem(key, ...stale);
+      await client.sadd(key, `${prefix}${ref}`);
+      await client.expire(key, ABSOLUTE_SECONDS);
+    } catch (err) {
+      console.warn(
+        JSON.stringify({ event: 'session.index_write_failed', category: errorCategory(err) }),
+      );
+    }
+  }
+
+  /** Stores a new session and returns its id. The caller sets the cookie with `setSessionCookie`. */
+  async function createSession(
+    data: NewSessionData,
+    seen: { ip?: string | null; userAgent?: string | null } = {},
+  ): Promise<string> {
+    const id = randomBytes(32).toString('base64url');
+    const client = await readyRedis();
+    // The mark as it is now: a sign-out written from here on ends this session too.
+    const mark = await client.get(signOutMarkKey(data.sub));
+    const now = nowSeconds();
+    const record = toRecord({
+      ...data,
+      createdAt: now,
+      lastSeenAt: now,
+      ...(mark !== null ? { signOutMark: mark } : {}),
+      app: SESSION_APP,
+      ip: seen.ip ?? null,
+      userAgent:
+        seen.userAgent === undefined || seen.userAgent === null
+          ? null
+          : seen.userAgent.slice(0, MAX_USER_AGENT_LENGTH),
+    });
+    // NX: a collision on 256 random bits is not a real risk, but never overwrite an existing session.
+    const ok = await client.set(sessionKey(id), seal(id, record), 'EX', ttlFor(record, now), 'NX');
+    if (ok !== 'OK') throw new Error('session id collision');
+    await indexSession(client, data.sub, hashId(id));
+    return id;
+  }
+
+  async function setSessionCookie(id: string): Promise<void> {
+    (await config.cookies()).set(SESSION_COOKIE, id, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: ABSOLUTE_SECONDS,
+    });
+  }
+
+  /**
+   * Expire the cookie with the same attributes it was set with. `cookies().delete()` would send
+   * a Set-Cookie without `Secure`, and browsers ignore that for a `__Host-` name, leaving the
+   * old cookie in place.
+   */
+  async function clearSessionCookie(): Promise<void> {
+    (await config.cookies()).set(SESSION_COOKIE, '', {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
+    });
+  }
+
+  async function destroySession(id: string): Promise<void> {
+    if (!SESSION_ID_PATTERN.test(id)) return;
+    await (await readyRedis()).del(sessionKey(id));
+  }
+
+  /**
+   * Reads a live record's ID token by its cookie id: for logout, which needs it as `id_token_hint`
+   * before it destroys the record, and for the portal's step-up routes, which forward it to the API.
+   * Unlike `getSession` it never slides the TTL, refreshes or deletes anything. Null for a malformed
+   * id, a missing, undecryptable or expired record.
+   *
+   * Throws on Valkey errors: the caller logs only the error name (ioredis errors carry the
+   * command arguments).
+   */
+  async function peekSession(id: string): Promise<{ idToken?: string } | null> {
+    if (!SESSION_ID_PATTERN.test(id)) return null;
+    const raw = await (await readyRedis()).get(sessionKey(id));
+    if (raw === null) return null;
+    const record = unseal(id, raw);
+    if (!record || isExpired(record, nowSeconds())) return null;
+    return record.idToken !== undefined ? { idToken: record.idToken } : {};
+  }
+
+  /**
+   * Whether this browser is still signed in, for the idle-tab session watch (PROD-U40). Reads the record and the
+   * sign-out mark only: it never refreshes, slides or deletes anything, so a poll near the end of the access token
+   * cannot spend the refresh token or end a valid session while the sign-in service is down. A token that ran out is
+   * still `signed-in`; the next page load refreshes it as usual.
+   *
+   * Throws SessionUnavailableError when Valkey cannot say.
+   */
+  async function sessionStatus(): Promise<'signed-in' | 'signed-out'> {
+    const id = (await config.cookies()).get(SESSION_COOKIE)?.value;
+    if (!id || !SESSION_ID_PATTERN.test(id)) return 'signed-out';
+    const started = performance.now();
+    const raw = await readSessionValue(id, started);
+    if (raw === null) return 'signed-out';
+    const record = unseal(id, raw);
+    if (!record || isExpired(record, nowSeconds())) return 'signed-out';
+    return (await signedOutSince(id, record, started)) ? 'signed-out' : 'signed-in';
+  }
+
+  /**
+   * One structured line per store failure. Only allow-listed values: never the error message
+   * (ioredis errors carry the command arguments, which here include the session key and the stored
+   * record with its tokens), never a key name or cookie value.
+   */
+  function logStoreFailure(
+    stage: StoreStage,
+    outcome: StoreOutcome,
+    started: number,
+    err: unknown,
+  ): void {
+    console.warn(
+      JSON.stringify({
+        event: 'session.valkey_error',
+        stage,
+        outcome,
+        elapsedMs: Math.round(performance.now() - started),
+        clientStatus: clientStatus(redis),
+        category: errorCategory(err),
+      }),
+    );
+  }
+
+  /**
+   * Resolves the session from the cookie: the session, or null when there definitively is none.
+   *
+   * Null means "sign in": no cookie, a malformed id, no record, a record that does not decrypt or
+   * parse, an idle- or absolute-expired record (which is destroyed), or a failed token refresh
+   * (which destroys the session). It never writes cookies: Server Components may not, so a dead
+   * cookie is left for the next sign-in or logout to overwrite.
+   *
+   * Throws SessionUnavailableError when Valkey cannot say (CR-03 still holds: never a signed-in
+   * answer without a record that was read). The cookie and the record are left alone, callers show
+   * a retryable notice (pages) or answer 503 (Route Handlers), and nothing protected is served. A
+   * transient store failure must not log the user out, which is what returning null used to do.
+   *
+   * The read gets one readiness-aware retry within READ_DEADLINE_MS. A failed slide is not retried:
+   * it keeps the session as read (the TTL catches up on the next request). The refresh itself is
+   * never repeated, because that would spend a rotated refresh token twice; only the write of the
+   * rotated tokens is retried once (up to about 2 s more: the ready wait plus the command timeout).
+   * If that also fails, the current token is kept while it is still valid.
+   */
+  function getSession(options?: GetSessionOptions): Promise<S | null> {
+    return readSessionOncePerRender(options?.slide ?? true);
+  }
+
+  /**
+   * React's `cache` shares one result per server render, so a layout and its pages that each ask
+   * for the session read Valkey once. The argument is a boolean, so both variants cache by value.
+   * Outside a render (Route Handlers, tests) it calls through.
+   */
+  const readSessionOncePerRender = config.cache(async (slide: boolean): Promise<S | null> => {
+    const id = (await config.cookies()).get(SESSION_COOKIE)?.value;
+    // Validate before building a Redis key from browser input.
+    if (!id || !SESSION_ID_PATTERN.test(id)) return null;
+
+    const started = performance.now();
+    const raw = await readSessionValue(id, started);
+    if (raw === null) return null;
+    return resolveRecord(id, raw, started, slide);
+  });
+
+  /**
+   * GET of the session record, with one retry after waiting for the client to be ready again
+   * (a dropped connection reconnects in the background). Throws SessionUnavailableError when
+   * neither attempt answers before the deadline.
+   */
+  async function readSessionValue(id: string, started: number): Promise<string | null> {
+    const left = () => READ_DEADLINE_MS - (performance.now() - started);
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2 && left() > 0; attempt++) {
+      try {
+        const client = await whenReady(getRedis(), Math.min(CONNECT_WAIT_MS, left()));
+        return await withDeadline(client.get(sessionKey(id)), left());
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    logStoreFailure('read', 'unavailable', started, lastError);
+    throw new UnavailableError();
+  }
+
+  /** Deletes an invalid or expired record. The user is signed out whether or not the delete lands. */
+  async function destroyQuietly(id: string, started: number): Promise<void> {
+    try {
+      await destroySession(id);
+    } catch (err) {
+      logStoreFailure('cleanup', 'signed_out', started, err);
+    }
+  }
+
+  /**
+   * True when the person was signed out everywhere after this session started (their sign-out mark changed) or this one
+   * session was revoked (`sessionRevokeKey`). A read that fails or times out throws SessionUnavailableError, so a store
+   * outage neither signs the person out nor serves a session that may have been ended.
+   */
+  async function signedOutSince(
+    id: string,
+    record: StoredSession,
+    started: number,
+  ): Promise<boolean> {
+    let mark: string | null;
+    let revoked: string | null;
+    try {
+      const client = await whenReady(getRedis(), MARK_READ_DEADLINE_MS);
+      [mark, revoked] = await withDeadline(
+        Promise.all([
+          client.get(signOutMarkKey(record.sub)),
+          client.get(sessionRevokeKey(hashId(id))),
+        ]),
+        MARK_READ_DEADLINE_MS,
+      );
+    } catch (err) {
+      logStoreFailure('sign_out_mark', 'unavailable', started, err);
+      throw new UnavailableError();
+    }
+    return revoked !== null || (mark ?? undefined) !== record.signOutMark;
+  }
+
+  /** The rest of `getSession` once the record was read: expiry, sign-out mark, refresh and the sliding TTL. */
+  async function resolveRecord(
+    id: string,
+    raw: string,
+    started: number,
+    slide: boolean,
+  ): Promise<S | null> {
+    const record = unseal(id, raw);
+    const now = nowSeconds();
+    if (!record || isExpired(record, now) || (await signedOutSince(id, record, started))) {
+      await destroyQuietly(id, started);
+      return null;
+    }
+
+    if (record.accessExp - now < REFRESH_MARGIN_SECONDS) {
+      let refreshed: StoredSession | null;
+      try {
+        refreshed = await refreshUnderLock(id, record, now, started, slide);
+      } catch (err) {
+        // The sign-out mark could not be read again: the session may have been ended, so it is not served.
+        if (err instanceof UnavailableError) throw err;
+        // Valkey failed around the refresh. The record we read is valid; use its access token while
+        // it lasts. Never retry: the refresh may already have rotated the refresh token.
+        if (record.accessExp > nowSeconds() && !isExpired(record, nowSeconds())) {
+          logStoreFailure('rotate', 'kept', started, err);
+          return toSession(id, record);
+        }
+        logStoreFailure('rotate', 'unavailable', started, err);
+        throw new UnavailableError();
+      }
+      return refreshed ? toSession(id, refreshed) : null;
+    }
+
+    // A background read leaves the idle timer alone, and so does a read right after a write.
+    if (!slide || now - record.lastSeenAt < SLIDE_MIN_INTERVAL_SECONDS) {
+      return toSession(id, record);
+    }
+
+    const client = getRedis();
+    const slid: StoredSession = { ...record, lastSeenAt: now };
+    let written: unknown;
+    try {
+      written = await client.eval(
+        CAS_SCRIPT,
+        1,
+        sessionKey(id),
+        raw,
+        seal(id, slid),
+        String(ttlFor(slid, now)),
+      );
+    } catch (err) {
+      // The read proved the session valid; only its idle timer did not move. Keep the user in.
+      logStoreFailure('slide', 'kept', started, err);
+      return toSession(id, record);
+    }
+    if (written === 'OK') return toSession(id, slid);
+
+    // The record changed under us: deleted (logout) or rewritten by a concurrent request, which
+    // already slid it. Trust what is there now rather than overwrite it.
+    let latestRaw: string | null;
+    try {
+      latestRaw = await client.get(sessionKey(id));
+    } catch (err) {
+      // A logout may have just deleted it, so the earlier read no longer proves anything.
+      logStoreFailure('read', 'unavailable', started, err);
+      throw new UnavailableError();
+    }
+    const latest = latestRaw === null ? null : unseal(id, latestRaw);
+    if (!latest || isExpired(latest, now)) return null;
+    return toSession(id, latest);
+  }
+
+  /**
+   * Stores a refreshed record only over the value it was built from (CAS). When a concurrent request changed the
+   * record meanwhile (a slide), the newer `lastSeenAt` is kept and the write is tried again; a deleted record (logout)
+   * is never brought back. The provider has already rotated the refresh token, so a dropped connection is retried once.
+   */
+  async function writeRefreshed(
+    client: Redis,
+    id: string,
+    expectedRaw: string,
+    updated: StoredSession,
+    now: number,
+    started: number,
+  ): Promise<StoredSession | null> {
+    let expected = expectedRaw;
+    let next = updated;
+    const casWrite = async (): Promise<unknown> => {
+      const args = [sessionKey(id), expected, seal(id, next), String(ttlFor(next, now))] as const;
+      try {
+        return await client.eval(CAS_SCRIPT, 1, ...args);
+      } catch {
+        return await (await whenReady(client)).eval(CAS_SCRIPT, 1, ...args);
+      }
+    };
+    for (let attempt = 0; attempt < REFRESH_WRITE_ATTEMPTS; attempt++) {
+      if ((await casWrite()) === 'OK') return next;
+      let currentRaw: string | null;
+      try {
+        currentRaw = await client.get(sessionKey(id));
+      } catch (err) {
+        // The record changed under us, perhaps by a logout, so the earlier read no longer proves the session valid.
+        logStoreFailure('read', 'unavailable', started, err);
+        throw new UnavailableError();
+      }
+      if (currentRaw === null) return null;
+      const current = unseal(id, currentRaw);
+      if (!current || isExpired(current, now)) return null;
+      next = toRecord({ ...next, lastSeenAt: Math.max(next.lastSeenAt, current.lastSeenAt) });
+      expected = currentRaw;
+    }
+    // Last resort, as before CAS: XX, so a concurrent logout is still not undone.
+    const written = await client.set(sessionKey(id), seal(id, next), 'EX', ttlFor(next, now), 'XX');
+    return written === 'OK' ? next : null;
+  }
+
+  /**
+   * ZITADEL rotates refresh tokens, so two requests refreshing at once would spend the same token
+   * twice and the loser would destroy a valid session. One request takes a short lock and
+   * refreshes. The others keep using the current access token while it is still valid.
+   */
+  async function refreshUnderLock(
+    id: string,
+    stale: StoredSession,
+    now: number,
+    started: number,
+    slide: boolean,
+  ): Promise<StoredSession | null> {
+    const client = await readyRedis();
+    const lockToken = randomBytes(16).toString('base64url');
+    const locked = await client.set(refreshLockKey(id), lockToken, 'PX', REFRESH_LOCK_MS, 'NX');
+    if (locked !== 'OK') {
+      return stale.accessExp > now ? stale : null;
+    }
+
+    try {
+      // Re-read inside the lock: another request may have finished a refresh since our first read.
+      const latestRaw = await client.get(sessionKey(id));
+      const latest = latestRaw === null ? null : unseal(id, latestRaw);
+      if (!latest || isExpired(latest, now)) {
+        await destroyQuietly(id, started);
+        return null;
+      }
+      if (latest.accessExp - now >= REFRESH_MARGIN_SECONDS) return latest;
+      // Checked again just before the refresh token is spent: a sign-out since the first check must not be outrun.
+      if (await signedOutSince(id, latest, started)) {
+        await destroyQuietly(id, started);
+        return null;
+      }
+
+      if (latest.refreshToken === undefined) {
+        // No way to get a fresh token: treat it as a failed refresh.
+        await destroyQuietly(id, started);
+        return null;
+      }
+
+      let tokens: OidcTokens;
+      try {
+        tokens = await config.refreshTokens(latest.refreshToken);
+      } catch {
+        // Deliberately not logging the error: it can echo request parameters, including the token.
+        await destroyQuietly(id, started);
+        return null;
+      }
+
+      // A sign-out written while the tokens were being exchanged ends the session before it gets them.
+      if (await signedOutSince(id, latest, started)) {
+        await destroyQuietly(id, started);
+        return null;
+      }
+
+      const updated = toRecord({
+        ...latest,
+        accessToken: tokens.accessToken,
+        accessExp: tokens.accessExp,
+        // Keep the old values when the provider does not send new ones.
+        ...(tokens.refreshToken !== undefined ? { refreshToken: tokens.refreshToken } : {}),
+        ...(tokens.idToken !== undefined ? { idToken: tokens.idToken } : {}),
+        // A background read that happens to refresh the token must not renew the idle timer.
+        lastSeenAt: slide ? now : latest.lastSeenAt,
+      });
+      // `latest` was parsed from latestRaw, so it is not null here.
+      return await writeRefreshed(client, id, latestRaw as string, updated, now, started);
+    } finally {
+      // Best effort: the lock expires by itself after REFRESH_LOCK_MS, and a failed unlock must not
+      // turn a stored refresh into an error.
+      await client.eval(UNLOCK_SCRIPT, 1, refreshLockKey(id), lockToken).catch(() => undefined);
+    }
+  }
+
+  /** The public form: never carries the ID token (see StoredSession) or the sign-in client details. */
+  function toSession(id: string, record: StoredSession): S {
+    const {
+      idToken: _idToken,
+      signOutMark: _signOutMark,
+      app: _app,
+      ip: _ip,
+      userAgent: _userAgent,
+      ...rest
+    } = toRecord(record);
+    return { id, ...rest } as S;
+  }
+
+  return {
+    SESSION_COOKIE,
+    getRedis,
+    __setRedisForTests,
+    createSession,
+    setSessionCookie,
+    clearSessionCookie,
+    destroySession,
+    peekSession,
+    getSession,
+    sessionStatus,
+  };
 }
