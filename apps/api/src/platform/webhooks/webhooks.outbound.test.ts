@@ -13,8 +13,10 @@ const ID = '00000000-0000-4000-8000-000000000001';
 const B = '{"id":"00000000-0000-4000-8000-000000000002","type":"approval.decided"}';
 const TARGET = { hostname: 'receiver.example', address: '93.184.216.34' };
 
-function fakeOutbound(answer: () => Promise<PinnedAnswer> = async () => ({ status: 204, bodyText: '' })) {
-  const guard = vi.fn(async () => TARGET);
+function fakeOutbound(
+  answer: () => Promise<PinnedAnswer> = () => Promise.resolve({ status: 204, bodyText: '' }),
+) {
+  const guard = vi.fn(() => Promise.resolve(TARGET));
   const post = vi.fn(answer);
   const outbound: WebhookOutbound = { guard, post };
   return { guard, post, outbound };
@@ -59,7 +61,7 @@ describe('postSigned', () => {
   });
 
   it('O2 a status outside 200 to 299 is a failure with the answer text', async () => {
-    const { outbound } = fakeOutbound(async () => ({ status: 500, bodyText: 'nope' }));
+    const { outbound } = fakeOutbound(() => Promise.resolve({ status: 500, bodyText: 'nope' }));
     await expect(postSigned(outbound, input)).resolves.toMatchObject({
       ok: false,
       responseStatus: 500,
@@ -70,7 +72,9 @@ describe('postSigned', () => {
   it('O3 a refused address is never posted', async () => {
     const { guard, post, outbound } = fakeOutbound();
     guard.mockRejectedValueOnce(
-      new OutboundUrlRefusedError('outbound URL refused: the host resolves to a non-public address'),
+      new OutboundUrlRefusedError(
+        'outbound URL refused: the host resolves to a non-public address',
+      ),
     );
     await expect(postSigned(outbound, input)).resolves.toMatchObject({
       ok: false,
@@ -81,9 +85,9 @@ describe('postSigned', () => {
   });
 
   it('O4 a timeout is a failure', async () => {
-    const { outbound } = fakeOutbound(async () => {
-      throw new OutboundCallError('outbound call timed out');
-    });
+    const { outbound } = fakeOutbound(() =>
+      Promise.reject(new OutboundCallError('outbound call timed out')),
+    );
     await expect(postSigned(outbound, input)).resolves.toMatchObject({
       ok: false,
       responseStatus: null,
