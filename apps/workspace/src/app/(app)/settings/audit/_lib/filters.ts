@@ -71,11 +71,14 @@ export function toExportRequest(filters: AuditUrlFilters): AuditExportRequest {
 }
 
 export function toListFilters(filters: AuditUrlFilters): AuditListFilters {
-  return {
-    ...toExportRequest(filters),
-    ...(filters.cursor === undefined ? {} : { cursor: filters.cursor }),
-    limit: AUDIT_PAGE_SIZE,
-  };
+  const request = toExportRequest(filters);
+  const list: Omit<AuditListFilters, 'limit'> = {};
+  for (const key of FILTER_KEYS) {
+    const value = request[key];
+    if (value !== undefined) list[key] = value;
+  }
+  if (filters.cursor !== undefined) list.cursor = filters.cursor;
+  return { ...list, limit: AUDIT_PAGE_SIZE };
 }
 
 /** `/settings/audit/export?...` with the same filters, no cursor. */
