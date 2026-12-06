@@ -24,7 +24,7 @@ const OPEN = ['issued', 'partially_received'];
 
 /**
  * Tell us about a delivery (unit S08). The orders are the vendor's own open ones, read from the API; `?po=` picks one
- * and loads its lines, so the vendor can say how much of each is on the way.
+ * up front and loads its lines; the form fetches the lines of any order chosen later in place.
  */
 export default async function NewDeliveryNoticePage({
   searchParams,
@@ -63,7 +63,7 @@ export default async function NewDeliveryNoticePage({
         <p>You have no open purchase orders to deliver against.</p>
       ) : (
         <DeliveryNoticeForm
-          key={`${key}-${chosen}`}
+          key={key}
           idempotencyKey={key}
           today={todayInKathmandu()}
           orders={open}

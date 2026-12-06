@@ -2,12 +2,18 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { CreateVendorDeliveryNoticeBodySchema } from '@bos/contracts';
+import {
+  CreateVendorDeliveryNoticeBodySchema,
+  type VendorDeliveryOrderLines,
+} from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { ApiError } from '@/lib/api';
-import { submitVendorDeliveryNotice } from '@/lib/api.vendor-delivery-notices';
+import {
+  getVendorDeliveryOrderLines,
+  submitVendorDeliveryNotice,
+} from '@/lib/api.vendor-delivery-notices';
 
 import {
   codeOf,
@@ -27,12 +33,7 @@ import {
  */
 
 export type DeliveryNoticeField =
-  | 'file'
-  | 'purchaseOrderId'
-  | 'vendorReference'
-  | 'dispatchedOn'
-  | 'expectedOn'
-  | 'lines';
+  'file' | 'purchaseOrderId' | 'vendorReference' | 'dispatchedOn' | 'expectedOn' | 'lines';
 export type DeliveryNoticeFormState = FormState<DeliveryNoticeField>;
 
 const HERE = '/vendor/deliveries/new';
@@ -55,13 +56,16 @@ const FIELD_OF: Record<string, DeliveryNoticeField> = {
   lines: 'lines',
 };
 
-const DATE_ERRORS: Record<string, Partial<Record<DeliveryNoticeField, string>>> = {
+/** The API's 422 messages (noticeProblem), each mapped to the field it is about. */
+const API_PROBLEMS: Record<string, Partial<Record<DeliveryNoticeField, string>>> = {
   'The dispatch date cannot be in the future': {
     dispatchedOn: 'The dispatch date cannot be in the future.',
   },
   'The expected date cannot be before the dispatch date': {
     expectedOn: 'The expected date cannot be before the dispatch date.',
   },
+  'Each order line can appear once': { lines: 'Each order line can appear once.' },
+  'Each file can appear once': { file: 'Each file can be added once. Remove the repeated file.' },
 };
 
 export async function submitDeliveryNoticeAction(
@@ -72,11 +76,14 @@ export async function submitDeliveryNoticeAction(
   const key = keyOf(form, prev);
   if (!session) return { key, error: NOT_A_VENDOR };
 
-  const documentIds = text(form, 'documentIds')
+  // The challan has its own slot: a goods photo alone never stands in for it.
+  const challanId = text(form, 'challanId');
+  if (!UUID.test(challanId)) return { key, fieldErrors: { file: FIELD_MESSAGE.file } };
+  const photoIds = text(form, 'documentIds')
     .split(',')
     .map((id) => id.trim())
-    .filter((id) => UUID.test(id));
-  if (documentIds.length === 0) return { key, fieldErrors: { file: FIELD_MESSAGE.file } };
+    .filter((id) => UUID.test(id) && id !== challanId);
+  const documentIds = [challanId, ...photoIds];
 
   const lines: { poLineId: string; quantity: string }[] = [];
   for (const [name, value] of form.entries()) {
@@ -120,12 +127,13 @@ export async function submitDeliveryNoticeAction(
     if (status === 404) {
       return {
         key: randomUUID(),
-        error: 'We could not find that order or one of your files. Upload the files again and send.',
+        error:
+          'We could not find that order or one of your files. Upload the files again and send.',
       };
     }
     if (status === 422) {
       const message = (err as ApiError).body as { error?: { message?: unknown } } | undefined;
-      const known = DATE_ERRORS[String(message?.error?.message)];
+      const known = API_PROBLEMS[String(message?.error?.message)];
       if (known !== undefined) return { key: randomUUID(), fieldErrors: known };
     }
     return failed<DeliveryNoticeField>(err, key, HERE, {
@@ -137,4 +145,20 @@ export async function submitDeliveryNoticeAction(
   revalidatePath('/vendor/deliveries');
   // `redirect` throws, so it stays outside the try block.
   redirect('/vendor/deliveries?sent=1');
+}
+
+/**
+ * The open lines of one of the vendor's orders, for the form. Loaded without a navigation, so choosing an order keeps
+ * what the vendor already typed and uploaded. An order that is not theirs or not open gives no lines.
+ */
+export async function loadOrderLinesAction(
+  purchaseOrderId: string,
+): Promise<VendorDeliveryOrderLines['lines']> {
+  const session = await vendorSession(HERE);
+  if (!session || !UUID.test(purchaseOrderId)) return [];
+  try {
+    return (await getVendorDeliveryOrderLines(session, purchaseOrderId)).lines;
+  } catch {
+    return [];
+  }
 }

@@ -28,6 +28,8 @@ export function noticeProblem(body: CreateVendorDeliveryNoticeBody, today: strin
   }
   const lineIds = (body.lines ?? []).map((l) => l.poLineId);
   if (new Set(lineIds).size !== lineIds.length) return 'Each order line can appear once';
+  if (new Set(body.documentIds).size !== body.documentIds.length)
+    return 'Each file can appear once';
   return null;
 }
 

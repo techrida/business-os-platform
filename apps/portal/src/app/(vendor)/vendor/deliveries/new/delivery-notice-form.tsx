@@ -2,8 +2,7 @@
 
 import type { VendorDeliveryOrderLines } from '@bos/contracts';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 
 import { Alert } from '@/components/portal/alert';
 import { Field, Input } from '@/components/portal/field';
@@ -15,14 +14,18 @@ import vendorStyles from '@/components/vendor/vendor.module.css';
 
 import { FileUpload } from '../../_upload/file-upload';
 import styles from '../../_upload/upload.module.css';
-import { type DeliveryNoticeFormState, submitDeliveryNoticeAction } from './actions';
+import {
+  type DeliveryNoticeFormState,
+  loadOrderLinesAction,
+  submitDeliveryNoticeAction,
+} from './actions';
 
 const MAX_FILES = 10;
 
 /**
  * Tell us about a delivery (unit S08). A Client Component so the files upload as they are chosen and the typed values
  * survive a refusal. The Idempotency-Key and the uploaded document ids live in the form, so a retry sends the very
- * same request. Choosing another order reloads the page with `?po=` to fetch its lines.
+ * same request. Choosing an order fetches its lines in place, so nothing typed or uploaded is lost.
  */
 export function DeliveryNoticeForm({
   idempotencyKey,
@@ -42,7 +45,6 @@ export function DeliveryNoticeForm({
   /** Overridable for tests: the state `useActionState` starts from. */
   initialState?: DeliveryNoticeFormState | undefined;
 }) {
-  const router = useRouter();
   const [state, formAction, pending] = useActionState<DeliveryNoticeFormState, FormData>(
     submitDeliveryNoticeAction,
     initialState ?? { key: idempotencyKey },
@@ -53,6 +55,9 @@ export function DeliveryNoticeForm({
   const [reference, setReference] = useState('');
   const [dispatchedOn, setDispatchedOn] = useState(today);
   const [expectedOn, setExpectedOn] = useState('');
+  const [order, setOrder] = useState(orderId);
+  const [orderLines, setOrderLines] = useState(lines);
+  const [loadingLines, startLoadingLines] = useTransition();
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [slots, setSlots] = useState(1);
   const [documents, setDocuments] = useState<Record<number, string | null>>({});
@@ -65,12 +70,26 @@ export function DeliveryNoticeForm({
 
   const uploading = Object.values(busySlots).some(Boolean);
   const busy = pending || uploading;
-  const documentIds = Object.values(documents).filter((id): id is string => id !== null);
+  const challanId = documents[0] ?? '';
+  const photoIds = Object.entries(documents)
+    .filter(([slot, id]) => slot !== '0' && id !== null)
+    .map(([, id]) => id as string);
+
+  function chooseOrder(id: string) {
+    setOrder(id);
+    setQuantities({});
+    setOrderLines([]);
+    if (id === '') return;
+    startLoadingLines(async () => {
+      setOrderLines(await loadOrderLinesAction(id));
+    });
+  }
 
   return (
     <form noValidate action={formAction} className={`${quotation.form} ${styles.formFrame}`}>
       <input type="hidden" name="idempotencyKey" value={state.key} />
-      <input type="hidden" name="documentIds" value={documentIds.join(',')} />
+      <input type="hidden" name="challanId" value={challanId} />
+      <input type="hidden" name="documentIds" value={photoIds.join(',')} />
 
       {state.error ? (
         <Alert ref={errorRef} tabIndex={-1} tone="error" role="alert">
@@ -82,8 +101,8 @@ export function DeliveryNoticeForm({
         {(control) => (
           <Select
             name="purchaseOrderId"
-            value={orderId}
-            onChange={(e) => router.replace(`?po=${encodeURIComponent(e.target.value)}`)}
+            value={order}
+            onChange={(e) => chooseOrder(e.target.value)}
             {...control}
           >
             <option value="">Choose an order</option>
@@ -160,37 +179,42 @@ export function DeliveryNoticeForm({
         </div>
       ) : null}
 
-      {lines.length > 0 ? (
+      {loadingLines ? (
+        <p className={quotation.liveStatus} role="status">
+          Loading the order lines...
+        </p>
+      ) : null}
+      {orderLines.length > 0 ? (
         <div className={vendorStyles.tableFrame}>
-        <table className={vendorStyles.table}>
-          <caption>What is on the way</caption>
-          <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Ordered</th>
-              <th scope="col">Quantity sent</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.poLineId}>
-                <th scope="row">{l.description}</th>
-                <td>{l.orderedQuantity}</td>
-                <td>
-                  <Input
-                    name={`qty:${l.poLineId}`}
-                    inputMode="decimal"
-                    aria-label={`Quantity sent of ${l.description}`}
-                    value={quantities[l.poLineId] ?? ''}
-                    onChange={(e) =>
-                      setQuantities((q) => ({ ...q, [l.poLineId]: e.target.value }))
-                    }
-                  />
-                </td>
+          <table className={vendorStyles.table}>
+            <caption>What is on the way</caption>
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Ordered</th>
+                <th scope="col">Quantity sent</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {orderLines.map((l) => (
+                <tr key={l.poLineId}>
+                  <th scope="row">{l.description}</th>
+                  <td>{l.orderedQuantity}</td>
+                  <td>
+                    <Input
+                      name={`qty:${l.poLineId}`}
+                      inputMode="decimal"
+                      aria-label={`Quantity sent of ${l.description}`}
+                      value={quantities[l.poLineId] ?? ''}
+                      onChange={(e) =>
+                        setQuantities((q) => ({ ...q, [l.poLineId]: e.target.value }))
+                      }
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : null}
       {fe.lines ? <p role="alert">{fe.lines}</p> : null}
