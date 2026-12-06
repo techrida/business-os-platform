@@ -56,9 +56,12 @@ export function daysInRange(from: string, to: string): number {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS + 1;
 }
 
-/** 400 unless from <= to and the range holds at most CALENDAR_MAX_RANGE_DAYS days. */
+/** 400 unless from <= to, both days convert to BS, and the range holds at most CALENDAR_MAX_RANGE_DAYS days. */
 export function assertRange(from: string, to: string): void {
   if (from > to) throw badRequest('The start date must be on or before the end date');
+  // A day past 9999-12-31 has no YYYY-MM-DD form, so the day loop would never reach `to`; stay inside BS 2000-2090.
+  bsYearOf(from);
+  bsYearOf(to);
   if (daysInRange(from, to) > CALENDAR_MAX_RANGE_DAYS)
     throw badRequest('Choose a range of 400 days or fewer');
 }
