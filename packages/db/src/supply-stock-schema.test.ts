@@ -575,3 +575,84 @@ describe('an item with movements keeps its type, tracking and unit', () => {
     ).resolves.toMatchObject({ rowCount: 1 });
   });
 });
+
+describe('balances and pools equal the sum of movements after a random sequence', () => {
+  it('balances and pools equal the sum of movements after a random sequence', async () => {
+    const w = await newWorld();
+    let s = 42;
+    const next = () => (s = (s * 1103515245 + 12345) % 2147483648);
+    const items = [w.items.a, w.items.b];
+    const places = [w.loc.main, w.loc.shelf];
+    // Whole units and whole paisa, so the expected pool is exact.
+    const onHand = new Map<string, number>();
+    const pool = new Map(items.map((i) => [i, { quantity: 0, paisa: 0 }]));
+    const at = (item: string, loc: string) => onHand.get(`${item}|${loc}`) ?? 0;
+    const add = (item: string, loc: string, q: number) => onHand.set(`${item}|${loc}`, at(item, loc) + q);
+    const npr = (paisa: number) => (paisa / 100).toFixed(2);
+    await inTx(app, w.scope, async (c) => {
+      for (let n = 0; n < 300; n += 1) {
+        const item = items[next() % 2] ?? w.items.a;
+        const loc = places[next() % 2] ?? w.loc.main;
+        const other = loc === w.loc.main ? w.loc.shelf : w.loc.main;
+        const p = pool.get(item) ?? { quantity: 0, paisa: 0 };
+        const kind = next() % 4;
+        if (kind === 1 && at(item, loc) > 0) {
+          const q = 1 + (next() % at(item, loc));
+          const paisa = q === p.quantity ? p.paisa : Math.floor((p.paisa * q) / p.quantity);
+          await insertMovement(w, { item, type: 'delivery', quantity: String(-q), value: npr(-paisa), location: loc }, c);
+          add(item, loc, -q);
+          p.quantity -= q;
+          p.paisa -= paisa;
+        } else if (kind === 2 && at(item, loc) > 0) {
+          const q = 1 + (next() % at(item, loc));
+          const line = randomUUID();
+          await insertMovement(w, { item, type: 'transfer_out', quantity: String(-q), value: '0', location: loc, sourceLine: line }, c);
+          await insertMovement(w, { item, type: 'transfer_in', quantity: String(q), value: '0', location: other, sourceLine: line }, c);
+          add(item, loc, -q);
+          add(item, other, q);
+        } else if (kind === 3 && p.quantity > 0) {
+          const paisa = 1 + (next() % 5000);
+          await insertMovement(w, { item, type: 'revaluation', quantity: '0', value: npr(paisa), location: null }, c);
+          p.paisa += paisa;
+        } else {
+          const q = 1 + (next() % 20);
+          const paisa = q * (100 + (next() % 50000));
+          await insertMovement(w, { item, type: 'receipt', quantity: String(q), value: npr(paisa), location: loc }, c);
+          add(item, loc, q);
+          p.quantity += q;
+          p.paisa += paisa;
+        }
+        pool.set(item, p);
+      }
+    });
+    const query = <T extends Record<string, unknown>>(text: string) =>
+      inTx(app, w.scope, async (c) => (await c.query<T>(text, [w.scope.tenantId])).rows);
+    const balances = await query<{ item_id: string; location_id: string; quantity: string; summed: string }>(
+      `SELECT b.item_id, b.location_id, b.quantity::text,
+              (SELECT coalesce(sum(m.quantity), 0)::numeric(18, 4)::text FROM app.stock_movements m
+               WHERE m.tenant_id = b.tenant_id AND m.organization_id = b.organization_id AND m.item_id = b.item_id
+                 AND m.location_id = b.location_id AND m.batch_id IS NOT DISTINCT FROM b.batch_id
+                 AND m.movement_type <> 'revaluation') AS summed
+       FROM app.stock_balances b WHERE b.tenant_id = $1`,
+    );
+    expect(balances.length).toBeGreaterThan(0);
+    for (const b of balances) {
+      expect(b.quantity, `${b.item_id} at ${b.location_id}`).toBe(b.summed);
+      expect(Number(b.quantity)).toBe(at(b.item_id, b.location_id));
+    }
+    const pools = await query<{ item_id: string; quantity: string; value_npr: string; q: string; v: string }>(
+      `SELECT k.item_id, k.quantity::text, k.value_npr::text,
+              (SELECT sum(m.quantity)::numeric(18, 4)::text FROM app.stock_movements m
+               WHERE m.tenant_id = k.tenant_id AND m.organization_id = k.organization_id AND m.item_id = k.item_id) AS q,
+              (SELECT sum(m.value_npr)::numeric(18, 2)::text FROM app.stock_movements m
+               WHERE m.tenant_id = k.tenant_id AND m.organization_id = k.organization_id AND m.item_id = k.item_id) AS v
+       FROM app.stock_item_costs k WHERE k.tenant_id = $1`,
+    );
+    expect(pools).toHaveLength(2);
+    for (const k of pools) {
+      expect([k.quantity, k.value_npr], k.item_id).toEqual([k.q, k.v]);
+      const expected = pool.get(k.item_id);
+      expect([Number(k.quantity), k.value_npr]).toEqual([expected?.quantity, npr(expected?.paisa ?? 0)]);
+    }
+  });
+});
