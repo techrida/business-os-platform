@@ -3,7 +3,7 @@ import {
   type PayoutStatus,
   type RecordPayoutBody,
 } from '@bos/contracts';
-import { Dec, postedAmount } from '@bos/locale';
+import { Dec, formatKathmandu, postedAmount } from '@bos/locale';
 
 import type { BadgeTone } from '../../../procurement/orders/_lib/model';
 
@@ -14,6 +14,11 @@ export const PAYOUT_STATUS: Record<PayoutStatus, { text: string; tone: BadgeTone
   withdrawn: { text: 'Withdrawn', tone: 'neutral' },
   reversed: { text: 'Reversed', tone: 'warning' },
 };
+
+/** A calendar date such as `paidOn` (`YYYY-MM-DD`, a Kathmandu day) as the screens show dates, e.g. `06 Dec 2026`. */
+export function dayText(day: string): string {
+  return formatKathmandu(new Date(`${day}T12:00:00+05:45`), 'date');
+}
 
 /** The most proof files one payout takes, as the contract allows (`RecordPayoutBodySchema`). */
 export const MAX_PAYOUT_PROOFS = 5;
