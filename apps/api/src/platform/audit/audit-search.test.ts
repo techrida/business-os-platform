@@ -277,3 +277,36 @@ describe('an export writes the CSV newest first and leaves an audit_exports row 
     expect(inserted.map((e) => e.action)).toEqual(['audit_exports.insert']);
   });
 });
+
+describe('an export stops at 50,000 rows and says it was truncated', () => {
+  it('an export stops at 50,000 rows and says it was truncated', { timeout: 300_000 }, async () => {
+    const { scope, users } = await seed(1);
+    const [A] = users as [string];
+    const started = performance.now();
+    for (let from = 1; from <= 50_001; from += 10_000) {
+      const to = Math.min(from + 9_999, 50_001);
+      await withTx(db, scope, systemActor('x-s01-bulk'), (tx) =>
+        tx.execute(
+          sql`SELECT audit.record('bulk.event', 'bulk', g::text, NULL, NULL, NULL) FROM generate_series(${from}::int, ${to}::int) g`,
+        ),
+      );
+    }
+    const seeded = performance.now();
+    const { result, csv } = await exportOf(
+      scope,
+      A,
+      { action: 'bulk.event' },
+      staff(['audit.export'], { userId: A }),
+    );
+    const exported = performance.now();
+    console.log(`I8: seeding 50,001 events took ${Math.round(seeded - started)} ms, the export ${Math.round(exported - seeded)} ms`);
+    expect(result).toMatchObject({ rowCount: 50_000, truncated: true });
+    const parts = csv.split('\r\n');
+    expect(parts).toHaveLength(50_002);
+    expect(parts[1]).toContain('"bulk","50001"');
+    const row = await withTx(db, scope, systemActor('x-s01-test'), (tx) =>
+      tx.execute<{ row_count: number }>(sql`SELECT row_count FROM app.audit_exports WHERE id = ${result.exportId}`),
+      READ_ONLY);
+    expect(row.rows[0]?.row_count).toBe(50_000);
+  });
+});
