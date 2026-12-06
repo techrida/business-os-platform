@@ -58,6 +58,8 @@ function RecordForm({ purchaseOrderId, versionNo, idempotencyKey }: RecordAcknow
   async function upload(file: File): Promise<void> {
     setUploading(true);
     setUploadError(undefined);
+    // A replacement drops the earlier file at once: a failed upload must not leave it ready to record.
+    setProof(null);
     try {
       const res = await fetch(
         `/procurement/orders/${encodeURIComponent(purchaseOrderId)}/acknowledgement-proof`,
