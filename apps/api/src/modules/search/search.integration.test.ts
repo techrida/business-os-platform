@@ -265,3 +265,26 @@ describe('one statement', () => {
     expect(settings).toBeLessThan(queries.indexOf(reads[0]!));
   });
 });
+
+describe('reach and permissions', () => {
+  it('a type the caller cannot read never appears', async () => {
+    acting.grants = new Map<Permission, Scope>([['crm.lead.read', 'all']]);
+    const leadsOnly = await service.search({ q: 'acme', limit: 5 });
+    expect(leadsOnly.groups.map((g) => g.type)).toEqual(['lead']);
+
+    acting.grants = new Map();
+    queries.length = 0;
+    const none = await service.search({ q: 'acme', limit: 5 });
+    expect(none).toEqual({ q: 'acme', groups: [] });
+    expect(queries).toHaveLength(0);
+  });
+
+  it('a record out of reach never appears', async () => {
+    acting.userId = U.s1;
+    acting.grants = new Map<Permission, Scope>([['crm.lead.read', 'own']]);
+    const result = await service.search({ q: 'zenith', limit: 5 });
+    expect(result.groups.map((g) => [g.type, g.hits.map((h) => h.id)])).toEqual([
+      ['lead', [seeded.s1Lead]],
+    ]);
+  });
+});
