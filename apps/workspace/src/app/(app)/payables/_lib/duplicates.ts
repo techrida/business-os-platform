@@ -9,6 +9,9 @@ type Currency = (typeof CURRENCIES)[number];
 const asCurrency = (c: string | null): Currency =>
   (CURRENCIES as readonly string[]).includes(c ?? '') ? (c as Currency) : 'NPR';
 
+/** Said in place of a bill the caller may not open (FR-5): a bill exists, without its details. */
+export const HIDDEN_BILL_NOTICE = 'A vendor bill has arrived. Your roles do not include opening it.';
+
 /** `NPR 1,12,999.00`, or null when the amount is unknown. */
 export function amountText(amount: string | null, currency: string | null): string | null {
   return amount === null ? null : money(amount, asCurrency(currency));
