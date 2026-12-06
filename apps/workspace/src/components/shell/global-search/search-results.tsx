@@ -4,10 +4,15 @@ import type { SearchHit } from '@bos/contracts';
 import Link from 'next/link';
 import { useId } from 'react';
 
-import { sentence } from '@/components/p2/crm/format';
-
 import styles from './global-search.module.css';
 import type { SearchState } from './use-search';
+
+/** `partially_paid` becomes `Partially paid`. The same rule as crm/format.ts `sentence`, which the shell cannot import:
+ * it pulls the contracts root into every page (lint/client-contracts-imports.test.ts). */
+function sentence(key: string): string {
+  const s = key.replace(/_/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 /**
  * The search panel's content: a status line, or the hits grouped by record type with a "See all" link each. With
