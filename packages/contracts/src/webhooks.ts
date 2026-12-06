@@ -17,10 +17,7 @@ export type WebhookDeliveryStatus = (typeof WEBHOOK_DELIVERY_STATUSES)[number];
 
 /** True for a registered event type whose entry has `webhook: true`. */
 export function isSubscribableEventType(type: string): boolean {
-  void isDomainEventType;
-  void domainEvent;
-  void type;
-  throw new Error('not implemented');
+  return isDomainEventType(type) && domainEvent(type).webhook;
 }
 
 const webhookName = z.string().trim().min(1).max(120);
