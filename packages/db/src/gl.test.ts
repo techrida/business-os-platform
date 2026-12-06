@@ -17,12 +17,15 @@
 //
 // Setup mirrors company-accounts-schema.test.ts: migrate as bos_owner, write as bos_app with the tenant and acting
 // entity set per transaction like withTx (the tenant policy refuses a write without bos.tenant_id).
-import { Pool } from 'pg';
+import { randomUUID } from 'node:crypto';
+
+import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
+import { createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const GL_TABLES = [
@@ -33,9 +36,226 @@ const GL_TABLES = [
   'journal_lines',
 ] as const;
 
+const DATE = '2026-11-09';
+
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
+
+interface Scope {
+  tenantId: string;
+  organizationId: string;
+}
+
+interface AccountInput {
+  code: string;
+  type: string;
+  normalSide: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  isPostable: boolean;
+  isControl: boolean;
+  parentId: string | null;
+  status: string;
+}
+
+interface JournalInput {
+  type: string;
+  date: string;
+  generation: number;
+  revision: number;
+  eventId: string | null;
+  fiscalPeriodId: string | null;
+  reversesJournalId: string | null;
+  total: string;
+}
+
+interface LineInput {
+  accountId: string;
+  debit: string;
+  credit: string;
+  date?: string;
+  generation?: number;
+}
+
+const dr = (accountId: string, amount: string): LineInput => ({
+  accountId,
+  debit: amount,
+  credit: '0',
+});
+const cr = (accountId: string, amount: string): LineInput => ({
+  accountId,
+  debit: '0',
+  credit: amount,
+});
+
+/** Runs fn in one transaction on `pool`, with the actor, tenant and acting entity set (like withTx). */
+async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    for (const [key, value] of [
+      ['bos.actor_kind', 'system'],
+      ['bos.actor_id', 'system:gl-test'],
+      ['bos.correlation_id', `gl-test:${randomUUID()}`],
+      ['bos.tenant_id', scope.tenantId],
+      ['bos.organization_id', scope.organizationId],
+    ]) {
+      await c.query('SELECT set_config($1, $2, true)', [key, value]);
+    }
+    const result = await fn(c);
+    await c.query('COMMIT');
+    return result;
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+}
+
+function firstId(result: { rows: { id: string }[] }): string {
+  const id = result.rows[0]?.id;
+  if (id === undefined) throw new Error('no row returned');
+  return id;
+}
+
+async function newScope(): Promise<Scope> {
+  const { tenantId, organizationId } = await createTenantWithEntity(app);
+  return { tenantId, organizationId };
+}
+
+async function insertAccount(scope: Scope, input: Partial<AccountInput> = {}): Promise<string> {
+  const a: AccountInput = {
+    code: `A-${randomUUID().slice(0, 8)}`,
+    type: 'asset',
+    normalSide: 'debit',
+    effectiveFrom: '2026-07-17',
+    effectiveTo: null,
+    isPostable: true,
+    isControl: false,
+    parentId: null,
+    status: 'active',
+    ...input,
+  };
+  return inTx(app, scope, async (c) =>
+    firstId(
+      await c.query<{ id: string }>(
+        `INSERT INTO app.gl_accounts (tenant_id, organization_id, code, name, type, normal_side, effective_from,
+            effective_to, is_postable, is_control, parent_id, status, retired_at)
+          VALUES ($1, $2, $3, 'Test account', $4, $5, $6, $7, $8, $9, $10, $11,
+            CASE WHEN $11 = 'retired' THEN now() END)
+          RETURNING id`,
+        [
+          scope.tenantId,
+          scope.organizationId,
+          a.code,
+          a.type,
+          a.normalSide,
+          a.effectiveFrom,
+          a.effectiveTo,
+          a.isPostable,
+          a.isControl,
+          a.parentId,
+          a.status,
+        ],
+      ),
+    ),
+  );
+}
+
+async function insertEvent(c: PoolClient, scope: Scope): Promise<string> {
+  return firstId(
+    await c.query<{ id: string }>(
+      `INSERT INTO app.posting_events (tenant_id, organization_id, source_type, source_id, event)
+        VALUES ($1, $2, 'tax_invoice', $3, 'invoice_issued') RETURNING id`,
+      [scope.tenantId, scope.organizationId, randomUUID()],
+    ),
+  );
+}
+
+async function insertJournal(
+  c: PoolClient,
+  scope: Scope,
+  input: Partial<JournalInput> = {},
+): Promise<string> {
+  const j: JournalInput = {
+    type: 'system',
+    date: DATE,
+    generation: 1,
+    revision: 1,
+    eventId: null,
+    fiscalPeriodId: null,
+    reversesJournalId: null,
+    total: '100.00',
+    ...input,
+  };
+  const eventId = j.eventId ?? (await insertEvent(c, scope));
+  return firstId(
+    await c.query<{ id: string }>(
+      `INSERT INTO app.journals (tenant_id, organization_id, generation, posting_event_id, revision, fiscal_period_id,
+          accounting_date, document_date, journal_type, reverses_journal_id, source_type, source_id, total_npr)
+        VALUES ($1, $2, $4, $5, $6, $7, $8, $8, $9, $10, 'tax_invoice', $3, $11) RETURNING id`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        randomUUID(),
+        j.generation,
+        eventId,
+        j.revision,
+        j.fiscalPeriodId,
+        j.date,
+        j.type,
+        j.reversesJournalId,
+        j.total,
+      ],
+    ),
+  );
+}
+
+async function insertLine(
+  c: PoolClient,
+  scope: Scope,
+  journalId: string,
+  lineNo: number,
+  line: LineInput,
+  header: { date: string; generation: number },
+): Promise<string> {
+  return firstId(
+    await c.query<{ id: string }>(
+      `INSERT INTO app.journal_lines (tenant_id, organization_id, journal_id, line_no, gl_account_id, debit_npr,
+          credit_npr, currency, amount, fx_rate, accounting_date, generation)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, 'NPR', greatest($6::numeric, $7::numeric, 0), 1, $8, $9) RETURNING id`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        journalId,
+        lineNo,
+        line.accountId,
+        line.debit,
+        line.credit,
+        line.date ?? header.date,
+        line.generation ?? header.generation,
+      ],
+    ),
+  );
+}
+
+/** Header and lines in one transaction; a deferred rule raises at the COMMIT, and inTx rethrows it. */
+async function post(
+  scope: Scope,
+  lines: LineInput[],
+  input: Partial<JournalInput> = {},
+): Promise<string> {
+  const header = { date: input.date ?? DATE, generation: input.generation ?? 1 };
+  return inTx(app, scope, async (c) => {
+    const journal = await insertJournal(c, scope, input);
+    for (const [i, line] of lines.entries()) {
+      await insertLine(c, scope, journal, i + 1, line, header);
+    }
+    return journal;
+  });
+}
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -86,5 +306,23 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       [[...GL_TABLES]],
     );
     expect(rows.map((r) => r.tablename).sort()).toEqual([...GL_TABLES].sort());
+  });
+
+  it('hides a journal of one tenant from another tenant', async () => {
+    const scopeA = await newScope();
+    const a = await insertAccount(scopeA);
+    const b = await insertAccount(scopeA);
+    const journal = await post(scopeA, [dr(a, '100.00'), cr(b, '100.00')]);
+    const scopeB = await newScope();
+    const count = (scope: Scope) =>
+      inTx(app, scope, async (c) => {
+        const { rows } = await c.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM app.journals WHERE id = $1',
+          [journal],
+        );
+        return rows[0]?.n;
+      });
+    expect(await count(scopeB)).toBe(0);
+    expect(await count(scopeA)).toBe(1);
   });
 });
