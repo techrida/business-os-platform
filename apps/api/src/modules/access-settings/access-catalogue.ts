@@ -694,7 +694,11 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'people.retention.manage',
     ],
   },
-  { key: 'people_calendar', label: 'Work calendar', permissions: ['calendar.read', 'calendar.manage'] },
+  {
+    key: 'people_calendar',
+    label: 'Work calendar',
+    permissions: ['calendar.read', 'calendar.manage'],
+  },
   {
     key: 'people_leave',
     label: 'Leave',
@@ -709,7 +713,12 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
   {
     key: 'people_expenses',
     label: 'Expenses',
-    permissions: ['expense.read', 'expense.claim', 'expense.config.manage', 'expense.advance.recover'],
+    permissions: [
+      'expense.read',
+      'expense.claim',
+      'expense.config.manage',
+      'expense.advance.recover',
+    ],
   },
   {
     key: 'people_attendance',
@@ -1277,7 +1286,13 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   perm('employee.read', 'See employee records', 'record', RECORD_NO_DEPT, []),
   perm('employee.write', 'Create and edit employee records', 'onOff', ON_OFF_STAFF, []),
   perm('employee.personal.read', 'See personal details of employees', 'record', RECORD_NO_DEPT, []),
-  perm('employee.personal.write', 'Edit personal details of employees', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'employee.personal.write',
+    'Edit personal details of employees',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+  ),
   perm(
     'employee.identifier.read',
     'See identity numbers in full',
@@ -1305,7 +1320,13 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     'Reveals private data of other employees.',
   ),
   perm('employee.document.write', 'Add and remove employee documents', 'onOff', ON_OFF_STAFF, []),
-  perm('people.structure.manage', 'Manage positions and reporting lines', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'people.structure.manage',
+    'Manage positions and reporting lines',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
   perm('calendar.read', 'See working days and holidays', 'onOff', ON_OFF_STAFF, []),
   perm('calendar.manage', 'Manage weekends and holidays', 'onOff', ON_OFF_STAFF, []),
   perm('leave.read', 'See leave requests and balances', 'record', RECORD_NO_DEPT, []),
@@ -1337,7 +1358,13 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   ),
   perm('attendance.raw.read', 'See device punches and imports', 'onOff', ON_OFF_STAFF, []),
   perm('attendance.import', 'Import attendance files', 'onOff', ON_OFF_STAFF, []),
-  perm('attendance.config.manage', 'Manage devices, shifts and check-in rules', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'attendance.config.manage',
+    'Manage devices, shifts and check-in rules',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
   perm('attendance.period.lock', 'Lock attendance periods', 'onOff', ON_OFF_STAFF, []),
   perm('performance.read', 'See performance reviews', 'record', RECORD_NO_DEPT, []),
   perm('performance.respond', 'Write own review parts', 'record', RECORD_NO_DEPT, []),
@@ -1817,7 +1844,12 @@ export const EXPENSE_CLAIM_WORKFLOW_SPEC: WorkflowSpec = {
   documentType: EXPENSE_CLAIM_DOCUMENT_TYPE,
   steps: [
     PEOPLE_LINE_MANAGER_STEP,
-    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'The Accountant checks the receipts' },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the receipts',
+    },
     { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the payable' },
   ],
   rules: PEOPLE_EXPENSE_BAND_RULES,
@@ -1830,7 +1862,12 @@ export const TRAVEL_ADVANCE_WORKFLOW_SPEC: WorkflowSpec = {
   documentType: TRAVEL_ADVANCE_DOCUMENT_TYPE,
   steps: [
     PEOPLE_LINE_MANAGER_STEP,
-    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'The Accountant checks the request' },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the request',
+    },
     { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the advance' },
   ],
   rules: PEOPLE_EXPENSE_BAND_RULES,

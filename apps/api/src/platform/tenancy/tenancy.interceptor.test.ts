@@ -450,7 +450,12 @@ describe('TenancyInterceptor', () => {
     const staff = await run(interceptor, auth({ [ZIT_ORG]: roles }), Routes, Routes.prototype.me);
     expect(staff.bound.roles).toEqual(['hr']);
 
-    const portal = await run(buildFor(CUSTOMER), auth({ [ZIT_ORG]: roles }), Routes, Routes.prototype.me);
+    const portal = await run(
+      buildFor(CUSTOMER),
+      auth({ [ZIT_ORG]: roles }),
+      Routes,
+      Routes.prototype.me,
+    );
     expect(portal.bound.roles).toEqual([]);
   });
 

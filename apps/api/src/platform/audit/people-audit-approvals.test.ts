@@ -80,7 +80,10 @@ function event(entityType: string, after: unknown, entityId: string = randomUUID
   };
 }
 
-const scopeOf = (t: TenantWithEntity): TxScope => ({ tenantId: t.tenantId, organizationId: t.organizationId });
+const scopeOf = (t: TenantWithEntity): TxScope => ({
+  tenantId: t.tenantId,
+  organizationId: t.organizationId,
+});
 
 beforeAll(async () => {
   testDb = await createTestDatabase();

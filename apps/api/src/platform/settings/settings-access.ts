@@ -26,10 +26,16 @@ export const FINANCE_SETTINGS_EDITORS: readonly Permission[] = ['settings.financ
 export const ADMIN_SETTINGS_EDITORS: readonly Permission[] = [ADMIN];
 
 /** P7 People (H01): who may change the People retention periods. */
-export const PEOPLE_RETENTION_SETTINGS_EDITORS: readonly Permission[] = ['people.retention.manage', ADMIN];
+export const PEOPLE_RETENTION_SETTINGS_EDITORS: readonly Permission[] = [
+  'people.retention.manage',
+  ADMIN,
+];
 
 /** P7 People (H01): who may change the check-in policy and consent text. */
-export const ATTENDANCE_SETTINGS_EDITORS: readonly Permission[] = ['attendance.config.manage', ADMIN];
+export const ATTENDANCE_SETTINGS_EDITORS: readonly Permission[] = [
+  'attendance.config.manage',
+  ADMIN,
+];
 
 /** P7 People (H01): who may change the expense bands and advance rules. */
 export const EXPENSE_SETTINGS_EDITORS: readonly Permission[] = ['expense.config.manage', ADMIN];
