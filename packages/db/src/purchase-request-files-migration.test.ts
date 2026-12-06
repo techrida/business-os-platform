@@ -118,7 +118,7 @@ async function insertAttachment(
 /** The SQLSTATE and constraint a write is refused with. */
 async function refusal(
   fn: () => Promise<unknown>,
-): Promise<{ code?: string; constraint?: string }> {
+): Promise<{ code: string | undefined; constraint: string | undefined }> {
   try {
     await fn();
   } catch (error) {
