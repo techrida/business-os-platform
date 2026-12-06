@@ -36,4 +36,9 @@ describe('resolveTenantScope', () => {
     });
     expect(decision).toEqual({ kind: 'tenant', tenantId: TENANT_A });
   });
+
+  it('a request with no identity is missing', () => {
+    const decision = runWithRequestStore('corr-s3', () => resolveTenantScope());
+    expect(decision).toEqual({ kind: 'missing' });
+  });
 });
