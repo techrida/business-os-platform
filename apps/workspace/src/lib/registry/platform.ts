@@ -28,7 +28,7 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     icon: 'mail',
     description: 'Where problems are reported and which alerts are on.',
     permission: 'admin.alerts.write',
-    ready: false,
+    ready: true,
     group: 'organisation',
     order: 70,
   },
