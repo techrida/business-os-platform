@@ -452,11 +452,19 @@ describe('getSession token refresh', () => {
     vi.mocked(refreshTokens).mockImplementation(async () => {
       // A concurrent request slides the record while the tokens are being exchanged.
       const record = { ...(await stored(id)), lastSeenAt: T0_SECONDS + 600 };
-      await redis.set(keyFor(id), sealSessionValue(JSON.stringify(record), keyFor(id), RING), 'EX', 3000);
+      await redis.set(
+        keyFor(id),
+        sealSessionValue(JSON.stringify(record), keyFor(id), RING),
+        'EX',
+        3000,
+      );
       return { accessToken: 'access-2', accessExp: FAR_FUTURE };
     });
     await getSession({ slide: false });
-    expect(await stored(id)).toMatchObject({ accessToken: 'access-2', lastSeenAt: T0_SECONDS + 600 });
+    expect(await stored(id)).toMatchObject({
+      accessToken: 'access-2',
+      lastSeenAt: T0_SECONDS + 600,
+    });
   });
 });
 
@@ -542,10 +550,10 @@ describe('getSession when Valkey errors', () => {
     const realEval = redis.eval.bind(redis) as unknown as (...args: unknown[]) => Promise<unknown>;
     let writes = 0;
     // The lock and its release go through; the first write of the refreshed record drops.
-    vi.spyOn(redis, 'eval').mockImplementation((async (...args: unknown[]) => {
+    vi.spyOn(redis, 'eval').mockImplementation(async (...args: unknown[]) => {
       if (args[2] === keyFor(id) && writes++ === 0) throw new Error('Connection is closed.');
       return realEval(...args);
-    }) as unknown as typeof redis.eval);
+    });
 
     await expect(getSession()).resolves.toMatchObject({ id, accessToken: 'access-2' });
     vi.mocked(redis.eval).mockRestore();
@@ -814,7 +822,9 @@ describe('sessions at rest', () => {
       expect(key).not.toContain(id.slice(0, 8));
     }
     // The index key is built from the user id alone.
-    expect([...new Set(keys.filter((key) => key.startsWith('bos:')))]).toEqual(['bos:sessions:user-1']);
+    expect([...new Set(keys.filter((key) => key.startsWith('bos:')))]).toEqual([
+      'bos:sessions:user-1',
+    ]);
     const members = await redis.smembers('bos:sessions:user-1');
     expect(members).toHaveLength(1);
     for (const member of members) {

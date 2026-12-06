@@ -319,13 +319,18 @@ async function indexSession(client: Redis, sub: string, ref: string): Promise<vo
     await client.sadd(key, `${prefix}${ref}`);
     await client.expire(key, ABSOLUTE_SECONDS);
   } catch (err) {
-    console.warn(JSON.stringify({ event: 'session.index_write_failed', category: errorCategory(err) }));
+    console.warn(
+      JSON.stringify({ event: 'session.index_write_failed', category: errorCategory(err) }),
+    );
   }
 }
 
 /** Stores a new session and returns its id. The caller sets the cookie with `setSessionCookie`. */
 export async function createSession(
-  data: Omit<StoredSession, 'createdAt' | 'lastSeenAt' | 'signOutMark' | 'app' | 'ip' | 'userAgent'>,
+  data: Omit<
+    StoredSession,
+    'createdAt' | 'lastSeenAt' | 'signOutMark' | 'app' | 'ip' | 'userAgent'
+  >,
   seen: { ip?: string | null; userAgent?: string | null } = {},
 ): Promise<string> {
   const id = randomBytes(32).toString('base64url');
@@ -546,7 +551,10 @@ async function signedOutSince(
   try {
     const client = await whenReady(getRedis(), MARK_READ_DEADLINE_MS);
     [mark, revoked] = await withDeadline(
-      Promise.all([client.get(signOutMarkKey(record.sub)), client.get(sessionRevokeKey(hashId(id)))]),
+      Promise.all([
+        client.get(signOutMarkKey(record.sub)),
+        client.get(sessionRevokeKey(hashId(id))),
+      ]),
       MARK_READ_DEADLINE_MS,
     );
   } catch (err) {
