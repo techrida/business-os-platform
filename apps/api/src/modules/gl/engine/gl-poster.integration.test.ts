@@ -30,7 +30,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CoreConfig } from '../../../platform/config/config';
 import type { Db } from '../../../platform/db/db.module';
 import { TenantRunner } from '../../../platform/db/tenant-run';
-import { type Actor, systemActor, type TxScope, withTx } from '../../../platform/db/tx';
+import {
+  type Actor,
+  type DbTransaction,
+  systemActor,
+  type TxScope,
+  withTx,
+} from '../../../platform/db/tx';
 import { UserDirectory } from '../../../platform/authz/user-directory';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
@@ -1338,8 +1344,7 @@ describe('an engine fault stays a worker error', () => {
 });
 
 describe('a late refusal keeps a newer diagnosis', () => {
-  it('a refusal recorded after a newer open exception leaves that exception as it is', async () => {
-    const w = await newWorld();
+  async function refusedEvent(w: World): Promise<string> {
     await seedRuleSet(w, [
       STANDARD_RULES[0]!,
       { ...roleRule(C2, 1, 'credit', 'revenue_services'), carryDimensions: ['projectId'] },
@@ -1347,9 +1352,13 @@ describe('a late refusal keeps a newer diagnosis', () => {
     ]);
     const event = testEvent(w);
     event.components[1] = { ...event.components[1]!, dims: { projectId: randomUUID() } };
-    const eventId = await recordV2(w, event);
-    // Another poster's diagnosis, written after this attempt starts.
-    const later = new Date(Date.now() + 60 * 60_000);
+    return recordV2(w, event);
+  }
+
+  it('a refusal replaces a diagnosis the attempt saw under the event lock, however late it is dated', async () => {
+    const w = await newWorld();
+    const eventId = await refusedEvent(w);
+    // An earlier poster's diagnosis, dated after this attempt starts but written before it took the event lock.
     await seedTx(w, (tx) =>
       tx.insert(postingExceptions).values({
         ...w.scope,
@@ -1357,10 +1366,38 @@ describe('a late refusal keeps a newer diagnosis', () => {
         generation: 1,
         code: 'PERIOD_CLOSED',
         detail: { periodName: 'Bhadra 2083' },
-        updatedAt: later,
+        updatedAt: new Date(Date.now() + 60 * 60_000),
       }),
     );
     expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    const [x, ...more] = await exceptionsOf(w, eventId);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({ code: 'POSTING_REFUSED_BY_DATABASE', attempts: 2 });
+  });
+
+  it('a diagnosis written between the rollback and the recording stays as it is', async () => {
+    const w = await newWorld();
+    const eventId = await refusedEvent(w);
+    const target = poster as unknown as {
+      refusedInTx: (tx: DbTransaction, ...rest: unknown[]) => Promise<string>;
+    };
+    const original = target.refusedInTx.bind(poster);
+    const spy = vi.spyOn(target, 'refusedInTx').mockImplementationOnce(async (tx, ...rest) => {
+      // Another poster's diagnosis lands after this attempt rolled back.
+      await tx.insert(postingExceptions).values({
+        ...w.scope,
+        postingEventId: eventId,
+        generation: 1,
+        code: 'PERIOD_CLOSED',
+        detail: { periodName: 'Bhadra 2083' },
+      });
+      return original(tx, ...rest);
+    });
+    try {
+      expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    } finally {
+      spy.mockRestore();
+    }
     const [x, ...more] = await exceptionsOf(w, eventId);
     expect(more).toEqual([]);
     expect(x).toMatchObject({
