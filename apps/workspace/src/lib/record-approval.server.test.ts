@@ -56,9 +56,21 @@ describe('loadRecordApproval reads the request and decides whose turn it is', ()
   });
 
   it.each<[string, unknown, () => void]>([
-    ['the Inbox does not hold it', pending, () => mocks.getInbox.mockResolvedValue([{ requestId: 'r-2' }])],
-    ['the Inbox read is refused', pending, () => mocks.getInbox.mockRejectedValue(new ApiError(403, 'no'))],
-    ['the request is decided', approved, () => mocks.getInbox.mockResolvedValue([{ requestId: 'r-1' }])],
+    [
+      'the Inbox does not hold it',
+      pending,
+      () => mocks.getInbox.mockResolvedValue([{ requestId: 'r-2' }]),
+    ],
+    [
+      'the Inbox read is refused',
+      pending,
+      () => mocks.getInbox.mockRejectedValue(new ApiError(403, 'no')),
+    ],
+    [
+      'the request is decided',
+      approved,
+      () => mocks.getInbox.mockResolvedValue([{ requestId: 'r-1' }]),
+    ],
   ])('does not let the reader decide when %s', async (_name, approval, arrange) => {
     mocks.getApprovalRequest.mockResolvedValue(approval);
     arrange();

@@ -24,7 +24,10 @@ describe('the five Platform approval types have their labels and chips, and the 
   });
 
   it('lists them in the Inbox document-type filter', () => {
-    expect(DOCUMENT_TYPE_OPTIONS).toContainEqual({ value: 'project_budget', label: 'Project budget' });
+    expect(DOCUMENT_TYPE_OPTIONS).toContainEqual({
+      value: 'project_budget',
+      label: 'Project budget',
+    });
     expect(DOCUMENT_TYPE_OPTIONS).toContainEqual({ value: 'timesheet_entry', label: 'Timesheet' });
   });
 });

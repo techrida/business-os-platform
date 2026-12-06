@@ -27,9 +27,7 @@ async function mount(url: string, selected: string[] = []) {
 }
 
 const button = (label: string) =>
-  Array.from(mounted.container.querySelectorAll('button')).find(
-    (b) => b.textContent === label,
-  )!;
+  Array.from(mounted.container.querySelectorAll('button')).find((b) => b.textContent === label)!;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -43,11 +41,9 @@ afterEach(async () => {
 describe('InboxTypeChips filters through the URL and marks the chosen chip', () => {
   it('draws All and one button per chip, All pressed when nothing is chosen', async () => {
     await mount('q=fuel&rows=50&page=2&decided=approve');
-    expect(Array.from(mounted.container.querySelectorAll('button')).map((b) => b.textContent)).toEqual([
-      'All 4',
-      'Purchases 3',
-      'Memos 1',
-    ]);
+    expect(
+      Array.from(mounted.container.querySelectorAll('button')).map((b) => b.textContent),
+    ).toEqual(['All 4', 'Purchases 3', 'Memos 1']);
     expect(button('All 4').getAttribute('aria-pressed')).toBe('true');
     expect(button('Purchases 3').getAttribute('aria-pressed')).toBe('false');
   });

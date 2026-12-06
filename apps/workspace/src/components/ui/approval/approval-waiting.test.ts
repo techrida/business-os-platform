@@ -46,7 +46,15 @@ describe('waitingOn names the one active step', () => {
     ],
     [
       'active step whose assignee the read did not name',
-      [step({ seq: 1, kind: 'role', roleKey: 'accountant', status: 'active', assigneeUserId: STRANGER })],
+      [
+        step({
+          seq: 1,
+          kind: 'role',
+          roleKey: 'accountant',
+          status: 'active',
+          assigneeUserId: STRANGER,
+        }),
+      ],
       people,
       ': step 1 of 1, Approver name unavailable',
     ],
