@@ -43,6 +43,7 @@ import {
   PERSONAS,
   PROJECT_NAME,
   PROJECT_ROLES,
+  demoEntriesToKeep,
   generatePassword,
   passwordsFromFile,
   personaOrgKey,
@@ -615,6 +616,7 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
     });
     personaState.set(persona.key, { userId: user.id, orgId, hasTotp: false });
   }
+  entries.push(...demoEntriesToKeep(personasText, new Set(seedPersonas.map((p) => p.key))));
   if (await files.write('personas.json', renderPersonasFile(entries))) {
     changed('wrote .dev/personas.json');
   }
