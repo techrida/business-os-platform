@@ -47,20 +47,44 @@ export interface PrivacyMatrixRow<W extends PrivacyWorld> {
 }
 
 export function privacyGrants(viewer: PrivacyViewer): Map<string, 'own' | 'all'> {
-  void viewer;
-  throw new Error('not implemented');
+  const role = PRIVACY_VIEWER_ROLES[viewer];
+  const grants = new Map<string, 'own' | 'all'>(Object.entries(DEFAULT_ROLE_PERMISSIONS[role]));
+  for (const [permission, scope] of Object.entries(PEOPLE_PROPOSED_GRANTS[role] ?? {})) {
+    grants.set(permission, scope);
+  }
+  return grants;
 }
 
 export function privacyPrincipal(world: PrivacyWorld, viewer: PrivacyViewer): Principal {
-  void [world, viewer];
-  throw new Error('not implemented');
+  return {
+    userId: world.userIds[viewer],
+    zitadelUserId: `z-${viewer}`,
+    ...world.scope,
+    orgKind: 'staff',
+    partyId: null,
+    idpOrgId: 'unused',
+    roles: [PRIVACY_VIEWER_ROLES[viewer]],
+    departmentId: null,
+    status: 'active',
+    grants: privacyGrants(viewer),
+  } satisfies Principal;
 }
 
 export function definePrivacyRows<W extends PrivacyWorld>(
   rows: readonly PrivacyMatrixRow<W>[],
 ): readonly PrivacyMatrixRow<W>[] {
-  void rows;
-  throw new Error('not implemented');
+  const seen = new Set<string>();
+  const viewers: ReadonlySet<string> = new Set(PRIVACY_VIEWERS);
+  for (const { data, expect: expected } of rows) {
+    if (seen.has(data)) throw new Error(`privacy row listed twice: ${data}`);
+    seen.add(data);
+    const keys = Object.keys(expected);
+    if (keys.length === 0) throw new Error(`privacy row has no expectation: ${data}`);
+    for (const key of keys) {
+      if (!viewers.has(key)) throw new Error(`unknown viewer ${key} in ${data}`);
+    }
+  }
+  return rows;
 }
 
 export function runPrivacyMatrix<W extends PrivacyWorld>(
@@ -68,6 +92,17 @@ export function runPrivacyMatrix<W extends PrivacyWorld>(
   world: () => W,
   rows: readonly PrivacyMatrixRow<W>[],
 ): void {
-  void [title, world, rows, describe, expect, it];
-  throw new Error('not implemented');
+  // `world` is a function: the world is built in beforeAll, after the tests are registered.
+  describe(title, () => {
+    for (const row of rows) {
+      for (const viewer of PRIVACY_VIEWERS) {
+        const outcome = row.expect[viewer];
+        if (outcome === undefined) continue;
+        it(`${row.data}: ${viewer} ${outcome}`, async () => {
+          const w = world();
+          expect(await row.probe(w, viewer, privacyPrincipal(w, viewer))).toBe(outcome);
+        });
+      }
+    }
+  });
 }
