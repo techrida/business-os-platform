@@ -1,0 +1,142 @@
+// The People and payroll deny filter on the audit trail (P7, H01; P7-PLAN 5e, ruling 19). A row whose record type is
+// in PEOPLE_AUDIT_RECORD_TYPES leaves only for a caller its rule allows; a type with no rule leaves for nobody.
+// H01 allows only a grant at scope `all`; H04 adds the own and team reach; X-S01 calls this on every audit read.
+import {
+  PEOPLE_AUDIT_RECORD_TYPES as PEOPLE_AUDIT_RECORD_TYPE_LIST,
+  type AuditEventDto,
+  type Permission,
+} from '@bos/contracts';
+
+import type { Principal } from '../authz/principal';
+
+export interface PeopleAuditRule {
+  /** Read permission whose `all` grant shows the event. */
+  readPermission: Permission;
+  /** Column of the audited row that holds the employee id, used from H04 for the own and team reach. */
+  employeeColumn?: string;
+  /**
+   * When set, the rule covers only rows where a present image of the audited row (`before` or `after`) has `column` equal to `value`;
+   * other rows of the type are not People rows and pass unchanged. Used by F16.
+   */
+  rowTest?: { column: string; value: string };
+}
+
+/** Key: the audit entity type (the bare table name) or an approval document type. */
+export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<string, PeopleAuditRule>([
+  ['employees', { readPermission: 'employee.read', employeeColumn: 'id' }],
+  ['employee_identifiers', { readPermission: 'employee.identifier.read', employeeColumn: 'employee_id' }],
+  ['employee_bank_accounts', { readPermission: 'employee.bank.read', employeeColumn: 'employee_id' }],
+  ['positions', { readPermission: 'employee.directory.read' }],
+  ['employee_position_assignments', { readPermission: 'employee.read', employeeColumn: 'employee_id' }],
+  ['employee_manager_assignments', { readPermission: 'employee.read', employeeColumn: 'employee_id' }],
+  ['retention_runs', { readPermission: 'people.retention.manage' }],
+  ['employee_document_types', { readPermission: 'employee.document.read' }],
+  ['employee_documents', { readPermission: 'employee.document.restricted.read' }],
+  ['work_calendars', { readPermission: 'calendar.read' }],
+  ['work_calendar_weekend_rules', { readPermission: 'calendar.read' }],
+  ['holidays', { readPermission: 'calendar.read' }],
+  ['holiday_years', { readPermission: 'calendar.read' }],
+  ['leave_types', { readPermission: 'leave.read' }],
+  ['leave_type_policies', { readPermission: 'leave.read' }],
+  ['leave_years', { readPermission: 'leave.read' }],
+  ['leave_accrual_runs', { readPermission: 'leave.read' }],
+  ['leave_balance_entries', { readPermission: 'leave.sensitive.read', employeeColumn: 'employee_id' }],
+  ['leave_requests', { readPermission: 'leave.sensitive.read', employeeColumn: 'employee_id' }],
+  ['expense_categories', { readPermission: 'expense.read' }],
+  ['expense_policy_limits', { readPermission: 'expense.read' }],
+  ['expense_claims', { readPermission: 'expense.read', employeeColumn: 'employee_id' }],
+  ['travel_advances', { readPermission: 'expense.read', employeeColumn: 'employee_id' }],
+  ['expense_payment_handoffs', { readPermission: 'expense.read', employeeColumn: 'employee_id' }],
+  ['expense_claim_lines', { readPermission: 'expense.read' }],
+  ['expense_claim_receipts', { readPermission: 'expense.read' }],
+  ['advance_ledger_entries', { readPermission: 'expense.read' }],
+  ['attendance_devices', { readPermission: 'attendance.raw.read' }],
+  ['attendance_device_users', { readPermission: 'attendance.raw.read' }],
+  ['attendance_import_batches', { readPermission: 'attendance.raw.read' }],
+  ['attendance_import_errors', { readPermission: 'attendance.raw.read' }],
+  ['attendance_consents', { readPermission: 'attendance.location.read', employeeColumn: 'employee_id' }],
+  ['attendance_checkins', { readPermission: 'attendance.location.read', employeeColumn: 'employee_id' }],
+  ['shifts', { readPermission: 'attendance.read' }],
+  ['shift_assignments', { readPermission: 'attendance.read' }],
+  ['attendance_days', { readPermission: 'attendance.read', employeeColumn: 'employee_id' }],
+  ['attendance_corrections', { readPermission: 'attendance.read', employeeColumn: 'employee_id' }],
+  ['attendance_periods', { readPermission: 'attendance.read' }],
+  ['payroll_manual_inputs', { readPermission: 'payroll_input.read' }],
+  ['payroll_input_registers', { readPermission: 'payroll_input.read' }],
+  ['payroll_input_lines', { readPermission: 'payroll_input.read' }],
+  ['payroll_input_exceptions', { readPermission: 'payroll_input.read' }],
+  ['performance_templates', { readPermission: 'performance.manage' }],
+  ['performance_template_versions', { readPermission: 'performance.manage' }],
+  ['performance_cycles', { readPermission: 'performance.manage' }],
+  ['performance_cycle_participants', { readPermission: 'performance.manage' }],
+  ['performance_reviews', { readPermission: 'performance.read' }],
+  ['performance_review_parts', { readPermission: 'performance.read' }],
+  ['performance_goals', { readPermission: 'performance.read' }],
+  ['leave_request', { readPermission: 'leave.sensitive.read' }],
+  ['attendance_correction', { readPermission: 'attendance.read' }],
+  ['expense_claim', { readPermission: 'expense.read' }],
+  ['travel_advance', { readPermission: 'expense.read' }],
+  ['payroll_period_reopen', { readPermission: 'payroll_input.read' }],
+]);
+
+/** Every People and payroll record type (packages/contracts/src/people/access.ts). */
+export const PEOPLE_AUDIT_RECORD_TYPES: ReadonlySet<string> = new Set(PEOPLE_AUDIT_RECORD_TYPE_LIST);
+
+/**
+ * Approval request id -> that request's `document_type`, for the approval rows of one page whose own image does not
+ * name the document type (RESOLUTIONS-R3 R-13). Loaded by loadApprovalDocumentTypes (people-audit-approvals.ts).
+ */
+export type ApprovalDocumentTypes = ReadonlyMap<string, string>;
+
+/** No lookup done: every approval row that needs one is withheld (fail closed). */
+export const NO_APPROVAL_DOCUMENT_TYPES: ApprovalDocumentTypes = new Map<string, string>();
+
+/**
+ * Audit entity types whose row names its approval request but not the document type: the trigger rows of
+ * app.approval_steps and app.approval_actions (`request_id` in the image, 0006_approvals.sql:256-258) and the
+ * service events of ApprovalsService (`approval_request`, the request id in `entityId`, requests.service.ts:533).
+ */
+export const APPROVAL_LINKED_ENTITY_TYPES: ReadonlySet<string> = new Set([
+  'approval_steps',
+  'approval_actions',
+  'approval_request',
+]);
+
+/** The distinct approval request ids that the approval-linked events of `items` name in any present image, sorted. */
+export function approvalRequestIdsOf(
+  _items: readonly Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>[],
+): string[] {
+  throw new Error('not implemented');
+}
+
+/**
+ * The record types of an event, one per present image (distinct): an approval request's document type (from each of
+ * its own images, or for an approval-linked row from `approvalTypes` by each image's request id), else the entity type.
+ * `undefined` when a present side cannot be classified: the event is then withheld from everyone (R3B-A06).
+ */
+export function peopleRecordTypesOf(
+  _event: Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>,
+  _approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+): readonly string[] | undefined {
+  throw new Error('not implemented');
+}
+
+/** The filter with its rules and set passed in, so a test can use its own. */
+export function eventsVisibleUnder<E extends AuditEventDto>(
+  _rules: ReadonlyMap<string, PeopleAuditRule>,
+  _recordTypes: ReadonlySet<string>,
+  _principal: Principal | undefined,
+  _items: readonly E[],
+  _approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+): E[] {
+  throw new Error('not implemented');
+}
+
+/** A page of events as `principal` may see it. Rows are removed, so a page can be shorter than the limit asked. */
+export function peopleEventsVisibleTo<E extends AuditEventDto>(
+  _principal: Principal | undefined,
+  _items: readonly E[],
+  _approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+): E[] {
+  throw new Error('not implemented');
+}
