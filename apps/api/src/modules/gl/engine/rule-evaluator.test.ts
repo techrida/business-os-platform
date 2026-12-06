@@ -301,3 +301,17 @@ describe('memo text', () => {
     expect(renderMemo('  ', e, { key: 'expense', amount: '1.00', amountNpr: '1.00' })).toBeNull();
   });
 });
+
+describe('exception words for database refusals', () => {
+  it('a database refusal names the constraint, or the error state when there is none', () => {
+    expect(
+      exceptionReason('POSTING_REFUSED_BY_DATABASE', {
+        sqlState: '23503',
+        constraint: 'journal_lines_project_fk',
+      }),
+    ).toBe('The database refused the journal (journal_lines_project_fk)');
+    expect(exceptionReason('POSTING_REFUSED_BY_DATABASE', { sqlState: '22003' })).toBe(
+      'The database refused the journal (22003)',
+    );
+  });
+});
