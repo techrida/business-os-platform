@@ -1,4 +1,6 @@
 // Record builder of the cross-tenant suite for the warehouse routes (unit S21).
+import { randomUUID } from 'node:crypto';
+
 import { inBuilderTx, type CrossTenantBuilder } from '../../../testing/cross-tenant/builder';
 
 export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
@@ -7,10 +9,12 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
     build: (ctx) =>
       inBuilderTx(ctx, ctx.tenantA, async (client) => {
         const scope = [ctx.tenantA.tenantId, ctx.tenantA.organizationId];
+        // The suite builds more than once in tenant A, and the code is unique per entity.
+        const code = `XT${randomUUID().slice(0, 8).toUpperCase()}`;
         const warehouse = await client.query<{ id: string }>(
           `INSERT INTO app.warehouses (tenant_id, organization_id, code, name)
-           VALUES ($1, $2, 'XT', 'Cross tenant') RETURNING id`,
-          scope,
+           VALUES ($1, $2, $3, 'Cross tenant') RETURNING id`,
+          [...scope, code],
         );
         const id = warehouse.rows[0]!.id;
         const location = await client.query<{ id: string }>(
