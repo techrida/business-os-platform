@@ -70,6 +70,7 @@ import { ContractDraftingService } from '../contract-drafting.service';
 import { ContractSubmitService } from '../contract-submit.service';
 import { ContractsService } from '../contracts.service';
 import { ContractApprovalService } from './contract-approval.service';
+import { RecordEditors } from '../../../platform/sod/record-editors';
 import { CONTRACT_VERSION_DOCUMENT_TYPE, ContractVersionSubject } from './contract-version.subject';
 import { CONTRACT_VERSION_WORKFLOW_SPEC } from '../../../../../../tools/seed-zitadel/src/workflow-specs';
 
@@ -757,5 +758,35 @@ describe('contract approval: decisions', () => {
       [f.tenantId, `approval:${requestId}:decided`],
     );
     expect(rows.map((r) => r.link)).toEqual([`/contracts/${contract.id}`]);
+  });
+});
+
+describe('contract approval: editors', () => {
+  it('I5 the person who edited the clauses cannot approve', async () => {
+    const draft = await fixedPriceContract();
+    // M1 holds contract.draft in scope and edits the owner's clauses; the owner submits.
+    as(U.m1, 'management');
+    const edited = await editClauses(draft, oneBodyChanged(draft));
+    as(f.ownerUserId, 'sales');
+    const submitted = await submit(edited);
+    const requestId = submitted.currentVersion.approvalRequestId!;
+
+    const refused = await refusal(act(U.m1, 'management', requestId, 'approve'));
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ reason: 'separation_of_duties' });
+
+    await act(U.m2, 'management', requestId, 'approve');
+    const [request] = await requestsOf(draft.currentVersion.id);
+    expect(request!.status).toBe('approved');
+  });
+
+  it('I13 saving clauses records the editor', async () => {
+    const draft = await fixedPriceContract();
+    as(U.m1, 'management');
+    await editClauses(draft, oneBodyChanged(draft));
+    const editors = await withTx(db, scopeA, systemActor('test'), async (tx) =>
+      RecordEditors.userIds(tx, scopeA, 'contract_version', draft.currentVersion.id),
+    );
+    expect(editors).toContain(U.m1);
   });
 });
