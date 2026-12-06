@@ -159,7 +159,7 @@ function move(itemId: string, serialIds: string[], from: StockPlace, to: StockPl
   );
 }
 
-interface UnitRow {
+type UnitRow = {
   id: string;
   serial_no: string;
   status: string;
@@ -169,7 +169,7 @@ interface UnitRow {
   customer_party_id: string | null;
   sales_order_id: string | null;
   customer_warranty_until: string | null;
-}
+};
 
 async function units(itemId: string): Promise<UnitRow[]> {
   return run(async (tx) => {
@@ -196,12 +196,12 @@ async function unit(id: string): Promise<UnitRow> {
   });
 }
 
-interface EventRow {
+type EventRow = {
   from_status: string | null;
   to_status: string;
   document_type: string;
   movement_id: string | null;
-}
+};
 
 async function events(serialId: string): Promise<EventRow[]> {
   return run(async (tx) => {
@@ -400,11 +400,25 @@ describe('refuses a transition the table does not allow, and a unit at another p
       ['SN-2', '150.00'],
     ]);
     await postOut(item, 'issue', [idOf(ids, 'SN-2')]);
+    // Refused before the movement: SN-2's cost (150.00) is above the pool left (100.00), so a movement written first
+    // would trip the cost pool's check and answer 500 instead of 409.
     expect(await failure(postOut(item, 'issue', [idOf(ids, 'SN-2')]))).toEqual({
       status: 409,
       code: 'serial_not_available',
-      message: 'Serial SN-2 is Issued and cannot become Issued.',
+      message: 'Serial SN-2 is Issued and not at this location.',
     });
+    // A unit at the right place whose status the table refuses: the movement is written, change() refuses, and the
+    // whole transaction rolls back.
+    const quarantined = await receiveUnits(item, [['SN-Q', '20.00']], places.quarantine);
+    const movementsBefore = await count('stock_movements', item);
+    expect(
+      await failure(postOut(item, 'issue', [idOf(quarantined, 'SN-Q')], places.quarantine)),
+    ).toEqual({
+      status: 409,
+      code: 'serial_not_available',
+      message: 'Serial SN-Q is Quarantine and cannot become Issued.',
+    });
+    expect(await count('stock_movements', item)).toBe(movementsBefore);
     expect(await failure(postOut(item, 'issue', [idOf(ids, 'SN-1')], places.shelf))).toEqual({
       status: 409,
       code: 'serial_not_available',
@@ -557,7 +571,6 @@ describe('adjusts unit costs and refuses a cost below zero', () => {
       ['SN-2', '150.00'],
     ]);
     const sn1 = idOf(ids, 'SN-1');
-    const sn2 = idOf(ids, 'SN-2');
     const eventsBefore = (await events(sn1)).length;
     await run((tx) =>
       register.adjustCost(tx, scopeA, userActor(), [{ serialId: sn1, deltaNpr: '-10.00' }]),
@@ -572,23 +585,31 @@ describe('adjusts unit costs and refuses a cost below zero', () => {
       ),
     ).toEqual({ message: 'serial register: a unit cost cannot go below zero' });
 
+    // Through the ledger (a fresh item, so the pool equals the sum of its units): the units move with the pool.
+    const revalued = await newSerialItem();
+    const units2 = await receiveUnits(revalued, [
+      ['SN-1', '100.00'],
+      ['SN-2', '150.00'],
+    ]);
+    const r1 = idOf(units2, 'SN-1');
+    const r2 = idOf(units2, 'SN-2');
     await run((tx) =>
       ledger.revalue(tx, scopeA, userActor(), doc('stock_adjustment'), [
         {
           sourceLineId: randomUUID(),
-          itemId: item,
+          itemId: revalued,
           deltaNpr: '30.00',
           serialDeltas: [
-            { serialId: sn1, deltaNpr: '10.00' },
-            { serialId: sn2, deltaNpr: '20.00' },
+            { serialId: r1, deltaNpr: '10.00' },
+            { serialId: r2, deltaNpr: '20.00' },
           ],
         },
       ]),
     );
-    expect((await unit(sn1)).cost_npr).toBe('100.00');
-    expect((await unit(sn2)).cost_npr).toBe('170.00');
-    const [pool] = await run((tx) => ledger.coverage(tx, scopeA, [item]));
-    expect(pool).toMatchObject({ onHand: '2.0000', poolValueNpr: '270.00' });
+    expect((await unit(r1)).cost_npr).toBe('110.00');
+    expect((await unit(r2)).cost_npr).toBe('170.00');
+    const [pool] = await run((tx) => ledger.coverage(tx, scopeA, [revalued]));
+    expect(pool).toMatchObject({ onHand: '2.0000', poolValueNpr: '280.00' });
   });
 });
 // Lead ruling (2026-12-06): S22's ledger calls lockUnits once per line, so the register takes a per-item advisory lock
@@ -636,9 +657,11 @@ describe('two commands lock units of one item in opposite orders without a deadl
       { audit: 'lazy' },
     );
     const results = await Promise.allSettled([t1, t2]);
-    expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual([
-      'ok',
-      'ok',
-    ]);
+    // A rejection shows its Postgres code: 40P01 is the deadlock the item lock prevents.
+    const outcome = (r: PromiseSettledResult<void>): string =>
+      r.status === 'fulfilled'
+        ? 'ok'
+        : ((r.reason as { cause?: { code?: string } }).cause?.code ?? String(r.reason));
+    expect(results.map(outcome)).toEqual(['ok', 'ok']);
   });
 });
