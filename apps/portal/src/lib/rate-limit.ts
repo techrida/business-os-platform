@@ -25,8 +25,8 @@ const limiter = createLoginRateLimiter({
 });
 
 /** Counts this login attempt and says whether it may go ahead. */
-export async function checkLoginRateLimit(req: Request): Promise<RateLimitResult> {
-  return limiter.hit(clientIp(req.headers), LOGIN_RATE_LIMIT);
+export function checkLoginRateLimit(req: Request): Promise<RateLimitResult> {
+  return Promise.resolve(limiter.hit(clientIp(req.headers), LOGIN_RATE_LIMIT));
 }
 
 /** Tests only: forget every client's count. */
