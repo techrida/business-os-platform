@@ -324,6 +324,7 @@ beforeAll(async () => {
     new SettingsService(db),
     () => now,
   );
+});
 
 afterAll(async () => {
   await appPool?.end();
