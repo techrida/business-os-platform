@@ -256,4 +256,13 @@ describe('AlertsService.raise', () => {
     });
     expect(send.mock.calls[0]?.[0]).toBe(ENV_WEBHOOK);
   });
+
+  it('a stored webhook overrides the environment webhook', async () => {
+    const a = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    const { service, send } = build({ FIELD_ENC_KEYS: ring, BOS_ALERTS_DISCORD_WEBHOOK_URL: ENV_WEBHOOK });
+    await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd11' });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[0]).toBe(WEBHOOK);
+  });
 });
