@@ -124,8 +124,6 @@ const sorted = (shape: Shape): Shape => ({
   },
 });
 
-const DRIZZLE: Record<string, PgTable> = { record_editors: recordEditors };
-
 describe('0920_record_editors and src/schema/record-editors.ts', () => {
   const parsed = parseSql(SQL_TEXT);
 
