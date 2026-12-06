@@ -1,7 +1,7 @@
 // Unit test of the reports hub rules: which entries a caller sees and how chart series keep currencies apart.
 // No database.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/reports/reports.rules.test.ts
-import type { AccessScope, Permission } from '@bos/contracts';
+import type { Permission } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
@@ -20,7 +20,7 @@ const principal = (grants: Permission[], status: Principal['status'] = 'active')
   roles: [],
   departmentId: null,
   status,
-  grants: new Map(grants.map((g) => [g, 'all' as AccessScope])),
+  grants: new Map(grants.map((g) => [g, 'all'])),
 });
 
 const pipeline: ReportDefinition = {

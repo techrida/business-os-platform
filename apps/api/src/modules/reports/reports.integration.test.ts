@@ -374,7 +374,20 @@ describe('totals and currencies', () => {
     ] as const) {
       await seedDeal(scope, { stage });
     }
-    await seedDeal(scope, { stage: 'won' });
+    // Won needs the quotation it was won on: the quotation's own deal moves to Won.
+    const won = await seedQuotation(scope, { issueDate: '2026-11-01' });
+    await withTx(
+      db,
+      scope,
+      systemActor('test'),
+      async (tx) =>
+        await tx.execute(
+          sql`UPDATE app.opportunities o
+                 SET stage = 'won', won_quotation_version_id = q.current_version_id
+                FROM app.quotations q
+               WHERE q.id = ${won} AND o.id = q.opportunity_id`,
+        ),
+    );
     as(U.boss, roleGrants('management'), scope);
 
     const listed = await withTx(
