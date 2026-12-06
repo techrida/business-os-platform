@@ -99,6 +99,43 @@ describe('savePersonalDetailsAction', () => {
     expect(calls.updatePersonal).not.toHaveBeenCalled();
   });
 
+  it('saves to my own employee id, never one from the browser', async () => {
+    calls.updatePersonal.mockResolvedValue({ id: E1 });
+    const state = await savePersonalDetailsAction(
+      IDLE,
+      form({ employeeId: BROWSER_ID, expectedVersion: '3' }),
+    );
+    expect(state.status).toBe('ok');
+    expect(calls.getMine).toHaveBeenCalledWith(session);
+    expect(calls.updatePersonal).toHaveBeenCalledWith(session, E1, expect.anything());
+    expect(calls.updatePersonal).not.toHaveBeenCalledWith(session, BROWSER_ID, expect.anything());
+  });
+
+  it('saves nothing for a person without an employee record', async () => {
+    calls.getMine.mockResolvedValue({
+      employee: null,
+      bankAccounts: [],
+      lineManager: null,
+      directReportCount: 0,
+    });
+    const state = await savePersonalDetailsAction(IDLE, form({ expectedVersion: '3' }));
+    expect(state).toMatchObject({
+      status: 'error',
+      message: 'HR has not created your employee record yet.',
+    });
+    expect(calls.updatePersonal).not.toHaveBeenCalled();
+  });
+
+  it('keeps a field named __proto__ as a plain key of the typed values', async () => {
+    const data = form({ expectedVersion: '3', personalEmail: 'not-an-email' });
+    data.set('__proto__', 'polluted');
+    const state = await savePersonalDetailsAction(IDLE, data);
+    expect(state.status).toBe('error');
+    expect(Object.hasOwn(state.fields ?? {}, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(state.fields)).not.toBe('polluted');
+    expect((state.fields as Record<string, unknown>)['personalEmail']).toBe('not-an-email');
+  });
+
   it('says to reload when someone else saved first', async () => {
     calls.updatePersonal.mockRejectedValue(
       new ApiError(409, 'PATCH failed with 409', {

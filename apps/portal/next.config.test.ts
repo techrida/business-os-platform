@@ -1,18 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import nextConfig from './next.config';
+import { buildContentSecurityPolicy } from './src/lib/csp';
 
 describe('portal next.config', () => {
   it('serves images as they are, without the server-side image library', () => {
     expect(nextConfig.images?.unoptimized).toBe(true);
   });
 
-  it('restricts form targets in the Content Security Policy', async () => {
+  it("the fixed policy is the builder's policy without a nonce or an issuer", async () => {
     const rules = await nextConfig.headers!();
-    const csp = rules
-      .flatMap((rule) => rule.headers)
-      .find((header) => header.key === 'Content-Security-Policy')!.value;
-    expect(csp).toMatch(/(^|; )form-action 'self' \S+(;|$)/);
+    const policy = rules
+      .find((rule) => rule.source === '/:path*')!
+      .headers.find((header) => header.key === 'Content-Security-Policy')!.value;
+    expect(policy).toBe(
+      buildContentSecurityPolicy({
+        nonce: null,
+        issuerOrigin: null,
+        dev: false,
+        frameAncestors: "'none'",
+      }),
+    );
+    expect(policy.split('; ').find((d) => d.startsWith('script-src'))).not.toContain(
+      "'unsafe-inline'",
+    );
+    expect(policy.split(/[;\s]+/)).not.toContain('https:');
   });
 });
 
