@@ -106,4 +106,14 @@ describe('evaluateRules', () => {
     expect(list[1]?.message).toContain('invite.sent');
     for (const o of list) expect(o.message).not.toContain('@');
   });
+
+  it.each([
+    [null, 0],
+    [899, 0],
+    [900, 1],
+  ])('outbox.oldest fires at fifteen minutes (%s s)', (oldestPendingSeconds, count) => {
+    expect(rules(snapshot({ oldestPendingSeconds })).filter((r) => r === 'outbox.oldest')).toHaveLength(
+      count,
+    );
+  });
 });
