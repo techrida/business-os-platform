@@ -1,6 +1,6 @@
 // The "Recommended by" rows of the memo form as plain data operations, so the rules are unit-tested:
 // two blank rows to start, edits keep what is stored, blank rows never reach the API, at most 20.
-import { MEMO_MAX_RECOMMENDERS } from '@bos/contracts';
+import { MEMO_MAX_RECOMMENDERS } from '@bos/contracts/constants';
 
 /** A row holds a chosen staff user id, or '' while it is still blank. */
 export type RecommenderRows = string[];

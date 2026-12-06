@@ -21,9 +21,10 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
+import { ApiError, apiFetch, readBody } from './api';
 import { readMoneyTotals } from './money-totals';
 import type { Session } from './session';
+import { call, seg } from './api-call';
 
 /**
  * Typed calls from the workspace BFF to the payment and receivable routes (P3 U7 and U8). Server-only:
@@ -39,37 +40,6 @@ import type { Session } from './session';
  * Paths are assumed (the routes are not built yet): payments live at `/v1/payments`, the ledger
  * reads at `/v1/receivables`.
  */
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const res = await apiFetch(session, path, init);
-  const body = await readBody(res);
-  const label = `${init?.method ?? 'GET'} ${path.split('?')[0] ?? path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    // 502: the upstream answered, but not with the shape the contract promises.
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
 
 function command(body: unknown, key: string): RequestInit {
   return {

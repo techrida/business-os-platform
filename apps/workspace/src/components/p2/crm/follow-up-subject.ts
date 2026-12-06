@@ -1,4 +1,5 @@
-import { ACTIVITY_SUBJECT_KEYS, type ActivityCan, type ActivityDto } from '@bos/contracts';
+import type { ActivityCan, ActivityDto } from '@bos/contracts';
+import { ACTIVITY_SUBJECT_KEYS } from '@bos/contracts/constants';
 
 /** The record a follow-up hangs off: a lead, an opportunity, a customer, a contact or a quotation. */
 export type FollowUpSubjectKind = (typeof ACTIVITY_SUBJECT_KEYS)[number];

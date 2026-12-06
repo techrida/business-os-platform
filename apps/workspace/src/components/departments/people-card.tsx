@@ -1,11 +1,7 @@
 'use client';
 
-import {
-  ACCESS_LEVELS,
-  DEPARTMENT_JOB_TITLE_MAX,
-  type AccessLevel,
-  type AdminDepartmentDetail,
-} from '@bos/contracts';
+import type { AccessLevel, AdminDepartmentDetail } from '@bos/contracts';
+import { ACCESS_LEVELS, DEPARTMENT_JOB_TITLE_MAX } from '@bos/contracts/constants';
 import { formatKathmandu } from '@bos/locale';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
