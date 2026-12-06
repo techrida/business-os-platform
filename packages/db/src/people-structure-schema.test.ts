@@ -380,3 +380,81 @@ describe('people structure overlaps', () => {
     });
   });
 });
+
+describe('people structure loop guard', () => {
+  it('D6 refuses a direct loop', async () => {
+    const w = await newWorld();
+    const [a, b] = [await insertEmployee(w), await insertEmployee(w)];
+    await reportsTo(w, a, b, '2026-01-01');
+    await expect(reportsTo(w, b, a, '2026-01-01')).rejects.toMatchObject(LOOP);
+  });
+
+  it('D7 refuses a loop that appears only on a later start day', async () => {
+    const w = await newWorld();
+    const [a, b, c] = [await insertEmployee(w), await insertEmployee(w), await insertEmployee(w)];
+    await reportsTo(w, a, b, '2026-01-01');
+    await reportsTo(w, c, a, '2026-03-01');
+    // On 2026-02-01 the chain above C is empty; on 2026-03-01 it is C -> A -> B -> C.
+    await expect(reportsTo(w, b, c, '2026-02-01')).rejects.toMatchObject(LOOP);
+  });
+
+  it('D8 allows rows that touch only after one ended', async () => {
+    const w = await newWorld();
+    const [a, b] = [await insertEmployee(w), await insertEmployee(w)];
+    await reportsTo(w, a, b, '2026-01-01', '2026-01-31');
+    await expect(reportsTo(w, b, a, '2026-02-01')).resolves.toEqual(expect.any(String));
+  });
+
+  it('D10 refuses an end date moved later when that closes a loop', async () => {
+    const w = await newWorld();
+    const [a, b] = [await insertEmployee(w), await insertEmployee(w)];
+    const ab = await reportsTo(w, a, b, '2026-01-01', '2026-01-31');
+    await reportsTo(w, b, a, '2026-02-01');
+    await expect(
+      inTx(w.scope, (c) =>
+        c.query(
+          `UPDATE app.employee_manager_assignments SET effective_to = '2026-12-31' WHERE id = $1`,
+          [ab],
+        ),
+      ),
+    ).rejects.toMatchObject(LOOP);
+  });
+
+  it('D9 two opposite rows written at the same time cannot both pass', async () => {
+    const w = await newWorld();
+    const [a, b] = [await insertEmployee(w), await insertEmployee(w)];
+    const first = await app.connect();
+    const second = await app.connect();
+    try {
+      await begin(first, w.scope);
+      await begin(second, w.scope);
+      const row = (employee: string, manager: string) =>
+        insertSql(w.scope, 'app.employee_manager_assignments', {
+          employee_id: employee,
+          manager_employee_id: manager,
+          kind: 'functional',
+          effective_from: '2026-01-01',
+          created_by: w.createdBy,
+        });
+      await first.query(...row(a, b));
+      const pending = second.query(...row(b, a)).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      // Wait until the second insert is blocked on the guard's advisory lock.
+      for (let i = 0; i < 100; i += 1) {
+        const { rows } = await owner.query<{ n: string }>(
+          `SELECT count(*) AS n FROM pg_catalog.pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+        );
+        if (Number(rows[0]?.n ?? 0) > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      await first.query('COMMIT');
+      expect(await pending).toMatchObject(LOOP);
+      await second.query('ROLLBACK');
+    } finally {
+      first.release();
+      second.release();
+    }
+  });
+});
