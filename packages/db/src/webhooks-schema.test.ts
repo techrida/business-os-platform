@@ -279,13 +279,34 @@ describe('0306_webhook_subscriptions and 0307_webhook_deliveries', () => {
     }
   });
 
-  it('S2 audits subscriptions without their secret and lists deliveries as plumbing', async () => {
+  it('S2 audits subscriptions without their secret or address and lists deliveries as plumbing', async () => {
+    // R-75 Q1: a receiver URL often carries a token, so it is redacted like the sealed secret.
     expect(SQL_TEXT).toContain(
-      "audit.attach('app.webhook_subscriptions', ARRAY['secret_ciphertext'])",
+      "audit.attach('app.webhook_subscriptions', ARRAY['secret_ciphertext', 'url'])",
     );
     expect(SQL_TEXT).not.toContain("audit.attach('app.webhook_deliveries'");
     expect(AUDIT_ALLOWLIST).toContain('app.webhook_deliveries');
     await expect(checkAudit(owner)).resolves.toEqual([]);
+
+    const id = await inTx(app, A, (c) => insertSub(c, A));
+    await inTx(app, A, (c) =>
+      c.query('UPDATE app.webhook_subscriptions SET consecutive_failures = 1 WHERE id = $1', [id]),
+    );
+    const { rows } = await owner.query<{ action: string; before: object | null; after: object }>(
+      'SELECT action, before, after FROM audit.audit_events WHERE entity_id = $1 ORDER BY seq',
+      [id],
+    );
+    expect(rows.map((r) => r.action)).toEqual([
+      'webhook_subscriptions.insert',
+      'webhook_subscriptions.update',
+    ]);
+    for (const row of rows) {
+      for (const image of [row.before, row.after]) {
+        if (image === null) continue;
+        expect(image).not.toHaveProperty('url');
+        expect(image).not.toHaveProperty('secret_ciphertext');
+      }
+    }
   });
 
   it('S3 passes the tenancy check and the tenant policy check', async () => {
