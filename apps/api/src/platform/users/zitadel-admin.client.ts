@@ -1395,6 +1395,14 @@ function sendWithHostHeader(
   const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
     let settled = false;
+    /** The answer's status once its headers arrived: a refusal stays a refusal if its body then fails (X-C06). */
+    let refusedWith: number | undefined;
+    const failBody = (error: Error): void =>
+      fail(
+        refusedWith === undefined
+          ? error
+          : new ZitadelHttpError(path, refusedWith, 'the answer body could not be read'),
+      );
     const fail = (error: Error): void => {
       if (settled) return;
       settled = true;
@@ -1416,6 +1424,8 @@ function sendWithHostHeader(
         },
       },
       (res) => {
+        const status = res.statusCode ?? 0;
+        if (status < 200 || status > 299) refusedWith = status;
         const chunks: Buffer[] = [];
         let size = 0;
         res.on('data', (chunk: Buffer) => {
@@ -1427,7 +1437,7 @@ function sendWithHostHeader(
           }
           chunks.push(chunk);
         });
-        res.on('error', (error) => fail(unreachable(path, url, error)));
+        res.on('error', (error) => failBody(unreachable(path, url, error)));
         res.on('end', () => {
           if (settled) return;
           settled = true;
@@ -1439,7 +1449,7 @@ function sendWithHostHeader(
     // One deadline for the whole call, body included. The messages name the address, never the PAT or the body.
     const timer = setTimeout(
       () =>
-        fail(
+        failBody(
           new Error(
             `ZITADEL ${path} timed out after ${REQUEST_TIMEOUT_MS / 1000} s at ${url.origin}`,
           ),
