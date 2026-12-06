@@ -26,14 +26,17 @@ export type TryItValues = Record<string, string>;
 
 /** The facts Try it asks for: every fact except people (kind `user`), in list order. */
 export function tryItFacts(facts: readonly ApprovalFact[]): ApprovalFact[] {
-  void facts;
-  throw new Error('not implemented');
+  return facts.filter((f) => f.kind !== 'user');
 }
 
 /** Starting values: '' for money, number, percent and text; 'false' for yes-or-no; the first option for a choice. */
 export function initialTryItValues(facts: readonly ApprovalFact[]): TryItValues {
-  void facts;
-  throw new Error('not implemented');
+  const out: TryItValues = {};
+  for (const f of tryItFacts(facts)) {
+    out[f.key] =
+      f.kind === 'boolean' ? 'false' : f.kind === 'choice' ? (f.options?.[0]?.value ?? '') : '';
+  }
+  return out;
 }
 
 /** The facts to send, or the keys still empty. */
@@ -41,9 +44,15 @@ export function tryItPayload(
   facts: readonly ApprovalFact[],
   values: TryItValues,
 ): { ok: true; facts: Record<string, string | boolean> } | { ok: false; missing: string[] } {
-  void facts;
-  void values;
-  throw new Error('not implemented');
+  const missing: string[] = [];
+  const out: Record<string, string | boolean> = {};
+  for (const f of tryItFacts(facts)) {
+    const raw = values[f.key] ?? '';
+    if (f.kind === 'boolean') out[f.key] = raw === 'true';
+    else if (raw.trim() === '') missing.push(f.key);
+    else out[f.key] = raw.trim();
+  }
+  return missing.length > 0 ? { ok: false, missing } : { ok: true, facts: out };
 }
 
 /** "Mina, Ravi", "Mina and 1 other person", "2 people whose names you cannot see", or "No one". */
@@ -51,9 +60,13 @@ export function approversText(
   userIds: readonly string[],
   people: Readonly<Record<string, string>>,
 ): string {
-  void userIds;
-  void people;
-  throw new Error('not implemented');
+  if (userIds.length === 0) return 'No one';
+  const known = userIds.flatMap((id) => (people[id] === undefined ? [] : [people[id]]));
+  const unknown = userIds.length - known.length;
+  if (unknown === 0) return known.join(', ');
+  const word = unknown === 1 ? 'person' : 'people';
+  if (known.length === 0) return `${unknown} ${word} whose names you cannot see`;
+  return `${known.join(', ')} and ${unknown} other ${word}`;
 }
 
 /** "Role: Finance", "Person: Mina", "Group: Reviewers", for one planned step. */
@@ -62,9 +75,8 @@ export function planStepTarget(
   people: Readonly<Record<string, string>>,
   groupNames: Readonly<Record<string, string>>,
 ): string {
-  void step;
-  void people;
-  void groupNames;
-  void roleLabel;
-  throw new Error('not implemented');
+  if (step.roleKey !== undefined) return `Role: ${roleLabel(step.roleKey)}`;
+  if (step.userId !== undefined) return `Person: ${people[step.userId] ?? 'Name unavailable'}`;
+  if (step.groupId !== undefined) return `Group: ${groupNames[step.groupId] ?? 'Name unavailable'}`;
+  return 'Approver not named';
 }
