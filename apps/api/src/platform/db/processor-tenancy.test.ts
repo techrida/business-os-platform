@@ -15,8 +15,9 @@ const SRC_DIR = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const NO_DATABASE_PROCESSORS: readonly string[] = ['platform/queue/system.processor.ts'];
 
 /**
- * Processors whose services run the tenant loop themselves: processor file -> the files holding its forEachTenant and
- * runInTenant calls, each of which must have both. Add one only with the lead's yes.
+ * Processors whose services run the tenant loop themselves: processor file -> the files holding its forEachTenant
+ * calls and its per-tenant entry (runInTenant, or runWithTenantScope for a payload job), each of which must have both.
+ * Add one only with the lead's yes.
  */
 const SCOPED_IN_SERVICE: Readonly<Record<string, readonly string[]>> = {
   'platform/alerts/alerts.processor.ts': ['platform/alerts/alert-rules.ts'],
@@ -24,6 +25,11 @@ const SCOPED_IN_SERVICE: Readonly<Record<string, readonly string[]>> = {
   'platform/webhooks/webhooks.processor.ts': [
     'platform/webhooks/webhooks.fanout.ts',
     'platform/webhooks/webhooks.drainer.ts',
+  ],  // One handler per document kind (X-C10): its sweep runs forEachTenant, its render-now runWithTenantScope.
+  'platform/render/document-render.processor.ts': [
+    'modules/invoices/render/invoice-render.sweeper.ts',
+    'modules/procurement/orders/render/purchase-order-render.sweeper.ts',
+    'modules/quotations/render/quotation-render.sweeper.ts',
   ],
 };
 
@@ -77,7 +83,7 @@ describe('processor tenancy', () => {
       for (const service of services) {
         const src = readFileSync(join(SRC_DIR, service), 'utf8');
         expect(count(src, /\bforEachTenant\s*\(/g), service).toBeGreaterThan(0);
-        expect(count(src, /\brunInTenant\s*\(/g), service).toBeGreaterThan(0);
+        expect(count(src, /\b(?:runInTenant|runWithTenantScope)\s*\(/g), service).toBeGreaterThan(0);
       }
     }
   });
