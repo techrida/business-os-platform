@@ -149,3 +149,40 @@ describe('newLeaf and defaultLeaf', () => {
     expect(() => defaultLeaf({ key: 'x', label: 'X', kind: 'user' })).toThrow();
   });
 });
+
+describe('conditionValueIssues', () => {
+  it.each<[string, Condition, readonly ApprovalFact[], { path: (string | number)[]; message: string }[]]>([
+    [
+      'a money value with three decimals',
+      { field: 'discountAmountNpr', op: 'gt', value: '1.005' },
+      QUOTE,
+      [{ path: [...PATH, 'value'], message: 'Enter an amount with up to two decimal places.' }],
+    ],
+    [
+      'an empty percent',
+      { field: 'effectiveDiscountPct', op: 'gt', value: '' },
+      QUOTE,
+      [{ path: [...PATH, 'value'], message: 'Enter a number.' }],
+    ],
+    [
+      'an empty choice list',
+      { field: 'band', op: 'in', value: [] },
+      BILL,
+      [{ path: [...PATH, 'value'], message: 'Choose at least one value.' }],
+    ],
+    [
+      'an empty choice inside an any group',
+      {
+        any: [
+          { field: 'amountNpr', op: 'gt', value: '1' },
+          { field: 'band', op: 'eq', value: '' },
+        ],
+      },
+      BILL,
+      [{ path: [...PATH, 'any', 1, 'value'], message: 'Choose a value.' }],
+    ],
+    ['a valid amount', { field: 'amountNpr', op: 'gt', value: '100' }, MEMO, []],
+  ])('the checks before saving name each empty or wrong value (%s)', (_, condition, facts, expected) => {
+    expect(conditionValueIssues(condition, facts, PATH)).toEqual(expected);
+  });
+});
