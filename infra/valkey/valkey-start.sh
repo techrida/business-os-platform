@@ -52,7 +52,9 @@ if [ "$role" = main ]; then
   worker=$(read_secret valkey_worker_password hex)
 fi
 
-rights='nocommands +@all -@dangerous +info'
+# INFO: ioredis sends it for its ready check, and it is in @dangerous. SCRIPT FLUSH and KILL and FUNCTION take no key,
+# so a key pattern cannot keep one app from wiping another's loaded scripts.
+rights='nocommands +@all -@dangerous +info -script|flush -script|kill -function'
 conf=$(
   printf '%s\n' "requirepass $pw"
   if [ "$role" = main ]; then
