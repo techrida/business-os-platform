@@ -5,7 +5,7 @@
 // the vendor it belongs to. Scoped in SQL to the acting entity (scoped()) and, when asked, to one vendor. The bill
 // picker also applies the record check the order's progress read makes for payables.bill.enter (on the purchase
 // request the order was raised from), so it never offers an order the bill form then cannot load.
-import type { PoStatus } from '@bos/contracts';
+import { searchParam, type PoStatus } from '@bos/contracts';
 import { purchaseOrders, purchaseRequests, scoped } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, type SQL } from 'drizzle-orm';
@@ -17,9 +17,10 @@ import { purchaseRequestScopeWhere } from '../../procurement/requests/purchase-r
 import { BILLABLE_PO_STATUSES } from './vendor-bill.rules';
 import { VendorBillsCaller } from './vendor-bills.caller';
 
-/** Query of both pickers: one vendor's orders (optional), newest issued first, at most `limit`. */
+/** Query of both pickers: one vendor's orders (optional), searched by order number (optional), newest issued first. */
 export const ListVendorOrdersQuerySchema = z.strictObject({
   vendorId: z.guid().optional(),
+  q: searchParam,
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 export type ListVendorOrdersQuery = z.infer<typeof ListVendorOrdersQuerySchema>;

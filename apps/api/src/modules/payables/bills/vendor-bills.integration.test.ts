@@ -1527,6 +1527,23 @@ describe('purchase order pickers', () => {
     as(U.fin, 'finance');
     expect(await pickers.forPaymentRequest({ vendorId: po.vendorId, limit: 200 })).toEqual([]);
   });
+
+  it('finds an order beyond the limit by its number', async () => {
+    const a = await receivedPo('1', '100.00', '1');
+    const b = await receivedPo('1', '100.00', '1');
+    as(U.acct, 'accountant');
+    const first = await pickers.billable({ limit: 1 });
+    expect(first).toHaveLength(1);
+    // An order outside the first page of one.
+    const target = first[0]!.id === a.id ? b : a;
+    const [row] = await pickers.billable({ vendorId: target.vendorId, limit: 100 });
+    const number = row!.number;
+
+    const found = await pickers.billable({ q: number, limit: 200 });
+    expect(ids(found)).toContain(target.id);
+    for (const r of found) expect(r.number.toLowerCase()).toContain(number.toLowerCase());
+    expect(await pickers.billable({ q: 'ZZ-NO-SUCH', limit: 200 })).toEqual([]);
+  });
 });
 
 describe('saved reach on bills (U20a phase 2)', () => {
