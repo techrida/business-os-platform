@@ -53,7 +53,10 @@ export async function hrefIfVisible(
   return row === undefined ? null : href;
 }
 
-type Owner = Pick<DocumentOwnerPolicy, 'ownerType' | 'resource' | 'readPermission'>;
+type Owner = Pick<
+  DocumentOwnerPolicy,
+  'ownerType' | 'resource' | 'readPermission' | 'readPermissionOnly'
+>;
 
 /**
  * The given documents that `viewer` may read, newest version each, in the order asked. A document of an owner type
@@ -81,10 +84,13 @@ export async function readableDocuments(
     if (doc === undefined || owner === undefined) continue;
     const ref = await owner.resource(scope, doc.ownerId);
     if (ref === null) continue;
-    // The same test DocumentsService makes: documents.read, or the owner policy's own extra read permission.
-    const mayOpen = ['documents.read' as Permission, owner.readPermission].some(
-      (p) => p !== undefined && can(viewer, p, ref).allowed,
-    );
+    // The same test DocumentsService makes (readPermissionsOf): documents.read, or the owner policy's own extra read
+    // permission, or that one alone when readPermissionOnly.
+    const tried: (Permission | undefined)[] =
+      owner.readPermissionOnly === true && owner.readPermission !== undefined
+        ? [owner.readPermission]
+        : ['documents.read', owner.readPermission];
+    const mayOpen = tried.some((p) => p !== undefined && can(viewer, p, ref).allowed);
     if (!mayOpen) continue;
     const [newest] = await q
       .select({

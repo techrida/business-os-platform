@@ -4,9 +4,11 @@ import {
   ErrorBodySchema,
   ErrorReasonSchema,
   MY_PROFILE_ERROR_CODES,
+  PEOPLE_ERROR_CODES,
   isCommercialErrorCode,
   type AccessWarning,
   type CommercialErrorCode,
+  type PeopleErrorCode,
   type ErrorBody,
   type ErrorReason,
 } from '@bos/contracts';
@@ -29,6 +31,12 @@ import { DB_BUSY_RETRY_AFTER_SECONDS, type DbBusyKind, dbBusyKindOf } from '../d
 import { newCorrelationId } from '../obs/correlation';
 import { describeErrorForLog } from '../obs/logger';
 import { REQUEST_ID_HEADER, type CorrelatedRequest } from './correlation.middleware';
+import {
+  FINANCE_CONFLICT_CODES,
+  FINANCE_ERROR_MESSAGES,
+  FINANCE_UNPROCESSABLE_CODES,
+  type FinanceErrorCode,
+} from './finance-error-codes';
 import { currentCorrelationId } from './request-context';
 
 /** Machine-readable codes clients can switch on. The message is for humans and may change. */
@@ -205,8 +213,27 @@ export type ErrorCode =
   // A deadlock victim or a lock wait over lock_timeout: rolled back, safe to retry (503 + Retry-After).
   | 'db_busy'
   | 'internal'
+  // P7 Supply (S00): named codes of names/supply/api.md 0.2.
+  | 'approval_workflow_missing'
+  | 'stock_insufficient'
+  | 'stock_already_moved'
+  | 'serial_not_available'
+  | 'item_in_use'
+  | 'version_superseded'
+  | 'quotation_recommended'
+  | 'stock_date_in_future'
+  | 'batch_required'
+  | 'item_retired'
+  | 'item_not_stock'
+  | 'over_delivery'
+  | 'over_return'
+  | 'emergency_rationale_required'
   // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
   | MyProfileErrorCode
+  // P7 People (H01): the lane's named codes (PEOPLE_ERROR_CODES), each only on its own status.
+  | PeopleErrorCode
+  // P7 Finance (F00): the lane's named codes, each bound to its status in finance-error-codes.ts.
+  | FinanceErrorCode
   // P7 Commercial (C00): COMMERCIAL_ERROR_CODES, each on its own statuses.
   | CommercialErrorCode;
 
@@ -233,6 +260,14 @@ export function codeForStatus(status: number): ErrorCode {
       return status >= 400 && status < 500 ? 'bad_request' : 'internal';
   }
 }
+
+/** People codes carry their thrown message; this is only the fallback text, by status. */
+const PEOPLE_GENERIC_MESSAGES = Object.fromEntries(
+  Object.entries(PEOPLE_ERROR_CODES).map(([code, status]) => [
+    code,
+    status === 422 ? 'The submitted data cannot be processed' : 'Conflict',
+  ]),
+) as Record<PeopleErrorCode, string>;
 
 const GENERIC_MESSAGE: Record<Exclude<ErrorCode, CommercialErrorCode>, string> = {
   unauthenticated: 'Authentication required',
@@ -416,6 +451,23 @@ const GENERIC_MESSAGE: Record<Exclude<ErrorCode, CommercialErrorCode>, string> =
   method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
+  ...PEOPLE_GENERIC_MESSAGES,
+  ...FINANCE_ERROR_MESSAGES,
+  // P7 Supply (S00): named codes of names/supply/api.md 0.2.
+  approval_workflow_missing: 'No approval workflow is published for this document type',
+  stock_insufficient: 'There is not enough stock available for this quantity',
+  stock_already_moved: 'Some of this stock has moved since it was received',
+  serial_not_available: 'A serial number is not in the status or place this action needs',
+  item_in_use: 'This item has stock movements, so its type, tracking or unit cannot change',
+  version_superseded: 'This purchase order version is no longer the current one',
+  quotation_recommended: 'A recommended quotation cannot be replaced',
+  stock_date_in_future: 'The stock date is after today',
+  batch_required: 'Each batch-tracked line needs batches that add up to its quantity',
+  item_retired: 'This item is retired and cannot be used on a new line',
+  item_not_stock: 'This item is not a stock item',
+  over_delivery: 'The delivery is more than the quantity still to deliver',
+  over_return: 'The return is more than the quantity that was moved',
+  emergency_rationale_required: 'Say why this vendor was chosen for the emergency purchase',
 };
 
 /** The message shown when an error carries none: the Commercial codes keep theirs in the contract. */
@@ -598,6 +650,15 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'webhook_test_failed',
   'webhook_delivery_not_final',
   'integration_call_not_dead',
+  ...FINANCE_CONFLICT_CODES,
+  // P7 Supply (S00): named codes of names/supply/api.md 0.2.
+  'approval_workflow_missing',
+  'stock_insufficient',
+  'stock_already_moved',
+  'serial_not_available',
+  'item_in_use',
+  'version_superseded',
+  'quotation_recommended',
 ];
 
 // no_password is shared with the Settings > Users reset (PROD-U36), which passes it only on a 409; the profile
@@ -617,6 +678,19 @@ function myProfileCodeOf(exception: HttpException): ErrorCode | undefined {
   const response = exception.getResponse();
   if (typeof response !== 'object' || !('code' in response)) return undefined;
   return MY_PROFILE_CODES.find((code) => code === response.code);
+}
+
+/**
+ * A People code (P7, H01) on the status PEOPLE_ERROR_CODES gives it: 409 for every code but import_file_unreadable
+ * (422). The same code on another status is not let through.
+ */
+function peopleCodeOf(exception: HttpException): ErrorCode | undefined {
+  const response = exception.getResponse();
+  if (typeof response !== 'object' || !('code' in response)) return undefined;
+  const code = response.code;
+  if (typeof code !== 'string' || !Object.hasOwn(PEOPLE_ERROR_CODES, code)) return undefined;
+  if (PEOPLE_ERROR_CODES[code as PeopleErrorCode] !== exception.getStatus()) return undefined;
+  return code as PeopleErrorCode;
 }
 
 /**
@@ -722,6 +796,15 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   'document_not_in_case',
   'unprocessable',
   'supporting_document_unsupported',
+  ...FINANCE_UNPROCESSABLE_CODES,
+  // P7 Supply (S00): named codes of names/supply/api.md 0.2.
+  'stock_date_in_future',
+  'batch_required',
+  'item_retired',
+  'item_not_stock',
+  'over_delivery',
+  'over_return',
+  'emergency_rationale_required',
 ];
 
 /**
@@ -944,6 +1027,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
         unprocessableCodeOf(exception) ??
         pdfStateCodeOf(exception) ??
         myProfileCodeOf(exception) ??
+        peopleCodeOf(exception) ??
         commercialCodeOf(exception);
       if (conflictCode !== undefined) details = detailsOf(exception);
       // A refused hand-over names its rule (`details.assignmentReason`) so the client can say why; nothing

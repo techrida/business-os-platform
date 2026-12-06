@@ -14,6 +14,8 @@ import {
   parseSpecFiles,
   parseTotal,
   skipPattern,
+  timingRuns,
+  withoutTiming,
 } from '../.github/qa/spec-counts.mjs';
 
 test('parseTotal reads the last Total line of a --list output', () => {
@@ -104,6 +106,32 @@ test('checkLists rejects blank and padded lines, which Playwright would read as 
   assert.match(bad([' e2e/a.spec.ts']).problems[0], /blank or padded line/);
 });
 
+test('timing specs run only when QA_TIMING is exactly 1', () => {
+  assert.equal(timingRuns({ QA_TIMING: '1' }), true);
+  for (const env of [{ QA_TIMING: '0' }, {}, { QA_TIMING: 'true' }, { QA_TIMING: '' }])
+    assert.equal(timingRuns(env), false, JSON.stringify(env));
+});
+
+test('withoutTiming drops the timing folder and nothing else', () => {
+  assert.deepEqual(
+    withoutTiming([
+      'timing/memo-approve-1.spec.ts',
+      'e2e/timing/record-payment-2.spec.ts',
+      'p3/payments.spec.ts',
+      'e2e/p2/quote-builder.spec.ts',
+      'p3/timing.spec.ts',
+      'timing-notes.spec.ts',
+    ]),
+    [
+      'p3/payments.spec.ts',
+      'e2e/p2/quote-builder.spec.ts',
+      'p3/timing.spec.ts',
+      'timing-notes.spec.ts',
+    ],
+  );
+  assert.deepEqual(withoutTiming(new Set(['timing/a.spec.ts', 'b.spec.ts'])), ['b.spec.ts']);
+});
+
 test('the committed shard lists cover every dev-project spec file exactly once (offline, by the file system)', () => {
   const e2e = new URL('../apps/workspace/e2e/', import.meta.url);
   const all = [];
@@ -131,6 +159,48 @@ test('the committed shard lists cover every dev-project spec file exactly once (
     assert.equal(result.include.length, count);
     assert.equal(result.include.filter((job) => job.portal).length, 1);
   }
+});
+
+test('with the timing specs left out, every shard count has no empty list and each remaining spec once (offline, by the file system)', () => {
+  const e2e = new URL('../apps/workspace/e2e/', import.meta.url);
+  const all = [];
+  const walk = (dir, prefix) => {
+    for (const entry of readdirSync(new URL(dir, e2e), { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(`${dir}${entry.name}/`, `${prefix}${entry.name}/`);
+      else if (entry.name.endsWith('.spec.ts')) all.push(`${prefix}${entry.name}`);
+    }
+  };
+  walk('', '');
+  const dev = all.filter(
+    (f) =>
+      !f.startsWith('ui-harness/') &&
+      !['prod-no-switcher.spec.ts', 'lcp.spec.ts'].includes(f) &&
+      !/^(p4\/qa-fixtures|p5-01-qa-fixtures)/.test(f),
+  );
+  const seconds = readSpecSeconds(fileURLToPath(new URL('../', import.meta.url)));
+  const kept = withoutTiming(dev);
+  assert.ok(kept.length < dev.length);
+  for (const count of Array.from({ length: 14 }, (_, i) => i + 1)) {
+    const buckets = partition(
+      seconds,
+      count,
+      kept.map((f) => 'e2e/' + f),
+    );
+    assert.ok(buckets.every(({ files }) => files.length));
+    const lists = Object.fromEntries(buckets.map(({ files }, i) => [i, files]));
+    assert.deepEqual(checkLists({ specFiles: new Set(kept), lists }).problems, []);
+  }
+});
+
+test('the workspace spec listing applies the timing rule', () => {
+  const source = readFileSync(new URL('../.github/qa/spec-counts.mjs', import.meta.url), 'utf8');
+  const listing = source.slice(
+    source.indexOf('export function listedWorkspaceSpecs'),
+    source.indexOf('function checkShardLists'),
+  );
+  assert.match(listing, /timingRuns\(\)/);
+  assert.match(listing, /withoutTiming\(/);
+  assert.doesNotMatch(listing, /return parseSpecFiles\(out\);/);
 });
 
 test('an unmeasured workspace spec enters the lightest shard', () => {

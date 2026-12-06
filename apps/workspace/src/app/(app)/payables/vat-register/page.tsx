@@ -1,12 +1,14 @@
+import type { Permission } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button, LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { Panel } from '@/components/ui/panel';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, Td, Th } from '@/components/ui/table';
@@ -28,7 +30,9 @@ export default async function VatRegisterPage({
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
   const session = await requireStaffSession('/payables/vat-register');
-  const numberSystems = await getNumberSystems();
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
+  const numberSystemsRead = getNumberSystems();
   const params = await searchParams;
   const from = typeof params.from === 'string' ? params.from : '';
   const to = typeof params.to === 'string' ? params.to : '';
@@ -36,21 +40,28 @@ export default async function VatRegisterPage({
   const submitted = params.from !== undefined || params.to !== undefined;
   const fromError = submitted && from === '' ? 'Choose the start date.' : undefined;
   const toError = submitted && to === '' ? 'Choose the end date.' : undefined;
-  const header = (
-    <PageHeader
+  const hub = (children: ReactNode) => (
+    <HubLayout
+      entryId="core.tax"
       title="Purchase VAT register"
-      description="Creditable input VAT on approved bills, by invoice date. Voided and draft bills are excluded. Dates below use the AD calendar; each result includes its BS date."
-    />
+      activeHref="/payables/vat-register"
+      can={can}
+    >
+      <HubDescription>
+        Creditable input VAT on approved bills, by invoice date. Voided and draft bills are
+        excluded. Dates below use the AD calendar; each result includes its BS date.
+      </HubDescription>
+      {children}
+    </HubLayout>
   );
   // Live grants (GET /v1/me), not the role defaults: an admin may grant the register to any role.
   if (!hasGrant(await getGrants(session), 'payables.vat_register.read'))
-    return (
-      <Page>
-        {header}
+    return hub(
+      <>
         <Alert tone="info" role="alert">
           Your roles do not include the purchase VAT register.
         </Alert>
-      </Page>
+      </>,
     );
   let register: VatRegister | undefined;
   let error: string | undefined;
@@ -61,9 +72,9 @@ export default async function VatRegisterPage({
       error = failureOf(err).message;
     }
   }
-  return (
-    <Page>
-      {header}
+  const numberSystems = await numberSystemsRead;
+  return hub(
+    <>
       <form noValidate method="get" action="/payables/vat-register" className={styles.filter}>
         <Field label="From (AD)" error={fromError}>
           {(control) => <DatePicker name="from" defaultValue={from} required {...control} />}
@@ -161,6 +172,6 @@ export default async function VatRegisterPage({
           The register and its CSV use the same server totals.
         </EmptyState>
       ) : null}
-    </Page>
+    </>,
   );
 }

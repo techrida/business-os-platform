@@ -969,6 +969,27 @@
       "breakpoints": true
     },
     {
+      "idx": 301,
+      "version": "7",
+      "when": 1783000001301,
+      "tag": "0301_domain_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 304,
+      "version": "7",
+      "when": 1783000001304,
+      "tag": "0304_audit_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 305,
+      "version": "7",
+      "when": 1783000001305,
+      "tag": "0305_audit_search",
+      "breakpoints": true
+    },
+    {
       "idx": 316,
       "version": "7",
       "when": 1783000001316,
@@ -980,6 +1001,34 @@
       "version": "7",
       "when": 1783000001340,
       "tag": "0340_commercial_permission_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 345,
+      "version": "7",
+      "when": 1783000001345,
+      "tag": "0345_finance_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 350,
+      "version": "7",
+      "when": 1783000001350,
+      "tag": "0350_posting_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 355,
+      "version": "7",
+      "when": 1783000001355,
+      "tag": "0355_people_role_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 360,
+      "version": "7",
+      "when": 1783000001360,
+      "tag": "0360_supply_permissions",
       "breakpoints": true
     }
   ]

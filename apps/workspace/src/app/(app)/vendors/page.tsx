@@ -7,6 +7,7 @@ import {
   type VendorDto,
   type VendorKind,
   type VendorStatus,
+  type Permission,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
 import { Icon } from '@/components/ui/icon';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { StatCard } from '@/components/ui/stat-card';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
 import { listVendors } from '@/lib/api-vendors';
@@ -115,6 +116,8 @@ function Row({ v }: { v: VendorDto }) {
 
 export default async function VendorsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
   const session = await requireStaffSession('/vendors');
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
   const params = await searchParams;
   const state = readList(params, LIST);
   const { q, page, rows: pageSize } = state;
@@ -173,12 +176,14 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
   const clearHref = clearFiltersHref('/vendors', params, LIST);
 
   return (
-    <Page>
-      <PageHeader
-        title="Vendors"
-        description="Manage vendor profiles, verification and payment accounts."
-        actions={addButton}
-      />
+    <HubLayout
+      entryId="core.vendors"
+      title="Vendors"
+      activeHref="/vendors"
+      can={can}
+      actions={addButton}
+    >
+      <HubDescription>Manage vendor profiles, verification and payment accounts.</HubDescription>
 
       {counts !== null ? (
         <section className={styles.stats} aria-label="Vendors by status">
@@ -265,6 +270,6 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
           />
         </div>
       ) : null}
-    </Page>
+    </HubLayout>
   );
 }

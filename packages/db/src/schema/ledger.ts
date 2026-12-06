@@ -1,4 +1,4 @@
-// Drizzle tables for migration 0019_open_items: the AR/AP subledger (P3 unit U0-A; P4 reuses it for payables) and
+// Drizzle tables for migration 0019_open_items (posting_events changed by 0350_posting_contract): the AR/AP subledger (P3 unit U0-A; P4 reuses it for payables) and
 // the tenant-level withholding codes. Money is numeric(18,2) and FX rates numeric(18,6), read as strings; wrap them
 // in decimal.js, never Number(). The SQL in migrations/0019_open_items.sql is the source of truth; this file only
 // types the queries, so keep the two in step. ledger-schema.test.ts compares them.
@@ -16,6 +16,7 @@ import {
   integer,
   jsonb,
   numeric,
+  smallint,
   text,
   timestamp,
   unique,
@@ -279,7 +280,7 @@ export const openItemAllocations = appSchema.table(
   ],
 );
 
-/** One business event per (entity, sourceType, sourceId, event); allocation events use sourceType 'allocation'. */
+/** One business event per (entity, sourceType, sourceId, event). Event types are checked in code (@bos/contracts posting registry), not by a CHECK, since 0350. */
 export const postingEvents = appSchema.table(
   'posting_events',
   {
@@ -288,14 +289,20 @@ export const postingEvents = appSchema.table(
       .notNull()
       .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
-    sourceType: text('source_type', { enum: POSTING_EVENT_SOURCE_TYPES }).notNull(),
+    sourceType: text('source_type').notNull(),
     sourceId: uuid('source_id').notNull(),
-    event: text('event', { enum: POSTING_EVENTS }).notNull(),
+    event: text('event').notNull(),
     payload: jsonb('payload')
       .$type<Record<string, unknown>>()
       .notNull()
       .default(sql`'{}'::jsonb`),
     createdBy: uuid('created_by'),
+    /** 1: written by recordEvent (the ten as-built events). 2: written by recordPosting (P7 unit F01). */
+    schemaVersion: smallint('schema_version').notNull().default(1),
+    /** The Kathmandu day that decides the period. Null only on schema_version 1 rows. */
+    accountingDate: date('accounting_date', { mode: 'string' }),
+    /** The event this one reverses (one reversal per event). */
+    reversesEventId: uuid('reverses_event_id'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -307,6 +314,19 @@ export const postingEvents = appSchema.table(
       t.sourceId,
       t.event,
     ),
+    unique('posting_events_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('posting_events_tenant_reverses_unique').on(t.tenantId, t.reversesEventId),
+    foreignKey({
+      name: 'posting_events_reverses_fk',
+      columns: [t.tenantId, t.organizationId, t.reversesEventId],
+      foreignColumns: [t.tenantId, t.organizationId, t.id],
+    }),
+    check('posting_events_schema_version_check', sql`${t.schemaVersion} in (1, 2)`),
+    check(
+      'posting_events_accounting_date_check',
+      sql`${t.schemaVersion} = 1 OR ${t.accountingDate} IS NOT NULL`,
+    ),
+    index('posting_events_tenant_org_created_idx').on(t.tenantId, t.organizationId, t.createdAt),
     foreignKey({
       name: 'posting_events_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
@@ -317,14 +337,6 @@ export const postingEvents = appSchema.table(
       columns: [t.tenantId, t.createdBy],
       foreignColumns: [users.tenantId, users.id],
     }),
-    check(
-      'posting_events_source_type_check',
-      sql`${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'vendor_bill', 'vendor_payment', 'vendor_debit_note', 'allocation')`,
-    ),
-    check(
-      'posting_events_event_check',
-      sql`${t.event} in ('invoice_issued', 'debit_note_issued', 'credit_note_issued', 'payment_verified', 'payment_reversed', 'allocation', 'allocation_reversed', 'vendor_bill_posted', 'vendor_payment_made', 'vendor_debit_note_issued')`,
-    ),
     check('posting_events_payload_check', sql`jsonb_typeof(${t.payload}) = 'object'`),
   ],
 );

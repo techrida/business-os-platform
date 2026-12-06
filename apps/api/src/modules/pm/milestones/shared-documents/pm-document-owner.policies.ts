@@ -5,6 +5,7 @@
 // - `pm_work_item` (owner id = a work item id): a file on a work item. Staff upload with `pm.work_item.progress` and
 //   read with `pm.work_item.read`, on the work item's project. The work item is read here directly, not through the
 //   work-items module, so the two modules stay independent.
+// A documents.read grant alone opens neither (readPermissionOnly, X-C01): project files follow the project grants.
 // Both refuse new files on a completed or cancelled project (canAttach), and neither takes generated files.
 //
 // A ResourceRef cannot name a team or an assignee list, and `own` is decided on `ownerUserId` alone. So the ref is
@@ -140,6 +141,7 @@ export class ProjectSharedDocumentOwnerPolicy extends PmOwnerPolicy {
   readonly ownerType = PROJECT_SHARED_DOCUMENT_OWNER_TYPE;
   readonly uploadPermission: Permission = 'project.milestone.write';
   readonly readPermission: Permission = 'project.read';
+  readonly readPermissionOnly = true;
 
   constructor(
     load: PmOwnerHeadLoader,
@@ -198,6 +200,7 @@ export class PmWorkItemOwnerPolicy extends PmOwnerPolicy {
   readonly ownerType = PM_WORK_ITEM_OWNER_TYPE;
   readonly uploadPermission: Permission = 'pm.work_item.progress';
   readonly readPermission: Permission = 'pm.work_item.read';
+  readonly readPermissionOnly = true;
 
   protected readsAsOwn(
     _scope: TxScope,

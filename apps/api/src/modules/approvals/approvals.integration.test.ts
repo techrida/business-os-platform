@@ -2279,10 +2279,54 @@ describe('inbox filters: search and type narrow the list, never widen who may de
     });
   });
 
-  // Not covered: another tenant's request. Nothing in this file builds a workflow in a second tenant, and the
-  // only other scope (scopeB) is an entity of the same tenant with no published route. The tenant and entity
-  // predicates in eligibleInbox are asserted by the SQL where-clause, not by a fixture here.
-  it.skip('never lists another tenant’s request (needs a second-tenant workflow fixture)', () => {});
+  it('never lists another tenant’s request', async () => {
+    const t = token();
+    const foreign = await createTenantWithEntity(ownerPool);
+    const foreignScope = { tenantId: foreign.tenantId, organizationId: foreign.organizationId };
+    const person = async (roleKeys: RoleKey[]) =>
+      (await createStaffUser(ownerPool, { ...foreign, roleKeys })).userId;
+    const fFounder = await person(['founder']);
+    const fMgmt = await person(['management']);
+    const fAcc = await person(['accountant']);
+    await person(['finance']);
+    const fRequester = await person([]);
+
+    // A workflow of the second tenant's own, created and published by its own people.
+    callerScope = foreignScope;
+    realDirectory = true;
+    me = fFounder;
+    await admin.createWorkflow({ key: 'test_memo', name: 'Test memo', spec: seedSpec });
+    me = fMgmt;
+    await admin.publish('test_memo', 1, SKIP_LIVE_PUBLISHER_CHECK);
+    const theirs = await withTx(db, foreignScope, systemActor('test'), (tx) =>
+      service.submit(tx, {
+        documentType: 'test_memo',
+        documentId: randomUUID(),
+        documentNumber: `${t}-THEIRS`,
+        title: `${t} theirs`,
+        snapshot: { title: 'Office chairs', amount: '50000.00', currency: 'NPR' },
+        facts: { amountNpr: '50000.00' },
+        requesterUserId: fRequester,
+        sodUserIds: [fRequester],
+      }),
+    );
+
+    callerScope = scope;
+    realDirectory = false;
+    const ours = await memo(`${t} ours`);
+    me = U.acc;
+    grants = allGrants;
+    const mine = idsOf(await service.inboxPage({ q: t }));
+    expect(mine).toEqual([ours.requestId]);
+    expect(mine).not.toContain(theirs.requestId);
+
+    callerScope = foreignScope;
+    realDirectory = true;
+    me = fAcc;
+    // The fake caller takes roles from the first tenant's `roles` map; fAcc is an accountant of the second tenant.
+    tokenRoles = ['accountant'];
+    expect(idsOf(await service.inboxPage({ q: t }))).toEqual([theirs.requestId]);
+  });
 });
 
 describe('approvals.sla_defaults setting (a spec that leaves sla out)', () => {
@@ -2846,5 +2890,248 @@ describe('PROD-U31: a hidden service user that holds the step role (the QA appro
       await db.select().from(approvalSteps).where(eq(approvalSteps.requestId, requestId))
     ).filter((s) => s.seq === 1);
     expect(first?.status).toBe('approved');
+  });
+});
+
+describe('X-W01 draft preview', () => {
+  const accountantStep = {
+    id: 'accountant',
+    kind: 'role',
+    role: 'accountant',
+    reason: 'Accountant checks',
+  };
+  const managementStep = {
+    id: 'management',
+    kind: 'role',
+    role: 'management',
+    reason: 'Management approves',
+  };
+  const MANAGEMENT_WARNING = {
+    code: 'step_without_approver',
+    stepId: 'management',
+    message: 'No one can approve step "management" right now.',
+  };
+  const preview = (over: { documentType?: string; version?: number } = {}) =>
+    service.previewRoute(scope, {
+      documentType: 'xw01_doc',
+      facts: {},
+      sodUserIds: [U.requester],
+      ...over,
+    });
+
+  beforeAll(async () => {
+    me = U.founder;
+    resetRoles();
+    await admin.createWorkflow({
+      key: 'xw01_doc',
+      name: 'X-W01 preview',
+      spec: { documentType: 'xw01_doc', steps: [accountantStep] },
+    });
+    await publishSeconded('xw01_doc', 1);
+    await admin.addVersion('xw01_doc', {
+      documentType: 'xw01_doc',
+      steps: [accountantStep, managementStep],
+    });
+  });
+
+  it('plans the published version when no version is given', async () => {
+    me = U.founder;
+    const plan = await preview();
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it('plans a draft version', async () => {
+    me = U.founder;
+    const plan = await preview({ version: 2 });
+    expect(plan.steps).toHaveLength(2);
+    expect(plan.steps[1]?.roleKey).toBe('management');
+    expect(plan.steps[1]?.eligibleUserIds).toEqual([U.mgmt]);
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it('refuses a draft to a caller without approvals.definitions.read', async () => {
+    me = U.requester;
+    grants = new Map<Permission, Scope>([['approvals.requests.read', 'all']]);
+    await expect(preview({ version: 2 })).rejects.toMatchObject({
+      status: 403,
+      response: { reason: 'no_permission' },
+    });
+    const plan = await preview({ version: 1 });
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
+  });
+
+  it('answers 404 for an unknown version and 409 for a retired one', async () => {
+    me = U.founder;
+    await expect(preview({ version: 99 })).rejects.toMatchObject({ status: 404 });
+    const retiredSpec = { documentType: 'xw01_retired', steps: [accountantStep] };
+    await admin.createWorkflow({ key: 'xw01_retired', name: 'X-W01 retired', spec: retiredSpec });
+    await publishSeconded('xw01_retired', 1);
+    await admin.addVersion('xw01_retired', retiredSpec);
+    await publishSeconded('xw01_retired', 2);
+    await expect(preview({ documentType: 'xw01_retired', version: 1 })).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
+  it('warns about a planned step nobody can approve, also to a reader', async () => {
+    me = U.founder;
+    roles.management = [];
+    const plan = await preview({ version: 2 });
+    expect(plan.blocked).toBe(true);
+    expect(plan.warnings).toEqual([MANAGEMENT_WARNING]);
+
+    me = U.requester;
+    grants = new Map<Permission, Scope>([
+      ['approvals.requests.read', 'all'],
+      ['approvals.definitions.read', 'all'],
+    ]);
+    const read = await preview({ version: 2 });
+    expect(read.warnings).toEqual([MANAGEMENT_WARNING]);
+    expect(read.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
+  });
+});
+describe('X-W01 save-time checks', () => {
+  const accountantStep = {
+    id: 'accountant',
+    kind: 'role',
+    role: 'accountant',
+    reason: 'Accountant checks',
+  };
+  const managementStep = {
+    id: 'management',
+    kind: 'role',
+    role: 'management',
+    reason: 'Management approves',
+  };
+  const MANAGEMENT_WARNING = {
+    code: 'step_without_approver',
+    stepId: 'management',
+    message: 'No one can approve step "management" right now.',
+  };
+  // Built in beforeAll: db and service exist only once the file's beforeAll has run.
+  let checked: ApprovalsAdminService;
+  beforeAll(() => {
+    checked = new ApprovalsAdminService(db, audit, caller, clock, undefined, undefined, service);
+  });
+
+  it('a save warns about a role step with no holder', async () => {
+    me = U.founder;
+    roles.management = [];
+    const spec = { documentType: 'xw01_save_a', steps: [accountantStep, managementStep] };
+    const created = await checked.createWorkflow({ key: 'xw01_save_a', name: 'Save A', spec });
+    expect(created.warnings).toEqual([MANAGEMENT_WARNING]);
+    resetRoles();
+    const saved = await checked.addVersion('xw01_save_a', spec);
+    expect(saved.warnings).toEqual([]);
+  });
+
+  it('a save warns about an empty or missing group', async () => {
+    me = U.founder;
+    const g = await admin.createGroup({ key: 'xw01-empty', name: 'X-W01 empty' });
+    const spec = {
+      documentType: 'xw01_save_b',
+      steps: [
+        { id: 'panel', kind: 'group', group: 'xw01-empty', reason: 'Panel approves' },
+        { id: 'ghost', kind: 'group', group: 'xw01-missing', reason: 'Ghost approves' },
+      ],
+    };
+    const created = await checked.createWorkflow({ key: 'xw01_save_b', name: 'Save B', spec });
+    expect(created.warnings?.map((w) => w.stepId)).toEqual(['panel', 'ghost']);
+    await admin.addMember(g.id, U.acc);
+    const saved = await checked.addVersion('xw01_save_b', spec);
+    expect(saved.warnings?.map((w) => w.stepId)).toEqual(['ghost']);
+  });
+
+  it('a save warns about a user step that names an inactive user', async () => {
+    me = U.founder;
+    const spec = {
+      documentType: 'xw01_save_c',
+      steps: [
+        { id: 'named', kind: 'user', user: inactiveUser, reason: 'Named person' },
+        { id: 'active', kind: 'user', user: U.fin, reason: 'Active person' },
+      ],
+    };
+    const created = await checked.createWorkflow({ key: 'xw01_save_c', name: 'Save C', spec });
+    expect(created.warnings?.map((w) => w.stepId)).toEqual(['named']);
+  });
+
+  it('a save does not judge department_head and fact_user steps', async () => {
+    me = U.founder;
+    roles.management = [];
+    const spec = {
+      documentType: 'xw01_save_d',
+      steps: [
+        {
+          id: 'head',
+          kind: 'department_head',
+          fallbackRoles: ['management'],
+          reason: 'Head approves',
+        },
+        {
+          id: 'pm',
+          kind: 'fact_user',
+          fact: 'projectManagerUserId',
+          fallbackRoles: ['management'],
+          reason: 'PM approves',
+        },
+      ],
+    };
+    const created = await checked.createWorkflow({ key: 'xw01_save_d', name: 'Save D', spec });
+    expect(created.warnings).toEqual([]);
+  });
+
+  it('a save warns about a user step whose user is not a user id, and still saves', async () => {
+    me = U.founder;
+    const spec = {
+      documentType: 'xw01_save_e',
+      steps: [
+        { id: 'typo', kind: 'user', user: 'not-a-user-id', reason: 'Named person' },
+        { id: 'active', kind: 'user', user: U.fin, reason: 'Active person' },
+      ],
+    };
+    const created = await checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec });
+    expect(created.version).toBe(1);
+    expect(created.warnings?.map((w) => w.stepId)).toEqual(['typo']);
+  });
+
+  it('a looped spec is refused on create and on a new version, and nothing is stored', async () => {
+    me = U.founder;
+    const when = { field: 'amountNpr', op: 'gt', value: '1' };
+    const loop = [
+      {
+        id: 'r1',
+        when,
+        add: { id: 'a', kind: 'role', role: 'finance', reason: 'A' },
+        position: { after: 'b' },
+        reason: 'A',
+      },
+      {
+        id: 'r2',
+        when,
+        add: { id: 'b', kind: 'role', role: 'finance', reason: 'B' },
+        position: { after: 'a' },
+        reason: 'B',
+      },
+    ];
+    const create = admin.createWorkflow({
+      key: 'xw01_loop',
+      name: 'Loop',
+      spec: { documentType: 'xw01_loop', steps: [accountantStep], rules: loop },
+    });
+    await expect(create).rejects.toMatchObject({ status: 400 });
+    await expect(create).rejects.toThrow('loop');
+    expect((await admin.listWorkflows()).some((w) => w.key === 'xw01_loop')).toBe(false);
+
+    await expect(
+      admin.addVersion('xw01_doc', {
+        documentType: 'xw01_doc',
+        steps: [accountantStep],
+        rules: loop,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    const doc = (await admin.listWorkflows()).find((w) => w.key === 'xw01_doc');
+    expect(doc?.versions).toHaveLength(2);
   });
 });

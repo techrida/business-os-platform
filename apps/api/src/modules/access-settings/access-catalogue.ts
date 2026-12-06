@@ -23,12 +23,13 @@ import {
   type RoleKey,
   SOD_PERMISSIONS,
   type StaffAssignmentRule,
+  type StepSpec,
   type WorkflowSpec,
 } from '@bos/contracts';
 
 export type RoleCatalogueEntry = Omit<AccessRoleInfo, 'peopleCount'>;
 
-/** All fourteen fixed roles in display order (Founder first, staff roles, then portal roles). */
+/** All fixed roles in display order (Founder first, staff roles, then portal roles). */
 export const ACCESS_ROLE_CATALOGUE: readonly RoleCatalogueEntry[] = [
   {
     key: 'founder',
@@ -106,6 +107,13 @@ export const ACCESS_ROLE_CATALOGUE: readonly RoleCatalogueEntry[] = [
     key: 'operations_officer',
     label: 'Operations Officer',
     description: 'Raises purchase requests and handles day-to-day operations.',
+    kind: 'staff',
+    locked: false,
+  },
+  {
+    key: 'hr',
+    label: 'HR',
+    description: 'Keeps employee records, leave, attendance and reviews.',
     kind: 'staff',
     locked: false,
   },
@@ -487,6 +495,31 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'procurement.sourcing',
       'procurement.po.issue',
       'procurement.receipt.confirm',
+      'procurement.report.read',
+    ],
+  },
+  {
+    key: 'catalogue',
+    label: 'Items',
+    permissions: ['catalogue.read', 'catalogue.write', 'catalogue.price.write'],
+  },
+  {
+    key: 'inventory',
+    label: 'Inventory',
+    permissions: [
+      'inventory.stock.read',
+      'inventory.cost.read',
+      'inventory.warehouse.manage',
+      'inventory.stock.move',
+      'inventory.delivery.prepare',
+      'inventory.delivery.dispatch',
+      'inventory.delivery.acknowledge',
+      'inventory.return.manage',
+      'inventory.adjustment.request',
+      'inventory.count.manage',
+      'inventory.count.enter',
+      'inventory.reorder.manage',
+      'inventory.report.read',
     ],
   },
   {
@@ -684,6 +717,140 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
     label: 'Acceptance testing',
     permissions: ['uat.read', 'uat.write', 'uat.submit', 'uat.waiver.request'],
   },
+  {
+    key: 'people_employees',
+    label: 'Employees',
+    permissions: [
+      'employee.directory.read',
+      'employee.read',
+      'employee.write',
+      'employee.personal.read',
+      'employee.personal.write',
+      'employee.identifier.read',
+      'employee.bank.read',
+      'employee.bank.write',
+      'employee.document.read',
+      'employee.document.restricted.read',
+      'employee.document.write',
+      'people.structure.manage',
+      'people.retention.manage',
+    ],
+  },
+  {
+    key: 'people_calendar',
+    label: 'Work calendar',
+    permissions: ['calendar.read', 'calendar.manage'],
+  },
+  {
+    key: 'people_leave',
+    label: 'Leave',
+    permissions: [
+      'leave.read',
+      'leave.sensitive.read',
+      'leave.request',
+      'leave.balance.adjust',
+      'leave.config.manage',
+    ],
+  },
+  {
+    key: 'people_expenses',
+    label: 'Expenses',
+    permissions: [
+      'expense.read',
+      'expense.claim',
+      'expense.config.manage',
+      'expense.advance.recover',
+    ],
+  },
+  {
+    key: 'people_attendance',
+    label: 'Attendance',
+    permissions: [
+      'attendance.read',
+      'attendance.checkin',
+      'attendance.correct',
+      'attendance.location.read',
+      'attendance.raw.read',
+      'attendance.import',
+      'attendance.config.manage',
+      'attendance.period.lock',
+    ],
+  },
+  {
+    key: 'people_performance',
+    label: 'Performance',
+    permissions: ['performance.read', 'performance.respond', 'performance.manage'],
+  },
+  {
+    key: 'people_payroll_inputs',
+    label: 'Payroll inputs',
+    permissions: [
+      'payroll_input.read',
+      'payroll_input.prepare',
+      'payroll_input.lock',
+      'payroll_input.manual.approve',
+    ],
+  },
+  // P7 Finance (F00).
+  {
+    key: 'payments_made',
+    label: 'Payments made',
+    permissions: ['ap.read', 'payables.payout.record', 'payables.payout.confirm'],
+  },
+  {
+    key: 'general_ledger',
+    label: 'Ledger',
+    permissions: [
+      'gl.account.read',
+      'gl.account.write',
+      'gl.rules.write',
+      'gl.journal.read',
+      'gl.report.read',
+      'gl.journal.prepare',
+      'gl.books.manage',
+      'gl.exception.resolve',
+      'gl.books.open',
+      'gl.period.close',
+      'gl.period.post_soft_closed',
+      'fx.revalue',
+    ],
+  },
+  {
+    key: 'bank',
+    label: 'Bank and cash',
+    permissions: [
+      'bank.read',
+      'bank.entry.record',
+      'bank.entry.confirm',
+      'bank.statement.import',
+      'bank.reconcile',
+    ],
+  },
+  {
+    key: 'tax_returns',
+    label: 'Tax returns',
+    permissions: ['tax.register.read', 'tax.return.prepare', 'tax.return.file'],
+  },
+  {
+    key: 'fixed_assets',
+    label: 'Fixed assets',
+    permissions: ['asset.read', 'asset.write', 'asset.depreciate'],
+  },
+  {
+    key: 'payroll',
+    label: 'Payroll',
+    permissions: [
+      'payroll.config.write',
+      'payroll.salary.read',
+      'payroll.salary.write',
+      'payroll.run.read',
+      'payroll.run.prepare',
+      'payroll.payslip.publish',
+      'payroll.payslip.read',
+      'payroll.report.read',
+      'payroll.payout.read',
+    ],
+  },
   { key: 'reports', label: 'Reports', permissions: ['reports.commercial.read', 'reports.export'] },
   { key: 'document_templates', label: 'Document templates', permissions: ['templates.manage'] },
   { key: 'comments', label: 'Comments', permissions: ['comments.moderate'] },
@@ -696,6 +863,8 @@ const RECORD_DEPT: AccessScope[] = ['own', 'department', 'all'];
 const RECORD_NO_DEPT: AccessScope[] = ['own', 'all'];
 const ON_OFF_STAFF: AccessScope[] = ['all'];
 const PORTAL_ONLY: AccessScope[] = ['customer_org'];
+/** P7 (F00): a person's own records only, never another person's (payroll.payslip.read). */
+const RECORD_OWN_ONLY: AccessScope[] = ['own'];
 
 function perm(
   key: Permission,
@@ -715,7 +884,7 @@ function perm(
   };
 }
 
-/** Catalogue entry for every permission in PERMISSIONS (80 before P5, 46 added by P5, then the P7 blocks). */
+/** Catalogue entry for every permission in PERMISSIONS. */
 export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   // Leads
   perm('crm.lead.read', 'See leads', 'record', RECORD_CRM_READ, []),
@@ -801,6 +970,42 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   perm('procurement.sourcing', 'Run vendor sourcing and quotes', 'onOff', ON_OFF_STAFF, []),
   perm('procurement.po.issue', 'Issue purchase orders', 'onOff', ON_OFF_STAFF, []),
   perm('procurement.receipt.confirm', 'Confirm goods receipts', 'onOff', ON_OFF_STAFF, []),
+  perm('procurement.report.read', 'See procurement reports', 'onOff', ON_OFF_STAFF, []),
+  // Catalogue and inventory (P7 Supply)
+  perm('catalogue.read', 'See items and categories', 'onOff', ON_OFF_STAFF, []),
+  perm('catalogue.write', 'Create and edit items and categories', 'onOff', ON_OFF_STAFF, []),
+  perm('catalogue.price.write', 'Set item prices', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'inventory.stock.read',
+    'See stock, movements, serials and batches',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('inventory.cost.read', 'See stock cost and value', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.warehouse.manage', 'Manage warehouses and locations', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'inventory.stock.move',
+    'Issue, transfer and receive returned stock',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('inventory.delivery.prepare', 'Prepare delivery orders', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.delivery.dispatch', 'Dispatch delivery orders', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'inventory.delivery.acknowledge',
+    'Record that the customer received a delivery',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('inventory.return.manage', 'Authorise and settle returns', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.adjustment.request', 'Request stock adjustments', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.count.manage', 'Start and review stock counts', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.count.enter', 'Enter stock counts', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.reorder.manage', 'Manage reorder rules', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.report.read', 'See inventory reports', 'onOff', ON_OFF_STAFF, []),
   // Payables
   perm('payables.bill.read', 'See vendor bills', 'record', RECORD_NO_DEPT, []),
   perm('payables.bill.enter', 'Enter vendor bills', 'onOff', ON_OFF_STAFF, []),
@@ -1067,7 +1272,14 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     [],
     'Starts a project by hand when no accepted handover exists. Every use is recorded.',
   ),
-  perm('project.write', 'Plan and edit projects', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'project.write',
+    'Plan and edit projects',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Anyone who holds this for a project can change its plan (name, dates and team), not only its project manager.',
+  ),
   perm('project.activate', 'Start planned projects', 'record', RECORD_NO_DEPT, []),
   perm('project.hold', 'Put projects on hold and resume them', 'record', RECORD_NO_DEPT, []),
   perm(
@@ -1093,7 +1305,7 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     'onOff',
     ON_OFF_STAFF,
     [],
-    'Reveals internal labour cost, budget cost, and profit margins on projects.',
+    'Reveals internal labour cost, billable amounts, and the cost and margin impact of change requests on projects. Budget figures follow "See project budgets", not this switch.',
   ),
   // Project budgets
   perm('project.budget.read', 'See project budgets', 'record', RECORD_NO_DEPT, []),
@@ -1219,6 +1431,141 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     ON_OFF_STAFF,
     [],
   ),
+  // P7 People (H01)
+  perm('employee.directory.read', 'See the staff directory', 'onOff', ON_OFF_STAFF, []),
+  perm('employee.read', 'See employee records', 'record', RECORD_NO_DEPT, []),
+  perm('employee.write', 'Create and edit employee records', 'onOff', ON_OFF_STAFF, []),
+  perm('employee.personal.read', 'See personal details of employees', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'employee.personal.write',
+    'Edit personal details of employees',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+  ),
+  perm(
+    'employee.identifier.read',
+    'See identity numbers in full',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm(
+    'employee.bank.read',
+    'See employee bank account numbers in full',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm('employee.bank.write', 'Add and retire employee bank accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('employee.document.read', 'See employee documents', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'employee.document.restricted.read',
+    'See HR-only employee documents',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm('employee.document.write', 'Add and remove employee documents', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'people.structure.manage',
+    'Manage positions and reporting lines',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('calendar.read', 'See working days and holidays', 'onOff', ON_OFF_STAFF, []),
+  perm('calendar.manage', 'Manage weekends and holidays', 'onOff', ON_OFF_STAFF, []),
+  perm('leave.read', 'See leave requests and balances', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'leave.sensitive.read',
+    'See private leave details',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm('leave.request', 'Request leave', 'record', RECORD_NO_DEPT, []),
+  perm('leave.balance.adjust', 'Adjust leave balances', 'onOff', ON_OFF_STAFF, []),
+  perm('leave.config.manage', 'Manage leave types and leave years', 'onOff', ON_OFF_STAFF, []),
+  perm('expense.read', 'See expense claims and advances', 'record', RECORD_NO_DEPT, []),
+  perm('expense.claim', 'Claim expenses and request advances', 'record', RECORD_NO_DEPT, []),
+  perm('expense.config.manage', 'Manage expense categories and limits', 'onOff', ON_OFF_STAFF, []),
+  perm('expense.advance.recover', 'Recover unsettled advances', 'onOff', ON_OFF_STAFF, []),
+  perm('attendance.read', 'See attendance records', 'record', RECORD_NO_DEPT, []),
+  perm('attendance.checkin', 'Check in and out on the web', 'record', RECORD_NO_DEPT, []),
+  perm('attendance.correct', 'Request attendance corrections', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'attendance.location.read',
+    'See check-in locations and photos',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm('attendance.raw.read', 'See device punches and imports', 'onOff', ON_OFF_STAFF, []),
+  perm('attendance.import', 'Import attendance files', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'attendance.config.manage',
+    'Manage devices, shifts and check-in rules',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('attendance.period.lock', 'Lock attendance periods', 'onOff', ON_OFF_STAFF, []),
+  perm('performance.read', 'See performance reviews', 'record', RECORD_NO_DEPT, []),
+  perm('performance.respond', 'Write own review parts', 'record', RECORD_NO_DEPT, []),
+  perm('performance.manage', 'Run review cycles', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll_input.read', 'See payroll inputs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll_input.prepare', 'Prepare payroll inputs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll_input.lock', 'Lock payroll inputs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll_input.manual.approve', 'Approve manual payroll inputs', 'onOff', ON_OFF_STAFF, []),
+  perm('people.retention.manage', 'Set how long private data is kept', 'onOff', ON_OFF_STAFF, []),
+  // P7 Finance (F00, names/finance/keys.md 1a). Every key is a switch at Everything except own payslips.
+  perm('gl.account.read', 'See the chart of accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.account.write', 'Change the chart of accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.rules.write', 'Change posting rules', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.journal.read', 'See journals and account ledgers', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.report.read', 'See the trial balance and statements', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.journal.prepare', 'Prepare manual journals', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.books.manage', 'Start, rebuild and check the books', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.exception.resolve', 'Retry or ignore posting exceptions', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.books.open', 'Open the books', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.period.close', 'Close and reopen accounting periods', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.period.post_soft_closed', 'Post into a soft-closed period', 'onOff', ON_OFF_STAFF, []),
+  perm('ap.read', 'See payables aging', 'onOff', ON_OFF_STAFF, []),
+  perm('payables.payout.record', 'Record payments made', 'onOff', ON_OFF_STAFF, []),
+  perm('payables.payout.confirm', 'Confirm payments made', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.read', 'See bank and cash accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.entry.record', 'Record bank entries', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.entry.confirm', 'Confirm bank entries', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.statement.import', 'Import bank statements', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.reconcile', 'Reconcile bank accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('tax.register.read', 'See TDS registers and VAT returns', 'onOff', ON_OFF_STAFF, []),
+  perm('tax.return.prepare', 'Prepare VAT returns', 'onOff', ON_OFF_STAFF, []),
+  perm('tax.return.file', 'File VAT returns and record tax payments', 'onOff', ON_OFF_STAFF, []),
+  perm('fx.revalue', 'Run currency revaluation', 'onOff', ON_OFF_STAFF, []),
+  perm('asset.read', 'See fixed assets', 'onOff', ON_OFF_STAFF, []),
+  perm('asset.write', 'Add and change fixed assets', 'onOff', ON_OFF_STAFF, []),
+  perm('asset.depreciate', 'Run depreciation', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.config.write', 'Change payroll components and tables', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.salary.read', 'See salaries', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.salary.write', 'Change salaries', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.run.read', 'See payroll runs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.run.prepare', 'Prepare payroll runs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.payslip.publish', 'Publish payslips', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.payslip.read', 'See own payslips', 'record', RECORD_OWN_ONLY, []),
+  perm('payroll.report.read', 'See payroll reports', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'payroll.payout.read',
+    'See salary payments and payroll bank accounts',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
   // Commercial P7 (C00, names/commercial/keys.md section 1)
   perm('comments.moderate', "Remove other people's comments", 'onOff', ON_OFF_STAFF, []),
   perm('reports.commercial.read', 'See sales reports', 'record', RECORD_DEPT, []),
@@ -1271,6 +1618,31 @@ export const MAKER_CHECKER_CONFLICTS: readonly MakerCheckerConflictDef[] = [
     message: 'Entering vendor bills and requesting payments are normally kept separate.',
     actionText: 'enter a bill and request its payment',
     noun: 'bill',
+  },
+  // P7 Finance (F00).
+  {
+    permissions: ['payables.payout.record', 'payables.payout.confirm'],
+    message: 'Recording and confirming payments made are normally kept separate.',
+    actionText: 'record and confirm a payment made',
+    noun: 'payment',
+  },
+  {
+    permissions: ['bank.entry.record', 'bank.entry.confirm'],
+    message: 'Recording and confirming bank entries are normally kept separate.',
+    actionText: 'record and confirm a bank entry',
+    noun: 'bank entry',
+  },
+  {
+    permissions: ['payroll.run.prepare', 'payroll.payslip.publish'],
+    message: 'Preparing a payroll run and publishing its payslips are normally kept separate.',
+    actionText: 'prepare a run and publish its payslips',
+    noun: 'payroll run',
+  },
+  {
+    permissions: ['inventory.count.enter', 'inventory.count.manage'],
+    message: 'Entering and reviewing stock counts are normally kept separate.',
+    actionText: 'enter and review a stock count',
+    noun: 'stock count',
   },
 ];
 
@@ -1397,6 +1769,12 @@ export const CHANGE_REQUEST_DOCUMENT_TYPE = 'change_request';
 export const UAT_WAIVER_DOCUMENT_TYPE = 'uat_waiver';
 export const PROJECT_CANCELLATION_DOCUMENT_TYPE = 'project_cancellation';
 export const TIMESHEET_ENTRY_DOCUMENT_TYPE = 'timesheet_entry';
+// P7 People (H01; plan names/people/keys.md section 8). Each subject file imports these; none declares them again.
+export const LEAVE_REQUEST_DOCUMENT_TYPE = 'leave_request';
+export const ATTENDANCE_CORRECTION_DOCUMENT_TYPE = 'attendance_correction';
+export const EXPENSE_CLAIM_DOCUMENT_TYPE = 'expense_claim';
+export const TRAVEL_ADVANCE_DOCUMENT_TYPE = 'travel_advance';
+export const PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE = 'payroll_period_reopen';
 
 const MANAGEMENT_ABOVE = P5_MANAGEMENT_THRESHOLD_NPR;
 const FOUNDER_ABOVE = P5_FOUNDER_THRESHOLD_NPR;
@@ -1601,6 +1979,198 @@ export const P5_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
     key: TIMESHEET_ENTRY_DOCUMENT_TYPE,
     name: 'Timesheet entry',
     spec: TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  },
+];
+
+/**
+ * P7 People: the first step of every People route. The approver is the employee's line manager from the reporting
+ * line (the `lineManagerUserId` fact, H03); with none, or when it is an SoD person, the Operations Head, then
+ * Management.
+ */
+export const PEOPLE_LINE_MANAGER_STEP: StepSpec = {
+  id: 'line_manager',
+  kind: 'fact_user',
+  fact: 'lineManagerUserId',
+  fallbackRoles: ['operations_head', 'management'],
+  reason: 'Line manager approval',
+};
+
+const PEOPLE_SLA: WorkflowSpec['sla'] = {
+  remindAfterHours: 24,
+  escalateAfterHours: 72,
+  escalateTo: { role: 'management' },
+};
+
+/** Leave request (H12, migration 0436). Facts: lineManagerUserId, days, paid. */
+export const LEAVE_REQUEST_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: LEAVE_REQUEST_DOCUMENT_TYPE,
+  steps: [
+    PEOPLE_LINE_MANAGER_STEP,
+    { id: 'hr', kind: 'role', role: 'hr', reason: 'HR checks the balance and the leave rules' },
+  ],
+  rules: [],
+  distinctApprovers: false,
+  sla: PEOPLE_SLA,
+};
+
+/** Attendance correction (H22, migration 0466). Facts: lineManagerUserId, lockedPeriod. */
+export const ATTENDANCE_CORRECTION_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: ATTENDANCE_CORRECTION_DOCUMENT_TYPE,
+  steps: [
+    PEOPLE_LINE_MANAGER_STEP,
+    { id: 'hr', kind: 'role', role: 'hr', reason: 'HR applies the correction' },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: { field: 'lockedPeriod', op: 'eq', value: true },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason: 'Management approval because the attendance period is locked',
+      },
+      position: 'end',
+      reason: 'The correction is for a locked attendance period',
+    },
+  ],
+  distinctApprovers: false,
+  sla: PEOPLE_SLA,
+};
+
+/** The two band rules shared by expense claims and travel advances. Facts: band (bandFor), overPolicy. */
+const PEOPLE_EXPENSE_BAND_RULES: WorkflowSpec['rules'] = [
+  {
+    id: 'management',
+    when: {
+      any: [
+        { field: 'band', op: 'in', value: ['management', 'founder'] },
+        { field: 'overPolicy', op: 'eq', value: true },
+      ],
+    },
+    add: {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason:
+        'Management approval because the amount is above the Management band or over a policy limit',
+    },
+    position: 'end',
+    reason: 'NPR {amountNpr} is above the Management band, or a line is over a policy limit',
+  },
+  {
+    id: 'founder',
+    when: { field: 'band', op: 'eq', value: 'founder' },
+    add: {
+      id: 'founder',
+      kind: 'role',
+      role: 'founder',
+      reason: 'Founder approval because the amount is above the Founder band',
+    },
+    position: 'end',
+    reason: 'NPR {amountNpr} is above the Founder band',
+  },
+];
+
+/** Expense claim (H15, migration 0441). Facts: lineManagerUserId, amountNpr, band, overPolicy. */
+export const EXPENSE_CLAIM_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: EXPENSE_CLAIM_DOCUMENT_TYPE,
+  steps: [
+    PEOPLE_LINE_MANAGER_STEP,
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the receipts',
+    },
+    { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the payable' },
+  ],
+  rules: PEOPLE_EXPENSE_BAND_RULES,
+  distinctApprovers: true,
+  sla: PEOPLE_SLA,
+};
+
+/** Travel advance (H16, migration 0451). Facts: lineManagerUserId, amountNpr, band, overPolicy. */
+export const TRAVEL_ADVANCE_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: TRAVEL_ADVANCE_DOCUMENT_TYPE,
+  steps: [
+    PEOPLE_LINE_MANAGER_STEP,
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the request',
+    },
+    { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the advance' },
+  ],
+  rules: PEOPLE_EXPENSE_BAND_RULES,
+  distinctApprovers: true,
+  sla: PEOPLE_SLA,
+};
+
+/** Payroll period reopening (H22, migration 0466). Fact: scope. */
+export const PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance confirms the payroll run has not used the register',
+    },
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Management approves reopening a locked period',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: PEOPLE_SLA,
+};
+
+/**
+ * Version 2 of the timesheet route (H08, migration 0415, only where the published spec still equals version 1):
+ * stage 1 is the employee's line manager from the reporting line instead of the department head.
+ */
+export const TIMESHEET_ENTRY_WORKFLOW_SPEC_V2: WorkflowSpec = {
+  documentType: TIMESHEET_ENTRY_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'fact_user',
+      fact: 'lineManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Line manager approval: the reporting line of the employee',
+    },
+    {
+      id: 'project_manager',
+      kind: 'fact_user',
+      fact: 'projectManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Project Manager approval of time logged on the project',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
+};
+
+/** The People workflows a migration seeds per entity (each published by the unit named on its spec). */
+export const P7_PEOPLE_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
+  { key: LEAVE_REQUEST_DOCUMENT_TYPE, name: 'Leave request', spec: LEAVE_REQUEST_WORKFLOW_SPEC },
+  {
+    key: ATTENDANCE_CORRECTION_DOCUMENT_TYPE,
+    name: 'Attendance correction',
+    spec: ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
+  },
+  { key: EXPENSE_CLAIM_DOCUMENT_TYPE, name: 'Expense claim', spec: EXPENSE_CLAIM_WORKFLOW_SPEC },
+  { key: TRAVEL_ADVANCE_DOCUMENT_TYPE, name: 'Travel advance', spec: TRAVEL_ADVANCE_WORKFLOW_SPEC },
+  {
+    key: PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE,
+    name: 'Payroll period reopening',
+    spec: PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   },
 ];
 

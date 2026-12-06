@@ -127,7 +127,7 @@ export default async function InboxDetailPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const path = `/inbox/${encodeURIComponent(id)}`;
   const session = await requireStaffSession(path);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   // The inbox tells us whether this request is waiting on this person; the detail call alone
   // cannot (a requester can read their own request but not decide it).
@@ -210,6 +210,7 @@ export default async function InboxDetailPage({ params }: { params: Promise<{ id
   );
   // The records the snapshot refers to by id (a vendor, an order), named by the API for this reader.
   const references = new Map(names);
+  const numberSystems = await numberSystemsRead;
   for (const ref of request.references ?? []) references.set(ref.id.toLowerCase(), ref.name);
   const rows = snapshotEntries(snapshot, references, numberSystems).filter(
     (row) =>

@@ -100,6 +100,13 @@ export interface DocumentOwnerPolicy {
    */
   readPermission?: Permission;
   /**
+   * True when a staff read of this owner's files needs `readPermission` and `documents.read` alone does not pass
+   * (X-C01, access#11: project files follow the project grants, so a company-wide documents grant does not open
+   * every project's files). Needs `readPermission`. Uploads, the counterparty hook and the system path are unchanged.
+   * Absent means `documents.read` or `readPermission`, as before.
+   */
+  readPermissionOnly?: boolean;
+  /**
    * The declared types this owner takes (U12: PNG, JPEG and WebP for logos and avatars). It only narrows the generic
    * allow-list (ALLOWED_MIME): a type outside either is a 415 before any row is written. Absent means the generic list.
    * Applies to every staff and system create and new version of this owner; the type check and the scan still run.

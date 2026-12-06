@@ -29,7 +29,7 @@ test('ci required always reports and needs every ci job', () => {
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(
     ci,
-    /ci-required:\n {4}name: ci required\n {4}if: \$\{\{ always\(\) \}\}\n {4}needs: \[changes, checks, secrets, e2e, web, docker, ui\]/,
+    /ci-required:\n {4}name: ci required\n {4}if: \$\{\{ always\(\) \}\}\n {4}needs: \[changes, checks, secrets, e2e, web, docker, ui, unit-api\]/,
   );
 });
 
@@ -235,6 +235,27 @@ test('a unit pull request with no flow timings (portal-only specs) passes the re
   assert.match(gate, /no page or API timings were downloaded"; exit 1/);
 });
 
+test("timing specs run only on gated runs: QA_TIMING is '1' exactly where the timing gate runs", () => {
+  const env = text.slice(text.indexOf('\nenv:\n'), text.indexOf('\njobs:'));
+  const step = text.slice(text.indexOf('- name: Gate combined page and API timings'));
+  const gateStep = step.slice(0, step.indexOf('\n      - ', 10));
+  const ifLine = gateStep.match(/\n\s+if: (.+)\n/)[1];
+  const gate = ifLine.replace(/ && needs\.workspace\.result == 'success'$/, '');
+  assert.notEqual(gate, ifLine);
+  assert.ok(
+    env.split('\n').includes(`  QA_TIMING: \${{ ${gate} && '1' || '0' }}`),
+    `the workflow env has no QA_TIMING line built from the gate condition: ${gate}`,
+  );
+});
+
+test('QA_TIMING is set once, at workflow level, so the shard lists and their check agree', () => {
+  const start = text.indexOf('\nenv:\n');
+  const end = text.indexOf('\njobs:');
+  assert.equal(text.split('QA_TIMING:').length - 1, 1);
+  const at = text.indexOf('QA_TIMING:');
+  assert.ok(start !== -1 && at > start && at < end);
+});
+
 test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
   const steps = text.split('      - uses: ./.github/actions/qa-fixtures\n').slice(1);
   assert.equal(steps.length, 2);
@@ -358,4 +379,54 @@ test('both Playwright configs load the P7 skip guard, and the portal has no p7 p
   const step = text.slice(text.indexOf('- name: Portal specs'));
   const run = step.slice(0, step.indexOf('\n      - name:', 10));
   assert.ok(!run.includes('--project'));
+});
+
+test('ci.yml runs the API tests in unit-api, beside checks, and ci required waits for it', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = ci.slice(ci.indexOf('\n  unit-api:'), ci.indexOf('\n  web:'));
+  assert.ok(job.length > 0, 'ci.yml has a unit-api job before web');
+  assert.match(
+    job,
+    /name: unit-api \(api unit and integration tests\)\n {4}needs: changes\n {4}if: \$\{\{ needs\.changes\.outputs\.full == 'true' \|\| needs\.changes\.outputs\.api == 'true' \}\}/,
+  );
+  assert.match(job, /run: pnpm --filter @bos\/api test\n/);
+  assert.match(job, /persist-credentials: false/);
+  assert.match(ci, /needs: \[changes, checks, secrets, e2e, web, docker, ui, unit-api\]/);
+});
+
+test('ci.yml checks: the unit test step leaves @bos/api to unit-api and @bos/db to e2e', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const checks = ci.slice(ci.indexOf('\n  checks:'), ci.indexOf('\n  secrets:'));
+  const unit = checks.slice(checks.indexOf('- name: Unit tests'));
+  assert.ok(unit.includes("--filter '!@bos/api' --filter '!@bos/db'"));
+  assert.ok(unit.includes("'@bos/api' | '@bos/db') ;;"));
+  assert.ok(unit.includes('if [ "${#args[@]}" -eq 0 ]'));
+  const e2e = ci.slice(ci.indexOf('\n  e2e:'), ci.indexOf('\n  unit-api:'));
+  assert.ok(e2e.includes('pnpm --filter @bos/db test'));
+});
+
+test('the QA cache action restores the Next.js build caches of both apps only when the job builds', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-cache/action.yml', import.meta.url),
+    'utf8',
+  );
+  assert.ok(action.includes('apps/workspace/.next-devtools/cache'));
+  assert.ok(action.includes('apps/portal/.next/cache'));
+  assert.match(action, /key: qa-next-\$\{\{ runner\.os \}\}-/);
+  assert.ok(action.includes("if: steps.next-build.outputs.needed == 'true'"));
+  assert.ok(action.includes('.dev/qa-build-revision'));
+});
+
+test('third-party QA images are pulled directly, in parallel, with no cached tar', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-cache/action.yml', import.meta.url),
+    'utf8',
+  );
+  const script = readFileSync(new URL('../.github/qa/vendor-images.sh', import.meta.url), 'utf8');
+  assert.ok(!action.includes('qa-vendor'));
+  assert.ok(action.includes('run: bash .github/qa/vendor-images.sh pull'));
+  assert.ok(script.includes(') &'));
+  assert.ok(script.includes('wait "$pid"'));
+  assert.ok(!script.includes('docker save'));
+  assert.ok(!script.includes('docker load'));
 });

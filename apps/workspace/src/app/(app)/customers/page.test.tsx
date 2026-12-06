@@ -203,3 +203,11 @@ describe('customers list page', () => {
     expect(html).toContain('Your roles do not include organizations');
   });
 });
+
+it('draws the Customers hub tabs', async () => {
+  mocks.requireStaffSession.mockResolvedValue({ accessToken: 'tok', roles: ['founder'] });
+  const html = await render();
+  expect(html).toContain('href="/customers/verification"');
+  expect(html).toMatch(/<a(?=[^>]*aria-current="page")[^>]*>Customers<\/a>/);
+  expect(html).toMatch(/<h1[^>]*>Organizations<\/h1>/);
+});

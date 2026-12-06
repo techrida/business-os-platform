@@ -34,6 +34,26 @@ export const EMAIL_TEMPLATES = [
   'quotation.expiring',
   'quotation.expired',
   'portal.invite',
+  // P7 People (H01): staff notices that link to the workspace. Only a name, a document number and a link.
+  'people.record.incomplete',
+  'people.document.expiring',
+  'people.calendar.republished',
+  'people.leave.cancel_requested',
+  'people.advance.settlement_due',
+  'people.advance.overdue',
+  'people.checkin.photo_missing',
+  'people.register.locked',
+  'people.review.phase_opened',
+  'people.review.reminder',
+  'people.review.released',
+  // P7 Finance (F00, sent by F31): staff only, links to the workspace. No amount and no attachment.
+  'payroll.payslip_ready',
+  // P7 Supply. The first four go to vendors and link to the vendor portal; inventory.reorder goes to staff.
+  'procurement.rfq_invited',
+  'procurement.po_issued',
+  'procurement.po_amended',
+  'procurement.po_ack_reminder',
+  'inventory.reorder',
   // Commercial P7 (C00, names/commercial/keys.md section 5.2). The first three go to the customer and link to the portal.
   // `contract.signing_code` is rendered and sent only by C16's dedicated send path, never through the outbox
   // (names/LEAD-RULINGS.md section D): the code is never stored in plain text.
@@ -76,6 +96,30 @@ export const EMAIL_TEMPLATE_VARS = {
   'quotation.expiring': ['quotationNumber', 'customerName', 'validUntil', 'linkPath'],
   'quotation.expired': ['quotationNumber', 'customerName', 'validUntil', 'linkPath'],
   'portal.invite': ['customerName', 'linkPath'],
+  'people.record.incomplete': ['employeeName', 'linkPath'],
+  'people.document.expiring': ['employeeName', 'linkPath'],
+  'people.calendar.republished': ['actorName', 'linkPath'],
+  'people.leave.cancel_requested': ['actorName', 'documentNumber', 'linkPath'],
+  'people.advance.settlement_due': ['documentNumber', 'linkPath'],
+  'people.advance.overdue': ['employeeName', 'documentNumber', 'linkPath'],
+  'people.checkin.photo_missing': ['linkPath'],
+  'people.register.locked': ['actorName', 'documentNumber', 'linkPath'],
+  'people.review.phase_opened': ['actorName', 'linkPath'],
+  'people.review.reminder': ['linkPath'],
+  'people.review.released': ['actorName', 'linkPath'],
+  'payroll.payslip_ready': ['periodName', 'linkPath'],
+  'procurement.rfq_invited': ['rfqNumber', 'buyerName', 'deadline', 'linkPath'],
+  'procurement.po_issued': ['poNumber', 'buyerName', 'linkPath'],
+  'procurement.po_amended': ['poNumber', 'buyerName', 'versionNo', 'linkPath'],
+  'procurement.po_ack_reminder': ['poNumber', 'buyerName', 'issuedOn', 'linkPath'],
+  'inventory.reorder': [
+    'itemCode',
+    'itemName',
+    'warehouseName',
+    'available',
+    'minQuantity',
+    'linkPath',
+  ],
   'contract.signing_requested': ['contractNumber', 'companyName', 'expiresOn', 'linkPath'],
   'contract.signing_reminder': ['contractNumber', 'companyName', 'expiresOn', 'linkPath'],
   'contract.signing_code': ['contractNumber', 'code', 'validMinutes', 'linkPath'],
@@ -124,6 +168,19 @@ const NEUTRAL_DEFAULTS: Readonly<Record<string, string>> = {
   assignerName: 'a colleague',
   dueCount: '0',
   overdueCount: '0',
+  employeeName: 'an employee',
+  actorName: 'a colleague',
+  rfqNumber: 'shown in the portal',
+  buyerName: 'a buyer',
+  deadline: 'the date shown in the portal',
+  poNumber: 'shown in the portal',
+  versionNo: 'new',
+  issuedOn: 'the date shown in the portal',
+  itemCode: 'An item',
+  itemName: 'below its minimum',
+  warehouseName: 'a warehouse',
+  available: 'too little',
+  minQuantity: 'shown on the reorder page',
   contractNumber: 'shared with you',
   companyName: 'the company',
   expiresOn: 'the date shown in the portal',
@@ -155,6 +212,7 @@ const PORTAL_QUOTATION_LINK = {
   areas: ['quotations'],
   fallback: '/quotations/',
 } as const;
+const PORTAL_VENDOR_LINK = { base: 'portal', areas: ['vendor'], fallback: '/vendor/' } as const;
 const PORTAL_CONTRACT_LINK = {
   base: 'portal',
   areas: ['contracts'],
@@ -214,6 +272,51 @@ const TEMPLATE_LINKS: Record<
   // The invite links to the sign-in page only: ZITADEL sends the account-activation step itself (K8),
   // so this email carries no invite token.
   'portal.invite': { base: 'portal', areas: ['sign-in'], fallback: '/sign-in/' },
+  // P7 People: each notice opens its own People area; a person's own documents and reviews live under /me.
+  'people.record.incomplete': { base: 'workspace', areas: ['people'], fallback: '/people/' },
+  'people.document.expiring': { base: 'workspace', areas: ['people', 'me'], fallback: '/people/' },
+  'people.calendar.republished': { base: 'workspace', areas: ['leave'], fallback: '/leave/' },
+  'people.leave.cancel_requested': { base: 'workspace', areas: ['leave'], fallback: '/leave/' },
+  'people.advance.settlement_due': {
+    base: 'workspace',
+    areas: ['expenses'],
+    fallback: '/expenses/',
+  },
+  'people.advance.overdue': { base: 'workspace', areas: ['expenses'], fallback: '/expenses/' },
+  'people.checkin.photo_missing': {
+    base: 'workspace',
+    areas: ['attendance'],
+    fallback: '/attendance/',
+  },
+  'people.register.locked': {
+    base: 'workspace',
+    areas: ['payroll-inputs'],
+    fallback: '/payroll-inputs/',
+  },
+  'people.review.phase_opened': {
+    base: 'workspace',
+    areas: ['performance', 'me'],
+    fallback: '/performance/',
+  },
+  'people.review.reminder': {
+    base: 'workspace',
+    areas: ['performance', 'me'],
+    fallback: '/performance/',
+  },
+  'people.review.released': {
+    base: 'workspace',
+    areas: ['performance', 'me'],
+    fallback: '/performance/',
+  },
+  // The person's own payslips; the email never names an amount.
+  'payroll.payslip_ready': { base: 'workspace', areas: ['me'], fallback: '/me/payslips' },
+  // P7 Supply: a vendor opens the RFQ or the purchase order in the vendor portal (/vendor/rfqs/<id>,
+  // /vendor/purchase-orders/<id>); staff open the reorder list.
+  'procurement.rfq_invited': PORTAL_VENDOR_LINK,
+  'procurement.po_issued': PORTAL_VENDOR_LINK,
+  'procurement.po_amended': PORTAL_VENDOR_LINK,
+  'procurement.po_ack_reminder': PORTAL_VENDOR_LINK,
+  'inventory.reorder': { base: 'workspace', areas: ['inventory'], fallback: '/inventory/reorder' },
   'contract.signing_requested': PORTAL_CONTRACT_LINK,
   'contract.signing_reminder': PORTAL_CONTRACT_LINK,
   'contract.signing_code': PORTAL_CONTRACT_LINK,
@@ -234,6 +337,16 @@ const WORKSPACE_AREAS = [
   // P5: a project (/projects/<id>, /projects/<id>/budget) and a handover (/handovers/<id>).
   'projects',
   'handovers',
+  // P7 People pages.
+  'people',
+  'me',
+  'leave',
+  'expenses',
+  'attendance',
+  'performance',
+  'payroll-inputs',
+  // P7 Supply: the reorder list (/inventory/reorder).
+  'inventory',
   // P7 Commercial: a contract (/contracts/<id>).
   'contracts',
 ] as const;
@@ -241,6 +354,7 @@ const PORTAL_AREAS = [
   'quotations',
   'sign-in',
   'projects',
+  'vendor',
   'contracts',
   'invoices',
   'payments',
@@ -429,6 +543,147 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
           'If you did not expect this invitation, you can ignore this email.',
         ],
         linkLabel: 'Go to the portal sign-in',
+      };
+    case 'people.record.incomplete':
+      return {
+        subject: `Employee record incomplete: ${v.employeeName}`,
+        heading: 'An employee record is incomplete',
+        lines: [`The record of ${v.employeeName} is missing details HR needs.`],
+        linkLabel: 'Open the record',
+      };
+    case 'people.document.expiring':
+      return {
+        subject: `Document expiring: ${v.employeeName}`,
+        heading: 'An employee document is about to expire',
+        lines: [`A document on the record of ${v.employeeName} expires soon.`],
+        linkLabel: 'Open the documents',
+      };
+    case 'people.calendar.republished':
+      return {
+        subject: 'Holiday list changed: check approved leave',
+        heading: 'The holiday list was changed',
+        lines: [
+          `${v.actorName} changed a published holiday list. Some approved leave may now count a different number of days.`,
+        ],
+        linkLabel: 'Review the leave',
+      };
+    case 'people.leave.cancel_requested':
+      return {
+        subject: `Leave cancellation requested: ${v.documentNumber}`,
+        heading: 'Someone asked to cancel leave',
+        lines: [
+          `${v.actorName} asked to cancel leave ${v.documentNumber}, which has already started.`,
+        ],
+        linkLabel: 'Open the request',
+      };
+    case 'people.advance.settlement_due':
+      return {
+        subject: `Advance to settle: ${v.documentNumber}`,
+        heading: 'An advance is due for settlement',
+        lines: [
+          `Advance ${v.documentNumber} is due for settlement. Submit your claim or return the balance.`,
+        ],
+        linkLabel: 'Open the advance',
+      };
+    case 'people.advance.overdue':
+      return {
+        subject: `Advance overdue: ${v.documentNumber}`,
+        heading: 'An advance is overdue',
+        lines: [`Advance ${v.documentNumber} of ${v.employeeName} is past its settlement date.`],
+        linkLabel: 'Open the advance',
+      };
+    case 'people.checkin.photo_missing':
+      return {
+        subject: 'Your check-in photo did not arrive',
+        heading: 'A check-in has no photo',
+        lines: [
+          'Your last check-in was saved without its photo. Open your attendance to see what to do.',
+        ],
+        linkLabel: 'Open your attendance',
+      };
+    case 'people.register.locked':
+      return {
+        subject: `Payroll inputs locked: ${v.documentNumber}`,
+        heading: 'Payroll inputs were locked',
+        lines: [`${v.actorName} locked the payroll inputs for ${v.documentNumber}.`],
+        linkLabel: 'Open the payroll inputs',
+      };
+    case 'people.review.phase_opened':
+      return {
+        subject: 'A review step is open for you',
+        heading: 'A performance review needs you',
+        lines: [`${v.actorName} opened a review step that needs your part.`],
+        linkLabel: 'Open your reviews',
+      };
+    case 'people.review.reminder':
+      return {
+        subject: 'Reminder: your review part is due',
+        heading: 'Your review part is still due',
+        lines: ['A part of a performance review is still waiting for you.'],
+        linkLabel: 'Open your reviews',
+      };
+    case 'people.review.released':
+      return {
+        subject: 'Your review is ready to read',
+        heading: 'Your performance review was released',
+        lines: [`${v.actorName} released your performance review.`],
+        linkLabel: 'Open your review',
+      };
+    case 'payroll.payslip_ready':
+      return {
+        subject: 'Your payslip is ready',
+        heading: 'Your payslip is ready',
+        lines: [`Your payslip for ${v.periodName} is ready.`],
+        linkLabel: 'Open your payslips',
+      };
+    case 'procurement.rfq_invited':
+      return {
+        subject: `Request for quotation ${v.rfqNumber} from ${v.buyerName}`,
+        heading: 'You are invited to quote',
+        lines: [
+          `${v.buyerName} invites you to quote on request for quotation ${v.rfqNumber}. Quotes are due by ${formatCustomerDate(v.deadline ?? '')}.`,
+          'Nothing is attached to this email: sign in to the portal to see the request and its files.',
+        ],
+        linkLabel: 'View the request',
+      };
+    case 'procurement.po_issued':
+      return {
+        subject: `Purchase order ${v.poNumber} from ${v.buyerName}`,
+        heading: 'You have a new purchase order',
+        lines: [
+          `${v.buyerName} issued purchase order ${v.poNumber} to you.`,
+          'Nothing is attached to this email: sign in to the portal to see the order and acknowledge it.',
+        ],
+        linkLabel: 'View the purchase order',
+      };
+    case 'procurement.po_amended':
+      return {
+        subject: `Purchase order ${v.poNumber} was changed`,
+        heading: 'A purchase order was changed',
+        lines: [
+          `${v.buyerName} changed purchase order ${v.poNumber} (version ${v.versionNo}).`,
+          'Sign in to the portal to see what changed and acknowledge the new version.',
+        ],
+        linkLabel: 'View the purchase order',
+      };
+    case 'procurement.po_ack_reminder':
+      return {
+        subject: `Please acknowledge purchase order ${v.poNumber}`,
+        heading: 'A purchase order is waiting for your answer',
+        lines: [
+          `${v.buyerName} issued purchase order ${v.poNumber} on ${formatCustomerDate(v.issuedOn ?? '')} and is waiting for your answer.`,
+          'Sign in to the portal to acknowledge it or say you cannot fulfil it.',
+        ],
+        linkLabel: 'Answer in the portal',
+      };
+    case 'inventory.reorder':
+      return {
+        subject: `${v.itemCode} is at or below its minimum stock`,
+        heading: 'An item needs reordering',
+        lines: [
+          `${v.itemCode} ${v.itemName} has ${v.available} available in ${v.warehouseName}. Its minimum is ${v.minQuantity}.`,
+        ],
+        linkLabel: 'Open the reorder list',
       };
     case 'contract.signing_requested':
       return {

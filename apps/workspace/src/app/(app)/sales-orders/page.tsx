@@ -115,8 +115,8 @@ export default async function SalesOrdersPage({
   const pageHref = (page: number) => hrefWith(PATH, params, { page: page > 1 ? page : undefined });
   const here = pageHref(state.page);
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
-  const canConfirm = hasGrant(await getGrants(session), 'sales_order.confirm');
+  const [numberSystems, grants] = await Promise.all([getNumberSystems(), getGrants(session)]);
+  const canConfirm = hasGrant(grants, 'sales_order.confirm');
   const filter = { status: statuses, customerId: customerIds, ...(q !== undefined ? { q } : {}) };
   const readOrders = (page: number) =>
     listSalesOrdersPage(session, { ...filter, limit: rows, offset: pageWindow(page, rows).offset });
