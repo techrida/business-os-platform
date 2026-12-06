@@ -167,12 +167,15 @@ describe.each(WORKER_FILES)('service worker (%s)', (_app, file) => {
     { method: 'POST', mode: 'navigate', url: 'https://app.localhost/auth/logout' },
     { method: 'GET', mode: 'navigate', url: 'https://auth.localhost/ui/login' },
     { method: 'GET', mode: 'no-cors', url: 'https://app.localhost/icons/192' },
-  ])('S6 API calls, posts and other sites are never answered by the worker: $method $url', (request) => {
-    const worker = loadWorker(file);
-    const event = worker.fire('fetch', request);
-    expect(event.respondWith).not.toHaveBeenCalled();
-    expect(worker.fetch).not.toHaveBeenCalled();
-  });
+  ])(
+    'S6 API calls, posts and other sites are never answered by the worker: $method $url',
+    (request) => {
+      const worker = loadWorker(file);
+      const event = worker.fire('fetch', request);
+      expect(event.respondWith).not.toHaveBeenCalled();
+      expect(worker.fetch).not.toHaveBeenCalled();
+    },
+  );
 
   it('S7 a stored static file is served from the store, another one from the network and not stored', async () => {
     const worker = loadWorker(file);

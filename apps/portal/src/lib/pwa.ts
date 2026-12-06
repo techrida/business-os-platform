@@ -18,5 +18,10 @@ export const INSTALL_MEDIA_QUERY = '(min-width: 768px)';
 
 /** Registers the service worker in a compiled build, when the browser has one and no test robot drives it. Never throws. */
 export function registerServiceWorker(): void {
-  throw new Error('not implemented');
+  if (process.env.NODE_ENV !== 'production') return;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  // Browser tests run without a worker so page.route and timings stay as they were; apps/workspace/e2e/p7/platform/pwa.spec.ts registers it itself.
+  if (navigator.webdriver === true) return;
+  // No worker means no offline page; the app works the same.
+  navigator.serviceWorker.register(SERVICE_WORKER_PATH, { scope: '/' }).catch(() => {});
 }
