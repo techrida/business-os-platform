@@ -190,4 +190,8 @@ describe('0866_document_templates_default_rows on real Postgres', () => {
     expect(rowsOf(after, 'E2')).toHaveLength(1);
     expect(rowsOf(after, 'E2')[0]?.layout).toBe('banded');
   });
+
+  it('falls back to banded for an unknown saved layout', () => {
+    expect(rowsOf(after, 'E3').map((r) => r.layout)).toEqual(['banded']);
+  });
 });
