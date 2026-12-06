@@ -365,14 +365,24 @@ export class ApprovalsService {
 
   /** Save-time check: the role, group and user steps of `spec` that nobody can approve right now. */
   async specWarnings(q: Q, scope: TxScope, spec: WorkflowSpec): Promise<WorkflowSaveWarning[]> {
-    const data = await this.loadDirectory(q, scope, spec);
+    // The write schema accepts any text as a user step's user; one that is not a uuid names nobody, and is kept out
+    // of the user lookup, whose uuid column would refuse it and fail the whole save.
+    const notAUser = (s: StepSpec) =>
+      s.kind === 'user' && s.user !== undefined && !UUID_TEXT.test(s.user);
+    const data = await this.loadDirectory(q, scope, {
+      ...spec,
+      steps: spec.steps.filter((s) => !notAUser(s)),
+      rules: spec.rules.filter((r) => !notAUser(r.add)),
+    });
     // No SoD list: nobody is the requester at save time.
     const dir = this.directory(data, this.clock(), spec.documentType);
     const warnings: WorkflowSaveWarning[] = [];
     for (const s of [...spec.steps, ...spec.rules.map((r) => r.add)]) {
       // Each request names these approvers, so only the preview with facts can judge them.
       if (s.kind === 'department_head' || s.kind === 'fact_user') continue;
-      if (dir.direct(s).length === 0) warnings.push(stepWithoutApproverWarning(s.id));
+      if (notAUser(s) || dir.direct(s).length === 0) {
+        warnings.push(stepWithoutApproverWarning(s.id));
+      }
     }
     return warnings;
   }
