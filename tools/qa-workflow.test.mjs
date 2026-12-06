@@ -404,3 +404,29 @@ test('ci.yml checks: the unit test step leaves @bos/api to unit-api and @bos/db 
   const e2e = ci.slice(ci.indexOf('\n  e2e:'), ci.indexOf('\n  unit-api:'));
   assert.ok(e2e.includes('pnpm --filter @bos/db test'));
 });
+
+test('the QA cache action restores the Next.js build caches of both apps only when the job builds', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-cache/action.yml', import.meta.url),
+    'utf8',
+  );
+  assert.ok(action.includes('apps/workspace/.next-devtools/cache'));
+  assert.ok(action.includes('apps/portal/.next/cache'));
+  assert.match(action, /key: qa-next-\$\{\{ runner\.os \}\}-/);
+  assert.ok(action.includes("if: steps.next-build.outputs.needed == 'true'"));
+  assert.ok(action.includes('.dev/qa-build-revision'));
+});
+
+test('third-party QA images are pulled directly, in parallel, with no cached tar', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-cache/action.yml', import.meta.url),
+    'utf8',
+  );
+  const script = readFileSync(new URL('../.github/qa/vendor-images.sh', import.meta.url), 'utf8');
+  assert.ok(!action.includes('qa-vendor'));
+  assert.ok(action.includes('run: bash .github/qa/vendor-images.sh pull'));
+  assert.ok(script.includes(') &'));
+  assert.ok(script.includes('wait "$pid"'));
+  assert.ok(!script.includes('docker save'));
+  assert.ok(!script.includes('docker load'));
+});
