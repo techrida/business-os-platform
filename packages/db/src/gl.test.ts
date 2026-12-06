@@ -906,6 +906,38 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     }
   });
 
+  it('refuses a journal naming a period that a closer holds FOR UPDATE, without a deadlock', async () => {
+    const { scope, openPeriodId, userId } = await closedPeriod('live');
+    const a = await insertAccount(scope);
+    const b = await insertAccount(scope);
+    const eventId = await inTx(app, scope, (c) => insertEvent(c, scope));
+    // The closer locks the period row first and takes the audit chain lock only at its audited UPDATE.
+    const close = await openTx(scope);
+    try {
+      await close.query('SELECT id FROM app.fiscal_periods WHERE id = $1 FOR UPDATE', [
+        openPeriodId,
+      ]);
+      const posting = post(scope, [dr(a, '100.00'), cr(b, '100.00')], {
+        date: '2026-08-20',
+        eventId,
+        fiscalPeriodId: openPeriodId,
+      });
+      void posting.catch(() => undefined);
+      await waitUntilBlocked('INSERT INTO app.journals');
+      await close.query(
+        `UPDATE app.fiscal_periods SET status = 'hard_closed', soft_closed_at = now(), soft_closed_by = $2,
+            hard_closed_at = now(), hard_closed_by = $2
+          WHERE id = $1`,
+        [openPeriodId, userId],
+      );
+      await close.query('COMMIT');
+      await expect(posting).rejects.toMatchObject(check('journals_period_guard_check'));
+    } finally {
+      await close.query('ROLLBACK');
+      close.release();
+    }
+  });
+
   it("accepts a line inserted after a savepoint in the journal's transaction", async () => {
     const { scope, a, b } = await twoAccounts();
     const header = { date: DATE, generation: 1 };
