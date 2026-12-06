@@ -58,4 +58,16 @@ describe('DocumentRenderProcessor', () => {
     expect(handlers.quotation.sweep).toHaveBeenCalledOnce();
     expect(handlers.purchase_order.sweep).toHaveBeenCalledOnce();
   });
+
+  it.each(DOCUMENT_RENDER_KINDS)(
+    'routes document.render.one to the kind\'s renderNow with scope and id (%s)',
+    async (kind) => {
+      const { processor, handlers } = setup();
+      await processor.process(job('document.render.one', { kind, ...scope, id }));
+      expect(handlers[kind].renderNow).toHaveBeenCalledExactlyOnceWith(scope, id);
+      for (const other of DOCUMENT_RENDER_KINDS.filter((k) => k !== kind)) {
+        expect(handlers[other].renderNow).not.toHaveBeenCalled();
+      }
+    },
+  );
 });
