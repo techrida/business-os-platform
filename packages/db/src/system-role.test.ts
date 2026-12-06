@@ -119,4 +119,14 @@ describe.sequential('the bos_system role', () => {
     expect(result.ok).toBe(false);
     expect(result.failures).toEqual([{ check: 'connect', detail: 'cannot connect as bos_system' }]);
   });
+
+  it('a role without BYPASSRLS is rejected', async () => {
+    await admin.query('ALTER ROLE bos_system NOBYPASSRLS');
+    const result = await probeSystemRole(testDb.systemUrl, testDb.ownerUrl);
+    expect(result.ok).toBe(false);
+    expect(result.failures.filter((f) => f.check === 'bypass_rls')).toEqual([
+      { check: 'bypass_rls', detail: 'role attribute BYPASSRLS is not set' },
+      { check: 'bypass_rls', detail: 'read through a tenant policy returned 0 of 2 tenants' },
+    ]);
+  });
 });
