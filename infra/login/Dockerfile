@@ -48,7 +48,7 @@ COPY apps/workspace/src/styles/tokens.css apps/workspace/src/styles/token-overri
 FROM overlay AS test
 # The upstream API tests generate a temporary RSA fixture using the OpenSSL CLI.
 RUN apk add --no-cache openssl
-COPY infra/login/patches/otp-tests.patch infra/login/patches/reset-tests.patch infra/login/patches/loginname-tests.patch infra/login/patches/noaccess-tests.patch infra/login/patches/invite-tests.patch infra/login/patches/totp-setup-tests.patch infra/login/patches/recovery-tests.patch infra/login/patches/freshness-tests.patch infra/login/patches/invite-cancelled-tests.patch infra/login/patches/factor-freshness-tests.patch infra/login/patches/key-added-tests.patch infra/login/patches/noaccess-reason-tests.patch /tmp/
+COPY infra/login/patches/otp-tests.patch infra/login/patches/reset-tests.patch infra/login/patches/loginname-tests.patch infra/login/patches/noaccess-tests.patch infra/login/patches/invite-tests.patch infra/login/patches/totp-setup-tests.patch infra/login/patches/recovery-tests.patch infra/login/patches/freshness-tests.patch infra/login/patches/invite-cancelled-tests.patch infra/login/patches/factor-freshness-tests.patch infra/login/patches/key-added-tests.patch infra/login/patches/noaccess-reason-tests.patch infra/login/patches/recovery-bfcache-tests.patch /tmp/
 RUN git apply --check /tmp/otp-tests.patch /tmp/reset-tests.patch /tmp/loginname-tests.patch /tmp/noaccess-tests.patch /tmp/invite-tests.patch \
     && git apply /tmp/otp-tests.patch /tmp/reset-tests.patch /tmp/loginname-tests.patch /tmp/noaccess-tests.patch /tmp/invite-tests.patch \
     && git apply --check /tmp/totp-setup-tests.patch \
@@ -64,7 +64,9 @@ RUN git apply --check /tmp/otp-tests.patch /tmp/reset-tests.patch /tmp/loginname
     && git apply --check /tmp/key-added-tests.patch \
     && git apply /tmp/key-added-tests.patch \
     && git apply --check /tmp/noaccess-reason-tests.patch \
-    && git apply /tmp/noaccess-reason-tests.patch
+    && git apply /tmp/noaccess-reason-tests.patch \
+    && git apply --check /tmp/recovery-bfcache-tests.patch \
+    && git apply /tmp/recovery-bfcache-tests.patch
 RUN pnpm --filter @zitadel/login test-unit --maxWorkers=4
 
 FROM overlay AS build
