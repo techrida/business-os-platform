@@ -396,4 +396,17 @@ describe('BillingDatesSweeper.sweep', () => {
     expect((await lineRow(tomorrow)).status).toBe('planned');
     expect(await auditRows(tomorrow)).toHaveLength(0);
   });
+
+  it('uses the Kathmandu day at midnight', async () => {
+    const orderId = await confirmedOrderId();
+    const lineId = await makeDated(orderId, 2, '2026-12-05');
+
+    clockNow = new Date('2026-12-04T18:14:59Z'); // Kathmandu 2026-12-04 23:59:59
+    await sweeper.sweep();
+    expect((await lineRow(lineId)).status).toBe('planned');
+
+    clockNow = new Date('2026-12-04T18:15:00Z'); // Kathmandu 2026-12-05 00:00:00
+    await sweeper.sweep();
+    expect((await lineRow(lineId)).status).toBe('billable');
+  });
 });
