@@ -48,7 +48,13 @@ export const DEMO_PERSONAS: readonly PersonaSpec[] = [
     orgKind: 'staff',
     role: 'operations_head',
   },
-  { key: 'warehouse2', givenName: 'Otto', familyName: 'Stock', orgKind: 'staff', role: 'warehouse' },
+  {
+    key: 'warehouse2',
+    givenName: 'Otto',
+    familyName: 'Stock',
+    orgKind: 'staff',
+    role: 'warehouse',
+  },
   {
     key: 'customer_admin2',
     givenName: 'Paige',

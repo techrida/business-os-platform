@@ -83,7 +83,9 @@ export async function demoSeedContext(
       );
       const userId = user.rows[0]?.id;
       if (!userId) {
-        throw new Error(`demo seed: no app.users row for persona "${person.personaKey}" after the insert`);
+        throw new Error(
+          `demo seed: no app.users row for persona "${person.personaKey}" after the insert`,
+        );
       }
       await client.query(
         `INSERT INTO app.user_entities (tenant_id, organization_id, user_id, is_default, role_keys)
@@ -113,14 +115,14 @@ export async function demoSeedContext(
 }
 
 /** What `main` hands to runSeed when BOS_DEMO_SEED=1. */
-export async function demoSeedHook(connectionString: string): Promise<DemoSeedHook> {
+export function demoSeedHook(connectionString: string): Promise<DemoSeedHook> {
   assertDemoSeedAllowed(process.env);
   const pool = new pg.Pool({ connectionString, max: 2 });
-  return {
+  return Promise.resolve({
     orgs: DEMO_ORGS,
     personas: DEMO_PERSONAS,
     seed: async (staffOrg, correlationId, people) =>
       runDemoSeed(await demoSeedContext(pool, staffOrg, correlationId, people)),
     close: () => pool.end(),
-  };
+  });
 }

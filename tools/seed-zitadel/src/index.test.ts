@@ -1547,13 +1547,13 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     orgs: DEMO_ORGS,
     personas: DEMO_PERSONAS,
     seed: vi.fn(
-      async (
+      (
         _staffZitadelOrgId: string,
         _correlationId: string,
         _people: readonly (DevPersona & { role: string })[],
-      ) => undefined,
+      ): Promise<void> => Promise.resolve(),
     ),
-    close: vi.fn(async () => undefined),
+    close: vi.fn((): Promise<void> => Promise.resolve()),
   });
 
   it('with the demo hook: creates the demo orgs, grants them their portal roles, creates the ten people and hands the staff ones to the hook', async () => {

@@ -34,7 +34,8 @@ export const DEMO_PAYROLL_GRANTS: Partial<Record<RoleKey, Partial<Record<Permiss
 export async function seedDemoPlatform(ctx: DemoSeedContext): Promise<void> {
   const userIdOf = (key: string): string => {
     const id = ctx.users.get(key);
-    if (!id) throw new Error(`demo seed needs persona "${key}" in app.users; run the dev seed first`);
+    if (!id)
+      throw new Error(`demo seed needs persona "${key}" in app.users; run the dev seed first`);
     return id;
   };
   const creatorId = userIdOf('procurement');
