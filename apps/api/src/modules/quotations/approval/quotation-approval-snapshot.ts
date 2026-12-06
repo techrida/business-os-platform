@@ -95,7 +95,10 @@ export function buildApprovalSnapshot(
     revisionNo: input.revisionNo,
     discountApprovalRequired: facts.discountApprovalRequired,
     marginKnown: facts.marginOutOfRange || facts.marginPct !== null,
-    nonStandardTerms: nonStandardTermsFact(input.terms.nonStandardTerms, input.terms.termsDeviation),
+    nonStandardTerms: nonStandardTermsFact(
+      input.terms.nonStandardTerms,
+      input.terms.termsDeviation,
+    ),
     nonStandardTermsNote: input.terms.nonStandardTermsNote,
     termsDeviation: input.terms.termsDeviation,
   });

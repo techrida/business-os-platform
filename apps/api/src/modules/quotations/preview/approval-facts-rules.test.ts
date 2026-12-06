@@ -41,7 +41,12 @@ const price = (b: QuotationPreviewBody, fx: FxSnapshot = NPR_FX) =>
 const V_NEW = {
   documentType: 'quotation_version',
   steps: [
-    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'Base route: accountant checks the quotation' },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'Base route: accountant checks the quotation',
+    },
     { id: 'finance', kind: 'role', role: 'finance', reason: 'Base route: finance approves' },
   ],
   rules: [

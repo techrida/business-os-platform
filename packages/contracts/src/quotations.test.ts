@@ -1174,7 +1174,13 @@ describe('trimPercent', () => {
 });
 
 describe('C09 terms facts', () => {
-  const line = { description: 'Panel', uom: 'pcs', quantity: '2', unitPrice: '100.00', taxCodeId: id() };
+  const line = {
+    description: 'Panel',
+    uom: 'pcs',
+    quantity: '2',
+    unitPrice: '100.00',
+    taxCodeId: id(),
+  };
 
   it('K1 content takes the terms facts; an update may clear the note', () => {
     const create = {
@@ -1195,8 +1201,11 @@ describe('C09 terms facts', () => {
         .success,
     ).toBe(true);
     expect(
-      QuotationPreviewBodySchema.safeParse({ currency: 'NPR', lines: [line], nonStandardTerms: true })
-        .success,
+      QuotationPreviewBodySchema.safeParse({
+        currency: 'NPR',
+        lines: [line],
+        nonStandardTerms: true,
+      }).success,
     ).toBe(true);
   });
 

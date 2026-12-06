@@ -381,7 +381,12 @@ describe('C09 terms facts in the content hash', () => {
   };
   const withTerms = (calcVersion: number, nonStandardTerms: boolean) =>
     materialFieldsOf(
-      versionRowOf(v1, { calcVersion, nonStandardTerms, nonStandardTermsNote: 'x', termsDeviation: deviation }),
+      versionRowOf(v1, {
+        calcVersion,
+        nonStandardTerms,
+        nonStandardTermsNote: 'x',
+        termsDeviation: deviation,
+      }),
       v1.lines,
       v1.taxSummary,
     );
@@ -395,7 +400,9 @@ describe('C09 terms facts in the content hash', () => {
   });
 
   it('H2 terms facts enter the hash from calc_version 2', () => {
-    expect(contentSha256(withTerms(2, true)).equals(contentSha256(withTerms(2, false)))).toBe(false);
+    expect(contentSha256(withTerms(2, true)).equals(contentSha256(withTerms(2, false)))).toBe(
+      false,
+    );
     expect(contentSha256(withTerms(1, true)).equals(contentSha256(withTerms(1, false)))).toBe(true);
   });
 });

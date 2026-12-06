@@ -47,9 +47,9 @@ test('ticked non-standard terms route to Management with the reason shown', asyn
 
   await test.step('ticking the box with its note adds Management with the reason', async () => {
     await tick.click();
-    await page.getByRole('textbox', { name: 'What is different' }).fill(
-      'Payment 60 days after delivery',
-    );
+    await page
+      .getByRole('textbox', { name: 'What is different' })
+      .fill('Payment 60 days after delivery');
     await save.click();
     await expect(page.getByText('All changes saved')).toBeVisible();
     await expect(reason.first()).toBeVisible();

@@ -17,7 +17,13 @@ import {
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
-import { approvalRequests, approvalSteps, createStaffUser, quotationVersions, users } from '@bos/db';
+import {
+  approvalRequests,
+  approvalSteps,
+  createStaffUser,
+  quotationVersions,
+  users,
+} from '@bos/db';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -144,7 +150,6 @@ let f: QuotationFixture;
 let scopeA: TxScope;
 /** The render queue the approval's nudge enqueues on (render on commit, S3). */
 const renderQueue = { add: vi.fn((..._args: unknown[]) => Promise.resolve({})) };
-let scopeB: TxScope;
 let approvals: ApprovalsService;
 let drafting: DraftingService;
 let submitter: QuotationSubmitService;
@@ -246,7 +251,6 @@ beforeAll(async () => {
 
   f = await seedQuotationFixture(db);
   scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
-  scopeB = { tenantId: f.tenantId, organizationId: f.otherEntityId };
   const [owner] = await withTx(db, scopeA, systemActor('test'), (tx) =>
     tx
       .select({ idpOrgId: users.idpOrgId })

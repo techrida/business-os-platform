@@ -282,9 +282,9 @@ ${TERMS_FACTS_SQL}`);
       functionBody('quotation_versions_terms_facts_guard', TERMS_FACTS_SQL).split(
         '-- frozen:',
       )[1] ?? '';
-    const termsCompared = [
-      ...termsFrozen.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g),
-    ].map((m) => m[1]);
+    const termsCompared = [...termsFrozen.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
+      (m) => m[1],
+    );
     expect(termsCompared.sort()).toEqual([
       'non_standard_terms',
       'non_standard_terms_note',

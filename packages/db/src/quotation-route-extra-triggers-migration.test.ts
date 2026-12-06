@@ -297,7 +297,7 @@ describe('0861 quotation route extra triggers', () => {
     expect(invoice[0]!.spec).toEqual(TAX_INVOICE);
   });
 
-  it("M3 running it again changes nothing; 0860 columns default for old rows", async () => {
+  it('M3 running it again changes nothing; 0860 columns default for old rows', async () => {
     await rerun0861(pool);
     expect((await versionsOf(pool, aQuotation)).map((v) => [v.version, v.status])).toEqual([
       [1, 'retired'],
