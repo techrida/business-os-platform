@@ -276,3 +276,53 @@ describe('edit a contact (C31)', () => {
     expect(after).toEqual(main);
   });
 });
+
+describe('remove a contact (C31)', () => {
+  it('removes a contact: gone from the list, row kept for records that name it', async () => {
+    const { customer, second } = await customerWithTwo();
+    const [activity] = await withTx(db, a, systemActor('test'), (tx) =>
+      tx
+        .insert(activities)
+        .values({
+          tenantId: a.tenantId,
+          organizationId: a.organizationId,
+          kind: 'note',
+          subject: 'Met B',
+          customerId: customer.id,
+          contactId: second.id,
+        })
+        .returning({ id: activities.id }),
+    );
+
+    const res = await removeContact(customer.id, second.id, { expectedVersion: 1 });
+    expect(res.status, JSON.stringify(res.body)).toBe(204);
+    expect((await listContacts(customer.id)).map((c) => c.id)).not.toContain(second.id);
+
+    const { rows } = await ownerPool.query<{
+      full_name: string;
+      removed_at: Date | null;
+      removed_by: string | null;
+      receives_billing: boolean;
+    }>(
+      'SELECT full_name, removed_at, removed_by, receives_billing FROM app.customer_contacts WHERE id = $1',
+      [second.id],
+    );
+    expect(rows[0]?.full_name).toBe('Second Contact');
+    expect(rows[0]?.removed_at).toBeInstanceOf(Date);
+    expect(rows[0]?.removed_by).toBe(a.userId);
+    expect(rows[0]?.receives_billing).toBe(false);
+
+    const named = await ownerPool.query<{ contact_id: string }>(
+      'SELECT contact_id FROM app.activities WHERE id = $1',
+      [activity!.id],
+    );
+    expect(named.rows[0]?.contact_id).toBe(second.id);
+
+    const again = await removeContact(customer.id, second.id, { expectedVersion: 2 });
+    expect(again.status, JSON.stringify(again.body)).toBe(409);
+    expect(errorOf(again.body).code).toBe('contact_removed');
+    const edit = await patchContact(customer.id, second.id, { expectedVersion: 2, title: 'X' });
+    expect(edit.status, JSON.stringify(edit.body)).toBe(409);
+    expect(errorOf(edit.body).code).toBe('contact_removed');
+  });
+});
