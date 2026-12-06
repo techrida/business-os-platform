@@ -22,7 +22,7 @@ import {
   journals,
 } from './schema/gl.js';
 
-const SQL_TEXT = ['0520_gl_core']
+const SQL_TEXT = ['0520_gl_core', '0521_gl_core_rules']
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
 
@@ -221,4 +221,16 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
       expect(SQL_TEXT).not.toContain(name);
     }
   });
+
+  it.each(['gl_account_roles', 'journals', 'journal_lines'])(
+    '%s: append-only (raise trigger, no UPDATE or DELETE for bos_app)',
+    (name) => {
+      expect(SQL_TEXT).toContain(
+        `CREATE TRIGGER "${name}_append_only" BEFORE UPDATE OR DELETE ON "app"."${name}"\nFOR EACH ROW EXECUTE FUNCTION "app"."ledger_append_only"();`,
+      );
+      expect(SQL_TEXT).toContain(`REVOKE UPDATE, DELETE ON "app"."${name}" FROM "bos_app";`);
+      const columns = getTableConfig(DRIZZLE[name] as PgTable).columns.map((c) => c.name);
+      expect(columns.filter((c) => c === 'updated_at' || c === 'version')).toEqual([]);
+    },
+  );
 });
