@@ -773,4 +773,23 @@ describe('payment decision notices (C18)', () => {
     const [item] = await listAs(w.me);
     expect(item?.rejectionReason).toBe('Slip unreadable');
   });
+
+  it('with the switch on, a verified portal payment emails payment.received; off, nothing', async () => {
+    const w = await newWorld();
+    const off = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await verifyAs(w, off.id);
+    expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
+    await switchNotices(w, true);
+    const on = await submitAs(w.me, bodyOf(await cleanProof(w.me), { bankReference: 'TXN-1002' }));
+    await verifyAs(w, on.id);
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledTimes(1);
+    const [, input] = paymentNotify.notifyEmail.mock.calls[0] as [
+      unknown,
+      { template: string; data: Record<string, string>; dedupeKey: string },
+    ];
+    expect(input.template).toBe('payment.received');
+    expect(input.data).not.toHaveProperty('reason');
+    expect(input.dedupeKey).toBe(`payment.received.email:${on.id}`);
+    expect(await auditActionsOf(on.id)).toContain('payment.received_notified');
+  });
 });
