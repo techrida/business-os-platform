@@ -200,4 +200,30 @@ describe('0303 approval groups and delegations', () => {
     );
     expect(column.rows).toEqual([{ column_default: null, is_nullable: 'NO' }]);
   });
+
+  it('D3 refuses a blank reason and a window that ends before it starts', async () => {
+    await expect(
+      writeAs(tenant, (c) =>
+        c.query(
+          `INSERT INTO app.delegations
+             (tenant_id, organization_id, from_user_id, to_user_id, starts_at, ends_at, created_by, reason)
+           VALUES ($1, $2, $3, $4, '2026-11-01T00:00:00Z', '2026-11-02T00:00:00Z', $5, '  ')`,
+          [tenant.tenantId, tenant.organizationId, randomUUID(), randomUUID(), randomUUID()],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'delegations_reason_check' });
+    await expect(
+      writeAs(tenant, (c) =>
+        c.query(
+          `UPDATE app.approval_group_members
+              SET valid_from = '2026-11-10T00:00:00Z', valid_to = '2026-11-09T00:00:00Z'
+            WHERE id = $1`,
+          [memberId],
+        ),
+      ),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'approval_group_members_valid_window_check',
+    });
+  });
 });
