@@ -51,4 +51,17 @@ describe('LeaveConfigService', () => {
     expect(rows).toHaveLength(9);
     expect(rows.every((r) => r.status === 'draft')).toBe(true);
   });
+
+  it('W2 a created type is confirmed; a key is taken once per entity', async () => {
+    const body = { key: 'study', name: 'Study leave', paid: true, sensitive: false };
+    const created = await world.config.createType(body);
+    expect(() => LeaveTypeDtoSchema.parse(created)).not.toThrow();
+    expect(created).toMatchObject({ confirmed: true, status: 'draft', policyInForce: null });
+    await expect(world.config.createType(body)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'leave_type_key_taken' },
+    });
+    world.current.scope = world.scopeA2;
+    expect((await world.config.createType(body)).key).toBe('study');
+  });
 });
