@@ -1,10 +1,11 @@
-// 0535_gl_config_changes (P7 unit F04), with src/schema/gl-config.ts.
+// 0535_gl_config_changes and 0537_vendor_bill_line_account_fk (P7 unit F04), with src/schema/gl-config.ts.
 // Run with: pnpm --filter @bos/db exec vitest run src/gl-config-schema.test.ts
 //
 // What must hold:
 //   * the Drizzle table describes the SQL (columns, constraints, index by name);
 //   * checkTenancy(), checkAudit() and checkRls() find nothing on the migrated schema;
-//   * an applied change has applied_at and no other change has it.
+//   * an applied change has applied_at and no other change has it;
+//   * a bill line's account (0537) may be empty, and otherwise is an expense account of the line's entity.
 // Setup mirrors catalogue-schema.test.ts: migrate as bos_owner, write as bos_app with the tenant set.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,12 @@ import { checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { glConfigChanges } from './schema/gl-config.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import {
+  createExpenseAccount,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+} from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = readFileSync(
@@ -118,6 +124,66 @@ async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<
   }
 }
 
+/** A draft vendor bill of the scope's entity with everything its lines need; `line` adds one line. */
+async function seedBill(pool: Pool, scope: Scope & { idpOrgId: string }) {
+  const { userId } = await createStaffUser(pool, scope);
+  const { partyId } = await createParty(pool, { tenantId: scope.tenantId, kind: 'vendor' });
+  const ids = await inTx(pool, scope, async (c) => {
+    const pan = randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
+    await c.query(
+      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
+       VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4)`,
+      [partyId, scope.tenantId, pan, userId],
+    );
+    await c.query(
+      `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)
+       VALUES ($1, $2, $3, 'NPR')`,
+      [scope.tenantId, scope.organizationId, partyId],
+    );
+    const tax = await c.query<{ id: string }>(
+      `INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
+       VALUES ($1, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2024-01-01') RETURNING id`,
+      [scope.tenantId],
+    );
+    const document = await c.query<{ id: string }>(
+      `INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
+       VALUES ($1, $2, 'test_memo', $3) RETURNING id`,
+      [scope.tenantId, scope.organizationId, randomUUID()],
+    );
+    const bill = await c.query<{ id: string }>(
+      `INSERT INTO app.vendor_bills
+         (tenant_id, organization_id, kind, vendor_id, vendor_invoice_no, invoice_date, fiscal_year, currency,
+          document_id, status, net_total, vat_total, tds_total, payable_total, fx_rate, payable_total_npr, entered_by)
+       VALUES ($1, $2, 'bill', $3, $4, '2026-11-06', '2083/84', 'NPR', $5, 'draft', 100.00, 13.00, 0, 113.00, 1,
+         113.00, $6)
+       RETURNING id`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        partyId,
+        `INV-${randomUUID()}`,
+        document.rows[0]!.id,
+        userId,
+      ],
+    );
+    return { taxCodeId: tax.rows[0]!.id, billId: bill.rows[0]!.id };
+  });
+  let lineNo = 0;
+  const line = (accountId: string | null) =>
+    inTx(pool, scope, async (c) => {
+      lineNo += 1;
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO app.vendor_bill_lines
+           (tenant_id, organization_id, vendor_bill_id, line_no, description, account_id, quantity, unit_price,
+            net_amount, tax_code_id, vat_amount)
+         VALUES ($1, $2, $3, $4, 'Consulting', $5, 1, 100.00, 100.00, $6, 13.00) RETURNING id`,
+        [scope.tenantId, scope.organizationId, ids.billId, lineNo, accountId, ids.taxCodeId],
+      );
+      return rows[0]!.id;
+    });
+  return { ...ids, line };
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
@@ -200,5 +266,23 @@ describe('0535 and src/schema/gl-config.ts', () => {
     });
     await expect(insert('pending_approval', null)).resolves.toBeDefined();
     await expect(insert('applied', new Date().toISOString())).resolves.toBeDefined();
+  });
+
+  it('vendor_bill_lines.account_id is optional and must name an expense account of the entity', async () => {
+    const scope = await createTenantWithEntity(app);
+    const bill = await seedBill(app, scope);
+    const own = await createExpenseAccount(app, scope);
+    await expect(bill.line(null)).resolves.toBeDefined();
+    await expect(bill.line(own.id)).resolves.toBeDefined();
+    await expect(bill.line(randomUUID())).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'vendor_bill_lines_account_fk',
+    });
+    const other = await createTenantWithEntity(app);
+    const foreign = await createExpenseAccount(app, other);
+    await expect(bill.line(foreign.id)).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'vendor_bill_lines_account_fk',
+    });
   });
 });
