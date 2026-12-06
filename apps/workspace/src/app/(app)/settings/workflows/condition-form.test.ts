@@ -77,6 +77,18 @@ describe('conditionFits', () => {
       'the fact "projectManagerUserId" names a person, which a condition cannot test in the builder',
     ],
     [
+      'a margin below zero',
+      { field: 'marginPct', op: 'lt', value: '-5' },
+      QUOTE,
+      'the value of "marginPct" is below zero, which the builder cannot show',
+    ],
+    [
+      'a number below zero',
+      { field: 'hours', op: 'gt', value: -1 },
+      TIMESHEET,
+      'the value of "hours" is below zero, which the builder cannot show',
+    ],
+    [
       'a group with one leaf it cannot show',
       {
         all: [
@@ -235,6 +247,13 @@ describe('the margin guard', () => {
     ['alone', margin, [[...PATH, 'field']]],
     ['before "Margin is known"', { all: [margin, known] }, [[...PATH, 'all', 0, 'field']]],
     ['in an any group', { any: [known, margin] }, [[...PATH, 'any', 1, 'field']]],
+    ['in an any group after "Margin is known"', { all: [known, { any: [margin, known] }] }, []],
+    ['in a nested all group after "Margin is known"', { all: [known, { all: [margin] }] }, []],
+    [
+      'in a nested all group under an any group',
+      { any: [known, { all: [margin] }] },
+      [[...PATH, 'any', 1, 'all', 0, 'field']],
+    ],
   ])(
     'a test of the margin must follow "Margin is known" in an all group (%s)',
     (_, condition, paths) => {
