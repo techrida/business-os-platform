@@ -115,4 +115,12 @@ describe('WorkCalendarService', () => {
     expect(days[0]?.bs).toBe(formatBs(instantOf('2026-12-06'), 'YYYY-MM-DD'));
     expect(await calendar.listWeekendRules()).toEqual([]);
   });
+
+  it('working days of a range', async () => {
+    current.scope = await newEntity();
+    await calendar.putWeekendRule({ effectiveFrom: '2026-01-01', weekendDays: [6], halfDays: [] });
+    const counted = await calendar.workingDays({ from: '2026-12-06', to: '2026-12-12' });
+    expect(counted.days).toBe('6.00');
+    expect(() => WorkingDaysDtoSchema.parse(counted)).not.toThrow();
+  });
 });
