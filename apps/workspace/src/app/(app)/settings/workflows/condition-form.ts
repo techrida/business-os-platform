@@ -97,7 +97,11 @@ export function conditionFits(condition: Condition, facts: readonly ApprovalFact
     case 'money':
     case 'number':
     case 'percent':
-      return isDecimal(value) ? null : `the value of "${field}" is not a number`;
+      if (!isDecimal(value)) return `the value of "${field}" is not a number`;
+      // The number boxes cannot hold a minus sign, so a value below zero could not be typed back in.
+      return Number(value) < 0
+        ? `the value of "${field}" is below zero, which the builder cannot show`
+        : null;
     case 'boolean':
       return typeof value === 'boolean' ? null : `the value of "${field}" is not yes or no`;
     case 'text':
@@ -161,15 +165,6 @@ export function changeLeafOp(leaf: ConditionLeaf, op: ConditionOp): ConditionLea
   return { field: leaf.field, op, value };
 }
 
-function isGuardLeaf(condition: Condition, guard: string): boolean {
-  return (
-    'field' in condition &&
-    condition.field === guard &&
-    condition.op === 'eq' &&
-    condition.value === true
-  );
-}
-
 /** The guard issue for `leaf` at `path`, or null when its fact is not guarded or the facts lack either key. */
 function guardIssue(
   leaf: ConditionLeaf,
@@ -187,23 +182,28 @@ function guardIssue(
   };
 }
 
+/**
+ * `established` holds the guard facts already known true wherever `condition` is evaluated: those tested equal to Yes
+ * earlier in an enclosing "all of these" group. Inside an "any of these" group an earlier sibling proves nothing.
+ */
 function valueIssues(
   condition: Condition,
   facts: readonly ApprovalFact[],
   path: ConditionPath,
+  established: ReadonlySet<string>,
 ): ConditionIssue[] {
   if ('all' in condition || 'any' in condition) {
     const key = 'all' in condition ? 'all' : 'any';
     const children = 'all' in condition ? condition.all : condition.any;
     const issues: ConditionIssue[] = [];
+    const known = new Set(established);
     children.forEach((child, j) => {
       const at = [...path, key, j];
-      issues.push(...valueIssues(child, facts, at));
+      issues.push(...valueIssues(child, facts, at, known));
       if (!('field' in child)) return;
+      if (key === 'all' && child.op === 'eq' && child.value === true) known.add(child.field);
       const guardKey = GUARDED_FACTS[child.field];
-      if (guardKey === undefined) return;
-      const guarded = key === 'all' && children.slice(0, j).some((c) => isGuardLeaf(c, guardKey));
-      if (guarded) return;
+      if (guardKey === undefined || known.has(guardKey)) return;
       const issue = guardIssue(child, facts, at);
       if (issue !== null) issues.push(issue);
     });
@@ -243,7 +243,7 @@ export function conditionValueIssues(
   facts: readonly ApprovalFact[],
   path: ConditionPath,
 ): ConditionIssue[] {
-  const issues = valueIssues(condition, facts, path);
+  const issues = valueIssues(condition, facts, path, new Set());
   if ('field' in condition) {
     const issue = guardIssue(condition, facts, path);
     if (issue !== null) issues.push(issue);
