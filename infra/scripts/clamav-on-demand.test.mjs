@@ -47,7 +47,7 @@ function writeExecutable(path, text) {
 }
 
 /** Starts the supervisor in a fresh temp dir `t`. */
-function start({ signatures = true, idleSeconds = '3' } = {}) {
+function start({ signatures = true, idleSeconds = '3', freshclam = 'exec sleep 1000' } = {}) {
   const t = mkdtempSync(join(tmpdir(), 'bos-on-demand-'));
   mkdirSync(join(t, 'db'));
   if (signatures) writeFileSync(join(t, 'db', 'main.cvd'), '');
@@ -61,7 +61,11 @@ function start({ signatures = true, idleSeconds = '3' } = {}) {
       '',
     ].join('\n'),
   );
-  writeExecutable(join(t, 'freshclam'), '#!/bin/sh\nexec sleep 1000\n');
+  // The fake freshclam appends to `freshclam-starts` each time it starts.
+  writeExecutable(
+    join(t, 'freshclam'),
+    ['#!/bin/sh', 'echo start >> "$(dirname "$0")/freshclam-starts"', freshclam, ''].join('\n'),
+  );
   const child = spawn('sh', [script], {
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -76,6 +80,7 @@ function start({ signatures = true, idleSeconds = '3' } = {}) {
       BOS_FRESHCLAM_CMD: join(t, 'freshclam'),
       BOS_SCANNER_IDLE_SECONDS: idleSeconds,
       BOS_TICK_SECONDS: '0.2',
+      BOS_FRESHCLAM_RESTART_SECONDS: '1',
     },
   });
   child.output = '';
@@ -169,4 +174,31 @@ test('O6 SIGTERM stops clamd and exits 0', async () => {
   assert.ok(await exitWithin(child, 3_000), child.output);
   assert.equal(child.exitCode, 0, child.output);
   assert.equal(lines(join(t, 'stops')), 1, child.output);
+});
+
+// Found in review of PR 262.
+test('O7 an empty or unreadable wake file never stops clamd (a warm-up being written)', async () => {
+  const { t, child } = start();
+  assert.ok(await until(() => read(join(t, 'state')) === 'running', 2_000), child.output);
+  writeFileSync(join(t, 'warm'), '');
+  await sleep(1_000);
+  writeFileSync(join(t, 'warm'), 'not a time');
+  await sleep(1_000);
+  assert.equal(existsSync(join(t, 'stops')), false, child.output);
+  assert.equal(read(join(t, 'state')), 'running', child.output);
+});
+
+test('O8 freshclam that exits is started again, at most once per restart interval', async () => {
+  const { t, child } = start({ freshclam: 'exit 1' });
+  assert.ok(await until(() => lines(join(t, 'freshclam-starts')) >= 2, 4_000), child.output);
+  assert.match(child.output, /on-demand: freshclam exited; starting it again/);
+  // BOS_FRESHCLAM_RESTART_SECONDS is 1 here: about one start a second, not one every tick (0.2 s).
+  await sleep(2_000);
+  assert.ok(lines(join(t, 'freshclam-starts')) <= 6, child.output);
+});
+
+test('O9 still waiting for the signatures after the idle time is not idle', async () => {
+  const { t, child } = start({ signatures: false, idleSeconds: '1' });
+  await sleep(2_500);
+  assert.equal(read(join(t, 'state')), 'waiting-signatures', child.output);
 });
