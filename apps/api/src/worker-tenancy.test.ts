@@ -42,6 +42,12 @@ import type { TenantRunner } from './platform/db/tenant-run';
 import { OUTBOX_DRAIN_JOB } from './platform/notify/notify.constants';
 import { OutboxProcessor } from './platform/notify/outbox.processor';
 import {
+  USERS_LOCK_EXPIRY_JOB,
+  USERS_RECONCILE_JOB,
+  USERS_SYNC_JOB,
+} from './platform/users/users.constants';
+import { UsersProcessor } from './platform/users/users.processor';
+import {
   DOCS_SCAN_SWEEP_JOB,
   ScanProcessor,
   ScanSweepProcessor,
@@ -243,5 +249,67 @@ describe('outbox', () => {
       [B, { kind: 'tenant', tenantId: B }],
     ]);
     expect(jobs).toEqual([OUTBOX_DRAIN_JOB]);
+  });
+});
+
+describe('users', () => {
+  const usersJob = (name: string) => job(name, { zitadelUserId: 'z-1' });
+
+  it('G6 users.sync runs in every tenant and reports any change', async () => {
+    const { runner, jobs } = twoTenants();
+    const syncUser = vi.fn(async () => {
+      const decision = resolveTenantScope();
+      return decision.kind === 'tenant' && decision.tenantId === B;
+    });
+    const processor = new UsersProcessor({ syncUser } as never, {} as never, runner);
+    expect(await processor.process(usersJob(USERS_SYNC_JOB) as never)).toEqual({ changed: true });
+    expect(jobs).toEqual([USERS_SYNC_JOB]);
+    expect(syncUser).toHaveBeenCalledWith('z-1');
+  });
+
+  it('G6 users lock expiry adds up every tenant', async () => {
+    const { runner } = twoTenants();
+    const expire = vi.fn(async () => ({ unlocked: 1, cleared: 0, postponed: 0 }));
+    const processor = new UsersProcessor({} as never, { expire } as never, runner);
+    expect(await processor.process(usersJob(USERS_LOCK_EXPIRY_JOB) as never)).toEqual({
+      unlocked: 2,
+      cleared: 0,
+      postponed: 0,
+    });
+  });
+
+  it('G6 users reconcile runs each step in every tenant and adds up', async () => {
+    const { runner } = twoTenants();
+    const seen: [string, TenantScopeDecision][] = [];
+    const record = (step: string) => () => seen.push([step, resolveTenantScope()]);
+    const ensureLockoutPolicies = vi.fn(async () => {
+      record('ensureLockoutPolicies')();
+    });
+    const reconcile = vi.fn(async () => {
+      record('reconcile')();
+      return { scanned: 3, changed: 1 };
+    });
+    const reopenUnacceptedInvitesOnce = vi.fn(async () => {
+      record('reopenUnacceptedInvitesOnce')();
+    });
+    const processor = new UsersProcessor(
+      { reconcile, reopenUnacceptedInvitesOnce } as never,
+      { ensureLockoutPolicies } as never,
+      runner,
+    );
+    expect(await processor.process(usersJob(USERS_RECONCILE_JOB) as never)).toEqual({
+      scanned: 6,
+      changed: 2,
+    });
+    const a = { kind: 'tenant', tenantId: A };
+    const b = { kind: 'tenant', tenantId: B };
+    expect(seen).toEqual([
+      ['ensureLockoutPolicies', a],
+      ['reconcile', a],
+      ['reopenUnacceptedInvitesOnce', a],
+      ['ensureLockoutPolicies', b],
+      ['reconcile', b],
+      ['reopenUnacceptedInvitesOnce', b],
+    ]);
   });
 });
