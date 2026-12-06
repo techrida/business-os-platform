@@ -1,7 +1,7 @@
 // A TenantRunner for unit tests: forEachTenant visits a fixed list of tenants, each inside that tenant's scope, as the
 // real one does; runInTenant runs withTx on a given database, or calls the callback with a given fake transaction.
 import type { Db, DbTransaction } from '../db.module';
-import type { TenantRunner } from '../tenant-run';
+import type { TenantRunner, TenantSweepResult } from '../tenant-run';
 import { runWithTenantScope } from '../tenant-scope';
 import { type Actor, type TxOptions, type TxScope, systemActor, withTx } from '../tx';
 
@@ -21,6 +21,8 @@ export interface FakeTenantRunnerOptions {
   db?: Db;
   /** When set and `db` is not, runInTenant calls `fn` with this object as the transaction. */
   tx?: unknown;
+  /** Tenants with no default entity that forEachTenant reports in `missing` and never visits. Default none. */
+  missing?: readonly string[];
 }
 
 export interface FakeTenantRunner {
@@ -39,7 +41,7 @@ export function fakeTenantRunner(options: FakeTenantRunnerOptions = {}): FakeTen
   const forEachTenant = async (
     job: string,
     fn: (scope: TxScope, actor: Actor) => Promise<void>,
-  ): Promise<{ tenants: number; failed: { tenantId: string; message: string }[] }> => {
+  ): Promise<TenantSweepResult> => {
     jobs.push(job);
     const failed: { tenantId: string; message: string }[] = [];
     for (const scope of scopes) {
@@ -52,7 +54,7 @@ export function fakeTenantRunner(options: FakeTenantRunnerOptions = {}): FakeTen
         });
       }
     }
-    return { tenants: scopes.length, failed };
+    return { tenants: scopes.length, failed, missing: [...(options.missing ?? [])] };
   };
 
   const runInTenant = <T>(

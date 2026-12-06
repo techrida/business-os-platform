@@ -140,7 +140,7 @@ describe('TenantRunner', () => {
     });
     expect(calls.map((call) => call.scope)).toEqual(expected);
     expect(new Set(calls.map((call) => call.actor.id))).toEqual(new Set(['system:t']));
-    expect(result).toEqual({ tenants: expected.length, failed: [] });
+    expect(result).toEqual({ tenants: expected.length, failed: [], missing: [] });
   });
 
   it('forEachTenant goes on after one tenant fails', async () => {

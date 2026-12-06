@@ -4,6 +4,8 @@
 // Run: pnpm --filter @bos/api exec vitest run src/platform/db/tenant-sweep.integration.test.ts
 import 'reflect-metadata';
 
+import { randomUUID } from 'node:crypto';
+
 import { createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { sql } from 'drizzle-orm';
@@ -112,5 +114,24 @@ describe('forEachTenant and the tenant scope', () => {
       [rowIds[tenantB]],
     );
     expect(rows[0]?.note).toBe('due');
+  });
+
+  it('T4 a tenant with no default entity is reported missing and never visited', async () => {
+    const orphan = randomUUID();
+    await owner.query('BEGIN');
+    await owner.query("SELECT set_config('bos.tenant_id', $1, true)", [orphan]);
+    await owner.query('INSERT INTO app.tenants (id) VALUES ($1)', [orphan]);
+    await owner.query('COMMIT');
+
+    const visited: string[] = [];
+    const result = await runner.forEachTenant('t', (scope) => {
+      visited.push(scope.tenantId);
+      return Promise.resolve();
+    });
+
+    expect(result.missing).toEqual([orphan]);
+    expect(result.failed).toEqual([]);
+    expect(visited).toEqual(expect.arrayContaining([tenantA, tenantB]));
+    expect(visited).not.toContain(orphan);
   });
 });
