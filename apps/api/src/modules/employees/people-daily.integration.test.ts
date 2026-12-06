@@ -261,4 +261,38 @@ describe('people.daily', () => {
     );
     expect(rows[0]!.n).toBe(3);
   });
+
+  it("J6 the tick fails when an entity fails, after the other entities' days ran", async () => {
+    const tenant = await createTenantWithEntity(appPool);
+    const broken = randomUUID();
+    await withTx(
+      db,
+      { tenantId: tenant.tenantId, organizationId: tenant.organizationId },
+      systemActor('test'),
+      async (tx) =>
+        await tx.execute(
+          sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+              VALUES (${broken}, ${tenant.tenantId}, ${broken}, ${`E-${broken}`},
+                      ${`E-${broken}`}, ${`E-${broken}`}, false)`,
+        ),
+    );
+    const daily = new PeopleDailyService();
+    daily.registerStep({
+      key: 'test.breaks',
+      order: 10,
+      run: (_tx, where) =>
+        where.organizationId === broken
+          ? Promise.reject(new Error('step failed'))
+          : Promise.resolve(1),
+    });
+    const processor = new PeopleDailyProcessor(new TenantRunner(db), daily);
+
+    await expect(processor.tick(new Date('2026-12-03T06:00:00Z'))).rejects.toThrow(broken);
+
+    const healthy = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+    expect(await runRows(healthy, '2026-12-03')).toHaveLength(1);
+    expect(
+      await runRows({ tenantId: tenant.tenantId, organizationId: broken }, '2026-12-03'),
+    ).toEqual([]);
+  });
 });
