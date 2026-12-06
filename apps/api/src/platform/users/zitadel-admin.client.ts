@@ -62,6 +62,8 @@ export const ZITADEL_ENDPOINTS = {
   listUsers: '/zitadel.user.v2.UserService/ListUsers',
   // VERIFIED (seed createHumanUser), minus the password: an invited user sets their own.
   createUser: '/zitadel.user.v2.UserService/CreateUser',
+  // UNVERIFIED with this client's PAT (seed AddSecret is verified with the seed's token): body { userId }, answer { clientSecret }.
+  addSecret: '/zitadel.user.v2.UserService/AddSecret',
   // VERIFIED at v4.20.8 (2026-12-03, local instance): user v2 CreateInviteCode with body { userId, sendCode: { urlTemplate } }
   // mails the invite with that link.
   createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
@@ -890,6 +892,20 @@ export class ZitadelAdminClient {
       'CreateUser(human)',
     );
     return res.id;
+  }
+
+  /** Creates a service (machine) user with JWT access tokens; returns the ZITADEL user id. */
+  async createMachineUser(
+    _zitadelOrgId: string,
+    _username: string,
+    _name: string,
+  ): Promise<string> {
+    throw new Error('not implemented');
+  }
+
+  /** Generates the machine's client secret (shown once by ZITADEL). */
+  async addSecret(_zitadelUserId: string): Promise<string> {
+    throw new Error('not implemented');
   }
 
   /** Replaces the user's role set in our project for `zitadelOrgId` (the whole set, not a delta). */

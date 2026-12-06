@@ -83,6 +83,7 @@ import {
   SCAN_ENQUEUE_TIMEOUT_MS,
 } from '../queue/nudge-timeout';
 import { currentPrincipal } from '../tenancy/request-context';
+import { UploadBudget } from '../api-clients/upload-budget';
 import {
   AUDIT_PORT,
   AUTHZ_PORT,
@@ -309,6 +310,8 @@ export class DocumentsService {
     private readonly scanMode: DocumentsScanMode = 'clamav',
     // Optional too: absent (hand-built tests) means the signed-link lookup reads through DB.
     @Optional() @Inject(SYSTEM_DB) private readonly systemDb?: SystemDb,
+    // Optional and last: the worker and hand-built tests have none, and then no budget applies (X-S08, security#3).
+    @Optional() @Inject(UploadBudget) private readonly uploadBudget: UploadBudget | null = null,
   ) {}
 
   /** A module that owns records with attachments registers how to authorize them (U8: 'test_memo'). */
