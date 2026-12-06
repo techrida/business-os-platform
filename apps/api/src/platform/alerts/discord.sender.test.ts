@@ -59,4 +59,16 @@ describe('DiscordSender', () => {
       new DiscordSendError('outbound call failed'),
     );
   });
+
+  it('sends the avatar only when given', async () => {
+    const { post, sender: s } = sender(() => Promise.resolve({ status: 204, bodyText: '' }));
+    await s.send(WEBHOOK, {
+      username: 'Acme OS Bot',
+      content: 'hi',
+      avatarUrl: 'https://files.example/logo.png',
+    });
+    expect(post.mock.calls[0]?.[2]).toBe(
+      '{"username":"Acme OS Bot","content":"hi","avatar_url":"https://files.example/logo.png","allowed_mentions":{"parse":[]}}',
+    );
+  });
 });
