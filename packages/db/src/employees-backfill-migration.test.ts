@@ -210,4 +210,21 @@ describe('0371 one employee row per staff membership', () => {
       expect.objectContaining({ employee_no: 'E-0001', user_id: b2.userId, status: 'onboarding' }),
     ]);
   });
+
+  let b3: { org: TenantWithEntity; userId: string };
+  seeds.push(async () => {
+    const org = await createTenantWithEntity(pool);
+    const userId = await insertLegacyUser(org, {
+      createdAt: '2025-06-03T10:00:00Z',
+      status: 'inactive',
+      lockReason: 'admin',
+    });
+    b3 = { org, userId };
+  });
+
+  it('B3 a locked inactive login stays active', async () => {
+    expect(await employeesOf(b3.org.organizationId)).toEqual([
+      expect.objectContaining({ user_id: b3.userId, status: 'active', suspend_reason: null }),
+    ]);
+  });
 });
