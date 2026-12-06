@@ -217,6 +217,7 @@ async function submitted(w: World, amount: string, customerId = w.customer): Pro
       method: 'bank_transfer',
       receivedOn: '2026-11-08',
       proofDocumentIds: [await proof(w, customerId)],
+      intendedInvoiceIds: [],
     },
     'staff',
     randomUUID(),

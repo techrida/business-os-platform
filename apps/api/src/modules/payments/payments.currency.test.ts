@@ -58,6 +58,7 @@ const body = (currency: 'NPR' | 'INR' | 'USD'): SubmitPaymentBody => ({
   method: 'bank_transfer',
   receivedOn: '2026-11-19',
   proofDocumentIds: ['50000000-0000-4000-8000-000000000001'],
+  intendedInvoiceIds: [],
 });
 
 function build(authz: AuthzService = allow): PaymentsService {

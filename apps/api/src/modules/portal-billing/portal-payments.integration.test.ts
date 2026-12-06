@@ -256,6 +256,7 @@ const bodyOf = (
   receivedOn: '2026-11-08',
   bankReference: 'TXN-1001',
   proofDocumentIds: [documentId],
+  intendedInvoiceIds: [],
   ...extra,
 });
 
@@ -277,6 +278,7 @@ async function seedStaffPayment(w: World, party: string, documentId: string, amo
     receivedOn: '2026-11-07',
     bankReference: 'CHQ-77',
     proofDocumentIds: [documentId],
+    intendedInvoiceIds: [],
   };
   const actor = { kind: 'user' as const, id: w.me.userId, correlationId: `it-${randomUUID()}` };
   return staffPayments.submit(w.scope, actor, body, 'staff', randomUUID());

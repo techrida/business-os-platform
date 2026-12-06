@@ -323,6 +323,7 @@ async function verifiedPayment(amount: string): Promise<string> {
       method: 'bank_transfer',
       receivedOn: '2026-11-08',
       proofDocumentIds: [documentId],
+      intendedInvoiceIds: [],
     },
     'staff',
     randomUUID(),

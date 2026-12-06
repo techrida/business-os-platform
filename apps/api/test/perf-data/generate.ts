@@ -488,6 +488,7 @@ export async function generate(
           receivedOn: anchor.toISOString().slice(0, 10),
           bankReference: reference,
           proofDocumentIds: [doc],
+          intendedInvoiceIds: [],
         },
         'staff',
         perfId(key),

@@ -133,6 +133,7 @@ async function submit(w: World, over: Partial<SubmitPaymentBody> = {}) {
     method: 'bank_transfer',
     receivedOn: '2026-11-08',
     proofDocumentIds: over.proofDocumentIds ?? [await proof(w)],
+    intendedInvoiceIds: [],
     ...over,
   };
   return service.submit(w.scope, w.recorder, body, 'staff', randomUUID());
@@ -569,6 +570,7 @@ describe('replayed answers carry the current caller’s can flags', () => {
       method: 'bank_transfer',
       receivedOn: '2026-11-08',
       proofDocumentIds: [await proof(w)],
+      intendedInvoiceIds: [],
     };
     const key = randomUUID();
     const record = () => service.submit(w.scope, w.recorder, body, 'staff', key);

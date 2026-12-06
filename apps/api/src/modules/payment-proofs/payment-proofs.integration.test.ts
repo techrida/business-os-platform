@@ -215,6 +215,7 @@ function portalSubmit(w: World, documentId: string) {
     method: 'bank_transfer',
     receivedOn: '2026-11-08',
     proofDocumentIds: [documentId],
+    intendedInvoiceIds: [],
   };
   const actor = { kind: 'user' as const, id: w.me.userId, correlationId: `it-${randomUUID()}` };
   return payments.submit(w.scope, actor, body, 'portal', randomUUID());
@@ -522,6 +523,7 @@ describe('POST and PUT /v1/payment-proofs (staff)', () => {
       method: 'bank_transfer',
       receivedOn: '2026-11-08',
       proofDocumentIds: [created.documentId],
+      intendedInvoiceIds: [],
     };
     const actor = {
       kind: 'user' as const,
