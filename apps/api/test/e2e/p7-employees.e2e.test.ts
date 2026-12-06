@@ -19,6 +19,7 @@ import {
 } from '@bos/contracts';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
+import { stepUpMaxAgeFromEnv } from '../../src/platform/auth/step-up';
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
 import { CLIENT_ID, startApp, type TestApp } from './support/app';
 import {
@@ -234,10 +235,13 @@ describe('employee routes in the real app', () => {
     expect(account.status, show(account)).toBe(201);
     const accountId = (account.body as { id: string }).id;
 
-    // Signed in longer ago than the step-up window (300 s by default).
+    // Signed in a minute before the configured step-up window opens.
     const staleToken = await t.issuer.mintIdToken({
       sub: world.personas.founder.sub,
-      authTime: Math.floor(Date.now() / 1000) - 600,
+      authTime:
+        Math.floor(Date.now() / 1000) -
+        stepUpMaxAgeFromEnv(process.env.STEP_UP_MAX_AGE_SECONDS) -
+        60,
       audience: CLIENT_ID,
     });
     const reveals = [
