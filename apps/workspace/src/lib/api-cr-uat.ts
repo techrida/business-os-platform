@@ -17,6 +17,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
+import { seg } from './api-call';
 
 // The workspace's client of the change request (US-212 to US-214, D-P5-08) and UAT (US-215, D-P5-12) routes:
 // `/v1/projects/:id/change-requests`, `/v1/change-requests/**` and `/v1/uat-sessions/**`. Writes that the API
@@ -43,8 +44,6 @@ async function call<T>(
     throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
   return parsed.data;
 }
-
-const seg = encodeURIComponent;
 
 function post(body: unknown, idempotencyKey?: string, method = 'POST'): RequestInit {
   return {

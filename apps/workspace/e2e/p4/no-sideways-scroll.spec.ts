@@ -39,6 +39,7 @@ const STAFF_PAGES = [
   '/vendors/verification',
   '/settings/cost-centres',
   '/settings/audit',
+  '/settings/alerts',
   '/payables/inbox',
   '/payables/vat-register',
   '/receivables/aging',

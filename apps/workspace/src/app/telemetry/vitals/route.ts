@@ -1,4 +1,4 @@
-import { VitalsSchema } from '@bos/contracts';
+import { VitalsBatchSchema, VitalsSchema, type Vitals } from '@bos/contracts';
 
 import { apiFetch } from '@/lib/api';
 import { getSession, type Session } from '@/lib/session';
@@ -7,7 +7,7 @@ import { SessionUnavailableError, sessionUnavailableResponse } from '@/lib/sessi
 // The session lives in Valkey (ioredis), which needs the Node.js runtime.
 export const runtime = 'nodejs';
 
-/** A vitals sample is four short fields. Anything bigger is not a vitals sample. */
+/** A vitals sample is four short fields, and a batch is at most five of them (about 1.8 KB at the field maximums). */
 const MAX_BODY_BYTES = 2048;
 
 function json(status: number, body: Record<string, unknown>): Response {
@@ -68,19 +68,27 @@ export async function POST(req: Request): Promise<Response> {
     return json(400, { error: 'invalid_body' });
   }
 
-  const parsed = VitalsSchema.safeParse(raw);
-  if (!parsed.success) return json(400, { error: 'invalid_body' });
+  // A page sends its samples together. A tab opened before that change sends one sample, so that is still taken.
+  const batch = VitalsBatchSchema.safeParse(raw);
+  const single = batch.success ? null : VitalsSchema.safeParse(raw);
+  let samples: Vitals[];
+  if (batch.success) samples = batch.data;
+  else if (single?.success) samples = [single.data];
+  else return json(400, { error: 'invalid_body' });
 
-  try {
-    const upstream = await apiFetch(session, '/v1/telemetry/vitals', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      // Re-serialise the validated object: unknown fields from the browser never reach the API.
-      body: JSON.stringify(parsed.data),
-    });
-    if (!upstream.ok) return json(502, { error: 'upstream_rejected' });
-  } catch {
-    return json(502, { error: 'upstream_unavailable' });
+  // The API takes one sample per request: forward them in order and stop at the first failure.
+  for (const sample of samples) {
+    try {
+      const upstream = await apiFetch(session, '/v1/telemetry/vitals', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        // Re-serialise the validated object: unknown fields from the browser never reach the API.
+        body: JSON.stringify(sample),
+      });
+      if (!upstream.ok) return json(502, { error: 'upstream_rejected' });
+    } catch {
+      return json(502, { error: 'upstream_unavailable' });
+    }
   }
 
   return json(202, { accepted: true });

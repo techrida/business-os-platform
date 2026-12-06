@@ -1,6 +1,6 @@
 'use client';
 
-import { DEPARTMENT_NAME_MAX, DEPARTMENT_NAME_MIN } from '@bos/contracts';
+import { DEPARTMENT_NAME_MAX, DEPARTMENT_NAME_MIN } from '@bos/contracts/constants';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 

@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   ActivityDtoSchema,
+  ArAgingQuerySchema,
   ArAgingReportSchema,
   PaymentPromiseDtoSchema,
   PaymentPromiseListSchema,
@@ -38,7 +39,7 @@ import { ActivitiesService } from '../../activities/activities.service';
 import { ListActivitiesQuerySchema } from '../../activities/activities.types';
 import { startHarness, type Harness } from '../../leads/test/harness';
 import { LedgerService } from '../../ledger/ledger.service';
-import { ReceivablesService } from '../receivables.service';
+import { AgingService } from '../aging/aging.service';
 import { drizzlePromiseStore, PaymentPromiseSweeper } from './payment-promise.sweeper';
 import { PaymentPromisesService } from './payment-promises.service';
 
@@ -54,7 +55,7 @@ let h: Harness;
 let promises: PaymentPromisesService;
 let sweeper: PaymentPromiseSweeper;
 let followUps: ActivitiesService;
-let receivables: ReceivablesService;
+let aging: AgingService;
 let accountant: string;
 let finance: string;
 let customer: string;
@@ -150,7 +151,7 @@ beforeAll(async () => {
     h.notify,
   );
   followUps = new ActivitiesService(h.db, authz, audit, h.caller, h.roleCache, h.notify);
-  receivables = new ReceivablesService(h.db, authz, () => SWEPT_AT);
+  aging = new AgingService(h.db, authz, () => SWEPT_AT);
   accountant = await h.member({ roles: ['accountant'], displayName: 'Asha Accountant' });
   finance = await h.member({ roles: ['finance'], displayName: 'Bina Finance' });
   customer = await h.seedCustomer();
@@ -240,8 +241,10 @@ describe('a missed promise to pay (F1-Q33)', () => {
     expect(done.completedAt).not.toBeNull();
 
     // The aging flags the customer in NPR with the promised day.
-    const aging = ArAgingReportSchema.parse(await receivables.aging(h.scopeA));
-    expect(aging.rows.find((r) => r.customerId === customer)).toMatchObject({
+    const report = ArAgingReportSchema.parse(
+      (await aging.report(h.scopeA, ArAgingQuerySchema.parse({}))).report,
+    );
+    expect(report.rows.find((r) => r.customerId === customer)).toMatchObject({
       currency: 'NPR',
       totalOpen: '50000.00',
       promiseMissed: true,

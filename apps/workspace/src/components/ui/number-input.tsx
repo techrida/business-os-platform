@@ -1,6 +1,6 @@
 'use client';
 
-import { MONEY_LIMITS, PERCENT_LIMITS, QUANTITY_LIMITS } from '@bos/contracts';
+import { MONEY_LIMITS, PERCENT_LIMITS, QUANTITY_LIMITS } from '@bos/contracts/constants';
 import {
   amountInWords,
   Dec,

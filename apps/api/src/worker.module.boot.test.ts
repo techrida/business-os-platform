@@ -55,6 +55,11 @@ import {
 } from './modules/party-imports/party-import-expiry.sweeper';
 import { UserLocks } from './platform/users/user-locks';
 import { UsersProcessor } from './platform/users/users.processor';
+import {
+  MaintenanceProcessor,
+  MaintenanceScheduler,
+  MaintenanceSweeper,
+} from './platform/queue/maintenance.sweeper';
 
 // WorkerModule boot check. The worker-only modules (render sweeper, quotation expiry, approvals SLA,
 // notify outbox) are imported by nothing but WorkerModule, so no other test compiles them and a missing or
@@ -112,6 +117,16 @@ describe('WorkerModule boot (DI graph)', () => {
     // The module class itself is a provider too: it only exists if the module's imports resolved.
     expect(moduleRef.get(QuotationExpiryWorkerModule, { strict: false })).toBeInstanceOf(
       QuotationExpiryWorkerModule,
+    );
+  });
+
+  it('compiles and resolves the maintenance sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(MaintenanceSweeper, { strict: false })).toBeInstanceOf(MaintenanceSweeper);
+    expect(moduleRef.get(MaintenanceProcessor, { strict: false })).toBeInstanceOf(
+      MaintenanceProcessor,
+    );
+    expect(moduleRef.get(MaintenanceScheduler, { strict: false })).toBeInstanceOf(
+      MaintenanceScheduler,
     );
   });
 

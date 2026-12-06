@@ -45,7 +45,6 @@ describe('core menu', () => {
     ['core.projects', 'projects', 'Projects', '/projects'],
     ['core.payments', 'finance', 'Payments', '/payments'],
     ['core.tax', 'finance', 'Tax', '/invoices/vat-register'],
-    ['core.lost-deals', 'insights', 'Lost deals', '/reports/lost-deals'],
     ['core.settings', 'system', 'Settings', '/settings'],
   ])(
     'keeps every core entry in its group with its label and address (%s)',
@@ -72,7 +71,7 @@ describe('core menu', () => {
     ]) {
       expect(ids, gone).not.toContain(gone);
     }
-    expect(CORE_NAV).toHaveLength(24);
+    expect(CORE_NAV).toHaveLength(23);
   });
 
   it('declares the ten hub tabs', () => {

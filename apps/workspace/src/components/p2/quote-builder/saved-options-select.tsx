@@ -1,6 +1,7 @@
 'use client';
 
-import { TERM_PRESET_KIND_LABELS, type TermPreset, type TermPresetKind } from '@bos/contracts';
+import type { TermPreset, TermPresetKind } from '@bos/contracts';
+import { TERM_PRESET_KIND_LABELS } from '@bos/contracts/constants';
 import { useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ui/dialog';
