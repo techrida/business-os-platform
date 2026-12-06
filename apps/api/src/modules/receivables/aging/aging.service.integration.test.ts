@@ -7,7 +7,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { type ArAgingQuery, ArAgingQuerySchema, type ArAgingReport } from '@bos/contracts';
-import { opportunities, partyAccounts } from '@bos/db';
+import { invoiceHolds, opportunities, partyAccounts } from '@bos/db';
 import { BadRequestException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -19,6 +19,7 @@ import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { LedgerService } from '../../ledger/ledger.service';
 import { startHarness, type Harness } from '../../leads/test/harness';
+import { readAgingItems } from './aging-query';
 import { AgingService } from './aging.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -334,5 +335,36 @@ describe('AgingService.report', () => {
     expect((await edge.report(h.scopeA, query({ asOf: '2026-12-25' }))).report.asOf).toBe(
       '2026-12-25',
     );
+  });
+});
+
+describe('invoice holds on the aging (C24)', () => {
+  it('marks an item whose invoice has an open hold', async () => {
+    const party = await customer();
+    const order = await confirmedOrder(party, '150.00');
+    const held = await invoice(party, order, '100.00');
+    await invoice(party, order, '50.00');
+    await asSystem((tx) =>
+      tx.insert(invoiceHolds).values({
+        ...h.scopeA,
+        invoiceId: held,
+        kind: 'dispute',
+        reason: 'Quantity is wrong',
+        openedBy: h.users.salesA,
+      }),
+    );
+    const items = await asSystem((tx) =>
+      readAgingItems(tx, h.scopeA, { asOf: '2026-12-25', isToday: true, customerId: party }),
+    );
+    expect(
+      items
+        .map((i) => [i.openAmount, i.hasOpenHold])
+        .sort(([a], [b]) => String(a).localeCompare(String(b))),
+    ).toEqual([
+      ['100.00', true],
+      ['50.00', false],
+    ]);
+    const [row] = rowsOf((await aging.report(h.scopeA, query())).report, party);
+    expect(row?.hasOpenHold).toBe(true);
   });
 });

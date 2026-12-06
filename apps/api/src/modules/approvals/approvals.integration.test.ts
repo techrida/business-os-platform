@@ -190,7 +190,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
   db = drizzle({ client: appPool });
 
   // The tenant with its default entity (scope), a second entity (scopeB) and a staff user with a

@@ -115,7 +115,7 @@ export default async function DeliveriesPage({
                         {n.status === 'submitted' && full ? (
                           <details>
                             <summary>Withdraw</summary>
-                            <form action={withdrawNoticeAction}>
+                            <form noValidate action={withdrawNoticeAction}>
                               <input type="hidden" name="id" value={n.id} />
                               <input type="hidden" name="idempotencyKey" value={randomUUID()} />
                               <p>Withdraw this delivery notice?</p>

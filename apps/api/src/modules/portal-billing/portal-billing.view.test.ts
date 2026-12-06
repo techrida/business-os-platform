@@ -30,6 +30,20 @@ const PROFILE = {
 };
 
 describe('toCustomerInvoiceView', () => {
+  it('says under review only when told', () => {
+    const extras = {
+      format: firstPrintFormat([printRow()]),
+      sellerContact: toSellerContact(PROFILE),
+    };
+    const held = toCustomerInvoiceView(issuedInvoiceRow(), [lineRow()], [taxRow()], null, {
+      ...extras,
+      underReview: true,
+    });
+    expect(held.underReview).toBe(true);
+    const plain = toCustomerInvoiceView(issuedInvoiceRow(), [lineRow()], [taxRow()], null, extras);
+    expect(plain.underReview).toBe(false);
+  });
+
   it('carries the exempt and zero-rated amounts, the stored format and the seller contact', () => {
     const view = toCustomerInvoiceView(issuedInvoiceRow(), [lineRow()], [taxRow()], null, {
       format: firstPrintFormat([printRow()]),

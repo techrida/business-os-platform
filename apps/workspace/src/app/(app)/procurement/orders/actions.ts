@@ -24,7 +24,7 @@ import { getGrants } from '@/lib/grants';
 import type { Session } from '@/lib/session';
 
 import { poFailure, type PoOp } from './_lib/failure';
-import { parseAmend, parseReason } from './_lib/forms';
+import { parseAmend, parseReason, parseTerms } from './_lib/forms';
 import { poGrants } from './_lib/model';
 import type { ActionState } from './_lib/state';
 
@@ -103,6 +103,8 @@ function settled(o: Opened, done: string): ActionState {
 /**
  * Issue sends the `version` the page showed, so the API refuses (`PO_CHANGED`) an order edited since. A form from
  * before the guard sends none and issues as before; anything other than a positive whole number is refused here.
+ * The terms and conditions typed in the dialog go with it; a form without the box sends none, so the draft's own or
+ * the default terms apply.
  */
 export async function issueAction(prev: ActionState, form: FormData): Promise<ActionState> {
   const r = await open(prev, form);
@@ -110,9 +112,16 @@ export async function issueAction(prev: ActionState, form: FormData): Promise<Ac
   const seen = text(form, 'expectedVersion');
   if (seen !== '' && !/^[1-9]\d{0,8}$/.test(seen))
     return { key: r.o.key, error: INCOMPLETE, reload: true };
+  const terms = form.has('termsText') ? parseTerms(text(form, 'termsText')) : undefined;
+  if (terms !== undefined && !terms.ok) return { key: r.o.key, errors: { termsText: terms.error } };
   try {
-    if (seen === '') await issuePurchaseOrder(r.o.session, r.o.id, r.o.key);
-    else await issuePurchaseOrder(r.o.session, r.o.id, r.o.key, Number(seen));
+    await issuePurchaseOrder(
+      r.o.session,
+      r.o.id,
+      r.o.key,
+      seen === '' ? undefined : Number(seen),
+      terms?.data,
+    );
   } catch (err) {
     return refused(r.o, err, 'issue');
   }
@@ -123,9 +132,10 @@ export async function issueAction(prev: ActionState, form: FormData): Promise<Ac
 }
 
 /**
- * Amend: quantities and prices per line, and optionally the payment terms. Only the changed lines
- * are sent. Whether it needs re-approval is the server's call (a higher total or changed payment
- * terms, F1-Q40), so the answer is worded from the `outcome` the API returns.
+ * Amend: quantities and prices per line, and optionally the payment terms and the terms and
+ * conditions. Only the changed lines are sent. Whether it needs re-approval is the server's call (a
+ * higher total or either kind of terms changed, F1-Q40, D35), so the answer is worded from the
+ * `outcome` the API returns.
  */
 export async function amendAction(prev: ActionState, form: FormData): Promise<ActionState> {
   const r = await open(prev, form);
@@ -145,9 +155,15 @@ export async function amendAction(prev: ActionState, form: FormData): Promise<Ac
     };
   }
   const parsed = parseAmend(
-    { reason: text(form, 'reason'), paymentTermsDays: text(form, 'paymentTerms'), lines },
+    {
+      reason: text(form, 'reason'),
+      paymentTermsDays: text(form, 'paymentTerms'),
+      lines,
+      ...(form.has('termsText') ? { termsAndConditions: text(form, 'termsText') } : {}),
+    },
     current.lines,
     current.paymentTermsDays,
+    current.termsText ?? null,
   );
   if (!parsed.ok) return { key: r.o.key, errors: parsed.errors };
 
