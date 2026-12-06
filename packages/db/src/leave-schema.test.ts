@@ -13,6 +13,9 @@ import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { checkAudit } from './check-audit.js';
+import { checkRls, describeRlsViolations } from './check-rls.js';
+import { checkTenancy, describeViolations } from './check-tenancy.js';
 import {
   leaveAccrualRuns,
   leaveBalanceEntries,
@@ -132,5 +135,26 @@ describe('D1 the Drizzle tables describe the SQL of 0390', () => {
         WHERE tgrelid = 'app.leave_balance_entries'::regclass AND tgname = 'leave_balance_entries_append_only'`,
     );
     expect(triggers.rows).toEqual([{ name: 'leave_balance_entries_append_only' }]);
+  });
+});
+
+describe('D2 checkTenancy, checkAudit and checkRls find nothing', () => {
+  it('finds no violation on the migrated schema', async () => {
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const rls = await checkRls(owner);
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
+    // The checkers pass on a schema without the tables too: prove they are there and covered.
+    const { rows } = await owner.query<{ table: string; rls: boolean }>(
+      `SELECT relname AS table, relrowsecurity AS rls FROM pg_class
+        WHERE relnamespace = 'app'::regnamespace AND relname = ANY($1::text[]) ORDER BY relname`,
+      [Object.keys(DRIZZLE)],
+    );
+    expect(rows).toEqual(
+      Object.keys(DRIZZLE)
+        .sort()
+        .map((table) => ({ table, rls: true })),
+    );
   });
 });
