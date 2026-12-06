@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { TenantWithEntity } from '@bos/db';
 
 export interface CrossTenantContext {
@@ -23,9 +25,32 @@ export const BUILDER_ACTOR_ID = 'system:cross-tenant-builder';
 
 /** Runs `fn` in one transaction on the owner pool, with the audit settings set, in the given tenant and legal entity. */
 export async function inBuilderTx<T>(
-  _ctx: CrossTenantContext,
-  _scope: { tenantId: string; organizationId: string },
-  _fn: (client: import('pg').PoolClient) => Promise<T>,
+  ctx: CrossTenantContext,
+  scope: { tenantId: string; organizationId: string },
+  fn: (client: import('pg').PoolClient) => Promise<T>,
 ): Promise<T> {
-  throw new Error('not implemented');
+  const client = await ctx.ownerPool.connect();
+  try {
+    await client.query('BEGIN');
+    const settings: Record<string, string> = {
+      'bos.actor_kind': 'system',
+      'bos.actor_id': BUILDER_ACTOR_ID,
+      'bos.correlation_id': 'cross-tenant:' + randomUUID(),
+      'bos.ip': '',
+      'bos.user_agent': '',
+      'bos.tenant_id': scope.tenantId,
+      'bos.organization_id': scope.organizationId,
+    };
+    for (const [key, value] of Object.entries(settings)) {
+      await client.query('SELECT set_config($1, $2, true)', [key, value]);
+    }
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
