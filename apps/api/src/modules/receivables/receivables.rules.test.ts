@@ -382,5 +382,22 @@ describe('aging groups', () => {
       ['A', 'USD'],
     ]);
   });
+  it('puts each band edge in the right band', () => {
+    const edges: [string, AgingBucket][] = [
+      ['2026-10-25', 'd1_15'],
+      ['2026-10-24', 'd16_30'],
+      ['2026-10-10', 'd16_30'],
+      ['2026-10-09', 'd31_60'],
+      ['2026-09-10', 'd31_60'],
+      ['2026-09-09', 'd61_90'],
+      ['2026-08-11', 'd61_90'],
+      ['2026-08-10', 'd91_plus'],
+      ['2026-11-09', 'current'],
+    ];
+    for (const [dueDate, band] of edges) {
+      const [row] = agingReport([item(a, '1.00', { dueDate })], '2026-11-09').rows;
+      expect([dueDate, row?.buckets[band]]).toEqual([dueDate, '1.00']);
+    }
+  });
   void promise;
 });
