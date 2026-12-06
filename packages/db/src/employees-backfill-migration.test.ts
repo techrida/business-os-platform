@@ -325,4 +325,34 @@ describe('0371 one employee row per staff membership', () => {
       ['E-0002', b6.both],
     ]);
   });
+
+  it('B7 every backfilled row is audited by the migration and a second run adds nothing', async () => {
+    const count = async (text: string) => {
+      const { rows } = await pool.query<{ n: string }>(text);
+      return Number(rows[0]?.n);
+    };
+    const employeeCount = () => count('SELECT count(*) AS n FROM app.employees');
+    const before = await employeeCount();
+    expect(before).toBeGreaterThan(0);
+    expect(
+      await count(
+        `SELECT count(*) AS n FROM audit.audit_events
+          WHERE actor_id = 'system:migration-0371' AND entity_type = 'employees'`,
+      ),
+    ).toBe(before);
+
+    // Statements 1 to 3 (lock timeout, actor settings, the insert loop) again, in one transaction as the runner does.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const statement of sql0371.slice(0, 3)) await client.query(statement);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    expect(await employeeCount()).toBe(before);
+  });
 });
