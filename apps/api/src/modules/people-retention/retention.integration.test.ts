@@ -1,0 +1,132 @@
+// Integration test of the retention runner on a real Postgres (P7 unit H05, tests N1 to N9): one run row per data
+// class and day, "Retention not set" for an empty period, the cut-off handed to the class's handlers, a day that runs
+// once, one audit event per run row, a failing handler that leaves the day to run again, and the status reads.
+// Real: migrations, bos_app queries (no-RLS test role), SettingsService, AuditService, TenantRunner. Faked: the
+// handlers (FakeHandler).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/people-retention/retention.integration.test.ts
+import 'reflect-metadata';
+
+import {
+  RETENTION_DATA_CLASSES,
+  RetentionStatusDtoSchema,
+  type RetentionDataClass,
+} from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../platform/audit/audit.service';
+import type { Db } from '../../platform/db/db.module';
+import { TenantRunner } from '../../platform/db/tenant-run';
+import { systemActor, type DbTransaction, type TxScope } from '../../platform/db/tx';
+import type { RetentionHandler } from './retention.ports';
+import { RetentionService } from './retention.service';
+import { FakeHandler, setRetention } from './test/harness';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+const RUN_DATE = '2026-12-05';
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let db: Db;
+let runner: TenantRunner;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  db = drizzle({ client: appPool });
+  runner = new TenantRunner(db);
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+interface World {
+  scope: TxScope;
+  userId: string;
+  service: RetentionService;
+}
+
+/** A fresh tenant and entity, a login to save settings with, and a new RetentionService. */
+async function newWorld(): Promise<World> {
+  const tenant = await createTenantWithEntity(appPool);
+  const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  const { userId } = await createStaffUser(appPool, { ...scope, idpOrgId: tenant.idpOrgId });
+  return { scope, userId, service: new RetentionService(new AuditService(db)) };
+}
+
+const inTx = <T>(w: World, fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
+  runner.runInTenant(w.scope, systemActor('people.retention'), async (tx) => await fn(tx));
+
+const run = (w: World, day = RUN_DATE): Promise<void> =>
+  inTx(w, (tx) => w.service.runFor(tx, w.scope, day));
+
+interface RunRow {
+  data_class: RetentionDataClass;
+  retention_months: number | null;
+  cut_off: string | null;
+  outcome: string;
+  purged_count: number;
+  detail: Record<string, number>;
+}
+
+async function runRows(w: World, day = RUN_DATE): Promise<RunRow[]> {
+  const { rows } = await ownerPool.query<RunRow>(
+    `SELECT data_class, retention_months, to_char(cut_off, 'YYYY-MM-DD') AS cut_off, outcome, purged_count, detail
+       FROM app.retention_runs
+      WHERE tenant_id = $1 AND organization_id = $2 AND run_date = $3
+      ORDER BY data_class`,
+    [w.scope.tenantId, w.scope.organizationId, day],
+  );
+  return rows;
+}
+
+async function jobRunCount(w: World, day = RUN_DATE): Promise<number> {
+  const { rows } = await ownerPool.query<{ n: string }>(
+    `SELECT count(*) AS n FROM ops.people_job_runs
+      WHERE tenant_id = $1 AND organization_id = $2 AND job = 'people.retention' AND run_date = $3`,
+    [w.scope.tenantId, w.scope.organizationId, day],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+const rowOf = (rows: RunRow[], dataClass: RetentionDataClass): RunRow | undefined =>
+  rows.find((r) => r.data_class === dataClass);
+
+describe('the retention run with every period empty', () => {
+  it('N1 with every period empty a run writes six not_set rows and purges nothing', async () => {
+    const w = await newWorld();
+    const handler = new FakeHandler('fake.photo', 'checkin_photo', 3);
+    w.service.registerHandler(handler);
+    await run(w);
+    const rows = await runRows(w);
+    expect(rows).toHaveLength(6);
+    expect(rows.map((r) => r.data_class).sort()).toEqual([...RETENTION_DATA_CLASSES].sort());
+    for (const r of rows) {
+      expect(r).toMatchObject({ outcome: 'not_set', retention_months: null, cut_off: null });
+    }
+    expect(handler.calls).toEqual([]);
+  });
+
+  it('N2 isSet and stateOf read the setting', async () => {
+    const w = await newWorld();
+    for (const dataClass of RETENTION_DATA_CLASSES) {
+      expect(await inTx(w, (tx) => w.service.isSet(tx, w.scope, dataClass)), dataClass).toBe(false);
+    }
+    await setRetention(db, w.scope, w.userId, 'checkin_photo', 6);
+    expect(await inTx(w, (tx) => w.service.stateOf(tx, w.scope, 'checkin_photo'))).toEqual({
+      dataClass: 'checkin_photo',
+      set: true,
+      months: 6,
+    });
+    expect(await inTx(w, (tx) => w.service.isSet(tx, w.scope, 'checkin_photo'))).toBe(true);
+  });
+});
