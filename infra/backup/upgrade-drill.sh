@@ -400,9 +400,116 @@ check_grant_manifest() {
   C_GRANTS=true
 }
 
+# ---- 8c. role probe ----------------------------------------------------------------------------------------------
+# probe_case <state> <db> <refuse|accept>: runs the real migrate entry on <db>. A refusal must exit 1, print the
+# probe's own message with the expected failed check, and leave the ledger and the policies as they were.
+probe_case() {
+  local state=$1 db=$2 expect=$3 code=0 output before after policies_before policies_after check
+  STEP="role-probe-$state"
+  before=$(psql_drill "$db" <<<"select count(*) || ':' || coalesce(max(id), 0) from drizzle.__drizzle_migrations")
+  policies_before=$(psql_drill "$db" <<<"select count(*) from pg_policies")
+  output=$(run_node "$db" "$PROBE_FOLDER" 2>&1) || code=$?
+  printf '%s\n' "$output" | mask_urls >&2
+  after=$(psql_drill "$db" <<<"select count(*) || ':' || coalesce(max(id), 0) from drizzle.__drizzle_migrations")
+  policies_after=$(psql_drill "$db" <<<"select count(*) from pg_policies")
+  if [[ "$expect" == refuse ]]; then
+    case "$state" in absent) check=connect ;; nobypass) check=bypass_rls ;; nogrant) check=select_grants ;; esac
+    [[ $code -eq 1 ]] || { log "$state: the upgrade exited $code, not 1"; exit 1; }
+    probe_reports "$check" <<<"$output" || { log "$state: no 'system role probe failed' line with check $check"; exit 1; }
+    [[ "$state" != absent || "$output" == *bos_system* ]] || { log "absent: the output does not name bos_system"; exit 1; }
+    [[ "$before" == "$after" && "$policies_before" == "$policies_after" ]] || {
+      log "$state: the database changed (ledger $before -> $after, policies $policies_before -> $policies_after)"
+      exit 1
+    }
+    log "refused, database unchanged ($state)"
+  else
+    [[ $code -eq 0 ]] || { log "$state: the upgrade exited $code, not 0"; exit 1; }
+    [[ "$output" == *"migrations applied"* ]] || { log "$state: no 'migrations applied' line"; exit 1; }
+    [[ "${after%%:*}" -gt "${before%%:*}" ]] || { log "$state: no ledger row was added"; exit 1; }
+    log "accepted, migrations applied ($state)"
+  fi
+}
+
+# probe_reports <check>: stdin holds a JSON line with msg "system role probe failed" whose failures name <check>.
+probe_reports() {
+  node_json -e '
+    const want = process.argv[1];
+    const lines = require("fs").readFileSync(0, "utf8").split("\n");
+    const ok = lines.some((line) => {
+      try {
+        const o = JSON.parse(line.slice(line.indexOf("{")));
+        return o.msg === "system role probe failed" && (o.failures ?? []).some((f) => f.check === want);
+      } catch { return false; }
+    });
+    process.exit(ok ? 0 : 1);' "$1"
+}
+
 role_probe() {
-  [[ "$MODE" == full ]] || { log "mode role-probe is not built yet"; exit 1; }
-  C_PROBE=null
+  PROBE_FOLDER=""
+  STEP=role-probe-input
+  if [[ "$MADE_UP" == policy ]]; then
+    psql_drill bos_baseline <<<'SET ROLE bos_owner; CREATE TABLE "app"."drill_made_up_policy_target" ("id" uuid PRIMARY KEY DEFAULT gen_random_uuid(), "tenant_id" uuid NOT NULL);'
+    node tools/upgrade-drill-folders.mjs --out "$TMP" --made-up policy >&2
+    PROBE_FOLDER="$TMP/policy"
+  fi
+  local pending
+  pending=$(run_node bos_baseline "$PROBE_FOLDER" node -e "import('/app/node_modules/@bos/db/dist/system-role.js').then((m) => m.pendingTenantPolicyMigrations(process.env.DATABASE_MIGRATE_URL)).then((p) => console.log(p.length))")
+  pending=$(printf '%s\n' "$pending" | tail -n1)
+  if [[ "$pending" == 0 ]]; then
+    if [[ "$MODE" == role-probe ]]; then
+      log "no tenant-policy migration is pending and no --made-up policy: nothing to probe"
+      exit 1
+    fi
+    C_PROBE=null
+    log "no tenant-policy migration is pending: role probe not applicable"
+    return 0
+  fi
+  [[ "$pending" =~ ^[0-9]+$ ]] || { log "could not count the pending tenant-policy migrations"; exit 1; }
+  log "pending tenant-policy migrations: $pending"
+
+  # absent
+  STEP=role-probe-absent
+  if system_role_exists; then
+    psql_drill bos <<<'DROP OWNED BY bos_system'
+    psql_drill bos_baseline <<<'DROP OWNED BY bos_system'
+    psql_drill postgres <<<'DROP ROLE bos_system'
+  fi
+  clone bos_probe_absent
+  probe_case absent bos_probe_absent refuse
+
+  # the role made right, the stand-in for provision-system-role.sh on the throwaway server
+  ensure_system_role
+  grant_system_role bos_baseline
+  grant_system_role bos
+
+  # present but misconfigured: no BYPASSRLS
+  psql_drill postgres <<<'ALTER ROLE bos_system NOBYPASSRLS'
+  clone bos_probe_nobypass
+  psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_probe_nobypass TO bos_system'
+  probe_case nobypass bos_probe_nobypass refuse
+
+  # present but misconfigured: a lookup grant missing
+  psql_drill postgres <<<'ALTER ROLE bos_system BYPASSRLS'
+  clone bos_probe_nogrant
+  psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_probe_nogrant TO bos_system'
+  psql_drill bos_probe_nogrant <<<"REVOKE SELECT ON $FIRST_GRANT_TABLE FROM bos_system"
+  probe_case nogrant bos_probe_nogrant refuse
+
+  # correct
+  clone bos_probe_correct
+  psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_probe_correct TO bos_system'
+  probe_case correct bos_probe_correct accept
+  C_PROBE=true
+  [[ "$MODE" != full ]] || psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos TO bos_system'
+}
+
+# Node for a small JSON check: the host's in a checkout, the image's in a bundle (no Node on a production host).
+node_json() {
+  if [[ -z "$bundle" ]] && command -v node >/dev/null; then
+    node "$@"
+  else
+    docker run --rm -i --network none bos/api:dev node "$@"
+  fi
 }
 
 both_orders() {
