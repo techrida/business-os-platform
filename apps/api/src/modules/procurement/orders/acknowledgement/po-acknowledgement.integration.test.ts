@@ -230,3 +230,44 @@ describe('staff record', () => {
     expect(e.body).toMatchObject({ code: 'invalid_transition' });
   });
 });
+
+describe('reads', () => {
+  it('I11 rows are append-only', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    await answer(vendorA, userA, po, { versionNo: 1, decision: 'acknowledged' });
+    for (const statement of [
+      `UPDATE app.purchase_order_acknowledgements SET note = 'x' WHERE purchase_order_id = $1`,
+      'DELETE FROM app.purchase_order_acknowledgements WHERE purchase_order_id = $1',
+    ]) {
+      const client = await h.ownerPool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`SELECT set_config('bos.tenant_id', $1, true)`, [h.scopeA.tenantId]);
+        const failure = await client.query(statement, [po]).then(
+          () => undefined,
+          (error: { code?: string; constraint?: string }) => error,
+        );
+        expect(failure).toMatchObject({
+          code: '23514',
+          constraint: 'purchase_order_acknowledgements_append_only',
+        });
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    }
+  });
+
+  it('I12 staff read follows the PO read rule', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    try {
+      current.staff = staffPrincipal(h, [['documents.read', 'all']]);
+      const e = await errorOf(service.getForStaff(po));
+      expect(e.status).toBe(404);
+      current.staff = staffPrincipal(h, [['procurement.po.issue', 'all']]);
+      expect(await service.getForStaff(po)).toMatchObject({ versionNo: 1, state: 'awaiting' });
+    } finally {
+      current.staff = staffPrincipal(h, [['procurement.po.issue', 'all']]);
+    }
+  });
+});
