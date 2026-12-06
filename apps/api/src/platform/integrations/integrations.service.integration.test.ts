@@ -391,3 +391,51 @@ describe('lists', () => {
     });
   });
 });
+
+describe('retry', () => {
+  async function deadCall(who: Who): Promise<{ connectionId: string; callId: string }> {
+    const connectionId = await activeConnection(who);
+    const { callId } = await queue(who, connectionId);
+    await ownerPool.query(
+      `UPDATE app.integration_calls SET status = 'dead', attempts = 5, finished_at = now(), error = 'x'
+        WHERE id = $1`,
+      [callId],
+    );
+    return { connectionId, callId };
+  }
+
+  it('Y1 retry puts a dead call back in the queue and audits it', async () => {
+    const a = await newTenant();
+    const { callId } = await deadCall(a);
+    const dto = await inTx(a, (tx) => service.retryCall(tx, callId));
+    expect(dto).toMatchObject({ status: 'queued', attempts: 0, error: null, finishedAt: null });
+    const events = await auditEvents(a.scope.tenantId, callId);
+    expect(events.map((e) => e.action)).toEqual(['integrations.call.retry']);
+    expect(events[0]?.before).toMatchObject({ status: 'dead', attempts: 5 });
+    expect(events[0]?.after).toMatchObject({ status: 'queued' });
+  });
+
+  it('Y2 retry of a call that is not dead is integration_call_not_dead', async () => {
+    const a = await newTenant();
+    const id = await activeConnection(a);
+    const { callId } = await queue(a, id);
+    const e = await thrown(inTx(a, (tx) => service.retryCall(tx, callId)));
+    expect(e.getStatus()).toBe(409);
+    expect(body(e).code).toBe('integration_call_not_dead');
+    const b = await newTenant();
+    await expect(inTx(b, (tx) => service.retryCall(tx, callId))).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it('Y3 retry on a disabled connection is refused', async () => {
+    const a = await newTenant();
+    const { connectionId, callId } = await deadCall(a);
+    await inTx(a, (tx) =>
+      service.updateConnection(tx, connectionId, { version: 1, status: 'disabled' }),
+    );
+    const e = await thrown(inTx(a, (tx) => service.retryCall(tx, callId)));
+    expect(e.getStatus()).toBe(409);
+    expect(body(e).message).toBe('This connection is disabled.');
+  });
+});
