@@ -1,6 +1,8 @@
 // The serial register (P7 unit S24; names/supply/api.md 4.3): one stock_serials row per physical unit for life, a
 // history line per status change, and the link between movements and the units they moved. Called only by
-// StockLedgerService, always inside the caller's transaction. Unit rows are locked in ascending id.
+// StockLedgerService, always inside the caller's transaction. Every command takes the item's advisory lock before it
+// locks a unit row, then locks rows in ascending id: StockLedgerService calls lockUnits once per line (items in
+// sorted order), so two commands on one item queue on the item lock instead of locking units in opposite orders.
 import {
   canTransitionStockSerial,
   DecimalString,
@@ -27,6 +29,7 @@ import {
   PLACED_STATUSES,
   REOPEN_STATUSES,
   serialDuplicate,
+  serialItemLockKey,
   serialNotAvailable,
   STATUS_WORDS,
 } from './serial.rules';
@@ -74,6 +77,7 @@ export class SerialRegisterService implements SerialRegisterPort {
     const repeated = firstRepeat(wanted.map((u) => u.serialNo));
     if (repeated !== null) throw serialDuplicate(`Serial ${repeated} is entered twice.`);
 
+    await this.lockItem(tx, scope, input.itemId);
     const existing = await tx
       .select()
       .from(stockSerials)
@@ -335,12 +339,20 @@ export class SerialRegisterService implements SerialRegisterPort {
     if (actor.kind !== 'user') throw programmingError('a serial change needs a user actor');
   }
 
+  /** The item's transaction advisory lock, taken before any unit row of the item (re-granted within one transaction). */
+  private async lockItem(tx: DbTransaction, scope: TxScope, itemId: string): Promise<void> {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${serialItemLockKey(scope, itemId)}::text, 0))`,
+    );
+  }
+
   private async lockRows(
     tx: DbTransaction,
     scope: TxScope,
     itemId: string,
     ids: readonly string[],
   ): Promise<Map<string, SerialRow>> {
+    await this.lockItem(tx, scope, itemId);
     const rows = await tx
       .select()
       .from(stockSerials)

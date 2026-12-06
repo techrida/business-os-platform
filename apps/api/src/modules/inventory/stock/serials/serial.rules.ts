@@ -37,3 +37,11 @@ export function serialNotAvailable(message: string): ConflictException {
 export function serialDuplicate(message: string): UnprocessableEntityException {
   return new UnprocessableEntityException({ code: 'serial_duplicate', message });
 }
+
+/** Advisory lock text of one item's serial units: `stock_serial:<tenantId>:<organizationId>:<itemId>` (ids lower-case). */
+export function serialItemLockKey(
+  scope: { tenantId: string; organizationId: string },
+  itemId: string,
+): string {
+  return `stock_serial:${scope.tenantId}:${scope.organizationId}:${itemId.toLowerCase()}`;
+}
