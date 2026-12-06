@@ -5,6 +5,7 @@ import {
   DOCUMENT_SETTING_DEFAULTS,
   EMPTY_SNAPSHOT_COMPANY_PROFILE,
   type DocumentStyleSnapshot,
+  builtInQuotationTemplate,
   type TemplateSnapshot,
 } from '@bos/contracts';
 import { BadRequestException } from '@nestjs/common';
@@ -783,6 +784,37 @@ describe('the stale and orphan windows', () => {
     // The retry of a failure follows render-retry.ts (render-retry.test.ts).
     expect(PENDING_STALE_MS).toBe(10 * 60_000);
     expect(ORPHAN_AFTER_MS).toBe(60 * 60_000);
+  });
+
+  describe('the template frozen with the version (C11)', () => {
+    const templateOption = () =>
+      vi.mocked(renderQuotationHtml).mock.calls.map((call) => call[1]?.template);
+    const companyDefault: TemplateSnapshot = {
+      ...builtInQuotationTemplate('ledger', '2026-11-01T05:00:00.000Z'),
+      templateId: '00000000-0000-4000-8000-0000000000d1',
+      name: 'Company default',
+    };
+
+    it('freezes the template once and renders with it', async () => {
+      vi.mocked(renderQuotationHtml).mockClear();
+      const c = candidate(1);
+      const first = setup({ candidates: [c] });
+      vi.mocked(first.store.templateFor).mockResolvedValue(companyDefault);
+      await expect(first.sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      expect(first.store.templateFor).toHaveBeenCalledTimes(1);
+      expect(first.store.saveTemplateSnapshot).toHaveBeenCalledTimes(1);
+      expect(first.templates.get(c.versionId)).toEqual(companyDefault);
+      expect(templateOption()).toEqual([companyDefault]);
+      expect(templateOption()[0]?.layout).toBe('ledger');
+
+      // A later render of the same version reads the stored snapshot and asks for nothing.
+      vi.mocked(renderQuotationHtml).mockClear();
+      const again = setup({ candidates: [c], templates: { [c.versionId]: companyDefault } });
+      await expect(again.sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      expect(again.store.templateFor).not.toHaveBeenCalled();
+      expect(again.store.saveTemplateSnapshot).not.toHaveBeenCalled();
+      expect(templateOption()).toEqual([companyDefault]);
+    });
   });
 });
 
