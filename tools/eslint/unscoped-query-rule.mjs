@@ -7,6 +7,7 @@
 // lower the entry to. The counts may only go down.
 // Shared by eslint.config.mjs and the rule tests (tools/unscoped-query-rule.test.mjs,
 // apps/api/src/lint/unscoped-query.test.ts).
+import path from 'node:path';
 
 /** Methods that send a statement when called (or, for `query`, read) on the bare pool `this.db`. */
 export const BARE_POOL_METHODS = [
@@ -43,6 +44,45 @@ const BASELINE_SCHEMA = [
 const BASELINE_TOO_HIGH =
   'tools/eslint/unscoped-baseline.json allows {{allowed}} in section {{section}} for this file, but {{found}} were found. Lower it to {{found}} (remove the entry when that is 0). Never raise it.';
 
+function isThisDb(node) {
+  return (
+    node.type === 'MemberExpression' &&
+    node.computed === false &&
+    node.object.type === 'ThisExpression' &&
+    node.property.type === 'Identifier' &&
+    node.property.name === 'db'
+  );
+}
+
+/** The baseline key of the linted file: its path from the lint root, with forward slashes. */
+function fileKey(context) {
+  return path.relative(context.cwd, context.filename).split(path.sep).join('/');
+}
+
+/**
+ * Compares the nodes counted in this file with the file's baseline entry. Over the count, every counted
+ * node is reported, because the rule cannot tell which one is new. Under it, one report asks to lower it.
+ */
+function ratchet(context, section, nodes, messageId) {
+  const allowed = context.options[0]?.allowed?.[fileKey(context)] ?? 0;
+  const found = nodes.length;
+  if (found > allowed) {
+    for (const node of nodes) {
+      context.report({
+        node,
+        messageId,
+        data: { allowed: String(allowed), found: String(found) },
+      });
+    }
+  } else if (found < allowed) {
+    context.report({
+      loc: { line: 1, column: 0 },
+      messageId: 'baselineTooHigh',
+      data: { allowed: String(allowed), found: String(found), section },
+    });
+  }
+}
+
 /** ESLint rule `bos/no-bare-pool-statement`. */
 export const noBarePoolStatement = {
   meta: {
@@ -58,8 +98,33 @@ export const noBarePoolStatement = {
       baselineTooHigh: BASELINE_TOO_HIGH,
     },
   },
-  create() {
-    return {};
+  create(context) {
+    const counted = [];
+    return {
+      MemberExpression(node) {
+        if (
+          isThisDb(node.object) &&
+          node.computed === false &&
+          node.property.type === 'Identifier' &&
+          BARE_POOL_METHODS.includes(node.property.name)
+        ) {
+          counted.push(node);
+        }
+      },
+      CallExpression(node) {
+        if (
+          node.callee.type === 'Identifier' &&
+          node.callee.name === 'inTransaction' &&
+          node.arguments[0] &&
+          isThisDb(node.arguments[0])
+        ) {
+          counted.push(node);
+        }
+      },
+      'Program:exit'() {
+        ratchet(context, 'barePool', counted, 'barePool');
+      },
+    };
   },
 };
 
