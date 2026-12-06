@@ -31,7 +31,10 @@ import { nudgeWithin } from '../queue/nudge-timeout';
 import { ctx } from '../tenancy/request-context';
 import { OUTBOX_DRAIN_JOB, OUTBOX_QUEUE } from './notify.constants';
 import { readBranding } from '../settings/company-branding';
-import { type EmailLogo, type EmailTemplate, renderEmail } from './templates';
+import { type EmailLogo, type EmailTemplate, EmailTemplateError, renderEmail } from './templates';
+
+/** Every template the outbox may carry: the signing code is sent only by its own path (LEAD-RULINGS D). */
+export type OutboxEmailTemplate = Exclude<EmailTemplate, 'contract.signing_code'>;
 
 export interface NotifyInput {
   userId: string;
@@ -40,7 +43,7 @@ export interface NotifyInput {
   /** A workspace path such as /inbox/<id>, never an absolute URL. */
   link: string;
   /** Also email the user. `vars` follow EMAIL_TEMPLATE_VARS; `linkPath` must be under /inbox/ or /memos/. */
-  email?: { template: EmailTemplate; vars: Record<string, string> };
+  email?: { template: OutboxEmailTemplate; vars: Record<string, string> };
   /** Names the event (for example `approval.pending:<requestId>`) so a retried action notifies nobody twice. */
   dedupeKey: string;
 }
@@ -51,11 +54,23 @@ export interface NotifyInput {
  */
 export interface NotifyEmailInput {
   toEmail: string;
-  template: EmailTemplate;
+  template: OutboxEmailTemplate;
   /** Follow EMAIL_TEMPLATE_VARS; `linkPath` must be under one of the template's own areas. */
   data: Record<string, string>;
   /** Names the event (for example `quotation.sent:<versionId>`): a retried action queues no second email. */
   dedupeKey: string;
+}
+
+/**
+ * Templates sent only by their own path, never written to the outbox: the signing code (C16) would sit there in plain
+ * text (names/LEAD-RULINGS.md section D). C16 renders it with renderEmail and sends it directly.
+ */
+const DIRECT_ONLY_TEMPLATES: ReadonlySet<EmailTemplate> = new Set(['contract.signing_code']);
+
+function assertOutboxTemplate(template: EmailTemplate): void {
+  if (DIRECT_ONLY_TEMPLATES.has(template)) {
+    throw new EmailTemplateError(`${template} is never sent through the outbox`);
+  }
 }
 
 @Injectable()
@@ -74,6 +89,7 @@ export class NotifyService {
    * The scope comes from the transaction (set by withTx), never from a request: the worker calls this too.
    */
   async notifyUser(tx: DbTransaction, n: NotifyInput): Promise<void> {
+    if (n.email !== undefined) assertOutboxTemplate(n.email.template);
     const scope = await scopeOf(tx);
 
     // DO NOTHING on the unique (tenant, user, dedupe_key): a retried business action is a no-op here.
@@ -136,6 +152,7 @@ export class NotifyService {
    * the caller's transaction, as in notifyUser). The scope comes from the transaction, never from a request.
    */
   async notifyEmail(tx: DbTransaction, n: NotifyEmailInput): Promise<void> {
+    assertOutboxTemplate(n.template);
     const scope = await scopeOf(tx);
     const rendered = renderEmail(n.template, n.data, {
       workspaceUrl: this.config.WORKSPACE_PUBLIC_URL,

@@ -1004,6 +1004,13 @@
       "breakpoints": true
     },
     {
+      "idx": 340,
+      "version": "7",
+      "when": 1783000001340,
+      "tag": "0340_commercial_permission_grants",
+      "breakpoints": true
+    },
+    {
       "idx": 345,
       "version": "7",
       "when": 1783000001345,
