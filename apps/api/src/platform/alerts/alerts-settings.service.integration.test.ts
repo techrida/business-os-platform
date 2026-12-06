@@ -164,3 +164,23 @@ describe('clearing and keeping alert settings', () => {
     expect((await stored(scope, 'alerts.discord_webhook')).value).toBe('');
   });
 });
+describe('refused alert settings', () => {
+  it.each([
+    [{ webhookUrl: 'http://discord.com/x' }, 400, ALERTS_WEBHOOK_FORMAT],
+    [{ webhookUrl: 'https://' + 'a'.repeat(1000) }, 400, ALERTS_WEBHOOK_FORMAT],
+    [{ botName: '' }, 400, 'Invalid alert settings: botName'],
+    [{ mutedRules: ['nope'] }, 400, 'Invalid alert settings: mutedRules.0'],
+    [{ webhookUrl: 'https://10.0.0.5/hook' }, 400, ALERTS_WEBHOOK_NOT_PUBLIC],
+  ])('refuses a bad body or address and writes nothing: %j', async (body, status, message) => {
+    const scope = await newTenant();
+    const { service, guard } = build();
+    guard.mockRejectedValue(
+      new OutboundUrlRefusedError('outbound URL refused: the host resolves to a non-public address'),
+    );
+    const error: unknown = await service.updateSettings(scope, actor, body).catch((e: unknown) => e);
+    expect(error).toMatchObject({ status, message });
+    for (const key of ['alerts.discord_webhook', 'alerts.bot_name', 'alerts.muted_rules'] as const) {
+      expect((await stored(scope, key)).version).toBeNull();
+    }
+  });
+});
