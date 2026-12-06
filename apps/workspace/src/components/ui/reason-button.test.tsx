@@ -112,3 +112,38 @@ it('keeps its look, name and ref', async () => {
   expect(blocked!.className).toBe(plain!.className);
   expect(blocked!.getAttribute('aria-label')).toBe('Send quotation');
 });
+
+it('describes the reason to a screen reader however focus arrives, with no key press', async () => {
+  await mountForm(
+    <Button disabledReason="Add a customer first" aria-describedby="caller-hint">
+      Create invoice
+    </Button>,
+  );
+  const button = document.querySelector('button')!;
+  // Focus from a skip link, a script or a screen reader's cursor: no key, so the bubble stays shut.
+  await act(async () => {
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    button.focus();
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(visible()).toBeNull();
+  const ids = button.getAttribute('aria-describedby')!.split(' ');
+  expect(ids[0]).toBe('caller-hint');
+  expect(ids.map((id) => document.getElementById(id)?.textContent)).toContain(
+    'Add a customer first',
+  );
+});
+
+it('keeps a single description of the reason while the bubble is open', async () => {
+  await mountForm(<Button disabledReason="Add a customer first">Create invoice</Button>);
+  const button = document.querySelector('button')!;
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()?.textContent).toContain('Add a customer first');
+  const ids = button.getAttribute('aria-describedby')!.split(' ');
+  const texts = ids.map((id) => document.getElementById(id)?.textContent ?? '');
+  expect(texts.filter((text) => text.includes('Add a customer first'))).toHaveLength(1);
+});
