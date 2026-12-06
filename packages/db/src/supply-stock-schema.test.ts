@@ -335,3 +335,27 @@ describe('tenancy, audit and row-level security checks find nothing', () => {
     expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
 });
+
+describe('movements cannot be changed or removed', () => {
+  it('movements cannot be changed or removed', async () => {
+    const w = await newWorld();
+    const { id } = await insertMovement(w, {
+      item: w.items.a,
+      type: 'receipt',
+      quantity: '1',
+      value: '10.00',
+      location: w.loc.main,
+    });
+    for (const statement of [
+      'UPDATE app.stock_movements SET quantity = 1 WHERE id = $1',
+      'DELETE FROM app.stock_movements WHERE id = $1',
+    ]) {
+      await expect(inTx(app, w.scope, (c) => c.query(statement, [id]))).rejects.toMatchObject(
+        refused('42501'),
+      );
+      await expect(inTx(owner, w.scope, (c) => c.query(statement, [id]))).rejects.toMatchObject(
+        refused('23514', 'stock_movements_append_only'),
+      );
+    }
+  });
+});
