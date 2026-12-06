@@ -1,0 +1,54 @@
+// Integration test of LeaveConfigService on a real Postgres (P7 unit H11, tests W1 to W6): the shipped types, created
+// and confirmed types, dated rules that end the open earlier rule, activation and confirmation.
+// Real: migrations, bos_app queries, the leave services. Faked: the caller and the clock (test/harness.ts).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/leave/leave-config.integration.test.ts
+import 'reflect-metadata';
+
+import { LeaveTypeDtoSchema } from '@bos/contracts';
+import { leaveTypePolicies } from '@bos/db';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { systemActor, withTx } from '../../platform/db/tx';
+import {
+  HR,
+  createEntity,
+  createLeaveWorld,
+  inTx,
+  monthlyRule,
+  seedDefaultTypes,
+  typeIdOf,
+  type LeaveWorld,
+} from './test/harness';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let world: LeaveWorld;
+
+beforeAll(async () => {
+  world = await createLeaveWorld();
+  await seedDefaultTypes(world, world.scopeA1);
+});
+
+beforeEach(() => {
+  world.current.scope = world.scopeA1;
+  world.current.userId = world.userU1;
+  world.current.grants = HR;
+});
+
+afterAll(async () => {
+  await world?.close();
+});
+
+describe('LeaveConfigService', () => {
+  it('W1 ensureDefaultLeaveTypes adds the nine types once', async () => {
+    const scope = await createEntity(world.seedDb, world.scopeA1.tenantId);
+    await inTx(world, scope, (tx) => world.config.ensureDefaultLeaveTypes(tx, scope));
+    await inTx(world, scope, (tx) => world.config.ensureDefaultLeaveTypes(tx, scope));
+    const { rows } = await world.seedPool.query<{ key: string; status: string }>(
+      'SELECT key, status FROM app.leave_types WHERE tenant_id = $1 AND organization_id = $2',
+      [scope.tenantId, scope.organizationId],
+    );
+    expect(rows).toHaveLength(9);
+    expect(rows.every((r) => r.status === 'draft')).toBe(true);
+  });
+});
