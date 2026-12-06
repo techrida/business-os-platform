@@ -63,10 +63,9 @@ DECLARE
 	v_end date;
 	v_state text;
 BEGIN
-	-- AFTER INSERT, so the foreign key on fiscal_period_id has taken its share lock on the period row before the
-	-- audit chain lock below: a closer holding the period FOR UPDATE then finishes first, with no deadlock. The tenant's
-	-- audit chain lock (as gl_accounts_guard): a period hard close holds it until COMMIT, so a journal started during
-	-- the close reads the closed status.
+	-- Lock order: the tenant's audit chain lock first (as withTx, audit.append and gl_accounts_guard), before the
+	-- foreign keys lock the period row and before the unique key is reserved. A period closer takes the audit chain
+	-- lock before it locks the period FOR UPDATE; this journal then waits here and reads the closed status.
 	PERFORM pg_advisory_xact_lock(hashtextextended('audit.chain:' || NEW."tenant_id"::text, 0));
 	-- A supplied period must contain the accounting date; without one, the period that covers the date is used.
 	IF NEW."fiscal_period_id" IS NOT NULL THEN
@@ -106,7 +105,7 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION "app"."journals_period_guard"() FROM PUBLIC;
 --> statement-breakpoint
-CREATE TRIGGER "journals_period_guard" AFTER INSERT ON "app"."journals"
+CREATE TRIGGER "journals_period_guard" BEFORE INSERT ON "app"."journals"
 FOR EACH ROW EXECUTE FUNCTION "app"."journals_period_guard"();
 --> statement-breakpoint
 CREATE FUNCTION "app"."journals_source_match"() RETURNS trigger
