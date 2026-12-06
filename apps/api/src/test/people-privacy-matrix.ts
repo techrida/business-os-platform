@@ -1,6 +1,12 @@
 // The "Who sees what" matrix of the People lane as test rows (plan parts/design-people.md, "Who sees what"). Each module
 // unit adds its rows with definePrivacyRows and runs them with runPrivacyMatrix; H27 runs them all together.
-import { DEFAULT_ROLE_PERMISSIONS, PEOPLE_PROPOSED_GRANTS, type RoleKey } from '@bos/contracts';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  PEOPLE_PROPOSED_GRANTS,
+  type Permission,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { Principal } from '../platform/authz/can';
@@ -46,10 +52,13 @@ export interface PrivacyMatrixRow<W extends PrivacyWorld> {
   probe(world: W, viewer: PrivacyViewer, principal: Principal): Promise<PrivacyOutcome>;
 }
 
-export function privacyGrants(viewer: PrivacyViewer): Map<string, 'own' | 'all'> {
+export function privacyGrants(viewer: PrivacyViewer): Map<Permission, Scope> {
   const role = PRIVACY_VIEWER_ROLES[viewer];
-  const grants = new Map<string, 'own' | 'all'>(Object.entries(DEFAULT_ROLE_PERMISSIONS[role]));
-  for (const [permission, scope] of Object.entries(PEOPLE_PROPOSED_GRANTS[role] ?? {})) {
+  const grants = new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role]) as [Permission, Scope][]);
+  for (const [permission, scope] of Object.entries(PEOPLE_PROPOSED_GRANTS[role] ?? {}) as [
+    Permission,
+    Scope,
+  ][]) {
     grants.set(permission, scope);
   }
   return grants;
