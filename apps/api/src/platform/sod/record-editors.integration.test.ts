@@ -47,8 +47,9 @@ beforeAll(async () => {
       .where(and(eq(users.tenantId, f.tenantId), eq(users.id, f.ownerUserId))),
   );
   u1 = f.ownerUserId;
-  u2 = (await createStaffUser(appPool, { ...scopeA, idpOrgId: owner!.idpOrgId, roleKeys: ['sales'] }))
-    .userId;
+  u2 = (
+    await createStaffUser(appPool, { ...scopeA, idpOrgId: owner!.idpOrgId, roleKeys: ['sales'] })
+  ).userId;
 });
 
 afterAll(async () => {
@@ -64,7 +65,11 @@ const inScope = <T>(scope: TxScope, fn: (tx: DbTransaction) => Promise<T>) =>
 function pgErrorOf(error: unknown): { code?: string; constraint?: string } {
   let e: unknown = error;
   for (let depth = 0; typeof e === 'object' && e !== null && depth < 3; depth++) {
-    const { code, constraint, cause } = e as { code?: unknown; constraint?: unknown; cause?: unknown };
+    const { code, constraint, cause } = e as {
+      code?: unknown;
+      constraint?: unknown;
+      cause?: unknown;
+    };
     if (typeof code === 'string' && code.length === 5) {
       return { code, ...(typeof constraint === 'string' ? { constraint } : {}) };
     }
@@ -90,8 +95,16 @@ describe('RecordEditors', () => {
       [v],
     );
     expect(rows).toHaveLength(2);
-    expect(rows.find((r) => r.user_id === u1)).toEqual({ user_id: u1, edit_count: 2, times_ok: true });
-    expect(rows.find((r) => r.user_id === u2)).toEqual({ user_id: u2, edit_count: 1, times_ok: true });
+    expect(rows.find((r) => r.user_id === u1)).toEqual({
+      user_id: u1,
+      edit_count: 2,
+      times_ok: true,
+    });
+    expect(rows.find((r) => r.user_id === u2)).toEqual({
+      user_id: u2,
+      edit_count: 1,
+      times_ok: true,
+    });
   });
 
   it('R2 only the first note of a person writes the audit event', async () => {

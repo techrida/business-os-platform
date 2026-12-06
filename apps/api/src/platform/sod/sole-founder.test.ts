@@ -30,13 +30,21 @@ describe('soleFounderOf', () => {
   it.each<[string, EligibilityCandidate[], string | null]>([
     ['the Founder alone', [founder], 'F'],
     ['the Founder and an active sales member', [founder, sales()], null],
-    ['the Founder and an admin-locked user', [founder, sales({ status: 'inactive', lockReason: 'admin' })], 'F'],
+    [
+      'the Founder and an admin-locked user',
+      [founder, sales({ status: 'inactive', lockReason: 'admin' })],
+      'F',
+    ],
     [
       'the Founder and a user locked after failed sign-ins (still present)',
       [founder, sales({ status: 'inactive', lockReason: 'failed_sign_ins' })],
       null,
     ],
-    ['the Founder and an active user of another entity', [founder, sales({ membership: null })], 'F'],
+    [
+      'the Founder and an active user of another entity',
+      [founder, sales({ membership: null })],
+      'F',
+    ],
     ['a sales user alone', [sales()], null],
     [
       'the Founder alone, narrowed to sales in this entity',

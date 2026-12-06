@@ -444,7 +444,6 @@ async function act(
   }
 }
 
-
 // ------------------------------------------------------------------------------------------------ tests
 
 /** The line E1, E4, E5 and E6 save: the draft's one line at a new price. */
@@ -616,7 +615,10 @@ describe('quotation approval: editors of a draft cannot approve it (US-129)', ()
 
     const revision = await reviser.revise(
       d.quotationId,
-      { reason: 'Customer asked for a lower price', expectedVersion: (await versionRow(d.versionId)).version },
+      {
+        reason: 'Customer asked for a lower price',
+        expectedVersion: (await versionRow(d.versionId)).version,
+      },
       randomUUID(),
     );
     expect((await editorsOf(d.versionId)).map((r) => r.user_id).sort()).toEqual(
@@ -690,7 +692,11 @@ describe('quotation approval: editors of a draft cannot approve it (US-129)', ()
           .from(users)
           .where(and(eq(users.tenantId, f.tenantId), eq(users.id, U.founder))),
       );
-      await createStaffUser(appPool, { ...scopeA, idpOrgId: founder!.idpOrgId, roleKeys: ['sales'] });
+      await createStaffUser(appPool, {
+        ...scopeA,
+        idpOrgId: founder!.idpOrgId,
+        roleKeys: ['sales'],
+      });
       const error = await httpErrorOf(act(U.founder, 'accountant', request.id, 'approve'));
       expect(error.getStatus()).toBe(403);
       expect(error.getResponse()).toMatchObject({ reason: 'separation_of_duties' });

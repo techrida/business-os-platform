@@ -338,7 +338,8 @@ export class ReviseService {
             .values(priced.taxSummary.map((row) => ({ ...owned, versionId: newId, ...row })))
             .returning();
     // US-129: the reviser creates the new version, so they are its first editor (the old version's are not copied).
-    if (actor.kind === 'user') await RecordEditors.note(tx, scope, 'quotation_version', newId, actor.id);
+    if (actor.kind === 'user')
+      await RecordEditors.note(tx, scope, 'quotation_version', newId, actor.id);
 
     // (4) The old version points forward. Not a frozen column, so a Rejected or Expired version takes it too.
     await this.updateOld(
