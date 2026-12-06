@@ -250,4 +250,16 @@ describe('0301_domain_events', () => {
       inTx(app, A, (c) => insertEvent(c, A, { organization_id: B.organizationId })),
     ).rejects.toMatchObject({ code: '23503', constraint: 'domain_events_tenant_org_fk' });
   });
+
+  it('refuses an unknown actor kind and a version below 1', async () => {
+    await expect(
+      inTx(app, A, (c) => insertEvent(c, A, { actor_kind: 'robot' })),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'domain_events_actor_kind_check' });
+    await expect(
+      inTx(app, A, (c) => insertEvent(c, A, { type_version: 0 })),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'domain_events_type_version_check' });
+    await expect(
+      inTx(app, A, (c) => insertEvent(c, A, { actor_kind: 'machine' })),
+    ).resolves.toEqual(expect.any(String));
+  });
 });
