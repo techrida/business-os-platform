@@ -7,7 +7,7 @@
 import {
   type BillableTimeDto,
   type BillableTimeGroup,
-  type BillableTimeQuery,
+  BillableTimeQuerySchema,
 } from '@bos/contracts';
 import {
   billingScheduleLines,
@@ -22,6 +22,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, lte } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../platform/db/db.module';
+import { parseOr400 } from '../../approvals/approvals.controller';
 import { READ_ONLY, withTx } from '../../../platform/db/tx';
 import { personNames } from '../../../platform/users/person-names';
 import { SalesOrdersCaller } from '../sales-orders.caller';
@@ -42,8 +43,8 @@ export class BillableTimeService {
     private readonly caller: SalesOrdersCaller,
   ) {}
 
-  /** 404 outside the entity; 409 `not_a_time_material_order` when the project has no order or a non-T&M one. */
-  read(projectId: string, query: BillableTimeQuery): Promise<BillableTimeDto> {
+  /** 404 outside the entity, before the query is checked (400); 409 `not_a_time_material_order` when the project has no order or a non-T&M one. */
+  read(projectId: string, rawQuery: unknown): Promise<BillableTimeDto> {
     const { scope, actor } = this.caller.current();
     return withTx(
       this.db,
@@ -55,6 +56,8 @@ export class BillableTimeService {
           .from(projects)
           .where(scoped(scope).where(projects, eq(projects.id, projectId)));
         if (project === undefined) throw notFound('Project');
+        // Parsed after the scoped lookup: another entity's id is 404 whatever the query says.
+        const query = parseOr400(BillableTimeQuerySchema, rawQuery);
         if (project.salesOrderId === null) throw notATimeMaterialOrder();
         const [order] = await tx
           .select()

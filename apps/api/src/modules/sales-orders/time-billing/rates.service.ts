@@ -5,9 +5,9 @@
 // the tenant setting withTx makes. Adds lock the project row, so two adds for one project run one after the other;
 // the EXCLUDE constraint is the backstop, mapped to the same 409.
 import {
-  type AddBillingRateBody,
+  AddBillingRateBodySchema,
+  EndBillingRateBodySchema,
   type BillingRateDto,
-  type EndBillingRateBody,
 } from '@bos/contracts';
 import { projectBillingRates, projectTeamMembers, projects, scoped } from '@bos/db';
 import { ConflictException, Inject, Injectable, Optional } from '@nestjs/common';
@@ -18,6 +18,7 @@ import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module'
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type TxScope } from '../../../platform/db/tx';
 import { personNames } from '../../../platform/users/person-names';
+import { parseOr400 } from '../../approvals/approvals.controller';
 import { SalesOrdersCaller } from '../sales-orders.caller';
 import {
   billingRateDbError,
@@ -110,20 +111,20 @@ export class BillingRatesService {
    * A new open-ended rate from `effectiveFrom`. 400 for a person who is neither on the team nor the project manager;
    * 409 when a rate of the same person (or of anyone, for `userId` null) reaches that date or later.
    */
-  async add(
-    projectId: string,
-    body: AddBillingRateBody,
-    idempotencyKey: string,
-  ): Promise<BillingRateDto> {
+  async add(projectId: string, rawBody: unknown, idempotencyKey: string): Promise<BillingRateDto> {
     const { scope, actor, principal } = this.caller.current();
     try {
       return await withTx(this.db, scope, actor, async (tx) => {
         const done = await withIdempotency(
           tx,
-          { command: 'project.billing_rate.add', key: idempotencyKey, body: { projectId, body } },
+          {
+            command: 'project.billing_rate.add',
+            key: idempotencyKey,
+            body: { projectId, body: rawBody },
+          },
           async () => ({
             status: 201,
-            response: await this.addInTx(tx, scope, principal.userId, projectId, body),
+            response: await this.addInTx(tx, scope, principal.userId, projectId, rawBody),
           }),
         );
         return done.response;
@@ -138,9 +139,11 @@ export class BillingRatesService {
     scope: TxScope,
     userId: string,
     projectId: string,
-    body: AddBillingRateBody,
+    rawBody: unknown,
   ): Promise<BillingRateDto> {
     const project = await projectOf(tx, scope, projectId);
+    // Parsed after the scoped lookup: another entity's id is 404 whatever the body says.
+    const body = parseOr400(AddBillingRateBodySchema, rawBody);
     await tx
       .select({ id: projects.id })
       .from(projects)
@@ -219,7 +222,7 @@ export class BillingRatesService {
   async end(
     projectId: string,
     rateId: string,
-    body: EndBillingRateBody,
+    rawBody: unknown,
     idempotencyKey: string,
   ): Promise<BillingRateDto> {
     const { scope, actor } = this.caller.current();
@@ -229,7 +232,7 @@ export class BillingRatesService {
         {
           command: 'project.billing_rate.end',
           key: idempotencyKey,
-          body: { projectId, rateId, body },
+          body: { projectId, rateId, body: rawBody },
         },
         async () => {
           await projectOf(tx, scope, projectId);
@@ -247,6 +250,7 @@ export class BillingRatesService {
             )
             .for('update');
           if (row === undefined) throw notFound('Billing rate');
+          const body = parseOr400(EndBillingRateBodySchema, rawBody);
           if (row.version !== body.expectedVersion) {
             throw new ConflictException({
               code: 'conflict',

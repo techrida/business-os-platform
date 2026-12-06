@@ -1,10 +1,7 @@
-// HTTP routes of a project's agreed billing rates (P7 C22). Thin: parsing here, every rule in BillingRatesService.
+// HTTP routes of a project's agreed billing rates (P7 C22). Thin: the service looks the project up before it parses
+// the body, so another entity's id is 404 whatever the body (shared rule: scoped lookup first).
 // Writes need an Idempotency-Key. `project.billing_rates.manage` (Finance, Management, the Founder) is the gate.
-import {
-  AddBillingRateBodySchema,
-  EndBillingRateBodySchema,
-  type BillingRateDto,
-} from '@bos/contracts';
+import type { BillingRateDto } from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -17,7 +14,6 @@ import {
 } from '@nestjs/common';
 
 import { Can } from '../../../platform/authz/decorators';
-import { parseOr400 } from '../../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../../customers/customers.types';
 import { BillingRatesService } from './rates.service';
 
@@ -41,7 +37,7 @@ export class BillingRatesController {
     @Body() body: unknown,
   ): Promise<BillingRateDto> {
     const key = requireIdempotencyKey(idempotencyKey);
-    return this.rates.add(id, parseOr400(AddBillingRateBodySchema, body), key);
+    return this.rates.add(id, body, key);
   }
 
   /** Ends an open rate on the given (inclusive) date. 409 when already ended or stale. */
@@ -55,6 +51,6 @@ export class BillingRatesController {
     @Body() body: unknown,
   ): Promise<BillingRateDto> {
     const key = requireIdempotencyKey(idempotencyKey);
-    return this.rates.end(id, rateId, parseOr400(EndBillingRateBodySchema, body), key);
+    return this.rates.end(id, rateId, body, key);
   }
 }
