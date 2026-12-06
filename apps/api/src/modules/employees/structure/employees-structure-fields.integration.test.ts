@@ -180,4 +180,47 @@ describe('employee reads', () => {
       inTx(w, (tx) => services.line.directReportsOf(tx, w.scope, me.employeeId, today())),
     ).resolves.toHaveLength(2);
   });
+
+  it('E5 a directory-only caller gets no employee number or login id in nested refs (PPL-L34)', async () => {
+    const m = await addEmployee(w, { withLogin: true, legalName: 'Nora Number' });
+    const me = await addEmployee(w, { withLogin: true });
+    await addManagerRow(w, me.employeeId, m.employeeId, addDays(today(), -1));
+    const directoryOnly = buildServices(
+      w,
+      fakeCaller(w, new Map([['employee.directory.read', 'all']])),
+    );
+    const own = buildServices(
+      w,
+      fakeCaller(
+        w,
+        new Map([
+          ['employee.directory.read', 'all'],
+          ['employee.read', 'own'],
+        ]),
+        me.userId!,
+      ),
+    );
+
+    const hidden = { id: m.employeeId, displayName: 'Nora Number', employeeNo: '', userId: null };
+    expect((await directoryOnly.employees.get(me.employeeId)).manager).toEqual(hidden);
+    const listed = await directoryOnly.employees.list({
+      managerEmployeeId: m.employeeId,
+      limit: 50,
+      offset: 0,
+    });
+    expect(listed.items[0]?.manager).toEqual(hidden);
+    const chart = await directoryOnly.read.structure(undefined);
+    expect(chart.nodes.find((n) => n.employee.id === m.employeeId)?.employee).toEqual(hidden);
+    expect(
+      JSON.stringify(chart.nodes.map((n) => n.employee)).includes(m.userId!),
+    ).toBe(false);
+
+    // An own grant reaches the caller's own ref only.
+    const ownChart = await own.read.structure(undefined);
+    expect(ownChart.nodes.find((n) => n.employee.id === me.employeeId)?.employee.userId).toBe(
+      me.userId,
+    );
+    expect(ownChart.nodes.find((n) => n.employee.id === m.employeeId)?.employee).toEqual(hidden);
+    expect((await own.managerRows.list(me.employeeId))[0]?.manager).toEqual(hidden);
+  });
 });
