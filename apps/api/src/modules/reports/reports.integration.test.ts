@@ -277,3 +277,87 @@ describe('reach', () => {
     expect(await failure(() => run('pipeline'))).toMatchObject({ status: 403, code: 'forbidden' });
   });
 });
+
+describe('filters', () => {
+  it('filters by expected close month, owner, source and currency', async () => {
+    const scope = await freshEntity();
+    // One deal per stage, so each row of the by-stage report is one deal.
+    await seedDeal(scope, {
+      stage: 'qualified',
+      expectedClose: '2026-11-17',
+      owner: U.s1,
+      source: 'website',
+      currency: 'NPR',
+      value: '10.00',
+    });
+    await seedDeal(scope, {
+      stage: 'requirement_received',
+      expectedClose: '2026-12-03',
+      owner: U.s2,
+      source: 'website',
+      currency: 'USD',
+      value: '20.00',
+    });
+    await seedDeal(scope, {
+      stage: 'proposal_sent',
+      expectedClose: '2026-11-30',
+      owner: U.s2,
+      source: 'referral',
+      currency: 'USD',
+      value: '30.00',
+    });
+    await seedDeal(scope, {
+      stage: 'negotiation',
+      expectedClose: '2026-12-01',
+      owner: U.s1,
+      source: 'referral',
+      currency: 'NPR',
+      value: '40.00',
+    });
+    as(U.boss, roleGrants('management'), scope);
+
+    expect(values(await run('pipeline'))).toEqual([
+      'NPR 10.00',
+      'NPR 40.00',
+      'USD 20.00',
+      'USD 30.00',
+    ]);
+    expect(values(await run('pipeline', { from: '2026-12-10' }))).toEqual([
+      'NPR 40.00',
+      'USD 20.00',
+    ]);
+    expect(values(await run('pipeline', { to: '2026-11-05' }))).toEqual(['NPR 10.00', 'USD 30.00']);
+    expect(values(await run('pipeline', { owner: U.s1 }))).toEqual(['NPR 10.00', 'NPR 40.00']);
+    expect(values(await run('pipeline', { source: 'website' }))).toEqual([
+      'NPR 10.00',
+      'USD 20.00',
+    ]);
+    expect(values(await run('pipeline', { currency: 'USD' }))).toEqual(['USD 20.00', 'USD 30.00']);
+  });
+
+  it('quotations filter by issue date and ignore source', async () => {
+    const scope = await freshEntity();
+    await seedQuotation(scope, { issueDate: '2026-11-01' });
+    await seedQuotation(scope, { issueDate: '2026-12-01' });
+    as(U.boss, roleGrants('management'), scope);
+
+    expect(totalCount(await run('quotations', { from: '2026-11-15' }))).toBe(1);
+    expect(totalCount(await run('quotations', { to: '2026-11-15' }))).toBe(1);
+    expect(totalCount(await run('quotations', { source: 'website' }))).toBe(2);
+  });
+
+  it('a bar opens the filtered list', async () => {
+    const scope = await freshEntity();
+    await seedDeal(scope, { stage: 'negotiation', owner: U.s2 });
+    as(U.boss, roleGrants('management'), scope);
+
+    const byStage = await run('pipeline');
+    expect(byStage.series.flatMap((s) => s.points.map((p) => p.href))).toEqual([
+      '/opportunities?stage=negotiation',
+    ]);
+    const byOwner = await run('pipeline', { groupBy: 'owner' });
+    expect(byOwner.series.flatMap((s) => s.points.map((p) => p.href))).toEqual([
+      `/opportunities?owner=${U.s2}`,
+    ]);
+  });
+});
