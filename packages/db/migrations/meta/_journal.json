@@ -967,6 +967,13 @@
       "when": 1783000001300,
       "tag": "0300_tenant_rls_helpers",
       "breakpoints": true
+    },
+    {
+      "idx": 301,
+      "version": "7",
+      "when": 1783000001301,
+      "tag": "0301_domain_events",
+      "breakpoints": true
     }
   ]
 }
