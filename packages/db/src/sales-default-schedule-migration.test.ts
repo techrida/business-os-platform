@@ -218,4 +218,17 @@ describe('0872_sales_default_schedule_by_kind on real Postgres', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ version: 1, value: HAND_MADE });
   });
+
+  it('is idempotent: executing the SQL file again adds no row', async () => {
+    const statements = await statementsOf(MIGRATION_TAG);
+    for (let run = 0; run < 2; run++) {
+      // The first statement sets transaction-local settings, so all of them share one transaction.
+      await inTx(async (c) => {
+        for (const statement of statements) await c.query(statement);
+      });
+    }
+    const again = await readSettings();
+    expect(again).toHaveLength(after.length);
+    expect(again).toEqual(after);
+  });
 });
