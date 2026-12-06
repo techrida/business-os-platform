@@ -320,4 +320,14 @@ describe('draft cap per account (U2-17)', () => {
     expect((await readDraft(ALICE, scope(1))).values?.body).toBe('d1 again');
     expect((await readDraft(ALICE, scope(2))).values).toBeNull();
   });
+
+  it('does not count a deleted draft', async () => {
+    useClock();
+    const revisions = await fill(1, 50);
+    await must(tombstoneDraft(ALICE, scope(1), revisions.get(1) ?? null));
+    await fill(51, 51);
+    expect((await readDraft(ALICE, scope(2))).values?.body).toBe('d2');
+    expect((await readDraft(ALICE, scope(51))).values?.body).toBe('d51');
+    expect(await redis.zcard(draftIndexKey(ALICE))).toBe(50);
+  });
 });
