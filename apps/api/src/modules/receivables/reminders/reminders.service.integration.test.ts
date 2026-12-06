@@ -307,4 +307,14 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     expect(await rowsOf(invoice)).toHaveLength(0);
     expect(await mailsTo('removed@acme.test')).toHaveLength(0);
   });
+
+  it('a closed invoice takes no reminder', async () => {
+    await setSetting('outbound.payment_reminders', true);
+    const customer = await h.seedCustomer();
+    await billingContact(customer, 'Draft Contact', 'draft@acme.test');
+    const invoice = await draftInvoice(h.scopeA, customer, '1000.00');
+    await h.actAs(finance);
+    expect(await codeOf(send(invoice))).toBe('invoice_not_open');
+    expect(await rowsOf(invoice)).toHaveLength(0);
+  });
 });
