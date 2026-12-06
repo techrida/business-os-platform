@@ -328,3 +328,30 @@ describe('the test alert', () => {
     },
   );
 });
+describe('the bot picture', () => {
+  it('saves a bot picture, clears it, and refuses one that is not https', async () => {
+    const scope = await newTenant();
+    const { service, post } = build();
+    await service.updateSettings(scope, actor, { webhookUrl: WEBHOOK });
+
+    await expect(
+      service.updateSettings(scope, actor, { botAvatarUrl: ' https://cdn.example/bot.png ' }),
+    ).resolves.toMatchObject({
+      botAvatarUrl: 'https://cdn.example/bot.png',
+      botAvatarShown: 'https://cdn.example/bot.png',
+    });
+    await expect(service.sendTest(scope, actor)).resolves.toEqual({ ok: true, error: null });
+    expect(postedBody(post).avatar_url).toBe('https://cdn.example/bot.png');
+
+    await expect(service.updateSettings(scope, actor, { botAvatarUrl: '' })).resolves.toMatchObject({
+      botAvatarUrl: '',
+      botAvatarShown: null,
+    });
+
+    const error: unknown = await service
+      .updateSettings(scope, actor, { botAvatarUrl: 'http://cdn.example/bot.png' })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 400, message: ALERTS_AVATAR_FORMAT });
+    expect((await stored(scope, 'alerts.bot_avatar_url')).value).toBe('');
+  });
+});
