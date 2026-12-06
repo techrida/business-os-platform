@@ -183,11 +183,7 @@ export async function removeParticipantAction(formData: FormData): Promise<void>
   const cycle = target(formData);
   if (cycle === null) redirect(LIST);
   const removed = text(formData, 'employeeId');
-  await putAndReturn(
-    session,
-    cycle,
-    currentOf(formData).filter((id) => id !== removed),
-  );
+  await putAndReturn(session, cycle, currentOf(formData).filter((id) => id !== removed));
 }
 
 export async function moveCycleAction(formData: FormData): Promise<void> {
