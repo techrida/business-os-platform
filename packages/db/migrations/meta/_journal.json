@@ -1158,6 +1158,13 @@
       "breakpoints": true
     },
     {
+      "idx": 730,
+      "version": "7",
+      "when": 1783000001730,
+      "tag": "0730_purchase_order_terms",
+      "breakpoints": true
+    },
+    {
       "idx": 855,
       "version": "7",
       "when": 1783000001855,

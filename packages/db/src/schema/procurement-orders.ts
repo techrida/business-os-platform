@@ -106,6 +106,10 @@ export const purchaseOrders = appSchema.table(
     issuedAt: timestamp('issued_at', { withTimezone: true }),
     issuedBy: uuid('issued_by'),
     closedReason: text('closed_reason'),
+    /** Terms and conditions printed on the PDF; frozen into each version's snapshot (migration 0730, unit S04). */
+    termsText: text('terms_text'),
+    /** The cancelled order this draft was raised from by cancel-and-recreate; null otherwise. */
+    replacesPoId: uuid('replaces_po_id'),
     createdBy: uuid('created_by').notNull(),
     version: integer('version').notNull().default(1),
     ...timestamps,
@@ -191,12 +195,18 @@ export const purchaseOrders = appSchema.table(
       columns: [t.tenantId, t.createdBy],
       foreignColumns: [users.tenantId, users.id],
     }),
+    foreignKey({
+      name: 'purchase_orders_replaces_po_fk',
+      columns: [t.tenantId, t.organizationId, t.replacesPoId],
+      foreignColumns: [t.tenantId, t.organizationId, t.id],
+    }),
     // PostgreSQL has no partial unique constraint, so this is a unique index.
     uniqueIndex('purchase_orders_tenant_quotation_live_unique')
       .on(t.tenantId, t.vendorQuotationId)
       .where(sql`${t.status} <> 'cancelled' AND ${t.vendorQuotationId} IS NOT NULL`),
     index('purchase_orders_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('purchase_orders_tenant_org_vendor_idx').on(t.tenantId, t.organizationId, t.vendorId),
+    index('purchase_orders_tenant_org_replaces_po_idx').on(t.tenantId, t.organizationId, t.replacesPoId),
     check(
       'purchase_orders_status_check',
       sql`${t.status} in ('draft', 'issued', 'partially_received', 'fully_received', 'amendment_pending', 'closed', 'short_closed', 'cancelled')`,
@@ -236,6 +246,14 @@ export const purchaseOrders = appSchema.table(
       sql`${t.status} NOT IN ('short_closed', 'cancelled') OR (${t.closedReason} IS NOT NULL AND btrim(${t.closedReason}) <> '')`,
     ),
     check('purchase_orders_version_check', sql`${t.version} >= 1`),
+    check(
+      'purchase_orders_terms_text_check',
+      sql`${t.termsText} IS NULL OR length(${t.termsText}) <= 10000`,
+    ),
+    check(
+      'purchase_orders_replaces_po_check',
+      sql`${t.replacesPoId} IS NULL OR ${t.replacesPoId} <> ${t.id}`,
+    ),
   ],
 );
 
