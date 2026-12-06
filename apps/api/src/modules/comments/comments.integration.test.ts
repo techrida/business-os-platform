@@ -201,7 +201,7 @@ const expectHttp = (status: number, code?: string): object => {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   db = drizzle({ client: appPool });
 
