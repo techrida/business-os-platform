@@ -93,20 +93,25 @@ const cr = (accountId: string, amount: string): LineInput => ({
   credit: amount,
 });
 
+/** Sets the actor, tenant and acting entity for the open transaction on `c` (like withTx). */
+async function setScope(c: PoolClient, scope: Scope): Promise<void> {
+  for (const [key, value] of [
+    ['bos.actor_kind', 'system'],
+    ['bos.actor_id', 'system:gl-test'],
+    ['bos.correlation_id', `gl-test:${randomUUID()}`],
+    ['bos.tenant_id', scope.tenantId],
+    ['bos.organization_id', scope.organizationId],
+  ]) {
+    await c.query('SELECT set_config($1, $2, true)', [key, value]);
+  }
+}
+
 /** Runs fn in one transaction on `pool`, with the actor, tenant and acting entity set (like withTx). */
 async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:gl-test'],
-      ['bos.correlation_id', `gl-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
+    await setScope(c, scope);
     const result = await fn(c);
     await c.query('COMMIT');
     return result;
@@ -800,5 +805,36 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     await expect(
       post(scope, [dr(a, '100.00'), cr(b, '100.00')], { date: '2026-07-20' }),
     ).rejects.toMatchObject(check('journals_period_guard_check'));
+  });
+
+  it('makes an is_control change wait for a first posting on the account, then refuses it', async () => {
+    const { scope, a, b } = await twoAccounts();
+    const posting = await app.connect();
+    try {
+      await posting.query('BEGIN');
+      await setScope(posting, scope);
+      const journal = await insertJournal(posting, scope, { type: 'manual' });
+      const header = { date: DATE, generation: 1 };
+      await insertLine(posting, scope, journal, 1, dr(a, '100.00'), header);
+      await insertLine(posting, scope, journal, 2, cr(b, '100.00'), header);
+      const edit = inTx(app, scope, (c) =>
+        c.query('UPDATE app.gl_accounts SET is_control = true WHERE id = $1', [a]),
+      );
+      const early = await Promise.race([
+        edit.then(
+          () => 'settled',
+          () => 'settled',
+        ),
+        new Promise((resolve) => setTimeout(() => resolve('waiting'), 500)),
+      ]);
+      await posting.query('COMMIT');
+      expect(early).toBe('waiting');
+      await expect(edit).rejects.toMatchObject(check('gl_accounts_frozen'));
+    } catch (error) {
+      await posting.query('ROLLBACK');
+      throw error;
+    } finally {
+      posting.release();
+    }
   });
 });
