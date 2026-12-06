@@ -36,7 +36,7 @@ export interface TestDatabase {
    * `bos_app_bypass`: bos_app's rights without row-level security. For integration tests that call services outside
    * a request and outside a tenant scope. Never for a test that proves isolation: those use `appUrl`.
    */
-  readonly appBypassUrl: string;
+  readonly appNoRlsUrl: string;
   /** `bos_system`: read-only, skips row-level security. */
   readonly systemUrl: string;
   /** A connection string for any role and database of the cluster (default: this database). */
@@ -122,7 +122,7 @@ export async function createTestDatabase(
     adminUrl: connectionFor(base, null, null, name),
     ownerUrl: urlFor('bos_owner', TEST_OWNER_PASSWORD),
     appUrl: urlFor('bos_app', TEST_APP_PASSWORD),
-    appBypassUrl: urlFor('bos_app_bypass', TEST_APP_BYPASS_PASSWORD),
+    appNoRlsUrl: urlFor('bos_app_bypass', TEST_APP_BYPASS_PASSWORD),
     systemUrl: urlFor('bos_system', TEST_SYSTEM_PASSWORD),
     urlFor,
     async drop() {
