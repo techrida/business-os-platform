@@ -8,6 +8,7 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { Pool } from 'pg';
 
 import { runMigrations } from '../migrate.js';
+import { SYSTEM_ROLE_SELECT_TABLES } from '../system-role.js';
 
 import {
   ENV_PG_URI,
@@ -15,6 +16,7 @@ import {
   ENV_TEMPLATE_MIGRATED,
   TEST_APP_PASSWORD,
   TEST_OWNER_PASSWORD,
+  TEST_SYSTEM_PASSWORD,
 } from './test-database.js';
 
 const BASE = 'bos_tpl_base';
@@ -51,6 +53,9 @@ export default async function setup(): Promise<() => Promise<void>> {
     try {
       await admin.query(`CREATE ROLE bos_owner LOGIN PASSWORD '${TEST_OWNER_PASSWORD}'`);
       await admin.query(`CREATE ROLE bos_app LOGIN PASSWORD '${TEST_APP_PASSWORD}'`);
+      await admin.query(
+        `CREATE ROLE bos_system LOGIN BYPASSRLS PASSWORD '${TEST_SYSTEM_PASSWORD}'`,
+      );
       await admin.query(`CREATE DATABASE ${BASE} OWNER bos_owner`);
     } finally {
       await admin.end();
@@ -81,6 +86,20 @@ export default async function setup(): Promise<() => Promise<void>> {
       await admin2.end();
     }
     await runMigrations(connection(uri, 'bos_owner', TEST_OWNER_PASSWORD, MIGRATED));
+    // infra/postgres/provision-system-role.sh, after the first migrate. Grants are copied with the template, so
+    // every migrated test database has them; the un-migrated template gets none.
+    const migratedAdmin = new Pool({
+      connectionString: connection(uri, 'test', 'test', MIGRATED),
+      max: 1,
+    });
+    try {
+      await migratedAdmin.query('GRANT USAGE ON SCHEMA app TO bos_system');
+      for (const table of SYSTEM_ROLE_SELECT_TABLES) {
+        await migratedAdmin.query(`GRANT SELECT ON ${table} TO bos_system`);
+      }
+    } finally {
+      await migratedAdmin.end();
+    }
 
     process.env[ENV_PG_URI] = uri;
     process.env[ENV_TEMPLATE_BASE] = BASE;

@@ -138,5 +138,11 @@
   "0239_portal_avatar_permission.sql": "840eb35267fbb1a45a4f62d367c13542b2b296775fb9950c09acaabe2cc2913e",
   "0300_tenant_rls_helpers.sql": "8f764f8b3b20c2db73d6075e9fd87fc466e8f8e514d6a0c2270b91891eba0bc5",
   "0301_domain_events.sql": "bcc4cecd2be067d42926ef638aa658051832cbca15b73e8aca1b768ad499faf1",
-  "0316_platform_founder_permissions.sql": "de88df90ae07225dd9cb718a9bfb7da4d2e1d05b468d65bfa7e9c976e8da8e2f"
+  "0304_audit_exports.sql": "5bfe0ead6e68752294d76cdd1b2a4bd1a0b2c432a48ddbdb9141a541d4eb900d",
+  "0305_audit_search.sql": "40bc5bbefde1c92db03e665262bab984d11262ef04240708cef4e70ef2796c31",
+  "0316_platform_founder_permissions.sql": "de88df90ae07225dd9cb718a9bfb7da4d2e1d05b468d65bfa7e9c976e8da8e2f",
+  "0345_finance_permissions.sql": "6a77bd908ed38a28e122fb49d88d04f10e797d3b4f4df86a1cfccecb63f9c321",
+  "0350_posting_contract.sql": "d2e472eb9acb0a7c09654763c91ebc5ce507243aba520e5a679061eb52195610",
+  "0355_people_role_grants.sql": "ac83c2653b44b1d87751dadb1b74d4d0a9144bbd9f7cdbd1051d85758e9fbef3",
+  "0360_supply_permissions.sql": "402f3fc6020e60a8343c5acefe5d9cf5633cb1fd502712393006f71453adc530"
 }

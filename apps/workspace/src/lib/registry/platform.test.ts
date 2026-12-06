@@ -39,7 +39,7 @@ describe('Platform registry (X-P10)', () => {
         icon: 'layers',
         description: 'The cost centres purchase requests are charged to.',
         permission: 'admin.settings.write',
-        ready: false,
+        ready: true,
         group: 'finance',
         order: 70,
       },
@@ -77,9 +77,10 @@ describe('Platform registry (X-P10)', () => {
         order: 30,
       },
     ]);
-    expect(PLATFORM_SETTINGS.filter((s) => s.id !== 'alerts').every((s) => s.ready === false)).toBe(
-      true,
-    );
+    expect(PLATFORM_SETTINGS.filter((s) => s.ready).map((s) => s.id)).toEqual([
+      'alerts',
+      'cost-centres',
+    ]);
   });
 
   it('adds no sidebar entry, tab or quick action yet', () => {

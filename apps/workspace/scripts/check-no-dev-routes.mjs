@@ -40,6 +40,12 @@ export const DEV_MENU_MARKER = 'BOS_DEV_MENU';
  * environment variable on the server could switch the dev tools on.
  */
 export const RUNTIME_SWITCH = 'process.env.BOS_DEV_TOOLS';
+/**
+ * Every way a bundle can still read the switch at run time: dotted, optional chaining, bracketed with any quote, or
+ * taken out of process.env by destructuring. `RUNTIME_SWITCH` alone matched only the first.
+ */
+export const RUNTIME_SWITCH_READ =
+  /process\.env(?:\?\.|\.)BOS_DEV_TOOLS\b|process\.env\[\s*(["'`])BOS_DEV_TOOLS\1\s*\]|\{[^{}]*\bBOS_DEV_TOOLS\b[^{}]*\}\s*=\s*process\.env\b/;
 
 const MARKERS = [
   MARKER,
@@ -111,12 +117,15 @@ export function findProblems(nextDir, profile = 'production') {
   }
 
   const needles = MARKERS.map((marker) => [marker, Buffer.from(marker)]);
-  const runtimeSwitch = Buffer.from(RUNTIME_SWITCH);
   const seen = new Set();
   for (const file of walk(nextDir, true)) {
     const content = readFileSync(file);
     // Source maps carry the original source text, so only executable files can show a surviving read.
-    if (!wantDev && !file.endsWith('.map') && content.includes(runtimeSwitch)) {
+    if (
+      !wantDev &&
+      !file.endsWith('.map') &&
+      RUNTIME_SWITCH_READ.test(content.toString('latin1'))
+    ) {
       problems.push(
         `${RUNTIME_SWITCH} is read at run time (not inlined at build time) in ${path.relative(nextDir, file)}`,
       );

@@ -19,7 +19,7 @@ import { toInvoiceRenderView } from './invoice-view';
 //     and date pattern even after the settings changed; a copy of a print with no stored format uses the settings;
 //   * candidates: issued tax invoices and proformas without a live document, never drafts or rendered ones;
 //   * two renders at once give one document and one print; Gotenberg 500 and a draft leave no document and no print;
-//   * an orphan generated document older than 1 h is soft-removed by a sweep, a younger one is kept;
+//   * an orphan generated document older than 10 minutes (ORPHAN_AFTER_MS) is soft-removed by a sweep, a younger one is kept;
 //   * a stored PDF is never removed when its print row fails: the write is retried once, and a second failure leaves
 //     the PDF live with no failure counted and no second original;
 //   * GET /v1/invoices/:id/document: a link for the clean PDF right after the render; 404 for a draft, for another entity

@@ -19,6 +19,7 @@ export default defineConfig({
       '@bos/db': source('../../packages/db/src/index.ts'),
       '@bos/locale': source('../../packages/locale/src/index.ts'),
       '@bos/money-rules': source('../../packages/money-rules/src/index.ts'),
+      '@bos/people-rules': source('../../packages/people-rules/src/index.ts'),
       '@bos/pm-core': source('../../packages/pm-core/src/index.ts'),
       // The BFF contract test loads the workspace's real API clients, which import through the workspace's own `@/` alias.
       '@': source('../workspace/src'),
@@ -28,7 +29,7 @@ export default defineConfig({
     environment: 'node',
     // A database dropped under a lent-out connection must not fail the run (packages/db/src/testing/vitest-setup.ts).
     setupFiles: [source('../../packages/db/src/testing/vitest-setup.ts')],
-    include: ['test/e2e/**/*.e2e.test.ts'],
+    include: ['test/e2e/**/*.e2e.test.ts', 'src/**/*.e2e.test.ts'],
     // Starts the containers once for the whole run and hands their addresses to the tests.
     // The shared Postgres first (it sets the environment the second one reads), then Valkey, Mailpit and the seed.
     globalSetup: [

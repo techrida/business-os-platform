@@ -22,7 +22,12 @@ export const CARD_KEYS = {
     'procurement.match.price_npr',
     'procurement.band.management_npr',
     'procurement.band.founder_npr',
+    'procurement.min_quotes.exempt_below_npr',
+    'procurement.match.tax_npr',
+    'procurement.po_default_terms',
+    'procurement.po_ack_reminder_days',
   ],
+  'inventory-rules': ['inventory.adjustment.management_npr', 'inventory.count.blind_default'],
   workflows: ['approvals.sla_defaults'],
   users: ['users.self_profile_edit'],
 } as const satisfies Record<string, readonly SettingKey[]>;
