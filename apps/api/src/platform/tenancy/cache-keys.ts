@@ -79,6 +79,11 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'memo working draft keyed by a hash of the identity provider org, the user and the memo; the org belongs to one tenant',
   },
   {
+    prefix: 'ws:memo-draft-index:',
+    tenantScoped: false,
+    why: "list of one user's memo working drafts keyed by a hash of the identity provider org and the user; the org belongs to one tenant",
+  },
+  {
     prefix: 'pt:sess:',
     tenantScoped: false,
     why: 'portal session keyed by a hash of its random session id; the value names its own tenant',
