@@ -21,11 +21,17 @@ export interface ExampleConfigSource {
 
 @Injectable()
 export class ExampleConfigRegistry {
-  register(_source: ExampleConfigSource): void {
-    throw new Error('not implemented');
+  private readonly byTable = new Map<string, ExampleConfigSource>();
+
+  register(source: ExampleConfigSource): void {
+    if (this.byTable.has(source.table)) {
+      throw new Error(`example config source "${source.table}" is already registered`);
+    }
+    this.byTable.set(source.table, source);
   }
 
+  /** In registration order. */
   sources(): readonly ExampleConfigSource[] {
-    throw new Error('not implemented');
+    return [...this.byTable.values()];
   }
 }

@@ -18,15 +18,19 @@ export interface TieOutCheck {
 
 @Injectable()
 export class TieOutRegistry {
-  register(_check: TieOutCheck): void {
-    throw new Error('not implemented');
+  private readonly byKey = new Map<TieOutKey, TieOutCheck>();
+
+  register(check: TieOutCheck): void {
+    if (this.byKey.has(check.key)) throw new Error(`tie-out "${check.key}" is already registered`);
+    this.byKey.set(check.key, check);
   }
 
+  /** Sorted by the number after T: T1, T2, ... T12. */
   checks(): readonly TieOutCheck[] {
-    throw new Error('not implemented');
+    return [...this.byKey.values()].sort((a, b) => Number(a.key.slice(1)) - Number(b.key.slice(1)));
   }
 
-  get(_key: TieOutKey): TieOutCheck | undefined {
-    throw new Error('not implemented');
+  get(key: TieOutKey): TieOutCheck | undefined {
+    return this.byKey.get(key);
   }
 }

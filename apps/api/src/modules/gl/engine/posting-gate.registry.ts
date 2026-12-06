@@ -13,11 +13,16 @@ export interface PostingGate {
 
 @Injectable()
 export class PostingGateRegistry {
-  register(_gate: PostingGate): void {
-    throw new Error('not implemented');
+  private readonly byOwner = new Map<PostingEventType['owner'], PostingGate>();
+
+  register(gate: PostingGate): void {
+    if (this.byOwner.has(gate.owner)) {
+      throw new Error(`posting gate for "${gate.owner}" is already registered`);
+    }
+    this.byOwner.set(gate.owner, gate);
   }
 
-  gateFor(_owner: PostingEventType['owner']): PostingGate | undefined {
-    throw new Error('not implemented');
+  gateFor(owner: PostingEventType['owner']): PostingGate | undefined {
+    return this.byOwner.get(owner);
   }
 }
