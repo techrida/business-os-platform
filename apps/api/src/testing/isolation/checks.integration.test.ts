@@ -76,8 +76,11 @@ describe('file isolation check', () => {
   });
 
   it('fails when a tenant has no stored file', async () => {
+    // A fresh tenant with a file stands first, so the test does not lean on FI1's files.
+    const withFile = await createTenantWithEntity(ownerPool);
+    await addVersion(withFile, (id) => `${withFile.tenantId}/${id}`);
     const c = await createTenantWithEntity(ownerPool);
-    const failure = assertFileIsolation({ ...ctx, tenantB: c });
+    const failure = assertFileIsolation({ ...ctx, tenantA: withFile, tenantB: c });
     await expect(failure).rejects.toThrow('has no stored file');
     await expect(failure).rejects.toThrow(c.tenantId);
   });
