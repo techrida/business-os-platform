@@ -1,18 +1,11 @@
 'use client';
 
 // How a quotation (and the order it becomes) is billed (P7 C22). The builder offers a fixed schedule or time and
-// materials; "Recurring" comes with C21. BILLING_MODE_LABEL also labels the order page's badge.
-import type { SalesOrderBillingMode } from '@bos/contracts';
-
+// materials; "Recurring" comes with C21. The labels live in @/lib/billing-mode-label.
 import { Field, Select } from '@/components/ui/field';
+import { BILLING_MODE_LABEL } from '@/lib/billing-mode-label';
 
 export type BuilderBillingMode = 'schedule' | 'time_material';
-
-export const BILLING_MODE_LABEL: Record<SalesOrderBillingMode, string> = {
-  schedule: 'Fixed schedule',
-  time_material: 'Time and materials',
-  recurring: 'Recurring',
-};
 
 const OFFERED: readonly BuilderBillingMode[] = ['schedule', 'time_material'];
 
