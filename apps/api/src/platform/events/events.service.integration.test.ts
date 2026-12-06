@@ -94,4 +94,17 @@ describe('EventsService.publish', () => {
     ).rejects.toThrow('boom');
     expect(await rowsFor(entityId)).toEqual([]);
   });
+
+  it('refuses a type that is not registered and writes nothing', async () => {
+    const entityId = randomUUID();
+    const refused = withTx(db, scopeA, actor, (tx) =>
+      events.publish(tx, { type: 'nope.never', entityId, payload: {} }),
+    );
+    await expect(refused).rejects.toBeInstanceOf(UnknownDomainEventError);
+    await expect(refused).rejects.toMatchObject({
+      code: 'unknown_domain_event',
+      message: 'Unknown domain event type: nope.never',
+    });
+    expect(await rowsFor(entityId)).toEqual([]);
+  });
 });
