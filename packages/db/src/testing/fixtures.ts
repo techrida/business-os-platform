@@ -105,6 +105,13 @@ export async function createTenantWithEntity(
   return { tenantId, organizationId, idpOrgId };
 }
 
+/** Two tenants, each with its default legal entity and staff IdP org. `a` owns the records; `b` is the outsider. */
+export async function createTwoTenants(
+  _pool: FixturePool,
+): Promise<{ a: TenantWithEntity; b: TenantWithEntity }> {
+  throw new Error('not implemented');
+}
+
 export interface Party {
   partyId: string;
   /** The IdP org (login container) of this party's portal users. */
