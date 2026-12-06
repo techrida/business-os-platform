@@ -22,6 +22,7 @@ import { ledger } from './layouts/ledger';
 import { documentShell, type LayoutRenderer, type RenderContext } from './layouts/shared';
 import { sideLabels } from './layouts/side-labels';
 import { tinted } from './layouts/tinted';
+import { quotationMergeValues, renderTemplateBlocks } from './template-blocks';
 
 export interface RenderQuotationOptions {
   /** Print the Bikram Sambat date beside each date. Default true. */
@@ -53,9 +54,9 @@ export function renderQuotationHtml(
   const profile = opts.snapshot?.profile ?? EMPTY_SNAPSHOT_COMPANY_PROFILE;
   const logo = profile.logoDataUrl ? LogoDataUrlSchema.safeParse(profile.logoDataUrl) : null;
   // An unknown layout in an old snapshot falls back to the default rather than failing the render.
-  const layout: DocumentLayout = Object.hasOwn(QUOTATION_LAYOUTS, style.layout)
-    ? style.layout
-    : 'banded';
+  // A template's layout wins over the settings layout (C11).
+  const chosen = opts.template?.layout ?? style.layout;
+  const layout: DocumentLayout = Object.hasOwn(QUOTATION_LAYOUTS, chosen) ? chosen : 'banded';
 
   const ctx: RenderContext = {
     view,
@@ -67,5 +68,14 @@ export function renderQuotationHtml(
     logo: logo?.success ? logo.data : null,
     logoChosen: opts.snapshot?.logoForBackground !== undefined,
   };
+  if (opts.template !== undefined) {
+    const blocks = renderTemplateBlocks(opts.template, quotationMergeValues(ctx));
+    ctx.template = {
+      blocks: blocks.filter((b) => b.key !== 'intro').map((b) => b.html),
+      intro: blocks.find((b) => b.key === 'intro')?.html ?? '',
+      signature: opts.template.signatureBlock,
+      customerAcceptance: opts.template.blocks.some((b) => b.key === 'signature' && b.shown),
+    };
+  }
   return documentShell(ctx, layout, QUOTATION_LAYOUTS[layout](ctx));
 }
