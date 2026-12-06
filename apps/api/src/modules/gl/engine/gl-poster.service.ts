@@ -48,18 +48,19 @@ export class GlPosterService {
     postingEventId: string,
   ): Promise<'posted' | 'exception' | 'skipped'> {
     const actor = systemActor(GL_POST_ACTOR_JOB);
+    const attemptedAt = new Date();
     try {
       // Default (eager) options: the tenant audit chain lock comes before every row lock below (R-77 amendment).
       return await this.tenants.runInTenant(scope, actor, (tx) =>
-        this.postInTx(tx, scope, postingEventId),
+        this.postInTx(tx, scope, postingEventId, attemptedAt),
       );
     } catch (error) {
-      // A database rule refused the journal and the posting rolled back. Record why in a new transaction, so the
-      // event becomes one exception instead of failing again on every sweep (lead ruling on F06 Q2).
-      const refusal = refusalOf(error);
-      if (refusal === undefined) throw error;
+      // A database rule refused the journal's rows and the posting rolled back. Record why in a new transaction, so
+      // the event becomes one exception instead of failing again on every sweep (lead ruling on F06 Q2). Any other
+      // failure, a deferred J1 check at commit included, stays a worker error: it means the engine is wrong.
+      if (!(error instanceof JournalRefused)) throw error;
       return this.tenants.runInTenant(scope, actor, (tx) =>
-        this.refusedInTx(tx, scope, postingEventId, refusal),
+        this.refusedInTx(tx, scope, postingEventId, error),
       );
     }
   }
@@ -143,6 +144,7 @@ export class GlPosterService {
     tx: DbTransaction,
     scope: TxScope,
     postingEventId: string,
+    attemptedAt: Date,
   ): Promise<'posted' | 'exception' | 'skipped'> {
     await lockBooks(tx, scope, 'share');
     const books = await readBooks(tx, scope);
@@ -291,51 +293,57 @@ export class GlPosterService {
         ? await this.numbering.issue(tx, 'JV', new Date(`${accountingDate}T00:00:00+05:45`))
         : null;
 
-    const [journal] = await tx
-      .insert(journals)
-      .values({
-        ...scope,
-        generation: books.generation,
-        postingEventId: row.id,
-        revision: 1,
-        number: n?.number ?? null,
-        seq: n?.seq ?? null,
-        fiscalYear: n?.fiscalYear ?? null,
-        fiscalPeriodId: period?.id ?? null,
-        accountingDate,
-        documentDate: event.documentDate,
-        journalType: built.journalType,
-        reversesJournalId: built.reversesJournalId,
-        ruleSetId: built.ruleSetId,
-        sourceType: row.sourceType,
-        sourceId: row.sourceId,
-        sourceNumber: event.documentNumber ?? null,
-        memo: null,
-        totalNpr: built.totalNpr,
-        postedBy: null,
-      })
-      .returning({ id: journals.id });
-    if (journal === undefined)
-      throw new Error(`journal for posting event ${row.id} was not written`);
+    try {
+      const [journal] = await tx
+        .insert(journals)
+        .values({
+          ...scope,
+          generation: books.generation,
+          postingEventId: row.id,
+          revision: 1,
+          number: n?.number ?? null,
+          seq: n?.seq ?? null,
+          fiscalYear: n?.fiscalYear ?? null,
+          fiscalPeriodId: period?.id ?? null,
+          accountingDate,
+          documentDate: event.documentDate,
+          journalType: built.journalType,
+          reversesJournalId: built.reversesJournalId,
+          ruleSetId: built.ruleSetId,
+          sourceType: row.sourceType,
+          sourceId: row.sourceId,
+          sourceNumber: event.documentNumber ?? null,
+          memo: null,
+          totalNpr: built.totalNpr,
+          postedBy: null,
+        })
+        .returning({ id: journals.id });
+      if (journal === undefined)
+        throw new Error(`journal for posting event ${row.id} was not written`);
 
-    await tx.insert(journalLines).values(
-      built.lines.map((line, i) => ({
-        ...scope,
-        journalId: journal.id,
-        lineNo: i + 1,
-        glAccountId: line.glAccountId,
-        debitNpr: line.side === 'debit' ? line.amountNpr : '0',
-        creditNpr: line.side === 'credit' ? line.amountNpr : '0',
-        currency: line.currency ?? event.currency,
-        amount: line.amount,
-        fxRate: line.fxRate ?? event.fxRate,
-        componentKey: line.componentKey,
-        accountingDate,
-        generation: books.generation,
-        ...line.dims,
-        memo: line.memo,
-      })),
-    );
+      await tx.insert(journalLines).values(
+        built.lines.map((line, i) => ({
+          ...scope,
+          journalId: journal.id,
+          lineNo: i + 1,
+          glAccountId: line.glAccountId,
+          debitNpr: line.side === 'debit' ? line.amountNpr : '0',
+          creditNpr: line.side === 'credit' ? line.amountNpr : '0',
+          currency: line.currency ?? event.currency,
+          amount: line.amount,
+          fxRate: line.fxRate ?? event.fxRate,
+          componentKey: line.componentKey,
+          accountingDate,
+          generation: books.generation,
+          ...line.dims,
+          memo: line.memo,
+        })),
+      );
+    } catch (error) {
+      const refusal = refusalOf(error);
+      if (refusal === undefined) throw error;
+      throw new JournalRefused(refusal, books.generation, attemptedAt);
+    }
 
     await tx
       .update(postingExceptions)
@@ -359,11 +367,12 @@ export class GlPosterService {
     tx: DbTransaction,
     scope: TxScope,
     postingEventId: string,
-    refusal: Record<string, string>,
+    refused: JournalRefused,
   ): Promise<'exception' | 'skipped'> {
     await lockBooks(tx, scope, 'share');
     const books = await readBooks(tx, scope);
-    if (books.state === 'setup' || books.generation === 0) return 'skipped';
+    // A rebuild moved the generation since the attempt: the next sweep tries the event afresh.
+    if (books.generation !== refused.generation) return 'skipped';
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${'gl-post:' + postingEventId}, 0))`,
     );
@@ -383,6 +392,21 @@ export class GlPosterService {
       )
       .limit(1);
     if (posted !== undefined) return 'skipped';
+    const [ignored] = await tx
+      .select({ id: postingExceptions.id })
+      .from(postingExceptions)
+      .where(
+        scoped(scope).where(
+          postingExceptions,
+          and(
+            eq(postingExceptions.postingEventId, row.id),
+            eq(postingExceptions.generation, books.generation),
+            eq(postingExceptions.status, 'ignored_with_reason'),
+          ),
+        ),
+      )
+      .limit(1);
+    if (ignored !== undefined) return 'skipped';
     const event = row.schemaVersion === 2 ? PostingEventV2Schema.parse(row.payload) : null;
     return this.exception(
       tx,
@@ -391,7 +415,9 @@ export class GlPosterService {
       books.generation,
       event,
       'POSTING_REFUSED_BY_DATABASE',
-      refusal,
+      refused.refusal,
+      // Dated at the attempt, so a rule or account change made since still makes the sweep retry the event.
+      refused.attemptedAt,
     );
   }
 
@@ -403,6 +429,7 @@ export class GlPosterService {
     event: PostingEventV2 | null,
     code: PostingExceptionCode,
     detail: Record<string, string>,
+    at: Date = new Date(),
   ): Promise<'exception'> {
     const [open] = await tx
       .update(postingExceptions)
@@ -410,7 +437,7 @@ export class GlPosterService {
         code,
         detail,
         attempts: sql`${postingExceptions.attempts} + 1`,
-        updatedAt: new Date(),
+        updatedAt: at,
       })
       .where(
         scoped(scope).where(
@@ -427,7 +454,7 @@ export class GlPosterService {
 
     const [created] = await tx
       .insert(postingExceptions)
-      .values({ ...scope, postingEventId: row.id, generation, code, detail })
+      .values({ ...scope, postingEventId: row.id, generation, code, detail, updatedAt: at })
       .returning({ id: postingExceptions.id });
     if (created === undefined)
       throw new Error(`exception for posting event ${row.id} was not written`);
@@ -442,6 +469,17 @@ export class GlPosterService {
 }
 
 const POSTING_OWNERS = ['finance', 'supply', 'people', 'commercial'] as const;
+
+/** A database refusal of the journal's rows, thrown out of the posting transaction so postOne records it. */
+class JournalRefused extends Error {
+  constructor(
+    readonly refusal: Record<string, string>,
+    readonly generation: number,
+    readonly attemptedAt: Date,
+  ) {
+    super(`journal refused by the database: ${refusal.constraint ?? refusal.sqlState ?? ''}`);
+  }
+}
 
 /** Foreign key, numeric out of range, check: the database rules a journal can break that retrying won't fix. */
 const REFUSAL_STATES: ReadonlySet<string> = new Set(['23503', '22003', '23514']);
