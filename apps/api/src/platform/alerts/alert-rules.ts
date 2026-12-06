@@ -278,6 +278,12 @@ export class AlertRuleEvaluator {
       backupLastSuccessSeconds[kind] = value;
       if (value !== null) this.gauges.setBackupLastSuccess(kind, value);
     }
+    let restoreDrillLast: RestoreDrillLast | null = null;
+    try {
+      restoreDrillLast = await this.store.restoreDrillLast();
+    } catch {
+      this.logger.warn('restore drill result unavailable');
+    }
     const lastHeartbeatSeconds = this.metrics.lastHeartbeatSeconds;
 
     let occurrences = 0;
@@ -318,7 +324,7 @@ export class AlertRuleEvaluator {
         queues,
         backlogSince,
         backupLastSuccessSeconds,
-        restoreDrillLast: null,
+        restoreDrillLast,
         outbox: reading.outbox,
         oldestPendingSeconds: reading.oldestPendingSeconds,
         recentDead: reading.recentDead,
