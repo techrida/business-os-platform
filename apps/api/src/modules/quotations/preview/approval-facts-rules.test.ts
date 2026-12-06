@@ -131,6 +131,9 @@ describe('approval facts against the quotation route', () => {
   it('R2 margin equal to the floor does not fire; below fires', () => {
     expect(price(oneLine('100000.00', { unitCost: '85000.00' })).facts.marginPct).toBe('15.0000');
     expect(stepIds(oneLine('100000.00', { unitCost: '85000.00' }))).not.toContain('management');
+    // 14.99999% is stored and shown as 15.0000, so it does not fire a 15% floor (R-79).
+    expect(price(oneLine('100000.00', { unitCost: '85000.01' })).facts.marginPct).toBe('15.0000');
+    expect(stepIds(oneLine('100000.00', { unitCost: '85000.01' }))).not.toContain('management');
     expect(stepIds(oneLine('100000.00', { unitCost: '85000.10' }))).toContain('management');
   });
 
@@ -163,7 +166,7 @@ describe('approval facts against the quotation route', () => {
       price(oneLine('100000.00', { unitCost: '85000.10' })).facts,
       NO_TERMS,
     );
-    expect(facts.marginPct).toMatch(/^14\.99/);
+    expect(facts.marginPct).toBe('14.9990');
     for (const step of placeSteps(testSpec, facts)) expect(step.reason).not.toContain('14.999');
   });
 });
