@@ -739,6 +739,8 @@ services:
       OIDC_REDIRECT_URI: https://${APP_HOST:-app.localhost}/auth/callback
       API_INTERNAL_URL: http://api:3001
       VALKEY_URL: redis://bos-workspace:${VALKEY_WORKSPACE_PASSWORD}@valkey:6379
+      # Sign-in callbacks one process accepts in a minute (R-90 B-3); the app validates 1 to 100000.
+      BOS_LOGIN_CLAIMS_PER_MINUTE: ${BOS_LOGIN_CLAIMS_PER_MINUTE:-300}
       # Session encryption key (32 random bytes, base64) and its id. Required in prod (compose.prod.yaml); dev
       # falls back to empty/k1 so an older .env still starts. Not consumed by the app yet.
       SESSION_ENC_KEY: ${SESSION_ENC_KEY:-}
@@ -799,6 +801,8 @@ services:
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:-app.localhost}
       API_INTERNAL_URL: http://api:3001
       VALKEY_URL: redis://bos-portal:${VALKEY_PORTAL_PASSWORD}@valkey:6379
+      # Sign-in callbacks one process accepts in a minute (R-90 B-3); the app validates 1 to 100000.
+      BOS_LOGIN_CLAIMS_PER_MINUTE: ${BOS_LOGIN_CLAIMS_PER_MINUTE:-300}
       # Session encryption key (32 random bytes, base64) and its id. Required in prod (compose.prod.yaml); dev
       # falls back to empty/p1; the app reads its env lazily, so an empty key fails the first sign-in, not the start.
       # infra/scripts/make-dev-env.sh adds a random one.

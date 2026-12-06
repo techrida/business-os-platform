@@ -593,6 +593,16 @@ test('H5 caddy passes the three rate-limit settings with the Caddyfile defaults'
   assert.equal(env.CADDY_PUBLIC_RATE_EVENTS, '${CADDY_PUBLIC_RATE_EVENTS:-120}');
 });
 
+test('both app containers receive the sign-in claim cap, 300 by default', () => {
+  for (const name of ['workspace', 'portal']) {
+    assert.equal(
+      base.services[name].environment.BOS_LOGIN_CLAIMS_PER_MINUTE,
+      '${BOS_LOGIN_CLAIMS_PER_MINUTE:-300}',
+      name,
+    );
+  }
+});
+
 test('H6 each app container signs in to Valkey as its own user', () => {
   const s = base.services;
   assert.equal(s.api.environment.VALKEY_URL, 'redis://bos-api:${VALKEY_API_PASSWORD}@valkey:6379');
