@@ -120,6 +120,8 @@ export function listedWorkspaceSpecs(root) {
       '--list',
       '--project=dev',
       '--project=p7',
+      '--project=phone',
+      '--project=tablet',
       '--grep-invert',
       skipPattern(quarantine),
     ],
@@ -151,7 +153,15 @@ function checkShardLists(root) {
 export function filterCounts({ root, filter, skip, repeat, shard }, run = execFileSync) {
   const words = filter.split(/\s+/).filter(Boolean);
   const ws = `${root}apps/workspace`;
-  const wsArgs = ['--project=dev', '--project=p7', '--grep-invert', skip, ...words];
+  const wsArgs = [
+    '--project=dev',
+    '--project=p7',
+    '--project=phone',
+    '--project=tablet',
+    '--grep-invert',
+    skip,
+    ...words,
+  ];
   const wsTotal = listTotal(ws, wsArgs, run) * repeat;
   const inShard = shard ? listTotal(ws, [...wsArgs, `--shard=${shard}`], run) * repeat : undefined;
   const portalTotal = listTotal(`${root}apps/portal`, words, run) * repeat;
