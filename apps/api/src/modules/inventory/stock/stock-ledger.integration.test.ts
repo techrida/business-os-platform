@@ -491,3 +491,18 @@ describe('actor', () => {
     expect(await failure(posted)).toEqual({ message: 'stock ledger: a stock movement needs a user actor' });
   });
 });
+
+describe('scope', () => {
+  it('a location of another warehouse or entity is not found', async () => {
+    const item = await newItem();
+    const wrongWarehouse = { ...places.otherWarehouse, warehouseId: places.main.warehouseId };
+    expect(await failure(receive(item, '1', '1.00', wrongWarehouse))).toMatchObject({
+      status: 404,
+      message: 'Location not found',
+    });
+    expect(await failure(receive(item, '1', '1.00', places.entityB))).toMatchObject({
+      status: 404,
+      message: 'Location not found',
+    });
+  });
+});
