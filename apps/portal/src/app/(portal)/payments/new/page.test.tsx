@@ -1,5 +1,6 @@
 import { defaultPortalDisplay } from '@bos/contracts';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { callOf, json, session, stubPortalEnv } from '@/lib/billing-test-support';
@@ -68,5 +69,27 @@ describe('NewPaymentPage', () => {
     fetchMock.mockResolvedValue(new Response('down', { status: 503 }));
     const props = formProps(await page());
     expect(props?.enabledCurrencies).toEqual(['NPR', 'INR', 'USD']);
+  });
+
+  it('shows a notice and no form without portal.payment.submit', async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(
+        String(url).endsWith('/v1/me')
+          ? json({
+              userId: 'user-1',
+              tenantId: '00000000-0000-4000-8000-000000000001',
+              organizationId: session.orgId,
+              orgKind: 'customer',
+              partyId: session.partyId,
+              roles: [],
+              correlationId: 'c-1',
+              permissions: [],
+            })
+          : json(defaultPortalDisplay()),
+      ),
+    );
+    const out = await page();
+    expect(formProps(out)).toBeUndefined();
+    expect(renderToStaticMarkup(out as ReactElement)).toContain('cannot submit one');
   });
 });
