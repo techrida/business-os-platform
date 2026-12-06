@@ -76,6 +76,10 @@ function rememberTotpWindow(secret: string, window: number): void {
   writeFileSync(totpStateFile(secret), `${window}\n`);
 }
 
+export function claimTotpWindow(_secret: string, _window: number): boolean {
+  return true;
+}
+
 const currentTotpWindow = (nowMs: number = Date.now()): number =>
   Math.floor(nowMs / 1000 / TOTP_PERIOD_S);
 
