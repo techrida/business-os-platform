@@ -18,8 +18,14 @@ test('a founder adds, renames, deactivates and activates a cost centre', async (
   const founder = await signInAs(browser, app, 'founder');
   const { page } = founder;
   const heading = page.getByRole('heading', { level: 1, name: 'Cost centres' });
-  const deactivate = page.getByRole('button', { name: `Deactivate ${code} ${second}` });
-  const activate = page.getByRole('button', { name: `Activate ${code} ${second}` });
+  const deactivate = page.getByRole('button', {
+    name: `Deactivate ${code} ${second}`,
+    exact: true,
+  });
+  const activate = page.getByRole('button', {
+    name: `Activate ${code} ${second}`,
+    exact: true,
+  });
 
   async function deactivateRow() {
     await deactivate.click();
@@ -46,11 +52,13 @@ test('a founder adds, renames, deactivates and activates a cost centre', async (
       await page.getByLabel('Code', { exact: true }).fill(code);
       await page.getByLabel('Name', { exact: true }).fill(first);
       await page.getByRole('button', { name: 'Create' }).click();
-      await expect(page.getByRole('button', { name: `Rename ${code} ${first}` })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: `Rename ${code} ${first}`, exact: true }),
+      ).toBeVisible();
     });
 
     await test.step('rename it', async () => {
-      await page.getByRole('button', { name: `Rename ${code} ${first}` }).click();
+      await page.getByRole('button', { name: `Rename ${code} ${first}`, exact: true }).click();
       await page.getByLabel(`New name for ${code} ${first}`).fill(second);
       await page.getByRole('button', { name: 'Save name' }).click();
       await expect(deactivate).toBeVisible();
