@@ -6,15 +6,21 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/employees/people-daily.integration.test.ts
 import 'reflect-metadata';
 
-import { createTenantWithEntity, employees } from '@bos/db';
+import type { RoleKey } from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity, employees } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import type { Queue } from 'bullmq';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { UserDirectory } from '../../platform/authz/user-directory';
+import type { CoreConfig } from '../../platform/config/config';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
-import { employeeExitStep } from './employees.daily';
+import { NotifyService } from '../../platform/notify/notify.service';
+import { employeeExitStep, employeeRecordIncompleteStep } from './employees.daily';
 import { PeopleDailyService, type PeopleDailyStep } from './people-daily.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -24,6 +30,7 @@ let appPool: Pool;
 let ownerPool: Pool;
 let db: Db;
 let scope: TxScope;
+let idpOrgId = '';
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -33,6 +40,7 @@ beforeAll(async () => {
 
   const tenant = await createTenantWithEntity(appPool);
   scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  idpOrgId = tenant.idpOrgId;
 });
 
 afterAll(async () => {
@@ -161,5 +169,50 @@ describe('people.daily', () => {
     expect(await statusOf(passed)).toBe('exited');
     expect(await statusOf(today)).toBe('active');
     expect(await statusOf(staying)).toBe('active');
+  });
+
+  it('J4 HR is told once about a record incomplete for more than 7 days', async () => {
+    const { userId: founderId } = await createStaffUser(appPool, {
+      ...scope,
+      idpOrgId,
+      roleKeys: ['founder'],
+    });
+    // The holders of a role, read from app.user_roles in the step's transaction; every holder has an address, so
+    // the email is rendered and its link checked against the template's areas.
+    const directory = {
+      userIdsWithRole: async (where: TxScope, role: RoleKey, q?: Db | DbTransaction) => {
+        const result = await (q ?? db).execute<{ user_id: string }>(
+          sql`SELECT user_id FROM app.user_roles WHERE tenant_id = ${where.tenantId} AND role_key = ${role}`,
+        );
+        return result.rows.map((r) => r.user_id);
+      },
+      emailOf: () => Promise.resolve('hr@example.test'),
+    } as unknown as UserDirectory;
+    const notify = new NotifyService(
+      db,
+      {
+        WORKSPACE_PUBLIC_URL: 'https://workspace.example.com',
+        PORTAL_PUBLIC_URL: 'https://portal.example.com',
+      } as CoreConfig,
+      directory,
+      {} as Queue,
+    );
+    const stale = await insertEmployee({
+      recordComplete: false,
+      createdAt: new Date('2026-11-20T04:00:00Z'),
+    });
+    await insertEmployee({ recordComplete: false, createdAt: new Date('2026-12-01T04:00:00Z') });
+    await insertEmployee({ recordComplete: true, createdAt: new Date('2026-11-20T04:00:00Z') });
+
+    const step = employeeRecordIncompleteStep(notify);
+    expect(await inTx((tx) => step.run(tx, scope, '2026-12-05'))).toBe(1);
+    await inTx((tx) => step.run(tx, scope, '2026-12-05'));
+
+    const { rows } = await ownerPool.query<{ user_id: string; dedupe_key: string }>(
+      `SELECT user_id, dedupe_key FROM app.notifications
+        WHERE tenant_id = $1 AND dedupe_key LIKE 'people.record.incomplete:%'`,
+      [scope.tenantId],
+    );
+    expect(rows).toEqual([{ user_id: founderId, dedupe_key: `people.record.incomplete:${stale}` }]);
   });
 });
