@@ -549,3 +549,45 @@ describe('two receipts of the same new number at the same time: one passes', () 
     expect(await count('stock_serials', item)).toBe(1);
   });
 });
+describe('adjusts unit costs and refuses a cost below zero', () => {
+  it('adjusts unit costs and refuses a cost below zero', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [
+      ['SN-1', '100.00'],
+      ['SN-2', '150.00'],
+    ]);
+    const sn1 = idOf(ids, 'SN-1');
+    const sn2 = idOf(ids, 'SN-2');
+    const eventsBefore = (await events(sn1)).length;
+    await run((tx) =>
+      register.adjustCost(tx, scopeA, userActor(), [{ serialId: sn1, deltaNpr: '-10.00' }]),
+    );
+    expect(await unit(sn1)).toMatchObject({ cost_npr: '90.00', version: 2 });
+    expect(await events(sn1)).toHaveLength(eventsBefore);
+    expect(
+      await failure(
+        run((tx) =>
+          register.adjustCost(tx, scopeA, userActor(), [{ serialId: sn1, deltaNpr: '-1000.00' }]),
+        ),
+      ),
+    ).toEqual({ message: 'serial register: a unit cost cannot go below zero' });
+
+    await run((tx) =>
+      ledger.revalue(tx, scopeA, userActor(), doc('stock_adjustment'), [
+        {
+          sourceLineId: randomUUID(),
+          itemId: item,
+          deltaNpr: '30.00',
+          serialDeltas: [
+            { serialId: sn1, deltaNpr: '10.00' },
+            { serialId: sn2, deltaNpr: '20.00' },
+          ],
+        },
+      ]),
+    );
+    expect((await unit(sn1)).cost_npr).toBe('100.00');
+    expect((await unit(sn2)).cost_npr).toBe('170.00');
+    const [pool] = await run((tx) => ledger.coverage(tx, scopeA, [item]));
+    expect(pool).toMatchObject({ onHand: '2.0000', poolValueNpr: '270.00' });
+  });
+});
