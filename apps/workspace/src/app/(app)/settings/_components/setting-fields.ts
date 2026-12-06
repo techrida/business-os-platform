@@ -216,6 +216,17 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     help: 'Applies to staff and portal users. When off, someone without a picture can add one once, and only an admin can change names and pictures.',
     kind: 'boolean',
   },
+  'inventory.adjustment.management_npr': {
+    label: 'Management also approves above (NPR)',
+    help: 'Leave empty and Management approves every adjustment.',
+    kind: 'money',
+    numberBounds: { min: 0, step: '0.01' },
+  },
+  'inventory.count.blind_default': {
+    label: 'Hide the system quantity while counting',
+    help: 'When on, the person counting enters what they find without seeing what the system expects.',
+    kind: 'boolean',
+  },
 };
 
 export function settingLabel(key: SettingKey): string {

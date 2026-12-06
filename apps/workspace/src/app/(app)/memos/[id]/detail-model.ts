@@ -24,6 +24,22 @@ export function submitMissing(files: readonly Pick<AttachmentView, 'status'>[]):
   return [...missing];
 }
 
+/** What stops Submit, in two lists: `missing` cannot be cured by the edit form's Done; `signerBlockers` can. */
+export interface SubmitBlockers {
+  missing: string[];
+  signerBlockers: string[];
+}
+
+export function submitBlockers(
+  files: readonly Pick<AttachmentView, 'status'>[],
+  routeBlocked: boolean,
+): SubmitBlockers {
+  return {
+    missing: submitMissing(files),
+    signerBlockers: routeBlocked ? ['Eligible signers'] : [],
+  };
+}
+
 const STAGE_TONE: Record<string, TimelineTone> = {
   waiting: 'upcoming',
   active: 'current',

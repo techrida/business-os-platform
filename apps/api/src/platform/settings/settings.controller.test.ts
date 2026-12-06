@@ -425,6 +425,11 @@ describe('who may read and change which setting (F1-Q48)', () => {
     ['quotation.validity_days', 403, 403, 403, 200],
     ['currency.enabled', 403, 403, 403, 200],
     ['fx.max_rate_age_days', 403, 403, 403, 200],
+    ['receivables.reminders', 200, 200, 403, 200],
+    ['billing.auto_draft_dated', 200, 200, 403, 200],
+    ['outbound.payment_reminders', 403, 403, 403, 200],
+    ['outbound.contract_signing', 403, 403, 403, 200],
+    ['contracts.signatories', 403, 403, 403, 200],
   ];
 
   describe.each(keyTable)('%s', (key, ...expected) => {
