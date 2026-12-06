@@ -1445,4 +1445,23 @@ describe('session factors (X-C06)', () => {
     answers.push({ status: 500, body: { message: 'boom' } });
     await expect(client().endSession('s-1')).rejects.toBeInstanceOf(ZitadelHttpError);
   });
+
+  // R-20: the sign-in check treats a TypeError as ZITADEL unreachable (allowed); a refusal must stay a refusal.
+  it.each([
+    [403, 'a refusal'],
+    [500, 'a server error'],
+  ])('keeps the status of a %s answer whose body cannot be read (%s)', async (status) => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({
+        status,
+        ok: false,
+        text: () => Promise.reject(new TypeError('terminated')),
+      }),
+    );
+    const err = await client()
+      .getSessionFactors('s-1')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ZitadelHttpError);
+    expect((err as ZitadelHttpError).status).toBe(status);
+  });
 });
