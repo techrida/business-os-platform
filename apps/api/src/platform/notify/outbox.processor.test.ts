@@ -9,13 +9,17 @@ import { NotifyMetrics } from './notify-metrics';
 import { OUTBOX_DRAIN_JOB } from './notify.constants';
 import { type OutboxDrainer } from './outbox.drainer';
 import { OutboxDrainScheduler, OutboxProcessor } from './outbox.processor';
+import { fakeTenantRunner } from '../db/test/fake-tenant-runner';
 
 const job = (name: string): Job => ({ name }) as Job;
 
 describe('OutboxProcessor', () => {
   it('runs one drain pass for a drain job', async () => {
     const drainOnce = vi.fn().mockResolvedValue({ claimed: 0, sent: 0, failed: 0, dead: 0 });
-    const processor = new OutboxProcessor({ drainOnce } as unknown as OutboxDrainer);
+    const processor = new OutboxProcessor(
+      { drainOnce } as unknown as OutboxDrainer,
+      fakeTenantRunner().runner,
+    );
 
     await processor.process(job(OUTBOX_DRAIN_JOB));
 
@@ -24,7 +28,10 @@ describe('OutboxProcessor', () => {
 
   it('fails a job it does not know, so the bug stays visible', async () => {
     const drainOnce = vi.fn();
-    const processor = new OutboxProcessor({ drainOnce } as unknown as OutboxDrainer);
+    const processor = new OutboxProcessor(
+      { drainOnce } as unknown as OutboxDrainer,
+      fakeTenantRunner().runner,
+    );
 
     await expect(processor.process(job('outbox.mystery'))).rejects.toThrow(
       'Unknown outbox job: outbox.mystery',
@@ -34,7 +41,10 @@ describe('OutboxProcessor', () => {
 
   it('lets a drain error fail the job so BullMQ records it', async () => {
     const drainOnce = vi.fn().mockRejectedValue(new Error('database down'));
-    const processor = new OutboxProcessor({ drainOnce } as unknown as OutboxDrainer);
+    const processor = new OutboxProcessor(
+      { drainOnce } as unknown as OutboxDrainer,
+      fakeTenantRunner().runner,
+    );
 
     await expect(processor.process(job(OUTBOX_DRAIN_JOB))).rejects.toThrow('database down');
   });

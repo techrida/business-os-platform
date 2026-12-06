@@ -47,8 +47,8 @@ describe('resolveTenantScope', () => {
     expect(decision).toEqual({ kind: 'missing' });
   });
 
-  it('outside a request a statement passes', () => {
-    expect(resolveTenantScope()).toEqual({ kind: 'pass' });
+  it('outside a request and outside a scope the decision is missing', () => {
+    expect(resolveTenantScope()).toEqual({ kind: 'missing' });
   });
 
   it('runUnscoped passes even inside an unbound request', () => {
