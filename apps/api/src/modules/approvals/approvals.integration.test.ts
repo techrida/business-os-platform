@@ -2982,4 +2982,21 @@ describe('X-W01 save-time checks', () => {
     const saved = await checked.addVersion('xw01_save_a', spec);
     expect(saved.warnings).toEqual([]);
   });
+
+  it('a save warns about an empty or missing group', async () => {
+    me = U.founder;
+    const g = await admin.createGroup({ key: 'xw01-empty', name: 'X-W01 empty' });
+    const spec = {
+      documentType: 'xw01_save_b',
+      steps: [
+        { id: 'panel', kind: 'group', group: 'xw01-empty', reason: 'Panel approves' },
+        { id: 'ghost', kind: 'group', group: 'xw01-missing', reason: 'Ghost approves' },
+      ],
+    };
+    const created = await checked.createWorkflow({ key: 'xw01_save_b', name: 'Save B', spec });
+    expect(created.warnings?.map((w) => w.stepId)).toEqual(['panel', 'ghost']);
+    await admin.addMember(g.id, U.acc);
+    const saved = await checked.addVersion('xw01_save_b', spec);
+    expect(saved.warnings?.map((w) => w.stepId)).toEqual(['ghost']);
+  });
 });
