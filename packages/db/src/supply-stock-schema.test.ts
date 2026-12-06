@@ -430,3 +430,35 @@ describe('a movement keeps the balance and the cost pool', () => {
     expect(await poolOf(w, w.items.a)).toMatchObject({ quantity: '6.0000', value_npr: '612.00' });
   });
 });
+
+describe('stock never goes negative', () => {
+  it('stock never goes negative', async () => {
+    const w = await newWorld();
+    await insertMovement(w, {
+      item: w.items.a,
+      type: 'receipt',
+      quantity: '6',
+      value: '600.00',
+      location: w.loc.main,
+    });
+    const short = refused('23514', 'stock_balances_quantity_check');
+    await expect(
+      insertMovement(w, {
+        item: w.items.a,
+        type: 'delivery',
+        quantity: '-1',
+        value: '-100.00',
+        location: w.loc.shelf,
+      }),
+    ).rejects.toMatchObject(short);
+    await expect(
+      insertMovement(w, {
+        item: w.items.a,
+        type: 'delivery',
+        quantity: '-7',
+        value: '-600.00',
+        location: w.loc.main,
+      }),
+    ).rejects.toMatchObject(short);
+  });
+});
