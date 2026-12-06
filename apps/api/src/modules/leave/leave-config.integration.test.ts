@@ -101,5 +101,21 @@ describe('LeaveConfigService', () => {
         }),
       ).rejects.toMatchObject({ status: 409, response: { code: 'assignment_overlap' } });
     });
+
+    it('W6 confirming a rule marks it and bumps the type', async () => {
+      const before = await world.config.getType(typeId);
+      const confirmed = await world.config.confirmPolicy(typeId, secondPolicyId, {
+        expectedVersion: before.version,
+      });
+      expect(confirmed.policyInForce).toMatchObject({
+        id: secondPolicyId,
+        confirmed: true,
+        confirmedBy: world.userU1,
+      });
+      expect(confirmed.version).toBe(before.version + 1);
+      await expect(
+        world.config.confirmPolicy(typeId, secondPolicyId, { expectedVersion: before.version }),
+      ).rejects.toMatchObject({ status: 409 });
+    });
   });
 });
