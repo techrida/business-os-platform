@@ -405,4 +405,21 @@ describe('cross-links on the aging', () => {
     expect(filter.groupBy).toBe('customer');
     expect(filter.currency).toBeUndefined();
   });
+  it('shows a Project column with No project for a row without one', async () => {
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          groupBy: 'project',
+          rows: [
+            agingRow({ projectId: INVOICE_ID, projectName: 'Rollout' }),
+            agingRow({ projectId: null, projectName: null }),
+          ],
+        }),
+      ),
+    );
+    const html = await render({ groupBy: 'project' });
+    expect(html).toContain('>Project<');
+    expect(html).toContain('Rollout');
+    expect(html).toContain('No project');
+  });
 });
