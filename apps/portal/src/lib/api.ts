@@ -16,6 +16,8 @@ import {
   type RejectQuotationBody,
   type SignedLinkDto,
   SignedLinkDtoSchema,
+  type SignInCheck,
+  SignInCheckSchema,
 } from '@bos/contracts';
 import { headers as requestHeaders } from 'next/headers';
 import { cache } from 'react';
@@ -230,6 +232,20 @@ const readMe = cache(async (accessToken: string): Promise<PortalMe> => {
  */
 export function getMe(session: Pick<Session, 'accessToken'>): Promise<PortalMe> {
   return readMe(session.accessToken);
+}
+
+/**
+ * `POST /v1/me/security/sign-in-check` during the OIDC callback, before any session exists (X-C06). Throws ApiError
+ * on a refusal or a body that breaks the contract; the caller treats every throw as a rejection (R-20).
+ */
+// eslint-disable-next-line @typescript-eslint/require-await -- skeleton
+export async function checkSignIn(
+  accessToken: string,
+  idToken: string,
+  notBefore: number,
+): Promise<SignInCheck> {
+  void [accessToken, idToken, notBefore, SignInCheckSchema];
+  throw new Error('not implemented');
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -157,6 +157,34 @@ export class StaleSignInError extends Error {
 }
 
 /**
+ * A login that did not ask for a fresh sign-in came back with a sign-in older than the idle limit (or no auth_time),
+ * or with a first factor that old (X-C06). Not a failure: the browser goes to `location`, which asks ZITADEL for the
+ * password and comes back to the same page.
+ */
+export class IdleSignInError extends Error {
+  constructor(readonly location: string) {
+    super('oidc: the sign-in is older than the idle limit');
+    this.name = 'IdleSignInError';
+  }
+}
+
+/**
+ * The sign-in check failed closed (X-C06, R-20): no ID token, a bad token, another user's ZITADEL session, no readable
+ * first factor, ZITADEL refused, or the API call failed. The login is aborted; `reason` is logged, never shown.
+ */
+export class SignInRejectedError extends Error {
+  constructor(readonly reason: string) {
+    super('oidc: the sign-in check rejected the sign-in');
+    this.name = 'SignInRejectedError';
+  }
+}
+
+/** The path that restarts the login with `prompt=login`, back to `returnTo` (already passed through safeReturnTo). */
+export function idleSignInLocation(returnTo: string): string {
+  return `/auth/login?prompt=login&returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+/**
  * The login store could not answer, or too many twins of one state are already waiting. Not a miss: the caller
  * answers with a retryable 503 and leaves its session and recovery cookies alone.
  */
