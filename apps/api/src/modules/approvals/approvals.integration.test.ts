@@ -3146,4 +3146,27 @@ describe('X-W04 groups, delegations and eligible names', () => {
       act(U.mgmt, requestId, { action: 'approve', expectedVersion: 1 }),
     ).rejects.toMatchObject({ status: 403, response: { reason: 'out_of_scope' } });
   });
+
+  it('G3 lists, replaces and validates a member window', async () => {
+    me = U.founder;
+    const h = await admin.createGroup({ key: 'xw04-list', name: 'X-W04 list' });
+    const listed = async () => (await admin.listGroups()).find((group) => group.id === h.id);
+    await admin.addMember(h.id, U.fin, { validFrom: at(1), validTo: null });
+    expect(await listed()).toMatchObject({
+      members: [{ userId: U.fin, validFrom: at(1).toISOString(), validTo: null }],
+      memberUserIds: [U.fin],
+    });
+    // Adding the member again replaces their window: still one row.
+    await admin.addMember(h.id, U.fin);
+    expect(await listed()).toMatchObject({
+      members: [{ userId: U.fin, validFrom: null, validTo: null }],
+      memberUserIds: [U.fin],
+    });
+    expect(() => admin.addMember(h.id, U.fin, { validFrom: at(2), validTo: at(1) })).toThrow(
+      'The membership must end after it starts',
+    );
+    expect(() => admin.addMember(h.id, U.fin, { validFrom: at(1), validTo: at(1) })).toThrow(
+      'The membership must end after it starts',
+    );
+  });
 });
