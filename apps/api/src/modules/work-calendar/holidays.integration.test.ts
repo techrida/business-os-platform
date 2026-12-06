@@ -202,4 +202,10 @@ describe('HolidaysService', () => {
       holidaysSvc.update(firstId, { expectedVersion: 1, holiday: { holidayDate: '2027-05-01' } }),
     ).rejects.toMatchObject({ status: 400 });
   });
+  it('a delete with no version is 400 in its own entity and 404 from another entity', async () => {
+    current.scope = a2;
+    await expect(holidaysSvc.remove(firstId, {})).rejects.toMatchObject({ status: 404 });
+    current.scope = a1;
+    await expect(holidaysSvc.remove(firstId, {})).rejects.toMatchObject({ status: 400, response: { code: 'bad_request' } });
+  });
 });
