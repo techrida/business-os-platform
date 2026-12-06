@@ -513,3 +513,5 @@ export const InboxCountDtoSchema = z.object({
   count: z.number().int().min(0),
 });
 export type InboxCountDto = z.infer<typeof InboxCountDtoSchema>;
+
+export * from './approval-facts.js';
