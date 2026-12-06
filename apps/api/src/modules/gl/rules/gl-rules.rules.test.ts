@@ -2,7 +2,8 @@
 import { type PostingRuleInput, PostingRuleInputSchema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { validateRules } from './gl-rules.rules';
+import { GL_RULE_SET_WORKFLOW_SPEC as SEEDED_GL_RULE_SET_SPEC } from '../../../../../../tools/seed-zitadel/src/workflow-specs';
+import { GL_RULE_SET_WORKFLOW_SPEC, validateRules } from './gl-rules.rules';
 
 const EVENT = 'finance.vendor_credit_note.posted';
 const POSTABLE = '00000000-0000-4000-8000-000000000001';
@@ -74,5 +75,11 @@ describe('rule validation', () => {
       'rules.11': `Line 1 of expense on ${EVENT} is listed twice`,
     });
     expect(validateRules([rule(1), rule(2, { side: 'credit' })], ACCOUNTS)).toEqual({});
+  });
+});
+
+describe('rule set spec equals the seed copy', () => {
+  it('the rule set spec equals the seed copy', () => {
+    expect(GL_RULE_SET_WORKFLOW_SPEC).toStrictEqual(SEEDED_GL_RULE_SET_SPEC);
   });
 });
