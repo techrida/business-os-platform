@@ -7,12 +7,14 @@ COPY --from=restic /usr/bin/restic /usr/local/bin/restic
 
 # Debian's own pgbackrest is old (2.44); PGDG carries 2.60. The glob pins the minor version.
 ARG PGBACKREST_VERSION=2.60
+# redis-tools: redis-cli, which backup-scheduler.sh uses to record the backup time in Valkey.
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends "pgbackrest=${PGBACKREST_VERSION}.*"; \
+    apt-get install -y --no-install-recommends "pgbackrest=${PGBACKREST_VERSION}.*" redis-tools; \
     rm -rf /var/lib/apt/lists/*; \
     install -d -o postgres -g postgres -m 0750 /var/lib/pgbackrest /var/log/pgbackrest /var/spool/pgbackrest; \
     install -d -o postgres -g postgres -m 0755 /etc/pgbackrest; \
+    redis-cli --version; \
     pgbackrest version
 
 # Baked in (not bind-mounted) so the script is executable: a non-executable .sh in initdb.d is *sourced*,

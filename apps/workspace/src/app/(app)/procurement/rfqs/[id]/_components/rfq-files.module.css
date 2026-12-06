@@ -1,0 +1,7 @@
+/* One shared file: name, scan badge, origin and Remove; they wrap onto new lines at phone width. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

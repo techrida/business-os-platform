@@ -28,7 +28,7 @@ import { DiscordSendError, type DiscordSender } from './discord.sender';
 const WEBHOOK = 'https://discord.example/api/webhooks/1/secret-token';
 const ENV_WEBHOOK = 'https://discord.example/api/webhooks/9/env-token';
 
-/** The eight AlertsStore methods over in-memory maps. */
+/** The nine AlertsStore methods over in-memory maps. */
 function fakeStore() {
   const claims = new Set<string>();
   const since = new Map<string, number>();
@@ -54,6 +54,7 @@ function fakeStore() {
       return Promise.resolve();
     },
     backupLastSuccess: () => Promise.resolve(null),
+    restoreDrillLast: () => Promise.resolve(null),
     recordSizeSample: (series: string, day: number, bytes: number) => {
       const days = samples.get(series) ?? new Map<number, number>();
       if (!days.has(day)) days.set(day, bytes);

@@ -7,19 +7,18 @@ import { PORTAL_LINKS, visiblePortalLinks } from './links';
 const labels = (links: readonly { label: string }[]) => links.map((link) => link.label);
 
 describe('portal links', () => {
-  it('the core links keep the as-built labels, addresses and order', () => {
+  it('the core links are Home, Quotations, Projects, Billing and Users', () => {
     expect(CORE_PORTAL_LINKS.map(({ label, href, owns }) => [label, href, owns])).toEqual([
-      ['Quotations', '/', ['/', '/quotations']],
-      ['Projects', '/projects', ['/projects']],
-      ['Milestones', '/milestones', ['/milestones']],
-      ['Invoices', '/invoices', ['/invoices']],
-      ['Payments', '/payments', ['/payments']],
+      ['Home', '/', ['/']],
+      ['Quotations', '/quotations', ['/quotations']],
+      ['Projects', '/projects', ['/projects', '/milestones']],
+      ['Billing', '/invoices', ['/invoices', '/payments', '/statement']],
       ['Users', '/users', ['/users']],
     ]);
   });
 
   it('Users is shown only to the customer admin', () => {
-    const customer = ['Quotations', 'Projects', 'Milestones', 'Invoices', 'Payments'];
+    const customer = ['Home', 'Quotations', 'Projects', 'Billing'];
     expect(labels(visiblePortalLinks({ isAdmin: false, can: () => false }))).toEqual(customer);
     expect(labels(visiblePortalLinks({ isAdmin: true, can: () => false }))).toEqual([
       ...customer,

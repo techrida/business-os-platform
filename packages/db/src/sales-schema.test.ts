@@ -35,6 +35,15 @@ const PRECISION_SQL = readFileSync(
   'utf8',
 );
 
+/** 0910 (P7 C27): the catalogue item on sales_order_lines; only that table's statements belong to this group. */
+const CATALOG_SQL = readFileSync(
+  new URL('../migrations/0910_order_invoice_lines_catalog_item.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('"app"."sales_order_lines"'))
+  .join('\n');
+
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
@@ -90,6 +99,9 @@ function parseSql(text: string): Map<string, Shape> {
       const column = /^\s*"(\w+)" /.exec(line);
       if (column) shape.columns.push(column[1] ?? '');
     }
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
+    shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+DROP CONSTRAINT "(\w+)"/g)) {
     const shape = shapeOf(m[1] ?? '');
@@ -166,7 +178,7 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('sales migrations and src/schema/sales.ts', () => {
-  const parsed = parseSql(`${SQL_TEXT}\n${PRECISION_SQL}`);
+  const parsed = parseSql(`${SQL_TEXT}\n${PRECISION_SQL}\n${CATALOG_SQL}`);
 
   it('create the same five tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());

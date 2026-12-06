@@ -32,9 +32,9 @@ const master = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-master-data', () => master);
 const listTaxCodes = master.listAdminTaxCodes;
-const listWithholdingCodes = vi.fn<() => unknown>();
+const listAllWithholdingCodes = vi.fn<() => unknown>();
 vi.mock('@/lib/api-withholding-codes', () => ({
-  listWithholdingCodes: () => listWithholdingCodes(),
+  listAllWithholdingCodes: () => listAllWithholdingCodes(),
 }));
 const admin = vi.hoisted(() => ({ getSetting: vi.fn(), putSetting: vi.fn() }));
 vi.mock('@/lib/api-admin', () => admin);
@@ -79,7 +79,7 @@ const render = async () => renderToStaticMarkup((await TaxPage()) as ReactElemen
 beforeEach(() => {
   vi.clearAllMocks();
   listTaxCodes.mockResolvedValue([VAT13]);
-  listWithholdingCodes.mockResolvedValue([]);
+  listAllWithholdingCodes.mockResolvedValue([]);
   admin.getSetting.mockResolvedValue({ key: 'tax.vat_rate', value: '13', version: 2 });
 });
 
@@ -149,5 +149,49 @@ describe('saving the default VAT rate by live grant', () => {
       'REDIRECT:/settings/currencies',
     );
     expect(admin.putSetting).not.toHaveBeenCalled();
+  });
+});
+
+// F20: the read-only withholding table became the editor; it lists every period the API sends.
+describe('the withholding code editor', () => {
+  const code = (id: string, over: Record<string, unknown>) => ({
+    id,
+    code: 'TDS-RENT',
+    name: 'TDS on rent',
+    appliesTo: 'payable',
+    rateBp: 1000,
+    effectiveFrom: '2026-01-01',
+    effectiveTo: null,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    isExample: false,
+    signoffId: null,
+    inUse: false,
+    ...over,
+  });
+
+  it('renders the withholding editor with every code', async () => {
+    persona('accountant-live', ['sales'], 'settings.finance.write');
+    listAllWithholdingCodes.mockResolvedValue([
+      code('22222222-2222-4222-8222-222222222221', {
+        code: 'TDS-ZERO',
+        rateBp: 0,
+        isExample: true,
+      }),
+      code('22222222-2222-4222-8222-222222222222', {
+        code: 'TDS-SVC',
+        name: 'TDS on services',
+        rateBp: 150,
+      }),
+    ]);
+    const html = await render();
+    const table = html.match(/<caption[^>]*>Withholding codes<\/caption>[\s\S]*?<\/table>/)?.[0];
+    expect(table).toContain('TDS-ZERO');
+    expect(table).toContain('TDS-SVC');
+    expect(table).toContain('1.5%');
+    expect(table).toContain('Example');
+    expect(html).toMatch(/>Add<\/button>/);
+    expect(html).toContain('A code marked Example has not been reviewed by an accountant.');
   });
 });

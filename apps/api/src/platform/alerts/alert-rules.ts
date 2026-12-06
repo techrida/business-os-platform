@@ -1,4 +1,4 @@
-// The eight operator alert rules. evaluateRules is pure (no clock, no I/O): the tick builds a snapshot of the system
+// The operator alert rules. evaluateRules is pure (no clock, no I/O): the tick builds a snapshot of the system
 // and of one tenant, and the rules turn it into occurrences, each with a dedupe key so it is sent once.
 // Alert text holds counts, job names and ids, never record contents (design-platform risk 12).
 import type { AlertRule } from '@bos/contracts';
@@ -13,7 +13,12 @@ import { workerHealth } from '../queue/worker-health';
 import { ALERTS_JOB_PREFIX, BACKUP_KINDS, type BackupKind } from './alerts.constants';
 import { OpsGauges } from './alerts.metrics';
 import { AlertsService } from './alerts.service';
-import { AlertsStore, DATABASE_SIZE_SERIES, fileStoreSizeSeries } from './alerts.store';
+import {
+  AlertsStore,
+  DATABASE_SIZE_SERIES,
+  fileStoreSizeSeries,
+  type RestoreDrillLast,
+} from './alerts.store';
 import {
   QUEUE_COUNTS_SOURCE,
   QUEUE_FAILED_WINDOW_SECONDS,
@@ -28,6 +33,8 @@ export const OUTBOX_OLDEST_PENDING_SECONDS = 900;
 /** A dead row counts as "just died" while its last scheduled attempt is younger than this. */
 export const OUTBOX_DEAD_LOOKBACK_SECONDS = 7_200;
 export const BACKUP_STALE_SECONDS = 26 * 3_600;
+/** A drill runs weekly; one that has not finished for this long counts as missing. */
+export const RESTORE_DRILL_STALE_SECONDS = 8 * 86_400;
 export const GROWTH_WINDOW_DAYS = 7;
 export const GROWTH_RATIO = 1.2;
 /** Growth is not judged below this size a week ago: a small base grows 20% from a few uploads. */
@@ -52,6 +59,8 @@ export interface OpsSnapshot {
   /** queue name -> unix seconds since when its waiting count has been above the threshold. Absent when it is not. */
   backlogSince: Readonly<Record<string, number>>;
   backupLastSuccessSeconds: Readonly<Record<BackupKind, number | null>>;
+  /** The last result restore-drill.sh published; null when none was ever published. */
+  restoreDrillLast: RestoreDrillLast | null;
   outbox: Readonly<Record<OutboxStatus, number>>;
   oldestPendingSeconds: number | null;
   recentDead: readonly { id: string; template: string; resendCount: number }[];
@@ -69,7 +78,7 @@ function growthPercent(now: number, weekAgo: number): number {
   return Math.floor((now / weekAgo - 1) * 100);
 }
 
-/** Pure: the occurrences the 8 rules find in one snapshot. No clock, no I/O. */
+/** Pure: the occurrences the rules find in one snapshot. No clock, no I/O. */
 export function evaluateRules(snapshot: OpsSnapshot): AlertOccurrence[] {
   const { nowMs } = snapshot;
   const nowSec = Math.floor(nowMs / 1000);
@@ -157,6 +166,23 @@ export function evaluateRules(snapshot: OpsSnapshot): AlertOccurrence[] {
       rule: 'storage.growth',
       dedupeKey: `storage.growth:${day}`,
       message: `Stored files grew ${growthPercent(filesNow, filesWeekAgo)}% in 7 days: ${formatBytes(filesWeekAgo)} to ${formatBytes(filesNow)}.`,
+    });
+  }
+
+  // A null result fires nothing: no drill ever published on this server (the timer is not installed yet).
+  const drill = snapshot.restoreDrillLast;
+  if (drill !== null && drill.result === 'fail') {
+    out.push({
+      rule: 'restore_drill.failed',
+      dedupeKey: `restore_drill.failed:fail:${drill.at}`,
+      message: `The restore drill failed at step ${drill.step ?? 'unknown'}. Run backup/restore-drill.sh on the server to see why.`,
+    });
+  }
+  if (drill !== null && nowSec - drill.at > RESTORE_DRILL_STALE_SECONDS) {
+    out.push({
+      rule: 'restore_drill.failed',
+      dedupeKey: `restore_drill.failed:stale:${day}`,
+      message: `The last restore drill finished ${Math.floor((nowSec - drill.at) / 86_400)} days ago. It should run every week.`,
     });
   }
 
@@ -252,6 +278,12 @@ export class AlertRuleEvaluator {
       backupLastSuccessSeconds[kind] = value;
       if (value !== null) this.gauges.setBackupLastSuccess(kind, value);
     }
+    let restoreDrillLast: RestoreDrillLast | null = null;
+    try {
+      restoreDrillLast = await this.store.restoreDrillLast();
+    } catch {
+      this.logger.warn('restore drill result unavailable');
+    }
     const lastHeartbeatSeconds = this.metrics.lastHeartbeatSeconds;
 
     let occurrences = 0;
@@ -292,6 +324,7 @@ export class AlertRuleEvaluator {
         queues,
         backlogSince,
         backupLastSuccessSeconds,
+        restoreDrillLast,
         outbox: reading.outbox,
         oldestPendingSeconds: reading.oldestPendingSeconds,
         recentDead: reading.recentDead,
