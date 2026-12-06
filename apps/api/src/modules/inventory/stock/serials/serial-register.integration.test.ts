@@ -392,3 +392,29 @@ describe('the unit leaves at its own cost', () => {
     expect(await unit(idOf(ids, 'SN-2'))).toMatchObject({ status: 'issued', location_id: null });
   });
 });
+describe('refuses a transition the table does not allow, and a unit at another place', () => {
+  it('refuses a transition the table does not allow, and a unit at another place', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [
+      ['SN-1', '100.00'],
+      ['SN-2', '150.00'],
+    ]);
+    await postOut(item, 'issue', [idOf(ids, 'SN-2')]);
+    expect(await failure(postOut(item, 'issue', [idOf(ids, 'SN-2')]))).toEqual({
+      status: 409,
+      code: 'serial_not_available',
+      message: 'Serial SN-2 is Issued and cannot become Issued.',
+    });
+    expect(await failure(postOut(item, 'issue', [idOf(ids, 'SN-1')], places.shelf))).toEqual({
+      status: 409,
+      code: 'serial_not_available',
+      message: 'Serial SN-1 is not at this location.',
+    });
+    expect(await failure(postOut(item, 'issue', [randomUUID()]))).toEqual({
+      status: 409,
+      code: 'serial_not_available',
+      message: 'A chosen serial number is not available.',
+    });
+    expect(await unit(idOf(ids, 'SN-1'))).toMatchObject({ status: 'in_stock' });
+  });
+});
