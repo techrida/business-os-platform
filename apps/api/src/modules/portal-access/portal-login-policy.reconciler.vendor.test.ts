@@ -12,6 +12,7 @@ import {
   type LoginPolicyStore,
   type RunInTx,
 } from './portal-login-policy.reconciler';
+import { fakeTenantRunner } from '../../platform/db/test/fake-tenant-runner';
 
 const TX = { marker: 'tx' } as unknown as DbTransaction;
 const PORTAL_LOGIN_POLICY = portalLoginPolicy('https://portal.example.test');
@@ -41,7 +42,13 @@ describe('PortalLoginPolicyReconciler with vendor orgs', () => {
     };
     const audit = { record: vi.fn((_tx: DbTransaction, _input: unknown) => Promise.resolve()) };
     const runTx: RunInTx = (_scope, _actor, fn) => fn(TX);
-    const reconciler = new PortalLoginPolicyReconciler(store, runTx, audit, zitadel);
+    const reconciler = new PortalLoginPolicyReconciler(
+      store,
+      runTx,
+      audit,
+      zitadel,
+      fakeTenantRunner().runner,
+    );
 
     const result = await reconciler.reconcile();
 

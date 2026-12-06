@@ -19,6 +19,7 @@ import { ConflictException, Logger, ServiceUnavailableException } from '@nestjs/
 import { lockAccessRevision } from '../../modules/access-settings/access-revision';
 import type { AuditService } from '../audit/audit.service';
 import type { Db, DbTransaction } from '../db/db.module';
+import { runWithTenantScope } from '../db/tenant-scope';
 import { type Actor, type TxOptions, type TxScope, systemActor, withTx } from '../db/tx';
 import {
   assertWithinOperationDeadline,
@@ -422,6 +423,7 @@ const lease = new AsyncLocalStorage<LeaseHolder>();
  */
 const heldLeases = new Set<{ store: UsersStore; tenantId: string; leaseId: string }>();
 let shuttingDown = false;
+const leaseLogger = new Logger('FounderLease');
 
 /**
  * Shutdown hook body: frees every lease this process holds and refuses new ones. A removal recorded on a freed lease
@@ -432,7 +434,14 @@ export async function releaseHeldFounderLeases(): Promise<void> {
   shuttingDown = true;
   await Promise.all(
     [...heldLeases].map((held) =>
-      held.store.releaseFounderLease(held.tenantId, held.leaseId).catch(() => undefined),
+      // Shutdown runs outside any request or job, so the release names its tenant (X-T05).
+      runWithTenantScope(held.tenantId, () =>
+        held.store.releaseFounderLease(held.tenantId, held.leaseId),
+      ).catch((error: unknown) => {
+        leaseLogger.warn(
+          `could not free the identity lease of tenant ${held.tenantId} at shutdown: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }),
     ),
   );
   heldLeases.clear();

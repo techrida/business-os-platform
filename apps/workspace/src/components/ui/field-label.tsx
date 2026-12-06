@@ -54,7 +54,7 @@ export function FieldHelp({
   children: ReactNode;
 }) {
   return (
-    <Tooltip content={children} side="top" align="end">
+    <Tooltip content={children} side="top" align="end" openOnPress>
       <button
         type="button"
         className={styles.help}

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 
-import { ErrorBodySchema } from '@bos/contracts';
+import { COMMERCIAL_ERROR_CODES, ErrorBodySchema } from '@bos/contracts';
 import {
   BadRequestException,
   ConflictException,
@@ -1193,5 +1193,54 @@ describe('Supply error codes (P7)', () => {
     expect(body.error.message).toBe('Stock moved.');
     const wrongStatus = filter(new ConflictException({ code, message: 'x' }));
     expect(ErrorBodySchema.parse(wrongStatus.body).error.code).not.toBe(code);
+  });
+});
+
+describe('Commercial error codes (C00)', () => {
+  const PAIRS = Object.entries(COMMERCIAL_ERROR_CODES).flatMap(([code, { statuses }]) =>
+    statuses.map((status): [string, number] => [code, status]),
+  );
+
+  it.each(PAIRS)('keeps %s on its own status %i, with its message', (code, status) => {
+    const out = filter(new HttpException({ code, message: 'Said so' }, status));
+    expect(out.status).toBe(status);
+    expect(ErrorBodySchema.parse(out.body).error).toMatchObject({ code, message: 'Said so' });
+  });
+
+  it.each(PAIRS)('reads %s on another status as the plain code of that status', (code) => {
+    const out = filter(new HttpException({ code, message: 'Said so' }, 418));
+    expect(ErrorBodySchema.parse(out.body).error.code).toBe('bad_request');
+  });
+
+  it('passes the 400, 404, 429 and 503 codes and both statuses of template_not_published', () => {
+    for (const [code, status] of [
+      ['report_not_found', 404],
+      ['unknown_comment_subject', 400],
+      ['signing_code_locked', 429],
+      ['contract_pdf_unavailable', 503],
+      ['template_not_published', 400],
+      ['template_not_published', 409],
+    ] as const) {
+      const out = filter(new HttpException({ code, message: 'm' }, status));
+      expect(ErrorBodySchema.parse(out.body).error.code, `${code} ${status}`).toBe(code);
+    }
+  });
+
+  it('uses the contract message when the error carries none', () => {
+    const out = filter(new HttpException({ code: 'delivery_hold' }, 409));
+    expect(ErrorBodySchema.parse(out.body).error.message).toBe(
+      'Delivery is on hold for this order.',
+    );
+  });
+
+  it('passes the details of a Commercial code', () => {
+    const out = filter(
+      new ConflictException({
+        code: 'signing_not_ready',
+        message: 'm',
+        details: { missing: 'signatories' },
+      }),
+    );
+    expect(ErrorBodySchema.parse(out.body).error.details).toEqual({ missing: 'signatories' });
   });
 });

@@ -14,7 +14,7 @@ import {
 } from '@bos/contracts';
 import type pg from 'pg';
 
-import { EXTRA_VENDORS, PERSONAS, personaUsername, type ExtraVendorSpec } from './personas.js';
+import { EXTRA_VENDORS, PERSONAS, personaUsername } from './personas.js';
 import {
   DEV_CUSTOMER_NAME_NORM,
   DEV_FOREIGN_CUSTOMER_NAME,
@@ -943,7 +943,7 @@ async function refuseHeldPan(
 export async function seedExtraVendor(
   client: pg.ClientBase,
   scope: SeedScope,
-  vendor: ExtraVendorSpec,
+  vendor: { partyCode: string; pan: string; status: 'approved' | 'pending_kyc' },
   creatorId: string,
   approverId: string,
 ): Promise<number> {
@@ -1238,7 +1238,7 @@ export async function seedKernelRows(
     let changed = await seedRolePermissions(client, scope);
     changed += await seedWorkflow(client, scope, {
       key: 'test_memo',
-      name: 'Test memo approval',
+      name: 'Memo approval',
       documentType: 'test_memo',
       spec: memoSpec,
     });

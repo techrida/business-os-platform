@@ -32,11 +32,22 @@ function FakeEditForm({ save, reviewNeeded }: { save: MemoSaveStatus; reviewNeed
   return null;
 }
 
-function Page(props: { save: MemoSaveStatus; reviewNeeded?: boolean; version: number }) {
+function Page(props: {
+  save: MemoSaveStatus;
+  reviewNeeded?: boolean;
+  version: number;
+  missing?: readonly string[];
+  signerBlockers?: readonly string[];
+}) {
   return (
     <MemoReviewGate>
       <FakeEditForm save={props.save} reviewNeeded={props.reviewNeeded ?? false} />
-      <SubmitForm memoId={MEMO} version={props.version} missing={[]} />
+      <SubmitForm
+        memoId={MEMO}
+        version={props.version}
+        missing={props.missing ?? []}
+        signerBlockers={props.signerBlockers ?? []}
+      />
     </MemoReviewGate>
   );
 }
@@ -49,6 +60,7 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       observe = vi.fn();
+      unobserve = vi.fn();
       disconnect = vi.fn();
     },
   );
@@ -159,4 +171,68 @@ it('names Done in the blocking pill while unsaved edits wait (I-43)', async () =
   await rerender(<Page save="saving" reviewNeeded version={2} />);
   // While Done saves, the pill steps aside: Submit waits for the save instead.
   expect(document.body.textContent).not.toContain(UNSAVED_CHANGES_PILL);
+});
+
+it('lets Submit wait for Done when only a signer pill stands, then submits the saved memo (memos#2)', async () => {
+  const render = await live(
+    <Page save="saving" version={2} signerBlockers={['Eligible signers']} />,
+  );
+  await confirmSubmit();
+  expect(mocks.submitMemoAction).not.toHaveBeenCalled();
+  expect(button(document.body, 'Submitting')).toBeTruthy();
+
+  await render(<Page save="saved" version={3} signerBlockers={[]} />);
+  expect(mocks.submitMemoAction).toHaveBeenCalledTimes(1);
+  const sent = mocks.submitMemoAction.mock.calls[0]![1] as FormData;
+  expect(sent.get('expectedVersion')).toBe('3');
+  expect(mocks.toastError).not.toHaveBeenCalled();
+});
+
+it('drops the waiting Submit with a message when the saved memo still has a signer who cannot approve', async () => {
+  const render = await live(
+    <Page save="saving" version={2} signerBlockers={['Eligible signers']} />,
+  );
+  await confirmSubmit();
+  await render(<Page save="saved" version={3} signerBlockers={['Eligible signers']} />);
+  expect(mocks.submitMemoAction).not.toHaveBeenCalled();
+  expect(mocks.toastError.mock.calls.at(-1)?.[0]).toBe('Not submitted');
+  expect(lastToast()).toContain('still cannot approve');
+  expect(button(document.body, 'Submit for approval')).toBeTruthy();
+});
+
+it('blocks on the signer pill when nothing is being saved', async () => {
+  mounted = await mountForm(<Page save="idle" version={2} signerBlockers={['Eligible signers']} />);
+  expect(document.body.textContent).toContain('Eligible signers');
+  await click(button(document.body, 'Submit for approval'));
+  expect(mocks.submitMemoAction).not.toHaveBeenCalled();
+});
+
+it('keeps a file blocker while Done is saving', async () => {
+  mounted = await mountForm(
+    <Page
+      save="saving"
+      version={2}
+      missing={['Scan running']}
+      signerBlockers={['Eligible signers']}
+    />,
+  );
+  expect(document.body.textContent).toContain('Scan running');
+  expect(document.body.textContent).not.toContain('Eligible signers');
+  await click(button(document.body, 'Submit for approval'));
+  expect(mocks.submitMemoAction).not.toHaveBeenCalled();
+});
+
+it('lists the unsaved pill, file blockers and signer pills together at rest', async () => {
+  mounted = await mountForm(
+    <Page
+      save="idle"
+      reviewNeeded
+      version={2}
+      missing={['Scan running']}
+      signerBlockers={['Eligible signers']}
+    />,
+  );
+  expect(document.body.textContent).toContain(UNSAVED_CHANGES_PILL);
+  expect(document.body.textContent).toContain('Scan running');
+  expect(document.body.textContent).toContain('Eligible signers');
 });

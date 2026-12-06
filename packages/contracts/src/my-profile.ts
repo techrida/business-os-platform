@@ -83,6 +83,43 @@ export type AddKeyKind = z.infer<typeof AddKeyKindSchema>;
 export const AddKeyLinkSchema = z.object({ url: z.url({ protocol: /^https$/ }) });
 export type AddKeyLink = z.infer<typeof AddKeyLinkSchema>;
 
+/**
+ * Body of `POST /v1/me/security/sign-in-check` (X-C06). `notBefore` is epoch seconds: the sign-in counts only when
+ * the ZITADEL session's first factor (password, passkey with user verification, external identity provider) was
+ * checked at or after it. The BFF sends the ID token of the sign-in in x-bos-id-token.
+ */
+export const SignInCheckRequestSchema = z.object({
+  notBefore: z.number().int().positive(),
+});
+export type SignInCheckRequest = z.infer<typeof SignInCheckRequestSchema>;
+
+/**
+ * Why the answer is `rejected` or `unknown`. Logged by the BFF; never shown to a person. `identity_server` (ZITADEL
+ * unreachable or 5xx) is the only `unknown` reason; every other reason comes with `rejected` (R-20).
+ */
+export const SignInCheckReasonSchema = z.enum([
+  'no_id_token',
+  'id_token_invalid',
+  'no_session_id',
+  'session_user_mismatch',
+  'identity_server',
+  'identity_server_refused',
+  'no_first_factor',
+]);
+export type SignInCheckReason = z.infer<typeof SignInCheckReasonSchema>;
+
+/**
+ * Response of `POST /v1/me/security/sign-in-check`. `fresh`: the first factor is recent enough. `stale`: it is not,
+ * and the API has ended that ZITADEL session. `rejected`: the check failed closed (bad or missing token, another
+ * user's session, no readable first factor, ZITADEL refused); the BFF aborts the login and no session is ended.
+ * `unknown`: ZITADEL was unreachable or answered 5xx; the BFF lets the sign-in go ahead.
+ */
+export const SignInCheckSchema = z.object({
+  result: z.enum(['fresh', 'stale', 'rejected', 'unknown']),
+  reason: SignInCheckReasonSchema.optional(),
+});
+export type SignInCheck = z.infer<typeof SignInCheckSchema>;
+
 /** Body of `POST /v1/me/security/password`. ZITADEL checks the current password and the complexity policy. */
 export const ChangeMyPasswordSchema = z.object({
   currentPassword: z.string().min(1).max(200),

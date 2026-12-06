@@ -99,6 +99,7 @@ import {
   type RenderStore,
 } from './invoice-render.sweeper';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { fakeTenantRunner } from '../../../platform/db/test/fake-tenant-runner';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -1264,7 +1265,10 @@ describe('render on commit (S3): the issue enqueues the render, the worker rende
     });
 
     // The worker side: the real processor runs the job it was handed.
-    await new InvoiceRenderProcessor(sweeper).process({ name, data } as unknown as Job);
+    await new InvoiceRenderProcessor(sweeper, fakeTenantRunner().runner).process({
+      name,
+      data,
+    } as unknown as Job);
 
     const link = await service.link(draft.invoiceId);
     expect(link.url.length).toBeGreaterThan(0);
@@ -1281,7 +1285,7 @@ describe('render on commit (S3): the issue enqueues the render, the worker rende
       name: INVOICE_RENDER_ONE_JOB,
       data: { ...scope_(scope), id: inv.invoiceId },
     } as unknown as Job;
-    const processor = new InvoiceRenderProcessor(sweeper);
+    const processor = new InvoiceRenderProcessor(sweeper, fakeTenantRunner().runner);
     await processor.process(job);
     await processor.process(job);
     expect(gotenberg.requests).toHaveLength(1);

@@ -76,6 +76,11 @@ import { PayrollSalariesModule } from './modules/payroll/salaries/payroll-salari
 import { PayrollRunsModule } from './modules/payroll/runs/payroll-runs.module';
 import { PayslipsModule } from './modules/payroll/payslips/payslips.module';
 import { PayrollOutputsModule } from './modules/payroll/outputs/payroll-outputs.module';
+import { CommentsModule } from './modules/comments/comments.module';
+import { ReportsModule } from './modules/reports/reports.module';
+import { SearchModule } from './modules/search/search.module';
+import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
+import { ContractsModule } from './modules/contracts/contracts.module';
 import { AuditHttpModule } from './platform/audit/audit.module';
 import { AuthModule } from './platform/auth/auth.module';
 import { AuthzModule } from './platform/authz/authz.module';
@@ -237,6 +242,12 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     VendorHistoryModule,
     ProcurementReportsModule,
     StockMatchModule,
+    // P7 Commercial (C00): empty until C01, C03, C06, C11 and C14 fill them.
+    CommentsModule,
+    ReportsModule,
+    SearchModule,
+    DocumentTemplatesModule,
+    ContractsModule,
   ],
 })
 export class AppModule {}

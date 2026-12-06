@@ -171,6 +171,10 @@ export const approvalGroupMembers = appSchema.table(
     ...tenancy(),
     groupId: uuid('group_id').notNull(),
     userId: uuid('user_id').notNull(),
+    /** Counts as a member from this instant (inclusive); null: from the start. Migration 0303. */
+    validFrom: tz('valid_from'),
+    /** Stops counting at this instant (exclusive); null: no end. */
+    validTo: tz('valid_to'),
     createdAt: tz('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -198,6 +202,8 @@ export const delegations = appSchema.table(
     startsAt: tz('starts_at').notNull(),
     endsAt: tz('ends_at').notNull(),
     documentType: text('document_type'),
+    /** Why the person stands in (US-131). Rows from before migration 0303 read 'Not recorded'. */
+    reason: text('reason').notNull(),
     createdBy: uuid('created_by').notNull(),
     createdAt: tz('created_at').notNull().defaultNow(),
     revokedAt: tz('revoked_at'),
@@ -219,6 +225,8 @@ export const approvalRequests = appSchema.table(
     snapshot: jsonb('snapshot').notNull(),
     snapshotSha256: bytea('snapshot_sha256').notNull(),
     facts: jsonb('facts').notNull(),
+    /** EligibleSnapshot (@bos/contracts): names eligible per step at submit, for the record only. Null before 0303. */
+    eligibleSnapshot: jsonb('eligible_snapshot'),
     requesterUserId: uuid('requester_user_id').notNull(),
     sodUserIds: uuid('sod_user_ids').array().notNull(),
     status: text('status', { enum: APPROVAL_REQUEST_STATUSES }).notNull(),
