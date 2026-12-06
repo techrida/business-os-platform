@@ -301,3 +301,51 @@ describe('E4 activate needs a join date; suspend, resume and wrong moves', () =>
     ).toMatchObject({ status: 409, code: 'employee_status_invalid' });
   });
 });
+
+describe('E5 an exit dated in the future waits; a past one exits at once; the login is untouched', () => {
+  it('keeps U1 active until the date, exits U2, and leaves both logins alone', async () => {
+    const u1 = (await createStaffUser(appPool, { ...scopeA1, idpOrgId })).userId;
+    const u2 = (await createStaffUser(appPool, { ...scopeA1, idpOrgId })).userId;
+    const row1 = await insertEmployee(scopeA1, {
+      userId: u1,
+      status: 'active',
+      joinDate: '2019-01-01',
+    });
+    const row2 = await insertEmployee(scopeA1, {
+      userId: u2,
+      status: 'active',
+      joinDate: '2019-01-01',
+    });
+
+    const later = await service.recordExit(row1.id, {
+      expectedVersion: row1.version,
+      exitDate: '2099-12-31',
+      exitReason: 'Moving abroad',
+    });
+    expect(later).toMatchObject({ status: 'active', exitDate: '2099-12-31' });
+
+    const past = await service.recordExit(row2.id, {
+      expectedVersion: row2.version,
+      exitDate: '2020-01-31',
+      exitReason: 'Resigned',
+    });
+    expect(past).toMatchObject({ status: 'exited', exitDate: '2020-01-31' });
+
+    const { rows } = await ownerPool.query<{ status: string }>(
+      'SELECT status FROM app.users WHERE id = ANY($1::uuid[]) ORDER BY status',
+      [[u1, u2]],
+    );
+    expect(rows.map((r) => r.status)).toEqual(['active', 'active']);
+
+    const onboarding = await insertEmployee(scopeA1);
+    expect(
+      await refusal(() =>
+        service.recordExit(onboarding.id, {
+          expectedVersion: onboarding.version,
+          exitDate: '2026-12-01',
+          exitReason: 'Never started',
+        }),
+      ),
+    ).toMatchObject({ status: 409, code: 'employee_status_invalid' });
+  });
+});
