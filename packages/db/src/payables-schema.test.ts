@@ -35,6 +35,12 @@ const SQL_TEXT =
   readFileSync(
     new URL('../migrations/0038_discard_procurement_drafts.sql', import.meta.url),
     'utf8',
+  ) +
+  '\n' +
+  // 0537 (P7 unit F04) adds vendor_bill_lines_account_fk to a table of 0035.
+  readFileSync(
+    new URL('../migrations/0537_vendor_bill_line_account_fk.sql', import.meta.url),
+    'utf8',
   );
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
