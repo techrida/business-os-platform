@@ -56,6 +56,7 @@ import { CompanyLogoUpload } from '../_components/company-logo-upload';
 
 import { ContactRowActions } from './contact-row-actions';
 import { CustomerFeedback } from './customer-feedback';
+import { RemindersOptOutSwitch } from './reminders-opt-out-switch';
 import { kybBanner, kybStanding } from './verification-state';
 import styles from './customer.module.css';
 
@@ -622,6 +623,16 @@ export default async function CustomerPage({
                   )
                 }
               />
+              {can.optOutReminders === true && !merged ? (
+                <RemindersOptOutSwitch
+                  customerId={customer.id}
+                  customerVersion={customer.version}
+                  optOut={customer.remindersOptOut ?? false}
+                  reason={customer.remindersOptOutReason ?? null}
+                />
+              ) : customer.remindersOptOut === true ? (
+                <p>{`Automatic reminders are off: ${customer.remindersOptOutReason ?? ''}`}</p>
+              ) : null}
             </TabPanel>
           </div>
           <div className={styles.verification}>
