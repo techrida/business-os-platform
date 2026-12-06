@@ -276,4 +276,14 @@ describe('AlertsService.raise', () => {
     await service.raise(c, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd12b' });
     expect(send.mock.calls[1]?.[1].username).toBe('Acme OS Bot');
   });
+
+  it('the environment webhook works without a keyring', async () => {
+    const a = await newTenant();
+    const error = vi.spyOn(Logger.prototype, 'error');
+    const { service } = build({ BOS_ALERTS_DISCORD_WEBHOOK_URL: ENV_WEBHOOK });
+    expect(await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd13' })).toEqual({
+      sent: true,
+    });
+    expect(error.mock.calls.map((call) => String(call[0])).join('\n')).not.toContain('FIELD_ENC_KEYS');
+  });
 });
