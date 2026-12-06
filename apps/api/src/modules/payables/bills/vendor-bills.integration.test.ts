@@ -1541,6 +1541,12 @@ describe('purchase order pickers', () => {
 
     const found = await pickers.billable({ q: number, limit: 200 });
     expect(ids(found)).toContain(target.id);
+    // The search runs before the limit: a page of one still finds an order whose number matches.
+    expect(
+      (await pickers.billable({ q: number, limit: 1 })).every((r) =>
+        r.number.toLowerCase().includes(number.toLowerCase()),
+      ),
+    ).toBe(true);
     for (const r of found) expect(r.number.toLowerCase()).toContain(number.toLowerCase());
     expect(await pickers.billable({ q: 'ZZ-NO-SUCH', limit: 200 })).toEqual([]);
   });

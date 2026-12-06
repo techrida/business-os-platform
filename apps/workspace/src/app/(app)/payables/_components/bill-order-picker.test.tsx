@@ -126,4 +126,41 @@ describe('the purchase order picker of a new bill', () => {
     await click(option ?? null);
     expect(router.push).toHaveBeenCalledWith(`/payables/bills/new?po=${PO_EVEREST}`);
   });
+
+  it('drops the last vendor's search results when another vendor is chosen', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(Response.json({ orders: [{ id: PO_HIMAL, label: 'PO-2080-0001 · Issued' }] })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    mounted = await mountForm(
+      <BillEntryForm
+        idempotencyKey="key"
+        orderLines={[]}
+        taxCodes={[]}
+        withholdingCodes={[]}
+        cancelHref="/payables/bills"
+        reloadHref="/payables/bills/new"
+        entry={{
+          vendors: [
+            { id: HIMAL, name: 'Himal Traders', description: 'PAN 111111111' },
+            { id: EVEREST, name: 'Everest Supplies', description: 'PAN 222222222' },
+          ],
+          orders: [],
+          searchOrders: true,
+        }}
+      />,
+    );
+    const { container } = mounted;
+    await pickByTyping(container, 'vendorPartyId', 'himal', 'Himal Traders');
+    await fill(pickBox(container, 'orderPicker'), '2080');
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, PICK_SEARCH_DELAY_MS + 50));
+    });
+    expect(listedOptions().some((o) => o.startsWith('PO-2080-0001'))).toBe(true);
+
+    // Another vendor, the same typed number: until Everest's own answer arrives, Himal's order is not offered.
+    await pickByTyping(container, 'vendorPartyId', 'everest', 'Everest Supplies');
+    await fill(pickBox(container, 'orderPicker'), '2080');
+    expect(listedOptions().some((o) => o.startsWith('PO-2080-0001'))).toBe(false);
+  });
 });
