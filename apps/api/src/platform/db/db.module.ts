@@ -16,9 +16,12 @@ import type { Pool } from 'pg';
 import { CoreConfig } from '../config/config';
 import { MetricsService } from '../obs/metrics.service';
 import { type Actor, type TxOptions, type TxScope, systemActor, withTx } from './tx';
+import { SYSTEM_DB, SYSTEM_POOL, type SystemDb } from './system-db';
 import {
   TenantScopeMissingError,
   resolveTenantScope,
+  runUnscoped,
+  runWithTenantScope,
   scopedBeginSql,
 } from './tenant-scope';
 import { configureTx, setTxObserver } from './tx-settings';
@@ -134,6 +137,19 @@ export class PoolLifecycle implements OnModuleInit, OnApplicationShutdown {
   }
 }
 
+/** Closes the system pool on shutdown, when it is a pool of its own (not the PG_POOL fallback). No warm-up. */
+@Injectable()
+export class SystemPoolLifecycle implements OnApplicationShutdown {
+  constructor(
+    @Inject(SYSTEM_POOL) private readonly systemPool: Pool,
+    @Inject(PG_POOL) private readonly pool: Pool,
+  ) {}
+
+  async onApplicationShutdown(): Promise<void> {
+    if (this.systemPool !== this.pool) await this.systemPool.end();
+  }
+}
+
 /** Every job payload carries these two fields. */
 export interface TenantJobData {
   tenantId: string;
@@ -156,7 +172,10 @@ export interface TenantSweepResult {
 export class TenantRunner {
   private readonly logger = new Logger(TenantRunner.name);
 
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Optional() @Inject(SYSTEM_DB) private readonly systemDb?: SystemDb,
+  ) {}
 
   /** One job's work for one tenant. */
   runInTenant<T>(
@@ -165,7 +184,7 @@ export class TenantRunner {
     fn: (tx: DbTransaction) => Promise<T>,
     options?: TxOptions,
   ): Promise<T> {
-    return withTx(this.db, scope, actor, fn, options);
+    return runWithTenantScope(scope.tenantId, () => withTx(this.db, scope, actor, fn, options));
   }
 
   /** A sweep: calls `fn` once per tenant, with that tenant's default legal entity and a system actor named `job`. */
@@ -175,14 +194,20 @@ export class TenantRunner {
   ): Promise<TenantSweepResult> {
     // Cross-tenant on purpose: the work list is every tenant's default entity, read outside any tenant's
     // transaction. Each tenant's work then runs in its own transaction through runInTenant.
-    const rows = await this.db
-      .select({
-        tenantId: organizations.tenantId,
-        organizationId: organizations.id,
-      })
-      .from(organizations)
-      .where(eq(organizations.isDefault, true))
-      .orderBy(asc(organizations.tenantId));
+    // Through SYSTEM_DB (bos_system skips row-level security). Unscoped, so the DB fallback is not handed the
+    // tenant of an outer scope.
+    const rows = await runUnscoped(
+      'forEachTenant work list',
+      async () =>
+        await (this.systemDb ?? this.db)
+          .select({
+            tenantId: organizations.tenantId,
+            organizationId: organizations.id,
+          })
+          .from(organizations)
+          .where(eq(organizations.isDefault, true))
+          .orderBy(asc(organizations.tenantId)),
+    );
 
     let tenants = 0;
     const failed: { tenantId: string; message: string }[] = [];
@@ -242,10 +267,39 @@ export class TenantRunner {
       inject: [PG_POOL],
       useFactory: (pool: Pool): Db => drizzle({ client: tenantScopedPool(pool) }),
     },
+    {
+      provide: SYSTEM_POOL,
+      inject: [CoreConfig, PG_POOL],
+      useFactory: (config: CoreConfig, appPool: Pool): Pool => {
+        if (config.DATABASE_SYSTEM_URL) {
+          const { pool } = createDb(config.DATABASE_SYSTEM_URL, {
+            ...runtimePoolOptions(config.DB_POOL_STATEMENT_TIMEOUT_MS),
+            max: 2,
+            min: 0,
+          });
+          pool.on('error', (error) =>
+            new Logger('PgPool').error(`idle client error: ${error.message}`),
+          );
+          guardClientErrors(pool);
+          return pool;
+        }
+        if (config.NODE_ENV === 'production') throw new Error('DATABASE_SYSTEM_URL is not set');
+        // Tests and a host-run dev API: the system reads run as bos_app with no tenant, today's behaviour, and
+        // read no rows once a table has a policy (X-T06 sets the key in every harness).
+        return appPool;
+      },
+    },
+    {
+      provide: SYSTEM_DB,
+      inject: [SYSTEM_POOL],
+      // Not wrapped by tenantScopedPool: these reads are cross-tenant on purpose.
+      useFactory: (pool: Pool): SystemDb => drizzle({ client: pool }),
+    },
+    SystemPoolLifecycle,
     PoolLifecycle,
     DbMetrics,
     TenantRunner,
   ],
-  exports: [PG_POOL, DB, TenantRunner],
+  exports: [PG_POOL, DB, SYSTEM_DB, TenantRunner],
 })
 export class DbModule {}
