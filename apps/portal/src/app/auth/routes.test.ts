@@ -40,18 +40,36 @@ const { ApiError } = vi.hoisted(() => ({
 /** The request's cookies, as `cookies().get()` sees them. Reset per test. */
 let requestCookies = new Map<string, string>();
 
-const { LoginBindingError, LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } =
-  vi.hoisted(() => ({
-    LoginBindingError: class extends Error {},
-    LoginRetryLaterError: class extends Error {},
-    LoginStateExpiredError: class extends Error {},
-    StaleSignInError: class extends Error {},
-  }));
-
-vi.mock('@/lib/oidc', () => ({
+const {
+  IdleSignInError,
   LoginBindingError,
   LoginRetryLaterError,
   LoginStateExpiredError,
+  SignInRejectedError,
+  StaleSignInError,
+} = vi.hoisted(() => ({
+  IdleSignInError: class extends Error {
+    constructor(readonly location: string) {
+      super('idle');
+    }
+  },
+  LoginBindingError: class extends Error {},
+  LoginRetryLaterError: class extends Error {},
+  LoginStateExpiredError: class extends Error {},
+  SignInRejectedError: class extends Error {
+    constructor(readonly reason: string) {
+      super('rejected');
+    }
+  },
+  StaleSignInError: class extends Error {},
+}));
+
+vi.mock('@/lib/oidc', () => ({
+  IdleSignInError,
+  LoginBindingError,
+  LoginRetryLaterError,
+  LoginStateExpiredError,
+  SignInRejectedError,
   StaleSignInError,
   // Pinned to the literal here and in oidc.test.ts, so a renamed constant fails one of them.
   LOGIN_COOKIE: '__Host-bos_portal_login',
