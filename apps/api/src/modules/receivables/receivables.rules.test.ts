@@ -428,6 +428,16 @@ describe('aging groups', () => {
       [null, false, 0],
     ]);
   });
+  it('marks a row on hold when any of its items is', () => {
+    const report = agingReport(
+      [item(a, '10.00'), item(a, '20.00', { hasOpenHold: true }), item(b, '5.00')],
+      '2026-11-09',
+    );
+    expect(report.rows.map((r) => [r.customerName, r.hasOpenHold])).toEqual([
+      ['A', true],
+      ['B', false],
+    ]);
+  });
 });
 
 describe.each(['UTC', 'Asia/Kathmandu', 'America/New_York'])(
