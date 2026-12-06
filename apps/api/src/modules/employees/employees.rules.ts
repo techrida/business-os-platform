@@ -38,12 +38,13 @@ export function displayNameOf(row: { legalName: string; preferredName: string | 
 }
 
 /**
- * The value as typed (trimmed) and its last four, ignoring spaces and hyphens. 400 under 5 letters or digits: the
- * last four would be the whole number, shown without step-up and kept in the audit trail.
+ * The value as typed (trimmed) and its last four letters or digits; every other character (spaces, hyphens,
+ * punctuation, invisible formatting) is ignored. 400 under 5 letters or digits: the last four would be the whole
+ * number, shown without step-up and kept in the audit trail.
  */
 export function identifierLast4(raw: string): { value: string; last4: string } {
   const value = raw.trim();
-  const compact = value.replace(/[\s-]+/g, '').toUpperCase();
+  const compact = value.replace(/[^\p{L}\p{N}]+/gu, '').toUpperCase();
   if (compact.length < 5) {
     throw new BadRequestException({
       code: 'bad_request',
