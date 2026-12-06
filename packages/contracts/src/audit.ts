@@ -2,7 +2,7 @@
 // Serves the NFR "the audit trail is tamper-evident": hashes are exposed so a verifier can recompute them.
 import { z } from 'zod';
 
-export const AUDIT_ACTOR_KINDS = ['user', 'system', 'zitadel', 'seed'] as const;
+export const AUDIT_ACTOR_KINDS = ['user', 'system', 'zitadel', 'seed', 'machine'] as const;
 export const AuditActorKindSchema = z.enum(AUDIT_ACTOR_KINDS);
 
 const hex = z.string().regex(/^[0-9a-f]+$/);
