@@ -173,7 +173,15 @@ drill_compose() {
 }
 
 # Empties the drill volume (as restore-drill.sh does). Only pgdata-drill is touched.
+# Empties the volume only when a successful listing shows no container mounting it.
 wipe_drill_volume() {
+  local volume holders
+  volume=$(compose config --format json | node_json -e 'const c = JSON.parse(require("fs").readFileSync(0, "utf8")); const v = c.volumes && c.volumes["pgdata-drill"]; if (!v || typeof v.name !== "string" || v.name === "") process.exit(1); console.log(v.name);') || return 1
+  holders=$(docker ps -aq --filter "volume=$volume") || return 1
+  if [[ -n "$holders" ]]; then
+    log "a container still mounts the pgdata-drill volume; it is left as it is"
+    return 1
+  fi
   compose run --rm -T restore-drill -c 'find /var/lib/postgresql/data -mindepth 1 -delete' >&2
 }
 
@@ -319,8 +327,8 @@ compose ps --status running --services | grep -qx postgres || {
   exit 1
 }
 # One drill per host: the container names and the pgdata-drill volume are shared by every run.
-# The lock path is fixed (not TMPDIR), so every run on the host takes the same lock.
-exec 9>/tmp/bos-upgrade-drill.lock
+# The lock path is fixed (not TMPDIR), so every run on the host takes the same lock. Opened for append, never truncated.
+exec 9>>/tmp/bos-upgrade-drill.lock
 flock -n 9 || { log "another upgrade drill holds the lock /tmp/bos-upgrade-drill.lock"; exit 1; }
 names=$(docker ps -a --format '{{.Names}}')
 if grep -q '^bos-upgrade-drill-' <<<"$names"; then
@@ -619,14 +627,14 @@ SELECT schemaname, viewname, md5(definition) FROM pg_views WHERE schemaname IN (
 SELECT n.nspname, c.relname, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
        a.privilege_type, a.is_grantable
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
- CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END, c.relowner))) a
+ CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault((CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)::"char", c.relowner))) a
  WHERE n.nspname IN ('app', 'audit', 'ops')
  ORDER BY 1, 2, 3, 4, 5;
 \echo ## routine-grants
 SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid),
        CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END, a.privilege_type, a.is_grantable
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
- CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+ CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f'::"char", p.proowner))) a
  WHERE n.nspname IN ('app', 'audit', 'ops')
  ORDER BY 1, 2, 3, 4, 5, 6;
 \echo ## row-security
@@ -957,7 +965,7 @@ sink_check() {
   log "the live outbox never had the canary"
   messages=$(docker exec bos-upgrade-drill-sink wget -qO- http://127.0.0.1:8025/api/v1/messages)
   local total
-  total=$(node_json -e 'const b = JSON.parse(require("fs").readFileSync(0, "utf8")); if (!Number.isInteger(b.total) || !Array.isArray(b.messages)) process.exit(1); console.log(b.total);' <<<"$messages") || {
+  total=$(node_json -e 'const b = JSON.parse(require("fs").readFileSync(0, "utf8")); if (!Number.isSafeInteger(b.total) || b.total < 0 || !Array.isArray(b.messages)) process.exit(1); console.log(b.total);' <<<"$messages") || {
     log "the sink did not answer with its message list"
     exit 1
   }
