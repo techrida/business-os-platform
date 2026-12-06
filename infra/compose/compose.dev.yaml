@@ -24,6 +24,10 @@ services:
       API_UPSTREAM: ${API_UPSTREAM:-host.docker.internal:3001}
       # The portal's `next dev` runs on 3002 (apps/portal/package.json).
       PORTAL_UPSTREAM: ${PORTAL_UPSTREAM:-host.docker.internal:3002}
+      # Local runs and e2e sign in many times from one address: limits far above what a person can send.
+      CADDY_LOGIN_RATE_EVENTS: ${CADDY_LOGIN_RATE_EVENTS:-100000}
+      CADDY_HOOKS_RATE_EVENTS: ${CADDY_HOOKS_RATE_EVENTS:-100000}
+      CADDY_PUBLIC_RATE_EVENTS: ${CADDY_PUBLIC_RATE_EVENTS:-100000}
     extra_hosts:
       - 'host.docker.internal:host-gateway'
 

@@ -28,6 +28,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { ensureCaddyImage } from './caddy-image.mjs';
+
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const composeDir = new URL('../../infra/compose/', import.meta.url);
 
@@ -524,6 +526,7 @@ test(
     const caddyDir = join(repo, 'infra/caddy');
     const mount = (file, target) => ['-v', `${join(caddyDir, file)}:${target}:ro`];
     try {
+      ensureCaddyImage(svc(base, 'caddy').image);
       const run = spawnSync(
         'docker',
         [
@@ -708,6 +711,10 @@ const SECRET_KEYS = [
   'PGBACKREST_REPO1_CIPHER_PASS',
   'RESTIC_PASSWORD',
   'VALKEY_PASSWORD',
+  'VALKEY_API_PASSWORD',
+  'VALKEY_WORKER_PASSWORD',
+  'VALKEY_WORKSPACE_PASSWORD',
+  'VALKEY_PORTAL_PASSWORD',
   'ZITADEL_MASTERKEY',
   'ZITADEL_ADMIN_PASSWORD',
   'ZITADEL_LOGIN_COOKIE_SECRET',

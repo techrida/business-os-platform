@@ -76,6 +76,11 @@ import { PayrollSalariesModule } from './modules/payroll/salaries/payroll-salari
 import { PayrollRunsModule } from './modules/payroll/runs/payroll-runs.module';
 import { PayslipsModule } from './modules/payroll/payslips/payslips.module';
 import { PayrollOutputsModule } from './modules/payroll/outputs/payroll-outputs.module';
+import { CommentsModule } from './modules/comments/comments.module';
+import { ReportsModule } from './modules/reports/reports.module';
+import { SearchModule } from './modules/search/search.module';
+import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
+import { ContractsModule } from './modules/contracts/contracts.module';
 import { AuditHttpModule } from './platform/audit/audit.module';
 import { AuthModule } from './platform/auth/auth.module';
 import { AuthzModule } from './platform/authz/authz.module';
@@ -99,6 +104,15 @@ import { AttendanceModule } from './modules/attendance/attendance.module';
 import { PerformanceModule } from './modules/performance/performance.module';
 import { PayrollInputsModule } from './modules/payroll-inputs/payroll-inputs.module';
 import { PeopleRetentionModule } from './modules/people-retention/people-retention.module';
+import { CatalogueModule } from './modules/catalogue/catalogue.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
+import { StockMatchModule } from './modules/payables/bills/stock-match/stock-match.module';
+import { PortalVendorAcknowledgementModule } from './modules/portal-vendor/acknowledgement/portal-vendor-acknowledgement.module';
+import { PortalVendorDeliveryNoticesModule } from './modules/portal-vendor/delivery-notices/portal-vendor-delivery-notices.module';
+import { PoAcknowledgementModule } from './modules/procurement/orders/acknowledgement/po-acknowledgement.module';
+import { ProcurementReportsModule } from './modules/procurement/reports/procurement-reports.module';
+import { RfqComparisonModule } from './modules/procurement/sourcing/comparison/rfq-comparison.module';
+import { VendorHistoryModule } from './modules/vendors/history/vendor-history.module';
 
 /**
  * The HTTP API. Import order matters in one place: TenancyModule comes before ObsModule because
@@ -218,6 +232,22 @@ import { PeopleRetentionModule } from './modules/people-retention/people-retenti
     PayrollRunsModule,
     PayslipsModule,
     PayrollOutputsModule,
+    // P7 Supply (S00): empty until each Supply unit fills its module.
+    InventoryModule,
+    CatalogueModule,
+    RfqComparisonModule,
+    PoAcknowledgementModule,
+    PortalVendorAcknowledgementModule,
+    PortalVendorDeliveryNoticesModule,
+    VendorHistoryModule,
+    ProcurementReportsModule,
+    StockMatchModule,
+    // P7 Commercial (C00): empty until C01, C03, C06, C11 and C14 fill them.
+    CommentsModule,
+    ReportsModule,
+    SearchModule,
+    DocumentTemplatesModule,
+    ContractsModule,
   ],
 })
 export class AppModule {}

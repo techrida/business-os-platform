@@ -7,6 +7,7 @@ import {
   type PaymentStatus,
   pageWindow,
   ROWS_OPTIONS,
+  type Permission,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
 import { Icon } from '@/components/ui/icon';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, Td, Th } from '@/components/ui/table';
 import {
@@ -118,6 +119,8 @@ export default async function PaymentsPage({
   const filter: PaymentPageFilter = { status: multi.status, method: multi.method, q };
   const here = hrefWith('/payments', raw, { page: state.page > 1 ? state.page : undefined });
   const session = await requireStaffSession(here);
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
   const numberSystemsRead = getNumberSystems();
 
   let items: PaymentListItem[] | null = null;
@@ -162,18 +165,22 @@ export default async function PaymentsPage({
 
   const numberSystems = await numberSystemsRead;
   return (
-    <Page>
-      <PageHeader
-        title="Payments"
-        description="Review customer payments and allocate verified receipts to invoices."
-        actions={
-          mayRecord ? (
-            <LinkButton href="/payments/new">
-              <span aria-hidden="true">＋</span> Record payment
-            </LinkButton>
-          ) : null
-        }
-      />
+    <HubLayout
+      entryId="core.payments"
+      title="Payments"
+      activeHref="/payments"
+      can={can}
+      actions={
+        mayRecord ? (
+          <LinkButton href="/payments/new">
+            <span aria-hidden="true">＋</span> Record payment
+          </LinkButton>
+        ) : null
+      }
+    >
+      <HubDescription>
+        Review customer payments and allocate verified receipts to invoices.
+      </HubDescription>
 
       {summary !== null && (
         <section aria-label="Payment summary" className={layout.stats}>
@@ -272,6 +279,6 @@ export default async function PaymentsPage({
           />
         </div>
       ) : null}
-    </Page>
+    </HubLayout>
   );
 }

@@ -24,11 +24,12 @@ test('the customer list loads and searches', async ({ browser, baseURL }) => {
     const founder = await signInAs(browser, appBase, 'founder');
     opened.push(founder);
 
-    await test.step('the CRM group lists Customers and Verification', async () => {
+    await test.step('the CRM group lists Customers, and Verification is a tab', async () => {
       await founder.page.goto('/');
       const nav = founder.page.getByRole('navigation', { name: 'Main' });
+      await nav.getByRole('button', { name: 'CRM' }).click();
       await expect(nav.getByRole('link', { name: 'Customers' })).toBeVisible();
-      await expect(nav.getByRole('link', { name: 'Verification' })).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Verification' })).toHaveCount(0);
     });
 
     await test.step('the list shows a table or an empty state, and the search keeps its text', async () => {
