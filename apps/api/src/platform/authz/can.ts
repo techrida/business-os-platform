@@ -113,6 +113,7 @@ function inScope(
  * 1. Status. Only `active` passes. `invited` is treated as inactive in P1: an invited user has not
  *    finished sign-up (no password or MFA yet), so a token for them should not act. Any other
  *    status string, including one this code does not know, also denies.
+ * 1b. Machine (an API client): the grant is the api_clients row's key list, scope all; role grants are never read.
  * 2. Grant. No grant for `action` is `no_permission`. So is `assigned` on a permission without assignee
  *    reach (any write, and every read that no assignment can hand over): it grants nothing there.
  * 3. No `r`: a route-level check, and the grant alone decides.
@@ -127,7 +128,12 @@ function inScope(
 export function can(p: Principal, action: Permission, r?: ResourceRef): Decision {
   if (p.status !== 'active') return DENY_INACTIVE;
 
-  const scope = p.grants.get(action);
+  const scope =
+    p.machine === undefined
+      ? p.grants.get(action)
+      : p.machine.permissionKeys.includes(action)
+        ? 'all'
+        : undefined;
   if (scope === undefined) return DENY_NO_PERMISSION;
 
   const allow = ALLOW.get(scope);

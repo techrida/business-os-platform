@@ -44,7 +44,7 @@ let service: BudgetsService;
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
   f = await createProjectsFixture({ db: drizzle({ client: appPool }), ownerPool });
   // First: the fixture's seedApprovedBaseline would otherwise make an empty project_budget workflow on first use.
   await f.publishWorkflow(

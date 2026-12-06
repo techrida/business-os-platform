@@ -79,13 +79,22 @@ it('creates valid scoped data, resumes without duplicates and cleans only the pe
     [staff.finance]: 2,
     [staff.founder]: 2,
   });
-  expect(
-    (
-      await pool.query<{ ok: boolean }>(`SELECT ok FROM audit.verify_chain($1,current_date)`, [
-        scope.tenantId,
-      ])
-    ).rows[0]?.ok,
-  ).toBe(true);
+  // audit.verify_chain checks bos.tenant_id against its argument for every caller (X-T06, R-08).
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query("SELECT set_config('bos.tenant_id', $1, true)", [scope.tenantId]);
+    const v = await c.query<{ ok: boolean }>(`SELECT ok FROM audit.verify_chain($1,current_date)`, [
+      scope.tenantId,
+    ]);
+    await c.query('COMMIT');
+    expect(v.rows[0]?.ok).toBe(true);
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  } finally {
+    c.release();
+  }
   expect(first.ids.leads).toHaveLength(3);
   expect(first.ids.activities).toHaveLength(6);
   expect(first.ids.invoices).toHaveLength(4);

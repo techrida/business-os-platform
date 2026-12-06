@@ -49,6 +49,8 @@ let owner: Pool;
 let app: Pool;
 /** A bos_app connection that only reads pg_stat_activity, so it never waits behind the writers it watches. */
 let watcher: Pool;
+/** bos_app itself, for the tests that prove row-level security (the bypass role would skip it). */
+let rlsApp: Pool;
 
 interface Scope {
   tenantId: string;
@@ -376,15 +378,21 @@ beforeAll(async () => {
     ['bos.correlation_id', 'gl-test-0001'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    // Role settings are not inherited: the bypass test role (X-T06) needs the same test actor.
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
-  watcher = new Pool({ connectionString: testDb.appUrl, max: 1 });
+  app = new Pool({ connectionString: testDb.appBypassUrl, max: 2 });
+  watcher = new Pool({ connectionString: testDb.appBypassUrl, max: 1 });
+  rlsApp = new Pool({ connectionString: testDb.appUrl, max: 1 });
 });
 
 afterAll(async () => {
   await watcher?.end();
+  await rlsApp?.end();
   await app?.end();
   await owner?.end();
   await testDb?.drop();
@@ -426,7 +434,7 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     const journal = await post(scopeA, [dr(a, '100.00'), cr(b, '100.00')]);
     const scopeB = await newScope();
     const count = (scope: Scope) =>
-      inTx(app, scope, async (c) => {
+      inTx(rlsApp, scope, async (c) => {
         const { rows } = await c.query<{ n: number }>(
           'SELECT count(*)::int AS n FROM app.journals WHERE id = $1',
           [journal],

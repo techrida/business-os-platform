@@ -77,7 +77,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 5 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 5 });
   db = drizzle({ client: appPool });
   // The same handle as the system reader: this test runs without a tenant policy on app.outbox.
   store = new SqlBounceStore(db, db);

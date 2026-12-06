@@ -1,3 +1,4 @@
+import { amountInWords } from '@bos/locale';
 import { describe, expect, it } from 'vitest';
 
 import { renderPurchaseOrderHtml } from './purchase-order-html';
@@ -35,6 +36,9 @@ const sample = (over: Partial<PurchaseOrderRenderView> = {}): PurchaseOrderRende
     ],
     totals: { subtotal: '1880000.00', taxAmount: '244400.00', total: '2124400.00' },
     taxSummary: [{ code: 'VAT13', base: '1880000.00', tax: '244400.00' }],
+    termsText: null,
+    buyerContact: { phones: [], email: null },
+    signatory: { name: null, title: null },
     ...over,
   });
 
@@ -241,5 +245,33 @@ describe('renderPurchaseOrderHtml', () => {
       expect(html).toBe(renderPurchaseOrderHtml(sample()));
       expect(html).not.toContain('<img');
     });
+  });
+
+  it('prints the amount in words under the totals', () => {
+    const html = renderPurchaseOrderHtml(sample());
+    expect(html).toContain('Amount in words:');
+    expect(html).toContain(amountInWords('2124400.00', 'NPR', 'south_asian'));
+  });
+
+  it('prints the terms block only when there are terms, escaped and with line breaks kept', () => {
+    const html = renderPurchaseOrderHtml(sample({ termsText: 'Line one\n<b>two</b>' }));
+    expect(html).toContain('<h2>Terms and conditions</h2>');
+    expect(html).toContain('&lt;b&gt;two&lt;/b&gt;');
+    expect(html).toContain('class="terms-text"');
+    expect(renderPurchaseOrderHtml(sample())).not.toContain('Terms and conditions');
+  });
+
+  it('prints the buyer phone and email and a signature block', () => {
+    const html = renderPurchaseOrderHtml(
+      sample({
+        buyerContact: { phones: ['+977 1-4123456'], email: 'buy@techrida.com' },
+        signatory: { name: 'Sita Sharma', title: null },
+      }),
+    );
+    expect(html).toContain('Phone +977 1-4123456');
+    expect(html).toContain('Email buy@techrida.com');
+    expect(html).toContain('For Techrida Pvt. Ltd.');
+    expect(html).toContain('Sita Sharma');
+    expect(html).toContain('Authorised signatory');
   });
 });
