@@ -180,5 +180,14 @@ describe('item categories', () => {
         ),
       ),
     ).toEqual({ status: 409, code: 'invalid_transition' });
+
+    // The edit form resends the unchanged parent; a rename of a deep category must still pass.
+    const [deep] = (await categories.list({})).filter((c) => c.id === deepest);
+    const renamed = await categories.update(
+      deepest,
+      { name: 'Deep renamed', parentId: deep!.parentId, expectedVersion: deep!.version },
+      randomUUID(),
+    );
+    expect(renamed).toMatchObject({ name: 'Deep renamed', parentId: deep!.parentId });
   });
 });
