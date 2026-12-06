@@ -1,0 +1,37 @@
+// AlertsStore against a real Valkey (testcontainers).
+// Run with: pnpm --filter @bos/api exec vitest run src/platform/alerts/alerts.store.integration.test.ts
+import { randomUUID } from 'node:crypto';
+
+import { Redis } from 'ioredis';
+import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import type { CoreConfig } from '../config/config';
+import { AlertsStore } from './alerts.store';
+
+describe('AlertsStore against a real Valkey', () => {
+  let container: StartedTestContainer;
+  let url: string;
+  let store: AlertsStore;
+
+  beforeAll(async () => {
+    container = await new GenericContainer('valkey/valkey:9.1-alpine')
+      .withExposedPorts(6379)
+      .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
+      .start();
+    url = `redis://${container.getHost()}:${container.getMappedPort(6379)}`;
+    store = new AlertsStore({ VALKEY_URL: url } as unknown as CoreConfig);
+  }, 120_000);
+
+  afterAll(async () => {
+    store?.onApplicationShutdown();
+    await container?.stop();
+  });
+
+  it('claims an occurrence once per tenant', async () => {
+    const [a, b] = [randomUUID(), randomUUID()];
+    expect(await store.claimOccurrence(a, 'k')).toBe(true);
+    expect(await store.claimOccurrence(a, 'k')).toBe(false);
+    expect(await store.claimOccurrence(b, 'k')).toBe(true);
+  });
+});
