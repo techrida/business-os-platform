@@ -605,3 +605,25 @@ describe('no rule becomes one exception', () => {
     expect(x?.resolvedAt).not.toBeNull();
   });
 });
+
+describe('replay posts once', () => {
+  it('a second postOne and a parallel postOne write no second journal', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES);
+    const eventId = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, eventId)).toBe('posted');
+    expect(await poster.postOne(w.scope, eventId)).toBe('skipped');
+    expect(
+      await Promise.all([poster.postOne(w.scope, eventId), poster.postOne(w.scope, eventId)]),
+    ).toEqual(['skipped', 'skipped']);
+    expect(await journalsOf(w, eventId)).toHaveLength(1);
+
+    const fresh = await recordV2(w, testEvent(w));
+    const results = await Promise.all([
+      poster.postOne(w.scope, fresh),
+      poster.postOne(w.scope, fresh),
+    ]);
+    expect([...results].sort()).toEqual(['posted', 'skipped']);
+    expect(await journalsOf(w, fresh)).toHaveLength(1);
+  });
+});
