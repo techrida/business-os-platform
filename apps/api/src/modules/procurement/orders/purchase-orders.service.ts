@@ -16,6 +16,7 @@
 import {
   WorkflowSpecSchema,
   canTransitionPo,
+  type PoRemainingValue,
   type PoStatus,
   type VendorEmailNotice,
 } from '@bos/contracts';
@@ -42,6 +43,7 @@ import { withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type TxScope, READ_ONLY } from '../../../platform/db/tx';
 import { searchPage } from '../../../platform/list';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { BILLABLE_PO_STATUSES } from '../../payables/bills/vendor-bill.rules';
@@ -77,7 +79,9 @@ import {
   PO_AUDIT_ENTITY,
   amendLines,
   amendmentApprovalReasons,
+  remainingValue,
   shortCloseCancelled,
+  termsOrNull,
   vendorChangeRefusal,
   versionTotals,
   type AmendPurchaseOrderBody,
@@ -152,6 +156,17 @@ export interface PurchaseOrderDto {
   currentVersion: number;
   issuedAt: string | null;
   closedReason: string | null;
+  /** Terms and conditions; for a draft with none, the default setting it would be issued with. */
+  termsText: string | null;
+  /** The cancelled order this one replaces (cancel-and-recreate); null otherwise. */
+  replacesPoId: string | null;
+  /** Detail only: the number of the order it replaces. */
+  replacesPoNumber?: string | null;
+  /** Detail only: the order that replaced this one, newest first if several. */
+  replacedByPoId?: string | null;
+  replacedByPoNumber?: string | null;
+  /** Detail only: what is still to be received. */
+  remaining?: PoRemainingValue;
   version: number;
   /** Set on a draft whose change of vendor waits for approval: it cannot be issued until that is decided. */
   pendingVendorChange?: { approvalRequestId: string; vendorId: string; total: string } | null;
@@ -174,7 +189,7 @@ export interface PurchaseOrderDto {
 }
 
 /** A row of the list: the detail without its lines, and always with the vendor's name. */
-export type PurchaseOrderListItemDto = Omit<PurchaseOrderDto, 'lines' | 'vendorName'> & {
+export type PurchaseOrderListItemDto = Omit<PurchaseOrderDto, 'lines' | 'vendorName' | 'termsText'> & {
   vendorName: string;
 };
 
@@ -233,6 +248,8 @@ const toDto = (po: PoRow, lines: readonly PoLineRow[]): PurchaseOrderDto => ({
   currentVersion: po.currentVersion,
   issuedAt: po.issuedAt?.toISOString() ?? null,
   closedReason: po.closedReason,
+  termsText: po.termsText,
+  replacesPoId: po.replacesPoId,
   version: po.version,
   lines: lines.map(toLineDto),
 });
@@ -301,7 +318,16 @@ export class PurchaseOrdersService {
     private readonly numbering: NumberingService = new NumberingService(),
     // Last and optional: a hand-built service (the tests) emails no vendor.
     @Optional() private readonly vendorNotices?: VendorNoticesService,
+    /** Reads the default terms of a new order; absent (hand-built tests), a draft has no default terms. */
+    @Optional() private readonly settings?: SettingsService,
   ) {}
+
+  /** procurement.po_default_terms as stored terms (null when empty or when the service has no settings). */
+  private async defaultTerms(scope: TxScope): Promise<string | null> {
+    if (this.settings === undefined) return null;
+    const value = await this.settings.get(scope, 'procurement.po_default_terms');
+    return termsOrNull(typeof value === 'string' ? value : null);
+  }
 
   // ------------------------------------------------------------------------------------------------- reads
 
@@ -363,7 +389,7 @@ export class PurchaseOrdersService {
         });
         return {
           rows: page.rows.map((r) => {
-            const { lines: _lines, ...dto } = toDto(r.po, []);
+            const { lines: _lines, termsText: _terms, ...dto } = toDto(r.po, []);
             return { ...dto, vendorName: r.vendorName };
           }),
           total: page.total,
@@ -430,8 +456,44 @@ export class PurchaseOrdersService {
                 }),
               )
             : undefined;
+        const received = await receivedOf(tx, scope, id);
+        const source = proposed !== undefined ? proposed : lines;
+        const remaining = remainingValue(
+          row.po.currency,
+          source.map((l) => ({
+            orderedQuantity: l.orderedQuantity,
+            cancelledQuantity: l.cancelledQuantity,
+            lineTotal: l.lineTotal,
+            receivedQuantity: received.confirmed.get(l.id) ?? '0',
+          })),
+        );
+        const replacesPoId = row.po.replacesPoId;
+        const replaces =
+          replacesPoId === null
+            ? undefined
+            : (
+                await tx
+                  .select({ number: purchaseOrders.number })
+                  .from(purchaseOrders)
+                  .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.id, replacesPoId)))
+              )[0];
+        const [replacedBy] = await tx
+          .select({ id: purchaseOrders.id, number: purchaseOrders.number })
+          .from(purchaseOrders)
+          .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.replacesPoId, id)))
+          .orderBy(desc(purchaseOrders.createdAt), desc(purchaseOrders.id))
+          .limit(1);
+        const termsText =
+          row.po.status === 'draft' && row.po.termsText === null
+            ? await this.defaultTerms(scope)
+            : row.po.termsText;
         return {
           ...toDto(row.po, lines),
+          termsText,
+          replacesPoNumber: replaces?.number ?? null,
+          replacedByPoId: replacedBy?.id ?? null,
+          replacedByPoNumber: replacedBy?.number ?? null,
+          remaining,
           vendorName: row.vendorName,
           ...(proposed !== undefined ? { proposedLines: proposed } : {}),
           ...(row.po.status === 'draft'
@@ -515,7 +577,7 @@ export class PurchaseOrdersService {
   ): Promise<PurchaseOrderDto> {
     const { scope, actor, principal } = this.caller.current();
     const now = this.clock();
-    const { expectedVersion } = body;
+    const { expectedVersion, termsText: bodyTerms } = body;
     const issued = await withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
@@ -523,7 +585,11 @@ export class PurchaseOrdersService {
           command: 'procurement.po.issue',
           key: idempotencyKey,
           // Exactly `{ id }` without a version, so a replay of a call made before the field existed still matches.
-          body: expectedVersion === undefined ? { id } : { id, expectedVersion },
+          body: {
+            id,
+            ...(expectedVersion === undefined ? {} : { expectedVersion }),
+            ...(bodyTerms === undefined ? {} : { termsText: bodyTerms }),
+          },
         },
         async () => {
           const po = await lockPo(tx, scope, id);
@@ -534,6 +600,10 @@ export class PurchaseOrdersService {
             );
           if (po.status !== 'draft')
             throw conflict(`A ${po.status} purchase order cannot be issued`);
+          const termsText =
+            bodyTerms !== undefined
+              ? termsOrNull(bodyTerms)
+              : (po.termsText ?? (await this.defaultTerms(scope)));
           await assertNoPendingVendorChange(tx, scope, id);
           await this.assertVendorIssuable(tx, scope, po.vendorId);
           let lines = await linesOf(tx, scope, id, true);
@@ -551,6 +621,7 @@ export class PurchaseOrdersService {
               issuedAt: now,
               issuedBy: principal.userId,
               currentVersion: 1,
+              termsText,
               version: sql`${purchaseOrders.version} + 1`,
               updatedAt: now,
             })
@@ -587,7 +658,7 @@ export class PurchaseOrdersService {
             entityType: PO_AUDIT_ENTITY,
             entityId: id,
             before: { status: 'draft' },
-            after: { status: 'issued', version: 1, ...totals },
+            after: { status: 'issued', version: 1, ...totals, hasTerms: termsText !== null },
           });
           await this.notifyRequester(tx, scope, row, principal.userId);
           await this.vendorNotices?.purchaseOrderVersion(tx, scope, row, totals.total);
@@ -773,7 +844,7 @@ export class PurchaseOrdersService {
 
   /**
    * Amends an issued, partially or fully received PO (F1-Q39, F1-Q40). The amended grand total incl. VAT above the
-   * order's current total, or a change of payment terms, sends it to the `po_amendment` route (facts amountNpr,
+   * order's current total, or a change of payment terms or of the terms and conditions, sends it to the `po_amendment` route (facts amountNpr,
    * approvedBand, requesterIsFounder; the amender is excluded by SoD) and the PO waits in amendment_pending until
    * the decision; any other change is version N+1 now, with an audit row. 422 PO_AMENDMENT_INVALID for a line of
    * another PO, a change of nothing or a quantity below received plus cancelled; 422 NO_ELIGIBLE_APPROVER (nothing
@@ -823,10 +894,17 @@ export class PurchaseOrdersService {
               });
             }
             const paymentTermsDays = body.paymentTermsDays ?? po.paymentTermsDays;
-            if (!verdict.changed && paymentTermsDays === po.paymentTermsDays) {
+            const nextTermsText =
+              body.termsText === undefined ? po.termsText : termsOrNull(body.termsText);
+            if (
+              !verdict.changed &&
+              paymentTermsDays === po.paymentTermsDays &&
+              nextTermsText === po.termsText
+            ) {
               throw new UnprocessableEntityException({
                 code: 'PO_AMENDMENT_INVALID',
-                message: 'The amendment changes no quantity, price or payment terms',
+                message:
+                  'The amendment changes no quantity, price, payment terms or terms and conditions',
               });
             }
             const totals = versionTotals(
@@ -839,6 +917,7 @@ export class PurchaseOrdersService {
               fromVersion: po.currentVersion,
               reason: body.reason,
               paymentTermsDays,
+              termsText: nextTermsText,
               currency: po.currency,
               lines: verdict.lines,
               ...totals,
@@ -851,6 +930,8 @@ export class PurchaseOrdersService {
               nextTotal: totals.total,
               currentTermsDays: po.paymentTermsDays,
               nextTermsDays: paymentTermsDays,
+              currentTermsText: po.termsText,
+              nextTermsText,
             });
 
             if (approvalReasons.length === 0) {
@@ -905,6 +986,7 @@ export class PurchaseOrdersService {
                   approvedTotalNpr: po.approvedTotalNpr,
                   approvedBand: po.approvedBand,
                   paymentTermsDays: po.paymentTermsDays,
+                  termsText: po.termsText,
                 },
                 approvalReasons,
               },
@@ -938,6 +1020,7 @@ export class PurchaseOrdersService {
                 band: totals.band,
                 paymentTermsDays,
                 approvalReasons,
+                termsChanged: nextTermsText !== po.termsText,
               },
             });
             return {
@@ -1045,6 +1128,7 @@ export class PurchaseOrdersService {
               number: recreated.po.number,
               lines: recreated.lines.length,
               approvedTotal: recreated.po.approvedTotal,
+              replacesPoId: id,
             },
           });
           return { status: 200, response: toDto(recreated.po, recreated.lines) };
