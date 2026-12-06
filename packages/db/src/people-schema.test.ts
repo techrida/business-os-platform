@@ -315,4 +315,64 @@ describe('employee tables on a migrated database', () => {
       constraint: 'people_job_runs_tenant_org_job_date_unique',
     });
   });
+
+  it('D7 the audit trail never holds a redacted column', async () => {
+    const a1 = await newScope();
+    const userId = await staffUser(a1);
+    const employeeId = await insertEmployee(a1, {
+      gender: 'female',
+      personal_email: 'anita@example.test',
+      date_of_birth: '1990-04-12',
+      current_address: JSON.stringify({ line1: 'Ward 4', country: 'NP' }),
+    });
+    const identifierId = await insertRow(a1, 'app.employee_identifiers', {
+      employee_id: employeeId,
+      kind: 'pan',
+      value_enc: Buffer.from('sealed-pan'),
+      last4: '6789',
+      updated_by: userId,
+    });
+    const bankId = await insertRow(a1, 'app.employee_bank_accounts', {
+      employee_id: employeeId,
+      bank_name: 'Himal Bank',
+      account_name: 'Anita Break',
+      account_number_enc: Buffer.from('sealed-account'),
+      last4: '7890',
+      is_primary: true,
+      created_by: userId,
+    });
+    await inTx(app, a1, (c) =>
+      c.query(`UPDATE app.employees SET personal_phone = '9800000000' WHERE id = $1`, [employeeId]),
+    );
+
+    const { rows } = await owner.query<{
+      action: string;
+      before: Record<string, unknown> | null;
+      after: Record<string, unknown> | null;
+    }>(
+      `SELECT action, before, after FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_id = ANY($2::text[]) ORDER BY occurred_at, id`,
+      [a1.tenantId, [employeeId, identifierId, bankId]],
+    );
+    expect(rows.map((r) => r.action).sort()).toEqual([
+      'employee_bank_accounts.insert',
+      'employee_identifiers.insert',
+      'employees.insert',
+      'employees.update',
+    ]);
+    const redacted = [
+      'gender',
+      'personal_email',
+      'date_of_birth',
+      'personal_phone',
+      'current_address',
+      'value_enc',
+      'account_number_enc',
+    ];
+    for (const row of rows) {
+      for (const side of [row.before, row.after]) {
+        for (const key of redacted) expect(side ?? {}, row.action).not.toHaveProperty(key);
+      }
+    }
+  });
 });
