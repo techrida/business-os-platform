@@ -195,4 +195,23 @@ describe('DocumentTemplatesService', () => {
     });
     expect(await auditActions(t.id)).toContain('document_template.created');
   });
+
+  it('refuses an unknown merge field with the field names', async () => {
+    const name = `Unknown ${randomUUID()}`;
+    const blocks = [
+      { key: 'intro', title: '', body: 'Margin {{quotation.margin}}', shown: true },
+      { key: 'scope', title: 'Scope', body: '{{foo}} and {{quotation.margin}}', shown: true },
+    ];
+    const r = await refusal(create({ name, blocks }));
+    expect(r.status).toBe(400);
+    expect(r.body).toMatchObject({
+      code: 'unknown_merge_field',
+      details: { fields: 'quotation.margin,foo' },
+    });
+    const { rowCount: rows } = await ownerPool.query(
+      'SELECT 1 FROM app.document_templates WHERE name = $1',
+      [name],
+    );
+    expect(rows).toBe(0);
+  });
 });
