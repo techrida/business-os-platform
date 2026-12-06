@@ -1,68 +1,99 @@
 import 'server-only';
 
-import type {
-  CreateDocumentTemplateBody,
-  DocumentTemplateDto,
-  DocumentTemplateStatus,
-  DocumentTemplateType,
-  MergeFieldList,
-  PreviewDocumentTemplateBody,
-  UpdateDocumentTemplateBody,
+import {
+  DocumentTemplateDtoSchema,
+  MergeFieldListSchema,
+  type CreateDocumentTemplateBody,
+  type DocumentTemplateDto,
+  type DocumentTemplateStatus,
+  type DocumentTemplateType,
+  type MergeFieldList,
+  type PreviewDocumentTemplateBody,
+  type UpdateDocumentTemplateBody,
 } from '@bos/contracts';
+import { z } from 'zod';
 
+import { call, seg } from './api-call';
 import type { Session } from './session';
+
+// Settings > Templates (C11's API). Reads are open to staff; every write and the preview need templates.manage,
+// which the API checks. Every call carries the staff session.
 
 export type TemplateAction = 'publish' | 'set-default' | 'retire';
 
+const PATH = '/v1/document-templates';
+const List = z.array(DocumentTemplateDtoSchema);
+
+const json = (method: 'POST' | 'PATCH', body: unknown): RequestInit => ({
+  method,
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+/** In the API's order: type, the default first, then name. */
 export function listDocumentTemplates(
-  _session: Session,
-  _query: { documentType?: DocumentTemplateType; status?: DocumentTemplateStatus } = {},
+  session: Session,
+  query: { documentType?: DocumentTemplateType; status?: DocumentTemplateStatus } = {},
 ): Promise<DocumentTemplateDto[]> {
-  throw new Error('not implemented');
+  const params = new URLSearchParams();
+  if (query.documentType !== undefined) params.set('documentType', query.documentType);
+  if (query.status !== undefined) params.set('status', query.status);
+  const text = params.toString();
+  return call(session, text === '' ? PATH : `${PATH}?${text}`, List);
 }
 
-export function getDocumentTemplate(_session: Session, _id: string): Promise<DocumentTemplateDto> {
-  throw new Error('not implemented');
+export function getDocumentTemplate(session: Session, id: string): Promise<DocumentTemplateDto> {
+  return call(session, `${PATH}/${seg(id)}`, DocumentTemplateDtoSchema);
 }
 
 export function listMergeFields(
-  _session: Session,
-  _documentType: DocumentTemplateType,
+  session: Session,
+  documentType: DocumentTemplateType,
 ): Promise<MergeFieldList> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `/v1/document-template-fields?documentType=${encodeURIComponent(documentType)}`,
+    MergeFieldListSchema,
+  );
 }
 
 export function createDocumentTemplate(
-  _session: Session,
-  _body: CreateDocumentTemplateBody,
+  session: Session,
+  body: CreateDocumentTemplateBody,
 ): Promise<DocumentTemplateDto> {
-  throw new Error('not implemented');
+  return call(session, PATH, DocumentTemplateDtoSchema, json('POST', body));
 }
 
 export function updateDocumentTemplate(
-  _session: Session,
-  _id: string,
-  _body: UpdateDocumentTemplateBody,
+  session: Session,
+  id: string,
+  body: UpdateDocumentTemplateBody,
 ): Promise<DocumentTemplateDto> {
-  throw new Error('not implemented');
+  return call(session, `${PATH}/${seg(id)}`, DocumentTemplateDtoSchema, json('PATCH', body));
 }
 
 export function documentTemplateAction(
-  _session: Session,
-  _id: string,
-  _action: TemplateAction,
-  _expectedVersion: number,
+  session: Session,
+  id: string,
+  action: TemplateAction,
+  expectedVersion: number,
 ): Promise<DocumentTemplateDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${PATH}/${seg(id)}/${action}`,
+    DocumentTemplateDtoSchema,
+    json('POST', { expectedVersion }),
+  );
 }
 
-export function discardDocumentTemplate(
-  _session: Session,
-  _id: string,
-  _expectedVersion: number,
+/** 204: nothing comes back. */
+export async function discardDocumentTemplate(
+  session: Session,
+  id: string,
+  expectedVersion: number,
 ): Promise<void> {
-  throw new Error('not implemented');
+  await call(session, `${PATH}/${seg(id)}/discard`, z.unknown(), json('POST', { expectedVersion }));
 }
 
-export const PREVIEW_PATH = '/v1/document-templates/preview';
+export const PREVIEW_PATH = `${PATH}/preview`;
 export type { PreviewDocumentTemplateBody };
