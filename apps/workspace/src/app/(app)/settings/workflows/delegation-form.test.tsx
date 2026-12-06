@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
+import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { choose, mountForm, pickDate, submit } from '@/test/form-interactions';
 
 import type { ActionState } from '../action-state';
-import { DelegationForm } from './panels';
+import { AddMemberForm, DelegationForm } from './panels';
 
 type Action = (previous: ActionState, form: FormData) => Promise<ActionState>;
-const actions = vi.hoisted(() => ({ createDelegationAction: vi.fn<Action>() }));
+const actions = vi.hoisted(() => ({
+  addMemberAction: vi.fn<Action>(),
+  createDelegationAction: vi.fn<Action>(),
+}));
 vi.mock('./actions', () => ({
-  addMemberAction: vi.fn(),
+  addMemberAction: actions.addMemberAction,
   createGroupAction: vi.fn(),
   createDelegationAction: actions.createDelegationAction,
 }));
@@ -35,6 +39,19 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
+/** Types into a textarea the way React sees it (the shared `fill` helper takes inputs and selects only). */
+async function typeInto(element: Element | null, value: string) {
+  if (!(element instanceof HTMLTextAreaElement)) throw new Error('Missing textarea');
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+    element,
+    value,
+  );
+  await act(() => {
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
+  });
+}
+
 const hidden = (name: string) =>
   mounted!.container.querySelector<HTMLInputElement>(`input[type="hidden"][name="${name}"]`)?.value;
 
@@ -56,6 +73,7 @@ it('posts the delegation times from the app picker and keeps them after a refuse
 
   await choose(container, 'fromUserId', 'Mina');
   await choose(container, 'toUserId', 'Ravi');
+  await typeInto(container.querySelector('textarea[name="reason"]'), 'Annual leave');
   await pickDate(container, 'startsAt', '2026-12-01T09:30');
   await pickDate(container, 'endsAt', '2026-11-30T17:00');
   await submit(container);
@@ -85,9 +103,51 @@ it('says which delegation time is missing and does not submit', async () => {
   const { container } = mounted;
   await choose(container, 'fromUserId', 'Mina');
   await choose(container, 'toUserId', 'Ravi');
+  await typeInto(container.querySelector('textarea[name="reason"]'), 'Annual leave');
   await pickDate(container, 'startsAt', '2026-12-01T09:30');
   await submit(container);
   expect(actions.createDelegationAction).not.toHaveBeenCalled();
   expect(container.textContent).toContain('Enter the end time.');
   expect(container.textContent).not.toContain('Enter the start time.');
+});
+
+it('W3 the delegation form posts the reason', async () => {
+  actions.createDelegationAction.mockResolvedValue({
+    status: 'ok',
+    message: 'Delegation created.',
+  });
+  mounted = await mountForm(<DelegationForm users={USERS} documentTypes={[]} />);
+  const { container } = mounted;
+  await choose(container, 'fromUserId', 'Mina');
+  await choose(container, 'toUserId', 'Ravi');
+  await pickDate(container, 'startsAt', '2026-12-01T09:30');
+  await pickDate(container, 'endsAt', '2026-12-02T09:30');
+  await typeInto(container.querySelector('textarea[name="reason"]'), 'Annual leave');
+  await submit(container);
+
+  expect(actions.createDelegationAction).toHaveBeenCalledOnce();
+  expect(actions.createDelegationAction.mock.calls[0]![1].get('reason')).toBe('Annual leave');
+  const labels = [...container.querySelectorAll('label')].map((l) => l.textContent?.trim());
+  expect(labels).toContain('Reason');
+});
+
+it('keeps the member dates after a refused add, so a second click cannot drop the window', async () => {
+  actions.addMemberAction.mockResolvedValue({
+    status: 'error',
+    message: 'The membership must end after it starts.',
+  });
+  mounted = await mountForm(<AddMemberForm groupId="g" groupName="Panel" users={USERS} />);
+  const { container } = mounted;
+  await choose(container, 'userId', 'Mina');
+  await pickDate(container, 'validFrom', '2026-12-02T09:30');
+  await pickDate(container, 'validTo', '2026-12-01T09:30');
+  await submit(container);
+
+  expect(actions.addMemberAction).toHaveBeenCalledOnce();
+  const sent = actions.addMemberAction.mock.calls[0]![1];
+  expect(sent.get('validFrom')).toBe('2026-12-02T09:30');
+  expect(sent.get('validTo')).toBe('2026-12-01T09:30');
+  expect(container.textContent).toContain('The membership must end after it starts.');
+  expect(hidden('validFrom')).toBe('2026-12-02T09:30');
+  expect(hidden('validTo')).toBe('2026-12-01T09:30');
 });

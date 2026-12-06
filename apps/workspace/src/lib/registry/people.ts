@@ -146,7 +146,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'calendar-days',
     description: 'Weekend days and the holiday list of each year.',
     permission: 'calendar.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.leave-types',

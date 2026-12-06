@@ -242,17 +242,6 @@ export const CORE_NAV: readonly NavEntry[] = [
     phase: 'P7',
     permission: ['vat.sales.read', 'payables.vat_register.read'],
   },
-  // The lost-deal report reads only deals, so it follows the deal read grant, as its API does.
-  {
-    id: 'core.lost-deals',
-    group: 'insights',
-    order: 20,
-    label: 'Lost deals',
-    href: '/reports/lost-deals',
-    icon: 'trending-up',
-    phase: 'P2',
-    permission: 'crm.opportunity.read',
-  },
   {
     id: 'core.settings',
     group: 'system',

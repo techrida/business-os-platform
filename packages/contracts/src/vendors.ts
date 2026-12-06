@@ -15,6 +15,9 @@ import {
 import { CurrencySchema } from './money.js';
 import { PartyPhonesSchema } from './phones.js';
 
+import { VENDOR_STATUSES, VENDOR_KINDS } from './constants/vendors.js';
+export { VENDOR_STATUSES, VENDOR_KINDS } from './constants/vendors.js';
+
 const isoDateTime = z.iso.datetime({ offset: true });
 const isoDate = z.iso.date();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -23,15 +26,6 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 // Vendor state machine (A4 section 2.4)
 // ---------------------------------------------------------------------------------------------
 
-export const VENDOR_STATUSES = [
-  'draft',
-  'pending_kyc',
-  'under_review',
-  'approved',
-  'suspended',
-  'blocked',
-  'archived',
-] as const;
 export const VendorStatusSchema = z.enum(VENDOR_STATUSES);
 export type VendorStatus = z.infer<typeof VendorStatusSchema>;
 
@@ -58,7 +52,6 @@ export function canTransitionVendor(from: VendorStatus, to: VendorStatus): boole
 // Vocabulary
 // ---------------------------------------------------------------------------------------------
 
-export const VENDOR_KINDS = ['company', 'sole_proprietor', 'individual', 'foreign'] as const;
 export const VendorKindSchema = z.enum(VENDOR_KINDS);
 export type VendorKind = z.infer<typeof VendorKindSchema>;
 

@@ -2,8 +2,9 @@
 // and paging. The same module serves the API (strict query schemas) and the workspace (URL building).
 import { z } from 'zod';
 
-/** A search shorter than this is ignored: two characters match too much to be a useful narrowing. */
-export const MIN_SEARCH_LENGTH = 2;
+import { MIN_SEARCH_LENGTH, DEFAULT_ROWS } from './constants/list-query.js';
+export { MIN_SEARCH_LENGTH, DEFAULT_ROWS, ROWS_OPTIONS } from './constants/list-query.js';
+
 export const MAX_SEARCH_LENGTH = 100;
 /** Fewer exact (substring) matches than this, in total, lets the API add typo-tolerant matches. */
 export const FUZZY_THRESHOLD = 5;
@@ -12,8 +13,6 @@ export const FUZZY_MIN_LENGTH = 3;
 /** The most values one repeated filter param accepts. */
 export const MULTI_MAX = 20;
 
-export const DEFAULT_ROWS = 25;
-export const ROWS_OPTIONS = [10, 25, 50, 100] as const;
 export const MAX_ROWS = 100;
 
 /**

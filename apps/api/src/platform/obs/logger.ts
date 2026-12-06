@@ -5,6 +5,7 @@ import { DrizzleQueryError } from 'drizzle-orm';
 import { stdSerializers, stdTimeFunctions } from 'pino';
 
 import type { CoreConfig, ServiceName } from '../config/config';
+import { resolveTenantScope } from '../db/tenant-scope';
 import { newCorrelationId } from './correlation';
 
 /**
@@ -144,6 +145,12 @@ function serializeLoggedError(error: Error): Record<string, unknown> {
   return out;
 }
 
+/** The tenant every log line written now belongs to, or undefined when no tenant is known. */
+export function logTenantId(): string | undefined {
+  const decision = resolveTenantScope();
+  return decision.kind === 'tenant' ? decision.tenantId : undefined;
+}
+
 /** nestjs-pino settings: JSON to stdout, redaction, correlation id as the request id. */
 export function buildLoggerParams(config: CoreConfig, service: ServiceName): Params {
   return {
@@ -155,6 +162,11 @@ export function buildLoggerParams(config: CoreConfig, service: ServiceName): Par
       redact: { paths: REDACT_PATHS, censor: '[Redacted]' },
       genReqId,
       serializers: { req: serializeLoggedRequest, err: serializeLoggedError },
+      // Every line written while a tenant is known says which: the scope store, else the request's tenant.
+      mixin() {
+        const tenantId = logTenantId();
+        return tenantId === undefined ? {} : { tenantId };
+      },
       // Every worker and sweeper log line goes through here, whatever it was handed: a string or object that
       // quotes a Drizzle query error loses its `params:` tail before it is written.
       hooks: {

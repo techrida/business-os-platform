@@ -10,6 +10,9 @@ import { CurrencySchema } from './money.js';
 import { NonNegativeDecimalString, PercentFourDecimals, QuantityString } from './quotations.js';
 import { richTextSchema } from './rich-text.js';
 
+import { PR_REQUEST_TYPES } from './constants/procurement.js';
+export { PR_REQUEST_TYPES } from './constants/procurement.js';
+
 const isoDate = z.iso.date();
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -74,7 +77,6 @@ export const PR_TRANSITIONS: Readonly<Record<PrStatus, readonly PrStatus[]>> = {
 };
 export const canTransitionPr = (from: PrStatus, to: PrStatus) => allowed(PR_TRANSITIONS, from, to);
 
-export const PR_REQUEST_TYPES = ['goods', 'service', 'mixed'] as const;
 export const PrRequestTypeSchema = z.enum(PR_REQUEST_TYPES);
 export type PrRequestType = z.infer<typeof PrRequestTypeSchema>;
 

@@ -4,6 +4,7 @@
 import {
   customType,
   foreignKey,
+  index,
   integer,
   jsonb,
   text,
@@ -45,5 +46,7 @@ export const idempotencyKeys = appSchema.table(
       columns: [t.tenantId, t.organizationId],
       foreignColumns: [organizations.tenantId, organizations.id],
     }),
+    // 0311 (X-C21): the 7-day retention delete finds old keys per tenant.
+    index('idempotency_keys_tenant_created_idx').on(t.tenantId, t.createdAt),
   ],
 );

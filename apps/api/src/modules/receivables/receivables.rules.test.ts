@@ -1,5 +1,11 @@
-import { ArAgingReportSchema, InvoiceSettlementSchema } from '@bos/contracts';
-import { describe, expect, it } from 'vitest';
+import {
+  type AgingBucket,
+  type AgingGroupBy,
+  ArAgingReportSchema,
+  InvoiceSettlementSchema,
+} from '@bos/contracts';
+import { Dec } from '@bos/money-rules';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   agingReport,
@@ -7,16 +13,17 @@ import {
   daysOverdue,
   kathmanduDay,
   settlementRow,
+  type AgingItem,
+  type AgingPromise,
 } from './receivables.rules';
 
 describe('contractAgingBucket', () => {
-  // money-rules buckets 1-15 and 16-30 both fold into the contract's d1_30.
   it.each([
     ['2026-11-09', 'current'],
-    ['2026-11-08', 'd1_30'],
-    ['2026-10-25', 'd1_30'],
-    ['2026-10-24', 'd1_30'],
-    ['2026-10-10', 'd1_30'],
+    ['2026-11-08', 'd1_15'],
+    ['2026-10-25', 'd1_15'],
+    ['2026-10-24', 'd16_30'],
+    ['2026-10-10', 'd16_30'],
     ['2026-10-09', 'd31_60'],
     ['2026-09-10', 'd31_60'],
     ['2026-09-09', 'd61_90'],
@@ -109,6 +116,9 @@ describe('agingReport', () => {
           currency: 'NPR',
           openAmount: '100.00',
           dueDate: '2026-11-20',
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
         },
         {
           customerId: a,
@@ -116,6 +126,9 @@ describe('agingReport', () => {
           currency: 'NPR',
           openAmount: '250.50',
           dueDate: '2026-11-01',
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
         },
         {
           customerId: a,
@@ -123,6 +136,9 @@ describe('agingReport', () => {
           currency: 'NPR',
           openAmount: '49.50',
           dueDate: '2026-07-01',
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
         },
         {
           customerId: a,
@@ -130,12 +146,16 @@ describe('agingReport', () => {
           currency: 'USD',
           openAmount: '10.00',
           dueDate: '2026-09-30',
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
         },
       ],
       '2026-11-09',
     );
     expect(ArAgingReportSchema.parse(report)).toEqual({
       asOf: '2026-11-09',
+      groupBy: 'customer',
       rows: [
         {
           customerId: a,
@@ -143,7 +163,8 @@ describe('agingReport', () => {
           currency: 'NPR',
           buckets: {
             current: '0.00',
-            d1_30: '250.50',
+            d1_15: '250.50',
+            d16_30: '0.00',
             d31_60: '0.00',
             d61_90: '0.00',
             d91_plus: '49.50',
@@ -154,6 +175,10 @@ describe('agingReport', () => {
           promiseMissedInvoice: null,
           openPromiseDate: null,
           openPromiseInvoice: null,
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
+          missedPromises: 0,
         },
         {
           customerId: a,
@@ -161,7 +186,8 @@ describe('agingReport', () => {
           currency: 'USD',
           buckets: {
             current: '0.00',
-            d1_30: '0.00',
+            d1_15: '0.00',
+            d16_30: '0.00',
             d31_60: '10.00',
             d61_90: '0.00',
             d91_plus: '0.00',
@@ -172,6 +198,10 @@ describe('agingReport', () => {
           promiseMissedInvoice: null,
           openPromiseDate: null,
           openPromiseInvoice: null,
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
+          missedPromises: 0,
         },
         {
           customerId: b,
@@ -179,7 +209,8 @@ describe('agingReport', () => {
           currency: 'NPR',
           buckets: {
             current: '100.00',
-            d1_30: '0.00',
+            d1_15: '0.00',
+            d16_30: '0.00',
             d31_60: '0.00',
             d61_90: '0.00',
             d91_plus: '0.00',
@@ -190,6 +221,10 @@ describe('agingReport', () => {
           promiseMissedInvoice: null,
           openPromiseDate: null,
           openPromiseInvoice: null,
+          projectId: null,
+          projectName: null,
+          hasOpenHold: false,
+          missedPromises: 0,
         },
       ],
       totals: [
@@ -197,7 +232,8 @@ describe('agingReport', () => {
           currency: 'NPR',
           buckets: {
             current: '100.00',
-            d1_30: '250.50',
+            d1_15: '250.50',
+            d16_30: '0.00',
             d31_60: '0.00',
             d61_90: '0.00',
             d91_plus: '49.50',
@@ -208,7 +244,8 @@ describe('agingReport', () => {
           currency: 'USD',
           buckets: {
             current: '0.00',
-            d1_30: '0.00',
+            d1_15: '0.00',
+            d16_30: '0.00',
             d31_60: '10.00',
             d61_90: '0.00',
             d91_plus: '0.00',
@@ -226,6 +263,9 @@ describe('agingReport', () => {
       currency,
       openAmount: '10.00',
       dueDate: '2026-11-01',
+      projectId: null,
+      projectName: null,
+      hasOpenHold: false,
     });
     const inv = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
     const promise = (
@@ -237,6 +277,7 @@ describe('agingReport', () => {
     ) => ({
       customerId,
       currency,
+      projectId: null,
       status,
       promisedDate,
       invoiceId: inv(n),
@@ -275,6 +316,175 @@ describe('agingReport', () => {
   });
 
   it('is empty with nothing open', () => {
-    expect(agingReport([], '2026-11-09')).toEqual({ asOf: '2026-11-09', rows: [], totals: [] });
+    expect(agingReport([], '2026-11-09')).toEqual({
+      asOf: '2026-11-09',
+      groupBy: 'customer',
+      rows: [],
+      totals: [],
+    });
   });
 });
+
+describe('aging groups', () => {
+  const a = '00000000-0000-4000-8000-0000000000aa';
+  const b = '00000000-0000-4000-8000-0000000000bb';
+  const p1 = '00000000-0000-4000-8000-0000000000c1';
+  const item = (
+    customerId: string,
+    openAmount: string,
+    over: Partial<AgingItem> = {},
+  ): AgingItem => ({
+    customerId,
+    customerName: customerId === a ? 'A' : 'B',
+    currency: 'NPR',
+    openAmount,
+    dueDate: '2026-11-01',
+    projectId: null,
+    projectName: null,
+    hasOpenHold: false,
+    ...over,
+  });
+  const promise = (
+    customerId: string,
+    status: 'open' | 'missed',
+    n: number,
+    over: Partial<AgingPromise> = {},
+  ): AgingPromise => ({
+    customerId,
+    currency: 'NPR',
+    projectId: null,
+    status,
+    promisedDate: '2026-11-05',
+    invoiceId: `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`,
+    invoiceNumber: `INV-2083/84-000${String(n).padStart(2, '0')}`,
+    ...over,
+  });
+  it('groups one customer by project with a No project row, and the project rows add up to the customer row', () => {
+    const rollout = { projectId: p1, projectName: 'Rollout' };
+    const items = [item(a, '100.00', rollout), item(a, '50.00', rollout), item(a, '30.00')];
+    const byProject = ArAgingReportSchema.parse(agingReport(items, '2026-11-09', [], 'project'));
+    expect(byProject.groupBy).toBe('project');
+    expect(byProject.rows.map((r) => [r.projectId, r.projectName, r.totalOpen])).toEqual([
+      [p1, 'Rollout', '150.00'],
+      [null, null, '30.00'],
+    ]);
+    const byCustomer = ArAgingReportSchema.parse(agingReport(items, '2026-11-09', [], 'customer'));
+    expect(byCustomer.rows.map((r) => [r.projectId, r.totalOpen])).toEqual([[null, '180.00']]);
+    const sum = byProject.rows.reduce((acc, r) => acc.plus(r.totalOpen), new Dec(0));
+    expect(sum.toFixed(2)).toBe(byCustomer.rows[0]?.totalOpen);
+  });
+  it('sorts by currency first when grouped by currency', () => {
+    const report = agingReport(
+      [item(a, '10.00', { currency: 'USD' }), item(b, '20.00'), item(a, '30.00')],
+      '2026-11-09',
+      [],
+      'currency',
+    );
+    expect(report.groupBy).toBe('currency');
+    expect(report.rows.map((r) => [r.customerName, r.currency])).toEqual([
+      ['A', 'NPR'],
+      ['B', 'NPR'],
+      ['A', 'USD'],
+    ]);
+  });
+  it('refuses a groupBy outside customer, project and currency instead of calling an inherited method', () => {
+    const items = [item(a, '10.00'), item(b, '20.00')];
+    for (const groupBy of ['constructor', 'toString', 'unknown']) {
+      expect(() => agingReport(items, '2026-11-09', [], groupBy as AgingGroupBy)).toThrow(
+        `Unknown aging groupBy: ${groupBy}`,
+      );
+    }
+  });
+  it('puts each band edge in the right band', () => {
+    const edges: [string, AgingBucket][] = [
+      ['2026-10-25', 'd1_15'],
+      ['2026-10-24', 'd16_30'],
+      ['2026-10-10', 'd16_30'],
+      ['2026-10-09', 'd31_60'],
+      ['2026-09-10', 'd31_60'],
+      ['2026-09-09', 'd61_90'],
+      ['2026-08-11', 'd61_90'],
+      ['2026-08-10', 'd91_plus'],
+      ['2026-11-09', 'current'],
+    ];
+    for (const [dueDate, band] of edges) {
+      const [row] = agingReport([item(a, '1.00', { dueDate })], '2026-11-09').rows;
+      expect([dueDate, row?.buckets[band]]).toEqual([dueDate, '1.00']);
+    }
+  });
+  it('counts the missed promises of a row', () => {
+    const report = agingReport(
+      [item(a, '10.00'), item(b, '10.00'), item(b, '5.00', { currency: 'USD' })],
+      '2026-11-09',
+      [
+        promise(a, 'missed', 1),
+        promise(a, 'missed', 2),
+        promise(a, 'open', 3),
+        promise(b, 'missed', 4),
+      ],
+    );
+    expect(report.rows.map((r) => [r.customerName, r.currency, r.missedPromises])).toEqual([
+      ['A', 'NPR', 2],
+      ['B', 'NPR', 1],
+      ['B', 'USD', 0],
+    ]);
+  });
+  it('keeps promise flags per project row', () => {
+    const report = agingReport(
+      [item(a, '10.00', { projectId: p1, projectName: 'Rollout' }), item(a, '20.00')],
+      '2026-11-09',
+      [promise(a, 'missed', 1, { projectId: p1 })],
+      'project',
+    );
+    expect(report.rows.map((r) => [r.projectId, r.promiseMissed, r.missedPromises])).toEqual([
+      [p1, true, 1],
+      [null, false, 0],
+    ]);
+  });
+  it('marks a row on hold when any of its items is', () => {
+    const report = agingReport(
+      [item(a, '10.00'), item(a, '20.00', { hasOpenHold: true }), item(b, '5.00')],
+      '2026-11-09',
+    );
+    expect(report.rows.map((r) => [r.customerName, r.hasOpenHold])).toEqual([
+      ['A', true],
+      ['B', false],
+    ]);
+  });
+});
+
+describe.each(['UTC', 'Asia/Kathmandu', 'America/New_York'])(
+  'aging bands in three time zones (%s)',
+  (zone) => {
+    let saved: string | undefined;
+    beforeAll(() => {
+      saved = process.env.TZ;
+      process.env.TZ = zone;
+    });
+    afterAll(() => {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    });
+
+    it('bands the same in three time zones', () => {
+      const asOf = kathmanduDay(new Date('2026-11-08T18:20:00Z'));
+      expect(asOf).toBe('2026-11-09');
+      const report = agingReport(
+        [
+          {
+            customerId: '00000000-0000-4000-8000-0000000000aa',
+            customerName: 'A',
+            currency: 'NPR',
+            openAmount: '10.00',
+            dueDate: '2026-10-24',
+            projectId: null,
+            projectName: null,
+            hasOpenHold: false,
+          },
+        ],
+        asOf,
+      );
+      expect(report.rows[0]?.buckets.d16_30).toBe('10.00');
+    });
+  },
+);

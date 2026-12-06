@@ -25,6 +25,7 @@ import { activeFilterLabels, clearFiltersHref, hrefWith, readList } from '@/lib/
 import { getPermissionCheck } from '@/lib/live-permissions';
 
 import listLayout from '@/components/p3/list.module.css';
+import { SearchStatusFilters } from '@/components/ui/search-status-filters';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 import layout from '../procurement.module.css';
@@ -33,7 +34,6 @@ import { rfqFailure } from './_lib/failure';
 import { RFQ_STATUS_LABEL, rfqGrants } from './_lib/model';
 import { RFQ_SUMMARY, summaryCards } from './_lib/summary';
 import local from './rfqs.module.css';
-import { RfqsFilters } from './rfqs-filters';
 
 export const metadata: Metadata = { title: 'Requests for quotation · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -162,7 +162,8 @@ export default async function RfqsPage({
         </section>
       ) : null}
 
-      <RfqsFilters
+      <SearchStatusFilters
+        search={{ label: 'Search RFQs', placeholder: 'Search by RFQ or request number' }}
         statusOptions={RFQ_STATUSES.map((s) => ({ value: s, label: RFQ_STATUS_LABEL[s].text }))}
         status={status}
         rows={list.rows === DEFAULT_ROWS ? undefined : String(list.rows)}
