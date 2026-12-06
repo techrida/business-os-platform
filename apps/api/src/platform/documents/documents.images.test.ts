@@ -31,6 +31,7 @@ import type { Principal } from '../authz/principal';
 import type { Db, DbTransaction } from '../db/tx';
 import { bindIdentity, bindPrincipal, runWithRequestStore } from '../tenancy/request-context';
 import { DocumentsController } from './documents.controller';
+import { ScannerWarmer } from './scanner-warmer';
 import { DOCS_SCAN_JOB, type DocumentOwnerPolicy } from './documents.ports';
 import { DocumentsService } from './documents.service';
 import type { SignedLinks } from './signed-link';
@@ -293,6 +294,7 @@ describe('DocumentsService.createFromRequest (POST /v1/documents)', () => {
     const controller = new DocumentsController(
       docs as unknown as DocumentsService,
       db as unknown as Db,
+      new ScannerWarmer(null),
     );
     const p = body({ ownerType: 'user_avatar' });
 

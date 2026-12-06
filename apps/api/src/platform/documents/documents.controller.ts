@@ -32,6 +32,7 @@ import { AnyAuthenticated, Can } from '../authz/decorators';
 import { DB, type Db } from '../db/db.module';
 import { requestTx, withTx } from '../db/tx';
 import { DocumentsService, type DocumentDto } from './documents.service';
+import { ScannerWarmer } from './scanner-warmer';
 
 const Id = z.guid();
 
@@ -73,6 +74,7 @@ export class DocumentsController {
   constructor(
     private readonly docs: DocumentsService,
     @Inject(DB) private readonly db: Db,
+    private readonly warmer: ScannerWarmer,
   ) {}
 
   @Post()
@@ -85,6 +87,10 @@ export class DocumentsController {
     const { scope, actor } = requestTx();
     // Not `create`: a picture (an image owner type) is a 409 here, it is uploaded through POST /v1/images.
     return withTx(this.db, scope, actor, (tx) => this.docs.createFromRequest(tx, parsed.data));
+  }
+
+  warmScanner(): void {
+    throw new Error('not implemented');
   }
 
   /**
