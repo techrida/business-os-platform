@@ -1,3 +1,7 @@
+import type { InboxSummary } from '@bos/contracts';
+
+import type { InboxTypeEntry } from '@/lib/registry/types';
+
 import { documentTypeLabel } from './inbox-params';
 
 export interface InboxSummaryCard {
@@ -36,4 +40,16 @@ export function inboxSummaryCards(
       icon: 'file-text' as const,
     })),
   ];
+}
+
+export interface InboxChip {
+  /** Chip label, for example `Purchases`. */
+  chip: string;
+  count: number;
+  /** The document types the chip stands for; clicking sets the URL param `documentType` to these. */
+  documentTypes: string[];
+}
+
+export function inboxChips(_summary: InboxSummary, _types: readonly InboxTypeEntry[]): InboxChip[] {
+  return [];
 }
