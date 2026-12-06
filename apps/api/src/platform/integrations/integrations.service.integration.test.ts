@@ -1,0 +1,263 @@
+// Integration test for IntegrationsService (unit X-S06): a real Postgres from Testcontainers (needs Docker), the
+// echo adapter and the service built by hand. Run with:
+//   pnpm --filter @bos/api exec vitest run src/platform/integrations/integrations.service.integration.test.ts
+//
+// What must hold: credentials are stored sealed and never returned; adapter, settings and credentials are checked;
+// names are unique per adapter in an entity; a change needs the current version and a disabled connection is frozen;
+// a call is queued once per idempotency key with its input sealed; "test connection" runs with no transaction open
+// and is audited; lists stay in the caller's entity; only a dead call can be retried, and that is audited.
+import 'reflect-metadata';
+
+import { randomBytes, randomUUID } from 'node:crypto';
+
+import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import type { HttpException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+
+import { AuditService } from '../audit/audit.service';
+import { type CoreConfig, FieldKeyring } from '../config/config';
+import type { Db, DbTransaction } from '../db/db.module';
+import { TenantRunner } from '../db/tenant-run';
+import { systemActor, type TxScope, withTx } from '../db/tx';
+import type { IntegrationAdapter } from './adapter';
+import { AdapterRegistry } from './adapter-registry';
+import { echoAdapter } from './adapters/echo.adapter';
+import { IntegrationSecrets } from './integration-secrets';
+import { IntegrationsService } from './integrations.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+const SECRET = 'echo-secret-value-1234567890';
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let systemPool: Pool;
+let db: Db;
+let registry: AdapterRegistry;
+let secrets: IntegrationSecrets;
+let service: IntegrationsService;
+
+interface Who {
+  scope: TxScope;
+  userId: string;
+}
+
+/** Pool clients checked out by the probe adapter's test (T3). */
+let busyDuringTest: number | undefined;
+const probeAdapter: IntegrationAdapter = {
+  key: 'probe',
+  configSchema: z.strictObject({}),
+  credentialSchema: null,
+  operations: {},
+  test: () => {
+    busyDuringTest = appPool.totalCount - appPool.idleCount;
+    return Promise.resolve();
+  },
+};
+
+const actor = systemActor('integrations-test');
+const inTx = <T>(who: Who, fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
+  withTx(db, who.scope, actor, fn);
+
+async function newTenant(): Promise<Who> {
+  const t = await createTenantWithEntity(appPool);
+  const scope = { tenantId: t.tenantId, organizationId: t.organizationId };
+  const { userId } = await createStaffUser(appPool, { ...t, roleKeys: ['founder'] });
+  return { scope, userId };
+}
+
+async function secondEntity(who: Who): Promise<Who> {
+  const id = randomUUID();
+  await inTx(who, (tx) =>
+    tx.execute(
+      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+          VALUES (${id}, ${who.scope.tenantId}, ${id}, ${`E-${id}`}, ${`E-${id}`}, ${`E-${id}`}, false)`,
+    ),
+  );
+  return { scope: { tenantId: who.scope.tenantId, organizationId: id }, userId: who.userId };
+}
+
+function create(
+  who: Who,
+  body: {
+    adapterKey?: string;
+    name?: string;
+    config?: Record<string, unknown>;
+    credentials?: Record<string, unknown> | undefined;
+  } = {},
+) {
+  return inTx(who, (tx) =>
+    service.createConnection(
+      tx,
+      {
+        adapterKey: body.adapterKey ?? 'echo',
+        name: body.name ?? `Echo ${randomUUID()}`,
+        config: body.config ?? {},
+        ...('credentials' in body
+          ? { credentials: body.credentials }
+          : { credentials: { secret: SECRET } }),
+      },
+      who.userId,
+    ),
+  );
+}
+
+/** A connection that passed its test. */
+async function activeConnection(who: Who): Promise<string> {
+  const c = await create(who);
+  await service.testConnection(who.scope, actor, c.id);
+  return c.id;
+}
+
+function queue(
+  who: Who,
+  connectionId: string,
+  input: unknown = { a: 1 },
+  key: string = randomUUID(),
+) {
+  return inTx(who, (tx) => service.call(tx, connectionId, 'echo', input, { idempotencyKey: key }));
+}
+
+async function thrown(promise: Promise<unknown>): Promise<HttpException> {
+  try {
+    await promise;
+  } catch (error) {
+    return error as HttpException;
+  }
+  throw new Error('expected a rejection');
+}
+
+const body = (e: HttpException) =>
+  e.getResponse() as Record<string, unknown> & {
+    details?: Record<string, unknown>;
+  };
+
+async function ownerRow(table: string, id: string): Promise<Record<string, unknown>> {
+  const { rows } = await ownerPool.query(`SELECT * FROM app.${table} WHERE id = $1`, [id]);
+  return rows[0] as Record<string, unknown>;
+}
+
+async function auditEvents(tenantId: string, entityId: string) {
+  const { rows } = await ownerPool.query<{
+    action: string;
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown> | null;
+  }>(
+    `SELECT action, before, after FROM audit.audit_events WHERE tenant_id = $1 AND entity_id = $2
+      ORDER BY occurred_at, id`,
+    [tenantId, entityId],
+  );
+  return rows;
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  systemPool = new Pool({ connectionString: testDb.systemUrl, max: 1 });
+  db = drizzle({ client: appPool });
+  const tenants = new TenantRunner(db, drizzle({ client: systemPool }));
+  const keyring = new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]]));
+  secrets = new IntegrationSecrets({ FIELD_ENC_KEYS: keyring } as unknown as CoreConfig);
+  registry = new AdapterRegistry();
+  registry.register(echoAdapter);
+  registry.register(probeAdapter);
+  service = new IntegrationsService(db, tenants, registry, secrets, new AuditService(db));
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await systemPool?.end();
+  await testDb?.drop();
+});
+
+describe('connections', () => {
+  it('S1 a connection stores credentials sealed and returns no secret', async () => {
+    const a = await newTenant();
+    const dto = await create(a);
+    expect(dto).toMatchObject({ hasCredentials: true, status: 'draft', adapterKey: 'echo' });
+    expect(JSON.stringify(dto)).not.toContain(SECRET);
+    const row = await ownerRow('integration_connections', dto.id);
+    const sealed = row.credentials_ciphertext as Buffer;
+    expect(Buffer.isBuffer(sealed)).toBe(true);
+    expect(sealed.includes(Buffer.from(SECRET))).toBe(false);
+    expect(secrets.openCredentials(dto.id, sealed)).toEqual({ secret: SECRET });
+    const events = await auditEvents(a.scope.tenantId, dto.id);
+    expect(events.map((e) => e.action)).toEqual(['integration_connections.insert']);
+    expect(events[0]?.after).not.toHaveProperty('credentials_ciphertext');
+  });
+
+  it('S2 unknown adapter, bad config and bad credentials are 422 with their rule', async () => {
+    const a = await newTenant();
+    const rule = async (p: Promise<unknown>) => {
+      const e = await thrown(p);
+      expect(e.getStatus()).toBe(422);
+      return body(e).details?.rule;
+    };
+    expect(await rule(create(a, { adapterKey: 'nope' }))).toBe('unknown_adapter');
+    expect(await rule(create(a, { config: { failTest: 'yes' } }))).toBe('invalid_config');
+    expect(await rule(create(a, { credentials: { secret: 'short' } }))).toBe('invalid_credentials');
+    expect(await rule(create(a, { adapterKey: 'probe', credentials: { secret: SECRET } }))).toBe(
+      'no_credentials',
+    );
+    const e = await thrown(create(a, { credentials: { secret: 'short' } }));
+    expect(JSON.stringify(e.getResponse())).not.toContain('short');
+  });
+
+  it('S3 the same name for the same adapter in one entity is 409', async () => {
+    const a = await newTenant();
+    await create(a, { name: 'Bank' });
+    const e = await thrown(create(a, { name: 'Bank' }));
+    expect(e.getStatus()).toBe(409);
+    expect(body(e).message).toBe('A connection with this name already exists for this adapter.');
+  });
+
+  it('S4 an update with an old version is 409 and a disabled connection is frozen', async () => {
+    const a = await newTenant();
+    const c = await create(a);
+    await inTx(a, (tx) => service.updateConnection(tx, c.id, { version: 1, name: 'Renamed' }));
+    const stale = await thrown(
+      inTx(a, (tx) => service.updateConnection(tx, c.id, { version: 1, name: 'Again' })),
+    );
+    expect(stale.getStatus()).toBe(409);
+    const disabled = await inTx(a, (tx) =>
+      service.updateConnection(tx, c.id, { version: 2, status: 'disabled' }),
+    );
+    expect(disabled.status).toBe('disabled');
+    const frozen = await thrown(
+      inTx(a, (tx) => service.updateConnection(tx, c.id, { version: 3, name: 'Back' })),
+    );
+    expect(frozen.getStatus()).toBe(409);
+    expect(body(frozen).message).toBe('This connection is disabled.');
+  });
+
+  it('S5 new credentials replace the old ones', async () => {
+    const a = await newTenant();
+    const c = await create(a);
+    await inTx(a, (tx) =>
+      service.updateConnection(tx, c.id, { version: 1, credentials: { secret: SECRET + 'x' } }),
+    );
+    const row = await ownerRow('integration_connections', c.id);
+    expect(secrets.openCredentials(c.id, row.credentials_ciphertext as Buffer)).toEqual({
+      secret: SECRET + 'x',
+    });
+  });
+
+  it("S6 another entity's connection is not found", async () => {
+    const a = await newTenant();
+    const c = await create(a);
+    const a2 = await secondEntity(a);
+    const e = await thrown(
+      inTx(a2, (tx) => service.updateConnection(tx, c.id, { version: 1, name: 'Mine' })),
+    );
+    expect(e.getStatus()).toBe(404);
+    expect(body(e).message).toBe('Connection not found');
+  });
+});
