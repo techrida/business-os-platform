@@ -53,6 +53,7 @@ import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module'
 import { withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { readSetting, SettingsService } from '../../../platform/settings/settings.service';
+import { RecordEditors } from '../../../platform/sod/record-editors';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { PricingService } from '../pricing/pricing.service';
 import type { PricingInput } from '../pricing/pricing.types';
@@ -337,6 +338,9 @@ export class ReviseService {
             .insert(quotationTaxSummary)
             .values(priced.taxSummary.map((row) => ({ ...owned, versionId: newId, ...row })))
             .returning();
+    // US-129: the reviser creates the new version, so they are its first editor (the old version's are not copied).
+    if (actor.kind === 'user')
+      await RecordEditors.note(tx, scope, 'quotation_version', newId, actor.id);
 
     // (4) The old version points forward. Not a frozen column, so a Rejected or Expired version takes it too.
     await this.updateOld(

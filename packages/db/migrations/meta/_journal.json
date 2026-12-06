@@ -1011,6 +1011,20 @@
       "breakpoints": true
     },
     {
+      "idx": 308,
+      "version": "7",
+      "when": 1783000001308,
+      "tag": "0308_integration_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 309,
+      "version": "7",
+      "when": 1783000001309,
+      "tag": "0309_integration_calls",
+      "breakpoints": true
+    },
+    {
       "idx": 310,
       "version": "7",
       "when": 1783000001310,
@@ -1207,6 +1221,20 @@
       "breakpoints": true
     },
     {
+      "idx": 735,
+      "version": "7",
+      "when": 1783000001735,
+      "tag": "0735_stock_movements",
+      "breakpoints": true
+    },
+    {
+      "idx": 736,
+      "version": "7",
+      "when": 1783000001736,
+      "tag": "0736_stock_balances",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
@@ -1302,6 +1330,20 @@
       "version": "7",
       "when": 1783000001890,
       "tag": "0890_quotation_evidence_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 920,
+      "version": "7",
+      "when": 1783000001920,
+      "tag": "0920_record_editors",
+      "breakpoints": true
+    },
+    {
+      "idx": 921,
+      "version": "7",
+      "when": 1783000001921,
+      "tag": "0921_approval_sod_exempted",
       "breakpoints": true
     }
   ]

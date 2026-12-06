@@ -62,7 +62,22 @@ const portal: ImageCaller = { ...staff, principal: principal('customer') };
 
 // ------------------------------------------------------------------------------------------- fakes
 
-const tx = { execute: vi.fn().mockResolvedValue({ rows: [] }) };
+/** settingScope's lookup of the tenant's default company (tenant-wide keys live there): ORG is that company. */
+const isHomeLookup = (query: unknown): boolean =>
+  ((query as { queryChunks?: unknown[] }).queryChunks ?? []).some(
+    (chunk) =>
+      typeof chunk === 'object' &&
+      chunk !== null &&
+      'value' in chunk &&
+      Array.isArray(chunk.value) &&
+      chunk.value.join('').includes('is_default'),
+  );
+const home = { rows: [{ id: ORG }] };
+const tx = {
+  execute: vi.fn((query: unknown): Promise<{ rows: unknown[] }> =>
+    Promise.resolve(isHomeLookup(query) ? home : { rows: [] }),
+  ),
+};
 const db = { transaction: (fn: (t: unknown) => Promise<unknown>) => fn(tx) } as unknown as Db;
 
 let docs: Map<string, ImageDocumentRow>;
@@ -878,11 +893,13 @@ describe('set and upload: own picture when people may not change it (PROD-U34, u
 
   beforeEach(() => {
     selfEdit = false;
-    // readSetting's one query on the transaction: the saved value, or no row (the default, on).
+    // The default-company lookup, then readSetting's query: the saved value, or no row (the default, on).
     tx.execute
       .mockReset()
-      .mockImplementation(() =>
-        Promise.resolve({ rows: selfEdit ? [] : [{ version: 1, value: false }] }),
+      .mockImplementation((query: unknown) =>
+        Promise.resolve(
+          isHomeLookup(query) ? home : { rows: selfEdit ? [] : [{ version: 1, value: false }] },
+        ),
       );
   });
 
