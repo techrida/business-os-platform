@@ -1,4 +1,4 @@
-import { MEMO_APPROVER_DEFAULT_SPEC, WorkflowSpecSchema } from '@bos/contracts';
+import { APPROVAL_FACTS, MEMO_APPROVER_DEFAULT_SPEC, WorkflowSpecSchema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import * as SEEDS from '../../../../../../../tools/seed-zitadel/src/workflow-specs';
@@ -83,12 +83,12 @@ describe('specToForm and formToSpec', () => {
     const converted = specToForm(seedSpec);
     if (!converted.ok) throw new Error('should convert');
     const rule = converted.form.rules[0]!;
-    rule.value = '1.005';
+    rule.when = { field: 'amountNpr', op: 'gt', value: '1.005' };
     expect(formToSpec(converted.form)).toMatchObject({
       ok: false,
       issues: ['rules[1].when.value: Enter an amount with up to two decimal places.'],
     });
-    rule.value = '1.01';
+    rule.when = { field: 'amountNpr', op: 'gt', value: '1.01' };
     expect(formToSpec(converted.form)).toMatchObject({
       ok: true,
       spec: { rules: [{ when: { value: '1.01' } }, {}] },
@@ -98,7 +98,7 @@ describe('specToForm and formToSpec', () => {
   it('refuses a negative amount and says it must be zero or more', () => {
     const converted = specToForm(seedSpec);
     if (!converted.ok) throw new Error('should convert');
-    converted.form.rules[0]!.value = '-100';
+    converted.form.rules[0]!.when = { field: 'amountNpr', op: 'gt', value: '-100' };
     expect(formToSpec(converted.form)).toMatchObject({
       ok: false,
       issues: ['rules[1].when.value: Enter an amount of zero or more.'],
@@ -114,14 +114,14 @@ describe('specToForm and formToSpec', () => {
     });
     const converted = specToForm(spec);
     if (!converted.ok) throw new Error('should convert');
-    expect(converted.form.rules[0]!.value).toBe('100000');
+    expect(converted.form.rules[0]!.when).toEqual({ field: 'amountNpr', op: 'gt', value: '100000' });
     expect(formToSpec(converted.form)).toMatchObject({
       ok: true,
       spec: { rules: [{ when: { value: '100000' } }] },
     });
   });
 
-  it('refuses to flatten a rule the form cannot show (nested all, other field)', () => {
+  it('keeps a rule the builder cannot show as advanced text and saves it unchanged', () => {
     const nested = WorkflowSpecSchema.parse({
       ...seedSpec,
       rules: [
@@ -145,10 +145,13 @@ describe('specToForm and formToSpec', () => {
       ],
     });
     const converted = specToForm(nested);
-    expect(converted.ok).toBe(false);
-    if (converted.ok) return;
-    expect(converted.reasons).toHaveLength(2);
-    expect(converted.reasons[0]).toContain('both');
+    expect(converted.ok).toBe(true);
+    if (!converted.ok) return;
+    const currency = 'the fact "currency" is not in the fact list of this document type';
+    expect(converted.form.rules[0]!.advancedWhen).toBe(JSON.stringify(nested.rules[0]!.when, null, 2));
+    expect(converted.form.rules[0]!.advancedReason).toBe(currency);
+    expect(converted.form.rules[1]!.advancedReason).toBe(currency);
+    expect(formToSpec(converted.form)).toEqual({ ok: true, spec: nested });
   });
 
   it('supports group and user steps', () => {
@@ -420,10 +423,11 @@ describe('the tax invoice route (U23-Q4, F1-Q30)', () => {
     const converted = specToForm(WorkflowSpecSchema.parse(TAX_INVOICE_WORKFLOW_SPEC));
     if (!converted.ok) throw new Error('should convert');
     expect(converted.form.steps).toEqual([]);
-    expect(converted.form.rules.map((r) => r.fact)).toEqual([
-      { field: 'fromSchedule', value: false },
-      { field: 'kind', value: 'tax_invoice' },
+    expect(converted.form.rules.map((r) => r.when)).toEqual([
+      { field: 'fromSchedule', op: 'eq', value: false },
+      { field: 'kind', op: 'eq', value: 'tax_invoice' },
     ]);
+    expect(converted.form.rules.map((r) => r.advancedWhen)).toEqual([null, null]);
   });
 
   it('writes a changed billing-schedule condition as a boolean', () => {
@@ -433,7 +437,7 @@ describe('the tax invoice route (U23-Q4, F1-Q30)', () => {
     if (!manual || !every) throw new Error('two rules');
     const built = formToSpec({
       ...converted.form,
-      rules: [{ ...manual, fact: { field: 'fromSchedule', value: true } }, every],
+      rules: [{ ...manual, when: { field: 'fromSchedule', op: 'eq', value: true } }, every],
     });
     expect(built.ok && built.spec.rules[0]?.when).toEqual({
       field: 'fromSchedule',
@@ -447,25 +451,44 @@ describe('the tax invoice route (U23-Q4, F1-Q30)', () => {
       'fromSchedule compared with the text "false"',
       { field: 'fromSchedule', op: 'eq', value: 'false' },
     ],
-    ['fromSchedule with neq', { field: 'fromSchedule', op: 'neq', value: false }],
     ['kind compared with a number', { field: 'kind', op: 'eq', value: 1 }],
-    ['kind with in', { field: 'kind', op: 'in', value: ['tax_invoice'] }],
-    ['kind with neq', { field: 'kind', op: 'neq', value: 'credit_note' }],
-    ['a field the form does not know', { field: 'currency', op: 'eq', value: 'USD' }],
-  ])('keeps a rule on %s in JSON', (_name, when) => {
+    ['a field the fact list does not have', { field: 'customerTier', op: 'eq', value: 'gold' }],
+    ['kind with a value that is not a document type', { field: 'kind', op: 'eq', value: 'memo' }],
+  ])('marks a rule on %s as advanced', (_name, when) => {
     const spec = WorkflowSpecSchema.parse({
       ...TAX_INVOICE_WORKFLOW_SPEC,
       rules: [{ ...TAX_INVOICE_WORKFLOW_SPEC.rules[0], when }],
     });
     const converted = specToForm(spec);
-    expect(converted.ok).toBe(false);
-    if (converted.ok) return;
-    expect(converted.reasons).toHaveLength(1);
-    expect(converted.reasons[0]).toContain('manual-invoice');
+    expect(converted.ok).toBe(true);
+    if (!converted.ok) return;
+    expect(converted.form.rules[0]!.advancedWhen).not.toBeNull();
+    expect(converted.form.rules[0]!.advancedReason).toContain(`"${when.field}"`);
   });
 
-  it('starts a new rule as an amount threshold, never a fact a submit may not send', () => {
-    expect(emptyRule([], 0).fact).toBeUndefined();
+  it.each([
+    ['fromSchedule with neq', { field: 'fromSchedule', op: 'neq', value: false }],
+    ['kind with in', { field: 'kind', op: 'in', value: ['tax_invoice'] }],
+    ['kind with neq', { field: 'kind', op: 'neq', value: 'credit_note' }],
+    ['currency', { field: 'currency', op: 'eq', value: 'USD' }],
+  ])('shows a rule on %s in the builder', (_name, when) => {
+    const spec = WorkflowSpecSchema.parse({
+      ...TAX_INVOICE_WORKFLOW_SPEC,
+      rules: [{ ...TAX_INVOICE_WORKFLOW_SPEC.rules[0], when }],
+    });
+    const converted = specToForm(spec);
+    expect(converted.ok).toBe(true);
+    if (!converted.ok) return;
+    expect(converted.form.rules[0]!.advancedWhen).toBeNull();
+  });
+
+  it('starts a new rule from the first fact the document type sends', () => {
+    expect(emptyRule([], 0, APPROVAL_FACTS['test_memo'] ?? []).when).toEqual({
+      field: 'amountNpr',
+      op: 'gt',
+      value: '',
+    });
+    expect(emptyRule([], 0, []).advancedWhen).not.toBeNull();
   });
 });
 
@@ -491,12 +514,19 @@ describe('a fact_user step (the timesheet Project Manager stage)', () => {
     distinctApprovers: true,
   });
 
-  it('stays in the JSON editor, since the form cannot hold a fact or a fallback list', () => {
+  it('opens in the form and saves back identical', () => {
     const converted = specToForm(spec);
-    expect(converted.ok).toBe(false);
-    if (converted.ok) return;
-    expect(converted.reasons).toHaveLength(2);
-    expect(converted.reasons[1]).toContain('project_manager');
+    expect(converted.ok).toBe(true);
+    if (!converted.ok) return;
+    expect(converted.form.steps[1]).toEqual({
+      id: 'project_manager',
+      kind: 'fact_user',
+      target: '',
+      fallbackRoles: ['operations_head', 'management'],
+      fact: 'projectManagerUserId',
+      reason: 'Project Manager',
+    });
+    expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
   });
 
   it('names the fact and the fallback order in the summary', () => {
