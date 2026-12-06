@@ -10,6 +10,7 @@ import type { DocumentLogoResolver } from '../../../quotations/render/issuer';
 import type { RenderSettings, RunInTx } from '../../../quotations/render/quotation-render.sweeper';
 import {
   failureKind,
+  ORPHAN_AFTER_MS,
   PurchaseOrderRenderProcessor,
   PurchaseOrderRenderSweeper,
   RenderSourceMissingError,
@@ -568,5 +569,13 @@ describe('PurchaseOrderRenderSweeper.renderNow and the purchase-order.render.one
     await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
       'Unknown purchase order render job',
     );
+  });
+});
+
+describe('the orphan window', () => {
+  it('removes an orphan generated document after 10 minutes, not after an hour', () => {
+    // The integration test (purchase-order-render.integration.test.ts) only places orphans a minute either side of the
+    // constant, so it passes at any value; this pins the value.
+    expect(ORPHAN_AFTER_MS).toBe(10 * 60_000);
   });
 });
