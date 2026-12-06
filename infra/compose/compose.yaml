@@ -225,8 +225,10 @@ services:
   # pgbackrest.conf needs.
   backup-scheduler:
     <<: *hardened
-    # Reads the API's private uploads (owned by node) and drops to postgres with gosu for the database step.
-    cap_add: [DAC_READ_SEARCH, SETGID, SETUID]
+    # Reads the API's private uploads (owned by the app user) and drops to postgres with gosu for the database step.
+    # DAC_OVERRIDE is a Docker default. Not the read-search capability: it also allows open_by_handle_at, a known way
+    # out of a container (tools/policy/prod-memory.test.mjs H2 bans it).
+    cap_add: [DAC_OVERRIDE, SETGID, SETUID]
     profiles: [core]
     image: bos/postgres:16
     entrypoint: ['/bin/bash']
