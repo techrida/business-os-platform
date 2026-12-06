@@ -772,3 +772,65 @@ describe('reversals', () => {
 });
 
 const BHADRA = { name: 'Bhadra 2083', start: '2026-08-17', end: '2026-09-16' };
+
+describe('closed period, live numbers and example rules', () => {
+  it('an event dated in a hard-closed period is PERIOD_CLOSED; a soft-closed one posts', async () => {
+    const hard = await newWorld();
+    await seedRuleSet(hard, STANDARD_RULES);
+    const hardPeriod = await insertPeriod(hard, BHADRA);
+    const e1 = await recordV2(hard, testEvent(hard));
+    await setPeriodStatus(hard, hardPeriod, 'hard_closed');
+    expect(await poster.postOne(hard.scope, e1)).toBe('exception');
+    expect((await exceptionsOf(hard, e1))[0]).toMatchObject({
+      code: 'PERIOD_CLOSED',
+      detail: { eventType: TEST_EVENT, periodName: 'Bhadra 2083', accountingDate: DATE },
+    });
+    expect(await journalsOf(hard, e1)).toEqual([]);
+
+    const soft = await newWorld();
+    await seedRuleSet(soft, STANDARD_RULES);
+    const softPeriod = await insertPeriod(soft, BHADRA);
+    const e2 = await recordV2(soft, testEvent(soft));
+    await setPeriodStatus(soft, softPeriod, 'soft_closed');
+    expect(await poster.postOne(soft.scope, e2)).toBe('posted');
+    expect((await journalsOf(soft, e2))[0]?.fiscalPeriodId).toBe(softPeriod);
+  });
+
+  it('live books number journals JV in order; trial books do not', async () => {
+    const w = await newWorld({ state: 'live' });
+    await seedRuleSet(w, STANDARD_RULES);
+    await insertPeriod(w, BHADRA);
+    const e1 = await recordV2(w, testEvent(w));
+    const e2 = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, e1)).toBe('posted');
+    expect(await poster.postOne(w.scope, e2)).toBe('posted');
+    const [j1] = await journalsOf(w, e1);
+    const [j2] = await journalsOf(w, e2);
+    expect(j1?.number).toMatch(/^JV-.+-00001$/);
+    expect(j2?.number).toBe(j1?.number?.replace(/00001$/, '00002'));
+    expect(j1?.fiscalYear).toBe(j2?.fiscalYear);
+    expect([j1?.seq, j2?.seq]).toEqual([1, 2]);
+
+    const trial = await newWorld();
+    await seedRuleSet(trial, STANDARD_RULES);
+    const e3 = await recordV2(trial, testEvent(trial));
+    expect(await poster.postOne(trial.scope, e3)).toBe('posted');
+    expect((await journalsOf(trial, e3))[0]).toMatchObject({
+      number: null,
+      seq: null,
+      fiscalYear: null,
+    });
+  });
+
+  it('live books refuse an example rule set', async () => {
+    const w = await newWorld({ state: 'live' });
+    const setId = await seedRuleSet(w, STANDARD_RULES, { isExample: true });
+    await insertPeriod(w, BHADRA);
+    const e1 = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, e1)).toBe('exception');
+    expect((await exceptionsOf(w, e1))[0]).toMatchObject({
+      code: 'EXAMPLE_CONFIG',
+      detail: { eventType: TEST_EVENT, ruleSetId: setId },
+    });
+  });
+});
