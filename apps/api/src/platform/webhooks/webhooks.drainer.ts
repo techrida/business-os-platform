@@ -283,8 +283,8 @@ export class WebhookDrainer {
                     eq(webhookDeliveries.tenantId, scope.tenantId),
                     inArray(webhookDeliveries.id, ids),
                     // The claim and this read are two statements: an edit between them that drops the type and
-                    // changes the URL must not send the dropped type to the new URL. Such a row is skipped below,
-                    // left for the reclaim, and then ended by step 1c (review fix).
+                    // changes the URL must not send the dropped type to the new URL. Such a row is ended below
+                    // without a send (review fix).
                     sql`${domainEvents.type} = ANY (${webhookSubscriptions.eventTypes})`,
                   ),
                 );
@@ -344,9 +344,9 @@ export class WebhookDrainer {
       };
       const detail = details.get(row.id);
       if (detail === undefined) {
-        this.logger.warn(
-          `webhook delivery ${row.id} lost its webhook or event; left for the reclaim`,
-        );
+        // The composite keys keep the webhook and the event, so a missing detail means the webhook dropped the event
+        // type between the claim and the read. End the row as step 1c does: no send, no failure count, no notice.
+        await this.settle(ref.id, () => this.markTypeDropped(ref));
         continue;
       }
       const outcome = await this.attempt(row, detail);
@@ -453,6 +453,21 @@ export class WebhookDrainer {
         );
       return true;
     });
+  }
+
+  private markTypeDropped(ref: DeliveryRef): Promise<boolean> {
+    return this.inRowTx(
+      ref,
+      async (tx) => {
+        const updated = await tx
+          .update(webhookDeliveries)
+          .set({ status: 'dead', claimedAt: null, lastError: WEBHOOK_TYPE_DROPPED_ERROR })
+          .where(and(eq(webhookDeliveries.tenantId, ref.tenantId), claimGuard(ref)))
+          .returning({ id: webhookDeliveries.id });
+        return updated.length > 0;
+      },
+      UNAUDITED_WRITE,
+    );
   }
 
   private markRetry(
