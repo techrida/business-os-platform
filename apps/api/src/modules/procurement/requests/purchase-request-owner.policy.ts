@@ -4,11 +4,14 @@
 // refused. The policy decides on the head alone and reads it through a loader, so unit tests need no database; the
 // real loader (`drizzlePurchaseRequestHeadLoader`) is what PurchaseRequestsModule registers.
 import { purchaseRequests } from '@bos/db';
+import { and, eq } from 'drizzle-orm';
 
 import type { ResourceRef } from '../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
-import type { TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../platform/documents/documents.ports';
+import { isPrEditable } from './purchase-request.rules';
+import { purchaseRequestRef } from './purchase-requests.service';
 
 export const PURCHASE_REQUEST_OWNER_TYPE = 'purchase_request';
 
@@ -37,21 +40,62 @@ export class PurchaseRequestOwnerPolicy implements DocumentOwnerPolicy {
 
   constructor(private readonly load: PurchaseRequestHeadLoader) {}
 
-  resource(_scope: TxScope, _ownerId: string): Promise<ResourceRef | null> {
-    throw new Error('not implemented');
+  async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
+    const head = await this.load(scope, ownerId, undefined);
+    return head === undefined ? null : purchaseRequestRef(head);
   }
 
-  canAttach(_scope: TxScope, _ownerId: string, _tx?: DbTransaction): Promise<boolean> {
-    throw new Error('not implemented');
+  /** A requester may attach to, and remove from, a draft or returned request only. */
+  async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
+    const head = await this.load(
+      scope,
+      ownerId,
+      tx === undefined ? undefined : { tx, lock: 'share' },
+    );
+    return head !== undefined && isPrEditable(head.status);
   }
 
+  /** No background job adds a file to a request. */
   allowsSystemActor(): Promise<boolean> {
-    throw new Error('not implemented');
+    return Promise.resolve(false);
   }
 }
 
-export function drizzlePurchaseRequestHeadLoader(_db: Db): PurchaseRequestHeadLoader {
-  return () => {
-    throw new Error('not implemented');
+/**
+ * The loader on the real table: the request in this tenant and acting entity. Without `lock` it reads in its own
+ * READ_ONLY system-actor transaction, because the documents service calls `resource` with no transaction and a bare
+ * read outside a request carries no tenant once purchase_requests has the tenant rule (R-55). With `lock` it reads
+ * FOR SHARE in the caller's transaction.
+ */
+export function drizzlePurchaseRequestHeadLoader(db: Db): PurchaseRequestHeadLoader {
+  return async (scope, id, lock) => {
+    const key = and(
+      eq(purchaseRequests.tenantId, scope.tenantId),
+      eq(purchaseRequests.organizationId, scope.organizationId),
+      eq(purchaseRequests.id, id),
+    );
+    const columns = {
+      tenantId: purchaseRequests.tenantId,
+      organizationId: purchaseRequests.organizationId,
+      requesterUserId: purchaseRequests.requesterUserId,
+      departmentId: purchaseRequests.departmentId,
+      status: purchaseRequests.status,
+    };
+    const [found] =
+      lock === undefined
+        ? await withTx(
+            db,
+            scope,
+            systemActor('purchase-request-file-read'),
+            async (t) => await t.select(columns).from(purchaseRequests).where(key).limit(1),
+            READ_ONLY,
+          )
+        : await lock.tx
+            .select(columns)
+            .from(purchaseRequests)
+            .where(key)
+            .limit(1)
+            .for(lock.lock);
+    return found;
   };
 }
