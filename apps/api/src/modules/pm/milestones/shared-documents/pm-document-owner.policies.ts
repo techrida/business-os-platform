@@ -5,6 +5,7 @@
 // - `pm_work_item` (owner id = a work item id): a file on a work item. Staff upload with `pm.work_item.progress` and
 //   read with `pm.work_item.read`, on the work item's project. The work item is read here directly, not through the
 //   work-items module, so the two modules stay independent.
+// A documents.read grant alone opens neither (readPermissionOnly, X-C01): project files follow the project grants.
 // Both refuse new files on a completed or cancelled project (canAttach), and neither takes generated files.
 //
 // A ResourceRef cannot name a team or an assignee list, and `own` is decided on `ownerUserId` alone. So the ref is
