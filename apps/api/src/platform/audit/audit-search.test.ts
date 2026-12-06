@@ -219,3 +219,27 @@ describe('record history is newest first and pages with beforeId', () => {
     expect(actions(rest)).toEqual(['memo.h1']);
   });
 });
+
+describe("action names are distinct, sorted and from the caller's entity only", () => {
+  it("action names are distinct, sorted and from the caller's entity only", async () => {
+    const { scope } = await seed(0);
+    const secondEntity = randomUUID();
+    await withTx(db, scope, systemActor('x-s01-test'), (tx) =>
+      tx.execute(sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+        VALUES (${secondEntity}, ${scope.tenantId}, ${secondEntity}, ${`E-${secondEntity}`}, ${`E-${secondEntity}`},
+                ${`E-${secondEntity}`}, false)`),
+    );
+    const actor = systemActor('x-s01-test');
+    for (const action of ['b.two', 'a.one', 'a.one', 'c.three']) {
+      await write(scope, actor, { action, entityType: 'memo', entityId: 'i6' });
+    }
+    await write({ tenantId: scope.tenantId, organizationId: secondEntity }, actor, {
+      action: 'z.other',
+      entityType: 'memo',
+      entityId: 'i6',
+    });
+    const names = await service.listActions(scope);
+    const mine = ['a.one', 'b.two', 'c.three', 'z.other'];
+    expect(names.filter((n) => mine.includes(n))).toEqual(['a.one', 'b.two', 'c.three']);
+  });
+});
