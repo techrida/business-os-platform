@@ -57,7 +57,7 @@ const BASE = {
   sub: 'user-1',
   orgId: '00000000-0000-4000-8000-000000000002',
   orgKind: 'staff' as const,
-  roles: ['founder'],
+  roles: ['sales'],
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
   accessExp: FAR_FUTURE,
@@ -500,7 +500,7 @@ describe('getSession when Valkey errors', () => {
     advance(120); // past the 60 s window in which a read does not write
     const raw = await redis.get(keyFor(id));
     vi.spyOn(redis, 'eval').mockRejectedValue(replyError([keyFor(id), raw]));
-    await expect(getSession()).resolves.toMatchObject({ id, sub: 'user-1', roles: ['founder'] });
+    await expect(getSession()).resolves.toMatchObject({ id, sub: 'user-1', roles: ['sales'] });
     expect(warned(warn)).toMatchObject([{ stage: 'slide', outcome: 'kept', category: 'other' }]);
     const logged = JSON.stringify(warn.mock.calls);
     for (const secret of [BASE.accessToken, BASE.refreshToken, id, keyFor(id)]) {

@@ -39,6 +39,17 @@ export const SESSION_COOKIE = cookieName('session');
 export const IDLE_SECONDS = 3600;
 /** Hard cap from sign-in, however active the user is. */
 export const ABSOLUTE_SECONDS = 86400;
+/** Roles whose sessions get the shorter limits below (blueprint: "AAL3 for privileged roles (15 min idle, 12 h absolute)"). */
+export const PRIVILEGED_ROLES: readonly string[] = ['founder'];
+/** Idle timeout for a session holding a privileged role. */
+export const PRIVILEGED_IDLE_SECONDS = 900;
+/** Hard cap from sign-in for a session holding a privileged role. */
+export const PRIVILEGED_ABSOLUTE_SECONDS = 43200;
+
+/** The idle and absolute limits of a session with these roles. */
+export function limitsFor(_roles: readonly string[]): { idle: number; absolute: number } {
+  throw new Error('not implemented');
+}
 
 /**
  * A sliding write is skipped when the record was last written less than this many seconds ago, so
