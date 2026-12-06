@@ -245,4 +245,17 @@ describe('edit a contact (C31)', () => {
     expect(stale.status, JSON.stringify(stale.body)).toBe(409);
     expect(errorOf(stale.body).code).toBe('conflict');
   });
+
+  it('moves the main contact when another one is made main', async () => {
+    const { customer, main, second } = await customerWithTwo();
+    const res = await patchContact(customer.id, second.id, { expectedVersion: 1, isPrimary: true });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(ContactDtoSchema.parse(res.body).isPrimary).toBe(true);
+
+    const list = await listContacts(customer.id);
+    expect(list.map((c) => [c.id, c.isPrimary])).toEqual([
+      [second.id, true],
+      [main.id, false],
+    ]);
+  });
 });
