@@ -2,7 +2,7 @@
 
 import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,8 @@ export interface BillEntryHeader {
    * with its vendor and the text the picker shows. Only the chosen vendor's orders are offered.
    */
   orders?: readonly { id: string; vendorId: string; label: string }[];
+  /** The page's list of orders is full (ORDER_PICKER_LIMIT): typing an order number asks the server. */
+  searchOrders?: boolean;
   vendorPartyId?: string;
   vendorName?: string;
   purchaseOrderId?: string;
@@ -44,6 +46,19 @@ const searchVendors: PickSearcher = async (query, signal) => {
   const body = (await res.json()) as { vendors?: ComboboxOption[] };
   return body.vendors ?? [];
 };
+
+/** The chosen vendor's billable orders matching the typed number, from the BFF. */
+function orderSearcher(vendorId: string): PickSearcher {
+  return async (query, signal) => {
+    const res = await fetch(`/payables/order-search?${new URLSearchParams({ vendorId, q: query })}`, {
+      cache: 'no-store',
+      signal,
+    });
+    if (!res.ok) throw new Error(`Order search failed with ${res.status}`);
+    const body = (await res.json()) as { orders?: ComboboxOption[] };
+    return body.orders ?? [];
+  };
+}
 
 /** Header and invoice upload for an entry that did not come from a portal submission. */
 export function BillHeaderInputs({
@@ -74,6 +89,11 @@ export function BillHeaderInputs({
     ...(v.description === undefined ? {} : { description: v.description }),
   }));
   const vendorOrders = vendorId ? (entry.orders ?? []).filter((o) => o.vendorId === vendorId) : [];
+  const searchOrders = useMemo(
+    () => (entry.searchOrders === true && vendorId !== '' ? orderSearcher(vendorId) : undefined),
+    [entry.searchOrders, vendorId],
+  );
+  const showOrders = vendorId !== '' && (vendorOrders.length > 0 || entry.searchOrders === true);
 
   // An order shows its number and status, and the vendor it is for (the picker is searchable by either).
   const chosenVendorName = vendorOptions.find((v) => v.id === vendorId)?.label ?? vendorLabel;
@@ -172,7 +192,7 @@ export function BillHeaderInputs({
             )}
           </Field>
         )}
-        {vendorOrders.length > 0 ? (
+        {showOrders ? (
           <Field
             label="Purchase order"
             optional
@@ -186,7 +206,8 @@ export function BillHeaderInputs({
                 options={orderOptions}
                 value=""
                 disabled={busy}
-                placeholder="Search by order number"
+                search={searchOrders}
+                placeholder="Search purchase orders"
                 noMatchText="No purchase order matches."
                 onChange={(id) => {
                   if (id !== '') router.push(`/payables/bills/new?po=${encodeURIComponent(id)}`);
