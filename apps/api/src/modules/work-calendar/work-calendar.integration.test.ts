@@ -181,4 +181,17 @@ describe('WorkCalendarService', () => {
     calendar.registerGenderLookup({ genderOf: async () => 'female' });
     expect((await count()).days).toBe('5.00');
   });
+
+  it("another entity's calendar is not read; a long range is refused", async () => {
+    const a1 = await newEntity();
+    current.scope = await newEntity();
+    await holidaysSvc.create(
+      { holidayDate: '2026-12-08', name: 'Other Entity Day', kind: 'company', audience: 'all', halfDay: false },
+      randomUUID(),
+    );
+    current.scope = a1;
+    const days = await calendar.days({ from: '2026-12-06', to: '2026-12-12' });
+    expect(days.find((d) => d.date === '2026-12-08')).toMatchObject({ kind: 'workday', holidayName: null });
+    await expect(calendar.days({ from: '2026-01-01', to: '2027-03-01' })).rejects.toMatchObject({ status: 400 });
+  });
 });
