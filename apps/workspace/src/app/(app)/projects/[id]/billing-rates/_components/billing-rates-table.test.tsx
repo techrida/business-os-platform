@@ -52,7 +52,13 @@ describe('BillingRatesTable', () => {
       }),
     ]);
     const headers = Array.from(table.querySelectorAll('th')).map((th) => th.textContent?.trim());
-    expect(headers.slice(0, 5)).toEqual(['Person or role', 'Currency', 'Hourly rate', 'From', 'To']);
+    expect(headers.slice(0, 5)).toEqual([
+      'Person or role',
+      'Currency',
+      'Hourly rate',
+      'From',
+      'To',
+    ]);
     const endButtons = Array.from(table.querySelectorAll('button')).filter(
       (b) => b.textContent?.trim() === 'End rate',
     );

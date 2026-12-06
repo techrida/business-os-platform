@@ -52,7 +52,9 @@ export function BillingRatesTable({
             </Td>
             <Td nowrap>{r.effectiveFrom}</Td>
             <Td nowrap>{r.effectiveTo ?? '—'}</Td>
-            <Td>{r.effectiveTo === null ? <EndRateDialog projectId={projectId} rate={r} /> : null}</Td>
+            <Td>
+              {r.effectiveTo === null ? <EndRateDialog projectId={projectId} rate={r} /> : null}
+            </Td>
           </tr>
         ))}
       </tbody>

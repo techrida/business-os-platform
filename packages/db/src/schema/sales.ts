@@ -95,7 +95,9 @@ export const salesOrders = appSchema.table(
     amountNpr: money('amount_npr').notNull(),
     calcVersion: integer('calc_version').notNull().default(1),
     creditDays: integer('credit_days').notNull().default(0),
-    billingMode: text('billing_mode', { enum: SALES_ORDER_BILLING_MODES }).notNull().default('schedule'),
+    billingMode: text('billing_mode', { enum: SALES_ORDER_BILLING_MODES })
+      .notNull()
+      .default('schedule'),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
     confirmedBy: uuid('confirmed_by'),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),

@@ -207,7 +207,9 @@ async function statusOf(promise: Promise<unknown>): Promise<{ status: number; co
 }
 
 /** The SQLSTATE and constraint of a database refusal, also through drizzle's wrapper. */
-async function pgRefusal(promise: Promise<unknown>): Promise<{ code: unknown; constraint: unknown }> {
+async function pgRefusal(
+  promise: Promise<unknown>,
+): Promise<{ code: unknown; constraint: unknown }> {
   try {
     await promise;
   } catch (error) {
@@ -564,7 +566,11 @@ describe('project billing rates', () => {
     const body = { roleLabel: null, currency: 'NPR' as const, hourlyRate: '3200' };
     expect(
       await statusOf(
-        rates.add(projectId, { ...body, userId: member, effectiveFrom: '2026-12-01' }, `a-${randomUUID()}`),
+        rates.add(
+          projectId,
+          { ...body, userId: member, effectiveFrom: '2026-12-01' },
+          `a-${randomUUID()}`,
+        ),
       ),
     ).toEqual({ status: 409, code: 'billing_rate_overlap' });
     const anyone = await rates.add(
@@ -597,7 +603,11 @@ describe('project billing rates', () => {
       { effectiveTo: '2026-11-30', endReason: 'New contract', expectedVersion: 1 },
       `end-${randomUUID()}`,
     );
-    expect(ended).toMatchObject({ effectiveTo: '2026-11-30', endReason: 'New contract', version: 2 });
+    expect(ended).toMatchObject({
+      effectiveTo: '2026-11-30',
+      endReason: 'New contract',
+      version: 2,
+    });
     expect(
       (await auditActionsOf(added.id)).filter((a) => a === 'project_billing_rate.ended'),
     ).toHaveLength(1);
@@ -672,7 +682,13 @@ describe('billable-time read', () => {
     asFinance();
     await rates.add(
       projectId,
-      { userId: a, roleLabel: null, currency: 'NPR', hourlyRate: '3000', effectiveFrom: '2026-01-01' },
+      {
+        userId: a,
+        roleLabel: null,
+        currency: 'NPR',
+        hourlyRate: '3000',
+        effectiveFrom: '2026-01-01',
+      },
       `add-${randomUUID()}`,
     );
     const entryA = await approvedEntry({

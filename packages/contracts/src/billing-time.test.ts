@@ -20,9 +20,9 @@ const addBody = {
 describe('billing-time contracts', () => {
   it('K1 AddBillingRateBodySchema refuses a zero rate and a seventh decimal', () => {
     expect(AddBillingRateBodySchema.safeParse({ ...addBody, hourlyRate: '0' }).success).toBe(false);
-    expect(AddBillingRateBodySchema.safeParse({ ...addBody, hourlyRate: '1.1234567' }).success).toBe(
-      false,
-    );
+    expect(
+      AddBillingRateBodySchema.safeParse({ ...addBody, hourlyRate: '1.1234567' }).success,
+    ).toBe(false);
     expect(AddBillingRateBodySchema.safeParse({ ...addBody, hourlyRate: '2500.125' }).success).toBe(
       true,
     );

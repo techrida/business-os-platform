@@ -4,7 +4,11 @@
 // cost_currency (the rate card's currency) is read, for the currency rule, and it is never returned (AC-5). Runs in
 // withTx because project_billing_rates has the tenant RLS rule. Until C23 nothing is billed, so "unbilled" is every
 // approved billable entry; C23 excludes entries linked in invoice_time_entries here.
-import { type BillableTimeDto, type BillableTimeGroup, type BillableTimeQuery } from '@bos/contracts';
+import {
+  type BillableTimeDto,
+  type BillableTimeGroup,
+  type BillableTimeQuery,
+} from '@bos/contracts';
 import {
   billingScheduleLines,
   projectBillingRates,

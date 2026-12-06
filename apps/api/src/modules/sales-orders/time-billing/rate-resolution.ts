@@ -27,7 +27,8 @@ export function resolveBillingRate(input: {
 }): ResolvedRate {
   // ISO dates compare as text; both ends are inclusive.
   const inForce = (r: ProjectRateInput) =>
-    r.effectiveFrom <= input.workDate && (r.effectiveTo === null || input.workDate <= r.effectiveTo);
+    r.effectiveFrom <= input.workDate &&
+    (r.effectiveTo === null || input.workDate <= r.effectiveTo);
   const inOrderCurrency = (r: ProjectRateInput, userId: string | null) =>
     inForce(r) && r.userId === userId && r.currency === input.orderCurrency;
 
