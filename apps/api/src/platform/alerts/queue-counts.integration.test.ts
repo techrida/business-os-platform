@@ -44,4 +44,31 @@ describe('readQueueCounts against a real Valkey', () => {
     expect(counts).toMatchObject({ queue: queue.name, waiting: 2, delayed: 1, failed: 0 });
     expect(counts.recentFailed).toEqual([]);
   });
+
+  it('lists a job that failed in the last five minutes, without its data', async () => {
+    const queue = newQueue();
+    const events = new QueueEvents(queue.name, { connection });
+    const worker = new Worker(
+      queue.name,
+      () => Promise.reject(new Error('customer Jane Doe broke it')),
+      { connection },
+    );
+    try {
+      await events.waitUntilReady();
+      const failed = new Promise<void>((resolve) => events.once('failed', () => resolve()));
+      await queue.add('fragile.job', { secret: 'record contents' }, { attempts: 1 });
+      await failed;
+      const counts = await readQueueCounts(queue, Date.now());
+      expect(counts.failed).toBe(1);
+      expect(counts.recentFailed[0]?.jobName).toBe('fragile.job');
+      expect(Object.keys(counts.recentFailed[0] ?? {}).sort()).toEqual([
+        'finishedAtMs',
+        'jobId',
+        'jobName',
+      ]);
+    } finally {
+      await worker.close();
+      await events.close();
+    }
+  });
 });
