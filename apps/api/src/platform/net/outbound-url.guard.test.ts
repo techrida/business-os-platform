@@ -52,4 +52,15 @@ describe('resolvePublicHttpsUrl', () => {
     });
     expect(lookup).not.toHaveBeenCalled();
   });
+
+  it('returns the first address of a name that resolves only to public addresses', async () => {
+    const lookup = lookupGiving([
+      { address: '93.184.216.34', family: 4 },
+      { address: '2606:2800:220:1::1', family: 6 },
+    ]);
+    await expect(resolvePublicHttpsUrl('https://Hooks.Example.com/x', lookup)).resolves.toEqual({
+      hostname: 'hooks.example.com',
+      address: '93.184.216.34',
+    });
+  });
 });
