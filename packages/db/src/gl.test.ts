@@ -650,4 +650,11 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       post(scope, [dr(k, '100.00'), cr(b, '100.00')], { type: 'manual' }),
     ).rejects.toMatchObject(check('journal_lines_control_account_check'));
   });
+
+  it('refuses DELETE of an account', async () => {
+    const { scope, a } = await twoAccounts();
+    await expect(
+      inTx(app, scope, (c) => c.query('DELETE FROM app.gl_accounts WHERE id = $1', [a])),
+    ).rejects.toMatchObject(check('gl_accounts_no_delete'));
+  });
 });
