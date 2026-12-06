@@ -2917,4 +2917,17 @@ describe('X-W01 draft preview', () => {
     expect(plan.steps).toHaveLength(1);
     expect(plan.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
   });
+
+  it('answers 404 for an unknown version and 409 for a retired one', async () => {
+    me = U.founder;
+    await expect(preview({ version: 99 })).rejects.toMatchObject({ status: 404 });
+    const retiredSpec = { documentType: 'xw01_retired', steps: [accountantStep] };
+    await admin.createWorkflow({ key: 'xw01_retired', name: 'X-W01 retired', spec: retiredSpec });
+    await publishSeconded('xw01_retired', 1);
+    await admin.addVersion('xw01_retired', retiredSpec);
+    await publishSeconded('xw01_retired', 2);
+    await expect(preview({ documentType: 'xw01_retired', version: 1 })).rejects.toMatchObject({
+      status: 409,
+    });
+  });
 });
