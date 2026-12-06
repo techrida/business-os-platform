@@ -134,4 +134,14 @@ describe('tenantScopedPool', () => {
     expect(seen[0]!.pid).toBe(seen[1]!.pid);
     expect(seen[0]!.xid).toBe(seen[1]!.xid);
   });
+
+  it('a failing bare statement rolls back and releases its connection', async () => {
+    const db = drizzle({ client: tenantScopedPool(pool) });
+    const error: unknown = await inBoundRequest(tenantA, () => db.execute(sql`SELECT 1/0`)).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect((rootCause(error) as { code?: string }).code).toBe('22012');
+    expect(pool.totalCount - pool.idleCount).toBe(0);
+  });
 });
