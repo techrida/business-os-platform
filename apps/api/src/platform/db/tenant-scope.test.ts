@@ -41,4 +41,8 @@ describe('resolveTenantScope', () => {
     const decision = runWithRequestStore('corr-s3', () => resolveTenantScope());
     expect(decision).toEqual({ kind: 'missing' });
   });
+
+  it('outside a request a statement passes', () => {
+    expect(resolveTenantScope()).toEqual({ kind: 'pass' });
+  });
 });
