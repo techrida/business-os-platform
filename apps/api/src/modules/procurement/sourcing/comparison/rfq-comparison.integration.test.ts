@@ -323,6 +323,19 @@ async function committed(nets: string[], pick = 0, pr?: { id: string; lineId: st
   return { ...r, commit: () => service.submitCommitment(r.rfqId, randomUUID()) };
 }
 
+const score = (rfqId: string, quotationId: string) =>
+  service.scoreQuotation(
+    rfqId,
+    quotationId,
+    {
+      scores: [
+        { criterion: 'quality', score: 4 },
+        { criterion: 'price', score: 5 },
+      ],
+    },
+    randomUUID(),
+  );
+
 // ---------------------------------------------------------------------------------------- comparison
 
 describe('line comparison of an RFQ', () => {
@@ -363,5 +376,13 @@ describe('line comparison of an RFQ', () => {
       taxNpr: '13000.00',
       totalNpr: '113000.00',
     });
+  });
+
+  it('shows the mean score to procurement', async () => {
+    const r = await rfqWithQuotes(['100000']);
+    as(U.proc, 'procurement');
+    await score(r.rfqId, r.quoteIds[0]!);
+    const [vendor] = (await comparisons.view(r.rfqId)).vendors;
+    expect(vendor?.score).toBe('4.50');
   });
 });
