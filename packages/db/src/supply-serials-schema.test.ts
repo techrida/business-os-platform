@@ -264,3 +264,24 @@ describe('a live serial number is unique per item ignoring case', () => {
     );
   });
 });
+describe('status and place agree', () => {
+  it('status and place agree', async () => {
+    const w = await newWorld();
+    await expect(
+      insertUnit(w, { item: w.lap, serialNo: 'P-1', status: 'in_stock', placed: false }),
+    ).rejects.toMatchObject(refused('23514', 'stock_serials_location_check'));
+    await expect(
+      insertUnit(w, { item: w.lap, serialNo: 'P-2', status: 'delivered', placed: true }),
+    ).rejects.toMatchObject(refused('23514', 'stock_serials_location_check'));
+    await expect(
+      inTx(app, w.scope, (c) =>
+        c.query(
+          `INSERT INTO app.stock_serials (tenant_id, organization_id, item_id, serial_no, status, cost_npr,
+             customer_party_kind)
+           VALUES ($1, $2, $3, 'P-3', 'delivered', '1.00', 'customer')`,
+          [w.scope.tenantId, w.scope.organizationId, w.lap],
+        ),
+      ),
+    ).rejects.toMatchObject(refused('428C9'));
+  });
+});
