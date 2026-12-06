@@ -172,4 +172,14 @@ describe('AlertsService.raise', () => {
     });
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('a failed send releases the occurrence and never throws', async () => {
+    const a = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    const { service, send } = build();
+    send.mockRejectedValueOnce(new DiscordSendError('Discord answered 500'));
+    const alert = { rule: 'outbox.dead', message: 'm', dedupeKey: 'd1' } as const;
+    await expect(service.raise(a, alert)).resolves.toEqual({ sent: false });
+    await expect(service.raise(a, alert)).resolves.toEqual({ sent: true });
+  });
 });
