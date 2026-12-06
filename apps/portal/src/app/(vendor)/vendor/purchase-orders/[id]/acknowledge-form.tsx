@@ -66,7 +66,17 @@ export function AcknowledgeForm({
         )}
       </Field>
       {state.error ? (
-        <Alert ref={errorRef} tabIndex={-1} tone="error" role="alert">
+        <Alert
+          ref={errorRef}
+          tabIndex={-1}
+          tone="error"
+          role="alert"
+          actions={
+            state.reload ? (
+              <a href={`/vendor/purchase-orders/${purchaseOrderId}`}>Reload this order</a>
+            ) : null
+          }
+        >
           {state.error}
         </Alert>
       ) : null}

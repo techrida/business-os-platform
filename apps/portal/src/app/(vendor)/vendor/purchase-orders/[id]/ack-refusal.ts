@@ -14,7 +14,7 @@ export function ackRefusal(err: unknown, _key: string): AckFormState | undefined
   if (!(err instanceof ApiError) || err.status !== 409) return undefined;
   const code = codeOf(err);
   if (code === 'version_superseded') {
-    return { key: randomUUID(), error: 'This order changed. Please answer again.' };
+    return { key: randomUUID(), error: 'This order changed. Please answer again.', reload: true };
   }
   if (code === 'invalid_transition') {
     return { key: randomUUID(), error: 'This purchase order can no longer be answered.' };
@@ -26,6 +26,7 @@ export function ackRefusal(err: unknown, _key: string): AckFormState | undefined
     return {
       key: randomUUID(),
       error: 'This order version was already answered. Reload the page to see the answer.',
+      reload: true,
     };
   }
   return undefined;

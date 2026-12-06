@@ -19,7 +19,8 @@ import {
 import { ackRefusal } from './ack-refusal';
 
 export type AckField = 'promisedOn' | 'note';
-export type AckFormState = FormState<AckField>;
+/** `reload`: the order changed or was answered meanwhile; the form offers a reload instead of a retry that must fail. */
+export type AckFormState = FormState<AckField> & { reload?: true };
 
 const FIELD_ERRORS: Record<AckField, string> = {
   note: 'Say why you cannot fulfil this order.',
