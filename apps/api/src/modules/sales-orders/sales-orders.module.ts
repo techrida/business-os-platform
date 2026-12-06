@@ -10,22 +10,29 @@ import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { SearchModule } from '../search/search.module';
+import { SearchService } from '../search/search.service';
 import { LedgerModule } from '../ledger/ledger.module';
 import { SalesOrdersCaller } from './sales-orders.caller';
 import { SalesOrdersController } from './sales-orders.controller';
 import { SalesOrdersService } from './sales-orders.service';
 import { SalesOrderCommentSubject } from './sales-order.comment-subject';
+import { SALES_ORDER_SEARCH } from './sales-order.search-provider';
 
 @Module({
-  imports: [AuditModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
+  imports: [SearchModule, AuditModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
   controllers: [SalesOrdersController],
   providers: [SalesOrdersService, SalesOrdersCaller],
   exports: [SalesOrdersService],
 })
 export class SalesOrdersModule implements OnModuleInit {
-  constructor(private readonly comments: CommentsService) {}
+  constructor(
+    private readonly comments: CommentsService,
+    private readonly search: SearchService,
+  ) {}
 
   onModuleInit(): void {
     this.comments.registerSubject(new SalesOrderCommentSubject());
+    this.search.registerProvider(SALES_ORDER_SEARCH);
   }
 }
