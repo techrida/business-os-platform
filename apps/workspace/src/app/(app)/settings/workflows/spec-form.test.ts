@@ -622,4 +622,24 @@ describe('advanced conditions and person steps', () => {
     expect(converted.form.rules[0]!.step.fact).toBe('projectManagerUserId');
     expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
   });
+
+  it('a person step whose fact is not in the list still opens and saves back', () => {
+    const spec = WorkflowSpecSchema.parse({
+      documentType: 'test_memo',
+      steps: [
+        {
+          id: 'rev',
+          kind: 'fact_user',
+          fact: 'reviewerUserId',
+          fallbackRoles: ['finance'],
+          reason: 'Reviewer',
+        },
+      ],
+      rules: [],
+    });
+    const converted = specToForm(spec);
+    expect(converted.ok).toBe(true);
+    if (!converted.ok) return;
+    expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
+  });
 });
