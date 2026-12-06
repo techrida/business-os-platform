@@ -449,4 +449,12 @@ describe('cross-links on the aging', () => {
     expect(tab).toContain('href="/receivables/aging"');
     expect(html).toMatch(/<h1[^>]*>Receivables aging<\/h1>/);
   });
+  it('pages the rows', async () => {
+    mocks.getAgingPage.mockResolvedValue(page(agingReport(), 60));
+    const html = await render();
+    expect(html).toContain('Page 1 of 3');
+    expect(html).toContain('href="/receivables/aging?page=2"');
+    mocks.getAgingPage.mockResolvedValue(page(agingReport(), 10));
+    expect(await render()).not.toContain('Page 1 of');
+  });
 });
