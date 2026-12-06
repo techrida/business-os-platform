@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../audit/audit.service';
 import type { DbTransaction } from '../db/db.module';
+import { runWithTenantScope } from '../db/tenant-scope';
 import { systemActor, withTx } from '../db/tx';
 import { resetFounderLeaseShutdown, withFounderRemovalLease } from './identity-reconcile';
 import { UserLocks } from './user-locks';
@@ -968,6 +969,28 @@ describe('UserMirror.reopenUnacceptedInvites: rows a sync opened before the invi
     expect(statusOf('z-flipped')).toBe('invited');
     expect(statusOf('z-unreadable')).toBe('active');
     expect(result).toMatchObject({ checked: 2, reopened: 1, complete: false });
+  });
+
+  it("runs once per tenant: one tenant's empty pass does not mark another tenant done", async () => {
+    const other = '00000000-0000-4000-8000-0000000000e2';
+    const list = vi.spyOn(store, 'listReopenCandidates').mockResolvedValue([]);
+
+    await runWithTenantScope(other, () => mirror.reopenUnacceptedInvitesOnce());
+    await runWithTenantScope(TENANT, () => mirror.reopenUnacceptedInvitesOnce());
+
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('a global marker written before the per-tenant runs still stops every tenant', async () => {
+    for (const marker of ['done', 'gave-up']) {
+      store.cursors.set(REOPEN_INVITES_DONE, marker);
+      const list = vi.spyOn(store, 'listReopenCandidates');
+
+      await runWithTenantScope(TENANT, () => mirror.reopenUnacceptedInvitesOnce());
+
+      expect(list).not.toHaveBeenCalled();
+      list.mockRestore();
+    }
   });
 
   it('runs once: marked done after a complete run, never after an incomplete one', async () => {

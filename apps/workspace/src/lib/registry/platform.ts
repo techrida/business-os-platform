@@ -17,7 +17,7 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     icon: 'shield-check',
     description: 'Who changed what, and when.',
     permission: 'audit.read',
-    ready: false,
+    ready: true,
     group: 'organisation',
     order: 60,
   },

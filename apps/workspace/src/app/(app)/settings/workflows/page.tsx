@@ -43,6 +43,7 @@ import {
   DelegationForm,
   SoleEligiblePublishForm,
 } from './panels';
+import { memberWindowText } from './member-window';
 import { SpecSummary } from './spec-summary';
 import type { UserOption } from './user-field';
 import { WorkflowEditor } from './workflow-editor';
@@ -471,18 +472,29 @@ export default async function WorkflowsPage() {
                           <p className={styles.muted}>No members yet.</p>
                         ) : (
                           <ul className={styles.members}>
-                            {g.memberUserIds.map((userId) => (
-                              <li key={userId} className={styles.member}>
-                                <Person {...personOf(userId)} />
-                                <ActionButton
-                                  action={removeMemberAction}
-                                  fields={{ groupId: g.id, userId }}
-                                  label="Remove"
-                                  hiddenLabel={`${labelOf(userId)} from ${g.name}`}
-                                  variant="danger"
-                                />
-                              </li>
-                            ))}
+                            {g.memberUserIds.map((userId) => {
+                              const windowText = memberWindowText(
+                                g.members?.find((m) => m.userId === userId) ?? {
+                                  validFrom: null,
+                                  validTo: null,
+                                },
+                              );
+                              return (
+                                <li key={userId} className={styles.member}>
+                                  <Person {...personOf(userId)} />
+                                  {windowText !== null ? (
+                                    <span className={styles.muted}>{windowText}</span>
+                                  ) : null}
+                                  <ActionButton
+                                    action={removeMemberAction}
+                                    fields={{ groupId: g.id, userId }}
+                                    label="Remove"
+                                    hiddenLabel={`${labelOf(userId)} from ${g.name}`}
+                                    variant="danger"
+                                  />
+                                </li>
+                              );
+                            })}
                           </ul>
                         )}
                         <div className={styles.addMember}>
@@ -524,7 +536,7 @@ export default async function WorkflowsPage() {
                 <Table
                   caption="Active delegations"
                   className={adminStyles.local ?? ''}
-                  minWidth={760}
+                  minWidth={920}
                 >
                   <thead>
                     <tr>
@@ -532,6 +544,7 @@ export default async function WorkflowsPage() {
                       <Th>To</Th>
                       <Th>Window (Nepal time)</Th>
                       <Th>Applies to</Th>
+                      <Th>Reason</Th>
                       <Th>Action</Th>
                     </tr>
                   </thead>
@@ -556,6 +569,7 @@ export default async function WorkflowsPage() {
                         <Td>
                           {d.documentType ?? <span className={styles.muted}>All documents</span>}
                         </Td>
+                        <Td>{d.reason}</Td>
                         <Td>
                           <ActionButton
                             action={revokeDelegationAction}

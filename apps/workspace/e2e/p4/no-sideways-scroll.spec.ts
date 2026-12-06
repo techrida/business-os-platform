@@ -38,6 +38,7 @@ const STAFF_PAGES = [
   '/customers/verification',
   '/vendors/verification',
   '/settings/cost-centres',
+  '/settings/audit',
   '/settings/alerts',
   '/payables/inbox',
   '/payables/vat-register',

@@ -22,6 +22,9 @@ import type { Job, Queue } from 'bullmq';
 
 import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db } from '../db/db.module';
+import { TenantRunner } from '../db/tenant-run';
+import { runWithTenantScope } from '../db/tenant-scope';
+import { assertSweepSucceeded } from '../db/tenant-sweep';
 import { systemActor, withTx } from '../db/tx';
 import { ClamdClient } from './clamd.client';
 import {
@@ -106,10 +109,12 @@ export class ScanProcessor extends WorkerHost {
   }
 
   async process(job: Job<ScanJobData>): Promise<ScanOutcome> {
-    const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-    const outcome = await this.scanVersion(job.data, finalAttempt);
-    if (outcome === 'retry') throw new Error('clamd could not scan the file; retrying');
-    return outcome;
+    return runWithTenantScope(job.data.tenantId, async () => {
+      const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      const outcome = await this.scanVersion(job.data, finalAttempt);
+      if (outcome === 'retry') throw new Error('clamd could not scan the file; retrying');
+      return outcome;
+    });
   }
 
   /** The whole job, separate from BullMQ so tests can call it directly. */
@@ -463,6 +468,8 @@ export class ScanSweepProcessor extends WorkerHost {
     @Optional() @Inject(DOCS_SCAN_MODE) private readonly scanMode: DocumentsScanMode = 'clamav',
     // Needed only with the scan off, for the `document.scanned` audit of an unscanned finish.
     @Optional() @Inject(AUDIT_PORT) private readonly audit: AuditPort | null = null,
+    // Optional for the same reason; process() refuses to sweep without it (one pass per tenant).
+    @Optional() @Inject(TenantRunner) private readonly tenants: TenantRunner | null = null,
   ) {
     super();
     if (scanMode === 'off' && audit === null) {
@@ -472,7 +479,17 @@ export class ScanSweepProcessor extends WorkerHost {
 
   async process(job: Job): Promise<SweepResult> {
     if (job.name !== DOCS_SCAN_SWEEP_JOB) throw new Error(`Unknown scan sweep job: ${job.name}`);
-    return this.sweep();
+    if (this.tenants === null) throw new Error('scan sweep needs TenantRunner');
+    const total: SweepResult = { requeued: 0, reset: 0, finished: 0, missing: 0 };
+    const result = await this.tenants.forEachTenant(DOCS_SCAN_SWEEP_JOB, async () => {
+      const r = await this.sweep();
+      total.requeued += r.requeued;
+      total.reset += r.reset;
+      total.finished += r.finished;
+      total.missing += r.missing;
+    });
+    assertSweepSucceeded(DOCS_SCAN_SWEEP_JOB, result);
+    return total;
   }
 
   /** One pass. `now` is a parameter so tests need no waiting. */

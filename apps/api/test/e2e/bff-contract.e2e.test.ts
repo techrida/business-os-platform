@@ -66,7 +66,8 @@ import {
 } from './support/bff-clients';
 import { minimalPdf, pollUntil, seedPortalLogin, type PortalLogin } from './support/fixtures';
 import { seedP3World, type P3PersonaKey, type P3World } from './support/p3-fixtures';
-import { startWorker, type TestWorker } from './support/worker';
+import { inEveryTenant, startWorker, type TestWorker } from './support/worker';
+import { runWithTenantScope } from '../../src/platform/db/tenant-scope';
 
 const e2e = inject('e2e');
 
@@ -888,8 +889,13 @@ describe('BFF contract P3: billing, receivables and portal clients against the r
     await approveAll(QuotationVersionDtoSchema.parse(submitted.body).approvalRequestId!);
     expect((await readVersion()).status).toBe('approved');
 
-    const swept = await worker.app.get(QuotationRenderSweeper).sweep();
-    expect(swept.failures, JSON.stringify(swept)).toEqual([]);
+    const swept = await inEveryTenant(worker.app, () =>
+      worker.app.get(QuotationRenderSweeper).sweep(),
+    );
+    expect(
+      swept.flatMap((s) => s.failures),
+      JSON.stringify(swept),
+    ).toEqual([]);
     await pollUntil(
       'the quotation PDF to scan clean',
       async () => {
@@ -1008,10 +1014,12 @@ describe('BFF contract P3: billing, receivables and portal clients against the r
     // Until the scan is clean the document route answers 409 invoice_pdf_not_ready (still being prepared), or 404 before
     // any document exists (no unscanned file is ever linked): wait for it. The issue itself now enqueues the render.
     // Other files leave issued invoices in this shared test DB; the global sweep takes only 10.
-    const rendered = await worker.app.get(InvoiceRenderSweeper).renderOne({
-      ...world.scope,
-      invoiceId: p3.advanceId,
-    });
+    const rendered = await runWithTenantScope(world.scope.tenantId, () =>
+      worker.app.get(InvoiceRenderSweeper).renderOne({
+        ...world.scope,
+        invoiceId: p3.advanceId,
+      }),
+    );
     expect(['rendered', 'skipped']).toContain(rendered);
     const path = bff.billing.invoiceDocumentPath(p3.advanceId);
     const link = await pollUntil(
