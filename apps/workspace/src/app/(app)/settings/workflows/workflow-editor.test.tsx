@@ -3,7 +3,7 @@ import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { mountForm, paste, submit, typeKeys } from '@/test/form-interactions';
+import { click, mountForm, paste, submit, typeKeys } from '@/test/form-interactions';
 
 import { IDLE } from '../action-state';
 
@@ -271,4 +271,27 @@ it('says a stored negative threshold must be zero or more when Save is pressed',
   await submit(container);
   expect(container.textContent).toContain('Enter an amount of zero or more.');
   expect(container.textContent).not.toContain('up to two decimal places');
+});
+
+it('marks a rule the builder cannot show as advanced and saves it unchanged', () => {
+  const html = renderSpec({
+    ...spec,
+    rules: [
+      {
+        id: 'multi',
+        when: {
+          all: [
+            { field: 'amountNpr', op: 'gt', value: '1' },
+            { field: 'x', op: 'eq', value: 'y' },
+          ],
+        },
+        add: { id: 'extra', kind: 'role', role: 'finance', reason: 'Extra' },
+        reason: 'Two fields',
+      },
+    ],
+  });
+  expect(html).toContain('Condition (advanced)');
+  expect(html).toContain('the fact &quot;x&quot; is not in the fact list of this document type');
+  expect(html).not.toContain('JSON (advanced)');
+  expect(html).toContain('&quot;field&quot;:&quot;x&quot;');
 });
