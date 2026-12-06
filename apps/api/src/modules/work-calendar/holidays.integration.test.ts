@@ -156,4 +156,14 @@ describe('HolidaysService', () => {
     expect(year.holidays.map((h) => h.audience)).toEqual(['all', 'female']);
     expect(await holidaysSvc.year(2084)).toEqual({ bsYear: 2084, status: 'draft', revision: 0, publishedAt: null, holidays: [] });
   });
+
+  it('publishing a year sets it published at revision 1 and runs the listeners over the whole BS year', async () => {
+    const year = await holidaysSvc.publish(2083);
+    expect(year).toMatchObject({ bsYear: 2083, status: 'published', revision: 1 });
+    expect(year.publishedAt).not.toBeNull();
+    expect(() => HolidayYearDtoSchema.parse(year)).not.toThrow();
+    expect(changes()).toEqual([
+      { kind: 'holiday', from: bsMonthRange(2083, 1).start, to: bsMonthRange(2083, 12).end },
+    ]);
+  });
 });
