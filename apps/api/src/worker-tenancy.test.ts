@@ -39,7 +39,15 @@ import {
   fakeTenantRunner,
 } from './platform/db/test/fake-tenant-runner';
 import type { TenantRunner } from './platform/db/tenant-run';
-import { ScanProcessor } from './platform/documents/scan.processor';
+import {
+  DOCS_SCAN_SWEEP_JOB,
+  ScanProcessor,
+  ScanSweepProcessor,
+} from './platform/documents/scan.processor';
+import {
+  VENDOR_KYC_EXPIRY_JOB,
+  VendorKycExpiryProcessor,
+} from './modules/vendors/vendor-kyc-expiry.worker.module';
 import { type TenantScopeDecision, resolveTenantScope } from './platform/db/tenant-scope';
 
 const A = FAKE_SCOPE_A.tenantId;
@@ -165,5 +173,56 @@ describe('payload jobs', () => {
     } as unknown as Job);
     expect(seen).toEqual([{ kind: 'tenant', tenantId: B }]);
     expect(jobs).toEqual([]);
+  });
+});
+
+describe('sweep sums', () => {
+  it("G4 evidence adds up every tenant's result", async () => {
+    const { runner } = twoTenants();
+    const sweep = vi
+      .fn()
+      .mockResolvedValueOnce({ removed: 2 })
+      .mockResolvedValueOnce({ removed: 4 });
+    const result = await new EvidenceSweepProcessor({ sweep } as never, runner).process(
+      job(EVIDENCE_SWEEP_JOB),
+    );
+    expect(result).toEqual({ removed: 6 });
+  });
+
+  it("G4 vendor KYC adds up every tenant's result", async () => {
+    const { runner } = twoTenants();
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce({ suspended: ['v1'] })
+      .mockResolvedValueOnce({ suspended: ['v2'] });
+    const result = await new VendorKycExpiryProcessor({ run } as never, runner).process(
+      job(VENDOR_KYC_EXPIRY_JOB),
+    );
+    expect(result).toEqual({ suspended: ['v1', 'v2'] });
+  });
+
+  it("G4 scan sweep adds up every tenant's result", async () => {
+    const { runner, jobs } = twoTenants();
+    const sweeper = new ScanSweepProcessor(
+      {} as never,
+      {} as never,
+      {} as never,
+      'clamav',
+      null,
+      runner,
+    );
+    vi.spyOn(sweeper, 'sweep')
+      .mockResolvedValueOnce({ requeued: 1, reset: 0, finished: 2, missing: 0 })
+      .mockResolvedValueOnce({ requeued: 1, reset: 0, finished: 2, missing: 0 });
+    const result = await sweeper.process(job(DOCS_SCAN_SWEEP_JOB));
+    expect(result).toEqual({ requeued: 2, reset: 0, finished: 4, missing: 0 });
+    expect(jobs).toEqual([DOCS_SCAN_SWEEP_JOB]);
+  });
+
+  it('G7 the scan sweep refuses to run without TenantRunner', async () => {
+    const sweeper = new ScanSweepProcessor({} as never, {} as never, {} as never, 'clamav', null);
+    await expect(sweeper.process(job(DOCS_SCAN_SWEEP_JOB))).rejects.toThrow(
+      new Error('scan sweep needs TenantRunner'),
+    );
   });
 });
