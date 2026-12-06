@@ -95,6 +95,17 @@ export default async function NewPaymentPage({
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) redirect(returnTo);
   }
+  // The invoice the customer came from may be past the first 100: offer it anyway, so it can stay ticked.
+  if (
+    context !== undefined &&
+    Number(suggestedAmount) > 0 &&
+    !openInvoices.some((o) => o.id === context.id)
+  ) {
+    openInvoices = [
+      { id: context.id, number: context.number, currency, openAmount: suggestedAmount },
+      ...openInvoices,
+    ];
+  }
 
   const enabledCurrencies = portalEnabledCurrencies(await display);
 

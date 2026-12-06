@@ -7,6 +7,11 @@ import { IntendedInvoicesField, type IntendedInvoiceOption } from './intended-in
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
 });
 
 let views: { unmount(): Promise<void> }[] = [];
@@ -48,6 +53,24 @@ it('lists the open invoices with the one the customer came from ticked', async (
   expect(container.textContent).toContain('INV-2 · NPR 250.00 open');
   const form = container.querySelector('form')!;
   expect(new FormData(form).getAll('intendedInvoiceId')).toEqual([OPTIONS[1]!.id]);
+});
+
+it('keeps what the customer ticked when the form resets after a refused submit', async () => {
+  const container = await mount(
+    <form>
+      <IntendedInvoicesField options={OPTIONS} initialId={OPTIONS[1]!.id} money={money} />
+    </form>,
+  );
+  const form = container.querySelector('form')!;
+  const [first, second] = [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  await act(() => Promise.resolve(first!.click()));
+  await act(() => Promise.resolve(second!.click()));
+  // React 19 resets a form after its action returns; the checkbox resyncs on the next task.
+  await act(async () => {
+    form.reset();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(new FormData(form).getAll('intendedInvoiceId')).toEqual([OPTIONS[0]!.id]);
 });
 
 it('shows nothing when there is no open invoice', async () => {
