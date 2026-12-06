@@ -42,12 +42,15 @@ export default async function NewDeliveryNoticePage({
     .map((o) => ({ id: o.id, label: o.number }));
 
   const { po } = await searchParams;
-  const chosen = typeof po === 'string' && isUuid(po) && open.some((o) => o.id === po) ? po : '';
+  let chosen = typeof po === 'string' && isUuid(po) && open.some((o) => o.id === po) ? po : '';
   let lines: VendorDeliveryOrderLines['lines'] = [];
   if (chosen !== '') {
-    const loaded = await loadVendor(() => getVendorDeliveryOrderLines(session, chosen), HERE);
+    const picked = chosen;
+    const loaded = await loadVendor(() => getVendorDeliveryOrderLines(session, picked), HERE);
     if (loaded.kind === 'forbidden') return <VendorNoAccess />;
+    // An order whose lines cannot be read is not chosen up front, so it never looks like an order with no lines.
     if (loaded.kind === 'ok') lines = loaded.data.lines;
+    else chosen = '';
   }
   const key = randomUUID();
 
