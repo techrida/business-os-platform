@@ -234,4 +234,33 @@ describe('stock reads', () => {
     ]);
     expect(rows[1]).toMatchObject({ locationKind: 'quarantine', unitCode: 'pcs', itemName: 'Cable' });
   });
+  // Last in the file: it delivers all the routers, which the other tests' expectations do not include.
+  it('filters by warehouse, location, category, search and stock on hand, and pages', async () => {
+    expect((await reads.listStock(stockQuery({ warehouseId: [ids.w2] }))).rows).toHaveLength(1);
+    const quarantine = await reads.listStock(
+      stockQuery({ locationId: [place.w1Quarantine.locationId] }),
+    );
+    expect(quarantine.rows.map((r) => r.locationCode)).toEqual(['QUARANTINE']);
+    const search = await reads.listStock(stockQuery({ q: 'rout' }));
+    expect(search.rows.map((r) => r.itemCode)).toEqual(['RTR']);
+    const emptyCategory = await ownerId(
+      `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, 'EMPTY', 'Empty') RETURNING id`,
+      [scopeA.tenantId],
+    );
+    const none = await reads.listStock(stockQuery({ categoryId: [emptyCategory] }));
+    expect(none).toEqual({ rows: [], total: 0 });
+
+    const page = await reads.listStock(stockQuery({ limit: 2, offset: 2 }));
+    expect(page.total).toBe(4);
+    expect(page.rows.map((r) => `${r.itemCode} ${r.warehouseCode} ${r.locationCode}`)).toEqual([
+      'CAB W2 MAIN',
+      'RTR W1 SHELF',
+    ]);
+
+    await deliver(ids.rtr, '2', place.w1Shelf);
+    const withStock = await reads.listStock(stockQuery({ onlyAvailable: 'true' }));
+    expect(withStock.rows.map((r) => r.itemCode)).not.toContain('RTR');
+    const all = await reads.listStock(stockQuery({ onlyAvailable: 'false' }));
+    expect(all.rows.find((r) => r.itemCode === 'RTR')?.quantity).toBe('0.0000');
+  });
 });
