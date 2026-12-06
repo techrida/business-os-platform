@@ -8,6 +8,7 @@ import {
   isProcessing,
   type UploadedFileItem,
 } from '@/app/(portal)/projects/_components/direct-file-upload';
+import { DatePicker } from '@/components/ui/date-picker';
 
 import styles from './evidence-upload-fields.module.css';
 import { Field, Input } from './field';
@@ -127,13 +128,12 @@ export function EvidenceUploadFields({
           </Field>
           <Field label="Date" optional>
             {(control) => (
-              <Input
-                type="date"
+              <DatePicker
+                {...control}
                 name={`evidence-${d.kind}-date`}
                 value={d.date}
-                onChange={(e) => update(d.kind, { date: e.target.value })}
+                onChange={(date) => update(d.kind, { date })}
                 disabled={disabled}
-                {...control}
               />
             )}
           </Field>
