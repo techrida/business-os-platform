@@ -225,7 +225,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -479,6 +479,51 @@ const editorsOf = async (versionId: string) =>
     )
   ).rows;
 
+/** Runs `fn` with every user of the tenant but U.founder inactive, then makes them active again. */
+async function withFounderAlone<T>(fn: () => Promise<T>): Promise<T> {
+  const others = await read((tx) =>
+    tx
+      .update(users)
+      .set({ status: 'inactive' })
+      .where(and(eq(users.tenantId, f.tenantId), ne(users.id, U.founder)))
+      .returning({ id: users.id }),
+  );
+  try {
+    return await fn();
+  } finally {
+    await read((tx) =>
+      tx
+        .update(users)
+        .set({ status: 'active' })
+        .where(
+          and(
+            eq(users.tenantId, f.tenantId),
+            inArray(
+              users.id,
+              others.map((o) => o.id),
+            ),
+          ),
+        ),
+    );
+  }
+}
+
+/** The Founder drafts in entity A (while everyone is active) and is the step's only accountant. */
+async function founderDraft() {
+  roles.accountant = [U.founder];
+  as(U.founder, 'founder');
+  return draft('50000.00');
+}
+
+/** The Founder submits `d`, called inside withFounderAlone; the open request, with the Founder exempted. */
+async function submitAlone(d: { quotationId: string; versionId: string }) {
+  as(U.founder, 'founder');
+  await submit(d, (await versionRow(d.versionId)).version);
+  const [request] = await requestsOf(d.versionId);
+  expect(request!.sodExemptedUserIds).toEqual([U.founder]);
+  return request!;
+}
+
 describe('quotation approval: editors of a draft cannot approve it (US-129)', () => {
   it('E1 someone whose save changed the price cannot approve the version', async () => {
     roles.accountant = [U.founder, U.acc];
@@ -506,6 +551,7 @@ describe('quotation approval: editors of a draft cannot approve it (US-129)', ()
     expect(eligible).toContain(U.acc);
     expect(eligible).not.toContain(U.founder);
     expect(request!.sodUserIds).toEqual(expect.arrayContaining([f.ownerUserId, U.founder]));
+    expect(request!.sodExemptedUserIds).toEqual([]);
   });
 
   it('E3 a save that changes nothing material records nobody', async () => {
@@ -604,6 +650,7 @@ describe('quotation approval: editors of a draft cannot approve it (US-129)', ()
       );
       expect(quotation!.ownerUserId).toBe(U.founder);
       expect(request!.sodUserIds).toEqual([]);
+      expect(request!.sodExemptedUserIds).toEqual([U.founder]);
       await act(U.founder, 'accountant', request!.id, 'approve');
     } finally {
       await read((tx) =>
@@ -621,5 +668,33 @@ describe('quotation approval: editors of a draft cannot approve it (US-129)', ()
           ),
       );
     }
+  });
+
+  it('E9 the exempted Founder is refused once a member is active again while the request waits (R-91)', async () => {
+    const d = await founderDraft();
+    const request = await withFounderAlone(() => submitAlone(d));
+    // withFounderAlone has made everyone active again: the Founder is no longer alone.
+    const error = await httpErrorOf(act(U.founder, 'accountant', request.id, 'approve'));
+    expect(error.getStatus()).toBe(403);
+    expect(error.getResponse()).toMatchObject({ reason: 'separation_of_duties' });
+    expect((await versionRow(d.versionId)).status).toBe('submitted');
+  });
+
+  it('E10 the exempted Founder is refused once a new member joins while the request waits (R-91)', async () => {
+    const d = await founderDraft();
+    await withFounderAlone(async () => {
+      const request = await submitAlone(d);
+      const [founder] = await read((tx) =>
+        tx
+          .select({ idpOrgId: users.idpOrgId })
+          .from(users)
+          .where(and(eq(users.tenantId, f.tenantId), eq(users.id, U.founder))),
+      );
+      await createStaffUser(appPool, { ...scopeA, idpOrgId: founder!.idpOrgId, roleKeys: ['sales'] });
+      const error = await httpErrorOf(act(U.founder, 'accountant', request.id, 'approve'));
+      expect(error.getStatus()).toBe(403);
+      expect(error.getResponse()).toMatchObject({ reason: 'separation_of_duties' });
+    });
+    expect((await versionRow(d.versionId)).status).toBe('submitted');
   });
 });
