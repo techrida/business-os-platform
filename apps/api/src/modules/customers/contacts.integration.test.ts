@@ -366,3 +366,31 @@ describe('reminder opt-out (C31)', () => {
     expect(sales.status, JSON.stringify(sales.body)).toBe(403);
   });
 });
+
+describe('contact routes outside the customer (C31)', () => {
+  it('answers 404 for a contact of another customer and a customer of another tenant', async () => {
+    const { customer } = await customerWithTwo();
+    const other = await customerWithTwo();
+
+    const patchOther = await patchContact(customer.id, other.second.id, {
+      expectedVersion: 1,
+      title: 'X',
+    });
+    expect(patchOther.status, JSON.stringify(patchOther.body)).toBe(404);
+    const removeOther = await removeContact(customer.id, other.second.id, { expectedVersion: 1 });
+    expect(removeOther.status, JSON.stringify(removeOther.body)).toBe(404);
+
+    as(b);
+    const foreign = await customerWithTwo();
+    as(a);
+    const patchForeign = await patchContact(foreign.customer.id, foreign.second.id, {
+      expectedVersion: 1,
+      title: 'X',
+    });
+    expect(patchForeign.status, JSON.stringify(patchForeign.body)).toBe(404);
+    const removeForeign = await removeContact(foreign.customer.id, foreign.second.id, {
+      expectedVersion: 1,
+    });
+    expect(removeForeign.status, JSON.stringify(removeForeign.body)).toBe(404);
+  });
+});
