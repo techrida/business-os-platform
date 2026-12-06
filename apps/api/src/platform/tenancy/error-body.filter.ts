@@ -203,6 +203,21 @@ export type ErrorCode =
   | 'db_busy'
   | 'internal'
   // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
+  // P7 Supply (S00): named codes of names/supply/api.md 0.2.
+  | 'approval_workflow_missing'
+  | 'stock_insufficient'
+  | 'stock_already_moved'
+  | 'serial_not_available'
+  | 'item_in_use'
+  | 'version_superseded'
+  | 'quotation_recommended'
+  | 'stock_date_in_future'
+  | 'batch_required'
+  | 'item_retired'
+  | 'item_not_stock'
+  | 'over_delivery'
+  | 'over_return'
+  | 'emergency_rationale_required'
   | MyProfileErrorCode;
 
 type MyProfileErrorCode = (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES];
@@ -411,6 +426,21 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
+  // P7 Supply (S00): named codes of names/supply/api.md 0.2.
+  approval_workflow_missing: 'No approval workflow is published for this document type',
+  stock_insufficient: 'There is not enough stock available for this quantity',
+  stock_already_moved: 'Some of this stock has moved since it was received',
+  serial_not_available: 'A serial number is not in the status or place this action needs',
+  item_in_use: 'This item has stock movements, so its type, tracking or unit cannot change',
+  version_superseded: 'This purchase order version is no longer the current one',
+  quotation_recommended: 'A recommended quotation cannot be replaced',
+  stock_date_in_future: 'The stock date is after today',
+  batch_required: 'Each batch-tracked line needs batches that add up to its quantity',
+  item_retired: 'This item is retired and cannot be used on a new line',
+  item_not_stock: 'This item is not a stock item',
+  over_delivery: 'The delivery is more than the quantity still to deliver',
+  over_return: 'The return is more than the quantity that was moved',
+  emergency_rationale_required: 'Say why this vendor was chosen for the emergency purchase',
 };
 
 /** Pulls the text out of an HttpException body: a string, `{ message: string }` or `{ message: string[] }`. */
@@ -587,6 +617,14 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'webhook_test_failed',
   'webhook_delivery_not_final',
   'integration_call_not_dead',
+  // P7 Supply (S00): named codes of names/supply/api.md 0.2.
+  'approval_workflow_missing',
+  'stock_insufficient',
+  'stock_already_moved',
+  'serial_not_available',
+  'item_in_use',
+  'version_superseded',
+  'quotation_recommended',
 ];
 
 // no_password is shared with the Settings > Users reset (PROD-U36), which passes it only on a 409; the profile
@@ -698,6 +736,14 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   'document_not_in_case',
   'unprocessable',
   'supporting_document_unsupported',
+  // P7 Supply (S00): named codes of names/supply/api.md 0.2.
+  'stock_date_in_future',
+  'batch_required',
+  'item_retired',
+  'item_not_stock',
+  'over_delivery',
+  'over_return',
+  'emergency_rationale_required',
 ];
 
 /**
