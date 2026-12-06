@@ -4,6 +4,7 @@ import { QuotationApprovalSnapshotSchema } from '@bos/contracts';
 import type { quotationVersions } from '@bos/db';
 import { describe, expect, it } from 'vitest';
 
+import { withoutCostKeys } from '../../approvals/snapshot-visibility';
 import { priceQuotation, type FxSnapshot } from '../pricing/pricing';
 import type { PricedVersion, PricingInput, PricingLineInput } from '../pricing/pricing.types';
 import type { TaxCodeRow } from '../pricing/tax-codes.resolver';
@@ -73,11 +74,18 @@ const golden = (): PricedVersion =>
     NPR_FX,
   );
 
+/** The same priced version as written before C09, at calc_version 1. */
+const calcVersion1 = (p: PricedVersion): PricedVersion => ({
+  ...p,
+  columns: { ...p.columns, calcVersion: 1 },
+});
+
 const IDENTITY = {
   currency: 'NPR' as const,
   customerName: 'Himal Traders Pvt. Ltd.',
   quotationNumber: 'QT-2026-0001',
   revisionNo: 1,
+  terms: { nonStandardTerms: false, nonStandardTermsNote: null, termsDeviation: null },
 };
 
 /** A full quotation_versions row for `priced`, as the submit statement would leave it. */
@@ -85,6 +93,9 @@ function versionRowOf(priced: PricedVersion, extra: Partial<VersionRow> = {}): V
   const c = priced.columns;
   return {
     documentStyle: null,
+    nonStandardTerms: false,
+    nonStandardTermsNote: null,
+    termsDeviation: null,
     templateSnapshot: null,
     paymentTermSnapshot: null,
     renderAttempts: 0,
@@ -162,6 +173,10 @@ describe('buildApprovalSnapshot', () => {
       quotationNumber: 'QT-2026-0001',
       revisionNo: 1,
       discountApprovalRequired: false,
+      marginKnown: false,
+      nonStandardTerms: false,
+      nonStandardTermsNote: null,
+      termsDeviation: null,
     });
   });
 
@@ -227,7 +242,8 @@ describe('buildApprovalSnapshot', () => {
 });
 
 describe('materialFieldsOf and the content hash', () => {
-  const priced = golden();
+  // A version written before C09 (calc_version 1): these pins are the bytes stored on versions approved then.
+  const priced = calcVersion1(golden());
   const material = (row: VersionRow = versionRowOf(priced), p: PricedVersion = priced) =>
     materialFieldsOf(row, p.lines, p.taxSummary);
 
@@ -236,7 +252,7 @@ describe('materialFieldsOf and the content hash', () => {
     expect(a.toString('hex')).toBe(
       '880195ac5b89d8d4612fc3ea3c3c12baf244405bba1b483627b34ea9148e6ce8',
     );
-    const b = contentSha256(material(versionRowOf(golden()), golden()));
+    const b = contentSha256(material(versionRowOf(calcVersion1(golden())), calcVersion1(golden())));
     expect(Buffer.isBuffer(a)).toBe(true);
     expect(a).toHaveLength(32);
     expect(a.equals(b)).toBe(true);
@@ -354,6 +370,95 @@ describe('materialFieldsOf and the content hash', () => {
     expect(Object.keys(fields.taxSummary[0]!).sort()).toEqual(
       Object.keys(priced.taxSummary[0]!).sort(),
     );
+  });
+});
+
+describe('C09 terms facts in the content hash', () => {
+  const v1 = calcVersion1(golden());
+  const deviation = {
+    paymentTermDiffers: true,
+    termsTextUnmatched: false,
+    customerPaymentTermId: '77777777-7777-4777-8777-777777777777',
+    detectedAt: '2026-12-01T00:00:00.000Z',
+  };
+  const withTerms = (calcVersion: number, nonStandardTerms: boolean) =>
+    materialFieldsOf(
+      versionRowOf(v1, {
+        calcVersion,
+        nonStandardTerms,
+        nonStandardTermsNote: 'x',
+        termsDeviation: deviation,
+      }),
+      v1.lines,
+      v1.taxSummary,
+    );
+
+  it('H1 a calc_version 1 version hashes as before C09', () => {
+    // Pinned from the code before C09 (the same bytes as PRE_0047 above): a calc_version 1 version ignores the
+    // three terms facts, so versions approved before C09 keep their stored hash.
+    expect(contentSha256(withTerms(1, true)).toString('hex')).toBe(
+      '880195ac5b89d8d4612fc3ea3c3c12baf244405bba1b483627b34ea9148e6ce8',
+    );
+  });
+
+  it('H2 terms facts enter the hash from calc_version 2', () => {
+    expect(contentSha256(withTerms(2, true)).equals(contentSha256(withTerms(2, false)))).toBe(
+      false,
+    );
+    expect(contentSha256(withTerms(1, true)).equals(contentSha256(withTerms(1, false)))).toBe(true);
+  });
+});
+
+describe('C09 terms facts in the snapshot', () => {
+  const deviation = {
+    paymentTermDiffers: false,
+    termsTextUnmatched: true,
+    customerPaymentTermId: null,
+    detectedAt: '2026-12-01T00:00:00.000Z',
+  };
+
+  it('S1 snapshot carries the terms facts', () => {
+    const snapshot = buildApprovalSnapshot({
+      priced: golden(),
+      ...IDENTITY,
+      terms: { nonStandardTerms: true, nonStandardTermsNote: 'Net 60', termsDeviation: null },
+    });
+    expect(snapshot).toMatchObject({
+      nonStandardTerms: true,
+      nonStandardTermsNote: 'Net 60',
+      termsDeviation: null,
+    });
+    expect(QuotationApprovalSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
+  it('S2 a detected deviation sets the fact without the tick', () => {
+    const snapshot = buildApprovalSnapshot({
+      priced: golden(),
+      ...IDENTITY,
+      terms: { nonStandardTerms: false, nonStandardTermsNote: null, termsDeviation: deviation },
+    });
+    expect(snapshot.nonStandardTerms).toBe(true);
+    expect(snapshot.termsDeviation).toEqual(deviation);
+  });
+
+  it('S3 unknown margin says so', () => {
+    const snapshot = buildApprovalSnapshot({ priced: golden(), ...IDENTITY });
+    expect(snapshot.marginPct).toBeNull();
+    expect(snapshot.marginKnown).toBe(false);
+  });
+
+  it('S4 a viewer without cost access keeps marginKnown but not marginPct', () => {
+    const priced = priceQuotation(
+      input([line(1, '2', '500.00', { unitCost: '300.00' })]),
+      [VAT13, EXEMPT],
+      NPR_FX,
+    );
+    const visible = withoutCostKeys(
+      'quotation_version',
+      buildApprovalSnapshot({ priced, ...IDENTITY }),
+    ) as Record<string, unknown>;
+    expect(visible).not.toHaveProperty('marginPct');
+    expect(visible).toHaveProperty('marginKnown', true);
   });
 });
 
