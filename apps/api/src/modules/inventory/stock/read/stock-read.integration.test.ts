@@ -339,6 +339,23 @@ describe('stock reads', () => {
     });
   });
 
+  it('the availability port sums storage stock and leaves out items without stock', async () => {
+    const found = await adapter.forItems(scopeA, [ids.cab, ids.rtr, ids.sup]);
+    expect(found).toHaveLength(2);
+    expect(found.find((r) => r.itemId === ids.cab)).toEqual({
+      itemId: ids.cab,
+      onHand: '11.0000',
+      reserved: '3.0000',
+      available: '8.0000',
+    });
+    const inW2 = await adapter.forItems(scopeA, [ids.cab], ids.w2);
+    expect(inW2).toEqual([
+      { itemId: ids.cab, onHand: '3.0000', reserved: '0.0000', available: '3.0000' },
+    ]);
+    expect(await adapter.forItems(scopeA, [])).toEqual([]);
+    expect(await adapter.forItems(scopeB, [ids.cab])).toEqual([]);
+  });
+
   // Last in the file: it delivers all the routers, which the other tests' expectations do not include.
   it('filters by warehouse, location, category, search and stock on hand, and pages', async () => {
     expect((await reads.listStock(stockQuery({ warehouseId: [ids.w2] }))).rows).toHaveLength(1);
