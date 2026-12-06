@@ -7,20 +7,9 @@ import { limitOffset, multi, MAX_SEARCH_LENGTH } from '../list-query.js';
 import { CurrencySchema, DecimalString } from '../money.js';
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5Date, p5DateTime, p5Id } from './common.js';
 
-/**
- * The eight project statuses (D-P5-02): Draft -> Planned -> Active -> UAT -> Completed, with On Hold and Awaiting
- * Customer as pauses that return to Active. Completed (the only terminal success) and Cancelled are terminal.
- */
-export const PROJECT_STATUSES = [
-  'draft',
-  'planned',
-  'active',
-  'on_hold',
-  'awaiting_customer',
-  'uat',
-  'completed',
-  'cancelled',
-] as const;
+import { PROJECT_STATUSES } from '../constants/projects-projects.js';
+export { PROJECT_STATUSES } from '../constants/projects-projects.js';
+
 export const ProjectStatusSchema = z.enum(PROJECT_STATUSES);
 export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
 

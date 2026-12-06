@@ -4,24 +4,20 @@ import { z } from 'zod';
 
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5DateTime, p5Id } from './common.js';
 
-export const HANDOVER_STATUSES = ['draft', 'submitted', 'returned', 'accepted'] as const;
+import {
+  HANDOVER_STATUSES,
+  HANDOVER_CHECKLIST_ITEMS,
+  missingHandoverItems,
+} from '../constants/projects-handovers.js';
+export {
+  HANDOVER_STATUSES,
+  HANDOVER_CHECKLIST_ITEMS,
+  missingHandoverItems,
+} from '../constants/projects-handovers.js';
+
 export const HandoverStatusSchema = z.enum(HANDOVER_STATUSES);
 export type HandoverStatus = z.infer<typeof HandoverStatusSchema>;
 
-/**
- * The checklist items US-204 requires before a handover can be submitted: scope, exclusions, payment plan,
- * milestones, customer access and risks, plus the terms and dependencies delivery needs.
- */
-export const HANDOVER_CHECKLIST_ITEMS = [
-  'scope',
-  'exclusions',
-  'commercial_terms',
-  'payment_plan',
-  'milestones',
-  'customer_access',
-  'risks',
-  'dependencies',
-] as const;
 export const HandoverChecklistItemSchema = z.enum(HANDOVER_CHECKLIST_ITEMS);
 export type HandoverChecklistItem = z.infer<typeof HandoverChecklistItemSchema>;
 
@@ -41,15 +37,6 @@ export const HandoverChecklistEntrySchema = z.strictObject({
   documentIds: z.array(p5Id).default([]),
 });
 export type HandoverChecklistEntry = z.infer<typeof HandoverChecklistEntrySchema>;
-
-/** The required items that are missing or blank; empty when the checklist may be submitted. */
-export function missingHandoverItems(
-  entries: readonly Pick<HandoverChecklistEntry, 'item' | 'content'>[],
-): HandoverChecklistItem[] {
-  return HANDOVER_CHECKLIST_ITEMS.filter(
-    (item) => !entries.some((e) => e.item === item && e.content.trim().length > 0),
-  );
-}
 
 export const HandoverDtoSchema = z.strictObject({
   id: p5Id,
