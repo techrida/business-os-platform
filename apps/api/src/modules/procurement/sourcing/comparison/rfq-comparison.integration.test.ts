@@ -394,4 +394,11 @@ describe('line comparison of an RFQ', () => {
     expect(view.vendors).toHaveLength(2);
     for (const v of view.vendors) expect('score' in v).toBe(false);
   });
+
+  it('marks the recommended quotation', async () => {
+    const c = await committed(['100000', '90000'], 1);
+    const { vendors } = await comparisons.view(c.rfqId);
+    expect(vendors.find((v) => v.quotationId === c.quoteIds[1])?.isRecommended).toBe(true);
+    expect(vendors.find((v) => v.quotationId === c.quoteIds[0])?.isRecommended).toBe(false);
+  });
 });
