@@ -3,6 +3,7 @@ import {
   check,
   customType,
   foreignKey,
+  index,
   integer,
   jsonb,
   text,
@@ -67,6 +68,71 @@ export const integrationConnections = appSchema.table(
     check(
       'integration_connections_status_check',
       sql`${t.status} in ('draft', 'active', 'error', 'disabled')`,
+    ),
+  ],
+);
+
+export const integrationCalls = appSchema.table(
+  'integration_calls',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    organizationId: uuid('organization_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    direction: text('direction', { enum: INTEGRATION_CALL_DIRECTIONS }).notNull(),
+    operation: text('operation').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    status: text('status', { enum: INTEGRATION_CALL_STATUSES }).notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(5),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    inputCiphertext: bytea('input_ciphertext'),
+    requestSummary: jsonb('request_summary'),
+    responseSummary: jsonb('response_summary'),
+    externalRef: text('external_ref'),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      name: 'integration_calls_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'integration_calls_connection_fk',
+      columns: [t.tenantId, t.organizationId, t.connectionId],
+      foreignColumns: [
+        integrationConnections.tenantId,
+        integrationConnections.organizationId,
+        integrationConnections.id,
+      ],
+    }),
+    unique('integration_calls_tenant_connection_direction_key_unique').on(
+      t.tenantId,
+      t.connectionId,
+      t.direction,
+      t.idempotencyKey,
+    ),
+    check('integration_calls_direction_check', sql`${t.direction} in ('out', 'in')`),
+    check(
+      'integration_calls_status_check',
+      sql`${t.status} in ('queued', 'running', 'succeeded', 'dead')`,
+    ),
+    index('integration_calls_queued_next_attempt_idx')
+      .on(t.nextAttemptAt)
+      .where(sql`${t.status} = 'queued'`),
+    index('integration_calls_running_claimed_idx')
+      .on(t.claimedAt)
+      .where(sql`${t.status} = 'running'`),
+    index('integration_calls_tenant_connection_created_idx').on(
+      t.tenantId,
+      t.connectionId,
+      t.createdAt.desc(),
     ),
   ],
 );
