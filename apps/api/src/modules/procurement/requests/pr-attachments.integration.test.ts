@@ -408,3 +408,37 @@ describe('after submit', () => {
     expect(view.kind).toBe('other');
   });
 });
+
+describe('changing and removing', () => {
+  it('marks a file as emergency evidence and back', async () => {
+    const prId = await emergencyDraft();
+    const view = await link(prId, await uploadedDoc(prId));
+    const marked = await service.update(prId, view.id, { kind: 'emergency_evidence' }, randomUUID());
+    expect(marked).toMatchObject({ id: view.id, kind: 'emergency_evidence', shareWithVendors: false });
+    expect((await service.list(prId))[0]?.kind).toBe('emergency_evidence');
+    const back = await service.update(prId, view.id, { kind: 'other' }, randomUUID());
+    expect(back.kind).toBe('other');
+  });
+
+  it('removes the link and the document, audited', async () => {
+    const prId = await draft();
+    const documentId = await uploadedDoc(prId);
+    const view = await link(prId, documentId, 'specification');
+    await service.remove(prId, view.id, randomUUID());
+
+    expect(await service.list(prId)).toEqual([]);
+    const [doc] = await withTx(db, scopeA, systemActor('test'), async (tx) =>
+      await tx
+        .select({ removedAt: documents.removedAt })
+        .from(documents)
+        .where(eq(documents.id, documentId)),
+    );
+    expect(doc?.removedAt).toBeInstanceOf(Date);
+    expect(await auditOf(prId, 'procurement.pr.file_removed')).toEqual([
+      {
+        before: { attachmentId: view.id, documentId, kind: 'specification', shareWithVendors: false },
+        after: null,
+      },
+    ]);
+  });
+});
