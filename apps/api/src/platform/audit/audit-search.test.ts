@@ -310,3 +310,33 @@ describe('an export stops at 50,000 rows and says it was truncated', () => {
     expect(row.rows[0]?.row_count).toBe(50_000);
   });
 });
+
+describe('page: newest first, nextCursor while raw rows remain, and the cursor continues without gaps', () => {
+  it('page: newest first, nextCursor while raw rows remain, and the cursor continues without gaps', async () => {
+    const { scope, users } = await seed(2);
+    const [A, B] = users as [string, string];
+    for (let i = 1; i <= 5; i += 1) {
+      await write(scope, userActor(A), { action: `memo.p${i}`, entityType: 'memo', entityId: 'i11' });
+    }
+    const p1 = await service.page(scope, { actorId: A, limit: 2 });
+    expect(actions(p1.items)).toEqual(['memo.p5', 'memo.p4']);
+    expect(p1.nextCursor).not.toBeNull();
+    const p2 = await service.page(scope, { actorId: A, limit: 2, beforeId: decodeAuditCursor(p1.nextCursor!)! });
+    expect(actions(p2.items)).toEqual(['memo.p3', 'memo.p2']);
+    expect(p2.nextCursor).not.toBeNull();
+    const p3 = await service.page(scope, { actorId: A, limit: 2, beforeId: decodeAuditCursor(p2.nextCursor!)! });
+    expect(actions(p3.items)).toEqual(['memo.p1']);
+    expect(p3.nextCursor).toBeNull();
+
+    for (let i = 1; i <= 4; i += 1) {
+      await write(scope, userActor(B), { action: `memo.b${i}`, entityType: 'memo', entityId: 'i11' });
+    }
+    const b1 = await service.page(scope, { actorId: B, limit: 2 });
+    const b2 = await service.page(scope, { actorId: B, limit: 2, beforeId: decodeAuditCursor(b1.nextCursor!)! });
+    expect(actions(b2.items)).toEqual(['memo.b2', 'memo.b1']);
+    expect(b2.nextCursor).toBeNull();
+
+    expect(decodeAuditCursor(encodeAuditCursor('123'))).toBe('123');
+    expect(decodeAuditCursor('bm9wZQ')).toBeNull();
+  });
+});
