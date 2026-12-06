@@ -204,4 +204,16 @@ describe('AlertRuleEvaluator.tick', () => {
     const second = await tick(NOW);
     expect(second.sent).toBe(0);
   });
+
+  it('each tenant hears only about its own emails', async () => {
+    const a = await newTenant();
+    const b = await newTenant();
+    const urlA = await storeWebhook(a);
+    const urlB = await storeWebhook(b);
+    await insertOutboxRow(a, 'dead');
+    const { tick, sentTo } = build();
+    await tick(NOW);
+    expect(sentTo(urlA)).toHaveLength(1);
+    expect(sentTo(urlB)).toHaveLength(0);
+  });
 });
