@@ -193,14 +193,14 @@ describe('WebhookFanout', () => {
   });
 
   it('F5 old events are not sent to a new webhook, nor events older than the window', async () => {
-    await publish(A.scope);
+    const fresh = await publish(A.scope);
     const created = await addSub(A, { createdAt: new Date(Date.now() + 1000) });
-    // Created ten days ago, so only the 7-day window (R-75) keeps this event out.
+    // Created ten days ago, so only the 7-day window (R-75) keeps the old event out; the fresh one still goes.
     const older = await addSub(A, { createdAt: new Date(Date.now() - 240 * HOUR) });
     await oldEvent(A.scope, 7 * 24 + 1);
     await fanout.sweep(new Date());
     expect(await deliveriesOf(created)).toEqual([]);
-    expect(await deliveriesOf(older)).toEqual([]);
+    expect((await deliveriesOf(older)).map((d) => d.event_id)).toEqual([fresh]);
   });
 
   it('F5b an event inside the window still reaches an older webhook after a long outage', async () => {
