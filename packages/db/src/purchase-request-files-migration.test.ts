@@ -302,7 +302,7 @@ describe('0702 emergency review for every entity', () => {
         WHERE wd.tenant_id = $1 AND wd.organization_id = $2 AND wd.key = 'emergency_review'`,
       [org.tenantId, org.organizationId],
     );
-    expect(rows).toEqual([{ id: expect.any(String), version: 1, status: 'published' }]);
+    expect(rows).toEqual([{ id: expect.any(String) as unknown, version: 1, status: 'published' }]);
 
     const audit = await pool.query<{ actor_id: string }>(
       `SELECT actor_id FROM audit.audit_events

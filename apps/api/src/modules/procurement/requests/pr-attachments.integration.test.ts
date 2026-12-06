@@ -305,13 +305,13 @@ describe('linking a file', () => {
     const view = await link(prId, documentId, 'other', true);
     expect(view).toMatchObject({
       documentId,
-      versionId: expect.any(String),
+      versionId: expect.any(String) as unknown,
       filename: 'quote.pdf',
       mimeType: 'application/pdf',
       kind: 'other',
       shareWithVendors: true,
       scanStatus: 'clean',
-      addedByName: expect.any(String),
+      addedByName: expect.any(String) as unknown,
     });
     expect(await service.list(prId)).toEqual([view]);
     expect(await auditOf(prId, 'procurement.pr.file_added')).toEqual([
