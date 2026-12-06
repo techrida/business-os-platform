@@ -2393,9 +2393,12 @@ export class ApprovalsService {
     // (factUserIds, which lists only uuid-shaped values), and a fact that names no user must escalate, not
     // pass as an unrestricted user id.
     const restricted = named.length > 0 || all.some((s) => s.kind === 'fact_user');
+    // Only uuid-shaped ids reach the uuid column (22P02 otherwise): a draft saved before the write schema checked
+    // user ids may name a person by other text. That person is never active, so their step blocks.
+    const lookedUp = named.filter((id) => UUID_TEXT.test(id));
     const activeUserIds = !restricted
       ? undefined
-      : new Set(named.length === 0 ? [] : await this.activeUserIds(q, scope, named));
+      : new Set(lookedUp.length === 0 ? [] : await this.activeUserIds(q, scope, lookedUp));
     return {
       roleMembers,
       groups,
