@@ -10,6 +10,7 @@ import {
   type EmployeeStatusMove,
   statusAfterExit,
   displayNameOf,
+  identifierLast4,
 } from './employees.rules';
 
 /** The error `fn` throws, or undefined when it returns. */
@@ -66,5 +67,10 @@ describe('employees.rules', () => {
     expect(displayNameOf({ legalName: 'Anita Break', preferredName: 'Ani' })).toBe('Ani');
     expect(displayNameOf({ legalName: 'Anita Break', preferredName: '  ' })).toBe('Anita Break');
     expect(displayNameOf({ legalName: 'Anita Break', preferredName: null })).toBe('Anita Break');
+  });
+
+  it('R4 the last four of an identity number ignore spaces and hyphens', () => {
+    expect(identifierLast4(' 12-01-74-12345 ')).toEqual({ value: '12-01-74-12345', last4: '2345' });
+    expect(identifierLast4('ab1')).toEqual({ value: 'ab1', last4: 'AB1' });
   });
 });
