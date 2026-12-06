@@ -191,16 +191,21 @@ describe('the alert settings actions', () => {
       new ApiError(403, 'x', {
         error: { code: 'forbidden', message, correlationId: 'c-1', reason: 'no_permission' },
       });
-    const fields = { botName: 'Ops', botAvatarUrl: '', on: ALERT_RULES.join(','), removeWebhook: '' };
+    const fields = {
+      botName: 'Ops',
+      botAvatarUrl: '',
+      on: ALERT_RULES.join(','),
+      removeWebhook: '',
+    };
 
     api.updateAlertSettings.mockRejectedValueOnce(refusal(MAIN_COMPANY_ONLY));
-    await expect(
-      saveAlertsAction(IDLE, form([['botName', 'Ops'], ...everyRule])),
-    ).resolves.toEqual(fail(MAIN_COMPANY_ONLY, fields));
+    await expect(saveAlertsAction(IDLE, form([['botName', 'Ops'], ...everyRule]))).resolves.toEqual(
+      fail(MAIN_COMPANY_ONLY, fields),
+    );
 
     api.updateAlertSettings.mockRejectedValueOnce(refusal('Some other refusal.'));
-    await expect(
-      saveAlertsAction(IDLE, form([['botName', 'Ops'], ...everyRule])),
-    ).resolves.toEqual(fail("You don't have permission to change alert settings.", fields));
+    await expect(saveAlertsAction(IDLE, form([['botName', 'Ops'], ...everyRule]))).resolves.toEqual(
+      fail("You don't have permission to change alert settings.", fields),
+    );
   });
 });
