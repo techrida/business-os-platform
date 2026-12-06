@@ -1091,3 +1091,26 @@ describe('unposted count', () => {
     expect(await count({ from: '2026-09-01', to: '2026-09-30' })).toBe(0);
   });
 });
+
+describe('rule set in force on a date', () => {
+  it('an older retired set still posts events dated before the newer set starts', async () => {
+    const w = await newWorld();
+    const set1 = await seedRuleSet(w, STANDARD_RULES, { effectiveFrom: '2000-01-01' });
+    await seedTx(w, (tx) =>
+      tx
+        .update(postingRuleSets)
+        .set({ status: 'retired', retiredAt: new Date() })
+        .where(eq(postingRuleSets.id, set1)),
+    );
+    const set2 = await seedRuleSet(w, STANDARD_RULES, { effectiveFrom: '2026-08-01' });
+    const july = await recordV2(
+      w,
+      testEvent(w, { accountingDate: '2026-07-20', documentDate: '2026-07-20' }),
+    );
+    const august = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, july)).toBe('posted');
+    expect(await poster.postOne(w.scope, august)).toBe('posted');
+    expect((await journalsOf(w, july))[0]?.ruleSetId).toBe(set1);
+    expect((await journalsOf(w, august))[0]?.ruleSetId).toBe(set2);
+  });
+});
