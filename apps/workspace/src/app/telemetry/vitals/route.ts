@@ -7,7 +7,7 @@ import { SessionUnavailableError, sessionUnavailableResponse } from '@/lib/sessi
 // The session lives in Valkey (ioredis), which needs the Node.js runtime.
 export const runtime = 'nodejs';
 
-/** A vitals sample is four short fields, and a batch is at most five of them (under 1 KB). Anything bigger is not vitals. */
+/** A vitals sample is four short fields, and a batch is at most five of them (about 1.8 KB at the field maximums). */
 const MAX_BODY_BYTES = 2048;
 
 function json(status: number, body: Record<string, unknown>): Response {
