@@ -850,3 +850,71 @@ describe('edit and freeze', () => {
     expect(deletion).toEqual({ code: '23514', constraint: 'contract_versions_frozen_check' });
   });
 });
+
+describe('submit', () => {
+  it('T12 an unchanged contract from an accepted quotation is approved at once', async () => {
+    const { contract } = await fixedPriceContract();
+    const submitted = await submit(contract);
+
+    expect(submitted.currentVersion.status).toBe('approved');
+    expect(submitted.currentVersion.approvedAt).not.toBeNull();
+    expect(submitted.currentVersion.submittedAt).not.toBeNull();
+    const version = await versionRow(contract.currentVersion.id);
+    expect(version.content_sha256).toBeInstanceOf(Buffer);
+    expect(version.content_sha256!.length).toBe(32);
+    expect(portCalls).toHaveLength(0);
+  });
+
+  it('T13 an edited contract opens an approval through the port', async () => {
+    const { contract } = await fixedPriceContract();
+    const edited = await editClauses(contract, oneBodyChanged(contract));
+    portAnswer = await seedApprovalRequest();
+
+    // Submitted by another manager, so the separation-of-duties list must name both people.
+    current.userId = otherUserId;
+    const submitted = await submit(edited);
+
+    expect(submitted.currentVersion.status).toBe('pending_approval');
+    expect(submitted.currentVersion.approvalRequestId).toBe(portAnswer);
+    expect(portCalls).toHaveLength(1);
+    const call = portCalls[0]!;
+    expect(call.input.contractId).toBe(contract.id);
+    expect(call.input.versionId).toBe(contract.currentVersion.id);
+    expect(call.input.facts).toEqual({
+      clausesEdited: true,
+      hasApprovedQuotation: true,
+      contractType: 'fixed_price',
+      amountNpr: contract.currentVersion.amountNpr,
+    });
+    expect(call.input.sodUserIds).toEqual(expect.arrayContaining([f.ownerUserId, otherUserId]));
+    expect(new Set(call.input.sodUserIds).size).toBe(call.input.sodUserIds.length);
+  });
+
+  it('T14 an NDA always needs approval', async () => {
+    const nda = await createNda();
+    portAnswer = await seedApprovalRequest();
+    const submitted = await submit(nda);
+
+    expect(submitted.currentVersion.status).toBe('pending_approval');
+    expect(submitted.currentVersion.approvalRequestId).toBe(portAnswer);
+    expect(portCalls).toHaveLength(1);
+    expect(portCalls[0]!.input.facts).toMatchObject({
+      hasApprovedQuotation: false,
+      clausesEdited: false,
+      contractType: 'nda',
+    });
+  });
+
+  it('T15 without the approval port an edited contract answers contract_route_missing', async () => {
+    const { contract } = await fixedPriceContract();
+    const edited = await editClauses(contract, oneBodyChanged(contract));
+    const r = await refusal(submit(edited, null));
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ code: 'contract_route_missing' });
+
+    const version = await versionRow(contract.currentVersion.id);
+    expect(version.status).toBe('draft');
+    expect(version.content_sha256).toBeNull();
+    expect(version.version).toBe(edited.currentVersion.version);
+  });
+});
