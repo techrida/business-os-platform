@@ -63,4 +63,21 @@ describe('RenderGate', () => {
     expect(peak.max).toBe(2);
     expect(gate.inFlight()).toBe(0);
   });
+
+  it('a call that throws frees its slot', async () => {
+    const gate = new RenderGate(1);
+    const peak = { max: 0 };
+    const first = manualCall(gate, 'a', peak);
+    const second = manualCall(gate, 'b', peak);
+    await settle();
+    expect(second.started).toBe(false);
+    const boom = new Error('chromium crashed');
+    first.reject(boom);
+    await expect(first.result).rejects.toBe(boom);
+    await settle();
+    expect(second.started).toBe(true);
+    second.resolve();
+    await expect(second.result).resolves.toBe('b');
+    expect(gate.inFlight()).toBe(0);
+  });
 });
