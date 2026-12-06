@@ -21,7 +21,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '../authz/principal';
 import { AuditController } from './audit.controller';
 import {
-  AuditNewestFirstTooLargeError,
   type AuditService,
   AuditVerifyTooSlowError,
   encodeAuditCursor,
@@ -143,7 +142,7 @@ describe('GET /v1/audit/verify', () => {
 describe('GET /v1/audit', () => {
   it('lists in the caller scope with a default limit of 50', async () => {
     fakeAudit.list.mockResolvedValue([]);
-    await expect(controller.list({})).resolves.toEqual({ items: [] });
+    await expect(controller.list({})).resolves.toEqual({ items: [], nextCursor: null });
     expect(fakeAudit.list).toHaveBeenCalledWith(caller, { limit: 50 });
   });
 
@@ -168,19 +167,12 @@ describe('GET /v1/audit', () => {
 
   it('passes order=desc through, and leaves order out when it is not given', async () => {
     fakeAudit.list.mockResolvedValue([]);
+    fakeAudit.page.mockResolvedValue({ items: [], nextCursor: null, approvalTypes: new Map() });
     await controller.list({ entityType: 'memo', order: 'desc', limit: '50' });
-    expect(fakeAudit.list).toHaveBeenCalledWith(caller, {
-      entityType: 'memo',
-      order: 'desc',
-      limit: 50,
-    });
+    expect(fakeAudit.page).toHaveBeenCalledWith(caller, { entityType: 'memo', limit: 50 });
+    expect(fakeAudit.list).not.toHaveBeenCalled();
     await controller.list({ order: '' });
     expect(fakeAudit.list).toHaveBeenLastCalledWith(caller, { limit: 50 });
-  });
-
-  it('answers 400 when a newest-first read matches too many events', async () => {
-    fakeAudit.list.mockRejectedValue(new AuditNewestFirstTooLargeError());
-    await expect(controller.list({ order: 'desc' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it.each([
@@ -198,5 +190,61 @@ describe('GET /v1/audit', () => {
   ])('answers 400 for %j', async (query) => {
     await expect(controller.list(query)).rejects.toBeInstanceOf(BadRequestException);
     expect(fakeAudit.list).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /v1/audit: actorId, action and an opaque cursor', () => {
+  it('pages newest first through page() with the decoded cursor, and passes nextCursor through', async () => {
+    fakeAudit.page.mockResolvedValue({ items: [], nextCursor: 'next-1', approvalTypes: new Map() });
+    await expect(
+      controller.list({
+        actorId: 'u-1',
+        action: 'memo.submitted',
+        order: 'desc',
+        cursor: encodeAuditCursor('120'),
+        limit: '10',
+      }),
+    ).resolves.toEqual({ items: [], nextCursor: 'next-1' });
+    expect(fakeAudit.page).toHaveBeenCalledWith(caller, {
+      actorId: 'u-1',
+      action: 'memo.submitted',
+      beforeId: '120',
+      limit: 10,
+    });
+  });
+
+  it('keeps the cursor when every row of the page is withheld', async () => {
+    fakeAudit.page.mockResolvedValue({
+      items: [event(PEOPLE_TYPE)],
+      nextCursor: 'next-2',
+      approvalTypes: new Map(),
+    });
+    await expect(controller.list({ order: 'desc' })).resolves.toEqual({
+      items: [],
+      nextCursor: 'next-2',
+    });
+  });
+
+  it('reads forward through list() without an order, and answers nextCursor null', async () => {
+    fakeAudit.list.mockResolvedValue([]);
+    await expect(controller.list({ actorId: 'u-1' })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(fakeAudit.list).toHaveBeenCalledWith(caller, { actorId: 'u-1', limit: 50 });
+  });
+
+  it.each([
+    // The cursor of id 120 as encodeAuditCursor makes it, written out: it.each rows are built at load time.
+    { cursor: 'YTE6MTIw' },
+    { order: 'asc', cursor: 'YTE6MTIw' },
+    { order: 'desc', cursor: 'not-a-cursor' },
+    { order: 'desc', cursor: 'a'.repeat(41) },
+    { actorId: 'x'.repeat(201) },
+    { action: 'x'.repeat(201) },
+  ])('answers 400 for %j, before touching the service', async (query) => {
+    await expect(controller.list(query)).rejects.toBeInstanceOf(BadRequestException);
+    expect(fakeAudit.list).not.toHaveBeenCalled();
+    expect(fakeAudit.page).not.toHaveBeenCalled();
   });
 });
