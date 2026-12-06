@@ -39,7 +39,8 @@ test('p7 inbox chips: a chip filters the inbox and All clears it', async ({ brow
     const page = founder.page;
 
     await test.step('the Founder sees the chips with All pressed', async () => {
-      await page.goto('/inbox');
+      // Search for the unique title, so other pending requests on a shared stack cannot push the row off page 1.
+      await page.goto(`/inbox?q=${encodeURIComponent(title)}`);
       // A new request reaches the inbox shortly after the submit; wait for it once.
       await expect(async () => {
         await page.reload();
