@@ -118,4 +118,48 @@ describe('LeaveConfigService', () => {
       ).rejects.toMatchObject({ status: 409 });
     });
   });
+
+  it('W5 activate needs a usable rule in force today', async () => {
+    const id = await typeIdOf(world, world.scopeA1, 'casual');
+    const version = async () => (await world.config.getType(id)).version;
+    await expect(
+      world.config.activate(id, { expectedVersion: await version() }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'leave_policy_missing' },
+    });
+
+    // A rule that earns days without saying how many, written past the API's own check.
+    await withTx(world.seedDb, world.scopeA1, systemActor('test'), async (tx) => {
+      await tx.insert(leaveTypePolicies).values({
+        ...world.scopeA1,
+        leaveTypeId: id,
+        effectiveFrom: '2026-01-01',
+        accrualMethod: 'monthly',
+        accrualDays: null,
+        createdBy: world.userU1,
+      });
+    });
+    await expect(
+      world.config.activate(id, { expectedVersion: await version() }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'leave_policy_missing' },
+    });
+
+    await world.config.addPolicy(id, {
+      expectedVersion: await version(),
+      policy: monthlyRule('1.00', '2026-12-01'),
+    });
+    const active = await world.config.activate(id, { expectedVersion: await version() });
+    expect(active.status).toBe('active');
+    const retired = await world.config.retire(id, { expectedVersion: active.version });
+    expect(retired.status).toBe('retired');
+    await expect(
+      world.config.retire(id, { expectedVersion: retired.version }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'conflict' },
+    });
+  });
 });
