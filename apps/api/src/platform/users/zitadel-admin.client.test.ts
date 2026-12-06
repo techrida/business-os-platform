@@ -1395,3 +1395,36 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
     await expect(client().preferredLoginName('u-1')).resolves.toBeNull();
   });
 });
+
+describe('machine users (X-S08)', () => {
+  it('Q1 createMachineUser asks for JWT access tokens in the given org', async () => {
+    answers.push({ status: 200, body: { id: 'zit-machine-1' } });
+
+    await expect(client().createMachineUser('org-1', 'bos-api-1', 'Website leads')).resolves.toBe(
+      'zit-machine-1',
+    );
+    expect(calls).toEqual([
+      {
+        path: '/zitadel.user.v2.UserService/CreateUser',
+        body: {
+          organizationId: 'org-1',
+          username: 'bos-api-1',
+          machine: {
+            name: 'Website leads',
+            description: 'Business OS API client',
+            accessTokenType: 'ACCESS_TOKEN_TYPE_JWT',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('Q2 addSecret returns the secret', async () => {
+    answers.push({ status: 200, body: { clientSecret: 's' } });
+
+    await expect(client().addSecret('zit-machine-1')).resolves.toBe('s');
+    expect(calls).toEqual([
+      { path: '/zitadel.user.v2.UserService/AddSecret', body: { userId: 'zit-machine-1' } },
+    ]);
+  });
+});
