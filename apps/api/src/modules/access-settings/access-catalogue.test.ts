@@ -14,6 +14,7 @@ import {
   type AccessGrantRow,
   type AccessLevelRule,
   type LevelRuleArea,
+  type Permission,
 } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
@@ -554,3 +555,65 @@ describe('P5 approval workflows (0224 and 0227 seeds)', () => {
   });
 });
 
+// P7 Platform (X-P10): the audit export, webhooks, connections, API clients and alert settings.
+const P7_PLATFORM_KEYS: readonly string[] = [
+  'audit.export',
+  'integrations.webhooks.read',
+  'integrations.webhooks.write',
+  'integrations.webhooks.replay',
+  'integrations.connections.read',
+  'integrations.connections.write',
+  'integrations.api_clients.read',
+  'integrations.api_clients.write',
+  'admin.alerts.write',
+];
+
+describe('P7 Platform access catalogue (X-P10)', () => {
+  it('lists the nine Platform keys once, as Founder-only switches', () => {
+    for (const key of P7_PLATFORM_KEYS) {
+      expect((PERMISSIONS as readonly string[]).includes(key), key).toBe(true);
+      expect(PERMISSION_BY_KEY.get(key as Permission), key).toMatchObject({
+        kind: 'onOff',
+        scopesFor: { staff: ['all'], portal: [] },
+      });
+      expect(defaultScopeFor('founder', key as Permission), key).toBe('all');
+      for (const role of ROLE_KEYS.filter((r) => r !== 'founder')) {
+        expect(defaultScopeFor(role, key as Permission), `${role} ${key}`).toBeNull();
+      }
+      expect(ADMIN_CONFIRM_PERMISSIONS.has(key as Permission), key).toBe(true);
+    }
+  });
+
+  it('uses the catalogue labels of the Platform ledger', () => {
+    const labels: readonly (readonly [string, string])[] = [
+      ['audit.export', 'Export the audit log'],
+      ['integrations.webhooks.read', 'See webhooks and their deliveries'],
+      ['integrations.webhooks.write', 'Add, change, pause and delete webhooks'],
+      ['integrations.webhooks.replay', 'Send a webhook delivery again'],
+      ['integrations.connections.read', 'See connections and their call log'],
+      ['integrations.connections.write', 'Add, test and disable connections; retry a failed call'],
+      ['integrations.api_clients.read', 'See API clients'],
+      ['integrations.api_clients.write', 'Create and revoke API clients'],
+      ['admin.alerts.write', 'Change alert settings and send a test alert'],
+    ];
+    for (const [key, label] of labels) {
+      expect(PERMISSION_BY_KEY.get(key as Permission)?.label, key).toBe(label);
+    }
+  });
+
+  it('puts the audit export and alert settings under Administration', () => {
+    const administration = ACCESS_PERMISSION_GROUPS.find((g) => g.key === 'administration');
+    expect(administration?.permissions).toContain('audit.export');
+    expect(administration?.permissions).toContain('admin.alerts.write');
+  });
+
+  it('adds the Integrations group after Administration with the seven integrations keys in order', () => {
+    const keys = ACCESS_PERMISSION_GROUPS.map((g) => g.key);
+    expect(keys.indexOf('integrations')).toBe(keys.indexOf('administration') + 1);
+    const integrations = ACCESS_PERMISSION_GROUPS.find((g) => g.key === 'integrations');
+    expect(integrations?.label).toBe('Integrations');
+    expect(integrations?.permissions).toEqual(
+      P7_PLATFORM_KEYS.filter((key) => key.startsWith('integrations.')),
+    );
+  });
+});
