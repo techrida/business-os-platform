@@ -3,6 +3,8 @@ import 'reflect-metadata';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
+import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
@@ -163,5 +165,11 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(() => {
       documents.registerOwner({ ownerType: QUOTATION_OWNER_TYPE } as DocumentOwnerPolicy);
     }).toThrow(`document owner type "${QUOTATION_OWNER_TYPE}" is already registered`);
+  });
+
+  it('compiles and resolves the alert evaluator, processor and scheduler', () => {
+    expect(moduleRef.get(AlertRuleEvaluator, { strict: false })).toBeInstanceOf(AlertRuleEvaluator);
+    expect(moduleRef.get(AlertsProcessor, { strict: false })).toBeInstanceOf(AlertsProcessor);
+    expect(moduleRef.get(AlertsScheduler, { strict: false })).toBeInstanceOf(AlertsScheduler);
   });
 });

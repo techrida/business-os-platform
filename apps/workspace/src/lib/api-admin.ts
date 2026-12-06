@@ -16,6 +16,7 @@ import {
   DefaultLeadOwnerPeopleSchema,
   FlaggedUsersSchema,
   SettingKeySchema,
+  WorkflowSaveWarningSchema,
   type RoleKey,
   type SettingKey,
 } from '@bos/contracts';
@@ -56,6 +57,8 @@ const WorkflowVersionSchema = z.object({
   savedByCaller: z.boolean().optional(),
   /** The caller saved it and nobody else may publish it, so they may, with a reason (F1-Q11 a). */
   publishSoleEligible: z.boolean().optional(),
+  /** Steps nobody can approve right now; sent by a save only. */
+  warnings: z.array(WorkflowSaveWarningSchema).optional(),
 });
 const WorkflowSchema = z.object({
   id: z.string(),

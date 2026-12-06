@@ -192,3 +192,10 @@ test('a file moved out of a gate area is still caught when both paths are listed
   assert.equal(affected(['infra/x.sh', 'docs/x.md'], packages).full, true);
   assert.match(readFileSync(new URL('./affected.mjs', import.meta.url), 'utf8'), /'--no-renames'/);
 });
+
+test('a workspace package.json change rebuilds every app image, because each image copies every manifest', () => {
+  const all = { api: true, workspace: true, portal: true, login: false };
+  assert.deepEqual(images(run('apps/workspace/package.json')), all);
+  assert.deepEqual(images(run('packages/pdf-viewer/package.json')), all);
+  assert.equal(run('apps/workspace/package.json').api, false);
+});

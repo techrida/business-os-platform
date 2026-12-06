@@ -16,6 +16,11 @@ import type pg from 'pg';
 
 import { EXTRA_VENDORS, PERSONAS, personaUsername, type ExtraVendorSpec } from './personas.js';
 import {
+  DEV_CUSTOMER_NAME_NORM,
+  DEV_FOREIGN_CUSTOMER_NAME,
+  DEV_FOREIGN_CUSTOMER_NAME_NORM,
+} from './demo-names.js';
+import {
   CHANGE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
@@ -637,8 +642,7 @@ export const DEV_VENDOR_PARTY_CODE = 'VEND-DEV';
 const DEV_VENDOR_TERM = 'NET30';
 /** The customer party the tenancy step creates (SEED_PARTIES.customer in index.ts; a test pins the two together). */
 export const DEV_CUSTOMER_PARTY_CODE = 'CUST-DEV';
-/** Normalised legal name of "Dev Customer Co" (matches apps/api customers.normalize.ts: lower-case, form word "co" dropped). */
-export const DEV_CUSTOMER_NAME_NORM = 'dev customer';
+export { DEV_CUSTOMER_NAME_NORM };
 const DEV_CUSTOMER_OWNER_KEY = 'sales';
 const DEV_CUSTOMER_TERM = 'NET30';
 const DEV_CUSTOMER_CONTACT_NAME = 'Dev Customer';
@@ -665,9 +669,8 @@ export const DEV_CUSTOMER_CONTACT_PHONES: readonly DevContactPhone[] = [
 /** The US customer uses the party created for its ZITADEL org when present. */
 export const DEV_FOREIGN_CUSTOMER = {
   code: 'CUST-US-DEV',
-  name: 'Acme Robotics Inc',
-  /** normalizeName in apps/api customers.normalize.ts: lower-case, the form word "inc" dropped. */
-  nameNorm: 'acme robotics',
+  name: DEV_FOREIGN_CUSTOMER_NAME,
+  nameNorm: DEV_FOREIGN_CUSTOMER_NAME_NORM,
   currency: 'USD',
   address: { line: '500 Market Street, Suite 200', city: 'San Francisco', country: 'US' },
   /** Its primary contact, in the US like the company; the e-mail is stored lower-case. */
