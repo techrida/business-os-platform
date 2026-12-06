@@ -505,3 +505,55 @@ describe('adviser sign-offs are append-only', () => {
     ).rejects.toMatchObject(DENIED);
   });
 });
+
+const dup = (constraint: string) => ({ code: '23505', constraint });
+const fk = (constraint: string) => ({ code: '23503', constraint });
+
+interface EventRow {
+  schemaVersion?: number;
+  accountingDate?: string | null;
+  reversesEventId?: string | null;
+  event?: string;
+}
+
+async function insertEvent(scope: Scope, row: EventRow = {}): Promise<string> {
+  return inTx(app, scope, async (c) => {
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO app.posting_events (tenant_id, organization_id, source_type, source_id, event, schema_version,
+         accounting_date, reverses_event_id) VALUES ($1, $2, 'tax_invoice', $3, $4, $5, $6, $7) RETURNING id`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        randomUUID(),
+        row.event ?? 'invoice_issued',
+        row.schemaVersion ?? 1,
+        row.accountingDate ?? null,
+        row.reversesEventId ?? null,
+      ],
+    );
+    return rows[0]?.id ?? '';
+  });
+}
+
+describe('posting_events accepts v2 rows and one reversal per event', () => {
+  it('accepts a v2 event with a date, refuses one without, and allows one reversal per event', async () => {
+    const scope = await newScope();
+    const v2 = { schemaVersion: 2, accountingDate: '2026-11-09' };
+    const first = await insertEvent(scope, { ...v2, event: 'finance.year.closed' });
+    await expect(
+      insertEvent(scope, { schemaVersion: 2, accountingDate: null }),
+    ).rejects.toMatchObject(check('posting_events_accounting_date_check'));
+    await expect(insertEvent(scope, { ...v2, schemaVersion: 3 })).rejects.toMatchObject(
+      check('posting_events_schema_version_check'),
+    );
+    await expect(insertEvent(scope, { ...v2, reversesEventId: first })).resolves.toEqual(
+      expect.any(String),
+    );
+    await expect(insertEvent(scope, { ...v2, reversesEventId: first })).rejects.toMatchObject(
+      dup('posting_events_tenant_reverses_unique'),
+    );
+    await expect(
+      insertEvent(scope, { ...v2, reversesEventId: randomUUID() }),
+    ).rejects.toMatchObject(fk('posting_events_reverses_fk'));
+  });
+});
