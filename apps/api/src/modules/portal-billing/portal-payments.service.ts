@@ -87,7 +87,9 @@ export class PortalPaymentsService {
           })
           .from(payments)
           .where(and(eq(payments.tenantId, p.tenantId), visibleTo(p)))
-          .orderBy(desc(payments.createdAt), desc(payments.id));
+          .orderBy(desc(payments.createdAt), desc(payments.id))
+          .limit(query.limit)
+          .offset((query.page - 1) * query.limit);
         const [count] = await tx
           .select({ n: sql<number>`count(*)::int` })
           .from(payments)
