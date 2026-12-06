@@ -20,6 +20,7 @@ import { requireStaffSession } from '@/lib/bff';
 import { userNames } from '@/lib/business-labels';
 import { getGrants } from '@/lib/grants';
 import { getMeOrNull } from '@/lib/live-permissions';
+import { NAME_UNAVAILABLE } from '@/lib/pm-names';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,7 +66,9 @@ export default async function MilestonesPage({ params }: { params: Promise<{ id:
     if (displayName) knownNames.set(currentUserId, displayName);
     const authorIds = new Set(portalComments.items.map((comment) => comment.authorUserId));
     authorIds.add(currentUserId);
-    if ([...authorIds].some((id) => !knownNames.has(id) || knownNames.get(id) === id.slice(0, 8))) {
+    if (
+      [...authorIds].some((id) => !knownNames.has(id) || knownNames.get(id) === NAME_UNAVAILABLE)
+    ) {
       const directory = await userNames(session);
       for (const id of authorIds) {
         const name = directory.get(id);
@@ -75,7 +78,7 @@ export default async function MilestonesPage({ params }: { params: Promise<{ id:
     const authorNames: Record<string, string> = {};
     for (const id of authorIds) {
       const name = knownNames.get(id);
-      if (name && name !== id.slice(0, 8)) authorNames[id] = name;
+      if (name && name !== NAME_UNAVAILABLE) authorNames[id] = name;
     }
 
     const isProjectManager = project.projectManagerUserId === currentUserId;

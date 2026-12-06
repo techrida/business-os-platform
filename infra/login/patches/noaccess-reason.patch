@@ -1,0 +1,74 @@
+diff --git a/apps/login/locales/de.json b/apps/login/locales/de.json
+index 546a49f..1636a65 100644
+--- a/apps/login/locales/de.json
++++ b/apps/login/locales/de.json
+@@ -501,7 +501,9 @@
+     "title": "Kein Zugriff",
+     "heading": "Sie haben noch keinen Zugriff",
+     "description": "Ihr Konto hat noch keinen Zugriff auf Business OS. Bitten Sie Ihre Administration, Ihnen eine Rolle zuzuweisen.",
+-    "switchAccount": "Mit einem anderen Konto anmelden"
++    "switchAccount": "Mit einem anderen Konto anmelden",
++    "headingOrganization": "Ihre Organisation hat keinen Zugriff",
++    "descriptionOrganization": "Ihre Organisation hat keinen Zugriff auf Business OS. Bitten Sie Ihre Administration, Ihrer Organisation Zugriff zu geben."
+   },
+   "bosRecovery": {
+     "usePasswordInstead": "Stattdessen Passwort verwenden",
+diff --git a/apps/login/locales/en.json b/apps/login/locales/en.json
+index 0f046e3..7d207dc 100644
+--- a/apps/login/locales/en.json
++++ b/apps/login/locales/en.json
+@@ -502,7 +502,9 @@
+     "title": "No access",
+     "heading": "You don't have access yet",
+     "description": "Your account doesn't have access to Business OS yet. Ask your administrator to give you a role.",
+-    "switchAccount": "Sign in with a different account"
++    "switchAccount": "Sign in with a different account",
++    "headingOrganization": "Your organization doesn't have access",
++    "descriptionOrganization": "Your organization doesn't have access to Business OS. Ask your administrator to give your organization access."
+   },
+   "bosRecovery": {
+     "usePasswordInstead": "Use password instead",
+diff --git a/apps/login/src/lib/server/oidc.ts b/apps/login/src/lib/server/oidc.ts
+index 2e29095..0ca7ae5 100644
+--- a/apps/login/src/lib/server/oidc.ts
++++ b/apps/login/src/lib/server/oidc.ts
+@@ -2,7 +2,7 @@ import "server-only";
+ 
+ import { isSafeRedirectUri } from "@/lib/client-utils";
+ import { Cookie } from "@/lib/server/cookies";
+-import { isNoAccessError, noAccessUrl } from "@/lib/no-access";
++import { isNoAccessError, noAccessReason, noAccessUrl } from "@/lib/no-access";
+ import { isClassifiedError } from "@/lib/server/grpc/interceptors/error-classification";
+ import { reauthenticate } from "@/lib/server/reauthenticate";
+ import { isSessionValid } from "@/lib/server/session";
+@@ -72,7 +72,7 @@ export async function loginWithOIDCAndSession({
+         // handle already handled gracefully as these could come up if old emails with requestId are used (reset password, register emails etc.)
+         console.error(error);
+         if (isNoAccessError(error)) {
+-          return { redirect: noAccessUrl(`oidc_${authRequest}`) };
++          return { redirect: noAccessUrl(`oidc_${authRequest}`, noAccessReason(error)) };
+         }
+         if (isClassifiedError(error) && error.code === Code.FailedPrecondition) {
+           const loginSettings = await getLoginSettings({
+diff --git a/apps/login/src/lib/server/saml.ts b/apps/login/src/lib/server/saml.ts
+index 4a1775d..25c0d65 100644
+--- a/apps/login/src/lib/server/saml.ts
++++ b/apps/login/src/lib/server/saml.ts
+@@ -2,7 +2,7 @@ import "server-only";
+ 
+ import { isSafeRedirectUri } from "@/lib/client-utils";
+ import { Cookie } from "@/lib/server/cookies";
+-import { isNoAccessError, noAccessUrl } from "@/lib/no-access";
++import { isNoAccessError, noAccessReason, noAccessUrl } from "@/lib/no-access";
+ import { isClassifiedError } from "@/lib/server/grpc/interceptors/error-classification";
+ import { reauthenticate } from "@/lib/server/reauthenticate";
+ import { isSessionValid } from "@/lib/server/session";
+@@ -89,7 +89,7 @@ export async function loginWithSAMLAndSession({
+         console.error(error);
+ 
+         if (isNoAccessError(error)) {
+-          return { redirect: noAccessUrl(`saml_${samlRequest}`) };
++          return { redirect: noAccessUrl(`saml_${samlRequest}`, noAccessReason(error)) };
+         }
+ 
+         if (isClassifiedError(error) && error.code === Code.FailedPrecondition) {

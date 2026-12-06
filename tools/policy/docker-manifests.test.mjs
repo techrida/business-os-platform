@@ -38,8 +38,10 @@ const DOCKERFILES = execFileSync('git', ['ls-files', '*Dockerfile'], {
     );
   });
 
-test('the manifest check finds the api and bootstrap images', () => {
+test('the manifest check finds the api, web and bootstrap images', () => {
   assert.ok(DOCKERFILES.includes('apps/api/Dockerfile'));
+  assert.ok(DOCKERFILES.includes('apps/workspace/Dockerfile'));
+  assert.ok(DOCKERFILES.includes('apps/portal/Dockerfile'));
   assert.ok(DOCKERFILES.includes('tools/seed-zitadel/Dockerfile'));
 });
 

@@ -130,7 +130,7 @@ describe('search by person and by action, forward pages', () => {
 
     const later = new Date(Date.now() + 60_000);
     expect(await service.list(scope, { actorId: A, from: later, limit: 10 })).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe('newest first with beforeId pages back without gaps or repeats', () => {

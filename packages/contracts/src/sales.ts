@@ -86,6 +86,21 @@ export const DEFAULT_SALES_SCHEDULE: ScheduleTemplate = [
   { label: 'Final 20%', percent: '20', trigger: 'uat' },
 ];
 
+/** The default billing split per supply type of the order (settings key `sales.default_schedule_by_kind`, C18). */
+export const ScheduleByKindSchema = z.strictObject({
+  goods: ScheduleTemplateSchema,
+  service: ScheduleTemplateSchema,
+  mixed: ScheduleTemplateSchema,
+});
+export type ScheduleByKind = z.infer<typeof ScheduleByKindSchema>;
+
+/** Goods are paid in advance; service and mixed orders keep the 60/20/20 split. */
+export const DEFAULT_SALES_SCHEDULE_BY_KIND: ScheduleByKind = {
+  goods: [{ label: 'Advance 100%', percent: '100', trigger: 'advance' }],
+  service: DEFAULT_SALES_SCHEDULE,
+  mixed: DEFAULT_SALES_SCHEDULE,
+};
+
 // ---------------------------------------------------------------------------------------------
 // DTOs
 // ---------------------------------------------------------------------------------------------

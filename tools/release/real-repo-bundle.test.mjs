@@ -12,10 +12,9 @@ import { after, test } from 'node:test';
 const CLI = path.join(import.meta.dirname, 'build-bundle.mjs');
 const REPO = path.join(import.meta.dirname, '..', '..');
 const DIGESTS = Object.fromEntries(
-  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel'].map((n, i) => [
-    n,
-    `sha256:${'abcdef'[i].repeat(64)}`,
-  ]),
+  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
+    (n, i) => [n, `sha256:${'abcdef1'[i].repeat(64)}`],
+  ),
 );
 
 test('the real repository builds a release bundle', () => {
