@@ -6,7 +6,7 @@ import 'reflect-metadata';
 
 import { createTenantWithEntity, idempotencyKeys } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,7 @@ import { type Db, tenantScopedPool } from '../db/db.module';
 import { TenantRunner } from '../db/tenant-run';
 import { type TxScope, systemActor } from '../db/tx';
 import { MaintenanceSweeper } from './maintenance.sweeper';
+import { IDEMPOTENCY_RETENTION_BATCH } from './queue.constants';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 
@@ -105,5 +106,26 @@ describe('MaintenanceSweeper.sweep', () => {
     expect(result.idempotencyKeysDeleted).toBe(2);
     expect(result.tenants).toBeGreaterThanOrEqual(2);
     expect(result.failed).toEqual([]);
+  });
+
+  it('deletes in batches and stops at the batch cap', async () => {
+    const scope = await newScope();
+    const total = IDEMPOTENCY_RETENTION_BATCH + 5;
+    await runner.runInTenant(scope, systemActor('test-seed'), async (tx) => {
+      await tx.execute(sql`
+        INSERT INTO app.idempotency_keys
+          (tenant_id, organization_id, actor_id, command, key, request_hash, created_at)
+        SELECT ${scope.tenantId}::uuid, ${scope.organizationId}::uuid, 'system:test-seed', 'test.cmd',
+               'bulk-' || n, decode(repeat('00', 32), 'hex'),
+               ${daysAgo(9).toISOString()}::timestamptz
+          FROM generate_series(1, ${total}) AS n`);
+    });
+
+    const first = await sweeper.sweep(NOW);
+    expect(first.idempotencyKeysDeleted).toBe(total);
+    expect(await keysOf(scope)).toEqual([]);
+
+    const second = await sweeper.sweep(NOW);
+    expect(second.idempotencyKeysDeleted).toBe(0);
   });
 });
