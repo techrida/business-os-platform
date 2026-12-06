@@ -36,7 +36,6 @@ import { systemActor, type TxScope, UNAUDITED_WRITE, withTx } from '../db/tx';
 import { EventsService } from '../events/events.service';
 import { OutboundUrlRefusedError } from '../net/outbound-url.guard';
 import type { PinnedAnswer } from '../net/pinned-https';
-import type { WebhooksCaller } from './webhooks.caller';
 import type { WebhookOutbound } from './webhooks.outbound';
 import { WebhookSecretBox } from './webhooks.secret';
 import { WebhooksService } from './webhooks.service';
@@ -71,7 +70,9 @@ const caller = {
   }),
 };
 
-const guard = vi.fn(() => Promise.resolve({ hostname: 'receiver.example', address: '93.184.216.34' }));
+const guard = vi.fn(() =>
+  Promise.resolve({ hostname: 'receiver.example', address: '93.184.216.34' }),
+);
 const post = vi.fn((): Promise<PinnedAnswer> => Promise.resolve({ status: 204, bodyText: '' }));
 const outbound: WebhookOutbound = { guard, post };
 const received = (call: unknown[]) => ({
@@ -203,7 +204,14 @@ beforeAll(async () => {
   const ring = new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]]));
   box = new WebhookSecretBox({ FIELD_ENC_KEYS: ring } as unknown as CoreConfig);
   events = new EventsService();
-  service = new WebhooksService(db, caller as unknown as WebhooksCaller, audit, box, outbound, clock);
+  service = new WebhooksService(
+    db,
+    caller,
+    audit,
+    box,
+    outbound,
+    clock,
+  );
 });
 
 afterAll(async () => {
@@ -240,7 +248,9 @@ describe('WebhooksService', () => {
 
   it('V2 a private address is refused before anything is stored', async () => {
     guard.mockRejectedValueOnce(
-      new OutboundUrlRefusedError('outbound URL refused: the host resolves to a non-public address'),
+      new OutboundUrlRefusedError(
+        'outbound URL refused: the host resolves to a non-public address',
+      ),
     );
     const error = await rejection(
       service.create({ name: 'ERP', url: 'https://10.0.0.1/x', eventTypes: ['approval.decided'] }),
@@ -282,8 +292,11 @@ describe('WebhooksService', () => {
     const stale = await rejection(
       service.update(subscription.id, { version: 1, name: 'ERP 3' }, 'k2'),
     );
+    // updateVersioned's 409; the error-body filter answers it with code `conflict`.
     expect(stale).toBeInstanceOf(ConflictException);
-    expect(codeOf(stale)).toBe('conflict');
+    expect((stale as Error).message).toBe(
+      'This record was changed by someone else; reload it and try again',
+    );
     await expect(
       service.update(subscription.id, { version: 1, name: 'ERP 2' }, 'k1'),
     ).resolves.toMatchObject({ name: 'ERP 2', version: 2 });
@@ -299,7 +312,11 @@ describe('WebhooksService', () => {
 
     post.mockImplementation(() => Promise.resolve({ status: 204, bodyText: '' }));
     const resumed = await service.update(id, { version: 1, status: 'active' }, 'k2');
-    expect(resumed).toMatchObject({ status: 'active', consecutiveFailures: 0, disabledReason: null });
+    expect(resumed).toMatchObject({
+      status: 'active',
+      consecutiveFailures: 0,
+      disabledReason: null,
+    });
     const { rows } = await ownerPool.query<{ meta: { reason: string; ok: boolean } }>(
       `SELECT meta FROM audit.audit_events WHERE entity_id = $1 AND action = 'webhooks.subscription.test'
        ORDER BY seq`,
