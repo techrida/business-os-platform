@@ -264,7 +264,9 @@ describe('people.daily', () => {
 
   it("J6 the tick fails when an entity fails, after the other entities' days ran", async () => {
     const tenant = await createTenantWithEntity(appPool);
-    const broken = randomUUID();
+    // Entities run in id order: the broken one sorts first, so the healthy one's run proves the tick went on.
+    const broken = `00000000-0000-4000-8000-${randomUUID().slice(-12)}`;
+    expect(broken < tenant.organizationId).toBe(true);
     await withTx(
       db,
       { tenantId: tenant.tenantId, organizationId: tenant.organizationId },
