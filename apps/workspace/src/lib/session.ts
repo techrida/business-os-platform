@@ -296,7 +296,21 @@ function isExpired(record: StoredSession, now: number): boolean {
  * is gone. Best effort: the session works without it, so a failure logs one line and does not fail the sign-in.
  */
 async function indexSession(client: Redis, sub: string, ref: string): Promise<void> {
-  throw new Error('not implemented');
+  const key = sessionIndexKey(sub);
+  const prefix = `${SESSION_APP}:`;
+  try {
+    const members = await client.smembers(key);
+    const stale: string[] = [];
+    for (const member of members) {
+      if (!member.startsWith(prefix)) continue;
+      if ((await client.exists(`ws:sess:${member.slice(prefix.length)}`)) === 0) stale.push(member);
+    }
+    if (stale.length > 0) await client.srem(key, ...stale);
+    await client.sadd(key, `${prefix}${ref}`);
+    await client.expire(key, ABSOLUTE_SECONDS);
+  } catch (err) {
+    console.warn(JSON.stringify({ event: 'session.index_write_failed', category: errorCategory(err) }));
+  }
 }
 
 /** Stores a new session and returns its id. The caller sets the cookie with `setSessionCookie`. */
@@ -324,6 +338,7 @@ export async function createSession(
   // NX: a collision on 256 random bits is not a real risk, but never overwrite an existing session.
   const ok = await client.set(sessionKey(id), seal(id, record), 'EX', ttlFor(record, now), 'NX');
   if (ok !== 'OK') throw new Error('session id collision');
+  await indexSession(client, data.sub, hashId(id));
   return id;
 }
 
@@ -487,20 +502,28 @@ async function destroyQuietly(id: string, started: number): Promise<void> {
 const MARK_READ_DEADLINE_MS = 1000;
 
 /**
- * True when the person was signed out everywhere after this session started: their sign-out mark is no longer the
- * one the session recorded. A read that fails or times out throws SessionUnavailableError, so a store outage neither
- * signs the person out nor serves a session that may have been ended.
+ * True when the person was signed out everywhere after this session started (their sign-out mark changed) or this one
+ * session was revoked (`sessionRevokeKey`). A read that fails or times out throws SessionUnavailableError, so a store
+ * outage neither signs the person out nor serves a session that may have been ended.
  */
-async function signedOutSince(record: StoredSession, started: number): Promise<boolean> {
+async function signedOutSince(
+  id: string,
+  record: StoredSession,
+  started: number,
+): Promise<boolean> {
   let mark: string | null;
+  let revoked: string | null;
   try {
     const client = await whenReady(getRedis(), MARK_READ_DEADLINE_MS);
-    mark = await withDeadline(client.get(signOutMarkKey(record.sub)), MARK_READ_DEADLINE_MS);
+    [mark, revoked] = await withDeadline(
+      Promise.all([client.get(signOutMarkKey(record.sub)), client.get(sessionRevokeKey(hashId(id)))]),
+      MARK_READ_DEADLINE_MS,
+    );
   } catch (err) {
     logStoreFailure('sign_out_mark', 'unavailable', started, err);
     throw new SessionUnavailableError();
   }
-  return (mark ?? undefined) !== record.signOutMark;
+  return revoked !== null || (mark ?? undefined) !== record.signOutMark;
 }
 
 /** The rest of `getSession` once the record was read: expiry, sign-out mark, refresh and the sliding TTL. */
@@ -512,7 +535,7 @@ async function resolveRecord(
 ): Promise<Session | null> {
   const record = unseal(id, raw);
   const now = nowSeconds();
-  if (!record || isExpired(record, now) || (await signedOutSince(record, started))) {
+  if (!record || isExpired(record, now) || (await signedOutSince(id, record, started))) {
     await destroyQuietly(id, started);
     return null;
   }
@@ -604,7 +627,7 @@ async function refreshUnderLock(
     }
     if (latest.accessExp - now >= REFRESH_MARGIN_SECONDS) return latest;
     // Checked again just before the refresh token is spent: a sign-out since the first check must not be outrun.
-    if (await signedOutSince(latest, started)) {
+    if (await signedOutSince(id, latest, started)) {
       await destroyQuietly(id, started);
       return null;
     }
@@ -625,7 +648,7 @@ async function refreshUnderLock(
     }
 
     // A sign-out written while the tokens were being exchanged ends the session before it gets them.
-    if (await signedOutSince(latest, started)) {
+    if (await signedOutSince(id, latest, started)) {
       await destroyQuietly(id, started);
       return null;
     }
