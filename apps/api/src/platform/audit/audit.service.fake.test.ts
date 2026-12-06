@@ -18,12 +18,20 @@ import {
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const dialect = new PgDialect();
 
-/** A Db whose execute() answers with `rows` and remembers the SQL text it was given. */
+/**
+ * A Db whose execute() answers with `rows` and remembers the SQL text it was given. Its transaction() hands the
+ * same execute to the callback, so a read inside a transaction is seen too.
+ */
 function fakeDb(rows: unknown[]) {
   const execute = vi.fn().mockResolvedValue({ rows });
   return {
-    db: { execute } as unknown as Db,
+    db: {
+      execute,
+      transaction: vi.fn((fn: (tx: unknown) => Promise<unknown>) => fn({ execute })),
+    } as unknown as Db,
+    execute,
     sqlOf: () => dialect.sqlToQuery((execute.mock.calls[0] as [SQL])[0]),
+    lastSqlOf: () => dialect.sqlToQuery((execute.mock.calls.at(-1) as [SQL])[0]),
   };
 }
 
@@ -56,9 +64,21 @@ describe('AuditService.verifyChain reason', () => {
   });
 
   it('reads reason without naming the column, so it also runs before verify_chain has it', async () => {
-    const { db, sqlOf } = fakeDb([{ ok: true, rows: '0', first_bad_seq: null, reason: null }]);
+    const { db, lastSqlOf } = fakeDb([{ ok: true, rows: '0', first_bad_seq: null, reason: null }]);
     await new AuditService(db).verifyChain(TENANT, '2026-11');
-    expect(sqlOf().sql).toContain(`to_jsonb(v)->>'reason'`);
+    expect(lastSqlOf().sql).toContain(`to_jsonb(v)->>'reason'`);
+  });
+});
+
+describe('AuditService.verifyChain limit', () => {
+  it('verifyChain sets its own 30-second limit in the same transaction before checking', async () => {
+    const { db, execute } = fakeDb([{ ok: true, rows: '0', first_bad_seq: null, reason: null }]);
+    await new AuditService(db).verifyChain(TENANT, '2026-11');
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    const statements = execute.mock.calls.map((c) => dialect.sqlToQuery(c[0] as SQL));
+    expect(statements[0]?.sql).toContain(`set_config('statement_timeout'`);
+    expect(statements[0]?.params).toContain('30000ms');
+    expect(statements.at(-1)?.sql).toContain('audit.verify_chain');
   });
 });
 
