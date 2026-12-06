@@ -100,6 +100,8 @@ function checkValues(name: string): string[] {
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
+/** bos_app itself, for the test that proves row-level security (the bypass role would skip it). */
+let rlsApp: Pool;
 
 interface Scope {
   tenantId: string;
@@ -251,10 +253,15 @@ beforeAll(async () => {
     ['bos.correlation_id', 'webhooks-schema-test-0001'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    // Role settings are not inherited: the bypass test role (X-T06) needs the same test actor.
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appBypassUrl, max: 2 });
+  rlsApp = new Pool({ connectionString: testDb.appUrl, max: 1 });
   A = await newScope();
   B = await newScope();
   const a2 = await insertEntity(A.tenantId);
@@ -263,6 +270,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app?.end();
+  await rlsApp?.end();
   await owner?.end();
   await testDb?.drop();
 });
@@ -325,7 +333,7 @@ describe('0306_webhook_subscriptions and 0307_webhook_deliveries', () => {
   it('S5 tenant B reads no webhook or delivery of tenant A and cannot write one for A', async () => {
     const a = await newScope();
     const b = await newScope();
-    await inTx(app, a, async (c) => {
+    await inTx(rlsApp, a, async (c) => {
       const subscriptionId = await insertSub(c, a);
       const eventId = await insertEvent(c, a);
       await insertDelivery(c, { ...a, subscriptionId, eventId });
@@ -335,12 +343,12 @@ describe('0306_webhook_subscriptions and 0307_webhook_deliveries', () => {
         `SELECT (SELECT count(*) FROM app.webhook_subscriptions)::int AS subs,
                 (SELECT count(*) FROM app.webhook_deliveries)::int AS deliveries`,
       );
-    const seenByB = await inTx(app, b, counts);
+    const seenByB = await inTx(rlsApp, b, counts);
     expect(seenByB.rows[0]).toEqual({ subs: 0, deliveries: 0 });
     await expect(
-      inTx(app, b, (c) => insertSub(c, { ...a, userId: a.userId })),
+      inTx(rlsApp, b, (c) => insertSub(c, { ...a, userId: a.userId })),
     ).rejects.toMatchObject({ code: '42501' });
-    const seenByA = await inTx(app, a, counts);
+    const seenByA = await inTx(rlsApp, a, counts);
     expect(seenByA.rows[0]).toEqual({ subs: 1, deliveries: 1 });
   });
 
