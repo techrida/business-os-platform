@@ -48,10 +48,9 @@ export interface PostalSignatures {
  * signature cannot fall back to SHA-1; the SHA-1 header is used only when Postal (an older version) sent no other.
  * Never throws: every malformed input is just `false`.
  *
- * Replay (R7 U1-05): the signature covers the body only, so a captured request verifies again. No event-id guard
- * is added: a guard needs a store (a table or a Valkey key set), and a replay is harmless today because
- * markBounced only rewrites the same outbox row to the same state and a hard bounce re-stops only mail that is
- * still pending.
+ * Replay (R7 U1-05, notifications-email#2): the signature covers the body only, so a captured request verifies
+ * again. BounceController refuses the same bytes a second time within 7 days through PostalReplayGuard (a Valkey
+ * key).
  */
 export function verifyPostalSignature(
   rawBody: Buffer,

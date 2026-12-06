@@ -11,6 +11,8 @@ import {
   BadRequestException,
   Controller,
   HttpCode,
+  Inject,
+  Optional,
   Post,
   type RawBodyRequest,
   Req,
@@ -23,6 +25,7 @@ import { ZodError } from 'zod';
 import { Public } from '../auth/public.decorator';
 import { AppConfig, parseRsaPublicKey } from '../config/config';
 import { BounceService, verifyPostalSignature } from './bounce.service';
+import { PostalReplayGuard } from './postal-replay.guard';
 
 /** Postal's legacy header: base64 RSA-SHA1 of the raw body (see verifyPostalSignature). */
 export const SIGNATURE_HEADER = 'x-postal-signature';
@@ -39,6 +42,10 @@ export class BounceController {
   constructor(
     config: AppConfig,
     private readonly bounces: BounceService,
+    /** Optional so tests that build the controller by hand keep compiling; the HTTP module provides it. */
+    @Optional()
+    @Inject(PostalReplayGuard)
+    private readonly replay: PostalReplayGuard | null = null,
   ) {
     const raw = config.POSTAL_WEBHOOK_PUBLIC_KEY;
     this.publicKey = raw === undefined ? undefined : parseRsaPublicKey(raw);
@@ -65,15 +72,21 @@ export class BounceController {
       throw new UnauthorizedException('Invalid webhook signature');
     }
 
+    // The same signed bytes a second time (a replay) answer 204 and do nothing.
+    if (this.replay !== null && !(await this.replay.firstSeen(req.rawBody))) return;
+
     let body: unknown;
     try {
       body = JSON.parse(req.rawBody.toString('utf8'));
     } catch {
+      await this.replay?.forget(req.rawBody);
       throw new BadRequestException('Webhook body is not JSON');
     }
     try {
       await this.bounces.handle(body);
     } catch (error) {
+      // Not acted on: forget the bytes, so Postal's retry is.
+      await this.replay?.forget(req.rawBody);
       // Field names only: the body is attacker-shaped until the signature check above, and Postal's
       // payload carries addresses we never echo.
       if (error instanceof ZodError) throw new BadRequestException('Webhook body is not an event');
