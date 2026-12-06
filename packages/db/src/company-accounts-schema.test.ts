@@ -210,6 +210,10 @@ beforeAll(async () => {
     ['bos.correlation_id', 'company-accounts-test-0001'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    // Role settings are not inherited: the bypass test role (X-T06) needs the same test actor.
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
