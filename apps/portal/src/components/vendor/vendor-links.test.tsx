@@ -60,11 +60,16 @@ describe('VendorNav links', () => {
     expect(text(full)).toContain('Account');
   });
 
-  it('keeps read-only vendors on Purchase orders and Bills, without RFQs or Account', () => {
+  it('keeps read-only vendors on Purchase orders, Bills and Account, without RFQs', () => {
     const html = renderToStaticMarkup(<VendorNav capability="read_only" />);
-    expect(hrefs(html)).toEqual(['/vendor', '/vendor/purchase-orders', '/vendor/bills']);
+    expect(hrefs(html)).toEqual([
+      '/vendor',
+      '/vendor/purchase-orders',
+      '/vendor/bills',
+      '/vendor/account',
+    ]);
     expect(text(html)).not.toContain('RFQs');
-    expect(text(html)).not.toContain('Account');
+    expect(text(html)).toContain('Account');
   });
 
   it('Account is current on the bank-account and onboarding pages', () => {

@@ -60,7 +60,7 @@ describe('TopBar across customer and vendor portals', () => {
       capability: 'full',
       links: ['Home', 'RFQs', 'Purchase orders', 'Bills', 'Deliveries', 'Account'],
     },
-    { capability: 'read_only', links: ['Home', 'Purchase orders', 'Bills'] },
+    { capability: 'read_only', links: ['Home', 'Purchase orders', 'Bills', 'Account'] },
     { capability: 'onboarding_only', links: ['Home'] },
     { capability: 'none', links: [] },
   ])('keeps vendor navigation within $capability', ({ capability, links }) => {

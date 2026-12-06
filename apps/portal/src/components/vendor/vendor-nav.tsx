@@ -27,7 +27,6 @@ const AREAS: readonly Area[] = [
     label: 'Account',
     href: '/vendor/account',
     exact: false,
-    fullOnly: true,
     also: ['/vendor/bank-account', '/vendor/onboarding'],
   },
 ];
