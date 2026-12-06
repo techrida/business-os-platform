@@ -187,7 +187,7 @@ beforeAll(async () => {
     () => now,
   );
   evidence = await evidenceFixture(db, caller.current);
-  comparisons = new RfqComparisonService(db, caller as never);
+  comparisons = new RfqComparisonService(db, caller);
 });
 
 afterAll(async () => {
