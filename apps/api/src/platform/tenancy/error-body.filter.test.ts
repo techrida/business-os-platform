@@ -23,6 +23,7 @@ import { LedgerError } from '../../modules/ledger/ledger.service';
 import { notAssignee, pmOnly } from '../../modules/pm/pm-errors';
 import { StepUpRequiredException } from '../auth/step-up';
 import { ErrorBodyFilter, codeForStatus } from './error-body.filter';
+import { FINANCE_CONFLICT_CODES, FINANCE_UNPROCESSABLE_CODES } from './finance-error-codes';
 import { runWithRequestStore } from './request-context';
 
 interface Captured {
@@ -1093,5 +1094,63 @@ describe('database busy errors on the HTTP boundary', () => {
     const out = filter(new ConflictException({ code: '40P01', message: 'x' }));
     expect(out.status).toBe(409);
     expect(ErrorBodySchema.parse(out.body).error.code).toBe('conflict');
+  });
+});
+
+describe('Finance error codes on the HTTP boundary', () => {
+  const details = { periodName: 'Shrawan 2083' };
+
+  it.each(FINANCE_CONFLICT_CODES)('keeps %s on a 409, and only on a 409', (code) => {
+    const out = filter(new HttpException({ code, message: 'Refused', details }, 409));
+    expect(out.status).toBe(409);
+    expect(ErrorBodySchema.parse(out.body).error).toMatchObject({
+      code,
+      message: 'Refused',
+      details,
+    });
+    const other = filter(new HttpException({ code, message: 'Refused', details }, 422));
+    expect(ErrorBodySchema.parse(other.body).error.code).toBe(codeForStatus(422));
+  });
+
+  it.each(FINANCE_UNPROCESSABLE_CODES)('keeps %s on a 422, and only on a 422', (code) => {
+    const out = filter(new HttpException({ code, message: 'Refused', details }, 422));
+    expect(out.status).toBe(422);
+    expect(ErrorBodySchema.parse(out.body).error).toMatchObject({
+      code,
+      message: 'Refused',
+      details,
+    });
+    const other = filter(new HttpException({ code, message: 'Refused', details }, 409));
+    expect(ErrorBodySchema.parse(other.body).error.code).toBe(codeForStatus(409));
+  });
+
+  it('uses the Finance message when the error carries none', () => {
+    const out = filter(new HttpException({ code: 'PERIOD_CLOSED' }, 409));
+    expect(ErrorBodySchema.parse(out.body).error.message).toBe(
+      'The accounting period of this date is closed',
+    );
+  });
+
+  it('keeps period_not_set_up on a 422 with its message', () => {
+    const out = filter(
+      new HttpException(
+        {
+          code: 'period_not_set_up',
+          message: 'No accounting period covers 2026-08-01',
+          details: { accountingDate: '2026-08-01' },
+        },
+        422,
+      ),
+    );
+    expect(out.status).toBe(422);
+    expect(ErrorBodySchema.parse(out.body).error).toMatchObject({
+      code: 'period_not_set_up',
+      message: 'No accounting period covers 2026-08-01',
+      details: { accountingDate: '2026-08-01' },
+    });
+    const bare = filter(new HttpException({ code: 'period_not_set_up' }, 422));
+    expect(ErrorBodySchema.parse(bare.body).error.message).toBe(
+      'No accounting period covers this date',
+    );
   });
 });
