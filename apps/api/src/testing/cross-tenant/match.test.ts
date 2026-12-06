@@ -1,0 +1,38 @@
+// Unit tests of the cross-tenant matching rules in match.ts: what a route family is, how a template is filled,
+// and which coverage problems the suite reports. Pure functions; no database is used.
+// Run with: pnpm --filter @bos/api exec vitest run src/testing/cross-tenant/match.test.ts
+import { describe, expect, it } from 'vitest';
+
+import type { CrossTenantBuilder } from './builder';
+import {
+  checkCoverage,
+  familyOf,
+  fillTemplate,
+  isAddressable,
+  pickControlRoute,
+  uncoveredFamilies,
+  type SweepRoute,
+} from './match';
+
+const route = (key: string): SweepRoute => {
+  const [method = '', template = ''] = key.split(' ');
+  return { method, template };
+};
+
+const builder = (...families: string[]): CrossTenantBuilder => ({
+  families,
+  build: () => Promise.resolve({}),
+});
+
+describe('cross-tenant matching', () => {
+  it.each([
+    ['/v1/admin/departments/:id', '/v1/admin/departments'],
+    ['/v1/admin/departments/:id/retire', '/v1/admin/departments'],
+    ['/v1/pm/projects/:projectId/cycles/:id', '/v1/pm/projects/:projectId/cycles'],
+    ['/v1/pm/projects/:projectId/cycles', '/v1/pm/projects'],
+    ['/v1/vendors/:id/bank-accounts/:accountId/evidence', '/v1/vendors/:id/bank-accounts'],
+    ['/v1/me', '/v1/me'],
+  ])('familyOf cuts the template before its last parameter: %s', (template, family) => {
+    expect(familyOf(template)).toBe(family);
+  });
+});
