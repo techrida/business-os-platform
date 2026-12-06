@@ -1,0 +1,29 @@
+// The one PDF render queue (P7 X-C10): quotations, invoices and purchase orders share one queue, one processor and
+// one one-minute sweep. How many Chromium calls run at once is RenderGate's job (RENDER_CONCURRENCY), not the queue's.
+import { z } from 'zod';
+
+export const DOCUMENT_RENDER_QUEUE = 'document.render';
+export const DOCUMENT_RENDER_ONE_JOB = 'document.render.one';
+export const DOCUMENT_RENDER_SWEEP_JOB = 'document.render.sweep';
+export const DOCUMENT_RENDER_SWEEP_EVERY_MS = 60_000;
+/** Jobs the one processor runs at once: a nudged render can start while a long sweep runs. Chromium calls are limited by RenderGate, not by this. */
+export const DOCUMENT_RENDER_JOB_CONCURRENCY = 2;
+
+export const DOCUMENT_RENDER_KINDS = ['quotation', 'invoice', 'purchase_order'] as const;
+export type DocumentRenderKind = (typeof DOCUMENT_RENDER_KINDS)[number];
+
+/** What a `document.render.one` job carries. */
+export const DocumentRenderJobSchema = z.strictObject({
+  kind: z.enum(DOCUMENT_RENDER_KINDS),
+  tenantId: z.guid(),
+  organizationId: z.guid(),
+  id: z.guid(),
+});
+export type DocumentRenderJob = z.infer<typeof DocumentRenderJobSchema>;
+
+/** The schedules the three old render queues left in Valkey; removed once at boot by DocumentRenderScheduler. */
+export const LEGACY_RENDER_SCHEDULERS = [
+  { queue: 'quotation.render', scheduler: 'quotation.render.sweep' },
+  { queue: 'invoice.render', scheduler: 'invoice.render.sweep' },
+  { queue: 'purchase-order.render', scheduler: 'purchase-order.render.sweep' },
+] as const;
