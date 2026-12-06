@@ -11,6 +11,8 @@ export const ALERT_RULES = [
   'backup.stale',
   'database.growth',
   'storage.growth',
+  // X-S04: a webhook delivery turned dead (raised by the delivery drainer).
+  'webhooks.dead',
 ] as const;
 
 export type AlertRule = (typeof ALERT_RULES)[number];
