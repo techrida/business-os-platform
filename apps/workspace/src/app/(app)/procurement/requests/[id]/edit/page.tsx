@@ -14,6 +14,7 @@ import {
   listDepartments,
   type PurchaseRequestDto,
 } from '@/lib/api-procurement';
+import { listProjects } from '@/lib/api-projects';
 import { requireStaffSession } from '@/lib/bff';
 import { loadEnabledCurrencies } from '@/lib/enabled-currencies.server';
 import { getPermissionCheck } from '@/lib/live-permissions';
@@ -21,12 +22,30 @@ import { getPermissionCheck } from '@/lib/live-permissions';
 import layout from '../../../procurement.module.css';
 import { updatePrAction } from '../../actions';
 import { PrForm } from '../../_components/pr-form';
+import type { ProjectOption } from '../../_components/project-field';
 import { prFailure } from '../../_lib/failure';
 import { valuesFromDto } from '../../_lib/forms';
 import { isPrEditable, PR_STATUS_LABEL } from '../../_lib/model';
 
 export const metadata: Metadata = { title: 'Edit purchase request · Business OS' };
 export const dynamic = 'force-dynamic';
+
+/** The projects a request may name (unit S01): open ones the person can see, as picker options. */
+async function loadProjectOptions(
+  session: Awaited<ReturnType<typeof requireStaffSession>>,
+): Promise<{ projects: ProjectOption[]; projectsUnavailable: boolean }> {
+  try {
+    const { items } = await listProjects(session, { limit: 100 });
+    return {
+      projects: items
+        .filter((p) => p.status !== 'completed' && p.status !== 'cancelled')
+        .map((p) => ({ id: p.id, code: p.code, name: p.name })),
+      projectsUnavailable: false,
+    };
+  } catch {
+    return { projects: [], projectsUnavailable: true };
+  }
+}
 
 export default async function EditPurchaseRequestPage({
   params,
@@ -66,6 +85,13 @@ export default async function EditPurchaseRequestPage({
     (isPrEditable(pr.status) && (await getPermissionCheck(session))('procurement.pr.create'));
   const departments = editable ? await listDepartments(session).catch(() => []) : [];
   const enabledCurrencies = editable ? await loadEnabledCurrencies(session) : [];
+  const { projects, projectsUnavailable } = editable
+    ? await loadProjectOptions(session)
+    : { projects: [], projectsUnavailable: false };
+  // A request keeps a project the list no longer offers (closed, or past the first page).
+  if (pr.projectId !== null && !projectsUnavailable && !projects.some((p) => p.id === pr.projectId)) {
+    projects.push({ id: pr.projectId, code: '', name: 'Current project' });
+  }
   let costCenters: Awaited<ReturnType<typeof listCostCenters>> = [];
   if (editable) {
     try {
@@ -100,6 +126,8 @@ export default async function EditPurchaseRequestPage({
           departments={departments}
           costCenters={costCenters}
           enabledCurrencies={enabledCurrencies}
+          projects={projects}
+          projectsUnavailable={projectsUnavailable}
           action={updatePrAction}
           initial={valuesFromDto(pr)}
           mode="edit"
