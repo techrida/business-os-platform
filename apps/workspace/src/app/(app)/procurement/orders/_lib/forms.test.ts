@@ -201,6 +201,11 @@ describe('terms and conditions (S04)', () => {
     expect(unchanged.ok).toBe(false);
     if (!unchanged.ok) expect(unchanged.errors['lines']).toBeDefined();
 
+    // The browser posts the textarea's line breaks as CRLF: the same two lines are not a change.
+    const crlf = parseAmend({ ...values, termsAndConditions: 'A\r\nB' }, [], 30, 'A\nB');
+    expect(crlf.ok).toBe(false);
+    if (!crlf.ok) expect(crlf.errors['lines']).toBeDefined();
+
     const long = parseAmend({ ...values, termsAndConditions: 'x'.repeat(10001) }, [], 30, 'Old');
     expect(long.ok).toBe(false);
     if (!long.ok) expect(long.errors['termsText']).toMatch(/10,000 characters/);
@@ -208,6 +213,7 @@ describe('terms and conditions (S04)', () => {
 
   it('reads the issue terms', () => {
     expect(parseTerms('  a ')).toEqual({ ok: true, data: 'a' });
+    expect(parseTerms('a\r\nb')).toEqual({ ok: true, data: 'a\nb' });
     expect(parseTerms('x'.repeat(10001))).toEqual({
       ok: false,
       error: 'Keep the terms and conditions under 10,000 characters.',

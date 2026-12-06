@@ -92,6 +92,8 @@ describe('termsOrNull', () => {
     expect(termsOrNull(undefined)).toBeNull();
     expect(termsOrNull(null)).toBeNull();
     expect(termsOrNull(' Net 30 ')).toBe('Net 30');
+    // A browser posts textarea line breaks as CRLF: stored as LF, so the same text compares equal.
+    expect(termsOrNull('Net 30\r\nDeliver to Teku')).toBe('Net 30\nDeliver to Teku');
   });
 });
 
