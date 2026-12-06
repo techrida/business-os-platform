@@ -247,4 +247,13 @@ describe('AlertsService.raise', () => {
     expect(content.split('x').length - 1).toBe(1_500);
     expect(content.endsWith('(ref sys-abc)')).toBe(true);
   });
+
+  it('uses the environment webhook when none is stored', async () => {
+    const a = await newTenant();
+    const { service, send } = build({ FIELD_ENC_KEYS: ring, BOS_ALERTS_DISCORD_WEBHOOK_URL: ENV_WEBHOOK });
+    expect(await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd10' })).toEqual({
+      sent: true,
+    });
+    expect(send.mock.calls[0]?.[0]).toBe(ENV_WEBHOOK);
+  });
 });
