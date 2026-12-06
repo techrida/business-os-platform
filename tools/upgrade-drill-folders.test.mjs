@@ -145,3 +145,20 @@ test('the command exits 2 on a usage error and 1 when a folder exists', () => {
   assert.equal(again.status, 1);
   assert.match(again.stderr, /^upgrade-drill-folders: /m);
 });
+
+test('made-up grant writes one folder with the lookup migration last', () => {
+  const { source, out } = fixture();
+  assert.deepEqual(writeFolders({ source, out, madeUp: 'grant' }), ['grant']);
+  const folder = join(out, 'grant');
+  const { entries } = journalOf(folder);
+  assert.deepEqual(
+    entries.map((e) => e.tag),
+    [...TAGS, '0337_drill_made_up_lookup'],
+  );
+  assert.equal(entries.at(-1).idx, 337);
+  assert.equal(entries.at(-1).when, 1783000001337);
+  assert.equal(
+    sqlOf(folder, '0337_drill_made_up_lookup').trim(),
+    'CREATE TABLE "app"."drill_made_up_lookup" ("id" uuid PRIMARY KEY DEFAULT gen_random_uuid());',
+  );
+});
