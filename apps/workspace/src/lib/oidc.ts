@@ -103,9 +103,9 @@ const REDEEM_MARKER_SECONDS = 45;
 /** How long a finished callback's outcome waits for a twin that raced it. */
 const OUTCOME_SECONDS = 60;
 /**
- * How long a twin waits for the callback that claimed its state: past the winner's slowest healthy path (the
- * token request, the sign-in check and then /v1/me, each API call with its 15 s header deadline), and inside
- * REDEEM_MARKER_SECONDS.
+ * How long a twin waits for the callback that claimed its state: longer than a slow but healthy winner (the token
+ * request, the sign-in check, then /v1/me), and inside REDEEM_MARKER_SECONDS. Not every deadline: the token request
+ * may take 30 s and each API call 15 s. A twin that gives up starts the login over; it never accepts the code.
  */
 const TWIN_WAIT_MS = 40_000;
 const TWIN_POLL_MS = 100;
