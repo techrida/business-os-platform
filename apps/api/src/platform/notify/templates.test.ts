@@ -266,6 +266,36 @@ describe('renderEmail', () => {
   });
 
   it.each([
+    '/leave/abc-123',
+    '/expenses/abc-123',
+    '/contracts/abc-123',
+    '/people/abc-123',
+    '/me/leave/abc-123',
+  ])('accepts the P7 link %s on the decided email only', (linkPath) => {
+    const { text } = renderEmail('approval.decided', { ...sample, linkPath }, opts);
+    expect(text).toContain(`${WORKSPACE}${linkPath}`);
+    for (const template of [
+      'approval.pending',
+      'approval.reminder',
+      'approval.escalated',
+      'approval.blocked',
+    ] as const) {
+      expect(() => renderEmail(template, { ...varsFor(template), linkPath }, opts)).toThrow(
+        EmailTemplateError,
+      );
+    }
+  });
+
+  it('still refuses /me without a page and an area no unit asked for on the decided email', () => {
+    for (const linkPath of ['/me', '/payroll/abc-123', '/leavex/abc-123']) {
+      expect(
+        () => renderEmail('approval.decided', { ...sample, linkPath }, opts),
+        linkPath,
+      ).toThrow(EmailTemplateError);
+    }
+  });
+
+  it.each([
     'https://evil.example.com/inbox/1',
     '//evil.example.com/inbox/1',
     '/files/abc',

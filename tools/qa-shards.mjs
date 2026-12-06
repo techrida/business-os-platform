@@ -1,5 +1,5 @@
 // Longest measured spec first. Portal work occupies one bucket before assigning workspace files.
-import { listedWorkspaceSpecs } from '../.github/qa/spec-counts.mjs';
+import { listedWorkspaceSpecs, timingRuns } from '../.github/qa/spec-counts.mjs';
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -88,6 +88,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(result)}\n`);
   } else {
     const files = [...listedWorkspaceSpecs('')].map((file) => `e2e/${file}`);
+    console.log(
+      timingRuns()
+        ? 'Timing specs (e2e/timing/): included (release pull request).'
+        : 'Timing specs (e2e/timing/): left out (not a release pull request).',
+    );
     const buckets = partition(seconds, count, files);
     buckets.forEach(({ files }, i) =>
       writeFileSync(`.github/qa/shard-${i + 1}.txt`, files.join('\n') + '\n'),

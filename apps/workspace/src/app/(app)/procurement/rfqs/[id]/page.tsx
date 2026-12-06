@@ -23,8 +23,8 @@ import { humanizeKey } from '@/lib/kernel-ui';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
 import { qtyText } from '../../orders/_lib/model';
-import { ApprovalActions } from '../../approval-actions';
-import { ApprovalTimeline } from '../../approval-timeline';
+import { ApprovalActions } from '@/components/ui/approval/approval-actions';
+import { ApprovalTimeline } from '@/components/ui/approval/approval-timeline';
 import layout from '../../procurement.module.css';
 import styles from '../../requests/requests.module.css';
 import {
@@ -124,7 +124,7 @@ export default async function RfqPage({
   const { id } = await params;
   if (!isGuid(id)) notFound();
   const session = await requireStaffSession(`/procurement/rfqs/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const sp = await searchParams;
   const self = `/procurement/rfqs/${encodeURIComponent(id)}`;
 
@@ -185,6 +185,7 @@ export default async function RfqPage({
     allowed,
   );
 
+  const numberSystems = await numberSystemsRead;
   const facts: Fact[] = [
     {
       key: 'pr',

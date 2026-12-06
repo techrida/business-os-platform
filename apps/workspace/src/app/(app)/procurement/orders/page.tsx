@@ -89,7 +89,7 @@ export default async function PurchaseOrdersPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireStaffSession(PATH);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const params = await searchParams;
   const list = readList(params, LIST);
   const status = PoStatusSchema.array().parse(list.multi.status);
@@ -137,6 +137,7 @@ export default async function PurchaseOrdersPage({
   );
   const cards = await summary;
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={layout.list}>
       <PageHeader
