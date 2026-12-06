@@ -4,7 +4,9 @@
 // What must hold:
 //   * 0536 publishes v1 of the gl_config_change workflow ("Chart of accounts change") for an entity that already has
 //     workflows, leaves an entity without workflows or with its own gl_config_change alone, and changes nothing when
-//     it runs again.
+//     it runs again;
+//   * 0537 makes vendor_bill_lines.account_id optional and adds vendor_bill_lines_account_fk NOT VALID, then validates it
+//     only when every old line names an expense account of its entity; no old row changes.
 // Each describe gets its own database, migrated up to the migration before the one it tests, seeded, then migrated
 // through that migration only, so later migrations cannot change what it sees.
 import { randomUUID } from 'node:crypto';
@@ -18,7 +20,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createDb } from './client.js';
 import { MIGRATIONS_FOLDER } from './migrate.js';
-import { createTenantWithEntity } from './testing/fixtures.js';
+import {
+  createExpenseAccount,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+} from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 type Scope = { tenantId: string; organizationId: string };
@@ -89,6 +96,129 @@ async function rerun(pool: Pool, file: string): Promise<void> {
     c.release();
   }
 }
+
+/** A draft vendor bill of the scope's entity with everything its lines need; `line` adds one line. */
+async function seedBill(pool: Pool, scope: Scope & { idpOrgId: string }) {
+  const { userId } = await createStaffUser(pool, scope);
+  const { partyId } = await createParty(pool, { tenantId: scope.tenantId, kind: 'vendor' });
+  const ids = await inTx(pool, scope, async (c) => {
+    const pan = randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
+    await c.query(
+      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
+       VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4)`,
+      [partyId, scope.tenantId, pan, userId],
+    );
+    await c.query(
+      `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)
+       VALUES ($1, $2, $3, 'NPR')`,
+      [scope.tenantId, scope.organizationId, partyId],
+    );
+    const tax = await c.query<{ id: string }>(
+      `INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
+       VALUES ($1, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2024-01-01') RETURNING id`,
+      [scope.tenantId],
+    );
+    const document = await c.query<{ id: string }>(
+      `INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
+       VALUES ($1, $2, 'test_memo', $3) RETURNING id`,
+      [scope.tenantId, scope.organizationId, randomUUID()],
+    );
+    const bill = await c.query<{ id: string }>(
+      `INSERT INTO app.vendor_bills
+         (tenant_id, organization_id, kind, vendor_id, vendor_invoice_no, invoice_date, fiscal_year, currency,
+          document_id, status, net_total, vat_total, tds_total, payable_total, fx_rate, payable_total_npr, entered_by)
+       VALUES ($1, $2, 'bill', $3, $4, '2026-11-06', '2083/84', 'NPR', $5, 'draft', 100.00, 13.00, 0, 113.00, 1,
+         113.00, $6)
+       RETURNING id`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        partyId,
+        `INV-${randomUUID()}`,
+        document.rows[0]!.id,
+        userId,
+      ],
+    );
+    return { taxCodeId: tax.rows[0]!.id, billId: bill.rows[0]!.id };
+  });
+  let lineNo = 0;
+  const line = (accountId: string | null) =>
+    inTx(pool, scope, async (c) => {
+      lineNo += 1;
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO app.vendor_bill_lines
+           (tenant_id, organization_id, vendor_bill_id, line_no, description, account_id, quantity, unit_price,
+            net_amount, tax_code_id, vat_amount)
+         VALUES ($1, $2, $3, $4, 'Consulting', $5, 1, 100.00, 100.00, $6, 13.00) RETURNING id`,
+        [scope.tenantId, scope.organizationId, ids.billId, lineNo, accountId, ids.taxCodeId],
+      );
+      return rows[0]!.id;
+    });
+  return { ...ids, line };
+}
+
+interface KeyState {
+  convalidated: boolean;
+}
+
+describe('0537 validates the key only when old rows pass', () => {
+  let goodDb: TestDatabase;
+  let badDb: TestDatabase;
+  let good: Pool;
+  let bad: Pool;
+  let badLine: { id: string; accountId: string };
+
+  async function keyState(pool: Pool): Promise<KeyState | undefined> {
+    const { rows } = await pool.query<KeyState>(
+      `SELECT convalidated FROM pg_constraint WHERE conname = 'vendor_bill_lines_account_fk'`,
+    );
+    return rows[0];
+  }
+
+  beforeAll(async () => {
+    goodDb = await createTestDatabase({ migrated: false });
+    badDb = await createTestDatabase({ migrated: false });
+    await Promise.all([
+      migrateWhere(goodDb.ownerUrl, (n) => n < 537),
+      migrateWhere(badDb.ownerUrl, (n) => n < 537),
+    ]);
+    good = new Pool({ connectionString: goodDb.ownerUrl, max: 2 });
+    bad = new Pool({ connectionString: badDb.ownerUrl, max: 2 });
+
+    const goodScope = await createTenantWithEntity(good);
+    const account = await createExpenseAccount(good, goodScope);
+    await (await seedBill(good, goodScope)).line(account.id);
+
+    const badScope = await createTenantWithEntity(bad);
+    const accountId = randomUUID();
+    badLine = { id: await (await seedBill(bad, badScope)).line(accountId), accountId };
+
+    await Promise.all([
+      migrateWhere(goodDb.ownerUrl, (n) => n <= 537),
+      migrateWhere(badDb.ownerUrl, (n) => n <= 537),
+    ]);
+  });
+
+  afterAll(async () => {
+    await good?.end();
+    await bad?.end();
+    await goodDb?.drop();
+    await badDb?.drop();
+  });
+
+  it('0537 validates the key when every old bill line names an expense account', async () => {
+    expect(await keyState(good)).toEqual({ convalidated: true });
+  });
+
+  it('0537 leaves the key not valid when an old line names an unknown account', async () => {
+    expect(await keyState(bad)).toEqual({ convalidated: false });
+    const { rows } = await bad.query<{ account_id: string }>(
+      'SELECT account_id FROM app.vendor_bill_lines WHERE id = $1',
+      [badLine.id],
+    );
+    expect(rows).toEqual([{ account_id: badLine.accountId }]);
+  });
+});
 
 describe('0536 publishes once per entity with workflows', () => {
   const KEY = 'gl_config_change';
