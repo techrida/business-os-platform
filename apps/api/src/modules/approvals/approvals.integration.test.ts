@@ -2905,4 +2905,16 @@ describe('X-W01 draft preview', () => {
     expect(plan.steps[1]?.eligibleUserIds).toEqual([U.mgmt]);
     expect(plan.warnings).toEqual([]);
   });
+
+  it('refuses a draft to a caller without approvals.definitions.read', async () => {
+    me = U.requester;
+    grants = new Map<Permission, Scope>([['approvals.requests.read', 'all']]);
+    await expect(preview({ version: 2 })).rejects.toMatchObject({
+      status: 403,
+      response: { reason: 'no_permission' },
+    });
+    const plan = await preview({ version: 1 });
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
+  });
 });
