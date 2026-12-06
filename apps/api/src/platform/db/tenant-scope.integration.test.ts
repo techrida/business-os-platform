@@ -88,4 +88,17 @@ describe('tenantScopedPool', () => {
     const rows = await inBoundRequest(tenantA, () => db.select().from(scopeSample));
     expect(notes(rows)).toEqual(['row of A']);
   });
+
+  it('a bare read with no identity in a request throws', async () => {
+    const db = drizzle({ client: tenantScopedPool(pool) });
+    const error: unknown = await runWithRequestStore('corr-unbound', () =>
+      db.select().from(scopeSample),
+    ).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    const cause = rootCause(error);
+    expect(cause).toBeInstanceOf(TenantScopeMissingError);
+    expect((cause as TenantScopeMissingError).code).toBe('tenant_scope_missing');
+  });
 });
