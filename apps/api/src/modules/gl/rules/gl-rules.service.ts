@@ -301,7 +301,7 @@ export class GlRulesService {
             if (row === undefined) continue;
             const event = await this.eventOf(tx, scope, row);
             if (event === null || event === 'no_loader') continue;
-            const p = await this.preview.previewPosting(scope, event, { ruleSetId: set.id });
+            const p = await this.preview.previewInTx(tx, scope, event, { ruleSetId: set.id });
             if (!p.ok && p.code === 'UNBALANCED') unbalanced.push(eventType);
           }
           if (unbalanced.length > 0) {
@@ -609,9 +609,17 @@ export class GlRulesService {
     scope: TxScope,
     row: PostingEventRow,
   ): Promise<PostingEventV2 | 'no_loader' | null> {
-    if (row.schemaVersion === 2) return PostingEventV2Schema.parse(row.payload);
-    const loader = this.loaders.loaderFor(row.event);
-    if (loader === undefined) return 'no_loader';
-    return loader.load(tx, scope, row);
+    let event: PostingEventV2 | null;
+    if (row.schemaVersion === 2) {
+      event = PostingEventV2Schema.parse(row.payload);
+    } else {
+      const loader = this.loaders.loaderFor(row.event);
+      if (loader === undefined) return 'no_loader';
+      event = await loader.load(tx, scope, row);
+    }
+    // The column is the date the poster uses: the period guard may have moved it past the payload's.
+    return event === null
+      ? null
+      : { ...event, accountingDate: row.accountingDate ?? event.accountingDate };
   }
 }

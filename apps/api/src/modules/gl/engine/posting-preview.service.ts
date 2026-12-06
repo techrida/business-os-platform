@@ -3,6 +3,7 @@
 import type { PostingEventV2, PostingExceptionCode } from '@bos/contracts';
 import { Injectable } from '@nestjs/common';
 
+import type { DbTransaction } from '../../../platform/db/db.module';
 import { TenantRunner } from '../../../platform/db/tenant-run';
 import { READ_ONLY, systemActor, type TxScope } from '../../../platform/db/tx';
 import { JournalBuilder, readBooks } from './journal-builder';
@@ -37,34 +38,42 @@ export class PostingPreviewService {
     return this.tenants.runInTenant(
       scope,
       systemActor('gl-preview'),
-      async (tx): Promise<PostingPreview> => {
-        const books = await readBooks(tx, scope);
-        const built = await this.builder.build(
-          tx,
-          scope,
-          books,
-          null,
-          event,
-          event.accountingDate,
-          options,
-        );
-        if ('nothingToPost' in built) return { ok: true, lines: [], totalNpr: '0.00' };
-        if (!built.ok) return { ok: false, code: built.code, detail: built.detail };
-        return {
-          ok: true,
-          lines: built.lines.map((l, i) => ({
-            lineNo: i + 1,
-            accountId: l.glAccountId,
-            accountCode: l.accountCode,
-            accountName: l.accountName,
-            side: l.side,
-            amountNpr: l.amountNpr,
-            componentKey: l.componentKey,
-          })),
-          totalNpr: built.totalNpr,
-        };
-      },
+      (tx) => this.previewInTx(tx, scope, event, options),
       READ_ONLY,
     );
+  }
+
+  /** previewPosting inside the caller's transaction (the rule set submit check). */
+  async previewInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    event: PostingEventV2,
+    options?: { ruleSetId?: string },
+  ): Promise<PostingPreview> {
+    const books = await readBooks(tx, scope);
+    const built = await this.builder.build(
+      tx,
+      scope,
+      books,
+      null,
+      event,
+      event.accountingDate,
+      options,
+    );
+    if ('nothingToPost' in built) return { ok: true, lines: [], totalNpr: '0.00' };
+    if (!built.ok) return { ok: false, code: built.code, detail: built.detail };
+    return {
+      ok: true,
+      lines: built.lines.map((l, i) => ({
+        lineNo: i + 1,
+        accountId: l.glAccountId,
+        accountCode: l.accountCode,
+        accountName: l.accountName,
+        side: l.side,
+        amountNpr: l.amountNpr,
+        componentKey: l.componentKey,
+      })),
+      totalNpr: built.totalNpr,
+    };
   }
 }
