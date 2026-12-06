@@ -17,6 +17,9 @@ import { CurrencySchema, DecimalString, NprSnapshotSchema, RateString } from './
 import { decimalPattern, PERCENT_LIMITS, QUANTITY_LIMITS } from './number-limits.js';
 import { richTextSchema } from './rich-text.js';
 
+import { QUOTATION_STATUSES, trimPercent } from './constants/quotations.js';
+export { QUOTATION_STATUSES, trimPercent } from './constants/quotations.js';
+
 const isoDateTime = z.iso.datetime({ offset: true });
 const isoDate = z.iso.date();
 
@@ -56,16 +59,6 @@ export function paymentPercentUnits(percent: string): number {
   return Number(whole) * PAYMENT_PERCENT_SCALE + Number(fraction.padEnd(4, '0'));
 }
 
-/** Trim the insignificant fractional zeros without rounding a decimal string. */
-export function trimPercent(percent: string): string {
-  if (!percent.includes('.')) return percent;
-  let end = percent.length;
-  while (end > 0 && percent[end - 1] === '0') end -= 1;
-  if (end > 0 && percent[end - 1] === '.') end -= 1;
-  const trimmed = percent.slice(0, end);
-  return trimmed === '' || trimmed === '-' ? '0' : trimmed;
-}
-
 export function formatPaymentPercentUnits(units: number): string {
   const whole = Math.floor(units / PAYMENT_PERCENT_SCALE);
   const fraction = String(units % PAYMENT_PERCENT_SCALE).padStart(4, '0');
@@ -76,19 +69,6 @@ export function formatPaymentPercentUnits(units: number): string {
 // Statuses, transitions, revision rules
 // ---------------------------------------------------------------------------------------------
 
-/** Ten states (A2 C1). Superseded keeps a revised version readable. */
-export const QUOTATION_STATUSES = [
-  'draft',
-  'submitted',
-  'returned',
-  'approved',
-  'sent',
-  'accepted',
-  'rejected',
-  'expired',
-  'cancelled',
-  'superseded',
-] as const;
 export const QuotationStatusSchema = z.enum(QUOTATION_STATUSES);
 export type QuotationStatus = z.infer<typeof QuotationStatusSchema>;
 

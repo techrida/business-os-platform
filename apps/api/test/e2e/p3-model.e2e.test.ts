@@ -507,7 +507,7 @@ async function assertInvariants(where: string): Promise<void> {
 
   const res = await t
     .http()
-    .get('/v1/receivables/aging')
+    .get('/v1/receivables/aging?limit=100')
     .set('authorization', await auth('finance'));
   expect(res.status, `${where}: aging ${show(res)}`).toBe(200);
   const aging = ArAgingReportSchema.parse(res.body);

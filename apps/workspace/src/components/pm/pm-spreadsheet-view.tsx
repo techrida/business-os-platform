@@ -9,7 +9,8 @@ import {
   useLegacyTable as useReactTable,
 } from '@tanstack/react-table/legacy';
 import { flexRender, type SortingState } from '@tanstack/react-table';
-import { PM_PRIORITIES, type UpdatePmWorkItemBody } from '@bos/contracts';
+import type { UpdatePmWorkItemBody } from '@bos/contracts';
+import { PM_PRIORITIES } from '@bos/contracts/constants';
 import { Badge } from '@/components/ui/badge';
 import { DatePicker } from '@/components/ui/date-picker';
 import { EmptyState } from '@/components/ui/empty-state';

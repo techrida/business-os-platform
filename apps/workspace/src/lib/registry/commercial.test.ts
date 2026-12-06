@@ -28,7 +28,7 @@ describe('Commercial registry (C00)', () => {
         label: 'Reports',
         href: '/reports',
         icon: 'trending-up',
-        phase: 'later',
+        phase: 'P7',
       },
     ]);
   });

@@ -23,16 +23,9 @@ import {
   p5Id,
 } from './common.js';
 
-export const CHANGE_REQUEST_STATUSES = [
-  'submitted',
-  'assessing',
-  'pending_internal_approval',
-  'pending_customer_approval',
-  'approved',
-  'applied',
-  'rejected',
-  'withdrawn',
-] as const;
+import { CHANGE_REQUEST_STATUSES } from '../constants/projects-change-requests.js';
+export { CHANGE_REQUEST_STATUSES } from '../constants/projects-change-requests.js';
+
 export const ChangeRequestStatusSchema = z.enum(CHANGE_REQUEST_STATUSES);
 export type ChangeRequestStatus = z.infer<typeof ChangeRequestStatusSchema>;
 
