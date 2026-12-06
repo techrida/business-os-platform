@@ -2,6 +2,7 @@
   "e2e/p7/platform/a11y.spec.ts": 300,
   "e2e/p7/platform/cost-centres.spec.ts": 60,
   "e2e/p7/platform/inbox-chips.spec.ts": 60,
+  "e2e/p7/platform/menu.spec.ts": 90,
   "e2e/p7/platform/p7-fixtures.spec.ts": 15,
   "e2e/p7/platform/sample.spec.ts": 20,
   "e2e/p7/platform/signed-in-reuse.spec.ts": 120

@@ -95,8 +95,11 @@ export const AuditPageDtoSchema = z.object({
 });
 export type AuditPageDto = z.infer<typeof AuditPageDtoSchema>;
 
-/** Body of `POST /v1/audit/exports`. Every filter is optional; none means the whole acting entity. */
-export const AuditExportRequestSchema = z.object({
+/**
+ * Body of `POST /v1/audit/exports`. Every filter is optional; none means the whole acting entity. Strict: a
+ * misspelt key is a 400, never a dropped filter that widens the export.
+ */
+export const AuditExportRequestSchema = z.strictObject({
   entityType: auditFilterText.optional(),
   entityId: auditFilterText.optional(),
   actorId: auditFilterText.optional(),

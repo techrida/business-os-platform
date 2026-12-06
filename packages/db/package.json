@@ -19,7 +19,8 @@
   },
   "files": [
     "dist",
-    "migrations"
+    "migrations",
+    "migrations-concurrent"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

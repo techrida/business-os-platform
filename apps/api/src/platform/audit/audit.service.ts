@@ -144,11 +144,12 @@ export function encodeAuditCursor(id: string): string {
   return Buffer.from(`a1:${id}`, 'utf8').toString('base64url');
 }
 
-/** The id inside a cursor this API made, or null for any other text. */
+/** The id inside a cursor this API made (any bigint id), or null for any other text. */
 export function decodeAuditCursor(cursor: string): string | null {
   const text = Buffer.from(cursor, 'base64url').toString('utf8');
-  const m = /^a1:(\d{1,18})$/.exec(text);
-  return m?.[1] ?? null;
+  const id = /^a1:([1-9]\d{0,18}|0)$/.exec(text)?.[1];
+  if (id === undefined || BigInt(id) > BigInt(AUDIT_ID_MAX)) return null;
+  return id;
 }
 
 /** One newest-first page before the deny filter: the raw rows kept, the cursor, and their requests' document types. */

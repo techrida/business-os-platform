@@ -118,6 +118,7 @@ export * from './schema/verification-review.js';
 
 export * from './schema/sales-reference.js';
 export * from './schema/events.js';
+
 // P7 People lane (H01 creates the files empty; each People unit fills its own).
 export * from './schema/people.js';
 export * from './schema/people-structure.js';
@@ -138,3 +139,22 @@ export * from './schema/payroll-inputs.js';
 export * from './schema/performance.js';
 export * from './schema/performance-reviews.js';
 export * from './schema/audit-exports.js';
+
+// P7 Supply (S00 creates the files; each Supply unit fills its own).
+export * from './schema/supply-pr-attachments.js';
+export * from './schema/supply-delivery-notices.js';
+export * from './schema/supply-catalogue.js';
+export * from './schema/supply-warehouses.js';
+export * from './schema/supply-rfq-attachments.js';
+export * from './schema/supply-stock.js';
+export * from './schema/supply-po-acknowledgements.js';
+export * from './schema/supply-serials.js';
+export * from './schema/supply-deliveries.js';
+export * from './schema/supply-issues.js';
+export * from './schema/supply-transfers.js';
+export * from './schema/supply-adjustments.js';
+export * from './schema/supply-reorder.js';
+export * from './schema/supply-receipt-batches.js';
+export * from './schema/supply-counts.js';
+export * from './schema/supply-imports.js';
+export * from './schema/supply-returns.js';

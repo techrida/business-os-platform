@@ -34,5 +34,7 @@ export const statusParam = (values: readonly string[]): string | readonly string
   values.length === 0 ? ALL_STATUSES : values;
 
 /** Clearing the filters shows every case; dropping `status` alone would bring the default back. */
-export const clearVerificationFiltersHref = (params: RawParams): string =>
-  hrefWith('/verification', params, { q: undefined, status: ALL_STATUSES });
+export const clearVerificationFiltersHref = (
+  params: RawParams,
+  basePath = '/verification',
+): string => hrefWith(basePath, params, { q: undefined, status: ALL_STATUSES });

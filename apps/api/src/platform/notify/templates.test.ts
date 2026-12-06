@@ -39,6 +39,13 @@ const PORTAL_TEMPLATES = [
   'quotation.expired',
   'portal.invite',
 ] as const;
+const VENDOR_TEMPLATES = [
+  'procurement.rfq_invited',
+  'procurement.po_issued',
+  'procurement.po_amended',
+  'procurement.po_ack_reminder',
+] as const;
+const SUPPLY_STAFF_TEMPLATES = ['inventory.reorder'] as const;
 const PEOPLE_TEMPLATES = [
   'people.record.incomplete',
   'people.document.expiring',
@@ -80,10 +87,18 @@ const LINK_PATH_OF: Record<EmailTemplate, string> = {
   'people.review.reminder': '/me/reviews',
   'people.review.released': '/me/reviews',
   'payroll.payslip_ready': '/me/payslips',
+  'procurement.rfq_invited': '/vendor/rfqs/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'procurement.po_issued': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'procurement.po_amended': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'procurement.po_ack_reminder': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'inventory.reorder': '/inventory/reorder',
 };
 
 const baseOf = (template: EmailTemplate): string =>
-  (PORTAL_TEMPLATES as readonly string[]).includes(template) ? PORTAL : WORKSPACE;
+  (PORTAL_TEMPLATES as readonly string[]).includes(template) ||
+  (VENDOR_TEMPLATES as readonly string[]).includes(template)
+    ? PORTAL
+    : WORKSPACE;
 
 const sample: Record<string, string> = {
   documentNumber: 'MEMO-2082/83-00042',
@@ -107,6 +122,17 @@ const sample: Record<string, string> = {
   employeeName: 'Rich Moneyworth',
   actorName: 'Hari Gurung',
   periodName: 'Shrawan 2083',
+  rfqNumber: 'RFQ-2082/83-00003',
+  buyerName: 'Techrida Pvt. Ltd.',
+  deadline: '2026-12-20',
+  poNumber: 'PO-2082/83-00011',
+  versionNo: '2',
+  issuedOn: '2026-12-01',
+  itemCode: 'ITM-0042',
+  itemName: 'Network switch 24 port',
+  warehouseName: 'Main store',
+  available: '3',
+  minQuantity: '5',
   linkPath: '/inbox/6f1c2a9e-1b7d-4c55-9a53-0d6f3e2b7a10',
 };
 
@@ -119,7 +145,14 @@ const varsFor = (template: EmailTemplate): Record<string, string> => ({
 describe('renderEmail', () => {
   it('knows every template these tests list, and no other', () => {
     expect([...EMAIL_TEMPLATES].sort()).toEqual(
-      [...STAFF_TEMPLATES, ...NEW_STAFF_TEMPLATES, ...PORTAL_TEMPLATES, ...PEOPLE_TEMPLATES].sort(),
+      [
+        ...STAFF_TEMPLATES,
+        ...NEW_STAFF_TEMPLATES,
+        ...PORTAL_TEMPLATES,
+        ...PEOPLE_TEMPLATES,
+        ...VENDOR_TEMPLATES,
+        ...SUPPLY_STAFF_TEMPLATES,
+      ].sort(),
     );
   });
 
@@ -236,6 +269,8 @@ describe('renderEmail', () => {
     ['people.review.phase_opened', `${WORKSPACE}/performance/`],
     ['people.review.reminder', `${WORKSPACE}/performance/`],
     ['people.review.released', `${WORKSPACE}/performance/`],
+    ...VENDOR_TEMPLATES.map((t): [EmailTemplate, string] => [t, `${PORTAL}/vendor/`]),
+    ['inventory.reorder', `${WORKSPACE}/inventory/reorder`],
   ];
 
   it.each(DEFAULT_LINKS)(
@@ -462,7 +497,7 @@ it.each([
 });
 
 describe('portal links', () => {
-  it.each(PORTAL_TEMPLATES)(
+  it.each([...PORTAL_TEMPLATES, ...VENDOR_TEMPLATES])(
     '%s links to the portal host and never the workspace host',
     (template) => {
       const { text, html } = renderEmail(template, varsFor(template), opts);
@@ -481,14 +516,17 @@ describe('portal links', () => {
     },
   );
 
-  it.each(PORTAL_TEMPLATES)('%s refuses to render when no portal URL is configured', (template) => {
-    expect(() => renderEmail(template, varsFor(template), { workspaceUrl: WORKSPACE })).toThrow(
-      EmailTemplateError,
-    );
-    expect(() =>
-      renderEmail(template, varsFor(template), { workspaceUrl: WORKSPACE, portalUrl: 'ftp://x' }),
-    ).toThrow(EmailTemplateError);
-  });
+  it.each([...PORTAL_TEMPLATES, ...VENDOR_TEMPLATES])(
+    '%s refuses to render when no portal URL is configured',
+    (template) => {
+      expect(() => renderEmail(template, varsFor(template), { workspaceUrl: WORKSPACE })).toThrow(
+        EmailTemplateError,
+      );
+      expect(() =>
+        renderEmail(template, varsFor(template), { workspaceUrl: WORKSPACE, portalUrl: 'ftp://x' }),
+      ).toThrow(EmailTemplateError);
+    },
+  );
 
   it('a portal invite carries a sign-in link and no invite token', () => {
     const { subject, text, html } = renderEmail('portal.invite', varsFor('portal.invite'), opts);

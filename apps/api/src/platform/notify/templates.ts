@@ -48,6 +48,12 @@ export const EMAIL_TEMPLATES = [
   'people.review.released',
   // P7 Finance (F00, sent by F31): staff only, links to the workspace. No amount and no attachment.
   'payroll.payslip_ready',
+  // P7 Supply. The first four go to vendors and link to the vendor portal; inventory.reorder goes to staff.
+  'procurement.rfq_invited',
+  'procurement.po_issued',
+  'procurement.po_amended',
+  'procurement.po_ack_reminder',
+  'inventory.reorder',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -89,6 +95,18 @@ export const EMAIL_TEMPLATE_VARS = {
   'people.review.reminder': ['linkPath'],
   'people.review.released': ['actorName', 'linkPath'],
   'payroll.payslip_ready': ['periodName', 'linkPath'],
+  'procurement.rfq_invited': ['rfqNumber', 'buyerName', 'deadline', 'linkPath'],
+  'procurement.po_issued': ['poNumber', 'buyerName', 'linkPath'],
+  'procurement.po_amended': ['poNumber', 'buyerName', 'versionNo', 'linkPath'],
+  'procurement.po_ack_reminder': ['poNumber', 'buyerName', 'issuedOn', 'linkPath'],
+  'inventory.reorder': [
+    'itemCode',
+    'itemName',
+    'warehouseName',
+    'available',
+    'minQuantity',
+    'linkPath',
+  ],
 } as const satisfies Record<EmailTemplate, readonly string[]>;
 
 export type EmailVars = Readonly<Record<string, string | undefined>>;
@@ -124,6 +142,17 @@ const NEUTRAL_DEFAULTS: Readonly<Record<string, string>> = {
   overdueCount: '0',
   employeeName: 'an employee',
   actorName: 'a colleague',
+  rfqNumber: 'shown in the portal',
+  buyerName: 'a buyer',
+  deadline: 'the date shown in the portal',
+  poNumber: 'shown in the portal',
+  versionNo: 'new',
+  issuedOn: 'the date shown in the portal',
+  itemCode: 'An item',
+  itemName: 'below its minimum',
+  warehouseName: 'a warehouse',
+  available: 'too little',
+  minQuantity: 'shown on the reorder page',
 };
 
 /** Keys that must never travel in an email variable, whatever the template. */
@@ -144,6 +173,7 @@ const PORTAL_QUOTATION_LINK = {
   areas: ['quotations'],
   fallback: '/quotations/',
 } as const;
+const PORTAL_VENDOR_LINK = { base: 'portal', areas: ['vendor'], fallback: '/vendor/' } as const;
 
 /**
  * Where each template's one link may point. `base` picks WORKSPACE_PUBLIC_URL (staff) or
@@ -231,6 +261,13 @@ const TEMPLATE_LINKS: Record<
   },
   // The person's own payslips; the email never names an amount.
   'payroll.payslip_ready': { base: 'workspace', areas: ['me'], fallback: '/me/payslips' },
+  // P7 Supply: a vendor opens the RFQ or the purchase order in the vendor portal (/vendor/rfqs/<id>,
+  // /vendor/purchase-orders/<id>); staff open the reorder list.
+  'procurement.rfq_invited': PORTAL_VENDOR_LINK,
+  'procurement.po_issued': PORTAL_VENDOR_LINK,
+  'procurement.po_amended': PORTAL_VENDOR_LINK,
+  'procurement.po_ack_reminder': PORTAL_VENDOR_LINK,
+  'inventory.reorder': { base: 'workspace', areas: ['inventory'], fallback: '/inventory/reorder' },
 };
 
 const WORKSPACE_AREAS = [
@@ -251,8 +288,10 @@ const WORKSPACE_AREAS = [
   'attendance',
   'performance',
   'payroll-inputs',
+  // P7 Supply: the reorder list (/inventory/reorder).
+  'inventory',
 ] as const;
-const PORTAL_AREAS = ['quotations', 'sign-in', 'projects'] as const;
+const PORTAL_AREAS = ['quotations', 'sign-in', 'projects', 'vendor'] as const;
 
 /** /<area>/<id>: letters, digits and . _ ~ - only. No query, fragment, scheme or dot segments. */
 function linkPattern(areas: readonly string[]): RegExp {
@@ -529,6 +568,55 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
         heading: 'Your payslip is ready',
         lines: [`Your payslip for ${v.periodName} is ready.`],
         linkLabel: 'Open your payslips',
+      };
+    case 'procurement.rfq_invited':
+      return {
+        subject: `Request for quotation ${v.rfqNumber} from ${v.buyerName}`,
+        heading: 'You are invited to quote',
+        lines: [
+          `${v.buyerName} invites you to quote on request for quotation ${v.rfqNumber}. Quotes are due by ${formatCustomerDate(v.deadline ?? '')}.`,
+          'Nothing is attached to this email: sign in to the portal to see the request and its files.',
+        ],
+        linkLabel: 'View the request',
+      };
+    case 'procurement.po_issued':
+      return {
+        subject: `Purchase order ${v.poNumber} from ${v.buyerName}`,
+        heading: 'You have a new purchase order',
+        lines: [
+          `${v.buyerName} issued purchase order ${v.poNumber} to you.`,
+          'Nothing is attached to this email: sign in to the portal to see the order and acknowledge it.',
+        ],
+        linkLabel: 'View the purchase order',
+      };
+    case 'procurement.po_amended':
+      return {
+        subject: `Purchase order ${v.poNumber} was changed`,
+        heading: 'A purchase order was changed',
+        lines: [
+          `${v.buyerName} changed purchase order ${v.poNumber} (version ${v.versionNo}).`,
+          'Sign in to the portal to see what changed and acknowledge the new version.',
+        ],
+        linkLabel: 'View the purchase order',
+      };
+    case 'procurement.po_ack_reminder':
+      return {
+        subject: `Please acknowledge purchase order ${v.poNumber}`,
+        heading: 'A purchase order is waiting for your answer',
+        lines: [
+          `${v.buyerName} issued purchase order ${v.poNumber} on ${formatCustomerDate(v.issuedOn ?? '')} and is waiting for your answer.`,
+          'Sign in to the portal to acknowledge it or say you cannot fulfil it.',
+        ],
+        linkLabel: 'Answer in the portal',
+      };
+    case 'inventory.reorder':
+      return {
+        subject: `${v.itemCode} is at or below its minimum stock`,
+        heading: 'An item needs reordering',
+        lines: [
+          `${v.itemCode} ${v.itemName} has ${v.available} available in ${v.warehouseName}. Its minimum is ${v.minQuantity}.`,
+        ],
+        linkLabel: 'Open the reorder list',
       };
   }
 }
