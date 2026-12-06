@@ -6,7 +6,7 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/employees/people-daily.integration.test.ts
 import 'reflect-metadata';
 
-import { createTenantWithEntity } from '@bos/db';
+import { createTenantWithEntity, employees } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
+import { employeeExitStep } from './employees.daily';
 import { PeopleDailyService, type PeopleDailyStep } from './people-daily.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -60,6 +61,38 @@ function recordingStep(
 /** Runs `fn` in a write transaction of `where` (default: the shared entity) as the job's system actor. */
 const inTx = <T>(fn: (tx: DbTransaction) => Promise<T>, where: TxScope = scope): Promise<T> =>
   withTx(db, where, systemActor('people.daily'), async (tx) => await fn(tx));
+
+let employeeSeq = 0;
+
+/** An employee row written straight to the table; returns its id. */
+function insertEmployee(values: Partial<typeof employees.$inferInsert> = {}): Promise<string> {
+  employeeSeq += 1;
+  return inTx(async (tx) => {
+    const [row] = await tx
+      .insert(employees)
+      .values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        employeeNo: `E-${String(employeeSeq).padStart(4, '0')}`,
+        legalName: `Person ${employeeSeq}`,
+        employmentType: 'permanent',
+        status: 'active',
+        joinDate: '2026-01-05',
+        ...values,
+      })
+      .returning({ id: employees.id });
+    return row!.id;
+  });
+}
+
+/** The status of an employee, read as owner. */
+async function statusOf(id: string): Promise<string | undefined> {
+  const { rows } = await ownerPool.query<{ status: string }>(
+    'SELECT status FROM app.employees WHERE id = $1',
+    [id],
+  );
+  return rows[0]?.status;
+}
 
 /** The people.daily run rows of an entity for a day, read as owner. */
 async function runRows(
@@ -115,5 +148,18 @@ describe('people.daily', () => {
     await inTx((tx) => daily.runFor(tx, scope, day));
     expect(runs).toBe(2);
     expect(await runRows(scope, day)).toHaveLength(1);
+  });
+
+  it('J3 the exit step exits only records whose exit date has passed', async () => {
+    const passed = await insertEmployee({ exitDate: '2026-12-04', exitReason: 'Moved abroad' });
+    const today = await insertEmployee({ exitDate: '2026-12-05', exitReason: 'Moved abroad' });
+    const staying = await insertEmployee();
+
+    const exited = await inTx((tx) => employeeExitStep().run(tx, scope, '2026-12-05'));
+
+    expect(exited).toBe(1);
+    expect(await statusOf(passed)).toBe('exited');
+    expect(await statusOf(today)).toBe('active');
+    expect(await statusOf(staying)).toBe('active');
   });
 });
