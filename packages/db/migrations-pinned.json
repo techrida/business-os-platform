@@ -171,6 +171,7 @@
   "0716_catalog_item_prices.sql": "0466c8abf0236d8536454758d28344696b106fd3fce7dad75960aa0021fc855e",
   "0720_warehouses.sql": "3c764d64541a1847016d3a14a983be163d35bd769693677a53a6b68e4b4c1054",
   "0730_purchase_order_terms.sql": "d75711db90f7d970dc2d9aaef1a7a773709c500f10980b7191501442de2f1414",
+  "0745_purchase_order_acknowledgements.sql": "67f5b53ff5cf740388357990ddf17fbae2682e55f5ed422c1570a08aa301262d",
   "0850_record_comments.sql": "502fbf57057a6e4786226f46d8cc7e0d8aacd7a05e9da54723aa3c42a909c8c6",
   "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
   "0860_quotation_terms_facts.sql": "a8c3bbb6c49f275118b365f3b40ecdbeb1566307642903cb0959dde4ff2102cb",
