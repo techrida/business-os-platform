@@ -17,7 +17,15 @@ import {
   type OpenInvoiceHoldBody,
   type ResolveInvoiceHoldBody,
 } from '@bos/contracts';
-import { invoiceHolds, invoices, openItemBalances, quotations, salesOrders, users } from '@bos/db';
+import {
+  invoiceHolds,
+  invoices,
+  openItemBalances,
+  quotations,
+  salesOrders,
+  scoped,
+  users,
+} from '@bos/db';
 import {
   BadRequestException,
   ConflictException,
@@ -32,7 +40,7 @@ import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService } from '../../../platform/authz/authz.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
-import { withIdempotency } from '../../../platform/db/idempotency';
+import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { PROMISABLE_KINDS } from '../promises/payment-promises.service';
@@ -150,14 +158,31 @@ export class InvoiceHoldsService {
    * Resolves the hold with a note and returns it (200). 404 for a hold outside the acting entity; 409
    * invoice_hold_resolved when it is already resolved; 409 conflict for a stale `expectedVersion`.
    */
-  resolve(
-    _scope: TxScope,
-    _actor: Actor,
-    _holdId: string,
-    _body: ResolveInvoiceHoldBody,
-    _idempotencyKey: string,
+  async resolve(
+    scope: TxScope,
+    actor: Actor,
+    holdId: string,
+    body: ResolveInvoiceHoldBody,
+    idempotencyKey: string,
   ): Promise<InvoiceHoldDto> {
-    throw new Error('not implemented');
+    if (actor.kind !== 'user') {
+      throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission' });
+    }
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        {
+          command: 'receivables.invoice_hold.resolve',
+          key: idempotencyKey,
+          body: { holdId, ...body },
+        },
+        async () => ({
+          status: 200,
+          response: await this.resolveInTx(tx, scope, actor.id, holdId, body),
+        }),
+      );
+      return done.response;
+    });
   }
 
   /** For C25 (names/commercial/api.md:396-397). */
@@ -236,6 +261,48 @@ export class InvoiceHoldsService {
       },
     });
     await this.notifyHold(tx, scope, invoice, 'opened', row);
+    return this.toDto(tx, scope, row);
+  }
+
+  private async resolveInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+    holdId: string,
+    body: ResolveInvoiceHoldBody,
+  ): Promise<InvoiceHoldDto> {
+    const [hold] = await tx
+      .select()
+      .from(invoiceHolds)
+      .where(scoped(scope).where(invoiceHolds, eq(invoiceHolds.id, holdId)))
+      .limit(1)
+      .for('update');
+    if (hold === undefined) throw holdNotFound();
+    const invoice = await this.readInvoice(tx, scope, hold.invoiceId, false);
+    this.authz.assert('receivables.hold.manage', this.customerRef(scope, invoice));
+    // Before the version check, so a second resolve answers invoice_hold_resolved rather than conflict.
+    if (hold.status === 'resolved') {
+      throw new ConflictException({
+        code: 'invoice_hold_resolved',
+        message: 'This hold is already resolved.',
+      });
+    }
+    const now = new Date();
+    const row = await updateVersioned(tx, invoiceHolds, hold.id, body.expectedVersion, {
+      status: 'resolved',
+      resolvedBy: userId,
+      resolvedAt: now,
+      resolution: body.resolution,
+      updatedAt: now,
+    });
+    await this.audit.record(tx, {
+      action: 'invoice_hold.resolved',
+      entityType: 'invoice_holds',
+      entityId: row.id,
+      before: { status: 'open' },
+      after: { status: 'resolved' },
+    });
+    await this.notifyHold(tx, scope, invoice, 'resolved', row);
     return this.toDto(tx, scope, row);
   }
 
