@@ -69,6 +69,8 @@ test('ticked non-standard terms route to Management with the reason shown', asyn
     const confirm = page.getByRole('dialog', { name: 'Submit this quotation for approval?' });
     await confirm.getByRole('button', { name: /Submit/ }).click();
     await expect(confirm).toBeHidden();
-    await expect(page).not.toHaveURL(/\/edit/);
+    // A submitted quotation stays on its edit address, read-only, with the pending notice (as in the P2 builder spec).
+    await expect(page).toHaveURL(/\/quotations\/[^/]+\/edit\?submitted=1/);
+    await expect(page.getByText('Approval pending', { exact: true })).toBeVisible();
   });
 });

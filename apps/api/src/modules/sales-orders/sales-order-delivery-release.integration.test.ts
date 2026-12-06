@@ -137,7 +137,7 @@ const notify = {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -683,7 +683,7 @@ describe('SalesOrdersService.releaseDelivery (F1-Q32)', () => {
     // One connection, held by withTx: a threshold read that asked the pool for a second one would wait for it
     // forever under load (here: fail after the connection timeout).
     const onePool = new Pool({
-      connectionString: testDb.appUrl,
+      connectionString: testDb.appNoRlsUrl,
       max: 1,
       connectionTimeoutMillis: 5_000,
     });

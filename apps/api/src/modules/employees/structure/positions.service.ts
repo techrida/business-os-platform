@@ -13,12 +13,10 @@ import { and, asc, count, eq, gte, ilike, inArray, isNull, lte, or, type SQL } f
 
 import { DB, type Db } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
-import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { escapeLike } from '../../../platform/list';
 import { EmployeesCaller } from '../employees.caller';
 import { mapStructureDbError } from './structure.errors';
-
-const READ_TX: TxOptions = { audit: 'lazy' };
 
 type PositionRow = typeof positions.$inferSelect;
 
@@ -71,7 +69,7 @@ export class PositionsService {
           items.push(await this.toPositionDto(tx, scope, position, today));
         return { items, total: counted?.total ?? 0 };
       },
-      READ_TX,
+      READ_ONLY,
     );
   }
 

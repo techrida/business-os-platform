@@ -14,6 +14,8 @@ import { Pool } from 'pg';
 /** Passwords of the two roles every test database shares (roles live in the cluster, not in a database). */
 export const TEST_OWNER_PASSWORD = 'owner-test-pw';
 export const TEST_APP_PASSWORD = 'app-test-pw';
+/** Test-only role `bos_app_bypass`: the rights of bos_app, and row-level security does not apply to it. */
+export const TEST_APP_BYPASS_PASSWORD = 'app-bypass-test-pw';
 export const TEST_SYSTEM_PASSWORD = 'system-test-pw';
 
 /** Superuser connection string of the shared container, set by the global setup. */
@@ -30,6 +32,11 @@ export interface TestDatabase {
   readonly ownerUrl: string;
   /** `bos_app`: the runtime role with data access only. */
   readonly appUrl: string;
+  /**
+   * `bos_app_bypass`: bos_app's rights without row-level security. For integration tests that call services outside
+   * a request and outside a tenant scope. Never for a test that proves isolation: those use `appUrl`.
+   */
+  readonly appNoRlsUrl: string;
   /** `bos_system`: read-only, skips row-level security. */
   readonly systemUrl: string;
   /** A connection string for any role and database of the cluster (default: this database). */
@@ -102,6 +109,7 @@ export async function createTestDatabase(
     }
     await admin.query(`REVOKE ALL ON DATABASE ${name} FROM PUBLIC`);
     await admin.query(`GRANT CONNECT ON DATABASE ${name} TO bos_app`);
+    await admin.query(`GRANT CONNECT ON DATABASE ${name} TO bos_app_bypass`);
     await admin.query(`GRANT CONNECT ON DATABASE ${name} TO bos_system`);
   } finally {
     await admin.end();
@@ -114,6 +122,7 @@ export async function createTestDatabase(
     adminUrl: connectionFor(base, null, null, name),
     ownerUrl: urlFor('bos_owner', TEST_OWNER_PASSWORD),
     appUrl: urlFor('bos_app', TEST_APP_PASSWORD),
+    appNoRlsUrl: urlFor('bos_app_bypass', TEST_APP_BYPASS_PASSWORD),
     systemUrl: urlFor('bos_system', TEST_SYSTEM_PASSWORD),
     urlFor,
     async drop() {

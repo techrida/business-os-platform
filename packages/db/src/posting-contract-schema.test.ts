@@ -200,6 +200,8 @@ describe('0350_posting_contract and src/schema/gl-periods.ts, gl-books.ts', () =
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
+/** bos_app itself, for the test that proves row-level security (the bypass role would skip it). */
+let rlsApp: Pool;
 
 interface Scope {
   tenantId: string;
@@ -262,14 +264,20 @@ beforeAll(async () => {
     ['bos.correlation_id', 'posting-contract-test-0001'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    // Role settings are not inherited: the bypass test role (X-T06) needs the same test actor.
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
+  rlsApp = new Pool({ connectionString: testDb.appUrl, max: 1 });
 });
 
 afterAll(async () => {
   await app?.end();
+  await rlsApp?.end();
   await owner?.end();
   await testDb?.drop();
 });
@@ -300,7 +308,7 @@ describe('the posting contract tables pass the tenancy, audit and tenant-rule ch
     const b = await newScope();
     await insertYear(a);
     const count = (scope: Scope) =>
-      inTx(app, scope, async (c) => {
+      inTx(rlsApp, scope, async (c) => {
         const { rows } = await c.query<{ n: number }>(
           'SELECT count(*)::int AS n FROM app.fiscal_years',
         );

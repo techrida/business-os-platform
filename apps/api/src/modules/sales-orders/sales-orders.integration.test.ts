@@ -39,6 +39,7 @@ import {
   invoices,
   opportunities,
   partyAccounts,
+  quotationEvidenceFiles,
   quotationVersions,
   quotations,
   salesOrderEvidence,
@@ -171,7 +172,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -852,14 +853,16 @@ describe('SalesOrdersService.confirmFromQuotation', () => {
     }
   });
 
-  it('takes no evidence upload for a quotation version once its order is confirmed or when it is not accepted', async () => {
+  it('takes no evidence upload for a quotation version once its order is confirmed or before it is sent', async () => {
     const draft = await draftQuotation();
-    await sendQuotation(draft);
-    const notAccepted = await uploadToVersion(draft.currentVersionId).then(
+    const notSent = await uploadToVersion(draft.currentVersionId).then(
       () => undefined,
       (error: unknown) => error,
     );
-    expect(notAccepted).toMatchObject({ status: 409 });
+    expect(notSent).toMatchObject({ status: 409 });
+    // C28: a sent version takes evidence (the customer uploads before accepting).
+    await sendQuotation(draft);
+    await expect(uploadToVersion(draft.currentVersionId)).resolves.toBeTruthy();
 
     const q = await acceptedQuotation();
     const own = await uploadToVersion(q.currentVersionId);
@@ -1785,6 +1788,39 @@ describe('SalesOrdersService.markBillable', () => {
       .from(documents)
       .where(eq(documents.id, filed));
     expect(row!.removedAt).toBeNull();
+  });
+
+  // C28: a file the customer sent after accepting is named only by its portal row, and stays.
+  it('keeps an old evidence file the customer sent after accepting', async () => {
+    const q = await portalAcceptedQuotation();
+    const owner = { ownerType: 'evidence', ownerId: q.currentVersionId };
+    const sent = await cleanDocument(owner);
+    const unsent = await cleanDocument(owner);
+    await portalFile(q, sent, 'purchase_order');
+    const aged = new Date(Date.now() - 25 * 60 * 60_000);
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      await tx
+        .update(documents)
+        .set({ createdAt: aged })
+        .where(inArray(documents.id, [sent, unsent]));
+      await tx
+        .update(documentVersions)
+        .set({ updatedAt: aged })
+        .where(inArray(documentVersions.documentId, [sent, unsent]));
+    });
+    const sweeper = new EvidenceSweeper(db, new AuditService(db), {
+      removeQuarantine: vi.fn().mockResolvedValue(undefined),
+    });
+
+    await sweeper.sweep();
+    const removedAt = async (id: string) =>
+      (
+        await withTx(db, scopeA, systemActor('test'), (tx) =>
+          tx.select({ removedAt: documents.removedAt }).from(documents).where(eq(documents.id, id)),
+        )
+      )[0]!.removedAt;
+    expect(await removedAt(sent)).toBeNull();
+    expect(await removedAt(unsent)).not.toBeNull();
   });
 
   it('freezes the evidence a line took: no removal, new version or bytes while the order still takes evidence', async () => {
@@ -3406,5 +3442,81 @@ describe('credit hold at the hand-over to a sales order (F1-Q20, F1-Q26)', () =>
         await setLimit(null);
       }
     });
+  });
+});
+
+// ---------------------------------------------------------------------------------------- C28
+
+/** `seedDocument` with one clean version, as a scanned upload leaves it. */
+async function cleanDocument(owner: { ownerType: string; ownerId: string }): Promise<string> {
+  const id = await seedDocument(scopeA, owner);
+  await withTx(db, scopeA, systemActor('test'), (tx) =>
+    tx.insert(documentVersions).values({
+      ...scopeA,
+      documentId: id,
+      version: 1,
+      filename: 'evidence.pdf',
+      declaredMime: 'application/pdf',
+      sizeBytes: 1024,
+      storageKey: `${scopeA.tenantId}/${randomUUID()}`,
+      status: 'clean',
+    }),
+  );
+  return id;
+}
+
+/** The portal row of a file the customer uploaded to the version (migration 0890). */
+async function portalFile(
+  q: QuotationDto,
+  documentId: string,
+  kind: EvidenceKindName,
+): Promise<void> {
+  await withTx(db, scopeA, systemActor('test'), (tx) =>
+    tx.insert(quotationEvidenceFiles).values({
+      ...scopeA,
+      versionId: q.currentVersionId,
+      documentId,
+      kind,
+      uploadedBy: f.ownerUserId,
+    }),
+  );
+}
+
+describe('portal evidence files (C28)', () => {
+  it('files each portal document under the kind the customer chose', async () => {
+    await setPolicy('both');
+    const q = await portalAcceptedQuotation();
+    const owner = { ownerType: 'evidence', ownerId: q.currentVersionId };
+    const contract = await seedDocument(scopeA, owner);
+    const po = await seedDocument(scopeA, owner);
+    await portalFile(q, contract, 'contract');
+    await portalFile(q, po, 'purchase_order');
+    await confirmEvidence(q, { evidenceKinds: ['contract', 'purchase_order'] });
+
+    const detail = parsed(await confirm(q));
+    // Filed in one transaction, so they share createdAt: compare without order.
+    expect(detail.evidence).toHaveLength(2);
+    expect(detail.evidence).toEqual(
+      expect.arrayContaining([
+        { documentId: contract, kind: 'contract' },
+        { documentId: po, kind: 'purchase_order' },
+      ]),
+    );
+  });
+
+  it('still files a staff file under the first kind the policy asks for', async () => {
+    const q = await acceptedQuotation();
+    const named = await uploadToVersion(q.currentVersionId);
+    const po = await seedDocument(scopeA, { ownerType: 'evidence', ownerId: q.currentVersionId });
+    await portalFile(q, po, 'purchase_order');
+
+    const detail = parsed(await confirm(q, [named]));
+    expect(detail.evidence).toHaveLength(2);
+    expect(detail.evidence).toEqual(
+      expect.arrayContaining([
+        { documentId: named, kind: 'signed_quote' },
+        { documentId: po, kind: 'purchase_order' },
+      ]),
+    );
   });
 });
