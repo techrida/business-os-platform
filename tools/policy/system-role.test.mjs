@@ -34,3 +34,11 @@ test('both scripts create the role with BYPASSRLS and nothing more', () => {
     );
   }
 });
+
+test('no migration names bos_system', () => {
+  const dir = new URL('../../packages/db/migrations/', import.meta.url);
+  const offenders = readdirSync(dir)
+    .filter((name) => name.endsWith('.sql'))
+    .filter((name) => readFileSync(new URL(name, dir), 'utf8').includes('bos_system'));
+  assert.deepEqual(offenders, [], 'bos_system is made by script only (BYPASSRLS needs the superuser)');
+});
