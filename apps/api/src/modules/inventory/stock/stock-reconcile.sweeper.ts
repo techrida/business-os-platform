@@ -6,7 +6,7 @@ import { Dec } from '@bos/money-rules';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, notInArray, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { TenantRunner } from '../../../platform/db/tenant-run';
@@ -56,38 +56,56 @@ export class StockReconcileSweeper {
   async sweep(now: Date = new Date()): Promise<StockReconcileResult> {
     const day = kathmanduDay(now);
     const result: StockReconcileResult = { entities: 0, mismatches: 0, failed: 0 };
-    const tenants = await this.tenants.forEachTenant(STOCK_RECONCILE_JOB_PREFIX, async (scope, actor) => {
-      const entityIds = await this.tenants.runInTenant(
-        scope,
-        actor,
-        async (tx) => {
-          const fromCosts = await tx
-            .selectDistinct({ organizationId: stockItemCosts.organizationId })
-            .from(stockItemCosts)
-            .where(eq(stockItemCosts.tenantId, scope.tenantId));
-          const fromBalances = await tx
-            .selectDistinct({ organizationId: stockBalances.organizationId })
-            .from(stockBalances)
-            .where(eq(stockBalances.tenantId, scope.tenantId));
-          return [...new Set([...fromCosts, ...fromBalances].map((r) => r.organizationId))].sort();
-        },
-        READ_ONLY,
-      );
-      for (const organizationId of entityIds) {
-        const entity = { tenantId: scope.tenantId, organizationId };
-        try {
-          const found = await this.tenants.runInTenant(entity, actor, (tx) =>
-            this.reconcileEntity(tx, entity, day),
-          );
-          result.entities += 1;
-          result.mismatches += found.length;
-        } catch (error) {
-          result.failed += 1;
-          const message = error instanceof Error ? error.message : String(error);
-          this.logger.error(`inventory-reconcile: entity ${organizationId} failed: ${message}`);
+    const tenants = await this.tenants.forEachTenant(
+      STOCK_RECONCILE_JOB_PREFIX,
+      async (scope, actor) => {
+        const entityIds = await this.tenants.runInTenant(
+          scope,
+          actor,
+          async (tx) => {
+            const fromCosts = await tx
+              .selectDistinct({ organizationId: stockItemCosts.organizationId })
+              .from(stockItemCosts)
+              .where(eq(stockItemCosts.tenantId, scope.tenantId));
+            const fromBalances = await tx
+              .selectDistinct({ organizationId: stockBalances.organizationId })
+              .from(stockBalances)
+              .where(eq(stockBalances.tenantId, scope.tenantId));
+            // The ledger tables too: an entity whose stored rows are all gone must still be checked.
+            const fromMovements = await tx
+              .selectDistinct({ organizationId: stockMovements.organizationId })
+              .from(stockMovements)
+              .where(eq(stockMovements.tenantId, scope.tenantId));
+            const fromReservations = await tx
+              .selectDistinct({ organizationId: stockReservations.organizationId })
+              .from(stockReservations)
+              .where(
+                and(
+                  eq(stockReservations.tenantId, scope.tenantId),
+                  isNull(stockReservations.releasedAt),
+                ),
+              );
+            const all = [...fromCosts, ...fromBalances, ...fromMovements, ...fromReservations];
+            return [...new Set(all.map((r) => r.organizationId))].sort();
+          },
+          READ_ONLY,
+        );
+        for (const organizationId of entityIds) {
+          const entity = { tenantId: scope.tenantId, organizationId };
+          try {
+            const found = await this.tenants.runInTenant(entity, actor, (tx) =>
+              this.reconcileEntity(tx, entity, day),
+            );
+            result.entities += 1;
+            result.mismatches += found.length;
+          } catch (error) {
+            result.failed += 1;
+            const message = error instanceof Error ? error.message : String(error);
+            this.logger.error(`inventory-reconcile: entity ${organizationId} failed: ${message}`);
+          }
         }
-      }
-    });
+      },
+    );
     result.failed += tenants.failed.length;
     return result;
   }
@@ -177,7 +195,8 @@ export class StockReconcileSweeper {
     const movedBy = new Map<string, { itemId: string; locationId: string; total: string }>();
     for (const m of moved) {
       // Only revaluations have no place, and they are filtered out above.
-      if (m.locationId !== null) movedBy.set(keyOf({ ...m, locationId: m.locationId }), { ...m, locationId: m.locationId });
+      if (m.locationId !== null)
+        movedBy.set(keyOf({ ...m, locationId: m.locationId }), { ...m, locationId: m.locationId });
     }
     const heldBy = new Map(held.map((h) => [keyOf(h), h]));
     const out: StockMismatch[] = [];
@@ -218,7 +237,7 @@ export class StockReconcileSweeper {
     return out;
   }
 
-  /** Each cost pool's quantity and value against the sums of all its item's movements. */
+  /** Each cost pool's quantity and value against the sums of its item's movements; transfers leave the pool alone. */
   private async costMismatches(tx: DbTransaction, scope: TxScope): Promise<StockMismatch[]> {
     const pools = await tx
       .select({
@@ -245,6 +264,7 @@ export class StockReconcileSweeper {
         and(
           eq(stockMovements.tenantId, scope.tenantId),
           eq(stockMovements.organizationId, scope.organizationId),
+          notInArray(stockMovements.movementType, ['transfer_out', 'transfer_in']),
         ),
       )
       .groupBy(stockMovements.itemId);
@@ -287,7 +307,9 @@ export class StockReconcileProcessor extends WorkerHost {
     const result = await this.sweeper.sweep();
     // R-80: a failed tenant or entity fails the job, so BullMQ records it instead of a silent success.
     if (result.failed > 0) {
-      throw new Error(`${STOCK_RECONCILE_SWEEP_JOB}: ${result.failed} tenant or entity run(s) failed`);
+      throw new Error(
+        `${STOCK_RECONCILE_SWEEP_JOB}: ${result.failed} tenant or entity run(s) failed`,
+      );
     }
     return result;
   }
