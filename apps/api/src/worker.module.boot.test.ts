@@ -5,6 +5,11 @@ import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
+import {
+  ApiClientsExpiryProcessor,
+  ApiClientsExpiryScheduler,
+  ApiClientsExpirySweeper,
+} from './platform/api-clients/api-clients-expiry.sweeper';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
@@ -105,6 +110,18 @@ describe('WorkerModule boot (DI graph)', () => {
     );
     expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
       DocumentRenderRegistry,
+    );
+  });
+
+  it('resolves the api-clients expiry job', () => {
+    expect(moduleRef.get(ApiClientsExpirySweeper, { strict: false })).toBeInstanceOf(
+      ApiClientsExpirySweeper,
+    );
+    expect(moduleRef.get(ApiClientsExpiryProcessor, { strict: false })).toBeInstanceOf(
+      ApiClientsExpiryProcessor,
+    );
+    expect(moduleRef.get(ApiClientsExpiryScheduler, { strict: false })).toBeInstanceOf(
+      ApiClientsExpiryScheduler,
     );
   });
 
