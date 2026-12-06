@@ -226,4 +226,27 @@ describe('employee tables on a migrated database', () => {
       expect.any(String),
     );
   });
+
+  it('D4 a login has at most one live employee per entity', async () => {
+    const a1 = await newScope();
+    const userId = await staffUser(a1);
+    const first = await insertEmployee(a1, { user_id: userId, status: 'active' });
+    await expect(insertEmployee(a1, { user_id: userId })).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'employees_tenant_org_user_live_unique',
+    });
+    await expect(
+      inTx(app, a1, (c) =>
+        c.query(`UPDATE app.employees SET status = 'exited' WHERE id = $1`, [first]),
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'employees_exit_check' });
+    await inTx(app, a1, (c) =>
+      c.query(
+        `UPDATE app.employees SET status = 'exited', exit_date = '2026-11-30', exit_reason = 'Resigned'
+          WHERE id = $1`,
+        [first],
+      ),
+    );
+    await expect(insertEmployee(a1, { user_id: userId })).resolves.toEqual(expect.any(String));
+  });
 });
