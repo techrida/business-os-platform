@@ -195,4 +195,13 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
     expect(checkList('gl_accounts_status_check', 'status')).toEqual([...GL_ACCOUNT_STATUSES]);
     expect(checkList('journals_journal_type_check', 'journal_type')).toEqual([...JOURNAL_TYPES]);
   });
+
+  it('ties a line to its header date and generation', () => {
+    expect(SQL_TEXT).toContain(
+      '\tCONSTRAINT "journal_lines_journal_fk" FOREIGN KEY ("tenant_id", "organization_id", "journal_id", "accounting_date", "generation") REFERENCES "app"."journals"("tenant_id", "organization_id", "id", "accounting_date", "generation"),\n',
+    );
+    expect(SQL_TEXT).toContain(
+      '\tCONSTRAINT "journal_lines_amounts_check" CHECK (("debit_npr" > 0 AND "credit_npr" = 0) OR ("credit_npr" > 0 AND "debit_npr" = 0)),\n',
+    );
+  });
 });
