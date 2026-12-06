@@ -621,4 +621,12 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       check('journal_lines_account_postable_check'),
     );
   });
+
+  it('refuses a line on a retired account', async () => {
+    const { scope, b } = await twoAccounts();
+    const retired = await insertAccount(scope, { status: 'retired' });
+    await expect(post(scope, [dr(retired, '100.00'), cr(b, '100.00')])).rejects.toMatchObject(
+      check('journal_lines_account_active_check'),
+    );
+  });
 });
