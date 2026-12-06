@@ -148,5 +148,5 @@
   "0355_people_role_grants.sql": "ac83c2653b44b1d87751dadb1b74d4d0a9144bbd9f7cdbd1051d85758e9fbef3",
   "0360_supply_permissions.sql": "402f3fc6020e60a8343c5acefe5d9cf5633cb1fd502712393006f71453adc530",
   "0520_gl_core.sql": "122d23404fc6db91e6914608af275e824f20d5755d760b3c1930306a66a4193b",
-  "0521_gl_core_rules.sql": "f015a7ab0a7b10a9895e4686e76be9a15c0aa260b71f6d119b304da15aebf2ed"
+  "0521_gl_core_rules.sql": "fa53fb301e03be83b645717283f8084d101a670cdfb849de11c7f2eeaa0ddf08"
 }
