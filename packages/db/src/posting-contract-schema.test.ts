@@ -489,6 +489,13 @@ describe('gl_books only moves forward', () => {
     await expect(
       run(`UPDATE app.gl_books SET books_start_date = '2026-08-17' WHERE tenant_id = $1`),
     ).rejects.toMatchObject(check('gl_books_books_start_fixed'));
+    // R-70 C: the row stays with its entity, even when another entity of the tenant has no books row.
+    const other = await insertEntity(scope);
+    await expect(
+      run('UPDATE app.gl_books SET organization_id = $2 WHERE tenant_id = $1', [
+        other.organizationId,
+      ]),
+    ).rejects.toMatchObject(check('gl_books_entity_fixed'));
   });
 });
 
