@@ -55,6 +55,8 @@ export function CommentForm(props: CommentFormProps) {
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
   const [key, setKey] = useState(() => crypto.randomUUID());
+  // The version the edit started from, kept for the whole session: a reload of the thread must not refresh it.
+  const [startVersion] = useState(props.mode === 'edit' ? props.comment.version : 0);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<{
     message: string;
@@ -90,6 +92,15 @@ export function CommentForm(props: CommentFormProps) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    try {
+      await send();
+    } catch {
+      setProblem({ message: 'The comment could not be sent. Try again.' });
+      setPending(false);
+    }
+  }
+
+  async function send() {
     setPending(true);
     setProblem(null);
     setUploadProblem(null);
@@ -107,7 +118,7 @@ export function CommentForm(props: CommentFormProps) {
             id: props.comment.id,
             body,
             mentionUserIds,
-            expectedVersion: props.comment.version,
+            expectedVersion: startVersion,
             idempotencyKey: key,
           });
     if (!r.ok) {
@@ -164,6 +175,7 @@ export function CommentForm(props: CommentFormProps) {
         value={body}
         aria-invalid={problem?.field === 'body' ? true : undefined}
         aria-describedby={problem ? errorId : undefined}
+        readOnly={pending}
         onChange={change}
       />
       {pickerOpen ? (
