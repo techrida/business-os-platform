@@ -2896,4 +2896,13 @@ describe('X-W01 draft preview', () => {
     expect(plan.steps).toHaveLength(1);
     expect(plan.warnings).toEqual([]);
   });
+
+  it('plans a draft version', async () => {
+    me = U.founder;
+    const plan = await preview({ version: 2 });
+    expect(plan.steps).toHaveLength(2);
+    expect(plan.steps[1]?.roleKey).toBe('management');
+    expect(plan.steps[1]?.eligibleUserIds).toEqual([U.mgmt]);
+    expect(plan.warnings).toEqual([]);
+  });
 });
