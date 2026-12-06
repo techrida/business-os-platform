@@ -341,3 +341,40 @@ describe('refuses a live duplicate, also across receipts and in one entry', () =
     expect(await count('stock_serials', item)).toBe(2);
   });
 });
+describe('a removed or returned unit comes back as the same record', () => {
+  it('a removed or returned unit comes back as the same record', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [
+      ['SN-1', '100.00'],
+      ['SN-2', '150.00'],
+    ]);
+    const sn1 = idOf(ids, 'SN-1');
+    const sn2 = idOf(ids, 'SN-2');
+
+    await postOut(item, 'receipt_reversal', [sn1], places.main, '100.00');
+    expect(await unit(sn1)).toMatchObject({ status: 'removed', location_id: null });
+    const back = await receiveUnits(item, [['SN-1', '120.00']]);
+    expect(back.get('SN-1')).toBe(sn1);
+    expect(await unit(sn1)).toMatchObject({
+      status: 'in_stock',
+      location_id: places.main.locationId,
+      cost_npr: '120.00',
+      version: 3,
+    });
+    expect((await events(sn1)).at(-1)).toMatchObject({
+      from_status: 'removed',
+      to_status: 'in_stock',
+    });
+
+    await postOut(item, 'vendor_return', [sn2], places.main, '150.00');
+    expect(await unit(sn2)).toMatchObject({ status: 'returned_to_vendor', location_id: null });
+    const returned = await receiveUnits(item, [['SN-2', '140.00']]);
+    expect(returned.get('SN-2')).toBe(sn2);
+    expect(await unit(sn2)).toMatchObject({ status: 'in_stock', cost_npr: '140.00', version: 3 });
+    expect((await events(sn2)).at(-1)).toMatchObject({
+      from_status: 'returned_to_vendor',
+      to_status: 'in_stock',
+    });
+    expect(await count('stock_serials', item)).toBe(2);
+  });
+});
