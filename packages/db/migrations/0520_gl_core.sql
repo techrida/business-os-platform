@@ -109,3 +109,124 @@ CREATE INDEX "gl_account_links_tenant_org_account_idx" ON "app"."gl_account_link
 SELECT audit.attach('app.gl_account_links');
 --> statement-breakpoint
 SELECT app.enable_tenant_rls('app.gl_account_links');
+--> statement-breakpoint
+CREATE TABLE "app"."journals" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"tenant_id" uuid NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"generation" integer NOT NULL,
+	"posting_event_id" uuid NOT NULL,
+	"revision" integer DEFAULT 1 NOT NULL,
+	"number" text,
+	"seq" bigint,
+	"fiscal_year" text,
+	"fiscal_period_id" uuid,
+	"accounting_date" date NOT NULL,
+	"document_date" date NOT NULL,
+	"journal_type" text NOT NULL,
+	"reverses_journal_id" uuid,
+	"rule_set_id" uuid,
+	"source_type" text NOT NULL,
+	"source_id" uuid NOT NULL,
+	"source_number" text,
+	"memo" text,
+	"total_npr" numeric(18, 2) NOT NULL,
+	"posted_by" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "journals_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "app"."tenants"("id"),
+	CONSTRAINT "journals_tenant_org_fk" FOREIGN KEY ("tenant_id", "organization_id") REFERENCES "app"."organizations"("tenant_id", "id"),
+	CONSTRAINT "journals_tenant_org_id_unique" UNIQUE("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journals_posting_event_fk" FOREIGN KEY ("tenant_id", "organization_id", "posting_event_id") REFERENCES "app"."posting_events"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journals_fiscal_period_fk" FOREIGN KEY ("tenant_id", "organization_id", "fiscal_period_id") REFERENCES "app"."fiscal_periods"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journals_journal_type_check" CHECK ("journal_type" in ('system', 'manual', 'opening', 'reversal', 'revaluation', 'depreciation', 'payroll', 'closing')),
+	CONSTRAINT "journals_reverses_journal_fk" FOREIGN KEY ("tenant_id", "organization_id", "reverses_journal_id") REFERENCES "app"."journals"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journals_posted_by_user_fk" FOREIGN KEY ("tenant_id", "posted_by") REFERENCES "app"."users"("tenant_id", "id"),
+	CONSTRAINT "journals_tenant_org_event_generation_revision_unique" UNIQUE("tenant_id", "organization_id", "posting_event_id", "generation", "revision"),
+	CONSTRAINT "journals_tenant_reverses_unique" UNIQUE("tenant_id", "reverses_journal_id"),
+	CONSTRAINT "journals_tenant_org_number_unique" UNIQUE("tenant_id", "organization_id", "number"),
+	CONSTRAINT "journals_tenant_org_fy_seq_unique" UNIQUE("tenant_id", "organization_id", "fiscal_year", "seq"),
+	CONSTRAINT "journals_tenant_org_id_date_generation_unique" UNIQUE("tenant_id", "organization_id", "id", "accounting_date", "generation"),
+	CONSTRAINT "journals_generation_check" CHECK ("generation" >= 1),
+	CONSTRAINT "journals_revision_check" CHECK ("revision" >= 1),
+	CONSTRAINT "journals_total_npr_check" CHECK ("total_npr" > 0),
+	CONSTRAINT "journals_number_complete_check" CHECK (("number" IS NULL) = ("seq" IS NULL) AND ("number" IS NULL) = ("fiscal_year" IS NULL)),
+	CONSTRAINT "journals_number_format_check" CHECK ("number" IS NULL OR ("number" LIKE 'JV-%' AND "seq" >= 1)),
+	CONSTRAINT "journals_reversal_check" CHECK ("reverses_journal_id" IS NULL OR "journal_type" = 'reversal')
+);
+--> statement-breakpoint
+CREATE INDEX "journals_tenant_org_generation_date_idx" ON "app"."journals" USING btree ("tenant_id","organization_id","generation","accounting_date");
+--> statement-breakpoint
+SELECT audit.attach('app.journals');
+--> statement-breakpoint
+SELECT app.enable_tenant_rls('app.journals');
+--> statement-breakpoint
+-- journal_lines_journal_fk ties a line to its header's date and generation as well as its id, so a balanced
+-- journal can never be split across dates or generations (journals_tenant_org_id_date_generation_unique exists
+-- only as the target of that key).
+CREATE TABLE "app"."journal_lines" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"tenant_id" uuid NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"journal_id" uuid NOT NULL,
+	"line_no" integer NOT NULL,
+	"gl_account_id" uuid NOT NULL,
+	"debit_npr" numeric(18, 2) DEFAULT 0 NOT NULL,
+	"credit_npr" numeric(18, 2) DEFAULT 0 NOT NULL,
+	"currency" char(3) NOT NULL,
+	"amount" numeric(18, 2) NOT NULL,
+	"fx_rate" numeric(18, 6) NOT NULL,
+	"component_key" text,
+	"accounting_date" date NOT NULL,
+	"generation" integer NOT NULL,
+	"customer_party_id" uuid,
+	"customer_party_kind" text GENERATED ALWAYS AS ('customer') STORED,
+	"vendor_party_id" uuid,
+	"vendor_party_kind" text GENERATED ALWAYS AS ('vendor') STORED,
+	"employee_id" uuid,
+	"project_id" uuid,
+	"cost_center_id" uuid,
+	"department_id" uuid,
+	"tax_code_id" uuid,
+	"withholding_code_id" uuid,
+	"bank_account_id" uuid,
+	"cash_account_id" uuid,
+	"asset_id" uuid,
+	"open_item_id" uuid,
+	"memo" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "journal_lines_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "app"."tenants"("id"),
+	CONSTRAINT "journal_lines_tenant_org_fk" FOREIGN KEY ("tenant_id", "organization_id") REFERENCES "app"."organizations"("tenant_id", "id"),
+	CONSTRAINT "journal_lines_tenant_org_id_unique" UNIQUE("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journal_lines_gl_account_fk" FOREIGN KEY ("tenant_id", "organization_id", "gl_account_id") REFERENCES "app"."gl_accounts"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journal_lines_project_fk" FOREIGN KEY ("tenant_id", "organization_id", "project_id") REFERENCES "app"."projects"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journal_lines_cost_center_fk" FOREIGN KEY ("tenant_id", "organization_id", "cost_center_id") REFERENCES "app"."cost_centers"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journal_lines_department_fk" FOREIGN KEY ("tenant_id", "organization_id", "department_id") REFERENCES "app"."departments"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journal_lines_tax_code_fk" FOREIGN KEY ("tenant_id", "tax_code_id") REFERENCES "app"."tax_codes"("tenant_id", "id"),
+	CONSTRAINT "journal_lines_withholding_code_fk" FOREIGN KEY ("tenant_id", "withholding_code_id") REFERENCES "app"."withholding_codes"("tenant_id", "id"),
+	CONSTRAINT "journal_lines_bank_account_fk" FOREIGN KEY ("tenant_id", "organization_id", "bank_account_id") REFERENCES "app"."company_bank_accounts"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journal_lines_open_item_fk" FOREIGN KEY ("tenant_id", "organization_id", "open_item_id") REFERENCES "app"."open_items"("tenant_id", "organization_id", "id"),
+	CONSTRAINT "journal_lines_tenant_org_journal_line_no_unique" UNIQUE("tenant_id", "organization_id", "journal_id", "line_no"),
+	CONSTRAINT "journal_lines_journal_fk" FOREIGN KEY ("tenant_id", "organization_id", "journal_id", "accounting_date", "generation") REFERENCES "app"."journals"("tenant_id", "organization_id", "id", "accounting_date", "generation"),
+	CONSTRAINT "journal_lines_customer_party_fk" FOREIGN KEY ("tenant_id", "customer_party_id", "customer_party_kind") REFERENCES "app"."parties"("tenant_id", "id", "kind"),
+	CONSTRAINT "journal_lines_vendor_party_fk" FOREIGN KEY ("tenant_id", "vendor_party_id", "vendor_party_kind") REFERENCES "app"."parties"("tenant_id", "id", "kind"),
+	CONSTRAINT "journal_lines_amounts_check" CHECK (("debit_npr" > 0 AND "credit_npr" = 0) OR ("credit_npr" > 0 AND "debit_npr" = 0)),
+	CONSTRAINT "journal_lines_amount_check" CHECK ("amount" >= 0),
+	CONSTRAINT "journal_lines_fx_rate_check" CHECK ("fx_rate" > 0),
+	CONSTRAINT "journal_lines_currency_check" CHECK ("currency" in ('NPR', 'INR', 'USD')),
+	CONSTRAINT "journal_lines_line_no_check" CHECK ("line_no" >= 1),
+	CONSTRAINT "journal_lines_party_check" CHECK ("customer_party_id" IS NULL OR "vendor_party_id" IS NULL)
+);
+--> statement-breakpoint
+CREATE INDEX "journal_lines_tenant_org_account_date_idx" ON "app"."journal_lines" USING btree ("tenant_id","organization_id","gl_account_id","accounting_date");
+--> statement-breakpoint
+CREATE INDEX "journal_lines_tenant_customer_party_idx" ON "app"."journal_lines" USING btree ("tenant_id","customer_party_id");
+--> statement-breakpoint
+CREATE INDEX "journal_lines_tenant_vendor_party_idx" ON "app"."journal_lines" USING btree ("tenant_id","vendor_party_id");
+--> statement-breakpoint
+CREATE INDEX "journal_lines_tenant_org_open_item_idx" ON "app"."journal_lines" USING btree ("tenant_id","organization_id","open_item_id");
+--> statement-breakpoint
+CREATE INDEX "journal_lines_tenant_org_project_idx" ON "app"."journal_lines" USING btree ("tenant_id","organization_id","project_id");
+--> statement-breakpoint
+SELECT audit.attach('app.journal_lines');
+--> statement-breakpoint
+SELECT app.enable_tenant_rls('app.journal_lines');
