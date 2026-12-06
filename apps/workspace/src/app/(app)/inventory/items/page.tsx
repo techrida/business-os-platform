@@ -196,9 +196,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
             Check the spelling, or clear the filters to see every active item.
           </EmptyState>
         ) : (
-          <EmptyState title="No items yet">
-            Add the goods and services you buy and sell.
-          </EmptyState>
+          <EmptyState title="No items yet">Add the goods and services you buy and sell.</EmptyState>
         )
       ) : items !== null && total !== null ? (
         <div className={styles.results}>
