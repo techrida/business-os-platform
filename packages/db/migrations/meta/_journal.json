@@ -1170,6 +1170,13 @@
       "when": 1783000001866,
       "tag": "0866_document_templates_default_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 890,
+      "version": "7",
+      "when": 1783000001890,
+      "tag": "0890_quotation_evidence_files",
+      "breakpoints": true
     }
   ]
 }
