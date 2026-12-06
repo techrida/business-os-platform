@@ -50,7 +50,7 @@ export default async function PaymentRequestsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireStaffSession(PATH);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   // Live grants (GET /v1/me), not the role defaults: an admin may grant payment requests to any role, at any scope.
   const allowed = hasGrant(await getGrants(session), 'payables.payment.request');
   const header = (
@@ -131,6 +131,7 @@ export default async function PaymentRequestsPage({
     },
   );
   const cards = await counts;
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       {header}

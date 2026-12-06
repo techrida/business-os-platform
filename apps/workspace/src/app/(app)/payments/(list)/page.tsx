@@ -118,7 +118,7 @@ export default async function PaymentsPage({
   const filter: PaymentPageFilter = { status: multi.status, method: multi.method, q };
   const here = hrefWith('/payments', raw, { page: state.page > 1 ? state.page : undefined });
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   let items: PaymentListItem[] | null = null;
   let total = 0;
@@ -160,6 +160,7 @@ export default async function PaymentsPage({
   );
   const clearHref = clearFiltersHref('/payments', raw, LIST);
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <PageHeader

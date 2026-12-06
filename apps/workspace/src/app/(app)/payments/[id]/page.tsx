@@ -276,7 +276,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
   const { id } = await params;
   const here = `/payments/${id}`;
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   if (!UUID.test(id)) {
     return (
@@ -367,6 +367,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
   const hasActions = actions.verify || actions.reject || actions.reverse;
   const customerName = customer?.legalName ?? 'Customer details unavailable';
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <FocusOnArrival />

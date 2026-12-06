@@ -237,7 +237,7 @@ export default async function PurchaseRequestPage({
   const { id } = await params;
   if (!isGuid(id)) notFound();
   const session = await requireStaffSession(`/procurement/requests/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const sp = await searchParams;
   const self = `/procurement/requests/${encodeURIComponent(id)}`;
 
@@ -292,6 +292,7 @@ export default async function PurchaseRequestPage({
   const showFx = pr.currency !== 'NPR' && pr.estimatedTotalNpr !== null;
   const label = pr.number ?? 'Draft purchase request';
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={layout.detail}>
       <div className={layout.detailHeader}>

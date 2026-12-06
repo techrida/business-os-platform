@@ -258,7 +258,7 @@ function AgingTable({
 
 export default async function ReceivablesAgingPage() {
   const session = await requireStaffSession(HERE);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   // A person without ar.read is told so without the page fetching anything for them.
   // The live grants decide (Settings > Access), not the role defaults.
@@ -292,6 +292,7 @@ export default async function ReceivablesAgingPage() {
 
   const empty = report.rows.length === 0 && report.totals.length === 0;
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <PageHeader
