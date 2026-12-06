@@ -13,7 +13,13 @@ export const A11Y_SKIP_PREFIXES: readonly string[] = ['/api/', '/auth/', '/dev/'
 export type A11yImpact = 'critical' | 'serious' | 'moderate' | 'minor' | 'unknown';
 
 /** Worst first. The order of the summary counts and of the rows of one route. */
-export const A11Y_IMPACT_ORDER: readonly A11yImpact[] = ['critical', 'serious', 'moderate', 'minor', 'unknown'];
+export const A11Y_IMPACT_ORDER: readonly A11yImpact[] = [
+  'critical',
+  'serious',
+  'moderate',
+  'minor',
+  'unknown',
+];
 
 export interface A11yFinding {
   route: string;
@@ -54,7 +60,10 @@ export async function scanPage(page: Page, route: string): Promise<A11yFinding[]
  * Opens the route, waits until the page frame has finished loading, then scans it. Never throws.
  * `tabHrefs`: the raw `href` of every link inside a `<nav>` of the page body (hub tabs, `TabNav`).
  */
-export async function sweepRoute(page: Page, route: string): Promise<{ findings: A11yFinding[]; tabHrefs: string[] }> {
+export async function sweepRoute(
+  page: Page,
+  route: string,
+): Promise<{ findings: A11yFinding[]; tabHrefs: string[] }> {
   try {
     await page.goto(route);
     await page
@@ -124,8 +133,13 @@ function cell(text: string): string {
 }
 
 /** The findings table: one row per finding, and one `none` row for each route with no finding. */
-export function findingsMarkdown(routes: readonly string[], findings: readonly A11yFinding[]): string {
-  const counts = A11Y_IMPACT_ORDER.map((impact) => `${impact} ${findings.filter((f) => f.impact === impact).length}`);
+export function findingsMarkdown(
+  routes: readonly string[],
+  findings: readonly A11yFinding[],
+): string {
+  const counts = A11Y_IMPACT_ORDER.map(
+    (impact) => `${impact} ${findings.filter((f) => f.impact === impact).length}`,
+  );
   const lines = [
     '# Accessibility sweep (report only)',
     '',

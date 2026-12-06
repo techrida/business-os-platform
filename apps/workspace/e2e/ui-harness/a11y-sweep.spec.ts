@@ -32,17 +32,31 @@ test("a11y sweep: the dev menu and Next's overlay are not scanned, and a broken 
   page,
 }) => {
   await page.setContent(
-    fixture('', `<div data-marker="BOS_DEV_MENU"><img src="${GIF}"><button type="button"></button></div>`),
+    fixture(
+      '',
+      `<div data-marker="BOS_DEV_MENU"><img src="${GIF}"><button type="button"></button></div>`,
+    ),
   );
   expect(await scanPage(page, '/fixture')).toEqual([]);
 
   const broken = await sweepRoute(page, 'http://127.0.0.1:9/nothing');
   expect(broken.tabHrefs).toEqual([]);
   expect(broken.findings).toHaveLength(1);
-  expect(broken.findings[0]).toMatchObject({ rule: 'page-did-not-load', impact: 'unknown', nodes: 0 });
+  expect(broken.findings[0]).toMatchObject({
+    rule: 'page-did-not-load',
+    impact: 'unknown',
+    nodes: 0,
+  });
 
   expect(normalizeRoute('/invoices?page=2#top')).toBe('/invoices');
-  for (const href of ['//evil.test/x', 'https://x.test/', '/api/x', '/auth/logout', '/dev/personas', '/settings/audit/export']) {
+  for (const href of [
+    '//evil.test/x',
+    'https://x.test/',
+    '/api/x',
+    '/auth/logout',
+    '/dev/personas',
+    '/settings/audit/export',
+  ]) {
     expect(normalizeRoute(href), href).toBeNull();
   }
 });
@@ -60,14 +74,25 @@ test('a11y sweep: the findings table has a row for every route, clean ones too',
         nodes: 2,
         firstTarget: 'img',
       },
-      { route: '/b', rule: 'x|y', impact: 'minor', help: 'Pipe | test', helpUrl: '', nodes: 1, firstTarget: '' },
+      {
+        route: '/b',
+        rule: 'x|y',
+        impact: 'minor',
+        help: 'Pipe | test',
+        helpUrl: '',
+        nodes: 1,
+        firstTarget: '',
+      },
     ],
   );
   const lines = markdown.split('\n');
 
-  expect(lines).toContain('Routes scanned: 2. Findings: 2 (critical 1, serious 0, moderate 0, minor 1, unknown 0).');
+  expect(lines).toContain(
+    'Routes scanned: 2. Findings: 2 (critical 1, serious 0, moderate 0, minor 1, unknown 0).',
+  );
   expect(lines).toContain('| /a | none | - | 0 | - | - |');
-  const imageAlt = '| /b | image-alt | critical | 2 | `img` | [Images must have alternate text](https://example.test/image-alt) |';
+  const imageAlt =
+    '| /b | image-alt | critical | 2 | `img` | [Images must have alternate text](https://example.test/image-alt) |';
   const pipe = '| /b | x\\|y | minor | 1 | - | Pipe \\| test |';
   expect(lines).toContain(imageAlt);
   expect(lines).toContain(pipe);
