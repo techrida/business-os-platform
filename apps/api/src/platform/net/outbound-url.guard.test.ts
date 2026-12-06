@@ -43,4 +43,13 @@ describe('resolvePublicHttpsUrl', () => {
   ])('refuses an address that is private, loopback, link-local or reserved (%s)', async (url) => {
     await expect(resolvePublicHttpsUrl(url, neverLookup())).rejects.toThrow(NON_PUBLIC);
   });
+
+  it('accepts a public address without a lookup', async () => {
+    const lookup = neverLookup();
+    await expect(resolvePublicHttpsUrl('https://93.184.216.34/hook', lookup)).resolves.toEqual({
+      hostname: '93.184.216.34',
+      address: '93.184.216.34',
+    });
+    expect(lookup).not.toHaveBeenCalled();
+  });
 });
