@@ -11,6 +11,7 @@ import {
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
   DecimalString,
   MemoTemplateSnapshotSchema,
+  stepWithoutApproverWarning,
   WorkflowSpecSchema,
   type ApprovalActionBody,
   type ApprovalContext,
@@ -21,6 +22,7 @@ import {
   type RoutePlan,
   type StepKind,
   type StepSpec,
+  type WorkflowSaveWarning,
   type WorkflowSpec,
 } from '@bos/contracts';
 import {
@@ -336,6 +338,56 @@ export class ApprovalsService {
     // each is blocked, not the people. No resource is passed, so only the permission itself counts.
     if (can(this.caller.current().principal, 'approvals.requests.act').allowed) return plan;
     return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })) };
+  }
+
+  /** POST /v1/approvals/preview: the plan of the published version, or of `version` when given, with its warnings. */
+  async previewRoute(
+    scope: TxScope,
+    input: {
+      documentType: string;
+      facts: Record<string, unknown>;
+      sodUserIds: string[];
+      version?: number | undefined;
+    },
+  ): Promise<RoutePlan> {
+    const principal = this.caller.current().principal;
+    const spec =
+      input.version === undefined
+        ? (await this.publishedSpec(this.db, scope, input.documentType)).spec
+        : await this.versionSpec(this.db, scope, input.documentType, input.version, principal);
+    const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, input.facts));
+    const plan = this.plan(spec, input.facts, data, input.sodUserIds);
+    const placed = placeSteps(spec, input.facts);
+    // Before the people are hidden from a reader below: an emptied list would look like nobody.
+    const warnings = plan.steps
+      .filter((s) => s.eligibleUserIds.length === 0)
+      .map((s) => stepWithoutApproverWarning(placed[s.seq - 1]!.spec.id));
+    if (can(principal, 'approvals.requests.act').allowed) return { ...plan, warnings };
+    return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })), warnings };
+  }
+
+  /** Save-time check: the role, group and user steps of `spec` that nobody can approve right now. */
+  async specWarnings(q: Q, scope: TxScope, spec: WorkflowSpec): Promise<WorkflowSaveWarning[]> {
+    // The write schema accepts any text as a user step's user; one that is not a uuid names nobody, and is kept out
+    // of the user lookup, whose uuid column would refuse it and fail the whole save.
+    const notAUser = (s: StepSpec) =>
+      s.kind === 'user' && s.user !== undefined && !UUID_TEXT.test(s.user);
+    const data = await this.loadDirectory(q, scope, {
+      ...spec,
+      steps: spec.steps.filter((s) => !notAUser(s)),
+      rules: spec.rules.filter((r) => !notAUser(r.add)),
+    });
+    // No SoD list: nobody is the requester at save time.
+    const dir = this.directory(data, this.clock(), spec.documentType);
+    const warnings: WorkflowSaveWarning[] = [];
+    for (const s of [...spec.steps, ...spec.rules.map((r) => r.add)]) {
+      // Each request names these approvers, so only the preview with facts can judge them.
+      if (s.kind === 'department_head' || s.kind === 'fact_user') continue;
+      if (notAUser(s) || dir.direct(s).length === 0) {
+        warnings.push(stepWithoutApproverWarning(s.id));
+      }
+    }
+    return warnings;
   }
 
   /**
@@ -2426,6 +2478,47 @@ export class ApprovalsService {
       versionId: row.versionId,
       spec: WorkflowSpecSchema.parse(row.spec),
     };
+  }
+
+  private async versionSpec(
+    q: Q,
+    scope: TxScope,
+    documentType: string,
+    version: number,
+    principal: Principal,
+  ): Promise<WorkflowSpec> {
+    const [row] = await q
+      .select({ spec: workflowVersions.spec, status: workflowVersions.status })
+      .from(workflowDefinitions)
+      .innerJoin(workflowVersions, eq(workflowVersions.definitionId, workflowDefinitions.id))
+      .where(
+        and(
+          eq(workflowDefinitions.tenantId, scope.tenantId),
+          eq(workflowDefinitions.organizationId, scope.organizationId),
+          eq(workflowDefinitions.documentType, documentType),
+          eq(workflowVersions.tenantId, scope.tenantId),
+          eq(workflowVersions.organizationId, scope.organizationId),
+          eq(workflowVersions.version, version),
+        ),
+      );
+    if (row === undefined) {
+      throw new NotFoundException(
+        `Version ${version} of the workflow for "${documentType}" was not found`,
+      );
+    }
+    if (row.status === 'retired') {
+      throw new ConflictException(
+        `Version ${version} of the workflow for "${documentType}" is retired`,
+      );
+    }
+    if (row.status === 'draft' && !can(principal, 'approvals.definitions.read').allowed) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        reason: 'no_permission',
+        message: 'You cannot preview a draft workflow version',
+      });
+    }
+    return WorkflowSpecSchema.parse(row.spec);
   }
 
   private async lockRequest(
