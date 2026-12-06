@@ -252,3 +252,15 @@ describe('tenancy, audit and row-level security checks find nothing', () => {
     expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
 });
+describe('a live serial number is unique per item ignoring case', () => {
+  it('a live serial number is unique per item ignoring case', async () => {
+    const w = await newWorld();
+    await insertUnit(w, { item: w.lap, serialNo: 'ABC-1' });
+    await expect(insertUnit(w, { item: w.lap, serialNo: 'abc-1' })).rejects.toMatchObject(
+      refused('23505', 'stock_serials_tenant_org_item_serial_unique'),
+    );
+    await expect(insertUnit(w, { item: w.other, serialNo: 'ABC-1' })).resolves.toMatch(
+      /^[0-9a-f-]{36}$/,
+    );
+  });
+});
