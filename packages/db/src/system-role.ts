@@ -73,6 +73,20 @@ export async function probeSystemRole(
 }
 
 async function checkSelectGrants(system: Queryable, failures: Failure[]): Promise<void> {
+  // Without USAGE every lookup below fails with 42501 (a fresh volume before provision-system-role.sh).
+  const schema = await system.query<{ usage: boolean | null }>(
+    `SELECT CASE WHEN to_regnamespace('app') IS NULL THEN NULL
+                 ELSE has_schema_privilege(current_user, 'app', 'USAGE') END AS usage`,
+  );
+  const usage = schema.rows[0]?.usage;
+  if (usage === null || usage === undefined) {
+    failures.push({ check: 'select_grants', detail: 'schema app does not exist' });
+    return;
+  }
+  if (!usage) {
+    failures.push({ check: 'select_grants', detail: 'schema app: USAGE is missing' });
+    return;
+  }
   for (const name of SYSTEM_ROLE_SELECT_TABLES) {
     const { rows } = await system.query<{ present: boolean; granted: boolean }>(
       `SELECT to_regclass($1) IS NOT NULL AS present,
