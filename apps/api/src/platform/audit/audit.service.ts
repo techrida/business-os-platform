@@ -14,6 +14,7 @@ import { sql } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { READ_ONLY, systemActor, type TxScope, withTx } from '../db/tx';
+import { loadApprovalDocumentTypes } from './people-audit-approvals';
 import type { ApprovalDocumentTypes } from './people-redaction';
 
 export interface AuditRecordInput {
@@ -158,8 +159,12 @@ export class AuditService {
    * both read in one READ_ONLY transaction (P7, H01; R-13, R3B-A05). The lookup runs no query for a page without
    * approval-linked rows. GET v1/audit filters with both.
    */
-  listWithApprovalTypes(_scope: TxScope, _q: AuditListQuery): Promise<AuditListRead> {
-    return Promise.reject(new Error('not implemented'));
+  listWithApprovalTypes(scope: TxScope, q: AuditListQuery): Promise<AuditListRead> {
+    return this.read(scope, async (tx) => {
+      const items =
+        q.order === 'desc' ? await this.listNewestFirst(tx, scope, q) : await this.readPage(tx, scope, q);
+      return { items, approvalTypes: await loadApprovalDocumentTypes(tx, scope, items) };
+    });
   }
 
   /** Every read of this service that is not given a transaction and must see one (R-07): READ_ONLY, no tenant lock. */

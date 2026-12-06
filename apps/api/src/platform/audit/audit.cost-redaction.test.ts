@@ -98,7 +98,16 @@ const requestAfter = {
 };
 const memoAfter = { id: id(80), document_type: 'memo', snapshot: { marginPct: 'not a quotation' } };
 
-const fakeAudit = { list: vi.fn(), verifyChain: vi.fn() };
+const list = vi.fn();
+/** GET v1/audit reads through listWithApprovalTypes (P7, H01; R-13); it wraps `list`, so the tests keep stubbing `list`. */
+const fakeAudit = {
+  list,
+  listWithApprovalTypes: async (scope: unknown, q: unknown) => ({
+    items: (await list(scope, q)) as unknown,
+    approvalTypes: new Map<string, string>(),
+  }),
+  verifyChain: vi.fn(),
+};
 let controller: AuditController;
 
 function page() {
