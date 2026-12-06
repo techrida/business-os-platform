@@ -95,7 +95,7 @@ const shared = fakeStore();
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
   db = drizzle({ client: appPool });
   tenants = new TenantRunner(db);
 }, 120_000);

@@ -1,0 +1,141 @@
+# Unit check for pull requests into the P7 train branch (kuu/p7-train).
+#
+# One job on one standard runner, so many open unit pull requests leave room for a checkpoint's ci, qa and codeql runs
+# under the organization's 20-job limit. It checks what the pull request changed: format, whole-repo typecheck, ESLint
+# on the changed files, the vitest tests related to the changed files, the repo-wide guard tests, the node tools tests,
+# gitleaks, and the database tests when packages/db changed. Whole-package suites, CodeQL, QA, builds and docker stay
+# in the checkpoint pull request into kuu/release-p7.
+#
+# GitHub runs a pull_request workflow on the merge of the pull request into its base, so a pull request that conflicts
+# with the train gets no run until the conflict is fixed. Actions are pinned to the same commit SHAs as ci.yml.
+name: unit-check
+
+on:
+  pull_request:
+    branches: [kuu/p7-train]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run.
+concurrency:
+  group: unit-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CI: 'true'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  unit-check:
+    name: unit check
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # gitleaks scans the full history, and the changed-file list diffs the merge against its first parent.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # HEAD is the merge commit; its first parent is the train as GitHub merged it.
+      - name: List changed files
+        id: changed
+        run: |
+          git diff --name-only --diff-filter=ACMR HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          echo "Changed files:"; cat "$RUNNER_TEMP/changed.txt"
+          if grep -q '^packages/db/' "$RUNNER_TEMP/changed.txt"; then
+            echo "db=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "db=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install (lockfile must match every package.json)
+        run: pnpm install --frozen-lockfile
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: migration blocks (pin check)
+        env:
+          BRANCH: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node tools/pin-migrations.mjs --check
+          node tools/check-migration-blocks.mjs --branch "$BRANCH" --base "$BASE_SHA" --head "$HEAD_SHA"
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # No file arguments would make ESLint lint the whole repo, so an empty list skips the step.
+      - name: Lint changed files (zero warnings allowed)
+        run: |
+          mapfile -t files < <(grep -E '\.(c|m)?(j|t)sx?$' "$RUNNER_TEMP/changed.txt" || true)
+          if [ "${#files[@]}" -eq 0 ]; then echo "No changed JavaScript or TypeScript files."; exit 0; fi
+          node --max-old-space-size=10240 node_modules/eslint/bin/eslint.js --max-warnings 0 --no-warn-ignored -- "${files[@]}"
+
+      # Each package runs only the tests that import its own changed files. Called without --coverage: the coverage
+      # thresholds of locale, money-rules and pm-core apply to their whole suite. packages/db runs in the next step.
+      - name: Tests related to the changed files
+        run: |
+          status=0
+          for dir in apps/* packages/*; do
+            [ -f "$dir/vitest.config.ts" ] && [ "$dir" != packages/db ] || continue
+            mapfile -t files < <(grep -E "^$dir/.*\.(c|m)?(j|t)sx?$" "$RUNNER_TEMP/changed.txt" || true)
+            [ "${#files[@]}" -gt 0 ] || continue
+            echo "== $dir: ${#files[@]} changed files"
+            (cd "$dir" && pnpm exec vitest related --run --passWithNoTests "${files[@]/#/$GITHUB_WORKSPACE/}") || status=1
+          done
+          exit "$status"
+
+      - name: Database tests (packages/db changed)
+        if: ${{ steps.changed.outputs.db == 'true' }}
+        run: pnpm --filter @bos/db test
+
+      # These scan the whole workspace app, so related-file selection never picks them.
+      - name: Workspace guard tests
+        run: >-
+          pnpm --filter @bos/workspace exec vitest run
+          src/test/forms-no-validate.test.ts
+          src/components/ui/form-rules.test.ts
+          src/components/ui/tooltip-disabled-child.test.ts
+          src/lint/
+
+      - name: API guard tests
+        run: >-
+          pnpm --filter @bos/api exec vitest run
+          src/platform/db/get-transactions.test.ts
+          src/platform/db/processor-tenancy.test.ts
+
+      - name: Container images are pinned by digest
+        run: node infra/scripts/check-image-pins.mjs
+
+      - name: Public-repo check
+        run: node --test "tools/*.test.mjs" "tools/policy/*.test.mjs" "tools/release/*.test.mjs" "infra/*.test.mjs" "infra/scripts/*.test.mjs" ".github/qa/*.test.mjs" "perf/k6/*.test.mjs" && node tools/check-public-repo.mjs
+
+      # Same pinned binary and config as ci.yml's secrets job.
+      - name: Install gitleaks 8.30.1 (sha256-pinned)
+        run: |
+          set -euo pipefail
+          curl -sSfL --retry 3 -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gitleaks"
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/gitleaks" gitleaks
+          rm gitleaks.tar.gz
+
+      - name: Secrets scan (gitleaks, full history)
+        run: >-
+          "$RUNNER_TEMP/gitleaks/gitleaks" git --log-opts=HEAD
+          --config .gitleaks.toml --redact --exit-code 1 --no-banner .

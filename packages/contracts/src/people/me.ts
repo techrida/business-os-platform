@@ -1,7 +1,7 @@
 // The caller's own employee record and the "My work" tiles (P7 unit H02; H10 adds the team block, H03 the line manager).
 import { z } from 'zod';
 
-import { peopleId } from './common.js';
+import { EmployeeRefDtoSchema, peopleId } from './common.js';
 import { EmployeeBankAccountDtoSchema, EmployeeDtoSchema } from './employees.js';
 import { LineManagerDtoSchema } from './structure.js';
 
@@ -36,10 +36,15 @@ export const MyWorkTileDtoSchema = z.strictObject({
 });
 export type MyWorkTileDto = z.infer<typeof MyWorkTileDtoSchema>;
 
+export const MyTeamDtoSchema = z.strictObject({
+  awayToday: z.array(z.strictObject({ employee: EmployeeRefDtoSchema, label: z.string() })),
+  approvalsWaiting: z.number().int().min(0),
+});
+export type MyTeamDto = z.infer<typeof MyTeamDtoSchema>;
+
 export const WorkSummaryDtoSchema = z.strictObject({
   employeeId: peopleId.nullable(),
   tiles: z.array(MyWorkTileDtoSchema),
-  /** Always null until unit H10 replaces this with `MyTeamDtoSchema.nullable()`. */
-  team: z.null(),
+  team: MyTeamDtoSchema.nullable(),
 });
 export type WorkSummaryDto = z.infer<typeof WorkSummaryDtoSchema>;

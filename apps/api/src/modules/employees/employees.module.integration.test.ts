@@ -42,6 +42,8 @@ import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
+import { ApprovalsModule } from '../approvals/approvals.module';
+import { ApprovalsService } from '../approvals/requests.service';
 import { WorkSummaryService } from '../me/work-summary.service';
 import { EmployeesCaller } from './employees.caller';
 import { EmployeesController } from './employees.controller';
@@ -155,11 +157,17 @@ beforeAll(async () => {
   @Module({ providers: [{ provide: NotifyService, useValue: {} }], exports: [NotifyService] })
   class TestNotifyModule {}
 
+  // WorkSummaryModule (H10) imports ApprovalsModule for the team block's inbox count; these routes never read it.
+  @Module({ providers: [{ provide: ApprovalsService, useValue: {} }], exports: [ApprovalsService] })
+  class TestApprovalsModule {}
+
   moduleRef = await Test.createTestingModule({ imports: [TestPlatformModule, EmployeesModule] })
     .overrideModule(AuthModule)
     .useModule(TestAuthModule)
     .overrideModule(NotifyModule)
     .useModule(TestNotifyModule)
+    .overrideModule(ApprovalsModule)
+    .useModule(TestApprovalsModule)
     .overrideProvider(EmployeesCaller)
     .useValue(caller)
     .compile();
