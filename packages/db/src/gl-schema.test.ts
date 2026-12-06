@@ -247,6 +247,7 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
     for (const name of [
       'gl_accounts_guard',
       'journals_period_guard',
+      'journals_source_match',
       'journal_lines_same_transaction',
       'journal_lines_account_match',
     ]) {

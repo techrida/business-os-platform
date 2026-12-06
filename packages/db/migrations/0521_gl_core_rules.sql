@@ -1,7 +1,9 @@
 -- 0521_gl_core_rules (P7 unit F03): the database rules on the ledger core tables of 0520. J1: a journal balances and
 -- has at least 2 lines, checked at commit. J2: journals and journal_lines are append-only. J3: a line is written in
 -- its journal's transaction. J4: no journal in a hard-closed period of live books. J5: a line's account is postable,
--- active and effective on the date. Also the guard on gl_accounts.
+-- active and effective on the date. Also the guard on gl_accounts. Review ruling R-77 added: a journal's total equals
+-- its debit sum (with J1), J4 checks the period against the accounting date, J3 compares transaction ids, J5 locks
+-- the account row, and a journal's source equals its posting event's.
 
 SET LOCAL lock_timeout = '5s';
 --> statement-breakpoint
@@ -96,6 +98,33 @@ REVOKE EXECUTE ON FUNCTION "app"."journals_period_guard"() FROM PUBLIC;
 --> statement-breakpoint
 CREATE TRIGGER "journals_period_guard" BEFORE INSERT ON "app"."journals"
 FOR EACH ROW EXECUTE FUNCTION "app"."journals_period_guard"();
+--> statement-breakpoint
+CREATE FUNCTION "app"."journals_source_match"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+DECLARE
+	v_source_type text;
+	v_source_id uuid;
+BEGIN
+	SELECT "source_type", "source_id" INTO v_source_type, v_source_id FROM "app"."posting_events"
+	 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
+	   AND "id" = NEW."posting_event_id";
+	IF NOT FOUND THEN
+		RETURN NEW;
+	END IF;
+	IF NEW."source_type" IS DISTINCT FROM v_source_type OR NEW."source_id" IS DISTINCT FROM v_source_id THEN
+		RAISE EXCEPTION 'journals: the source of journal % differs from its posting event %', NEW."id", NEW."posting_event_id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'journals_source_match_check';
+	END IF;
+	RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION "app"."journals_source_match"() FROM PUBLIC;
+--> statement-breakpoint
+CREATE TRIGGER "journals_source_match" BEFORE INSERT ON "app"."journals"
+FOR EACH ROW EXECUTE FUNCTION "app"."journals_source_match"();
 --> statement-breakpoint
 CREATE FUNCTION "app"."journals_has_lines"() RETURNS trigger
 LANGUAGE plpgsql
