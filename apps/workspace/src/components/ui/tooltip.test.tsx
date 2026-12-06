@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { act, createRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { click, mountForm as mountRaw } from '@/test/form-interactions';
@@ -253,4 +253,49 @@ it("a tooltip equal to the trigger's name opens but is not linked as its descrip
   });
   expect(visible()?.textContent).toContain('Export');
   expect(button.getAttribute('aria-describedby')).toBeNull();
+});
+
+it("a tooltip equal to the trigger's name still opens on hover and on keyboard focus", async () => {
+  const { unmount } = await mountRaw(
+    <Tooltip content="Remove a.pdf">
+      <button type="button" aria-label="Remove a.pdf">
+        x
+      </button>
+    </Tooltip>,
+  );
+  await hover(document.querySelector('button')!);
+  await act(() => vi.advanceTimersByTimeAsync(350));
+  expect(visible()?.textContent).toContain('Remove a.pdf');
+  await unmount();
+
+  await mountForm(
+    <Tooltip content="Remove a.pdf">
+      <button type="button" aria-label="Remove a.pdf">
+        x
+      </button>
+    </Tooltip>,
+  );
+  const button = document.querySelector('button')!;
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()?.textContent).toContain('Remove a.pdf');
+});
+
+it('a trigger whose tooltip equals its name keeps its own click handler and ref', async () => {
+  const onClick = vi.fn();
+  const ref = createRef<HTMLButtonElement>();
+  const { container } = await mountForm(
+    <Tooltip content="Remove a.pdf">
+      <button type="button" aria-label="Remove a.pdf" onClick={onClick} ref={ref}>
+        x
+      </button>
+    </Tooltip>,
+  );
+  const button = container.querySelector('button')!;
+  expect(ref.current).toBe(button);
+  await click(button);
+  expect(onClick).toHaveBeenCalledTimes(1);
 });
