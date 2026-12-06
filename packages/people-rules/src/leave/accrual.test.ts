@@ -85,4 +85,21 @@ describe('leave accrual', () => {
     expect(carryForward(-100, 500)).toEqual({ carry: 0, expire: 0 });
     expect(carryForward(1200, 0)).toEqual({ carry: 0, expire: 1200 });
   });
+
+  it('carried days expire unless used first', () => {
+    const fakeMonthOf = (day: string) => {
+      if (day !== '2026-07-17') throw new Error(`unexpected day ${day}`);
+      return { bsYear: 2083, bsMonth: 4 };
+    };
+    const fakeMonthStart = (bsYear: number, bsMonth: number) => {
+      if (bsYear !== 2083 || bsMonth !== 7)
+        throw new Error(`unexpected month ${bsYear}-${bsMonth}`);
+      return '2026-10-18';
+    };
+    expect(carryExpiryDay('2026-07-17', 3, fakeMonthStart, fakeMonthOf)).toBe('2026-10-18');
+    expect(carryExpiryDay('2026-07-17', null, fakeMonthStart, fakeMonthOf)).toBeNull();
+    expect(carriedDaysToExpire(500, 200, 900)).toBe(300);
+    expect(carriedDaysToExpire(500, 600, 900)).toBe(0);
+    expect(carriedDaysToExpire(500, 0, 300)).toBe(300);
+  });
 });
