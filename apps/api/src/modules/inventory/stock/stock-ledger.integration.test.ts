@@ -389,3 +389,41 @@ describe('move', () => {
     expect(await failure(issue(item, '2'))).toMatchObject({ status: 409, code: 'stock_insufficient' });
   });
 });
+
+describe('reservations', () => {
+  it('reserve lowers availability, release frees it, and a dispatch from the reservation releases it', async () => {
+    const item = await newItem();
+    await receive(item, '5', '500.00');
+    const source = { sourceType: 'delivery_order' as const, sourceId: randomUUID() };
+    const L1 = randomUUID();
+    const reserve = (quantity: string) =>
+      run((tx) =>
+        service.reserve(tx, scopeA, userActor(), source, [
+          { sourceLineId: L1, itemId: item, place: places.main, quantity },
+        ]),
+      );
+    const openRows = () =>
+      run(async (tx) => {
+        const { rows } = await tx.execute<{ n: string }>(
+          sql`SELECT count(*)::text AS n FROM app.stock_reservations
+              WHERE source_line_id = ${L1} AND released_at IS NULL`,
+        );
+        return Number(rows[0]?.n);
+      });
+    await reserve('3');
+    expect(await failure(issue(item, '3'))).toMatchObject({ status: 409, code: 'stock_insufficient' });
+    await reserve('3');
+    expect(await openRows()).toBe(1);
+    expect(await failure(reserve('2'))).toMatchObject({ status: 409, code: 'conflict' });
+    await run((tx) => service.release(tx, scopeA, userActor(), source, [{ sourceLineId: L1 }]));
+    expect((await balance(item, places.main))?.reserved).toBe('0.0000');
+    await reserve('3');
+    await run((tx) =>
+      service.postOut(tx, scopeA, userActor(), { ...doc('delivery_order'), sourceId: source.sourceId }, [
+        { sourceLineId: L1, movementType: 'delivery', itemId: item, place: places.main, quantity: '3', fromReservation: true },
+      ]),
+    );
+    expect(await openRows()).toBe(0);
+    expect(await balance(item, places.main)).toEqual({ quantity: '2.0000', reserved: '0.0000' });
+  });
+});
