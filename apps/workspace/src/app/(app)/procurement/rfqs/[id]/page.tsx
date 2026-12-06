@@ -23,8 +23,8 @@ import { humanizeKey } from '@/lib/kernel-ui';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
 import { qtyText } from '../../orders/_lib/model';
-import { ApprovalActions } from '../../approval-actions';
-import { ApprovalTimeline } from '../../approval-timeline';
+import { ApprovalActions } from '@/components/ui/approval/approval-actions';
+import { ApprovalTimeline } from '@/components/ui/approval/approval-timeline';
 import layout from '../../procurement.module.css';
 import styles from '../../requests/requests.module.css';
 import {

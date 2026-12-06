@@ -24,8 +24,8 @@ import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
-import { ApprovalActions } from '../../approval-actions';
-import { ApprovalTimeline } from '../../approval-timeline';
+import { ApprovalActions } from '@/components/ui/approval/approval-actions';
+import { ApprovalTimeline } from '@/components/ui/approval/approval-timeline';
 import { PO_STATUS_LABEL, qtyText } from '../../orders/_lib/model';
 import layout from '../../procurement.module.css';
 import { CancelForm, SubmitForm } from '../_components/command-forms';
