@@ -71,8 +71,11 @@ export function claimTotpWindow(secret: string, window: number): boolean {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
     throw error;
   }
-  writeSync(fd, `${window}\n`);
-  closeSync(fd);
+  try {
+    writeSync(fd, `${window}\n`);
+  } finally {
+    closeSync(fd);
+  }
   for (const name of readdirSync(dir)) {
     if (!name.startsWith(`${hash}-`) || !name.endsWith('.txt')) continue;
     const claimed = Number.parseInt(name.slice(hash.length + 1, -'.txt'.length), 10);
