@@ -632,6 +632,7 @@ async function writeRefreshed(
   expectedRaw: string,
   updated: StoredSession,
   now: number,
+  started: number,
 ): Promise<StoredSession | null> {
   let expected = expectedRaw;
   let next = updated;
@@ -645,7 +646,14 @@ async function writeRefreshed(
   };
   for (let attempt = 0; attempt < REFRESH_WRITE_ATTEMPTS; attempt++) {
     if ((await casWrite()) === 'OK') return next;
-    const currentRaw = await client.get(sessionKey(id));
+    let currentRaw: string | null;
+    try {
+      currentRaw = await client.get(sessionKey(id));
+    } catch (err) {
+      // The record changed under us, perhaps by a logout, so the earlier read no longer proves the session valid.
+      logStoreFailure('read', 'unavailable', started, err);
+      throw new SessionUnavailableError();
+    }
     if (currentRaw === null) return null;
     const current = unseal(id, currentRaw);
     if (!current || isExpired(current, now)) return null;
@@ -723,7 +731,7 @@ async function refreshUnderLock(
       lastSeenAt: slide ? now : latest.lastSeenAt,
     });
     // `latest` was parsed from latestRaw, so it is not null here.
-    return await writeRefreshed(client, id, latestRaw as string, updated, now);
+    return await writeRefreshed(client, id, latestRaw as string, updated, now, started);
   } finally {
     // Best effort: the lock expires by itself after REFRESH_LOCK_MS, and a failed unlock must not
     // turn a stored refresh into an error.
