@@ -248,3 +248,23 @@ describe('GET /v1/audit: actorId, action and an opaque cursor', () => {
     expect(fakeAudit.page).not.toHaveBeenCalled();
   });
 });
+
+describe('GET /v1/audit/events/:id: 400 for a bad id, 404 when missing or withheld', () => {
+  it.each(['abc', '1'.repeat(19)])('answers 400 for %j, before touching the service', async (id) => {
+    await expect(controller.event(id)).rejects.toBeInstanceOf(BadRequestException);
+    expect(fakeAudit.getEvent).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the event is missing or withheld, and returns a visible one', async () => {
+    fakeAudit.getEvent.mockResolvedValue(null);
+    await expect(controller.event('7')).rejects.toBeInstanceOf(NotFoundException);
+    expect(fakeAudit.getEvent).toHaveBeenCalledWith(caller, '7');
+
+    fakeAudit.getEvent.mockResolvedValue({ event: event(PEOPLE_TYPE), approvalTypes: new Map() });
+    await expect(controller.event('7')).rejects.toBeInstanceOf(NotFoundException);
+
+    const memo = event('memo');
+    fakeAudit.getEvent.mockResolvedValue({ event: memo, approvalTypes: new Map() });
+    await expect(controller.event('7')).resolves.toEqual(memo);
+  });
+});
