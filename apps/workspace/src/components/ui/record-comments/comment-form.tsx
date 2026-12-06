@@ -135,7 +135,7 @@ export function CommentForm(props: CommentFormProps) {
             `/api/comments/${encodeURIComponent(r.commentId)}/files`,
             file,
             {
-              'content-type': file.type || guessMime(file.name),
+              'content-type': guessMime(file.name, file.type),
               'x-file-name': encodeURIComponent(file.name),
             },
             () => {},
