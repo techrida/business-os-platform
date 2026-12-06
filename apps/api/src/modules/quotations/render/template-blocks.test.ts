@@ -108,4 +108,21 @@ describe('renderTemplateBlocks', () => {
     expect(block?.html).not.toContain('<script>');
     expect(block?.html).not.toContain('<p>Install</p>');
   });
+
+  it('hidden, empty and fixed blocks print nothing', () => {
+    const blocks = renderTemplateBlocks(
+      withBlocks([
+        { key: 'scope', title: 'Scope', body: '{{quotation.scope}}', shown: false },
+        { key: 'exclusions', title: 'Exclusions', body: '{{quotation.exclusions}}', shown: true },
+        { key: 'line_table', title: 'Items', body: '', shown: true },
+        { key: 'totals', title: 'Totals', body: '', shown: true },
+        { key: 'signature', title: 'Signature', body: '', shown: true },
+        { key: 'intro', title: '', body: 'Dear {{contact.name}},', shown: true },
+      ]),
+      { 'quotation.scope': 'Install', 'quotation.exclusions': '', 'contact.name': 'Sita Rai' },
+    );
+    expect(blocks.map((b) => b.key)).toEqual(['intro']);
+    expect(blocks[0]?.html).toMatch(/^<section class="block"><div class="rich">/);
+    expect(blocks[0]?.html).toContain('Dear Sita Rai,');
+  });
 });
