@@ -34,7 +34,7 @@ import { HttpException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -80,7 +80,7 @@ const NOW = new Date('2026-11-09T06:00:00Z');
 
 const PDF = () => Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
 
-/** The eight keys of the portal whitelist, sorted. */
+/** The nine keys of the portal whitelist, sorted. */
 const WHITELIST = [
   'amount',
   'bankReference',
@@ -89,6 +89,7 @@ const WHITELIST = [
   'method',
   'number',
   'receivedOn',
+  'rejectionReason',
   'status',
 ];
 
@@ -251,7 +252,8 @@ const submitAs = (p: Principal, body: unknown, key: string = randomUUID()) =>
   // async: a handler that throws before it returns a promise (the 400s) must still reject, as Nest turns it into a response.
   asCaller(p, async () => payments.submit(key, body));
 
-const listAs = (p: Principal) => asCaller(p, async () => payments.list());
+const listAs = (p: Principal, query: Record<string, string> = {}) =>
+  asCaller(p, async () => payments.list(query, { setHeader: vi.fn() } as unknown as Response));
 
 /** A payment the staff recorded for `party` (channel staff), seeded through a PaymentsService with a no-op authz. */
 async function seedStaffPayment(w: World, party: string, documentId: string, amount: string) {
