@@ -3134,4 +3134,16 @@ describe('X-W04 groups, delegations and eligible names', () => {
     now = at(3);
     expect((await plan()).blocked).toBe(true);
   });
+
+  it('G2 a member whose window ends cannot act on a request submitted inside it', async () => {
+    me = U.founder;
+    await admin.addMember(g.id, U.mgmt, { validFrom: null, validTo: at(1) });
+    now = T0;
+    const { requestId, status } = await submit({ documentType: 'xw04_doc' });
+    expect(status).toBe('pending');
+    now = at(2);
+    await expect(
+      act(U.mgmt, requestId, { action: 'approve', expectedVersion: 1 }),
+    ).rejects.toMatchObject({ status: 403, response: { reason: 'out_of_scope' } });
+  });
 });
