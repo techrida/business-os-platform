@@ -248,6 +248,14 @@ test("timing specs run only on gated runs: QA_TIMING is '1' exactly where the ti
   );
 });
 
+test('QA_TIMING is set once, at workflow level, so the shard lists and their check agree', () => {
+  const start = text.indexOf('\nenv:\n');
+  const end = text.indexOf('\njobs:');
+  assert.equal(text.split('QA_TIMING:').length - 1, 1);
+  const at = text.indexOf('QA_TIMING:');
+  assert.ok(start !== -1 && at > start && at < end);
+});
+
 test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
   const steps = text.split('      - uses: ./.github/actions/qa-fixtures\n').slice(1);
   assert.equal(steps.length, 2);
