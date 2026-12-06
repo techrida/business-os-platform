@@ -50,6 +50,7 @@ import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/supp
 import type { ApprovalEmailTemplate } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { DraftingService } from '../drafting/drafting.service';
+import { ReviseService } from '../drafting/revise.service';
 import {
   GOLDEN_ISSUE_DATE,
   seedQuotationFixture,
@@ -132,6 +133,7 @@ let approvals: ApprovalsService;
 let drafting: DraftingService;
 let submitter: QuotationSubmitService;
 let previews: QuotationPreviewService;
+let reviser: ReviseService;
 
 /** Real staff users of entity A, one per approver role, plus the admin who publishes the workflow. */
 const U = { acc: '', fin: '', mgmt: '', founder: '', admin: '' };
@@ -288,6 +290,16 @@ beforeAll(async () => {
     new QuotationSubmitStore(),
     caller,
     new SettingsService(db),
+    () => now,
+  );
+  reviser = new ReviseService(
+    db,
+    pricing,
+    new SettingsService(db),
+    approvals,
+    authz as unknown as AuthzService,
+    audit,
+    caller,
     () => now,
   );
   previews = new QuotationPreviewService(
@@ -547,6 +559,24 @@ describe('quotation approval: editors of a draft cannot approve it (US-129)', ()
     const [request] = await requestsOf(d.versionId);
     expect(await stepRolesOf(request!.id)).toEqual(['accountant', 'finance']);
     expect(await editorsOf(d.versionId)).toEqual([{ user_id: f.ownerUserId, edit_count: 2 }]);
+  });
+
+  it("E8 a revision's first editor is its reviser; the old version's editors are not carried over", async () => {
+    const d = await draft('50000.00');
+    await founderReprices(d);
+    await submit(d, (await versionRow(d.versionId)).version);
+    const [request] = await requestsOf(d.versionId);
+    await act(U.acc, 'accountant', request!.id, 'reject');
+
+    const revision = await reviser.revise(
+      d.quotationId,
+      { reason: 'Customer asked for a lower price', expectedVersion: (await versionRow(d.versionId)).version },
+      randomUUID(),
+    );
+    expect((await editorsOf(d.versionId)).map((r) => r.user_id).sort()).toEqual(
+      [f.ownerUserId, U.founder].sort(),
+    );
+    expect(await editorsOf(revision.id)).toEqual([{ user_id: f.ownerUserId, edit_count: 1 }]);
   });
 
   // Last in the file: it deactivates every other user of the tenant for its duration.
