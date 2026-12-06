@@ -9,6 +9,7 @@ import {
   EMPLOYEE_STATUS_MOVES,
   type EmployeeStatusMove,
   statusAfterExit,
+  displayNameOf,
 } from './employees.rules';
 
 /** The error `fn` throws, or undefined when it returns. */
@@ -59,5 +60,11 @@ describe('employees.rules', () => {
     expect(statusAfterExit('2026-12-01', '2026-12-02')).toBe('exited');
     expect(statusAfterExit('2026-12-02', '2026-12-02')).toBeNull();
     expect(statusAfterExit('2026-12-03', '2026-12-02')).toBeNull();
+  });
+
+  it('R3 the display name is the preferred name when set', () => {
+    expect(displayNameOf({ legalName: 'Anita Break', preferredName: 'Ani' })).toBe('Ani');
+    expect(displayNameOf({ legalName: 'Anita Break', preferredName: '  ' })).toBe('Anita Break');
+    expect(displayNameOf({ legalName: 'Anita Break', preferredName: null })).toBe('Anita Break');
   });
 });
