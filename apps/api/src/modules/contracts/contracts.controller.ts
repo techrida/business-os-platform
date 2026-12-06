@@ -6,6 +6,7 @@ import {
   type ContractDto,
   type ContractListItem,
   type ContractPdfRetryDto,
+  type Permission,
   CreateContractBodySchema,
   ListContractsQuerySchema,
   ReviseContractBodySchema,
@@ -49,11 +50,18 @@ export class ContractsController {
   ) {}
 
   /**
-   * The body of a write on an existing contract. A bad body is still a 400, but only after the contract is read in
-   * the caller's entity and scope, so a contract out of reach answers 404 whatever was sent (the cross-tenant rule).
+   * The body of a write on an existing contract. A bad body is still a 400, but only after the contract (and the
+   * version, when the route names one) is read in the caller's entity and the write's own scope, so a record out of
+   * reach answers 404 whatever was sent (the cross-tenant rule).
    */
-  private async bodyFor<T>(id: string, schema: z.ZodType<T>, body: unknown): Promise<T> {
-    if (!schema.safeParse(body).success) await this.contracts.detail(id);
+  private async bodyFor<T>(
+    target: { id: string; versionId?: string; action: Permission },
+    schema: z.ZodType<T>,
+    body: unknown,
+  ): Promise<T> {
+    if (!schema.safeParse(body).success) {
+      await this.contracts.assertInReach(target.id, target.versionId ?? null, target.action);
+    }
     return parseOr400(schema, body);
   }
 
@@ -104,7 +112,11 @@ export class ContractsController {
     return this.drafting.update(
       id,
       versionId,
-      await this.bodyFor(id, UpdateContractVersionBodySchema, body),
+      await this.bodyFor(
+        { id, versionId, action: 'contract.draft' },
+        UpdateContractVersionBodySchema,
+        body,
+      ),
       key,
     );
   }
@@ -123,7 +135,11 @@ export class ContractsController {
     return this.submitting.submit(
       id,
       versionId,
-      await this.bodyFor(id, SubmitContractVersionBodySchema, body),
+      await this.bodyFor(
+        { id, versionId, action: 'contract.submit' },
+        SubmitContractVersionBodySchema,
+        body,
+      ),
       key,
     );
   }
@@ -142,7 +158,11 @@ export class ContractsController {
     return this.drafting.discard(
       id,
       versionId,
-      await this.bodyFor(id, SubmitContractVersionBodySchema, body),
+      await this.bodyFor(
+        { id, versionId, action: 'contract.draft' },
+        SubmitContractVersionBodySchema,
+        body,
+      ),
       key,
     );
   }
@@ -156,7 +176,11 @@ export class ContractsController {
     @Body() body: unknown,
   ): Promise<ContractDto> {
     const key = requireIdempotencyKey(idempotencyKey);
-    return this.drafting.revise(id, await this.bodyFor(id, ReviseContractBodySchema, body), key);
+    return this.drafting.revise(
+      id,
+      await this.bodyFor({ id, action: 'contract.draft' }, ReviseContractBodySchema, body),
+      key,
+    );
   }
 
   /** 200 with the ContractDto, now terminated. 404; 409 `contract_not_active`, `conflict`. */
@@ -171,7 +195,7 @@ export class ContractsController {
     const key = requireIdempotencyKey(idempotencyKey);
     return this.contracts.terminate(
       id,
-      await this.bodyFor(id, TerminateContractBodySchema, body),
+      await this.bodyFor({ id, action: 'contract.terminate' }, TerminateContractBodySchema, body),
       key,
     );
   }

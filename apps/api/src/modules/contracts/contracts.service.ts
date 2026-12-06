@@ -393,6 +393,48 @@ export class ContractsService {
     return { contract, version };
   }
 
+  /**
+   * 404 unless the contract (and the version, when named) is in reach for `action`, as the write itself would read
+   * it. No lock: the controller asks this before answering a bad body with 400, so a contract out of reach is a 404
+   * whatever was sent.
+   */
+  async assertInReach(
+    contractId: string,
+    versionId: string | null,
+    action: Permission,
+  ): Promise<void> {
+    const { scope, actor, principal: p } = this.caller.current();
+    assertStaff(p);
+    await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [contract] = await tx
+          .select({ id: contracts.id })
+          .from(contracts)
+          .where(and(scopeWhereFor(p, contracts, action), eq(contracts.id, contractId)))
+          .limit(1);
+        if (contract === undefined) throw contractNotFound();
+        if (versionId === null) return;
+        const [version] = await tx
+          .select({ id: contractVersions.id })
+          .from(contractVersions)
+          .where(
+            and(
+              eq(contractVersions.tenantId, scope.tenantId),
+              eq(contractVersions.organizationId, scope.organizationId),
+              eq(contractVersions.contractId, contractId),
+              eq(contractVersions.id, versionId),
+            ),
+          )
+          .limit(1);
+        if (version === undefined) throw contractNotFound();
+      },
+      READ_ONLY,
+    );
+  }
+
   /** Ends an active contract early with a reason. */
   async terminate(
     contractId: string,
