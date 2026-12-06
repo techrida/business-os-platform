@@ -24,6 +24,7 @@ import {
   approvalSteps,
   createStaffUser,
   quotationVersions,
+  quotations,
   users,
 } from '@bos/db';
 import { ForbiddenException, HttpException } from '@nestjs/common';
@@ -564,8 +565,15 @@ describe('quotation approval: editors of a draft cannot approve it (US-129)', ()
       as(U.founder, 'founder');
       await submit(d, (await versionRow(d.versionId)).version);
       const [request] = await requestsOf(d.versionId);
-      expect(request!.sodUserIds).not.toContain(U.founder);
-      expect(request!.sodUserIds).toContain(f.ownerUserId);
+      // The Founder created the draft, so they are its owner, submitter and only editor; R-66 takes them off.
+      const [quotation] = await read((tx) =>
+        tx
+          .select({ ownerUserId: quotations.ownerUserId })
+          .from(quotations)
+          .where(eq(quotations.id, d.quotationId)),
+      );
+      expect(quotation!.ownerUserId).toBe(U.founder);
+      expect(request!.sodUserIds).toEqual([]);
       await act(U.founder, 'accountant', request!.id, 'approve');
     } finally {
       await read((tx) =>
