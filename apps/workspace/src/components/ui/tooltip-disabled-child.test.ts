@@ -23,13 +23,40 @@ function sourceFiles(dir: string): string[] {
   return files;
 }
 
-/** The first JSX opening tag inside each `<Tooltip ...>...</Tooltip>` block. */
+/**
+ * The end (index after `>`) of the JSX opening tag that starts at `start`. A `>` inside `{...}` (an arrow, a
+ * comparison) or inside a quoted attribute value does not end the tag. Linear, so no file can make it slow.
+ */
+function tagEnd(source: string, start: number): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = start + 1; i < source.length; i++) {
+    const c = source[i];
+    if (quote) {
+      if (c === quote && source[i - 1] !== '\\') quote = null;
+    } else if (c === '"' || c === "'" || c === '`') {
+      quote = c;
+    } else if (c === '{') {
+      depth++;
+    } else if (c === '}') {
+      depth--;
+    } else if (c === '>' && depth === 0) {
+      return i + 1;
+    }
+  }
+  return source.length;
+}
+
+/** The first JSX opening tag inside each `<Tooltip ...>` (one that is not self-closing). */
 function wrappedTags(source: string): string[] {
   const tags: string[] = [];
-  const block = /<Tooltip\b[^>]*>([\s\S]*?)<\/Tooltip>/g;
-  for (const match of source.matchAll(block)) {
-    const first = /<[A-Za-z][\w.]*(?:\s(?:[^>{]|\{[^}]*\})*)?\/?>/.exec(match[1]!);
-    if (first) tags.push(first[0]);
+  for (const match of source.matchAll(/<Tooltip[\s>]/g)) {
+    const openEnd = tagEnd(source, match.index);
+    if (source[openEnd - 2] === '/') continue;
+    const child = /<[A-Za-z]/g;
+    child.lastIndex = openEnd;
+    const first = child.exec(source);
+    if (first) tags.push(source.slice(first.index, tagEnd(source, first.index)));
   }
   return tags;
 }
