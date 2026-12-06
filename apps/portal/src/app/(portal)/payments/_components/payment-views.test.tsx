@@ -199,4 +199,14 @@ describe('PaymentsPage', () => {
     expect(html).toContain('href="/payments?page=2"');
     expect(listPortalPayments).not.toHaveBeenCalled();
   });
+
+  it('reads the whole list when a filter is set', async () => {
+    listPortalPayments.mockResolvedValue([row({ status: 'rejected' })]);
+    const html = renderToStaticMarkup(
+      await PaymentsPage({ searchParams: Promise.resolve({ status: 'rejected' }) }),
+    );
+    expect(listPortalPayments).toHaveBeenCalled();
+    expect(listPortalPaymentsPage).not.toHaveBeenCalled();
+    expect(html).not.toContain('Payment pages');
+  });
 });
