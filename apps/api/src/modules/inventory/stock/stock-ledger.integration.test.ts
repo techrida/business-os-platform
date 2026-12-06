@@ -341,3 +341,15 @@ describe('available stock', () => {
     expect(refused.message).toContain('3 available');
   });
 });
+
+describe('race', () => {
+  it('two issues for the last unit: one passes, one gets 409', async () => {
+    const item = await newItem();
+    await receive(item, '1', '100.00');
+    const results = await Promise.allSettled([issue(item, '1'), issue(item, '1')]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected');
+    expect(await failure(Promise.reject(rejected?.reason))).toMatchObject({ code: 'stock_insufficient' });
+    expect((await balance(item, places.main))?.quantity).toBe('0.0000');
+  });
+});
