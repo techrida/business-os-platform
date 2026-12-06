@@ -1,5 +1,6 @@
-import { ArAgingReportSchema, InvoiceSettlementSchema } from '@bos/contracts';
-import { describe, expect, it } from 'vitest';
+import { type AgingBucket, ArAgingReportSchema, InvoiceSettlementSchema } from '@bos/contracts';
+import { Dec } from '@bos/money-rules';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   agingReport,
@@ -7,6 +8,8 @@ import {
   daysOverdue,
   kathmanduDay,
   settlementRow,
+  type AgingItem,
+  type AgingPromise,
 } from './receivables.rules';
 
 describe('contractAgingBucket', () => {
@@ -315,4 +318,55 @@ describe('agingReport', () => {
       totals: [],
     });
   });
+});
+
+describe('aging groups', () => {
+  const a = '00000000-0000-4000-8000-0000000000aa';
+  const b = '00000000-0000-4000-8000-0000000000bb';
+  const p1 = '00000000-0000-4000-8000-0000000000c1';
+  const item = (
+    customerId: string,
+    openAmount: string,
+    over: Partial<AgingItem> = {},
+  ): AgingItem => ({
+    customerId,
+    customerName: customerId === a ? 'A' : 'B',
+    currency: 'NPR',
+    openAmount,
+    dueDate: '2026-11-01',
+    projectId: null,
+    projectName: null,
+    hasOpenHold: false,
+    ...over,
+  });
+  const promise = (
+    customerId: string,
+    status: 'open' | 'missed',
+    n: number,
+    over: Partial<AgingPromise> = {},
+  ): AgingPromise => ({
+    customerId,
+    currency: 'NPR',
+    projectId: null,
+    status,
+    promisedDate: '2026-11-05',
+    invoiceId: `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`,
+    invoiceNumber: `INV-2083/84-000${String(n).padStart(2, '0')}`,
+    ...over,
+  });
+  it('groups one customer by project with a No project row, and the project rows add up to the customer row', () => {
+    const rollout = { projectId: p1, projectName: 'Rollout' };
+    const items = [item(a, '100.00', rollout), item(a, '50.00', rollout), item(a, '30.00')];
+    const byProject = ArAgingReportSchema.parse(agingReport(items, '2026-11-09', [], 'project'));
+    expect(byProject.groupBy).toBe('project');
+    expect(byProject.rows.map((r) => [r.projectId, r.projectName, r.totalOpen])).toEqual([
+      [p1, 'Rollout', '150.00'],
+      [null, null, '30.00'],
+    ]);
+    const byCustomer = ArAgingReportSchema.parse(agingReport(items, '2026-11-09', [], 'customer'));
+    expect(byCustomer.rows.map((r) => [r.projectId, r.totalOpen])).toEqual([[null, '180.00']]);
+    const sum = byProject.rows.reduce((acc, r) => acc.plus(r.totalOpen), new Dec(0));
+    expect(sum.toFixed(2)).toBe(byCustomer.rows[0]?.totalOpen);
+  });
+  void promise;
 });
