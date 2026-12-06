@@ -81,6 +81,7 @@ let root: string;
 let scopeA: TxScope;
 let requests: PurchaseRequestsService;
 let service: PurchaseRequestAttachmentsService;
+let docs: DocumentsService;
 
 /** Real staff users of entity A. `req` and `other` raise requests, `head` heads `dept`, `proc` reads all. */
 const U = { req: '', other: '', head: '', mgmt: '', proc: '', admin: '' };
@@ -189,7 +190,7 @@ beforeAll(async () => {
   );
 
   root = await mkdtemp(join(tmpdir(), 'bos-pr-attachments-'));
-  const docs = new DocumentsService(
+  docs = new DocumentsService(
     db,
     new DiskStorageAdapter(root),
     new SignedLinks('pr-attachments-test-signing-key-0000000000', {
@@ -441,6 +442,26 @@ describe('changing and removing', () => {
         after: null,
       },
     ]);
+  });
+
+  it('an emergency draft edited into a normal one keeps its files, unmarked as evidence', async () => {
+    const prId = await emergencyDraft();
+    const documentId = await uploadedDoc(prId);
+    await link(prId, documentId, 'emergency_evidence');
+    await requests.update(prId, body({ isEmergency: false }), undefined, randomUUID());
+    expect((await service.list(prId)).map((f) => [f.documentId, f.kind])).toEqual([
+      [documentId, 'other'],
+    ]);
+  });
+
+  it('the generic document route cannot remove a linked file behind the request', async () => {
+    const prId = await draft();
+    const documentId = await uploadedDoc(prId);
+    await link(prId, documentId);
+    const refused = await httpErrorOf(docs.remove(documentId, { who: caller.current() }));
+    expect(refused.getStatus()).toBe(409);
+    expect(codeOf(refused)).toBe('conflict');
+    expect((await service.list(prId)).map((f) => f.documentId)).toEqual([documentId]);
   });
 });
 
