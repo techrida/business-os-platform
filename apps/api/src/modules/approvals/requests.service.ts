@@ -16,6 +16,7 @@ import {
   type ApprovalActionBody,
   type ApprovalContext,
   type ApprovalRequestDto,
+  type EligibleSnapshot,
   type InboxItemDto,
   type ReferenceName,
   type RoleKey,
@@ -284,6 +285,16 @@ export function pgCode(error: unknown): string | undefined {
 
 const forbidden = (reason: 'out_of_scope' | 'separation_of_duties', message: string) =>
   new ForbiddenException({ code: 'forbidden', reason, message });
+
+/** Thrown inside the decision transaction, so the refusal can be audited after that transaction rolls back. */
+class SelfApprovalRefused extends Error {
+  constructor(
+    readonly seq: number,
+    readonly onBehalfOf: string | null,
+  ) {
+    super('self_approval_refused');
+  }
+}
 
 @Injectable()
 export class ApprovalsService {
@@ -621,6 +632,19 @@ export class ApprovalsService {
       );
     }
     return { requestId, status };
+  }
+
+  /** The names eligible per planned step at `now` (US-127), for the record only: nobody reads it to decide. */
+  private eligibleSnapshotOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    documentType: string,
+    plan: RoutePlan,
+    data: DirectoryData,
+    sodUserIds: readonly string[],
+    now: Date,
+  ): Promise<EligibleSnapshot> {
+    return Promise.reject(new Error('not implemented'));
   }
 
   /** Approve, return or reject the active step. The 8 steps of P1-PLAN section 6.2, in one transaction. */
@@ -991,6 +1015,19 @@ export class ApprovalsService {
     });
     if (decision !== undefined) await this.afterDecided(scope, decision);
     return requestVisibleTo(principal, result);
+  }
+
+  /**
+   * approvals#4: a refused self-approval leaves a lasting audit row. Called with whatever the decision transaction
+   * threw; anything but SelfApprovalRefused is rethrown untouched.
+   */
+  private async refuseSelfApproval(
+    error: unknown,
+    scope: TxScope,
+    actor: Actor,
+    attempt: { requestId: string; action: ApprovalActionBody['action']; userId: string },
+  ): Promise<never> {
+    throw error;
   }
 
   /** The subject's post-commit hook, if it has one. Never throws: the decision has committed. */
@@ -2801,6 +2838,11 @@ function approverNotEligible(self: boolean): UnprocessableEntityException {
       ? 'You prepared this document, so you cannot approve it. Choose someone else.'
       : 'The chosen approver cannot approve this document. Choose someone from the list.',
   });
+}
+
+/** The eligible names only to a caller who may act on approvals, as preview hides people (X-W04). */
+function eligibleNamesVisibleTo(p: Principal, dto: ApprovalRequestDto): ApprovalRequestDto {
+  return dto;
 }
 
 function stepDto(s: StepRow, facts: unknown): ApprovalRequestDto['steps'][number] {

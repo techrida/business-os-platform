@@ -112,6 +112,12 @@ export interface WorkflowDto {
   versions: WorkflowVersionDto[];
 }
 
+/** When a group member counts: [validFrom, validTo); null = open on that side (X-W04). */
+export interface MemberWindow {
+  validFrom: Date | null;
+  validTo: Date | null;
+}
+
 @Injectable()
 export class ApprovalsAdminService {
   constructor(
@@ -642,7 +648,17 @@ export class ApprovalsAdminService {
     });
   }
 
-  addMember(groupId: string, userId: string): Promise<void> {
+  addMember(
+    groupId: string,
+    userId: string,
+    window: MemberWindow = { validFrom: null, validTo: null },
+  ): Promise<void> {
+    if (
+      window.validFrom !== null &&
+      window.validTo !== null &&
+      window.validTo.getTime() <= window.validFrom.getTime()
+    )
+      throw new BadRequestException('The membership must end after it starts');
     return this.write(async (tx, scope) => {
       const [g] = await tx
         .select({ id: approvalGroups.id })
