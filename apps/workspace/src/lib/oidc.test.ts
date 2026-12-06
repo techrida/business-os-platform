@@ -289,7 +289,9 @@ describe('beginLogin', () => {
     expect(a.url.href).not.toContain(sha256Hex(bindA));
 
     // Valkey sees only the hash, in the claim marker.
-    vi.mocked(client.authorizationCodeGrant).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(client.authorizationCodeGrant).mockReturnValue(
+      new Promise<GrantResult>(() => undefined),
+    );
     void completeLogin(callbackFor(stateA), a.binding);
     await vi.waitFor(async () => {
       expect(await redis.get(`ws:oidc:redeem:${stateA}`)).toContain(sha256Hex(bindA));
@@ -1035,7 +1037,9 @@ describe('the sealed login cookie (X-C07)', () => {
 
     const slow = await beginLogin({ returnTo: '/x' });
     const slowState = slow.url.searchParams.get('state') ?? '';
-    vi.mocked(client.authorizationCodeGrant).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(client.authorizationCodeGrant).mockReturnValue(
+      new Promise<GrantResult>(() => undefined),
+    );
     void completeLogin(callbackFor(slowState), slow.binding);
     await vi.waitFor(async () => {
       expect(await redis.exists(`ws:oidc:redeem:${slowState}`)).toBe(1);
@@ -1046,6 +1050,22 @@ describe('the sealed login cookie (X-C07)', () => {
       LoginStateExpiredError,
     );
     expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(2);
+  });
+
+  it('a claim that fails halfway leaves the state free for the retry', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    signedInGrant();
+    const set = vi.spyOn(redis, 'set');
+    // The `used` key is written, then the store drops before the in-progress marker.
+    set.mockImplementationOnce((key) => redis.setex(key, 600, '1'));
+    set.mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(completeLogin(callbackFor(state), binding)).rejects.toBeInstanceOf(
+      LoginRetryLaterError,
+    );
+    expect(await redis.exists(`ws:oidc:used:${state}`)).toBe(0);
+    set.mockRestore();
+    await expect(completeLogin(callbackFor(state), binding)).resolves.toMatchObject({ sub: 'u' });
   });
 
   // R-90 B-2: another tab reseals the cookie, so the twin may carry a newer cookie than its winner did.

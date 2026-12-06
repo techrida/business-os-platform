@@ -26,6 +26,11 @@ export interface PortalEnv {
   SESSION_ENC_KEY: string;
   /** Written into every stored session value, so a rotated key can be told apart. */
   SESSION_ENC_KEY_ID: string;
+  /**
+   * States this process may claim in a minute across all sign-in callbacks (R-90 B-3). Default
+   * LOGIN_CLAIMS_PER_MINUTE (300).
+   */
+  BOS_LOGIN_CLAIMS_PER_MINUTE?: number | undefined;
 }
 
 const nonEmpty = z.string().trim().min(1, 'is required');
@@ -92,6 +97,7 @@ const EnvSchema = z.object({
   SESSION_ENC_KEY: encryptionKey,
   // `p1`, not the workspace's `k1`: the two apps never share a session key (or its id).
   SESSION_ENC_KEY_ID: keyId.default('p1'),
+  BOS_LOGIN_CLAIMS_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).optional(),
 });
 
 let cached: PortalEnv | undefined;

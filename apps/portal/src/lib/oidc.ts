@@ -5,6 +5,7 @@ import { createOidcClient } from '@bos/bff-core';
 import { ApiError, checkSignIn } from './api';
 import { portalCookieName } from './cookie-name';
 import { getEnv } from './env';
+import { getRedis } from './session';
 
 /**
  * OIDC sign-in for the portal BFF. The client lives in @bos/bff-core (shared with the workspace); this file
@@ -15,6 +16,7 @@ const client = createOidcClient({
   app: 'portal',
   cookieName: portalCookieName,
   env: () => getEnv(),
+  redis: () => getRedis(),
   postLogoutRedirectUri: () => getEnv().PORTAL_PUBLIC_URL.replace(/\/+$/, '') + '/',
   devAccountSwitch: () => false,
   checkSignIn: (accessToken, idToken, notBefore) => checkSignIn(accessToken, idToken, notBefore),
@@ -43,8 +45,6 @@ export const {
   SIGNED_IN_COOKIE_MAX_AGE,
   getOidcConfig,
   __resetOidcForTests,
-  getOidcRedis,
-  __setOidcRedisForTests,
   beginLogin,
   completeLogin,
   foreignIssuer,

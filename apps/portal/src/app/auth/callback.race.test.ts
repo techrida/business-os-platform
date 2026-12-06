@@ -6,7 +6,7 @@ import * as client from 'openid-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __resetEnvForTests } from '@/lib/env';
-import { __resetOidcForTests, __setOidcRedisForTests, beginLogin } from '@/lib/oidc';
+import { __resetOidcForTests, beginLogin } from '@/lib/oidc';
 import { __setRedisForTests, createSession } from '@/lib/session';
 
 import { GET as callbackGET } from './callback/route';
@@ -106,7 +106,6 @@ beforeEach(async () => {
   __resetOidcForTests();
   redis = new RedisMock();
   await redis.flushall();
-  __setOidcRedisForTests(redis);
   __setRedisForTests(redis);
   vi.mocked(client.discovery).mockReset().mockResolvedValue(config);
   vi.mocked(client.authorizationCodeGrant).mockReset().mockResolvedValue(grant());
@@ -116,7 +115,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  __setOidcRedisForTests(undefined);
   __setRedisForTests(undefined);
   vi.unstubAllEnvs();
 });
@@ -172,7 +170,7 @@ describe('GET /auth/callback, raced and repeated', () => {
     expect(b.writes.get(SESSION_COOKIE)).toBe(sessionId);
     expect(b.writes.get(SIGNED_IN_COOKIE)).toBe('1');
     expect(await sessionRecords()).toHaveLength(1);
-    // The raw session id never sits in the login-state Valkey.
+    // The raw session id never sits in the claim or outcome keys.
     const stored = await Promise.all((await redis.keys('pt:oidc:*')).map((k) => redis.get(k)));
     expect(stored.join('\n')).not.toContain(sessionId);
   });
@@ -382,7 +380,7 @@ describe('GET /auth/callback, raced and repeated', () => {
     };
 
     // The login store is down for the claim, then back.
-    vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('ECONNRESET'));
+    vi.spyOn(redis, 'set').mockRejectedValueOnce(new Error('ECONNRESET'));
     const first = await send();
     expect(first.status).toBe(503);
     expect(browser.get(LOGIN_COOKIE)).toBe(binding);

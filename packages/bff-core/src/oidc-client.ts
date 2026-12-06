@@ -9,13 +9,22 @@ import {
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { ErrorBodySchema } from '@bos/contracts';
-import { Redis } from 'ioredis';
+import type { Redis } from 'ioredis';
 import * as client from 'openid-client';
 import { z } from 'zod';
 
+import {
+  addPendingLogin,
+  LOGIN_STATE_TTL_SECONDS,
+  loginCookieAad,
+  openLoginCookie,
+  type PendingLogin,
+  sealLoginCookie,
+} from './login-cookie';
+import { createLoginRateLimiter } from './login-rate-limit';
 import { safeReturnTo } from './return-to';
+import type { Keyring } from './session-crypto';
 import { type BffApp, type BffEnv, IDLE_SECONDS, type OidcTokens } from './session-store';
-import { onClientError, VALKEY_CLIENT_OPTIONS } from './valkey-client';
 import { whenReady } from './valkey-health';
 
 /**
@@ -24,14 +33,14 @@ import { whenReady } from './valkey-health';
  *
  * Each app is a confidential client: Authorization Code + PKCE (S256), and the code exchange
  * and every refresh send OIDC_CLIENT_SECRET (client secret basic). A refresh token taken outside
- * this server is useless without that secret. State, nonce and the PKCE verifier stay server-side
- * in Valkey; the browser only carries `state` through the redirect.
+ * this server is useless without that secret. State, nonce and the PKCE verifier travel in the
+ * LOGIN_COOKIE, sealed with the session key (AES-256-GCM, AAD `ws:login` or `pt:login`), so starting a
+ * sign-in stores nothing on the server.
  *
  * PKCE does not tie a login to a browser: anyone holding a valid `code&state` link could finish
  * it, so an attacker could send a victim their own callback link and sign the victim into the
- * attacker's account (login CSRF, CR-01). /auth/login therefore also sets the LOGIN_COOKIE with
- * a random value whose SHA-256 is stored with the state, and the callback only completes when
- * the browser presents that cookie.
+ * attacker's account (login CSRF, CR-01). Only the browser that started the sign-in holds the cookie
+ * entry for its state, and the callback completes only with that entry.
  */
 
 /**
@@ -42,8 +51,6 @@ import { whenReady } from './valkey-health';
 export const OIDC_SCOPES =
   'openid profile email offline_access urn:zitadel:iam:org:project:id:{aud}:aud urn:zitadel:iam:user:resourceowner';
 
-/** A login attempt must finish within 10 minutes. */
-const LOGIN_STATE_TTL_SECONDS = 600;
 /** openid-client's `randomState()` is 43 base64url chars; allow some slack, nothing else. */
 const STATE_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 const MAX_LOGIN_HINT_LENGTH = 256;
@@ -51,11 +58,16 @@ const PROMPTS = new Set(['login', 'none', 'consent', 'select_account']);
 
 /** Thirty days: longer than a ZITADEL browser session is kept, so the session cannot outlive the marker. */
 const MARKER_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+/** Each sign-in's own binding (`PendingLogin.b`): 32 random bytes, base64url. */
 const LOGIN_BINDING_BYTES = 32;
-/** 32 random bytes in base64url: exactly 43 characters, no padding. */
-const LOGIN_BINDING_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/**
+ * States one process may claim in a minute (R-90 B-3), whoever sends them: every claim writes to the session Valkey,
+ * which BullMQ shares and never evicts, so a flood of sealed cookies must stop here. BOS_LOGIN_CLAIMS_PER_MINUTE
+ * overrides it.
+ */
+export const LOGIN_CLAIMS_PER_MINUTE = 300;
 
-/** The in-progress marker: this prefix plus the SHA-256 of the login cookie, so a foreign twin is refused at once. */
+/** The in-progress marker: this prefix plus the SHA-256 of the sign-in's binding, so a foreign twin is refused at once. */
 const REDEEMING = 'redeeming:';
 /**
  * Twins of one state that may wait at once in this process. A double submit makes one; the cap keeps a flood of
@@ -75,39 +87,15 @@ const TWIN_WAIT_MS = 40_000;
 const TWIN_POLL_MS = 100;
 
 /**
- * Takes the pending login and leaves the in-progress marker in one step, so a second callback for the same state
- * can tell "being redeemed right now" from "never existed or long gone". The marker carries the stored binding
- * hash (JSON written by beginLogin, so the pattern always finds it; without it the marker matches no cookie).
- */
-const CLAIM_SCRIPT = `local v = redis.call('GETDEL', KEYS[1])
-if v then
-  local h = string.match(v, '"bindingHash":"(%x+)"') or ''
-  redis.call('SET', KEYS[2], ARGV[1] .. h, 'EX', ARGV[2])
-end
-return v`;
-
-/**
- * The outcome a finished callback leaves for its twins. `h` is the SHA-256 of the login cookie: only the browser
- * that started the login may use it. `sealed` is the new session id, encrypted with a key only that cookie gives
- * (the raw id never sits in Valkey, CR-13). No `location` means the sign-in itself failed.
+ * The outcome a finished callback leaves for its twins. `h` is the SHA-256 of the sign-in's binding (`PendingLogin.b`):
+ * only a browser whose login cookie holds that entry may use it. `sealed` is the new session id, encrypted with a key
+ * only that binding gives (the raw id never sits in Valkey, CR-13). No `location` means the sign-in itself failed.
  */
 const OutcomeSchema = z.object({
   h: z.string().regex(/^[0-9a-f]{64}$/),
   signedIn: z.boolean(),
   location: z.string().optional(),
   sealed: z.string().optional(),
-});
-
-const PendingLoginSchema = z.object({
-  codeVerifier: z.string().min(43),
-  nonce: z.string().min(1),
-  returnTo: z.string(),
-  /** SHA-256 (hex) of the LOGIN_COOKIE value. The raw value is never stored. */
-  bindingHash: z.string().regex(/^[0-9a-f]{64}$/),
-  /** Set for `freshSignIn` logins: epoch seconds when the login began. The sign-in must be at least this recent. */
-  reauthAfter: z.number().int().optional(),
-  /** Dev builds only (staff app): a dev persona switch, whose ZITADEL session has no factor check and so no auth_time. */
-  devAccountSwitch: z.literal(true).optional(),
 });
 
 /**
@@ -117,8 +105,8 @@ const PendingLoginSchema = z.object({
 const AUTH_TIME_SKEW_SECONDS = 60;
 
 /**
- * The callback was not presented by the browser that started the login: the LOGIN_COOKIE is
- * missing or belongs to another login. Thrown before any token request.
+ * The callback was not presented by the browser that started the login: the LOGIN_COOKIE is missing, was not
+ * sealed by this app, or holds no live entry for the state. Thrown before any token request or Valkey write.
  */
 export class LoginBindingError extends Error {
   constructor() {
@@ -163,8 +151,9 @@ export class SignInRejectedError extends Error {
 }
 
 /**
- * The login store could not answer, or too many twins of one state are already waiting. Not a miss: the caller
- * answers with a retryable 503 and leaves its session and recovery cookies alone.
+ * The login store could not answer, too many twins of one state are already waiting, or this process has claimed
+ * LOGIN_CLAIMS_PER_MINUTE states this minute. Not a miss: the caller answers with a retryable 503 and leaves its
+ * session and recovery cookies alone.
  */
 export class LoginRetryLaterError extends Error {
   constructor() {
@@ -174,8 +163,8 @@ export class LoginRetryLaterError extends Error {
 }
 
 /**
- * No pending transaction remains, or the state is missing or malformed: another callback already used it, it
- * expired, or it never existed. Never exchange the code. The caller asks awaitLoginOutcome what became of it.
+ * The state is missing or malformed, or another callback already claimed it (a twin, or a replay). Never exchange
+ * the code. The caller asks awaitLoginOutcome what became of it.
  */
 export class LoginStateExpiredError extends Error {
   constructor() {
@@ -219,11 +208,10 @@ function sha256(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
 }
 
-/** Constant-time check that `cookie` hashes to `bindingHash`. Both sides are 32-byte digests. */
-function bindingMatches(cookie: string | undefined, bindingHash: string): boolean {
-  if (!cookie) return false;
+/** Constant-time check that `binding` hashes to `bindingHash`. Both sides are 32-byte digests. */
+function bindingMatches(binding: string, bindingHash: string): boolean {
   const expected = Buffer.from(bindingHash, 'hex');
-  const actual = sha256(cookie);
+  const actual = sha256(binding);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
@@ -251,7 +239,7 @@ export interface LoginOutcome {
   sessionId?: string;
 }
 
-/** AES-256-GCM key for a sealed session id. An HMAC of the cookie, so the stored SHA-256 of it does not give it. */
+/** AES-256-GCM key for a sealed session id. An HMAC of the binding, so the stored SHA-256 of it does not give it. */
 function outcomeKey(binding: string): Buffer {
   return createHmac('sha256', binding).update('bos login outcome v1').digest();
 }
@@ -296,6 +284,8 @@ export interface OidcClientConfig {
   /** The app's `cookieName(kind)` or `portalCookieName(kind)`. */
   cookieName: (kind: 'login' | 'signed_out' | 'signed_in') => string;
   env: () => BffEnv;
+  /** The session store's `getRedis`: the claim marker and outcome of each callback live on the session Valkey. */
+  redis: () => Redis;
   /** Where ZITADEL sends the browser after logout: the app's public URL with one trailing slash. */
   postLogoutRedirectUri: () => string;
   /**
@@ -332,8 +322,8 @@ export interface BeginLoginOptions {
    */
   freshSignIn?: boolean;
   /**
-   * The LOGIN_COOKIE value this browser already holds from a sign-in it started less than LOGIN_COOKIE_MAX_AGE ago.
-   * Reused when it is well formed, so a second tab that starts a sign-in does not orphan the first tab's (auth-login#6).
+   * The LOGIN_COOKIE value this browser already holds. Its live entries are kept in the new cookie, so a second tab
+   * that starts a sign-in does not orphan the first tab's (auth-login#6). Anything this app did not seal is ignored.
    */
   binding?: string;
   /** The dev persona switcher only. Honoured only when the app allows it (`devAccountSwitch`); skips the idle and password checks. */
@@ -352,8 +342,8 @@ export interface CompletedLogin {
 export interface OidcClient {
   readonly OIDC_SCOPES: string;
   /**
-   * Browser binding for a login in progress. `__Host-` makes the browser insist on Secure, Path=/
-   * and no Domain. Set by /auth/login for LOGIN_STATE_TTL_SECONDS, read and cleared by the callback.
+   * The sealed pending sign-ins of this browser (login-cookie.ts). `__Host-` makes the browser insist on Secure,
+   * Path=/ and no Domain. Set by /auth/login for LOGIN_STATE_TTL_SECONDS, read and cleared by the callback.
    */
   readonly LOGIN_COOKIE: string;
   /** Max-Age of LOGIN_COOKIE: the same 10 minutes as the stored state. */
@@ -378,8 +368,6 @@ export interface OidcClient {
   readonly SIGNED_IN_COOKIE_MAX_AGE: number;
   readonly getOidcConfig: () => Promise<client.Configuration>;
   readonly __resetOidcForTests: () => void;
-  readonly getOidcRedis: () => Redis;
-  readonly __setOidcRedisForTests: (redis: Redis | undefined) => void;
   readonly beginLogin: (o: BeginLoginOptions) => Promise<{ url: URL; binding: string }>;
   readonly completeLogin: (
     callbackUrl: URL,
@@ -407,10 +395,26 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
   const SIGNED_IN_COOKIE = config.cookieName('signed_in');
   const SIGNED_IN_COOKIE_MAX_AGE = SIGNED_OUT_COOKIE_MAX_AGE;
 
-  const oidcKey = (state: string) => `${KEY_PREFIX}:oidc:${state}`;
   /** What happened to a claimed state: the in-progress marker, then the outcome (see completeLogin). */
   const redeemKey = (state: string) => `${KEY_PREFIX}:oidc:redeem:${state}`;
+  /** Set once a state is claimed, for as long as its cookie entry lives (R-90 B-1). */
+  const usedKey = (state: string) => `${KEY_PREFIX}:oidc:used:${state}`;
   const waitingTwins = new Map<string, number>();
+  const AAD = loginCookieAad(config.app);
+  const claims = createLoginRateLimiter({ windowSeconds: 60, maxClients: 1 });
+
+  /** The login cookie's key ring: the session key, as the session store builds it. */
+  const loginKeyring = (): Keyring => {
+    const env = config.env();
+    return {
+      currentId: env.SESSION_ENC_KEY_ID,
+      keys: new Map([[env.SESSION_ENC_KEY_ID, Buffer.from(env.SESSION_ENC_KEY, 'base64')]]),
+    };
+  };
+
+  /** The live entry for `state` in a login cookie value, if this app sealed one. */
+  const pendingFor = (state: string, cookie: string | undefined): PendingLogin | undefined =>
+    openLoginCookie(cookie, AAD, loginKeyring(), nowSeconds()).find((e) => e.state === state);
 
   // -------------------------------------------------------------------------------------------
   // Discovery
@@ -441,33 +445,10 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     return configPromise;
   }
 
-  /** Tests only: forget the cached discovery result. */
+  /** Tests only: forget the cached discovery result and this process's claim count. */
   function __resetOidcForTests(): void {
     configPromise = undefined;
-  }
-
-  // -------------------------------------------------------------------------------------------
-  // Login state Valkey
-  // -------------------------------------------------------------------------------------------
-
-  let oidcRedis: Redis | undefined;
-
-  /**
-   * Login state lives on its own Valkey (OIDC_STATE_VALKEY_URL, CR-03), so anonymous logins can
-   * fill only that server and never the memory sessions need. One connection per process, created
-   * on first use, with the same fail-fast options as the session client.
-   */
-  function getOidcRedis(): Redis {
-    if (!oidcRedis) {
-      oidcRedis = new Redis(config.env().OIDC_STATE_VALKEY_URL, { ...VALKEY_CLIENT_OPTIONS });
-      onClientError(oidcRedis, 'oidc');
-    }
-    return oidcRedis;
-  }
-
-  /** Tests only: inject an ioredis-mock instance, or pass undefined to drop the injected one. */
-  function __setOidcRedisForTests(redis: Redis | undefined): void {
-    oidcRedis = redis;
+    claims.reset();
   }
 
   // -------------------------------------------------------------------------------------------
@@ -475,10 +456,14 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
   // -------------------------------------------------------------------------------------------
 
   /**
-   * Starts a login: stores `<ws|pt>:oidc:<state>` = { codeVerifier, nonce, returnTo, bindingHash, reauthAfter } for
-   * 10 minutes and returns the ZITADEL authorization URL to redirect to, plus the `binding` value
-   * the caller must set as LOGIN_COOKIE (HttpOnly, Secure, SameSite=Lax, Path=/,
-   * Max-Age=LOGIN_COOKIE_MAX_AGE) on that redirect.
+   * Starts a login: adds { state, codeVerifier, nonce, returnTo, reauthAfter, devAccountSwitch } to the sealed
+   * LOGIN_COOKIE value and returns the authorization URL plus that value, which the caller sets as LOGIN_COOKIE
+   * (HttpOnly, Secure, SameSite=Lax, Path=/, Max-Age=LOGIN_COOKIE_MAX_AGE). Writes nothing to Valkey.
+   *
+   * Each entry also carries its own binding `b` (R-90 B-2), which survives resealing, so a twin holding a newer
+   * cookie still matches its winner's outcome. Known limit: two tabs that start a sign-in within one round trip
+   * each reseal the cookie they were sent, so the browser keeps only the last one; the other tab's callback is
+   * refused (LoginBindingError) and that tab starts again. One cookie per state would remove it (a follow-up).
    */
   async function beginLogin(o: BeginLoginOptions): Promise<{ url: URL; binding: string }> {
     const env = config.env();
@@ -490,23 +475,22 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     const nonce = client.randomNonce();
     // Sanitised again here so no caller can store an open redirect, even by mistake.
     const returnTo = safeReturnTo(o.returnTo);
-    const binding =
-      o.binding !== undefined && LOGIN_BINDING_PATTERN.test(o.binding)
-        ? o.binding
-        : randomBytes(LOGIN_BINDING_BYTES).toString('base64url');
-    const bindingHash = sha256(binding).toString('hex');
-    const reauthAfter = o.freshSignIn ? nowSeconds() : undefined;
-    // Checked again when read (redeem): a record from a dev build must not exempt anything in a production build.
-    const devAccountSwitch =
-      o.devAccountSwitch === true && config.devAccountSwitch() ? true : undefined;
-
-    const redis = await whenReady(getOidcRedis());
-    await redis.set(
-      oidcKey(state),
-      JSON.stringify({ codeVerifier, nonce, returnTo, bindingHash, reauthAfter, devAccountSwitch }),
-      'EX',
-      LOGIN_STATE_TTL_SECONDS,
-    );
+    const now = nowSeconds();
+    const existing = openLoginCookie(o.binding, AAD, loginKeyring(), now);
+    const entry: PendingLogin = {
+      state,
+      b: randomBytes(LOGIN_BINDING_BYTES).toString('base64url'),
+      codeVerifier,
+      nonce,
+      returnTo,
+      ...(o.freshSignIn && { reauthAfter: now }),
+      // Checked again when read (redeem): an entry from a dev build must not exempt anything in a production build.
+      ...(o.devAccountSwitch === true && config.devAccountSwitch()
+        ? { devAccountSwitch: true as const }
+        : {}),
+      exp: now + LOGIN_STATE_TTL_SECONDS,
+    };
+    const binding = sealLoginCookie(addPendingLogin(existing, entry), AAD, loginKeyring());
 
     const params: Record<string, string> = {
       response_type: 'code',
@@ -528,12 +512,13 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
   /**
    * Finishes a login from the callback URL.
    *
-   * The stored state is claimed atomically (CLAIM_SCRIPT), so it works once: a replayed, raced or forged callback
-   * finds nothing and gets LoginStateExpiredError. The claim leaves an in-progress marker that the caller replaces
-   * with the outcome (settleLogin), and a failure here records one itself. `bindingCookie` is the LOGIN_COOKIE value
-   * from the request; if it is missing or does not match the one set by beginLogin, this throws LoginBindingError
-   * before any token request (the state is consumed all the same). The code exchange then checks the
-   * PKCE verifier, state and ID token nonce.
+   * The pending login comes from the sealed LOGIN_COOKIE (`bindingCookie`, the value from the request): without a
+   * live entry for the state this throws LoginBindingError before any token request or Valkey write (CR-01). The
+   * state is then claimed with `SET NX` on the session Valkey, so it works once: `used:<state>` lives as long as
+   * the entry (R-90 B-1), and a twin or replay gets LoginStateExpiredError. The claim also leaves an in-progress
+   * marker that the caller replaces with the outcome (settleLogin); a failure here records one itself. One process
+   * claims at most LOGIN_CLAIMS_PER_MINUTE states a minute (R-90 B-3). The code exchange then checks the PKCE
+   * verifier, state and ID token nonce.
    */
   async function completeLogin(
     callbackUrl: URL,
@@ -552,43 +537,44 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     const state = callbackUrl.searchParams.get('state');
     if (!state || !STATE_PATTERN.test(state)) throw new LoginStateExpiredError();
 
-    const redis = await whenReady(getOidcRedis()).catch(() => {
+    // CR-01: only the browser that started this login holds its entry.
+    const pending = pendingFor(state, bindingCookie);
+    if (pending === undefined) throw new LoginBindingError();
+
+    const limit = config.env().BOS_LOGIN_CLAIMS_PER_MINUTE ?? LOGIN_CLAIMS_PER_MINUTE;
+    if (!claims.hit('*', limit).allowed) throw new LoginRetryLaterError();
+
+    const bindingHash = sha256(pending.b).toString('hex');
+    // Only our own errors: ioredis errors carry the command arguments.
+    const redis = await whenReady(config.redis()).catch(() => {
       throw new LoginRetryLaterError();
     });
-    const raw = await redis
-      .eval(CLAIM_SCRIPT, 2, oidcKey(state), redeemKey(state), REDEEMING, REDEEM_MARKER_SECONDS)
+    const used = await redis
+      .set(usedKey(state), '1', 'EX', Math.max(1, pending.exp - nowSeconds()), 'NX')
       .catch(() => {
-        // Only our own error: ioredis errors carry the command arguments.
         throw new LoginRetryLaterError();
       });
-    if (typeof raw !== 'string') throw new LoginStateExpiredError();
+    if (used !== 'OK') throw new LoginStateExpiredError();
+    const claimed = await redis
+      .set(redeemKey(state), REDEEMING + bindingHash, 'EX', REDEEM_MARKER_SECONDS, 'NX')
+      .catch(async () => {
+        // Free the state again, so the retry this answer asks for can claim it. Best effort.
+        await redis.del(usedKey(state)).catch(() => undefined);
+        throw new LoginRetryLaterError();
+      });
+    if (claimed !== 'OK') throw new LoginStateExpiredError();
 
-    let pending: z.infer<typeof PendingLoginSchema>;
     try {
-      pending = PendingLoginSchema.parse(JSON.parse(raw));
-    } catch {
-      // Nobody can match a binding to a corrupt record, so twins find no outcome and start over.
-      await redis.del(redeemKey(state));
-      throw new Error('oidc: corrupt login state');
-    }
-
-    try {
-      return await redeem(callbackUrl, state, pending, bindingCookie);
+      return await redeem(callbackUrl, state, pending);
     } catch (err) {
-      // A twin of this callback shows the same failure instead of quietly signing in again over it. Not for a
-      // foreign request (no or the wrong login cookie): its failure is not the real browser's, so that browser's own
-      // callback finds no outcome and starts over. Best effort: without the record the marker expires and a twin
-      // starts over, which still accepts nothing.
-      const record =
-        err instanceof LoginBindingError
-          ? redis.del(redeemKey(state))
-          : storeOutcome(state, {
-              h: pending.bindingHash,
-              signedIn: false,
-              // An idle sign-in is not a failure: its twin follows the same redirect to the password page.
-              ...(err instanceof IdleSignInError && { location: err.location }),
-            });
-      await record.catch(() => undefined);
+      // A twin of this callback shows the same failure instead of quietly signing in again over it. Best effort:
+      // without the record the marker expires and a twin starts over, which still accepts nothing.
+      await storeOutcome(state, {
+        h: bindingHash,
+        signedIn: false,
+        // An idle sign-in is not a failure: its twin follows the same redirect to the password page.
+        ...(err instanceof IdleSignInError && { location: err.location }),
+      }).catch(() => undefined);
       throw err;
     }
   }
@@ -596,12 +582,8 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
   async function redeem(
     callbackUrl: URL,
     state: string,
-    pending: z.infer<typeof PendingLoginSchema>,
-    bindingCookie: string | undefined,
+    pending: PendingLogin,
   ): Promise<CompletedLogin> {
-    // CR-01: only the browser that started this login may finish it.
-    if (!bindingMatches(bindingCookie, pending.bindingHash)) throw new LoginBindingError();
-
     const oidc = await getOidcConfig();
     const response = await client.authorizationCodeGrant(oidc, callbackUrl, {
       pkceCodeVerifier: pending.codeVerifier,
@@ -681,21 +663,24 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     state: string,
     outcome: z.infer<typeof OutcomeSchema>,
   ): Promise<void> {
-    const redis = await whenReady(getOidcRedis());
+    const redis = await whenReady(config.redis());
     await redis.set(redeemKey(state), JSON.stringify(outcome), 'EX', OUTCOME_SECONDS);
   }
 
   /**
    * Records where the callback that won `state` (completeLogin returned) sent its browser, for a twin that raced it.
-   * Call it on every exit after completeLogin, success or not. `binding` is the login cookie completeLogin accepted.
+   * Call it on every exit after completeLogin, success or not. `binding` is the login cookie completeLogin accepted;
+   * the outcome is bound to its entry's own binding, so any later cookie holding that entry finds it.
    */
   async function settleLogin(state: string, binding: string, outcome: LoginOutcome): Promise<void> {
+    const pending = pendingFor(state, binding);
+    if (pending === undefined) return;
     await storeOutcome(state, {
-      h: sha256(binding).toString('hex'),
+      h: sha256(pending.b).toString('hex'),
       signedIn: outcome.signedIn,
       ...(outcome.location !== undefined && { location: outcome.location }),
       ...(outcome.sessionId !== undefined && {
-        sealed: sealSessionId(binding, state, outcome.sessionId),
+        sealed: sealSessionId(pending.b, state, outcome.sessionId),
       }),
     });
   }
@@ -703,8 +688,8 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
   /**
    * For a callback whose state was already claimed (LoginStateExpiredError): waits while the claiming callback is
    * still running, then returns its outcome. Null when there is none to share: the state is missing, malformed,
-   * unknown or long gone, the wait ran out, or the browser does not hold that login's cookie (a replay after the
-   * login finished, or someone else's link). Throws LoginRetryLaterError when the store cannot answer or too many
+   * unknown or long gone, the wait ran out, or the browser's login cookie holds no entry for it (a replay after the
+   * login finished, or someone else's link; no Valkey read then). Throws LoginRetryLaterError when the store cannot answer or too many
    * twins of this state already wait.
    */
   async function awaitLoginOutcome(
@@ -712,12 +697,14 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     bindingCookie: string | undefined,
     waitMs: number = TWIN_WAIT_MS,
   ): Promise<LoginOutcome | null> {
-    if (!state || !STATE_PATTERN.test(state) || !bindingCookie) return null;
+    if (!state || !STATE_PATTERN.test(state)) return null;
+    const pending = pendingFor(state, bindingCookie);
+    if (pending === undefined) return null;
     // A store that cannot answer is not a miss: a miss would send the twin to session recovery, past a recorded
     // failure such as a refused stale sign-in.
     const read = async () => {
       try {
-        return await (await whenReady(getOidcRedis())).get(redeemKey(state));
+        return await (await whenReady(config.redis())).get(redeemKey(state));
       } catch {
         throw new LoginRetryLaterError();
       }
@@ -725,7 +712,7 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     let raw = await read();
     if (raw?.startsWith(REDEEMING)) {
       // Refused before any wait: only the browser that started the login may wait for it.
-      if (!bindingMatches(bindingCookie, raw.slice(REDEEMING.length))) return null;
+      if (!bindingMatches(pending.b, raw.slice(REDEEMING.length))) return null;
       const waiting = waitingTwins.get(state) ?? 0;
       if (waiting >= MAX_TWINS_PER_STATE) throw new LoginRetryLaterError();
       waitingTwins.set(state, waiting + 1);
@@ -749,11 +736,9 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     } catch {
       return null;
     }
-    if (!bindingMatches(bindingCookie, outcome.h)) return null;
+    if (!bindingMatches(pending.b, outcome.h)) return null;
     const sessionId =
-      outcome.sealed === undefined
-        ? undefined
-        : unsealSessionId(bindingCookie, state, outcome.sealed);
+      outcome.sealed === undefined ? undefined : unsealSessionId(pending.b, state, outcome.sealed);
     // A seal that does not open is no outcome: never hand out a location without its session.
     if (outcome.sealed !== undefined && sessionId === undefined) return null;
     return {
@@ -804,8 +789,6 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     SIGNED_IN_COOKIE_MAX_AGE,
     getOidcConfig,
     __resetOidcForTests,
-    getOidcRedis,
-    __setOidcRedisForTests,
     beginLogin,
     completeLogin,
     foreignIssuer,

@@ -44,6 +44,8 @@ export interface BffEnv {
   OIDC_CLIENT_SECRET: string;
   OIDC_REDIRECT_URI: string;
   OIDC_AUDIENCE: string;
+  /** States one process may claim in a minute (oidc-client LOGIN_CLAIMS_PER_MINUTE); absent means the default. */
+  BOS_LOGIN_CLAIMS_PER_MINUTE?: number | undefined;
 }
 
 export interface OidcTokens {

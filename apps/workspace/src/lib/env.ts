@@ -28,6 +28,11 @@ export interface WorkspaceEnv {
    * traffic shares one Caddy client IP. Accepted only on a `localhost` / `*.localhost` public URL.
    */
   BOS_DEV_LOGIN_RATE_LIMIT?: number | undefined;
+  /**
+   * States this process may claim in a minute across all sign-in callbacks (R-90 B-3). Default
+   * LOGIN_CLAIMS_PER_MINUTE (300).
+   */
+  BOS_LOGIN_CLAIMS_PER_MINUTE?: number | undefined;
 }
 
 const nonEmpty = z.string().trim().min(1, 'is required');
@@ -105,6 +110,7 @@ const EnvSchema = z
     SESSION_ENC_KEY_ID: keyId.default('k1'),
     /** Not gated on NODE_ENV: the compose `app` profile is a production build on `*.localhost`. */
     BOS_DEV_LOGIN_RATE_LIMIT: z.coerce.number().int().min(21).max(10_000).optional(),
+    BOS_LOGIN_CLAIMS_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.BOS_DEV_LOGIN_RATE_LIMIT !== undefined && !isLocalhostUrl(env.WORKSPACE_PUBLIC_URL)) {
