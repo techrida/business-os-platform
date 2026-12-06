@@ -37,15 +37,16 @@ vi.mock('next/headers', () => ({
   },
 }));
 
-const { ApiError, getMe } = vi.hoisted(() => ({
+const { ApiError, getMe, checkSignIn } = vi.hoisted(() => ({
   ApiError: class ApiError extends Error {
     constructor(readonly status: number) {
       super(`api ${status}`);
     }
   },
   getMe: vi.fn(),
+  checkSignIn: vi.fn().mockResolvedValue({ result: 'fresh' }),
 }));
-vi.mock('@/lib/api', () => ({ ApiError, getMe }));
+vi.mock('@/lib/api', () => ({ ApiError, getMe, checkSignIn }));
 
 vi.mock('openid-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('openid-client')>();
@@ -93,7 +94,7 @@ function grant(): Awaited<ReturnType<typeof client.authorizationCodeGrant>> {
     id_token: 'id-1',
     token_type: 'bearer',
     expiresIn: () => 300,
-    claims: () => ({ sub: 'user-1' }),
+    claims: () => ({ sub: 'user-1', auth_time: Math.floor(Date.now() / 1000) }),
   } as unknown as Awaited<ReturnType<typeof client.authorizationCodeGrant>>;
 }
 
