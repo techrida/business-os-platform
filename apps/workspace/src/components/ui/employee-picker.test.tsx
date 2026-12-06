@@ -74,7 +74,8 @@ it('a saved employee not in the list still reads by name and cannot be chosen ag
     />,
   );
   await open(input(mounted.container));
-  expect(rows()[0]).toEqual({
+  // The Combobox sorts by label, so the saved row is found by name, not by position.
+  expect(rows().find((row) => row.name === 'Doug Gate')).toEqual({
     name: 'Doug Gate',
     meta: ['E-0009', 'Cannot be chosen again'],
     disabled: true,
