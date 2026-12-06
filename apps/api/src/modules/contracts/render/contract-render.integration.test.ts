@@ -117,7 +117,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   // RLS-bypassing app role, as the quotation render test: the link reads documents outside a request scope.
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   systemPool = new Pool({ connectionString: testDb.systemUrl, max: 1 });
   db = drizzle({ client: appPool });
   f = await seedQuotationFixture(db);
