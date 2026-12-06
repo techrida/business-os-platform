@@ -78,6 +78,7 @@ describe('RichTextEditor', () => {
     ]);
     // The shortcut hint is the design-system Tooltip (shown on focus), not a native title.
     expect(buttons().some((b) => b.hasAttribute('title'))).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     await act(() => Promise.resolve(buttons()[0]?.focus()));
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Bold (Ctrl+B)');
     expect(buttons().every((b) => b.type === 'button')).toBe(true);
