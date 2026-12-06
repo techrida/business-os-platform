@@ -597,4 +597,11 @@ describe('the fact list (X-W02)', () => {
     expect(html).toContain('Condition (advanced)');
     expect(html).toContain('Edit as a new draft');
   });
+
+  it('does not load the fact list for a viewer who cannot edit', async () => {
+    held = new Set(['approvals.definitions.read', 'approvals.definitions.publish']);
+    answer(Response.json({ facts: {} }));
+    renderToStaticMarkup(await WorkflowsPage());
+    expect(paths()).not.toContain('/v1/admin/workflows/facts');
+  });
 });
