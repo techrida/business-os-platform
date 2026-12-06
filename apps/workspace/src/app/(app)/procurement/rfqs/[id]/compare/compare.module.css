@@ -1,0 +1,68 @@
+/* Line comparison: the table from 768 px, one card per vendor below. */
+.wide {
+  display: block;
+}
+.narrow {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .wide {
+    display: none;
+  }
+  .narrow {
+    display: grid;
+    gap: var(--spacing-content-gap);
+  }
+}
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+
+/* The small, quiet line under a cell's main text. */
+.meta {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+/* Warranty and terms can be long: they wrap inside their cell. */
+.text {
+  white-space: normal;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+}
+
+.facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.facts dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.lines {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
