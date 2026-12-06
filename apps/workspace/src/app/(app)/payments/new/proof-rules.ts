@@ -1,4 +1,4 @@
-import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts';
+import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts/constants';
 
 /**
  * Which files the staff form accepts as proof of payment. A bank slip or receipt is a PDF or a

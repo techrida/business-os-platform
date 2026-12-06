@@ -8,6 +8,7 @@ import { money, when } from '@/lib/kernel-format';
 import { SupplyReportView } from './report-view';
 
 const EXPORT = '/inventory/reports/export?name=x';
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const table: SupplyReportTable = {
   name: 'stock-valuation',
@@ -37,9 +38,7 @@ describe('SupplyReportView (S00)', () => {
   it('draws the table with formatted cells and the CSV link', () => {
     const html = render(table);
     expect(html).toContain('Stock valuation');
-    expect(html).toMatch(
-      new RegExp(`<a[^>]*href="${EXPORT.replace(/[?]/g, '\\?')}"[^>]*>Export CSV</a>`),
-    );
+    expect(html).toMatch(new RegExp(`<a[^>]*href="${escapeRegExp(EXPORT)}"[^>]*>Export CSV</a>`));
     for (const column of table.columns) expect(html).toContain(escaped(column.label));
     expect(html).toContain(escaped(money('1500.00')));
     expect(html).toContain(escaped(when('2026-12-01', 'date')));

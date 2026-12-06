@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 // SQL. Reads (open_item_balances, joins) stay allowed. Tests are not scanned: fixtures may seed rows directly.
 // If this fails, call LedgerService (openItem, allocate, reverseAllocation, recordEvent) instead.
 // The period, books and sign-off tables of P7 unit F01 may be written only under modules/ledger and modules/gl.
+// journals and journal_lines (P7 unit F03) are written only by the posting engine in modules/gl/engine; if the
+// second block fails, call the posting engine instead.
 
 const SRC_DIR = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const LEDGER_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
@@ -27,6 +29,12 @@ const BOOKS_DRIZZLE_WRITE =
 const BOOKS_SQL_WRITE =
   /\b(?:insert\s+into|update|delete\s+from)\s+(?:"?app"?\s*\.\s*)?"?(?:fiscal_years|fiscal_periods|gl_books|adviser_signoffs)\b/gi;
 
+/** The posting engine (modules/gl/engine) is the single writer of journals and journal_lines. */
+const GL_ENGINE_DIR = resolve(join(SRC_DIR, 'modules/gl/engine'));
+const JOURNAL_DRIZZLE_WRITE = /\.(?:insert|update|delete)\(\s*(?:journals|journalLines)\b/g;
+const JOURNAL_SQL_WRITE =
+  /\b(?:insert\s+into|update|delete\s+from)\s+(?:"?app"?\s*\.\s*)?"?(?:journals|journal_lines)\b/gi;
+
 function isTest(name: string): boolean {
   return /\.(test|spec)\.ts$/.test(name);
 }
@@ -43,6 +51,10 @@ function isLedgerFile(file: string): boolean {
 
 function isGlFile(file: string): boolean {
   return file.startsWith(GL_DIR + sep);
+}
+
+function isGlEngineFile(file: string): boolean {
+  return file.startsWith(GL_ENGINE_DIR + sep);
 }
 
 /** `file:line` of every ledger write. */
@@ -109,6 +121,49 @@ describe('only modules/ledger writes the subledger tables', () => {
 
 function findWritesIn(text: string): number {
   return [...text.matchAll(DRIZZLE_WRITE), ...text.matchAll(SQL_WRITE)].length;
+}
+
+describe('only modules/gl/engine writes journals and journal_lines', () => {
+  const files = sourceFiles(SRC_DIR);
+
+  it('has no write to journals or journal_lines outside modules/gl/engine', () => {
+    expect(
+      findWrites(
+        files.filter((file) => !isGlEngineFile(file)),
+        [JOURNAL_DRIZZLE_WRITE, JOURNAL_SQL_WRITE],
+      ),
+    ).toEqual([]);
+  }, 30_000);
+
+  it('would catch a journal offender', () => {
+    const offenders = [
+      'tx.insert(journals).values(row)',
+      'tx\n  .insert(\n    journalLines,\n  )',
+      'tx.update(journals).set({})',
+      'tx.delete(journalLines)',
+      'sql`INSERT INTO app.journal_lines (id) VALUES (${id})`',
+      'UPDATE "app"."journals" SET memo = $1',
+      'delete from journal_lines where id = $1',
+    ];
+    for (const sample of offenders) {
+      expect(findJournalWritesIn(sample), sample).toBeGreaterThan(0);
+    }
+    const fine = [
+      'tx.select().from(journals)',
+      'tx.insert(manualJournals)',
+      'tx.insert(manualJournalLines)',
+      'tx.insert(journalsArchive)',
+      'INSERT INTO app.manual_journals (id) VALUES ($1)',
+      'SELECT * FROM app.journal_lines',
+    ];
+    for (const sample of fine) {
+      expect(findJournalWritesIn(sample), sample).toBe(0);
+    }
+  });
+});
+
+function findJournalWritesIn(text: string): number {
+  return [...text.matchAll(JOURNAL_DRIZZLE_WRITE), ...text.matchAll(JOURNAL_SQL_WRITE)].length;
 }
 
 describe('only modules/ledger and modules/gl write the period, books and sign-off tables', () => {

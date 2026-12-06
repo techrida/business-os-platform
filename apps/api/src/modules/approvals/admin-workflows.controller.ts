@@ -48,13 +48,18 @@ const CreateWorkflowSchema = z.strictObject({
 });
 const AddVersionSchema = z.strictObject({ spec: z.unknown() });
 const CreateGroupSchema = z.strictObject({ key: KEY, name: z.string().trim().min(1).max(200) });
-const AddMemberSchema = z.strictObject({ userId: z.uuid() });
+const AddMemberSchema = z.strictObject({
+  userId: z.uuid(),
+  validFrom: z.iso.datetime({ offset: true }).nullable().default(null),
+  validTo: z.iso.datetime({ offset: true }).nullable().default(null),
+});
 const CreateDelegationSchema = z.strictObject({
   fromUserId: z.uuid(),
   toUserId: z.uuid(),
   startsAt: z.iso.datetime({ offset: true }),
   endsAt: z.iso.datetime({ offset: true }),
   documentType: z.string().min(1).max(64).nullable().default(null),
+  reason: z.string().trim().min(1).max(500),
 });
 
 @Controller('v1/admin/workflows')
@@ -166,7 +171,11 @@ export class AdminApprovalGroupsController {
   @HttpCode(204)
   @Can('approvals.groups.write')
   addMember(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<void> {
-    return this.admin.addMember(id, parseOr400(AddMemberSchema, body).userId);
+    const b = parseOr400(AddMemberSchema, body);
+    return this.admin.addMember(id, b.userId, {
+      validFrom: b.validFrom === null ? null : new Date(b.validFrom),
+      validTo: b.validTo === null ? null : new Date(b.validTo),
+    });
   }
 
   @Delete(':id/members/:userId')

@@ -26,6 +26,8 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from '@/lib/api';
 import type { Session } from '@/lib/session';
+import { readBody } from '@/lib/api';
+import { seg } from '@/lib/api-call';
 
 /**
  * Typed calls from the workspace BFF to the CRM routes. Every response is parsed with the
@@ -43,18 +45,6 @@ const ConvertResultSchema = z.object({
   customerId: z.guid().optional(),
 });
 export type ConvertResult = z.infer<typeof ConvertResultSchema>;
-
-const seg = (id: string): string => encodeURIComponent(id);
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
 
 async function call<T>(
   session: Session,

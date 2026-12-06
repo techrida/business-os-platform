@@ -2,11 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  timesheetEntryEditable,
-  type TimesheetStatus,
-  type WorkdaySettingsDto,
-} from '@bos/contracts';
+import type { TimesheetStatus, WorkdaySettingsDto } from '@bos/contracts';
+import { timesheetEntryEditable } from '@bos/contracts/constants';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

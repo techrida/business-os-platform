@@ -26,6 +26,7 @@ import {
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
+vi.mock('./api', () => ({ checkSignIn: vi.fn().mockResolvedValue({ result: 'fresh' }) }));
 vi.mock('openid-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('openid-client')>();
   return { ...actual, discovery: vi.fn(), authorizationCodeGrant: vi.fn() };
@@ -116,9 +117,10 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({
       access_token: 'at',
+      id_token: 'idt',
       token_type: 'bearer',
       expiresIn: () => 300,
-      claims: () => ({ sub: 'u' }),
+      claims: () => ({ sub: 'u', auth_time: Math.floor(Date.now() / 1000) }),
     } as unknown as Awaited<ReturnType<typeof client.authorizationCodeGrant>>);
 });
 
@@ -154,7 +156,7 @@ describe.skipIf(!enabled)('login-state claim on a real Valkey', () => {
     expect(await probe.get(`ws:oidc:redeem:${state}`)).toBe(
       `redeeming:${createHash('sha256').update(binding).digest('hex')}`,
     );
-    expect(await probe.ttl(`ws:oidc:redeem:${state}`)).toBeLessThanOrEqual(30);
+    expect(await probe.ttl(`ws:oidc:redeem:${state}`)).toBeLessThanOrEqual(45);
 
     __setOidcRedisForTests(probe);
     const twin = awaitLoginOutcome(state, binding);

@@ -34,6 +34,8 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { EVIDENCE_OWNER_TYPE } from '../../platform/documents/evidence-document';
 import { STORAGE_ADAPTER, type StorageAdapter } from '../../platform/documents/storage.adapter';
+import { TenantRunner } from '../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
 
 export const EVIDENCE_SWEEP_QUEUE = 'evidence.sweep';
 export const EVIDENCE_SWEEP_JOB = 'evidence.sweep';
@@ -239,13 +241,21 @@ export class EvidenceSweeper {
 
 @Processor(EVIDENCE_SWEEP_QUEUE)
 export class EvidenceSweepProcessor extends WorkerHost {
-  constructor(private readonly sweeper: EvidenceSweeper) {
+  constructor(
+    private readonly sweeper: EvidenceSweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 
   async process(job: Job): Promise<EvidenceSweepResult> {
     if (job.name !== EVIDENCE_SWEEP_JOB) throw new Error(`Unknown evidence sweep job: ${job.name}`);
-    return this.sweeper.sweep();
+    let removed = 0;
+    const result = await this.tenants.forEachTenant(EVIDENCE_SWEEP_JOB, async () => {
+      removed += (await this.sweeper.sweep()).removed;
+    });
+    assertSweepSucceeded(EVIDENCE_SWEEP_JOB, result);
+    return { removed };
   }
 }
 
