@@ -90,6 +90,28 @@ describe('DocumentRenderProcessor', () => {
       new Error('Unknown document render job: other'),
     );
   });
+
+  // The old per-type queues ran one job at a time, so a document's sweep and its nudge never overlapped (two
+  // overlapping failures would count two retry attempts at once). Different kinds still run side by side.
+  it('runs one job of a kind at a time, and other kinds alongside', async () => {
+    const { processor, handlers } = setup();
+    let finishSweep!: () => void;
+    handlers.invoice.sweep.mockImplementation(
+      () => new Promise<void>((resolve) => (finishSweep = resolve)),
+    );
+    const sweep = processor.process(job('document.render.sweep'));
+    await vi.waitFor(() => expect(handlers.invoice.sweep).toHaveBeenCalledOnce());
+    const invoiceOne = processor.process(
+      job('document.render.one', { kind: 'invoice', ...scope, id }),
+    );
+    await processor.process(job('document.render.one', { kind: 'quotation', ...scope, id }));
+    expect(handlers.quotation.renderNow).toHaveBeenCalledOnce();
+    expect(handlers.invoice.renderNow).not.toHaveBeenCalled();
+    finishSweep();
+    await Promise.all([sweep, invoiceOne]);
+    expect(handlers.invoice.renderNow).toHaveBeenCalledExactlyOnceWith(scope, id);
+    expect(handlers.purchase_order.sweep).toHaveBeenCalledOnce();
+  });
 });
 
 type RemoveJobScheduler = (scheduler: string) => Promise<boolean>;
