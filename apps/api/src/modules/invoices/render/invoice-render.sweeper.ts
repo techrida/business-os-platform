@@ -108,6 +108,7 @@ import {
   type InvoiceViewInput,
 } from './invoice-view';
 import { TenantRunner } from '../../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 
 export { INVOICE_RENDER_ONE_JOB, INVOICE_RENDER_QUEUE } from './invoice-render.nudge';
 export const INVOICE_RENDER_SWEEP_JOB = 'invoice.render.sweep';
@@ -919,7 +920,10 @@ export class InvoiceRenderProcessor extends WorkerHost {
 
   async process(job: Job): Promise<void> {
     if (job.name === INVOICE_RENDER_SWEEP_JOB) {
-      await this.sweeper.sweep();
+      const result = await this.tenants.forEachTenant(INVOICE_RENDER_SWEEP_JOB, async () => {
+        await this.sweeper.sweep();
+      });
+      assertSweepSucceeded(INVOICE_RENDER_SWEEP_JOB, result);
       return;
     }
     if (job.name === INVOICE_RENDER_ONE_JOB) {

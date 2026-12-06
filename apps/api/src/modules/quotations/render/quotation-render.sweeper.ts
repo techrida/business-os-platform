@@ -80,6 +80,7 @@ import { filledVersion } from '../../invoices/render/render-failures';
 import { RenderOneJobSchema } from './render-nudge';
 import { MAX_RENDER_ATTEMPTS, nextRetryPauseMs, RENDER_GIVEN_UP_ACTION } from './render-retry';
 import { TenantRunner } from '../../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 
 export { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
 export const QUOTATION_RENDER_SWEEP_JOB = 'quotation.render.sweep';
@@ -784,7 +785,10 @@ export class QuotationRenderProcessor extends WorkerHost {
 
   async process(job: Job): Promise<void> {
     if (job.name === QUOTATION_RENDER_SWEEP_JOB) {
-      await this.sweeper.sweep();
+      const result = await this.tenants.forEachTenant(QUOTATION_RENDER_SWEEP_JOB, async () => {
+        await this.sweeper.sweep();
+      });
+      assertSweepSucceeded(QUOTATION_RENDER_SWEEP_JOB, result);
       return;
     }
     if (job.name === QUOTATION_RENDER_ONE_JOB) {

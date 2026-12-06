@@ -14,6 +14,7 @@ import { systemActor, withTx } from '../../platform/db/tx';
 import { APPROVALS_CLOCK, ApprovalsAudit, ApprovalsNotify, type Clock } from './ports';
 import { ApprovalsService, stepSpecOf } from './requests.service';
 import { TenantRunner } from '../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
 
 export const APPROVALS_QUEUE = 'approvals';
 export const SLA_JOB = 'approvals.sla';
@@ -198,7 +199,10 @@ export class ApprovalsSlaProcessor extends WorkerHost {
 
   async process(job: Job): Promise<void> {
     if (job.name === SLA_JOB) {
-      await this.sla.tick();
+      const result = await this.tenants.forEachTenant(SLA_JOB, async () => {
+        await this.sla.tick();
+      });
+      assertSweepSucceeded(SLA_JOB, result);
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.

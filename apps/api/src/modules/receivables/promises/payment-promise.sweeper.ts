@@ -32,6 +32,7 @@ import { type Actor, systemActor, type TxScope } from '../../../platform/db/tx';
 import type { NotifyService } from '../../../platform/notify/notify.service';
 import { type AssignmentCandidate, loadAssignmentParties } from '../../leads/lead-assignee';
 import { TenantRunner } from '../../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 
 export const PAYMENT_PROMISE_QUEUE = 'payment-promise';
 export const PAYMENT_PROMISE_SWEEP_JOB = 'payment-promise.sweep';
@@ -384,7 +385,10 @@ export class PaymentPromiseProcessor extends WorkerHost {
 
   async process(job: Job): Promise<void> {
     if (job.name === PAYMENT_PROMISE_SWEEP_JOB) {
-      await this.sweeper.sweep();
+      const result = await this.tenants.forEachTenant(PAYMENT_PROMISE_SWEEP_JOB, async () => {
+        await this.sweeper.sweep();
+      });
+      assertSweepSucceeded(PAYMENT_PROMISE_SWEEP_JOB, result);
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.

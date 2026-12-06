@@ -18,6 +18,7 @@ import { AuditService } from '../../platform/audit/audit.service';
 import { DB, type Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { TenantRunner } from '../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
 
 export const PARTY_IMPORT_EXPIRY_QUEUE = 'party-import.expiry';
 export const PARTY_IMPORT_EXPIRY_SWEEP_JOB = 'party-import.expiry.sweep';
@@ -144,7 +145,10 @@ export class PartyImportExpiryProcessor extends WorkerHost {
 
   async process(job: Job): Promise<void> {
     if (job.name === PARTY_IMPORT_EXPIRY_SWEEP_JOB) {
-      await this.sweeper.sweep();
+      const result = await this.tenants.forEachTenant(PARTY_IMPORT_EXPIRY_SWEEP_JOB, async () => {
+        await this.sweeper.sweep();
+      });
+      assertSweepSucceeded(PARTY_IMPORT_EXPIRY_SWEEP_JOB, result);
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.
