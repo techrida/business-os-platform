@@ -194,7 +194,7 @@ describe('the bos_system role', () => {
   it('a column grant is rejected', async () => {
     await admin.query('GRANT SELECT (id) ON app.customers TO bos_system');
     await admin.query('GRANT UPDATE (status) ON app.outbox TO bos_system');
-    await admin.query('GRANT SELECT (name) ON app.customers TO PUBLIC');
+    await admin.query('GRANT SELECT (tenant_id) ON app.customers TO PUBLIC');
     const result = await probeSystemRole(testDb.systemUrl, testDb.ownerUrl);
     expect(result.ok).toBe(false);
     expect(result.failures).toEqual(
@@ -203,7 +203,7 @@ describe('the bos_system role', () => {
         { check: 'no_extra_grant', detail: 'app.outbox.status: column privilege UPDATE' },
         {
           check: 'no_extra_grant',
-          detail: 'app.customers.name: column privilege SELECT (to PUBLIC)',
+          detail: 'app.customers.tenant_id: column privilege SELECT (to PUBLIC)',
         },
       ]),
     );
