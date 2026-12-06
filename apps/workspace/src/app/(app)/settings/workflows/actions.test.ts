@@ -29,6 +29,7 @@ vi.mock('@/lib/api-kernel', () => kernel);
 const {
   addMemberAction,
   createDelegationAction,
+  createGroupAction,
   createWorkflowAction,
   restoreVersionAction,
   saveDraftAction,
@@ -288,5 +289,18 @@ describe('restore and Try it (X-W03)', () => {
     } as never);
     expect(result).toEqual({ ok: false, message: 'Check the values and try again.' });
     expect(kernel.previewRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe('field errors (X-W03)', () => {
+  it('FE1 createGroupAction puts each problem on its field', async () => {
+    const state = await createGroupAction(IDLE, form({ key: 'Bad Key', name: ' ' }));
+    expect(state.status).toBe('error');
+    expect(state.fieldErrors).toEqual({
+      key: 'Use lowercase letters, digits, _ . - (start with a letter, max 64).',
+      name: 'Enter a name.',
+    });
+    expect(state.fields).toEqual({ key: 'Bad Key', name: ' ' });
+    expect(api.createApprovalGroup).not.toHaveBeenCalled();
   });
 });
