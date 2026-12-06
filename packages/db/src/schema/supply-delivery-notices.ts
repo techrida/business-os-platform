@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { check, date, foreignKey, index, integer, numeric, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  numeric,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { documents } from './documents.js';
 import { users } from './identity.js';
@@ -31,7 +42,9 @@ export const vendorDeliveryNotices = appSchema.table(
     dispatchedOn: date('dispatched_on', { mode: 'string' }).notNull(),
     expectedOn: date('expected_on', { mode: 'string' }),
     note: text('note'),
-    status: text('status', { enum: VENDOR_DELIVERY_NOTICE_STATUSES }).notNull().default('submitted'),
+    status: text('status', { enum: VENDOR_DELIVERY_NOTICE_STATUSES })
+      .notNull()
+      .default('submitted'),
     receiptId: uuid('receipt_id'),
     submittedByUserId: uuid('submitted_by_user_id').notNull(),
     withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
@@ -42,20 +55,74 @@ export const vendorDeliveryNotices = appSchema.table(
   (t) => [
     unique('vendor_delivery_notices_tenant_id_unique').on(t.tenantId, t.id),
     unique('vendor_delivery_notices_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
-    foreignKey({ name: 'vendor_delivery_notices_tenant_org_fk', columns: [t.tenantId, t.organizationId], foreignColumns: [organizations.tenantId, organizations.id] }),
-    foreignKey({ name: 'vendor_delivery_notices_vendor_party_fk', columns: [t.tenantId, t.vendorPartyId, t.vendorPartyKind], foreignColumns: [parties.tenantId, parties.id, parties.kind] }),
-    foreignKey({ name: 'vendor_delivery_notices_vendor_account_fk', columns: [t.tenantId, t.organizationId, t.vendorPartyId], foreignColumns: [vendorAccounts.tenantId, vendorAccounts.organizationId, vendorAccounts.vendorId] }),
-    foreignKey({ name: 'vendor_delivery_notices_purchase_order_fk', columns: [t.tenantId, t.organizationId, t.vendorPartyId, t.purchaseOrderId], foreignColumns: [purchaseOrders.tenantId, purchaseOrders.organizationId, purchaseOrders.vendorId, purchaseOrders.id] }),
-    foreignKey({ name: 'vendor_delivery_notices_receipt_fk', columns: [t.tenantId, t.organizationId, t.purchaseOrderId, t.receiptId], foreignColumns: [receipts.tenantId, receipts.organizationId, receipts.purchaseOrderId, receipts.id] }),
-    foreignKey({ name: 'vendor_delivery_notices_submitted_by_fk', columns: [t.tenantId, t.submittedByUserId], foreignColumns: [users.tenantId, users.id] }),
+    foreignKey({
+      name: 'vendor_delivery_notices_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notices_vendor_party_fk',
+      columns: [t.tenantId, t.vendorPartyId, t.vendorPartyKind],
+      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notices_vendor_account_fk',
+      columns: [t.tenantId, t.organizationId, t.vendorPartyId],
+      foreignColumns: [
+        vendorAccounts.tenantId,
+        vendorAccounts.organizationId,
+        vendorAccounts.vendorId,
+      ],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notices_purchase_order_fk',
+      columns: [t.tenantId, t.organizationId, t.vendorPartyId, t.purchaseOrderId],
+      foreignColumns: [
+        purchaseOrders.tenantId,
+        purchaseOrders.organizationId,
+        purchaseOrders.vendorId,
+        purchaseOrders.id,
+      ],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notices_receipt_fk',
+      columns: [t.tenantId, t.organizationId, t.purchaseOrderId, t.receiptId],
+      foreignColumns: [
+        receipts.tenantId,
+        receipts.organizationId,
+        receipts.purchaseOrderId,
+        receipts.id,
+      ],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notices_submitted_by_fk',
+      columns: [t.tenantId, t.submittedByUserId],
+      foreignColumns: [users.tenantId, users.id],
+    }),
     check('vendor_delivery_notices_vendor_check', sql`${t.vendorPartyId} IS NOT NULL`),
-    check('vendor_delivery_notices_status_check', sql`${t.status} in ('submitted', 'received', 'withdrawn')`),
-    check('vendor_delivery_notices_received_check', sql`(${t.status} = 'received') = (${t.receiptId} IS NOT NULL)`),
-    check('vendor_delivery_notices_withdrawn_check', sql`(${t.status} = 'withdrawn') = (${t.withdrawnAt} IS NOT NULL)`),
-    check('vendor_delivery_notices_reference_check', sql`btrim(${t.vendorReference}) <> '' AND length(${t.vendorReference}) <= 100`),
+    check(
+      'vendor_delivery_notices_status_check',
+      sql`${t.status} in ('submitted', 'received', 'withdrawn')`,
+    ),
+    check(
+      'vendor_delivery_notices_received_check',
+      sql`(${t.status} = 'received') = (${t.receiptId} IS NOT NULL)`,
+    ),
+    check(
+      'vendor_delivery_notices_withdrawn_check',
+      sql`(${t.status} = 'withdrawn') = (${t.withdrawnAt} IS NOT NULL)`,
+    ),
+    check(
+      'vendor_delivery_notices_reference_check',
+      sql`btrim(${t.vendorReference}) <> '' AND length(${t.vendorReference}) <= 100`,
+    ),
     check('vendor_delivery_notices_version_check', sql`${t.version} >= 1`),
     index('vendor_delivery_notices_tenant_vendor_party_idx').on(t.tenantId, t.vendorPartyId),
-    index('vendor_delivery_notices_tenant_org_po_idx').on(t.tenantId, t.organizationId, t.purchaseOrderId),
+    index('vendor_delivery_notices_tenant_org_po_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.purchaseOrderId,
+    ),
   ],
 );
 
@@ -70,11 +137,35 @@ export const vendorDeliveryNoticeDocuments = appSchema.table(
   },
   (t) => [
     unique('vendor_delivery_notice_documents_tenant_id_unique').on(t.tenantId, t.id),
-    unique('vendor_delivery_notice_documents_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
-    unique('vendor_delivery_notice_documents_tenant_notice_document_unique').on(t.tenantId, t.vendorDeliveryNoticeId, t.documentId),
-    foreignKey({ name: 'vendor_delivery_notice_documents_tenant_org_fk', columns: [t.tenantId, t.organizationId], foreignColumns: [organizations.tenantId, organizations.id] }),
-    foreignKey({ name: 'vendor_delivery_notice_documents_notice_fk', columns: [t.tenantId, t.organizationId, t.vendorDeliveryNoticeId], foreignColumns: [vendorDeliveryNotices.tenantId, vendorDeliveryNotices.organizationId, vendorDeliveryNotices.id] }),
-    foreignKey({ name: 'vendor_delivery_notice_documents_document_fk', columns: [t.tenantId, t.organizationId, t.documentId], foreignColumns: [documents.tenantId, documents.organizationId, documents.id] }),
+    unique('vendor_delivery_notice_documents_tenant_org_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+    ),
+    unique('vendor_delivery_notice_documents_tenant_notice_document_unique').on(
+      t.tenantId,
+      t.vendorDeliveryNoticeId,
+      t.documentId,
+    ),
+    foreignKey({
+      name: 'vendor_delivery_notice_documents_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notice_documents_notice_fk',
+      columns: [t.tenantId, t.organizationId, t.vendorDeliveryNoticeId],
+      foreignColumns: [
+        vendorDeliveryNotices.tenantId,
+        vendorDeliveryNotices.organizationId,
+        vendorDeliveryNotices.id,
+      ],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notice_documents_document_fk',
+      columns: [t.tenantId, t.organizationId, t.documentId],
+      foreignColumns: [documents.tenantId, documents.organizationId, documents.id],
+    }),
   ],
 );
 
@@ -91,11 +182,40 @@ export const vendorDeliveryNoticeLines = appSchema.table(
   },
   (t) => [
     unique('vendor_delivery_notice_lines_tenant_id_unique').on(t.tenantId, t.id),
-    unique('vendor_delivery_notice_lines_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
-    unique('vendor_delivery_notice_lines_tenant_notice_po_line_unique').on(t.tenantId, t.vendorDeliveryNoticeId, t.poLineId),
-    foreignKey({ name: 'vendor_delivery_notice_lines_tenant_org_fk', columns: [t.tenantId, t.organizationId], foreignColumns: [organizations.tenantId, organizations.id] }),
-    foreignKey({ name: 'vendor_delivery_notice_lines_notice_fk', columns: [t.tenantId, t.organizationId, t.vendorDeliveryNoticeId], foreignColumns: [vendorDeliveryNotices.tenantId, vendorDeliveryNotices.organizationId, vendorDeliveryNotices.id] }),
-    foreignKey({ name: 'vendor_delivery_notice_lines_po_line_fk', columns: [t.tenantId, t.organizationId, t.purchaseOrderId, t.poLineId], foreignColumns: [purchaseOrderLines.tenantId, purchaseOrderLines.organizationId, purchaseOrderLines.purchaseOrderId, purchaseOrderLines.id] }),
+    unique('vendor_delivery_notice_lines_tenant_org_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+    ),
+    unique('vendor_delivery_notice_lines_tenant_notice_po_line_unique').on(
+      t.tenantId,
+      t.vendorDeliveryNoticeId,
+      t.poLineId,
+    ),
+    foreignKey({
+      name: 'vendor_delivery_notice_lines_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notice_lines_notice_fk',
+      columns: [t.tenantId, t.organizationId, t.vendorDeliveryNoticeId],
+      foreignColumns: [
+        vendorDeliveryNotices.tenantId,
+        vendorDeliveryNotices.organizationId,
+        vendorDeliveryNotices.id,
+      ],
+    }),
+    foreignKey({
+      name: 'vendor_delivery_notice_lines_po_line_fk',
+      columns: [t.tenantId, t.organizationId, t.purchaseOrderId, t.poLineId],
+      foreignColumns: [
+        purchaseOrderLines.tenantId,
+        purchaseOrderLines.organizationId,
+        purchaseOrderLines.purchaseOrderId,
+        purchaseOrderLines.id,
+      ],
+    }),
     check('vendor_delivery_notice_lines_quantity_check', sql`${t.quantity} > 0`),
   ],
 );

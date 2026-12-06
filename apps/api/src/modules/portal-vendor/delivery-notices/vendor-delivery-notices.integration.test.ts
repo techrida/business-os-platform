@@ -301,7 +301,13 @@ async function deliveryFile(v: TestVendor, bytes = PDF, filename = 'challan.pdf'
     `/v1/portal/vendor/delivery-notices/files/${created.documentId}/versions/${created.versionId}/content`,
   );
   await as(v, (who) =>
-    service.receiveFile(who, created.documentId, created.versionId, Readable.from(bytes), bytes.length),
+    service.receiveFile(
+      who,
+      created.documentId,
+      created.versionId,
+      Readable.from(bytes),
+      bytes.length,
+    ),
   );
   const verdict = await processor.scanVersion({ versionId: created.versionId, ...scope }, true);
   return { ...created, verdict };
@@ -423,7 +429,9 @@ describe('vendor delivery notices', () => {
       dispatchedOn: DISPATCHED,
       expectedOn: '2026-12-08',
       status: 'submitted',
-      lines: [{ poLineId: po.lineIds[0], lineNo: 1, description: '24-port switch', quantity: '2.0000' }],
+      lines: [
+        { poLineId: po.lineIds[0], lineNo: 1, description: '24-port switch', quantity: '2.0000' },
+      ],
     });
     expect(first.documents.map((d) => d.filename).sort()).toEqual(['challan.pdf', 'photo.pdf']);
     expect('receiptId' in first).toBe(false);
@@ -432,12 +440,17 @@ describe('vendor delivery notices', () => {
     expect(
       await countWhere('vendor_delivery_notice_documents', 'vendor_delivery_notice_id', first.id),
     ).toBe(2);
-    expect(await countWhere('vendor_delivery_notice_lines', 'vendor_delivery_notice_id', first.id)).toBe(
-      1,
-    );
+    expect(
+      await countWhere('vendor_delivery_notice_lines', 'vendor_delivery_notice_id', first.id),
+    ).toBe(1);
     expect(await auditCount(first.id, 'procurement.delivery_notice.submitted')).toBe(1);
 
-    const bell = await ownerPool.query<{ user_id: string; title: string; body: string; link: string }>(
+    const bell = await ownerPool.query<{
+      user_id: string;
+      title: string;
+      body: string;
+      link: string;
+    }>(
       'SELECT user_id, title, body, link FROM app.notifications WHERE dedupe_key = $1 ORDER BY user_id',
       [`delivery_notice:${first.id}:submitted`],
     );
@@ -484,11 +497,13 @@ describe('vendor delivery notices', () => {
     const notice = await as(a, (who) =>
       service.submit(who, noticeBody(poA.id, [fileA.documentId]), 'dn-404-4'),
     );
-    const foreignNotice = await errorOf(as(b, (who) => service.withdraw(who, notice.id, 'dn-404-5')));
-    expect(foreignNotice.status).toBe(404);
-    expect((await errorOf(as(a, (who) => service.withdraw(who, 'not-a-uuid', 'dn-404-6')))).status).toBe(
-      404,
+    const foreignNotice = await errorOf(
+      as(b, (who) => service.withdraw(who, notice.id, 'dn-404-5')),
     );
+    expect(foreignNotice.status).toBe(404);
+    expect(
+      (await errorOf(as(a, (who) => service.withdraw(who, 'not-a-uuid', 'dn-404-6')))).status,
+    ).toBe(404);
     expect(foreignPo.body).toEqual(foreignNotice.body);
   });
 
@@ -553,8 +568,18 @@ describe('vendor delivery notices', () => {
       purchaseOrderId: open.id,
       purchaseOrderNumber: open.number,
       lines: [
-        { poLineId: open.lineIds[0], lineNo: 1, description: '24-port switch', orderedQuantity: '4.0000' },
-        { poLineId: open.lineIds[1], lineNo: 2, description: 'Patch cable', orderedQuantity: '10.0000' },
+        {
+          poLineId: open.lineIds[0],
+          lineNo: 1,
+          description: '24-port switch',
+          orderedQuantity: '4.0000',
+        },
+        {
+          poLineId: open.lineIds[1],
+          lineNo: 2,
+          description: 'Patch cable',
+          orderedQuantity: '10.0000',
+        },
       ],
     });
   });
@@ -627,9 +652,9 @@ describe('vendor delivery notices', () => {
       [poA.id],
     );
     expect(stored.rows).toEqual([{ note: 'Fragile' }]);
-    expect((await errorOf(as(a, (who) => service.listForVendor(who, { status: 'lost' })))).status).toBe(
-      400,
-    );
+    expect(
+      (await errorOf(as(a, (who) => service.listForVendor(who, { status: 'lost' })))).status,
+    ).toBe(400);
   });
 
   it('staff read the notices of a PO with the right permission only', async () => {
@@ -652,7 +677,9 @@ describe('vendor delivery notices', () => {
     expect(viaIssue).toHaveLength(1);
 
     const forbidden = await errorOf(
-      asPrincipal(staffPrincipal(['procurement.pr.read']), () => service.listForPurchaseOrder(po.id)),
+      asPrincipal(staffPrincipal(['procurement.pr.read']), () =>
+        service.listForPurchaseOrder(po.id),
+      ),
     );
     expect(forbidden.status).toBe(403);
     const unknown = await errorOf(

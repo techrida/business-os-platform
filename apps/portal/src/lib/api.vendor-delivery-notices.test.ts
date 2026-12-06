@@ -11,9 +11,8 @@ vi.mock('./api', async (importOriginal) => ({
   apiFetch: mocks.apiFetch,
 }));
 
-const { submitVendorDeliveryNotice, withdrawVendorDeliveryNotice } = await import(
-  './api.vendor-delivery-notices'
-);
+const { submitVendorDeliveryNotice, withdrawVendorDeliveryNotice } =
+  await import('./api.vendor-delivery-notices');
 
 const session = { accessToken: 't' } as Session;
 const PO = '9b2d7a1e-5c3f-4e8a-8f10-2a6b7c8d9e01';

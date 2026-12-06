@@ -46,9 +46,7 @@ describe('DeliveryNoticesPanel', () => {
     expect(html).toContain('challan.pdf');
     expect(html).not.toContain('Checking the file...');
     expect(html).toContain('Submitted');
-    expect(html).toContain(
-      `href="/procurement/receipts/new?po=${PO}&amp;notice=${NOTICE}"`,
-    );
+    expect(html).toContain(`href="/procurement/receipts/new?po=${PO}&amp;notice=${NOTICE}"`);
 
     const issueOnly = await render((p) => p === 'procurement.po.issue');
     expect(issueOnly).toContain('CH-1');

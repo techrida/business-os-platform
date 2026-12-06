@@ -12,7 +12,9 @@ export const VendorDeliveryNoticeStatusSchema = z.enum(VENDOR_DELIVERY_NOTICE_ST
 export type VendorDeliveryNoticeStatus = z.infer<typeof VendorDeliveryNoticeStatusSchema>;
 
 /** The allowed moves of tables.md 8.9: from `submitted` only. */
-export const VENDOR_DELIVERY_NOTICE_TRANSITIONS: Readonly<Record<VendorDeliveryNoticeStatus, readonly VendorDeliveryNoticeStatus[]>> = {
+export const VENDOR_DELIVERY_NOTICE_TRANSITIONS: Readonly<
+  Record<VendorDeliveryNoticeStatus, readonly VendorDeliveryNoticeStatus[]>
+> = {
   submitted: ['received', 'withdrawn'],
   received: [],
   withdrawn: [],
@@ -52,8 +54,21 @@ export const VendorDeliveryNoticeViewSchema = z.strictObject({
   status: VendorDeliveryNoticeStatusSchema,
   /** Staff route only; left out on the portal. */
   receiptId: z.guid().nullable().optional(),
-  documents: z.array(z.strictObject({ documentId: z.guid(), filename: z.string(), scanStatus: DocumentVersionStatusSchema })),
-  lines: z.array(z.strictObject({ poLineId: z.guid(), lineNo: z.number().int(), description: z.string(), quantity: QuantityString })),
+  documents: z.array(
+    z.strictObject({
+      documentId: z.guid(),
+      filename: z.string(),
+      scanStatus: DocumentVersionStatusSchema,
+    }),
+  ),
+  lines: z.array(
+    z.strictObject({
+      poLineId: z.guid(),
+      lineNo: z.number().int(),
+      description: z.string(),
+      quantity: QuantityString,
+    }),
+  ),
   createdAt: z.string(),
 });
 export type VendorDeliveryNoticeView = z.infer<typeof VendorDeliveryNoticeViewSchema>;
@@ -62,6 +77,13 @@ export type VendorDeliveryNoticeView = z.infer<typeof VendorDeliveryNoticeViewSc
 export const VendorDeliveryOrderLinesSchema = z.strictObject({
   purchaseOrderId: z.guid(),
   purchaseOrderNumber: z.string(),
-  lines: z.array(z.strictObject({ poLineId: z.guid(), lineNo: z.number().int(), description: z.string(), orderedQuantity: z.string() })),
+  lines: z.array(
+    z.strictObject({
+      poLineId: z.guid(),
+      lineNo: z.number().int(),
+      description: z.string(),
+      orderedQuantity: z.string(),
+    }),
+  ),
 });
 export type VendorDeliveryOrderLines = z.infer<typeof VendorDeliveryOrderLinesSchema>;
