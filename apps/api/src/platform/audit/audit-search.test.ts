@@ -388,3 +388,13 @@ describe('page and getEvent return the approval types of their own rows', () => 
     expect(memos.approvalTypes.size).toBe(0);
   });
 });
+
+describe('a cell a spreadsheet would run as a formula gets an apostrophe', () => {
+  it('a cell a spreadsheet would run as a formula gets an apostrophe', async () => {
+    const { scope, users } = await seed(1);
+    const [A] = users as [string];
+    await write(scope, userActor(A), { action: 'memo.formula', entityType: 'memo', entityId: '=1+2' });
+    const { csv } = await exportOf(scope, A, { action: 'memo.formula' }, staff(['audit.export'], { userId: A }));
+    expect(csv).toContain(`"'=1+2"`);
+  });
+});
