@@ -2,9 +2,12 @@ import 'server-only';
 
 import {
   type MoneyTotals,
+  type AgingGroupBy,
   type AllocatePaymentBody,
+  type ArAgingReport,
   AllocationDtoSchema,
   ArAgingReportSchema,
+  type Currency,
   CustomerAdvanceSchema,
   type DeallocateBody,
   InvoiceSettlementSchema,
@@ -241,6 +244,48 @@ export function deallocate(
 /** `GET /v1/receivables/aging`: buckets by customer and currency, as of Kathmandu "today". */
 export function getAging(session: Session) {
   return call(session, '/v1/receivables/aging', ArAgingReportSchema);
+}
+
+export interface AgingPageFilter {
+  groupBy?: AgingGroupBy | undefined;
+  asOf?: string | undefined;
+  q?: string | undefined;
+  customer?: string | undefined;
+  currency?: Currency | undefined;
+  page?: number | undefined;
+  limit?: number | undefined;
+}
+
+/** One page of `GET /v1/receivables/aging` and the number of rows on all pages (`X-Total-Count`). */
+export async function getAgingPage(
+  session: Session,
+  filter: AgingPageFilter = {},
+): Promise<{ report: ArAgingReport; total: number }> {
+  const path = withQuery('/v1/receivables/aging', {
+    groupBy: filter.groupBy,
+    asOf: filter.asOf,
+    q: filter.q,
+    customer: filter.customer,
+    currency: filter.currency,
+    page: filter.page === undefined ? undefined : String(filter.page),
+    limit: filter.limit === undefined ? undefined : String(filter.limit),
+  });
+  const res = await apiFetch(session, path);
+  const body = await readBody(res);
+  if (!res.ok) {
+    throw new ApiError(res.status, `GET /v1/receivables/aging failed with ${res.status}`, body);
+  }
+  const parsed = ArAgingReportSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new ApiError(502, 'GET /v1/receivables/aging returned an invalid body', parsed.error.issues);
+  }
+  const header = res.headers.get('x-total-count');
+  const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;
+  // A missing or malformed count would silently render a wrong pager, so it fails like a contract drift.
+  if (!Number.isSafeInteger(total)) {
+    throw new ApiError(502, 'GET /v1/receivables/aging returned no valid X-Total-Count', header);
+  }
+  return { report: parsed.data, total };
 }
 
 /**
