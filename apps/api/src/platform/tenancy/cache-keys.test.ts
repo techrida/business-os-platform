@@ -28,7 +28,7 @@ const KEY_FILES: Record<string, readonly string[]> = {
   'apps/portal/src/lib/session.ts': ['pt:sess:', 'bos:sign-out:'],
   'apps/portal/src/lib/valkey-health.ts': [],
   'apps/portal/src/lib/valkey-instance.server.ts': ['bos:valkey-instance'],
-  'apps/workspace/src/lib/memo-working-draft.ts': ['ws:memo-draft:'],
+  'apps/workspace/src/lib/memo-working-draft.ts': ['ws:memo-draft:', 'ws:memo-draft-index:'],
   'apps/workspace/src/lib/oidc.ts': ['ws:oidc:', 'ws:oidc:redeem:'],
   'apps/workspace/src/lib/rate-limit.ts': ['ws:rl:login:'],
   'apps/workspace/src/lib/session.ts': ['ws:sess:', 'bos:sign-out:'],
@@ -37,6 +37,8 @@ const KEY_FILES: Record<string, readonly string[]> = {
 };
 
 const TALKS_TO_VALKEY = /from 'ioredis'|\bgetRedis\(\)|\bgetOidcRedis\(\)|\.connection\.client\b/;
+/** A key prefix written as a literal (`'ws:sess:'`, `` `bos:ops:alert-since:${rule}` ``); templated parts end it. */
+const PREFIX_LITERAL = /['"`]((?:ws|pt|bos|dl|bull):[a-z0-9-][a-z0-9:-]*)/g;
 
 /** The `src` folders of every app and package, from the repository root. */
 function sourceRoots(): string[] {
@@ -117,5 +119,16 @@ describe('cache key inventory', () => {
       prefixes.filter((p) => !listed.has(p)).map((p) => `${file}: ${p}`),
     );
     expect(unlisted, 'prefixes missing from CACHE_KEY_INVENTORY').toEqual([]);
+  });
+
+  it('every key prefix literal in a file that talks to Valkey is listed', () => {
+    const listed = new Set(CACHE_KEY_INVENTORY.map((row) => row.prefix));
+    const unlisted = Object.keys(KEY_FILES).flatMap((file) =>
+      [...readFileSync(join(ROOT, file), 'utf8').matchAll(PREFIX_LITERAL)]
+        .map((m) => m[1]!)
+        .filter((prefix) => !listed.has(prefix))
+        .map((prefix) => `${file}: ${prefix}`),
+    );
+    expect(unlisted, 'prefix literals missing from CACHE_KEY_INVENTORY').toEqual([]);
   });
 });
