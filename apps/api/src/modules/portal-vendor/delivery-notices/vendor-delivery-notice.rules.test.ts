@@ -28,9 +28,9 @@ describe('vendor delivery notice rules', () => {
     expect(noticeProblem({ ...body, dispatchedOn: '2026-12-07' }, TODAY)).toBe(
       'The dispatch date cannot be in the future',
     );
-    expect(noticeProblem({ ...body, dispatchedOn: '2026-12-05', expectedOn: '2026-12-04' }, TODAY)).toBe(
-      'The expected date cannot be before the dispatch date',
-    );
+    expect(
+      noticeProblem({ ...body, dispatchedOn: '2026-12-05', expectedOn: '2026-12-04' }, TODAY),
+    ).toBe('The expected date cannot be before the dispatch date');
     expect(
       noticeProblem(
         {
@@ -43,7 +43,16 @@ describe('vendor delivery notice rules', () => {
         TODAY,
       ),
     ).toBe('Each order line can appear once');
-    expect(noticeProblem({ ...body, expectedOn: TODAY, lines: [{ poLineId: LINE, quantity: '1' }] }, TODAY)).toBeNull();
+    // The link table is unique per notice and document, so a repeated file is refused before any insert.
+    expect(
+      noticeProblem({ ...body, documentIds: [body.documentIds[0]!, body.documentIds[0]!] }, TODAY),
+    ).toBe('Each file can appear once');
+    expect(
+      noticeProblem(
+        { ...body, expectedOn: TODAY, lines: [{ poLineId: LINE, quantity: '1' }] },
+        TODAY,
+      ),
+    ).toBeNull();
   });
 
   it('builds the upload path and the bell dedupe key', () => {

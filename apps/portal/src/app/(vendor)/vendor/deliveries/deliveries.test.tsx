@@ -103,6 +103,23 @@ describe('vendor deliveries pages', () => {
     expect(result.fieldErrors?.file).toBe('Add the challan as a PDF or a picture.');
     expect(m.submitVendorDeliveryNotice).not.toHaveBeenCalled();
 
+    // A goods photo alone does not stand in for the challan.
+    const photoOnly = await submitDeliveryNoticeAction(
+      { key: IDEM },
+      (() => {
+        const f = new FormData();
+        f.set('idempotencyKey', IDEM);
+        f.set('purchaseOrderId', PO);
+        f.set('vendorReference', 'CH-1');
+        f.set('dispatchedOn', '2026-12-01');
+        f.set('challanId', '');
+        f.set('documentIds', DOC);
+        return f;
+      })(),
+    );
+    expect(photoOnly.fieldErrors?.file).toBe('Add the challan as a PDF or a picture.');
+    expect(m.submitVendorDeliveryNotice).not.toHaveBeenCalled();
+
     const nav = renderToStaticMarkup(<VendorNav capability="full" />);
     const links = hrefs(nav);
     expect(links.indexOf('/vendor/deliveries')).toBe(links.indexOf('/vendor/bills') + 1);
