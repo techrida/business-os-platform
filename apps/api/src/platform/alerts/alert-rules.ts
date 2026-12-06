@@ -70,13 +70,109 @@ function growthPercent(now: number, weekAgo: number): number {
 }
 
 /** Pure: the occurrences the 8 rules find in one snapshot. No clock, no I/O. */
-export function evaluateRules(_snapshot: OpsSnapshot): AlertOccurrence[] {
-  throw new Error('not implemented');
+export function evaluateRules(snapshot: OpsSnapshot): AlertOccurrence[] {
+  const { nowMs } = snapshot;
+  const nowSec = Math.floor(nowMs / 1000);
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  const hour = Math.floor(nowSec / 3600);
+  const out: AlertOccurrence[] = [];
+
+  for (const q of snapshot.queues) {
+    const since = snapshot.backlogSince[q.queue];
+    if (
+      since !== undefined &&
+      q.waiting > QUEUE_BACKLOG_THRESHOLD &&
+      nowSec - since >= QUEUE_BACKLOG_FOR_SECONDS
+    ) {
+      out.push({
+        rule: 'queue.backlog',
+        dedupeKey: `queue.backlog:${q.queue}:${since}`,
+        message: `Queue ${q.queue} has ${q.waiting} waiting jobs (more than 500 for 5 minutes).`,
+      });
+    }
+  }
+
+  for (const q of snapshot.queues) {
+    const first = q.recentFailed[0];
+    if (first === undefined) continue;
+    out.push({
+      rule: 'queue.failed',
+      dedupeKey: `queue.failed:${q.queue}:${first.jobId}`,
+      message: `Queue ${q.queue}: job ${first.jobName} failed. ${q.recentFailed.length} failed in the last 5 minutes.`,
+    });
+  }
+
+  const lastHeartbeatMs = snapshot.lastHeartbeatSeconds * 1000;
+  if (!workerHealth({ nowMs, startedAtMs: snapshot.startedAtMs, lastHeartbeatMs }).ok) {
+    const silent = Math.floor((nowMs - Math.max(snapshot.startedAtMs, lastHeartbeatMs)) / 1000);
+    out.push({
+      rule: 'worker.heartbeat',
+      dedupeKey: `worker.heartbeat:${hour}`,
+      message: `The worker has processed no heartbeat for ${silent} seconds.`,
+    });
+  }
+
+  for (const row of snapshot.recentDead) {
+    out.push({
+      rule: 'outbox.dead',
+      dedupeKey: `outbox.dead:${row.id}:${row.resendCount}`,
+      message: `An email (template ${row.template}) failed every retry and was marked dead. Outbox row ${row.id}.`,
+    });
+  }
+
+  const oldest = snapshot.oldestPendingSeconds;
+  if (oldest !== null && oldest >= OUTBOX_OLDEST_PENDING_SECONDS) {
+    out.push({
+      rule: 'outbox.oldest',
+      dedupeKey: `outbox.oldest:${hour}`,
+      message: `The oldest unsent email has waited ${Math.floor(oldest / 60)} minutes.`,
+    });
+  }
+
+  for (const kind of BACKUP_KINDS) {
+    const last = snapshot.backupLastSuccessSeconds[kind];
+    // A null time fires nothing: no backup heartbeat was ever recorded (X-G02 writes it).
+    if (last === null || nowSec - last <= BACKUP_STALE_SECONDS) continue;
+    out.push({
+      rule: 'backup.stale',
+      dedupeKey: `backup.stale:${kind}:${day}`,
+      message: `The last successful ${kind} backup is ${Math.floor((nowSec - last) / 3600)} hours old.`,
+    });
+  }
+
+  const dbNow = snapshot.databaseSizeBytes;
+  const dbWeekAgo = snapshot.databaseSizeBytesWeekAgo;
+  if (grew(dbNow, dbWeekAgo)) {
+    out.push({
+      rule: 'database.growth',
+      dedupeKey: `database.growth:${day}`,
+      message: `The database grew ${growthPercent(dbNow, dbWeekAgo)}% in 7 days: ${formatBytes(dbWeekAgo)} to ${formatBytes(dbNow)}.`,
+    });
+  }
+
+  const filesNow = snapshot.fileStoreSizeBytes;
+  const filesWeekAgo = snapshot.fileStoreSizeBytesWeekAgo;
+  if (grew(filesNow, filesWeekAgo)) {
+    out.push({
+      rule: 'storage.growth',
+      dedupeKey: `storage.growth:${day}`,
+      message: `Stored files grew ${growthPercent(filesNow, filesWeekAgo)}% in 7 days: ${formatBytes(filesWeekAgo)} to ${formatBytes(filesNow)}.`,
+    });
+  }
+
+  return out;
 }
 
 /** Pure: the monthly size message on the first UTC day of a month, else null. */
-export function monthlySizeReport(_snapshot: OpsSnapshot): AlertOccurrence | null {
-  throw new Error('not implemented');
+export function monthlySizeReport(snapshot: OpsSnapshot): AlertOccurrence | null {
+  const now = new Date(snapshot.nowMs);
+  if (now.getUTCDate() !== 1) return null;
+  const month = now.toISOString().slice(0, 7);
+  return {
+    rule: 'database.growth',
+    dedupeKey: `growth.report:${month}`,
+    message: `Monthly size report ${month}: database ${formatBytes(snapshot.databaseSizeBytes)}, stored files ${formatBytes(snapshot.fileStoreSizeBytes)}.`,
+  };
 }
 
 const BYTE_UNITS = ['KiB', 'MiB', 'GiB', 'TiB'] as const;
