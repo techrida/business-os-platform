@@ -156,6 +156,37 @@ test('the committed shard lists cover every dev-project spec file exactly once (
   }
 });
 
+test('with the timing specs left out, every shard count has no empty list and each remaining spec once (offline, by the file system)', () => {
+  const e2e = new URL('../apps/workspace/e2e/', import.meta.url);
+  const all = [];
+  const walk = (dir, prefix) => {
+    for (const entry of readdirSync(new URL(dir, e2e), { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(`${dir}${entry.name}/`, `${prefix}${entry.name}/`);
+      else if (entry.name.endsWith('.spec.ts')) all.push(`${prefix}${entry.name}`);
+    }
+  };
+  walk('', '');
+  const dev = all.filter(
+    (f) =>
+      !f.startsWith('ui-harness/') &&
+      !['prod-no-switcher.spec.ts', 'lcp.spec.ts'].includes(f) &&
+      !/^(p4\/qa-fixtures|p5-01-qa-fixtures)/.test(f),
+  );
+  const seconds = readSpecSeconds(fileURLToPath(new URL('../', import.meta.url)));
+  const kept = withoutTiming(dev);
+  assert.ok(kept.length < dev.length);
+  for (const count of Array.from({ length: 14 }, (_, i) => i + 1)) {
+    const buckets = partition(
+      seconds,
+      count,
+      kept.map((f) => 'e2e/' + f),
+    );
+    assert.ok(buckets.every(({ files }) => files.length));
+    const lists = Object.fromEntries(buckets.map(({ files }, i) => [i, files]));
+    assert.deepEqual(checkLists({ specFiles: new Set(kept), lists }).problems, []);
+  }
+});
+
 test('an unmeasured workspace spec enters the lightest shard', () => {
   const buckets = partition({ 'slow.spec.ts': 200 }, 2, ['slow.spec.ts', 'new.spec.ts']);
   assert.deepEqual(
