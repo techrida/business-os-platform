@@ -126,8 +126,9 @@ afterEach(() => {
 
 // ---------------------------------------------------------------------------------------- helpers
 
+// startWaitMs 0: a closed port is a scanner that is down, not one that is still starting (X-C11 waits otherwise).
 const clamdAt = (port: number, timeoutMs = 2_000) =>
-  new ClamdClient({ host: '127.0.0.1', port, timeoutMs });
+  new ClamdClient({ host: '127.0.0.1', port, timeoutMs, startWaitMs: 0 });
 
 const processorFor = (clamd: ClamdClient, adapter: StorageAdapter = storage) =>
   new ScanProcessor(db, adapter, clamd, audit, notify);
@@ -625,5 +626,52 @@ describe('R21: verdict handling', () => {
     expect(notify.notifyUser).not.toHaveBeenCalled();
     expect(existsSync(storage.quarantinePath(s.storageKey))).toBe(true);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(s.versionId));
+  });
+});
+
+// ------------------------------------------------------------------------- on-demand scanner (X-C11)
+
+describe('the scanner runs on demand', () => {
+  it('waits for a starting scanner, then scans', async () => {
+    const s = await seed();
+    const order: string[] = [];
+    const clamd = {
+      waitUntilReady: vi.fn(() => {
+        order.push('wait');
+        return Promise.resolve(true);
+      }),
+      scan: vi.fn(() => {
+        order.push('scan');
+        return Promise.resolve({ verdict: 'clean', ms: 1 });
+      }),
+      version: async () => 'ClamAV test',
+    };
+    expect(await processorFor(clamd as unknown as ClamdClient).scanVersion(s.job, false)).toBe(
+      'clean',
+    );
+    expect(clamd.waitUntilReady).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['wait', 'scan']);
+  });
+
+  it('retries while the scanner has not started; scan_failed as infrastructure on the last attempt', async () => {
+    const s = await seed();
+    const scan = vi.fn(() => {
+      throw new Error('scan must not be called before the scanner answers');
+    });
+    const clamd = {
+      waitUntilReady: vi.fn().mockResolvedValue(false),
+      scan,
+      version: async () => 'ClamAV test',
+    } as unknown as ClamdClient;
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const processor = processorFor(clamd);
+    expect(await processor.scanVersion(s.job, false)).toBe('retry');
+    expect(await processor.scanVersion(s.job, true)).toBe('scan_failed');
+    expect(await row(s.versionId)).toMatchObject({
+      status: 'scan_failed',
+      scan_engine: SCAN_FAILED_INFRA,
+    });
+    expect(scan).not.toHaveBeenCalled();
   });
 });
