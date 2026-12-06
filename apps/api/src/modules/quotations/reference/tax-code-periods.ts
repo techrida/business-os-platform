@@ -166,7 +166,28 @@ export function planTaxCodeChangeCancel(
   periods: readonly TaxCodePeriodRow[],
   input: ExpectedPeriod & { today: string },
 ): CancelPlan | PeriodRefusal {
-  void periods;
-  void input;
-  throw new Error('not implemented');
+  const latest = latestOf(periods);
+  if (latest === undefined) return refuse(404, 'Tax code not found');
+  if (latest.id !== input.expectedPeriodId || latest.version !== input.expectedVersion) {
+    return refuse(409, STALE_TAX_CODE_MESSAGE);
+  }
+  if (latest.effectiveTo !== null) {
+    return refuse(
+      409,
+      `This tax code is retired from ${latest.effectiveTo}. Its scheduled change cannot be cancelled.`,
+    );
+  }
+  if (latest.effectiveFrom <= input.today) {
+    return refuse(
+      409,
+      `The rate from ${latest.effectiveFrom} has already started and cannot be cancelled.`,
+    );
+  }
+  const previous = periods.find((p) => p.effectiveTo === latest.effectiveFrom);
+  if (previous === undefined) return refuse(409, 'This tax code has no earlier rate to go back to.');
+  return {
+    ok: true,
+    remove: { id: latest.id, version: latest.version },
+    reopen: { id: previous.id, version: previous.version },
+  };
 }
