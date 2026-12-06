@@ -182,7 +182,10 @@ describe('rules freeze once the set leaves draft', () => {
     const ruleId = await inTx(app, f.scope, (c) => insertRule(c, f.scope, setId));
     await setStatus(f, setId, 'pending_approval');
 
-    const frozen = { code: '23514', message: expect.stringMatching(/^posting rules of rule set /) };
+    const frozen = {
+      code: '23514',
+      message: expect.stringMatching(/^posting rules of rule set /) as unknown,
+    };
     await expect(inTx(app, f.scope, (c) => insertRule(c, f.scope, setId, 2))).rejects.toMatchObject(
       frozen,
     );

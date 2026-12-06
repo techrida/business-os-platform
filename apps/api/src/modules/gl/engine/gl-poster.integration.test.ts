@@ -13,7 +13,6 @@ import {
   createTenantWithEntity,
   glAccountRoles,
   glAccounts,
-  glBooks,
   journalLines,
   journals,
   postingEvents,
@@ -577,7 +576,7 @@ describe('no rule becomes one exception', () => {
         title: 'A document could not be posted',
         link: '/accounting/exceptions',
       });
-      expect(n.body).toMatch(new RegExp(`: No posting rule covers ${C3} on `));
+      expect(n.body).toContain(`: No posting rule covers ${C3} on `);
     }
     const stored = await read(w, (tx) =>
       tx.select({ id: postingEvents.id }).from(postingEvents).where(eq(postingEvents.id, eventId)),

@@ -204,7 +204,7 @@ async function posted(e: Entity, eventIds: string[]): Promise<string[]> {
         ),
       ),
   );
-  return rows.map((r) => r.id!);
+  return rows.map((r) => r.id);
 }
 
 async function exceptionCount(e: Entity): Promise<number> {
