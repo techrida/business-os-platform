@@ -24,8 +24,15 @@ export const PAYMENT_REQUEST_AUDIT_ENTITY = 'payment_requests';
 /** Bill statuses whose payable open item may be asked for: posted and not fully settled or voided. */
 export const PAYABLE_BILL_STATUSES = ['approved', 'partially_paid'] as const;
 
-/** Request statuses that hold a claim on an open item's balance (the claim ends at rejected or cancelled). */
-export const CLAIMING_REQUEST_STATUSES = ['pending_approval', 'approved'] as const;
+/**
+ * Request statuses that hold a claim on an open item's balance: the unpaid remainder of each line (the claim ends at
+ * paid, rejected or cancelled).
+ */
+export const CLAIMING_REQUEST_STATUSES = [
+  'pending_approval',
+  'approved',
+  'partially_paid',
+] as const;
 
 /**
  * The workflow the seed unit publishes for `payment_request` (v1). AD5: a request whose lines are all on bills
@@ -187,11 +194,16 @@ export function totalOf(lines: readonly { amount: string }[]): string {
 // ------------------------------------------------------------------------------------------------- status
 
 /**
- * Only a draft may be cancelled. The contract table also allows approved -> cancelled, but AD1 makes `approved`
- * terminal in Stage 1 (no payout to call off), so this unit refuses it.
+ * Only a draft may be cancelled. The contract table also allows approved -> cancelled; approved is no longer terminal
+ * (P7 F11 pays it), but a payout may exist against an approved request, so this is still refused.
  */
 export function canCancel(status: PaymentRequestStatus): boolean {
   return status === 'draft' && canTransitionPaymentRequest(status, 'cancelled');
+}
+
+/** Only a part-paid request may have its unpaid remainder closed. */
+export function canCloseShort(status: PaymentRequestStatus): boolean {
+  return status === 'partially_paid' && canTransitionPaymentRequest(status, 'paid');
 }
 
 /**

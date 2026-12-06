@@ -51,6 +51,7 @@ export const FINANCE_CONFLICT_CODES = [
   'PAYOUT_EXCEEDS_OPEN_ITEM',
   'PAYOUT_IN_RECONCILIATION',
   'PAYOUT_PENDING',
+  'PAYOUT_REVERSAL_OVERCLAIMS',
   'ADVANCE_EXCEEDS_ORDER_PERCENT',
   'ADVANCE_ORDER_REQUIRED',
   'ADVANCE_OVER_ALLOCATION',
@@ -208,6 +209,8 @@ export const FINANCE_ERROR_MESSAGES: Record<FinanceErrorCode, string> = {
   PAYOUT_EXCEEDS_OPEN_ITEM: 'The payment is more than what is still owed on a bill',
   PAYOUT_IN_RECONCILIATION: 'This payment is in a bank reconciliation, so it cannot be reversed',
   PAYOUT_PENDING: 'A payment of this request is still waiting for confirmation',
+  PAYOUT_REVERSAL_OVERCLAIMS:
+    'Another payment request has claimed or paid what this payment released, so reversing it would ask for more than the bill has left. Sort out that request first, then reverse this payment.',
   ADVANCE_EXCEEDS_ORDER_PERCENT:
     'The advance is more than the share of the order that may be paid in advance',
   ADVANCE_ORDER_REQUIRED: 'An advance needs its purchase order',
