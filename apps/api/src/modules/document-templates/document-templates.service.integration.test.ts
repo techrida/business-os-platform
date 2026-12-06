@@ -383,4 +383,53 @@ describe('DocumentTemplatesService', () => {
     );
     expect(version.rows[0]?.template_id).toBe(ok.id);
   });
+
+  it('preview answers a PDF, 503 without the PDF service or for a contract, 400 for an unknown field', async () => {
+    const preview = {
+      documentType: 'quotation' as const,
+      contractType: null,
+      layout: 'ledger' as const,
+      blocks: DEFAULT_QUOTATION_TEMPLATE_BLOCKS.map((b) => ({ ...b })),
+      signatureBlock: DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+    };
+    pdf.htmlToPdf.mockReset();
+    pdf.htmlToPdf.mockResolvedValue(Buffer.from('%PDF-1.4'));
+    const bytes = await run((s) => s.preview(preview));
+    expect(bytes.toString()).toBe('%PDF-1.4');
+    expect(pdf.htmlToPdf.mock.calls[0]?.[0]).toContain('Inventory and dispatch modules');
+
+    pdf.htmlToPdf.mockRejectedValue(new Error('gotenberg down'));
+    const failed = await refusal(run((s) => s.preview(preview)));
+    expect(failed).toMatchObject({ status: 503, body: { code: 'template_preview_unavailable' } });
+
+    const withoutPdf = await refusal(
+      as(principalOf(scopeA, MANAGER), () => makeService(null).preview(preview)),
+    );
+    expect(withoutPdf).toMatchObject({
+      status: 503,
+      body: { code: 'template_preview_unavailable' },
+    });
+
+    const contract = await refusal(
+      run((s) =>
+        s.preview({
+          ...preview,
+          documentType: 'contract',
+          contractType: 'nda',
+          blocks: [{ key: 'intro', title: '', body: '', shown: true }],
+        }),
+      ),
+    );
+    expect(contract).toMatchObject({ status: 503, body: { code: 'template_preview_unavailable' } });
+
+    const unknown = await refusal(
+      run((s) =>
+        s.preview({
+          ...preview,
+          blocks: [{ key: 'intro', title: '', body: '{{nope}}', shown: true }],
+        }),
+      ),
+    );
+    expect(unknown).toMatchObject({ status: 400, body: { code: 'unknown_merge_field' } });
+  });
 });
