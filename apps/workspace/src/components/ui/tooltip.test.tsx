@@ -1,8 +1,8 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { mountForm as mountRaw } from '@/test/form-interactions';
+import { click, mountForm as mountRaw } from '@/test/form-interactions';
 
 import { Tooltip, TooltipProvider } from './tooltip';
 
@@ -171,6 +171,53 @@ it('does not open when focus comes back after Escape', async () => {
   await act(async () => {
     button.focus();
     await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(visible()).toBeNull();
+});
+
+/** One press the way a touch screen sends it: pointerdown on the element, then click. */
+async function tap(el: Element) {
+  await act(async () => {
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await click(el);
+}
+
+it('a press opens a press-to-open tooltip and the next press closes it, for touch and mouse', async () => {
+  await mountForm(
+    <Tooltip content="One serial number per line." openOnPress>
+      <button type="button" aria-label="About Serial numbers">
+        i
+      </button>
+    </Tooltip>,
+  );
+  const button = document.querySelector('button')!;
+  await tap(button);
+  expect(visible()?.textContent).toContain('One serial number per line.');
+  await tap(button);
+  expect(visible()).toBeNull();
+});
+
+it('a press outside closes a press-to-open tooltip', async () => {
+  await mountForm(
+    <Tooltip content="One serial number per line." openOnPress>
+      <button type="button" aria-label="About Serial numbers">
+        i
+      </button>
+    </Tooltip>,
+  );
+  const button = document.querySelector('button')!;
+  await tap(button);
+  // The dismiss layer starts listening one tick after the bubble opens.
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(visible()?.textContent).toContain('One serial number per line.');
+  await act(async () => {
+    document.body.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }),
+    );
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(0);
   });
   expect(visible()).toBeNull();
 });
