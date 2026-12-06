@@ -13,9 +13,9 @@ import {
   PeopleDailyScheduler,
 } from './modules/employees/people-daily.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
-import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { LedgerStockPostingAdapter } from './modules/inventory/stock/stock-posting.adapter';
 import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
@@ -214,7 +214,7 @@ describe('WorkerModule boot (DI graph)', () => {
       expect(moduleRef.get(module, { strict: false }), module.name).toBeDefined();
     }
     expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
-      NoopStockPostingAdapter,
+      LedgerStockPostingAdapter,
     );
   });
 
