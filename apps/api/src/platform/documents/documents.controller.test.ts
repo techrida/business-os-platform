@@ -1,8 +1,18 @@
 // Small pure helpers of the two controllers. The routes themselves are covered by documents.integration.test.ts.
-import { BadRequestException } from '@nestjs/common';
-import { describe, expect, it } from 'vitest';
+import 'reflect-metadata';
 
-import { LengthRequiredException, parseContentLength } from './documents.controller';
+import { BadRequestException, RequestMethod } from '@nestjs/common';
+import { HTTP_CODE_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { Db } from '../db/db.module';
+import {
+  DocumentsController,
+  LengthRequiredException,
+  parseContentLength,
+} from './documents.controller';
+import type { DocumentsService } from './documents.service';
+import type { ScannerWarmer } from './scanner-warmer';
 import { contentDisposition } from './files.controller';
 
 describe('parseContentLength', () => {
@@ -38,5 +48,24 @@ describe('contentDisposition', () => {
     expect(header.startsWith('attachment; filename="a__x=1_ b_.pdf"')).toBe(true);
     // Between the quotes there is no quote or backslash, so the value cannot end early.
     expect(/filename="([^"\\]*)"/.exec(header)?.[1]).toBe('a__x=1_ b_.pdf');
+  });
+});
+
+describe('POST /v1/documents/scanner/warm (X-C11)', () => {
+  it('POST scanner/warm answers 204 and warms', () => {
+    const warmer = { warm: vi.fn() };
+    const controller = new DocumentsController(
+      {} as DocumentsService,
+      {} as Db,
+      warmer as unknown as ScannerWarmer,
+    );
+    controller.warmScanner();
+    expect(warmer.warm).toHaveBeenCalledTimes(1);
+
+    const handler = Object.getOwnPropertyDescriptor(DocumentsController.prototype, 'warmScanner')
+      ?.value as object;
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe('scanner/warm');
+    expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.POST);
+    expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(204);
   });
 });

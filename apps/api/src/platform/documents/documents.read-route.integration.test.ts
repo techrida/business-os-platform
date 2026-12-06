@@ -46,6 +46,7 @@ import { requestTx, withTx, type TxScope } from '../db/tx';
 import { ErrorBodyFilter } from '../tenancy/error-body.filter';
 import { bindIdentity, bindPrincipal, runWithRequestStore } from '../tenancy/request-context';
 import { DocumentsController } from './documents.controller';
+import { ScannerWarmer } from './scanner-warmer';
 import { DocumentsService } from './documents.service';
 import { SignedLinks, type LinkStore } from './signed-link';
 import { DiskStorageAdapter } from './storage.adapter';
@@ -242,6 +243,8 @@ beforeAll(async () => {
     providers: [
       { provide: DocumentsService, useValue: service },
       { provide: DB, useValue: db },
+      // No scanner in these tests: the warm-up route does nothing (X-C11).
+      { provide: ScannerWarmer, useValue: new ScannerWarmer(null) },
       {
         provide: APP_GUARD,
         useFactory: (reflector: Reflector) => new RouteMarkerGuard(reflector),

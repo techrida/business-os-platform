@@ -48,6 +48,7 @@ services:
     # base file already puts clamav on its egress network (not `edge`), which has a route out.
     ports:
       - '127.0.0.1:3310:3310'
+      - '127.0.0.1:3311:3311' # wake port, for a host-run API and worker (X-C11)
 
   zitadel-api:
     # Actions v2 webhooks go from ZITADEL to the API. A host-run API on :3001 is reachable at host.docker.internal.

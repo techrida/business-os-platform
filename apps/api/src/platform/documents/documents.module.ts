@@ -10,10 +10,12 @@ import { AuditService } from '../audit/audit.service';
 import { AuthzModule } from '../authz/authz.module';
 import { AuthzService } from '../authz/authz.service';
 import { AppConfig } from '../config/config';
+import { SCANNER_WAKE_PORT } from './clamd.client';
 import { DocumentsController } from './documents.controller';
 import { AUDIT_PORT, AUTHZ_PORT, DOCS_SCAN_MODE, DOCS_SCAN_QUEUE } from './documents.ports';
 import { DocumentsService } from './documents.service';
 import { FilesController } from './files.controller';
+import { ScannerWarmer } from './scanner-warmer';
 import { SignedLinks } from './signed-link';
 import { DiskStorageAdapter, STORAGE_ADAPTER } from './storage.adapter';
 import { ValkeyLinkStore } from './valkey-link-store';
@@ -43,6 +45,15 @@ import { ValkeyLinkStore } from './valkey-link-store';
       provide: DOCS_SCAN_MODE,
       inject: [AppConfig],
       useFactory: (c: AppConfig) => c.DOCUMENTS_SCAN_MODE,
+    },
+    {
+      provide: ScannerWarmer,
+      inject: [AppConfig],
+      // No scanner in this deployment: the warmer does nothing.
+      useFactory: (c: AppConfig) =>
+        new ScannerWarmer(
+          c.DOCUMENTS_SCAN_MODE === 'off' ? null : { host: c.CLAMD_HOST, port: SCANNER_WAKE_PORT },
+        ),
     },
     { provide: AUTHZ_PORT, useExisting: AuthzService },
     { provide: AUDIT_PORT, useExisting: AuditService },
