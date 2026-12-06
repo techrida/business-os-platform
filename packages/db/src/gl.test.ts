@@ -942,6 +942,30 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     }
   });
 
+  it('refuses a duplicate posting of an event as a uniqueness error, without a deadlock', async () => {
+    const { scope, a, b } = await twoAccounts();
+    const header = { date: DATE, generation: 1 };
+    const eventId = await inTx(app, scope, (c) => insertEvent(c, scope));
+    // The first writer already holds the audit chain lock from an earlier audited write.
+    const first = await openTx(scope);
+    try {
+      await first.query(AUDIT_LOCK, [scope.tenantId]);
+      const second = post(scope, [dr(a, '100.00'), cr(b, '100.00')], { eventId });
+      void second.catch(() => undefined);
+      await waitUntilBlocked('INSERT INTO app.journals');
+      const journal = await insertJournal(first, scope, { eventId });
+      await insertLine(first, scope, journal, 1, dr(a, '100.00'), header);
+      await insertLine(first, scope, journal, 2, cr(b, '100.00'), header);
+      await first.query('COMMIT');
+      await expect(second).rejects.toMatchObject(
+        dup('journals_tenant_org_event_generation_revision_unique'),
+      );
+    } finally {
+      await first.query('ROLLBACK');
+      first.release();
+    }
+  });
+
   it("accepts a line inserted after a savepoint in the journal's transaction", async () => {
     const { scope, a, b } = await twoAccounts();
     const header = { date: DATE, generation: 1 };
