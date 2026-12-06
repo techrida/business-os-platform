@@ -212,3 +212,18 @@ describe('alert settings from a subsidiary', () => {
     });
   });
 });
+describe('saving a webhook without a keyring', () => {
+  it('without a keyring a webhook is refused with 503 and the rest still saves', async () => {
+    const scope = await newTenant();
+    const { service } = build({ FIELD_ENC_KEYS: undefined });
+    const error: unknown = await service
+      .updateSettings(scope, actor, { webhookUrl: 'https://discord.com/api/webhooks/1/a' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect(error).toMatchObject({ message: ALERTS_NO_KEYRING });
+
+    await expect(service.updateSettings(scope, actor, { botName: 'Ops' })).resolves.toMatchObject({
+      botName: 'Ops',
+    });
+  });
+});
