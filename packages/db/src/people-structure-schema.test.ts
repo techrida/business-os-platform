@@ -315,3 +315,68 @@ describe('people structure constraints', () => {
     });
   });
 });
+
+describe('people structure overlaps', () => {
+  it('D4 two primary position rows of one person may not overlap, a secondary one may', async () => {
+    const w = await newWorld();
+    const employeeId = await insertEmployee(w);
+    const positionId = await insertPosition(w);
+    await positionRow(w, {
+      employee_id: employeeId,
+      position_id: positionId,
+      effective_from: '2026-01-01',
+      effective_to: '2026-06-30',
+    });
+    await expect(
+      positionRow(w, {
+        employee_id: employeeId,
+        position_id: positionId,
+        effective_from: '2026-06-30',
+      }),
+    ).rejects.toMatchObject({
+      code: '23P01',
+      constraint: 'employee_position_assignments_primary_no_overlap',
+    });
+    await expect(
+      positionRow(w, {
+        employee_id: employeeId,
+        position_id: positionId,
+        effective_from: '2026-07-01',
+      }),
+    ).resolves.toEqual(expect.any(String));
+    await expect(
+      positionRow(w, {
+        employee_id: employeeId,
+        position_id: positionId,
+        effective_from: '2026-03-01',
+        is_primary: false,
+      }),
+    ).resolves.toEqual(expect.any(String));
+  });
+
+  it('D5 functional rows may not overlap; project rows overlap only within the same project', async () => {
+    const w = await newWorld();
+    const [a, b, c] = [await insertEmployee(w), await insertEmployee(w), await insertEmployee(w)];
+    await reportsTo(w, a, b, '2026-01-01');
+    await expect(reportsTo(w, a, c, '2026-05-01')).rejects.toMatchObject({
+      code: '23P01',
+      constraint: 'employee_manager_assignments_functional_no_overlap',
+    });
+    const [p1, p2] = [await insertProject(w), await insertProject(w)];
+    const projectRow = (manager: string, projectId: string) =>
+      insertRow(w.scope, 'app.employee_manager_assignments', {
+        employee_id: a,
+        manager_employee_id: manager,
+        kind: 'project',
+        project_id: projectId,
+        effective_from: '2026-01-01',
+        created_by: w.createdBy,
+      });
+    await projectRow(b, p1);
+    await expect(projectRow(c, p2)).resolves.toEqual(expect.any(String));
+    await expect(projectRow(c, p1)).rejects.toMatchObject({
+      code: '23P01',
+      constraint: 'employee_manager_assignments_project_no_overlap',
+    });
+  });
+});
