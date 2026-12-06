@@ -8,23 +8,31 @@ import {
   PEOPLE_SETTINGS,
 } from './people';
 
+// Ids later People units have turned on; each unit appends its own (H10 hand-off).
+const P7_NAV = ['people.my-record'];
+const READY_TABS = ['people.my-record.work', 'people.my-record.details'];
+
 describe('People menu registry (P7, H01)', () => {
-  it('declares the seven People sidebar entries hidden', () => {
-    expect(PEOPLE_NAV.map((e) => [e.id, e.phase])).toEqual([
-      ['people.attendance', 'later'],
-      ['people.leave', 'later'],
-      ['people.expenses', 'later'],
-      ['people.my-record', 'later'],
-      ['people.employees', 'later'],
-      ['people.performance', 'later'],
-      ['people.payroll', 'later'],
+  it('declares the seven People sidebar entries, hidden until their unit turns them on', () => {
+    expect(PEOPLE_NAV.map((e) => e.id)).toEqual([
+      'people.attendance',
+      'people.leave',
+      'people.expenses',
+      'people.my-record',
+      'people.employees',
+      'people.performance',
+      'people.payroll',
     ]);
+    for (const entry of PEOPLE_NAV) {
+      const phase = P7_NAV.includes(entry.id) ? 'P7' : 'later';
+      expect([entry.id, entry.phase]).toEqual([entry.id, phase]);
+    }
   });
 
-  it('declares the People tabs and settings sections not ready, except the calendar settings (H09)', () => {
+  it('declares the People tabs and settings sections not ready, except the calendar settings (H09) and READY_TABS', () => {
     expect(PEOPLE_NAV_TABS).toHaveLength(5);
     expect(PEOPLE_SETTINGS).toHaveLength(9);
-    const ready = new Set(['people.calendar']);
+    const ready = new Set(['people.calendar', ...READY_TABS]);
     for (const entry of [...PEOPLE_NAV_TABS, ...PEOPLE_SETTINGS]) {
       expect([entry.id, entry.ready]).toEqual([entry.id, ready.has(entry.id)]);
     }
