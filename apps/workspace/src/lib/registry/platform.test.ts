@@ -28,7 +28,7 @@ describe('Platform registry (X-P10)', () => {
         icon: 'mail',
         description: 'Where problems are reported and which alerts are on.',
         permission: 'admin.alerts.write',
-        ready: false,
+        ready: true,
         group: 'organisation',
         order: 70,
       },
@@ -77,7 +77,9 @@ describe('Platform registry (X-P10)', () => {
         order: 30,
       },
     ]);
-    expect(PLATFORM_SETTINGS.every((s) => s.ready === false)).toBe(true);
+    expect(PLATFORM_SETTINGS.filter((s) => s.id !== 'alerts').every((s) => s.ready === false)).toBe(
+      true,
+    );
   });
 
   it('adds no sidebar entry, tab or quick action yet', () => {
