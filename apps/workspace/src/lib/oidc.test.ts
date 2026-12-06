@@ -1105,3 +1105,29 @@ describe('the sealed login cookie (X-C07)', () => {
     });
   });
 });
+
+// R-21: the dev persona switch's mark (X-C06) travels in the sealed cookie, and only when dev tools are on.
+describe('completeLogin: the dev account switch in the sealed cookie (X-C07)', () => {
+  it('a dev account switch keeps its mark in the sealed cookie', async () => {
+    vi.stubEnv('BOS_DEV_TOOLS', '1');
+    const options = { prompt: 'login', returnTo: '/', devAccountSwitch: true } as const;
+    const { url, binding } = await beginLogin(options);
+    const state = url.searchParams.get('state') ?? '';
+    expect(openLoginCookie(binding, 'ws:login', ring(), nowSeconds())).toEqual([
+      expect.objectContaining({ state, devAccountSwitch: true }),
+    ]);
+    vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
+      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u', authTime: null }),
+    );
+    await expect(completeLogin(callbackFor(state), binding)).resolves.toMatchObject({ sub: 'u' });
+    expect(checkSignIn).not.toHaveBeenCalled();
+
+    vi.unstubAllEnvs();
+    for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
+    __resetEnvForTests();
+    const off = await beginLogin(options);
+    const [entry] = openLoginCookie(off.binding, 'ws:login', ring(), nowSeconds());
+    expect(entry).toBeDefined();
+    expect(entry).not.toHaveProperty('devAccountSwitch');
+  });
+});
