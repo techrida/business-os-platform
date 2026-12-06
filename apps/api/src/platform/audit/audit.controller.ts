@@ -9,6 +9,7 @@ import { Can } from '../authz/decorators';
 import { ctx, currentPrincipal } from '../tenancy/request-context';
 import { AuditNewestFirstTooLargeError, AuditService } from './audit.service';
 import { eventsVisibleTo } from './cost-redaction';
+import { peopleEventsVisibleTo } from './people-redaction';
 
 /** `?entityId=` (an empty value) means "not given", the same as leaving the parameter out. */
 const optional = <S extends z.ZodType>(schema: S) =>
@@ -58,13 +59,21 @@ export class AuditController {
   async list(@Query() query: unknown) {
     const q = parse(ListQuery, query, 'query');
     const { tenantId, organizationId } = ctx();
-    const items = await this.audit.list({ tenantId, organizationId }, q).catch((err: unknown) => {
-      // Too many matches to find the newest: the caller narrows the filter, it is not a server fault.
-      if (err instanceof AuditNewestFirstTooLargeError) throw new BadRequestException(err.message);
-      throw err;
-    });
+    const { items, approvalTypes } = await this.audit
+      .listWithApprovalTypes({ tenantId, organizationId }, q)
+      .catch((err: unknown) => {
+        // Too many matches to find the newest: the caller narrows the filter, it is not a server fault.
+        if (err instanceof AuditNewestFirstTooLargeError)
+          throw new BadRequestException(err.message);
+        throw err;
+      });
     // Internal cost figures (D29) leave only with `quotation.cost.read`: the row stays, the figures do not.
-    return { items: eventsVisibleTo(currentPrincipal(), items) };
+    // People and payroll rows (P7, H01) leave only for a holder of the type's read grant; a type with no rule, never.
+    // Approval rows are classified by their request's document type, read in the same transaction (R-13, R3B-A05).
+    const principal = currentPrincipal();
+    return {
+      items: peopleEventsVisibleTo(principal, eventsVisibleTo(principal, items), approvalTypes),
+    };
   }
 
   /** Always the caller's own tenant: there is no tenant parameter to tamper with. */

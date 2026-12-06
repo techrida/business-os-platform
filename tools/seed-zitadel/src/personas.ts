@@ -30,6 +30,8 @@ export const PROJECT_ROLES = [
   'marketing',
   // P5 (D-P5-13): the customer's own portal administrator. Granted to the customer org beside customer_user.
   'customer_admin',
+  // P7 (H01): HR. Created on a new stack by the seed; on production by the manual step tools/release/manual-steps/p7/h01.md.
+  'hr',
 ] as const;
 export type RoleKey = (typeof PROJECT_ROLES)[number];
 

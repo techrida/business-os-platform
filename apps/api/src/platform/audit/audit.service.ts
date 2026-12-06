@@ -13,7 +13,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../db/db.module';
-import type { TxScope } from '../db/tx';
+import { READ_ONLY, systemActor, type TxScope, withTx } from '../db/tx';
+import { loadApprovalDocumentTypes } from './people-audit-approvals';
+import type { ApprovalDocumentTypes } from './people-redaction';
 
 export interface AuditRecordInput {
   action: string;
@@ -98,6 +100,18 @@ type VerifyRow = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The actor of the service's read-only transactions. Nothing is written in them, so it is never stored. */
+export const AUDIT_READ_JOB = 'audit-read';
+
+/** The plain pool (the as-built service callers of `list`) or a transaction. */
+type AuditReader = Db | DbTransaction;
+
+/** One page of `listWithApprovalTypes`: the rows before any filter, and the document types of their requests. */
+export interface AuditListRead {
+  items: AuditEventDto[];
+  approvalTypes: ApprovalDocumentTypes;
+}
+
 /** `undefined` and `null` both mean "no value" (SQL NULL); anything else is sent as JSON text. */
 function jsonOrNull(value: unknown): string | null {
   return value === undefined || value === null ? null : JSON.stringify(value);
@@ -136,8 +150,28 @@ export class AuditService {
    * returns the newest `limit` events instead, newest first (see `listNewestFirst`).
    */
   async list(scope: TxScope, q: AuditListQuery): Promise<AuditEventDto[]> {
-    if (q.order === 'desc') return this.listNewestFirst(scope, q);
-    return this.readPage(scope, q);
+    if (q.order === 'desc') return this.listNewestFirst(this.db, scope, q);
+    return this.readPage(this.db, scope, q);
+  }
+
+  /**
+   * One page as `list` returns it, plus the document type of every approval request its approval-linked rows name,
+   * both read in one READ_ONLY transaction (P7, H01; R-13, R3B-A05). The lookup runs no query for a page without
+   * approval-linked rows. GET v1/audit filters with both.
+   */
+  listWithApprovalTypes(scope: TxScope, q: AuditListQuery): Promise<AuditListRead> {
+    return this.read(scope, async (tx) => {
+      const items =
+        q.order === 'desc'
+          ? await this.listNewestFirst(tx, scope, q)
+          : await this.readPage(tx, scope, q);
+      return { items, approvalTypes: await loadApprovalDocumentTypes(tx, scope, items) };
+    });
+  }
+
+  /** Every read of this service that is not given a transaction and must see one (R-07): READ_ONLY, no tenant lock. */
+  private read<T>(scope: TxScope, fn: (tx: DbTransaction) => Promise<T>): Promise<T> {
+    return withTx(this.db, scope, systemActor(AUDIT_READ_JOB), fn, READ_ONLY);
   }
 
   /**
@@ -150,14 +184,18 @@ export class AuditService {
    * NEWEST_FIRST_MAX_PAGES and refuses rather than return the tail of a truncated scan. Events appended
    * after the walk has passed are not included.
    */
-  private async listNewestFirst(scope: TxScope, q: AuditListQuery): Promise<AuditEventDto[]> {
+  private async listNewestFirst(
+    reader: AuditReader,
+    scope: TxScope,
+    q: AuditListQuery,
+  ): Promise<AuditEventDto[]> {
     const keep = q.limit + 1;
     let tail: string[] = [];
     let cursor: string | null = null;
     for (let page = 0; ; page += 1) {
       if (page === NEWEST_FIRST_MAX_PAGES) throw new AuditNewestFirstTooLargeError();
       // Annotated: `cursor` feeds this query and is set from its rows, which TypeScript cannot infer.
-      const result: { rows: { id: string }[] } = await this.db.execute<{ id: string }>(sql`
+      const result: { rows: { id: string }[] } = await (reader as Db).execute<{ id: string }>(sql`
         SELECT id
           FROM audit.read_events(
             ${scope.tenantId}::uuid, ${q.tenantWide ? null : scope.organizationId}::uuid,
@@ -172,12 +210,16 @@ export class AuditService {
     }
     // With limit + 1 ids in hand, the first one is the cursor and the rest are exactly the newest `limit`.
     const afterId = tail.length === keep ? tail[0] : undefined;
-    const events = await this.readPage(scope, { ...q, afterId, limit: q.limit });
+    const events = await this.readPage(reader, scope, { ...q, afterId, limit: q.limit });
     return events.reverse();
   }
 
   /** One forward page of audit.read_events, with the actors' display names. */
-  private async readPage(scope: TxScope, q: AuditListQuery): Promise<AuditEventDto[]> {
+  private async readPage(
+    reader: AuditReader,
+    scope: TxScope,
+    q: AuditListQuery,
+  ): Promise<AuditEventDto[]> {
     // Why to_char/host instead of the driver's own conversion: node-postgres turns timestamptz into a JS
     // Date (milliseconds) and date into a Date at local midnight, but the stored hash covers microseconds
     // and a date without a time zone. Formatting in SQL keeps the exposed values equal to what was hashed,
@@ -186,7 +228,7 @@ export class AuditService {
     // The jsonb columns come twice: parsed (before/after/meta, for display) and as Postgres's own ::text
     // (*_text, returned as `canonical`). The hash covers the ::text form, which sorts keys and keeps numbers
     // like 1.50; parsing in node and re-serialising loses both, so only the text can be hashed again.
-    const result = await this.db.execute<AuditRow>(sql`
+    const result = await (reader as Db).execute<AuditRow>(sql`
       SELECT id, tenant_id, organization_id,
              to_char(chain_month, 'YYYY-MM-DD') AS chain_month,
              seq,
@@ -203,6 +245,7 @@ export class AuditService {
     const names = await this.displayNames(
       scope,
       events.flatMap((e) => (e.actorKind === 'user' ? [e.actorId] : [])),
+      reader,
     );
     return events.map((e) => ({
       ...e,
@@ -220,11 +263,12 @@ export class AuditService {
   private async displayNames(
     scope: TxScope,
     actorIds: readonly string[],
+    reader: AuditReader,
   ): Promise<Map<string, string>> {
     const ids = [...new Set(actorIds.filter((id) => UUID.test(id)).map((id) => id.toLowerCase()))];
     const names = new Map<string, string>();
     if (ids.length === 0) return names;
-    const result = await this.db.execute<{ id: string; display_name: string | null }>(sql`
+    const result = await (reader as Db).execute<{ id: string; display_name: string | null }>(sql`
       SELECT id, display_name FROM app.users
        WHERE tenant_id = ${scope.tenantId}::uuid
          AND id IN (${sql.join(

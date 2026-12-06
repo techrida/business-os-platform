@@ -81,6 +81,8 @@ const ROLE_ORG_KIND: Readonly<Record<RoleKey, OrgKind>> = {
   procurement: 'staff',
   warehouse: 'staff',
   operations_officer: 'staff',
+  // P7 (H01): HR is a staff role.
+  hr: 'staff',
 };
 
 /**
