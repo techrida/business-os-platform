@@ -88,4 +88,18 @@ describe('probeBeforeMigrate', () => {
     });
     expect(await appliedCount()).toBe(before);
   });
+
+  it('a pending policy migration with a broken role is refused, a correct role passes', async () => {
+    const before = await appliedCount();
+    await admin.query('ALTER ROLE bos_system NOBYPASSRLS');
+    const refused = await probeBeforeMigrate(testDb.ownerUrl, testDb.systemUrl, folder);
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.failures.map((f) => f.check)).toContain('bypass_rls');
+    expect(refused.pending).toEqual(['9001_policy_existing.sql']);
+    expect(await appliedCount()).toBe(before);
+
+    await admin.query('ALTER ROLE bos_system BYPASSRLS');
+    expect(await probeBeforeMigrate(testDb.ownerUrl, testDb.systemUrl, folder)).toEqual({ ok: true });
+  });
 });
