@@ -50,7 +50,7 @@ describe('payout money rules', () => {
   it.each([
     [
       'an open_item line',
-      [{ sourceKind: 'open_item', openItemId: own.openItemId, amount: '1.00' } as PayoutLineInput],
+      [{ sourceKind: 'open_item', openItemId: own.openItemId, amount: '1.00' }],
     ],
     ['a line of another request', [line(randomUUID(), '1.00')]],
     ['the same request line twice', [line(own.id, '1.00'), line(own.id, '2.00')]],
