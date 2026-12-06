@@ -330,4 +330,16 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(await rowsOf(invoice)).toHaveLength(0);
   });
+
+  it('the preview shows the sample email and the switch', async () => {
+    await setSetting('outbound.payment_reminders', false);
+    await h.actAs(finance);
+    const { scope, actor } = h.caller.current();
+    const off = await reminders.preview(scope, actor);
+    expect(off.subject).toBe('Payment reminder for Sample Customer');
+    expect(off.text).toContain('INV-2082/83-00011');
+    expect(off.switchOn).toBe(false);
+    await setSetting('outbound.payment_reminders', true);
+    expect((await reminders.preview(scope, actor)).switchOn).toBe(true);
+  });
 });
