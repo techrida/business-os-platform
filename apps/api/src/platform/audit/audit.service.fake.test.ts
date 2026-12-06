@@ -91,8 +91,17 @@ describe('AuditService.verifyChain limit', () => {
     expect(db.transaction).toHaveBeenCalledTimes(1);
     const statements = execute.mock.calls.map((c) => dialect.sqlToQuery(c[0] as SQL));
     expect(statements[0]?.sql).toContain(`set_config('statement_timeout'`);
-    expect(statements[0]?.params).toContain('30000ms');
+    expect(statements[0]?.params).toContain(30000);
     expect(statements.at(-1)?.sql).toContain('audit.verify_chain');
+  });
+
+  it("verifyChain never raises the session's own statement limit", async () => {
+    const { db, execute } = fakeDb([{ ok: true, rows: '0', first_bad_seq: null, reason: null }]);
+    await new AuditService(db).verifyChain(TENANT, '2026-11');
+    const first = dialect.sqlToQuery(execute.mock.calls[0]?.[0] as SQL).sql;
+    expect(first).toMatch(
+      /least\(.*nullif\(\(SELECT setting::int FROM pg_settings WHERE name = 'statement_timeout'\), 0\)\)/,
+    );
   });
 
   it('verifyChain turns a statement timeout into AuditVerifyTooSlowError', async () => {

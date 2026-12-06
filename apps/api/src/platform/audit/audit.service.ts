@@ -566,10 +566,11 @@ export class AuditService {
     // value once verify_chain returns it and NULL before, so this query does not depend on migration order.
     // Its own transaction and limit (audit#5): 30 s, under the API pool's 35 s client timeout, instead of the 15 s
     // default; the tenant setting lets audit.verify_chain check it once X-T06 requires it (R-08). No withTx: the
-    // check writes nothing and needs no actor.
+    // check writes nothing and needs no actor. Never above the session's own limit (0 = none): a pool set below
+    // 30 s has a client timeout of its limit + 5 s, which must not fire before the server's 57014.
     const result = await inTransaction(this.db, async (tx) => {
       await tx.execute(
-        sql`SELECT set_config('statement_timeout', ${`${AUDIT_VERIFY_TIMEOUT_MS}ms`}, true), set_config('bos.tenant_id', ${tenantId}, true)`,
+        sql`SELECT set_config('statement_timeout', least(${AUDIT_VERIFY_TIMEOUT_MS}::int, nullif((SELECT setting::int FROM pg_settings WHERE name = 'statement_timeout'), 0)) || 'ms', true), set_config('bos.tenant_id', ${tenantId}, true)`,
       );
       return tx.execute<VerifyRow>(
         sql`SELECT v.ok, v."rows", v.first_bad_seq, to_jsonb(v)->>'reason' AS reason
