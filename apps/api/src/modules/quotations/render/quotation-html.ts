@@ -54,8 +54,8 @@ export function renderQuotationHtml(
   const profile = opts.snapshot?.profile ?? EMPTY_SNAPSHOT_COMPANY_PROFILE;
   const logo = profile.logoDataUrl ? LogoDataUrlSchema.safeParse(profile.logoDataUrl) : null;
   // An unknown layout in an old snapshot falls back to the default rather than failing the render.
-  // A template's layout wins over the settings layout (C11).
-  const chosen = opts.template?.layout ?? style.layout;
+  // The settings layout prints, not the template's, until C12 offers the layout in the editor (R-84).
+  const chosen = style.layout;
   const layout: DocumentLayout = Object.hasOwn(QUOTATION_LAYOUTS, chosen) ? chosen : 'banded';
 
   const ctx: RenderContext = {
