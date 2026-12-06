@@ -389,4 +389,11 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       post(scope, [dr(a, '100.00'), { ...cr(b, '100.00'), date: '2026-11-10' }]),
     ).rejects.toMatchObject(fk('journal_lines_journal_fk'));
   });
+
+  it('refuses a line in another generation than its header even when the totals balance', async () => {
+    const { scope, a, b } = await twoAccounts();
+    await expect(
+      post(scope, [dr(a, '100.00'), { ...cr(b, '100.00'), generation: 2 }]),
+    ).rejects.toMatchObject(fk('journal_lines_journal_fk'));
+  });
 });
