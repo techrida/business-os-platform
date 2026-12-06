@@ -88,3 +88,34 @@ describe('conditionFits', () => {
     },
   );
 });
+
+describe('normalizeCondition', () => {
+  it('normalizeCondition writes money as plain decimal text and leaves the rest', () => {
+    const flag: Condition = { field: 'discountApprovalRequired', op: 'eq', value: true };
+    expect(
+      normalizeCondition(
+        {
+          all: [
+            { field: 'amountNpr', op: 'gte', value: 500 },
+            { field: 'amountNpr', op: 'gt', value: '100000.000' },
+            { field: 'amountNpr', op: 'gt', value: '100000.00' },
+            flag,
+          ],
+        },
+        QUOTE,
+      ),
+    ).toEqual({
+      all: [
+        { field: 'amountNpr', op: 'gte', value: '500' },
+        { field: 'amountNpr', op: 'gt', value: '100000' },
+        { field: 'amountNpr', op: 'gt', value: '100000.00' },
+        flag,
+      ],
+    });
+    expect(normalizeCondition({ field: 'effectiveDiscountPct', op: 'gt', value: 12 }, QUOTE)).toEqual({
+      field: 'effectiveDiscountPct',
+      op: 'gt',
+      value: 12,
+    });
+  });
+});
