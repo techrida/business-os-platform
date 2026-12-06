@@ -61,4 +61,14 @@ describe('AlertsStore against a real Valkey', () => {
       plain.disconnect();
     }
   });
+
+  it('keeps one size sample per day and finds the one a week back', async () => {
+    const series = `test:size:${randomUUID()}`;
+    await store.recordSizeSample(series, 100, 10);
+    await store.recordSizeSample(series, 100, 99);
+    await store.recordSizeSample(series, 103, 30);
+    expect(await store.sizeSampleOnOrAfter(series, 97)).toBe(30);
+    expect(await store.sizeSampleOnOrAfter(series, 94)).toBe(10);
+    expect(await store.sizeSampleOnOrAfter(series, 80)).toBeNull();
+  });
 });
