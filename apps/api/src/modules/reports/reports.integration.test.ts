@@ -474,3 +474,32 @@ describe('tenants', () => {
     expect(values(await run('pipeline'))).toEqual(['NPR 777.00']);
   });
 });
+
+describe('owners', () => {
+  it('owners who share a name keep their own bar and link', async () => {
+    const scope = await freshEntity();
+    const hari1 = (await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA })).userId;
+    const hari2 = (await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA })).userId;
+    await withTx(
+      db,
+      scopeA,
+      systemActor('test'),
+      async (tx) =>
+        await tx.execute(
+          sql`UPDATE app.users SET display_name = 'Hari' WHERE id IN (${hari1}, ${hari2})`,
+        ),
+    );
+    await seedDeal(scope, { owner: hari1, value: '100.00' });
+    await seedDeal(scope, { owner: hari2, value: '200.00' });
+    as(U.boss, roleGrants('management'), scope);
+
+    const result = await run('pipeline', { groupBy: 'owner' });
+    const points = result.series.flatMap((s) => s.points);
+    expect(points.map((p) => p.y).sort()).toEqual(['100.00', '200.00']);
+    expect(new Set(points.map((p) => p.x)).size).toBe(2);
+    expect(points.map((p) => p.href).sort()).toEqual(
+      [`/opportunities?owner=${hari1}`, `/opportunities?owner=${hari2}`].sort(),
+    );
+    for (const point of points) expect(point.x.startsWith('Hari (')).toBe(true);
+  });
+});
