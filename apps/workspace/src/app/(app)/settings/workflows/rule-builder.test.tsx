@@ -68,4 +68,13 @@ describe('RuleBuilder', () => {
     expect(html).toContain('<option value="true" selected="">Yes</option>');
     expect(html).toContain('>Amount<');
   });
+
+  it('Add condition turns one condition into an all group', async () => {
+    const spy = vi.fn();
+    mounted = await mountForm(<Harness start={leaf} facts={MEMO} spy={spy} />);
+    await click(button(mounted.container, 'Add condition'));
+    expect(spy).toHaveBeenLastCalledWith({
+      all: [leaf, { field: 'amountNpr', op: 'gt', value: '' }],
+    });
+  });
 });
