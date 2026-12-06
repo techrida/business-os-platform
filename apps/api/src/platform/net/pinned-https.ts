@@ -68,7 +68,10 @@ export function postJsonPinned(
           if (settled) return;
           settled = true;
           clearTimeout(timer);
-          resolve({ status: res.statusCode ?? 0, bodyText: Buffer.concat(chunks).toString('utf8') });
+          resolve({
+            status: res.statusCode ?? 0,
+            bodyText: Buffer.concat(chunks).toString('utf8'),
+          });
         });
       },
     );

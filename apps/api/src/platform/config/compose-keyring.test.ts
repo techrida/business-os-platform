@@ -25,7 +25,9 @@ describe('compose passes the keyring and the alerts webhook', () => {
     for (const service of ['api', 'worker']) {
       const block = serviceBlock(service);
       expect(block).toContain('FIELD_ENC_KEYS: ${FIELD_ENC_KEYS:?');
-      expect(block).toContain('BOS_ALERTS_DISCORD_WEBHOOK_URL: ${BOS_ALERTS_DISCORD_WEBHOOK_URL:-}');
+      expect(block).toContain(
+        'BOS_ALERTS_DISCORD_WEBHOOK_URL: ${BOS_ALERTS_DISCORD_WEBHOOK_URL:-}',
+      );
     }
     expect(envExample.split(/\r?\n/)).toContain('BOS_ALERTS_DISCORD_WEBHOOK_URL=');
   });

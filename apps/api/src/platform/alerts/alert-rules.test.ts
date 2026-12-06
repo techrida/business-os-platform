@@ -2,12 +2,7 @@
 // Run with: pnpm --filter @bos/api exec vitest run src/platform/alerts/alert-rules.test.ts
 import { describe, expect, it } from 'vitest';
 
-import {
-  evaluateRules,
-  formatBytes,
-  monthlySizeReport,
-  type OpsSnapshot,
-} from './alert-rules';
+import { evaluateRules, formatBytes, monthlySizeReport, type OpsSnapshot } from './alert-rules';
 import type { QueueCounts } from './queue-counts';
 
 const NOW_MS = Date.parse('2027-03-10T12:00:00Z');
@@ -36,7 +31,15 @@ function snapshot(over: Partial<OpsSnapshot> = {}): OpsSnapshot {
 }
 
 function queue(over: Partial<QueueCounts> = {}): QueueCounts {
-  return { queue: 'outbox', waiting: 0, active: 0, delayed: 0, failed: 0, recentFailed: [], ...over };
+  return {
+    queue: 'outbox',
+    waiting: 0,
+    active: 0,
+    delayed: 0,
+    failed: 0,
+    recentFailed: [],
+    ...over,
+  };
 }
 
 const rules = (s: OpsSnapshot): string[] => evaluateRules(s).map((o) => o.rule);
@@ -47,16 +50,19 @@ describe('evaluateRules', () => {
     [501, NOW_SEC - 300, 1],
     [500, NOW_SEC - 900, 0],
     [900, undefined, 0],
-  ])('queue.backlog fires only after five minutes above 500 (waiting %i, since %s)', (waiting, since, count) => {
-    const list = evaluateRules(
-      snapshot({
-        queues: [queue({ waiting })],
-        backlogSince: since === undefined ? {} : { outbox: since },
-      }),
-    ).filter((o) => o.rule === 'queue.backlog');
-    expect(list).toHaveLength(count);
-    if (count === 1) expect(list[0]?.dedupeKey).toBe(`queue.backlog:outbox:${since}`);
-  });
+  ])(
+    'queue.backlog fires only after five minutes above 500 (waiting %i, since %s)',
+    (waiting, since, count) => {
+      const list = evaluateRules(
+        snapshot({
+          queues: [queue({ waiting })],
+          backlogSince: since === undefined ? {} : { outbox: since },
+        }),
+      ).filter((o) => o.rule === 'queue.backlog');
+      expect(list).toHaveLength(count);
+      if (count === 1) expect(list[0]?.dedupeKey).toBe(`queue.backlog:outbox:${since}`);
+    },
+  );
 
   it('queue.failed names the newest failed job', () => {
     const list = evaluateRules(
@@ -87,7 +93,9 @@ describe('evaluateRules', () => {
     'worker.heartbeat fires after the stale window, with a grace period for a new worker (%s)',
     (_label, lastHeartbeatSeconds, startedAtMs, count) => {
       expect(
-        rules(snapshot({ lastHeartbeatSeconds, startedAtMs })).filter((r) => r === 'worker.heartbeat'),
+        rules(snapshot({ lastHeartbeatSeconds, startedAtMs })).filter(
+          (r) => r === 'worker.heartbeat',
+        ),
       ).toHaveLength(count);
     },
   );
@@ -112,14 +120,18 @@ describe('evaluateRules', () => {
     [899, 0],
     [900, 1],
   ])('outbox.oldest fires at fifteen minutes (%s s)', (oldestPendingSeconds, count) => {
-    expect(rules(snapshot({ oldestPendingSeconds })).filter((r) => r === 'outbox.oldest')).toHaveLength(
-      count,
-    );
+    expect(
+      rules(snapshot({ oldestPendingSeconds })).filter((r) => r === 'outbox.oldest'),
+    ).toHaveLength(count);
   });
 
   it.each([
     ['both null', { database: null, files: null }, []],
-    ['database 26 h + 1 s old', { database: NOW_SEC - 26 * 3600 - 1, files: null }, ['backup.stale:database:2027-03-10']],
+    [
+      'database 26 h + 1 s old',
+      { database: NOW_SEC - 26 * 3600 - 1, files: null },
+      ['backup.stale:database:2027-03-10'],
+    ],
     ['files exactly 26 h old', { database: null, files: NOW_SEC - 26 * 3600 }, []],
   ] as const)(
     'backup.stale fires per kind after 26 hours and never without a heartbeat (%s)',

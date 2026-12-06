@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { OutboundUrlRefusedError } from '../net/outbound-url.guard';
 import type { PinnedAnswer, PinnedTarget } from '../net/pinned-https';
-import { DiscordSendError, DiscordSender, type OutboundGuard, type OutboundPost } from './discord.sender';
+import {
+  DiscordSendError,
+  DiscordSender,
+  type OutboundGuard,
+  type OutboundPost,
+} from './discord.sender';
 
 const WEBHOOK = 'https://discord.example/api/webhooks/1/secret-token';
 const TARGET: PinnedTarget = { hostname: 'discord.example', address: '93.184.216.34' };
@@ -41,8 +46,8 @@ describe('DiscordSender', () => {
   });
 
   it('a status outside 200 to 299 is an error without the answer body', async () => {
-    const { sender: s } = sender(
-      () => Promise.resolve({ status: 404, bodyText: 'Unknown Webhook secret-token' }),
+    const { sender: s } = sender(() =>
+      Promise.resolve({ status: 404, bodyText: 'Unknown Webhook secret-token' }),
     );
     const error: unknown = await s
       .send(WEBHOOK, { username: 'Business OS', content: 'hi' })
@@ -52,8 +57,8 @@ describe('DiscordSender', () => {
   });
 
   it('a transport failure becomes a fixed message', async () => {
-    const { sender: s } = sender(
-      () => Promise.reject(new Error('connect ECONNREFUSED 93.184.216.34:443')),
+    const { sender: s } = sender(() =>
+      Promise.reject(new Error('connect ECONNREFUSED 93.184.216.34:443')),
     );
     await expect(s.send(WEBHOOK, { username: 'Business OS', content: 'hi' })).rejects.toThrow(
       new DiscordSendError('outbound call failed'),

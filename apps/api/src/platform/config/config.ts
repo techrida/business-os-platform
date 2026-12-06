@@ -127,7 +127,11 @@ const coreShape = (service: ServiceName) => ({
   // One global Discord webhook for operator alerts (RESOLUTIONS-R3 R-65). A webhook stored in Settings
   // (alerts.discord_webhook) overrides it. It holds a secret token: never log it.
   BOS_ALERTS_DISCORD_WEBHOOK_URL: blankAsUnset.pipe(
-    z.string().max(2000).refine(urlWithProtocol(['https:']), 'must be an https URL').optional(),
+    z
+      .string()
+      .max(2000)
+      .refine(urlWithProtocol(['https:']), 'must be an https URL')
+      .optional(),
   ),
 });
 

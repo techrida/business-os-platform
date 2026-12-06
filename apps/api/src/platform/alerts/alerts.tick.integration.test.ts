@@ -248,7 +248,9 @@ describe('AlertRuleEvaluator.tick', () => {
       counts.push(backlogSends() - before);
     }
     expect(counts).toEqual([0, 0, 1, 0]);
-    source.queues = [{ queue: 'outbox', waiting: 10, active: 0, delayed: 0, failed: 0, recentFailed: [] }];
+    source.queues = [
+      { queue: 'outbox', waiting: 10, active: 0, delayed: 0, failed: 0, recentFailed: [] },
+    ];
     await tick(new Date(t0 + 7 * MINUTE));
     expect(shared.since.has('queue.backlog:outbox')).toBe(false);
   });

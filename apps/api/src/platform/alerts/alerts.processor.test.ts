@@ -11,7 +11,9 @@ const job = (name: string): Job => ({ name }) as Job;
 
 describe('AlertsProcessor', () => {
   it('runs one tick for the alerts.tick job', async () => {
-    const tick = vi.fn().mockResolvedValue({ tenants: 0, occurrences: 0, sent: 0, failedTenants: 0 });
+    const tick = vi
+      .fn()
+      .mockResolvedValue({ tenants: 0, occurrences: 0, sent: 0, failedTenants: 0 });
     const processor = new AlertsProcessor({ tick } as unknown as AlertRuleEvaluator);
     await processor.process(job(ALERTS_TICK_JOB));
     expect(tick).toHaveBeenCalledTimes(1);

@@ -102,7 +102,9 @@ async function newTenant(name?: string): Promise<TxScope> {
 }
 
 function storeSetting(scope: TxScope, key: SettingKey, value: unknown) {
-  return withTx(db, scope, systemActor('test'), (tx) => new SettingsService(db).set(tx, key, value));
+  return withTx(db, scope, systemActor('test'), (tx) =>
+    new SettingsService(db).set(tx, key, value),
+  );
 }
 
 function storeWebhook(scope: TxScope, url: string) {
@@ -113,9 +115,11 @@ function storeWebhook(scope: TxScope, url: string) {
   );
 }
 
-function build(config: Partial<Record<'FIELD_ENC_KEYS' | 'BOS_ALERTS_DISCORD_WEBHOOK_URL', unknown>> = {
-  FIELD_ENC_KEYS: ring,
-}) {
+function build(
+  config: Partial<Record<'FIELD_ENC_KEYS' | 'BOS_ALERTS_DISCORD_WEBHOOK_URL', unknown>> = {
+    FIELD_ENC_KEYS: ring,
+  },
+) {
   const { claims, store } = fakeStore();
   const send = vi.fn<DiscordSender['send']>(() => Promise.resolve());
   const metrics = new MetricsService();
@@ -250,17 +254,25 @@ describe('AlertsService.raise', () => {
 
   it('uses the environment webhook when none is stored', async () => {
     const a = await newTenant();
-    const { service, send } = build({ FIELD_ENC_KEYS: ring, BOS_ALERTS_DISCORD_WEBHOOK_URL: ENV_WEBHOOK });
-    expect(await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd10' })).toEqual({
-      sent: true,
+    const { service, send } = build({
+      FIELD_ENC_KEYS: ring,
+      BOS_ALERTS_DISCORD_WEBHOOK_URL: ENV_WEBHOOK,
     });
+    expect(await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd10' })).toEqual(
+      {
+        sent: true,
+      },
+    );
     expect(send.mock.calls[0]?.[0]).toBe(ENV_WEBHOOK);
   });
 
   it('a stored webhook overrides the environment webhook', async () => {
     const a = await newTenant();
     await storeWebhook(a, WEBHOOK);
-    const { service, send } = build({ FIELD_ENC_KEYS: ring, BOS_ALERTS_DISCORD_WEBHOOK_URL: ENV_WEBHOOK });
+    const { service, send } = build({
+      FIELD_ENC_KEYS: ring,
+      BOS_ALERTS_DISCORD_WEBHOOK_URL: ENV_WEBHOOK,
+    });
     await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd11' });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]).toBe(WEBHOOK);
@@ -281,9 +293,13 @@ describe('AlertsService.raise', () => {
     const a = await newTenant();
     const error = vi.spyOn(Logger.prototype, 'error');
     const { service } = build({ BOS_ALERTS_DISCORD_WEBHOOK_URL: ENV_WEBHOOK });
-    expect(await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd13' })).toEqual({
-      sent: true,
-    });
-    expect(error.mock.calls.map((call) => String(call[0])).join('\n')).not.toContain('FIELD_ENC_KEYS');
+    expect(await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd13' })).toEqual(
+      {
+        sent: true,
+      },
+    );
+    expect(error.mock.calls.map((call) => String(call[0])).join('\n')).not.toContain(
+      'FIELD_ENC_KEYS',
+    );
   });
 });

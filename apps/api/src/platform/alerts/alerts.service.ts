@@ -65,7 +65,10 @@ export class AlertsService {
                 .select({ name: organizations.name })
                 .from(organizations)
                 .where(
-                  and(eq(organizations.tenantId, scope.tenantId), eq(organizations.isDefault, true)),
+                  and(
+                    eq(organizations.tenantId, scope.tenantId),
+                    eq(organizations.isDefault, true),
+                  ),
                 )
                 .limit(1)
             )[0]?.name ?? '',

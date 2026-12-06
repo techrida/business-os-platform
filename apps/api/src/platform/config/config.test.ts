@@ -736,7 +736,11 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
 
   it('the worker reads the keyring too', () => {
     const config = loadCoreConfig(
-      { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL, FIELD_ENC_KEYS: `k1:${key1}` },
+      {
+        DATABASE_URL: base.DATABASE_URL,
+        VALKEY_URL: base.VALKEY_URL,
+        FIELD_ENC_KEYS: `k1:${key1}`,
+      },
       'worker',
     );
     expect(config.FIELD_ENC_KEYS).toBeInstanceOf(FieldKeyring);

@@ -2,7 +2,11 @@
 // Run with: pnpm --filter @bos/api exec vitest run src/platform/net/outbound-url.guard.test.ts
 import { describe, expect, it, vi } from 'vitest';
 
-import { type LookupAll, OutboundUrlRefusedError, resolvePublicHttpsUrl } from './outbound-url.guard';
+import {
+  type LookupAll,
+  OutboundUrlRefusedError,
+  resolvePublicHttpsUrl,
+} from './outbound-url.guard';
 
 const NON_PUBLIC = 'outbound URL refused: the host resolves to a non-public address';
 
@@ -92,6 +96,7 @@ describe('resolvePublicHttpsUrl', () => {
     expect(error).toBeInstanceOf(OutboundUrlRefusedError);
     const refused = error as OutboundUrlRefusedError;
     expect(refused.code).toBe('outbound_url_refused');
-    for (const part of ['secret-host', 'token-123', 'pw']) expect(refused.message).not.toContain(part);
+    for (const part of ['secret-host', 'token-123', 'pw'])
+      expect(refused.message).not.toContain(part);
   });
 });
