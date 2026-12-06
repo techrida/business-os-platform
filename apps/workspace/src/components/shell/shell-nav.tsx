@@ -1,9 +1,11 @@
 'use client';
 
+import { Icon } from '@/components/ui/icon';
 import { SearchInput } from '@/components/ui/search-input';
 import { isBuilt, searchNavGroups, type NavGroup } from '@/lib/nav';
 
 import { NavLink } from './nav-link';
+import { useOpenGroups } from './open-groups';
 import { useShellCounts } from './shell-counts';
 import { useShell } from './shell-state';
 import styles from './sidebar.module.css';
@@ -32,6 +34,8 @@ export function ShellNav({
   counts?: Readonly<Record<string, number>>;
 }) {
   const { navQuery } = useShell();
+  const { isOpen, toggle } = useOpenGroups();
+  const searching = navQuery.trim() !== '';
   const matches = searchNavGroups(groups, navQuery);
   // The Inbox badge stays live through the shell's one counts poll; any other count is what the layout passed.
   const live = useShellCounts();
@@ -45,12 +49,27 @@ export function ShellNav({
       </p>
       {matches.map((group, index) => {
         const labelId = `nav-group-${index}`;
+        const open = searching || isOpen(group.id);
+        const listId = `nav-group-${index}-items`;
         return (
           <div key={group.label} className={styles.group}>
-            <p id={labelId} className={styles.groupLabel}>
-              {group.label}
-            </p>
-            <ul aria-labelledby={labelId} className={styles.items}>
+            <button
+              type="button"
+              id={labelId}
+              className={`${styles.groupLabel} ${styles.groupToggle}`}
+              aria-expanded={open}
+              aria-controls={listId}
+              onClick={() => toggle(group.id)}
+            >
+              <span>{group.label}</span>
+              <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
+            </button>
+            <ul
+              id={listId}
+              aria-labelledby={labelId}
+              className={styles.items}
+              data-open={open ? 'true' : 'false'}
+            >
               {group.items.filter(isBuilt).map((item) => (
                 <li key={item.href}>
                   <NavLink
