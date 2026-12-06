@@ -1,10 +1,14 @@
 // Pure helpers of the workflow rule builder: which conditions it can show, defaults, and the checks before saving.
 import {
+  MONEY_LIMITS,
+  workflowAmountIssue,
   type ApprovalFact,
   type ApprovalFactKind,
   type Condition,
   type ConditionOp,
 } from '@bos/contracts';
+
+import { withoutTrailingZeros } from '../format';
 
 /** One test of a fact: the leaf form of Condition. */
 export type ConditionLeaf = Extract<Condition, { field: string }>;
@@ -51,40 +55,194 @@ export const MAX_GROUP_DEPTH = 2;
  */
 export const GUARDED_FACTS: Readonly<Record<string, string>> = { marginPct: 'marginKnown' };
 
-const NOT_IMPLEMENTED = 'not implemented';
+/** Copied from apps/api/src/modules/approvals/conditions.ts:19. */
+const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
 
-export function builderFacts(_facts: readonly ApprovalFact[]): ApprovalFact[] {
-  throw new Error(NOT_IMPLEMENTED);
+function isDecimal(value: unknown): boolean {
+  return (
+    (typeof value === 'number' && Number.isFinite(value)) ||
+    (typeof value === 'string' && DECIMAL_TEXT.test(value))
+  );
 }
 
-export function personFacts(_facts: readonly ApprovalFact[]): ApprovalFact[] {
-  throw new Error(NOT_IMPLEMENTED);
+export function builderFacts(facts: readonly ApprovalFact[]): ApprovalFact[] {
+  return facts.filter((f) => f.kind !== 'user');
 }
 
-export function conditionFits(_condition: Condition, _facts: readonly ApprovalFact[]): string | null {
-  throw new Error(NOT_IMPLEMENTED);
+export function personFacts(facts: readonly ApprovalFact[]): ApprovalFact[] {
+  return facts.filter((f) => f.kind === 'user');
 }
 
-export function normalizeCondition(_condition: Condition, _facts: readonly ApprovalFact[]): Condition {
-  throw new Error(NOT_IMPLEMENTED);
+/** Why the builder cannot show `condition`, or null when it can. */
+export function conditionFits(condition: Condition, facts: readonly ApprovalFact[]): string | null {
+  if ('all' in condition || 'any' in condition) {
+    const children = 'all' in condition ? condition.all : condition.any;
+    for (const child of children) {
+      const reason = conditionFits(child, facts);
+      if (reason !== null) return reason;
+    }
+    return null;
+  }
+  const { field, op, value } = condition;
+  const fact = facts.find((f) => f.key === field);
+  if (fact === undefined) return `the fact "${field}" is not in the fact list of this document type`;
+  if (fact.kind === 'user') {
+    return `the fact "${field}" names a person, which a condition cannot test in the builder`;
+  }
+  if (!OPS_BY_KIND[fact.kind].includes(op)) {
+    return `the comparison "${op}" cannot be used with the fact "${field}"`;
+  }
+  switch (fact.kind) {
+    case 'money':
+    case 'number':
+    case 'percent':
+      return isDecimal(value) ? null : `the value of "${field}" is not a number`;
+    case 'boolean':
+      return typeof value === 'boolean' ? null : `the value of "${field}" is not yes or no`;
+    case 'text':
+      return typeof value === 'string' ? null : `the value of "${field}" is not text`;
+    case 'choice': {
+      const allowed = (fact.options ?? []).map((o) => o.value);
+      const fits =
+        op === 'in'
+          ? Array.isArray(value) && value.every((v) => allowed.includes(v))
+          : typeof value === 'string' && allowed.includes(value);
+      return fits ? null : `the value of "${field}" is not one of its choices`;
+    }
+  }
 }
 
-export function defaultLeaf(_fact: ApprovalFact): ConditionLeaf {
-  throw new Error(NOT_IMPLEMENTED);
+/** Money values as plain decimal text (as the old threshold row read them); everything else as it is. */
+export function normalizeCondition(condition: Condition, facts: readonly ApprovalFact[]): Condition {
+  if ('all' in condition) return { all: condition.all.map((c) => normalizeCondition(c, facts)) };
+  if ('any' in condition) return { any: condition.any.map((c) => normalizeCondition(c, facts)) };
+  const fact = facts.find((f) => f.key === condition.field);
+  if (fact?.kind !== 'money') return condition;
+  if (typeof condition.value === 'number') return { ...condition, value: String(condition.value) };
+  if (typeof condition.value === 'string') {
+    return { ...condition, value: withoutTrailingZeros(condition.value, MONEY_LIMITS.scale) };
+  }
+  return condition;
 }
 
-export function newLeaf(_facts: readonly ApprovalFact[]): ConditionLeaf | null {
-  throw new Error(NOT_IMPLEMENTED);
+export function defaultLeaf(fact: ApprovalFact): ConditionLeaf {
+  switch (fact.kind) {
+    case 'money':
+    case 'number':
+    case 'percent':
+      return { field: fact.key, op: 'gt', value: '' };
+    case 'boolean':
+      return { field: fact.key, op: 'eq', value: true };
+    case 'text':
+      return { field: fact.key, op: 'eq', value: '' };
+    case 'choice':
+      return { field: fact.key, op: 'eq', value: fact.options?.[0]?.value ?? '' };
+    case 'user':
+      throw new Error('A person fact cannot be tested in a condition');
+  }
 }
 
-export function changeLeafOp(_leaf: ConditionLeaf, _op: ConditionOp): ConditionLeaf {
-  throw new Error(NOT_IMPLEMENTED);
+export function newLeaf(facts: readonly ApprovalFact[]): ConditionLeaf | null {
+  const first = builderFacts(facts)[0];
+  return first === undefined ? null : defaultLeaf(first);
 }
 
-export function conditionValueIssues(
-  _condition: Condition,
-  _facts: readonly ApprovalFact[],
-  _path: ConditionPath,
+export function changeLeafOp(leaf: ConditionLeaf, op: ConditionOp): ConditionLeaf {
+  let value = leaf.value;
+  if (op === 'in' && !Array.isArray(leaf.value)) {
+    value = typeof leaf.value === 'string' && leaf.value !== '' ? [leaf.value] : [];
+  } else if (op !== 'in' && Array.isArray(leaf.value)) {
+    value = leaf.value[0] ?? '';
+  }
+  return { field: leaf.field, op, value };
+}
+
+function isGuardLeaf(condition: Condition, guard: string): boolean {
+  return (
+    'field' in condition &&
+    condition.field === guard &&
+    condition.op === 'eq' &&
+    condition.value === true
+  );
+}
+
+/** The guard issue for `leaf` at `path`, or null when its fact is not guarded or the facts lack either key. */
+function guardIssue(
+  leaf: ConditionLeaf,
+  facts: readonly ApprovalFact[],
+  path: ConditionPath,
+): ConditionIssue | null {
+  const guardKey = GUARDED_FACTS[leaf.field];
+  if (guardKey === undefined) return null;
+  const fact = facts.find((f) => f.key === leaf.field);
+  const guard = facts.find((f) => f.key === guardKey);
+  if (fact === undefined || guard === undefined) return null;
+  return {
+    path: [...path, 'field'],
+    message: `${fact.label} can be missing. Add "${guard.label}" equals Yes before it in the same "all of these" group.`,
+  };
+}
+
+function valueIssues(
+  condition: Condition,
+  facts: readonly ApprovalFact[],
+  path: ConditionPath,
 ): ConditionIssue[] {
-  throw new Error(NOT_IMPLEMENTED);
+  if ('all' in condition || 'any' in condition) {
+    const key = 'all' in condition ? 'all' : 'any';
+    const children = 'all' in condition ? condition.all : condition.any;
+    const issues: ConditionIssue[] = [];
+    children.forEach((child, j) => {
+      const at = [...path, key, j];
+      issues.push(...valueIssues(child, facts, at));
+      if (!('field' in child)) return;
+      const guardKey = GUARDED_FACTS[child.field];
+      if (guardKey === undefined) return;
+      const guarded = key === 'all' && children.slice(0, j).some((c) => isGuardLeaf(c, guardKey));
+      if (guarded) return;
+      const issue = guardIssue(child, facts, at);
+      if (issue !== null) issues.push(issue);
+    });
+    return issues;
+  }
+  const fact = facts.find((f) => f.key === condition.field);
+  if (fact === undefined) return [];
+  const at = [...path, 'value'];
+  const { op, value } = condition;
+  switch (fact.kind) {
+    case 'money': {
+      const message = workflowAmountIssue(value);
+      return message === null ? [] : [{ path: at, message }];
+    }
+    case 'number':
+    case 'percent':
+      return isDecimal(value) ? [] : [{ path: at, message: 'Enter a number.' }];
+    case 'text':
+      return typeof value === 'string' && value.trim() === ''
+        ? [{ path: at, message: 'Enter a value.' }]
+        : [];
+    case 'choice':
+      if (op === 'in' && Array.isArray(value) && value.length === 0) {
+        return [{ path: at, message: 'Choose at least one value.' }];
+      }
+      if (op !== 'in' && value === '') return [{ path: at, message: 'Choose a value.' }];
+      return [];
+    case 'boolean':
+    case 'user':
+      return [];
+  }
+}
+
+/** The checks a save makes beyond WorkflowWriteSpecSchema, for a rule's whole `when` the builder can show. */
+export function conditionValueIssues(
+  condition: Condition,
+  facts: readonly ApprovalFact[],
+  path: ConditionPath,
+): ConditionIssue[] {
+  const issues = valueIssues(condition, facts, path);
+  if ('field' in condition) {
+    const issue = guardIssue(condition, facts, path);
+    if (issue !== null) issues.push(issue);
+  }
+  return issues;
 }
