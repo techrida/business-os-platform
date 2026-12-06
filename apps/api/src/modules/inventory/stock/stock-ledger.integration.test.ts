@@ -212,3 +212,73 @@ describe('moving average', () => {
     expect(await coverage(item)).toEqual({ itemId: item, onHand: '11.0000', poolValueNpr: '1210.00' });
   });
 });
+
+describe('every movement type', () => {
+  it('posts every movement type with the right sign and value', async () => {
+    const item = await newItem();
+    const inLine = (movementType: StockInLine['movementType'], quantity: string, valueNpr: string): StockInLine => ({
+      sourceLineId: randomUUID(),
+      movementType,
+      itemId: item,
+      place: places.main,
+      quantity,
+      valueNpr,
+    });
+    const outLine = (
+      movementType: StockOutLine['movementType'],
+      quantity: string,
+      extra: Partial<StockOutLine> = {},
+    ): StockOutLine => ({ sourceLineId: randomUUID(), movementType, itemId: item, place: places.main, quantity, ...extra });
+    const posted = await run(async (tx) => {
+      const a = userActor();
+      const [receipt] = await service.postIn(tx, scopeA, a, doc('receipt'), [inLine('receipt', '10', '1000.00')]);
+      if (!receipt) throw new Error('no receipt');
+      return [
+        receipt,
+        ...(await service.postOut(tx, scopeA, a, doc('receipt'), [
+          outLine('receipt_reversal', '1', { exactValueNpr: '100.00', reversesMovementId: receipt.movementId }),
+        ])),
+        ...(await service.postIn(tx, scopeA, a, doc('stock_return'), [inLine('customer_return', '1', '100.00')])),
+        ...(await service.postOut(tx, scopeA, a, doc('stock_return'), [
+          outLine('vendor_return', '1', { exactValueNpr: '100.00' }),
+        ])),
+        ...(await service.postOut(tx, scopeA, a, doc('stock_issue'), [outLine('issue', '2')])),
+        ...(await service.postIn(tx, scopeA, a, doc('stock_issue'), [inLine('issue_reversal', '1', '100.00')])),
+        ...(await service.postIn(tx, scopeA, a, doc('stock_adjustment'), [inLine('adjustment_in', '2', '200.00')])),
+        ...(await service.postOut(tx, scopeA, a, doc('stock_adjustment'), [outLine('adjustment_out', '1')])),
+        ...(await service.move(tx, scopeA, a, doc('stock_transfer'), [
+          { sourceLineId: randomUUID(), itemId: item, from: places.main, to: places.shelf, quantity: '3' },
+        ])),
+        ...(await service.revalue(tx, scopeA, a, doc('vendor_bill'), [
+          { sourceLineId: randomUUID(), itemId: item, deltaNpr: '10.00' },
+        ])),
+      ];
+    });
+    const sign = (v: string) => Math.sign(Number(v));
+    const IN = ['receipt', 'customer_return', 'issue_reversal', 'transfer_in', 'adjustment_in'];
+    const OUT = ['receipt_reversal', 'delivery', 'vendor_return', 'issue', 'transfer_out', 'adjustment_out'];
+    expect(posted.map((p) => p.movementType)).toEqual([
+      'receipt',
+      'receipt_reversal',
+      'customer_return',
+      'vendor_return',
+      'issue',
+      'issue_reversal',
+      'adjustment_in',
+      'adjustment_out',
+      'transfer_out',
+      'transfer_in',
+      'revaluation',
+    ]);
+    for (const p of posted) {
+      if (IN.includes(p.movementType)) expect(sign(p.quantity), p.movementType).toBe(1);
+      else if (OUT.includes(p.movementType)) expect(sign(p.quantity), p.movementType).toBe(-1);
+      else expect(sign(p.quantity), p.movementType).toBe(0);
+      if (p.movementType.startsWith('transfer_')) expect(p.valueNpr).toBe('0.00');
+      else if (p.movementType !== 'revaluation') expect([0, sign(p.quantity)]).toContain(sign(p.valueNpr));
+    }
+    const sum = (key: 'quantity' | 'valueNpr', digits: number) =>
+      posted.reduce((t, p) => t.plus(p[key]), new Dec(0)).toFixed(digits);
+    expect(await coverage(item)).toEqual({ itemId: item, onHand: sum('quantity', 4), poolValueNpr: sum('valueNpr', 2) });
+  });
+});
