@@ -260,3 +260,20 @@ describe('list', () => {
     for (const item of items) expect(item.definition.length).toBeGreaterThan(0);
   });
 });
+
+describe('reach', () => {
+  it('a salesperson sees only own deals', async () => {
+    const scope = await freshEntity();
+    await seedDeal(scope, { owner: U.s1, value: '100.00' });
+    await seedDeal(scope, { owner: U.s2, value: '200.00' });
+    as(U.s1, new Map([['reports.commercial.read', 'own']]), scope);
+    const result = ReportResultSchema.parse(await run('pipeline'));
+    expect(totalCount(result)).toBe(1);
+    expect(values(result)).toEqual(['NPR 100.00']);
+  });
+
+  it('the caller without the permission gets 403', async () => {
+    as(U.s1, new Map([['crm.opportunity.read', 'all']]), await freshEntity());
+    expect(await failure(() => run('pipeline'))).toMatchObject({ status: 403, code: 'forbidden' });
+  });
+});
