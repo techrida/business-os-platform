@@ -52,6 +52,7 @@ export {
   createPortalUser,
   createStaffUser,
   createTenantWithEntity,
+  createTwoTenants,
   type CompanyBankAccountRow,
   type ExpenseAccountRow,
   type FixturePool,
@@ -95,6 +96,7 @@ export * from './schema/pm.js';
 export * from './schema/verification-review.js';
 
 export * from './schema/sales-reference.js';
+export * from './schema/events.js';
 // P7 People lane (H01 creates the files empty; each People unit fills its own).
 export * from './schema/people.js';
 export * from './schema/people-structure.js';

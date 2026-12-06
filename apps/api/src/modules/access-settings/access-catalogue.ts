@@ -1129,7 +1129,14 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     [],
     'Starts a project by hand when no accepted handover exists. Every use is recorded.',
   ),
-  perm('project.write', 'Plan and edit projects', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'project.write',
+    'Plan and edit projects',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Anyone who holds this for a project can change its plan (name, dates and team), not only its project manager.',
+  ),
   perm('project.activate', 'Start planned projects', 'record', RECORD_NO_DEPT, []),
   perm('project.hold', 'Put projects on hold and resume them', 'record', RECORD_NO_DEPT, []),
   perm(
@@ -1155,7 +1162,7 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     'onOff',
     ON_OFF_STAFF,
     [],
-    'Reveals internal labour cost, budget cost, and profit margins on projects.',
+    'Reveals internal labour cost, billable amounts, and the cost and margin impact of change requests on projects. Budget figures follow "See project budgets", not this switch.',
   ),
   // Project budgets
   perm('project.budget.read', 'See project budgets', 'record', RECORD_NO_DEPT, []),

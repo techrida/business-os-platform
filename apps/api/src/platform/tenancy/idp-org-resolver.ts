@@ -3,7 +3,7 @@ import { idpOrgs, organizations } from '@bos/db';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 
-import { DB, type Db } from '../db/db.module';
+import { SYSTEM_DB, type SystemDb } from '../db/system-db';
 
 /**
  * What the rest of the API needs to know about the caller's IdP org (a ZITADEL organization, ADR
@@ -51,7 +51,7 @@ export class IdpOrgResolver {
   private readonly cache = new Map<string, CacheEntry>();
 
   constructor(
-    @Inject(DB) private readonly db: Db,
+    @Inject(SYSTEM_DB) private readonly systemDb: SystemDb,
     @Inject(CLOCK) private readonly now: Clock,
   ) {}
 
@@ -62,7 +62,7 @@ export class IdpOrgResolver {
       return cached.org;
     }
 
-    const rows = await this.db
+    const rows = await this.systemDb
       .select({
         idpOrgId: idpOrgs.id,
         tenantId: idpOrgs.tenantId,
@@ -80,7 +80,7 @@ export class IdpOrgResolver {
       throw new ForbiddenException('Organization is not registered');
     }
 
-    const entities = await this.db
+    const entities = await this.systemDb
       .select({ id: organizations.id, isDefault: organizations.isDefault })
       .from(organizations)
       .where(eq(organizations.tenantId, idp.tenantId));

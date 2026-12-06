@@ -126,7 +126,7 @@ export default async function PurchaseRequestsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireStaffSession(PATH);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const params = await searchParams;
   const list = readList(params, LIST);
   const status = PrStatusSchema.array().parse(list.multi.status);
@@ -178,6 +178,7 @@ export default async function PurchaseRequestsPage({
     },
   );
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={layout.list}>
       <PageHeader

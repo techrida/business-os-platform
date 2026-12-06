@@ -13,6 +13,7 @@ import {
   createPortalUser,
   createStaffUser,
   createTenantWithEntity,
+  createTwoTenants,
 } from './fixtures.js';
 import { createTestDatabase, type TestDatabase } from './test-database.js';
 
@@ -94,6 +95,32 @@ describe('createTenantWithEntity', () => {
       expect.arrayContaining(['organizations', 'idp_orgs']),
     );
     expect(audited.every((r) => r.actor_id.startsWith('system:'))).toBe(true);
+  });
+});
+
+describe('createTwoTenants', () => {
+  it('createTwoTenants makes two separate tenants, each with its default entity and staff IdP org', async () => {
+    const { a, b } = await createTwoTenants(owner);
+    expect(a.tenantId).not.toBe(b.tenantId);
+
+    for (const tenant of [a, b]) {
+      const tenants = await rows<{ id: string }>('SELECT id FROM app.tenants WHERE id = $1', [
+        tenant.tenantId,
+      ]);
+      expect(tenants).toEqual([{ id: tenant.tenantId }]);
+
+      const entities = await rows<{ id: string }>(
+        'SELECT id FROM app.organizations WHERE tenant_id = $1 AND is_default',
+        [tenant.tenantId],
+      );
+      expect(entities).toEqual([{ id: tenant.organizationId }]);
+
+      const staff = await rows<{ id: string }>(
+        `SELECT id FROM app.idp_orgs WHERE tenant_id = $1 AND kind = 'staff'`,
+        [tenant.tenantId],
+      );
+      expect(staff).toEqual([{ id: tenant.idpOrgId }]);
+    }
   });
 });
 

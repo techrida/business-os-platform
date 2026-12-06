@@ -7,6 +7,8 @@ import { randomInt } from 'node:crypto';
 import type { OrgKind } from '@bos/contracts';
 import { z } from 'zod';
 
+import { DEV_CUSTOMER_LEGAL_NAME } from './demo-names.js';
+
 export const PROJECT_NAME = 'business-os';
 export const APP_NAME = 'workspace';
 export const PROJECT_ROLES = [
@@ -33,7 +35,7 @@ export const PROJECT_ROLES = [
 ] as const;
 export type RoleKey = (typeof PROJECT_ROLES)[number];
 
-export const ORG_NAMES = { customer: 'Dev Customer Co', vendor: 'Dev Vendor Co' } as const;
+export const ORG_NAMES = { customer: DEV_CUSTOMER_LEGAL_NAME, vendor: 'Dev Vendor Co' } as const;
 
 /**
  * Two more vendors for dev and QA (R6Q15): each has its own ZITADEL org, party and login, so the portal specs that

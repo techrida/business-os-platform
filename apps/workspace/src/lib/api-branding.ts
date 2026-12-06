@@ -3,14 +3,22 @@ import 'server-only';
 import { type Branding, BrandingSchema } from '@bos/contracts';
 
 import { apiFetch } from './api';
+import { readShell } from './api-shell';
 import { getEnv } from './env';
+import { inRenderPass } from './render-pass';
 import type { Session } from './session';
 
 /**
- * The company's name and logo for the header (R6Q20), as the API's `GET /v1/branding` gives them. A failed or
- * unreadable answer is null, never an error: the header then shows its text, and a page never fails over a logo.
+ * The company's name and logo for the header (R6Q20), as the API's `GET /v1/branding` gives them; inside a render
+ * they come from the one `GET /v1/shell` of that pass. A failed or unreadable answer is null, never an error: the
+ * header then shows its text, and a page never fails over a logo.
  */
 export async function getBranding(session: Session): Promise<Branding | null> {
+  if (inRenderPass()) {
+    const read = await readShell(session.accessToken);
+    if (read.kind === 'ok') return read.shell.branding;
+    if (read.kind === 'failed') return null;
+  }
   try {
     const res = await apiFetch(session, '/v1/branding');
     if (!res.ok) {

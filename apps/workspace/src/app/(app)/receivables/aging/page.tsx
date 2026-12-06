@@ -120,7 +120,8 @@ function BalanceCards({
   );
 }
 
-function InvoiceLink({ invoice }: { invoice: AgingInvoiceRef }) {
+function InvoiceLink({ invoice, link }: { invoice: AgingInvoiceRef; link: boolean }) {
+  if (!link) return <>{invoice.number}</>;
   return <Link href={`/invoices/${encodeURIComponent(invoice.id)}`}>{invoice.number}</Link>;
 }
 
@@ -128,7 +129,7 @@ function InvoiceLink({ invoice }: { invoice: AgingInvoiceRef }) {
  * The promises to pay on this row's open invoices: the latest missed one (F1-Q33) and the next open one, each with
  * the invoice it was made on. Nothing when the customer has neither.
  */
-function promiseNotes(row: ArAgingRow): ReactNode {
+function promiseNotes(row: ArAgingRow, invoiceLinks: boolean): ReactNode {
   const missed = row.promiseMissed && row.promiseMissedOn !== null;
   const open = row.openPromiseDate !== null;
   if (!missed && !open) return undefined;
@@ -140,7 +141,7 @@ function promiseNotes(row: ArAgingRow): ReactNode {
           {row.promiseMissedInvoice !== null ? (
             <>
               {' on '}
-              <InvoiceLink invoice={row.promiseMissedInvoice} />
+              <InvoiceLink invoice={row.promiseMissedInvoice} link={invoiceLinks} />
             </>
           ) : null}
         </span>
@@ -151,7 +152,7 @@ function promiseNotes(row: ArAgingRow): ReactNode {
           {row.openPromiseInvoice !== null ? (
             <>
               {' on '}
-              <InvoiceLink invoice={row.openPromiseInvoice} />
+              <InvoiceLink invoice={row.openPromiseInvoice} link={invoiceLinks} />
             </>
           ) : null}
         </span>
@@ -167,9 +168,11 @@ function AsOf({ date }: { date: string }) {
 function AgingTable({
   report,
   numberSystems,
+  invoiceLinks,
 }: {
   report: ArAgingReport;
   numberSystems: NumberSystems;
+  invoiceLinks: boolean;
 }) {
   return (
     <Table
@@ -200,7 +203,7 @@ function AgingTable({
                     </Link>
                   }
                   meta={row.currency}
-                  note={promiseNotes(row)}
+                  note={promiseNotes(row, invoiceLinks)}
                 />
               </div>
             </Td>
@@ -258,11 +261,12 @@ function AgingTable({
 
 export default async function ReceivablesAgingPage() {
   const session = await requireStaffSession(HERE);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   // A person without ar.read is told so without the page fetching anything for them.
   // The live grants decide (Settings > Access), not the role defaults.
-  if (!(await getPermissionCheck(session))('ar.read')) {
+  const can = await getPermissionCheck(session);
+  if (!can('ar.read')) {
     return (
       <Notice tone="info" title="Your roles do not include receivables">
         Receivables are for the accounts and finance team. Ask an administrator if you need access.
@@ -292,6 +296,7 @@ export default async function ReceivablesAgingPage() {
 
   const empty = report.rows.length === 0 && report.totals.length === 0;
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <PageHeader
@@ -309,7 +314,11 @@ export default async function ReceivablesAgingPage() {
           issued and not yet fully paid.
         </EmptyState>
       ) : (
-        <AgingTable numberSystems={numberSystems} report={report} />
+        <AgingTable
+          numberSystems={numberSystems}
+          report={report}
+          invoiceLinks={can('invoice.read')}
+        />
       )}
     </Page>
   );

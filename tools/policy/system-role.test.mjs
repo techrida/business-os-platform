@@ -1,0 +1,50 @@
+// Policy test (X-T03): the role bos_system is made by script only, and gets exactly the SELECT grants of
+// SYSTEM_ROLE_SELECT_TABLES (packages/db/src/system-role.ts).
+// Run: node --test tools/policy/system-role.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+
+const SCRIPTS = ['infra/postgres/init-dbs.sh', 'infra/postgres/provision-system-role.sh'];
+
+test('the provisioning script grants exactly the list', () => {
+  const granted = [
+    ...read('infra/postgres/provision-system-role.sh').matchAll(
+      /GRANT SELECT ON (\S+) TO bos_system;/g,
+    ),
+  ].map((m) => m[1]);
+  const literal = /SYSTEM_ROLE_SELECT_TABLES: readonly string\[\] = \[([^\]]*)\]/.exec(
+    read('packages/db/src/system-role.ts'),
+  );
+  assert.ok(literal, 'SYSTEM_ROLE_SELECT_TABLES array literal not found');
+  const listed = [...literal[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(granted, listed);
+});
+
+test('both scripts create the role with BYPASSRLS and nothing more', () => {
+  for (const path of SCRIPTS) {
+    const text = read(path);
+    assert.match(text, /LOGIN BYPASSRLS/, `${path} must create bos_system with LOGIN BYPASSRLS`);
+    assert.doesNotMatch(text.replaceAll('NOSUPERUSER', ''), /SUPERUSER/, `${path} names SUPERUSER`);
+    assert.doesNotMatch(text, /GRANT ALL/i, `${path} has GRANT ALL`);
+    assert.doesNotMatch(
+      text,
+      /GRANT[^;]*\b(INSERT|UPDATE|DELETE)\b[^;]*TO bos_system/i,
+      `${path} grants a write to bos_system`,
+    );
+  }
+});
+
+test('no migration names bos_system', () => {
+  const dir = new URL('../../packages/db/migrations/', import.meta.url);
+  const offenders = readdirSync(dir)
+    .filter((name) => name.endsWith('.sql'))
+    .filter((name) => readFileSync(new URL(name, dir), 'utf8').includes('bos_system'));
+  assert.deepEqual(
+    offenders,
+    [],
+    'bos_system is made by script only (BYPASSRLS needs the superuser)',
+  );
+});

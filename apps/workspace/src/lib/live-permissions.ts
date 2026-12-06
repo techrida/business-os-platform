@@ -4,14 +4,22 @@ import { DEFAULT_ROLE_PERMISSIONS, type MeResponse } from '@bos/contracts';
 import { cache } from 'react';
 
 import { getMe } from './api';
+import { readShell } from './api-shell';
+import { inRenderPass } from './render-pass';
 import type { Session } from './session';
 
 /**
- * The one `GET /v1/me` per render (React `cache` keys on the access token); null when it fails. Server Actions
- * and Route Handlers are not a render pass, so there it is a plain call per use (Next docs, data security).
+ * Who the caller is; null when the read fails. Inside a render it comes from the one `GET /v1/shell` of that pass
+ * (`readShell`, keyed on the access token). Server Actions and Route Handlers are not a render pass, so there, and
+ * against an API older than the shell route, it is one plain `GET /v1/me` per use (Next docs, data security).
  * `getGrants` and `getPermissions` both derive from it; read the failure rule on `liveGrantRows`.
  */
 export const getMeOrNull = cache(async (accessToken: string): Promise<MeResponse | null> => {
+  if (inRenderPass()) {
+    const read = await readShell(accessToken);
+    if (read.kind === 'ok') return read.shell.me;
+    if (read.kind === 'failed') return null;
+  }
   try {
     return await getMe({ accessToken });
   } catch {

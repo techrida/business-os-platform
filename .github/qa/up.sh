@@ -50,6 +50,8 @@ if [[ ${1:-} != restore ]]; then
     OIDC_ISSUER=https://auth.localhost node infra/scripts/dev-login-client.mjs >/dev/null
   chmod 600 .dev/*.pat .dev/personas.json 2>/dev/null || true
 fi
+# bos_system and its lookup grants (X-T03), after migrate or restore: the API's sign-in lookups read through this role.
+bash infra/postgres/provision-system-role.sh
 lap "database ready"
 end
 

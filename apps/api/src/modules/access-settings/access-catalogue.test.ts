@@ -618,3 +618,12 @@ describe('P7 Platform access catalogue (X-P10)', () => {
     );
   });
 });
+
+describe('project catalogue texts (access#13)', () => {
+  it('says plan edits are not limited to the project manager, and what project cost reveals', () => {
+    expect(PERMISSION_BY_KEY.get('project.write')!.risk).toContain('not only its project manager');
+    const cost = PERMISSION_BY_KEY.get('project.cost.read')!.risk;
+    expect(cost).toContain('See project budgets');
+    expect(cost).not.toContain('budget cost');
+  });
+});

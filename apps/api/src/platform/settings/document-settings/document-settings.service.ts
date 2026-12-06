@@ -93,6 +93,28 @@ const EMPTY_SELLER_CONTACT: DocumentSellerContact = {
   signatoryTitle: null,
 };
 
+/** The display settings of one entity. No caller check: the caller decides who may read. */
+export async function readDisplaySettings(
+  settings: SettingsService,
+  scope: TxScope,
+): Promise<DisplaySettings> {
+  const [numberSystems, dateFormat, enabledCurrencies, profile] = await Promise.all([
+    settings.get(scope, 'format.number_systems'),
+    settings.get(scope, 'format.date'),
+    settings.get(scope, 'currency.enabled'),
+    settings.get(scope, 'entity.profile'),
+  ]);
+  return {
+    numberSystems,
+    dateFormat,
+    enabledCurrencies,
+    // The same contact an invoice freezes at its first print, so the fallback for an unfrozen copy matches: phones in
+    // print form. A profile that does not validate (a hand-edited row) gives an empty contact block rather than
+    // failing the whole read, which every staff screen needs for its number, date and currency settings.
+    sellerContact: documentSellerContact(profile) ?? EMPTY_SELLER_CONTACT,
+  };
+}
+
 function parse<S extends z.ZodType>(schema: S, value: unknown, what: string): z.infer<S> {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
@@ -151,22 +173,7 @@ export class DocumentSettingsService {
   /** How this entity prints numbers. Any active staff user: the quotation and invoice screens all format money. */
   async display(): Promise<DisplaySettings> {
     this.assertActiveStaff();
-    const { scope } = requestTx();
-    const [numberSystems, dateFormat, enabledCurrencies, profile] = await Promise.all([
-      this.settings.get(scope, 'format.number_systems'),
-      this.settings.get(scope, 'format.date'),
-      this.settings.get(scope, 'currency.enabled'),
-      this.settings.get(scope, 'entity.profile'),
-    ]);
-    return {
-      numberSystems,
-      dateFormat,
-      enabledCurrencies,
-      // The same contact an invoice freezes at its first print, so the fallback for an unfrozen copy matches: phones in
-      // print form. A profile that does not validate (a hand-edited row) gives an empty contact block rather than
-      // failing the whole read, which every staff screen needs for its number, date and currency settings.
-      sellerContact: documentSellerContact(profile) ?? EMPTY_SELLER_CONTACT,
-    };
+    return readDisplaySettings(this.settings, requestTx().scope);
   }
 
   /**
