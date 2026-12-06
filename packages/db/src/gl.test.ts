@@ -445,4 +445,19 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       post(scope, reversal, { type: 'system', reversesJournalId: other }),
     ).rejects.toMatchObject(check('journals_reversal_check'));
   });
+
+  it('refuses a journal number without seq and fiscal year', async () => {
+    const scope = await newScope();
+    await expect(
+      inTx(app, scope, async (c) => {
+        const eventId = await insertEvent(c, scope);
+        await c.query(
+          `INSERT INTO app.journals (tenant_id, organization_id, generation, posting_event_id, accounting_date,
+              document_date, journal_type, source_type, source_id, total_npr, number)
+            VALUES ($1, $2, 1, $3, $4, $4, 'system', 'tax_invoice', $5, '100.00', 'JV-2083/84-00001')`,
+          [scope.tenantId, scope.organizationId, eventId, DATE, randomUUID()],
+        );
+      }),
+    ).rejects.toMatchObject(check('journals_number_complete_check'));
+  });
 });
