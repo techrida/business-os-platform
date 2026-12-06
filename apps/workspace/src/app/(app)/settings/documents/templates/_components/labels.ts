@@ -44,3 +44,12 @@ export const BODYLESS_NOTES: Record<string, string> = {
   totals: 'Prints the totals. Its place is fixed.',
   signature: 'Prints a customer acceptance box with the label below.',
 };
+
+/** The API's `details.fields` for unknown_merge_field is one comma-joined string (`'a.b,c'`), not an array. */
+export function unknownFieldKeys(details: unknown): string[] {
+  const raw = (details as { fields?: unknown } | null | undefined)?.fields;
+  return typeof raw === 'string' ? raw.split(',').filter(Boolean) : [];
+}
+
+export const unknownFieldsMessage = (fields: readonly string[]): string =>
+  `These fields do not exist: ${fields.map((f) => `{{${f}}}`).join(', ')}.`;
