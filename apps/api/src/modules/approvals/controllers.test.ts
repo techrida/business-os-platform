@@ -303,6 +303,18 @@ describe('ApprovalsController', () => {
     }
   });
 
+  it('refuses a version above the largest stored version number with 400', async () => {
+    const { controller, service } = approvalsController();
+    await controller.preview({ documentType: 'test_memo', facts: {}, version: 2147483647 });
+    expect(service.previewRoute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ version: 2147483647 }),
+    );
+    expect(() =>
+      controller.preview({ documentType: 'test_memo', facts: {}, version: 2147483648 }),
+    ).toThrow(BadRequestException);
+  });
+
   it('delegates inbox, get and reroute', async () => {
     const { controller, service } = approvalsController();
     await controller.inbox({}, res());
