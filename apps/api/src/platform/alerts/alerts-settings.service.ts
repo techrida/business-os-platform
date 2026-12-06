@@ -139,15 +139,15 @@ export class AlertSettingsService {
     if (webhookUrl === null) sealedWebhook = '';
     if (typeof webhookUrl === 'string') {
       const raw = webhookUrl.trim();
-      if (!raw.startsWith('https://') || raw.length > ALERT_WEBHOOK_MAX) {
-        throw new BadRequestException(ALERTS_WEBHOOK_FORMAT);
-      }
+      if (!raw.startsWith('https://')) throw new BadRequestException(ALERTS_WEBHOOK_FORMAT);
       let url: string;
       try {
         url = new URL(raw).href;
       } catch {
         throw new BadRequestException(ALERTS_WEBHOOK_FORMAT);
       }
+      // Measure what is sealed: percent-encoding can make the normalised address far longer than the typed one.
+      if (url.length > ALERT_WEBHOOK_MAX) throw new BadRequestException(ALERTS_WEBHOOK_FORMAT);
       try {
         await this.outbound.guard(url);
       } catch (error) {
