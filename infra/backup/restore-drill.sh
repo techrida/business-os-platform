@@ -3,10 +3,20 @@
 #
 #   bash infra/backup/restore-drill.sh          (or: pnpm drill; repository checkout)
 #   bash backup/restore-drill.sh                (unpacked release bundle, with BOS_ENV_FILE exported)
+#   bash infra/backup/restore-drill.sh [--pitr] [--two-tenant] [--results-dir DIR]
+#
+#   --pitr             also restore to a moment between two test rows and prove the restore stopped there
+#   --two-tenant       prove, on the restored copy, that each tenant sees only its own rows and that each restored
+#                      file belongs to the tenant whose record points at it
+#   --results-dir DIR  keep one result file per run in DIR (an absolute folder), the newest 12
 #
 # Output: progress goes to stderr; stdout carries exactly one JSON line, the last line:
 #   {"result":"pass","rto_seconds":N}     exit code 0
 #   {"result":"fail","step":"<where>"}    exit code non-zero
+# Without flags the result line is exactly that. --pitr adds "pitr":true. --two-tenant adds
+# "twoTenant":{...},"singleTenantRestore":"not supported (X-T11 not built)".
+# Every result is also published to Valkey as bos:ops:restore-drill:last (with "at":<unix seconds> added), where the
+# restore_drill.failed alert reads it, and written to DIR with --results-dir.
 #
 # Needs the `core` stack running and seeded, so app.organizations has rows: `pnpm seed` in dev, bootstrap-prod in
 # production (it upserts the entity). A repository checkout needs a .env file at its root. In a release bundle every
@@ -18,9 +28,32 @@
 #   - a volume pgdata-drill at /var/lib/postgresql/data (the restore target; never the live pgdata).
 #     The script empties it before and after, so a leftover from an earlier run cannot fake a pass.
 #   - pgbackrest.conf mounted at /etc/pgbackrest/pgbackrest.conf
+#   - for --two-tenant: volume files-restic-repo at /repo (read-only), plus RESTIC_PASSWORD and RESTIC_REPOSITORY
 # The live database is only touched to write the canary row and to take the backup (an incr, never a full, so a
 # drill does not shorten the history of restore points).
 set -euo pipefail
+
+PITR=""
+TWO_TENANT=""
+RESULTS_DIR=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --pitr) PITR=1; shift ;;
+    --two-tenant) TWO_TENANT=1; shift ;;
+    --results-dir)
+      if [[ $# -lt 2 || "${2:-}" != /* ]]; then
+        echo "restore-drill: --results-dir needs an absolute folder" >&2
+        exit 2
+      fi
+      RESULTS_DIR="$2"
+      shift 2
+      ;;
+    *)
+      echo "usage: restore-drill.sh [--pitr] [--two-tenant] [--results-dir DIR]" >&2
+      exit 2
+      ;;
+  esac
+done
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # A repository checkout has this script at infra/backup/. An unpacked release bundle mirrors infra/ at its own root
@@ -37,6 +70,10 @@ fi
 
 STEP="preflight"
 CLEAN_NEEDED=""
+# JSON members the flags add to a passing result, each starting with a comma. Empty without flags.
+PASS_EXTRA=""
+INNER_OUT=""
+FILES_OUT=""
 
 log() { echo "[drill] $*" >&2; }
 
@@ -58,6 +95,27 @@ wipe_drill_volume() {
   compose run --rm -T restore-drill -c 'find /var/lib/postgresql/data -mindepth 1 -delete' >&2
 }
 
+# Prints the result line (stdout, still the last line), keeps it in RESULTS_DIR, and publishes it to Valkey with the
+# time added. Keeping and publishing are best effort: neither ever changes the exit code.
+report() {
+  echo "$1"
+  local stamped="${1%\}},\"at\":$(date -u +%s)}"
+  if [[ -n "$RESULTS_DIR" ]]; then
+    mkdir -p "$RESULTS_DIR" || log "WARNING: could not keep the result in $RESULTS_DIR"
+    printf '%s\n' "$stamped" >"$RESULTS_DIR/restore-drill-$(date -u +%Y%m%dT%H%M%SZ).json" ||
+      log "WARNING: could not keep the result in $RESULTS_DIR"
+    # Only the newest 12 (file names sort by time). head -n -12 is GNU: the drill runs on Linux hosts.
+    ls -1 "$RESULTS_DIR"/restore-drill-*.json | sort | head -n -12 | xargs -r rm -f -- ||
+      log "WARNING: could not keep the result in $RESULTS_DIR"
+  fi
+  # The valkey container reads its own password file; the password never reaches this shell or argv.
+  if ! printf '%s' "$stamped" |
+    compose exec -T valkey sh -c 'REDISCLI_AUTH="$(cat /run/secrets/valkey_password)" valkey-cli -x SET bos:ops:restore-drill:last' 2>/dev/null |
+    grep -qx OK; then
+    log "WARNING: could not publish the drill result to Valkey"
+  fi
+}
+
 on_exit() {
   local code=$?
   trap - EXIT
@@ -65,9 +123,11 @@ on_exit() {
     log "cleaning up the drill volume"
     wipe_drill_volume || log "WARNING: could not empty the pgdata-drill volume (the next run empties it again)"
   fi
+  [[ -n "$INNER_OUT" ]] && rm -f "$INNER_OUT"
+  [[ -n "$FILES_OUT" ]] && rm -f "$FILES_OUT"
   if [[ $code -ne 0 ]]; then
     log "FAILED at step: $STEP"
-    printf '{"result":"fail","step":"%s"}\n' "$STEP"
+    report "$(printf '{"result":"fail","step":"%s"}' "$STEP")"
     exit "$code"
   fi
   exit 0
@@ -211,4 +271,4 @@ else
   CLEAN_NEEDED=""
 fi
 STEP="done"
-printf '{"result":"pass","rto_seconds":%s}\n' "$RTO_SECONDS"
+report "$(printf '{"result":"pass","rto_seconds":%s%s}' "$RTO_SECONDS" "$PASS_EXTRA")"
