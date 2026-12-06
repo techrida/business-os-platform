@@ -139,7 +139,24 @@ describe('submitPaymentAction submit', () => {
       receivedOn: '2026-01-15',
       bankReference: 'TXN-1',
       proofDocumentIds: [PROOF],
+      intendedInvoiceIds: [],
     });
+  });
+
+  it('sends the ticked invoices once each and names a refused invoice', async () => {
+    const inv1 = '3a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    const ticked = form();
+    for (const v of [inv1, inv1, 'not-a-uuid']) ticked.append('intendedInvoiceId', v);
+    fetchMock.mockResolvedValueOnce(json({ id: ID }, 201));
+    await redirectOf(submitPaymentAction({ key: IDEM }, ticked));
+    expect(JSON.parse(callOf(fetchMock).init.body as string).intendedInvoiceIds).toEqual([inv1]);
+    fetchMock.mockResolvedValueOnce(
+      json({ error: { code: 'intended_invoice_not_found', details: { invoiceIds: [inv1] } } }, 400),
+    );
+    const refused = await submitPaymentAction({ key: IDEM }, ticked);
+    expect(refused.error).toBe(
+      'One of the invoices you ticked is no longer open. Reload the page and try again.',
+    );
   });
 
   it('keeps the key and the proof across a 503 and a 409, so a retry sends the same request', async () => {
