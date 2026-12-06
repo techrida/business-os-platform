@@ -1,8 +1,9 @@
 import { MAX_UPLOAD_BYTES } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PortalPaymentListItem } from '@/lib/api.billing';
+import { session } from '@/lib/billing-test-support';
 
 import { PaymentList } from './payment-list';
 import { proofProblem } from './proof-rules';
@@ -11,8 +12,24 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/session', () => ({ getSession: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/link', () => ({
+  default: ({ href, children }: { href: string; children: React.ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+const listPortalPaymentsPage = vi.fn();
+const listPortalPayments = vi.fn();
+vi.mock('@/lib/api.billing', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api.billing')>()),
+  listPortalPaymentsPage: (...args: unknown[]) => listPortalPaymentsPage(...args),
+  listPortalPayments: (...args: unknown[]) => listPortalPayments(...args),
+}));
+vi.mock('@/lib/portal-grants', () => ({ portalGrantCheck: () => Promise.resolve(null) }));
+vi.mock('@/lib/portal-display', () => ({ getPortalDisplay: () => Promise.resolve(undefined) }));
 
 const { PaymentForm } = await import('./payment-form');
+const { getSession } = await import('@/lib/session');
+const { default: PaymentsPage } = await import('../page');
 
 const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const INVOICE = { id: '1f8fad5b-d9cb-469f-a165-70867728950e', number: 'INV-2083/84-00001' };
@@ -163,5 +180,23 @@ describe('proofProblem', () => {
     expect(proofProblem({ ...ok, size: MAX_UPLOAD_BYTES + 1 })).toMatch(/larger than 25 MB/);
     expect(proofProblem({ ...ok, name: '../slip.pdf' })).toMatch(/no usable name/);
     expect(proofProblem({ ...ok, name: ' ' })).toMatch(/no usable name/);
+  });
+});
+
+describe('PaymentsPage', () => {
+  beforeEach(() => {
+    vi.mocked(getSession).mockResolvedValue(session);
+    listPortalPaymentsPage.mockReset();
+    listPortalPayments.mockReset();
+  });
+
+  it('pages the unfiltered list', async () => {
+    listPortalPaymentsPage.mockResolvedValue({ items: [row()], total: 60 });
+    const html = renderToStaticMarkup(
+      await PaymentsPage({ searchParams: Promise.resolve({}) }),
+    );
+    expect(html).toContain('Payment pages');
+    expect(html).toContain('href="/payments?page=2"');
+    expect(listPortalPayments).not.toHaveBeenCalled();
   });
 });
