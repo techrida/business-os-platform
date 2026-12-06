@@ -27,12 +27,24 @@ const STAFF_TEMPLATES = [
   'document.infected',
   'outbox.dead_letter',
 ] as const;
-const NEW_STAFF_TEMPLATES = ['quotation.accepted', 'crm.assigned', 'crm.follow_up_digest'] as const;
+const NEW_STAFF_TEMPLATES = [
+  'quotation.accepted',
+  'crm.assigned',
+  'crm.follow_up_digest',
+  'contract.completed',
+  'contract.declined',
+] as const;
 const PORTAL_TEMPLATES = [
   'quotation.sent',
   'quotation.expiring',
   'quotation.expired',
   'portal.invite',
+  'contract.signing_requested',
+  'contract.signing_reminder',
+  'contract.signing_code',
+  'invoice.reminder',
+  'payment.rejected',
+  'payment.received',
 ] as const;
 
 const LINK_PATH_OF: Record<EmailTemplate, string> = {
@@ -50,6 +62,14 @@ const LINK_PATH_OF: Record<EmailTemplate, string> = {
   'quotation.expiring': '/quotations/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'quotation.expired': '/quotations/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'portal.invite': '/sign-in/',
+  'contract.signing_requested': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'contract.signing_reminder': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'contract.signing_code': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'contract.completed': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'contract.declined': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'invoice.reminder': '/invoices/',
+  'payment.rejected': '/payments/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'payment.received': '/payments/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
 };
 
 const baseOf = (template: EmailTemplate): string =>
@@ -74,6 +94,17 @@ const sample: Record<string, string> = {
   assignerName: 'Hari Gurung',
   dueCount: '4',
   overdueCount: '2',
+  contractNumber: 'CON-2082/83-00003',
+  companyName: 'Sample Company',
+  expiresOn: '2026-12-19',
+  code: '482913',
+  validMinutes: '10',
+  invoiceCount: '2',
+  invoiceNumbers: 'INV-2082/83-00011, INV-2082/83-00012',
+  totalDue: 'NPR 45,200.00',
+  oldestDueDate: '2026-11-30',
+  paymentReference: 'PAY-2082/83-00008',
+  amount: 'NPR 45,200.00',
   linkPath: '/inbox/6f1c2a9e-1b7d-4c55-9a53-0d6f3e2b7a10',
 };
 
@@ -484,6 +515,17 @@ describe('no attachment and no foreign host (ADR 0023: email a portal link, neve
       'assignerName',
       'dueCount',
       'overdueCount',
+      'contractNumber',
+      'companyName',
+      'expiresOn',
+      'code',
+      'validMinutes',
+      'invoiceCount',
+      'invoiceNumbers',
+      'totalDue',
+      'oldestDueDate',
+      'paymentReference',
+      'amount',
     ].map((key) => [
       key,
       'Pay at https://evil.example/pay or www.evil.example or javascript:alert(1) or data:text/html;base64,AAAA or cid:logo',
