@@ -35,4 +35,11 @@ describe('cross-tenant matching', () => {
   ])('familyOf cuts the template before its last parameter: %s', (template, family) => {
     expect(familyOf(template)).toBe(family);
   });
+
+  it('isAddressable is true only with a parameter', () => {
+    expect(isAddressable('/v1/me')).toBe(false);
+    expect(isAddressable('/v1/admin/departments')).toBe(false);
+    expect(isAddressable('/v1/admin/departments/:id')).toBe(true);
+    expect(isAddressable('/v1/pm/projects/:projectId/cycles')).toBe(true);
+  });
 });
