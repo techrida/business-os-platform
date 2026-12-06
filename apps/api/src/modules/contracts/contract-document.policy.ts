@@ -29,6 +29,8 @@ interface Head {
 export class ContractVersionOwnerPolicy implements DocumentOwnerPolicy {
   readonly ownerType = CONTRACT_VERSION_OWNER_TYPE;
   readonly readPermission = 'contract.read';
+  // contract.read alone: a documents.read grant must not open a contract PDF outside the contract's own scope.
+  readonly readPermissionOnly = true;
   readonly uploadPermission = 'contract.draft';
 
   constructor(private readonly db: Db) {}
