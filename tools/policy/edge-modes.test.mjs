@@ -309,6 +309,8 @@ test('E5 the built Caddy image reads the rate_limit zones in every edge mode', {
     const config = adapt(render(makeEnv(`ratelimit-${mode}`, want.args)).services.caddy);
     const json = JSON.stringify(config);
     assert.ok(json.includes('"handler":"rate_limit"'), `${mode}: a rate_limit handler`);
-    assert.ok(json.includes('"auth_login"'), `${mode}: the auth_login zone`);
+    for (const zone of ['auth_login', 'app_logo', 'portal_logo', 'api_hooks', 'api_public']) {
+      assert.ok(json.includes(`"${zone}":{`), `${mode}: the ${zone} zone`);
+    }
   }
 });
