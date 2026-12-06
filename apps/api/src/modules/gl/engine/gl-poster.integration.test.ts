@@ -859,3 +859,18 @@ describe('an entity with periods needs a covering period', () => {
     },
   );
 });
+
+describe('an entity with no period posts without one', () => {
+  it.each(['trial', 'live'] as const)(
+    'an entity with no period posts an event with no period, %s books included',
+    async (state) => {
+      const w = await newWorld({ state });
+      await seedRuleSet(w, STANDARD_RULES);
+      const eventId = await recordV2(w, testEvent(w));
+      expect(await poster.postOne(w.scope, eventId)).toBe('posted');
+      const [journal] = await journalsOf(w, eventId);
+      expect(journal?.fiscalPeriodId).toBeNull();
+      if (state === 'trial') expect(journal?.number).toBeNull();
+    },
+  );
+});
