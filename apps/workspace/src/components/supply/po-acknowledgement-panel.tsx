@@ -27,9 +27,12 @@ function answeredBy(view: PoAcknowledgementView): string {
 export async function PoAcknowledgementPanel({
   purchaseOrderId,
   can,
+  answerable,
 }: {
   purchaseOrderId: string;
   can: (permission: string) => boolean;
+  /** The order still takes an answer (issued, partially received, amendment pending); closed and cancelled do not. */
+  answerable: boolean;
 }) {
   const session = await requireStaffSession(`/procurement/orders/${purchaseOrderId}`);
 
@@ -60,7 +63,7 @@ export async function PoAcknowledgementPanel({
               <small>Reminder sent on {when(view.reminderSentAt, 'date')}</small>
             </p>
           )}
-          {can('procurement.po.issue') ? (
+          {answerable && can('procurement.po.issue') ? (
             <RecordAcknowledgementDialog
               purchaseOrderId={purchaseOrderId}
               versionNo={view.versionNo}
