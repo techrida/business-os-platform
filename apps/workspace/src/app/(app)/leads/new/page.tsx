@@ -5,10 +5,13 @@ import type { Metadata } from 'next';
 
 import { listLeadCreateOwners } from '@/components/p2/crm/crm-api';
 import { sentence } from '@/components/p2/crm/format';
-import { Breadcrumb, Page } from '@/components/ui/page';
+import { Alert } from '@/components/ui/alert';
+import { LinkButton } from '@/components/ui/button';
+import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { getMe } from '@/lib/api';
 import { requireStaffSession } from '@/lib/bff';
 import { loadEnabledCurrencies } from '@/lib/enabled-currencies.server';
+import { getGrants, hasGrant } from '@/lib/grants';
 
 import { createLeadAction } from '../actions';
 import { NewLeadForm } from './new-lead-form';
@@ -17,6 +20,27 @@ export const metadata: Metadata = { title: 'Create Lead · Business OS' };
 
 export default async function NewLeadPage() {
   const session = await requireStaffSession('/leads/new');
+  const mayCreate = hasGrant(await getGrants(session), 'crm.lead.write');
+  if (!mayCreate) {
+    return (
+      <Page>
+        <Breadcrumb items={[{ label: 'Leads', href: '/leads' }, { label: 'Create Lead' }]} />
+        <PageHeader title="Create Lead" />
+        <Alert
+          tone="info"
+          role="status"
+          title="Your roles do not include adding leads"
+          actions={
+            <LinkButton href="/leads" variant="secondary">
+              Back to leads
+            </LinkButton>
+          }
+        >
+          Ask an administrator if you need to.
+        </Alert>
+      </Page>
+    );
+  }
   const sources = LEAD_SOURCES.map((s) => ({ value: s, label: sentence(s) }));
   // Either failing leaves the form usable: no owner list means the API makes the lead the caller's.
   // The currency read never throws: a failed read gives the default list.

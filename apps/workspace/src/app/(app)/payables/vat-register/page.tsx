@@ -28,7 +28,7 @@ export default async function VatRegisterPage({
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
   const session = await requireStaffSession('/payables/vat-register');
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const params = await searchParams;
   const from = typeof params.from === 'string' ? params.from : '';
   const to = typeof params.to === 'string' ? params.to : '';
@@ -61,6 +61,7 @@ export default async function VatRegisterPage({
       error = failureOf(err).message;
     }
   }
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       {header}

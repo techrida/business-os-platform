@@ -66,6 +66,7 @@ function facts(
   customerName: string | undefined,
   settlement: Settlement | null,
   numberSystems: NumberSystems,
+  links: { customer: boolean; salesOrder: boolean },
 ): Fact[] {
   const out: Fact[] = [
     ...(settlement !== null
@@ -80,14 +81,16 @@ function facts(
     {
       key: 'customer',
       label: 'Customer',
-      value: (
+      value: links.customer ? (
         <Link href={`/customers/${encodeURIComponent(invoice.customerId)}`} className={styles.wrap}>
           {customerName ?? 'Customer details unavailable'}
         </Link>
+      ) : (
+        <span className={styles.wrap}>{customerName ?? 'Customer details unavailable'}</span>
       ),
     },
   ];
-  if (invoice.salesOrderId !== null) {
+  if (invoice.salesOrderId !== null && links.salesOrder) {
     out.push({
       key: 'order',
       label: 'Sales order',
@@ -316,7 +319,12 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
             }
             description={`Last changed ${when(invoice.updatedAt, 'datetime', format.dateFormat)}`}
           >
-            <FactList facts={facts(invoice, customerName, settlement, numberSystems)} />
+            <FactList
+              facts={facts(invoice, customerName, settlement, numberSystems, {
+                customer: can('customer.read'),
+                salesOrder: can('sales_order.read'),
+              })}
+            />
           </Panel>
           <NprSnapshot
             invoice={invoice}

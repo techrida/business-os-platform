@@ -969,6 +969,13 @@
       "breakpoints": true
     },
     {
+      "idx": 301,
+      "version": "7",
+      "when": 1783000001301,
+      "tag": "0301_domain_events",
+      "breakpoints": true
+    },
+    {
       "idx": 304,
       "version": "7",
       "when": 1783000001304,

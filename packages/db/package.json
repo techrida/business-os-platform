@@ -29,7 +29,8 @@
     "migrate": "node dist/migrate.js",
     "check-tenancy": "node dist/check-tenancy.js",
     "check-audit": "node dist/check-audit.js",
-    "check-rls": "node dist/check-rls.js"
+    "check-rls": "node dist/check-rls.js",
+    "probe-system-role": "node dist/system-role-probe.js"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

@@ -9,6 +9,9 @@ dc --profile core --profile app up -d --wait --wait-timeout 300
 # pg_stat_statements: init-dbs.sh only runs on an empty volume, so a redeploy that keeps its database creates it here.
 # As the superuser (the migrate role may not create extensions). A no-op when it exists.
 dc exec -T postgres psql -U postgres -d bos -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' >/dev/null
+# bos_system and its lookup grants (X-T03): init-dbs.sh cannot grant on tables that only exist after migrate, and a kept
+# volume never runs init-dbs.sh again. Idempotent; the API's sign-in lookups read through this role.
+bash infra/postgres/provision-system-role.sh >/dev/null
 # Caddy must pick up the in-compose upstreams.
 dc --profile core up -d --force-recreate --no-deps caddy >/dev/null
 ca=.dev/caddy-root.crt
