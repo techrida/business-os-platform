@@ -77,6 +77,27 @@ export interface DemoOrgSpec {
   partyCode: string;
 }
 
+/**
+ * Keys of the demo people that sign in under the staff org, and of all ten demo people (DEMO_PERSONAS in
+ * demo/personas.ts). Kept literal here: the dev seed entry and the production bootstrap never import demo/.
+ * demo/personas.test.ts keeps both lists equal to DEMO_PERSONAS.
+ */
+export const DEMO_STAFF_PERSONA_KEYS = [
+  'hrhead',
+  'hrstaff',
+  'employee',
+  'employee2',
+  'linemanager',
+  'pmo',
+  'opshead',
+  'warehouse2',
+] as const;
+export const DEMO_PERSONA_KEYS: readonly string[] = [
+  ...DEMO_STAFF_PERSONA_KEYS,
+  'customer_admin2',
+  'vendor3',
+];
+
 export interface PersonaSpec {
   /** Stable key, also the local part of the username. */
   key: string;
@@ -297,6 +318,25 @@ export function passwordsFromFile(text: string | undefined): Map<string, string>
 }
 
 /** Stored TOTP secrets by persona key; same tolerance for bad files as `passwordsFromFile`. */
+/**
+ * The demo people's entries of an earlier `.dev/personas.json` that this run does not seed (BOS_DEMO_SEED off), in
+ * file order. Kept so that turning the demo seed back on finds their passwords and TOTP secrets: ZITADEL keeps the
+ * authenticators, and a lost secret would need a manual reset. Any other persona that left the list drops off.
+ */
+export function demoEntriesToKeep(
+  text: string | undefined,
+  seededKeys: ReadonlySet<string>,
+): PersonaEntry[] {
+  if (text === undefined) return [];
+  try {
+    const parsed = PersonasFileSchema.safeParse(JSON.parse(text));
+    if (!parsed.success) return [];
+    return parsed.data.filter((p) => DEMO_PERSONA_KEYS.includes(p.key) && !seededKeys.has(p.key));
+  } catch {
+    return [];
+  }
+}
+
 export function totpSecretsFromFile(text: string | undefined): Map<string, string> {
   const out = new Map<string, string>();
   if (text === undefined) return out;

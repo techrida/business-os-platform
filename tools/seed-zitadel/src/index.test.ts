@@ -1591,4 +1591,36 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     expect(await api.findOrgByName('Bookish Traders Pvt Ltd')).toBeUndefined();
     expect(personasOf(files)).toHaveLength(22);
   });
+
+  it('a run without the hook keeps the demo logins, so turning the demo seed back on finds them; other dropped personas still go', async () => {
+    const { files, deps } = setup();
+    const hook = demoHook();
+    await runSeed({ ...deps, demo: hook });
+    const demoEntries = personasOf(files).filter((p) => p.key === 'hrhead' || p.key === 'vendor3');
+    expect(demoEntries).toHaveLength(2);
+    // A persona an older seed wrote and the list no longer has.
+    files.data.set(
+      'personas.json',
+      JSON.stringify([
+        ...personasOf(files),
+        { ...demoEntries[0], key: 'retired', username: 'retired@dev.bos.test' },
+      ]),
+    );
+
+    await runSeed(deps);
+
+    const off = personasOf(files);
+    expect(off).toHaveLength(32);
+    expect(off.map((p) => p.key)).not.toContain('retired');
+    expect(off.filter((p) => p.key === 'hrhead' || p.key === 'vendor3')).toEqual(demoEntries);
+    expect((await runSeed(deps)).changes).toEqual([]);
+
+    const on = await runSeed({ ...deps, demo: hook });
+
+    expect(on.warnings).toEqual([]);
+    expect(on.changes).toEqual([]);
+    expect(personasOf(files).filter((p) => p.key === 'hrhead' || p.key === 'vendor3')).toEqual(
+      demoEntries,
+    );
+  });
 });

@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { DEMO_ORG_NAMES, DEV_PARTY_CODES } from '../bootstrap-prod.js';
 import { DEV_VENDOR_PAN } from '../db-seed.js';
 import {
+  DEMO_PERSONA_KEYS,
+  DEMO_STAFF_PERSONA_KEYS,
   EXTRA_VENDORS,
   PERSONAS,
   PROJECT_ROLES,
@@ -92,5 +94,12 @@ describe('demo people', () => {
       const both = 'payroll.run.prepare' in grants && 'payroll.payslip.publish' in grants;
       expect(both, role).toBe(false);
     }
+  });
+
+  it('the demo key lists outside demo/ match the demo people', () => {
+    expect(DEMO_PERSONA_KEYS).toEqual(DEMO_PERSONAS.map((p) => p.key));
+    expect(DEMO_STAFF_PERSONA_KEYS).toEqual(
+      DEMO_PERSONAS.filter((p) => p.orgKind === 'staff').map((p) => p.key),
+    );
   });
 });
