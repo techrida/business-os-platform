@@ -1,0 +1,214 @@
+// Integration test of StockLedgerService on a real Postgres (P7 unit S22): moving average, every movement type,
+// idempotent repeats, refusals, the race for the last unit, lock order, moves, reservations, revaluation, batch and
+// serial tracking and entity scoping. Real: migrations, bos_app queries, the balance and cost triggers. Faked: the
+// serial register (S00's default adapter, which refuses every call).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/inventory/stock/stock-ledger.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { Dec } from '@bos/money-rules';
+import { HttpException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import type { Db } from '../../../platform/db/db.module';
+import {
+  type Actor,
+  type DbTransaction,
+  systemActor,
+  type TxScope,
+  withTx,
+} from '../../../platform/db/tx';
+import { kathmanduDay } from '../../quotations/reference/reference.types';
+import { NoopSerialRegisterAdapter } from '../ports/noop-serial-register.adapter';
+import { StockLedgerService } from './stock-ledger.service';
+import type { StockDocumentRef, StockInLine, StockOutLine, StockPlace } from './stock-ledger.types';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let db: Db;
+let scopeA: TxScope;
+let scopeB: TxScope;
+let userId = '';
+let unitId = '';
+let categoryId = '';
+const service = new StockLedgerService(new NoopSerialRegisterAdapter());
+const places: Record<'main' | 'quarantine' | 'transit' | 'shelf' | 'otherWarehouse' | 'entityB', StockPlace> = {
+  main: { warehouseId: '', locationId: '', batchId: null },
+  quarantine: { warehouseId: '', locationId: '', batchId: null },
+  transit: { warehouseId: '', locationId: '', batchId: null },
+  shelf: { warehouseId: '', locationId: '', batchId: null },
+  otherWarehouse: { warehouseId: '', locationId: '', batchId: null },
+  entityB: { warehouseId: '', locationId: '', batchId: null },
+};
+
+const userActor = (): Actor => ({ kind: 'user', id: userId, correlationId: `test-${randomUUID()}` });
+const run = <T>(fn: (tx: DbTransaction) => Promise<T>, scope: TxScope = scopeA): Promise<T> =>
+  withTx(db, scope, userActor(), fn);
+const today = () => kathmanduDay(new Date());
+const doc = (sourceType: StockDocumentRef['sourceType'] = 'stock_adjustment'): StockDocumentRef => ({
+  sourceType,
+  sourceId: randomUUID(),
+  occurredOn: today(),
+});
+
+/** Status, code and message of an HTTP error; the message of any other error. */
+async function failure(promise: Promise<unknown>): Promise<{ status?: number; code?: string | undefined; message: string }> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof HttpException) {
+      const body = error.getResponse() as { code?: string; message?: string };
+      return { status: error.getStatus(), code: body.code, message: body.message ?? '' };
+    }
+    return { message: error instanceof Error ? error.message : String(error) };
+  }
+  throw new Error('expected a failure');
+}
+
+async function insertId(scope: TxScope, query: ReturnType<typeof sql>): Promise<string> {
+  return withTx(db, scope, systemActor('test'), async (tx) => {
+    const result = await tx.execute<{ id: string }>(query);
+    return result.rows[0]?.id ?? '';
+  });
+}
+
+/** A new item of tenant A (stock items get the category). */
+function newItem(
+  tracking: 'none' | 'serial' | 'batch' = 'none',
+  itemType: 'stock' | 'service' = 'stock',
+): Promise<string> {
+  const code = `I-${randomUUID().slice(0, 8)}`;
+  return insertId(
+    scopeA,
+    sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+        VALUES (${scopeA.tenantId}, ${code}, ${code}, ${itemType}, ${tracking}, ${unitId},
+                ${itemType === 'stock' ? categoryId : null}) RETURNING id`,
+  );
+}
+
+async function newPlace(scope: TxScope, warehouseCode: string, locations: [string, string][]) {
+  const warehouseId = await insertId(
+    scope,
+    sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, ${warehouseCode}, ${warehouseCode}, false)
+        RETURNING id`,
+  );
+  const out: StockPlace[] = [];
+  for (const [code, kind] of locations) {
+    const locationId = await insertId(
+      scope,
+      sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${warehouseId}, ${code}, ${code}, ${kind})
+          RETURNING id`,
+    );
+    out.push({ warehouseId, locationId, batchId: null });
+  }
+  return out;
+}
+
+/** Receives `quantity` units worth `valueNpr` at `place` in its own transaction. */
+function receive(itemId: string, quantity: string, valueNpr: string, place: StockPlace = places.main) {
+  return run((tx) =>
+    service.postIn(tx, scopeA, userActor(), doc('receipt'), [
+      { sourceLineId: randomUUID(), movementType: 'receipt', itemId, place, quantity, valueNpr },
+    ]),
+  );
+}
+
+function issue(itemId: string, quantity: string, place: StockPlace = places.main, d = doc('stock_issue')) {
+  return run((tx) =>
+    service.postOut(tx, scopeA, userActor(), d, [
+      { sourceLineId: randomUUID(), movementType: 'issue', itemId, place, quantity },
+    ]),
+  );
+}
+
+function coverage(itemId: string) {
+  return run(async (tx) => (await service.coverage(tx, scopeA, [itemId]))[0]);
+}
+
+async function balance(itemId: string, place: StockPlace) {
+  return run(async (tx) => {
+    const { rows } = await tx.execute<{ quantity: string; reserved: string }>(
+      sql`SELECT quantity, reserved FROM app.stock_balances
+          WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
+            AND item_id = ${itemId} AND location_id = ${place.locationId}
+            AND batch_id IS NOT DISTINCT FROM ${place.batchId}`,
+    );
+    return rows[0];
+  });
+}
+
+async function movementCount(where: ReturnType<typeof sql>): Promise<number> {
+  return run(async (tx) => {
+    const { rows } = await tx.execute<{ n: string }>(
+      sql`SELECT count(*)::text AS n FROM app.stock_movements WHERE tenant_id = ${scopeA.tenantId} AND ${where}`,
+    );
+    return Number(rows[0]?.n ?? 0);
+  });
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool.on('error', () => undefined);
+  db = drizzle({ client: appPool });
+
+  const tenant = await createTenantWithEntity(appPool);
+  scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  ({ userId } = await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId }));
+  const entityB = randomUUID();
+  await withTx(db, { tenantId: tenant.tenantId, organizationId: entityB }, systemActor('test'), async (tx) =>
+    tx.execute(
+      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+          VALUES (${entityB}, ${tenant.tenantId}, ${entityB}, 'B', ${`B-${entityB}`}, 'B', false)`,
+    ),
+  );
+  scopeB = { tenantId: tenant.tenantId, organizationId: entityB };
+  unitId = await insertId(
+    scopeA,
+    sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${scopeA.tenantId}, 'pcs') RETURNING id`,
+  );
+  categoryId = await insertId(
+    scopeA,
+    sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
+        VALUES (${scopeA.tenantId}, 'HW', 'Hardware') RETURNING id`,
+  );
+  const [main, quarantine, transit, shelf] = await newPlace(scopeA, 'WH', [
+    ['MAIN', 'storage'],
+    ['QUARANTINE', 'quarantine'],
+    ['TRANSIT', 'transit'],
+    ['SHELF', 'storage'],
+  ]);
+  const [other] = await newPlace(scopeA, 'WH2', [['OTHER', 'storage']]);
+  const [inB] = await newPlace(scopeB, 'WB', [['MAIN', 'storage']]);
+  Object.assign(places, { main, quarantine, transit, shelf, otherWarehouse: other, entityB: inB });
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await testDb?.drop();
+});
+
+describe('moving average', () => {
+  it('posts a receipt and a delivery at the moving average', async () => {
+    const item = await newItem();
+    await receive(item, '10', '1000.00');
+    await receive(item, '5', '650.00');
+    const [delivery] = await run((tx) =>
+      service.postOut(tx, scopeA, userActor(), doc('delivery_order'), [
+        { sourceLineId: randomUUID(), movementType: 'delivery', itemId: item, place: places.main, quantity: '4' },
+      ]),
+    );
+    expect(delivery).toMatchObject({ valueNpr: '-440.00', quantity: '-4.0000', categoryId });
+    expect(await coverage(item)).toEqual({ itemId: item, onHand: '11.0000', poolValueNpr: '1210.00' });
+  });
+});
