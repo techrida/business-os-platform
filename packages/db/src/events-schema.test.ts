@@ -244,4 +244,10 @@ describe('0301_domain_events', () => {
     await expect(inTx(app, b, (c) => insertEvent(c, a))).rejects.toMatchObject({ code: '42501' });
     await expect(inTx(app, a, count)).resolves.toMatchObject({ rows: [{ n: 1 }] });
   });
+
+  it('an event belongs to an entity of its own tenant', async () => {
+    await expect(
+      inTx(app, A, (c) => insertEvent(c, A, { organization_id: B.organizationId })),
+    ).rejects.toMatchObject({ code: '23503', constraint: 'domain_events_tenant_org_fk' });
+  });
 });
