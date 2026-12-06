@@ -1,11 +1,19 @@
 // Settings > Integrations > API clients against the real stack (X-S09): a Founder creates a client, sees its token
 // once and revokes it; an accountant has no menu entry and is sent away from the page.
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
 
 const PATH = '/settings/integrations/api-clients';
+
+/**
+ * Whether the secret is anywhere on the page. Only the boolean reaches an assertion: a locator or a failed
+ * `toContain` would copy the token into the Playwright report that QA uploads.
+ */
+async function tokenOnPage(page: Page, token: string): Promise<boolean> {
+  return (await page.locator('body').innerText()).includes(token);
+}
 
 test('api clients: a founder creates an API client, sees the token once and revokes it', async ({
   browser,
@@ -41,14 +49,14 @@ test('api clients: a founder creates an API client, sees the token once and revo
       await expect(page.getByRole('button', { name: 'Copy token' })).toBeVisible();
       await page.getByRole('button', { name: 'Done' }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.getByText(token)).toHaveCount(0);
+      expect(await tokenOnPage(page, token), 'the token is still on the page').toBe(false);
     });
 
     const row = page.getByRole('row').filter({ hasText: name });
     await test.step('after a reload the client is listed and the token is gone', async () => {
       await page.reload();
       await expect(row).toContainText('Active');
-      await expect(page.getByText(token)).toHaveCount(0);
+      expect(await tokenOnPage(page, token), 'the token is still on the page').toBe(false);
     });
 
     await test.step('revoke asks first, then the client is revoked', async () => {
