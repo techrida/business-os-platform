@@ -1011,6 +1011,13 @@
       "breakpoints": true
     },
     {
+      "idx": 308,
+      "version": "7",
+      "when": 1783000001308,
+      "tag": "0308_integration_connections",
+      "breakpoints": true
+    },
+    {
       "idx": 316,
       "version": "7",
       "when": 1783000001316,
