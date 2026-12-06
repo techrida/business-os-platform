@@ -379,4 +379,30 @@ describe('cross-links on the aging', () => {
       expect(html).toContain(label);
     }
   });
+  it('passes the URL filters to the API', async () => {
+    mocks.getAgingPage.mockResolvedValue(page(agingReport(), 100));
+    await render({
+      groupBy: 'project',
+      asOf: '2026-11-01',
+      customer: CUSTOMER_ID,
+      currency: 'USD',
+      q: 'acme',
+      page: '2',
+      rows: '50',
+    });
+    expect(mocks.getAgingPage).toHaveBeenCalledWith(expect.anything(), {
+      groupBy: 'project',
+      asOf: '2026-11-01',
+      q: 'acme',
+      customer: CUSTOMER_ID,
+      currency: 'USD',
+      limit: 50,
+      page: 2,
+    });
+    mocks.getAgingPage.mockClear();
+    await render({ groupBy: 'month', currency: 'EUR' });
+    const [, filter] = mocks.getAgingPage.mock.calls[0] as [unknown, Record<string, unknown>];
+    expect(filter.groupBy).toBe('customer');
+    expect(filter.currency).toBeUndefined();
+  });
 });
