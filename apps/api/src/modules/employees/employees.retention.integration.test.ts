@@ -15,6 +15,7 @@ import {
   employees,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -235,5 +236,25 @@ describe('employee file purge after exit', () => {
     const version = (await person(id)).version;
     expect(await purge(w)).toBe(0);
     expect((await person(id)).version).toBe(version);
+  });
+
+  it('G5 a value written after a purge is purged by the next run', async () => {
+    const w = await newWorld();
+    const id = await insertPerson(w, exited('2026-01-10'));
+    expect(await purge(w)).toBe(3);
+    await inTx(w, async (tx) => {
+      await tx
+        .update(employeeIdentifiers)
+        .set({ valueEnc: Buffer.from('new-cipher-bytes'), last4: '1111', purgedAt: null })
+        .where(eq(employeeIdentifiers.employeeId, id));
+      await tx
+        .update(employees)
+        .set({ personalEmail: 'again@example.com' })
+        .where(eq(employees.id, id));
+    });
+    expect(await purge(w)).toBe(2);
+    expect((await person(id)).personal_email).toBeNull();
+    expect(await identifier(id)).toMatchObject({ enc: null, last4: null });
+    expect(await purge(w)).toBe(0);
   });
 });
