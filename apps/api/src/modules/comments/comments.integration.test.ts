@@ -336,3 +336,48 @@ describe('mentions and notices', () => {
     expect(await noticesOf(users.M, dto.id)).toHaveLength(1);
   });
 });
+
+describe('only the author edits', () => {
+  it('only the author edits, and the old body is audited', async () => {
+    const dto = await add({ body: 'Old text' });
+    as(users.B, ALL_LEADS);
+    await expect(
+      service.edit(dto.id, { body: 'Hijack', mentionUserIds: [], expectedVersion: 1 }, randomUUID()),
+    ).rejects.toMatchObject(expectHttp(404, 'not_found'));
+    as(users.A, ALL_LEADS);
+    const edited = await service.edit(
+      dto.id,
+      { body: 'New text', mentionUserIds: [users.M], expectedVersion: 1 },
+      randomUUID(),
+    );
+    expect(edited).toMatchObject({ body: 'New text', version: 2 });
+    expect(edited.editedAt).not.toBeNull();
+    expect(edited.mentions.map((m) => m.id)).toEqual([users.M]);
+    const audit = await auditOf(dto.id, 'record_comment.edited');
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      before: { body: 'Old text', mentionUserIds: [] },
+      after: { body: 'New text', mentionUserIds: [users.M] },
+    });
+    // A new mention on edit is notified; the owner is not told again.
+    expect(await noticesOf(users.M, dto.id)).toHaveLength(1);
+    expect(await noticesOf(users.O, dto.id)).toHaveLength(1);
+  });
+
+  it('stale version and replayed key', async () => {
+    const dto = await add();
+    await service.edit(
+      dto.id,
+      { body: 'Once', mentionUserIds: [], expectedVersion: 1 },
+      randomUUID(),
+    );
+    await expect(
+      service.edit(dto.id, { body: 'Twice', mentionUserIds: [], expectedVersion: 1 }, randomUUID()),
+    ).rejects.toMatchObject(expectHttp(409, 'conflict'));
+    const before = await commentCount();
+    const key = randomUUID();
+    const [one, two] = [await add({ body: 'Same' }, key), await add({ body: 'Same' }, key)];
+    expect(two.id).toBe(one.id);
+    expect(await commentCount()).toBe(before + 1);
+  });
+});
