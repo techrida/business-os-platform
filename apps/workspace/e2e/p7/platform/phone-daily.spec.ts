@@ -60,7 +60,7 @@ async function signInOnDevice(browser: Browser, appBase: string, key: string): P
     ...(use.hasTouch !== undefined ? { hasTouch: use.hasTouch } : {}),
   });
   const page = await context.newPage();
-  return { context, page };
+  return { context, page, reused: signed.reused };
 }
 
 /** The page is exactly the project's width and nothing is wider than it. */
