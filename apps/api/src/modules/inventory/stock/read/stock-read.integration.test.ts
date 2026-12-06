@@ -297,6 +297,48 @@ describe('stock reads', () => {
     expect(shown.rows.some((r) => 'runningQuantity' in r)).toBe(false);
   });
 
+  it('answers item availability per warehouse over storage locations', async () => {
+    const cab = await reads.itemAvailability(ids.cab);
+    expect(cab).toEqual({
+      itemId: ids.cab,
+      warehouses: [
+        {
+          warehouseId: ids.w1,
+          warehouseCode: 'W1',
+          warehouseName: 'Main store',
+          onHand: '8.0000',
+          reserved: '3.0000',
+          available: '5.0000',
+          onOrder: '0.0000',
+        },
+        {
+          warehouseId: ids.w2,
+          warehouseCode: 'W2',
+          warehouseName: 'Branch',
+          onHand: '3.0000',
+          reserved: '0.0000',
+          available: '3.0000',
+          onOrder: '0.0000',
+        },
+      ],
+      totals: { onHand: '11.0000', reserved: '3.0000', available: '8.0000', onOrder: '0.0000' },
+    });
+    const zero = { onHand: '0.0000', reserved: '0.0000', available: '0.0000', onOrder: '0.0000' };
+    expect(await reads.itemAvailability(ids.sup)).toEqual({
+      itemId: ids.sup,
+      warehouses: [],
+      totals: zero,
+    });
+    await expect(reads.itemAvailability(randomUUID())).rejects.toBeInstanceOf(NotFoundException);
+
+    current.scope = scopeB;
+    expect(await reads.itemAvailability(ids.cab)).toEqual({
+      itemId: ids.cab,
+      warehouses: [],
+      totals: zero,
+    });
+  });
+
   // Last in the file: it delivers all the routers, which the other tests' expectations do not include.
   it('filters by warehouse, location, category, search and stock on hand, and pages', async () => {
     expect((await reads.listStock(stockQuery({ warehouseId: [ids.w2] }))).rows).toHaveLength(1);
