@@ -128,4 +128,22 @@ describe('MaintenanceSweeper.sweep', () => {
     const second = await sweeper.sweep(NOW);
     expect(second.idempotencyKeysDeleted).toBe(0);
   });
+
+  it('each delete leaves an audit event without the stored response', async () => {
+    const scope = await newScope();
+    const id = await insertKey(scope, 'secretive', daysAgo(8), { secret: 'x' });
+
+    await sweeper.sweep(NOW);
+
+    // The app role may not read the audit schema; the owner pool can.
+    const { rows } = await ownerPool.query<{ action: string; before: Record<string, unknown> }>(
+      `SELECT action, before FROM audit.audit_events
+        WHERE entity_type = 'idempotency_keys' AND entity_id = $1 AND action LIKE '%.delete'`,
+      [id],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.action).toBe('idempotency_keys.delete');
+    expect(rows[0]!.before).not.toHaveProperty('response');
+    expect(JSON.stringify(rows[0]!.before)).not.toContain('secret');
+  });
 });
