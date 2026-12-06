@@ -693,9 +693,9 @@ describe("the tenant's virus scanning switch", () => {
       const refuse = () => Promise.reject(new Error('clamd must not be asked'));
       const clamd = { waitUntilReady: refuse, scan: refuse, version: refuse };
       const processor = processorFor(clamd as unknown as ClamdClient);
-      expect(await runWithTenantScope(scope.tenantId, () => processor.scanVersion(s.job, false))).toBe(
-        'clean',
-      );
+      expect(
+        await runWithTenantScope(scope.tenantId, () => processor.scanVersion(s.job, false)),
+      ).toBe('clean');
       expect((await row(s.versionId)).scan_engine).toBe(UNSCANNED_ENGINE);
     } finally {
       scope = shared;

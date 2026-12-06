@@ -595,7 +595,11 @@ services:
       # (download ~300 MB, then load) is slow: start_period 300s keeps retries from counting against it.
       # Healthy while the supervisor runs and clamd either answers PING or was stopped on purpose (idle). At the first
       # start clamd must load the signatures before the container counts as healthy, as before.
-      test: ['CMD-SHELL', 'kill -0 "$(cat /tmp/bos-scanner.pid)" && { [ "$(cat /tmp/bos-scanner.state)" = idle ] || test "$(echo PING | nc -w 5 127.0.0.1 3310)" = PONG; }']
+      test:
+        [
+          'CMD-SHELL',
+          'kill -0 "$(cat /tmp/bos-scanner.pid)" && { [ "$(cat /tmp/bos-scanner.state)" = idle ] || test "$(echo PING | nc -w 5 127.0.0.1 3310)" = PONG; }',
+        ]
       interval: 30s
       timeout: 10s
       retries: 5

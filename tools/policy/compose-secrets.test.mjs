@@ -459,7 +459,11 @@ test('clamav runs the on-demand supervisor and holds no worker secret', () => {
         m.source === 'clamav-db' || String(m.source).startsWith('../clamav/'),
         `${file}: clamav mounts ${m.source}`,
       );
-      assert.equal(workerSources.has(m.source), false, `${file}: clamav shares ${m.source} with worker`);
+      assert.equal(
+        workerSources.has(m.source),
+        false,
+        `${file}: clamav shares ${m.source} with worker`,
+      );
     }
   }
   const binds = mounts(clamav)
