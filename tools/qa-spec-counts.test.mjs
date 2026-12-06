@@ -14,6 +14,8 @@ import {
   parseSpecFiles,
   parseTotal,
   skipPattern,
+  timingRuns,
+  withoutTiming,
 } from '../.github/qa/spec-counts.mjs';
 
 test('parseTotal reads the last Total line of a --list output', () => {
@@ -102,6 +104,12 @@ test('checkLists rejects blank and padded lines, which Playwright would read as 
   assert.equal(bad(['e2e/a.spec.ts\r', '']).ok, false, 'CRLF');
   assert.equal(bad(['', 'e2e/a.spec.ts', '']).ok, false, 'blank line inside');
   assert.match(bad([' e2e/a.spec.ts']).problems[0], /blank or padded line/);
+});
+
+test('timing specs run only when QA_TIMING is exactly 1', () => {
+  assert.equal(timingRuns({ QA_TIMING: '1' }), true);
+  for (const env of [{ QA_TIMING: '0' }, {}, { QA_TIMING: 'true' }, { QA_TIMING: '' }])
+    assert.equal(timingRuns(env), false, JSON.stringify(env));
 });
 
 test('the committed shard lists cover every dev-project spec file exactly once (offline, by the file system)', () => {
