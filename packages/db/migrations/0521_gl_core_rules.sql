@@ -51,16 +51,35 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, app, pg_temp
 AS $$
 DECLARE
+	v_period_id uuid;
 	v_status text;
+	v_start date;
+	v_end date;
 	v_state text;
 BEGIN
-	IF NEW."fiscal_period_id" IS NULL OR NEW."journal_type" = 'closing' THEN
-		RETURN NEW;
+	-- A supplied period must contain the accounting date; without one, the period that covers the date is used.
+	IF NEW."fiscal_period_id" IS NOT NULL THEN
+		SELECT "id", "status", "start_date", "end_date" INTO v_period_id, v_status, v_start, v_end
+		  FROM "app"."fiscal_periods"
+		 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
+		   AND "id" = NEW."fiscal_period_id";
+		IF NOT FOUND THEN
+			RETURN NEW;
+		END IF;
+		IF NEW."accounting_date" < v_start OR NEW."accounting_date" > v_end THEN
+			RAISE EXCEPTION 'journals: period % does not contain the accounting date %', NEW."fiscal_period_id", NEW."accounting_date"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'journals_fiscal_period_date_check';
+		END IF;
+	ELSE
+		SELECT "id", "status" INTO v_period_id, v_status
+		  FROM "app"."fiscal_periods"
+		 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
+		   AND NEW."accounting_date" BETWEEN "start_date" AND "end_date";
+		IF NOT FOUND THEN
+			RETURN NEW;
+		END IF;
 	END IF;
-	SELECT "status" INTO v_status FROM "app"."fiscal_periods"
-	 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
-	   AND "id" = NEW."fiscal_period_id";
-	IF NOT FOUND OR v_status <> 'hard_closed' THEN
+	IF NEW."journal_type" = 'closing' OR v_status <> 'hard_closed' THEN
 		RETURN NEW;
 	END IF;
 	SELECT "state" INTO v_state FROM "app"."gl_books"
@@ -68,7 +87,7 @@ BEGIN
 	IF NOT FOUND OR v_state <> 'live' THEN
 		RETURN NEW;
 	END IF;
-	RAISE EXCEPTION 'journals: period % is hard-closed', NEW."fiscal_period_id"
+	RAISE EXCEPTION 'journals: period % is hard-closed', v_period_id
 		USING ERRCODE = 'check_violation', CONSTRAINT = 'journals_period_guard_check';
 END;
 $$;
