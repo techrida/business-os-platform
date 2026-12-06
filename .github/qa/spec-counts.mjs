@@ -114,6 +114,8 @@ export function listedWorkspaceSpecs(root) {
       '--list',
       '--project=dev',
       '--project=p7',
+      '--project=phone',
+      '--project=tablet',
       '--grep-invert',
       skipPattern(quarantine),
     ],
@@ -154,7 +156,15 @@ function main() {
   // The same --grep-invert as the workspace step: the persona sign-ins ran in the warm-up, quarantined specs stay out.
   const skip = skipPattern(readFileSync(`${root}.github/qa/quarantine.txt`, 'utf8'));
   const ws = `${root}apps/workspace`;
-  const wsArgs = ['--project=dev', '--project=p7', '--grep-invert', skip, ...words];
+  const wsArgs = [
+    '--project=dev',
+    '--project=p7',
+    '--project=phone',
+    '--project=tablet',
+    '--grep-invert',
+    skip,
+    ...words,
+  ];
   const wsTotal = listTotal(ws, wsArgs) * repeat;
   if (process.env.SHARD) {
     const inShard = listTotal(ws, [...wsArgs, `--shard=${process.env.SHARD}`]) * repeat;
