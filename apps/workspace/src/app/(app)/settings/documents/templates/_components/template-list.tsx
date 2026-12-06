@@ -5,12 +5,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { TabNav } from '@/components/ui/tab-nav';
 import { Table, Td, Th } from '@/components/ui/table';
 
-import {
-  CONTRACT_TYPE_LABELS,
-  DOCUMENT_TYPE_LABELS,
-  STATUS_LABELS,
-  STATUS_TONES,
-} from './labels';
+import { CONTRACT_TYPE_LABELS, DOCUMENT_TYPE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels';
 import styles from './templates.module.css';
 
 const LAST_CHANGED = new Intl.DateTimeFormat('en-GB', {

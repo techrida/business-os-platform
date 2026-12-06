@@ -1,5 +1,8 @@
 import type { DocumentTemplateDto } from '@bos/contracts';
-import { DEFAULT_QUOTATION_TEMPLATE_BLOCKS, DEFAULT_TEMPLATE_SIGNATURE_BLOCK } from '@bos/contracts';
+import {
+  DEFAULT_QUOTATION_TEMPLATE_BLOCKS,
+  DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+} from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 
