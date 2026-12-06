@@ -66,3 +66,29 @@ test('the relational query API on this.db is counted', () => {
   const code = CLASS('return this.db.query.users.findMany();');
   assert.equal(ids(lint(code), BARE).length, 1);
 });
+
+const B2_CODE = CLASS('this.db.execute(q); return this.db.transaction(async (tx) => tx);');
+
+test('a file at its baseline count passes', () => {
+  assert.deepEqual(ids(lint(B2_CODE, { barePool: { 'apps/api/src/sample.ts': 2 } }), BARE), []);
+});
+
+test('one more than the baseline reports every counted statement', () => {
+  const found = ids(lint(B2_CODE, { barePool: { 'apps/api/src/sample.ts': 1 } }), BARE);
+  assert.equal(found.length, 2);
+  for (const message of found) assert.match(message.message, /allowed 1 and has 2/);
+});
+
+test('a baseline count that is too high fails and names the new count', () => {
+  const found = ids(lint(B2_CODE, { barePool: { 'apps/api/src/sample.ts': 3 } }), BARE);
+  assert.equal(found.length, 1);
+  assert.match(found[0].message, /Lower it to 2/);
+  assert.match(found[0].message, /section barePool/);
+});
+
+test('a baseline entry for a file with no violation fails', () => {
+  const found = ids(lint(CLASS('return 1;'), { noTenant: { 'apps/api/src/sample.ts': 1 } }), TENANT);
+  assert.equal(found.length, 1);
+  assert.match(found[0].message, /Lower it to 0/);
+  assert.match(found[0].message, /remove the entry/);
+});
