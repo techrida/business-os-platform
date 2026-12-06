@@ -45,6 +45,7 @@ import { ensureClientSecret } from './oidc-client-secret.js';
 import { ensureGrantTypes } from './oidc-grant-types.js';
 import {
   APP_NAME,
+  DEMO_STAFF_PERSONA_KEYS,
   EXTRA_CUSTOMERS,
   EXTRA_VENDORS,
   ORG_NAMES,
@@ -116,7 +117,7 @@ export const STAFF_LOGIN_POLICY: Readonly<OrgLoginPolicyPatch> = {
   forceMfaLocalOnly: false,
   mfaInitSkipLifetime: '0s',
 };
-/** Party codes only the dev seed creates (SEED_PARTIES and EXTRA_VENDORS). */
+/** Party codes only the dev seed creates (SEED_PARTIES, EXTRA_VENDORS and the demo seed's DEMO_ORGS). */
 export const DEV_PARTY_CODES = [
   'CUST-DEV',
   'VEND-DEV',
@@ -124,7 +125,11 @@ export const DEV_PARTY_CODES = [
   'VEND-IN-DEV',
   'VEND-DEV2',
   'VEND-DEVKYC',
+  'CUST-BOOK',
+  'VEND-NUTS',
 ] as const;
+/** Org names only the demo seed creates (tools/seed-zitadel/src/demo/personas.ts). Kept literal: production never imports demo/. */
+export const DEMO_ORG_NAMES = ['Bookish Traders Pvt Ltd', 'Nuts and Bolts Suppliers'] as const;
 const DEV_EMAIL_DOMAIN = '@dev.bos.test';
 
 /** Every ZITADEL call the production bootstrap makes. */
@@ -298,11 +303,13 @@ export async function assertNoDevPersonasInZitadel(
     ORG_NAMES.vendor,
     ...EXTRA_CUSTOMERS.map((c) => c.orgName),
     ...EXTRA_VENDORS.map((v) => v.orgName),
+    ...DEMO_ORG_NAMES,
   ]) {
     if (await api.findOrgByName(name)) found.push(`org "${name}"`);
   }
   const usernames = [
     ...PERSONAS.map((p) => personaUsername(p.key)),
+    ...DEMO_STAFF_PERSONA_KEYS.map(personaUsername),
     LOADTEST_USER,
     LOADTEST_APPROVER_USER,
   ];
