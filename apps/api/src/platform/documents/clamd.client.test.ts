@@ -208,3 +208,91 @@ async function replyServer(reply: string | null): Promise<{ port: number }> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return { port: (server.address() as AddressInfo).port };
 }
+
+// ------------------------------------------------------------------- on demand (X-C11)
+
+/** A port nobody listens on: bound once by the OS, then released. */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
+/** Counts the connections it accepts and closes each at once, as the supervisor's wake port does. */
+async function wakeListener(): Promise<{ port: number; connections: () => number }> {
+  let count = 0;
+  const server = createServer((socket) => {
+    count += 1;
+    socket.on('error', () => undefined);
+    socket.end();
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { port: (server.address() as AddressInfo).port, connections: () => count };
+}
+
+/** Just clamd's PING on a given port, standing in for a clamd that finished loading its signatures. */
+async function pongServerOn(port: number): Promise<void> {
+  const server = createServer((socket) => {
+    socket.on('error', () => undefined);
+    socket.on('data', (data: Buffer) => {
+      if (data.includes(0)) socket.end('PONG\0');
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
+}
+
+describe('ClamdClient on demand', () => {
+  it('wake connects to the wake port; false when nothing listens', async () => {
+    const listener = await wakeListener();
+    const c = new ClamdClient({ host: '127.0.0.1', port: 1, wakePort: listener.port });
+    expect(await c.wake()).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(listener.connections()).toBe(1);
+
+    const closed = await freePort();
+    const started = Date.now();
+    expect(await new ClamdClient({ host: '127.0.0.1', port: 1, wakePort: closed }).wake()).toBe(
+      false,
+    );
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  it('waitUntilReady waits for clamd to start, and gives up after startWaitMs', async () => {
+    const p = await freePort();
+    const wakePort = await freePort();
+    // clamd "finishes loading" 1.5 s from now.
+    const late = setTimeout(() => void pongServerOn(p), 1_500);
+    try {
+      const started = Date.now();
+      const ready = await new ClamdClient({
+        host: '127.0.0.1',
+        port: p,
+        wakePort,
+        timeoutMs: 200,
+        startWaitMs: 5_000,
+      }).waitUntilReady(200);
+      expect(ready).toBe(true);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(1_400);
+    } finally {
+      clearTimeout(late);
+    }
+
+    const closed = await freePort();
+    const started = Date.now();
+    const ready = await new ClamdClient({
+      host: '127.0.0.1',
+      port: closed,
+      wakePort: closed,
+      timeoutMs: 200,
+      startWaitMs: 600,
+    }).waitUntilReady(200);
+    const waited = Date.now() - started;
+    expect(ready).toBe(false);
+    expect(waited).toBeGreaterThanOrEqual(600);
+    expect(waited).toBeLessThanOrEqual(1_500);
+  });
+});
