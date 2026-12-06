@@ -353,3 +353,19 @@ describe('race', () => {
     expect((await balance(item, places.main))?.quantity).toBe('0.0000');
   });
 });
+
+describe('lock order', () => {
+  it('opposite line orders do not deadlock', async () => {
+    const a = await newItem();
+    const b = await newItem();
+    await receive(a, '10', '100.00', places.main);
+    await receive(b, '10', '100.00', places.shelf);
+    const lineA = () => ({ sourceLineId: randomUUID(), movementType: 'issue' as const, itemId: a, place: places.main, quantity: '1' });
+    const lineB = () => ({ sourceLineId: randomUUID(), movementType: 'issue' as const, itemId: b, place: places.shelf, quantity: '1' });
+    const results = await Promise.allSettled([
+      run((tx) => service.postOut(tx, scopeA, userActor(), doc('stock_issue'), [lineA(), lineB()])),
+      run((tx) => service.postOut(tx, scopeA, userActor(), doc('stock_issue'), [lineB(), lineA()])),
+    ]);
+    expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual(['ok', 'ok']);
+  });
+});
