@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 // SerialRegisterService is the single writer of the serial register (P7 unit S24): no other file may insert into,
 // update or delete from stock_serials, stock_serial_events or stock_movement_serials, through Drizzle or raw SQL.
-// Reads stay allowed. Tests are not scanned: fixtures may seed rows directly. If this fails, go through
+// Reads stay allowed. Tests and cross-tenant builders (*.cross-tenant.ts, loaded only by the cross-tenant e2e suite)
+// are not scanned: fixtures may seed rows directly. If this fails, go through
 // StockLedgerService, which calls the register.
 
 const SRC_DIR = resolve(fileURLToPath(new URL('../../../..', import.meta.url)));
@@ -20,7 +21,7 @@ const SQL_WRITE =
   /\b(?:insert\s+into|update|delete\s+from)\s+(?:"?app"?\s*\.\s*)?"?(?:stock_serials|stock_serial_events|stock_movement_serials)\b/gi;
 
 function isTest(name: string): boolean {
-  return /\.(test|spec)\.ts$/.test(name);
+  return /\.(test|spec|cross-tenant)\.ts$/.test(name);
 }
 
 function sourceFiles(dir: string): string[] {
