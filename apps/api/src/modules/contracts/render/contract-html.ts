@@ -1,7 +1,7 @@
 // The printable HTML of a contract version (C14): one self-contained A4 page set with the frozen clauses and the
 // signature block, turned into a PDF by Gotenberg in the worker. Pure, so the render job and the template preview
 // share it. Every value is escaped here: renderMerge does not escape.
-import { esc } from "../../quotations/render/layouts/shared";
+import { esc } from '../../quotations/render/layouts/shared';
 
 export interface ContractRenderView {
   number: string;
@@ -35,23 +35,21 @@ ol.clauses h2 { font-size: 11pt; margin: 0 0 1mm; }
 .caption { font-size: 9pt; color: #4b5563; }`;
 
 /** Escaped text with each line break kept. */
-const lines = (text: string) => esc(text).replace(/\r?\n/g, "<br>");
+const lines = (text: string) => esc(text).replace(/\r?\n/g, '<br>');
 
 export function renderContractHtml(view: ContractRenderView): string {
   const clauses = view.clauses
     .map((c) => `<li><h2>${esc(c.title)}</h2><div>${lines(c.body)}</div></li>`)
-    .join("");
+    .join('');
   const box = (label: string) =>
     `<div class="signature"><div class="caption">${esc(label)}</div><div class="line"></div>` +
     `<div class="caption">Signature</div>` +
-    (view.signature.showDate
-      ? `<div class="line"></div><div class="caption">Date</div>`
-      : "") +
+    (view.signature.showDate ? `<div class="line"></div><div class="caption">Date</div>` : '') +
     `</div>`;
   return (
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(view.title)}</title>` +
     `<style>${CSS}</style></head><body>` +
-    (view.sample ? `<div class="mark">Sample</div>` : "") +
+    (view.sample ? `<div class="mark">Sample</div>` : '') +
     `<div class="issuer">${esc(view.issuerLegalName)}</div>` +
     `<h1>${esc(view.title)}</h1>` +
     `<div class="ref">Contract ${esc(view.number)} · Version ${view.versionNo}</div>` +
