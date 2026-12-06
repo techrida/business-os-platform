@@ -86,4 +86,22 @@ describe('work calendar routes', () => {
     expect(counted.status, show(counted)).toBe(200);
     expect(WorkingDaysDtoSchema.parse(counted.body)).toMatchObject({ days: '5.00', unpublishedBsYears: [] });
   });
+  it('reading is open to staff; managing needs calendar.manage', async () => {
+    const sales = await auth('sales');
+    const read = await t.http().get('/v1/work-calendar/days?from=2026-12-06&to=2026-12-12').set('authorization', sales);
+    expect(read.status, show(read)).toBe(200);
+    expect(() => CalendarDayDtoSchema.array().parse(read.body)).not.toThrow();
+
+    const write = await t
+      .http()
+      .post('/v1/work-calendar/holidays')
+      .set('authorization', sales)
+      .set('idempotency-key', randomUUID())
+      .send({ ...holiday, holidayDate: '2026-12-09' });
+    expect(write.status, show(write)).toBe(403);
+    expect(ErrorBodySchema.parse(write.body).error.code).toBe('forbidden');
+
+    const anonymous = await t.http().get('/v1/work-calendar/days?from=2026-12-06&to=2026-12-12');
+    expect(anonymous.status, show(anonymous)).toBe(401);
+  });
 });
