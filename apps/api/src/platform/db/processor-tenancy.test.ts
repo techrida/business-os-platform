@@ -25,7 +25,7 @@ const SCOPED_IN_SERVICE: Readonly<Record<string, readonly string[]>> = {
   'platform/webhooks/webhooks.processor.ts': [
     'platform/webhooks/webhooks.fanout.ts',
     'platform/webhooks/webhooks.drainer.ts',
-  ],  // One handler per document kind (X-C10): its sweep runs forEachTenant, its render-now runWithTenantScope.
+  ], // One handler per document kind (X-C10): its sweep runs forEachTenant, its render-now runWithTenantScope.
   'platform/render/document-render.processor.ts': [
     'modules/invoices/render/invoice-render.sweeper.ts',
     'modules/procurement/orders/render/purchase-order-render.sweeper.ts',
@@ -83,7 +83,9 @@ describe('processor tenancy', () => {
       for (const service of services) {
         const src = readFileSync(join(SRC_DIR, service), 'utf8');
         expect(count(src, /\bforEachTenant\s*\(/g), service).toBeGreaterThan(0);
-        expect(count(src, /\b(?:runInTenant|runWithTenantScope)\s*\(/g), service).toBeGreaterThan(0);
+        expect(count(src, /\b(?:runInTenant|runWithTenantScope)\s*\(/g), service).toBeGreaterThan(
+          0,
+        );
       }
     }
   });
