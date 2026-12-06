@@ -1311,3 +1311,67 @@ describe('project link', () => {
     expect(codeOf(moved)).toBe('bad_request');
   });
 });
+
+describe('emergency submit', () => {
+  it('an infected file blocks submit', async () => {
+    const d = await draft();
+    await attachFile(d.id, 'other', 'infected');
+    const error = await httpErrorOf(service.submit(d.id, undefined, randomUUID()));
+    expect(error.getStatus()).toBe(409);
+    expect(codeOf(error)).toBe('document_infected');
+  });
+
+  it('an emergency request without clean evidence is refused', async () => {
+    const d = await draft({ isEmergency: true, emergencyReason: 'Pump failed' });
+    const refused = {
+      code: 'evidence_required',
+      message: 'Add at least one file marked Emergency evidence before you submit.',
+    };
+    const none = await httpErrorOf(service.submit(d.id, undefined, randomUUID()));
+    expect(none.getStatus()).toBe(422);
+    expect(none.getResponse()).toMatchObject(refused);
+
+    await attachFile(d.id, 'emergency_evidence', 'quarantined');
+    const scanning = await httpErrorOf(service.submit(d.id, undefined, randomUUID()));
+    expect(scanning.getStatus()).toBe(422);
+    expect(scanning.getResponse()).toMatchObject(refused);
+  });
+
+  it('an emergency request is refused while the review workflow is missing', async () => {
+    current.scope = scopeB;
+    try {
+      // Entity B has the purchase request route but no emergency review.
+      as(U.admin, 'founder');
+      const audit = new AuditService(db);
+      await new ApprovalsAdminService(db, audit, caller, () => now).createWorkflow({
+        key: PURCHASE_REQUEST_DOCUMENT_TYPE,
+        name: 'Purchase request',
+        spec: PURCHASE_REQUEST_WORKFLOW_SPEC,
+      });
+      await new ApprovalsAdminService(db, audit, asSecondPerson(caller), () => now).publish(
+        PURCHASE_REQUEST_DOCUMENT_TYPE,
+        1,
+        SKIP_LIVE_PUBLISHER_CHECK,
+      );
+      as(U.req, 'operations_officer');
+      const { costCenterId } = await createCostCenter(appPool, { ...scopeB });
+      const d = await draft({
+        isEmergency: true,
+        emergencyReason: 'Pump failed',
+        departmentId: dept.otherEntity,
+        costCenterId,
+      });
+      await attachEvidence(d.id, scopeB);
+      const error = await httpErrorOf(service.submit(d.id, undefined, randomUUID()));
+      expect(error.getStatus()).toBe(409);
+      expect(codeOf(error)).toBe('approval_workflow_missing');
+    } finally {
+      current.scope = null;
+    }
+  });
+
+  it('an emergency request with clean evidence and the workflow submits', async () => {
+    const { dto } = await submitted({ isEmergency: true, emergencyReason: 'Pump failed' });
+    expect(dto.status).toBe('submitted');
+  });
+});
