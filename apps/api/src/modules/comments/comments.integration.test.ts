@@ -29,6 +29,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
+import { AuthzService } from '../../platform/authz/authz.service';
 import { RoleCache } from '../../platform/authz/role-cache';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
@@ -53,6 +54,7 @@ let scope: TxScope;
 let idpOrgId = '';
 let service: CommentsService;
 let policy: CommentDocumentPolicy;
+let docs: DocumentsService;
 
 /** A: author (sales). B: another salesperson. C: warehouse, cannot read leads. M: management, moderates. O: owner. */
 const users = { A: '', B: '', C: '', M: '', O: '' };
@@ -237,17 +239,18 @@ beforeAll(async () => {
   leadLabel = 'LD-2026-0142 Website for Acme';
 
   const notify = new NotifyService(db, {} as never, {} as never, {} as never);
-  const docs = new DocumentsService(
+  docs = new DocumentsService(
     db,
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
+    new AuthzService(db, new RoleCache(db)),
     new AuditService(db),
   );
   service = new CommentsService(db, caller, new AuditService(db), notify, docs, new RoleCache(db));
   service.registerSubject(new LeadCommentSubject());
   policy = new CommentDocumentPolicy(db, service);
+  docs.registerOwner(policy);
 });
 
 beforeEach(() => as(users.A, ALL_LEADS));
@@ -508,5 +511,31 @@ describe('attachments are uploaded to the comment and listed when clean', () => 
     ]);
     await service.remove(dto.id, { expectedVersion: 1 }, randomUUID());
     expect((await listed())?.attachments).toEqual([]);
+  });
+
+  it("a removed comment's files are gone: download and attach answer 404", async () => {
+    as(users.A, ALL_LEADS, ['documents.read', 'all'], ['documents.upload', 'all']);
+    const dto = await add();
+    const file = await documentWith(dto.id, 'clean', 'site-photo.pdf');
+    const {
+      rows: [version],
+    } = await ownerPool.query<{ id: string }>(
+      'SELECT id FROM app.document_versions WHERE document_id = $1',
+      [file],
+    );
+    expect((await inRequest(() => docs.get(scope, file))).id).toBe(file);
+
+    await service.remove(dto.id, { expectedVersion: 1 }, randomUUID());
+    // Removal keeps the rows (a comment is removed, never deleted) and hides its files from everyone.
+    await expect(inRequest(() => docs.get(scope, file))).rejects.toMatchObject(expectHttp(404));
+    await expect(
+      inRequest(() => docs.issueLink(scope, version!.id, file)),
+    ).rejects.toMatchObject(expectHttp(404));
+    await expect(inRequest(() => policy.resource(scope, dto.id))).resolves.toBeNull();
+    const { rows } = await ownerPool.query<{ removed_at: Date | null }>(
+      'SELECT removed_at FROM app.documents WHERE id = $1',
+      [file],
+    );
+    expect(rows).toEqual([{ removed_at: null }]);
   });
 });
