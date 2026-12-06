@@ -219,6 +219,11 @@ export function customerCapabilities(
     creditLimit: staff && decide(p, 'customers.credit_limit.write', ref).allowed,
     owner: staff && decide(p, 'customers.owner.write', ref).allowed,
     paymentTerms: write,
+    // C31: who may stop automatic payment reminders, by the grants the reminder settings sit under.
+    optOutReminders:
+      staff &&
+      (decide(p, 'settings.finance.write', ref).allowed ||
+        decide(p, 'customers.credit_limit.write', ref).allowed),
   };
 }
 
@@ -523,6 +528,8 @@ export class CustomersService {
     const can = customerCapabilities(row, principal);
     return {
       ...dto,
+      remindersOptOut: row.remindersOptOut,
+      remindersOptOutReason: row.remindersOptOutReason,
       accounts,
       actingEntity,
       people,
