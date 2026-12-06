@@ -184,3 +184,31 @@ describe('refused alert settings', () => {
     }
   });
 });
+describe('alert settings from a subsidiary', () => {
+  it('a subsidiary cannot change alert settings', async () => {
+    const home = await newTenant();
+    const otherEntityId = randomUUID();
+    await withTx(db, home, actor, (tx) =>
+      tx.execute(
+        sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+            VALUES (${otherEntityId}, ${home.tenantId}, ${otherEntityId}, ${`E-${otherEntityId}`},
+                    ${`E-${otherEntityId}`}, ${`E-${otherEntityId}`}, false)`,
+      ),
+    );
+    const subsidiary: TxScope = { tenantId: home.tenantId, organizationId: otherEntityId };
+    const { service } = build();
+
+    const error: unknown = await service
+      .updateSettings(subsidiary, actor, { botName: 'X' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect((error as ForbiddenException).getResponse()).toMatchObject({
+      message: ALERTS_MAIN_COMPANY,
+    });
+    expect((await stored(home, 'alerts.bot_name')).version).toBeNull();
+
+    await expect(service.getSettings(subsidiary, actor)).resolves.toMatchObject({
+      botName: 'Business OS',
+    });
+  });
+});
