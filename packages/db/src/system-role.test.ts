@@ -105,4 +105,12 @@ describe.sequential('the bos_system role', () => {
     );
     expect(rows.filter((r) => r.can_write).map((r) => r.name)).toEqual([]);
   });
+
+  it('a correct role passes', async () => {
+    expect(await probeSystemRole(testDb.systemUrl, testDb.ownerUrl)).toEqual({
+      ok: true,
+      failures: [],
+    });
+    expect(await probeTableExists()).toBe(false);
+  });
 });
