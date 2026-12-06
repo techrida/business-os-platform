@@ -850,14 +850,16 @@ describe('SalesOrdersService.confirmFromQuotation', () => {
     }
   });
 
-  it('takes no evidence upload for a quotation version once its order is confirmed or when it is not accepted', async () => {
+  it('takes no evidence upload for a quotation version once its order is confirmed or before it is sent', async () => {
     const draft = await draftQuotation();
-    await sendQuotation(draft);
-    const notAccepted = await uploadToVersion(draft.currentVersionId).then(
+    const notSent = await uploadToVersion(draft.currentVersionId).then(
       () => undefined,
       (error: unknown) => error,
     );
-    expect(notAccepted).toMatchObject({ status: 409 });
+    expect(notSent).toMatchObject({ status: 409 });
+    // C28: a sent version takes evidence (the customer uploads before accepting).
+    await sendQuotation(draft);
+    await expect(uploadToVersion(draft.currentVersionId)).resolves.toBeTruthy();
 
     const q = await acceptedQuotation();
     const own = await uploadToVersion(q.currentVersionId);
