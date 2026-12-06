@@ -27,6 +27,7 @@ import {
   bindPrincipal,
   runWithRequestStore,
 } from '../../platform/tenancy/request-context';
+import type { ApprovalsService } from '../approvals/requests.service';
 import { EmployeeBankAccountsService } from '../employees/employee-bank-accounts.service';
 import { EmployeesCaller } from '../employees/employees.caller';
 import { EmployeeProfileTileProvider } from '../employees/employees.my-work';
@@ -114,7 +115,9 @@ beforeAll(async () => {
     audit,
     new StructureReadService(db, caller, new ReportingLineService()),
   );
-  const summary = new WorkSummaryService();
+  const summary = new WorkSummaryService(db, new ReportingLineService(), {
+    inboxCount: () => Promise.resolve({ count: 0 }),
+  } as unknown as ApprovalsService);
   summary.registerProvider(new EmployeeProfileTileProvider(db, caller, employeesService));
   myEmployee = new MyEmployeeController(
     db,
