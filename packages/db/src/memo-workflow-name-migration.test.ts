@@ -201,4 +201,11 @@ describe('0317 memo workflow name', () => {
     );
     expect(rows.map((r) => r.tenant_id)).toEqual([a.tenantId]);
   });
+
+  it('changes nothing when it runs again', async () => {
+    const before = await auditCount();
+    await rerun0317();
+    expect((await definition(aMemo)).name).toBe(NEW_NAME);
+    expect(await auditCount()).toBe(before);
+  });
 });
