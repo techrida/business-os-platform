@@ -273,4 +273,40 @@ describe('AgingService.report', () => {
     const { report } = await aging.report(h.scopeA, query({ asOf: '2026-12-25' }));
     expect(report.asOf).toBe('2026-12-25');
   });
+
+  it('filters by customer, currency and search, and pages the rows', async () => {
+    // A name only this test uses, so the rows of the other tests in the entity stay out of the counts.
+    const tag = `Paged${randomUUID().slice(0, 6)}`;
+    const [p1, p2, p3] = [await customer(), await customer(), await customer()];
+    await asSystem((tx) =>
+      tx.execute(sql`UPDATE app.parties SET name = ${tag} || ' ' || id::text WHERE id IN (${p1}, ${p2}, ${p3})`),
+    );
+    const order = await confirmedOrder(p1, '70.00');
+    await project(p1, order, 'Rollout');
+    await invoice(p1, order, '70.00');
+    await invoice(p2, null, '20.00');
+    await invoice(p3, null, '30.00');
+    await invoice(p1, null, '5.00', { currency: 'USD' });
+    const read = async (over: Partial<ArAgingQuery>) => aging.report(h.scopeA, query(over));
+
+    const one = (await read({ customer: p1 })).report;
+    expect(new Set(one.rows.map((r) => r.customerId))).toEqual(new Set([p1]));
+    expect(one.totals.map((t) => [t.currency, t.totalOpen])).toEqual([
+      ['NPR', '70.00'],
+      ['USD', '5.00'],
+    ]);
+    const usd = (await read({ q: tag, currency: 'USD' })).report;
+    expect(usd.rows.map((r) => [r.customerId, r.currency])).toEqual([[p1, 'USD']]);
+    const rollout = (await read({ groupBy: 'project', q: 'Rollo' })).report;
+    expect(rowsOf(rollout, p1).map((r) => [r.projectName, r.totalOpen])).toEqual([['Rollout', '70.00']]);
+    expect(rollout.rows.every((r) => r.projectName === 'Rollout')).toBe(true);
+    expect((await read({ q: 'zzzz' })).report.rows).toEqual([]);
+
+    const all = await read({ q: tag });
+    const paged = await read({ q: tag, limit: 2, page: 2 });
+    expect(all.total).toBe(4);
+    expect(paged.total).toBe(4);
+    expect(paged.report.rows).toEqual(all.report.rows.slice(2, 4));
+    expect(paged.report.totals).toEqual(all.report.totals);
+  });
 });
