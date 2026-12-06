@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { click, mountForm as mountRaw } from '@/test/form-interactions';
 
+import { FieldLabel } from './field-label';
 import { Tooltip, TooltipProvider } from './tooltip';
 
 beforeEach(() => {
@@ -298,4 +299,157 @@ it('a trigger whose tooltip equals its name keeps its own click handler and ref'
   expect(ref.current).toBe(button);
   await click(button);
   expect(onClick).toHaveBeenCalledTimes(1);
+});
+
+// Every tooltip goes through the local merge, so the ordinary path must behave as Radix's Slot does.
+it('joins the child aria-describedby with the bubble id, child first', async () => {
+  const { container } = await mountForm(
+    <>
+      <p id="own-hint">Saved as a draft</p>
+      <Tooltip content="Export as PDF">
+        <button type="button" aria-describedby="own-hint">
+          Export
+        </button>
+      </Tooltip>
+    </>,
+  );
+  const button = container.querySelector('button')!;
+  expect(button.getAttribute('aria-describedby')).toBe('own-hint');
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  const ids = button.getAttribute('aria-describedby')!.split(' ');
+  expect(ids).toHaveLength(2);
+  expect(ids[0]).toBe('own-hint');
+  expect(document.getElementById(ids[1]!)?.textContent).toContain('Export as PDF');
+});
+
+it("runs the child's handler before the trigger's, and a prevented default stops Radix's", async () => {
+  const calls: string[] = [];
+  const { container } = await mountForm(
+    <Tooltip
+      content="Export as PDF"
+      onClick={() => {
+        calls.push('trigger');
+      }}
+    >
+      <button
+        type="button"
+        onClick={(event) => {
+          calls.push('child');
+          event.preventDefault();
+        }}
+      >
+        Export
+      </button>
+    </Tooltip>,
+  );
+  const button = container.querySelector('button')!;
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()).not.toBeNull();
+  await click(button);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(calls).toEqual(['child', 'trigger']);
+  // Radix closes the bubble on click unless a handler before it prevented the default.
+  expect(visible()?.textContent).toContain('Export as PDF');
+});
+
+it("closes on click when the child's handler does not prevent the default", async () => {
+  const onClick = vi.fn();
+  const { container } = await mountForm(
+    <Tooltip content="Export as PDF">
+      <button type="button" onClick={onClick}>
+        Export
+      </button>
+    </Tooltip>,
+  );
+  const button = container.querySelector('button')!;
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()).not.toBeNull();
+  await click(button);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(onClick).toHaveBeenCalledTimes(1);
+  expect(visible()).toBeNull();
+});
+
+it("gives the node to both the child's ref and the Tooltip's ref", async () => {
+  const own = createRef<HTMLButtonElement>();
+  const forwarded = createRef<HTMLButtonElement>();
+  const { container } = await mountForm(
+    <Tooltip content="Export as PDF" ref={forwarded}>
+      <button type="button" ref={own}>
+        Export
+      </button>
+    </Tooltip>,
+  );
+  const button = container.querySelector('button')!;
+  expect(own.current).toBe(button);
+  expect(forwarded.current).toBe(button);
+});
+
+it("passes Radix's data-state and an outer trigger's aria-expanded through to the child", async () => {
+  const { container } = await mountForm(
+    <Tooltip content="More actions" aria-expanded="false" aria-haspopup="menu">
+      <button type="button">More</button>
+    </Tooltip>,
+  );
+  const button = container.querySelector('button')!;
+  expect(button.getAttribute('data-state')).toBe('closed');
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(button.getAttribute('aria-haspopup')).toBe('menu');
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(button.getAttribute('data-state')).toMatch(/open/);
+});
+
+it('keeps the same label node when a field label becomes cut short', async () => {
+  let resize: (() => void) | undefined;
+  const RealObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) {
+      resize = callback;
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  let width = 0;
+  const scrollWidth = vi
+    .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+    .mockImplementation(() => width);
+  try {
+    const { container } = await mountForm(
+      <FieldLabel id="amount-label" htmlFor="amount">
+        The amount the customer withheld and did not send
+      </FieldLabel>,
+    );
+    const before = container.querySelector('label')!;
+    width = 500;
+    await act(async () => {
+      resize?.();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const after = container.querySelector('label')!;
+    expect(after).toBe(before);
+    // The observer still measures the label on screen, so the full text shows on hover.
+    await hover(after);
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    expect(visible()?.textContent).toContain('The amount the customer withheld');
+  } finally {
+    scrollWidth.mockRestore();
+    globalThis.ResizeObserver = RealObserver;
+  }
 });
