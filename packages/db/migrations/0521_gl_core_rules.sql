@@ -2,8 +2,8 @@
 -- has at least 2 lines, checked at commit. J2: journals and journal_lines are append-only. J3: a line is written in
 -- its journal's transaction. J4: no journal in a hard-closed period of live books. J5: a line's account is postable,
 -- active and effective on the date. Also the guard on gl_accounts. Review ruling R-77 added: a journal's total equals
--- its debit sum (with J1), J4 checks the period against the accounting date, J3 compares transaction ids, J5 locks
--- the account row, and a journal's source equals its posting event's.
+-- its debit sum (with J1), J4 checks the period against the accounting date, J3 compares transaction ids, a journal's
+-- source equals its posting event's, and the account guard and J4 take the tenant's audit chain lock before reading.
 
 SET LOCAL lock_timeout = '5s';
 --> statement-breakpoint
@@ -16,6 +16,10 @@ BEGIN
 		RAISE EXCEPTION 'gl_accounts: retire the account, never delete it'
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'gl_accounts_no_delete';
 	END IF;
+	-- Lock order: the tenant's audit chain lock (the one audit.append takes, 0008_audit_hardening) before journal_lines
+	-- is read. A posting holds that lock from its journal header until COMMIT, so this edit waits for it and then
+	-- sees its committed lines. The edit takes the lock moments later anyway, in its own audit row.
+	PERFORM pg_advisory_xact_lock(hashtextextended('audit.chain:' || OLD."tenant_id"::text, 0));
 	IF (NEW."type" IS DISTINCT FROM OLD."type" OR NEW."code" IS DISTINCT FROM OLD."code"
 			OR NEW."is_control" IS DISTINCT FROM OLD."is_control")
 		AND EXISTS (
@@ -59,6 +63,9 @@ DECLARE
 	v_end date;
 	v_state text;
 BEGIN
+	-- The tenant's audit chain lock first (as gl_accounts_guard): a period hard close holds it until COMMIT, so a
+	-- journal started during the close reads the closed status. The header's own audit row takes it anyway.
+	PERFORM pg_advisory_xact_lock(hashtextextended('audit.chain:' || NEW."tenant_id"::text, 0));
 	-- A supplied period must contain the accounting date; without one, the period that covers the date is used.
 	IF NEW."fiscal_period_id" IS NOT NULL THEN
 		SELECT "id", "status", "start_date", "end_date" INTO v_period_id, v_status, v_start, v_end
@@ -66,7 +73,8 @@ BEGIN
 		 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
 		   AND "id" = NEW."fiscal_period_id";
 		IF NOT FOUND THEN
-			RETURN NEW;
+			RAISE EXCEPTION 'journals: period % not found in this entity', NEW."fiscal_period_id"
+				USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'journals_fiscal_period_fk';
 		END IF;
 		IF NEW."accounting_date" < v_start OR NEW."accounting_date" > v_end THEN
 			RAISE EXCEPTION 'journals: period % does not contain the accounting date %', NEW."fiscal_period_id", NEW."accounting_date"
@@ -111,7 +119,8 @@ BEGIN
 	 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
 	   AND "id" = NEW."posting_event_id";
 	IF NOT FOUND THEN
-		RETURN NEW;
+		RAISE EXCEPTION 'journals: posting event % not found in this entity', NEW."posting_event_id"
+			USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'journals_posting_event_fk';
 	END IF;
 	IF NEW."source_type" IS DISTINCT FROM v_source_type OR NEW."source_id" IS DISTINCT FROM v_source_id THEN
 		RAISE EXCEPTION 'journals: the source of journal % differs from its posting event %', NEW."id", NEW."posting_event_id"
@@ -226,12 +235,12 @@ DECLARE
 	v_account "app"."gl_accounts"%ROWTYPE;
 	v_journal_type text;
 BEGIN
-	-- Lock order: the account row (FOR SHARE) before the line is written. A guarded account UPDATE then waits for
-	-- this transaction and gl_accounts_guard sees the committed line. Writers that lock accounts keep this order.
+	-- No row lock here: the journal header already holds the tenant's audit chain lock, and gl_accounts_guard takes
+	-- it before reading journal_lines, so a type, code or is_control edit waits for this posting (lock order: audit
+	-- chain lock, then the account row). Locking the account row here would invert that order and deadlock.
 	SELECT * INTO v_account FROM "app"."gl_accounts"
 	 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
-	   AND "id" = NEW."gl_account_id"
-	   FOR SHARE;
+	   AND "id" = NEW."gl_account_id";
 	IF NOT FOUND THEN
 		RAISE EXCEPTION 'journal_lines: account % not found in this entity', NEW."gl_account_id"
 			USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'journal_lines_gl_account_fk';
