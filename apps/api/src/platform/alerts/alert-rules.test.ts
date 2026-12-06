@@ -57,4 +57,24 @@ describe('evaluateRules', () => {
     expect(list).toHaveLength(count);
     if (count === 1) expect(list[0]?.dedupeKey).toBe(`queue.backlog:outbox:${since}`);
   });
+
+  it('queue.failed names the newest failed job', () => {
+    const list = evaluateRules(
+      snapshot({
+        queues: [
+          queue({
+            queue: 'documents.scan',
+            failed: 2,
+            recentFailed: [
+              { jobId: 'j2', jobName: 'docs.scan', finishedAtMs: NOW_MS - 1_000 },
+              { jobId: 'j1', jobName: 'docs.scan', finishedAtMs: NOW_MS - 2_000 },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(list).toHaveLength(1);
+    expect(list[0]?.dedupeKey).toBe('queue.failed:documents.scan:j2');
+    expect(list[0]?.message).toContain('2 failed');
+  });
 });
