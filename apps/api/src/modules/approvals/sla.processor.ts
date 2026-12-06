@@ -102,7 +102,7 @@ export class ApprovalsSlaService {
         .where(and(eq(approvalSteps.id, c.stepId), eq(approvalSteps.status, 'active'), due(now)))
         .for('update');
       if (step === undefined) return { remind: false, escalate: false };
-      const spec = await this.approvals.frozenSpec(tx, request.workflowVersionId);
+      const spec = await this.approvals.frozenSpec(tx, request.tenantId, request.workflowVersionId);
 
       const remind = step.remindAt !== null && step.remindAt <= now && step.remindedAt === null;
       const escalate =

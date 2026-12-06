@@ -27,6 +27,7 @@ import type { TxScope } from '../../../platform/db/tx';
 import type { NumberingService } from '../../../platform/settings/numbering.service';
 import type { ApprovalsService } from '../../approvals/requests.service';
 import { emergencyReviewDue, requestEmergencyReview } from '../receipts/emergency-review';
+import type { VendorNoticesService } from '../vendor-notices.service';
 import { derivePoStatus } from '../receipts/receipt.rules';
 import { PO_SERIES } from '../sourcing/sourcing.rules';
 import {
@@ -52,6 +53,8 @@ export interface AmendmentProposal {
   fromVersion: number;
   reason: string;
   paymentTermsDays: number;
+  /** The terms text of the new version; absent in proposals frozen before S04 (keep the order's). */
+  termsText?: string | null;
   currency: string;
   lines: AmendedLine[];
   total: string;
@@ -242,6 +245,7 @@ export function snapshotOf(po: PoRow, lines: readonly PoLineRow[]) {
       fxRate: po.fxRate,
       fxSource: po.fxSource,
       fxDate: po.fxDate,
+      termsText: po.termsText,
     },
     lines: lines.map((l) => ({
       id: l.id,
@@ -304,7 +308,11 @@ export async function insertVersion(
 export async function applyAmendment(
   tx: DbTransaction,
   scope: TxScope,
-  deps: { audit: AuditService; approvals: ApprovalsService },
+  deps: {
+    audit: AuditService;
+    approvals: ApprovalsService;
+    vendorNotices?: VendorNoticesService | undefined;
+  },
   po: PoRow,
   p: AmendmentProposal,
   by: { approvalRequestId: string | null; createdBy: string; amendedBy: string; now: Date },
@@ -341,6 +349,7 @@ export async function applyAmendment(
       status,
       currentVersion: version,
       paymentTermsDays: p.paymentTermsDays,
+      termsText: p.termsText === undefined ? po.termsText : p.termsText,
       ...(approved
         ? { approvedTotal: p.total, approvedTotalNpr: p.totalNpr, approvedBand: p.band }
         : {}),
@@ -384,8 +393,10 @@ export async function applyAmendment(
       band: p.band,
       approvalRequestId: by.approvalRequestId,
       reason: p.reason,
+      termsChanged: p.termsText !== undefined && p.termsText !== po.termsText,
     },
   });
+  await deps.vendorNotices?.purchaseOrderVersion(tx, scope, row, p.total);
   if (emergencyReviewDue(po.status, status)) {
     await requestEmergencyReview(tx, scope, deps, row, by.amendedBy);
   }
@@ -430,6 +441,8 @@ export async function insertRecreatedDraft(
       fxDate: from.fxDate,
       approvedTotalNpr: from.approvedTotalNpr,
       approvedBand: from.approvedBand,
+      termsText: from.termsText,
+      replacesPoId: from.id,
       createdBy,
       createdAt: now,
       updatedAt: now,

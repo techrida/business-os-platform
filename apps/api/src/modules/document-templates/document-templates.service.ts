@@ -22,7 +22,6 @@ import {
   TemplateActionBodySchema,
   type TemplateBlock,
   TemplateBlockSchema,
-  TemplateSignatureBlockSchema,
   type TemplateSnapshot,
   UpdateDocumentTemplateBodySchema,
   mergeFieldList,
@@ -64,8 +63,9 @@ import { parseOr400 } from '../approvals/approvals.controller';
 import { clausesFromTemplate } from '../contracts/contract-clauses';
 import { renderContractHtml } from '../contracts/render/contract-html';
 import {
-  type DocumentTemplateRow,
   defaultTemplateRow,
+  type DocumentTemplateRow,
+  signatureBlockOf,
   snapshotFromRow,
   templateRow,
 } from './template-read';
@@ -506,7 +506,7 @@ export class DocumentTemplatesService {
       status: row.status,
       layout: DocumentLayoutSchema.parse(row.layout),
       blocks: BlockListSchema.parse(row.blocks),
-      signatureBlock: TemplateSignatureBlockSchema.parse(row.signatureBlock),
+      signatureBlock: signatureBlockOf(row.signatureBlock),
       isDefault: row.isDefault,
       copiedFromId: row.copiedFromId,
       publishedAt: row.publishedAt?.toISOString() ?? null,

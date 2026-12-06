@@ -24,6 +24,7 @@ import type {
   TaxSummaryRow,
 } from './pricing.types';
 import type { TaxCodeRow } from './tax-codes.resolver';
+import { QUOTATION_TERMS_CALC_VERSION } from './terms-deviation';
 
 /** The rate that converts the quotation to NPR. NPR: rate 1 with no source or date. */
 export interface FxSnapshot {
@@ -196,7 +197,7 @@ export function priceQuotation(
     fxRate: priced.npr.fxRate,
     fxSource: foreign ? fx.source : null,
     fxDate: foreign ? fx.date : null,
-    calcVersion: priced.calcVersion,
+    calcVersion: QUOTATION_TERMS_CALC_VERSION,
     internalCostTotal,
     marginPct,
   };

@@ -31,6 +31,7 @@ import type { ApprovalSubject, ApprovalsService } from '../../approvals/requests
 import { idAt, procurementReferenceNames } from '../reference-names';
 import { approvesRequestOf, mayReadPo, requestFactsColumns, requestOf } from './po-read-access';
 import { PO_AMENDMENT_DOCUMENT_TYPE, PO_AUDIT_ENTITY } from './purchase-order.rules';
+import type { VendorNoticesService } from '../vendor-notices.service';
 import type { PurchaseOrderRenderNudge } from './render/purchase-order-render.nudge';
 import {
   drizzlePoVersionHeadLoader,
@@ -65,6 +66,8 @@ export class PoAmendmentSubject implements ApprovalSubject {
     private readonly clock: () => Date = () => new Date(),
     /** Renders the approved version's PDF once the approval commits; absent, the render sweep draws it. */
     private readonly renderNudge?: PurchaseOrderRenderNudge,
+    /** Emails the vendor about the approved version; absent in tests that do not look. */
+    private readonly vendorNotices?: VendorNoticesService,
   ) {}
 
   /**
@@ -193,7 +196,7 @@ export class PoAmendmentSubject implements ApprovalSubject {
       await applyAmendment(
         tx,
         scope,
-        { audit: this.audit, approvals: this.approvals },
+        { audit: this.audit, approvals: this.approvals, vendorNotices: this.vendorNotices },
         po,
         proposal,
         {

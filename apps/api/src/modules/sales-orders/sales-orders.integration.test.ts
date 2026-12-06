@@ -18,10 +18,12 @@ import { Readable } from 'node:stream';
 import {
   CreditHoldDtoSchema,
   DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_SALES_SCHEDULE,
   OpportunityDtoSchema,
   QuotationEvidenceDtoSchema,
   SalesOrderDetailSchema,
   SalesOrderListItemSchema,
+  SETTING_DEFAULTS,
   type EvidencePolicy,
   type Permission,
   type QuotationDto,
@@ -87,6 +89,8 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 /** 20 Nov 2026 20:00 UTC is already 21 Nov in Kathmandu (BS fiscal year 2083/84). */
 const NOW = new Date('2026-11-20T20:00:00Z');
+/** A limit above every row this file seeds: list() without one returns DEFAULT_ROWS (25) since X-C21. */
+const EVERY_ROW = 10_000;
 const DECIDED_ON = '2026-11-21';
 /** 4,465,000.00 + 13% VAT (580,450.00) = 5,045,450.00. */
 const GOLDEN_TOTAL = '5045450.00';
@@ -1262,13 +1266,13 @@ describe('SalesOrdersService.list and detail', () => {
     expect((await service.detail(detail.order.id)).order.id).toBe(detail.order.id);
   });
 
-  it('pages in a stable order with the total of all matches, and no limit returns every match', async () => {
+  it('pages in a stable order with the total of all matches, and a limit above the total returns every match', async () => {
     const made = [
       await confirm(await acceptedQuotation()),
       await confirm(await acceptedQuotation()),
     ];
     made.push(await confirm(await acceptedQuotation()));
-    const everything = await service.list({});
+    const everything = await service.list({ limit: EVERY_ROW });
     expect(everything.total).toBe(everything.rows.length);
     expect(everything.total).toBeGreaterThanOrEqual(3);
     const ids = everything.rows.map((r) => r.id);
@@ -1313,7 +1317,7 @@ describe('SalesOrdersService.list and detail', () => {
 
   it("finds a close match for a typo ('Acmee') inside the entity only", async () => {
     const detail = await confirm(await acceptedQuotation());
-    const typo = await service.list({ q: 'Acmee' });
+    const typo = await service.list({ q: 'Acmee', limit: EVERY_ROW });
     expect(typo.rows.map((r) => r.id)).toContain(detail.order.id);
     expect(typo.total).toBe(typo.rows.length);
     // The fuzzy step carries the same scope: entity B sees none of entity A's orders.
@@ -1342,7 +1346,7 @@ describe('SalesOrdersService.list and detail', () => {
       { q: 'Acmee' },
     ];
     for (const filter of filters) {
-      const { rows, total } = await service.list(filter);
+      const { rows, total } = await service.list({ ...filter, limit: EVERY_ROW });
       expect(
         rows.map((r) => r.id),
         JSON.stringify(filter),
@@ -1364,7 +1368,7 @@ describe('SalesOrdersService.list and detail', () => {
     const q = await acceptedQuotation();
     const detail = await confirm(q);
     const all = await service.summary({});
-    const list = await service.list({});
+    const list = await service.list({ limit: EVERY_ROW });
     expect(all.total).toBe(list.total);
     expect(Object.keys(all.byStatus).sort()).toEqual([
       'cancelled',
@@ -2176,7 +2180,7 @@ describe('saved reach on sales orders (U20a phase 2)', () => {
       current.grants = new Map([...grantsOf('sales'), ['sales_order.read', reach]]);
       // A department of the caller's own, which no order carries.
       current.departmentId = randomUUID();
-      const page = await service.list({});
+      const page = await service.list({ limit: EVERY_ROW });
       expect(ids(page.rows), reach).toEqual(
         expect.arrayContaining([ofMyQuote.order.id, confirmedByMe.order.id]),
       );
@@ -2263,6 +2267,18 @@ it('carries classification through acceptance, the schedule invoice and its cred
     () => NOW,
   );
   const notes = new NoteDraftingService(db, auth, audit, caller, ledger, invoicing, () => NOW);
+  // Every sale kind bills the same schedule here (C18 made goods default to 100% advance), so the totals compare.
+  const sameSchedule = {
+    goods: DEFAULT_SALES_SCHEDULE,
+    service: DEFAULT_SALES_SCHEDULE,
+    mixed: DEFAULT_SALES_SCHEDULE,
+  };
+  await withTx(
+    db,
+    scopeA,
+    userActor(),
+    async (tx) => await settings.set(tx, 'sales.default_schedule_by_kind', sameSchedule),
+  );
   const totals = [];
   for (const supplyType of [null, 'mixed', 'goods'] as const) {
     current.grants = grantsOf('sales');
@@ -2418,6 +2434,17 @@ it('carries classification through acceptance, the schedule invoice and its cred
     expect(debit.invoice.supplyType).toBe(supplyType);
   }
   expect(new Set(totals).size).toBe(1);
+  await withTx(
+    db,
+    scopeA,
+    userActor(),
+    async (tx) =>
+      await settings.set(
+        tx,
+        'sales.default_schedule_by_kind',
+        SETTING_DEFAULTS['sales.default_schedule_by_kind'],
+      ),
+  );
 });
 
 describe('confirm and a draft of the advance line at once (lock order)', () => {

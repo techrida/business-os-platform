@@ -29,7 +29,6 @@
 // removal never alters it.
 //
 // The tests drive the sweeper through a RenderStore fake; the drizzle store below is checked by the integration test.
-import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import {
   DEFAULT_DATE_FORMAT,
   DEFAULT_NUMBER_SYSTEMS,
@@ -48,14 +47,7 @@ import {
   vendorContacts,
   vendors,
 } from '@bos/db';
-import {
-  HttpException,
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-} from '@nestjs/common';
-import { type Job, Queue } from 'bullmq';
+import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, exists, inArray, isNull, lt, not, notExists, sql } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../../../../platform/db/db.module';
@@ -88,9 +80,7 @@ import {
   RENDER_GIVEN_UP_ACTION,
 } from '../../../quotations/render/render-retry';
 import { PO_AUDIT_ENTITY } from '../purchase-order.rules';
-import { RenderOneJobSchema } from '../../../quotations/render/render-nudge';
 import { renderPurchaseOrderHtml } from './purchase-order-html';
-import { PO_RENDER_ONE_JOB, PO_RENDER_QUEUE } from './purchase-order-render.nudge';
 import { PO_RENDER_JOB_PREFIX, PO_VERSION_OWNER_TYPE } from './purchase-order-version-owner.policy';
 import {
   PurchaseOrderNotRenderableError,
@@ -99,11 +89,11 @@ import {
   toPurchaseOrderRenderView,
   type PurchaseOrderViewInput,
 } from './purchase-order-view';
-import { TenantRunner } from '../../../../platform/db/tenant-run';
+import type { TenantRunner } from '../../../../platform/db/tenant-run';
 import { runWithTenantScope } from '../../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../../platform/db/tenant-sweep';
+import type { DocumentRenderHandler } from '../../../../platform/render/document-render.registry';
 
-export { PO_RENDER_ONE_JOB, PO_RENDER_QUEUE } from './purchase-order-render.nudge';
 export const PO_RENDER_SWEEP_JOB = 'purchase-order.render.sweep';
 export const SWEEP_EVERY_MS = 60_000;
 /** A generated document still without its bytes after this long was left by a render that crashed midway. */
@@ -261,7 +251,7 @@ export class PurchaseOrderRenderSweeper {
   }
 
   /**
-   * The render a commit asked for (`purchase-order.render.one`): the order's versions that are candidates now, one at
+   * The render a commit asked for (`document.render.one`): the order's versions that are candidates now, one at
    * a time (normally just the version the commit created). None is fine: the sweep got there first, the PDF is live,
    * or a failure's pause is running; the sweep stays the safety net.
    */
@@ -305,6 +295,11 @@ export class PurchaseOrderRenderSweeper {
       const address = SETTINGS['entity.address'].safeParse(
         await this.settings.get(scope, 'entity.address'),
       );
+      // The buyer's phones, email and signatory print from the profile as it is now. An invalid or unset profile
+      // prints no contact and the default title; it never fails the render.
+      const profile = SETTINGS['entity.profile'].safeParse(
+        await this.settings.get(scope, 'entity.profile'),
+      );
       const view = toPurchaseOrderRenderView({
         ...rows,
         buyer: {
@@ -312,6 +307,16 @@ export class PurchaseOrderRenderSweeper {
           panVatNo: pan.success ? pan.data : null,
           country: address.success && address.data !== null ? address.data.country : null,
         },
+        ...(profile.success
+          ? {
+              profile: {
+                phonesE164: profile.data.phones.map((p) => p.e164),
+                email: profile.data.email,
+                signatoryName: profile.data.signatoryName,
+                signatoryTitle: profile.data.signatoryTitle,
+              },
+            }
+          : {}),
       });
       // What this render prints with, frozen into the one PDF it stores. A referenced logo that cannot be read
       // fails the render (it retries later) rather than storing a logo-less PO for good.
@@ -738,45 +743,22 @@ export function drizzlePurchaseOrderRenderStore(db: Db): RenderStore {
   };
 }
 
-@Processor(PO_RENDER_QUEUE)
-export class PurchaseOrderRenderProcessor extends WorkerHost {
-  constructor(
-    private readonly sweeper: PurchaseOrderRenderSweeper,
-    private readonly tenants: TenantRunner,
-  ) {
-    super();
-  }
-
-  async process(job: Job): Promise<void> {
-    if (job.name === PO_RENDER_SWEEP_JOB) {
-      const result = await this.tenants.forEachTenant(PO_RENDER_SWEEP_JOB, async () => {
-        await this.sweeper.sweep();
+/** The purchase order handler of the shared document render queue (DocumentRenderModule). */
+export function purchaseOrderRenderHandler(
+  sweeper: PurchaseOrderRenderSweeper,
+  tenants: TenantRunner,
+): DocumentRenderHandler {
+  return {
+    kind: 'purchase_order',
+    sweep: async () => {
+      const result = await tenants.forEachTenant(PO_RENDER_SWEEP_JOB, async () => {
+        await sweeper.sweep();
       });
       assertSweepSucceeded(PO_RENDER_SWEEP_JOB, result);
-      return;
-    }
-    if (job.name === PO_RENDER_ONE_JOB) {
-      const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
-      await runWithTenantScope(tenantId, () =>
-        this.sweeper.renderNow({ tenantId, organizationId }, id),
-      );
-      return;
-    }
-    // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.
-    throw new Error(`Unknown purchase order render job: ${job.name}`);
-  }
-}
-
-/** Registers the one-minute sweep. upsertJobScheduler is idempotent, so restarts never stack schedules. */
-@Injectable()
-export class PurchaseOrderRenderScheduler implements OnApplicationBootstrap {
-  constructor(@InjectQueue(PO_RENDER_QUEUE) private readonly queue: Queue) {}
-
-  async onApplicationBootstrap(): Promise<void> {
-    await this.queue.upsertJobScheduler(
-      PO_RENDER_SWEEP_JOB,
-      { every: SWEEP_EVERY_MS },
-      { name: PO_RENDER_SWEEP_JOB, opts: { removeOnComplete: 5, removeOnFail: 20 } },
-    );
-  }
+    },
+    renderNow: async (scope, id) => {
+      const { tenantId, organizationId } = scope;
+      await runWithTenantScope(tenantId, () => sweeper.renderNow({ tenantId, organizationId }, id));
+    },
+  };
 }

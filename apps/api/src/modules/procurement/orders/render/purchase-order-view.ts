@@ -3,11 +3,12 @@
 // field by field from named values (nothing is spread) and then parsed by a strict schema, so a field added to the
 // PO snapshot later never reaches a vendor's PDF until it is named here.
 //
-// The lines, the totals and the header terms come from the version's frozen snapshot (purchase_order_versions is
-// immutable), never from the live purchase_order_lines: an amendment moves the live lines, and a reprint of version 1
-// must still say version 1. Only the names that are not in the snapshot (the vendor with its address and primary
-// phone, the buying entity and its country, the tax code labels, the delivery terms of the request) are read when the
-// version is rendered.
+// The lines, the totals, the header terms and the terms and conditions come from the version's frozen snapshot
+// (purchase_order_versions is immutable), never from the live purchase_order_lines: an amendment moves the live lines,
+// and a reprint of version 1 must still say version 1. Only the names that are not in the snapshot (the vendor with
+// its address and primary phone, the buying entity and its country, the tax code labels, the delivery terms of the
+// request, and the buyer's phones, email and signatory from the company profile) are read when the version is
+// rendered.
 //
 // The vendor's address prints as lines (street, city, country name), the country left out when it is the buying
 // entity's own (FX9). The phone is the vendor's primary contact's primary number, in the FX8 print format for a Nepal
@@ -69,6 +70,18 @@ export const PurchaseOrderRenderViewSchema = z.strictObject({
   ),
   totals: z.strictObject({ subtotal: money, taxAmount: money, total: money }),
   taxSummary: z.array(z.strictObject({ code: z.string().min(1), base: money, tax: money })),
+  /** The version's terms and conditions, as frozen in its snapshot; null when none. */
+  termsText: z.string().min(1).max(10000).nullable(),
+  /** The buyer's phones (print format) and email from the company profile at render. */
+  buyerContact: z.strictObject({
+    phones: z.array(z.string().min(1)),
+    email: z.string().min(1).nullable(),
+  }),
+  /** The signatory from the company profile; title null prints "Authorised signatory". */
+  signatory: z.strictObject({
+    name: z.string().min(1).nullable(),
+    title: z.string().min(1).nullable(),
+  }),
 });
 export type PurchaseOrderRenderView = z.infer<typeof PurchaseOrderRenderViewSchema>;
 
@@ -82,6 +95,7 @@ const SnapshotSchema = z.object({
     currency: z.enum(['NPR', 'INR', 'USD']),
     paymentTermsDays: z.number().int().min(0),
     advancePercent: PurchaseOrderAdvancePercentSchema,
+    termsText: z.string().nullable().optional(),
   }),
   lines: z
     .array(
@@ -123,6 +137,13 @@ export interface PurchaseOrderViewInput {
   delivery: { requiredBy: string | null; deliveryLocation: string | null };
   /** Tax code id -> its code (for example `VAT13`). */
   taxCodes: ReadonlyMap<string, string>;
+  /** From `entity.profile` at render; left out, no phones, no email and no signatory name. */
+  profile?: {
+    phonesE164: readonly string[];
+    email: string | null;
+    signatoryName: string | null;
+    signatoryTitle: string | null;
+  };
 }
 
 /** The version is not one this unit can draw (a snapshot that does not fit, totals that do not add up). */
@@ -230,5 +251,14 @@ export function toPurchaseOrderRenderView(input: PurchaseOrderViewInput): Purcha
     taxSummary: [...byCode]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([code, row]) => ({ code, base: row.base.toFixed(2), tax: row.tax.toFixed(2) })),
+    termsText: po.termsText ?? null,
+    buyerContact: {
+      phones: (input.profile?.phonesE164 ?? []).map((p) => formatPartyPhoneForPrint(p)),
+      email: input.profile?.email ?? null,
+    },
+    signatory: {
+      name: input.profile?.signatoryName ?? null,
+      title: input.profile?.signatoryTitle ?? null,
+    },
   });
 }

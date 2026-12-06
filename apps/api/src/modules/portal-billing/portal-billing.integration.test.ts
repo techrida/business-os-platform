@@ -28,7 +28,14 @@ import {
   PortalInvoiceListItemSchema,
   SignedLinkDtoSchema,
 } from '@bos/contracts';
-import { createParty, createPortalUser, createTenantWithEntity, invoicePrintLog } from '@bos/db';
+import {
+  createParty,
+  createPortalUser,
+  createStaffUser,
+  createTenantWithEntity,
+  invoiceHolds,
+  invoicePrintLog,
+} from '@bos/db';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
@@ -156,10 +163,12 @@ interface World {
   /** Another customer of the same tenant. */
   partyQ: string;
   taxCodeId: string;
+  /** The staff IdP org of the tenant, for a staff user of its own. */
+  idpOrgId: string;
 }
 
 async function seedWorld(): Promise<World> {
-  const { tenantId, organizationId: entityA } = await createTenantWithEntity(pool);
+  const { tenantId, organizationId: entityA, idpOrgId } = await createTenantWithEntity(pool);
   const scopeA: TxScope = { tenantId, organizationId: entityA };
   const entityB = randomUUID();
   await withTx(db, scopeA, seedActor, (tx) =>
@@ -185,7 +194,15 @@ async function seedWorld(): Promise<World> {
       VALUES (${tenantId}::uuid, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2026-01-01') RETURNING id`);
     return first(taxCode.rows).id;
   });
-  return { tenantId, entityA, entityB, partyP: parties[0]!, partyQ: parties[1]!, taxCodeId };
+  return {
+    tenantId,
+    entityA,
+    entityB,
+    partyP: parties[0]!,
+    partyQ: parties[1]!,
+    taxCodeId,
+    idpOrgId,
+  };
 }
 
 type SeedStatus = 'draft' | 'submitted' | 'returned' | 'approved' | 'discarded' | 'issued';
@@ -746,5 +763,67 @@ describe('portal invoice reads over HTTP on a real database', () => {
     current = { ...customerOf(w, w.partyP), orgKind: 'staff', partyId: null };
     const res = await get('/v1/portal/invoices');
     expect(res.status).toBe(403);
+  });
+});
+
+describe('invoices on hold (C24)', () => {
+  it('lists and shows an invoice with an open hold as under review, without its reason', async () => {
+    const w = await seedWorld();
+    const scopeA: TxScope = { tenantId: w.tenantId, organizationId: w.entityA };
+    const held = await seedInvoice(w, w.entityA, w.partyP, 'issued');
+    const plain = await seedInvoice(w, w.entityA, w.partyP, 'issued');
+    const { userId } = await createStaffUser(pool, {
+      tenantId: w.tenantId,
+      organizationId: w.entityA,
+      idpOrgId: w.idpOrgId,
+    });
+    const [hold] = await withTx(db, scopeA, seedActor, (tx) =>
+      tx
+        .insert(invoiceHolds)
+        .values({
+          ...scopeA,
+          invoiceId: held,
+          kind: 'dispute',
+          reason: 'Secret internal dispute note',
+          amountDisputed: '100.00',
+          openedBy: userId,
+        })
+        .returning({ id: invoiceHolds.id }),
+    );
+    current = customerOf(w, w.partyP);
+
+    const flags = async () => {
+      const res = await get('/v1/portal/invoices');
+      expect(res.status, res.text).toBe(200);
+      return {
+        text: res.text,
+        byId: new Map(
+          z
+            .array(PortalInvoiceListItemSchema)
+            .parse(res.body)
+            .map((i) => [i.id, i.underReview]),
+        ),
+      };
+    };
+    const list = await flags();
+    expect(list.byId.get(held)).toBe(true);
+    expect(list.byId.get(plain)).toBe(false);
+
+    const one = await get(`/v1/portal/invoices/${held}`);
+    expect(one.status, one.text).toBe(200);
+    expect(CustomerInvoiceViewSchema.parse(one.body).underReview).toBe(true);
+    for (const text of [list.text, one.text]) {
+      expect(text).not.toContain('Secret internal dispute note');
+      expect(text).not.toContain('dispute');
+      expect(text).not.toContain('on_hold');
+    }
+
+    await withTx(db, scopeA, seedActor, (tx) =>
+      tx.execute(sql`
+        UPDATE app.invoice_holds
+           SET status = 'resolved', resolved_by = ${userId}, resolved_at = now(), resolution = 'Agreed'
+         WHERE id = ${hold!.id}`),
+    );
+    expect((await flags()).byId.get(held)).toBe(false);
   });
 });

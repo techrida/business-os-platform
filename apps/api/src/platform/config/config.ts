@@ -127,6 +127,9 @@ const coreShape = (service: ServiceName) => ({
   // at upload time.
   GOTENBERG_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
   GOTENBERG_MAX_BYTES: z.coerce.number().int().min(1).max(MAX_UPLOAD_BYTES).default(20_971_520),
+  // How many PDFs Chromium renders at once, across quotations, invoices and purchase orders (one render gate).
+  // Raise to 2 only after `docker stats` shows Gotenberg under 400 MiB with 2 in flight.
+  RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   // Field-level encryption keyring (M20), see parseFieldKeyring for the format. Required in the API in production;
   // optional in the worker, which needs it only to open sealed settings (the alerts webhook).
   // Blank counts as unset. Parsed into a FieldKeyring, so the raw string never stays on the config.
@@ -662,6 +665,7 @@ export abstract class CoreConfig {
   abstract readonly GOTENBERG_URL?: string | undefined;
   abstract readonly GOTENBERG_TIMEOUT_MS: number;
   abstract readonly GOTENBERG_MAX_BYTES: number;
+  abstract readonly RENDER_CONCURRENCY: number;
   /**
    * The field-encryption keyring (FIELD_ENC_KEYS, FIELD_ENC_ACTIVE_KID and FIELD_ENC_FP_KID, parsed). Always set in a
    * production API. Undefined when unset elsewhere: CryptoModule then refuses to build its cipher, and AlertsService

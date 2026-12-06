@@ -81,6 +81,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { SearchModule } from './modules/search/search.module';
 import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
+import { AlertsHttpModule } from './platform/alerts/alerts.http.module';
 import { AuditHttpModule } from './platform/audit/audit.module';
 import { AuthModule } from './platform/auth/auth.module';
 import { AuthzModule } from './platform/authz/authz.module';
@@ -141,6 +142,7 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     SettingsHttpModule,
     DocumentsModule,
     NotifyHttpModule,
+    AlertsHttpModule,
     UsersModule,
     AccessSettingsModule,
     DepartmentsAdminModule,

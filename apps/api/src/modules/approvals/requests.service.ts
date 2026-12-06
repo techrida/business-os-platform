@@ -311,6 +311,14 @@ class SelfApprovalRefused extends Error {
   }
 }
 
+/** Freezes `value` and every object and array inside it; returns `value`. */
+function deepFreeze<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  for (const inner of Object.values(value)) deepFreeze(inner);
+  Object.freeze(value);
+  return value;
+}
+
 @Injectable()
 export class ApprovalsService {
   private readonly subjects = new Map<string, ApprovalSubject>();
@@ -776,7 +784,7 @@ export class ApprovalsService {
       // An explicit-route request is routed by its stored user steps, not by the published role steps.
       const spec = routingSpecOf(
         request.facts,
-        await this.frozenSpec(tx, request.workflowVersionId),
+        await this.frozenSpec(tx, request.tenantId, request.workflowVersionId),
         steps,
       );
       const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, request.facts));
@@ -1350,7 +1358,9 @@ export class ApprovalsService {
       .innerJoin(s, join)
       .where(base);
 
-    const specs = await this.frozenSpecs(this.db, [...new Set(keys.map((k) => k.version))]);
+    const specs = await this.frozenSpecs(this.db, scope.tenantId, [
+      ...new Set(keys.map((k) => k.version)),
+    ]);
     // A fact_user step names its person on the row only (the spec names a fact), like a user step.
     const users = [
       ...new Set(
@@ -1564,7 +1574,7 @@ export class ApprovalsService {
     if (request.documentType === 'purchase_request') {
       const steps = await this.stepsOf(this.db, request);
       const current = steps.find((s) => s.seq === request.currentSeq);
-      const spec = await this.frozenSpec(this.db, request.workflowVersionId);
+      const spec = await this.frozenSpec(this.db, request.tenantId, request.workflowVersionId);
       const data = await this.loadDirectory(this.db, scope, spec);
       if (
         request.status === 'pending' &&
@@ -1597,7 +1607,7 @@ export class ApprovalsService {
       const steps = await this.stepsOf(this.db, request);
       const current = steps.find((s) => s.seq === request.currentSeq);
       if (request.status === 'pending' && current?.status === 'active') {
-        const spec = await this.frozenSpec(this.db, request.workflowVersionId);
+        const spec = await this.frozenSpec(this.db, request.tenantId, request.workflowVersionId);
         const data = await this.loadDirectory(this.db, scope, spec);
         if (this.outsideRoleAssignment(principal, request, current, data)) return;
       }
@@ -1622,7 +1632,7 @@ export class ApprovalsService {
     const steps = await this.stepsOf(this.db, request);
     if (steps.some((s) => resolvedKind(s.kind))) {
       const current = steps.find((s) => s.seq === request.currentSeq);
-      const spec = await this.frozenSpec(this.db, request.workflowVersionId);
+      const spec = await this.frozenSpec(this.db, request.tenantId, request.workflowVersionId);
       const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, request.facts));
       if (
         request.status === 'pending' &&
@@ -1720,7 +1730,7 @@ export class ApprovalsService {
     }
     const step = (await this.stepsOf(q, request)).find((s) => s.id === previous.stepId);
     if (step === undefined) return false;
-    const spec = await this.frozenSpec(q, request.workflowVersionId);
+    const spec = await this.frozenSpec(q, request.tenantId, request.workflowVersionId);
     const data = await this.loadDirectory(q, scope, spec);
     return this.prHeadAssignment(p, request, step, spec, data, now);
   }
@@ -1963,7 +1973,7 @@ export class ApprovalsService {
     }
     const step = (await this.stepsOf(q, request)).find((s) => s.id === previous.stepId);
     if (step === undefined || !resolvedKind(step.kind)) return false;
-    const spec = await this.frozenSpec(q, request.workflowVersionId);
+    const spec = await this.frozenSpec(q, request.tenantId, request.workflowVersionId);
     const data = await this.loadDirectory(q, scope, spec, factUserIds(spec, request.facts));
     return this.fallbackRolesAssignment(p, request, step, spec, data, now);
   }
@@ -2046,7 +2056,7 @@ export class ApprovalsService {
       const steps = await this.stepsOf(tx, request);
       const spec = routingSpecOf(
         request.facts,
-        await this.frozenSpec(tx, request.workflowVersionId),
+        await this.frozenSpec(tx, request.tenantId, request.workflowVersionId),
         steps,
       );
       const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, request.facts));
@@ -2163,37 +2173,43 @@ export class ApprovalsService {
 
   // ---- shared with the SLA tick ------------------------------------------------------------------
 
-  /** The spec a request was submitted under (never the definition's current version). */
-  async frozenSpec(q: Q, workflowVersionId: string): Promise<WorkflowSpec> {
-    return (await this.frozenSpecs(q, [workflowVersionId])).get(workflowVersionId)!;
+  /** The spec a request was submitted under (never the definition's current version), read in `tenantId` only. */
+  async frozenSpec(q: Q, tenantId: string, workflowVersionId: string): Promise<WorkflowSpec> {
+    return (await this.frozenSpecs(q, tenantId, [workflowVersionId])).get(workflowVersionId)!;
   }
 
   /**
-   * `frozenSpec` for several versions in at most one statement. A frozen version never changes, so a spec read once
-   * stays in a small least-recently-used map and costs no statement the next time. Callers must not mutate it.
+   * `frozenSpec` for several versions of one tenant in at most one statement. A frozen version never changes, so a
+   * spec read once stays in a small least-recently-used map keyed by tenant and version. The cached spec is deeply
+   * frozen: a caller that tries to change it gets a TypeError.
    */
-  async frozenSpecs(q: Q, versionIds: readonly string[]): Promise<Map<string, WorkflowSpec>> {
+  async frozenSpecs(
+    q: Q,
+    tenantId: string,
+    versionIds: readonly string[],
+  ): Promise<Map<string, WorkflowSpec>> {
     const found = new Map<string, WorkflowSpec>();
     const missing: string[] = [];
     for (const id of versionIds) {
-      const cached = this.specCache.get(id);
+      const key = `${tenantId}:${id}`;
+      const cached = this.specCache.get(key);
       if (cached === undefined) {
         missing.push(id);
         continue;
       }
       // Re-insert so the map's order stays oldest-used first.
-      this.specCache.delete(id);
-      this.specCache.set(id, cached);
+      this.specCache.delete(key);
+      this.specCache.set(key, cached);
       found.set(id, cached);
     }
     if (missing.length === 0) return found;
     const rows = await q
       .select({ id: workflowVersions.id, spec: workflowVersions.spec })
       .from(workflowVersions)
-      .where(inArray(workflowVersions.id, missing));
+      .where(and(inArray(workflowVersions.id, missing), eq(workflowVersions.tenantId, tenantId)));
     for (const row of rows) {
-      const spec = WorkflowSpecSchema.parse(row.spec);
-      this.specCache.set(row.id, spec);
+      const spec = deepFreeze(WorkflowSpecSchema.parse(row.spec));
+      this.specCache.set(`${tenantId}:${row.id}`, spec);
       found.set(row.id, spec);
     }
     for (const id of missing) {

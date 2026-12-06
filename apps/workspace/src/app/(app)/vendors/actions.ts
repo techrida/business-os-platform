@@ -14,6 +14,7 @@ import {
   findVendorNameMatches,
   getVendor,
   grantVendorPortalAccess,
+  makeVendorContactPrimary,
   proposeBankAccount,
   rejectBankAccount,
   submitVendorKyc,
@@ -207,6 +208,35 @@ export async function addContactAction(
   }
   revalidatePath(`/vendors/${o.vendorId}`);
   return done(prev, `${parsed.data.name} was added.`);
+}
+
+/** Makes another contact the vendor's primary one (the `Make primary` button on the vendor page). */
+export async function makePrimaryContactAction(
+  prev: PanelState,
+  form: FormData,
+): Promise<PanelState> {
+  const o = await open(form, prev);
+  if (!o.ok) return o.state;
+  if (!(await getPermissionCheck(o.session))('vendor.write')) {
+    return {
+      savedCount: prev.savedCount,
+      key: o.key,
+      errors: {},
+      error: noPermission('changing vendors'),
+    };
+  }
+  const contactId = text(form, 'contactId');
+  const expectedVersion = Number(text(form, 'expectedVersion'));
+  if (!isGuid(contactId) || !Number.isInteger(expectedVersion) || expectedVersion < 1) {
+    return { savedCount: prev.savedCount, key: o.key, errors: {}, error: INCOMPLETE, reload: true };
+  }
+  try {
+    await makeVendorContactPrimary(o.session, o.vendorId, contactId, expectedVersion);
+  } catch (err) {
+    return refused(prev, o.key, vendorFailure(err, 'contact'));
+  }
+  revalidatePath(`/vendors/${o.vendorId}`);
+  return done(prev, 'The primary contact was changed.');
 }
 
 const COMMAND_OP: Record<LifecycleCommand, VendorOp> = {

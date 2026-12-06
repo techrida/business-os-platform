@@ -16,6 +16,7 @@ const TENANT_WIDE: ReadonlySet<SettingKey> = new Set<SettingKey>([
   'alerts.discord_webhook',
   'alerts.bot_name',
   'alerts.muted_rules',
+  'alerts.bot_avatar_url',
   'documents.scan_enabled',
   'documents.upload_budget_mb_per_day',
 ]);
