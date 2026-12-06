@@ -6,6 +6,8 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/employees/people-daily.integration.test.ts
 import 'reflect-metadata';
 
+import { randomUUID } from 'node:crypto';
+
 import type { RoleKey } from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity, employees } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -19,8 +21,10 @@ import type { UserDirectory } from '../../platform/authz/user-directory';
 import type { CoreConfig } from '../../platform/config/config';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
+import { TenantRunner } from '../../platform/db/tenant-run';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { employeeExitStep, employeeRecordIncompleteStep } from './employees.daily';
+import { PeopleDailyProcessor } from './people-daily.processor';
 import { PeopleDailyService, type PeopleDailyStep } from './people-daily.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -214,5 +218,47 @@ describe('people.daily', () => {
       [scope.tenantId],
     );
     expect(rows).toEqual([{ user_id: founderId, dedupe_key: `people.record.incomplete:${stale}` }]);
+  });
+
+  it('J5 the hourly tick runs each entity of each tenant once a day', async () => {
+    const first = await createTenantWithEntity(appPool);
+    const second = await createTenantWithEntity(appPool);
+    const extraEntity = randomUUID();
+    await withTx(
+      db,
+      { tenantId: first.tenantId, organizationId: first.organizationId },
+      systemActor('test'),
+      async (tx) =>
+        await tx.execute(
+          sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+              VALUES (${extraEntity}, ${first.tenantId}, ${extraEntity}, ${`E-${extraEntity}`},
+                      ${`E-${extraEntity}`}, ${`E-${extraEntity}`}, false)`,
+        ),
+    );
+    const mine = new Set([first.tenantId, second.tenantId]);
+    const calls: string[] = [];
+    const daily = new PeopleDailyService();
+    daily.registerStep({
+      key: 'test.count',
+      order: 10,
+      run: (_tx, where) => {
+        if (mine.has(where.tenantId)) calls.push(where.organizationId);
+        return Promise.resolve(1);
+      },
+    });
+    const processor = new PeopleDailyProcessor(new TenantRunner(db), daily);
+
+    await processor.tick(new Date('2026-12-05T06:00:00Z'));
+    await processor.tick(new Date('2026-12-05T06:00:00Z'));
+
+    expect([...calls].sort()).toEqual(
+      [first.organizationId, extraEntity, second.organizationId].sort(),
+    );
+    const { rows } = await ownerPool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM ops.people_job_runs
+        WHERE tenant_id = ANY($1::uuid[]) AND job = 'people.daily' AND run_date = '2026-12-05'`,
+      [[first.tenantId, second.tenantId]],
+    );
+    expect(rows[0]!.n).toBe(3);
   });
 });
