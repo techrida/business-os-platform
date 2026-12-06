@@ -18,6 +18,11 @@ import {
 } from './schema/payments.js';
 
 const SQL_TEXT = readFileSync(new URL('../migrations/0022_payments.sql', import.meta.url), 'utf8');
+/** 0873 adds payments.rejection_reason_shared and its check (C18); the shape check reads both files. */
+const REASON_SHARED_SQL = readFileSync(
+  new URL('../migrations/0873_payment_rejection_reason_shared.sql', import.meta.url),
+  'utf8',
+);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -79,6 +84,9 @@ function parseSql(text: string): Map<string, Shape> {
       const column = /^\s*"(\w+)" /.exec(line);
       if (column) shape.columns.push(column[1] ?? '');
     }
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
+    shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
     if (SQL_ONLY.includes(m[2] ?? '')) continue;
@@ -144,7 +152,8 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0022_payments and src/schema/payments.ts', () => {
-  const parsed = parseSql(SQL_TEXT);
+  const parsed = parseSql(`${SQL_TEXT}
+${REASON_SHARED_SQL}`);
 
   it('create the same two tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -184,6 +193,20 @@ describe('0022_payments and src/schema/payments.ts', () => {
     expect(SQL_TEXT).toContain('REVOKE UPDATE, DELETE ON "app"."payment_proofs" FROM "bos_app";');
     const columns = getTableConfig(paymentProofs).columns.map((c) => c.name);
     expect(columns.filter((c) => c === 'updated_at' || c === 'version')).toEqual([]);
+  });
+
+  it('0873 adds rejection_reason_shared, false by default, true only for a rejection', () => {
+    expect(REASON_SHARED_SQL).toContain(
+      'ALTER TABLE "app"."payments" ADD COLUMN "rejection_reason_shared" boolean DEFAULT false NOT NULL;',
+    );
+    expect(REASON_SHARED_SQL).toContain(
+      `ALTER TABLE "app"."payments" ADD CONSTRAINT "payments_rejection_reason_shared_check" CHECK (NOT "rejection_reason_shared" OR "status" = 'rejected');`,
+    );
+    const column = getTableConfig(payments).columns.find(
+      (c) => c.name === 'rejection_reason_shared',
+    );
+    expect(column?.notNull).toBe(true);
+    expect(column?.default).toBe(false);
   });
 
   it('audits every table it creates', () => {

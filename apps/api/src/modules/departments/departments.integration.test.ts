@@ -156,17 +156,29 @@ async function auditEventsOf(
   scope: TxScope,
   entityId: string,
 ): Promise<{ action: string; entity_type: string; meta: Record<string, unknown> | null }[]> {
-  const res = await ownerPool.query<{
-    action: string;
-    entity_type: string;
-    meta: Record<string, unknown> | null;
-  }>(
-    `SELECT action, entity_type, meta
-       FROM audit.read_events($1::uuid, $2::uuid, 'departments', $3::text, NULL, NULL, NULL, 200)
-      ORDER BY id ASC`,
-    [scope.tenantId, scope.organizationId, entityId],
-  );
-  return res.rows;
+  // audit.read_events checks bos.tenant_id against its argument for every caller, the owner too (X-T06, R-08).
+  const c = await ownerPool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query("SELECT set_config('bos.tenant_id', $1, true)", [scope.tenantId]);
+    const res = await c.query<{
+      action: string;
+      entity_type: string;
+      meta: Record<string, unknown> | null;
+    }>(
+      `SELECT action, entity_type, meta
+         FROM audit.read_events($1::uuid, $2::uuid, 'departments', $3::text, NULL, NULL, NULL, 200)
+        ORDER BY id ASC`,
+      [scope.tenantId, scope.organizationId, entityId],
+    );
+    await c.query('COMMIT');
+    return res.rows;
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  } finally {
+    c.release();
+  }
 }
 
 async function setDisplayName(
@@ -189,7 +201,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   // Tenant 1 with two legal entities (1A default, 1B second entity).

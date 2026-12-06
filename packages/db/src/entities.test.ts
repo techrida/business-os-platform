@@ -815,11 +815,23 @@ describe('0013 data move on a database that already has rows (K1-U1b)', () => {
     );
     expect(months.rows.length).toBeGreaterThan(0);
     for (const { chain_month } of months.rows) {
-      const v = await pool.query<{ ok: boolean; reason: string | null }>(
-        'SELECT ok, reason FROM audit.verify_chain($1, $2::date)',
-        [tenantId, chain_month],
-      );
-      expect(v.rows).toEqual([{ ok: true, reason: null }]);
+      // audit.verify_chain checks bos.tenant_id against its argument (X-T06, R-08).
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query("SELECT set_config('bos.tenant_id', $1, true)", [tenantId]);
+        const v = await c.query<{ ok: boolean; reason: string | null }>(
+          'SELECT ok, reason FROM audit.verify_chain($1, $2::date)',
+          [tenantId, chain_month],
+        );
+        await c.query('COMMIT');
+        expect(v.rows).toEqual([{ ok: true, reason: null }]);
+      } catch (e) {
+        await c.query('ROLLBACK');
+        throw e;
+      } finally {
+        c.release();
+      }
     }
   });
 

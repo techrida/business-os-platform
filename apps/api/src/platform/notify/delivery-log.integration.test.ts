@@ -196,7 +196,7 @@ beforeAll(async () => {
 
   superPool = new Pool({ connectionString: testDb.adminUrl, max: 2 });
 
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
   db = drizzle({ client: appPool });
 
   home = await makeOrg('home');

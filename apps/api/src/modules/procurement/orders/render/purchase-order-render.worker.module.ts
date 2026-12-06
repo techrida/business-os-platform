@@ -1,4 +1,5 @@
-// Purchase order render worker module (P4 unit P3b): the render sweeper, its processor and its one-minute schedule.
+// Purchase order render worker module (P4 unit P3b): the render sweeper; its jobs run on the shared document
+// render queue (DocumentRenderModule).
 // Imported only by WorkerModule, so the API process never renders. Same shape as QuotationRenderWorkerModule, which
 // explains the DocumentsService wiring (generated-file path only, no download links, authz that refuses everything).
 //
@@ -22,6 +23,10 @@ import {
   DOCS_SCAN_QUEUE,
 } from '../../../../platform/documents/documents.ports';
 import { DocumentsService } from '../../../../platform/documents/documents.service';
+import { TenantRunner } from '../../../../platform/db/tenant-run';
+import { DocumentRenderModule } from '../../../../platform/render/document-render.module';
+import { DocumentRenderRegistry } from '../../../../platform/render/document-render.registry';
+import { gatedPdfRenderer, RENDER_GATE, RenderGate } from '../../../../platform/render/render-gate';
 import { SignedLinks } from '../../../../platform/documents/signed-link';
 import {
   DiskStorageAdapter,
@@ -42,13 +47,11 @@ import {
   PO_RENDER_DOCUMENTS,
   PO_RENDER_LOGOS,
   PO_RENDER_PDF,
-  PO_RENDER_QUEUE,
   PO_RENDER_SETTINGS,
   PO_RENDER_STORE,
   PO_RENDER_TX,
-  PurchaseOrderRenderProcessor,
-  PurchaseOrderRenderScheduler,
   PurchaseOrderRenderSweeper,
+  purchaseOrderRenderHandler,
 } from './purchase-order-render.sweeper';
 import {
   drizzlePoVersionHeadLoader,
@@ -60,7 +63,8 @@ import {
     AuditModule,
     SettingsModule,
     DocumentLogoModule,
-    BullModule.registerQueue({ name: DOCS_SCAN_QUEUE }, { name: PO_RENDER_QUEUE }),
+    DocumentRenderModule,
+    BullModule.registerQueue({ name: DOCS_SCAN_QUEUE }),
   ],
   providers: [
     {
@@ -107,28 +111,32 @@ import {
     },
     {
       provide: PO_RENDER_PDF,
-      inject: [CoreConfig],
-      useFactory: (config: CoreConfig) => {
+      inject: [CoreConfig, RENDER_GATE],
+      useFactory: (config: CoreConfig, gate: RenderGate) => {
         // Required in the worker's production config and defaulted elsewhere, so this is a guard, not a path.
         if (config.GOTENBERG_URL === undefined) throw new Error('GOTENBERG_URL is not set');
-        return new GotenbergClient(config.GOTENBERG_URL, {
-          timeoutMs: config.GOTENBERG_TIMEOUT_MS,
-          maxBytes: config.GOTENBERG_MAX_BYTES,
-        });
+        return gatedPdfRenderer(
+          new GotenbergClient(config.GOTENBERG_URL, {
+            timeoutMs: config.GOTENBERG_TIMEOUT_MS,
+            maxBytes: config.GOTENBERG_MAX_BYTES,
+          }),
+          gate,
+        );
       },
     },
     { provide: PO_RENDER_CLOCK, useValue: () => new Date() },
     { provide: PO_RENDER_LOGOS, useExisting: DocumentLogoResolverFactory },
     { provide: PO_RENDER_AUDIT, useExisting: AuditService },
     PurchaseOrderRenderSweeper,
-    PurchaseOrderRenderProcessor,
-    PurchaseOrderRenderScheduler,
   ],
 })
 export class PurchaseOrderRenderWorkerModule implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly documents: DocumentsService,
+    private readonly registry: DocumentRenderRegistry,
+    private readonly sweeper: PurchaseOrderRenderSweeper,
+    private readonly tenants: TenantRunner,
   ) {}
 
   /** registerOwner throws on a duplicate, so this runs once, when the module starts. */
@@ -136,5 +144,6 @@ export class PurchaseOrderRenderWorkerModule implements OnModuleInit {
     this.documents.registerOwner(
       new PurchaseOrderVersionOwnerPolicy(drizzlePoVersionHeadLoader(this.db)),
     );
+    this.registry.register(purchaseOrderRenderHandler(this.sweeper, this.tenants));
   }
 }

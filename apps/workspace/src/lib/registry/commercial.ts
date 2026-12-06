@@ -94,7 +94,7 @@ export const COMMERCIAL_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layout-template',
     description: 'Wording and blocks of quotations and contracts.',
     permission: 'templates.manage',
-    ready: false,
+    ready: true,
   },
 ];
 export const COMMERCIAL_QUICK_ACTIONS: readonly QuickActionEntry[] = [];

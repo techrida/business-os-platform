@@ -219,13 +219,17 @@ beforeAll(async () => {
     ['bos.correlation_id', 'quotations-test-0001'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    // Role settings are not inherited: the bypass test role (X-T06) needs the same test actor.
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
 
   // bos_owner owns the database, so it may create the trusted btree_gist extension itself.
 
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appBypassUrl, max: 2 });
 });
 
 afterAll(async () => {

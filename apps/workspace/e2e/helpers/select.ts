@@ -21,10 +21,16 @@ export type OptionChoice = string | { index: number } | { label: string | RegExp
 /**
  * The trigger whose label is `label`. The trigger is named by aria-labelledby (the current value
  * and the field label), so `getByLabel` matches the label on its own; a string must match the whole
- * label text.
+ * label text. A trigger given only `aria-label` (a filter-bar control) is still named by React Aria through
+ * aria-labelledby (its value and itself), and `getByLabel` ignores aria-label once aria-labelledby is set, so a
+ * string label also matches that attribute exactly.
  */
 export function selectByLabel(scope: Scope, label: string | RegExp): Locator {
-  return scope.locator(TRIGGER).and(scope.getByLabel(label, { exact: typeof label === 'string' }));
+  if (typeof label !== 'string') return scope.locator(TRIGGER).and(scope.getByLabel(label));
+  const attr = label.replace(/(["\\])/g, '\\$1');
+  return scope
+    .locator(TRIGGER)
+    .and(scope.getByLabel(label, { exact: true }).or(scope.locator(`[aria-label="${attr}"]`)));
 }
 
 /** The trigger of the field submitted as `name`, found through its hidden input. */

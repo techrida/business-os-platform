@@ -14,7 +14,10 @@ import { DocumentsService } from '../../platform/documents/documents.service';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
+import { CommentsModule } from '../comments/comments.module';
+import { CommentsService } from '../comments/comments.service';
 import { LedgerModule } from '../ledger/ledger.module';
+import { InvoiceCommentSubject } from './invoice.comment-subject';
 import {
   INVOICE_APPROVAL_DOCUMENT_TYPES,
   InvoiceApprovalService,
@@ -33,6 +36,7 @@ import { InvoiceRenderNudgeModule } from './render/invoice-render.nudge';
 
 @Module({
   imports: [
+    CommentsModule,
     ApprovalsModule,
     AuditModule,
     DocumentsModule,
@@ -57,6 +61,7 @@ export class InvoicesModule implements OnModuleInit {
     @Inject(DB) private readonly db: Db,
     private readonly documents: DocumentsService,
     private readonly approvals: ApprovalsService,
+    private readonly comments: CommentsService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
@@ -66,5 +71,6 @@ export class InvoicesModule implements OnModuleInit {
     for (const type of INVOICE_APPROVAL_DOCUMENT_TYPES) {
       this.approvals.registerSubject(new InvoiceApprovalSubject(type));
     }
+    this.comments.registerSubject(new InvoiceCommentSubject());
   }
 }

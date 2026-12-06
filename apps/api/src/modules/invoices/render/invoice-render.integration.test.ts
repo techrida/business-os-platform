@@ -89,17 +89,20 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import type { SettingsService } from '../../../platform/settings/settings.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import { InvoiceDocumentService } from './invoice-document.service';
-import { INVOICE_RENDER_ONE_JOB, InvoiceRenderNudge } from './invoice-render.nudge';
+import { InvoiceRenderNudge } from './invoice-render.nudge';
 import {
   drizzleInvoiceRenderStore,
-  InvoiceRenderProcessor,
   InvoiceRenderSweeper,
+  invoiceRenderHandler,
   ORPHAN_AFTER_MS,
   type RenderCandidate,
   type RenderStore,
 } from './invoice-render.sweeper';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { fakeTenantRunner } from '../../../platform/db/test/fake-tenant-runner';
+import { DOCUMENT_RENDER_ONE_JOB } from '../../../platform/render/document-render.constants';
+import { DocumentRenderProcessor } from '../../../platform/render/document-render.processor';
+import { DocumentRenderRegistry } from '../../../platform/render/document-render.registry';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -198,7 +201,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: pool });
 
   gotenbergServer = createServer((req, res) => {
@@ -1257,15 +1260,17 @@ describe('render on commit (S3): the issue enqueues the render, the worker rende
     // One job, enqueued after the commit, named and keyed by the invoice.
     expect(renderQueue.add).toHaveBeenCalledTimes(1);
     const [name, data, opts] = renderQueue.add.mock.calls[0] as [string, unknown, object];
-    expect(name).toBe(INVOICE_RENDER_ONE_JOB);
-    expect(data).toEqual({ ...scope_(scope), id: draft.invoiceId });
+    expect(name).toBe(DOCUMENT_RENDER_ONE_JOB);
+    expect(data).toEqual({ kind: 'invoice', ...scope_(scope), id: draft.invoiceId });
     expect(opts).toMatchObject({
-      jobId: `invoice.render.one-${draft.invoiceId}`,
+      jobId: `document.render.one-${draft.invoiceId}`,
       removeOnComplete: true,
     });
 
     // The worker side: the real processor runs the job it was handed.
-    await new InvoiceRenderProcessor(sweeper, fakeTenantRunner().runner).process({
+    const registry = new DocumentRenderRegistry();
+    registry.register(invoiceRenderHandler(sweeper, fakeTenantRunner().runner));
+    await new DocumentRenderProcessor(registry).process({
       name,
       data,
     } as unknown as Job);
@@ -1282,10 +1287,12 @@ describe('render on commit (S3): the issue enqueues the render, the worker rende
     const scope = await newScope();
     const inv = await seedInvoice(scope);
     const job = {
-      name: INVOICE_RENDER_ONE_JOB,
-      data: { ...scope_(scope), id: inv.invoiceId },
+      name: DOCUMENT_RENDER_ONE_JOB,
+      data: { kind: 'invoice', ...scope_(scope), id: inv.invoiceId },
     } as unknown as Job;
-    const processor = new InvoiceRenderProcessor(sweeper, fakeTenantRunner().runner);
+    const registry = new DocumentRenderRegistry();
+    registry.register(invoiceRenderHandler(sweeper, fakeTenantRunner().runner));
+    const processor = new DocumentRenderProcessor(registry);
     await processor.process(job);
     await processor.process(job);
     expect(gotenberg.requests).toHaveLength(1);

@@ -8,6 +8,8 @@ export {
   type Db,
   type DbHandle,
 } from './client.js';
+// The LISTEN-only connection for code outside this package (R-88, X-C17 live badge).
+export { createListenClient, type ListenClient, type ListenNotification } from './listen-client.js';
 // `migrate(url)` is the name the P0 API interface note promises; runMigrations is the same function.
 export { MIGRATIONS_FOLDER, runMigrations, runMigrations as migrate } from './migrate.js';
 export {
@@ -176,4 +178,5 @@ export * from './schema/report-views.js';
 
 // Webhooks (unit X-S04).
 export * from './schema/webhooks.js';
+export * from './schema/api-clients.js';
 export * from './schema/integrations.js';

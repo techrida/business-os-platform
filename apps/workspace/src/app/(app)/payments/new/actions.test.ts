@@ -119,6 +119,8 @@ describe('recordPaymentAction', () => {
       bankReference: 'NIC-77812',
       tdsWithheld: '0',
       proofDocumentIds: [PROOF_ID, PROOF_2],
+      // The contract's default (C18): the staff form does not name intended invoices.
+      intendedInvoiceIds: [],
     });
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/payments');
   });

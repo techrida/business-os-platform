@@ -223,3 +223,29 @@ test('Q14 cleanup owes the drill volume a wipe only after the first wipe in rest
   assert.ok(wipe !== -1 && owed !== -1);
   assert.ok(owed > wipe, 'a refused first wipe must not leave a wipe for the EXIT trap');
 });
+
+test('Q11 column grants come from the column manifest and are existence-aware', () => {
+  assert.ok(script.includes('SYSTEM_ROLE_SELECT_COLUMNS'), 'reads SYSTEM_ROLE_SELECT_COLUMNS');
+  assert.ok(
+    script
+      .split('\n')
+      .some((line) => line.includes('GRANT SELECT (%s) ON %s') && line.includes('to_regclass(')),
+    'a column grant line guarded by to_regclass(',
+  );
+  assert.ok(script.includes('has_column_privilege('), 'checks the column grants after migration');
+});
+
+test('Q11b a column-granted table loses any table-wide SELECT, in every mode', () => {
+  const lines = script.split('\n');
+  const grant = lines.findIndex((line) => line.includes('GRANT SELECT (%s) ON %s'));
+  assert.ok(
+    lines[grant].indexOf('REVOKE SELECT ON %s FROM bos_system') >= 0 &&
+      lines[grant].indexOf('REVOKE SELECT ON %s FROM bos_system') <
+        lines[grant].indexOf('GRANT SELECT (%s) ON %s'),
+    'the column grant line first revokes a table-wide SELECT left by an older provision',
+  );
+  assert.ok(
+    script.includes('holds a table-wide SELECT'),
+    'the final check refuses a table-wide SELECT on a column-granted table',
+  );
+});

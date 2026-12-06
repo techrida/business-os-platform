@@ -30,7 +30,7 @@ export function MakePrimaryForm({
     panelStart(idempotencyKey),
   );
   return (
-    <form action={action}>
+    <form action={action} noValidate>
       <input type="hidden" name="vendorId" value={vendorId} />
       <input type="hidden" name="contactId" value={contactId} />
       <input type="hidden" name="expectedVersion" value={String(version)} />
