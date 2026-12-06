@@ -46,4 +46,16 @@ describe('inBuilderTx', () => {
     expect(await departmentExists(id)).toBe(true);
     expect(settings).toEqual({ actor: BUILDER_ACTOR_ID, tenant: a.tenantId });
   });
+
+  it('inBuilderTx rolls back when the callback throws', async () => {
+    const a = ctx.tenantA;
+    const id = randomUUID();
+    await expect(
+      inBuilderTx(ctx, a, async (client) => {
+        await client.query(INSERT_DEPARTMENT, [id, a.tenantId, a.organizationId, 'Rolled back']);
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(await departmentExists(id)).toBe(false);
+  });
 });
