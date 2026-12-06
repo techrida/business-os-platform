@@ -77,7 +77,10 @@ describe('Platform registry (X-P10)', () => {
         order: 30,
       },
     ]);
-    expect(PLATFORM_SETTINGS.filter((s) => s.ready).map((s) => s.id)).toEqual(['audit-log', 'cost-centres']);
+    expect(PLATFORM_SETTINGS.filter((s) => s.ready).map((s) => s.id)).toEqual([
+      'audit-log',
+      'cost-centres',
+    ]);
   });
 
   it('adds no sidebar entry, tab or quick action yet', () => {

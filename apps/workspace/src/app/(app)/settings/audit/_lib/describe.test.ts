@@ -15,9 +15,9 @@ describe('audit wording', () => {
         after: { key: 'tax.vat_rate', version: 3 },
       }),
     ).toBe('Setting tax.vat_rate (version 3)');
-    expect(auditSummary({ entityType: 'settings', before: null, after: { key: 'tax.vat_rate' } })).toBe(
-      'Setting tax.vat_rate',
-    );
+    expect(
+      auditSummary({ entityType: 'settings', before: null, after: { key: 'tax.vat_rate' } }),
+    ).toBe('Setting tax.vat_rate');
   });
 
   it('summary says created, deleted or which fields changed', () => {
@@ -27,7 +27,10 @@ describe('audit wording', () => {
     expect(summary({ a: 1 }, null)).toBe('Deleted');
     expect(summary({ a: 1, b: 2, c: 3 }, { a: 1, b: 5, d: 4 })).toBe('Changed: b, c, d');
     expect(
-      summary({ a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }, { a: 2, b: 2, c: 2, d: 2, e: 2, f: 2, g: 2 }),
+      summary(
+        { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 },
+        { a: 2, b: 2, c: 2, d: 2, e: 2, f: 2, g: 2 },
+      ),
     ).toBe('Changed: a, b, c, d, e and 2 more');
     expect(summary({ a: 1 }, { a: 1 })).toBe('No field changed');
     expect(summary(1, 2)).toBe('-');

@@ -15,7 +15,11 @@ test('audit log: a Founder sees who approved a memo', async ({ browser, baseURL 
   const sales = await signInAs(browser, app, 'sales');
   let requestId: string;
   try {
-    await createDraftMemo(sales.page, { title: subject, recommenders: [], approver: 'Dev Founder' });
+    await createDraftMemo(sales.page, {
+      title: subject,
+      recommenders: [],
+      approver: 'Dev Founder',
+    });
     requestId = await submitMemo(sales.page);
   } finally {
     await sales.context.close();

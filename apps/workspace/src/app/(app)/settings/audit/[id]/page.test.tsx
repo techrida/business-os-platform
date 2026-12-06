@@ -72,7 +72,11 @@ const text = (html: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getSession.mockResolvedValue({ accessToken: 't', orgKind: 'staff', roles: ['founder'] } as Session);
+  getSession.mockResolvedValue({
+    accessToken: 't',
+    orgKind: 'staff',
+    roles: ['founder'],
+  } as Session);
   getMe.mockResolvedValue({ permissions: [{ permission: 'audit.read', scope: 'all' }] });
 });
 

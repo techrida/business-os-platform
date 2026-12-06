@@ -132,7 +132,13 @@ export function AuditFilters({
     <FilterBar>
       <Day name="from" label="Date range from" value={from} max={to} />
       <Day name="to" label="Date range to" value={to} min={from} />
-      <Choice name="actorId" label="Person" allLabel="All people" value={actorId} options={people} />
+      <Choice
+        name="actorId"
+        label="Person"
+        allLabel="All people"
+        value={actorId}
+        options={people}
+      />
       <Choice
         name="action"
         label="Action"

@@ -75,11 +75,7 @@ function recordTypesOf(rows: readonly AuditEventDto[], selected: string | undefi
   return [...types].sort();
 }
 
-export default async function AuditLogPage({
-  searchParams,
-}: {
-  searchParams: Promise<RawParams>;
-}) {
+export default async function AuditLogPage({ searchParams }: { searchParams: Promise<RawParams> }) {
   const params = await searchParams;
   const filters = readAuditFilters(params);
   const session = await requireSection('audit-log', hrefWith(AUDIT_PATH, params, {}));
@@ -185,7 +181,10 @@ export default async function AuditLogPage({
                 </Th>
                 <Td>
                   <Link
-                    href={hrefWith(AUDIT_PATH, params, { actorId: event.actorId, cursor: undefined })}
+                    href={hrefWith(AUDIT_PATH, params, {
+                      actorId: event.actorId,
+                      cursor: undefined,
+                    })}
                   >
                     {auditActorLabel(event)}
                   </Link>

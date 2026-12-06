@@ -46,7 +46,8 @@ async function call<S extends z.ZodType>(
 ): Promise<z.infer<S>> {
   const answer = res ?? (await apiFetch(session, path, { method: 'GET' }));
   const body = await readBody(answer);
-  if (!answer.ok) throw new ApiError(answer.status, `GET ${path} failed with ${answer.status}`, body);
+  if (!answer.ok)
+    throw new ApiError(answer.status, `GET ${path} failed with ${answer.status}`, body);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new ApiError(502, `GET ${path} returned an invalid body`, parsed.error.issues);
@@ -65,7 +66,10 @@ const LIST_FILTER_KEYS = [
 ] as const;
 
 /** One page, newest first. `nextCursor` may be set while `items` is empty: follow it. */
-export function listAuditEvents(session: Session, filters: AuditListFilters): Promise<AuditPageDto> {
+export function listAuditEvents(
+  session: Session,
+  filters: AuditListFilters,
+): Promise<AuditPageDto> {
   const params = new URLSearchParams({ order: 'desc', limit: String(filters.limit) });
   for (const key of LIST_FILTER_KEYS) {
     const value = filters[key];
@@ -100,7 +104,11 @@ export async function exportAuditCsv(
     body: JSON.stringify(request),
   });
   if (!res.ok) {
-    throw new ApiError(res.status, `POST /v1/audit/exports failed with ${res.status}`, await readBody(res));
+    throw new ApiError(
+      res.status,
+      `POST /v1/audit/exports failed with ${res.status}`,
+      await readBody(res),
+    );
   }
   return res;
 }

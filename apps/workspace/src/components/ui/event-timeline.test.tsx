@@ -20,7 +20,13 @@ describe('EventTimeline', () => {
             title: 'Approved',
             tone: 'done',
           },
-          { key: 'a', at: '2026-11-19T04:00:00.000Z', actor: null, title: 'Submitted', href: '/memos/1' },
+          {
+            key: 'a',
+            at: '2026-11-19T04:00:00.000Z',
+            actor: null,
+            title: 'Submitted',
+            href: '/memos/1',
+          },
         ]}
       />,
     );

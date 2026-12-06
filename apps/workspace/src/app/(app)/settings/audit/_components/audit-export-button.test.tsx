@@ -46,7 +46,10 @@ describe('AuditExportButton', () => {
     );
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls[0]?.[0]).toBe(HREF);
-    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      credentials: 'same-origin',
+    });
     expect(URL.createObjectURL).toHaveBeenCalledOnce();
     expect(toast.error).not.toHaveBeenCalled();
   });

@@ -43,7 +43,8 @@ export function auditSummary({
       .sort()
       .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
     if (keys.length === 0) return 'No field changed';
-    const more = keys.length > SUMMARY_KEYS_SHOWN ? ` and ${keys.length - SUMMARY_KEYS_SHOWN} more` : '';
+    const more =
+      keys.length > SUMMARY_KEYS_SHOWN ? ` and ${keys.length - SUMMARY_KEYS_SHOWN} more` : '';
     return `Changed: ${keys.slice(0, SUMMARY_KEYS_SHOWN).join(', ')}${more}`;
   }
   return '-';

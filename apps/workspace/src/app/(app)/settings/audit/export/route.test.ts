@@ -33,7 +33,11 @@ const exportRequest = (query = '', origin = 'https://app.test') =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  routeSession.mockResolvedValue({ accessToken: 't', orgKind: 'staff', roles: [] } as unknown as Session);
+  routeSession.mockResolvedValue({
+    accessToken: 't',
+    orgKind: 'staff',
+    roles: [],
+  } as unknown as Session);
   grants.list = ['audit.export'];
 });
 

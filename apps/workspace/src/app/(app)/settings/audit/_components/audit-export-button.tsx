@@ -40,7 +40,11 @@ export function AuditExportButton({ href }: { href: string }): React.JSX.Element
     try {
       let response: Response;
       try {
-        response = await fetch(href, { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+        response = await fetch(href, {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
       } catch {
         toast.error(NETWORK_MESSAGE, { id: 'audit-export' });
         return;
@@ -59,7 +63,10 @@ export function AuditExportButton({ href }: { href: string }): React.JSX.Element
         toast.error(NETWORK_MESSAGE, { id: 'audit-export' });
         return;
       }
-      save(blob, filenameFromDisposition(response.headers.get('content-disposition')) ?? 'audit-log.csv');
+      save(
+        blob,
+        filenameFromDisposition(response.headers.get('content-disposition')) ?? 'audit-log.csv',
+      );
       if (response.headers.get('x-bos-export-truncated') === 'true') {
         toast.warning(EXPORT_TRUNCATED_MESSAGE, { id: 'audit-export-truncated' });
       }
