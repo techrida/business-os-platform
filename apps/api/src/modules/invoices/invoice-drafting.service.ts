@@ -179,8 +179,13 @@ export async function assertCatalogItemsExist(
   scope: TxScope,
   lines: readonly { catalogItemId: string | null }[],
 ): Promise<void> {
+  // Lower-cased: the contract takes a uuid in either case, and Postgres matches both spellings to one row.
   const itemIds = [
-    ...new Set(lines.map((l) => l.catalogItemId).filter((id): id is string => id !== null)),
+    ...new Set(
+      lines
+        .map((l) => l.catalogItemId?.toLowerCase() ?? null)
+        .filter((id): id is string => id !== null),
+    ),
   ];
   if (itemIds.length === 0) return;
   const found = await tx
