@@ -6,12 +6,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthzService } from '../../../platform/authz/authz.service';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db } from '../../../platform/db/db.module';
-import type { TxScope } from '../../../platform/db/tx';
 import type { AuditService } from '../../../platform/audit/audit.service';
 import { WithholdingCodesService } from './withholding-codes.service';
 
 const state = vi.hoisted(() => ({ principal: {} as Principal }));
 vi.mock('../../../platform/authz/principal', () => ({ principal: () => state.principal }));
+// The read runs inside withTx; here the transaction is the mocked db itself.
+vi.mock('../../../platform/db/tx', () => ({
+  READ_ONLY: { audit: 'lazy' },
+  withTx: (db: unknown, _scope: unknown, _actor: unknown, fn: (tx: unknown) => unknown) => fn(db),
+}));
 
 const rows = [
   {
@@ -32,7 +36,7 @@ const service = () =>
     { select } as unknown as Db,
     {
       current: () => ({
-        scope: { tenantId: 'tenant-a', organizationId: 'entity-a' } as TxScope,
+        scope: { tenantId: 'tenant-a', organizationId: 'entity-a' },
         actor: { kind: 'user', id: 'user-a' } as never,
         principal: state.principal,
       }),

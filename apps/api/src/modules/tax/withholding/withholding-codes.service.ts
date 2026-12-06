@@ -81,25 +81,33 @@ export class WithholdingCodesService {
     }
     this.assertAnyOf(WITHHOLDING_CODE_READERS);
     const day = this.today();
-    return this.db
-      .select({
-        id: withholdingCodes.id,
-        code: withholdingCodes.code,
-        name: withholdingCodes.name,
-        rateBp: withholdingCodes.rateBp,
-        effectiveFrom: withholdingCodes.effectiveFrom,
-        effectiveTo: withholdingCodes.effectiveTo,
-      })
-      .from(withholdingCodes)
-      .where(
-        and(
-          eq(withholdingCodes.tenantId, this.caller.current().scope.tenantId),
-          inArray(withholdingCodes.appliesTo, ['payable', 'both']),
-          lte(withholdingCodes.effectiveFrom, day),
-          or(isNull(withholdingCodes.effectiveTo), gt(withholdingCodes.effectiveTo, day)),
-        ),
-      )
-      .orderBy(asc(withholdingCodes.code));
+    const { scope, actor } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) =>
+        await tx
+          .select({
+            id: withholdingCodes.id,
+            code: withholdingCodes.code,
+            name: withholdingCodes.name,
+            rateBp: withholdingCodes.rateBp,
+            effectiveFrom: withholdingCodes.effectiveFrom,
+            effectiveTo: withholdingCodes.effectiveTo,
+          })
+          .from(withholdingCodes)
+          .where(
+            and(
+              eq(withholdingCodes.tenantId, scope.tenantId),
+              inArray(withholdingCodes.appliesTo, ['payable', 'both']),
+              lte(withholdingCodes.effectiveFrom, day),
+              or(isNull(withholdingCodes.effectiveTo), gt(withholdingCodes.effectiveTo, day)),
+            ),
+          )
+          .orderBy(asc(withholdingCodes.code)),
+      READ_ONLY,
+    );
   }
 
   /** Every period of the tenant, by code then start date, with its example and in-use flags. */
@@ -318,8 +326,10 @@ async function lockRow(
     .from(withholdingCodes)
     .where(and(eq(withholdingCodes.tenantId, tenantId), eq(withholdingCodes.id, id)))
     .for('update');
-  if (!row) throw new NotFoundException({ code: 'not_found', message: 'Withholding code not found' });
-  if (row.version !== expectedVersion) throw new ConflictException({ code: 'conflict', message: STALE });
+  if (!row)
+    throw new NotFoundException({ code: 'not_found', message: 'Withholding code not found' });
+  if (row.version !== expectedVersion)
+    throw new ConflictException({ code: 'conflict', message: STALE });
   return row;
 }
 

@@ -32,9 +32,9 @@ describe('withholding code and TDS register contracts (F20)', () => {
 
   it('refuses an empty change and an unknown field', () => {
     expect(UpdateWithholdingCodeBodySchema.safeParse({ expectedVersion: 1 }).success).toBe(false);
-    expect(UpdateWithholdingCodeBodySchema.safeParse({ expectedVersion: 1, code: 'X' }).success).toBe(
-      false,
-    );
+    expect(
+      UpdateWithholdingCodeBodySchema.safeParse({ expectedVersion: 1, code: 'X' }).success,
+    ).toBe(false);
     expect(
       UpdateWithholdingCodeBodySchema.safeParse({ expectedVersion: 1, rateBp: 150 }).success,
     ).toBe(true);

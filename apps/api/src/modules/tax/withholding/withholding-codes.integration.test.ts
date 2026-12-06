@@ -155,11 +155,7 @@ describe('withholding code editor', () => {
     const created = await service.create(body('W10-SVC'), randomUUID());
     await service.retire(created.id, { expectedVersion: 1 }, randomUUID());
     await expect(
-      service.update(
-        created.id,
-        { expectedVersion: 2, effectiveFrom: '2026-11-10' },
-        randomUUID(),
-      ),
+      service.update(created.id, { expectedVersion: 2, effectiveFrom: '2026-11-10' }, randomUUID()),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 

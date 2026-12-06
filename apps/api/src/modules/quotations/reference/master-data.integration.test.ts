@@ -307,10 +307,15 @@ describe('cancelling a scheduled tax change (R-44)', () => {
     const after = code(res.body);
     expect(after.periods.map((p) => [p.rate, p.effectiveTo])).toEqual([['13', null]]);
     expect(after.endsOn).toBeNull();
-    const events = await new AuditService(h.db).list(h.scopeA, { entityId: scheduled.id, limit: 10 });
+    const events = await new AuditService(h.db).list(h.scopeA, {
+      entityId: scheduled.id,
+      limit: 10,
+    });
     expect(events.map((e) => e.action)).toContain('tax_code.change_cancelled');
 
-    const again = await request(baseUrl).post('/v1/admin/tax-codes/K2VAT/changes/cancel').send(body);
+    const again = await request(baseUrl)
+      .post('/v1/admin/tax-codes/K2VAT/changes/cancel')
+      .send(body);
     expect(again.status).toBe(409);
     const unchanged = z
       .array(AdminTaxCodeSchema)

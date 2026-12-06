@@ -37,7 +37,7 @@
     "apps/api/src/modules/quotations/drafting/drafting.service.ts": 1,
     "apps/api/src/modules/quotations/preview/quotation-preview.service.ts": 1,
     "apps/api/src/modules/quotations/reference/master-data.service.ts": 7,
-    "apps/api/src/modules/quotations/reference/reference.service.ts": 6,
+    "apps/api/src/modules/quotations/reference/reference.service.ts": 5,
     "apps/api/src/modules/test-memo/test-memo.service.ts": 4,
     "apps/api/src/modules/timesheets/cost-rates.service.ts": 3,
     "apps/api/src/modules/timesheets/timesheet-entries.service.ts": 5,

@@ -184,7 +184,8 @@ export function planTaxCodeChangeCancel(
     );
   }
   const previous = periods.find((p) => p.effectiveTo === latest.effectiveFrom);
-  if (previous === undefined) return refuse(409, 'This tax code has no earlier rate to go back to.');
+  if (previous === undefined)
+    return refuse(409, 'This tax code has no earlier rate to go back to.');
   return {
     ok: true,
     remove: { id: latest.id, version: latest.version },

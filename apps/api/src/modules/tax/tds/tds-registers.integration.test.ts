@@ -6,7 +6,12 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import type { RoleKey } from '@bos/contracts';
-import { createExpenseAccount, createParty, createStaffUser, createTenantWithEntity } from '@bos/db';
+import {
+  createExpenseAccount,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';

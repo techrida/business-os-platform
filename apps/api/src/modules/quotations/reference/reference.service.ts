@@ -9,13 +9,7 @@
 // - "retired options stay retired": an inactive payment term is not offered (a saved quote keeps its FK).
 import { formatHsCode, type SalesLineOptions } from '@bos/contracts';
 import type { PaymentTerm, Permission, TaxCode } from '@bos/contracts';
-import {
-  salesLineTitles,
-  salesLineDefaults,
-  salesUnits,
-  hsCodes,
-  paymentTerms,
-} from '@bos/db';
+import { salesLineTitles, salesLineDefaults, salesUnits, hsCodes, paymentTerms } from '@bos/db';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq } from 'drizzle-orm';
 

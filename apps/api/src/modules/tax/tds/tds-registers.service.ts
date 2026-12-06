@@ -61,7 +61,9 @@ export class TdsRegistersService {
     const { scope, actor } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
       const rows =
-        register === 'deducted' ? await deducted(tx, scope, query) : await withheld(tx, scope, query);
+        register === 'deducted'
+          ? await deducted(tx, scope, query)
+          : await withheld(tx, scope, query);
       const totalBaseNpr = sum(rows.map((row) => row.baseNpr)).toFixed(2);
       const totalTdsNpr = sum(rows.map((row) => row.tdsNpr)).toFixed(2);
       const [example] = await tx
