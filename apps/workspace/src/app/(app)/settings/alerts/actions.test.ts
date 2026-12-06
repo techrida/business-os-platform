@@ -54,7 +54,11 @@ const everyRule = ALERT_RULES.map((rule): [string, string] => ['on', rule]);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getSession.mockResolvedValue({ accessToken: 't', orgKind: 'staff', roles: ['founder'] } as Session);
+  getSession.mockResolvedValue({
+    accessToken: 't',
+    orgKind: 'staff',
+    roles: ['founder'],
+  } as Session);
   getMe.mockResolvedValue({ permissions: [{ permission: 'admin.alerts.write', scope: 'all' }] });
   api.updateAlertSettings.mockResolvedValue({});
 });

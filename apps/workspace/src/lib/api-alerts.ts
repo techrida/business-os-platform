@@ -35,7 +35,8 @@ async function call<S extends z.ZodType>(
   } catch {
     answer = text;
   }
-  if (!res.ok) throw new ApiError(res.status, `${method} ${path} failed with ${res.status}`, answer);
+  if (!res.ok)
+    throw new ApiError(res.status, `${method} ${path} failed with ${res.status}`, answer);
   const parsed = schema.safeParse(answer);
   if (!parsed.success) {
     throw new ApiError(502, `${method} ${path} returned an invalid body`, parsed.error.issues);

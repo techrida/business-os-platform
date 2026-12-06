@@ -30,7 +30,9 @@ test('a founder saves a webhook, presses Send test alert, and removes the webhoo
       await page.getByRole('checkbox', { name: 'Backups are late' }).uncheck();
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByText('Alert settings saved.').first()).toBeVisible();
-      await expect(page.getByText('A webhook is saved. Enter a new one to replace it.')).toBeVisible();
+      await expect(
+        page.getByText('A webhook is saved. Enter a new one to replace it.'),
+      ).toBeVisible();
       await expect(page.getByLabel('Discord webhook')).toHaveValue('');
       await expect(page.getByLabel('Bot name')).toHaveValue('QA bot');
     });

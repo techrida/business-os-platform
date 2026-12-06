@@ -132,7 +132,9 @@ describe('saving a sealed webhook', () => {
 
     const { value } = await stored(scope, 'alerts.discord_webhook');
     expect(value).not.toContain('secret-token');
-    expect(testCipher.decrypt(Buffer.from(value, 'base64'), 'alerts.discord_webhook')).toBe(WEBHOOK);
+    expect(testCipher.decrypt(Buffer.from(value, 'base64'), 'alerts.discord_webhook')).toBe(
+      WEBHOOK,
+    );
 
     const { rows } = await ownerPool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM audit.audit_events e WHERE e::text LIKE '%secret-token%'`,
@@ -175,11 +177,19 @@ describe('refused alert settings', () => {
     const scope = await newTenant();
     const { service, guard } = build();
     guard.mockRejectedValue(
-      new OutboundUrlRefusedError('outbound URL refused: the host resolves to a non-public address'),
+      new OutboundUrlRefusedError(
+        'outbound URL refused: the host resolves to a non-public address',
+      ),
     );
-    const error: unknown = await service.updateSettings(scope, actor, body).catch((e: unknown) => e);
+    const error: unknown = await service
+      .updateSettings(scope, actor, body)
+      .catch((e: unknown) => e);
     expect(error).toMatchObject({ status, message });
-    for (const key of ['alerts.discord_webhook', 'alerts.bot_name', 'alerts.muted_rules'] as const) {
+    for (const key of [
+      'alerts.discord_webhook',
+      'alerts.bot_name',
+      'alerts.muted_rules',
+    ] as const) {
       expect((await stored(scope, key)).version).toBeNull();
     }
   });
@@ -343,10 +353,12 @@ describe('the bot picture', () => {
     await expect(service.sendTest(scope, actor)).resolves.toEqual({ ok: true, error: null });
     expect(postedBody(post).avatar_url).toBe('https://cdn.example/bot.png');
 
-    await expect(service.updateSettings(scope, actor, { botAvatarUrl: '' })).resolves.toMatchObject({
-      botAvatarUrl: '',
-      botAvatarShown: null,
-    });
+    await expect(service.updateSettings(scope, actor, { botAvatarUrl: '' })).resolves.toMatchObject(
+      {
+        botAvatarUrl: '',
+        botAvatarShown: null,
+      },
+    );
 
     const error: unknown = await service
       .updateSettings(scope, actor, { botAvatarUrl: 'http://cdn.example/bot.png' })

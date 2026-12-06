@@ -69,7 +69,11 @@ function checkbox(html: string, value: string): string {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getSession.mockResolvedValue({ accessToken: 't', orgKind: 'staff', roles: ['founder'] } as Session);
+  getSession.mockResolvedValue({
+    accessToken: 't',
+    orgKind: 'staff',
+    roles: ['founder'],
+  } as Session);
   getMe.mockResolvedValue({ permissions: [{ permission: 'admin.alerts.write', scope: 'all' }] });
   api.getAlertSettings.mockResolvedValue(defaults);
 });
@@ -105,7 +109,9 @@ describe('the alerts page', () => {
   it('a failed read shows the error, never the form', async () => {
     api.getAlertSettings.mockRejectedValue(new ApiError(500, 'x', undefined));
     const html = await render();
-    expect(text(html)).toContain('The platform API did not answer as expected. Try again in a moment.');
+    expect(text(html)).toContain(
+      'The platform API did not answer as expected. Try again in a moment.',
+    );
     expect(text(html)).not.toContain('Discord webhook');
   });
 

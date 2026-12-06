@@ -28,18 +28,26 @@ import { OutboundUrlRefusedError } from '../net/outbound-url.guard';
 import { SettingsService } from '../settings/settings.service';
 import { readSettingAt, settingScope } from '../settings/tenant-wide-settings';
 import { type AlertsIdentity, readAlertsIdentity } from './alerts-identity';
-import { DISCORD_OUTBOUND, type DiscordOutbound, DiscordSender, DiscordSendError } from './discord.sender';
+import {
+  DISCORD_OUTBOUND,
+  type DiscordOutbound,
+  DiscordSender,
+  DiscordSendError,
+} from './discord.sender';
 
 export const ALERTS_WEBHOOK_FORMAT =
   'Enter the full Discord webhook address. It starts with https:// and has at most 1000 characters.';
 export const ALERTS_WEBHOOK_NOT_PUBLIC =
   'This webhook address cannot be used: it must lead to a public server over https.';
-export const ALERTS_NO_KEYRING = 'This server cannot store the webhook: field encryption is not set up.';
+export const ALERTS_NO_KEYRING =
+  'This server cannot store the webhook: field encryption is not set up.';
 export const ALERTS_MAIN_COMPANY = 'Change this setting while working in the main company.';
-export const ALERTS_TEST_NO_WEBHOOK = 'No webhook is saved here or set on the server. Save one first.';
+export const ALERTS_TEST_NO_WEBHOOK =
+  'No webhook is saved here or set on the server. Save one first.';
 export const ALERTS_AVATAR_FORMAT =
   'Enter the full https:// address of a picture, or leave it empty to use the organisation logo.';
-export const ALERTS_TEST_CANNOT_OPEN = 'The saved webhook cannot be opened. Enter it again and save.';
+export const ALERTS_TEST_CANNOT_OPEN =
+  'The saved webhook cannot be opened. Enter it again and save.';
 export const ALERTS_TEST_NOT_PUBLIC =
   'The saved webhook address does not lead to a public server over https. Enter another one.';
 export const ALERTS_TEST_UNREACHABLE = 'Discord could not be reached. Try again in a moment.';
@@ -213,7 +221,10 @@ export class AlertSettingsService {
       } catch (caught) {
         if (caught instanceof OutboundUrlRefusedError) {
           error = ALERTS_TEST_NOT_PUBLIC;
-        } else if (caught instanceof DiscordSendError && caught.message.startsWith(DISCORD_ANSWERED)) {
+        } else if (
+          caught instanceof DiscordSendError &&
+          caught.message.startsWith(DISCORD_ANSWERED)
+        ) {
           error = `${caught.message}.`;
         } else {
           error = ALERTS_TEST_UNREACHABLE;

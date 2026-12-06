@@ -16,7 +16,8 @@ export const TEST_LABEL = 'Send test alert';
 export const TEST_SENT = 'Test alert sent.';
 export const TEST_FAILED_TITLE = 'Test alert not sent';
 export const TEST_PANEL_TITLE = 'Test alert';
-export const TEST_PANEL_TEXT = 'Sends one message to the saved webhook, so you can see that alerts arrive.';
+export const TEST_PANEL_TEXT =
+  'Sends one message to the saved webhook, so you can see that alerts arrive.';
 export const TEST_NEEDS_WEBHOOK = 'Save a webhook first, then send a test alert.';
 export const WEBHOOK_FORMAT =
   'Enter the full Discord webhook address. It starts with https:// and has at most 1000 characters.';
@@ -32,7 +33,8 @@ export const DESTINATION_ENVIRONMENT =
   'The webhook set on the server (BOS_ALERTS_DISCORD_WEBHOOK_URL). A webhook saved here replaces it.';
 export const DESTINATION_NONE = 'Nowhere yet. Save a webhook to receive alerts.';
 export const AVATAR_LABEL = 'Bot picture';
-export const AVATAR_HINT = 'The public web address of a picture. Leave empty to use the organisation logo.';
+export const AVATAR_HINT =
+  'The public web address of a picture. Leave empty to use the organisation logo.';
 export const AVATAR_FORMAT = 'Enter the full https:// address of a picture, or leave it empty.';
 export function botNameShownHint(name: string): string {
   return `Discord shows: ${name}`;
