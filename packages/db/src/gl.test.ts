@@ -17,34 +17,39 @@
 //
 // Setup mirrors company-accounts-schema.test.ts: migrate as bos_owner, write as bos_app with the tenant and acting
 // entity set per transaction like withTx (the tenant policy refuses a write without bos.tenant_id).
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from "node:crypto";
 
-import { Pool, type PoolClient } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Pool, type PoolClient } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { checkAudit } from './check-audit.js';
-import { checkRls, describeRlsViolations } from './check-rls.js';
-import { checkTenancy, describeViolations } from './check-tenancy.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
-import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
+import { checkAudit } from "./check-audit.js";
+import { checkRls, describeRlsViolations } from "./check-rls.js";
+import { checkTenancy, describeViolations } from "./check-tenancy.js";
+import { createStaffUser, createTenantWithEntity } from "./testing/fixtures.js";
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from "./testing/test-database.js";
 
 const GL_TABLES = [
-  'gl_accounts',
-  'gl_account_roles',
-  'gl_account_links',
-  'journals',
-  'journal_lines',
+  "gl_accounts",
+  "gl_account_roles",
+  "gl_account_links",
+  "journals",
+  "journal_lines",
 ] as const;
 
-const DATE = '2026-11-09';
-const DENIED = { code: '42501' };
-const check = (constraint: string) => ({ code: '23514', constraint });
-const fk = (constraint: string) => ({ code: '23503', constraint });
-const dup = (constraint: string) => ({ code: '23505', constraint });
+const DATE = "2026-11-09";
+const DENIED = { code: "42501" };
+const check = (constraint: string) => ({ code: "23514", constraint });
+const fk = (constraint: string) => ({ code: "23503", constraint });
+const dup = (constraint: string) => ({ code: "23505", constraint });
 
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
+/** A bos_app connection that only reads pg_stat_activity, so it never waits behind the writers it watches. */
+let watcher: Pool;
 
 interface Scope {
   tenantId: string;
@@ -85,38 +90,42 @@ interface LineInput {
 const dr = (accountId: string, amount: string): LineInput => ({
   accountId,
   debit: amount,
-  credit: '0',
+  credit: "0",
 });
 const cr = (accountId: string, amount: string): LineInput => ({
   accountId,
-  debit: '0',
+  debit: "0",
   credit: amount,
 });
 
 /** Sets the actor, tenant and acting entity for the open transaction on `c` (like withTx). */
 async function setScope(c: PoolClient, scope: Scope): Promise<void> {
   for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:gl-test'],
-    ['bos.correlation_id', `gl-test:${randomUUID()}`],
-    ['bos.tenant_id', scope.tenantId],
-    ['bos.organization_id', scope.organizationId],
+    ["bos.actor_kind", "system"],
+    ["bos.actor_id", "system:gl-test"],
+    ["bos.correlation_id", `gl-test:${randomUUID()}`],
+    ["bos.tenant_id", scope.tenantId],
+    ["bos.organization_id", scope.organizationId],
   ]) {
-    await c.query('SELECT set_config($1, $2, true)', [key, value]);
+    await c.query("SELECT set_config($1, $2, true)", [key, value]);
   }
 }
 
 /** Runs fn in one transaction on `pool`, with the actor, tenant and acting entity set (like withTx). */
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+async function inTx<T>(
+  pool: Pool,
+  scope: Scope,
+  fn: (c: PoolClient) => Promise<T>,
+): Promise<T> {
   const c = await pool.connect();
   try {
-    await c.query('BEGIN');
+    await c.query("BEGIN");
     await setScope(c, scope);
     const result = await fn(c);
-    await c.query('COMMIT');
+    await c.query("COMMIT");
     return result;
   } catch (error) {
-    await c.query('ROLLBACK');
+    await c.query("ROLLBACK");
     throw error;
   } finally {
     c.release();
@@ -125,7 +134,7 @@ async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<
 
 function firstId(result: { rows: { id: string }[] }): string {
   const id = result.rows[0]?.id;
-  if (id === undefined) throw new Error('no row returned');
+  if (id === undefined) throw new Error("no row returned");
   return id;
 }
 
@@ -145,17 +154,20 @@ async function insertEntity(tenantId: string): Promise<string> {
   return id;
 }
 
-async function insertAccount(scope: Scope, input: Partial<AccountInput> = {}): Promise<string> {
+async function insertAccount(
+  scope: Scope,
+  input: Partial<AccountInput> = {},
+): Promise<string> {
   const a: AccountInput = {
     code: `A-${randomUUID().slice(0, 8)}`,
-    type: 'asset',
-    normalSide: 'debit',
-    effectiveFrom: '2026-07-17',
+    type: "asset",
+    normalSide: "debit",
+    effectiveFrom: "2026-07-17",
     effectiveTo: null,
     isPostable: true,
     isControl: false,
     parentId: null,
-    status: 'active',
+    status: "active",
     ...input,
   };
   return inTx(app, scope, async (c) =>
@@ -200,14 +212,14 @@ async function insertJournal(
   input: Partial<JournalInput> = {},
 ): Promise<string> {
   const j: JournalInput = {
-    type: 'system',
+    type: "system",
     date: DATE,
     generation: 1,
     revision: 1,
     eventId: null,
     fiscalPeriodId: null,
     reversesJournalId: null,
-    total: '100.00',
+    total: "100.00",
     ...input,
   };
   const eventId = j.eventId ?? (await insertEvent(c, scope));
@@ -217,7 +229,7 @@ async function insertJournal(
       WHERE tenant_id = $1 AND organization_id = $2 AND id = $3`,
     [scope.tenantId, scope.organizationId, eventId],
   );
-  const sourceType = event.rows[0]?.source_type ?? 'tax_invoice';
+  const sourceType = event.rows[0]?.source_type ?? "tax_invoice";
   const sourceId = event.rows[0]?.source_id ?? randomUUID();
   return firstId(
     await c.query<{ id: string }>(
@@ -276,7 +288,10 @@ async function post(
   lines: LineInput[],
   input: Partial<JournalInput> = {},
 ): Promise<string> {
-  const header = { date: input.date ?? DATE, generation: input.generation ?? 1 };
+  const header = {
+    date: input.date ?? DATE,
+    generation: input.generation ?? 1,
+  };
   return inTx(app, scope, async (c) => {
     const journal = await insertJournal(c, scope, input);
     for (const [i, line] of lines.entries()) {
@@ -289,16 +304,47 @@ async function post(
 /** A fresh tenant with two plain accounts `a` and `b`. */
 async function twoAccounts(): Promise<{ scope: Scope; a: string; b: string }> {
   const scope = await newScope();
-  return { scope, a: await insertAccount(scope), b: await insertAccount(scope) };
+  return {
+    scope,
+    a: await insertAccount(scope),
+    b: await insertAccount(scope),
+  };
+}
+
+/** An open transaction on its own connection, for interleaving two writers. The caller ends it. */
+async function openTx(scope: Scope): Promise<PoolClient> {
+  const c = await app.connect();
+  await c.query("BEGIN");
+  await setScope(c, scope);
+  return c;
+}
+
+/** Resolves once a bos_app session waits on a lock inside a statement that starts with `prefix`. */
+async function waitUntilBlocked(prefix: string): Promise<void> {
+  for (let i = 0; i < 400; i += 1) {
+    const { rows } = await watcher.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE usename = current_user AND wait_event_type = 'Lock' AND query LIKE $1`,
+      [`${prefix}%`],
+    );
+    if ((rows[0]?.n ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`no session is blocked on: ${prefix}`);
 }
 
 /** A fresh tenant whose period Shrawan 2083 (2026-07-17 to 2026-08-16) is hard-closed and Bhadra 2083 is open, with
  * books in `state`. */
 async function closedPeriod(
-  state: 'live' | 'trial',
+  state: "live" | "trial",
 ): Promise<{ scope: Scope; fiscalPeriodId: string; openPeriodId: string }> {
-  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(app);
-  const { userId } = await createStaffUser(app, { tenantId, organizationId, idpOrgId });
+  const { tenantId, organizationId, idpOrgId } =
+    await createTenantWithEntity(app);
+  const { userId } = await createStaffUser(app, {
+    tenantId,
+    organizationId,
+    idpOrgId,
+  });
   const scope = { tenantId, organizationId };
   const ids = await inTx(app, scope, async (c) => {
     const year = firstId(
@@ -344,25 +390,29 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   // The audit trigger refuses a write with no actor; plain app.query() calls get one from the role.
   for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:gl-test'],
-    ['bos.correlation_id', 'gl-test-0001'],
+    ["bos.actor_kind", "system"],
+    ["bos.actor_id", "system:gl-test"],
+    ["bos.correlation_id", "gl-test-0001"],
   ]) {
-    await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    await bosAdmin.query(
+      `ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appUrl, max: 2 });
+  watcher = new Pool({ connectionString: testDb.appUrl, max: 1 });
 });
 
 afterAll(async () => {
+  await watcher?.end();
   await app?.end();
   await owner?.end();
   await testDb?.drop();
 });
 
-describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
-  it('creates the five ledger core tables', async () => {
+describe("0520_gl_core and 0521_gl_core_rules on a migrated database", () => {
+  it("creates the five ledger core tables", async () => {
     const { rows } = await owner.query<{ name: string; oid: string | null }>(
       `SELECT t AS name, to_regclass('app.' || t)::text AS oid FROM unnest($1::text[]) AS t`,
       [[...GL_TABLES]],
@@ -370,16 +420,16 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     expect(rows.filter((r) => r.oid === null).map((r) => r.name)).toEqual([]);
   });
 
-  it('passes checkTenancy() with the strict defaults', async () => {
+  it("passes checkTenancy() with the strict defaults", async () => {
     const violations = await checkTenancy(owner);
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 
-  it('passes checkAudit()', async () => {
+  it("passes checkAudit()", async () => {
     await expect(checkAudit(owner)).resolves.toEqual([]);
   });
 
-  it('passes checkRls() and has the tenant_isolation policy on the five tables', async () => {
+  it("passes checkRls() and has the tenant_isolation policy on the five tables", async () => {
     const violations = await checkRls(owner);
     expect(violations, describeRlsViolations(violations)).toEqual([]);
     const { rows } = await owner.query<{ tablename: string }>(
@@ -390,16 +440,16 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     expect(rows.map((r) => r.tablename).sort()).toEqual([...GL_TABLES].sort());
   });
 
-  it('hides a journal of one tenant from another tenant', async () => {
+  it("hides a journal of one tenant from another tenant", async () => {
     const scopeA = await newScope();
     const a = await insertAccount(scopeA);
     const b = await insertAccount(scopeA);
-    const journal = await post(scopeA, [dr(a, '100.00'), cr(b, '100.00')]);
+    const journal = await post(scopeA, [dr(a, "100.00"), cr(b, "100.00")]);
     const scopeB = await newScope();
     const count = (scope: Scope) =>
       inTx(app, scope, async (c) => {
         const { rows } = await c.query<{ n: number }>(
-          'SELECT count(*)::int AS n FROM app.journals WHERE id = $1',
+          "SELECT count(*)::int AS n FROM app.journals WHERE id = $1",
           [journal],
         );
         return rows[0]?.n;
@@ -408,11 +458,11 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     expect(await count(scopeA)).toBe(1);
   });
 
-  it('posts a balanced journal of two lines', async () => {
+  it("posts a balanced journal of two lines", async () => {
     const { scope, a, b } = await twoAccounts();
-    const journal = await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    const journal = await post(scope, [dr(a, "100.00"), cr(b, "100.00")]);
     const { rows } = await owner.query<{ n: number }>(
-      'SELECT count(*)::int AS n FROM app.journal_lines WHERE journal_id = $1',
+      "SELECT count(*)::int AS n FROM app.journal_lines WHERE journal_id = $1",
       [journal],
     );
     expect(rows[0]?.n).toBe(2);
@@ -426,32 +476,34 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     expect(matched.rows[0]?.n).toBe(1);
   });
 
-  it('refuses a journal without a posting event', async () => {
+  it("refuses a journal without a posting event", async () => {
     const scope = await newScope();
     await expect(
-      inTx(app, scope, (c) => insertJournal(c, scope, { eventId: randomUUID() })),
-    ).rejects.toMatchObject(fk('journals_posting_event_fk'));
+      inTx(app, scope, (c) =>
+        insertJournal(c, scope, { eventId: randomUUID() }),
+      ),
+    ).rejects.toMatchObject(fk("journals_posting_event_fk"));
   });
 
-  it('refuses a line with a negative amount on the other side even when the totals balance', async () => {
+  it("refuses a line with a negative amount on the other side even when the totals balance", async () => {
     const { scope, a, b } = await twoAccounts();
     // Debits 150.00 - 50.00 = 100.00, credits 100.00.
     await expect(
       post(scope, [
-        { accountId: a, debit: '150.00', credit: '0' },
-        { accountId: b, debit: '-50.00', credit: '100.00' },
+        { accountId: a, debit: "150.00", credit: "0" },
+        { accountId: b, debit: "-50.00", credit: "100.00" },
       ]),
-    ).rejects.toMatchObject(check('journal_lines_amounts_check'));
+    ).rejects.toMatchObject(check("journal_lines_amounts_check"));
   });
 
-  it('refuses a line with both sides zero, both sides above zero, or a null side', async () => {
+  it("refuses a line with both sides zero, both sides above zero, or a null side", async () => {
     const { scope, a } = await twoAccounts();
-    await expect(post(scope, [{ accountId: a, debit: '0', credit: '0' }])).rejects.toMatchObject(
-      check('journal_lines_amounts_check'),
-    );
     await expect(
-      post(scope, [{ accountId: a, debit: '100.00', credit: '100.00' }]),
-    ).rejects.toMatchObject(check('journal_lines_amounts_check'));
+      post(scope, [{ accountId: a, debit: "0", credit: "0" }]),
+    ).rejects.toMatchObject(check("journal_lines_amounts_check"));
+    await expect(
+      post(scope, [{ accountId: a, debit: "100.00", credit: "100.00" }]),
+    ).rejects.toMatchObject(check("journal_lines_amounts_check"));
     await expect(
       inTx(app, scope, async (c) => {
         const journal = await insertJournal(c, scope);
@@ -462,61 +514,71 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
           [scope.tenantId, scope.organizationId, journal, a, DATE],
         );
       }),
-    ).rejects.toMatchObject({ code: '23502' });
+    ).rejects.toMatchObject({ code: "23502" });
   });
 
-  it('refuses a line dated differently from its header even when the totals balance', async () => {
+  it("refuses a line dated differently from its header even when the totals balance", async () => {
     const { scope, a, b } = await twoAccounts();
     await expect(
-      post(scope, [dr(a, '100.00'), { ...cr(b, '100.00'), date: '2026-11-10' }]),
-    ).rejects.toMatchObject(fk('journal_lines_journal_fk'));
+      post(scope, [
+        dr(a, "100.00"),
+        { ...cr(b, "100.00"), date: "2026-11-10" },
+      ]),
+    ).rejects.toMatchObject(fk("journal_lines_journal_fk"));
   });
 
-  it('refuses a line in another generation than its header even when the totals balance', async () => {
+  it("refuses a line in another generation than its header even when the totals balance", async () => {
     const { scope, a, b } = await twoAccounts();
     await expect(
-      post(scope, [dr(a, '100.00'), { ...cr(b, '100.00'), generation: 2 }]),
-    ).rejects.toMatchObject(fk('journal_lines_journal_fk'));
+      post(scope, [dr(a, "100.00"), { ...cr(b, "100.00"), generation: 2 }]),
+    ).rejects.toMatchObject(fk("journal_lines_journal_fk"));
   });
 
   it("refuses a line on another entity's account", async () => {
     const { scope, a } = await twoAccounts();
     const entityB = await insertEntity(scope.tenantId);
-    const x = await insertAccount({ tenantId: scope.tenantId, organizationId: entityB });
-    await expect(post(scope, [dr(a, '100.00'), cr(x, '100.00')])).rejects.toMatchObject(
-      fk('journal_lines_gl_account_fk'),
-    );
+    const x = await insertAccount({
+      tenantId: scope.tenantId,
+      organizationId: entityB,
+    });
+    await expect(
+      post(scope, [dr(a, "100.00"), cr(x, "100.00")]),
+    ).rejects.toMatchObject(fk("journal_lines_gl_account_fk"));
   });
 
-  it('refuses a second journal for the same event, generation and revision, and accepts revision 2', async () => {
+  it("refuses a second journal for the same event, generation and revision, and accepts revision 2", async () => {
     const { scope, a, b } = await twoAccounts();
     const eventId = await inTx(app, scope, (c) => insertEvent(c, scope));
-    const lines = [dr(a, '100.00'), cr(b, '100.00')];
-    await expect(post(scope, lines, { eventId })).resolves.toEqual(expect.any(String));
-    await expect(post(scope, lines, { eventId })).rejects.toMatchObject(
-      dup('journals_tenant_org_event_generation_revision_unique'),
+    const lines = [dr(a, "100.00"), cr(b, "100.00")];
+    await expect(post(scope, lines, { eventId })).resolves.toEqual(
+      expect.any(String),
     );
-    await expect(post(scope, lines, { eventId, revision: 2 })).resolves.toEqual(expect.any(String));
+    await expect(post(scope, lines, { eventId })).rejects.toMatchObject(
+      dup("journals_tenant_org_event_generation_revision_unique"),
+    );
+    await expect(post(scope, lines, { eventId, revision: 2 })).resolves.toEqual(
+      expect.any(String),
+    );
   });
 
-  it('refuses a second reversal of one journal, and a reverses link on a journal that is not a reversal', async () => {
+  it("refuses a second reversal of one journal, and a reverses link on a journal that is not a reversal", async () => {
     const { scope, a, b } = await twoAccounts();
-    const lines = [dr(a, '100.00'), cr(b, '100.00')];
+    const lines = [dr(a, "100.00"), cr(b, "100.00")];
     const journal = await post(scope, lines);
-    const reversal = [cr(a, '100.00'), dr(b, '100.00')];
+    const reversal = [cr(a, "100.00"), dr(b, "100.00")];
     await expect(
-      post(scope, reversal, { type: 'reversal', reversesJournalId: journal }),
+      post(scope, reversal, { type: "reversal", reversesJournalId: journal }),
     ).resolves.toEqual(expect.any(String));
     await expect(
-      post(scope, reversal, { type: 'reversal', reversesJournalId: journal }),
-    ).rejects.toMatchObject(dup('journals_tenant_reverses_unique'));
+      post(scope, reversal, { type: "reversal", reversesJournalId: journal }),
+    ).rejects.toMatchObject(dup("journals_tenant_reverses_unique"));
     const other = await post(scope, lines);
     await expect(
-      post(scope, reversal, { type: 'system', reversesJournalId: other }),
-    ).rejects.toMatchObject(check('journals_reversal_check'));
+      post(scope, reversal, { type: "system", reversesJournalId: other }),
+    ).rejects.toMatchObject(check("journals_reversal_check"));
   });
 
-  it('refuses a journal number without seq and fiscal year', async () => {
+  it("refuses a journal number without seq and fiscal year", async () => {
     const scope = await newScope();
     await expect(
       inTx(app, scope, async (c) => {
@@ -529,22 +591,25 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
           [scope.tenantId, scope.organizationId, eventId, DATE],
         );
       }),
-    ).rejects.toMatchObject(check('journals_number_complete_check'));
+    ).rejects.toMatchObject(check("journals_number_complete_check"));
   });
 
-  it('keeps an account code unique per entity, ignoring case, and free in another entity', async () => {
+  it("keeps an account code unique per entity, ignoring case, and free in another entity", async () => {
     const scope = await newScope();
-    await insertAccount(scope, { code: 'Cash-1' });
-    await expect(insertAccount(scope, { code: 'CASH-1' })).rejects.toMatchObject(
-      dup('gl_accounts_tenant_org_code_unique'),
-    );
+    await insertAccount(scope, { code: "Cash-1" });
+    await expect(
+      insertAccount(scope, { code: "CASH-1" }),
+    ).rejects.toMatchObject(dup("gl_accounts_tenant_org_code_unique"));
     const entityB = await insertEntity(scope.tenantId);
     await expect(
-      insertAccount({ tenantId: scope.tenantId, organizationId: entityB }, { code: 'CASH-1' }),
+      insertAccount(
+        { tenantId: scope.tenantId, organizationId: entityB },
+        { code: "CASH-1" },
+      ),
     ).resolves.toEqual(expect.any(String));
   });
 
-  it('keeps a role row append-only and one row per role and date', async () => {
+  it("keeps a role row append-only and one row per role and date", async () => {
     const { scope, a } = await twoAccounts();
     const insertRole = () =>
       inTx(app, scope, async (c) =>
@@ -558,11 +623,11 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       );
     const role = await insertRole();
     await expect(insertRole()).rejects.toMatchObject(
-      dup('gl_account_roles_tenant_org_role_from_unique'),
+      dup("gl_account_roles_tenant_org_role_from_unique"),
     );
     for (const sql of [
       `UPDATE app.gl_account_roles SET effective_from = '2026-08-01' WHERE id = $1`,
-      'DELETE FROM app.gl_account_roles WHERE id = $1',
+      "DELETE FROM app.gl_account_roles WHERE id = $1",
     ]) {
       await expect(
         inTx(app, scope, (c) => c.query(sql, [role])),
@@ -570,45 +635,51 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       ).rejects.toMatchObject(DENIED);
     }
     await expect(
-      owner.query('DELETE FROM app.gl_account_roles WHERE id = $1', [role]),
-    ).rejects.toMatchObject(check('gl_account_roles_append_only'));
+      owner.query("DELETE FROM app.gl_account_roles WHERE id = $1", [role]),
+    ).rejects.toMatchObject(check("gl_account_roles_append_only"));
   });
 
-  it('refuses an unbalanced journal at commit', async () => {
+  it("refuses an unbalanced journal at commit", async () => {
     const { scope, a, b } = await twoAccounts();
-    await expect(post(scope, [dr(a, '100.00'), cr(b, '60.00')])).rejects.toMatchObject(
-      check('journal_lines_balanced_check'),
-    );
+    await expect(
+      post(scope, [dr(a, "100.00"), cr(b, "60.00")]),
+    ).rejects.toMatchObject(check("journal_lines_balanced_check"));
     const { rows } = await owner.query<{ n: number }>(
-      'SELECT count(*)::int AS n FROM app.journals WHERE organization_id = $1',
+      "SELECT count(*)::int AS n FROM app.journals WHERE organization_id = $1",
       [scope.organizationId],
     );
     expect(rows[0]?.n).toBe(0);
   });
 
-  it('refuses a journal with one line', async () => {
+  it("refuses a journal with one line", async () => {
     const { scope, a } = await twoAccounts();
-    const error = (await post(scope, [dr(a, '100.00')]).catch((e: unknown) => e)) as {
+    const error = (await post(scope, [dr(a, "100.00")]).catch(
+      (e: unknown) => e,
+    )) as {
       code?: string;
       constraint?: string;
     };
-    expect(error.code).toBe('23514');
-    expect(['journals_has_lines_check', 'journal_lines_count_check']).toContain(error.constraint);
+    expect(error.code).toBe("23514");
+    expect(["journals_has_lines_check", "journal_lines_count_check"]).toContain(
+      error.constraint,
+    );
   });
 
-  it('refuses a journal with no lines', async () => {
+  it("refuses a journal with no lines", async () => {
     const scope = await newScope();
-    await expect(post(scope, [])).rejects.toMatchObject(check('journals_has_lines_check'));
+    await expect(post(scope, [])).rejects.toMatchObject(
+      check("journals_has_lines_check"),
+    );
   });
 
-  it('refuses UPDATE and DELETE of journals and journal_lines to bos_app (42501)', async () => {
+  it("refuses UPDATE and DELETE of journals and journal_lines to bos_app (42501)", async () => {
     const { scope, a, b } = await twoAccounts();
-    const journal = await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    const journal = await post(scope, [dr(a, "100.00"), cr(b, "100.00")]);
     for (const sql of [
       `UPDATE app.journals SET memo = 'x' WHERE id = $1`,
-      'DELETE FROM app.journals WHERE id = $1',
+      "DELETE FROM app.journals WHERE id = $1",
       `UPDATE app.journal_lines SET memo = 'x' WHERE journal_id = $1`,
-      'DELETE FROM app.journal_lines WHERE journal_id = $1',
+      "DELETE FROM app.journal_lines WHERE journal_id = $1",
     ]) {
       await expect(
         inTx(app, scope, (c) => c.query(sql, [journal])),
@@ -617,152 +688,173 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     }
   });
 
-  it('refuses them by trigger too, even for the owner (23514)', async () => {
+  it("refuses them by trigger too, even for the owner (23514)", async () => {
     const { scope, a, b } = await twoAccounts();
-    const journal = await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    const journal = await post(scope, [dr(a, "100.00"), cr(b, "100.00")]);
     await expect(
-      owner.query(`UPDATE app.journals SET memo = 'x' WHERE id = $1`, [journal]),
-    ).rejects.toMatchObject(check('journals_append_only'));
+      owner.query(`UPDATE app.journals SET memo = 'x' WHERE id = $1`, [
+        journal,
+      ]),
+    ).rejects.toMatchObject(check("journals_append_only"));
     await expect(
-      owner.query('DELETE FROM app.journal_lines WHERE journal_id = $1', [journal]),
-    ).rejects.toMatchObject(check('journal_lines_append_only'));
+      owner.query("DELETE FROM app.journal_lines WHERE journal_id = $1", [
+        journal,
+      ]),
+    ).rejects.toMatchObject(check("journal_lines_append_only"));
   });
 
-  it('refuses a line added to a journal in a later transaction', async () => {
+  it("refuses a line added to a journal in a later transaction", async () => {
     const { scope, a, b } = await twoAccounts();
-    const journal = await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    const journal = await post(scope, [dr(a, "100.00"), cr(b, "100.00")]);
     await expect(
       inTx(app, scope, (c) =>
-        insertLine(c, scope, journal, 3, dr(a, '10.00'), { date: DATE, generation: 1 }),
+        insertLine(c, scope, journal, 3, dr(a, "10.00"), {
+          date: DATE,
+          generation: 1,
+        }),
       ),
-    ).rejects.toMatchObject(check('journal_lines_same_transaction_check'));
+    ).rejects.toMatchObject(check("journal_lines_same_transaction_check"));
   });
 
-  it('refuses a journal in a hard-closed period of live books', async () => {
-    const { scope, fiscalPeriodId } = await closedPeriod('live');
+  it("refuses a journal in a hard-closed period of live books", async () => {
+    const { scope, fiscalPeriodId } = await closedPeriod("live");
     const a = await insertAccount(scope);
     const b = await insertAccount(scope);
     await expect(
-      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { date: '2026-07-20', fiscalPeriodId }),
-    ).rejects.toMatchObject(check('journals_period_guard_check'));
+      post(scope, [dr(a, "100.00"), cr(b, "100.00")], {
+        date: "2026-07-20",
+        fiscalPeriodId,
+      }),
+    ).rejects.toMatchObject(check("journals_period_guard_check"));
   });
 
-  it('refuses a line on an account that is not postable', async () => {
+  it("refuses a line on an account that is not postable", async () => {
     const { scope, b } = await twoAccounts();
     const p = await insertAccount(scope, { isPostable: false });
-    await expect(post(scope, [dr(p, '100.00'), cr(b, '100.00')])).rejects.toMatchObject(
-      check('journal_lines_account_postable_check'),
-    );
+    await expect(
+      post(scope, [dr(p, "100.00"), cr(b, "100.00")]),
+    ).rejects.toMatchObject(check("journal_lines_account_postable_check"));
   });
 
-  it('refuses a line on a retired account', async () => {
+  it("refuses a line on a retired account", async () => {
     const { scope, b } = await twoAccounts();
-    const retired = await insertAccount(scope, { status: 'retired' });
-    await expect(post(scope, [dr(retired, '100.00'), cr(b, '100.00')])).rejects.toMatchObject(
-      check('journal_lines_account_active_check'),
-    );
+    const retired = await insertAccount(scope, { status: "retired" });
+    await expect(
+      post(scope, [dr(retired, "100.00"), cr(b, "100.00")]),
+    ).rejects.toMatchObject(check("journal_lines_account_active_check"));
   });
 
   it("refuses a line dated outside the account's effective range", async () => {
     const { scope, b } = await twoAccounts();
-    const later = await insertAccount(scope, { effectiveFrom: '2026-12-01' });
-    await expect(post(scope, [dr(later, '100.00'), cr(b, '100.00')])).rejects.toMatchObject(
-      check('journal_lines_account_effective_check'),
-    );
-    // effective_to is exclusive: an account ending on 2026-11-09 refuses a line dated 2026-11-09.
-    const ended = await insertAccount(scope, { effectiveTo: '2026-11-09' });
+    const later = await insertAccount(scope, { effectiveFrom: "2026-12-01" });
     await expect(
-      post(scope, [dr(ended, '100.00'), cr(b, '100.00')], { date: '2026-11-09' }),
-    ).rejects.toMatchObject(check('journal_lines_account_effective_check'));
+      post(scope, [dr(later, "100.00"), cr(b, "100.00")]),
+    ).rejects.toMatchObject(check("journal_lines_account_effective_check"));
+    // effective_to is exclusive: an account ending on 2026-11-09 refuses a line dated 2026-11-09.
+    const ended = await insertAccount(scope, { effectiveTo: "2026-11-09" });
+    await expect(
+      post(scope, [dr(ended, "100.00"), cr(b, "100.00")], {
+        date: "2026-11-09",
+      }),
+    ).rejects.toMatchObject(check("journal_lines_account_effective_check"));
   });
 
-  it('refuses a manual journal line on a control account', async () => {
+  it("refuses a manual journal line on a control account", async () => {
     const { scope, b } = await twoAccounts();
     const k = await insertAccount(scope, { isControl: true });
     await expect(
-      post(scope, [dr(k, '100.00'), cr(b, '100.00')], { type: 'manual' }),
-    ).rejects.toMatchObject(check('journal_lines_control_account_check'));
+      post(scope, [dr(k, "100.00"), cr(b, "100.00")], { type: "manual" }),
+    ).rejects.toMatchObject(check("journal_lines_control_account_check"));
   });
 
-  it('refuses DELETE of an account', async () => {
+  it("refuses DELETE of an account", async () => {
     const { scope, a } = await twoAccounts();
     await expect(
-      inTx(app, scope, (c) => c.query('DELETE FROM app.gl_accounts WHERE id = $1', [a])),
-    ).rejects.toMatchObject(check('gl_accounts_no_delete'));
+      inTx(app, scope, (c) =>
+        c.query("DELETE FROM app.gl_accounts WHERE id = $1", [a]),
+      ),
+    ).rejects.toMatchObject(check("gl_accounts_no_delete"));
   });
 
-  it('freezes type, code and is_control once the account has a journal line', async () => {
+  it("freezes type, code and is_control once the account has a journal line", async () => {
     const { scope, a, b } = await twoAccounts();
-    await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    await post(scope, [dr(a, "100.00"), cr(b, "100.00")]);
     for (const sql of [
       `UPDATE app.gl_accounts SET code = 'NEW-1' WHERE id = $1`,
       `UPDATE app.gl_accounts SET type = 'liability' WHERE id = $1`,
-      'UPDATE app.gl_accounts SET is_control = true WHERE id = $1',
+      "UPDATE app.gl_accounts SET is_control = true WHERE id = $1",
     ]) {
       await expect(
         inTx(app, scope, (c) => c.query(sql, [a])),
         sql,
-      ).rejects.toMatchObject(check('gl_accounts_frozen'));
+      ).rejects.toMatchObject(check("gl_accounts_frozen"));
     }
   });
 
-  it('refuses making an account postable while it has child accounts', async () => {
+  it("refuses making an account postable while it has child accounts", async () => {
     const scope = await newScope();
     const parent = await insertAccount(scope, { isPostable: false });
     await insertAccount(scope, { parentId: parent });
     await expect(
       inTx(app, scope, (c) =>
-        c.query('UPDATE app.gl_accounts SET is_postable = true WHERE id = $1', [parent]),
+        c.query("UPDATE app.gl_accounts SET is_postable = true WHERE id = $1", [
+          parent,
+        ]),
       ),
-    ).rejects.toMatchObject(check('gl_accounts_parent_not_postable'));
+    ).rejects.toMatchObject(check("gl_accounts_parent_not_postable"));
   });
 
-  it('lets a transaction pass through an unbalanced state and commit once it balances', async () => {
+  it("lets a transaction pass through an unbalanced state and commit once it balances", async () => {
     const { scope, a, b } = await twoAccounts();
-    await expect(post(scope, [dr(a, '100.00'), cr(b, '60.00'), cr(b, '40.00')])).resolves.toEqual(
-      expect.any(String),
-    );
+    await expect(
+      post(scope, [dr(a, "100.00"), cr(b, "60.00"), cr(b, "40.00")]),
+    ).resolves.toEqual(expect.any(String));
   });
 
-  it('accepts a closing journal in a hard-closed period of live books', async () => {
-    const { scope, fiscalPeriodId } = await closedPeriod('live');
+  it("accepts a closing journal in a hard-closed period of live books", async () => {
+    const { scope, fiscalPeriodId } = await closedPeriod("live");
     const a = await insertAccount(scope);
     const b = await insertAccount(scope);
     await expect(
-      post(scope, [dr(a, '100.00'), cr(b, '100.00')], {
-        type: 'closing',
-        date: '2026-07-20',
+      post(scope, [dr(a, "100.00"), cr(b, "100.00")], {
+        type: "closing",
+        date: "2026-07-20",
         fiscalPeriodId,
       }),
     ).resolves.toEqual(expect.any(String));
   });
 
-  it('accepts a journal in a hard-closed period while the books are in trial, a system journal on a control account, and a rename of a used account', async () => {
-    const { scope, fiscalPeriodId } = await closedPeriod('trial');
+  it("accepts a journal in a hard-closed period while the books are in trial, a system journal on a control account, and a rename of a used account", async () => {
+    const { scope, fiscalPeriodId } = await closedPeriod("trial");
     const a = await insertAccount(scope);
     const b = await insertAccount(scope);
     await expect(
-      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { date: '2026-07-20', fiscalPeriodId }),
+      post(scope, [dr(a, "100.00"), cr(b, "100.00")], {
+        date: "2026-07-20",
+        fiscalPeriodId,
+      }),
     ).resolves.toEqual(expect.any(String));
     const k = await insertAccount(scope, { isControl: true });
     await expect(
-      post(scope, [dr(k, '100.00'), cr(b, '100.00')], { type: 'system' }),
+      post(scope, [dr(k, "100.00"), cr(b, "100.00")], { type: "system" }),
     ).resolves.toEqual(expect.any(String));
     await expect(
       inTx(app, scope, (c) =>
-        c.query(`UPDATE app.gl_accounts SET name = 'Renamed' WHERE id = $1`, [a]),
+        c.query(`UPDATE app.gl_accounts SET name = 'Renamed' WHERE id = $1`, [
+          a,
+        ]),
       ),
     ).resolves.toMatchObject({ rowCount: 1 });
   });
 
-  it('refuses NaN in a debit, credit, amount, FX rate or journal total', async () => {
+  it("refuses NaN in a debit, credit, amount, FX rate or journal total", async () => {
     const { scope, a, b } = await twoAccounts();
     // One NaN field per line, every other field finite, so each column is refused on its own.
     for (const [debit, credit, amount, fxRate] of [
-      ['NaN', '0', '100.00', '1'],
-      ['0', 'NaN', '100.00', '1'],
-      ['100.00', '0', 'NaN', '1'],
-      ['100.00', '0', '100.00', 'NaN'],
+      ["NaN", "0", "100.00", "1"],
+      ["0", "NaN", "100.00", "1"],
+      ["100.00", "0", "NaN", "1"],
+      ["100.00", "0", "100.00", "NaN"],
     ]) {
       await expect(
         inTx(app, scope, async (c) => {
@@ -771,72 +863,74 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
             `INSERT INTO app.journal_lines (tenant_id, organization_id, journal_id, line_no, gl_account_id, debit_npr,
                 credit_npr, currency, amount, fx_rate, accounting_date, generation)
               VALUES ($1, $2, $3, 1, $4, $5, $6, 'NPR', $7, $8, $9, 1)`,
-            [scope.tenantId, scope.organizationId, journal, a, debit, credit, amount, fxRate, DATE],
+            [
+              scope.tenantId,
+              scope.organizationId,
+              journal,
+              a,
+              debit,
+              credit,
+              amount,
+              fxRate,
+              DATE,
+            ],
           );
         }),
         `debit ${debit}, credit ${credit}, amount ${amount}, fx_rate ${fxRate}`,
-      ).rejects.toMatchObject(check('journal_lines_finite_check'));
+      ).rejects.toMatchObject(check("journal_lines_finite_check"));
     }
     await expect(
-      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { total: 'NaN' }),
-    ).rejects.toMatchObject(check('journals_total_npr_check'));
+      post(scope, [dr(a, "100.00"), cr(b, "100.00")], { total: "NaN" }),
+    ).rejects.toMatchObject(check("journals_total_npr_check"));
   });
 
-  it('refuses a balanced journal whose header total differs from the debit sum', async () => {
+  it("refuses a balanced journal whose header total differs from the debit sum", async () => {
     const { scope, a, b } = await twoAccounts();
     await expect(
-      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { total: '1.00' }),
-    ).rejects.toMatchObject(check('journal_lines_total_check'));
+      post(scope, [dr(a, "100.00"), cr(b, "100.00")], { total: "1.00" }),
+    ).rejects.toMatchObject(check("journal_lines_total_check"));
   });
 
   it("refuses a period id whose dates do not contain the journal's accounting date", async () => {
-    const { scope, openPeriodId } = await closedPeriod('live');
+    const { scope, openPeriodId } = await closedPeriod("live");
     const a = await insertAccount(scope);
     const b = await insertAccount(scope);
     await expect(
-      post(scope, [dr(a, '100.00'), cr(b, '100.00')], {
-        date: '2026-07-20',
+      post(scope, [dr(a, "100.00"), cr(b, "100.00")], {
+        date: "2026-07-20",
         fiscalPeriodId: openPeriodId,
       }),
-    ).rejects.toMatchObject(check('journals_fiscal_period_date_check'));
+    ).rejects.toMatchObject(check("journals_fiscal_period_date_check"));
   });
 
-  it('refuses a journal with no period id dated in a hard-closed month of live books', async () => {
-    const { scope } = await closedPeriod('live');
+  it("refuses a journal with no period id dated in a hard-closed month of live books", async () => {
+    const { scope } = await closedPeriod("live");
     const a = await insertAccount(scope);
     const b = await insertAccount(scope);
     await expect(
-      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { date: '2026-07-20' }),
-    ).rejects.toMatchObject(check('journals_period_guard_check'));
+      post(scope, [dr(a, "100.00"), cr(b, "100.00")], { date: "2026-07-20" }),
+    ).rejects.toMatchObject(check("journals_period_guard_check"));
   });
 
-  it('makes an is_control change wait for a first posting on the account, then refuses it', async () => {
+  it("makes an is_control change wait for a first posting on the account, then refuses it", async () => {
     const { scope, a, b } = await twoAccounts();
-    const posting = await app.connect();
+    const header = { date: DATE, generation: 1 };
+    const posting = await openTx(scope);
     try {
-      await posting.query('BEGIN');
-      await setScope(posting, scope);
-      const journal = await insertJournal(posting, scope, { type: 'manual' });
-      const header = { date: DATE, generation: 1 };
-      await insertLine(posting, scope, journal, 1, dr(a, '100.00'), header);
-      await insertLine(posting, scope, journal, 2, cr(b, '100.00'), header);
+      const journal = await insertJournal(posting, scope, { type: "manual" });
+      await insertLine(posting, scope, journal, 1, dr(a, "100.00"), header);
+      await insertLine(posting, scope, journal, 2, cr(b, "100.00"), header);
       const edit = inTx(app, scope, (c) =>
-        c.query('UPDATE app.gl_accounts SET is_control = true WHERE id = $1', [a]),
+        c.query("UPDATE app.gl_accounts SET is_control = true WHERE id = $1", [
+          a,
+        ]),
       );
-      const early = await Promise.race([
-        edit.then(
-          () => 'settled',
-          () => 'settled',
-        ),
-        new Promise((resolve) => setTimeout(() => resolve('waiting'), 500)),
-      ]);
-      await posting.query('COMMIT');
-      expect(early).toBe('waiting');
-      await expect(edit).rejects.toMatchObject(check('gl_accounts_frozen'));
-    } catch (error) {
-      await posting.query('ROLLBACK');
-      throw error;
+      void edit.catch(() => undefined);
+      await waitUntilBlocked("UPDATE app.gl_accounts SET is_control");
+      await posting.query("COMMIT");
+      await expect(edit).rejects.toMatchObject(check("gl_accounts_frozen"));
     } finally {
+      await posting.query("ROLLBACK");
       posting.release();
     }
   });
@@ -847,10 +941,10 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     await expect(
       inTx(app, scope, async (c) => {
         const journal = await insertJournal(c, scope);
-        await c.query('SAVEPOINT lines');
-        await insertLine(c, scope, journal, 1, dr(a, '100.00'), header);
-        await insertLine(c, scope, journal, 2, cr(b, '100.00'), header);
-        await c.query('RELEASE SAVEPOINT lines');
+        await c.query("SAVEPOINT lines");
+        await insertLine(c, scope, journal, 1, dr(a, "100.00"), header);
+        await insertLine(c, scope, journal, 2, cr(b, "100.00"), header);
+        await c.query("RELEASE SAVEPOINT lines");
         return journal;
       }),
     ).resolves.toEqual(expect.any(String));
@@ -860,8 +954,8 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     const scope = await newScope();
     // The event is ('tax_invoice', its own source_id): a different id, or the same id under another type, is refused.
     for (const [sourceType, sameId] of [
-      ['tax_invoice', false],
-      ['payment', true],
+      ["tax_invoice", false],
+      ["payment", true],
     ] as const) {
       await expect(
         inTx(app, scope, async (c) => {
@@ -871,11 +965,19 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
                 document_date, journal_type, source_type, source_id, total_npr)
               SELECT $1, $2, 1, $3, $4, $4, 'system', $5, CASE WHEN $6 THEN e.source_id ELSE $7 END, '100.00'
                 FROM app.posting_events e WHERE e.id = $3`,
-            [scope.tenantId, scope.organizationId, eventId, DATE, sourceType, sameId, randomUUID()],
+            [
+              scope.tenantId,
+              scope.organizationId,
+              eventId,
+              DATE,
+              sourceType,
+              sameId,
+              randomUUID(),
+            ],
           );
         }),
         `${sourceType}, same id ${String(sameId)}`,
-      ).rejects.toMatchObject(check('journals_source_match_check'));
+      ).rejects.toMatchObject(check("journals_source_match_check"));
     }
   });
 });
