@@ -10,6 +10,9 @@ import { fail, ok, type ActionState } from '../../action-state';
 import { describeError } from '../../admin-errors';
 import { requireSection } from '../../guard';
 
+/** A text field's value; a missing field or a file reads as empty. */
+const text = (value: FormDataEntryValue | null): string => (typeof value === 'string' ? value : '');
+
 /**
  * Saves one data class's retention period. An empty field clears it ("Retention not set"), so
  * nothing of that class is purged. The guard redirects (throws), so it stays outside the try block.
@@ -21,7 +24,7 @@ export async function saveRetentionAction(
   const session = await requireSection('people.retention');
   const parsedClass = RetentionDataClassSchema.safeParse(formData.get('dataClass'));
   if (!parsedClass.success) return fail('Unknown data class.');
-  const rawMonths = String(formData.get('months') ?? '').trim();
+  const rawMonths = text(formData.get('months')).trim();
   let months: number | null = null;
   if (rawMonths !== '') {
     months = Number(rawMonths);
@@ -31,7 +34,7 @@ export async function saveRetentionAction(
       });
     }
   }
-  const rawVersion = String(formData.get('expectedVersion') ?? '');
+  const rawVersion = text(formData.get('expectedVersion'));
   const expectedVersion = rawVersion === '' ? null : Number(rawVersion);
   try {
     await putSetting(session, retentionSettingKey(parsedClass.data), months, expectedVersion);
