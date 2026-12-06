@@ -1,0 +1,15 @@
+/* Chart kit layout (unit C03). Series colours come from existing theme tokens. */
+.figure {
+  --chart-1: var(--badge-info-text);
+  --chart-2: var(--success-700);
+  --chart-3: var(--warning-700);
+  --chart-4: var(--error-700);
+  --chart-5: var(--text-secondary);
+  --chart-6: var(--input-disabled-text);
+
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
