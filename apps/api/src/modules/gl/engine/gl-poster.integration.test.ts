@@ -1336,3 +1336,37 @@ describe('an engine fault stays a worker error', () => {
     expect(await exceptionsOf(w, eventId)).toEqual([]);
   });
 });
+
+describe('a late refusal keeps a newer diagnosis', () => {
+  it('a refusal recorded after a newer open exception leaves that exception as it is', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, [
+      STANDARD_RULES[0]!,
+      { ...roleRule(C2, 1, 'credit', 'revenue_services'), carryDimensions: ['projectId'] },
+      STANDARD_RULES[2]!,
+    ]);
+    const event = testEvent(w);
+    event.components[1] = { ...event.components[1]!, dims: { projectId: randomUUID() } };
+    const eventId = await recordV2(w, event);
+    // Another poster's diagnosis, written after this attempt starts.
+    const later = new Date(Date.now() + 60 * 60_000);
+    await seedTx(w, (tx) =>
+      tx.insert(postingExceptions).values({
+        ...w.scope,
+        postingEventId: eventId,
+        generation: 1,
+        code: 'PERIOD_CLOSED',
+        detail: { periodName: 'Bhadra 2083' },
+        updatedAt: later,
+      }),
+    );
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    const [x, ...more] = await exceptionsOf(w, eventId);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({
+      code: 'PERIOD_CLOSED',
+      attempts: 1,
+      detail: { periodName: 'Bhadra 2083' },
+    });
+  });
+});
