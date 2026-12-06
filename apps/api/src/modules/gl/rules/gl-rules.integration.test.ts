@@ -25,6 +25,7 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  postingEvents,
   postingRules,
   postingRuleSets,
 } from '@bos/db';
@@ -798,3 +799,31 @@ describe('a foreign rule set is not found before its body is read', () => {
   });
 });
 
+describe('preview dates a stored event by its stored accounting date', () => {
+  it('a stored event the period guard moved previews on the moved date, not its payload date', async () => {
+    const w = await newWorld();
+    const active = await seedRuleSet(w, STANDARD_RULES);
+    // From 1 September the VAT role points at a new account, so the date the preview uses shows in the lines.
+    const later = await insertAccount(w, '2201', 'liability', 'credit');
+    await seedTx(w, (tx) =>
+      tx.execute(sql`
+        INSERT INTO app.gl_account_roles (tenant_id, organization_id, role_key, gl_account_id, effective_from)
+        VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, 'vat_output', ${later}, '2026-09-01')`),
+    );
+    const recorded = await recordV2(w, testEvent(w));
+    // The row as the period guard writes it when it moves a date: the column moves, the payload keeps its date.
+    const moved = await seedTx(w, async (tx) => {
+      const [row] = await tx.select().from(postingEvents).where(eq(postingEvents.id, recorded));
+      const { id: _id, ...rest } = row!;
+      const [copy] = await tx
+        .insert(postingEvents)
+        .values({ ...rest, sourceId: randomUUID(), accountingDate: '2026-09-05' })
+        .returning({ id: postingEvents.id });
+      return copy!.id;
+    });
+    as(w, w.finance[0]!, 'finance');
+    const preview = await controller.preview({ postingEventId: moved, ruleSetId: active });
+    expect(preview).toMatchObject({ ok: true });
+    expect(preview.ok && preview.lines.map((l) => l.accountCode)).toEqual(['1100', '4000', '2201']);
+  });
+});
