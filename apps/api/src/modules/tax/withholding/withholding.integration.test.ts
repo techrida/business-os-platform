@@ -7,11 +7,13 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
+import type { Principal } from '../../../platform/authz/principal';
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { startHarness, type Harness } from '../../leads/test/harness';
-import { ReferenceController } from './reference.controller';
-import { ReferenceService } from './reference.service';
+import { WithholdingCodesController } from './withholding-codes.controller';
+import { WithholdingCodesService } from './withholding-codes.service';
 
 vi.mock('../../../platform/authz/principal', () => ({
   principal: () => ({ orgKind: 'staff', status: 'active' }),
@@ -19,7 +21,7 @@ vi.mock('../../../platform/authz/principal', () => ({
 vi.setConfig({ testTimeout: 60000, hookTimeout: 180000 });
 let h: Harness;
 let tenantId: string;
-let controller: ReferenceController;
+let controller: WithholdingCodesController;
 
 beforeAll(async () => {
   h = await startHarness({ Pool, drizzle });
@@ -58,10 +60,19 @@ beforeAll(async () => {
       .insert(withholdingCodes)
       .values(code(other.tenantId, 'FOREIGN', 'payable', '2020-01-01'));
   });
-  const service = new ReferenceService(h.db, { tenantId: () => tenantId }, {
-    assert: () => undefined,
-  } as unknown as AuthzService);
-  controller = new ReferenceController(service);
+  const service = new WithholdingCodesService(
+    h.db,
+    {
+      current: () => ({
+        scope: { tenantId, organizationId: h.scopeA.organizationId },
+        actor: systemActor('test'),
+        principal: { orgKind: 'staff', status: 'active' } as Principal,
+      }),
+    },
+    { assert: () => undefined } as unknown as AuthzService,
+    new AuditService(h.db),
+  );
+  controller = new WithholdingCodesController(service);
 });
 afterAll(async () => {
   await h?.stop();
@@ -69,13 +80,13 @@ afterAll(async () => {
 
 describe('withholding registry real database query', () => {
   it('returns only current payable/both periods in the acting tenant', async () => {
-    const list = z.array(WithholdingCodeSchema).parse(await controller.withholdingCodes());
+    const list = z.array(WithholdingCodeSchema).parse(await controller.listCurrent());
     expect(list.map((row) => row.code)).toEqual(['BOTH', 'PAYABLE']);
     expect(list.every((row) => row.rateBp === 0)).toBe(true);
   });
   it('does not leak codes when the acting tenant has no codes', async () => {
     tenantId = '11111111-1111-4111-8111-111111111111';
-    await expect(controller.withholdingCodes()).resolves.toEqual([]);
+    await expect(controller.listCurrent()).resolves.toEqual([]);
     tenantId = h.tenantId;
   });
 });
