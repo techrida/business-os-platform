@@ -294,7 +294,7 @@ describe('PurchaseOrderRenderSweeper.renderOne', () => {
       },
     });
     await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('rendered');
-    const html = f.pdf.htmlToPdf.mock.calls[0]?.[0];
+    const html: unknown = f.pdf.htmlToPdf.mock.calls[0]?.[0];
     expect(html).toContain('Sita Sharma');
     expect(html).toContain('Director');
     expect(html).toContain('Email buy@techrida.com');

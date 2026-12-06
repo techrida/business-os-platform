@@ -189,7 +189,10 @@ export interface PurchaseOrderDto {
 }
 
 /** A row of the list: the detail without its lines, and always with the vendor's name. */
-export type PurchaseOrderListItemDto = Omit<PurchaseOrderDto, 'lines' | 'vendorName' | 'termsText'> & {
+export type PurchaseOrderListItemDto = Omit<
+  PurchaseOrderDto,
+  'lines' | 'vendorName' | 'termsText'
+> & {
   vendorName: string;
 };
 

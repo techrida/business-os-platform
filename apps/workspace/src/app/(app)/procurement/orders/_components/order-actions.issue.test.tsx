@@ -94,8 +94,8 @@ it('shows the terms box prefilled in the issue dialog', async () => {
   );
   try {
     await click(mounted.container.querySelector('button'));
-    const box = Array.from(document.querySelectorAll<HTMLTextAreaElement>('textarea')).find(
-      (t) => document.querySelector(`label[for="${t.id}"]`)?.textContent?.includes('Terms and conditions'),
+    const box = Array.from(document.querySelectorAll<HTMLTextAreaElement>('textarea')).find((t) =>
+      document.querySelector(`label[for="${t.id}"]`)?.textContent?.includes('Terms and conditions'),
     );
     expect(box?.name).toBe('termsText');
     expect(box?.value).toBe('Standard terms');

@@ -206,7 +206,11 @@ export const purchaseOrders = appSchema.table(
       .where(sql`${t.status} <> 'cancelled' AND ${t.vendorQuotationId} IS NOT NULL`),
     index('purchase_orders_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('purchase_orders_tenant_org_vendor_idx').on(t.tenantId, t.organizationId, t.vendorId),
-    index('purchase_orders_tenant_org_replaces_po_idx').on(t.tenantId, t.organizationId, t.replacesPoId),
+    index('purchase_orders_tenant_org_replaces_po_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.replacesPoId,
+    ),
     check(
       'purchase_orders_status_check',
       sql`${t.status} in ('draft', 'issued', 'partially_received', 'fully_received', 'amendment_pending', 'closed', 'short_closed', 'cancelled')`,

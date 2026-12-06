@@ -218,9 +218,13 @@ export function renderPurchaseOrderHtml(
     <tr class="grand"><td>Total</td><td class="num">${fmt(view.totals.total)}</td></tr>
   </table>
   <p class="words">Amount in words: <strong>${text(words)}</strong></p>
-${view.termsText !== null ? `
+${
+  view.termsText !== null
+    ? `
   <section class="terms"><h2>Terms and conditions</h2><div class="terms-text">${text(view.termsText)}</div></section>
-` : ''}
+`
+    : ''
+}
   <section class="sign"><p>For ${text(view.buyer.legalName)}</p><div class="sign-line"></div>${view.signatory.name ? `<p>${text(view.signatory.name)}</p>` : ''}<p>${text(view.signatory.title ?? 'Authorised signatory')}</p></section>
 
   <div class="foot">Purchase Order ${text(view.number)} &middot; version ${view.version} &middot; ${text(view.buyer.legalName)}</div>

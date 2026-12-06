@@ -104,7 +104,11 @@ describe('remainingValue', () => {
   };
   it.each([
     ['a part receipt', [five], ['565.00', '226.00', '339.00']],
-    ['the rest cancelled', [{ ...five, cancelledQuantity: '3.0000' }], ['565.00', '226.00', '0.00']],
+    [
+      'the rest cancelled',
+      [{ ...five, cancelledQuantity: '3.0000' }],
+      ['565.00', '226.00', '0.00'],
+    ],
     ['all received', [{ ...five, receivedQuantity: '5.0000' }], ['565.00', '565.00', '0.00']],
     [
       'a unit value that does not divide evenly',
@@ -118,10 +122,17 @@ describe('remainingValue', () => {
       ],
       ['100.00', '33.33', '66.67'],
     ],
-    ['received above ordered', [{ ...five, receivedQuantity: '7.0000' }], ['565.00', '565.00', '0.00']],
+    [
+      'received above ordered',
+      [{ ...five, receivedQuantity: '7.0000' }],
+      ['565.00', '565.00', '0.00'],
+    ],
     [
       'a zero-quantity line',
-      [five, { ...five, orderedQuantity: '0.0000', lineTotal: '10.00', receivedQuantity: '0.0000' }],
+      [
+        five,
+        { ...five, orderedQuantity: '0.0000', lineTotal: '10.00', receivedQuantity: '0.0000' },
+      ],
       ['575.00', '226.00', '339.00'],
     ],
     ['no lines', [], ['0.00', '0.00', '0.00']],

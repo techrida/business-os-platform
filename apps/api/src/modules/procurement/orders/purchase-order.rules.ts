@@ -172,7 +172,10 @@ export interface RemainingLine {
  * rounded once, to 2 places, half up. orderedTotal is the sum of line totals, so a short-closed order has
  * orderedTotal > receivedValue + remainingValue.
  */
-export function remainingValue(currency: string, lines: readonly RemainingLine[]): PoRemainingValue {
+export function remainingValue(
+  currency: string,
+  lines: readonly RemainingLine[],
+): PoRemainingValue {
   let ordered = new Decimal(0);
   let received = new Decimal(0);
   let remaining = new Decimal(0);
