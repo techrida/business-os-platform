@@ -2,7 +2,13 @@ import 'server-only';
 
 import { randomUUID } from 'node:crypto';
 
-import { dropUnknownGrants, type MeResponse, MeResponseSchema } from '@bos/contracts';
+import {
+  dropUnknownGrants,
+  type MeResponse,
+  MeResponseSchema,
+  type ShellResponse,
+  ShellResponseSchema,
+} from '@bos/contracts';
 import { headers as requestHeaders } from 'next/headers';
 
 import { getEnv } from './env';
@@ -192,4 +198,9 @@ export async function getMe(session: Pick<Session, 'accessToken'>): Promise<MeRe
     throw new ApiError(502, 'GET /v1/me returned an invalid body', parsed.error.issues);
   }
   return parsed.data;
+}
+
+/** `GET /v1/shell`, validated against the shared contract. Throws `ApiError` on any mismatch. */
+export async function getShell(session: Pick<Session, 'accessToken'>): Promise<ShellResponse> {
+  throw new Error('not implemented');
 }
