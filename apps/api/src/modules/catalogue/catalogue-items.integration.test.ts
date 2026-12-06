@@ -433,4 +433,17 @@ describe('items in categories', () => {
     );
     expect(edited).toMatchObject({ name: 'Shelf item', categoryId: shelf.id });
   });
+
+  it('a replay shows the item with the grants the caller holds now', async () => {
+    const key = randomUUID();
+    const body = { ...serviceBody(a, 'SRV-REPLAY'), standardCost: '75.00' };
+    expect(await items.create(body, key)).toMatchObject({ standardCost: '75.00' });
+    current.grants = new Map([
+      ['catalogue.read', 'all'],
+      ['catalogue.write', 'all'],
+    ]);
+    const replay = await items.create(body, key);
+    expect(replay).not.toHaveProperty('standardCost');
+    expect(replay).not.toHaveProperty('unitCostNpr');
+  });
 });
