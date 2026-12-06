@@ -58,7 +58,7 @@ export async function notifyPaymentDecision(
       });
     }
     if (row.channel === 'portal' && on && row.rejectionReasonShared) {
-      const toEmail = await activeEmailOf(tx, row.submittedBy);
+      const toEmail = await activeEmailOf(tx, scope, row.submittedBy);
       if (toEmail !== null) {
         await notify.notifyEmail(tx, {
           toEmail,
@@ -81,7 +81,7 @@ export async function notifyPaymentDecision(
   }
 
   if (row.channel === 'portal' && on) {
-    const toEmail = await activeEmailOf(tx, row.submittedBy);
+    const toEmail = await activeEmailOf(tx, scope, row.submittedBy);
     if (toEmail !== null) {
       await notify.notifyEmail(tx, {
         toEmail,
@@ -104,9 +104,14 @@ export async function paymentNoticesOn(q: Db | DbTransaction, scope: TxScope): P
 }
 
 /** The submitter's address when the user is active and has one; null sends nothing. */
-async function activeEmailOf(tx: DbTransaction, userId: string): Promise<string | null> {
+async function activeEmailOf(
+  tx: DbTransaction,
+  scope: TxScope,
+  userId: string,
+): Promise<string | null> {
   const { rows } = await tx.execute<{ email: string | null }>(
-    sql`SELECT email FROM app.users WHERE id = ${userId} AND status = 'active'`,
+    sql`SELECT email FROM app.users
+         WHERE tenant_id = ${scope.tenantId} AND id = ${userId} AND status = 'active'`,
   );
   const email = rows[0]?.email ?? null;
   return email === null || email.trim() === '' ? null : email;
