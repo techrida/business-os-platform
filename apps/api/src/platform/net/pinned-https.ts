@@ -29,6 +29,7 @@ export function postJsonPinned(
   url: URL,
   body: string,
   timeoutMs: number = OUTBOUND_TIMEOUT_MS,
+  extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<PinnedAnswer> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -47,7 +48,9 @@ export function postJsonPinned(
         port: url.port === '' ? 443 : Number(url.port),
         path: url.pathname + url.search,
         method: 'POST',
+        // The extra headers go first, so they can never replace the three fixed ones.
         headers: {
+          ...extraHeaders,
           host: url.host,
           'content-type': 'application/json',
           'content-length': Buffer.byteLength(body),
