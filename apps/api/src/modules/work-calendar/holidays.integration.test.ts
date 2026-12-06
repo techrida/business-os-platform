@@ -240,4 +240,14 @@ describe('HolidaysService', () => {
       response: { code: 'bad_request' },
     });
   });
+  it('a bad edit body is 400 in its own entity and 404 from another entity', async () => {
+    current.scope = a2;
+    await expect(holidaysSvc.update(firstId, { holiday: 'nope' })).rejects.toMatchObject({
+      status: 404,
+    });
+    current.scope = a1;
+    await expect(holidaysSvc.update(firstId, { holiday: 'nope' })).rejects.toMatchObject({
+      status: 400,
+    });
+  });
 });
