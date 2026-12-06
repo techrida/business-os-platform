@@ -99,7 +99,7 @@ export class VendorDeliveryNoticesService {
 
   /** Declares a file (version 1, awaiting_content) owned by the caller's party. */
   async createFile(who: InboxCaller, body: unknown): Promise<CreatedPortalFile> {
-    const { partyId } = await this.access('submit');
+    const { partyId } = await this.access(who, 'submit');
     const file = PortalFileSchema.safeParse(body);
     if (!file.success) throw invalid('file', file.error);
     const created = await withTx(this.db, who.scope, who.actor, (tx) =>
@@ -109,7 +109,10 @@ export class VendorDeliveryNoticesService {
         ...file.data,
       }),
     );
-    return { ...created, uploadPath: deliveryNoticeUploadPath(created.documentId, created.versionId) };
+    return {
+      ...created,
+      uploadPath: deliveryNoticeUploadPath(created.documentId, created.versionId),
+    };
   }
 
   /** Streams the bytes of a file of the caller's own party into the documents pipeline. */
@@ -120,8 +123,8 @@ export class VendorDeliveryNoticesService {
     src: Readable,
     contentLength: number,
   ): Promise<DocumentVersionDto> {
-    const { partyId } = await this.access('submit');
-    await this.assertVersion(who.scope, VENDOR_INTAKE_OWNER_TYPE, partyId, documentId, versionId);
+    const { partyId } = await this.access(who, 'submit');
+    await this.assertVersion(who, VENDOR_INTAKE_OWNER_TYPE, partyId, documentId, versionId);
     return this.documents.receiveContent(versionId, src, contentLength, { documentId, who });
   }
 
@@ -133,7 +136,7 @@ export class VendorDeliveryNoticesService {
     body: unknown,
     idempotencyKey: string,
   ): Promise<VendorDeliveryNoticeView> {
-    const { p, partyId } = await this.access('submit');
+    const { p, partyId } = await this.access(who, 'submit');
     const parsed = CreateVendorDeliveryNoticeBodySchema.safeParse(body);
     if (!parsed.success) throw invalid('delivery notice', parsed.error);
     const b = parsed.data;
@@ -182,11 +185,13 @@ export class VendorDeliveryNoticesService {
             )
             .returning();
           if (row === undefined) throw new Error('delivery notice insert returned no row');
-          await tx.insert(vendorDeliveryNoticeDocuments).values(
-            b.documentIds.map((documentId) =>
-              scoped(who.scope).values({ vendorDeliveryNoticeId: row.id, documentId }),
-            ),
-          );
+          await tx
+            .insert(vendorDeliveryNoticeDocuments)
+            .values(
+              b.documentIds.map((documentId) =>
+                scoped(who.scope).values({ vendorDeliveryNoticeId: row.id, documentId }),
+              ),
+            );
           if (lines.length > 0) {
             await tx.insert(vendorDeliveryNoticeLines).values(
               lines.map((l) =>
@@ -230,7 +235,7 @@ export class VendorDeliveryNoticesService {
     who: InboxCaller,
     query: unknown,
   ): Promise<{ rows: VendorDeliveryNoticeView[]; total: number }> {
-    const { partyId } = await this.access('read');
+    const { partyId } = await this.access(who, 'read');
     const parsed = ListVendorDeliveryNoticesQuerySchema.safeParse(query);
     if (!parsed.success) throw invalid('query', parsed.error);
     const q = parsed.data;
@@ -267,7 +272,7 @@ export class VendorDeliveryNoticesService {
     id: string,
     idempotencyKey: string,
   ): Promise<VendorDeliveryNoticeView> {
-    const { partyId } = await this.access('submit');
+    const { partyId } = await this.access(who, 'submit');
     if (!Id.safeParse(id).success) throw notFound();
     const done = await withTx(this.db, who.scope, who.actor, (tx) =>
       withIdempotency(
@@ -280,7 +285,10 @@ export class VendorDeliveryNoticesService {
             .where(
               scoped(who.scope).where(
                 vendorDeliveryNotices,
-                and(eq(vendorDeliveryNotices.id, id), eq(vendorDeliveryNotices.vendorPartyId, partyId)),
+                and(
+                  eq(vendorDeliveryNotices.id, id),
+                  eq(vendorDeliveryNotices.vendorPartyId, partyId),
+                ),
               ),
             )
             .for('update');
@@ -318,7 +326,7 @@ export class VendorDeliveryNoticesService {
 
   /** The lines of one of the caller's open orders, with what is still ordered (ordered minus cancelled). */
   async orderLines(who: InboxCaller, purchaseOrderId: string): Promise<VendorDeliveryOrderLines> {
-    const { partyId } = await this.access('submit');
+    const { partyId } = await this.access(who, 'submit');
     if (!Id.safeParse(purchaseOrderId).success) throw notFound();
     return withTx(
       this.db,
@@ -398,7 +406,10 @@ export class VendorDeliveryNoticesService {
     if (found === undefined) throw new NotFoundException('Not found');
     if (found.status === 'received' && found.receiptId === receiptId) return;
     if (!canMove(found.status, 'received')) {
-      throw conflict('invalid_transition', 'This delivery notice can no longer be used for a receipt');
+      throw conflict(
+        'invalid_transition',
+        'This delivery notice can no longer be used for a receipt',
+      );
     }
     await tx
       .update(vendorDeliveryNotices)
@@ -433,7 +444,11 @@ export class VendorDeliveryNoticesService {
     lock: boolean,
   ): Promise<{ id: string; number: string }> {
     const query = tx
-      .select({ id: purchaseOrders.id, number: purchaseOrders.number, status: purchaseOrders.status })
+      .select({
+        id: purchaseOrders.id,
+        number: purchaseOrders.number,
+        status: purchaseOrders.status,
+      })
       .from(purchaseOrders)
       .where(
         and(
@@ -477,10 +492,7 @@ export class VendorDeliveryNoticesService {
         scanStatus: documentVersions.status,
       })
       .from(d)
-      .innerJoin(
-        documents,
-        and(eq(documents.tenantId, d.tenantId), eq(documents.id, d.documentId)),
-      )
+      .innerJoin(documents, and(eq(documents.tenantId, d.tenantId), eq(documents.id, d.documentId)))
       .innerJoin(
         documentVersions,
         and(
@@ -533,50 +545,68 @@ export class VendorDeliveryNoticesService {
   }
 
   /** The vendor caller and its party, after the live status allows `need` (403 otherwise). */
-  private async access(need: VendorPortalNeed): Promise<{ p: Principal; partyId: string }> {
+  private async access(
+    who: InboxCaller,
+    need: VendorPortalNeed,
+  ): Promise<{ p: Principal; partyId: string }> {
     const p = this.caller.current();
     // A staff or customer principal is refused before any query.
     const partyId = assertVendorCaller(p);
-    const [row] = await this.db
-      .select({ status: vendors.status })
-      .from(vendors)
-      .where(and(eq(vendors.tenantId, p.tenantId), eq(vendors.id, partyId)));
+    const [row] = await withTx(
+      this.db,
+      who.scope,
+      who.actor,
+      async (tx) =>
+        await tx
+          .select({ status: vendors.status })
+          .from(vendors)
+          .where(and(eq(vendors.tenantId, p.tenantId), eq(vendors.id, partyId))),
+      READ_ONLY,
+    );
     assertVendorCapability(row === undefined ? 'none' : vendorPortalCapability(row.status), need);
     return { p, partyId };
   }
 
   /** 404 unless the version belongs to a live document of `ownerType`/`ownerId` in this entity. */
   private async assertVersion(
-    scope: TxScope,
+    who: InboxCaller,
     ownerType: string,
     ownerId: string,
     documentId: string,
     versionId: string,
   ): Promise<void> {
     if (!Id.safeParse(documentId).success || !Id.safeParse(versionId).success) throw notFound();
-    const [found] = await this.db
-      .select({ id: documentVersions.id })
-      .from(documentVersions)
-      .innerJoin(
-        documents,
-        and(
-          eq(documents.tenantId, documentVersions.tenantId),
-          eq(documents.id, documentVersions.documentId),
-        ),
-      )
-      .where(
-        and(
-          eq(documentVersions.tenantId, scope.tenantId),
-          eq(documentVersions.organizationId, scope.organizationId),
-          eq(documentVersions.id, versionId),
-          eq(documents.organizationId, scope.organizationId),
-          eq(documents.id, documentId),
-          eq(documents.ownerType, ownerType),
-          eq(documents.ownerId, ownerId),
-          isNull(documents.removedAt),
-        ),
-      )
-      .limit(1);
+    const scope = who.scope;
+    const [found] = await withTx(
+      this.db,
+      scope,
+      who.actor,
+      async (tx) =>
+        await tx
+          .select({ id: documentVersions.id })
+          .from(documentVersions)
+          .innerJoin(
+            documents,
+            and(
+              eq(documents.tenantId, documentVersions.tenantId),
+              eq(documents.id, documentVersions.documentId),
+            ),
+          )
+          .where(
+            and(
+              eq(documentVersions.tenantId, scope.tenantId),
+              eq(documentVersions.organizationId, scope.organizationId),
+              eq(documentVersions.id, versionId),
+              eq(documents.organizationId, scope.organizationId),
+              eq(documents.id, documentId),
+              eq(documents.ownerType, ownerType),
+              eq(documents.ownerId, ownerId),
+              isNull(documents.removedAt),
+            ),
+          )
+          .limit(1),
+      READ_ONLY,
+    );
     if (found === undefined) throw notFound();
   }
 
