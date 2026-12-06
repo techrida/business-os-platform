@@ -151,7 +151,8 @@ export function addMonthsToDay(isoDate: string, months: number, calendar: 'bs' |
   const total = bs.year * 12 + (bs.month - 1) + months;
   const by = Math.floor(total / 12);
   const bm0 = ((total % 12) + 12) % 12;
-  for (let day = bs.day; day >= 29; day -= 1) {
+  // A day below 29 exists in every BS month, so it is tried once; a later day steps down to 29.
+  for (let day = bs.day; day >= Math.min(bs.day, 29); day -= 1) {
     let nd: NepaliDate;
     try {
       nd = new NepaliDate(by, bm0, day);
