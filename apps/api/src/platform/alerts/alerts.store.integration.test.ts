@@ -48,4 +48,17 @@ describe('AlertsStore against a real Valkey', () => {
     await store.clearSince('queue.backlog', 'outbox');
     expect(await store.markSince('queue.backlog', 'outbox', 200)).toBe(200);
   });
+
+  it('reads the backup heartbeat another process wrote', async () => {
+    expect(await store.backupLastSuccess('database')).toBeNull();
+    const plain = new Redis(url);
+    try {
+      await plain.set('bos:ops:backup-last-success:database', '1767225600');
+      expect(await store.backupLastSuccess('database')).toBe(1767225600);
+      await plain.set('bos:ops:backup-last-success:database', 'abc');
+      expect(await store.backupLastSuccess('database')).toBeNull();
+    } finally {
+      plain.disconnect();
+    }
+  });
 });
