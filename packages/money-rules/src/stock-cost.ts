@@ -1,7 +1,17 @@
 // Stock cost rules (P7 unit S22; names/supply/api.md 4.7). Moving average for non-serial items, unit cost for serial
 // items. Values are NPR with 2 decimals; quantities have up to 4.
 import { allocateLargestRemainder } from './allocate.js';
-import { Dec, roundMoney } from './money.js';
+import { Dec } from './money.js';
+
+/**
+ * value x part / whole, half-up to 2 places. Worked at 80 digits: the product of two 18-digit database values needs
+ * 36, more than Dec's 34, and a rounded product can land on a half paisa that the exact one does not.
+ */
+const Wide = Dec.clone({ precision: 80 });
+function proportion(value: Dec, part: Dec, whole: Dec): Dec {
+  const exact = new Wide(value.toFixed()).times(part.toFixed()).div(whole.toFixed());
+  return new Dec(exact.toDecimalPlaces(2, Wide.ROUND_HALF_UP).toFixed(2));
+}
 
 export interface CostPool {
   quantity: Dec;
@@ -15,7 +25,7 @@ export function averageCostOut(pool: CostPool, quantityOut: Dec): Dec {
     throw new RangeError('The quantity out is more than the pool holds.');
   }
   if (quantityOut.equals(pool.quantity)) return pool.valueNpr;
-  return roundMoney(pool.valueNpr.times(quantityOut).div(pool.quantity));
+  return proportion(pool.valueNpr, quantityOut, pool.quantity);
 }
 
 /** Pool after a movement: adds a signed quantity and a signed value. */
@@ -60,6 +70,6 @@ export function splitByCoverage(
   if (covered.equals(billedQuantity)) return { toStockNpr: varianceNpr, toPpvNpr: new Dec(0) };
   if (covered.isZero()) return { toStockNpr: new Dec(0), toPpvNpr: varianceNpr };
   // ROUND_HALF_UP rounds a negative value away from zero, so a negative variance splits symmetrically.
-  const toStockNpr = roundMoney(varianceNpr.times(covered).div(billedQuantity));
+  const toStockNpr = proportion(varianceNpr, covered, billedQuantity);
   return { toStockNpr, toPpvNpr: varianceNpr.minus(toStockNpr) };
 }
