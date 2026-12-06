@@ -1009,3 +1009,32 @@ describe('discard, revise, terminate', () => {
     expect(await auditActions(contract.id)).toContain('contract.terminated');
   });
 });
+
+describe('scope', () => {
+  it('T20 out of entity and out of scope answer 404', async () => {
+    const { contract } = await fixedPriceContract();
+    const listed = async () =>
+      (
+        await run(() => contracts.list(ListContractsQuerySchema.parse({ q: contract.number })))
+      ).rows.map((r) => r.id);
+
+    // Entity B of the same tenant.
+    current.scope = scopeB;
+    const otherEntity = await refusal(detail(contract.id));
+    expect(otherEntity.status).toBe(404);
+    expect(await listed()).not.toContain(contract.id);
+
+    // `sales` holds contract.read with own scope: another owner neither reads nor lists it.
+    current.scope = scopeA;
+    current.grants = grantsOf('sales');
+    current.userId = otherUserId;
+    const otherOwner = await refusal(detail(contract.id));
+    expect(otherOwner.status).toBe(404);
+    expect(await listed()).not.toContain(contract.id);
+
+    // The owner does.
+    current.userId = f.ownerUserId;
+    expect((await detail(contract.id)).id).toBe(contract.id);
+    expect(await listed()).toContain(contract.id);
+  });
+});
