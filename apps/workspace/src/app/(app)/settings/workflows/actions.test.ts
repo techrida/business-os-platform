@@ -221,4 +221,13 @@ describe('restore and Try it (X-W03)', () => {
         'Restored version 1 as draft version 4. It is not in use until someone other than you publishes it.',
     });
   });
+
+  it('AR2 restoreVersionAction passes the API refusal on in plain words', async () => {
+    const message = 'Version 1 is a draft. Only a published or retired version can be restored.';
+    api.restoreWorkflowVersion.mockRejectedValue(
+      new ApiError(409, 'conflict', { error: { code: 'conflict', message, correlationId: 'c1' } }),
+    );
+    const state = await restoreVersionAction(IDLE, form({ key: 'match_exception', version: '1' }));
+    expect(state).toEqual({ status: 'error', message });
+  });
 });
