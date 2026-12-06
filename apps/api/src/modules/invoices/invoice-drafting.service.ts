@@ -49,6 +49,7 @@ import {
 import { Dec } from '@bos/locale';
 import {
   BadRequestException,
+  forwardRef,
   Inject,
   Injectable,
   NotFoundException,
@@ -90,6 +91,7 @@ import {
   scheduleLineNotFound,
   scheduleLineTaken,
 } from './invoice-support';
+import { TimeDraftingService } from './time-drafting/time-drafting.service';
 
 const AUDIT_ENTITY = 'invoices';
 const G4_INDEX = 'invoices_one_live_tax_invoice_per_schedule_line';
@@ -211,6 +213,11 @@ export class InvoiceDraftingService {
     private readonly ledger: LedgerService,
     private readonly currencies: CurrencyEnabledService,
     @Optional() @Inject(INVOICE_CLOCK) private readonly clock: () => Date = () => new Date(),
+    // P7 C23: releases a T&M invoice's time entries on discard. Optional: the worker module builds this service
+    // without it, and an invoice that bills no time never needs it.
+    @Optional()
+    @Inject(forwardRef(() => TimeDraftingService))
+    private readonly timeDrafting?: TimeDraftingService,
   ) {}
 
   // -------------------------------------------------------------------------------------------------- reads
@@ -495,6 +502,17 @@ export class InvoiceDraftingService {
       if (pg?.code === '23505' && pg.constraint === G4_INDEX) throw scheduleLineTaken();
       throw error;
     }
+  }
+
+  /** Inserts a priced draft invoice in the caller's transaction (P7 C23 time drafts). Same rows and audit as every draft. */
+  async insertDraftInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    priced: PricedInvoice,
+    head: Parameters<InvoiceDraftingService['insertInvoice']>[4],
+  ): Promise<string> {
+    return this.insertInvoice(tx, scope, actor, priced, head);
   }
 
   /**

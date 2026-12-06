@@ -242,7 +242,7 @@ async function priorApplication(
 }
 
 /** The bucket's VAT on `base`, rounded once per tax code (money-rules' computeTaxBuckets). */
-function bucketVat(base: Dec, taxCode: TaxCode): Dec {
+export function bucketVat(base: Dec, taxCode: TaxCode): Dec {
   return computeTaxBuckets([{ taxable: base, taxCode }]).buckets[0]!.vat;
 }
 
@@ -350,7 +350,7 @@ interface AmendContext {
   lines: LineRow[];
 }
 
-function pickTaxRow(rows: readonly TaxRow[], taxCodeId: string | undefined): TaxRow {
+export function pickTaxRow(rows: readonly TaxRow[], taxCodeId: string | undefined): TaxRow {
   if (taxCodeId !== undefined) {
     const named = rows.find((r) => r.taxCodeId === taxCodeId);
     if (named === undefined) {
