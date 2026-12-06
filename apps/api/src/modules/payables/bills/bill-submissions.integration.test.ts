@@ -927,12 +927,7 @@ describe('duplicate invoice numbers in the inbox (I-33, a warning, not a block)'
         },
       }),
     };
-    const narrowed = new BillSubmissionsService(
-      db,
-      new AuditService(db),
-      ownCaller as never,
-      () => now,
-    );
+    const narrowed = new BillSubmissionsService(db, new AuditService(db), ownCaller, () => now);
     const hidden = (await narrowed.list()).rows.find((r) => r.id === again.id)!;
     expect(hidden.duplicates).toEqual([
       {

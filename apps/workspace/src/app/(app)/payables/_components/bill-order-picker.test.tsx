@@ -85,7 +85,9 @@ describe('the purchase order picker of a new bill', () => {
 
   it("asks the server for the vendor's orders when the page list is full", async () => {
     const fetchMock = vi.fn(() =>
-      Promise.resolve(Response.json({ orders: [{ id: PO_EVEREST, label: 'PO-2080-0001 · Issued' }] })),
+      Promise.resolve(
+        Response.json({ orders: [{ id: PO_EVEREST, label: 'PO-2080-0001 · Issued' }] }),
+      ),
     );
     vi.stubGlobal('fetch', fetchMock);
     mounted = await mountForm(
@@ -127,9 +129,11 @@ describe('the purchase order picker of a new bill', () => {
     expect(router.push).toHaveBeenCalledWith(`/payables/bills/new?po=${PO_EVEREST}`);
   });
 
-  it('drops the last vendor's search results when another vendor is chosen', async () => {
+  it("drops the last vendor's search results when another vendor is chosen", async () => {
     const fetchMock = vi.fn(() =>
-      Promise.resolve(Response.json({ orders: [{ id: PO_HIMAL, label: 'PO-2080-0001 · Issued' }] })),
+      Promise.resolve(
+        Response.json({ orders: [{ id: PO_HIMAL, label: 'PO-2080-0001 · Issued' }] }),
+      ),
     );
     vi.stubGlobal('fetch', fetchMock);
     mounted = await mountForm(
