@@ -49,7 +49,6 @@ import {
 import { QuotationOutcomeService } from '../../quotations/outcome/quotation-outcome.service';
 import { RecordOutcomeService } from '../../quotations/outcome/record-outcome.service';
 import { PricingService } from '../../quotations/pricing/pricing.service';
-import type { SalesOrdersCaller } from '../sales-orders.caller';
 import { SalesOrdersService } from '../sales-orders.service';
 import { BillableTimeController } from './billable-time.controller';
 import { BillableTimeService } from './billable-time.service';
@@ -172,8 +171,8 @@ beforeAll(async () => {
     undefined,
     notify as unknown as NotifyService,
   );
-  rates = new BillingRatesService(db, audit, caller as unknown as SalesOrdersCaller, () => NOW);
-  billable = new BillableTimeService(db, caller as unknown as SalesOrdersCaller);
+  rates = new BillingRatesService(db, audit, caller, () => NOW);
+  billable = new BillableTimeService(db, caller);
 });
 
 afterAll(async () => {
