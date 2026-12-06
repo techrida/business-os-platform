@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash, randomBytes } from 'node:crypto';
 
-import { OrgKindSchema, signOutMarkKey } from '@bos/contracts';
+import { OrgKindSchema, sessionIndexKey, sessionRevokeKey, signOutMarkKey } from '@bos/contracts';
 import { Redis, type RedisOptions } from 'ioredis';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
@@ -51,6 +51,12 @@ const SLIDE_MIN_INTERVAL_SECONDS = 60;
 const REFRESH_MARGIN_SECONDS = 60;
 /** Upper bound on one refresh round-trip; the lock expires by itself if a process dies mid-refresh. */
 const REFRESH_LOCK_MS = 10_000;
+/** Which app wrote a session record; also the prefix of its member in the person's index set. */
+const SESSION_APP = 'workspace';
+/** The longest a browser may report as its user agent; the rest is cut. */
+const MAX_USER_AGENT_LENGTH = 500;
+/** How often a refreshed record is written again when concurrent requests keep changing it. */
+const REFRESH_WRITE_ATTEMPTS = 3;
 
 export interface Session {
   id: string;
@@ -77,6 +83,12 @@ type StoredSession = Omit<Session, 'id'> & {
    * ends as soon as the current mark differs.
    */
   signOutMark?: string;
+  /** Which app wrote it (C08 session list). Absent on records stored before X-C34. */
+  app?: 'workspace' | 'portal';
+  /** The client address at sign-in (`clientIp`), null when unknown. Absent on records stored before X-C34. */
+  ip?: string | null;
+  /** The browser's User-Agent at sign-in, at most MAX_USER_AGENT_LENGTH characters, null when absent. */
+  userAgent?: string | null;
 };
 
 const StoredSessionSchema = z.object({
@@ -91,6 +103,9 @@ const StoredSessionSchema = z.object({
   createdAt: z.number().int(),
   lastSeenAt: z.number().int(),
   signOutMark: z.string().min(1).optional(),
+  app: z.enum(['workspace', 'portal']).optional(),
+  ip: z.string().max(64).nullable().optional(),
+  userAgent: z.string().max(500).nullable().optional(),
 });
 
 /** 32 random bytes in base64url is exactly 43 characters with no padding. */
@@ -206,6 +221,9 @@ function toRecord(data: StoredSession): StoredSession {
     createdAt: data.createdAt,
     lastSeenAt: data.lastSeenAt,
     ...(data.signOutMark !== undefined ? { signOutMark: data.signOutMark } : {}),
+    ...(data.app !== undefined ? { app: data.app } : {}),
+    ...(data.ip !== undefined ? { ip: data.ip } : {}),
+    ...(data.userAgent !== undefined ? { userAgent: data.userAgent } : {}),
   };
 }
 
@@ -219,12 +237,15 @@ function parseRecord(raw: string): StoredSession | null {
   }
   const parsed = StoredSessionSchema.safeParse(json);
   if (!parsed.success) return null;
-  const { refreshToken, idToken, signOutMark, ...rest } = parsed.data;
+  const { refreshToken, idToken, signOutMark, app, ip, userAgent, ...rest } = parsed.data;
   return toRecord({
     ...rest,
     ...(refreshToken !== undefined ? { refreshToken } : {}),
     ...(idToken !== undefined ? { idToken } : {}),
     ...(signOutMark !== undefined ? { signOutMark } : {}),
+    ...(app !== undefined ? { app } : {}),
+    ...(ip !== undefined ? { ip } : {}),
+    ...(userAgent !== undefined ? { userAgent } : {}),
   });
 }
 
@@ -270,9 +291,18 @@ function isExpired(record: StoredSession, now: number): boolean {
 // Public API
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Adds a new session to the person's index set (C08's session list) and drops this app's members whose session key
+ * is gone. Best effort: the session works without it, so a failure logs one line and does not fail the sign-in.
+ */
+async function indexSession(client: Redis, sub: string, ref: string): Promise<void> {
+  throw new Error('not implemented');
+}
+
 /** Stores a new session and returns its id. The caller sets the cookie with `setSessionCookie`. */
 export async function createSession(
-  data: Omit<StoredSession, 'createdAt' | 'lastSeenAt' | 'signOutMark'>,
+  data: Omit<StoredSession, 'createdAt' | 'lastSeenAt' | 'signOutMark' | 'app' | 'ip' | 'userAgent'>,
+  seen: { ip?: string | null; userAgent?: string | null } = {},
 ): Promise<string> {
   const id = randomBytes(32).toString('base64url');
   const client = await readyRedis();
@@ -284,6 +314,12 @@ export async function createSession(
     createdAt: now,
     lastSeenAt: now,
     ...(mark !== null ? { signOutMark: mark } : {}),
+    app: SESSION_APP,
+    ip: seen.ip ?? null,
+    userAgent:
+      seen.userAgent === undefined || seen.userAgent === null
+        ? null
+        : seen.userAgent.slice(0, MAX_USER_AGENT_LENGTH),
   });
   // NX: a collision on 256 random bits is not a real risk, but never overwrite an existing session.
   const ok = await client.set(sessionKey(id), seal(id, record), 'EX', ttlFor(record, now), 'NX');
@@ -625,9 +661,16 @@ async function refreshUnderLock(
   }
 }
 
-/** The public form: never carries the ID token (see StoredSession). */
+/** The public form: never carries the ID token (see StoredSession) or the sign-in client details. */
 function toSession(id: string, record: StoredSession): Session {
-  const { idToken: _idToken, signOutMark: _signOutMark, ...rest } = toRecord(record);
+  const {
+    idToken: _idToken,
+    signOutMark: _signOutMark,
+    app: _app,
+    ip: _ip,
+    userAgent: _userAgent,
+    ...rest
+  } = toRecord(record);
   return { id, ...rest };
 }
 
