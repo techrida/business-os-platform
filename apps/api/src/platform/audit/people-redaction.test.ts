@@ -218,6 +218,22 @@ describe('people audit filter', () => {
     expect(peopleEventsVisibleTo(founder, [unknownToQuote], types)).toEqual([]);
   });
 
+  it('withholds an approval row with a side that is not an object, or an empty document type, the Founder included', () => {
+    const arrayBefore = event('approval_requests', ['S-before'], { document_type: 'quotation' });
+    const scalarBefore = event('approval_requests', 'S-before', { document_type: 'quotation' });
+    const arrayLinked = event('approval_actions', [R1], { request_id: R2 });
+    const emptyType = event('approval_actions', null, { request_id: R1 });
+    const emptyTypes = new Map([
+      [R1, ''],
+      [R2, 'quotation'],
+    ]);
+    for (const p of [auditOnly, founder]) {
+      expect(peopleEventsVisibleTo(p, [arrayBefore, scalarBefore], types)).toEqual([]);
+      expect(peopleEventsVisibleTo(p, [arrayLinked], types)).toEqual([]);
+      expect(peopleEventsVisibleTo(p, [emptyType], emptyTypes)).toEqual([]);
+    }
+  });
+
   it('approvalRequestIdsOf lists the distinct request ids of approval-linked rows', () => {
     const memo = event('memo', null, { request_id: R2 });
     expect(approvalRequestIdsOf([...linked, memo])).toEqual([R1, R2, R3].sort());
