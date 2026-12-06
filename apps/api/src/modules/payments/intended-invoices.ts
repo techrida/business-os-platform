@@ -17,7 +17,8 @@ export async function saveIntendedInvoices(
   scope: TxScope,
   input: { paymentId: string; customerPartyId: string; invoiceIds: readonly string[] },
 ): Promise<void> {
-  const ids = [...new Set(input.invoiceIds)];
+  // Postgres returns a uuid in lower case; compare in the same case so an upper-case id is not refused.
+  const ids = [...new Set(input.invoiceIds.map((id) => id.toLowerCase()))];
   if (ids.length === 0) return;
   const [payment] = await tx
     .select({ currency: payments.currency })

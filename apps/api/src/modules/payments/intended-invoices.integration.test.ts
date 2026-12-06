@@ -330,6 +330,13 @@ describe('intended invoices (C18)', () => {
     expect((await service.get(h.scopeA, dto.id)).intendedInvoices).toEqual(expected);
   });
 
+  it('accepts an invoice id written in upper case, once', async () => {
+    const party = await customer();
+    const inv = await invoice(party, await confirmedOrder(party, '1000.00'), '300.00');
+    const dto = await submit(party, [inv.toUpperCase(), inv]);
+    expect(dto.intendedInvoices).toEqual([{ id: inv, number: await numberOf(inv) }]);
+  });
+
   it('refuses an invoice of another customer with 400 intended_invoice_not_found and writes nothing', async () => {
     const partyA = await customer();
     const partyB = await customer();
