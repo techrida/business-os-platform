@@ -193,6 +193,22 @@ describe('refused alert settings', () => {
       expect((await stored(scope, key)).version).toBeNull();
     }
   });
+
+  it('measures the address it would seal, not the typed one', async () => {
+    const scope = await newTenant();
+    const { service, guard } = build();
+    // 435 characters typed; each é becomes %C3%A9, so the normalised address is over 2000.
+    const typed = 'https://discord.com/api/webhooks/1/' + 'é'.repeat(400);
+    expect(typed.length).toBeLessThan(1000);
+    expect(new URL(typed).href.length).toBeGreaterThan(2000);
+
+    const error: unknown = await service
+      .updateSettings(scope, actor, { webhookUrl: typed })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 400, message: ALERTS_WEBHOOK_FORMAT });
+    expect(guard).not.toHaveBeenCalled();
+    expect((await stored(scope, 'alerts.discord_webhook')).version).toBeNull();
+  });
 });
 describe('alert settings from a subsidiary', () => {
   it('a subsidiary cannot change alert settings', async () => {
