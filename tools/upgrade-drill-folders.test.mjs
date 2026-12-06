@@ -54,3 +54,13 @@ test('splitEntries puts 0240 to 0299 in hotfix and 0300 up in p7', () => {
     ['0300_d', '0301_e'],
   );
 });
+
+test('insertSorted places an entry by its number and refuses a duplicate', () => {
+  const placed = insertSorted(ENTRIES, entry('0299_z', 9));
+  assert.deepEqual(
+    placed.map((e) => e.tag),
+    ['0001_a', '0239_b', '0240_c', '0299_z', '0300_d', '0301_e'],
+  );
+  assert.equal(ENTRIES.length, 5);
+  assert.throws(() => insertSorted(ENTRIES, entry('0240_c', 9)), /tag already in the journal: 0240_c/);
+});
