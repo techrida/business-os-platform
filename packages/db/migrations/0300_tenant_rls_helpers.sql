@@ -32,8 +32,8 @@ BEGIN
 	END IF;
 	IF EXISTS (
 		SELECT 1 FROM pg_catalog.pg_policy p
-		 WHERE p.polrelid = p_table AND p.polname = 'tenant_isolation') THEN
-		RAISE EXCEPTION 'app.enable_tenant_rls(%): policy tenant_isolation already exists', p_table;
+		 WHERE p.polrelid = p_table) THEN
+		RAISE EXCEPTION 'app.enable_tenant_rls(%): a policy already exists on this table', p_table;
 	END IF;
 
 	EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', v_schema, v_table);

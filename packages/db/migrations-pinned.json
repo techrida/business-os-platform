@@ -136,5 +136,5 @@
   "0235_users_hidden.sql": "148698060bec0c2234ca21311d816242259e7b84572fcfe2c63303c88fa46828",
   "0238_verification_case_withdrawn.sql": "5e43ef198fcff164a17c63a0ab8f20c5ebc28bbc2ce96511d27fb356a219fec9",
   "0239_portal_avatar_permission.sql": "840eb35267fbb1a45a4f62d367c13542b2b296775fb9950c09acaabe2cc2913e",
-  "0300_tenant_rls_helpers.sql": "e1fed8c6b8bce492c57c3d8b1aa0668260fea1dc9d00346fee2be19d62f5018c"
+  "0300_tenant_rls_helpers.sql": "8f764f8b3b20c2db73d6075e9fd87fc466e8f8e514d6a0c2270b91891eba0bc5"
 }
