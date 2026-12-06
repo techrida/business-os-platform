@@ -2,10 +2,10 @@
 // Run: node --test tools/policy/valkey-acl.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../../infra/valkey/valkey-start.sh', import.meta.url));
@@ -108,3 +108,148 @@ test('S6 an unknown role is refused', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---------------------------------------------------------------- A: a real Valkey (skipped without Docker)
+const hasDocker = spawnSync('docker', ['version'], { encoding: 'utf8' }).status === 0;
+const repo = fileURLToPath(new URL('../../', import.meta.url));
+const valkeyImage = /^\s*image:\s*(valkey\/valkey:\S+@sha256:[0-9a-f]{64})\s*$/m.exec(
+  readFileSync(join(repo, 'infra/compose/compose.yaml'), 'utf8'),
+)?.[1];
+
+const PASSWORD_OF = {
+  default: VALUES.valkey_password,
+  'bos-api': VALUES.valkey_api_password,
+  'bos-worker': VALUES.valkey_worker_password,
+  'bos-workspace': VALUES.valkey_workspace_password,
+  'bos-portal': VALUES.valkey_portal_password,
+};
+const APP_USERS = ['bos-api', 'bos-worker', 'bos-workspace', 'bos-portal'];
+
+/** valkey-cli in the container, the password through REDISCLI_AUTH (never on argv). Returns stdout + stderr. */
+function cli(name, { user = 'default', password = PASSWORD_OF[user] } = {}, ...args) {
+  const userArgs = user === 'default' ? [] : ['--user', user];
+  const r = spawnSync(
+    'docker',
+    ['exec', '-e', `REDISCLI_AUTH=${password}`, name, 'valkey-cli', ...userArgs, ...args],
+    { encoding: 'utf8' },
+  );
+  return `${r.stdout}${r.stderr}`.trim();
+}
+
+/** ACL DRYRUN as the default user: what <user> may do, without doing it. */
+const dry = (name, user, ...command) => cli(name, {}, 'ACL', 'DRYRUN', user, ...command);
+
+function startValkey(role, dir) {
+  const name = `bos-acl-test-${role}-${process.pid}`;
+  const r = spawnSync(
+    'docker',
+    [
+      'run',
+      '-d',
+      '--rm',
+      '--name',
+      name,
+      '--network',
+      'none',
+      '-v',
+      `${dir}:/run/secrets:ro`,
+      '-v',
+      `${join(repo, 'infra/valkey/valkey-start.sh')}:/opt/bos/valkey-start.sh:ro`,
+      valkeyImage,
+      'sh',
+      '/opt/bos/valkey-start.sh',
+      role,
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(r.status, 0, `docker run ${role}: ${r.stderr}`);
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (cli(name, {}, 'ping') === 'PONG') return name;
+    spawnSync('sleep', ['0.25']);
+  }
+  const logs = spawnSync('docker', ['logs', name], { encoding: 'utf8' });
+  spawnSync('docker', ['rm', '-f', name]);
+  assert.fail(`valkey ${role} did not answer PONG in 30 s:\n${logs.stdout}${logs.stderr}`);
+}
+
+describe(
+  'a real Valkey started by the script',
+  { skip: !hasDocker && 'docker is not available' },
+  () => {
+    let dir;
+    let main;
+    let oidc;
+
+    before(() => {
+      assert.ok(valkeyImage, 'the pinned valkey image in infra/compose/compose.yaml');
+      dir = secretsDir();
+      main = startValkey('main', dir);
+      oidc = startValkey('oidc', dir);
+    });
+
+    after(() => {
+      for (const name of [main, oidc]) if (name) spawnSync('docker', ['rm', '-f', name]);
+      if (dir) rmSync(dir, { recursive: true, force: true });
+    });
+
+    test('A1 api and worker may use the queue and their own keys', () => {
+      assert.equal(dry(main, 'bos-api', 'SET', 'bull:q:1', 'v'), 'OK');
+      assert.equal(dry(main, 'bos-worker', 'HSET', 'bull:q:1', 'f', 'v'), 'OK');
+      assert.equal(dry(main, 'bos-api', 'SET', 'dl:x', '1', 'NX', 'EX', '120'), 'OK');
+      assert.equal(
+        dry(main, 'bos-api', 'SET', 't:00000000-0000-0000-0000-000000000001:alert:x', '1'),
+        'OK',
+      );
+      assert.equal(dry(main, 'bos-api', 'SET', 'bos:sign-out:u', 'v'), 'OK');
+    });
+
+    test('A2 the web apps cannot touch the queue and only read the sign-out marks', () => {
+      assert.match(dry(main, 'bos-workspace', 'SET', 'bull:q:1', 'v'), /no permissions/i);
+      assert.match(dry(main, 'bos-portal', 'GET', 'bull:q:1'), /no permissions/i);
+      assert.equal(dry(main, 'bos-workspace', 'GET', 'bos:sign-out:u'), 'OK');
+      assert.match(dry(main, 'bos-workspace', 'SET', 'bos:sign-out:u', 'v'), /no permissions/i);
+      assert.equal(dry(main, 'bos-workspace', 'GET', 'bos:valkey-instance'), 'OK');
+      assert.equal(dry(main, 'bos-workspace', 'SADD', 'bos:sessions:u', 'x'), 'OK');
+      assert.equal(dry(main, 'bos-workspace', 'SET', 'ws:sess:a', 'v'), 'OK');
+    });
+
+    test('A3 each web app sees only its own prefix', () => {
+      assert.equal(dry(main, 'bos-portal', 'SET', 'pt:sess:a', 'v'), 'OK');
+      assert.match(dry(main, 'bos-portal', 'GET', 'ws:sess:a'), /no permissions/i);
+      assert.match(dry(main, 'bos-workspace', 'GET', 'pt:sess:a'), /no permissions/i);
+      assert.match(dry(main, 'bos-api', 'GET', 'ws:sess:a'), /no permissions/i);
+    });
+
+    test('A4 no app user may run admin commands, every app user may run INFO', () => {
+      for (const user of APP_USERS) {
+        assert.equal(dry(main, user, 'INFO'), 'OK', `${user} INFO`);
+        assert.match(dry(main, user, 'KEYS', '*'), /no permissions/i, `${user} KEYS`);
+        assert.match(dry(main, user, 'FLUSHALL'), /no permissions/i, `${user} FLUSHALL`);
+        assert.match(
+          dry(main, user, 'CONFIG', 'GET', 'maxmemory'),
+          /no permissions/i,
+          `${user} CONFIG`,
+        );
+      }
+    });
+
+    test('A5 the login-state server knows only the two web app users', () => {
+      assert.equal(dry(oidc, 'bos-workspace', 'SET', 'ws:oidc:s', 'v'), 'OK');
+      assert.match(dry(oidc, 'bos-workspace', 'SET', 'pt:oidc:s', 'v'), /no permissions/i);
+      assert.deepEqual(cli(oidc, {}, 'ACL', 'USERS').split('\n'), [
+        'bos-portal',
+        'bos-workspace',
+        'default',
+      ]);
+    });
+
+    test('A6 each user signs in with its own password only', () => {
+      assert.equal(cli(main, { user: 'bos-api' }, 'PING'), 'PONG');
+      const wrong = cli(main, { user: 'bos-api', password: VALUES.valkey_worker_password }, 'PING');
+      assert.notEqual(wrong, 'PONG');
+      assert.match(wrong, /WRONGPASS/);
+      assert.equal(cli(main, {}, 'PING'), 'PONG');
+    });
+  },
+);
