@@ -302,4 +302,13 @@ describe('cross-tenant suite', () => {
     const problems = checkCoverage(sweepRoutes(), found, CROSS_TENANT_PENDING);
     expect(problems).toEqual([]);
   });
+
+  it('every builder returns a value for each parameter of its routes', async () => {
+    for (const { builder } of builders) {
+      const params = await builder.build(ctx);
+      for (const route of routesOf(builder)) {
+        expect(() => fillTemplate(route.template, params)).not.toThrow();
+      }
+    }
+  });
 });
