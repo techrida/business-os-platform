@@ -19,10 +19,9 @@ import {
   PARTY_IMPORT_EXPIRY_SWEEP_JOB,
   PartyImportExpiryProcessor,
 } from './modules/party-imports/party-import-expiry.sweeper';
-import { PO_RENDER_ONE_JOB } from './modules/procurement/orders/render/purchase-order-render.nudge';
 import {
   PO_RENDER_SWEEP_JOB,
-  PurchaseOrderRenderProcessor,
+  purchaseOrderRenderHandler,
 } from './modules/procurement/orders/render/purchase-order-render.sweeper';
 import {
   QUOTATION_EXPIRY_SWEEP_JOB,
@@ -107,13 +106,6 @@ describe('sweeps', () => {
       PARTY_IMPORT_EXPIRY_SWEEP_JOB,
       undefined,
     ],
-    [
-      'purchase-order.render',
-      PurchaseOrderRenderProcessor,
-      'sweep',
-      PO_RENDER_SWEEP_JOB,
-      undefined,
-    ],
     ['quotation.expiry', QuotationExpiryProcessor, 'sweep', QUOTATION_EXPIRY_SWEEP_JOB, undefined],
     ['payment-promise', PaymentPromiseProcessor, 'sweep', PAYMENT_PROMISE_SWEEP_JOB, undefined],
   ];
@@ -143,6 +135,7 @@ describe('sweeps', () => {
   const renderSweepRows: [DocumentRenderKind, RenderHandlerFor, string][] = [
     ['quotation', quotationRenderHandler, QUOTATION_RENDER_SWEEP_JOB],
     ['invoice', invoiceRenderHandler, INVOICE_RENDER_SWEEP_JOB],
+    ['purchase_order', purchaseOrderRenderHandler, PO_RENDER_SWEEP_JOB],
   ];
 
   it.each(renderSweepRows)(
@@ -185,32 +178,10 @@ describe('sweeps', () => {
 describe('payload jobs', () => {
   const B_ORG = FAKE_SCOPE_B.organizationId;
   const ID = '00000000-0000-4000-8000-0000000000c1';
-  const renderRows: [string, ProcessorClass, string, string][] = [
-    ['purchase-order.render one', PurchaseOrderRenderProcessor, 'renderNow', PO_RENDER_ONE_JOB],
-  ];
-
-  it.each(renderRows)(
-    "G3 %s: a payload job runs in the payload's tenant only",
-    async (_queue, Processor, method, name) => {
-      const { runner, jobs } = twoTenants();
-      const seen: TenantScopeDecision[] = [];
-      const service = {
-        [method]: vi.fn(() => {
-          seen.push(resolveTenantScope());
-          return Promise.resolve();
-        }),
-      };
-      await new Processor(service as never, runner).process(
-        job(name, { tenantId: B, organizationId: B_ORG, id: ID }),
-      );
-      expect(seen).toEqual([{ kind: 'tenant', tenantId: B }]);
-      expect(jobs).toEqual([]);
-    },
-  );
-
   const renderOneRows: [DocumentRenderKind, RenderHandlerFor, string][] = [
     ['quotation', quotationRenderHandler, 'renderOne'],
     ['invoice', invoiceRenderHandler, 'renderNow'],
+    ['purchase_order', purchaseOrderRenderHandler, 'renderNow'],
   ];
 
   it.each(renderOneRows)(

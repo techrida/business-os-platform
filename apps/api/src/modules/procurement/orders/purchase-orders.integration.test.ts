@@ -1466,16 +1466,16 @@ describe("names on an amendment's approval (U18 #3)", () => {
 // ---------------------------------------------------------------------------------------- render on commit (S3)
 
 describe('render on commit (S3): each new version enqueues its render once it commits', () => {
-  it('issue enqueues one purchase-order.render.one job for version 1, keyed by the order and version', async () => {
+  it('issue enqueues one document.render.one job for version 1, keyed by the order and version', async () => {
     const po = await draftPo();
     renderQueue.add.mockClear();
     await service.issue(po.id, randomUUID());
     expect(renderQueue.add).toHaveBeenCalledTimes(1);
     expect(renderQueue.add).toHaveBeenCalledWith(
-      'purchase-order.render.one',
-      { ...scopeA, id: po.id },
+      'document.render.one',
+      { kind: 'purchase_order', ...scopeA, id: po.id },
       {
-        jobId: `purchase-order.render.one-${po.id}-v1`,
+        jobId: `document.render.one-${po.id}-v1`,
         removeOnComplete: true,
         removeOnFail: true,
       },
@@ -1490,7 +1490,7 @@ describe('render on commit (S3): each new version enqueues its render once it co
       { reason, lines: [{ poLineId: po.lineId, unitPrice: '71681.42' }] },
       randomUUID(),
     );
-    expect(renderJobIds()).toEqual([`purchase-order.render.one-${po.id}-v2`]);
+    expect(renderJobIds()).toEqual([`document.render.one-${po.id}-v2`]);
   });
 
   it('an amendment waiting for approval enqueues nothing until the last approval commits', async () => {
@@ -1506,7 +1506,7 @@ describe('render on commit (S3): each new version enqueues its render once it co
     await decide(U.fin, 'finance', requestId);
     expect(renderJobIds()).toEqual([]);
     await decide(U.mgmt, 'management', requestId);
-    expect(renderJobIds()).toEqual([`purchase-order.render.one-${po.id}-v2`]);
+    expect(renderJobIds()).toEqual([`document.render.one-${po.id}-v2`]);
   });
 
   it('a rejected amendment enqueues nothing', async () => {
