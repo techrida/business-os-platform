@@ -63,14 +63,17 @@ export class AuditController {
       .listWithApprovalTypes({ tenantId, organizationId }, q)
       .catch((err: unknown) => {
         // Too many matches to find the newest: the caller narrows the filter, it is not a server fault.
-        if (err instanceof AuditNewestFirstTooLargeError) throw new BadRequestException(err.message);
+        if (err instanceof AuditNewestFirstTooLargeError)
+          throw new BadRequestException(err.message);
         throw err;
       });
     // Internal cost figures (D29) leave only with `quotation.cost.read`: the row stays, the figures do not.
     // People and payroll rows (P7, H01) leave only for a holder of the type's read grant; a type with no rule, never.
     // Approval rows are classified by their request's document type, read in the same transaction (R-13, R3B-A05).
     const principal = currentPrincipal();
-    return { items: peopleEventsVisibleTo(principal, eventsVisibleTo(principal, items), approvalTypes) };
+    return {
+      items: peopleEventsVisibleTo(principal, eventsVisibleTo(principal, items), approvalTypes),
+    };
   }
 
   /** Always the caller's own tenant: there is no tenant parameter to tamper with. */

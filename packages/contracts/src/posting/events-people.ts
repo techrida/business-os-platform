@@ -9,7 +9,8 @@ export const PEOPLE_POSTING_EVENTS = [
     components: [
       {
         key: 'expense',
-        meaning: 'One reimbursable claim line, in NPR, charged to the expense account of its category',
+        meaning:
+          'One reimbursable claim line, in NPR, charged to the expense account of its category',
         required: true,
       },
       {

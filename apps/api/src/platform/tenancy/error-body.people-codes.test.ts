@@ -55,7 +55,10 @@ function filter(
 describe('People error codes', () => {
   it('passes leave_overlap on a 409 with its message', () => {
     const out = filter(
-      new ConflictException({ code: 'leave_overlap', message: 'The dates overlap another leave request.' }),
+      new ConflictException({
+        code: 'leave_overlap',
+        message: 'The dates overlap another leave request.',
+      }),
     );
     expect(out.status).toBe(409);
     const body = ErrorBodySchema.parse(out.body);
@@ -64,7 +67,9 @@ describe('People error codes', () => {
   });
 
   it('passes import_file_unreadable on a 422', () => {
-    const out = filter(new UnprocessableEntityException({ code: 'import_file_unreadable', message: 'x' }));
+    const out = filter(
+      new UnprocessableEntityException({ code: 'import_file_unreadable', message: 'x' }),
+    );
     expect(out.status).toBe(422);
     expect(ErrorBodySchema.parse(out.body).error.code).toBe('import_file_unreadable');
   });

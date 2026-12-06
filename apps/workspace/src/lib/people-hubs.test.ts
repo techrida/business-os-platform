@@ -31,7 +31,8 @@ const ids = (tabs: readonly PeopleHubTab[]) => tabs.map((t) => t.id);
 
 describe('People hub tabs', () => {
   it('declares every tab not ready', () => {
-    for (const t of [...PEOPLE_HUB_TABS, ...ATTENDANCE_ADMIN_LINKS]) expect([t.id, t.ready]).toEqual([t.id, false]);
+    for (const t of [...PEOPLE_HUB_TABS, ...ATTENDANCE_ADMIN_LINKS])
+      expect([t.id, t.ready]).toEqual([t.id, false]);
   });
 
   it('gives every tab a unique id', () => {
@@ -66,7 +67,11 @@ describe('People hub tabs', () => {
   });
 
   it('sorts by order', () => {
-    const tabs = [tab({ id: 'c', order: 30 }), tab({ id: 'b', order: 10 }), tab({ id: 'a', order: 10 })];
+    const tabs = [
+      tab({ id: 'c', order: 30 }),
+      tab({ id: 'b', order: 10 }),
+      tab({ id: 'a', order: 10 }),
+    ];
     const shown = visiblePeopleTabs(tabs, viewer([['leave.read', 'own']]));
     expect(ids(shown)).toEqual(['a', 'b', 'c']);
     expect(ids(tabs)).toEqual(['c', 'b', 'a']);

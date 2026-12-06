@@ -760,9 +760,24 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleSelfServiceGrants,
     ...peopleCalendarManageGrants,
   },
-  procurement: { ...staffBaseGrants, ...p4ProcurementGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
-  warehouse: { ...staffBaseGrants, ...p4WarehouseGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
-  operations_officer: { ...staffBaseGrants, ...prRequesterGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
+  procurement: {
+    ...staffBaseGrants,
+    ...p4ProcurementGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+  },
+  warehouse: {
+    ...staffBaseGrants,
+    ...p4WarehouseGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+  },
+  operations_officer: {
+    ...staffBaseGrants,
+    ...prRequesterGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+  },
   // P7 (H01): HR. Sensitive People grants at `all` are not defaults: Kuu names their holders (PEOPLE_PROPOSED_GRANTS).
   hr: { ...staffBaseGrants, ...peopleSelfServiceGrants, ...peopleHrConfigGrants },
 };

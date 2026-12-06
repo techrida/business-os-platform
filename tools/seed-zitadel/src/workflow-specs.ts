@@ -689,7 +689,12 @@ export const EXPENSE_CLAIM_WORKFLOW_SPEC: unknown = {
       fallbackRoles: ['operations_head', 'management'],
       reason: 'Line manager approval',
     },
-    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'The Accountant checks the receipts' },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the receipts',
+    },
     { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the payable' },
   ],
   rules: [
@@ -739,7 +744,12 @@ export const TRAVEL_ADVANCE_WORKFLOW_SPEC: unknown = {
       fallbackRoles: ['operations_head', 'management'],
       reason: 'Line manager approval',
     },
-    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'The Accountant checks the request' },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the request',
+    },
     { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the advance' },
   ],
   rules: [

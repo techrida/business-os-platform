@@ -14,7 +14,9 @@ export const BsMonthKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 /** Here, not in leave-requests.ts: H09 needs it before H12. */
 export const LEAVE_DAY_PARTS = ['full', 'first_half', 'second_half'] as const;
 export const LeaveDayPartSchema = z.enum(LEAVE_DAY_PARTS);
-export const PeopleVersionBodySchema = z.strictObject({ expectedVersion: PeopleExpectedVersionSchema });
+export const PeopleVersionBodySchema = z.strictObject({
+  expectedVersion: PeopleExpectedVersionSchema,
+});
 /** `displayName` is `preferred_name` when set, else `legal_name`. */
 export const EmployeeRefDtoSchema = z.strictObject({
   id: peopleId,
