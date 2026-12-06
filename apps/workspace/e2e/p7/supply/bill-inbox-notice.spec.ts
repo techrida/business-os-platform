@@ -18,6 +18,12 @@ test('the accountant opens the bill inbox and sees no hidden-bill notice', async
   try {
     await page.goto('/payables/inbox');
     await expect(page.getByRole('heading', { level: 1, name: 'Bill inbox' })).toBeVisible();
+    // The inbox loaded (a count line or the empty state), so the missing notice is not an error page's silence.
+    await expect(
+      page.getByText(
+        /^(\d[\d,]* submissions?|Showing \d[\d,]* of \d[\d,]* submissions?|The inbox is empty\.)$/,
+      ),
+    ).toBeVisible();
     await expect(page.getByText(HIDDEN_BILL_NOTICE)).toHaveCount(0);
   } finally {
     await context.close();
