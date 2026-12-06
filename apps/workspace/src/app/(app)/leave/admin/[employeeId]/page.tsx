@@ -35,20 +35,28 @@ export default async function LeaveBalancePage(props: {
   // The API's ParseUUIDPipe answers 400 to anything else; that is a page that does not exist.
   if (idParam(employeeId) === undefined) notFound();
   const year = idParam((await props.searchParams).year);
-  const leaveYear = year === undefined ? {} : { leaveYearId: year };
 
-  const employee = await getEmployee(session, employeeId).catch((error: unknown) => {
-    if (error instanceof ApiError && error.status === 404) notFound();
-    throw error;
-  });
-  const [grants, balances, entries, years, types] = await Promise.all([
+  const [employee, grants, years, types] = await Promise.all([
+    getEmployee(session, employeeId).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) notFound();
+      throw error;
+    }),
     getGrants(session),
+    section('view leave years', () => listLeaveYears(session)),
+    section('view leave types', () => listLeaveTypes(session)),
+  ]);
+  // One year for both reads: the ledger route returns every year's entries when it is not told one.
+  const chosenYear = defaultYearId(
+    years.ok ? years.data : [],
+    year,
+    kathmanduDateString(new Date()),
+  );
+  const leaveYear = chosenYear === '' ? {} : { leaveYearId: chosenYear };
+  const [balances, entries] = await Promise.all([
     section('view leave balances', () => listLeaveBalances(session, { employeeId, ...leaveYear })),
     section('view the balance ledger', () =>
       listLeaveBalanceEntries(session, employeeId, leaveYear),
     ),
-    section('view leave years', () => listLeaveYears(session)),
-    section('view leave types', () => listLeaveTypes(session)),
   ]);
   const yearList = years.ok ? years.data : [];
   const typeList = types.ok ? types.data : [];
@@ -79,7 +87,7 @@ export default async function LeaveBalancePage(props: {
                 startDate: y.startDate,
                 endDate: y.endDate,
               }))}
-              defaultYearId={defaultYearId(yearList, year, kathmanduDateString(new Date()))}
+              defaultYearId={chosenYear}
             />
           ) : undefined
         }
