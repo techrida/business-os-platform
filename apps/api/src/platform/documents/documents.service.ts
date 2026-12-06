@@ -873,6 +873,11 @@ export class DocumentsService {
       if (version.status !== 'awaiting_content') {
         return await this.confirmReplay(version, src, contentLength);
       }
+      // After authorize (a bogus version id or a non-uploader is refused first and costs nothing) and outside any
+      // transaction (charge calls Valkey). A replay of received bytes is not charged again (R-22).
+      if (who.actor.kind !== 'system' && this.uploadBudget !== null) {
+        await this.uploadBudget.charge(who.scope, contentLength);
+      }
       // Each PUT validates its own bytes. Only the winner may rename them to the immutable version key.
       // Every write path but the commit below goes through this, so nothing rejects or replaces a received version.
       const lockForReceive = async (tx: DbTransaction) => {
