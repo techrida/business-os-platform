@@ -15,6 +15,8 @@ let eslint: ESLint;
 
 async function ruleIds(code: string, filePath: string): Promise<string[]> {
   const [result] = await eslint.lintText(code, { filePath: `${repoRoot}${filePath}` });
+  // A parse or config error has no ruleId; without this, an empty list would pass for the wrong reason.
+  expect((result?.messages ?? []).filter((m) => m.ruleId === null)).toEqual([]);
   return (result?.messages ?? [])
     .map((m) => m.ruleId)
     .filter((id): id is string => id?.startsWith('bos/') ?? false);
