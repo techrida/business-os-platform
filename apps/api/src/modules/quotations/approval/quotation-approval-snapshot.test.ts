@@ -74,6 +74,12 @@ const golden = (): PricedVersion =>
     NPR_FX,
   );
 
+/** The same priced version as written before C09, at calc_version 1. */
+const calcVersion1 = (p: PricedVersion): PricedVersion => ({
+  ...p,
+  columns: { ...p.columns, calcVersion: 1 },
+});
+
 const IDENTITY = {
   currency: 'NPR' as const,
   customerName: 'Himal Traders Pvt. Ltd.',
@@ -165,6 +171,10 @@ describe('buildApprovalSnapshot', () => {
       quotationNumber: 'QT-2026-0001',
       revisionNo: 1,
       discountApprovalRequired: false,
+      marginKnown: false,
+      nonStandardTerms: false,
+      nonStandardTermsNote: null,
+      termsDeviation: null,
     });
   });
 
@@ -230,7 +240,8 @@ describe('buildApprovalSnapshot', () => {
 });
 
 describe('materialFieldsOf and the content hash', () => {
-  const priced = golden();
+  // A version written before C09 (calc_version 1): these pins are the bytes stored on versions approved then.
+  const priced = calcVersion1(golden());
   const material = (row: VersionRow = versionRowOf(priced), p: PricedVersion = priced) =>
     materialFieldsOf(row, p.lines, p.taxSummary);
 
@@ -239,7 +250,7 @@ describe('materialFieldsOf and the content hash', () => {
     expect(a.toString('hex')).toBe(
       '880195ac5b89d8d4612fc3ea3c3c12baf244405bba1b483627b34ea9148e6ce8',
     );
-    const b = contentSha256(material(versionRowOf(golden()), golden()));
+    const b = contentSha256(material(versionRowOf(calcVersion1(golden())), calcVersion1(golden())));
     expect(Buffer.isBuffer(a)).toBe(true);
     expect(a).toHaveLength(32);
     expect(a.equals(b)).toBe(true);
@@ -361,7 +372,7 @@ describe('materialFieldsOf and the content hash', () => {
 });
 
 describe('C09 terms facts in the content hash', () => {
-  const v1 = golden();
+  const v1 = calcVersion1(golden());
   const deviation = {
     paymentTermDiffers: true,
     termsTextUnmatched: false,
