@@ -134,4 +134,15 @@ describe('EventsService.publish', () => {
     ).rejects.toThrow('needs a transaction opened with withTx');
     expect(await rowsFor(entityId)).toEqual([]);
   });
+
+  it("tenant B cannot read tenant A's event through the app role", async () => {
+    const entityId = randomUUID();
+    await withTx(db, scopeA, actor, (tx) =>
+      events.publish(tx, { type: 'approval.decided', entityId, payload: validPayload() }),
+    );
+    const seenByB = await withTx(db, scopeB, actor, (tx) => tx.select().from(domainEvents));
+    expect(seenByB.filter((row) => row.tenantId === scopeA.tenantId)).toHaveLength(0);
+    const seenByA = await withTx(db, scopeA, actor, (tx) => tx.select().from(domainEvents));
+    expect(seenByA.map((row) => row.entityId)).toContain(entityId);
+  });
 });
