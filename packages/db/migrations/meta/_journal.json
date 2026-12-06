@@ -1135,6 +1135,13 @@
       "when": 1783000001866,
       "tag": "0866_document_templates_default_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 925,
+      "version": "7",
+      "when": 1783000001925,
+      "tag": "0925_contracts",
+      "breakpoints": true
     }
   ]
 }
