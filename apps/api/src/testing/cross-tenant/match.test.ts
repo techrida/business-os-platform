@@ -68,4 +68,27 @@ describe('cross-tenant matching', () => {
       [],
     );
   });
+
+  it.each([
+    ['a family pending and built', [builder('/v1/a')], ['/v1/a'], 'pending_and_built', '/v1/a'],
+    ['a pending family with no route', [builder('/v1/a')], ['/v1/z'], 'stale_pending', '/v1/z'],
+    [
+      'a builder family with no route',
+      [builder('/v1/a'), builder('/v1/z')],
+      [],
+      'stale_builder',
+      '/v1/z',
+    ],
+    [
+      'two builders for one family',
+      [builder('/v1/a'), builder('/v1/a')],
+      [],
+      'two_builders',
+      '/v1/a',
+    ],
+  ] as const)('the pending list can only shrink: %s', (_name, builders, pending, rule, family) => {
+    expect(checkCoverage([route('GET /v1/a/:id')], builders, pending)).toEqual([
+      expect.objectContaining({ rule, family }),
+    ]);
+  });
 });
