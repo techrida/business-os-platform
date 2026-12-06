@@ -9,11 +9,16 @@
 //   * gl_books only moves forward and is never deleted; adviser_signoffs is append-only;
 //   * posting_events accepts v2 rows with a date and one reversal per event.
 // Setup mirrors company-accounts-schema.test.ts: migrate as bos_owner, write as bos_app with the entity set.
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
-import { describe, expect, it } from 'vitest';
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { checkAudit } from './check-audit.js';
+import { checkRls, describeRlsViolations } from './check-rls.js';
+import { checkTenancy, describeViolations } from './check-tenancy.js';
 import * as api from './index.js';
 import * as glBooksModule from './schema/gl-books.js';
 import {
@@ -30,6 +35,8 @@ import {
   fiscalPeriods,
   fiscalYears,
 } from './schema/gl-periods.js';
+import { createTenantWithEntity } from './testing/fixtures.js';
+import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = ['0350_posting_contract']
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
@@ -183,5 +190,123 @@ describe('0350_posting_contract and src/schema/gl-periods.ts, gl-books.ts', () =
     );
     expect(SQL_TEXT).toContain('REVOKE EXECUTE ON FUNCTION "app"."gl_books_guard"() FROM PUBLIC;');
     expect(SQL_TEXT).not.toContain('SECURITY DEFINER');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Against a migrated database
+// ---------------------------------------------------------------------------------------------
+
+let testDb: TestDatabase;
+let owner: Pool;
+let app: Pool;
+
+interface Scope {
+  tenantId: string;
+  organizationId: string;
+  idpOrgId: string;
+}
+
+/** Runs fn in one transaction on `pool`, with the actor and acting entity set (like withTx). */
+async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    for (const [key, value] of [
+      ['bos.actor_kind', 'system'],
+      ['bos.actor_id', 'system:posting-contract-test'],
+      ['bos.correlation_id', `posting-contract-test:${randomUUID()}`],
+      ['bos.tenant_id', scope.tenantId],
+      ['bos.organization_id', scope.organizationId],
+    ]) {
+      await c.query('SELECT set_config($1, $2, true)', [key, value]);
+    }
+    const result = await fn(c);
+    await c.query('COMMIT');
+    return result;
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+}
+
+async function newScope(): Promise<Scope> {
+  return createTenantWithEntity(app);
+}
+
+async function insertYear(
+  scope: Scope,
+  label = '2083/84',
+  start = '2026-07-17',
+  end = '2027-07-16',
+): Promise<string> {
+  return inTx(app, scope, async (c) => {
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [scope.tenantId, scope.organizationId, label, start, end],
+    );
+    return rows[0]?.id ?? '';
+  });
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  // The audit trigger refuses a write with no actor; plain app.query() calls get one from the role.
+  for (const [key, value] of [
+    ['bos.actor_kind', 'system'],
+    ['bos.actor_id', 'system:posting-contract-test'],
+    ['bos.correlation_id', 'posting-contract-test-0001'],
+  ]) {
+    await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+  }
+  await bosAdmin.end();
+  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
+});
+
+afterAll(async () => {
+  await app?.end();
+  await owner?.end();
+  await testDb?.drop();
+});
+
+describe('the posting contract tables pass the tenancy, audit and tenant-rule checks', () => {
+  it('passes checkTenancy() with the strict defaults', async () => {
+    const violations = await checkTenancy(owner);
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  it('passes checkAudit()', async () => {
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+  });
+
+  it('passes checkRls() and has the tenant_isolation policy on the four tables', async () => {
+    const violations = await checkRls(owner);
+    expect(violations, describeRlsViolations(violations)).toEqual([]);
+    const { rows } = await owner.query<{ tablename: string }>(
+      `SELECT tablename FROM pg_policies
+       WHERE schemaname = 'app' AND policyname = 'tenant_isolation' AND tablename = ANY($1)`,
+      [Object.keys(DRIZZLE)],
+    );
+    expect(rows.map((r) => r.tablename).sort()).toEqual(Object.keys(DRIZZLE).sort());
+  });
+
+  it('hides a fiscal year of one tenant from another', async () => {
+    const a = await newScope();
+    const b = await newScope();
+    await insertYear(a);
+    const count = (scope: Scope) =>
+      inTx(app, scope, async (c) => {
+        const { rows } = await c.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM app.fiscal_years',
+        );
+        return rows[0]?.n;
+      });
+    expect(await count(b)).toBe(0);
+    expect(await count(a)).toBe(1);
   });
 });
