@@ -12,6 +12,10 @@ export const LEAVE_TYPE_STATUS_LABELS: Readonly<Record<LeaveTypeStatus, string>>
   active: 'Active',
   retired: 'Retired',
 };
+/** Badge tones of the type statuses. */
+export const LEAVE_TYPE_STATUS_TONES: Readonly<
+  Record<LeaveTypeStatus, 'success' | 'neutral' | 'disabled'>
+> = { draft: 'neutral', active: 'success', retired: 'disabled' };
 export const LEAVE_ACCRUAL_METHOD_LABELS: Readonly<Record<LeaveAccrualMethod, string>> = {
   none: 'No accrual',
   upfront_yearly: 'All at the start of the year',
