@@ -52,7 +52,8 @@ test('the founder adds a warehouse and finds its three locations', async ({ brow
         const row = table
           .getByRole('row')
           .filter({ has: page.getByRole('rowheader', { name: location, exact: true }) });
-        await expect(row.getByRole('cell', { name: kind, exact: true })).toBeVisible();
+        // The cells after the code row header are Name, Kind, Status: QUARANTINE's name and kind both read Quarantine.
+        await expect(row.getByRole('cell').nth(1)).toHaveText(kind);
       }
     });
 
