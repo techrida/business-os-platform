@@ -129,10 +129,24 @@ const TEMPLATE_LINKS: Record<
   'approval.pending': APPROVAL_LINK,
   'approval.reminder': APPROVAL_LINK,
   'approval.escalated': APPROVAL_LINK,
-  // The requester opens the decided document itself: a memo, a quotation, or a project (ApprovalSubject.link; the
-  // project_budget subject answers /projects/<id>/budget). The email is rendered inside act()'s transaction, so a
-  // link outside this list would roll the decision back.
-  'approval.decided': { ...APPROVAL_LINK, areas: ['inbox', 'memos', 'quotations', 'projects'] },
+  // The requester opens the decided document itself: a memo, a quotation, a project (ApprovalSubject.link; the
+  // project_budget subject answers /projects/<id>/budget), and from P7 a leave, expense, contract, people or /me/ page
+  // (X-P10, for H12, H15, H16 and C15). The email is rendered inside act()'s transaction, so a link outside this list
+  // would roll the decision back.
+  'approval.decided': {
+    ...APPROVAL_LINK,
+    areas: [
+      'inbox',
+      'memos',
+      'quotations',
+      'projects',
+      'leave',
+      'expenses',
+      'contracts',
+      'people',
+      'me',
+    ],
+  },
   'approval.blocked': APPROVAL_LINK,
   'document.infected': APPROVAL_LINK,
   'outbox.dead_letter': APPROVAL_LINK,
