@@ -209,6 +209,7 @@ function contentOf(v: QuotationVersionDto): Record<string, unknown> {
     exclusions: v.exclusions,
     termsAndConditions: v.termsAndConditions,
     deliveryTimeline: v.deliveryTimeline,
+    billingMode: v.billingMode,
     paymentTermId: v.paymentTermId,
     // The DTO rows carry a computed `amount` (D36); the draft input contract is strict and has none.
     paymentSchedule: v.paymentSchedule.map(({ amount: _amount, ...milestone }) => milestone),
@@ -415,6 +416,7 @@ export class DraftingService {
         exclusions: body.exclusions ?? null,
         termsAndConditions: body.termsAndConditions ?? null,
         deliveryTimeline: body.deliveryTimeline ?? null,
+        billingMode: body.billingMode ?? 'schedule',
         paymentTermId: body.paymentTermId ?? null,
         paymentSchedule: body.paymentSchedule ?? [],
         discountMode: body.discount?.mode ?? null,
@@ -946,6 +948,7 @@ export class DraftingService {
       exclusions: content.exclusions ?? null,
       termsAndConditions: content.termsAndConditions ?? null,
       deliveryTimeline: content.deliveryTimeline ?? null,
+      billingMode: content.billingMode ?? 'schedule',
       paymentTermId: content.paymentTermId ?? null,
       paymentSchedule: content.paymentSchedule ?? [],
       discountMode: content.discount?.mode ?? null,
