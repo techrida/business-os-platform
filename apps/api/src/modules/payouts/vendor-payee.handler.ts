@@ -385,7 +385,20 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
           and(
             eq(paymentRequestLines.openItemId, itemId),
             ne(paymentRequests.id, requestId),
-            inArray(paymentRequests.status, [...CLAIMING_REQUEST_STATUSES, 'paid']),
+            // A live claim on this item, or a confirmed payment of it: a request closed short after paying another
+            // bill holds nothing here.
+            or(
+              inArray(paymentRequests.status, [...CLAIMING_REQUEST_STATUSES]),
+              sql`EXISTS (
+                SELECT 1 FROM app.payout_lines pl
+                JOIN app.payouts p ON p.tenant_id = pl.tenant_id AND p.organization_id = pl.organization_id
+                  AND p.id = pl.payout_id
+                WHERE pl.tenant_id = app.payment_request_lines.tenant_id
+                  AND pl.organization_id = app.payment_request_lines.organization_id
+                  AND pl.payment_request_line_id = app.payment_request_lines.id
+                  AND p.status = 'confirmed'
+              )`,
+            ),
           ),
         ),
       );

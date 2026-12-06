@@ -38,8 +38,29 @@ function rawFields(err: ApiError): { code: string; reason: string } {
   return { code: s(e?.code), reason: s(e?.reason) };
 }
 
+const REQUEST_NUMBER = /^[A-Za-z0-9/._-]{1,40}$/;
+const MONEY = /^\d{1,15}\.\d{2}$/;
+
+/** The R-89 refusal in words that name the colliding requests and the amounts, when the details are well formed. */
+function overclaimWords(err: ApiError): string | undefined {
+  const d = (err.body as { error?: { details?: Record<string, unknown> } } | null | undefined)
+    ?.error?.details;
+  const numbers = (typeof d?.requestNumbers === 'string' ? d.requestNumbers.split(',') : []).filter(
+    (n) => REQUEST_NUMBER.test(n),
+  );
+  const restored = typeof d?.restoredClaim === 'string' ? d.restoredClaim : '';
+  const free = typeof d?.freeAmount === 'string' ? d.freeAmount : '';
+  if (numbers.length === 0 || !MONEY.test(restored) || !MONEY.test(free)) return undefined;
+  return `Reversing this payment would ask for ${restored} on the bill again, but only ${free} is free: ${numbers.join(', ')} ${numbers.length === 1 ? 'has' : 'have'} claimed or paid the rest. Sort out ${numbers.length === 1 ? 'that request' : 'those requests'} first, then reverse this payment.`;
+}
+
 /** Turns anything a payout action or page caught into words, a reload flag and the key rule. */
 export function payoutFailure(err: unknown): ProcFailure {
+  if (err instanceof ApiError && err.status === 409) {
+    const words =
+      rawFields(err).code === 'PAYOUT_REVERSAL_OVERCLAIMS' ? overclaimWords(err) : undefined;
+    if (words !== undefined) return { message: words, reload: false, definite: true, status: 409 };
+  }
   if (err instanceof ApiError && err.status === 403) {
     // The API sends the second-person refusals as 403 `forbidden` with a reason; older bodies name them as codes.
     const { code, reason } = rawFields(err);
