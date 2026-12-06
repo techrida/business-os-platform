@@ -35,7 +35,7 @@ import {
   fiscalPeriods,
   fiscalYears,
 } from './schema/gl-periods.js';
-import { createTenantWithEntity } from './testing/fixtures.js';
+import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = ['0350_posting_contract']
@@ -308,5 +308,125 @@ describe('the posting contract tables pass the tenancy, audit and tenant-rule ch
       });
     expect(await count(b)).toBe(0);
     expect(await count(a)).toBe(1);
+  });
+});
+
+/** A second legal entity of `scope`'s tenant, as a scope of its own. */
+async function insertEntity(scope: Scope): Promise<Scope> {
+  const id = randomUUID();
+  await app.query(
+    `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+     VALUES ($1, $2, $1, $3, $3, $3, false)`,
+    [id, scope.tenantId, `E-${id}`],
+  );
+  return { ...scope, organizationId: id };
+}
+
+const check = (constraint: string) => ({ code: '23514', constraint });
+const excl = (constraint: string) => ({ code: '23P01', constraint });
+
+interface PeriodRow {
+  no?: number;
+  bsMonth?: number;
+  name?: string;
+  start?: string;
+  end?: string;
+  status?: 'open' | 'soft_closed' | 'hard_closed';
+  userId?: string | null;
+}
+
+/** A period of `yearId`; a closed status sets the matching close timestamps and user. */
+async function insertPeriod(scope: Scope, yearId: string, row: PeriodRow = {}): Promise<string> {
+  const status = row.status ?? 'open';
+  const userId = row.userId ?? null;
+  const soft = status === 'open' ? [null, null] : [new Date(), userId];
+  const hard = status === 'hard_closed' ? [new Date(), userId] : [null, null];
+  return inTx(app, scope, async (c) => {
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO app.fiscal_periods (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name,
+         start_date, end_date, status, soft_closed_at, soft_closed_by, hard_closed_at, hard_closed_by)
+       VALUES ($1, $2, $3, $4, 2083, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        yearId,
+        row.no ?? 1,
+        row.bsMonth ?? 4,
+        row.name ?? 'Shrawan 2083',
+        row.start ?? '2026-07-17',
+        row.end ?? '2026-08-16',
+        status,
+        ...soft,
+        ...hard,
+      ],
+    );
+    return rows[0]?.id ?? '';
+  });
+}
+
+async function staffUser(scope: Scope): Promise<string> {
+  const { userId } = await createStaffUser(app, scope);
+  return userId;
+}
+
+describe('periods and years refuse overlaps and broken states', () => {
+  it('refuses an overlapping fiscal year in one entity and allows it in another', async () => {
+    const scope = await newScope();
+    await insertYear(scope);
+    await expect(insertYear(scope, '2084/85', '2027-07-01', '2028-07-15')).rejects.toMatchObject(
+      excl('fiscal_years_no_overlap'),
+    );
+    const other = await insertEntity(scope);
+    await expect(insertYear(other)).resolves.toEqual(expect.any(String));
+  });
+
+  it('refuses an overlapping period', async () => {
+    const scope = await newScope();
+    const yearId = await insertYear(scope);
+    await insertPeriod(scope, yearId);
+    await expect(
+      insertPeriod(scope, yearId, {
+        no: 2,
+        bsMonth: 5,
+        name: 'Bhadra 2083',
+        start: '2026-08-10',
+        end: '2026-09-16',
+      }),
+    ).rejects.toMatchObject(excl('fiscal_periods_no_overlap'));
+  });
+
+  it('refuses a bad label, period number 13 and an end before the start', async () => {
+    const scope = await newScope();
+    await expect(insertYear(scope, '2083-84')).rejects.toMatchObject(
+      check('fiscal_years_label_check'),
+    );
+    const yearId = await insertYear(scope);
+    await expect(insertPeriod(scope, yearId, { no: 13 })).rejects.toMatchObject(
+      check('fiscal_periods_period_no_check'),
+    );
+    await expect(insertYear(scope, '2085/86', '2029-07-16', '2028-07-17')).rejects.toMatchObject(
+      check('fiscal_years_dates_check'),
+    );
+  });
+
+  it('ties close timestamps to the status', async () => {
+    const scope = await newScope();
+    const yearId = await insertYear(scope);
+    const error = await inTx(app, scope, (c) =>
+      c.query(
+        `INSERT INTO app.fiscal_periods (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month,
+           name, start_date, end_date, status)
+         VALUES ($1, $2, $3, 1, 2083, 4, 'Shrawan 2083', '2026-07-17', '2026-08-16', 'hard_closed')`,
+        [scope.tenantId, scope.organizationId, yearId],
+      ),
+    ).catch((e: unknown) => e as { code?: string; constraint?: string });
+    expect(error).toMatchObject({ code: '23514' });
+    expect(['fiscal_periods_soft_closed_check', 'fiscal_periods_hard_closed_check']).toContain(
+      (error as { constraint?: string }).constraint,
+    );
+    const userId = await staffUser(scope);
+    await expect(insertPeriod(scope, yearId, { status: 'hard_closed', userId })).resolves.toEqual(
+      expect.any(String),
+    );
   });
 });
