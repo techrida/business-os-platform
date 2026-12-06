@@ -283,4 +283,13 @@ describe('cross-tenant suite', () => {
       for (const family of builder.families) expect(family.startsWith('/')).toBe(true);
     }
   });
+
+  it("tenant B's Founder is a working user of tenant B", async () => {
+    for (const bearer of [bearerB, bearerA]) {
+      const me = await t.http().get('/v1/me').set('authorization', bearer);
+      expect(me.status, JSON.stringify(me.body)).toBe(200);
+      const list = await t.http().get('/v1/admin/departments').set('authorization', bearer);
+      expect(list.status, JSON.stringify(list.body)).toBe(200);
+    }
+  });
 });
