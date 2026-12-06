@@ -12,7 +12,11 @@ import type { Clock } from '../notify/outbox.drainer';
 import {
   WEBHOOK_FANOUT_BATCH,
   WEBHOOK_FANOUT_LOOKBACK_HOURS,
+  WEBHOOKS_DELIVER_JOB,
+  WEBHOOKS_DELIVER_SCHEDULER_ID,
+  WEBHOOKS_EVERY_MS,
   WEBHOOKS_FANOUT_JOB,
+  WEBHOOKS_FANOUT_SCHEDULER_ID,
   WEBHOOKS_QUEUE,
 } from './webhooks.constants';
 import { WEBHOOK_CLOCK } from './webhooks.outbound';
@@ -87,8 +91,16 @@ export class WebhookFanout {
 export class WebhooksScheduler implements OnApplicationBootstrap {
   constructor(@InjectQueue(WEBHOOKS_QUEUE) private readonly queue: Queue) {}
 
-  onApplicationBootstrap(): Promise<void> {
-    void this.queue;
-    throw new Error('not implemented');
+  async onApplicationBootstrap(): Promise<void> {
+    await this.queue.upsertJobScheduler(
+      WEBHOOKS_FANOUT_SCHEDULER_ID,
+      { every: WEBHOOKS_EVERY_MS },
+      { name: WEBHOOKS_FANOUT_JOB, opts: { removeOnComplete: 5, removeOnFail: 20 } },
+    );
+    await this.queue.upsertJobScheduler(
+      WEBHOOKS_DELIVER_SCHEDULER_ID,
+      { every: WEBHOOKS_EVERY_MS },
+      { name: WEBHOOKS_DELIVER_JOB, opts: { removeOnComplete: 5, removeOnFail: 20 } },
+    );
   }
 }
