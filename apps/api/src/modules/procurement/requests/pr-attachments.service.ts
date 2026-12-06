@@ -266,7 +266,11 @@ export class PurchaseRequestAttachmentsService {
   }
 
   /** Removes the link and soft-removes the document (DocumentsService checks the upload grant and canAttach again). */
-  async remove(purchaseRequestId: string, attachmentId: string, idempotencyKey: string): Promise<void> {
+  async remove(
+    purchaseRequestId: string,
+    attachmentId: string,
+    idempotencyKey: string,
+  ): Promise<void> {
     const { scope, actor } = this.caller.current();
     this.authz.assert('procurement.pr.create');
     // The versions whose quarantined bytes go once the removal commits (none on a replayed key).
@@ -382,7 +386,10 @@ export class PurchaseRequestAttachmentsService {
         pg?.code === '23505' &&
         pg.constraint === 'purchase_request_attachments_tenant_pr_document_unique'
       ) {
-        throw new ConflictException({ code: 'conflict', message: 'This file is already attached.' });
+        throw new ConflictException({
+          code: 'conflict',
+          message: 'This file is already attached.',
+        });
       }
       throw error;
     }

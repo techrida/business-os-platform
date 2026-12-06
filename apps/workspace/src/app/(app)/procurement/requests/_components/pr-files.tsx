@@ -193,11 +193,7 @@ export function PrFiles({ prId, files, readOnly, isEmergency }: PrFilesProps): J
               if (chosen !== undefined) void upload(chosen);
             }}
           />
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => inputRef.current?.click()}
-          >
+          <Button variant="secondary" disabled={busy} onClick={() => inputRef.current?.click()}>
             {uploading ? 'Uploading…' : 'Attach file'}
           </Button>
         </div>

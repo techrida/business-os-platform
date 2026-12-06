@@ -95,12 +95,7 @@ export function drizzlePurchaseRequestHeadLoader(db: Db): PurchaseRequestHeadLoa
             async (t) => await t.select(columns).from(purchaseRequests).where(key).limit(1),
             READ_ONLY,
           )
-        : await lock.tx
-            .select(columns)
-            .from(purchaseRequests)
-            .where(key)
-            .limit(1)
-            .for(lock.lock);
+        : await lock.tx.select(columns).from(purchaseRequests).where(key).limit(1).for(lock.lock);
     return found;
   };
 }

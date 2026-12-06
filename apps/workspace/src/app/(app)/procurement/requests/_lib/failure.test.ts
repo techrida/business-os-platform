@@ -77,7 +77,8 @@ describe('prFailure', () => {
   it('document_infected on submit shows the virus words, no reload', () => {
     const f = prFailure(
       apiError(409, 'document_infected', {
-        message: 'A virus was found in this file. Remove it or upload a clean copy, then try again.',
+        message:
+          'A virus was found in this file. Remove it or upload a clean copy, then try again.',
       }),
       'submit',
     );

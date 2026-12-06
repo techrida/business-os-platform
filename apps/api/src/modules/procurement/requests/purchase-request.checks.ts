@@ -23,7 +23,10 @@ import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import type { DbTransaction } from '../../../platform/db/db.module';
 import type { TxScope } from '../../../platform/db/tx';
-import { assertNotInfected, newestNonRejected } from '../../../platform/documents/documents.service';
+import {
+  assertNotInfected,
+  newestNonRejected,
+} from '../../../platform/documents/documents.service';
 import { isTeamMember } from '../../pm/pm-access';
 import { EMERGENCY_REVIEW_DOCUMENT_TYPE } from '../receipts/emergency-review';
 

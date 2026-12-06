@@ -62,11 +62,7 @@ export function ProjectField({
     })),
   ];
   return (
-    <Field
-      label="Project"
-      hint="Optional. Only projects you can see are listed."
-      error={error}
-    >
+    <Field label="Project" hint="Optional. Only projects you can see are listed." error={error}>
       {(control) => (
         <Combobox
           id={control.id}

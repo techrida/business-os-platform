@@ -116,7 +116,9 @@ async function insertAttachment(
 }
 
 /** The SQLSTATE and constraint a write is refused with. */
-async function refusal(fn: () => Promise<unknown>): Promise<{ code?: string; constraint?: string }> {
+async function refusal(
+  fn: () => Promise<unknown>,
+): Promise<{ code?: string; constraint?: string }> {
   try {
     await fn();
   } catch (error) {
@@ -260,7 +262,9 @@ describe('0701 project link', () => {
         WHERE action = 'purchase_requests.update' AND entity_id::text = $1`,
       [r1],
     );
-    expect(audit.rows).toEqual([{ before_project: r1ProjectId, actor_id: 'system:migration-0701' }]);
+    expect(audit.rows).toEqual([
+      { before_project: r1ProjectId, actor_id: 'system:migration-0701' },
+    ]);
   });
 
   it('leaves a request without a project alone and adds the FK', async () => {

@@ -92,9 +92,16 @@ const roles: Partial<Record<RoleKey, string[]>> = {};
 const grantsOf = (role: RoleKey) =>
   new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
 
-const current: { userId: string; role: RoleKey; grants: ReadonlyMap<Permission, AccessScope> | null } =
-  { userId: '', role: 'operations_officer', grants: null };
-const as = (userId: string, role: RoleKey, grants: ReadonlyMap<Permission, AccessScope> | null = null) => {
+const current: {
+  userId: string;
+  role: RoleKey;
+  grants: ReadonlyMap<Permission, AccessScope> | null;
+} = { userId: '', role: 'operations_officer', grants: null };
+const as = (
+  userId: string,
+  role: RoleKey,
+  grants: ReadonlyMap<Permission, AccessScope> | null = null,
+) => {
   current.userId = userId;
   current.role = role;
   current.grants = grants;
@@ -281,11 +288,15 @@ const link = (
 ) => service.link(prId, { documentId, kind, shareWithVendors }, randomUUID());
 
 const rowsOf = (prId: string) =>
-  withTx(db, scopeA, systemActor('test'), async (tx) =>
-    await tx
-      .select()
-      .from(purchaseRequestAttachments)
-      .where(eq(purchaseRequestAttachments.purchaseRequestId, prId)),
+  withTx(
+    db,
+    scopeA,
+    systemActor('test'),
+    async (tx) =>
+      await tx
+        .select()
+        .from(purchaseRequestAttachments)
+        .where(eq(purchaseRequestAttachments.purchaseRequestId, prId)),
   );
 
 async function auditOf(prId: string, action: string) {
@@ -415,8 +426,17 @@ describe('changing and removing', () => {
   it('marks a file as emergency evidence and back', async () => {
     const prId = await emergencyDraft();
     const view = await link(prId, await uploadedDoc(prId));
-    const marked = await service.update(prId, view.id, { kind: 'emergency_evidence' }, randomUUID());
-    expect(marked).toMatchObject({ id: view.id, kind: 'emergency_evidence', shareWithVendors: false });
+    const marked = await service.update(
+      prId,
+      view.id,
+      { kind: 'emergency_evidence' },
+      randomUUID(),
+    );
+    expect(marked).toMatchObject({
+      id: view.id,
+      kind: 'emergency_evidence',
+      shareWithVendors: false,
+    });
     expect((await service.list(prId))[0]?.kind).toBe('emergency_evidence');
     const back = await service.update(prId, view.id, { kind: 'other' }, randomUUID());
     expect(back.kind).toBe('other');
@@ -429,16 +449,25 @@ describe('changing and removing', () => {
     await service.remove(prId, view.id, randomUUID());
 
     expect(await service.list(prId)).toEqual([]);
-    const [doc] = await withTx(db, scopeA, systemActor('test'), async (tx) =>
-      await tx
-        .select({ removedAt: documents.removedAt })
-        .from(documents)
-        .where(eq(documents.id, documentId)),
+    const [doc] = await withTx(
+      db,
+      scopeA,
+      systemActor('test'),
+      async (tx) =>
+        await tx
+          .select({ removedAt: documents.removedAt })
+          .from(documents)
+          .where(eq(documents.id, documentId)),
     );
     expect(doc?.removedAt).toBeInstanceOf(Date);
     expect(await auditOf(prId, 'procurement.pr.file_removed')).toEqual([
       {
-        before: { attachmentId: view.id, documentId, kind: 'specification', shareWithVendors: false },
+        before: {
+          attachmentId: view.id,
+          documentId,
+          kind: 'specification',
+          shareWithVendors: false,
+        },
         after: null,
       },
     ]);

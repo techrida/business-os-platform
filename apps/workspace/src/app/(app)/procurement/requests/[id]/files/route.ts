@@ -1,10 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import {
-  CreateDocumentBodySchema,
-  MAX_UPLOAD_BYTES,
-  PrAttachmentKindSchema,
-} from '@bos/contracts';
+import { CreateDocumentBodySchema, MAX_UPLOAD_BYTES, PrAttachmentKindSchema } from '@bos/contracts';
 
 import { createDocument, uploadDocumentContent } from '@/lib/api-kernel';
 import { linkPurchaseRequestFile } from '@/lib/api-pr-attachments';

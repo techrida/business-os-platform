@@ -89,7 +89,11 @@ export default async function EditPurchaseRequestPage({
     ? await loadProjectOptions(session)
     : { projects: [], projectsUnavailable: false };
   // A request keeps a project the list no longer offers (closed, or past the first page).
-  if (pr.projectId !== null && !projectsUnavailable && !projects.some((p) => p.id === pr.projectId)) {
+  if (
+    pr.projectId !== null &&
+    !projectsUnavailable &&
+    !projects.some((p) => p.id === pr.projectId)
+  ) {
     projects.push({ id: pr.projectId, code: '', name: 'Current project' });
   }
   let costCenters: Awaited<ReturnType<typeof listCostCenters>> = [];

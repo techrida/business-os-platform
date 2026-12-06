@@ -37,7 +37,11 @@ export const purchaseRequestAttachments = appSchema.table(
   },
   (t): PgTableExtraConfigValue[] => [
     unique('purchase_request_attachments_tenant_id_unique').on(t.tenantId, t.id),
-    unique('purchase_request_attachments_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('purchase_request_attachments_tenant_org_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+    ),
     unique('purchase_request_attachments_tenant_pr_document_unique').on(
       t.tenantId,
       t.purchaseRequestId,

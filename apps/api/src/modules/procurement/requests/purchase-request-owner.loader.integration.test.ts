@@ -70,7 +70,8 @@ beforeAll(async () => {
     `SELECT 1 FROM pg_policies
       WHERE schemaname = 'app' AND tablename = 'purchase_requests' AND policyname = 'tenant_isolation'`,
   );
-  if (rowCount === 0) await ownerPool.query(`SELECT app.enable_tenant_rls('app.purchase_requests')`);
+  if (rowCount === 0)
+    await ownerPool.query(`SELECT app.enable_tenant_rls('app.purchase_requests')`);
 });
 
 afterAll(async () => {

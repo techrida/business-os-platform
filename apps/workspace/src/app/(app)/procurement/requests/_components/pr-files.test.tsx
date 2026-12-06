@@ -15,7 +15,9 @@ import { PrFiles } from './pr-files';
 
 const PR = '11111111-1111-4111-8111-111111111111';
 
-const file = (over: Partial<PurchaseRequestAttachmentView> = {}): PurchaseRequestAttachmentView => ({
+const file = (
+  over: Partial<PurchaseRequestAttachmentView> = {},
+): PurchaseRequestAttachmentView => ({
   id: '22222222-2222-4222-8222-222222222222',
   documentId: '33333333-3333-4333-8333-333333333333',
   versionId: '44444444-4444-4444-8444-444444444444',
@@ -71,7 +73,12 @@ it('the Emergency evidence box shows only on an emergency request', async () => 
 
 it('an emergency evidence file cannot be shared', async () => {
   mounted = await mountForm(
-    <PrFiles prId={PR} files={[file({ kind: 'emergency_evidence' })]} readOnly={false} isEmergency />,
+    <PrFiles
+      prId={PR}
+      files={[file({ kind: 'emergency_evidence' })]}
+      readOnly={false}
+      isEmergency
+    />,
   );
   expect(checkbox('Share with vendors')?.disabled).toBe(true);
 });
