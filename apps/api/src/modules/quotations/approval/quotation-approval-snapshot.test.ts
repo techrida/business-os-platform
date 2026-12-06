@@ -4,6 +4,7 @@ import { QuotationApprovalSnapshotSchema } from '@bos/contracts';
 import type { quotationVersions } from '@bos/db';
 import { describe, expect, it } from 'vitest';
 
+import { withoutCostKeys } from '../../approvals/snapshot-visibility';
 import { priceQuotation, type FxSnapshot } from '../pricing/pricing';
 import type { PricedVersion, PricingInput, PricingLineInput } from '../pricing/pricing.types';
 import type { TaxCodeRow } from '../pricing/tax-codes.resolver';
@@ -78,6 +79,7 @@ const IDENTITY = {
   customerName: 'Himal Traders Pvt. Ltd.',
   quotationNumber: 'QT-2026-0001',
   revisionNo: 1,
+  terms: { nonStandardTerms: false, nonStandardTermsNote: null, termsDeviation: null },
 };
 
 /** A full quotation_versions row for `priced`, as the submit statement would leave it. */
@@ -379,6 +381,64 @@ describe('C09 terms facts in the content hash', () => {
     expect(contentSha256(withTerms(1, true)).toString('hex')).toBe(
       '880195ac5b89d8d4612fc3ea3c3c12baf244405bba1b483627b34ea9148e6ce8',
     );
+  });
+
+  it('H2 terms facts enter the hash from calc_version 2', () => {
+    expect(contentSha256(withTerms(2, true)).equals(contentSha256(withTerms(2, false)))).toBe(false);
+    expect(contentSha256(withTerms(1, true)).equals(contentSha256(withTerms(1, false)))).toBe(true);
+  });
+});
+
+describe('C09 terms facts in the snapshot', () => {
+  const deviation = {
+    paymentTermDiffers: false,
+    termsTextUnmatched: true,
+    customerPaymentTermId: null,
+    detectedAt: '2026-12-01T00:00:00.000Z',
+  };
+
+  it('S1 snapshot carries the terms facts', () => {
+    const snapshot = buildApprovalSnapshot({
+      priced: golden(),
+      ...IDENTITY,
+      terms: { nonStandardTerms: true, nonStandardTermsNote: 'Net 60', termsDeviation: null },
+    });
+    expect(snapshot).toMatchObject({
+      nonStandardTerms: true,
+      nonStandardTermsNote: 'Net 60',
+      termsDeviation: null,
+    });
+    expect(QuotationApprovalSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
+  it('S2 a detected deviation sets the fact without the tick', () => {
+    const snapshot = buildApprovalSnapshot({
+      priced: golden(),
+      ...IDENTITY,
+      terms: { nonStandardTerms: false, nonStandardTermsNote: null, termsDeviation: deviation },
+    });
+    expect(snapshot.nonStandardTerms).toBe(true);
+    expect(snapshot.termsDeviation).toEqual(deviation);
+  });
+
+  it('S3 unknown margin says so', () => {
+    const snapshot = buildApprovalSnapshot({ priced: golden(), ...IDENTITY });
+    expect(snapshot.marginPct).toBeNull();
+    expect(snapshot.marginKnown).toBe(false);
+  });
+
+  it('S4 a viewer without cost access keeps marginKnown but not marginPct', () => {
+    const priced = priceQuotation(
+      input([line(1, '2', '500.00', { unitCost: '300.00' })]),
+      [VAT13, EXEMPT],
+      NPR_FX,
+    );
+    const visible = withoutCostKeys(
+      'quotation_version',
+      buildApprovalSnapshot({ priced, ...IDENTITY }),
+    ) as Record<string, unknown>;
+    expect(visible).not.toHaveProperty('marginPct');
+    expect(visible).toHaveProperty('marginKnown', true);
   });
 });
 
