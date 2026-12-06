@@ -46,6 +46,7 @@ import {
 } from './api-kernel';
 import { listUsers } from './api-admin';
 import { getSalesOrder } from './api-billing';
+import { NAME_UNAVAILABLE } from './pm-names';
 import type { Session } from './session';
 
 async function call<T>(
@@ -212,7 +213,7 @@ export async function resolveProjectTeam(
       for (const user of users.items) {
         people.set(user.id, {
           displayName:
-            user.displayName || (user.id === me.id ? me.displayName : null) || user.id.slice(0, 8),
+            user.displayName || (user.id === me.id ? me.displayName : null) || NAME_UNAVAILABLE,
           jobTitle: null,
           department: user.department?.name ?? null,
         });
@@ -225,7 +226,7 @@ export async function resolveProjectTeam(
     userId,
     projectRole,
     ...(people.get(userId) ?? {
-      displayName: (userId === me.id ? me.displayName : null) || userId.slice(0, 8),
+      displayName: (userId === me.id ? me.displayName : null) || NAME_UNAVAILABLE,
       jobTitle: null,
       department: null,
     }),

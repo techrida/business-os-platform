@@ -48,6 +48,25 @@ export const EMAIL_TEMPLATES = [
   'people.review.released',
   // P7 Finance (F00, sent by F31): staff only, links to the workspace. No amount and no attachment.
   'payroll.payslip_ready',
+  // P7 Supply. The first four go to vendors and link to the vendor portal; inventory.reorder goes to staff.
+  'procurement.rfq_invited',
+  'procurement.po_issued',
+  'procurement.po_amended',
+  'procurement.po_ack_reminder',
+  'inventory.reorder',
+  // Commercial P7 (C00, names/commercial/keys.md section 5.2). The first three go to the customer and link to the portal.
+  // `contract.signing_code` is rendered and sent only by C16's dedicated send path, never through the outbox
+  // (names/LEAD-RULINGS.md section D): the code is never stored in plain text.
+  'contract.signing_requested',
+  'contract.signing_reminder',
+  'contract.signing_code',
+  // Staff: link to the workspace.
+  'contract.completed',
+  'contract.declined',
+  // Customer: link to the portal.
+  'invoice.reminder',
+  'payment.rejected',
+  'payment.received',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -89,6 +108,33 @@ export const EMAIL_TEMPLATE_VARS = {
   'people.review.reminder': ['linkPath'],
   'people.review.released': ['actorName', 'linkPath'],
   'payroll.payslip_ready': ['periodName', 'linkPath'],
+  'procurement.rfq_invited': ['rfqNumber', 'buyerName', 'deadline', 'linkPath'],
+  'procurement.po_issued': ['poNumber', 'buyerName', 'linkPath'],
+  'procurement.po_amended': ['poNumber', 'buyerName', 'versionNo', 'linkPath'],
+  'procurement.po_ack_reminder': ['poNumber', 'buyerName', 'issuedOn', 'linkPath'],
+  'inventory.reorder': [
+    'itemCode',
+    'itemName',
+    'warehouseName',
+    'available',
+    'minQuantity',
+    'linkPath',
+  ],
+  'contract.signing_requested': ['contractNumber', 'companyName', 'expiresOn', 'linkPath'],
+  'contract.signing_reminder': ['contractNumber', 'companyName', 'expiresOn', 'linkPath'],
+  'contract.signing_code': ['contractNumber', 'code', 'validMinutes', 'linkPath'],
+  'contract.completed': ['contractNumber', 'customerName', 'linkPath'],
+  'contract.declined': ['contractNumber', 'customerName', 'reason', 'linkPath'],
+  'invoice.reminder': [
+    'customerName',
+    'invoiceCount',
+    'invoiceNumbers',
+    'totalDue',
+    'oldestDueDate',
+    'linkPath',
+  ],
+  'payment.rejected': ['paymentReference', 'amount', 'reason', 'linkPath'],
+  'payment.received': ['paymentReference', 'amount', 'linkPath'],
 } as const satisfies Record<EmailTemplate, readonly string[]>;
 
 export type EmailVars = Readonly<Record<string, string | undefined>>;
@@ -124,6 +170,28 @@ const NEUTRAL_DEFAULTS: Readonly<Record<string, string>> = {
   overdueCount: '0',
   employeeName: 'an employee',
   actorName: 'a colleague',
+  rfqNumber: 'shown in the portal',
+  buyerName: 'a buyer',
+  deadline: 'the date shown in the portal',
+  poNumber: 'shown in the portal',
+  versionNo: 'new',
+  issuedOn: 'the date shown in the portal',
+  itemCode: 'An item',
+  itemName: 'below its minimum',
+  warehouseName: 'a warehouse',
+  available: 'too little',
+  minQuantity: 'shown on the reorder page',
+  contractNumber: 'shared with you',
+  companyName: 'the company',
+  expiresOn: 'the date shown in the portal',
+  code: 'not included: ask for a new code in the portal',
+  validMinutes: 'a few',
+  invoiceCount: 'several',
+  invoiceNumbers: 'listed in the portal',
+  totalDue: 'shown in the portal',
+  oldestDueDate: 'the date shown in the portal',
+  paymentReference: 'you sent',
+  amount: 'the amount shown in the portal',
 };
 
 /** Keys that must never travel in an email variable, whatever the template. */
@@ -143,6 +211,17 @@ const PORTAL_QUOTATION_LINK = {
   base: 'portal',
   areas: ['quotations'],
   fallback: '/quotations/',
+} as const;
+const PORTAL_VENDOR_LINK = { base: 'portal', areas: ['vendor'], fallback: '/vendor/' } as const;
+const PORTAL_CONTRACT_LINK = {
+  base: 'portal',
+  areas: ['contracts'],
+  fallback: '/contracts/',
+} as const;
+const PORTAL_PAYMENT_LINK = {
+  base: 'portal',
+  areas: ['payments'],
+  fallback: '/payments/',
 } as const;
 
 /**
@@ -231,6 +310,21 @@ const TEMPLATE_LINKS: Record<
   },
   // The person's own payslips; the email never names an amount.
   'payroll.payslip_ready': { base: 'workspace', areas: ['me'], fallback: '/me/payslips' },
+  // P7 Supply: a vendor opens the RFQ or the purchase order in the vendor portal (/vendor/rfqs/<id>,
+  // /vendor/purchase-orders/<id>); staff open the reorder list.
+  'procurement.rfq_invited': PORTAL_VENDOR_LINK,
+  'procurement.po_issued': PORTAL_VENDOR_LINK,
+  'procurement.po_amended': PORTAL_VENDOR_LINK,
+  'procurement.po_ack_reminder': PORTAL_VENDOR_LINK,
+  'inventory.reorder': { base: 'workspace', areas: ['inventory'], fallback: '/inventory/reorder' },
+  'contract.signing_requested': PORTAL_CONTRACT_LINK,
+  'contract.signing_reminder': PORTAL_CONTRACT_LINK,
+  'contract.signing_code': PORTAL_CONTRACT_LINK,
+  'contract.completed': { base: 'workspace', areas: ['contracts'], fallback: '/contracts/' },
+  'contract.declined': { base: 'workspace', areas: ['contracts'], fallback: '/contracts/' },
+  'invoice.reminder': { base: 'portal', areas: ['invoices'], fallback: '/invoices/' },
+  'payment.rejected': PORTAL_PAYMENT_LINK,
+  'payment.received': PORTAL_PAYMENT_LINK,
 };
 
 const WORKSPACE_AREAS = [
@@ -251,8 +345,20 @@ const WORKSPACE_AREAS = [
   'attendance',
   'performance',
   'payroll-inputs',
+  // P7 Supply: the reorder list (/inventory/reorder).
+  'inventory',
+  // P7 Commercial: a contract (/contracts/<id>).
+  'contracts',
 ] as const;
-const PORTAL_AREAS = ['quotations', 'sign-in', 'projects'] as const;
+const PORTAL_AREAS = [
+  'quotations',
+  'sign-in',
+  'projects',
+  'vendor',
+  'contracts',
+  'invoices',
+  'payments',
+] as const;
 
 /** /<area>/<id>: letters, digits and . _ ~ - only. No query, fragment, scheme or dot segments. */
 function linkPattern(areas: readonly string[]): RegExp {
@@ -529,6 +635,126 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
         heading: 'Your payslip is ready',
         lines: [`Your payslip for ${v.periodName} is ready.`],
         linkLabel: 'Open your payslips',
+      };
+    case 'procurement.rfq_invited':
+      return {
+        subject: `Request for quotation ${v.rfqNumber} from ${v.buyerName}`,
+        heading: 'You are invited to quote',
+        lines: [
+          `${v.buyerName} invites you to quote on request for quotation ${v.rfqNumber}. Quotes are due by ${formatCustomerDate(v.deadline ?? '')}.`,
+          'Nothing is attached to this email: sign in to the portal to see the request and its files.',
+        ],
+        linkLabel: 'View the request',
+      };
+    case 'procurement.po_issued':
+      return {
+        subject: `Purchase order ${v.poNumber} from ${v.buyerName}`,
+        heading: 'You have a new purchase order',
+        lines: [
+          `${v.buyerName} issued purchase order ${v.poNumber} to you.`,
+          'Nothing is attached to this email: sign in to the portal to see the order and acknowledge it.',
+        ],
+        linkLabel: 'View the purchase order',
+      };
+    case 'procurement.po_amended':
+      return {
+        subject: `Purchase order ${v.poNumber} was changed`,
+        heading: 'A purchase order was changed',
+        lines: [
+          `${v.buyerName} changed purchase order ${v.poNumber} (version ${v.versionNo}).`,
+          'Sign in to the portal to see what changed and acknowledge the new version.',
+        ],
+        linkLabel: 'View the purchase order',
+      };
+    case 'procurement.po_ack_reminder':
+      return {
+        subject: `Please acknowledge purchase order ${v.poNumber}`,
+        heading: 'A purchase order is waiting for your answer',
+        lines: [
+          `${v.buyerName} issued purchase order ${v.poNumber} on ${formatCustomerDate(v.issuedOn ?? '')} and is waiting for your answer.`,
+          'Sign in to the portal to acknowledge it or say you cannot fulfil it.',
+        ],
+        linkLabel: 'Answer in the portal',
+      };
+    case 'inventory.reorder':
+      return {
+        subject: `${v.itemCode} is at or below its minimum stock`,
+        heading: 'An item needs reordering',
+        lines: [
+          `${v.itemCode} ${v.itemName} has ${v.available} available in ${v.warehouseName}. Its minimum is ${v.minQuantity}.`,
+        ],
+        linkLabel: 'Open the reorder list',
+      };
+    case 'contract.signing_requested':
+      return {
+        subject: `Contract ${v.contractNumber} is ready for your signature`,
+        heading: 'A contract is waiting for your signature',
+        lines: [
+          `${v.companyName} sent you contract ${v.contractNumber} to sign. The request is open until ${formatCustomerDate(v.expiresOn ?? '')}.`,
+          'Nothing is attached to this email: open the portal to read and sign the contract.',
+        ],
+        linkLabel: 'Open the contract',
+      };
+    case 'contract.signing_reminder':
+      return {
+        subject: `Reminder: contract ${v.contractNumber} is waiting for your signature`,
+        heading: 'A contract is still waiting for your signature',
+        lines: [
+          `${v.companyName} is waiting for your signature on contract ${v.contractNumber}. The request closes on ${formatCustomerDate(v.expiresOn ?? '')}.`,
+        ],
+        linkLabel: 'Open the contract',
+      };
+    case 'contract.signing_code':
+      return {
+        subject: `Your signing code for contract ${v.contractNumber}`,
+        heading: 'Your signing code',
+        lines: [
+          `Your code to sign contract ${v.contractNumber} is ${v.code}. It works for ${v.validMinutes} minutes.`,
+          'If you did not ask for a code, you can ignore this email.',
+        ],
+        linkLabel: 'Open the contract',
+      };
+    case 'contract.completed':
+      return {
+        subject: `Contract ${v.contractNumber} is signed by everyone`,
+        heading: 'A contract is fully signed',
+        lines: [`${v.customerName} and the company have signed contract ${v.contractNumber}.`],
+        linkLabel: 'Open the contract',
+      };
+    case 'contract.declined':
+      return {
+        subject: `Contract ${v.contractNumber} was declined`,
+        heading: 'A contract was declined',
+        lines: [`${v.customerName} declined contract ${v.contractNumber}: ${v.reason}.`],
+        linkLabel: 'Open the contract',
+      };
+    case 'invoice.reminder':
+      return {
+        subject: `Payment reminder for ${v.customerName}`,
+        heading: 'Invoices are waiting for payment',
+        lines: [
+          `Hello ${v.customerName}, these invoices are due: ${v.invoiceNumbers}.`,
+          `Number of invoices: ${v.invoiceCount}. Amount due: ${v.totalDue}. The oldest was due on ${formatCustomerDate(v.oldestDueDate ?? '')}.`,
+          'If you have already paid, send the payment proof in the portal.',
+        ],
+        linkLabel: 'View your invoices',
+      };
+    case 'payment.rejected':
+      return {
+        subject: `Payment ${v.paymentReference} was not accepted`,
+        heading: 'A payment could not be accepted',
+        lines: [
+          `Your payment ${v.paymentReference} of ${v.amount} was not accepted: ${v.reason}.`,
+          'Open the portal to see what to do next.',
+        ],
+        linkLabel: 'View the payment',
+      };
+    case 'payment.received':
+      return {
+        subject: `Payment ${v.paymentReference} received`,
+        heading: 'We received your payment',
+        lines: [`Your payment ${v.paymentReference} of ${v.amount} was received and confirmed.`],
+        linkLabel: 'View the payment',
       };
   }
 }

@@ -166,6 +166,9 @@ describe('tenant-scoped tables (ADR 0027 §6)', () => {
         'app.tenants',
         'app.user_roles',
         'app.users',
+        'app.catalog_categories',
+        'app.catalog_items',
+        'app.catalog_item_prices',
       ].sort(),
     );
   });

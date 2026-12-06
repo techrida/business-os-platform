@@ -22,7 +22,13 @@ import {
 } from './document-style.js';
 import { CurrencySchema, DecimalString } from './money.js';
 import { EVIDENCE_KINDS, NonNegativeDecimalString } from './quotations.js';
-import { DEFAULT_SALES_SCHEDULE, ScheduleTemplateSchema } from './sales.js';
+import {
+  DEFAULT_SALES_SCHEDULE,
+  DEFAULT_SALES_SCHEDULE_BY_KIND,
+  ScheduleByKindSchema,
+  ScheduleTemplateSchema,
+} from './sales.js';
+import { DEFAULT_REMINDER_RULES, ReminderRulesSchema } from './reminders.js';
 
 /**
  * Evidence an accepted quotation needs before Won: one evidence kind, or `both`, which means a contract AND a
@@ -201,6 +207,83 @@ export const FINANCE_SETTING_DEFAULTS = {
   [K in keyof typeof FINANCE_SETTINGS]: z.infer<(typeof FINANCE_SETTINGS)[K]>;
 };
 
+/**
+ * Supply settings and outbound switches (P7 S00). A block of their own so parallel edits merge cleanly. None is in
+ * KEY_EDITORS or KEY_PREFIX_EDITORS (apps/api settings-access.ts), so only admin.settings.write changes them.
+ */
+export const P7_SUPPLY_SETTINGS = {
+  /** Recommended NPR total at or below which one quote is enough; null = no exemption (B-13). Read by S06. */
+  'procurement.min_quotes.exempt_below_npr': NonNegativeDecimalString.nullable(),
+  /** Tax difference per bill line in NPR that the match accepts; '0' keeps the exact match. Read by S06. */
+  'procurement.match.tax_npr': NonNegativeDecimalString,
+  /** Terms and conditions copied to a new purchase order. Read by S04. */
+  'procurement.po_default_terms': z.string().max(10000),
+  /** Days after issue before the vendor is reminded to acknowledge a purchase order. Read by S07. */
+  'procurement.po_ack_reminder_days': z.number().int().min(1).max(60),
+  /** Adjustment value in NPR above which Management also approves; null = Management approves every one. Read by S32. */
+  'inventory.adjustment.management_npr': NonNegativeDecimalString.nullable(),
+  /** A new stock count hides the system quantity until it is submitted. Read by S33. */
+  'inventory.count.blind_default': z.boolean(),
+  /** Emails to vendors (RFQ invitation, PO issued and amended, acknowledgement reminder). Off: none is sent. */
+  'outbound.vendor_emails': z.boolean(),
+  /** The paid status of a bill shown in the vendor portal. Off: the status stops at Approved for payment. */
+  'outbound.vendor_payment_status': z.boolean(),
+} as const;
+
+/** Defaults of the Supply keys. SETTING_DEFAULTS spreads these, so the two cannot drift apart. */
+export const P7_SUPPLY_SETTING_DEFAULTS = {
+  'procurement.min_quotes.exempt_below_npr': null,
+  'procurement.match.tax_npr': '0',
+  'procurement.po_default_terms': '',
+  'procurement.po_ack_reminder_days': 3,
+  'inventory.adjustment.management_npr': null,
+  'inventory.count.blind_default': true,
+  'outbound.vendor_emails': false,
+  'outbound.vendor_payment_status': false,
+} as const satisfies {
+  [K in keyof typeof P7_SUPPLY_SETTINGS]: z.infer<(typeof P7_SUPPLY_SETTINGS)[K]>;
+};
+
+/**
+ * Commercial P7 settings (C00, names/commercial/keys.md sections 2 and 3), a block of their own so parallel edits merge
+ * cleanly. The four `outbound.*` keys are the outbound switches of card A-19: off until an administrator turns one on.
+ */
+export const COMMERCIAL_P7_SETTINGS = {
+  /** Payment reminder steps, send hour and the Saturday rule (C25). */
+  'receivables.reminders': ReminderRulesSchema,
+  /** Draft the invoice of a dated billing line when it falls due (C20, C21). */
+  'billing.auto_draft_dated': z.boolean(),
+  /** Default billing split per supply type; `sales.default_schedule` stays declared and unread (C18). */
+  'sales.default_schedule_by_kind': ScheduleByKindSchema,
+  /** Days a signing request stays open (C16). */
+  'contracts.signing_expiry_days': z.number().int().min(1).max(90),
+  /** Users who may countersign for the company (C16). */
+  'contracts.signatories': z.array(z.guid()).max(20),
+  /** Outbound switch: payment reminder emails to customers (C25). */
+  'outbound.payment_reminders': z.boolean(),
+  /** Outbound switch: payment rejected and received notices, and the rejection reason in the portal (C18). */
+  'outbound.payment_notices': z.boolean(),
+  /** Outbound switch: the statement of account in the customer portal (C26). */
+  'outbound.customer_statement': z.boolean(),
+  /** Outbound switch: contract signing requests to customers (C16, card A-14). */
+  'outbound.contract_signing': z.boolean(),
+} as const;
+
+/** Defaults of the Commercial keys: today's behaviour, every outbound switch off (D32, card A-19). */
+export const COMMERCIAL_P7_SETTING_DEFAULTS = {
+  'receivables.reminders': DEFAULT_REMINDER_RULES,
+  'billing.auto_draft_dated': false,
+  'sales.default_schedule_by_kind': DEFAULT_SALES_SCHEDULE_BY_KIND,
+  'contracts.signing_expiry_days': 14,
+  'contracts.signatories': [],
+  'outbound.payment_reminders': false,
+  'outbound.payment_notices': false,
+  'outbound.customer_statement': false,
+  'outbound.contract_signing': false,
+} satisfies {
+  [K in keyof typeof COMMERCIAL_P7_SETTINGS]: z.infer<(typeof COMMERCIAL_P7_SETTINGS)[K]>;
+};
+
 export const SETTINGS = {
   'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
@@ -255,6 +338,8 @@ export const SETTINGS = {
   ...PLATFORM_SETTINGS,
   ...P7_PEOPLE_SETTINGS,
   ...FINANCE_SETTINGS,
+  ...P7_SUPPLY_SETTINGS,
+  ...COMMERCIAL_P7_SETTINGS,
 } as const;
 
 /** Defaults of the document and format keys. The API's SETTING_DEFAULTS spreads these in. */
@@ -327,7 +412,9 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   ...PLATFORM_SETTING_DEFAULTS,
   ...P7_PEOPLE_SETTING_DEFAULTS,
   ...FINANCE_SETTING_DEFAULTS,
+  ...P7_SUPPLY_SETTING_DEFAULTS,
   ...DOCUMENT_SETTING_DEFAULTS,
+  ...COMMERCIAL_P7_SETTING_DEFAULTS,
 };
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
 export const SettingKeySchema = z.enum(Object.keys(SETTINGS) as [SettingKey, ...SettingKey[]]);
