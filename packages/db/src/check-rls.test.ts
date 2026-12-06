@@ -106,6 +106,16 @@ describe('check-rls', () => {
       detail: /^using/,
     },
     {
+      case: 'a quoted "Tenant_ID" column next to tenant_id',
+      setup: [
+        'ALTER TABLE app.t ADD COLUMN "Tenant_ID" uuid',
+        policy(
+          'USING ("Tenant_ID" = app.current_tenant_id()) WITH CHECK ("Tenant_ID" = app.current_tenant_id())',
+        ),
+      ],
+      detail: /^using/,
+    },
+    {
       case: 'the standard USING with no WITH CHECK',
       setup: [policy('USING (tenant_id = app.current_tenant_id())')],
       detail: /^check/,
