@@ -163,14 +163,18 @@ async function publishWorkflow(w: World): Promise<void> {
 }
 
 /** Moves the books forward (the guard refuses moving back). Live needs who opened them. */
-async function setBooks(w: World, state: 'setup' | 'trial' | 'live'): Promise<void> {
+async function setBooks(
+  w: World,
+  state: 'setup' | 'trial' | 'live',
+  generation = 1,
+): Promise<void> {
   const live = state === 'live';
   await ownerPool.query(
-    `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by)
-     VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN $5::uuid END)
+    `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by, current_generation)
+     VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN $5::uuid END, $6)
      ON CONFLICT (tenant_id, organization_id) DO UPDATE
        SET state = EXCLUDED.state, opened_at = EXCLUDED.opened_at, opened_by = EXCLUDED.opened_by`,
-    [w.scope.tenantId, w.scope.organizationId, state, live, w.finance1],
+    [w.scope.tenantId, w.scope.organizationId, state, live, w.finance1, generation],
   );
 }
 
@@ -546,5 +550,64 @@ describe('template', () => {
       message: 'The chart already has accounts',
     });
     expect(await auditCount(w, 'gl.account.template_loaded', w.scope.organizationId)).toBe(1);
+  });
+});
+
+describe('frozen and control rules', () => {
+  it('keeps postable and control fixed once the account has a journal line', async () => {
+    const w = await newWorld();
+    await setBooks(w, 'setup');
+    const a = await create({ effectiveFrom: '2026-01-01' });
+    const other = await create({ effectiveFrom: '2026-01-01' });
+    await postLine(w, a.id, other.id);
+
+    for (const change of [{ isControl: true }, { isPostable: false }]) {
+      const refused = await httpErrorOf(() =>
+        controller.update(a.id, key(), { expectedVersion: 1, account: change }, response()),
+      );
+      expect(refused.getStatus()).toBe(409);
+      expect(bodyOf(refused)).toMatchObject({
+        code: 'gl_account_has_lines',
+        message:
+          'This account already has journal lines, so it cannot change whether it is postable or a control account',
+      });
+    }
+    const res = response();
+    const renamed = (await controller.update(
+      a.id,
+      key(),
+      {
+        expectedVersion: 1,
+        account: { name: 'Cash at Nabil', isPostable: true, isControl: false },
+      },
+      res,
+    )) as GlAccountDto;
+    expect(res.code).toBe(200);
+    expect(renamed).toMatchObject({
+      name: 'Cash at Nabil',
+      version: 2,
+      hasLines: true,
+      balanceNpr: '100.00',
+    });
+  });
+
+  it('refuses a control account that is not postable', async () => {
+    await newWorld();
+    const created = await httpErrorOf(() =>
+      controller.create(key(), account({ isControl: true, isPostable: false }), response()),
+    );
+    expect(created.getStatus()).toBe(400);
+
+    const heading = await create({ isPostable: false });
+    const updated = await httpErrorOf(() =>
+      controller.update(
+        heading.id,
+        key(),
+        { expectedVersion: 1, account: { isControl: true } },
+        response(),
+      ),
+    );
+    expect(updated.getStatus()).toBe(400);
+    expect(bodyOf(updated)).toMatchObject({ message: 'A control account must be postable' });
   });
 });
