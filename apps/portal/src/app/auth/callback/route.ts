@@ -216,7 +216,7 @@ export async function GET(req: Request): Promise<Response> {
 /** What the redeeming callback does once ZITADEL has signed the browser in. Never throws. */
 async function signIn(
   jar: CookieJar,
-  { tokens, sub, returnTo }: Awaited<ReturnType<typeof completeLogin>>,
+  { tokens, sub, returnTo, passwordCheckSkipped }: Awaited<ReturnType<typeof completeLogin>>,
 ): Promise<LoginOutcome> {
   try {
     // Fixation and leftovers: the login succeeded at the identity provider, so the record this browser held
@@ -225,6 +225,12 @@ async function signIn(
     await destroyPreviousSession(jar.get(SESSION_COOKIE)?.value);
     // The API is the authority on org and roles, not the token claims.
     const me = await getMe({ accessToken: tokens.accessToken });
+    // X-C06 Q1: the password check was skipped because the API refused this caller; granting access now is a
+    // mismatch, and a skipped check must never end in a session.
+    if (passwordCheckSkipped === true) {
+      logFailure('auth.password_check_skip_mismatch');
+      return { signedIn: true };
+    }
     // Deny by default: only a customer or vendor user whose IdP org maps to a party (ADR 0027)
     // gets a portal session. Everyone else did sign in at ZITADEL, so they get a page that says
     // where to go, and its Sign out ends the ZITADEL session as /no-access does below.
