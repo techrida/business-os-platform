@@ -24,6 +24,7 @@ import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db } from '../db/db.module';
 import { TenantRunner } from '../db/tenant-run';
 import { runWithTenantScope } from '../db/tenant-scope';
+import { assertSweepSucceeded } from '../db/tenant-sweep';
 import { systemActor, withTx } from '../db/tx';
 import { ClamdClient } from './clamd.client';
 import {
@@ -478,7 +479,17 @@ export class ScanSweepProcessor extends WorkerHost {
 
   async process(job: Job): Promise<SweepResult> {
     if (job.name !== DOCS_SCAN_SWEEP_JOB) throw new Error(`Unknown scan sweep job: ${job.name}`);
-    return this.sweep();
+    if (this.tenants === null) throw new Error('scan sweep needs TenantRunner');
+    const total: SweepResult = { requeued: 0, reset: 0, finished: 0, missing: 0 };
+    const result = await this.tenants.forEachTenant(DOCS_SCAN_SWEEP_JOB, async () => {
+      const r = await this.sweep();
+      total.requeued += r.requeued;
+      total.reset += r.reset;
+      total.finished += r.finished;
+      total.missing += r.missing;
+    });
+    assertSweepSucceeded(DOCS_SCAN_SWEEP_JOB, result);
+    return total;
   }
 
   /** One pass. `now` is a parameter so tests need no waiting. */

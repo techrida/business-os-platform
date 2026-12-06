@@ -7,6 +7,7 @@ import { type Job, Queue } from 'bullmq';
 
 import { VendorKycExpiryService, VendorsWorkerModule } from './vendor-kyc-expiry.service';
 import { TenantRunner } from '../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
 
 export const VENDOR_KYC_EXPIRY_QUEUE = 'vendors.kyc-expiry';
 export const VENDOR_KYC_EXPIRY_JOB = 'vendors.kyc-expiry.run';
@@ -24,7 +25,14 @@ export class VendorKycExpiryProcessor extends WorkerHost {
   }
 
   async process(job: Job): Promise<{ suspended: string[] }> {
-    if (job.name === VENDOR_KYC_EXPIRY_JOB) return this.expiry.run();
+    if (job.name === VENDOR_KYC_EXPIRY_JOB) {
+      const suspended: string[] = [];
+      const result = await this.tenants.forEachTenant(VENDOR_KYC_EXPIRY_JOB, async () => {
+        suspended.push(...(await this.expiry.run()).suspended);
+      });
+      assertSweepSucceeded(VENDOR_KYC_EXPIRY_JOB, result);
+      return { suspended };
+    }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.
     throw new Error(`Unknown vendor KYC expiry job: ${job.name}`);
   }
