@@ -23,13 +23,18 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
+import type { Queue } from 'bullmq';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
+import type { UserDirectory } from '../../../platform/authz/user-directory';
+import type { CoreConfig } from '../../../platform/config/config';
 import { systemActor, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
+import { NotifyService } from '../../../platform/notify/notify.service';
+import { SqlUsersStore } from '../../../platform/users/users.store';
 import { startHarness, type Harness } from '../../leads/test/harness';
 import { LedgerService } from '../../ledger/ledger.service';
 import { InvoiceHoldsService } from './invoice-holds.service';
@@ -279,7 +284,18 @@ const count = (ids: string[], id: string) => ids.filter((x) => x === id).length;
 beforeAll(async () => {
   h = await startHarness({ Pool, drizzle });
   const authz = h.authz as unknown as AuthzService;
-  holds = new InvoiceHoldsService(h.db, authz, new AuditService(h.db), h.notify);
+  // The harness's NotifyService directory has no role lookup, so notifyRole runs on the real users store here.
+  const store = new SqlUsersStore(h.db);
+  const notify = new NotifyService(
+    h.db,
+    { WORKSPACE_PUBLIC_URL: 'https://app.example.test' } as CoreConfig,
+    {
+      userIdsWithRole: (...args: Parameters<SqlUsersStore['userIdsWithRole']>) =>
+        store.userIdsWithRole(...args),
+    } as unknown as UserDirectory,
+    { add: () => Promise.resolve() } as unknown as Queue,
+  );
+  holds = new InvoiceHoldsService(h.db, authz, new AuditService(h.db), notify);
   finance = await h.member({ roles: ['finance'], displayName: 'Bina Finance' });
   manager = await h.member({ roles: ['management'], displayName: 'Mona Manager' });
   customerId = await h.seedCustomer();
@@ -411,3 +427,4 @@ describe('opening a hold', () => {
     expect(count(plainUsers, h.users.salesA)).toBe(0);
   });
 });
+
