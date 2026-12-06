@@ -32,3 +32,19 @@ describe('AuditHistoryQuerySchema: defaults and bounds', () => {
     expect(AuditHistoryQuerySchema.safeParse(input).success).toBe(false);
   });
 });
+
+describe('AuditExportRequestSchema: every filter optional, instants need an offset', () => {
+  it('parses an empty body and an instant with an offset', () => {
+    expect(AuditExportRequestSchema.parse({})).toEqual({});
+    expect(AuditExportRequestSchema.safeParse({ from: '2026-11-01T00:00:00+05:45' }).success).toBe(true);
+  });
+
+  it('refuses a bare date and a 201-character actor id', () => {
+    expect(AuditExportRequestSchema.safeParse({ from: '2026-11-01' }).success).toBe(false);
+    expect(AuditExportRequestSchema.safeParse({ actorId: 'x'.repeat(201) }).success).toBe(false);
+  });
+
+  it('caps an export at 50,000 rows', () => {
+    expect(AUDIT_EXPORT_MAX_ROWS).toBe(50000);
+  });
+});
