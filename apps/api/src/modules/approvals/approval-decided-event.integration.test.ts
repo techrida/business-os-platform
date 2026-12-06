@@ -156,7 +156,7 @@ const act = (as: string, requestId: string, body: ApprovalActionBody, key = rand
 };
 
 async function eventsFor(requestId: string) {
-  const result = await ownerPool.query(
+  const result = await ownerPool.query<Record<string, unknown>>(
     'SELECT * FROM app.domain_events WHERE entity_id = $1 ORDER BY occurred_at',
     [requestId],
   );

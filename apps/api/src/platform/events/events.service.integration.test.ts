@@ -37,9 +37,10 @@ const validPayload = () => ({
 });
 
 async function rowsFor(entityId: string) {
-  const result = await ownerPool.query('SELECT * FROM app.domain_events WHERE entity_id = $1', [
-    entityId,
-  ]);
+  const result = await ownerPool.query<Record<string, unknown>>(
+    'SELECT * FROM app.domain_events WHERE entity_id = $1',
+    [entityId],
+  );
   return result.rows;
 }
 
