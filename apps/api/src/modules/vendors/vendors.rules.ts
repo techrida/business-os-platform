@@ -218,6 +218,7 @@ export const DISCARD_BLOCKERS = [
   { table: 'payment_requests', column: 'vendor_id', label: 'payment requests' },
   { table: 'open_items', column: 'vendor_party_id', label: 'open payables' },
   { table: 'journal_lines', column: 'vendor_party_id', label: 'journal lines' },
+  { table: 'vendor_delivery_notices', column: 'vendor_party_id', label: 'delivery notices' },
 ] as const;
 
 /**
