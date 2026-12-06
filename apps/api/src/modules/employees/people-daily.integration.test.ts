@@ -93,4 +93,27 @@ describe('people.daily', () => {
     expect(rows[0]!.finished_at).not.toBeNull();
     expect(rows[0]!.detail).toEqual({ 'test.first': 1, 'test.second': 2 });
   });
+
+  it('J2 a failing step leaves no run row', async () => {
+    const day = '2026-11-30';
+    let fail = true;
+    let runs = 0;
+    const daily = new PeopleDailyService();
+    daily.registerStep({
+      key: 'test.flaky',
+      order: 10,
+      run: () => {
+        runs += 1;
+        return fail ? Promise.reject(new Error('step failed')) : Promise.resolve(0);
+      },
+    });
+
+    await expect(inTx((tx) => daily.runFor(tx, scope, day))).rejects.toThrow('step failed');
+    expect(await runRows(scope, day)).toHaveLength(0);
+
+    fail = false;
+    await inTx((tx) => daily.runFor(tx, scope, day));
+    expect(runs).toBe(2);
+    expect(await runRows(scope, day)).toHaveLength(1);
+  });
 });
