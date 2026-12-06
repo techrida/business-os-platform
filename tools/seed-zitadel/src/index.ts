@@ -201,6 +201,7 @@ export function tenancySeed(
   orgIds: Record<OrgKind, string>,
   extraVendorOrgIds: Partial<Record<ExtraVendorKey, string>> = {},
   extraCustomerOrgIds: Partial<Record<ExtraCustomerKey, string>> = {},
+  demoOrgs: readonly { org: DemoOrgSpec; zitadelOrgId: string }[] = [],
 ): TenancySeed {
   return {
     entity: SEED_ENTITY,
@@ -245,6 +246,18 @@ export function tenancySeed(
             ]
           : [];
       }),
+      ...demoOrgs.flatMap(({ org, zitadelOrgId }): IdpOrgSeed[] =>
+        zitadelOrgId
+          ? [
+              {
+                zitadelOrgId,
+                kind: org.kind,
+                name: org.orgName,
+                party: { code: org.partyCode, name: org.orgName },
+              },
+            ]
+          : [],
+      ),
     ],
   };
 }
@@ -358,10 +371,13 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   for (const org of EXTRA_VENDORS) extraVendorOrgIds[org.key] = await ensureOrg(org.orgName);
   const extraCustomerOrgIds: Partial<Record<ExtraCustomerKey, string>> = {};
   for (const org of EXTRA_CUSTOMERS) extraCustomerOrgIds[org.key] = await ensureOrg(org.orgName);
+  const demoOrgIds: Record<string, string> = {};
+  for (const org of deps.demo?.orgs ?? []) demoOrgIds[org.key] = await ensureOrg(org.orgName);
   const allOrgIds: Record<string, string> = {
     ...orgIds,
     ...extraVendorOrgIds,
     ...extraCustomerOrgIds,
+    ...demoOrgIds,
   };
   const orgIdOf = (key: string): string => allOrgIds[key] ?? '';
 
@@ -519,6 +535,11 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
       name: v.orgName,
       roles: ['vendor_user'] as const,
     })),
+    ...(deps.demo?.orgs ?? []).map((org) => ({
+      orgId: orgIdOf(org.key),
+      name: org.orgName,
+      roles: org.kind === 'customer' ? CUSTOMER_ORG_ROLES : (['vendor_user'] as const),
+    })),
   ];
   for (const { orgId, name, roles } of grantTargets) {
     const existing = grants.find((g) => g.grantedOrgId === orgId);
@@ -555,7 +576,9 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   const storedTotp = totpSecretsFromFile(personasText);
   const entries: PersonaEntry[] = [];
   const personaState = new Map<string, PersonaState>();
-  for (const persona of PERSONAS) {
+  // Demo people come after the 22, never sorted in: the file must render byte for byte the same on a re-run.
+  const seedPersonas: readonly PersonaSpec[] = [...PERSONAS, ...(deps.demo?.personas ?? [])];
+  for (const persona of seedPersonas) {
     const orgId = orgIdOf(personaOrgKey(persona));
     const username = personaUsername(persona.key);
     let user = await api.findUser(orgId, username);
@@ -613,7 +636,11 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
       changed('login policy: forceMfa on, MFA setup not skippable');
     }
     // Pin each customer policy after every persona has a verified authenticator.
-    for (const orgId of [orgIds.customer, ...Object.values(extraCustomerOrgIds)]) {
+    for (const orgId of [
+      orgIds.customer,
+      ...Object.values(extraCustomerOrgIds),
+      ...(deps.demo?.orgs ?? []).filter((o) => o.kind === 'customer').map((o) => orgIdOf(o.key)),
+    ]) {
       if (await api.ensureOrgLoginPolicy(orgId, PORTAL_LOGIN_POLICY)) {
         changed(`pinned the portal login policy on customer org ${orgId}`);
       }
@@ -895,7 +922,12 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
 
   // --- Our own tenancy tables (ADR 0027): the TR entity, the parties, ZITADEL org id -> idp_orgs. ---
   const dbChanges = await store.upsertTenancy(
-    tenancySeed(orgIds, extraVendorOrgIds, extraCustomerOrgIds),
+    tenancySeed(
+      orgIds,
+      extraVendorOrgIds,
+      extraCustomerOrgIds,
+      (deps.demo?.orgs ?? []).map((org) => ({ org, zitadelOrgId: orgIdOf(org.key) })),
+    ),
     correlationId,
   );
   if (dbChanges > 0) changed(`upserted ${dbChanges} tenancy row(s) (entity, parties, idp_orgs)`);
@@ -917,6 +949,23 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   log(`kernel rows changed: ${kernelChanges}`);
   if (kernelChanges > 0) {
     changed(`seeded ${kernelChanges} kernel row(s) (grants, workflow, INR peg)`);
+  }
+  // Not a `changed(...)`: the demo seed is safe to repeat, and a repeat run must still report no changes.
+  if (deps.demo) {
+    const people: (DevPersona & { role: string })[] = [];
+    for (const persona of deps.demo.personas) {
+      const state = personaState.get(persona.key);
+      if (persona.orgKind !== 'staff' || !state) continue;
+      people.push({
+        personaKey: persona.key,
+        zitadelUserId: state.userId,
+        email: personaUsername(persona.key),
+        displayName: `${persona.givenName} ${persona.familyName}`,
+        role: persona.role,
+      });
+    }
+    await deps.demo.seed(orgIds.staff, correlationId, people);
+    log('demo seed: done');
   }
 
   // --- R7: fetch a real token and show which claims ZITADEL puts in it. Never print the token. ---
@@ -1406,48 +1455,58 @@ export async function main(): Promise<void> {
   );
   // No default: without PORTAL_PUBLIC_URL the seed creates no portal app (see PORTAL_APP_NAME).
   const portalUrl = process.env['PORTAL_PUBLIC_URL']?.replace(/\/+$/, '') || undefined;
+  // A dynamic import: neither this file nor bootstrap-prod.ts may load demo/ statically (demo/run.test.ts).
+  const demo =
+    process.env['BOS_DEMO_SEED'] === '1'
+      ? await (await import('./demo/run.js')).demoSeedHook(requiredEnv('DATABASE_MIGRATE_URL'))
+      : undefined;
 
   const pat = (await readFile(patFile, 'utf8')).trim();
   if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
 
   const api = new ZitadelClient({ transport: createFetchTransport(apiBase, pat), baseUrl: issuer });
-  const result = await runSeed({
-    api,
-    files: new DevDir(dirname(personasFile)),
-    store: PgTenancyStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
-    log: (line) => console.log(line),
-    issuer,
-    workspaceUrl,
-    ...(portalUrl ? { portalUrl } : {}),
-    webhookUrl: process.env['ZITADEL_WEBHOOK_URL'] ?? DEFAULT_WEBHOOK_URL,
-    adminUsername: process.env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,
-    perfStaff,
-    perfPlatform: process.env['BOS_PERF_PLATFORM'] === '1',
-    configureDevMailpit: process.env['BOS_SEED_DEV_MAILPIT'] === 'true',
-  });
-  console.log(
-    result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
-  );
-  if (result.warnings.length > 0) {
-    // Repeated at the end on purpose: these are manual steps and must not scroll away.
-    console.warn(`ATTENTION: ${result.warnings.length} manual step(s) needed:`);
-    for (const line of result.warnings) console.warn(`  ! ${line}`);
-  }
-  if (finalize) {
-    if (result.warnings.length > 0) {
-      throw new Error(
-        '--finalize refused: the manual steps above still need the bootstrap token. Do them, run the seed again, then finalize.',
-      );
-    }
-    for (const line of await finalizeBootstrap({
+  try {
+    const result = await runSeed({
       api,
-      staffOrgId: result.staffOrgId,
-      patFile,
-      removeFile: (path) => rm(path, { force: true }),
+      files: new DevDir(dirname(personasFile)),
+      store: PgTenancyStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
       log: (line) => console.log(line),
-    })) {
-      console.log(`finalize: ${line}`);
+      issuer,
+      workspaceUrl,
+      ...(portalUrl ? { portalUrl } : {}),
+      webhookUrl: process.env['ZITADEL_WEBHOOK_URL'] ?? DEFAULT_WEBHOOK_URL,
+      adminUsername: process.env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,
+      perfStaff,
+      perfPlatform: process.env['BOS_PERF_PLATFORM'] === '1',
+      configureDevMailpit: process.env['BOS_SEED_DEV_MAILPIT'] === 'true',
+      ...(demo ? { demo } : {}),
+    });
+    console.log(
+      result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
+    );
+    if (result.warnings.length > 0) {
+      // Repeated at the end on purpose: these are manual steps and must not scroll away.
+      console.warn(`ATTENTION: ${result.warnings.length} manual step(s) needed:`);
+      for (const line of result.warnings) console.warn(`  ! ${line}`);
     }
+    if (finalize) {
+      if (result.warnings.length > 0) {
+        throw new Error(
+          '--finalize refused: the manual steps above still need the bootstrap token. Do them, run the seed again, then finalize.',
+        );
+      }
+      for (const line of await finalizeBootstrap({
+        api,
+        staffOrgId: result.staffOrgId,
+        patFile,
+        removeFile: (path) => rm(path, { force: true }),
+        log: (line) => console.log(line),
+      })) {
+        console.log(`finalize: ${line}`);
+      }
+    }
+  } finally {
+    await demo?.close();
   }
 }
 
