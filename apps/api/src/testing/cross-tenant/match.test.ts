@@ -46,4 +46,10 @@ describe('cross-tenant matching', () => {
   it('fillTemplate fills every parameter and encodes it', () => {
     expect(fillTemplate('/v1/a/:id/b/:n', { id: 'x y', n: '7' })).toBe('/v1/a/x%20y/b/7');
   });
+
+  it('fillTemplate names the missing parameter', () => {
+    expect(() => fillTemplate('/v1/a/:id/b/:lineId', { id: '1' })).toThrow(
+      'cross-tenant: no value for :lineId in /v1/a/:id/b/:lineId',
+    );
+  });
 });
