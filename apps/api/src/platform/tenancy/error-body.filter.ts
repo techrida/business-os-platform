@@ -26,6 +26,12 @@ import { DB_BUSY_RETRY_AFTER_SECONDS, type DbBusyKind, dbBusyKindOf } from '../d
 import { newCorrelationId } from '../obs/correlation';
 import { describeErrorForLog } from '../obs/logger';
 import { REQUEST_ID_HEADER, type CorrelatedRequest } from './correlation.middleware';
+import {
+  FINANCE_CONFLICT_CODES,
+  FINANCE_ERROR_MESSAGES,
+  FINANCE_UNPROCESSABLE_CODES,
+  type FinanceErrorCode,
+} from './finance-error-codes';
 import { currentCorrelationId } from './request-context';
 
 /** Machine-readable codes clients can switch on. The message is for humans and may change. */
@@ -203,7 +209,9 @@ export type ErrorCode =
   | 'db_busy'
   | 'internal'
   // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
-  | MyProfileErrorCode;
+  | MyProfileErrorCode
+  // P7 Finance (F00): the lane's named codes, each bound to its status in finance-error-codes.ts.
+  | FinanceErrorCode;
 
 type MyProfileErrorCode = (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES];
 
@@ -411,6 +419,7 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
+  ...FINANCE_ERROR_MESSAGES,
 };
 
 /** Pulls the text out of an HttpException body: a string, `{ message: string }` or `{ message: string[] }`. */
@@ -587,6 +596,7 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'webhook_test_failed',
   'webhook_delivery_not_final',
   'integration_call_not_dead',
+  ...FINANCE_CONFLICT_CODES,
 ];
 
 // no_password is shared with the Settings > Users reset (PROD-U36), which passes it only on a 409; the profile
@@ -698,6 +708,7 @@ const UNPROCESSABLE_CODES: readonly ErrorCode[] = [
   'document_not_in_case',
   'unprocessable',
   'supporting_document_unsupported',
+  ...FINANCE_UNPROCESSABLE_CODES,
 ];
 
 /**
