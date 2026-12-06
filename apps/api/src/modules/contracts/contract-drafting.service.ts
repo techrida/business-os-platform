@@ -53,6 +53,7 @@ import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { withTx, type TxScope } from '../../platform/db/tx';
+import { RecordEditors } from '../../platform/sod/record-editors';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { customerVisibleWhere } from '../customers/customer-read-scope';
@@ -586,6 +587,7 @@ export class ContractDraftingService {
             contentSha256: null,
             updatedAt: now,
           });
+          await RecordEditors.note(tx, scope, 'contract_version', version.id, p.userId);
           if (
             body.title !== undefined ||
             body.effectiveFrom !== undefined ||
