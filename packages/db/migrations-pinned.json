@@ -183,5 +183,5 @@
   "0873_payment_rejection_reason_shared.sql": "2f9b0dd25e4fc75509c4db2d79fd6de974a2cb0cdea1ff9a2b27622b48591ccd",
   "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
   "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc",
-  "0925_contracts.sql": "69e5d1b7a7bf56f942d80bb70e5f5e73d7efbb2a8361bfad3c65865ddf37d53a"
+  "0925_contracts.sql": "68e8143ba319282f4f541dbfdcbcd7e6d7fb0a804de6ad79722449181f9cdfd2"
 }

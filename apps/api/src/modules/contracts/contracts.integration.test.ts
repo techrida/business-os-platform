@@ -855,7 +855,8 @@ describe('edit and freeze', () => {
     const approved = await approvedContract();
     const versionId = approved.currentVersion.id;
 
-    for (const status of ['draft', 'returned']) {
+    // pending_approval too: from there a return would make the decided clauses editable again.
+    for (const status of ['draft', 'returned', 'pending_approval']) {
       const error = await sqlError(
         sql`UPDATE app.contract_versions SET status = ${status} WHERE id = ${versionId}`,
       );

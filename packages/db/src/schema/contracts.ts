@@ -235,6 +235,8 @@ export const contractVersions = appSchema.table(
     renderedSha256: bytea('rendered_sha256'),
     renderState: text('render_state', { enum: CONTRACT_RENDER_STATES }).notNull().default('none'),
     renderAttempts: integer('render_attempts').notNull().default(0),
+    /** When the current render attempt claimed the version: that attempt's token, untouched by other updates. */
+    renderClaimedAt: timestamp('render_claimed_at', { withTimezone: true }),
     approvalRequestId: uuid('approval_request_id'),
     submittedAt: timestamp('submitted_at', { withTimezone: true }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),

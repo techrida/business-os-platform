@@ -80,6 +80,7 @@ CREATE TABLE "app"."contract_versions" (
 	"rendered_sha256" bytea,
 	"render_state" text DEFAULT 'none' NOT NULL,
 	"render_attempts" integer DEFAULT 0 NOT NULL,
+	"render_claimed_at" timestamp with time zone,
 	"approval_request_id" uuid,
 	"submitted_at" timestamp with time zone,
 	"approved_at" timestamp with time zone,
@@ -146,7 +147,12 @@ BEGIN
 	IF OLD."status" IN ('draft', 'returned') THEN
 		RETURN NEW;
 	END IF;
-	IF NEW."status" = 'draft' OR (NEW."status" = 'returned' AND OLD."status" <> 'pending_approval') THEN
+	-- A decided version never becomes editable again, directly or through a fresh approval: only a version in
+	-- approval may be returned, and only an editable one (handled above) may enter approval.
+	IF NEW."status" IS DISTINCT FROM OLD."status" AND (
+		NEW."status" IN ('draft', 'pending_approval')
+		OR (NEW."status" = 'returned' AND OLD."status" <> 'pending_approval')
+	) THEN
 		RAISE EXCEPTION 'contract version % is % and cannot become % again', OLD."id", OLD."status", NEW."status"
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_versions_frozen_check';
 	END IF;
