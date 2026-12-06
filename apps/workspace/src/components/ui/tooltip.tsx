@@ -4,6 +4,7 @@ import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import {
   createContext,
   useContext,
+  type FocusEvent,
   type HTMLAttributes,
   type ReactElement,
   type ReactNode,
@@ -18,6 +19,39 @@ export const TOOLTIP_OPEN_DELAY_MS = 300;
 /** Gap between the trigger and the bubble, and the margin kept to the viewport edge. */
 const TOOLTIP_OFFSET = 8;
 const TOOLTIP_VIEWPORT_PADDING = 8;
+
+/** Keys that move focus. A focus that follows one of them is keyboard navigation, so the tooltip opens at once. */
+const FOCUS_KEYS: ReadonlySet<string> = new Set([
+  'Tab',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+]);
+
+let focusFromKeyboard = false;
+
+// Radix opens the bubble on every focus that does not follow a press on the trigger itself, so a dialog
+// that hands focus back to its trigger (after Escape, Enter or a click) would leave a bubble showing.
+// Remember how focus last moved: only a focus-moving key counts as keyboard navigation.
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      focusFromKeyboard = FOCUS_KEYS.has(event.key);
+    },
+    true,
+  );
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      focusFromKeyboard = false;
+    },
+    true,
+  );
+}
 
 const ProviderContext = createContext(false);
 
@@ -59,10 +93,11 @@ export interface TooltipProps extends Omit<HTMLAttributes<HTMLElement>, 'content
  * The design-system hover hint. Use it instead of the `title` attribute, which the browser draws in its
  * own style, with no keyboard access and a long delay (lint blocks `title` on DOM elements).
  *
- * Opens on hover after a short delay and at once on keyboard focus; Escape closes it. The bubble is
- * linked to the trigger with `aria-describedby` while it is open, so a screen reader hears it. A trigger
- * that is blocked for now should use `aria-disabled="true"` and stay focusable: a native `disabled`
- * button gets no pointer or focus events, so it could never show its reason.
+ * Opens on hover after a short delay and at once on keyboard focus; Escape closes it. It opens at once
+ * when the keyboard moves focus to the trigger, never when a click or a closing dialog puts focus there.
+ * The bubble is linked to the trigger with `aria-describedby` while it is open, so a screen reader hears
+ * it. A button that is blocked for now uses `<Button disabledReason=...>`: a native `disabled` button gets
+ * no pointer or focus events, so it could never show its reason.
  *
  * The hint must never be the only place a control's name or an essential fact lives: touch screens have
  * no hover. An icon button still needs its own `aria-label`.
@@ -80,7 +115,15 @@ export function Tooltip({
   const empty = content === null || content === undefined || content === false || content === '';
   const tooltip = (
     <TooltipPrimitive.Root {...(empty ? { open: false } : {})}>
-      <TooltipPrimitive.Trigger asChild {...triggerProps}>
+      <TooltipPrimitive.Trigger
+        asChild
+        {...triggerProps}
+        onFocus={(event: FocusEvent<HTMLElement>) => {
+          triggerProps.onFocus?.(event);
+          // Radix skips its own open-on-focus when the default is prevented.
+          if (!focusFromKeyboard) event.preventDefault();
+        }}
+      >
         {children}
       </TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
