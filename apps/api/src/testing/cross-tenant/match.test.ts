@@ -52,4 +52,12 @@ describe('cross-tenant matching', () => {
       'cross-tenant: no value for :lineId in /v1/a/:id/b/:lineId',
     );
   });
+
+  it('a family with no builder and not pending is a problem', () => {
+    const problems = checkCoverage([route('GET /v1/a/:id'), route('POST /v1/a/:id/x')], [], []);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ rule: 'no_builder', family: '/v1/a' });
+    expect(problems[0]?.detail).toContain('GET /v1/a/:id');
+    expect(problems[0]?.detail).toContain('POST /v1/a/:id/x');
+  });
 });
