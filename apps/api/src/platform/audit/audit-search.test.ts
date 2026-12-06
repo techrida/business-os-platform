@@ -243,3 +243,37 @@ describe("action names are distinct, sorted and from the caller's entity only", 
     expect(names.filter((n) => mine.includes(n))).toEqual(['a.one', 'b.two', 'c.three']);
   });
 });
+
+describe('an export writes the CSV newest first and leaves an audit_exports row and an audit.export event', () => {
+  it('an export writes the CSV newest first and leaves an audit_exports row and an audit.export event', async () => {
+    const { scope, users } = await seed(1);
+    const [A] = users as [string];
+    for (let i = 1; i <= 3; i += 1) {
+      await write(scope, userActor(A), { action: `memo.x${i}`, entityType: 'memo', entityId: 'x' });
+    }
+    const { result, csv } = await exportOf(
+      scope,
+      A,
+      { entityType: 'memo', entityId: 'x' },
+      staff(['audit.export'], { userId: A }),
+    );
+    expect(csv.startsWith('\uFEFF"id","occurred_at","actor_kind","actor_id","actor_name","action","entity_type","entity_id","ip","correlation_id"\r\n')).toBe(true);
+    const lines = csv.split('\r\n').slice(1, -1);
+    expect(lines.map((l) => /"(memo\.x\d)"/.exec(l)?.[1])).toEqual(['memo.x3', 'memo.x2', 'memo.x1']);
+    expect(result).toMatchObject({ rowCount: 3, truncated: false });
+    expect(result.exportId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+
+    const row = await withTx(db, scope, systemActor('x-s01-test'), (tx: DbTransaction) =>
+      tx.execute<{ row_count: number; requested_by: string; filters: unknown }>(
+        sql`SELECT row_count, requested_by, filters FROM app.audit_exports WHERE id = ${result.exportId}`,
+      ), READ_ONLY);
+    expect(row.rows).toEqual([
+      { row_count: 3, requested_by: A, filters: { entityType: 'memo', entityId: 'x' } },
+    ]);
+    const exported = await service.list(scope, { entityType: 'audit_export', entityId: result.exportId, limit: 5 });
+    expect(exported.map((e) => e.action)).toEqual(['audit.export']);
+    expect(exported[0]?.after).toMatchObject({ rowCount: 3, truncated: false });
+    const inserted = await service.list(scope, { entityType: 'audit_exports', entityId: result.exportId, limit: 5 });
+    expect(inserted.map((e) => e.action)).toEqual(['audit_exports.insert']);
+  });
+});
