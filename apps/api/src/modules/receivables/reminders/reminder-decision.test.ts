@@ -49,4 +49,10 @@ describe('reminder decision', () => {
     expect(reason({ switchOn: false, optedOut: true })).toBe('switched_off');
     expect(reason({ optedOut: true, recipientCount: 0 })).toBe('opted_out');
   });
+
+  it('Kathmandu hour', () => {
+    expect(kathmanduHour(new Date('2026-12-08T04:14:59Z'))).toBe(9);
+    expect(kathmanduHour(new Date('2026-12-08T04:15:00Z'))).toBe(10);
+    expect(kathmanduHour(new Date('2026-12-08T18:15:00Z'))).toBe(0);
+  });
 });
