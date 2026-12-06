@@ -5,3 +5,9 @@
  * through `safeReturnTo` before it becomes a sign-in `returnTo`.
  */
 export const REQUESTED_PATH_HEADER = 'x-bos-requested-path';
+
+/** The page and query a visitor asked for, without the parts a client-side page change adds. */
+export function requestedPath(url: URL): string {
+  void url;
+  throw new Error('not implemented');
+}
