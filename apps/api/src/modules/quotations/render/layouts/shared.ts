@@ -16,6 +16,7 @@ import {
   type CountryCode,
   type SnapshotCompanyProfile,
   type CustomerQuotationView,
+  type TemplateSignatureBlock,
 } from '@bos/contracts';
 import {
   Dec,
@@ -40,6 +41,19 @@ export interface RenderContext {
   logo: string | null;
   /** True when the logo was chosen for the colour it sits on (snapshot.logoForBackground); else a plate may be needed. */
   logoChosen: boolean;
+  /** The frozen template's sections (C11). Absent: the coded sections of v0.5.8. */
+  template?: TemplateRender;
+}
+
+/** What a template adds to a layout (C11). Absent: the coded sections of v0.5.8. */
+export interface TemplateRender {
+  /** The template's text sections in order, each a full `<section class="block">`. */
+  blocks: readonly string[];
+  /** The intro section, or ''. */
+  intro: string;
+  signature: TemplateSignatureBlock;
+  /** The `signature` block is shown: a customer acceptance box prints beside the company's. */
+  customerAcceptance: boolean;
 }
 
 export interface LayoutOutput {
@@ -128,7 +142,7 @@ export const addressInline = (a: PrintableAddress, ownCountry?: CountryCode): st
 
 type Party = CustomerQuotationView['issuer'];
 
-const printable = (party: Party): PrintableAddress => ({
+export const printable = (party: Party): PrintableAddress => ({
   line: party.address.line,
   city: party.address.city,
   country: party.country,
@@ -222,7 +236,7 @@ export function itemsTable(ctx: RenderContext): string {
         )
         .join('')
     : '<tr><td class="empty" colspan="6">No items on this quotation.</td></tr>';
-  return `
+  return `${ctx.template?.intro ?? ''}
     <table class="items">
       <colgroup><col class="c-no"><col>${showHs ? '<col>' : ''}<col class="c-uom"><col class="c-qty"><col class="c-price"><col class="c-amount"></colgroup>
       <thead>
@@ -293,24 +307,37 @@ const textBlock = (heading: string, body: string | null): string => {
 
 /** The text sections that have content, in reading order. */
 const textBlockList = (ctx: RenderContext): string[] =>
-  [
-    textBlock('Scope', ctx.view.scope),
-    textBlock('Assumptions', ctx.view.assumptions),
-    textBlock('Exclusions', ctx.view.exclusions),
-    textBlock('Delivery timeline', ctx.view.deliveryTimeline),
-    textBlock('Terms and conditions', ctx.view.termsAndConditions),
-  ].filter((block) => block !== '');
+  ctx.template !== undefined
+    ? [...ctx.template.blocks]
+    : [
+        textBlock('Scope', ctx.view.scope),
+        textBlock('Assumptions', ctx.view.assumptions),
+        textBlock('Exclusions', ctx.view.exclusions),
+        textBlock('Delivery timeline', ctx.view.deliveryTimeline),
+        textBlock('Terms and conditions', ctx.view.termsAndConditions),
+      ].filter((block) => block !== '');
 
 export const textBlocks = (ctx: RenderContext): string => textBlockList(ctx).join('');
 
 export function signatory(ctx: RenderContext): string {
   const { signatoryName, signatoryTitle } = ctx.profile;
+  const sig = ctx.template?.signature;
+  // Both '' for the default template, so its output is the coded one byte for byte.
+  const extras =
+    (sig?.showDate ? '<p class="sign-title">Date:</p>' : '') +
+    (sig?.showStamp
+      ? '<div style="margin-top: 3mm; width: 30mm; height: 18mm; border: 1px dashed #9ca3af;"></div>'
+      : '');
+  const customer =
+    sig !== undefined && ctx.template?.customerAcceptance
+      ? `<section class="sign"><p class="sign-for">${esc(sig.customerAcceptanceLabel)}</p><div class="sign-line"></div><p class="sign-title">${esc(ctx.view.customer.legalName)}</p></section>`
+      : '';
   return `<section class="sign">
       <p class="sign-for">For ${esc(ctx.view.issuer.legalName)}</p>
       <div class="sign-line"></div>
       ${signatoryName ? `<p class="sign-name">${esc(signatoryName)}</p>` : ''}
-      <p class="sign-title">${esc(signatoryTitle ?? 'Authorised signatory')}</p>
-    </section>`;
+      <p class="sign-title">${esc(signatoryTitle ?? sig?.companySignatoryLabel ?? 'Authorised signatory')}</p>${extras}
+    </section>${customer}`;
 }
 
 /** Wraps the closing text sections; a layout may put them on its own band. */
