@@ -410,6 +410,11 @@ test('the secrets archive carries login-client.pat, and RELEASE.md says how to p
   assert.match(run[0], / -v zitadel-bootstrap:\/restore /, 'it mounts the compose volume key');
   // infra/login/Dockerfile runs the login as uid 1001; infra/scripts/move-admin-pat.sh gives it the file, 0600.
   assert.match(restore, /chown 1001:1001 \/[^\s]*login-client\.pat/);
+  // zitadel-login runs with every capability dropped (X-G08): the one-off restore adds back only CHOWN.
+  assert.match(
+    restore,
+    /run --rm --no-deps -T --user 0 --cap-add CHOWN --entrypoint sh -v zitadel-bootstrap:\/restore zitadel-login/,
+  );
   assert.match(restore, /chmod 0600 \/[^\s]*login-client\.pat/);
 });
 
