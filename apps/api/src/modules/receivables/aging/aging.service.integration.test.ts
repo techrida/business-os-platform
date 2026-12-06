@@ -309,4 +309,12 @@ describe('AgingService.report', () => {
     expect(paged.report.rows).toEqual(all.report.rows.slice(2, 4));
     expect(paged.report.totals).toEqual(all.report.totals);
   });
+
+  it('shows another entity nothing', async () => {
+    const party = await customer();
+    await invoice(party, null, '45.00', { scope: h.scopeB });
+    expect(rowsOf((await aging.report(h.scopeA, query())).report, party)).toEqual([]);
+    const other = (await aging.report(h.scopeB, query())).report;
+    expect(other.rows.map((r) => [r.customerId, r.totalOpen])).toEqual([[party, '45.00']]);
+  });
 });
