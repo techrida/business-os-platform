@@ -169,4 +169,102 @@ describe('LeaveAccrualService', () => {
     ).toHaveLength(1);
     expect(await runCount(runId)).toEqual({ status: 'completed', employees_count: 4 });
   });
+
+  it('W11 closing a year carries up to the cap and expires the rest; carried days expire later', async () => {
+    const scope = world.scopeA1;
+    // Y is 2082/83 (it ended 2026-07-16); Y+1 is the year of W8.
+    const y = await openYearOf('2026-07-16');
+    const next = await world.years.list();
+    const nextYear = next.find((r) => r.id === yearId)!;
+    expect(y.endDate).toBe(addDays(nextYear.startDate, -1));
+
+    const study = await world.config.createType({
+      key: 'study',
+      name: 'Study leave',
+      paid: true,
+      sensitive: false,
+    });
+    await world.config.addPolicy(study.id, {
+      expectedVersion: study.version,
+      policy: {
+        effectiveFrom: '2025-01-01',
+        accrualMethod: 'none',
+        carryForwardCapDays: '5.00',
+        carryForwardExpiryMonths: 3,
+        eligibility: {},
+        allowHalfDay: true,
+        allowNegative: false,
+        countNonWorkingDays: false,
+        payrollImpact: 'none',
+      },
+    });
+    const write = (entry: WriteLeaveEntry) =>
+      inTx(world, scope, (tx) => world.balances.writeEntry(tx, scope, entry));
+    await write({
+      employeeId: people.e1.id,
+      leaveTypeId: study.id,
+      leaveYearId: y.id,
+      entryKind: 'opening',
+      days: '12.00',
+      effectiveDate: y.startDate,
+      sourceType: 'manual',
+      sourceId: null,
+      createdBy: world.userU1,
+    });
+
+    const close = () => inTx(world, scope, (tx) => world.years.closeEnded(tx, scope, '2026-07-17'));
+    expect(await close()).toBe(2);
+    const { rows: closed } = await world.seedPool.query<{
+      status: string;
+      closed_by: string | null;
+    }>('SELECT status, closed_by FROM app.leave_years WHERE id = $1', [y.id]);
+    expect(closed[0]).toEqual({ status: 'closed', closed_by: null });
+    // Rows written in one transaction share created_at, so compare them in a fixed order.
+    const studyRows = async () =>
+      (await ledgerOf(world, people.e1.id))
+        .filter((r) => r.leaveTypeId === study.id)
+        .map((r) => [
+          r.entryKind,
+          r.days,
+          r.leaveYearId === y.id ? 'Y' : 'Y+1',
+          r.sourceId === y.id,
+        ])
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    expect(await studyRows()).toEqual([
+      ['carry_forward', '5.00', 'Y+1', true],
+      ['expiry', '-7.00', 'Y', true],
+      ['opening', '12.00', 'Y', false],
+    ]);
+
+    const expiry = carryExpiryDay(
+      nextYear.startDate,
+      3,
+      (bsYear, bsMonth) => bsMonthRange(bsYear, bsMonth).start,
+      bsMonthOfDay,
+    )!;
+    await write({
+      employeeId: people.e1.id,
+      leaveTypeId: study.id,
+      leaveYearId: yearId,
+      entryKind: 'taken',
+      days: '-1.00',
+      effectiveDate: addDays(nextYear.startDate, 10),
+      sourceType: 'leave_request',
+      sourceId: randomUUID(),
+      createdBy: world.userU1,
+    });
+    const expire = () => inTx(world, scope, (tx) => world.years.expireCarried(tx, scope, expiry));
+    expect(await expire()).toBe(1);
+    expect(await studyRows()).toEqual([
+      ['carry_forward', '5.00', 'Y+1', true],
+      ['expiry', '-4.00', 'Y+1', true],
+      ['expiry', '-7.00', 'Y', true],
+      ['opening', '12.00', 'Y', false],
+      ['taken', '-1.00', 'Y+1', false],
+    ]);
+
+    expect(await close()).toBe(0);
+    expect(await expire()).toBe(0);
+    expect(await studyRows()).toHaveLength(5);
+  });
 });
