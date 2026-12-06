@@ -43,6 +43,7 @@ let throughFolder: string | undefined;
 let running: TenantWithEntity;
 let customised: TenantWithEntity;
 let onDefaults: TenantWithEntity;
+let complete: TenantWithEntity;
 const versionsBefore = new Map<string, number>();
 
 async function seedRows(org: TenantWithEntity, rows: [string, string, string][]): Promise<void> {
@@ -130,7 +131,14 @@ beforeAll(async () => {
     ['management', 'memo.read', 'all'],
   ]);
   onDefaults = await createTenantWithEntity(pool);
-  for (const org of [running, customised]) versionsBefore.set(org.tenantId, (await version(org))!);
+  complete = await createTenantWithEntity(pool);
+  await seedRows(
+    complete,
+    PLATFORM_KEYS.map((permission): [string, string, string] => ['founder', permission, 'all']),
+  );
+  for (const org of [running, customised, complete]) {
+    versionsBefore.set(org.tenantId, (await version(org))!);
+  }
 
   // Migrate only through 0316, so a later grant migration (0340, 0345, 0355, 0360) cannot move the counts.
   throughFolder = await mkdtemp(join(tmpdir(), 'bos-through-0316-'));
@@ -202,6 +210,18 @@ describe('0316 Platform Founder permissions', () => {
       })),
     );
     expect(await version(customised)).toBe(versionsBefore.get(customised.tenantId)! + 1);
+  });
+
+  it('adds nothing and leaves the authz version alone for a tenant whose Founder already holds all nine', async () => {
+    expect(await grants(complete)).toEqual(
+      SORTED_KEYS.map((permission) => ({
+        role_key: 'founder',
+        permission,
+        scope: 'all',
+        seeded: false,
+      })),
+    );
+    expect(await version(complete)).toBe(versionsBefore.get(complete.tenantId));
   });
 
   it('writes nothing for a tenant still on the code defaults', async () => {
