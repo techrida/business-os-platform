@@ -27,6 +27,18 @@ describe('settingScope', () => {
     ).resolves.toEqual({ tenantId: 't-1', organizationId: 'o-default' });
   });
 
+  it('refuses a tenant-wide key when no default company is visible (row-level security, X-T06)', async () => {
+    // Under the tenant policy on app.organizations a lookup without the right tenant set finds nothing. Falling back
+    // to the request's own company would let a subsidiary pass every "main company only" check.
+    q.execute.mockResolvedValue({ rows: [] });
+    await expect(
+      settingScope(q as unknown as Db, { tenantId: 't-1', organizationId: 'o-sub' }, 'alerts.bot_name'),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'forbidden', reason: 'no_permission' },
+    });
+  });
+
   it('keeps tax.vat_rate on the request company', async () => {
     await expect(
       settingScope(q as unknown as Db, { tenantId: 't-1', organizationId: 'o-1' }, 'tax.vat_rate'),
