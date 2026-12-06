@@ -241,6 +241,7 @@ export const DISCARD_NON_BLOCKING = [
   // A view over open_items, which is a blocker already.
   'open_item_balances.vendor_party_id',
   // Customer-only columns (the FK's generated kind is 'customer').
+  'contracts.customer_party_id',
   'customers.id',
   'invoices.customer_party_id',
   'journal_lines.customer_party_id',

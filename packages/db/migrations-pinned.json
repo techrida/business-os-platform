@@ -192,5 +192,6 @@
   "0910_order_invoice_lines_catalog_item.sql": "70d415bb32f827a7c39b691c45f0bd5cd3849a167eea7f5db68bde2d6111e171",
   "0911_sales_order_lines_freeze.sql": "95d7d0f179692a85c9a5ca14c05ffb640b6998261527cc8718f7311773ab90b8",
   "0920_record_editors.sql": "0a54a86b7c38be049bceddf9cde7724410ea5901c31bcd6ceb55346600b01f6a",
-  "0921_approval_sod_exempted.sql": "6d70d418599dd4fa3a6a7dcce9a08ec89b7079c4ee87c9bf9225b58990a3b23e"
+  "0921_approval_sod_exempted.sql": "6d70d418599dd4fa3a6a7dcce9a08ec89b7079c4ee87c9bf9225b58990a3b23e",
+  "0925_contracts.sql": "68e8143ba319282f4f541dbfdcbcd7e6d7fb0a804de6ad79722449181f9cdfd2"
 }
