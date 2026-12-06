@@ -25,6 +25,7 @@ import { and, or, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { type Db, type DbTransaction, inTransaction } from '../db/db.module';
+import { resolveTenantScope } from '../db/tenant-scope';
 
 /** A text column, or a SQL expression of type text (cast other types: sql`${t.number}::text`). */
 export type SearchColumn = AnyPgColumn | SQL;
@@ -150,10 +151,18 @@ export async function searchPage<Row>(
     };
   }
 
+  const decision = resolveTenantScope();
   return inTransaction(db as Db, async (tx) => {
-    await tx.execute(
-      sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${FUZZY_WORD_SIMILARITY}, true)`,
-    );
+    // The transaction comes from connect(), which the tenant pool does not wrap: set the tenant here (one round trip with the threshold).
+    if (decision.kind === 'tenant') {
+      await tx.execute(
+        sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${FUZZY_WORD_SIMILARITY}, true), set_config('bos.tenant_id', ${decision.tenantId}, true)`,
+      );
+    } else {
+      await tx.execute(
+        sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${FUZZY_WORD_SIMILARITY}, true)`,
+      );
+    }
     const where = and(o.where, or(exact, fuzzyMatch(q, o.columns)));
     const total = await o.count(tx, where);
     // Exact hits first, in the caller's order; then close matches, best first.

@@ -188,7 +188,7 @@ async function dueDelivery(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   db = drizzle({ client: appPool });
   tenants = new TenantRunner(db);

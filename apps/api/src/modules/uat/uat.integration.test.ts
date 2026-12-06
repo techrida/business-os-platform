@@ -43,7 +43,7 @@ let database: TestDatabase,
   uatModule: UatModule;
 beforeAll(async () => {
   database = await createTestDatabase();
-  appPool = new Pool({ connectionString: database.appUrl });
+  appPool = new Pool({ connectionString: database.appBypassUrl });
   ownerPool = new Pool({ connectionString: database.ownerUrl });
   const db = drizzle({ client: appPool });
   f = await createProjectsFixture({ db, ownerPool });

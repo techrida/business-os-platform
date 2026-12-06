@@ -1025,6 +1025,13 @@
       "breakpoints": true
     },
     {
+      "idx": 312,
+      "version": "7",
+      "when": 1783000001312,
+      "tag": "0312_tenant_rls_kernel",
+      "breakpoints": true
+    },
+    {
       "idx": 316,
       "version": "7",
       "when": 1783000001316,
@@ -1120,6 +1127,20 @@
       "version": "7",
       "when": 1783000001521,
       "tag": "0521_gl_core_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 545,
+      "version": "7",
+      "when": 1783000001545,
+      "tag": "0545_posting_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 546,
+      "version": "7",
+      "when": 1783000001546,
+      "tag": "0546_gl_rule_set_workflow",
       "breakpoints": true
     },
     {
