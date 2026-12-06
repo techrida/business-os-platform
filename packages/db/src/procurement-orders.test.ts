@@ -629,6 +629,45 @@ describe('a purchase order is raised from its own sourcing chain, in one entity'
   });
 });
 
+describe('0730 purchase order terms and replacement link', () => {
+  it('refuses terms over 10000 characters (23514)', async () => {
+    const scope = await newScope();
+    const { poId } = await orderOfFive(scope);
+    const setTerms = (length: number) =>
+      run(
+        scope.organizationId,
+        `UPDATE app.purchase_orders SET terms_text = repeat('x', $3) WHERE tenant_id = $1 AND id = $2`,
+        [scope.tenantId, poId, length],
+      );
+    await expect(setTerms(10001)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'purchase_orders_terms_text_check',
+    });
+    await expect(setTerms(10000)).resolves.toBeDefined();
+  });
+
+  it('links a replacement to an order of the same entity, never to itself', async () => {
+    const scope = await newScope();
+    const { chain, poId } = await orderOfFive(scope);
+    const second = await insertPo(scope, chain, { rfqId: null, quotationId: null });
+    const link = (id: string, replaces: string) =>
+      run(
+        scope.organizationId,
+        `UPDATE app.purchase_orders SET replaces_po_id = $3 WHERE tenant_id = $1 AND id = $2`,
+        [scope.tenantId, id, replaces],
+      );
+    await expect(link(poId, poId)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'purchase_orders_replaces_po_check',
+    });
+    await expect(link(second, randomUUID())).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'purchase_orders_replaces_po_fk',
+    });
+    await expect(link(second, poId)).resolves.toBeDefined();
+  });
+});
+
 describe('purchase order lines', () => {
   it('refuses a line whose PO is in another entity (23503)', async () => {
     const scope = await newScope();

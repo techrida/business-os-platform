@@ -5,6 +5,13 @@ import { ApiError } from '@/lib/api';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));
+// The delivery notices panel (S08) is an async Server Component with its own tests; renderToStaticMarkup cannot
+// wait for it, so it stands in as a marker that names the order it was mounted for.
+vi.mock('@/components/supply/delivery-notices-panel', () => ({
+  DeliveryNoticesPanel: ({ purchaseOrderId }: { purchaseOrderId: string }) => (
+    <div data-testid="delivery-notices-panel" data-po={purchaseOrderId} />
+  ),
+}));
 const session = vi.hoisted(() => ({ roles: ['procurement'] as string[] }));
 vi.mock('@/lib/bff', () => ({
   requireStaffSession: () => Promise.resolve({ roles: session.roles }),
@@ -372,6 +379,12 @@ describe('the purchase order page', () => {
     expect(out).toContain('Total, version 2');
     expect(out).toContain('Still open');
     expect(out).toMatch(/>6</);
+  });
+
+  it('mounts the delivery notices panel for this order (S08 hand-off)', async () => {
+    api.getPurchaseOrder.mockResolvedValue(order());
+    const out = await detail();
+    expect(out).toContain(`data-testid="delivery-notices-panel" data-po="${ID}"`);
   });
 
   // R4c2 (TR-Q4): a version PDF whose render was given up offers Retry to who may issue, and to no one else.

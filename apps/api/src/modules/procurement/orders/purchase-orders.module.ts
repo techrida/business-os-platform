@@ -7,6 +7,7 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../../platform/audit/audit.module';
 import { AuditService } from '../../../platform/audit/audit.service';
+import { SettingsModule } from '../../../platform/settings/settings.module';
 import { ApprovalsModule } from '../../approvals/approvals.module';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { VendorNoticesModule } from '../vendor-notices.module';
@@ -22,7 +23,13 @@ import {
 } from './render/purchase-order-render.nudge';
 
 @Module({
-  imports: [ApprovalsModule, AuditModule, PurchaseOrderRenderNudgeModule, VendorNoticesModule],
+  imports: [
+    ApprovalsModule,
+    AuditModule,
+    PurchaseOrderRenderNudgeModule,
+    SettingsModule,
+    VendorNoticesModule,
+  ],
   controllers: [PurchaseOrdersController],
   providers: [PurchaseOrdersService, PurchaseOrdersCaller],
   exports: [PurchaseOrdersService],
