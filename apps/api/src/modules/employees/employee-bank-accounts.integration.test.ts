@@ -182,4 +182,15 @@ describe('K3 retire clears the flag; a retired account cannot become primary', (
     ).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });
   });
 
+  it('after the primary is retired, a new secondary account stays secondary (R-74)', async () => {
+    const employee = await insertEmployee();
+    const a = await addAccount(employee.id, true);
+    const b = await addAccount(employee.id, false, '9988 7766 5544');
+    expect(b.isPrimary).toBe(false);
+    await service.retire(employee.id, a.id, a.version);
+
+    const c = await addAccount(employee.id, false, '1122 3344 5566');
+    expect(c.isPrimary).toBe(false);
+    expect(await primaryOf(employee.id)).toBeNull();
+  });
 });
