@@ -287,6 +287,19 @@ describe('reach and permissions', () => {
       ['lead', [seeded.s1Lead]],
     ]);
   });
+  it('a customer name out of reach is neither shown nor searched', async () => {
+    acting.grants = new Map<Permission, Scope>([
+      ['crm.opportunity.read', 'all'],
+      ['customer.read', 'own'],
+    ]);
+    const byName = await service.search({ q: 'acme supply', limit: 5 });
+    const deal = byName.groups.find((g) => g.type === 'opportunity')?.hits[0];
+    expect(deal?.id).toBe(seeded.deal);
+    expect(deal?.subtitle).toBeNull();
+
+    const byCustomer = await service.search({ q: 'Himalayan', limit: 5 });
+    expect(byCustomer.groups.find((g) => g.type === 'opportunity')).toBeUndefined();
+  });
 });
 
 describe('minimum length and staff only', () => {
