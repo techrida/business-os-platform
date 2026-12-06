@@ -534,3 +534,18 @@ describe('a unit can be traced from receipt to customer', () => {
     ]);
   });
 });
+describe('two receipts of the same new number at the same time: one passes', () => {
+  it('two receipts of the same new number at the same time: one passes', async () => {
+    const item = await newSerialItem();
+    const results = await Promise.allSettled([
+      receiveUnits(item, [['SN-77', '10.00']]),
+      receiveUnits(item, [['SN-77', '10.00']]),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected');
+    const reason: unknown = rejected?.status === 'rejected' ? rejected.reason : undefined;
+    expect(reason).toBeInstanceOf(HttpException);
+    expect((reason as HttpException).getResponse()).toMatchObject({ code: 'serial_duplicate' });
+    expect(await count('stock_serials', item)).toBe(1);
+  });
+});
