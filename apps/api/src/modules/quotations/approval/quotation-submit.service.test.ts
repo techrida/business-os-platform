@@ -50,6 +50,15 @@ vi.mock('../pricing/terms-facts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../pricing/terms-facts')>()),
   readCustomerPaymentTermId: vi.fn(() => Promise.resolve(null)),
 }));
+// C10: the editors of the version and the sole-Founder check read the database; here nobody else edited the draft and
+// the entity has more than one member.
+vi.mock('../../../platform/sod/record-editors', () => ({
+  RecordEditors: { userIds: vi.fn(() => Promise.resolve([])), note: vi.fn() },
+}));
+vi.mock('../../../platform/sod/sole-founder', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/sod/sole-founder')>()),
+  soleFounderOf: vi.fn(() => Promise.resolve(null)),
+}));
 vi.mock('../../../platform/settings/settings.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../platform/settings/settings.service')>()),
   readSetting: vi.fn(() => Promise.resolve({ value: [] })),
