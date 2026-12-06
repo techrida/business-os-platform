@@ -1,5 +1,10 @@
 // Who changed the content of a draft (US-129, unit C10). A lane that wants "editors cannot approve" calls note()
 // on every save that changed a material field, and adds userIds() to the approval's sodUserIds at submit.
+// Both run only on the caller's transaction: note() needs a writing withTx (the audit trigger and audit.record()
+// raise outside one); userIds() also works inside a READ_ONLY one.
+import { recordEditors } from '@bos/db';
+import { and, eq, sql } from 'drizzle-orm';
+
 import type { DbTransaction } from '../db/db.module';
 import type { TxScope } from '../db/tx';
 
@@ -20,10 +25,51 @@ export const RecordEditors: {
     subjectId: string,
   ): Promise<string[]>;
 } = {
-  note() {
-    return Promise.reject(new Error('not implemented'));
+  async note(tx, scope, subjectType, subjectId, userId) {
+    const now = new Date();
+    const [row] = await tx
+      .insert(recordEditors)
+      .values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        subjectType,
+        subjectId,
+        userId,
+        firstEditAt: now,
+        lastEditAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [
+          recordEditors.tenantId,
+          recordEditors.organizationId,
+          recordEditors.subjectType,
+          recordEditors.subjectId,
+          recordEditors.userId,
+        ],
+        set: { lastEditAt: now, editCount: sql`${recordEditors.editCount} + 1`, updatedAt: now },
+      })
+      .returning({ id: recordEditors.id, editCount: recordEditors.editCount });
+    // Only a person's first edit of the version is a business event; repeats move the ignored columns only.
+    if (row!.editCount === 1) {
+      await tx.execute(
+        sql`SELECT audit.record(${'record_editor.recorded'}, ${'record_editors'}, ${row!.id},
+          NULL::jsonb, ${JSON.stringify({ subjectType, subjectId, userId })}::jsonb, NULL::jsonb)`,
+      );
+    }
   },
-  userIds() {
-    return Promise.reject(new Error('not implemented'));
+
+  async userIds(tx, scope, subjectType, subjectId) {
+    const rows = await tx
+      .select({ userId: recordEditors.userId })
+      .from(recordEditors)
+      .where(
+        and(
+          eq(recordEditors.tenantId, scope.tenantId),
+          eq(recordEditors.organizationId, scope.organizationId),
+          eq(recordEditors.subjectType, subjectType),
+          eq(recordEditors.subjectId, subjectId),
+        ),
+      );
+    return rows.map((r) => r.userId);
   },
 };
