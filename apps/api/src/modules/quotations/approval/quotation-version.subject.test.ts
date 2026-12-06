@@ -95,6 +95,7 @@ function submittedRow(extra: Partial<VersionRow> = {}): VersionRow {
     nonStandardTerms: false,
     nonStandardTermsNote: null,
     termsDeviation: null,
+    templateSnapshot: null,
     renderAttempts: 0,
     supersedesVersionId: null,
     supersededByVersionId: null,

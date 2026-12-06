@@ -28,7 +28,7 @@ describe('Platform registry (X-P10)', () => {
         icon: 'mail',
         description: 'Where problems are reported and which alerts are on.',
         permission: 'admin.alerts.write',
-        ready: false,
+        ready: true,
         group: 'organisation',
         order: 70,
       },
@@ -79,6 +79,7 @@ describe('Platform registry (X-P10)', () => {
     ]);
     expect(PLATFORM_SETTINGS.filter((s) => s.ready).map((s) => s.id)).toEqual([
       'audit-log',
+      'alerts',
       'cost-centres',
     ]);
   });

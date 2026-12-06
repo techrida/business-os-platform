@@ -70,7 +70,7 @@ export function WeekendForm({
   const choiceOf = (iso: number) =>
     weekendDays.includes(iso) ? 'weekend' : halfDays.includes(iso) ? 'half' : 'work';
   return (
-    <form aria-label="Weekend days" action={formAction} className={styles.form}>
+    <form noValidate aria-label="Weekend days" action={formAction} className={styles.form}>
       {WEEK.map(({ iso, name }) => (
         <div key={iso} className={local.weekRow}>
           <span>{name}</span>

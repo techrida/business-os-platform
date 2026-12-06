@@ -51,6 +51,7 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   nonStandardTerms: false,
   nonStandardTermsNote: null,
   termsDeviation: null,
+  templateSnapshot: null,
   renderAttempts: 0,
   id: VID,
   tenantId: TENANT,
