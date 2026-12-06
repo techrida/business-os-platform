@@ -29,4 +29,14 @@ describe('DiscordSender', () => {
     expect(url).toEqual(new URL(WEBHOOK));
     expect(body).toBe('{"username":"Business OS","content":"hi","allowed_mentions":{"parse":[]}}');
   });
+
+  it('does not post when the guard refuses', async () => {
+    const refusal = new OutboundUrlRefusedError('outbound URL refused: not https');
+    const { post, sender: s } = sender(
+      () => Promise.resolve({ status: 204, bodyText: '' }),
+      () => Promise.reject(refusal),
+    );
+    await expect(s.send(WEBHOOK, { username: 'Business OS', content: 'hi' })).rejects.toBe(refusal);
+    expect(post).not.toHaveBeenCalled();
+  });
 });
