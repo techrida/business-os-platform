@@ -41,3 +41,12 @@ describe('applyToPool', () => {
     );
   });
 });
+
+describe('splitSerialCosts', () => {
+  it('splits a serial line into unit costs that sum to the line', () => {
+    const parts = splitSerialCosts(new Dec('100.00'), 3);
+    expect(parts.map(moneyToString)).toEqual(['33.34', '33.33', '33.33']);
+    expect(moneyToString(parts.reduce((a, b) => a.plus(b), new Dec(0)))).toBe('100.00');
+    expect(() => splitSerialCosts(new Dec('100.00'), 0)).toThrow(RangeError);
+  });
+});
