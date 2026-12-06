@@ -918,3 +918,94 @@ describe('submit', () => {
     expect(version.version).toBe(edited.currentVersion.version);
   });
 });
+
+describe('discard, revise, terminate', () => {
+  it('T16 discarding the first draft cancels the contract', async () => {
+    const { contract } = await fixedPriceContract();
+    const discarded = await discard(contract);
+
+    expect(discarded.status).toBe('cancelled');
+    expect(discarded.currentVersion.status).toBe('discarded');
+    expect((await contractRow(contract.id)).status).toBe('cancelled');
+    expect((await versionRow(contract.currentVersion.id)).status).toBe('discarded');
+    expect(await auditActions(contract.currentVersion.id)).toContain('contract_version.discarded');
+    expect(await auditActions(contract.id)).toContain('contract.cancelled');
+  });
+
+  it('T17 revise keeps the old version and needs a reason', async () => {
+    const approved = await approvedContract();
+    const oldId = approved.currentVersion.id;
+    const before = await versionRow(oldId);
+
+    const revised = await revise(approved, 'Scope changed');
+
+    const old = await versionRow(oldId);
+    expect(old.status).toBe('superseded');
+    expect(old.clauses).toEqual(before.clauses);
+    expect(old.merged_values).toEqual(before.merged_values);
+    expect(old.content_sha256).toEqual(before.content_sha256);
+
+    expect(revised.currentVersion.id).not.toBe(oldId);
+    expect(revised.currentVersion).toMatchObject({
+      versionNo: 2,
+      status: 'draft',
+      changeReason: 'Scope changed',
+      amount: approved.currentVersion.amount,
+      amountNpr: approved.currentVersion.amountNpr,
+      currency: approved.currentVersion.currency,
+    });
+    expect(revised.currentVersion.clauses).toEqual(approved.currentVersion.clauses);
+    expect((await contractRow(approved.id)).current_version_id).toBe(revised.currentVersion.id);
+    expect((await versionRow(revised.currentVersion.id)).merged_values).toEqual(
+      before.merged_values,
+    );
+    expect(revised.versions.map((v) => v.versionNo).sort()).toEqual([1, 2]);
+
+    // An empty reason is refused by the route's body schema (400).
+    expect(
+      ReviseContractBodySchema.safeParse({ reason: '   ', expectedVersion: revised.version })
+        .success,
+    ).toBe(false);
+  });
+
+  it('T18 revise is refused while a version is live', async () => {
+    const { contract } = await fixedPriceContract();
+    const live = await refusal(revise(contract, 'Too early'));
+    expect(live.status).toBe(409);
+    expect(live.body).toMatchObject({ code: 'contract_version_live' });
+
+    const cancelled = await discard(contract);
+    const notRevisable = await refusal(revise(cancelled, 'After cancel'));
+    expect(notRevisable.status).toBe(409);
+    expect(notRevisable.body).toMatchObject({ code: 'contract_not_revisable' });
+  });
+
+  it('T19 terminate needs an active contract and a reason', async () => {
+    const { contract } = await fixedPriceContract();
+    const terminate = (expectedVersion: number) =>
+      run(() =>
+        contracts.terminate(
+          contract.id,
+          { reason: 'Customer closed the project', expectedVersion },
+          `terminate-${randomUUID()}`,
+        ),
+      );
+
+    const draft = await refusal(terminate(contract.version));
+    expect(draft.status).toBe(409);
+    expect(draft.body).toMatchObject({ code: 'contract_not_active' });
+
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.contracts SET status = 'active' WHERE id = ${contract.id}`),
+    );
+    const terminated = await terminate((await contractRow(contract.id)).version);
+
+    expect(terminated.status).toBe('terminated');
+    expect(terminated.terminateReason).toBe('Customer closed the project');
+    expect(terminated.terminatedAt).not.toBeNull();
+    const row = await contractRow(contract.id);
+    expect(row.status).toBe('terminated');
+    expect(row.terminate_reason).toBe('Customer closed the project');
+    expect(await auditActions(contract.id)).toContain('contract.terminated');
+  });
+});
