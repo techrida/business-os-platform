@@ -435,3 +435,23 @@ describe('E7 a rehire creates a new record with the same login and keeps the old
     ).toMatchObject({ status: 409, code: 'employee_status_invalid' });
   });
 });
+
+describe('E8 a stale version answers 409 and another entity row is 404', () => {
+  it('refuses version 1 of a row at version 2, and hides an A2 row from A1', async () => {
+    const row = await insertEmployee(scopeA1, { version: 2 });
+    expect(
+      await refusal(() =>
+        service.update(row.id, { expectedVersion: 1, employee: { legalName: 'Too Late' } }),
+      ),
+    ).toEqual({
+      status: 409,
+      message: 'This record was changed by someone else; reload it and try again',
+    });
+
+    const elsewhere = await insertEmployee(scopeA2);
+    expect(await refusal(() => service.get(elsewhere.id))).toMatchObject({
+      status: 404,
+      code: 'not_found',
+    });
+  });
+});
