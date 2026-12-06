@@ -314,11 +314,45 @@ describe('contract render', () => {
       return PDF;
     });
     const result = await sweeper.sweep();
-    expect(result.rendered).toBe(0);
-    expect(result.failed).toBe(0);
+    expect(result).toMatchObject({ rendered: 0, failed: 0, skipped: 1 });
+    expect(result.tenants.failed).toEqual([]);
     const row = await renderRow(takenOver.versionId);
     expect(row.render_state).toBe('pending');
     expect(row.render_attempts).toBe(0);
+
+    // The same takeover, then this attempt's PDF call fails: it records no failure on the newer attempt.
+    const takenThenFailed = await seedVersion('approved');
+    pdf.htmlToPdf.mockImplementationOnce(async () => {
+      await withTx(db, scopeA, systemActor('test'), (tx) =>
+        tx.execute(
+          sql`UPDATE app.contract_versions SET render_claimed_at = now() + interval '1 hour'
+               WHERE id = ${takenThenFailed.versionId}`,
+        ),
+      );
+      throw new Error('gotenberg down');
+    });
+    const failedAfter = await sweeper.sweep();
+    expect(failedAfter).toMatchObject({ rendered: 0, failed: 0, skipped: 1 });
+    expect(failedAfter.tenants.failed).toEqual([]);
+    const after = await renderRow(takenThenFailed.versionId);
+    expect(after.render_state).toBe('pending');
+    expect(after.render_attempts).toBe(0);
+
+    // Moved out of the renderable statuses while its PDF was being made (discarded here; returned is the same
+    // check): the finished render does not attach to it.
+    const returned = await seedVersion('approved');
+    pdf.htmlToPdf.mockImplementationOnce(async () => {
+      await withTx(db, scopeA, systemActor('test'), (tx) =>
+        tx.execute(
+          sql`UPDATE app.contract_versions SET status = 'discarded' WHERE id = ${returned.versionId}`,
+        ),
+      );
+      return PDF;
+    });
+    expect(await sweeper.sweep()).toMatchObject({ rendered: 0, skipped: 1 });
+    const returnedRow = await renderRow(returned.versionId);
+    expect(returnedRow.render_state).toBe('pending');
+    expect(returnedRow.rendered_document_id).toBeNull();
   });
 
   it('R2 a draft is not rendered and a rendered version is not rendered twice', async () => {

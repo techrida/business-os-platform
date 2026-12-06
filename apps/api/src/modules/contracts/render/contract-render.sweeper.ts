@@ -292,6 +292,8 @@ export class ContractRenderSweeper {
               own,
               eq(contractVersions.renderState, 'pending'),
               eq(contractVersions.renderClaimedAt, now),
+              // Returned or discarded meanwhile: no longer this attempt's to finish (superseded still is).
+              notInArray(contractVersions.status, [...NOT_RENDERABLE]),
             ),
           )
           .returning({ id: contractVersions.id }),
@@ -318,6 +320,8 @@ export class ContractRenderSweeper {
               own,
               eq(contractVersions.renderState, 'pending'),
               eq(contractVersions.renderClaimedAt, now),
+              // Returned or discarded meanwhile: no longer this attempt's to finish (superseded still is).
+              notInArray(contractVersions.status, [...NOT_RENDERABLE]),
             ),
           )
           .returning({ attempts: contractVersions.renderAttempts });
