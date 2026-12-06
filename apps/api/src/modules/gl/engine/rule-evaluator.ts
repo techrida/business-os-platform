@@ -10,6 +10,9 @@ import type {
   PostingExceptionCode,
   PostingRuleFact,
 } from '@bos/contracts';
+import { moneyToString, parseMoney, roundMoney } from '@bos/money-rules';
+
+import { ConditionError, evaluate } from '../../approvals/conditions';
 
 export type PostingFacts = Record<PostingRuleFact, string | boolean>;
 
@@ -49,37 +52,164 @@ export type EngineFailure = {
   detail: Record<string, string>;
 };
 
-export function ruleFacts(_event: PostingEventV2, _component: PostingComponent): PostingFacts {
-  throw new Error('not implemented');
+export function ruleFacts(event: PostingEventV2, component: PostingComponent): PostingFacts {
+  return {
+    linkOwnerType: component.link?.ownerType ?? 'none',
+    hasLink: component.link !== undefined,
+    currency: event.currency,
+    partyKind: event.party?.kind ?? 'none',
+    sourceType: event.sourceType,
+  };
 }
 
+function matches(rule: RuleRow, facts: PostingFacts): boolean {
+  if (rule.condition === null) return true;
+  try {
+    return evaluate(rule.condition, facts);
+  } catch (error) {
+    if (error instanceof ConditionError) return false;
+    throw error;
+  }
+}
+
+/** One draft line per matching rule, components in event order and rules by line number. */
 export function buildDraftLines(
-  _event: PostingEventV2,
-  _rules: readonly RuleRow[],
+  event: PostingEventV2,
+  rules: readonly RuleRow[],
 ): { ok: true; lines: DraftLine[] } | EngineFailure {
-  throw new Error('not implemented');
+  const lines: DraftLine[] = [];
+  for (const component of event.components) {
+    const facts = ruleFacts(event, component);
+    const matched = rules
+      .filter((r) => r.eventType === event.eventType && r.componentKey === component.key)
+      .sort((a, b) => a.lineNo - b.lineNo)
+      .filter((r) => matches(r, facts));
+    if (matched.length === 0) {
+      return {
+        ok: false,
+        code: 'NO_RULE',
+        detail: { eventType: event.eventType, componentKey: component.key },
+      };
+    }
+    for (const rule of matched) {
+      let account: AccountRef;
+      if (rule.accountSource === 'role') {
+        account = { kind: 'role', roleKey: rule.roleKey ?? '' };
+      } else if (rule.accountSource === 'fixed') {
+        account = { kind: 'account', glAccountId: rule.glAccountId ?? '' };
+      } else {
+        const purpose = rule.linkPurpose ?? '';
+        if (component.link === undefined) {
+          return {
+            ok: false,
+            code: 'NO_ACCOUNT',
+            detail: {
+              eventType: event.eventType,
+              componentKey: component.key,
+              linkPurpose: purpose,
+            },
+          };
+        }
+        account =
+          component.link.ownerType === 'gl_account' && purpose === 'self'
+            ? { kind: 'account', glAccountId: component.link.ownerId }
+            : {
+                kind: 'link',
+                ownerType: component.link.ownerType,
+                ownerId: component.link.ownerId,
+                purpose,
+              };
+      }
+      lines.push({
+        componentKey: component.key,
+        side: rule.side,
+        account,
+        amountNpr: component.amountNpr,
+        amount: component.amount,
+        carry: rule.carryDimensions,
+        component,
+        memo: renderMemo(rule.memoTemplate, event, component) ?? component.memo ?? null,
+      });
+    }
+  }
+  return { ok: true, lines };
 }
 
+/**
+ * Sums both sides. Equal: balanced. A difference within the tolerance: one rounding line on the short side. Beyond
+ * it: the signed difference (debits minus credits). The only rounding in the engine (design U2-13).
+ */
 export function balanceLines(
-  _lines: readonly { side: GlSide; amountNpr: string }[],
-  _toleranceNpr: string,
+  lines: readonly { side: GlSide; amountNpr: string }[],
+  toleranceNpr: string,
 ):
   | { ok: true; totalNpr: string; rounding: { side: GlSide; amountNpr: string } | null }
   | { ok: false; differenceNpr: string } {
-  throw new Error('not implemented');
+  let debit = parseMoney('0');
+  let credit = parseMoney('0');
+  for (const line of lines) {
+    if (line.side === 'debit') debit = debit.plus(parseMoney(line.amountNpr));
+    else credit = credit.plus(parseMoney(line.amountNpr));
+  }
+  const diff = debit.minus(credit);
+  if (diff.isZero()) return { ok: true, totalNpr: moneyToString(debit), rounding: null };
+  if (diff.abs().lte(parseMoney(toleranceNpr))) {
+    return {
+      ok: true,
+      totalNpr: moneyToString(diff.gt(0) ? debit : credit),
+      rounding: {
+        side: diff.gt(0) ? 'credit' : 'debit',
+        amountNpr: moneyToString(roundMoney(diff.abs())),
+      },
+    };
+  }
+  return { ok: false, differenceNpr: moneyToString(roundMoney(diff)) };
 }
 
+/** Fills {documentNumber}, {sourceType} and {componentKey}; an empty result is null. */
 export function renderMemo(
-  _template: string | null,
-  _event: PostingEventV2,
-  _component: PostingComponent,
+  template: string | null,
+  event: PostingEventV2,
+  component: PostingComponent,
 ): string | null {
-  throw new Error('not implemented');
+  if (template === null) return null;
+  const text = template
+    .replaceAll('{documentNumber}', event.documentNumber ?? '')
+    .replaceAll('{sourceType}', event.sourceType)
+    .replaceAll('{componentKey}', component.key)
+    .trim();
+  return text === '' ? null : text;
 }
 
+/** The plain words of an exception: the bell notice body and the preview's reason. */
 export function exceptionReason(
-  _code: PostingExceptionCode,
-  _detail: Record<string, string>,
+  code: PostingExceptionCode,
+  detail: Record<string, string>,
 ): string {
-  throw new Error('not implemented');
+  switch (code) {
+    case 'NO_RULE':
+      return detail.nothingToPost === 'true'
+        ? 'Nothing to post'
+        : `No posting rule covers ${detail.componentKey ?? ''} on ${detail.eventType ?? ''}`;
+    case 'NO_ACCOUNT':
+      if (detail.roleKey !== undefined) {
+        return `The account role ${detail.roleKey} has no account on that date`;
+      }
+      if (detail.linkPurpose !== undefined) {
+        return `No ${detail.linkPurpose} account is linked for ${detail.ownerType ?? 'this line'}`;
+      }
+      return 'The account on the rule is missing or retired';
+    case 'UNBALANCED':
+      return `Debits and credits differ by NPR ${detail.differenceNpr ?? ''}`;
+    case 'PERIOD_CLOSED':
+      return `${detail.periodName ?? ''} is hard closed`;
+    case 'PERIOD_NOT_SET_UP':
+      return `No accounting period covers ${detail.accountingDate ?? ''}`;
+    case 'SOURCE_MISSING':
+      return detail.originalEventId !== undefined
+        ? 'The document it reverses has no journal yet'
+        : 'The source document could not be read';
+    case 'EXAMPLE_CONFIG':
+      return 'Example rules or accounts cannot post to live books';
+  }
 }
