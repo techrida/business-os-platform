@@ -30,7 +30,11 @@ interface Journal {
   entries: JournalEntry[];
 }
 
-const SLA = { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } };
+const SLA = {
+  remindAfterHours: 24,
+  escalateAfterHours: 72,
+  escalateTo: { role: 'operations_head' },
+};
 const PROJECT_MANAGER = {
   id: 'project_manager',
   kind: 'fact_user',
@@ -68,6 +72,10 @@ let sql0415: string[];
 let shipped: TenantWithEntity;
 let edited: TenantWithEntity;
 let none: TenantWithEntity;
+/** The route is keyed `custom_timesheet` but its document type is timesheet_entry: submit finds it by type. */
+let customKey: TenantWithEntity;
+/** A definition keyed `timesheet_entry` for another document type: not a timesheet route. */
+let lookalike: TenantWithEntity;
 const definitionOf = new Map<string, string>();
 
 async function writeAs<T>(
@@ -97,12 +105,17 @@ async function writeAs<T>(
 }
 
 /** A timesheet_entry definition whose published version 1 holds `body`. */
-async function seedRoute(org: TenantWithEntity, body: unknown): Promise<void> {
+async function seedRoute(
+  org: TenantWithEntity,
+  body: unknown,
+  key = 'timesheet_entry',
+  documentType = 'timesheet_entry',
+): Promise<void> {
   await writeAs(org, async (client) => {
     const def = await client.query<{ id: string }>(
       `INSERT INTO app.workflow_definitions (tenant_id, organization_id, key, name, document_type)
-       VALUES ($1, $2, 'timesheet_entry', 'Timesheet entry', 'timesheet_entry') RETURNING id`,
-      [org.tenantId, org.organizationId],
+       VALUES ($1, $2, $3, 'Timesheet entry', $4) RETURNING id`,
+      [org.tenantId, org.organizationId, key, documentType],
     );
     const id = def.rows[0]!.id;
     const version = await client.query<{ id: string }>(
@@ -110,10 +123,10 @@ async function seedRoute(org: TenantWithEntity, body: unknown): Promise<void> {
        VALUES ($1, $2, $3, 1, 'published', $4::jsonb, now()) RETURNING id`,
       [org.tenantId, org.organizationId, id, JSON.stringify(body)],
     );
-    await client.query('UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2', [
-      version.rows[0]!.id,
-      id,
-    ]);
+    await client.query(
+      'UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2',
+      [version.rows[0]!.id, id],
+    );
     definitionOf.set(org.tenantId, id);
   });
 }
@@ -127,7 +140,7 @@ async function versionsOf(org: TenantWithEntity) {
   }>(
     `SELECT v.version, v.status, v.spec, (d.current_version_id = v.id) AS current
        FROM app.workflow_versions v JOIN app.workflow_definitions d ON d.id = v.definition_id
-      WHERE d.tenant_id = $1 AND d.key = 'timesheet_entry' ORDER BY v.version`,
+      WHERE d.tenant_id = $1 ORDER BY v.version`,
     [org.tenantId],
   );
   return rows;
@@ -192,6 +205,15 @@ beforeAll(async () => {
   none = await createTenantWithEntity(pool);
   await seedRoute(shipped, V_OLD);
   await seedRoute(edited, spec({ ...V1_LINE, reason: 'Our own text' }));
+  customKey = await createTenantWithEntity(pool);
+  lookalike = await createTenantWithEntity(pool);
+  await seedRoute(customKey, V_OLD, 'custom_timesheet');
+  await seedRoute(
+    lookalike,
+    { documentType: 'other', steps: [], rules: [] },
+    'timesheet_entry',
+    'other',
+  );
 
   // Extend the before folder through 0415 only, so no later migration touches these rows.
   await writeFile(
@@ -241,6 +263,16 @@ describe('0415 timesheet route on the reporting line', () => {
       [none.tenantId],
     );
     expect(rows).toHaveLength(0);
+  });
+
+  it('M5 finds the route by document type, not by key', async () => {
+    const moved = await versionsOf(customKey);
+    expect(moved).toHaveLength(2);
+    expect(moved[1]).toMatchObject({ version: 2, status: 'published', current: true });
+    const untouched = await versionsOf(lookalike);
+    expect(untouched).toHaveLength(1);
+    expect(untouched[0]).toMatchObject({ version: 1, status: 'published' });
+    expect(await keptRows(lookalike)).toEqual([]);
   });
 
   it('M4 running the statements again changes nothing', async () => {

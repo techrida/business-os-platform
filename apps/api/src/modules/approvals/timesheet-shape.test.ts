@@ -91,7 +91,10 @@ describe('the timesheet route shape', () => {
     reason: 'x',
   };
   it.each([
-    ['a line_manager fact other than lineManagerUserId', withLine({ fact: 'projectManagerUserId' })],
+    [
+      'a line_manager fact other than lineManagerUserId',
+      withLine({ fact: 'projectManagerUserId' }),
+    ],
     [
       'a role line_manager step',
       {
@@ -102,10 +105,7 @@ describe('the timesheet route shape', () => {
         ],
       } as unknown as WorkflowSpec,
     ],
-    [
-      'a rule',
-      { ...TIMESHEET_ENTRY_WORKFLOW_SPEC_V2, rules: [rule] } as unknown as WorkflowSpec,
-    ],
+    ['a rule', { ...TIMESHEET_ENTRY_WORKFLOW_SPEC_V2, rules: [rule] } as unknown as WorkflowSpec],
     ['distinctApprovers off', { ...TIMESHEET_ENTRY_WORKFLOW_SPEC, distinctApprovers: false }],
   ])('S2 still refuses a timesheet route of another shape: %s', async (_name, spec) => {
     const error = await admin

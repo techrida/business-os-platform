@@ -35,7 +35,7 @@ BEGIN
 		SELECT d."id" AS definition_id, d."tenant_id", d."organization_id", v."id" AS current_id, v."spec"
 		FROM "app"."workflow_definitions" d
 		JOIN "app"."workflow_versions" v ON v."id" = d."current_version_id"
-		WHERE d."key" = 'timesheet_entry' AND v."status" = 'published'
+		WHERE d."document_type" = 'timesheet_entry' AND v."status" = 'published'
 		ORDER BY d."tenant_id", d."organization_id"
 		FOR UPDATE OF d
 	LOOP
