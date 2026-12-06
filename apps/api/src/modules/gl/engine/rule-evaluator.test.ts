@@ -8,6 +8,7 @@ import {
   balanceLines,
   buildDraftLines,
   exceptionReason,
+  renderMemo,
   ruleFacts,
   type RuleRow,
 } from './rule-evaluator';
@@ -284,5 +285,19 @@ describe('exception words', () => {
     expect(exceptionReason('EXAMPLE_CONFIG', { eventType: TEST_EVENT })).toBe(
       'Example rules or accounts cannot post to live books',
     );
+  });
+});
+
+describe('memo text', () => {
+  it('memo placeholders take each value literally, once', () => {
+    const e = { ...event([]), documentNumber: 'VCN-$&-{sourceType}' };
+    expect(
+      renderMemo('Credit {documentNumber} ({componentKey})', e, {
+        key: 'expense',
+        amount: '1.00',
+        amountNpr: '1.00',
+      }),
+    ).toBe('Credit VCN-$&-{sourceType} (expense)');
+    expect(renderMemo('  ', e, { key: 'expense', amount: '1.00', amountNpr: '1.00' })).toBeNull();
   });
 });
