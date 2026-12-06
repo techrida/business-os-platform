@@ -15,6 +15,7 @@ import {
   type DefaultLeadOwnerPeople,
   DefaultLeadOwnerPeopleSchema,
   FlaggedUsersSchema,
+  GroupMemberWindowSchema,
   SettingKeySchema,
   WorkflowSaveWarningSchema,
   type RoleKey,
@@ -74,6 +75,7 @@ const ApprovalGroupSchema = z.object({
   key: z.string(),
   name: z.string(),
   memberUserIds: z.array(z.string()),
+  members: z.array(GroupMemberWindowSchema).optional(),
 });
 const DelegationSchema = z.object({
   id: z.string(),
@@ -82,6 +84,7 @@ const DelegationSchema = z.object({
   startsAt: z.string(),
   endsAt: z.string(),
   documentType: z.string().nullable(),
+  reason: z.string(),
 });
 
 const SettingCurrentSchema = z.object({
@@ -451,8 +454,13 @@ export async function addApprovalGroupMember(
   session: Session,
   groupId: string,
   userId: string,
+  window?: { validFrom: string | null; validTo: string | null },
 ): Promise<void> {
-  await request(session, 'POST', `/v1/admin/approval-groups/${seg(groupId)}/members`, { userId });
+  const body =
+    window === undefined
+      ? { userId }
+      : { userId, validFrom: window.validFrom, validTo: window.validTo };
+  await request(session, 'POST', `/v1/admin/approval-groups/${seg(groupId)}/members`, body);
 }
 
 export async function removeApprovalGroupMember(
@@ -484,6 +492,7 @@ export function createDelegation(
     startsAt: string;
     endsAt: string;
     documentType: string | null;
+    reason: string;
   },
 ): Promise<{ id: string }> {
   return requestParsed(session, 'POST', '/v1/admin/delegations', IdSchema, b);

@@ -280,8 +280,8 @@ Same-host rebuild only. Use stopped services, empty recovery volumes for the dat
      rm -f "$restore/var/lib/bos/runtime/caddy-root.crt"
      cp -a "$restore/var/lib/bos/runtime/." /var/lib/bos/runtime/
      $DC --profile core --profile app --profile files --profile tools pull
-     $DC --profile core run --rm --no-deps -T --user 0 --entrypoint sh -v zitadel-bootstrap:/restore zitadel-login \
-       -c 'umask 077 && cat > /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat && chmod 0600 /restore/login-client.pat' \
+     $DC --profile core run --rm --no-deps -T --user 0 --cap-add CHOWN --entrypoint sh -v zitadel-bootstrap:/restore zitadel-login \
+       -c 'umask 077 && cat > /restore/login-client.pat && chmod 0600 /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat' \
        < "$restore/zitadel-bootstrap/login-client.pat"
    )
    ```

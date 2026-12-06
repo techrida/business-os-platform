@@ -180,6 +180,7 @@ describe('a yes/no setting this entity may not change (a tenant-wide key outside
     expect(document.querySelector('[role="alert"]')).toBeNull();
 
     await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
       box.focus();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });

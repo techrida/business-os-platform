@@ -10,6 +10,7 @@ import type { DocumentLogoResolver } from '../../../quotations/render/issuer';
 import type { RenderSettings, RunInTx } from '../../../quotations/render/quotation-render.sweeper';
 import {
   failureKind,
+  ORPHAN_AFTER_MS,
   PurchaseOrderRenderProcessor,
   PurchaseOrderRenderSweeper,
   RenderSourceMissingError,
@@ -18,6 +19,7 @@ import {
   type RenderStore,
 } from './purchase-order-render.sweeper';
 import { PurchaseOrderNotRenderableError } from './purchase-order-view';
+import { fakeTenantRunner } from '../../../../platform/db/test/fake-tenant-runner';
 
 const NOW = new Date('2026-11-09T06:00:00.000Z');
 const TX = { marker: 'tx' } as unknown as DbTransaction;
@@ -550,7 +552,10 @@ describe('PurchaseOrderRenderSweeper.renderNow and the purchase-order.render.one
 
   it('routes purchase-order.render.one to renderNow with the job data, refuses bad data and unknown jobs', async () => {
     const renderNow = vi.fn(() => Promise.resolve([]));
-    const processor = new PurchaseOrderRenderProcessor({ renderNow } as never);
+    const processor = new PurchaseOrderRenderProcessor(
+      { renderNow } as never,
+      fakeTenantRunner().runner,
+    );
     const data = {
       tenantId: '00000000-0000-4000-8000-0000000000a1',
       organizationId: '00000000-0000-4000-8000-0000000000b1',
@@ -568,5 +573,13 @@ describe('PurchaseOrderRenderSweeper.renderNow and the purchase-order.render.one
     await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
       'Unknown purchase order render job',
     );
+  });
+});
+
+describe('the orphan window', () => {
+  it('removes an orphan generated document after 10 minutes, not after an hour', () => {
+    // The integration test (purchase-order-render.integration.test.ts) only places orphans a minute either side of the
+    // constant, so it passes at any value; this pins the value.
+    expect(ORPHAN_AFTER_MS).toBe(10 * 60_000);
   });
 });

@@ -54,6 +54,20 @@ export const PERSONA_KEYS = [
   'foreign_customer',
 ] as const;
 
+/** The 10 demo people `pnpm seed` adds with BOS_DEMO_SEED=1 (DEMO_PERSONAS in tools/seed-zitadel/src/demo/personas.ts). */
+export const DEMO_PERSONA_KEYS = [
+  'hrhead',
+  'hrstaff',
+  'employee',
+  'employee2',
+  'linemanager',
+  'pmo',
+  'opshead',
+  'warehouse2',
+  'customer_admin2',
+  'vendor3',
+] as const;
+
 /** Playwright runs with `apps/workspace` as the working directory. */
 export function personasFile(): string {
   return path.resolve(

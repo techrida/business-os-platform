@@ -81,6 +81,8 @@ export const auditEvents = auditSchema.table(
       t.entityId,
       t.id,
     ),
+    index('audit_events_tenant_actor_occurred_idx').on(t.tenantId, t.actorId, t.occurredAt.desc()),
+    index('audit_events_tenant_action_occurred_idx').on(t.tenantId, t.action, t.occurredAt.desc()),
   ],
 );
 

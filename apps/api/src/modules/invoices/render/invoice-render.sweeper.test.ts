@@ -11,12 +11,14 @@ import {
   failureKind,
   InvoiceRenderProcessor,
   InvoiceRenderSweeper,
+  ORPHAN_AFTER_MS,
   RenderSourceMissingError,
   type RenderCandidate,
   type RenderSource,
   type RenderStore,
 } from './invoice-render.sweeper';
 import { InvoiceNotRenderableError } from './invoice-view';
+import { fakeTenantRunner } from '../../../platform/db/test/fake-tenant-runner';
 
 const NOW = new Date('2026-11-09T06:00:00.000Z');
 const TX = { marker: 'tx' } as unknown as DbTransaction;
@@ -718,7 +720,10 @@ describe('InvoiceRenderSweeper.renderNow and the invoice.render.one job (render 
   it('routes invoice.render.one to renderNow with the job data, and still runs the sweep', async () => {
     const renderNow = vi.fn(() => Promise.resolve('rendered' as const));
     const sweep = vi.fn(() => Promise.resolve({} as never));
-    const processor = new InvoiceRenderProcessor({ renderNow, sweep } as never);
+    const processor = new InvoiceRenderProcessor(
+      { renderNow, sweep } as never,
+      fakeTenantRunner().runner,
+    );
     const data = {
       tenantId: '00000000-0000-4000-8000-0000000000a1',
       organizationId: '00000000-0000-4000-8000-0000000000b1',
@@ -736,7 +741,7 @@ describe('InvoiceRenderSweeper.renderNow and the invoice.render.one job (render 
 
   it('fails a one-render job whose data is not ids, and a job nobody handles', async () => {
     const renderNow = vi.fn();
-    const processor = new InvoiceRenderProcessor({ renderNow } as never);
+    const processor = new InvoiceRenderProcessor({ renderNow } as never, fakeTenantRunner().runner);
     await expect(
       processor.process({ name: 'invoice.render.one', data: { id: 'x' } } as never),
     ).rejects.toThrow();
@@ -744,5 +749,13 @@ describe('InvoiceRenderSweeper.renderNow and the invoice.render.one job (render 
     await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
       'Unknown invoice render job',
     );
+  });
+});
+
+describe('the orphan window', () => {
+  it('removes an orphan generated document after 10 minutes, not after an hour', () => {
+    // The integration test (invoice-render.integration.test.ts) only places orphans a minute either side of the
+    // constant, so it passes at any value; this pins the value.
+    expect(ORPHAN_AFTER_MS).toBe(10 * 60_000);
   });
 });

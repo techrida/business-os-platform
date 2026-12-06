@@ -16,6 +16,7 @@ const DIGESTS = {
   postgres: `sha256:${hex('d')}`,
   'zitadel-login': `sha256:${hex('e')}`,
   'seed-zitadel': `sha256:${hex('f')}`,
+  caddy: `sha256:${hex('1')}`,
 };
 
 const COMPOSE = `name: fixture
@@ -52,7 +53,8 @@ services:
   bootstrap:
     image: bos/seed-zitadel:\${BOS_IMAGE_TAG:-dev}
   caddy:
-    image: caddy:2@sha256:${hex('9')}
+    image: bos/caddy:2.11-rl-test
+    build: { context: ../caddy }
     volumes: [../caddy/Caddyfile:/etc/caddy/Caddyfile:ro, ./local.conf:/etc/local.conf:ro]
 volumes:
   pgdata: {}
@@ -214,7 +216,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     assert.ok(!files.includes(f), `bundle lacks ${f}`);
 
   const images = fs.readFileSync(path.join(out, 'images.txt'), 'utf8').trim().split('\n');
-  assert.equal(images.length, 6);
+  assert.equal(images.length, 7);
   assert.deepEqual(images, [...images].sort());
   assert.ok(images.includes(`ghcr.io/techrida/bos-api@${DIGESTS.api}`));
 
@@ -234,7 +236,10 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     'bootstrap',
   ])
     assert.match(overlay, new RegExp(`^  ${svc}:$`, 'm'));
-  assert.doesNotMatch(overlay, /caddy/);
+  assert.match(
+    overlay,
+    new RegExp(`^  caddy:\n    image: ghcr\\.io/techrida/bos-caddy@${DIGESTS.caddy}$`, 'm'),
+  );
 
   const env = fs.readFileSync(path.join(stage, 'env.example'), 'utf8');
   for (const line of env.split('\n'))

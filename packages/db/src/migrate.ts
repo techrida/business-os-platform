@@ -4,6 +4,7 @@
 //
 // Safe to run any number of times: Drizzle records what it applied in drizzle.__drizzle_migrations and only
 // applies files whose content hashes are not recorded, including older phase additions.
+// Then runs the index files of packages/db/migrations-concurrent outside any transaction (migrate-concurrent.ts).
 import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -11,6 +12,7 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { z } from 'zod';
 
 import { createDb } from './client.js';
+import { concurrentFolderFor, runConcurrentIndexes } from './migrate-concurrent.js';
 import {
   type SystemRoleProbeResult,
   pendingTenantPolicyMigrations,
@@ -29,6 +31,11 @@ export const MIGRATION_LOCK_TIMEOUT_MS = 30_000;
 export interface RunMigrationsOptions {
   /** Lock wait limit for the whole migration transaction, the wait for the runner's own advisory lock included. */
   lockTimeoutMs?: number;
+  /**
+   * The concurrent index folder (`packages/db/migrations-concurrent/`), run after the main transaction commits. Null
+   * runs none. Default: the real folder when `migrationsFolder` is the real one, else none.
+   */
+  concurrentFolder?: string | null;
 }
 
 /** Connects as the given role (it must be able to create schemas: bos_owner) and applies pending migrations. */
@@ -80,6 +87,16 @@ export async function runMigrations(
       throw error;
     } finally {
       client.release();
+    }
+    // Only after COMMIT: PostgreSQL refuses CREATE INDEX CONCURRENTLY inside a transaction block. The pool's one
+    // connection was released above, so the lane gets it.
+    const laneFolder = concurrentFolderFor(migrationsFolder, options.concurrentFolder);
+    if (laneFolder !== null) {
+      await runConcurrentIndexes(
+        pool,
+        laneFolder,
+        options.lockTimeoutMs ?? MIGRATION_LOCK_TIMEOUT_MS,
+      );
     }
   } finally {
     await close();

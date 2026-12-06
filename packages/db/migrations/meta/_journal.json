@@ -976,6 +976,27 @@
       "breakpoints": true
     },
     {
+      "idx": 303,
+      "version": "7",
+      "when": 1783000001303,
+      "tag": "0303_approval_groups_delegations",
+      "breakpoints": true
+    },
+    {
+      "idx": 304,
+      "version": "7",
+      "when": 1783000001304,
+      "tag": "0304_audit_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 305,
+      "version": "7",
+      "when": 1783000001305,
+      "tag": "0305_audit_search",
+      "breakpoints": true
+    },
+    {
       "idx": 306,
       "version": "7",
       "when": 1783000001306,
@@ -994,6 +1015,83 @@
       "version": "7",
       "when": 1783000001316,
       "tag": "0316_platform_founder_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 317,
+      "version": "7",
+      "when": 1783000001317,
+      "tag": "0317_memo_workflow_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 340,
+      "version": "7",
+      "when": 1783000001340,
+      "tag": "0340_commercial_permission_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 345,
+      "version": "7",
+      "when": 1783000001345,
+      "tag": "0345_finance_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 350,
+      "version": "7",
+      "when": 1783000001350,
+      "tag": "0350_posting_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 355,
+      "version": "7",
+      "when": 1783000001355,
+      "tag": "0355_people_role_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 360,
+      "version": "7",
+      "when": 1783000001360,
+      "tag": "0360_supply_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "7",
+      "when": 1783000001520,
+      "tag": "0520_gl_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1783000001521,
+      "tag": "0521_gl_core_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 700,
+      "version": "7",
+      "when": 1783000001700,
+      "tag": "0700_purchase_request_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 701,
+      "version": "7",
+      "when": 1783000001701,
+      "tag": "0701_purchase_request_project_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 702,
+      "version": "7",
+      "when": 1783000001702,
+      "tag": "0702_emergency_review_workflow_all",
       "breakpoints": true
     }
   ]
