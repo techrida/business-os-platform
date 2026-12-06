@@ -392,7 +392,7 @@ describe('export and review', () => {
     const before = await exportEvents(entityId);
     await service.register('deducted', NOVEMBER);
     expect(await exportEvents(entityId)).toBe(before);
-    await service.register('deducted', { ...NOVEMBER, export: '1' });
+    await service.export('deducted', NOVEMBER);
     expect(await exportEvents(entityId)).toBe(before + 1);
   });
 

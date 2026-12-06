@@ -2,7 +2,7 @@
 // - "sales/purchase registers" (US-607): TDS deducted from vendors on bills, and TDS withheld by customers on
 //   receipts, each totalling to the documents;
 // - "credit/debit treatment": a vendor credit note counts negative, as in the purchase VAT register;
-// - "exports and audit": an export writes tax.tds_register.exported;
+// - "exports and audit": export() writes tax.tds_register.exported; the GET reads stay READ_ONLY;
 // - "amounts are exact": money stays text and decimal.js, never Number().
 // Bills and receipts are entity-owned (scoped(scope)); withholding_codes is tenant-level (tenant_id only).
 import {
@@ -29,6 +29,7 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import { principal, type Principal } from '../../../platform/authz/principal';
 import { DB, type Db } from '../../../platform/db/db.module';
 import {
+  READ_ONLY,
   requestTx,
   withTx,
   type Actor,
@@ -56,41 +57,61 @@ export class TdsRegistersService {
     private readonly audit: AuditService,
   ) {}
 
-  /** One register for the range. Not READ_ONLY: an export writes an audit row in the same transaction. */
+  /** One register for the range, read-only (the GET routes). */
   register(register: TdsRegister, query: TdsRegisterQuery): Promise<TdsRegisterDto> {
     const { scope, actor } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => await readRegister(tx, scope, register, query),
+      READ_ONLY,
+    );
+  }
+
+  /** The same register for a CSV, with its tax.tds_register.exported audit row in the same transaction. */
+  export(register: TdsRegister, query: TdsRegisterQuery): Promise<TdsRegisterDto> {
+    const { scope, actor } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
-      const rows =
-        register === 'deducted'
-          ? await deducted(tx, scope, query)
-          : await withheld(tx, scope, query);
-      const totalBaseNpr = sum(rows.map((row) => row.baseNpr)).toFixed(2);
-      const totalTdsNpr = sum(rows.map((row) => row.tdsNpr)).toFixed(2);
-      const [example] = await tx
-        .select({ id: withholdingCodes.id })
-        .from(withholdingCodes)
-        .where(
-          and(eq(withholdingCodes.tenantId, scope.tenantId), eq(withholdingCodes.isExample, true)),
-        )
-        .limit(1);
-      if (query.export === '1') {
-        await this.audit.record(tx, {
-          action: 'tax.tds_register.exported',
-          entityType: 'withholding_codes',
-          entityId: `${register}:${query.from}:${query.to}`,
-          after: { register, from: query.from, to: query.to, rows: rows.length, totalTdsNpr },
-        });
-      }
-      return {
-        from: query.from,
-        to: query.to,
-        rows,
-        totalBaseNpr,
-        totalTdsNpr,
-        reviewed: example === undefined,
-      };
+      const dto = await readRegister(tx, scope, register, query);
+      await this.audit.record(tx, {
+        action: 'tax.tds_register.exported',
+        entityType: 'withholding_codes',
+        entityId: `${register}:${query.from}:${query.to}`,
+        after: {
+          register,
+          from: query.from,
+          to: query.to,
+          rows: dto.rows.length,
+          totalTdsNpr: dto.totalTdsNpr,
+        },
+      });
+      return dto;
     });
   }
+}
+
+async function readRegister(
+  tx: DbTransaction,
+  scope: TxScope,
+  register: TdsRegister,
+  query: TdsRegisterQuery,
+): Promise<TdsRegisterDto> {
+  const rows =
+    register === 'deducted' ? await deducted(tx, scope, query) : await withheld(tx, scope, query);
+  const [example] = await tx
+    .select({ id: withholdingCodes.id })
+    .from(withholdingCodes)
+    .where(and(eq(withholdingCodes.tenantId, scope.tenantId), eq(withholdingCodes.isExample, true)))
+    .limit(1);
+  return {
+    from: query.from,
+    to: query.to,
+    rows,
+    totalBaseNpr: sum(rows.map((row) => row.baseNpr)).toFixed(2),
+    totalTdsNpr: sum(rows.map((row) => row.tdsNpr)).toFixed(2),
+    reviewed: example === undefined,
+  };
 }
 
 /** One row per (bill, code) with TDS, by invoice date, document number and bill id. */

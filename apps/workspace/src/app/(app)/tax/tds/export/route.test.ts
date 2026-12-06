@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Session } from '@/lib/session';
 
-// F20: the CSV of one TDS register. The export asks the API with export=1 so the API writes the audit row.
+// F20: the CSV of one TDS register. The export asks with export=1, which api-tax sends as the API's POST export so it writes the audit row.
 
 vi.mock('server-only', () => ({}));
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }));
