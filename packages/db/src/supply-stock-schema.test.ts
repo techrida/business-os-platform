@@ -325,3 +325,13 @@ describe('the Drizzle tables describe the SQL', () => {
     ]);
   });
 });
+
+describe('tenancy, audit and row-level security checks find nothing', () => {
+  it('tenancy, audit and row-level security checks find nothing', async () => {
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const rls = (await checkRls(owner)).filter((v) => TABLES.includes(v.table));
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
+  });
+});
