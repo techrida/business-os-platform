@@ -177,6 +177,7 @@
   "0730_purchase_order_terms.sql": "d75711db90f7d970dc2d9aaef1a7a773709c500f10980b7191501442de2f1414",
   "0735_stock_movements.sql": "4057c21ea7ed3aaad6f434b0d0966212c209824311889cf591a956e6e789d7ce",
   "0736_stock_balances.sql": "0e732f37f2e432d4f5807ac742667bfb4495b299cdd297e5a66fad17c885d62c",
+  "0740_rfq_quote_exemption.sql": "ee283e99c840a5ad7b5e0b531e245bfb500d85338229d89ed099c0ee168e3c9c",
   "0850_record_comments.sql": "502fbf57057a6e4786226f46d8cc7e0d8aacd7a05e9da54723aa3c42a909c8c6",
   "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
   "0860_quotation_terms_facts.sql": "a8c3bbb6c49f275118b365f3b40ecdbeb1566307642903cb0959dde4ff2102cb",
