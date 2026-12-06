@@ -451,4 +451,19 @@ describe('items in categories', () => {
     expect(replay).not.toHaveProperty('standardCost');
     expect(replay).not.toHaveProperty('unitCostNpr');
   });
+
+  it("a replay answers the stored result, not another editor's later change", async () => {
+    const item = await items.create(serviceBody(a, 'SRV-STORED'), randomUUID());
+    const key = randomUUID();
+    const rename = { name: 'Stored rename', expectedVersion: item.version };
+    const first = await items.update(item.id, rename, key);
+    await items.retire(item.id, { expectedVersion: first.version }, randomUUID());
+    const replay = await items.update(item.id, rename, key);
+    expect(replay).toMatchObject({
+      name: 'Stored rename',
+      status: 'active',
+      version: first.version,
+      retiredAt: null,
+    });
+  });
 });
