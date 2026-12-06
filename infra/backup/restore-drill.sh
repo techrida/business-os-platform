@@ -196,6 +196,43 @@ STEP="wal-archive"
 log "switching WAL and waiting for the archive"
 compose exec -T -u postgres postgres pgbackrest --stanza=bos check >&2
 
+# ---- 3b. --pitr: two more rows around a target time ---------------------------------------------------------------
+# Row B is written before the target time and row C after it; both after the backup, so only the WAL holds them. The
+# restore below stops at the target, so B must come back and C must not: a restore that ignores the target fails.
+CANARY_B=""
+CANARY_C=""
+PITR_TARGET=""
+if [[ -n "$PITR" ]]; then
+  STEP="pitr-rows"
+  new_canary() {
+    local id
+    id="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen)"
+    id="${id,,}"
+    [[ "$id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { log "could not make a uuid"; exit 1; }
+    printf '%s' "$id"
+  }
+  write_canary() {
+    compose exec -T -u postgres postgres psql -v ON_ERROR_STOP=1 -q -d bos \
+      -c "INSERT INTO ops.restore_canary (id, written_at) VALUES ('$1', now())" >&2
+  }
+  CANARY_B="$(new_canary)"
+  CANARY_C="$(new_canary)"
+  log "writing canary row B $CANARY_B (before the target time)"
+  write_canary "$CANARY_B"
+  sleep 1
+  # The target comes from the live server's clock, so host and database clocks never have to agree.
+  PITR_TARGET="$(compose exec -T -u postgres postgres psql -qAt -d bos -c "select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00'")"
+  [[ "$PITR_TARGET" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}\+00$ ]] || { log "could not read the time"; exit 1; }
+  log "point-in-time target: $PITR_TARGET"
+  sleep 1
+  log "writing canary row C $CANARY_C (after the target time)"
+  write_canary "$CANARY_C"
+  # Archives the WAL that holds row C, so the restore has to stop before it rather than run out of WAL.
+  STEP="pitr-wal"
+  compose exec -T -u postgres postgres pgbackrest --stanza=bos check >&2
+  PASS_EXTRA="$PASS_EXTRA,\"pitr\":true"
+fi
+
 # ---- 4. restore into an empty volume, start the copy, check it ---------------------------------------------------------
 STEP="prepare-drill-volume"
 CLEAN_NEEDED=1
@@ -223,12 +260,18 @@ trap 'on_inner_exit $?' EXIT
 # Queries come in on stdin, with values passed as psql variables (:'name'), never pasted into the SQL text.
 psql_q() { psql -h /tmp -U postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 
-echo "[drill:restore] pgbackrest restore (delta, stop at the end of the backup, then promote)" >&2
-pgbackrest --stanza=bos --delta --type=immediate --target-action=promote restore
+# stdout carries only result lines (the outer script reads them), so every other output goes to stderr.
+if [ -n "${PITR_TARGET:-}" ]; then
+  echo "[drill:restore] pgbackrest restore (delta, type time $PITR_TARGET, then promote)" >&2
+  pgbackrest --stanza=bos --delta --type=time "--target=$PITR_TARGET" --target-action=promote restore >&2
+else
+  echo "[drill:restore] pgbackrest restore (delta, type immediate: stop at the end of the backup, then promote)" >&2
+  pgbackrest --stanza=bos --delta --type=immediate --target-action=promote restore >&2
+fi
 
 echo "[drill:restore] starting postgres on the restored files" >&2
 pg_ctl -D "$PGDATA" -w -t 300 -l "$LOG" \
-  -o "-c listen_addresses= -c unix_socket_directories=/tmp -c archive_mode=off" start
+  -o "-c listen_addresses= -c unix_socket_directories=/tmp -c archive_mode=off" start >&2
 
 echo "[drill:restore] waiting for recovery to finish" >&2
 in_recovery() { psql_q -d postgres <<<"select pg_is_in_recovery()"; }
@@ -241,6 +284,14 @@ done
 canary=$(psql_q -d bos -v id="$CANARY_ID" <<<"select count(*) from ops.restore_canary where id = :'id'")
 [ "$canary" = "1" ] || { echo "CHECK FAILED: canary row $CANARY_ID is not in the restored database" >&2; exit 1; }
 echo "[drill:check] canary row present" >&2
+
+if [ -n "${PITR_TARGET:-}" ]; then
+  b=$(psql_q -d bos -v id="$CANARY_B" <<<"select count(*) from ops.restore_canary where id = :'id'")
+  [ "$b" = "1" ] || { echo "CHECK FAILED: canary row B (before the target time) is missing" >&2; echo "failed pitr-check"; exit 1; }
+  c=$(psql_q -d bos -v id="$CANARY_C" <<<"select count(*) from ops.restore_canary where id = :'id'")
+  [ "$c" = "0" ] || { echo "CHECK FAILED: canary row C (after the target time) is present: the restore did not stop at the target" >&2; echo "failed pitr-check"; exit 1; }
+  echo "[drill:check] point-in-time restore stopped between rows B and C" >&2
+fi
 
 events=$(psql_q -d zitadel -v s=eventstore <<<"select count(*) from information_schema.tables where table_schema = :'s'")
 [ "$events" -gt 0 ] || { echo "CHECK FAILED: the zitadel database has no eventstore tables" >&2; exit 1; }
@@ -257,7 +308,8 @@ INNER_EOF
 STEP="restore"
 log "restoring and checking in a throwaway container"
 START_SECONDS=$SECONDS
-compose run --rm -T -e "CANARY_ID=$CANARY_ID" restore-drill -c "$INNER" >&2
+compose run --rm -T -e "CANARY_ID=$CANARY_ID" -e "CANARY_B=$CANARY_B" -e "CANARY_C=$CANARY_C" \
+  -e "PITR_TARGET=$PITR_TARGET" restore-drill -c "$INNER" >&2
 # RTO: the time from "start restoring into an empty disk" until the restored database answered correctly.
 RTO_SECONDS=$((SECONDS - START_SECONDS))
 log "restore verified in ${RTO_SECONDS}s"
