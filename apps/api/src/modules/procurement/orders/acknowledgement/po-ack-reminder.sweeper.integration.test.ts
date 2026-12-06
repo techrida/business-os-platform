@@ -94,7 +94,9 @@ beforeAll(async () => {
     audit,
     new VendorNoticesService(notify, audit),
   );
-  acks = new PoAcknowledgementService(h.db, audit, notify, {} as PurchaseOrdersCaller);
+  acks = new PoAcknowledgementService(h.db, audit, notify, {} as PurchaseOrdersCaller, {
+    inbox: () => Promise.resolve([]),
+  });
   v = await vendor(h);
   vendorUser = (await portalUser(h, v)).userId;
 });

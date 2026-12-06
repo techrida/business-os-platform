@@ -334,7 +334,15 @@ beforeAll(async () => {
     { add: vi.fn(() => Promise.resolve()) } as unknown as Queue,
   );
   // The staff caller is never asked on the vendor paths these tests use.
-  acks = new PoAcknowledgementService(db, new AuditService(db), notify, {} as PurchaseOrdersCaller);
+  acks = new PoAcknowledgementService(
+    db,
+    new AuditService(db),
+    notify,
+    {} as PurchaseOrdersCaller,
+    {
+      inbox: () => Promise.resolve([]),
+    },
+  );
   service = new VendorPortalService(
     caller,
     new DrizzleVendorPortalStore(db),

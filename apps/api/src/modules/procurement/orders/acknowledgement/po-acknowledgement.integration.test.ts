@@ -41,6 +41,8 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 let h: Harness;
 let service: PoAcknowledgementService;
 const current: { staff: Principal | null } = { staff: null };
+/** What the approvals inbox returns for the current staff principal (approvesPo). */
+const inbox: { items: { requestId: string }[] } = { items: [] };
 
 let vendorA: TestVendor;
 let vendorB: TestVendor;
@@ -86,6 +88,38 @@ const poStatusOf = async (poId: string) =>
     )
   ).rows[0]!.status;
 
+/** A pending emergency-review approval request about `poId`, with its workflow definition and version. */
+async function pendingReviewOf(poId: string): Promise<string> {
+  const { tenantId, organizationId } = h.scopeA;
+  const { rows: def } = await exec(
+    h,
+    h.scopeA,
+    sql`INSERT INTO app.workflow_definitions (tenant_id, organization_id, key, name, document_type)
+        VALUES (${tenantId}, ${organizationId}, ${`review-${randomUUID()}`}, 'Review',
+                ${`emergency_review-${randomUUID()}`})
+        RETURNING id`,
+  );
+  const { rows: ver } = await exec(
+    h,
+    h.scopeA,
+    sql`INSERT INTO app.workflow_versions (tenant_id, organization_id, definition_id, version, spec)
+        VALUES (${tenantId}, ${organizationId}, ${(def[0] as { id: string }).id}, 1, '{}')
+        RETURNING id`,
+  );
+  const { rows: req } = await exec(
+    h,
+    h.scopeA,
+    sql`INSERT INTO app.approval_requests (tenant_id, organization_id, definition_id, workflow_version_id,
+          document_type, document_id, document_number, title, snapshot, snapshot_sha256, facts,
+          requester_user_id, sod_user_ids, status, current_seq)
+        VALUES (${tenantId}, ${organizationId}, ${(def[0] as { id: string }).id}, ${(ver[0] as { id: string }).id},
+                'emergency_review', ${poId}, 'REVIEW-1', 'Review', '{}', sha256('snapshot'::bytea), '{}',
+                ${h.staffId}, ${`{${h.staffId}}`}::uuid[], 'pending', 1)
+        RETURNING id`,
+  );
+  return (req[0] as { id: string }).id;
+}
+
 beforeAll(async () => {
   h = await setUp(drizzle);
   const caller: PurchaseOrdersCaller = {
@@ -94,7 +128,9 @@ beforeAll(async () => {
       return { scope: h.scopeA, actor: userActor(h.staffId), principal: current.staff };
     },
   };
-  service = new PoAcknowledgementService(h.db, new AuditService(h.db), notifyOf(h), caller);
+  service = new PoAcknowledgementService(h.db, new AuditService(h.db), notifyOf(h), caller, {
+    inbox: () => Promise.resolve(inbox.items),
+  });
   current.staff = staffPrincipal(h, [['procurement.po.issue', 'all']]);
   vendorA = await vendor(h);
   vendorB = await vendor(h);
@@ -283,15 +319,28 @@ describe('reads', () => {
     }
   });
 
-  it('I12 staff read follows the PO read rule', async () => {
+  it('I12 staff read follows the PO detail rule exactly', async () => {
     const po = await issuedPo(h, vendorA.partyId);
     try {
+      // No PO grant: 404, as the PO detail answers.
       current.staff = staffPrincipal(h, [['documents.read', 'all']]);
-      const e = await errorOf(service.getForStaff(po));
-      expect(e.status).toBe(404);
+      expect((await errorOf(service.getForStaff(po))).status).toBe(404);
+      // procurement.pr.read reach alone opens the request, not the order: 404 too.
+      current.staff = staffPrincipal(h, [['procurement.pr.read', 'all']]);
+      expect((await errorOf(service.getForStaff(po))).status).toBe(404);
+      // A PO grant that reaches the order opens it.
       current.staff = staffPrincipal(h, [['procurement.po.issue', 'all']]);
       expect(await service.getForStaff(po)).toMatchObject({ versionNo: 1, state: 'awaiting' });
+      // The pending approver of a review about the order, with no order grant, opens it (approvesPo).
+      const requestId = await pendingReviewOf(po);
+      current.staff = { ...staffPrincipal(h, [['documents.read', 'all']]), userId: h.approverId };
+      inbox.items = [{ requestId }];
+      expect(await service.getForStaff(po)).toMatchObject({ versionNo: 1, state: 'awaiting' });
+      // Not in their inbox: 404 again.
+      inbox.items = [];
+      expect((await errorOf(service.getForStaff(po))).status).toBe(404);
     } finally {
+      inbox.items = [];
       current.staff = staffPrincipal(h, [['procurement.po.issue', 'all']]);
     }
   });
