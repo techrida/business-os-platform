@@ -1,0 +1,185 @@
+/* eslint-disable @typescript-eslint/no-unused-vars -- signatures only until the logic lands */
+import 'server-only';
+
+import {
+  ExpenseCategoryDtoSchema,
+  ExpenseClaimDtoSchema,
+  ExpenseClaimListItemDtoSchema,
+  ExpenseClaimPreviewDtoSchema,
+  ExpenseLimitDtoSchema,
+  type CreateExpenseCategoryBody,
+  type CreateExpenseClaimBody,
+  type CreateExpenseLimitBody,
+  type ExpenseCategoryDto,
+  type ExpenseClaimDto,
+  type ExpenseClaimListItemDto,
+  type ExpenseClaimPreviewDto,
+  type ExpenseLimitDto,
+  type ListExpenseClaimsQuery,
+  type PeopleVersionBodySchema,
+  type PutExpenseClaimLinesBody,
+  type UpdateExpenseCategoryBody,
+  type UpdateExpenseClaimBody,
+  type UpdateExpenseLimitBody,
+} from '@bos/contracts';
+import { z } from 'zod';
+
+import { ApiError, apiFetch } from './api';
+import { seg } from './api-call';
+import type { Session } from './session';
+
+// The workspace's client of `/v1/expenses` (P7 H14): categories and limits for Finance, claims for everyone.
+// Submit is the only write that takes an Idempotency-Key; it is an argument so a missing key is a compile error.
+
+type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
+
+async function send(
+  session: Session,
+  path: string,
+  init?: RequestInit,
+): Promise<{ res: Response; body: unknown }> {
+  const res = await apiFetch(session, path, init);
+  const text = await res.text();
+  let body: unknown = text || undefined;
+  try {
+    body = JSON.parse(text) as unknown;
+  } catch {
+    /* Keep a non-JSON error body as text. */
+  }
+  if (!res.ok) {
+    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
+    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
+  }
+  return { res, body };
+}
+
+async function call<T>(
+  session: Session,
+  path: string,
+  schema: z.ZodType<T>,
+  init?: RequestInit,
+): Promise<T> {
+  const { body } = await send(session, path, init);
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
+    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
+  }
+  return parsed.data;
+}
+
+function write(method: string, idempotencyKey: string, body?: unknown): RequestInit {
+  return {
+    method,
+    headers: {
+      'idempotency-key': idempotencyKey,
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  };
+}
+
+function json(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+const categoryPath = (id: string) => `/v1/expenses/categories/${seg(id)}`;
+const limitPath = (id: string) => `/v1/expenses/limits/${seg(id)}`;
+const claimPath = (id: string) => `/v1/expenses/claims/${seg(id)}`;
+
+// ------------------------------------------------------------------------------------------- setup
+
+export function listExpenseCategories(session: Session): Promise<ExpenseCategoryDto[]> {
+  throw new Error('not implemented');
+}
+
+export function createExpenseCategory(
+  session: Session,
+  body: CreateExpenseCategoryBody,
+): Promise<ExpenseCategoryDto> {
+  throw new Error('not implemented');
+}
+
+export function updateExpenseCategory(
+  session: Session,
+  id: string,
+  body: UpdateExpenseCategoryBody,
+): Promise<ExpenseCategoryDto> {
+  throw new Error('not implemented');
+}
+
+export function listExpenseLimits(session: Session): Promise<ExpenseLimitDto[]> {
+  throw new Error('not implemented');
+}
+
+export function createExpenseLimit(
+  session: Session,
+  body: CreateExpenseLimitBody,
+): Promise<ExpenseLimitDto> {
+  throw new Error('not implemented');
+}
+
+export function updateExpenseLimit(
+  session: Session,
+  id: string,
+  body: UpdateExpenseLimitBody,
+): Promise<ExpenseLimitDto> {
+  throw new Error('not implemented');
+}
+
+// ------------------------------------------------------------------------------------------- claims
+
+export function createExpenseClaim(
+  session: Session,
+  body: CreateExpenseClaimBody,
+): Promise<ExpenseClaimDto> {
+  throw new Error('not implemented');
+}
+
+export function updateExpenseClaim(
+  session: Session,
+  id: string,
+  body: UpdateExpenseClaimBody,
+): Promise<ExpenseClaimDto> {
+  throw new Error('not implemented');
+}
+
+export function putExpenseClaimLines(
+  session: Session,
+  id: string,
+  body: PutExpenseClaimLinesBody,
+): Promise<ExpenseClaimDto> {
+  throw new Error('not implemented');
+}
+
+export function previewExpenseClaim(session: Session, id: string): Promise<ExpenseClaimPreviewDto> {
+  throw new Error('not implemented');
+}
+
+export function submitExpenseClaim(
+  session: Session,
+  id: string,
+  body: PeopleVersionBody,
+  idempotencyKey: string,
+): Promise<ExpenseClaimDto> {
+  throw new Error('not implemented');
+}
+
+export function cancelExpenseClaim(
+  session: Session,
+  id: string,
+  body: PeopleVersionBody,
+): Promise<ExpenseClaimDto> {
+  throw new Error('not implemented');
+}
+
+export function listExpenseClaims(
+  session: Session,
+  query: Partial<ListExpenseClaimsQuery> = {},
+): Promise<{ items: ExpenseClaimListItemDto[]; total: number }> {
+  throw new Error('not implemented');
+}
+
+export function getExpenseClaim(session: Session, id: string): Promise<ExpenseClaimDto> {
+  throw new Error('not implemented');
+}
