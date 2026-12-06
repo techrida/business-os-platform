@@ -1,0 +1,32 @@
+// DiscordSender with an injected guard and transport: no test calls Discord or a DNS server.
+// Run with: pnpm --filter @bos/api exec vitest run src/platform/alerts/discord.sender.test.ts
+import { describe, expect, it, vi } from 'vitest';
+
+import { OutboundUrlRefusedError } from '../net/outbound-url.guard';
+import type { PinnedAnswer, PinnedTarget } from '../net/pinned-https';
+import { DiscordSendError, DiscordSender, type OutboundGuard, type OutboundPost } from './discord.sender';
+
+const WEBHOOK = 'https://discord.example/api/webhooks/1/secret-token';
+const TARGET: PinnedTarget = { hostname: 'discord.example', address: '93.184.216.34' };
+
+/** The guard and transport answer through functions, so a rejection exists only once it is awaited. */
+function sender(
+  answer: () => Promise<PinnedAnswer>,
+  guarded: () => Promise<PinnedTarget> = () => Promise.resolve(TARGET),
+) {
+  const guard = vi.fn<OutboundGuard>(guarded);
+  const post = vi.fn<OutboundPost>(answer);
+  return { guard, post, sender: new DiscordSender({ guard, post }) };
+}
+
+describe('DiscordSender', () => {
+  it('posts the message to the guarded target', async () => {
+    const { post, sender: s } = sender(() => Promise.resolve({ status: 204, bodyText: '' }));
+    await s.send(WEBHOOK, { username: 'Business OS', content: 'hi' });
+    expect(post).toHaveBeenCalledTimes(1);
+    const [target, url, body] = post.mock.calls[0] ?? [];
+    expect(target).toEqual(TARGET);
+    expect(url).toEqual(new URL(WEBHOOK));
+    expect(body).toBe('{"username":"Business OS","content":"hi","allowed_mentions":{"parse":[]}}');
+  });
+});
