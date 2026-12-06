@@ -196,4 +196,10 @@ describe('0301_domain_events', () => {
     const sqlShape = parsed.get('domain_events') ?? { columns: [], constraints: [], indexes: [] };
     expect(sorted(drizzleShape(domainEvents))).toEqual(sorted(sqlShape));
   });
+
+  it('is a log: on the audit allowlist, with no audit trigger', async () => {
+    expect(SQL_TEXT).not.toContain('audit.attach');
+    expect(AUDIT_ALLOWLIST).toContain('app.domain_events');
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+  });
 });
