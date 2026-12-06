@@ -33,10 +33,11 @@ import { z } from 'zod';
 
 import { DocumentSchema, type DocumentDetail } from '@/components/p2/crm/verification-file';
 
-import { ApiError, apiFetch } from './api';
+import { ApiError, apiFetch, readBody } from './api';
 import type { EvidenceKind } from './evidence';
 import { describeFailure, type Failure, type FailureContext } from './kernel-ui';
 import type { Session } from './session';
+import { call, seg } from './api-call';
 
 /**
  * Typed calls from the workspace BFF to the kernel's API routes (approvals, test memos, documents,
@@ -80,37 +81,6 @@ const AuditListSchema = z.object({ items: z.array(AuditEventDtoSchema) });
 // ---------------------------------------------------------------------------------------------
 // Plumbing
 // ---------------------------------------------------------------------------------------------
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const res = await apiFetch(session, path, init);
-  const body = await readBody(res);
-  const label = `${init?.method ?? 'GET'} ${path.split('?')[0] ?? path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    // 502: the upstream answered, but not with the shape the contract promises.
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
 
 function json(method: string, body: unknown, headers: Record<string, string> = {}): RequestInit {
   return {

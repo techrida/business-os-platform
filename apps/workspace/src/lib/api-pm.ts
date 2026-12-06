@@ -47,6 +47,7 @@ import {
 import { listUsers } from './api-admin';
 import { getSalesOrder } from './api-billing';
 import type { Session } from './session';
+import { seg } from './api-call';
 
 async function call<T>(
   session: Session,
@@ -70,7 +71,6 @@ async function call<T>(
   return parsed.data;
 }
 
-const seg = encodeURIComponent;
 const projectPath = (id: string) => `/v1/pm/projects/${seg(id)}`;
 const json = (method: string, body: unknown): RequestInit => ({
   method,
