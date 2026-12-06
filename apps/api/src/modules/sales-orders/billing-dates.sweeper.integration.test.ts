@@ -384,4 +384,16 @@ describe('BillingDatesSweeper.sweep', () => {
     expect(result.marked).toBeGreaterThanOrEqual(1);
     expect(result.drafted).toBe(0);
   });
+
+  it('marks a line due today and leaves a line due tomorrow planned', async () => {
+    const orderId = await confirmedOrderId();
+    const today = await makeDated(orderId, 2, '2026-12-05');
+    const tomorrow = await makeDated(orderId, 3, '2026-12-06');
+
+    await sweeper.sweep();
+
+    expect((await lineRow(today)).status).toBe('billable');
+    expect((await lineRow(tomorrow)).status).toBe('planned');
+    expect(await auditRows(tomorrow)).toHaveLength(0);
+  });
 });
