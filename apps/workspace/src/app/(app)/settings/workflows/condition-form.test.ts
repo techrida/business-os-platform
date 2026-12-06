@@ -131,3 +131,21 @@ describe('changeLeafOp', () => {
     expect(changeLeafOp(leaf, op)).toEqual(expected);
   });
 });
+
+describe('newLeaf and defaultLeaf', () => {
+  it('new conditions start from the first fact a condition can test', () => {
+    expect(newLeaf(MEMO)).toEqual({ field: 'amountNpr', op: 'gt', value: '' });
+    expect(newLeaf(TIMESHEET)).toEqual({ field: 'hours', op: 'gt', value: '' });
+    expect(newLeaf([])).toBeNull();
+    expect(newLeaf([{ key: 'pm', label: 'PM', kind: 'user' }])).toBeNull();
+    for (const kind of ['money', 'number', 'percent'] as const) {
+      expect(defaultLeaf({ key: 'x', label: 'X', kind })).toEqual({ field: 'x', op: 'gt', value: '' });
+    }
+    expect(defaultLeaf({ key: 'x', label: 'X', kind: 'boolean' })).toEqual({ field: 'x', op: 'eq', value: true });
+    expect(defaultLeaf({ key: 'x', label: 'X', kind: 'text' })).toEqual({ field: 'x', op: 'eq', value: '' });
+    expect(
+      defaultLeaf({ key: 'x', label: 'X', kind: 'choice', options: [{ value: 'a', label: 'A' }] }),
+    ).toEqual({ field: 'x', op: 'eq', value: 'a' });
+    expect(() => defaultLeaf({ key: 'x', label: 'X', kind: 'user' })).toThrow();
+  });
+});
