@@ -895,17 +895,31 @@ export class ZitadelAdminClient {
   }
 
   /** Creates a service (machine) user with JWT access tokens; returns the ZITADEL user id. */
-  async createMachineUser(
-    _zitadelOrgId: string,
-    _username: string,
-    _name: string,
-  ): Promise<string> {
-    throw new Error('not implemented');
+  async createMachineUser(zitadelOrgId: string, username: string, name: string): Promise<string> {
+    assertWithinOperationDeadline();
+    return parse(
+      IdOnly,
+      await this.post(ZITADEL_ENDPOINTS.createUser, {
+        organizationId: zitadelOrgId,
+        username,
+        machine: {
+          name,
+          description: 'Business OS API client',
+          accessTokenType: 'ACCESS_TOKEN_TYPE_JWT',
+        },
+      }),
+      'CreateUser(machine)',
+    ).id;
   }
 
-  /** Generates the machine's client secret (shown once by ZITADEL). */
-  async addSecret(_zitadelUserId: string): Promise<string> {
-    throw new Error('not implemented');
+  /** Generates the machine's client secret (shown once by ZITADEL). Never log the answer. */
+  async addSecret(zitadelUserId: string): Promise<string> {
+    assertWithinOperationDeadline();
+    return parse(
+      z.object({ clientSecret: z.string().min(1) }),
+      await this.post(ZITADEL_ENDPOINTS.addSecret, { userId: zitadelUserId }),
+      'AddSecret',
+    ).clientSecret;
   }
 
   /** Replaces the user's role set in our project for `zitadelOrgId` (the whole set, not a delta). */
