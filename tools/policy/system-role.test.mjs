@@ -20,3 +20,17 @@ test('the provisioning script grants exactly the list', () => {
   const listed = [...literal[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(granted, listed);
 });
+
+test('both scripts create the role with BYPASSRLS and nothing more', () => {
+  for (const path of SCRIPTS) {
+    const text = read(path);
+    assert.match(text, /LOGIN BYPASSRLS/, `${path} must create bos_system with LOGIN BYPASSRLS`);
+    assert.doesNotMatch(text.replaceAll('NOSUPERUSER', ''), /SUPERUSER/, `${path} names SUPERUSER`);
+    assert.doesNotMatch(text, /GRANT ALL/i, `${path} has GRANT ALL`);
+    assert.doesNotMatch(
+      text,
+      /GRANT[^;]*\b(INSERT|UPDATE|DELETE)\b[^;]*TO bos_system/i,
+      `${path} grants a write to bos_system`,
+    );
+  }
+});
