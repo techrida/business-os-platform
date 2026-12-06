@@ -126,4 +126,30 @@ describe('payout money rules', () => {
     );
     expect(payoutReversalSourceId(id)).not.toBe(reversalSourceId(id));
   });
+
+  it('R7 a proof is single-use unless its owner shares it across the payouts of one owner', () => {
+    const RUN_A = randomUUID();
+    const RUN_B = randomUUID();
+    const REQ = randomUUID();
+    const shared = { ownerType: 'salary_payout', ownerId: RUN_A, sharedAcrossPayouts: true };
+    const runA = { ownerType: 'salary_payout', ownerId: RUN_A };
+    const runB = { ownerType: 'salary_payout', ownerId: RUN_B };
+    const verdict = (
+      expected: { ownerType: string; ownerId: string; sharedAcrossPayouts?: boolean },
+      document: { ownerType: string; ownerId: string },
+      alreadyLinkedHere: boolean,
+      otherLinkedOwners: { ownerType: string; ownerId: string }[],
+    ) => proofLinkVerdict({ expected, document, alreadyLinkedHere, otherLinkedOwners });
+
+    expect(verdict(shared, runA, false, [])).toBe('link');
+    expect(verdict(shared, runA, false, [runA])).toBe('link');
+    expect(verdict(shared, runA, true, [runA])).toBe('already_linked');
+    expect(verdict(shared, runB, false, [])).toBe('refuse');
+    expect(verdict(shared, runA, false, [runB])).toBe('refuse');
+
+    const ordinary = { ownerType: 'payout', ownerId: REQ };
+    expect(verdict(ordinary, ordinary, false, [])).toBe('link');
+    expect(verdict(ordinary, ordinary, false, [ordinary])).toBe('refuse');
+    expect(verdict(ordinary, ordinary, true, [])).toBe('refuse');
+  });
 });
