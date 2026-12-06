@@ -12,7 +12,15 @@ import {
 
 // A literal copy of the map in plan/units/S24.md section 7: a change to the map must change this test too.
 const EXPECTED: Record<StockSerialStatus, readonly StockSerialStatus[]> = {
-  in_stock: ['in_stock', 'quarantine', 'reserved', 'issued', 'returned_to_vendor', 'scrapped', 'removed'],
+  in_stock: [
+    'in_stock',
+    'quarantine',
+    'reserved',
+    'issued',
+    'returned_to_vendor',
+    'scrapped',
+    'removed',
+  ],
   reserved: ['in_stock', 'delivered'],
   delivered: ['quarantine'],
   issued: ['in_stock'],

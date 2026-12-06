@@ -19,10 +19,23 @@ export const StockSerialStatusSchema = z.enum(STOCK_SERIAL_STATUSES);
 export type StockSerialStatus = z.infer<typeof StockSerialStatusSchema>;
 
 /** The statuses a unit may take when it first comes in, or comes back as a new record (no row, `removed`, `returned_to_vendor`). */
-export const STOCK_SERIAL_ENTRY_STATUSES = ['in_stock', 'quarantine'] as const satisfies readonly StockSerialStatus[];
+export const STOCK_SERIAL_ENTRY_STATUSES = [
+  'in_stock',
+  'quarantine',
+] as const satisfies readonly StockSerialStatus[];
 
-export const STOCK_SERIAL_TRANSITIONS: Readonly<Record<StockSerialStatus, readonly StockSerialStatus[]>> = {
-  in_stock: ['in_stock', 'quarantine', 'reserved', 'issued', 'returned_to_vendor', 'scrapped', 'removed'],
+export const STOCK_SERIAL_TRANSITIONS: Readonly<
+  Record<StockSerialStatus, readonly StockSerialStatus[]>
+> = {
+  in_stock: [
+    'in_stock',
+    'quarantine',
+    'reserved',
+    'issued',
+    'returned_to_vendor',
+    'scrapped',
+    'removed',
+  ],
   reserved: ['in_stock', 'delivered'],
   delivered: ['quarantine'],
   issued: ['in_stock'],

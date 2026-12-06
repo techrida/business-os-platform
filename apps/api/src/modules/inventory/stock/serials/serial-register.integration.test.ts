@@ -495,7 +495,15 @@ describe('a unit can be traced from receipt to customer', () => {
         scopeA,
         userActor(),
         { sourceType: 'delivery_order', sourceId: deliveryOrderId },
-        [{ sourceLineId: lineId, itemId: item, place: places.main, quantity: '1', serialIds: [sn1] }],
+        [
+          {
+            sourceLineId: lineId,
+            itemId: item,
+            place: places.main,
+            quantity: '1',
+            serialIds: [sn1],
+          },
+        ],
       ),
     );
     expect(await unit(sn1)).toMatchObject({ status: 'reserved' });
@@ -539,9 +547,7 @@ describe('a unit can be traced from receipt to customer', () => {
       sales_order_id: salesOrderId,
       customer_warranty_until: '2027-12-31',
     });
-    expect(
-      (await events(sn1)).map((e) => [e.document_type, e.from_status, e.to_status]),
-    ).toEqual([
+    expect((await events(sn1)).map((e) => [e.document_type, e.from_status, e.to_status])).toEqual([
       ['receipt', null, 'in_stock'],
       ['delivery_order', 'in_stock', 'reserved'],
       ['delivery_order', 'reserved', 'delivered'],
@@ -625,7 +631,11 @@ describe('two commands lock units of one item in opposite orders without a deadl
     const a = idOf(ids, 'SN-A');
     const b = idOf(ids, 'SN-B');
     const lock = (tx: DbTransaction, serialId: string) =>
-      register.lockUnits(tx, scopeA, userActor(), { itemId: item, serialIds: [serialId], at: null });
+      register.lockUnits(tx, scopeA, userActor(), {
+        itemId: item,
+        serialIds: [serialId],
+        at: null,
+      });
     let firstHeld!: () => void;
     const t1HoldsB = new Promise<void>((resolve) => (firstHeld = resolve));
     let secondStarted!: () => void;

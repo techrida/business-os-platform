@@ -10,7 +10,13 @@ import {
   SerialNoSchema,
   type StockSerialStatus,
 } from '@bos/contracts';
-import { receiptLines, receipts, stockMovementSerials, stockSerialEvents, stockSerials } from '@bos/db';
+import {
+  receiptLines,
+  receipts,
+  stockMovementSerials,
+  stockSerialEvents,
+  stockSerials,
+} from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
@@ -183,7 +189,11 @@ export class SerialRegisterService implements SerialRegisterPort {
       tx,
       scope,
       actor,
-      ordered.map((e) => ({ serialId: e.row.id, fromStatus: e.fromStatus, toStatus: input.toStatus })),
+      ordered.map((e) => ({
+        serialId: e.row.id,
+        fromStatus: e.fromStatus,
+        toStatus: input.toStatus,
+      })),
       input.movementId,
       input.document,
     );

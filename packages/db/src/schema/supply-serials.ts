@@ -82,7 +82,12 @@ export const stockSerials = appSchema.table(
       sql`lower(${t.serialNo})`,
     ),
     index('stock_serials_tenant_customer_party_idx').on(t.tenantId, t.customerPartyId),
-    index('stock_serials_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.itemId, t.status),
+    index('stock_serials_tenant_org_status_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.itemId,
+      t.status,
+    ),
     index('stock_serials_tenant_org_location_idx').on(t.tenantId, t.organizationId, t.locationId),
     foreignKey({
       name: 'stock_serials_tenant_org_fk',
@@ -237,7 +242,11 @@ export const stockMovementSerials = appSchema.table(
       t.movementId,
       t.serialId,
     ),
-    index('stock_movement_serials_tenant_org_serial_idx').on(t.tenantId, t.organizationId, t.serialId),
+    index('stock_movement_serials_tenant_org_serial_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.serialId,
+    ),
     foreignKey({
       name: 'stock_movement_serials_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],

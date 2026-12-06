@@ -57,7 +57,10 @@ function withSerialJoins<T extends PgSelect>(qb: T) {
   return qb
     .innerJoin(
       catalogItems,
-      and(eq(catalogItems.tenantId, stockSerials.tenantId), eq(catalogItems.id, stockSerials.itemId)),
+      and(
+        eq(catalogItems.tenantId, stockSerials.tenantId),
+        eq(catalogItems.id, stockSerials.itemId),
+      ),
     )
     .leftJoin(
       warehouses,
@@ -85,7 +88,10 @@ function withSerialJoins<T extends PgSelect>(qb: T) {
     )
     .leftJoin(
       parties,
-      and(eq(parties.tenantId, stockSerials.tenantId), eq(parties.id, stockSerials.customerPartyId)),
+      and(
+        eq(parties.tenantId, stockSerials.tenantId),
+        eq(parties.id, stockSerials.customerPartyId),
+      ),
     )
     .leftJoin(
       salesOrders,
@@ -164,7 +170,8 @@ export class SerialsReadService {
     }
     if (query.salesOrderId) filters.push(eq(stockSerials.salesOrderId, query.salesOrderId));
     if (query.projectId) filters.push(eq(stockSerials.projectId, query.projectId));
-    if (query.status && query.status.length > 0) filters.push(inArray(stockSerials.status, query.status));
+    if (query.status && query.status.length > 0)
+      filters.push(inArray(stockSerials.status, query.status));
     if (query.warehouseId && query.warehouseId.length > 0) {
       filters.push(inArray(stockSerials.warehouseId, query.warehouseId));
     }
@@ -180,9 +187,7 @@ export class SerialsReadService {
       scope,
       actor,
       async (tx) => {
-        const rows = await withSerialJoins(
-          tx.select(LIST_COLUMNS).from(stockSerials).$dynamic(),
-        )
+        const rows = await withSerialJoins(tx.select(LIST_COLUMNS).from(stockSerials).$dynamic())
           .where(where)
           .orderBy(
             asc(sql`lower(${catalogItems.code})`),

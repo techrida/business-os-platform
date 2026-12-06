@@ -19,63 +19,64 @@ export interface StockStatusBadgeProps {
   status: string;
 }
 
-export const STOCK_STATUS_LABELS: Readonly<Record<StockStatusKind, Readonly<Record<string, string>>>> =
-  {
-    serial: {
-      in_stock: 'In stock',
-      reserved: 'Reserved',
-      delivered: 'Delivered',
-      issued: 'Issued',
-      quarantine: 'Quarantine',
-      scrapped: 'Scrapped',
-      returned_to_vendor: 'Returned to vendor',
-      removed: 'Removed',
-    },
-    delivery: {
-      draft: 'Draft',
-      reserved: 'Reserved',
-      dispatched: 'Dispatched',
-      delivered: 'Delivered',
-      cancelled: 'Cancelled',
-    },
-    issue: { draft: 'Draft', posted: 'Posted', discarded: 'Discarded' },
-    transfer: {
-      draft: 'Draft',
-      dispatched: 'In transit',
-      received: 'Received',
-      cancelled: 'Cancelled',
-    },
-    adjustment: {
-      draft: 'Draft',
-      pending_approval: 'Waiting for approval',
-      approved: 'Approved',
-      rejected: 'Rejected',
-      discarded: 'Discarded',
-    },
-    count: {
-      draft: 'Draft',
-      counting: 'Counting',
-      submitted: 'Submitted',
-      adjusting: 'Adjustment waiting',
-      closed: 'Closed',
-      cancelled: 'Cancelled',
-    },
-    return: {
-      draft: 'Draft',
-      authorised: 'Authorised',
-      received: 'Received',
-      closed: 'Closed',
-      cancelled: 'Cancelled',
-      dispatched: 'Dispatched',
-      settled: 'Settled',
-    },
-    notice: { submitted: 'Sent', received: 'Received', withdrawn: 'Withdrawn' },
-    acknowledgement: {
-      awaiting: 'Awaiting acknowledgement',
-      acknowledged: 'Acknowledged',
-      cannot_fulfil: 'Cannot fulfil',
-    },
-  };
+export const STOCK_STATUS_LABELS: Readonly<
+  Record<StockStatusKind, Readonly<Record<string, string>>>
+> = {
+  serial: {
+    in_stock: 'In stock',
+    reserved: 'Reserved',
+    delivered: 'Delivered',
+    issued: 'Issued',
+    quarantine: 'Quarantine',
+    scrapped: 'Scrapped',
+    returned_to_vendor: 'Returned to vendor',
+    removed: 'Removed',
+  },
+  delivery: {
+    draft: 'Draft',
+    reserved: 'Reserved',
+    dispatched: 'Dispatched',
+    delivered: 'Delivered',
+    cancelled: 'Cancelled',
+  },
+  issue: { draft: 'Draft', posted: 'Posted', discarded: 'Discarded' },
+  transfer: {
+    draft: 'Draft',
+    dispatched: 'In transit',
+    received: 'Received',
+    cancelled: 'Cancelled',
+  },
+  adjustment: {
+    draft: 'Draft',
+    pending_approval: 'Waiting for approval',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    discarded: 'Discarded',
+  },
+  count: {
+    draft: 'Draft',
+    counting: 'Counting',
+    submitted: 'Submitted',
+    adjusting: 'Adjustment waiting',
+    closed: 'Closed',
+    cancelled: 'Cancelled',
+  },
+  return: {
+    draft: 'Draft',
+    authorised: 'Authorised',
+    received: 'Received',
+    closed: 'Closed',
+    cancelled: 'Cancelled',
+    dispatched: 'Dispatched',
+    settled: 'Settled',
+  },
+  notice: { submitted: 'Sent', received: 'Received', withdrawn: 'Withdrawn' },
+  acknowledgement: {
+    awaiting: 'Awaiting acknowledgement',
+    acknowledged: 'Acknowledged',
+    cannot_fulfil: 'Cannot fulfil',
+  },
+};
 
 const SUCCESS = new Set([
   'in_stock',
@@ -108,5 +109,7 @@ export function stockStatusTone(status: string): 'success' | 'warning' | 'error'
 }
 
 export function StockStatusBadge({ kind, status }: StockStatusBadgeProps) {
-  return <Badge tone={stockStatusTone(status)}>{STOCK_STATUS_LABELS[kind][status] ?? status}</Badge>;
+  return (
+    <Badge tone={stockStatusTone(status)}>{STOCK_STATUS_LABELS[kind][status] ?? status}</Badge>
+  );
 }
