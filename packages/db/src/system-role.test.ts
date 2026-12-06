@@ -90,7 +90,8 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-describe.sequential('the bos_system role', () => {
+// Cases in one file run one after another (vitest's default), so a changed role never overlaps a check.
+describe('the bos_system role', () => {
 
   it('the grants of bos_system equal the list', async () => {
     const { rows } = await admin.query<{ name: string; can_select: boolean; can_write: boolean }>(
