@@ -250,4 +250,15 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     expect(await mailsTo('riya@acme.test')).toHaveLength(1);
     expect(await rowsOf(invoice)).toHaveLength(1);
   });
+
+  it('must not send while switched off', async () => {
+    await setSetting('outbound.payment_reminders', false);
+    const customer = await h.seedCustomer();
+    await billingContact(customer, 'Off Contact', 'off@switch.test');
+    const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+    await h.actAs(finance);
+    expect(await codeOf(send(invoice))).toBe('reminders_switched_off');
+    expect(await rowsOf(invoice)).toHaveLength(0);
+    expect(await mailsTo('off@switch.test')).toHaveLength(0);
+  });
 });
