@@ -196,4 +196,13 @@ describe('approval.decided', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.payload).toMatchObject({ outcome: 'approved' });
   });
+
+  it('a replay with the same key publishes no second event', async () => {
+    const { requestId } = await submit();
+    const key = randomUUID();
+    const body = { action: 'reject', comment: 'No budget', expectedVersion: 1 } as const;
+    await act(U.acc, requestId, body, key);
+    await act(U.acc, requestId, body, key);
+    expect(await eventsFor(requestId)).toHaveLength(1);
+  });
 });
