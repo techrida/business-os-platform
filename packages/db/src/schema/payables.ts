@@ -28,6 +28,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { approvalRequests } from './approvals.js';
+import { expenseAccounts } from './company-accounts.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
 import { openItems, withholdingCodes } from './ledger.js';
@@ -387,8 +388,8 @@ export const vendorBillLines = appSchema.table(
     receiptLineId: uuid('receipt_line_id'),
     lineNo: integer('line_no').notNull(),
     description: text('description').notNull(),
-    /** No FK: there is no chart of accounts in P4 (AD1). */
-    accountId: uuid('account_id').notNull(),
+    /** An expense account (vendor_bill_lines_account_fk, 0537). Empty only on a stock line (Supply S27). */
+    accountId: uuid('account_id'),
     costCenterId: uuid('cost_center_id'),
     projectId: uuid('project_id'),
     quantity: quantity('quantity').notNull(),
@@ -414,6 +415,15 @@ export const vendorBillLines = appSchema.table(
       name: 'vendor_bill_lines_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
       foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'vendor_bill_lines_account_fk',
+      columns: [t.tenantId, t.organizationId, t.accountId],
+      foreignColumns: [
+        expenseAccounts.tenantId,
+        expenseAccounts.organizationId,
+        expenseAccounts.id,
+      ],
     }),
     foreignKey({
       name: 'vendor_bill_lines_bill_fk',

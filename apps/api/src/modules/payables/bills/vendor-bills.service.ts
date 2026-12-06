@@ -122,7 +122,7 @@ export interface VendorBillLineDto {
   poLineId: string | null;
   receiptLineId: string | null;
   description: string;
-  accountId: string;
+  accountId: string | null;
   quantity: string;
   unitPrice: string;
   netAmount: string;
