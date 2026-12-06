@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { AddressLinesSchema } from './addresses.js';
 import { CountryCodeSchema } from './countries.js';
 import { PanVatNoSchema } from './crm.js';
+import { DocumentVersionDtoSchema, DocumentVersionStatusSchema } from './documents.js';
 import {
   DEFAULT_DATE_FORMAT,
   DEFAULT_NUMBER_SYSTEMS,
@@ -169,6 +170,26 @@ export const CustomerQuotationViewSchema = z.strictObject({
       needs: z.array(EvidenceKindSchema),
     })
     .optional(),
+  /**
+   * C28, on a portal read only: the kinds the entity's evidence policy still needs from the customer (on a Sent
+   * version: beyond the signed quote; on an Accepted version with pending evidence: beyond what was given), and the
+   * documents the customer uploaded with their number and whether staff confirmed them.
+   */
+  evidenceNeeded: z.array(EvidenceKindSchema).optional(),
+  evidenceUploaded: z
+    .array(
+      z.strictObject({
+        kind: EvidenceKindSchema,
+        reference: z.string().nullable(),
+        confirmed: z.boolean(),
+      }),
+    )
+    .optional(),
+  /** C17 fills it: the contract the customer still has to sign for this version. Null until then. */
+  contractToSign: z
+    .strictObject({ id: z.guid(), number: z.string().min(1).max(32) })
+    .nullable()
+    .optional(),
 });
 export type CustomerQuotationView = z.infer<typeof CustomerQuotationViewSchema>;
 
@@ -186,13 +207,52 @@ export const PortalQuotationListItemSchema = z.strictObject({
 export type PortalQuotationListItem = z.infer<typeof PortalQuotationListItemSchema>;
 
 /**
+ * One kind of evidence the customer sends with an acceptance or after it (C28): the files already uploaded to the
+ * version (owner type `evidence`), the document's own number and date. Each file is filed under this kind.
+ */
+export const PortalEvidenceInputSchema = z.strictObject({
+  kind: EvidenceKindSchema,
+  documentIds: z.array(z.guid()).min(1).max(5),
+  reference: z.string().trim().min(1).max(80).optional(),
+  date: isoDate.optional(),
+});
+export type PortalEvidenceInput = z.infer<typeof PortalEvidenceInputSchema>;
+
+/** No kind twice and no file twice across one list. */
+function distinctEvidence(list: readonly PortalEvidenceInput[], ctx: z.RefinementCtx): void {
+  const kinds = new Set<string>();
+  const files = new Set<string>();
+  list.forEach((item, index) => {
+    if (kinds.has(item.kind)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'kind'],
+        message: 'Each kind may appear once.',
+      });
+    }
+    kinds.add(item.kind);
+    for (const id of item.documentIds) {
+      if (files.has(id.toLowerCase())) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index, 'documentIds'],
+          message: 'Each file may appear once.',
+        });
+      }
+      files.add(id.toLowerCase());
+    }
+  });
+}
+
+/**
  * `POST /v1/portal/quotations/:id/accept`. The typed name and the ticked box are the customer's
  * signature; the API records them as evidence of kind `signed_quote`. Strict, so nothing else can
- * ride along.
+ * ride along. C28: `evidence` carries the documents the customer uploaded (optional; the acceptance stands without them).
  */
 export const AcceptQuotationBodySchema = z.strictObject({
   acceptedByName: z.string().trim().min(1).max(200),
   confirm: z.literal(true),
+  evidence: z.array(PortalEvidenceInputSchema).max(3).superRefine(distinctEvidence).default([]),
 });
 export type AcceptQuotationBody = z.infer<typeof AcceptQuotationBodySchema>;
 
@@ -201,6 +261,21 @@ export const RejectQuotationBodySchema = z.strictObject({
   comment: z.string().trim().min(1).max(2000),
 });
 export type RejectQuotationBody = z.infer<typeof RejectQuotationBodySchema>;
+
+/** `POST /v1/portal/quotations/:id/evidence` (C28): a missing document after the acceptance, until staff confirm. */
+export const PortalAddEvidenceBodySchema = z.strictObject({
+  evidence: z.array(PortalEvidenceInputSchema).min(1).max(3).superRefine(distinctEvidence),
+});
+export type PortalAddEvidenceBody = z.infer<typeof PortalAddEvidenceBodySchema>;
+
+/** `GET /v1/portal/quotations/:id/evidence-files/:documentId` (C28): the scan state of an uploaded evidence file. */
+export const PortalEvidenceUploadStatusSchema = z.strictObject({
+  documentId: z.guid(),
+  versionId: z.guid(),
+  status: DocumentVersionStatusSchema,
+  scannedAt: DocumentVersionDtoSchema.shape.scannedAt,
+});
+export type PortalEvidenceUploadStatus = z.infer<typeof PortalEvidenceUploadStatusSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // Milestones: the billing schedule of the customer's sales orders (F1-Q34, D15)

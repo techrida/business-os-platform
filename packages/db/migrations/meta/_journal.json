@@ -1207,6 +1207,13 @@
       "breakpoints": true
     },
     {
+      "idx": 850,
+      "version": "7",
+      "when": 1783000001850,
+      "tag": "0850_record_comments",
+      "breakpoints": true
+    },
+    {
       "idx": 855,
       "version": "7",
       "when": 1783000001855,
@@ -1274,6 +1281,13 @@
       "version": "7",
       "when": 1783000001885,
       "tag": "0885_invoice_holds",
+      "breakpoints": true
+    },
+    {
+      "idx": 890,
+      "version": "7",
+      "when": 1783000001890,
+      "tag": "0890_quotation_evidence_files",
       "breakpoints": true
     },
     {

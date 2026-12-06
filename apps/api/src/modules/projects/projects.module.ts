@@ -11,8 +11,11 @@ import { AuditModule } from '../../platform/audit/audit.module';
 import { AuditService } from '../../platform/audit/audit.service';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
+import { CommentsModule } from '../comments/comments.module';
+import { CommentsService } from '../comments/comments.service';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
+import { ProjectCommentSubject } from './project.comment-subject';
 import { BudgetsController } from './budgets.controller';
 import { BudgetsService } from './budgets.service';
 import { HandoversController } from './handovers.controller';
@@ -24,7 +27,7 @@ import { ProjectsController } from './projects.controller';
 import { ProjectsLifecycleService } from './projects-lifecycle.service';
 
 @Module({
-  imports: [AuditModule, SettingsModule, NotifyModule, ApprovalsModule],
+  imports: [AuditModule, SettingsModule, NotifyModule, ApprovalsModule, CommentsModule],
   controllers: [HandoversController, ProjectsController, BudgetsController],
   providers: [ProjectsCaller, ProjectsLifecycleService, HandoversService, BudgetsService],
   exports: [ProjectsLifecycleService, HandoversService, BudgetsService],
@@ -34,11 +37,13 @@ export class ProjectsModule implements OnModuleInit {
     private readonly approvals: ApprovalsService,
     private readonly audit: AuditService,
     private readonly lifecycle: ProjectsLifecycleService,
+    private readonly comments: CommentsService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
   onModuleInit(): void {
     this.approvals.registerSubject(new ProjectBudgetSubject(this.lifecycle, this.audit));
     this.approvals.registerSubject(new ProjectCancellationSubject(this.lifecycle, this.audit));
+    this.comments.registerSubject(new ProjectCommentSubject());
   }
 }

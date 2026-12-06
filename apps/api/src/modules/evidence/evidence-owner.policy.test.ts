@@ -1,5 +1,5 @@
 // The `evidence` owner policy decides on a loaded record, so these unit tests need no database: which grant each
-// record kind names, when each kind takes evidence, and that nothing outside staff uploads reaches it.
+// record kind names, when each kind takes evidence, and that only a version's own customer uploads from the portal.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/evidence/evidence-owner.policy.test.ts
 import { randomUUID } from 'node:crypto';
 
@@ -17,6 +17,7 @@ const scope = { tenantId: randomUUID(), organizationId: randomUUID() };
 const CONFIRMER = randomUUID();
 const QUOTE_OWNER = randomUUID();
 const ENTERER = randomUUID();
+const PARTY = randomUUID();
 
 const order = (over: Partial<Extract<EvidenceRecord, { kind: 'sales_order' }>> = {}) =>
   ({
@@ -37,6 +38,7 @@ const version = (over: Partial<Extract<EvidenceRecord, { kind: 'quotation_versio
     kind: 'quotation_version',
     status: 'accepted',
     quotationOwnerUserId: QUOTE_OWNER,
+    customerPartyId: PARTY,
     hasConfirmedOrder: false,
     ...over,
   }) as const;
@@ -69,10 +71,11 @@ describe('evidenceAttachable', () => {
     }
   });
 
-  it('takes evidence on an accepted quotation version until its order is confirmed', () => {
+  it('takes evidence on a sent or accepted quotation version until its order is confirmed', () => {
     expect(evidenceAttachable(version())).toBe(true);
+    expect(evidenceAttachable(version({ status: 'sent' }))).toBe(true);
     expect(evidenceAttachable(version({ hasConfirmedOrder: true }))).toBe(false);
-    for (const status of ['draft', 'sent', 'rejected', 'superseded', 'expired']) {
+    for (const status of ['draft', 'rejected', 'superseded', 'expired']) {
       expect(evidenceAttachable(version({ status }))).toBe(false);
     }
   });
@@ -131,10 +134,33 @@ describe('EvidenceOwnerPolicy', () => {
     expect(await policy.canAttach(scope, known)).toBe(true);
   });
 
-  it('is staff only: no job and no portal caller uploads evidence', async () => {
-    expect(await policy.allowsSystemActor()).toBe(false);
-    const asPort: DocumentOwnerPolicy = policy;
-    expect(asPort.allowsCounterparty).toBeUndefined();
+  it('lets only the version’s own customer upload to a sent or accepted version', async () => {
+    const sent = randomUUID();
+    const draft = randomUUID();
+    const records = new Map<string, EvidenceRecord>([
+      [known, version({ customerPartyId: PARTY })],
+      [sent, version({ status: 'sent' })],
+      [draft, version({ status: 'draft' })],
+      [taken, bill('variance')],
+    ]);
+    const versions = new EvidenceOwnerPolicy(
+      (_scope, id) => Promise.resolve(records.get(id)),
+      () => Promise.resolve(false),
+    );
+    const tx = {} as never;
+    const customer = { kind: 'customer' as const, userId: randomUUID(), partyId: PARTY, ...scope };
+    expect(await versions.allowsCounterparty(customer, known, tx)).toBe(true);
+    expect(await versions.allowsCounterparty(customer, sent, tx)).toBe(true);
+    expect(
+      await versions.allowsCounterparty({ ...customer, partyId: randomUUID() }, known, tx),
+    ).toBe(false);
+    expect(await versions.allowsCounterparty({ ...customer, kind: 'vendor' }, known, tx)).toBe(
+      false,
+    );
+    expect(await versions.allowsCounterparty(customer, draft, tx)).toBe(false);
+    expect(await versions.allowsCounterparty(customer, taken, tx)).toBe(false);
+    expect(await versions.allowsSystemActor()).toBe(false);
+    const asPort: DocumentOwnerPolicy = versions;
     // The generic type list: a photographed delivery note is evidence too.
     expect(asPort.allowedMime).toBeUndefined();
     expect(asPort.uploadPermission).toBeUndefined();

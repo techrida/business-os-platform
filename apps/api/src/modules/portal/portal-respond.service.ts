@@ -26,6 +26,7 @@ import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { withTx, type TxScope } from '../../platform/db/tx';
+import { assertEvidenceDocument } from '../../platform/documents/evidence-document';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { parseOr400 } from '../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../customers/customers.types';
@@ -33,7 +34,9 @@ import {
   QUOTATION_OUTCOME_CLOCK,
   QuotationOutcomeService,
 } from '../quotations/outcome/quotation-outcome.service';
+import { insertPortalEvidenceFiles } from '../quotations/outcome/portal-evidence-files';
 import { kathmanduDay } from '../quotations/reference/reference.types';
+import { assertMayUpload, notifyEvidenceUploaded } from './portal-evidence.shared';
 import { assertCustomerCaller, PortalCaller, PortalTxActor } from './portal.caller';
 import { isClosedToCustomer, isPortalVisible, quotationClosed } from './portal.service';
 import {
@@ -57,7 +60,7 @@ type Decision =
 const notFound = () => new NotFoundException({ code: 'not_found', message: 'Quotation not found' });
 
 /** A visible version that can no longer be answered. */
-function notAnswerable(status: PortalVersionHead['status']): ConflictException {
+export function notAnswerable(status: PortalVersionHead['status']): ConflictException {
   return status === 'expired'
     ? new ConflictException({ code: 'quotation_expired', message: 'This quotation has expired' })
     : new ConflictException({
@@ -89,10 +92,9 @@ export class PortalRespondService {
   ): Promise<PortalDecision> {
     const p = this.gate();
     const key = requireIdempotencyKey(idempotencyKey);
-    return this.decide(p, versionId, key, {
-      outcome: 'accepted',
-      body: parseOr400(AcceptQuotationBodySchema, body),
-    });
+    const parsed = parseOr400(AcceptQuotationBodySchema, body);
+    if (parsed.evidence.length > 0) assertMayUpload(p);
+    return this.decide(p, versionId, key, { outcome: 'accepted', body: parsed });
   }
 
   /** `POST /v1/portal/quotations/:id/reject`. A comment is required. */
@@ -129,7 +131,8 @@ export class PortalRespondService {
           command:
             decision.outcome === 'accepted' ? 'portal.quotation.accept' : 'portal.quotation.reject',
           key,
-          body: { id: versionId, ...decision.body },
+          // An acceptance without files hashes as it did before C28, so a retry that spans the release still replays.
+          body: { id: versionId, ...withoutEmptyEvidence(decision.body) },
         },
         async () => {
           const head = await this.store.findHead(tx, p, versionId);
@@ -139,6 +142,13 @@ export class PortalRespondService {
           // Visibility first, so a hidden version answers exactly like an unknown one.
           if (head === undefined || !isPortalVisible(head)) throw notFound();
           if (head.status !== 'sent') throw notAnswerable(head.status);
+          if (decision.outcome === 'accepted') {
+            // C28: each file is a live `evidence` file of this version (422) and not infected (409). A file still
+            // being scanned passes; the portal form waits for clean itself.
+            for (const id of decision.body.evidence.flatMap((e) => e.documentIds)) {
+              await assertEvidenceDocument(tx, scopeOf(p), id, versionId);
+            }
+          }
           const common = {
             versionId,
             quotationId: head.quotationId,
@@ -146,19 +156,40 @@ export class PortalRespondService {
             actorUserId: p.userId,
             decidedOn: kathmanduDay(this.clock()),
           };
-          const acceptance =
-            decision.outcome === 'accepted'
-              ? await this.outcomes.accept(tx, {
-                  ...common,
-                  acceptedByName: decision.body.acceptedByName,
-                  // The typed name and the ticked box are the customer's signature (AcceptQuotationBodySchema).
-                  evidenceKinds: ['signed_quote'],
-                })
-              : await this.outcomes.reject(tx, {
-                  ...common,
-                  comment: decision.body.comment,
-                  rejectionSource: 'customer',
-                });
+          let acceptance;
+          if (decision.outcome === 'accepted') {
+            const evidence = decision.body.evidence;
+            const evidenceDocumentIds = evidence.flatMap((e) => e.documentIds);
+            acceptance = await this.outcomes.accept(tx, {
+              ...common,
+              acceptedByName: decision.body.acceptedByName,
+              // The typed name and the ticked box are the customer's signature (AcceptQuotationBodySchema); each
+              // uploaded kind joins it (C28). Staff still confirm a portal acceptance's evidence.
+              evidenceKinds: [
+                ...new Set(['signed_quote' as const, ...evidence.map((e) => e.kind)]),
+              ],
+              ...(evidenceDocumentIds.length > 0 ? { evidenceDocumentIds } : {}),
+            });
+            if (evidence.length > 0) {
+              await insertPortalEvidenceFiles(tx, scopeOf(p), {
+                versionId,
+                uploadedBy: p.userId,
+                evidence,
+              });
+              await notifyEvidenceUploaded(tx, this.notify, scopeOf(p), {
+                versionId,
+                quotationId: head.quotationId,
+                number: head.number,
+                documentIds: evidenceDocumentIds,
+              });
+            }
+          } else {
+            acceptance = await this.outcomes.reject(tx, {
+              ...common,
+              comment: decision.body.comment,
+              rejectionSource: 'customer',
+            });
+          }
           const response = PortalDecisionSchema.parse({
             id: acceptance.versionId,
             status: acceptance.outcome,
@@ -179,3 +210,10 @@ const scopeOf = (p: Principal): TxScope => ({
   tenantId: p.tenantId,
   organizationId: p.organizationId,
 });
+
+/** The decision body without an empty `evidence` list (the schema defaults it to `[]`). */
+function withoutEmptyEvidence(body: Decision['body']): Record<string, unknown> {
+  if (!('evidence' in body) || body.evidence.length > 0) return body;
+  const { evidence: _none, ...rest } = body;
+  return rest;
+}
