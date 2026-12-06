@@ -14,4 +14,9 @@ describe('termNameFor', () => {
       ),
     ).toEqual({ name: 'Net 15' });
   });
+
+  it('falls back to the live term when there is no snapshot', () => {
+    expect(termNameFor(null, { name: 'Net 30' })).toEqual({ name: 'Net 30' });
+    expect(termNameFor({ bad: 1 }, null)).toBeNull();
+  });
 });
