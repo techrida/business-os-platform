@@ -342,3 +342,13 @@ it('adds a condition to a rule and posts an all group', async () => {
     ],
   });
 });
+
+it('offers no rule for a document type that sends no facts', () => {
+  const html = renderSpec({
+    documentType: 'emergency_review',
+    steps: [{ id: 'm', kind: 'role', role: 'management', reason: 'Review' }],
+    rules: [],
+  });
+  expect(html).toContain('This document type sends no facts, so a rule cannot test anything yet.');
+  expect(html).toMatch(/disabled=""[^>]*>Add rule</);
+});
