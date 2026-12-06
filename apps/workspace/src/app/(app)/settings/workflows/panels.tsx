@@ -230,6 +230,16 @@ export function AddMemberForm({
 }) {
   const [state, formAction, pending] = useActionState(addMemberAction, IDLE);
   const saved = useSuccessCount(state);
+  // Controlled, so the form reset React runs after a refused add keeps the dates: an empty window means no limit,
+  // and a second click on a wiped form would add the member without one. Cleared after each success.
+  const [validFrom, setValidFrom] = useState('');
+  const [validTo, setValidTo] = useState('');
+  const [clearedAt, setClearedAt] = useState(saved);
+  if (clearedAt !== saved) {
+    setClearedAt(saved);
+    setValidFrom('');
+    setValidTo('');
+  }
   return (
     <form noValidate action={formAction} className={styles.form}>
       <input type="hidden" name="groupId" value={groupId} />
@@ -250,10 +260,19 @@ export function AddMemberForm({
       </div>
       <div className={styles.formRow}>
         <Field label="Member from" optional>
-          {(control) => <DateTimePicker {...control} name="validFrom" key={'from-' + saved} />}
+          {(control) => (
+            <DateTimePicker
+              {...control}
+              name="validFrom"
+              value={validFrom}
+              onChange={setValidFrom}
+            />
+          )}
         </Field>
         <Field label="Member until" optional>
-          {(control) => <DateTimePicker {...control} name="validTo" key={'until-' + saved} />}
+          {(control) => (
+            <DateTimePicker {...control} name="validTo" value={validTo} onChange={setValidTo} />
+          )}
         </Field>
       </div>
       <p className={styles.hint}>
