@@ -413,7 +413,136 @@ export class LedgerService {
     event: PostingEventV2,
     options: PeriodGuardOptions = {},
   ): Promise<{ event: PostingEventRow; created: boolean; accountingDate: string }> {
-    throw new Error('not implemented');
+    const parsed = PostingEventV2Schema.safeParse(event);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues
+          .map((i) => (i.path.length > 0 ? `${i.path.join('.')}: ${i.message}` : i.message))
+          .join('; '),
+      );
+    }
+    const input = parsed.data;
+    assertRegisteredPosting(input);
+    assertPostingFx(input);
+
+    const stored = async (): Promise<PostingEventRow | undefined> => {
+      const [row] = await tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, scope.tenantId),
+            eq(postingEvents.organizationId, scope.organizationId),
+            eq(postingEvents.sourceType, input.sourceType),
+            eq(postingEvents.sourceId, input.sourceId),
+            eq(postingEvents.event, input.eventType),
+          ),
+        );
+      return row;
+    };
+    const replayed = await stored();
+    if (replayed) {
+      return {
+        event: replayed,
+        created: false,
+        accountingDate: replayed.accountingDate ?? input.accountingDate,
+      };
+    }
+
+    let reversesEventId: string | null = null;
+    if (input.reverses) {
+      const { reverses } = input;
+      const [original] = await tx
+        .select({ id: postingEvents.id })
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, scope.tenantId),
+            eq(postingEvents.organizationId, scope.organizationId),
+            eq(postingEvents.sourceType, reverses.sourceType),
+            eq(postingEvents.sourceId, reverses.sourceId),
+            eq(postingEvents.event, reverses.eventType),
+          ),
+        );
+      if (!original) {
+        throw new LedgerError('posting_original_missing', 'the event to reverse was not found', {
+          eventType: reverses.eventType,
+          sourceId: reverses.sourceId,
+        });
+      }
+      const [reversal] = await tx
+        .select({ id: postingEvents.id })
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, scope.tenantId),
+            eq(postingEvents.organizationId, scope.organizationId),
+            eq(postingEvents.reversesEventId, original.id),
+          ),
+        )
+        .limit(1);
+      if (reversal) {
+        throw new LedgerError('posting_already_reversed', 'this event is already reversed', {
+          originalEventId: original.id,
+        });
+      }
+      reversesEventId = original.id;
+    }
+
+    const decision = await this.periods.resolve(tx, scope, actor, input.accountingDate, options);
+
+    let inserted: PostingEventRow | undefined;
+    try {
+      [inserted] = await tx
+        .insert(postingEvents)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          sourceType: input.sourceType,
+          sourceId: input.sourceId,
+          event: input.eventType,
+          payload: input,
+          createdBy: createdBy(actor),
+          schemaVersion: 2,
+          accountingDate: decision.accountingDate,
+          reversesEventId,
+        })
+        .onConflictDoNothing({
+          target: [
+            postingEvents.tenantId,
+            postingEvents.organizationId,
+            postingEvents.sourceType,
+            postingEvents.sourceId,
+            postingEvents.event,
+          ],
+        })
+        .returning();
+    } catch (error) {
+      const pg = (error as { cause?: { code?: string; constraint?: string } }).cause;
+      if (
+        reversesEventId !== null &&
+        pg?.code === '23505' &&
+        pg.constraint === 'posting_events_tenant_reverses_unique'
+      ) {
+        throw new LedgerError('posting_already_reversed', 'this event is already reversed', {
+          originalEventId: reversesEventId,
+        });
+      }
+      throw error;
+    }
+    if (inserted) {
+      return { event: inserted, created: true, accountingDate: decision.accountingDate };
+    }
+
+    const existing = await stored();
+    if (!existing) {
+      throw new Error(`posting event ${input.eventType} conflicted but cannot be read`);
+    }
+    return {
+      event: existing,
+      created: false,
+      accountingDate: existing.accountingDate ?? decision.accountingDate,
+    };
   }
 
   /** Open amount (decimal string) of each id found in this entity. An unknown id is absent, never 0. */
