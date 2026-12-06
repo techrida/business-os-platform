@@ -155,13 +155,7 @@ export function ContactForm({
         errors={state.errors}
         // Editing: only the main contact's own box is locked; another contact's tick moves the main mark.
         primaryLock={
-          contact === undefined
-            ? hasPrimary
-              ? 'taken'
-              : null
-            : contact.isPrimary
-              ? 'keep'
-              : null
+          contact === undefined ? (hasPrimary ? 'taken' : null) : contact.isPrimary ? 'keep' : null
         }
         requireEmail={requireEmail}
         hidePrimary={hidePrimary}

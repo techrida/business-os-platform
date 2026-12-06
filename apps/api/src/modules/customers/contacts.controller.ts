@@ -8,16 +8,7 @@ import {
   type ContactDto,
   type RemindersOptOutDto,
 } from '@bos/contracts';
-import {
-  Body,
-  Controller,
-  HttpCode,
-  Param,
-  ParseUUIDPipe,
-  Patch,
-  Post,
-  Put,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
 
 import { AnyAuthenticated, Can } from '../../platform/authz/decorators';
 import { parseOr400 } from '../approvals/approvals.controller';

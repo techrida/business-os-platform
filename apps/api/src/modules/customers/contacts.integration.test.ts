@@ -201,13 +201,17 @@ async function customerWithTwo() {
 }
 
 const patchContact = (customerId: string, contactId: string, body: unknown) =>
-  request(baseUrl).patch(`/v1/customers/${customerId}/contacts/${contactId}`).send(body as object);
+  request(baseUrl)
+    .patch(`/v1/customers/${customerId}/contacts/${contactId}`)
+    .send(body as object);
 const removeContact = (customerId: string, contactId: string, body: unknown) =>
   request(baseUrl)
     .post(`/v1/customers/${customerId}/contacts/${contactId}/remove`)
     .send(body as object);
 const putOptOut = (customerId: string, body: unknown) =>
-  request(baseUrl).put(`/v1/customers/${customerId}/reminders-opt-out`).send(body as object);
+  request(baseUrl)
+    .put(`/v1/customers/${customerId}/reminders-opt-out`)
+    .send(body as object);
 
 async function auditActions(entityId: string): Promise<string[]> {
   const { rows } = await ownerPool.query<{ action: string }>(

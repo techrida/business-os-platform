@@ -83,9 +83,9 @@ describe('lead intake (C31)', () => {
       source_key: 'web-123',
     });
     expect(lead.number).toMatch(/^LD-/);
-    expect(
-      (await h.auditOf(first.leadId)).filter((e) => e.action === 'lead.intake'),
-    ).toHaveLength(1);
+    expect((await h.auditOf(first.leadId)).filter((e) => e.action === 'lead.intake')).toHaveLength(
+      1,
+    );
 
     const count = await leadCount();
     expect(await intake(body)).toEqual({ leadId: first.leadId, created: false });
