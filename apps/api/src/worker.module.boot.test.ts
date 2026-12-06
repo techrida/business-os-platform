@@ -7,11 +7,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
 import {
   PeopleDailyProcessor,
   PeopleDailyScheduler,
 } from './modules/employees/people-daily.processor';
+import {
+  PeopleRetentionProcessor,
+  PeopleRetentionScheduler,
+} from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
 import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
@@ -257,5 +262,17 @@ describe('WorkerModule boot (DI graph)', () => {
         workerModule,
       );
     }
+  });
+
+  it('resolves the people.retention processor and scheduler', () => {
+    expect(moduleRef.get(PeopleRetentionProcessor, { strict: false })).toBeInstanceOf(
+      PeopleRetentionProcessor,
+    );
+    expect(moduleRef.get(PeopleRetentionScheduler, { strict: false })).toBeInstanceOf(
+      PeopleRetentionScheduler,
+    );
+    expect(moduleRef.get(EmployeeFileRetentionHandler, { strict: false })).toBeInstanceOf(
+      EmployeeFileRetentionHandler,
+    );
   });
 });
