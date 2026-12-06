@@ -18,6 +18,7 @@ import { Button } from './button';
 import { Icon } from './icon';
 import { SendInterrupted, sendFile, type SendingFile } from './send-file';
 import { useDocumentScan } from './use-document-scan';
+import { useScannerWarm } from './use-scanner-warm';
 import styles from './evidence-upload.module.css';
 
 const ACCEPT = ALLOWED_MIME.join(',');
@@ -99,6 +100,7 @@ export function EvidenceUpload({
   disabled = false,
   className,
 }: EvidenceUploadProps) {
+  useScannerWarm();
   const ids = useId();
   const titleId = `${ids}-title`;
   const hintId = `${ids}-hint`;
