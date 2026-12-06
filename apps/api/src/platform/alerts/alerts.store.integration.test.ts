@@ -34,4 +34,11 @@ describe('AlertsStore against a real Valkey', () => {
     expect(await store.claimOccurrence(a, 'k')).toBe(false);
     expect(await store.claimOccurrence(b, 'k')).toBe(true);
   });
+
+  it('a released occurrence can be claimed again', async () => {
+    const a = randomUUID();
+    expect(await store.claimOccurrence(a, 'retry')).toBe(true);
+    await store.releaseOccurrence(a, 'retry');
+    expect(await store.claimOccurrence(a, 'retry')).toBe(true);
+  });
 });
