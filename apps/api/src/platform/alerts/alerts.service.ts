@@ -2,9 +2,7 @@
 // from BOS_ALERTS_DISCORD_WEBHOOK_URL, R-65), claims the occurrence so it is sent once, and posts it to Discord.
 // Callers in other units call raise inside their own flow, so it never throws.
 import { ALERT_RULES, type AlertRule } from '@bos/contracts';
-import { organizations } from '@bos/db';
 import { Injectable, Logger } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
 
 import { CoreConfig } from '../config/config';
 import { FieldCipher } from '../crypto/field-cipher';
@@ -12,7 +10,8 @@ import { TenantRunner } from '../db/tenant-run';
 import { READ_ONLY, systemActor, type TxScope } from '../db/tx';
 import { OutboundUrlRefusedError } from '../net/outbound-url.guard';
 import { readSettingAt } from '../settings/tenant-wide-settings';
-import { ALERT_MESSAGE_MAX, ALERTS_JOB_PREFIX, alertsBotName } from './alerts.constants';
+import { readAlertsIdentity } from './alerts-identity';
+import { ALERT_MESSAGE_MAX, ALERTS_JOB_PREFIX } from './alerts.constants';
 import { AlertsMetrics } from './alerts.metrics';
 import { AlertsStore } from './alerts.store';
 import { DiscordSender, DiscordSendError } from './discord.sender';
@@ -52,30 +51,16 @@ export class AlertsService {
       }
       const actor = systemActor(ALERTS_JOB_PREFIX, alert.correlationId);
       // One read-only transaction, and no network call inside it.
-      const { muted, sealed, storedBotName, organizationName } = await this.tenants.runInTenant(
+      const { muted, sealed, identity } = await this.tenants.runInTenant(
         scope,
         actor,
         async (tx) => ({
           muted: (await readSettingAt(tx, scope, 'alerts.muted_rules')).value,
           sealed: (await readSettingAt(tx, scope, 'alerts.discord_webhook')).value,
-          storedBotName: (await readSettingAt(tx, scope, 'alerts.bot_name')).value,
-          organizationName:
-            (
-              await tx
-                .select({ name: organizations.name })
-                .from(organizations)
-                .where(
-                  and(
-                    eq(organizations.tenantId, scope.tenantId),
-                    eq(organizations.isDefault, true),
-                  ),
-                )
-                .limit(1)
-            )[0]?.name ?? '',
+          identity: await readAlertsIdentity(tx, scope, this.config.WORKSPACE_PUBLIC_URL),
         }),
         READ_ONLY,
       );
-      const botName = alertsBotName(storedBotName, organizationName);
       if (muted.includes(alert.rule)) return { sent: false };
 
       // R-65: a stored webhook always wins over the environment variable.
@@ -113,7 +98,11 @@ export class AlertsService {
         `[${alert.rule}] ${alert.message.slice(0, ALERT_MESSAGE_MAX)}` +
         (alert.correlationId === undefined ? '' : ` (ref ${alert.correlationId})`);
       try {
-        await this.sender.send(url, { username: botName, content });
+        await this.sender.send(url, {
+          username: identity.username,
+          content,
+          ...(identity.avatarUrl === null ? {} : { avatarUrl: identity.avatarUrl }),
+        });
       } catch (error) {
         // Give the occurrence back, so the next tick tries again.
         await this.store.releaseOccurrence(scope.tenantId, alert.dedupeKey).catch(() => undefined);
