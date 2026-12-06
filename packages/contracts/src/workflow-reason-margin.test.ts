@@ -14,15 +14,26 @@ const rule = {
 
 describe('WorkflowWriteSpecSchema reason templates (R-81.2)', () => {
   it.each([
-    ['a base step reason', { steps: [{ ...step, reason: 'Margin {marginPct}%' }], rules: [rule] }, ['steps', 0, 'reason']],
-    ['a rule reason', { steps: [step], rules: [{ ...rule, reason: 'Known: {marginKnown}' }] }, ['rules', 0, 'reason']],
+    [
+      'a base step reason',
+      { steps: [{ ...step, reason: 'Margin {marginPct}%' }], rules: [rule] },
+      ['steps', 0, 'reason'],
+    ],
+    [
+      'a rule reason',
+      { steps: [step], rules: [{ ...rule, reason: 'Known: {marginKnown}' }] },
+      ['rules', 0, 'reason'],
+    ],
     [
       "a rule step's reason",
       { steps: [step], rules: [{ ...rule, add: { ...rule.add, reason: 'NPR {marginPct}' } }] },
       ['rules', 0, 'add', 'reason'],
     ],
-  ])("refuses a reason that names the margin in %s", (_name, body, path) => {
-    const parsed = WorkflowWriteSpecSchema.safeParse({ documentType: 'quotation_version', ...body });
+  ])('refuses a reason that names the margin in %s', (_name, body, path) => {
+    const parsed = WorkflowWriteSpecSchema.safeParse({
+      documentType: 'quotation_version',
+      ...body,
+    });
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues).toEqual([
       expect.objectContaining({ path, message: "This reason can't show the margin." }),

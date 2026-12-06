@@ -18,7 +18,8 @@ const TAX = APPROVAL_FACTS['tax_invoice'] ?? [];
 const TIMESHEET = APPROVAL_FACTS['timesheet_entry'] ?? [];
 
 const currencySentence = 'the fact "currency" is not in the fact list of this document type';
-const GUARD = 'Margin (%) can be missing. Add "Margin is known" equals Yes before it in the same "all of these" group.';
+const GUARD =
+  'Margin (%) can be missing. Add "Margin is known" equals Yes before it in the same "all of these" group.';
 const PATH = ['rules', 0, 'when'];
 
 describe('conditionFits', () => {
@@ -39,7 +40,12 @@ describe('conditionFits', () => {
     ['a choice list', { field: 'band', op: 'in', value: ['management', 'founder'] }, BILL, null],
     ['one choice', { field: 'band', op: 'eq', value: 'founder' }, BILL, null],
     ['a yes-or-no fact with neq', { field: 'fromSchedule', op: 'neq', value: false }, TAX, null],
-    ['a fact the list lacks', { field: 'currency', op: 'eq', value: 'USD' }, MEMO, currencySentence],
+    [
+      'a fact the list lacks',
+      { field: 'currency', op: 'eq', value: 'USD' },
+      MEMO,
+      currencySentence,
+    ],
     [
       'a yes-or-no fact compared with text',
       { field: 'fromSchedule', op: 'eq', value: 'false' },
@@ -112,7 +118,9 @@ describe('normalizeCondition', () => {
         flag,
       ],
     });
-    expect(normalizeCondition({ field: 'effectiveDiscountPct', op: 'gt', value: 12 }, QUOTE)).toEqual({
+    expect(
+      normalizeCondition({ field: 'effectiveDiscountPct', op: 'gt', value: 12 }, QUOTE),
+    ).toEqual({
       field: 'effectiveDiscountPct',
       op: 'gt',
       value: 12,
@@ -122,14 +130,29 @@ describe('normalizeCondition', () => {
 
 describe('changeLeafOp', () => {
   it.each<[ConditionLeaf, ConditionLeaf['op'], ConditionLeaf]>([
-    [{ field: 'band', op: 'eq', value: 'founder' }, 'in', { field: 'band', op: 'in', value: ['founder'] }],
+    [
+      { field: 'band', op: 'eq', value: 'founder' },
+      'in',
+      { field: 'band', op: 'in', value: ['founder'] },
+    ],
     [{ field: 'band', op: 'eq', value: '' }, 'in', { field: 'band', op: 'in', value: [] }],
-    [{ field: 'band', op: 'in', value: ['none', 'founder'] }, 'eq', { field: 'band', op: 'eq', value: 'none' }],
+    [
+      { field: 'band', op: 'in', value: ['none', 'founder'] },
+      'eq',
+      { field: 'band', op: 'eq', value: 'none' },
+    ],
     [{ field: 'band', op: 'in', value: [] }, 'neq', { field: 'band', op: 'neq', value: '' }],
-    [{ field: 'amountNpr', op: 'gt', value: '5' }, 'lte', { field: 'amountNpr', op: 'lte', value: '5' }],
-  ])('changeLeafOp moves the value between one value and a list (%j to %s)', (leaf, op, expected) => {
-    expect(changeLeafOp(leaf, op)).toEqual(expected);
-  });
+    [
+      { field: 'amountNpr', op: 'gt', value: '5' },
+      'lte',
+      { field: 'amountNpr', op: 'lte', value: '5' },
+    ],
+  ])(
+    'changeLeafOp moves the value between one value and a list (%j to %s)',
+    (leaf, op, expected) => {
+      expect(changeLeafOp(leaf, op)).toEqual(expected);
+    },
+  );
 });
 
 describe('newLeaf and defaultLeaf', () => {
@@ -139,10 +162,22 @@ describe('newLeaf and defaultLeaf', () => {
     expect(newLeaf([])).toBeNull();
     expect(newLeaf([{ key: 'pm', label: 'PM', kind: 'user' }])).toBeNull();
     for (const kind of ['money', 'number', 'percent'] as const) {
-      expect(defaultLeaf({ key: 'x', label: 'X', kind })).toEqual({ field: 'x', op: 'gt', value: '' });
+      expect(defaultLeaf({ key: 'x', label: 'X', kind })).toEqual({
+        field: 'x',
+        op: 'gt',
+        value: '',
+      });
     }
-    expect(defaultLeaf({ key: 'x', label: 'X', kind: 'boolean' })).toEqual({ field: 'x', op: 'eq', value: true });
-    expect(defaultLeaf({ key: 'x', label: 'X', kind: 'text' })).toEqual({ field: 'x', op: 'eq', value: '' });
+    expect(defaultLeaf({ key: 'x', label: 'X', kind: 'boolean' })).toEqual({
+      field: 'x',
+      op: 'eq',
+      value: true,
+    });
+    expect(defaultLeaf({ key: 'x', label: 'X', kind: 'text' })).toEqual({
+      field: 'x',
+      op: 'eq',
+      value: '',
+    });
     expect(
       defaultLeaf({ key: 'x', label: 'X', kind: 'choice', options: [{ value: 'a', label: 'A' }] }),
     ).toEqual({ field: 'x', op: 'eq', value: 'a' });
@@ -151,7 +186,9 @@ describe('newLeaf and defaultLeaf', () => {
 });
 
 describe('conditionValueIssues', () => {
-  it.each<[string, Condition, readonly ApprovalFact[], { path: (string | number)[]; message: string }[]]>([
+  it.each<
+    [string, Condition, readonly ApprovalFact[], { path: (string | number)[]; message: string }[]]
+  >([
     [
       'a money value with three decimals',
       { field: 'discountAmountNpr', op: 'gt', value: '1.005' },
@@ -182,9 +219,12 @@ describe('conditionValueIssues', () => {
       [{ path: [...PATH, 'any', 1, 'value'], message: 'Choose a value.' }],
     ],
     ['a valid amount', { field: 'amountNpr', op: 'gt', value: '100' }, MEMO, []],
-  ])('the checks before saving name each empty or wrong value (%s)', (_, condition, facts, expected) => {
-    expect(conditionValueIssues(condition, facts, PATH)).toEqual(expected);
-  });
+  ])(
+    'the checks before saving name each empty or wrong value (%s)',
+    (_, condition, facts, expected) => {
+      expect(conditionValueIssues(condition, facts, PATH)).toEqual(expected);
+    },
+  );
 });
 
 describe('the margin guard', () => {
@@ -195,9 +235,12 @@ describe('the margin guard', () => {
     ['alone', margin, [[...PATH, 'field']]],
     ['before "Margin is known"', { all: [margin, known] }, [[...PATH, 'all', 0, 'field']]],
     ['in an any group', { any: [known, margin] }, [[...PATH, 'any', 1, 'field']]],
-  ])('a test of the margin must follow "Margin is known" in an all group (%s)', (_, condition, paths) => {
-    expect(conditionValueIssues(condition, QUOTE, PATH)).toEqual(
-      paths.map((path) => ({ path, message: GUARD })),
-    );
-  });
+  ])(
+    'a test of the margin must follow "Margin is known" in an all group (%s)',
+    (_, condition, paths) => {
+      expect(conditionValueIssues(condition, QUOTE, PATH)).toEqual(
+        paths.map((path) => ({ path, message: GUARD })),
+      );
+    },
+  );
 });

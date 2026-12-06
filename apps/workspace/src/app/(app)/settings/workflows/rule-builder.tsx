@@ -57,7 +57,8 @@ export function RuleBuilder({
 /** A new condition row. The editor shows the builder only when the document type has a fact to test. */
 function freshLeaf(facts: readonly ApprovalFact[]): ConditionLeaf {
   const leaf = newLeaf(facts);
-  if (leaf === null) throw new Error('The rule builder needs at least one fact a condition can test');
+  if (leaf === null)
+    throw new Error('The rule builder needs at least one fact a condition can test');
   return leaf;
 }
 
@@ -177,7 +178,8 @@ function LeafRow({
 }): ReactElement {
   const valuesId = useId();
   const fact = facts.find((f) => f.key === leaf.field);
-  if (fact === undefined) throw new Error(`The fact "${leaf.field}" is not in the rule builder's list`);
+  if (fact === undefined)
+    throw new Error(`The fact "${leaf.field}" is not in the rule builder's list`);
   const values = Array.isArray(leaf.value) ? leaf.value : [];
   const options = fact.options ?? [];
 
@@ -328,7 +330,9 @@ function LeafRow({
           >
             {OPS_BY_KIND[fact.kind].map((op) => (
               <option key={op} value={op}>
-                {fact.kind === 'boolean' ? BOOLEAN_OP_LABEL[op as 'eq' | 'neq'] : CONDITION_OP_LABEL[op]}
+                {fact.kind === 'boolean'
+                  ? BOOLEAN_OP_LABEL[op as 'eq' | 'neq']
+                  : CONDITION_OP_LABEL[op]}
               </option>
             ))}
           </Select>

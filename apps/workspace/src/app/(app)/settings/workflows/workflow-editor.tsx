@@ -170,9 +170,7 @@ export function WorkflowEditor({
 }) {
   const viewLabelId = useId();
   const [state, formAction, pending] = useActionState(action, IDLE);
-  const [initial] = useState(() =>
-    initialState(initialSpec, documentType, slaDefaults, facts),
-  );
+  const [initial] = useState(() => initialState(initialSpec, documentType, slaDefaults, facts));
   const [view, setView] = useState<'form' | 'json'>(initial.mode);
   const [form, setForm] = useState<SpecForm>(initial.form);
   const docFacts = facts[form.documentType] ?? [];
@@ -728,7 +726,11 @@ export function WorkflowEditor({
                               onClick={() => {
                                 const leaf = newLeaf(docFacts);
                                 if (leaf !== null) {
-                                  updateRule(i, { when: leaf, advancedWhen: null, advancedReason: '' });
+                                  updateRule(i, {
+                                    when: leaf,
+                                    advancedWhen: null,
+                                    advancedReason: '',
+                                  });
                                 }
                               }}
                             >

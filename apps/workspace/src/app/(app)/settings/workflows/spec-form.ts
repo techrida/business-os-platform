@@ -236,7 +236,13 @@ function stepFromForm(s: StepForm): Record<string, unknown> {
       : { id, kind: s.kind, fallbackRole: s.target.trim(), reason };
   }
   if (s.kind === 'fact_user') {
-    return { id, kind: s.kind, fact: (s.fact ?? '').trim(), fallbackRoles: s.fallbackRoles ?? [], reason };
+    return {
+      id,
+      kind: s.kind,
+      fact: (s.fact ?? '').trim(),
+      fallbackRoles: s.fallbackRoles ?? [],
+      reason,
+    };
   }
   return { id, kind: s.kind, [s.kind]: s.target.trim(), reason };
 }

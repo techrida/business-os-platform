@@ -2,7 +2,8 @@
 // A unit that adds an approvable document type, or a fact to one, adds its rows here in its own PR.
 import { z } from 'zod';
 
-export type ApprovalFactKind = 'money' | 'number' | 'percent' | 'boolean' | 'text' | 'choice' | 'user';
+export type ApprovalFactKind =
+  'money' | 'number' | 'percent' | 'boolean' | 'text' | 'choice' | 'user';
 
 export interface ApprovalFact {
   /** The key a workflow condition names in its `field` property (packages/contracts/src/approvals.ts:15-18). */
@@ -46,7 +47,11 @@ const RAISED_BY_FOUNDER: ApprovalFact = {
   label: 'Raised by the Founder',
   kind: 'boolean',
 };
-const EMERGENCY: ApprovalFact = { key: 'isEmergency', label: 'Emergency purchase', kind: 'boolean' };
+const EMERGENCY: ApprovalFact = {
+  key: 'isEmergency',
+  label: 'Emergency purchase',
+  kind: 'boolean',
+};
 const INVOICE_FACTS: readonly ApprovalFact[] = [
   AMOUNT_NPR,
   { key: 'fromSchedule', label: 'From an approved billing schedule', kind: 'boolean' },
@@ -91,7 +96,10 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
   tax_invoice: INVOICE_FACTS,
   credit_note: INVOICE_FACTS,
   debit_note: INVOICE_FACTS,
-  purchase_request: [{ key: 'amountNpr', label: 'Estimated amount (NPR)', kind: 'money' }, EMERGENCY],
+  purchase_request: [
+    { key: 'amountNpr', label: 'Estimated amount (NPR)', kind: 'money' },
+    EMERGENCY,
+  ],
   pr_commitment: [AMOUNT_NPR, RAISED_BY_FOUNDER, EMERGENCY],
   po_amendment: [
     { key: 'amountNpr', label: 'Amended total (NPR)', kind: 'money' },

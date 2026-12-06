@@ -14,7 +14,9 @@ const MEMO = APPROVAL_FACTS['test_memo'] ?? [];
 const leaf: Condition = { field: 'amountNpr', op: 'gt', value: '100' };
 
 const render = (facts: readonly ApprovalFact[], value: Condition) =>
-  renderToStaticMarkup(<RuleBuilder documentType="t" facts={facts} value={value} onChange={() => {}} />);
+  renderToStaticMarkup(
+    <RuleBuilder documentType="t" facts={facts} value={value} onChange={() => {}} />,
+  );
 
 function Harness({
   start,
@@ -105,7 +107,9 @@ describe('RuleBuilder', () => {
     const founder = [...mounted.container.querySelectorAll('label')].find(
       (l) => l.textContent?.trim() === 'Founder',
     );
-    await click(founder?.querySelector('[role="checkbox"], input[type="checkbox"], button') ?? null);
+    await click(
+      founder?.querySelector('[role="checkbox"], input[type="checkbox"], button') ?? null,
+    );
     expect(spy).toHaveBeenLastCalledWith({ field: 'band', op: 'in', value: ['management'] });
   });
 });

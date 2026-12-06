@@ -85,7 +85,8 @@ export function conditionFits(condition: Condition, facts: readonly ApprovalFact
   }
   const { field, op, value } = condition;
   const fact = facts.find((f) => f.key === field);
-  if (fact === undefined) return `the fact "${field}" is not in the fact list of this document type`;
+  if (fact === undefined)
+    return `the fact "${field}" is not in the fact list of this document type`;
   if (fact.kind === 'user') {
     return `the fact "${field}" names a person, which a condition cannot test in the builder`;
   }
@@ -113,7 +114,10 @@ export function conditionFits(condition: Condition, facts: readonly ApprovalFact
 }
 
 /** Money values as plain decimal text (as the old threshold row read them); everything else as it is. */
-export function normalizeCondition(condition: Condition, facts: readonly ApprovalFact[]): Condition {
+export function normalizeCondition(
+  condition: Condition,
+  facts: readonly ApprovalFact[],
+): Condition {
   if ('all' in condition) return { all: condition.all.map((c) => normalizeCondition(c, facts)) };
   if ('any' in condition) return { any: condition.any.map((c) => normalizeCondition(c, facts)) };
   const fact = facts.find((f) => f.key === condition.field);

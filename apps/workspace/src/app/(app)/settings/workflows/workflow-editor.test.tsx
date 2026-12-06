@@ -312,16 +312,21 @@ it('opens the timesheet route with its person step and fallback roles in the for
     rules: [],
   });
   expect(html).not.toContain('JSON (advanced)');
-  expect(html).toContain('<option value="fact_user" selected="">A person named on the request</option>');
-  expect(html).toContain('<option value="projectManagerUserId" selected="">Project manager</option>');
+  expect(html).toContain(
+    '<option value="fact_user" selected="">A person named on the request</option>',
+  );
+  expect(html).toContain(
+    '<option value="projectManagerUserId" selected="">Project manager</option>',
+  );
   expect(html).toContain('Fallback role 2');
 });
 
 it('adds a condition to a rule and posts an all group', async () => {
   const { container, posted } = await mountEditor(amountRoute);
   await click(
-    [...container.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Add condition')) ??
-      null,
+    [...container.querySelectorAll('button')].find((b) =>
+      b.textContent?.startsWith('Add condition'),
+    ) ?? null,
   );
   const label = [...container.querySelectorAll('label')].filter(
     (l) => l.textContent?.trim() === 'Amount',

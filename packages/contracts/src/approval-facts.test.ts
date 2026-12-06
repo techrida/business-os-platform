@@ -9,10 +9,13 @@ import { BUDGET_KINDS } from './projects/budgets.js';
 import { CHANGE_REQUEST_PRICING } from './projects/change-requests.js';
 
 describe('APPROVAL_FACTS', () => {
-  it.each(Object.entries(APPROVAL_FACTS))('keys are unique within each document type (%s)', (_, list) => {
-    const keys = list.map((f) => f.key);
-    expect(new Set(keys).size).toBe(keys.length);
-  });
+  it.each(Object.entries(APPROVAL_FACTS))(
+    'keys are unique within each document type (%s)',
+    (_, list) => {
+      const keys = list.map((f) => f.key);
+      expect(new Set(keys).size).toBe(keys.length);
+    },
+  );
 
   it('a choice fact has options and no other fact has them', () => {
     for (const list of Object.values(APPROVAL_FACTS)) {

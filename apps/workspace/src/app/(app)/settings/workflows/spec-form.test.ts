@@ -114,7 +114,11 @@ describe('specToForm and formToSpec', () => {
     });
     const converted = specToForm(spec);
     if (!converted.ok) throw new Error('should convert');
-    expect(converted.form.rules[0]!.when).toEqual({ field: 'amountNpr', op: 'gt', value: '100000' });
+    expect(converted.form.rules[0]!.when).toEqual({
+      field: 'amountNpr',
+      op: 'gt',
+      value: '100000',
+    });
     expect(formToSpec(converted.form)).toMatchObject({
       ok: true,
       spec: { rules: [{ when: { value: '100000' } }] },
@@ -148,7 +152,9 @@ describe('specToForm and formToSpec', () => {
     expect(converted.ok).toBe(true);
     if (!converted.ok) return;
     const currency = 'the fact "currency" is not in the fact list of this document type';
-    expect(converted.form.rules[0]!.advancedWhen).toBe(JSON.stringify(nested.rules[0]!.when, null, 2));
+    expect(converted.form.rules[0]!.advancedWhen).toBe(
+      JSON.stringify(nested.rules[0]!.when, null, 2),
+    );
     expect(converted.form.rules[0]!.advancedReason).toBe(currency);
     expect(converted.form.rules[1]!.advancedReason).toBe(currency);
     expect(formToSpec(converted.form)).toEqual({ ok: true, spec: nested });
