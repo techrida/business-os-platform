@@ -178,7 +178,12 @@ export const DEFAULT_TEMPLATE_SIGNATURE_BLOCK: TemplateSignatureBlock = {
 export const BUILT_IN_QUOTATION_TEMPLATE_ID = '00000000-0000-4000-8000-000000000c11';
 
 export function builtInQuotationTemplate(layout: DocumentLayout, takenAt: string): TemplateSnapshot {
-  void layout;
-  void takenAt;
-  throw new Error('not implemented');
+  return {
+    templateId: BUILT_IN_QUOTATION_TEMPLATE_ID,
+    name: 'Standard quotation',
+    layout,
+    blocks: [...DEFAULT_QUOTATION_TEMPLATE_BLOCKS],
+    signatureBlock: DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+    takenAt,
+  };
 }

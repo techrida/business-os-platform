@@ -126,20 +126,24 @@ export const MERGE_TOKEN = /\{\{([^{}]*)\}\}/g;
 
 /** The keys `text` names that a template of `documentType` may not use, once each, in order of first appearance. */
 export function unknownMergeFields(text: string, documentType: DocumentTemplateType): string[] {
-  void text;
-  void documentType;
-  throw new Error('not implemented');
+  const allowed = new Set(MERGE_FIELDS[documentType]);
+  const unknown = new Set<string>();
+  for (const match of text.matchAll(MERGE_TOKEN)) {
+    const key = (match[1] ?? '').trim();
+    if (!allowed.has(key)) unknown.add(key);
+  }
+  return [...unknown];
 }
 
 /** `text` with each merge token replaced by its value ('' when it has none). The renderer escapes the result. */
 export function renderMerge(text: string, values: MergeValues): string {
-  void text;
-  void values;
-  throw new Error('not implemented');
+  return text.replace(MERGE_TOKEN, (_token, key: string) => values[key.trim()] ?? '');
 }
 
 /** The fields a template of `documentType` may use, with their labels and samples. */
 export function mergeFieldList(documentType: DocumentTemplateType): MergeFieldList {
-  void documentType;
-  throw new Error('not implemented');
+  return {
+    documentType,
+    fields: MERGE_FIELDS[documentType].map((key) => ({ key, ...MERGE_FIELD_LABELS[key]! })),
+  };
 }
