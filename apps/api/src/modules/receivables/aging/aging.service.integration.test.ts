@@ -233,4 +233,31 @@ describe('AgingService.report', () => {
     const byCustomer = rowsOf((await aging.report(h.scopeA, query())).report, party);
     expect(byCustomer.map((r) => [r.projectId, r.totalOpen])).toEqual([[null, '180.00']]);
   });
+
+  it('shows a past as-of date without later allocations and later documents', async () => {
+    const party = await customer();
+    const debit = await invoice(party, null, '100.00');
+    const credit = await invoice(party, null, '40.00', { original: debit });
+    await asSystem(async (tx) => {
+      const { rows } = await tx.execute<{ id: string; source_id: string }>(
+        sql`SELECT id, source_id FROM app.open_items WHERE source_id IN (${debit}, ${credit})`,
+      );
+      const itemOf = (sourceId: string) => rows.find((r) => r.source_id === sourceId)!.id;
+      await ledger.allocate(tx, h.scopeA, systemActor('test'), {
+        debitItemId: itemOf(debit),
+        creditItemId: itemOf(credit),
+        amount: '40.00',
+      });
+    });
+    const open = async (asOf?: string) =>
+      rowsOf(
+        (await aging.report(h.scopeA, query(asOf === undefined ? {} : { asOf }))).report,
+        party,
+      ).map((r) => r.totalOpen);
+    expect(await open()).toEqual(['60.00']);
+    // The allocation was written after 25 November in Kathmandu, so that day still owes the full invoice.
+    expect(await open('2026-11-25')).toEqual(['100.00']);
+    // The invoice is dated 20 November: the day before has nothing.
+    expect(await open('2026-11-19')).toEqual([]);
+  });
 });
