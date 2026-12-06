@@ -106,6 +106,6 @@
     "apps/api/src/platform/notify/bounce.store.ts": 1,
     "apps/api/src/platform/notify/outbox.drainer.ts": 1,
     "apps/api/src/platform/tenancy/idp-org-resolver.ts": 1,
-    "apps/api/src/platform/users/users.store.ts": 3
+    "apps/api/src/platform/users/users.store.ts": 2
   }
 }
