@@ -48,6 +48,8 @@ import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module'
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { readSetting, SettingsService } from '../../../platform/settings/settings.service';
+import { RecordEditors } from '../../../platform/sod/record-editors';
+import { soleFounderOf, withoutSoleFounder } from '../../../platform/sod/sole-founder';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { defaultScheduleFor } from '../../sales-orders/rules';
@@ -484,7 +486,13 @@ export class QuotationSubmitService {
       termsDeviation: deviation,
     });
     const ownerUserId = quotation.ownerUserId ?? callerUserId;
-    const sodUserIds = [...new Set([ownerUserId, callerUserId])];
+    // US-129 (C10): everyone whose save changed this version's content is barred from approving it too.
+    const editorIds = await RecordEditors.userIds(tx, scope, 'quotation_version', version.id);
+    // R-66: in an entity whose only present member is the Founder, the Founder may approve it.
+    const sodUserIds = withoutSoleFounder(
+      [...new Set([ownerUserId, callerUserId, ...editorIds])],
+      await soleFounderOf(tx, scope),
+    );
 
     // First, before any write: a route with a blocked step is refused instead of opening a stuck request.
     const plan = await this.approvals.preview(
