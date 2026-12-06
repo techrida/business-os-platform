@@ -186,3 +186,18 @@ describe('conditionValueIssues', () => {
     expect(conditionValueIssues(condition, facts, PATH)).toEqual(expected);
   });
 });
+
+describe('the margin guard', () => {
+  const known: Condition = { field: 'marginKnown', op: 'eq', value: true };
+  const margin: Condition = { field: 'marginPct', op: 'lt', value: '15' };
+  it.each<[string, Condition, (string | number)[][]]>([
+    ['after "Margin is known" in an all group', { all: [known, margin] }, []],
+    ['alone', margin, [[...PATH, 'field']]],
+    ['before "Margin is known"', { all: [margin, known] }, [[...PATH, 'all', 0, 'field']]],
+    ['in an any group', { any: [known, margin] }, [[...PATH, 'any', 1, 'field']]],
+  ])('a test of the margin must follow "Margin is known" in an all group (%s)', (_, condition, paths) => {
+    expect(conditionValueIssues(condition, QUOTE, PATH)).toEqual(
+      paths.map((path) => ({ path, message: GUARD })),
+    );
+  });
+});
