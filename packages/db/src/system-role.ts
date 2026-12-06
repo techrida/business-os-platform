@@ -21,6 +21,7 @@ export const SYSTEM_ROLE_SELECT_TABLES: readonly string[] = [
   'app.users',
   'app.outbox',
   'app.document_versions',
+  'app.integration_connections',
 ];
 
 export type SystemRoleCheck =
