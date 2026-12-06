@@ -7,6 +7,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
@@ -83,7 +84,7 @@ const emailsOf = async (poId: string) =>
   ).rows;
 
 beforeAll(async () => {
-  h = await setUp();
+  h = await setUp(drizzle);
   const notify = notifyOf(h);
   const audit = new AuditService(h.db);
   sweeper = new PoAckReminderSweeper(

@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { AcknowledgePurchaseOrderBody } from '@bos/contracts';
 import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
@@ -86,13 +87,13 @@ const poStatusOf = async (poId: string) =>
   ).rows[0]!.status;
 
 beforeAll(async () => {
-  h = await setUp();
-  const caller = {
+  h = await setUp(drizzle);
+  const caller: PurchaseOrdersCaller = {
     current: () => {
       if (current.staff === null) throw new Error('no staff principal');
       return { scope: h.scopeA, actor: userActor(h.staffId), principal: current.staff };
     },
-  } as unknown as PurchaseOrdersCaller;
+  };
   service = new PoAcknowledgementService(h.db, new AuditService(h.db), notifyOf(h), caller);
   current.staff = staffPrincipal(h, [['procurement.po.issue', 'all']]);
   vendorA = await vendor(h);

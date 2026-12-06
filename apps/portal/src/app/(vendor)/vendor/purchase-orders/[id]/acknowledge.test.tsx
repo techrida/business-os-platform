@@ -27,8 +27,9 @@ const display = {
   dateFormat: 'dd/MM/yyyy',
 } as const;
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const button = (html: string, label: string) =>
-  new RegExp(`<button[^>]*>\s*${label}\s*</button>`).test(html);
+  new RegExp(`<button[^>]*>\\s*${escape(label)}\\s*</button>`).test(html);
 
 function section(over: Parameters<typeof samplePo>[0] = {}) {
   return renderToStaticMarkup(

@@ -9,7 +9,9 @@ import {
   createParty,
   createPortalUser,
   createStaffUser,
+  createDb,
   createTenantWithEntity,
+  type DbHandle,
   purchaseOrderLines,
   purchaseOrders,
 } from '@bos/db';
@@ -17,8 +19,6 @@ import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { and, eq, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 import { vi } from 'vitest';
 
 import type { Principal } from '../../../../platform/authz/principal';
@@ -32,8 +32,8 @@ import { insertVersion } from '../purchase-order.writes';
 
 export interface Harness {
   testDb: TestDatabase;
-  appPool: Pool;
-  ownerPool: Pool;
+  appPool: DbHandle['pool'];
+  ownerPool: DbHandle['pool'];
   db: Db;
   scopeA: TxScope;
   scopeB: TxScope;
@@ -45,11 +45,15 @@ export interface Harness {
 
 export const ISSUED_AT = new Date('2026-11-10T06:00:00Z');
 
-export async function setUp(): Promise<Harness> {
+/** drizzle-orm/node-postgres's `drizzle`, passed in by the test file: only test files may import the driver. */
+export type Drizzle = (options: { client: never }) => Db;
+
+export async function setUp(drizzle: Drizzle): Promise<Harness> {
   const testDb = await createTestDatabase();
-  const ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  const appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  const db = drizzle({ client: appPool });
+  // The pool factory of @bos/db: only packages/db opens raw driver connections.
+  const { pool: ownerPool } = createDb(testDb.ownerUrl, { max: 2 });
+  const { pool: appPool } = createDb(testDb.appNoRlsUrl, { max: 8 });
+  const db = drizzle({ client: appPool as never });
   const tenant = await createTenantWithEntity(appPool);
   const scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const otherEntityId = randomUUID();

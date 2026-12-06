@@ -52,11 +52,9 @@ function RecordForm({
   const summaryRef = useRef<HTMLDivElement>(null);
   useFocusOnProblem({ error: state.error, errors: state.fieldErrors }, formRef, summaryRef);
 
+  // Saved: the dialog closes (derived, not set in an effect) and the refresh brings a new key, which remounts the form.
   useEffect(() => {
-    if (state.saved) {
-      setOpen(false);
-      refreshAfterAction();
-    }
+    if (state.saved) refreshAfterAction();
   }, [state, refreshAfterAction]);
 
   async function upload(file: File): Promise<void> {
@@ -102,7 +100,7 @@ function RecordForm({
 
   return (
     <Dialog
-      open={open}
+      open={open && state.saved !== true}
       onOpenChange={setOpen}
       trigger={<Button>Record acknowledgement</Button>}
       title="Record acknowledgement"
