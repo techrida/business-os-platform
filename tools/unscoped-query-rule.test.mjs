@@ -92,3 +92,89 @@ test('a baseline entry for a file with no violation fails', () => {
   assert.match(found[0].message, /Lower it to 0/);
   assert.match(found[0].message, /remove the entry/);
 });
+
+const IMPORTS =
+  "import { quotations, quotationLines, scoped } from '@bos/db';\nimport { and, eq, inArray } from 'drizzle-orm';\n";
+
+test('a select with only an id condition is counted', () => {
+  const code = `${IMPORTS}export const f = (tx, id) => tx.select().from(quotations).where(eq(quotations.id, id));`;
+  assert.equal(ids(lint(code), TENANT).length, 1);
+});
+
+test('scoped(scope).where names the tenant', () => {
+  const code = `${IMPORTS}export const f = (tx, s, id) => tx.select().from(quotations).where(scoped(s).where(quotations, eq(quotations.id, id)));`;
+  assert.deepEqual(ids(lint(code), TENANT), []);
+});
+
+test('a tenantId condition names the tenant', () => {
+  const code = `${IMPORTS}export const f = (tx, s, id) => tx.select().from(quotations).where(and(eq(quotations.tenantId, s.tenantId), eq(quotations.id, id)));`;
+  assert.deepEqual(ids(lint(code), TENANT), []);
+});
+
+test('scopeWhereFor and purchaseRequestScopeWhere name the tenant', () => {
+  for (const condition of ["scopeWhereFor(p, quotations, 'x')", "purchaseRequestScopeWhere(p, 'x')"]) {
+    const code = `${IMPORTS}export const f = (tx, p) => tx.select().from(quotations).where(${condition});`;
+    assert.deepEqual(ids(lint(code), TENANT), [], condition);
+  }
+});
+
+test('a const condition that names the tenant is followed', () => {
+  const code = `${IMPORTS}export const f = (tx, s) => { const cond = scoped(s).where(quotations); return tx.select().from(quotations).where(cond); };`;
+  assert.deepEqual(ids(lint(code), TENANT), []);
+});
+
+test('a condition passed in as a parameter is counted', () => {
+  const code = `${IMPORTS}export const f = (tx, cond) => tx.select().from(quotations).where(cond);`;
+  assert.equal(ids(lint(code), TENANT).length, 1);
+});
+
+test('update without a tenant is counted', () => {
+  const code = `${IMPORTS}export const f = (tx, id) => tx.update(quotations).set({ note: 'x' }).where(eq(quotations.id, id));`;
+  assert.equal(ids(lint(code), TENANT).length, 1);
+});
+
+test('delete without a tenant is counted; with scoped it is not', () => {
+  const unscoped = `${IMPORTS}export const f = (tx, id) => tx.delete(quotations).where(eq(quotations.id, id));`;
+  const withScope = `${IMPORTS}export const f = (tx, s) => tx.delete(quotations).where(scoped(s).where(quotations));`;
+  assert.equal(ids(lint(unscoped), TENANT).length, 1);
+  assert.deepEqual(ids(lint(withScope), TENANT), []);
+});
+
+test('a select with no where is counted', () => {
+  const code = `${IMPORTS}export const f = (tx) => tx.select().from(quotations);`;
+  assert.equal(ids(lint(code), TENANT).length, 1);
+});
+
+test('$count without a tenant is counted', () => {
+  const code = `${IMPORTS}export const f = (tx, id) => tx.$count(quotations, eq(quotations.id, id));`;
+  assert.equal(ids(lint(code), TENANT).length, 1);
+});
+
+test('$count with scoped is not counted', () => {
+  const code = `${IMPORTS}export const f = (tx, s) => tx.$count(quotations, scoped(s).where(quotations));`;
+  assert.deepEqual(ids(lint(code), TENANT), []);
+});
+
+test('things that are not tables are ignored', () => {
+  for (const code of [
+    "const quotations = new Map(); export const f = (items, set, h) => { Array.from(items); set.delete(quotations); h.update('x'); quotations.delete(1); };",
+    "import type { quotations } from '@bos/db';\nexport const f = (tx) => tx.select().from(quotations);",
+  ]) {
+    assert.deepEqual(ids(lint(code), TENANT), [], code);
+  }
+});
+
+test('inserts are not checked', () => {
+  const code = `${IMPORTS}export const f = (tx, s) => tx.insert(quotations).values({ ...s, note: 'x' });`;
+  assert.deepEqual(ids(lint(code), TENANT), []);
+});
+
+test('an unscoped subquery inside a scoped query is counted', () => {
+  const code = `${IMPORTS}export const f = (tx, s) => tx.select().from(quotations).where(and(scoped(s).where(quotations), inArray(quotations.id, tx.select({ id: quotationLines.quotationId }).from(quotationLines).where(eq(quotationLines.note, 'x')))));`;
+  assert.equal(ids(lint(code), TENANT).length, 1);
+});
+
+test('a where after joins is found', () => {
+  const code = `${IMPORTS}export const f = (tx, s) => tx.select().from(quotations).innerJoin(quotationLines, eq(quotationLines.quotationId, quotations.id)).where(scoped(s).where(quotations)).limit(1);`;
+  assert.deepEqual(ids(lint(code), TENANT), []);
+});
