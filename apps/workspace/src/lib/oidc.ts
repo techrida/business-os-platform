@@ -16,7 +16,7 @@ import { z } from 'zod';
 
 import { devToolsEnabled } from '@/dev/enabled';
 
-import { checkSignIn } from './api';
+import { ApiError, checkSignIn } from './api';
 import { cookieName } from './cookie-name';
 import { getEnv } from './env';
 import {
@@ -194,6 +194,21 @@ export class SignInRejectedError extends Error {
     super('oidc: the sign-in check rejected the sign-in');
     this.name = 'SignInRejectedError';
   }
+}
+
+/** The API's tenancy-layer refusals: a caller with no role, not active, or of another tenant, refused before any route. */
+const TENANCY_REFUSALS: ReadonlySet<unknown> = new Set(['no_permission', 'inactive_user']);
+
+/** A 403 `forbidden` with one of TENANCY_REFUSALS: the same refusal /v1/me gives a caller with no access. */
+function isTenancyRefusal(err: unknown): boolean {
+  if (!(err instanceof ApiError) || err.status !== 403) return false;
+  const body = err.body as { code?: unknown; reason?: unknown } | null | undefined;
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    body.code === 'forbidden' &&
+    TENANCY_REFUSALS.has(body.reason)
+  );
 }
 
 /** The path that restarts the login with `prompt=login`, back to `returnTo` (already passed through safeReturnTo). */
@@ -400,6 +415,8 @@ export async function completeLogin(
   tokens: OidcTokens;
   sub: string;
   returnTo: string;
+  /** The API refused this caller any access, so the password check did not run (see redeem). */
+  passwordCheckSkipped?: true;
 }> {
   const env = getEnv();
   // openid-client derives the `redirect_uri` it sends from this URL (minus the query), and the
@@ -460,7 +477,7 @@ async function redeem(
   state: string,
   pending: z.infer<typeof PendingLoginSchema>,
   bindingCookie: string | undefined,
-): Promise<{ tokens: OidcTokens; sub: string; returnTo: string }> {
+): Promise<{ tokens: OidcTokens; sub: string; returnTo: string; passwordCheckSkipped?: true }> {
   // CR-01: only the browser that started this login may finish it.
   if (!bindingMatches(bindingCookie, pending.bindingHash)) throw new LoginBindingError();
 
@@ -495,11 +512,18 @@ async function redeem(
 
   // A one-time code alone moves auth_time, so the API reads when the first factor itself was checked.
   if (tokens.idToken === undefined) throw new SignInRejectedError('no_id_token');
-  const check: { result: 'fresh' | 'stale' | 'rejected' | 'unknown'; reason?: string | undefined } =
-    await checkSignIn(tokens.accessToken, tokens.idToken, notBefore).catch(() => ({
-      result: 'rejected' as const,
-      reason: 'request_failed',
-    }));
+  let check: { result: 'fresh' | 'stale' | 'rejected' | 'unknown'; reason?: string | undefined };
+  try {
+    check = await checkSignIn(tokens.accessToken, tokens.idToken, notBefore);
+  } catch (err) {
+    if (isTenancyRefusal(err)) {
+      // X-C06 Q1 (lead ruling): /v1/me refuses this caller too, so the callback shows /no-access without a session.
+      // The callback refuses the sign-in if /v1/me grants access after all.
+      console.warn(JSON.stringify({ event: 'auth.password_check_skipped', reason: 'no_access' }));
+      return { tokens, sub, returnTo, passwordCheckSkipped: true };
+    }
+    check = { result: 'rejected', reason: 'request_failed' };
+  }
   if (check.result === 'stale') throw refuse();
   // R-20: fail closed.
   if (check.result === 'rejected') throw new SignInRejectedError(check.reason ?? 'none');
