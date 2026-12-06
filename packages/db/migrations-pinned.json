@@ -181,5 +181,5 @@
   "0872_sales_default_schedule_by_kind.sql": "13d13d138c3245da7f817bff520c7884bba6ade34ce798870707177ac2ef2700",
   "0873_payment_rejection_reason_shared.sql": "2f9b0dd25e4fc75509c4db2d79fd6de974a2cb0cdea1ff9a2b27622b48591ccd",
   "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
-  "0925_contracts.sql": "819b87bc94b58e1fe837130f06797f55637ee40394f6ef5591a55491b98937fe"
+  "0925_contracts.sql": "69e5d1b7a7bf56f942d80bb70e5f5e73d7efbb2a8361bfad3c65865ddf37d53a"
 }

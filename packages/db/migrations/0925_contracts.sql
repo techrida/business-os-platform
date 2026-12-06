@@ -146,6 +146,10 @@ BEGIN
 	IF OLD."status" IN ('draft', 'returned') THEN
 		RETURN NEW;
 	END IF;
+	IF NEW."status" = 'draft' OR (NEW."status" = 'returned' AND OLD."status" <> 'pending_approval') THEN
+		RAISE EXCEPTION 'contract version % is % and cannot become % again', OLD."id", OLD."status", NEW."status"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_versions_frozen_check';
+	END IF;
 	IF OLD."contract_id" IS DISTINCT FROM NEW."contract_id"
 		OR OLD."version_no" IS DISTINCT FROM NEW."version_no"
 		OR OLD."quotation_version_id" IS DISTINCT FROM NEW."quotation_version_id"
