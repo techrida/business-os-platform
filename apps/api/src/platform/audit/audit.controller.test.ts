@@ -268,3 +268,44 @@ describe('GET /v1/audit/events/:id: 400 for a bad id, 404 when missing or withhe
     await expect(controller.event('7')).resolves.toEqual(memo);
   });
 });
+
+describe('GET /v1/audit/history: newest first, default 25, record required, cursor passed through', () => {
+  it('reads one record through page() with a default limit of 25', async () => {
+    fakeAudit.page.mockResolvedValue({ items: [], nextCursor: null, approvalTypes: new Map() });
+    await expect(controller.history({ entityType: 'memo', entityId: 'm1' })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(fakeAudit.page).toHaveBeenLastCalledWith(caller, {
+      entityType: 'memo',
+      entityId: 'm1',
+      limit: 25,
+    });
+  });
+
+  it('passes the decoded cursor as beforeId, and treats an empty cursor as not given', async () => {
+    fakeAudit.page.mockResolvedValue({ items: [], nextCursor: null, approvalTypes: new Map() });
+    await controller.history({ entityType: 'memo', entityId: 'm1', cursor: encodeAuditCursor('50') });
+    expect(fakeAudit.page).toHaveBeenLastCalledWith(caller, {
+      entityType: 'memo',
+      entityId: 'm1',
+      limit: 25,
+      beforeId: '50',
+    });
+    await controller.history({ entityType: 'memo', entityId: 'm1', cursor: '' });
+    expect(fakeAudit.page).toHaveBeenLastCalledWith(caller, {
+      entityType: 'memo',
+      entityId: 'm1',
+      limit: 25,
+    });
+  });
+
+  it.each([
+    { entityType: 'memo' },
+    { entityType: 'memo', entityId: 'm1', limit: '101' },
+    { entityType: 'memo', entityId: 'm1', cursor: 'not-a-cursor' },
+  ])('answers 400 for %j, before touching the service', async (query) => {
+    await expect(controller.history(query)).rejects.toBeInstanceOf(BadRequestException);
+    expect(fakeAudit.page).not.toHaveBeenCalled();
+  });
+});
