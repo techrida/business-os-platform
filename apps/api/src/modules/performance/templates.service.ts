@@ -41,7 +41,7 @@ function toVersionDto(row: VersionRow): PerformanceTemplateVersionDto {
     id: row.id,
     templateId: row.templateId,
     versionNo: row.versionNo,
-    spec: row.spec as PerformanceTemplateSpec,
+    spec: row.spec,
     status: row.status,
     publishedBy: row.publishedBy,
     publishedAt: row.publishedAt?.toISOString() ?? null,

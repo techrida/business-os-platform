@@ -41,7 +41,7 @@ export function CycleForm({ versions, cycle }: CycleFormProps): React.JSX.Elemen
   }
   const kept = state.status === 'error' ? (state.fields ?? {}) : {};
   const errors = state.fieldErrors ?? {};
-  const initial = (name: keyof PerformanceCycleDto & string): string => {
+  const initial = (name: keyof PerformanceCycleDto): string => {
     if (kept[name] !== undefined) return kept[name];
     const value = cycle?.[name];
     return typeof value === 'string' ? value : '';

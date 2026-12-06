@@ -54,7 +54,7 @@ let templateId = '';
 let v1 = '';
 
 beforeAll(async () => {
-  w = await performanceWorld(drizzle as never);
+  w = await performanceWorld(drizzle);
 });
 
 afterAll(async () => {

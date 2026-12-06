@@ -68,7 +68,7 @@ const reviewsOf = async (id: string) =>
 const versionOf = async (id: string) => (await w.cycles.get(id)).version;
 
 beforeAll(async () => {
-  w = await performanceWorld(drizzle as never);
+  w = await performanceWorld(drizzle);
   const template = await w.templates.create({ name: 'Annual review', spec: SPEC });
   templateId = template.id;
   versionId = template.versions[0]!.id;

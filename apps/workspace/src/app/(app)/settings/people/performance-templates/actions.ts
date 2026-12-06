@@ -39,8 +39,10 @@ function codeOf(error: unknown): string | null {
 }
 
 function specOf(formData: FormData): unknown {
+  const raw = formData.get('spec');
+  if (typeof raw !== 'string') return undefined;
   try {
-    return JSON.parse(String(formData.get('spec'))) as unknown;
+    return JSON.parse(raw) as unknown;
   } catch {
     return undefined;
   }

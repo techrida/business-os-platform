@@ -19,7 +19,6 @@ import type { NotifyService } from '../../platform/notify/notify.service';
 import { buildServices, fakeCaller } from '../employees/structure/test/harness';
 import { ReportingLineService } from '../employees/structure/reporting-line.service';
 import { PerformanceCyclesService } from './cycles.service';
-import type { PerformanceCaller } from './performance.caller';
 import { CLOCK, performanceWorld, type PerformanceWorld } from './test/performance-world';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -48,7 +47,7 @@ let w: PerformanceWorld;
 let cycleId = '';
 
 beforeAll(async () => {
-  w = await performanceWorld(drizzle as never);
+  w = await performanceWorld(drizzle);
   const template = await w.templates.create({ name: 'Privacy probe', spec: SPEC });
   await w.templates.publish(template.id, template.versions[0]!.id, { expectedVersion: 1 });
   cycleId = (
@@ -72,11 +71,8 @@ describe('performance privacy', () => {
     // with the grant added, the way it holds it once given.
     const probes: [string, Map<string, Scope>][] = ROLE_KEYS.filter(
       (r) => !PORTAL_ROLES.has(r),
-    ).map((role) => [
-      role,
-      new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role]) as [string, Scope][]),
-    ]);
-    const hrGranted = new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS.hr) as [string, Scope][]);
+    ).map((role) => [role, new Map(Object.entries<Scope>(DEFAULT_ROLE_PERMISSIONS[role]))]);
+    const hrGranted = new Map(Object.entries<Scope>(DEFAULT_ROLE_PERMISSIONS.hr));
     hrGranted.set('performance.manage', 'all');
     probes.push(['hr with performance.manage', hrGranted]);
     for (const [role, grants] of probes) {
@@ -85,7 +81,7 @@ describe('performance privacy', () => {
       allowed.push(role);
       const cycles = new PerformanceCyclesService(
         w.a1.db,
-        caller as unknown as PerformanceCaller,
+        caller,
         buildServices(w.a1, caller).employees,
         new ReportingLineService(),
         w.notify as unknown as NotifyService,

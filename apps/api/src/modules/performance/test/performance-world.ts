@@ -24,7 +24,6 @@ import {
 } from '../../employees/structure/test/harness';
 import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { PerformanceCyclesService } from '../cycles.service';
-import type { PerformanceCaller } from '../performance.caller';
 import { PerformanceTemplatesService } from '../templates.service';
 
 export const PERFORMANCE_GRANTS = new Map<string, Scope>([['performance.manage', 'all']]);
@@ -66,7 +65,7 @@ export interface PerformanceWorld {
 }
 
 function servicesOf(w: StructureWorld, notify: NotifyStub) {
-  const caller = fakeCaller(w, PERFORMANCE_GRANTS) as unknown as PerformanceCaller;
+  const caller = fakeCaller(w, PERFORMANCE_GRANTS);
   const { employees } = buildServices(w, fakeCaller(w, PERFORMANCE_GRANTS));
   return {
     templates: new PerformanceTemplatesService(w.db, caller),
@@ -84,7 +83,7 @@ function servicesOf(w: StructureWorld, notify: NotifyStub) {
 export async function performanceWorld(drizzle: Drizzle): Promise<PerformanceWorld> {
   const a1 = await createStructureWorld(drizzle);
   const a2 = await addEntity(a1);
-  const notify: NotifyStub = { notifyUser: vi.fn(async () => undefined) };
+  const notify: NotifyStub = { notifyUser: vi.fn(() => Promise.resolve(undefined)) };
   const e1 = await addEmployee(a1, { withLogin: true, legalName: 'Asha One' });
   const e2 = await addEmployee(a1, { withLogin: true, legalName: 'Bikash Two' });
   const e3 = (await addEmployee(a1, { legalName: 'Chandra Three' })).employeeId;
