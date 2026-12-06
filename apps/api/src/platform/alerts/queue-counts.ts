@@ -59,7 +59,8 @@ export class BullQueueCounts implements QueueCountsSource {
     const byName = new Map<string, Queue>();
     for (const wrapper of discovery.getProviders()) {
       const instance: unknown = wrapper.instance;
-      if (instance instanceof Queue && !byName.has(instance.name)) byName.set(instance.name, instance);
+      if (instance instanceof Queue && !byName.has(instance.name))
+        byName.set(instance.name, instance as Queue);
     }
     const result: QueueCounts[] = [];
     for (const name of [...byName.keys()].sort()) {
