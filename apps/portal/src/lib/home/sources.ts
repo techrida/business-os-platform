@@ -26,7 +26,9 @@ export async function loadPortalTodos(
     (s) => s.audience === audience && (s.adminOnly !== true || isAdmin),
   );
   // Settling all of them covers a source that throws even though its contract says it resolves [].
-  const settled = await Promise.allSettled(sources.map((s) => s.load(session)));
+  const settled = await Promise.allSettled(
+    sources.map((s) => Promise.resolve().then(() => s.load(session))),
+  );
   const items = settled.flatMap((result, k) =>
     result.status === 'fulfilled'
       ? result.value.map((item) => ({ ...item, id: `${sources[k]?.id ?? ''}:${item.id}` }))
