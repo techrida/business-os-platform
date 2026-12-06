@@ -9,7 +9,10 @@ import { describe, expect, it } from 'vitest';
 
 import { INVOICE_HOLD_KINDS, INVOICE_HOLD_STATUSES, invoiceHolds } from './schema/invoice-holds.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0885_invoice_holds.sql', import.meta.url), 'utf8');
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0885_invoice_holds.sql', import.meta.url),
+  'utf8',
+);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
