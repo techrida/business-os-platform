@@ -83,6 +83,11 @@ export function assertPostingFx(event: PostingEventV2): void {
     }
     return;
   }
+  if (!new Decimal(event.fxRate).gt(0)) {
+    throw new LedgerError('posting_fx_invalid', `a ${event.currency} event has an fxRate above 0`, {
+      fxRate: event.fxRate,
+    });
+  }
   if ((event.fxSource ?? '').trim() === '' || event.fxDate == null) {
     throw new LedgerError(
       'posting_fx_invalid',
