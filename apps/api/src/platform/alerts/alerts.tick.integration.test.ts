@@ -216,4 +216,19 @@ describe('AlertRuleEvaluator.tick', () => {
     expect(sentTo(urlA)).toHaveLength(1);
     expect(sentTo(urlB)).toHaveLength(0);
   });
+
+  it('one tenant that fails does not stop the others', async () => {
+    const a = await newTenant();
+    const b = await newTenant();
+    const urlA = await storeWebhook(a);
+    const urlB = await storeWebhook(b);
+    await insertOutboxRow(a, 'dead');
+    await insertOutboxRow(b, 'dead');
+    const { tick, send, sentTo } = build();
+    send.mockImplementation((url) =>
+      url === urlA ? Promise.reject(new Error('Discord is down')) : Promise.resolve(),
+    );
+    await expect(tick(NOW)).resolves.toBeDefined();
+    expect(sentTo(urlB)).toHaveLength(1);
+  });
 });
