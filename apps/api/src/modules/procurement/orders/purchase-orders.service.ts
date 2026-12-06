@@ -13,7 +13,12 @@
 //   (R4f Q1 b); the writes need procurement.po.issue at route level.
 // A change of vendor is not an amendment (the body has no vendor field): a draft changes vendor through
 // changeVendor() (F1-Q40 a); an issued order is cancelled and raised again (cancelAndRecreate(), one transaction).
-import { WorkflowSpecSchema, canTransitionPo, type PoStatus } from '@bos/contracts';
+import {
+  WorkflowSpecSchema,
+  canTransitionPo,
+  type PoStatus,
+  type VendorEmailNotice,
+} from '@bos/contracts';
 import {
   purchaseOrderLines,
   purchaseOrderVersions,
@@ -42,6 +47,7 @@ import { ApprovalsService } from '../../approvals/requests.service';
 import { BILLABLE_PO_STATUSES } from '../../payables/bills/vendor-bill.rules';
 import { emergencyReviewDue, requestEmergencyReview } from '../receipts/emergency-review';
 import { purchaseRequestRef } from '../requests/purchase-requests.service';
+import { VendorNoticesService } from '../vendor-notices.service';
 import {
   approvesPo,
   assertHoldsPoRead,
@@ -163,6 +169,8 @@ export interface PurchaseOrderDto {
    * unless their own grants allow it.
    */
   can?: { enterBill: boolean; receive: boolean };
+  /** The vendor email of the current version (detail only); null for a draft or without vendor notices. */
+  emailNotice?: VendorEmailNotice | null;
 }
 
 /** A row of the list: the detail without its lines, and always with the vendor's name. */
@@ -291,6 +299,8 @@ export class PurchaseOrdersService {
     // keep working and the module needs no SettingsModule: NumberingService holds no state (as in VendorBillsService).
     @Optional()
     private readonly numbering: NumberingService = new NumberingService(),
+    // Last and optional: a hand-built service (the tests) emails no vendor.
+    @Optional() private readonly vendorNotices?: VendorNoticesService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------- reads
@@ -436,6 +446,10 @@ export class PurchaseOrdersService {
               lines.some((l) => l.kind === 'service'),
             ),
           },
+          emailNotice:
+            row.po.status === 'draft' || this.vendorNotices === undefined
+              ? null
+              : await this.vendorNotices.purchaseOrderNotice(tx, scope, id, row.po.currentVersion),
         };
       },
       READ_ONLY,
@@ -576,6 +590,7 @@ export class PurchaseOrdersService {
             after: { status: 'issued', version: 1, ...totals },
           });
           await this.notifyRequester(tx, scope, row, principal.userId);
+          await this.vendorNotices?.purchaseOrderVersion(tx, scope, row, totals.total);
           return { status: 200, response: toDto(row, lines) };
         },
       );
@@ -842,7 +857,7 @@ export class PurchaseOrdersService {
               const row = await applyAmendment(
                 tx,
                 scope,
-                { audit: this.audit, approvals: this.approvals },
+                { audit: this.audit, approvals: this.approvals, vendorNotices: this.vendorNotices },
                 po,
                 proposal,
                 {

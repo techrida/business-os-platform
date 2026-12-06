@@ -26,6 +26,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import {
+  DEFAULT_QUOTATION_TEMPLATE_BLOCKS,
+  DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+} from '@bos/contracts';
 import { createParty, createTenantWithEntity } from '@bos/db';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
@@ -271,6 +275,8 @@ interface SeedOptions {
   renderAttempts?: number;
   /** How long ago the version last changed; render retries are timed from it. */
   idleMs?: number;
+  /** The template the draft names (template_id), set before submit as drafting does. */
+  templateId?: string;
 }
 
 interface Seeded extends RenderCandidate {
@@ -312,6 +318,11 @@ async function seedVersion(scope: TestScope, options: SeedOptions = {}): Promise
         (tenant_id, organization_id, version_id, tax_code_id, label, rate, base, tax)
       VALUES (${tenantId}::uuid, ${organizationId}::uuid, ${id}::uuid, ${scope.taxCodeId}::uuid,
               'VAT', 13, 1000, 130)`);
+    if (options.templateId !== undefined) {
+      await tx.execute(
+        sql`UPDATE app.quotation_versions SET template_id = ${options.templateId}::uuid WHERE id = ${id}::uuid`,
+      );
+    }
     if (status !== 'draft') {
       // Submit writes the frozen snapshot; approve and send only move the status.
       await tx.execute(sql`
@@ -401,6 +412,29 @@ async function createOrphan(scope: TestScope, versionId: string, ageMs: number):
     ),
   );
   return created.documentId;
+}
+
+/** A published quotation template of the scope's entity (C11), the entity default when `isDefault`. */
+async function seedTemplate(scope: TestScope, name: string, isDefault: boolean): Promise<string> {
+  const { rows } = await withTx(db, scope, seedActor(), (tx) =>
+    tx.execute<{ id: string }>(sql`
+      INSERT INTO app.document_templates
+        (tenant_id, organization_id, document_type, name, status, layout, blocks, signature_block, is_default,
+         published_at)
+      VALUES (${scope.tenantId}::uuid, ${scope.organizationId}::uuid, 'quotation', ${name}, 'published', 'ledger',
+              ${JSON.stringify(DEFAULT_QUOTATION_TEMPLATE_BLOCKS)}::jsonb,
+              ${JSON.stringify(DEFAULT_TEMPLATE_SIGNATURE_BLOCK)}::jsonb, ${isDefault}, now())
+      RETURNING id`),
+  );
+  return first(rows).id;
+}
+
+async function templateSnapshotOf(versionId: string): Promise<{ templateId: string } | null> {
+  const { rows } = await pool.query<{ template_snapshot: { templateId: string } | null }>(
+    `SELECT template_snapshot FROM app.quotation_versions WHERE id = $1`,
+    [versionId],
+  );
+  return first(rows).template_snapshot;
 }
 
 // ------------------------------------------------------------------------------------------- tests
@@ -754,5 +788,40 @@ describe('orphan generated documents', () => {
 
     const [removed] = (await documentRows(owner.versionId)).filter((d) => d.document_id === doc);
     expect(removed?.removed_at).not.toBeNull();
+  });
+});
+
+describe('the template frozen at the first render (C11)', () => {
+  it('a later template change does not change a rendered version', async () => {
+    const scope = await newScope();
+    const d = await seedTemplate(scope, 'Company default', true);
+    const v = await seedVersion(scope);
+    expect(await sweeper.renderOne(v)).toBe('rendered');
+    const frozen = await templateSnapshotOf(v.versionId);
+    expect(frozen?.templateId).toBe(d);
+
+    // A new default afterwards: the rendered version keeps the one it was drawn with.
+    await withTx(db, scope, seedActor(), (tx) =>
+      tx.execute(sql`UPDATE app.document_templates SET is_default = false WHERE id = ${d}::uuid`),
+    );
+    await seedTemplate(scope, 'New default', true);
+    expect(await templateSnapshotOf(v.versionId)).toEqual(frozen);
+
+    await expect(
+      pool.query(
+        `UPDATE app.quotation_versions SET template_snapshot = '{}'::jsonb WHERE id = $1`,
+        [v.versionId],
+      ),
+    ).rejects.toMatchObject({ constraint: 'quotation_versions_template_snapshot_frozen_check' });
+  });
+
+  it('a version that names another published template still prints the company default', async () => {
+    const scope = await newScope();
+    const d = await seedTemplate(scope, 'Company default', true);
+    const o = await seedTemplate(scope, 'Other', false);
+    const v = await seedVersion(scope, { templateId: o });
+    expect(await sweeper.renderOne(v)).toBe('rendered');
+    // R-64: the Founder's default is what prints; the named template is kept on the row and not used.
+    expect((await templateSnapshotOf(v.versionId))?.templateId).toBe(d);
   });
 });

@@ -73,6 +73,28 @@ describe('prFailure', () => {
     const f = prFailure(apiError(400, 'bad_request', { message: 'Unknown department' }), 'create');
     expect(f.message).toContain('Unknown department');
   });
+
+  it('document_infected on submit shows the virus words, no reload', () => {
+    const f = prFailure(
+      apiError(409, 'document_infected', {
+        message:
+          'A virus was found in this file. Remove it or upload a clean copy, then try again.',
+      }),
+      'submit',
+    );
+    expect(f.message).toBe(
+      'A virus was found in this file. Remove it or upload a clean copy, then try again.',
+    );
+    expect(f.reload).toBe(false);
+    expect(f.definite).toBe(true);
+  });
+
+  it('approval_workflow_missing shows the API words, no reload', () => {
+    const f = prFailure(apiError(409, 'approval_workflow_missing'), 'submit');
+    expect(f.message).toBe('The API wording.');
+    expect(f.reload).toBe(false);
+    expect(f.definite).toBe(true);
+  });
 });
 
 describe('a currency switched off (U16-Q14, D44)', () => {

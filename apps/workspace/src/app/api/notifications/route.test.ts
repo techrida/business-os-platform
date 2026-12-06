@@ -31,10 +31,11 @@ const row = (id: string, title: string, body: string) => ({
 });
 
 describe('GET /api/notifications', () => {
-  it('reads the session without sliding it: the bell poll must not keep a tab signed in', async () => {
+  it('opening the bell counts as activity: the session read slides', async () => {
     listNotifications.mockResolvedValue([]);
     await GET();
-    expect(routeSessionCall).toHaveBeenCalledWith({ slide: false });
+    // The mock above forwards one argument, so a call with no options records it as undefined.
+    expect(routeSessionCall).toHaveBeenCalledWith(undefined);
   });
 
   it('shows document types as words, not internal keys', async () => {

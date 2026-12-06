@@ -27,6 +27,7 @@ import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { getGrants, hasGrant } from '@/lib/grants';
 import { activeFilterLabels, clearFiltersHref, readList } from '@/lib/list-params';
+import { SearchStatusFilters } from '@/components/ui/search-status-filters';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 import { poMoney } from '../../procurement/orders/_lib/model';
@@ -34,7 +35,6 @@ import { PAYMENT_REQUEST_COUNT_CARDS, countCards } from '../_lib/summary';
 import styles from '../payables.module.css';
 import { paymentRequestFailure } from './failure';
 import { PAYMENT_STATUS, requestTitle } from './model';
-import { PaymentRequestsFilters } from './payment-requests-filters';
 
 export const metadata: Metadata = { title: 'Payment requests · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -156,7 +156,8 @@ export default async function PaymentRequestsPage({
           ))}
         </section>
       ) : null}
-      <PaymentRequestsFilters
+      <SearchStatusFilters
+        search={{ label: 'Search payment requests', placeholder: 'Search by number or vendor' }}
         statusOptions={PAYMENT_REQUEST_STATUSES.map((value) => ({
           value,
           label: PAYMENT_STATUS[value].text,

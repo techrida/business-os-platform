@@ -1,0 +1,80 @@
+/* Chart kit layout (unit C03). Series colours come from existing theme tokens. */
+.figure {
+  --chart-1: var(--badge-info-text);
+  --chart-2: var(--success-700);
+  --chart-3: var(--warning-700);
+  --chart-4: var(--error-700);
+  --chart-5: var(--text-secondary);
+  --chart-6: var(--input-disabled-text);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-h3);
+}
+
+.info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: help;
+}
+
+.info:hover,
+.info:focus-visible {
+  color: var(--text-primary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.tile {
+  display: grid;
+  gap: 4px;
+}
+
+.tileLink {
+  display: grid;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tileLabel {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.tileValue {
+  font-size: var(--font-size-h3);
+  font-variant-numeric: tabular-nums;
+}

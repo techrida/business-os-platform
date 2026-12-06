@@ -394,6 +394,7 @@ describe('workflows, groups and delegations', () => {
           startsAt: '2026-11-08T00:00:00.000Z',
           endsAt: '2026-11-09T00:00:00.000Z',
           documentType: null,
+          reason: 'Not recorded',
         },
       ]),
     );
@@ -408,6 +409,7 @@ describe('workflows, groups and delegations', () => {
       startsAt: '2026-11-08T09:00:00+05:45',
       endsAt: '2026-11-09T09:00:00+05:45',
       documentType: null,
+      reason: 'Annual leave',
     };
     await createDelegation(session, b);
     expect(lastCall().body).toEqual(b);

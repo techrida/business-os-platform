@@ -1,6 +1,6 @@
 # Release pipeline for the Business OS monorepo.
 #
-# What it does: builds the six production images (api, workspace, portal, postgres, zitadel-login, seed-zitadel) for
+# What it does: builds the seven production images (api, workspace, portal, postgres, zitadel-login, seed-zitadel, caddy) for
 # linux/amd64 with provenance and SBOM attestations, pushes them to GHCR, builds the deploy bundle
 # (tools/release/build-bundle.mjs) that pins every image by digest, and publishes it as a GitHub release.
 #
@@ -66,8 +66,8 @@ env:
   # Image names are ghcr.io/techrida/bos-<name>; the bundle builder pins the same names.
   IMAGE_PREFIX: ghcr.io/techrida/bos-
   # The release names the bundle builder expects (tools/release/lib.mjs IMAGE_MAP). The build matrix below must list
-  # the same six; `strategy` cannot read `env`, so it repeats them.
-  IMAGE_NAMES: api workspace portal postgres zitadel-login seed-zitadel
+  # the same seven; `strategy` cannot read `env`, so it repeats them.
+  IMAGE_NAMES: api workspace portal postgres zitadel-login seed-zitadel caddy
 
 jobs:
   # Decides what is being released and refuses a bad tag or a failing bundle before any image is built.
@@ -269,6 +269,11 @@ jobs:
             context: .
             file: tools/seed-zitadel/Dockerfile
             ci_scope: seed-zitadel
+          # The edge proxy with the rate limiter.
+          - name: caddy
+            context: infra/caddy
+            file: infra/caddy/Dockerfile
+            ci_scope: caddy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -346,7 +351,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Builds the deploy bundle from the six digests and uploads it as an artifact. Never writes to the repository.
+  # Builds the deploy bundle from the seven digests and uploads it as an artifact. Never writes to the repository.
   bundle:
     name: bundle (build, upload)
     needs: [verify, build]

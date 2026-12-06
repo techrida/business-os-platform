@@ -31,6 +31,7 @@ import { dbBusyKindOf } from '../db/busy';
 import { queueCallWithin } from '../queue/nudge-timeout';
 import type { EntityMembership, ResolvedUser } from '../authz/user-directory';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
+import { resolveTenantScope } from '../db/tenant-scope';
 import { type Actor, READ_ONLY, type TxOptions, type TxScope, systemActor, withTx } from '../db/tx';
 import {
   assertFounderLeaseHeld,
@@ -360,7 +361,16 @@ export class UserMirror implements OnApplicationShutdown {
    * marker runs it again.
    */
   async reopenUnacceptedInvitesOnce(): Promise<void> {
-    const marker = await this.store.getCursor(REOPEN_INVITES_DONE);
+    // The reconcile job runs once per tenant and the candidates are the scope tenant's only, so each tenant keeps its
+    // own marker. A global one from before (no tenant suffix) that already finished still stops every tenant.
+    const global = await this.store.getCursor(REOPEN_INVITES_DONE);
+    if (global === 'done' || global === 'gave-up') return;
+    const decision = resolveTenantScope();
+    const name =
+      decision.kind === 'tenant'
+        ? `${REOPEN_INVITES_DONE}:${decision.tenantId}`
+        : REOPEN_INVITES_DONE;
+    const marker = name === REOPEN_INVITES_DONE ? global : await this.store.getCursor(name);
     if (marker === 'done' || marker === 'gave-up') return;
     const progress = readReopenProgress(marker);
     const result = await this.reopenUnacceptedInvites();
@@ -372,16 +382,16 @@ export class UserMirror implements OnApplicationShutdown {
       `users.reopen-invites checked=${result.checked} reopened=${result.reopened} skipped=${skipped} complete=${result.complete}`,
     );
     if (result.complete) {
-      await this.store.setCursor(REOPEN_INVITES_DONE, 'done');
+      await this.store.setCursor(name, 'done');
       return;
     }
     progress.passes += 1;
     for (const id of result.failed) progress.failures[id] = (progress.failures[id] ?? 0) + 1;
     if (progress.passes < REOPEN_INVITES_MAX_PASSES) {
-      await this.store.setCursor(REOPEN_INVITES_DONE, JSON.stringify(progress));
+      await this.store.setCursor(name, JSON.stringify(progress));
       return;
     }
-    await this.store.setCursor(REOPEN_INVITES_DONE, 'gave-up');
+    await this.store.setCursor(name, 'gave-up');
     const failures = Object.entries(progress.failures)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([id, n]) => `${id}:${n}`)

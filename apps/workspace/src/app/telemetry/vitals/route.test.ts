@@ -100,4 +100,24 @@ describe('POST /telemetry/vitals', () => {
     const res = await POST(post(JSON.stringify(good)));
     expect(res.status).toBe(502);
   });
+
+  it('accepts a batch and forwards each sample; still accepts one sample', async () => {
+    const batch = ['TTFB', 'FCP', 'LCP'].map((name, i) => ({ ...good, name, id: `v5-${i}` }));
+    const many = await POST(post(JSON.stringify(batch)));
+    expect(many.status).toBe(202);
+    expect(apiFetchMock).toHaveBeenCalledTimes(3);
+    expect(
+      apiFetchMock.mock.calls.map(([, , init]) => JSON.parse(init?.body as string) as unknown),
+    ).toEqual(batch);
+
+    apiFetchMock.mockClear();
+    const one = await POST(post(JSON.stringify(good)));
+    expect(one.status).toBe(202);
+    expect(apiFetchMock).toHaveBeenCalledTimes(1);
+
+    apiFetchMock.mockClear();
+    const tooMany = await POST(post(JSON.stringify(Array.from({ length: 6 }, () => good))));
+    expect(tooMany.status).toBe(400);
+    expect(apiFetchMock).not.toHaveBeenCalled();
+  });
 });

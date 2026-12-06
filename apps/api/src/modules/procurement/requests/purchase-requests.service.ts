@@ -19,6 +19,7 @@ import {
   departments,
   purchaseOrderLines,
   purchaseOrders,
+  purchaseRequestAttachments,
   purchaseRequestLines,
   purchaseRequests,
   receiptLines,
@@ -75,6 +76,7 @@ import {
   type PurchaseRequestListItem,
   type PurchaseRequestRow,
 } from './purchase-request.rules';
+import { assertProjectForRequest, assertReadyToSubmit } from './purchase-request.checks';
 import { PurchaseRequestsCaller } from './purchase-requests.caller';
 
 /** Injection token for a test clock; production falls back to the system time. */
@@ -409,6 +411,7 @@ export class PurchaseRequestsService {
     await this.currencies.assertEnabled(scope, body.currency);
     await this.assertDepartment(tx, scope, body.departmentId);
     await this.assertCostCenter(tx, scope, body.costCenterId);
+    await assertProjectForRequest(tx, scope, principal, body.projectId);
     const lineRows = lineRowsOf(body.lines, body.requestType);
     const total = sumAmounts(lineRows.map((l) => l.estimatedAmount));
     const [row] = await tx
@@ -489,6 +492,25 @@ export class PurchaseRequestsService {
     }
     if (body.departmentId !== pr.departmentId) {
       await this.assertDepartment(tx, scope, body.departmentId);
+    }
+    // An unchanged project is not checked again; a blank one is undefined in the body and null in the row.
+    if ((body.projectId ?? null) !== pr.projectId) {
+      await assertProjectForRequest(tx, scope, principal, body.projectId);
+    }
+    // A request that is no longer an emergency keeps its files, but none of them is emergency evidence any more.
+    if (pr.isEmergency && !body.isEmergency) {
+      await tx
+        .update(purchaseRequestAttachments)
+        .set({ kind: 'other' })
+        .where(
+          scoped(scope).where(
+            purchaseRequestAttachments,
+            and(
+              eq(purchaseRequestAttachments.purchaseRequestId, id),
+              eq(purchaseRequestAttachments.kind, 'emergency_evidence'),
+            ),
+          ),
+        );
     }
     const lineRows = lineRowsOf(body.lines, body.requestType);
     const total = sumAmounts(lineRows.map((l) => l.estimatedAmount));
@@ -622,6 +644,7 @@ export class PurchaseRequestsService {
     const pr = await this.lockEditable(tx, scope, id, expectedVersion, 'submitted');
     const lines = await this.linesOf(tx, scope.tenantId, id);
     if (lines.length === 0) throw conflict('A purchase request without lines cannot be submitted');
+    await assertReadyToSubmit(tx, scope, pr);
 
     // The estimate is the sum of the stored lines, never a client figure; the NPR value uses the FX snapshot.
     const total = sumAmounts(lines.map((l) => l.estimatedAmount));

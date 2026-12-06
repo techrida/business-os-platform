@@ -10,6 +10,7 @@
 // - the outbound.* switches: admin.settings.write only (card A-19).
 // - Everything else, including currency.enabled and fx.max_rate_age_days: admin.settings.write (the Founder).
 // - People keys (P7): people.retention.* people.retention.manage; people.attendance.* attendance.config.manage; expense.* expense.config.manage; people.leave.year_basis leave.config.manage; people.performance.auto_finalise_days performance.manage.
+// - alerts.*: nobody here; Settings > Alerts has its own routes (admin.alerts.write).
 // admin.settings.write is accepted everywhere.
 import type { Permission, SettingKey } from '@bos/contracts';
 import { ForbiddenException } from '@nestjs/common';
@@ -71,6 +72,12 @@ const KEY_EDITORS: Readonly<Partial<Record<SettingKey, readonly Permission[]>>> 
   'outbound.payment_notices': ADMIN_SETTINGS_EDITORS,
   'outbound.customer_statement': ADMIN_SETTINGS_EDITORS,
   'outbound.contract_signing': ADMIN_SETTINGS_EDITORS,
+  // Nobody: the alert settings move only through /v1/admin/alerts (admin.alerts.write), which seals the webhook
+  // and never returns it. The generic route would hand back the sealed text and store an unchecked address.
+  'alerts.discord_webhook': [],
+  'alerts.bot_name': [],
+  'alerts.muted_rules': [],
+  'alerts.bot_avatar_url': [],
 };
 
 /** Anyone who may edit at least one setting key through GET/PUT settings/:key. */

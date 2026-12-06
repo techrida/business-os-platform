@@ -115,6 +115,7 @@ it('a checkbox with a disabled reason stays focusable, does not toggle, and expl
   expect(onChange).not.toHaveBeenCalled();
   expect(box.getAttribute('aria-checked')).toBe('false');
   await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     box.focus();
     await new Promise((resolve) => setTimeout(resolve, 0));
   });

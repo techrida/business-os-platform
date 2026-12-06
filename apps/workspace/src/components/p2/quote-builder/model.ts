@@ -77,6 +77,9 @@ export interface BuilderValues {
   assumptions: string;
   exclusions: string;
   termsAndConditions: string;
+  /** C09: the "Non-standard terms" tick and what is different. */
+  nonStandardTerms: boolean;
+  nonStandardTermsNote: string;
   deliveryTimeline: string;
   discountMode: DiscountMode;
   discountValue: string;
@@ -101,6 +104,8 @@ export function emptyValues(
     assumptions: '',
     exclusions: '',
     termsAndConditions: '',
+    nonStandardTerms: false,
+    nonStandardTermsNote: '',
     deliveryTimeline: '',
     discountMode: 'none',
     discountValue: '',
@@ -348,6 +353,8 @@ export function toContent(
     assumptions: opt(v.assumptions) ?? blank,
     exclusions: opt(v.exclusions) ?? blank,
     termsAndConditions: opt(v.termsAndConditions) ?? blank,
+    nonStandardTerms: v.nonStandardTerms,
+    nonStandardTermsNote: v.nonStandardTerms ? (opt(v.nonStandardTermsNote) ?? blank) : blank,
     deliveryTimeline: opt(v.deliveryTimeline) ?? blank,
     paymentTermId: opt(v.paymentTermId) ?? blank,
     paymentSchedule:
@@ -395,6 +402,8 @@ export interface VersionLike {
   assumptions: string | null;
   exclusions: string | null;
   termsAndConditions: string | null;
+  nonStandardTerms?: boolean | undefined;
+  nonStandardTermsNote?: string | null | undefined;
   deliveryTimeline: string | null;
   discount: { mode: 'pct' | 'amount'; value: string } | null;
   lines: readonly {
@@ -427,6 +436,8 @@ export function valuesFromVersion(d: VersionLike): BuilderValues {
     assumptions: d.assumptions ?? '',
     exclusions: d.exclusions ?? '',
     termsAndConditions: d.termsAndConditions ?? '',
+    nonStandardTerms: d.nonStandardTerms ?? false,
+    nonStandardTermsNote: d.nonStandardTermsNote ?? '',
     deliveryTimeline: d.deliveryTimeline ?? '',
     discountMode: d.discount?.mode ?? 'none',
     discountValue: d.discount?.value ?? '',

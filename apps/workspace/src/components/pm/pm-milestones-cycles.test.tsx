@@ -385,6 +385,7 @@ it.each(['quarantined', 'infected'] as const)(
     const publish = button(/publish to customer portal/i);
     expect(blocked(publish)).toBe(true);
     const trigger = publish.closest<HTMLElement>('[tabindex="0"]') ?? publish;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     await act(() => Promise.resolve(trigger.focus()));
     await settle();
     expect(document.querySelector('[role=tooltip]')?.textContent).toContain(

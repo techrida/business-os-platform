@@ -14,6 +14,7 @@ import {
   type UsersSyncData,
 } from './users.constants';
 import { UsersProcessor, UsersReconcileScheduler } from './users.processor';
+import { fakeTenantRunner } from '../db/test/fake-tenant-runner';
 
 function processor() {
   const order: string[] = [];
@@ -35,7 +36,11 @@ function processor() {
     }),
   };
   vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-  const p = new UsersProcessor(mirror as unknown as UserMirror, locks as unknown as UserLocks);
+  const p = new UsersProcessor(
+    mirror as unknown as UserMirror,
+    locks as unknown as UserLocks,
+    fakeTenantRunner().runner,
+  );
   const run = (name: string) => p.process({ name, data: {} } as Job<UsersSyncData>);
   return { run, mirror, locks, order };
 }

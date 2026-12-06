@@ -1,13 +1,15 @@
 // Payments module (P3 U7): customer receipts. Registers the `payment` and `payment_intake` document owner policies,
 // provides PaymentsService (exported: the portal billing API of U13 calls `submit(..., 'portal', ...)` and
 // `withdraw`) and serves /v1/payments. Imports DocumentsModule (owner registry), SettingsModule (MoneyService,
-// NumberingService), AuditModule and LedgerModule; the database and AuthzModule are global.
+// NumberingService), AuditModule, LedgerModule and NotifyModule (payment decision notices, C18); the database and
+// AuthzModule are global.
 import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
 import { DB, type Db } from '../../platform/db/db.module';
 import { DocumentsModule } from '../../platform/documents/documents.module';
 import { DocumentsService } from '../../platform/documents/documents.service';
+import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
@@ -24,7 +26,7 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 
 @Module({
-  imports: [AuditModule, DocumentsModule, LedgerModule, SettingsModule, CommentsModule],
+  imports: [AuditModule, DocumentsModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
   controllers: [PaymentsController],
   providers: [PaymentsService, PaymentsCaller],
   exports: [PaymentsService],

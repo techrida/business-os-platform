@@ -311,3 +311,21 @@ describe('commitment approval context: the recommended quotation evidence', () =
     expect(await contextAs(rfq.id, otherTenant)).toBeNull();
   });
 });
+
+describe('commitment approval context: the line comparison link (S05, R-37)', () => {
+  it('links the line comparison for a reader who may source', async () => {
+    const rfq = await openRfq();
+    await recommend(rfq, await vendor(), await cleanEvidence(rfq.id));
+    as(U.proc, 'procurement');
+    expect((await contextAs(rfq.id))?.links).toEqual([
+      { label: 'Compare lines', href: `/procurement/rfqs/${rfq.id}/compare` },
+    ]);
+  });
+
+  it('gives no comparison link to a reader whose roles cannot open it', async () => {
+    const rfq = await openRfq();
+    await recommend(rfq, await vendor(), await cleanEvidence(rfq.id));
+    as(U.mgmt, 'management');
+    expect((await contextAs(rfq.id))?.links).toEqual([]);
+  });
+});

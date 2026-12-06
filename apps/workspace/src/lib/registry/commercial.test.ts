@@ -28,7 +28,7 @@ describe('Commercial registry (C00)', () => {
         label: 'Reports',
         href: '/reports',
         icon: 'trending-up',
-        phase: 'later',
+        phase: 'P7',
       },
     ]);
   });
@@ -95,7 +95,7 @@ describe('Commercial registry (C00)', () => {
     ]);
   });
 
-  it('declares the Templates settings section, not ready', () => {
+  it('declares the Templates settings section', () => {
     expect(COMMERCIAL_SETTINGS).toEqual([
       {
         id: 'commercial.templates',
@@ -106,9 +106,17 @@ describe('Commercial registry (C00)', () => {
         icon: 'layout-template',
         description: 'Wording and blocks of quotations and contracts.',
         permission: 'templates.manage',
-        ready: false,
+        ready: true,
       },
     ]);
+  });
+
+  it('the Templates settings section is ready', () => {
+    const section = COMMERCIAL_SETTINGS.find((s) => s.id === 'commercial.templates');
+    expect(section?.ready).toBe(true);
+    expect(section?.href).toBe('/settings/documents/templates');
+    const contractTab = COMMERCIAL_NAV_TABS.find((t) => t.id === 'commercial.contracts.templates');
+    expect(contractTab?.ready).toBe(false);
   });
 
   it('declares no quick action and no Inbox type yet', () => {

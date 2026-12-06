@@ -302,4 +302,13 @@ describe('AlertsService.raise', () => {
       'FIELD_ENC_KEYS',
     );
   });
+
+  it('an alert carries the saved bot picture', async () => {
+    const a = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    await storeSetting(a, 'alerts.bot_avatar_url', 'https://cdn.example/bot.png');
+    const { service, send } = build();
+    await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd14' });
+    expect(send.mock.calls[0]?.[1].avatarUrl).toBe('https://cdn.example/bot.png');
+  });
 });

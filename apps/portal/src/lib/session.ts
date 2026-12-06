@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash, randomBytes } from 'node:crypto';
 
-import { signOutMarkKey } from '@bos/contracts';
+import { sessionIndexKey, sessionRevokeKey, signOutMarkKey } from '@bos/contracts';
 import { Redis, type RedisOptions } from 'ioredis';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
@@ -55,6 +55,12 @@ const SLIDE_MIN_INTERVAL_SECONDS = 60;
 const REFRESH_MARGIN_SECONDS = 60;
 /** Upper bound on one refresh round-trip; the lock expires by itself if a process dies mid-refresh. */
 const REFRESH_LOCK_MS = 10_000;
+/** Which app wrote a session record; also the prefix of its member in the person's index set. */
+const SESSION_APP = 'portal';
+/** The longest a browser may report as its user agent; the rest is cut. */
+const MAX_USER_AGENT_LENGTH = 500;
+/** How often a refreshed record is written again when concurrent requests keep changing it. */
+const REFRESH_WRITE_ATTEMPTS = 3;
 
 export interface Session {
   id: string;
@@ -85,6 +91,12 @@ type StoredSession = Omit<Session, 'id'> & {
    * ends as soon as the current mark differs.
    */
   signOutMark?: string;
+  /** Which app wrote it (C08 session list). Absent on records stored before X-C34. */
+  app?: 'workspace' | 'portal';
+  /** The client address at sign-in (`clientIp`), null when unknown. Absent on records stored before X-C34. */
+  ip?: string | null;
+  /** The browser's User-Agent at sign-in, at most MAX_USER_AGENT_LENGTH characters, null when absent. */
+  userAgent?: string | null;
 };
 
 const StoredSessionSchema = z.object({
@@ -100,6 +112,9 @@ const StoredSessionSchema = z.object({
   createdAt: z.number().int(),
   lastSeenAt: z.number().int(),
   signOutMark: z.string().min(1).optional(),
+  app: z.enum(['workspace', 'portal']).optional(),
+  ip: z.string().max(64).nullable().optional(),
+  userAgent: z.string().max(500).nullable().optional(),
 });
 
 /** 32 random bytes in base64url is exactly 43 characters with no padding. */
@@ -216,6 +231,9 @@ function toRecord(data: StoredSession): StoredSession {
     createdAt: data.createdAt,
     lastSeenAt: data.lastSeenAt,
     ...(data.signOutMark !== undefined ? { signOutMark: data.signOutMark } : {}),
+    ...(data.app !== undefined ? { app: data.app } : {}),
+    ...(data.ip !== undefined ? { ip: data.ip } : {}),
+    ...(data.userAgent !== undefined ? { userAgent: data.userAgent } : {}),
   };
 }
 
@@ -229,12 +247,15 @@ function parseRecord(raw: string): StoredSession | null {
   }
   const parsed = StoredSessionSchema.safeParse(json);
   if (!parsed.success) return null;
-  const { refreshToken, idToken, signOutMark, ...rest } = parsed.data;
+  const { refreshToken, idToken, signOutMark, app, ip, userAgent, ...rest } = parsed.data;
   return toRecord({
     ...rest,
     ...(refreshToken !== undefined ? { refreshToken } : {}),
     ...(idToken !== undefined ? { idToken } : {}),
     ...(signOutMark !== undefined ? { signOutMark } : {}),
+    ...(app !== undefined ? { app } : {}),
+    ...(ip !== undefined ? { ip } : {}),
+    ...(userAgent !== undefined ? { userAgent } : {}),
   });
 }
 
@@ -280,9 +301,37 @@ function isExpired(record: StoredSession, now: number): boolean {
 // Public API
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Adds a new session to the person's index set (C08's session list) and drops this app's members whose session key
+ * is gone. Best effort: the session works without it, so a failure logs one line and does not fail the sign-in.
+ */
+async function indexSession(client: Redis, sub: string, ref: string): Promise<void> {
+  const key = sessionIndexKey(sub);
+  const prefix = `${SESSION_APP}:`;
+  try {
+    const members = await client.smembers(key);
+    const stale: string[] = [];
+    for (const member of members) {
+      if (!member.startsWith(prefix)) continue;
+      if ((await client.exists(`pt:sess:${member.slice(prefix.length)}`)) === 0) stale.push(member);
+    }
+    if (stale.length > 0) await client.srem(key, ...stale);
+    await client.sadd(key, `${prefix}${ref}`);
+    await client.expire(key, ABSOLUTE_SECONDS);
+  } catch (err) {
+    console.warn(
+      JSON.stringify({ event: 'session.index_write_failed', category: errorCategory(err) }),
+    );
+  }
+}
+
 /** Stores a new session and returns its id. The caller sets the cookie with `setSessionCookie`. */
 export async function createSession(
-  data: Omit<StoredSession, 'createdAt' | 'lastSeenAt' | 'signOutMark'>,
+  data: Omit<
+    StoredSession,
+    'createdAt' | 'lastSeenAt' | 'signOutMark' | 'app' | 'ip' | 'userAgent'
+  >,
+  seen: { ip?: string | null; userAgent?: string | null } = {},
 ): Promise<string> {
   const id = randomBytes(32).toString('base64url');
   const client = await readyRedis();
@@ -294,10 +343,17 @@ export async function createSession(
     createdAt: now,
     lastSeenAt: now,
     ...(mark !== null ? { signOutMark: mark } : {}),
+    app: SESSION_APP,
+    ip: seen.ip ?? null,
+    userAgent:
+      seen.userAgent === undefined || seen.userAgent === null
+        ? null
+        : seen.userAgent.slice(0, MAX_USER_AGENT_LENGTH),
   });
   // NX: a collision on 256 random bits is not a real risk, but never overwrite an existing session.
   const ok = await client.set(sessionKey(id), seal(id, record), 'EX', ttlFor(record, now), 'NX');
   if (ok !== 'OK') throw new Error('session id collision');
+  await indexSession(client, data.sub, hashId(id));
   return id;
 }
 
@@ -365,7 +421,7 @@ export async function sessionStatus(): Promise<'signed-in' | 'signed-out'> {
   if (raw === null) return 'signed-out';
   const record = unseal(id, raw);
   if (!record || isExpired(record, nowSeconds())) return 'signed-out';
-  return (await signedOutSince(record, started)) ? 'signed-out' : 'signed-in';
+  return (await signedOutSince(id, record, started)) ? 'signed-out' : 'signed-in';
 }
 
 /** Total time one request may spend reading its session record, including the one retry. */
@@ -481,20 +537,31 @@ async function destroyQuietly(id: string, started: number): Promise<void> {
 const MARK_READ_DEADLINE_MS = 1000;
 
 /**
- * True when the person was signed out everywhere after this session started: their sign-out mark is no longer the
- * one the session recorded. A read that fails or times out throws SessionUnavailableError, so a store outage neither
- * signs the person out nor serves a session that may have been ended.
+ * True when the person was signed out everywhere after this session started (their sign-out mark changed) or this one
+ * session was revoked (`sessionRevokeKey`). A read that fails or times out throws SessionUnavailableError, so a store
+ * outage neither signs the person out nor serves a session that may have been ended.
  */
-async function signedOutSince(record: StoredSession, started: number): Promise<boolean> {
+async function signedOutSince(
+  id: string,
+  record: StoredSession,
+  started: number,
+): Promise<boolean> {
   let mark: string | null;
+  let revoked: string | null;
   try {
     const client = await whenReady(getRedis(), MARK_READ_DEADLINE_MS);
-    mark = await withDeadline(client.get(signOutMarkKey(record.sub)), MARK_READ_DEADLINE_MS);
+    [mark, revoked] = await withDeadline(
+      Promise.all([
+        client.get(signOutMarkKey(record.sub)),
+        client.get(sessionRevokeKey(hashId(id))),
+      ]),
+      MARK_READ_DEADLINE_MS,
+    );
   } catch (err) {
     logStoreFailure('sign_out_mark', 'unavailable', started, err);
     throw new SessionUnavailableError();
   }
-  return (mark ?? undefined) !== record.signOutMark;
+  return revoked !== null || (mark ?? undefined) !== record.signOutMark;
 }
 
 /** The rest of `getSession` once the record was read: expiry, sign-out mark, refresh and the sliding TTL. */
@@ -506,7 +573,7 @@ async function resolveRecord(
 ): Promise<Session | null> {
   const record = unseal(id, raw);
   const now = nowSeconds();
-  if (!record || isExpired(record, now) || (await signedOutSince(record, started))) {
+  if (!record || isExpired(record, now) || (await signedOutSince(id, record, started))) {
     await destroyQuietly(id, started);
     return null;
   }
@@ -570,6 +637,50 @@ async function resolveRecord(
 }
 
 /**
+ * Stores a refreshed record only over the value it was built from (CAS). When a concurrent request changed the
+ * record meanwhile (a slide), the newer `lastSeenAt` is kept and the write is tried again; a deleted record (logout)
+ * is never brought back. The provider has already rotated the refresh token, so a dropped connection is retried once.
+ */
+async function writeRefreshed(
+  client: Redis,
+  id: string,
+  expectedRaw: string,
+  updated: StoredSession,
+  now: number,
+  started: number,
+): Promise<StoredSession | null> {
+  let expected = expectedRaw;
+  let next = updated;
+  const casWrite = async (): Promise<unknown> => {
+    const args = [sessionKey(id), expected, seal(id, next), String(ttlFor(next, now))] as const;
+    try {
+      return await client.eval(CAS_SCRIPT, 1, ...args);
+    } catch {
+      return await (await whenReady(client)).eval(CAS_SCRIPT, 1, ...args);
+    }
+  };
+  for (let attempt = 0; attempt < REFRESH_WRITE_ATTEMPTS; attempt++) {
+    if ((await casWrite()) === 'OK') return next;
+    let currentRaw: string | null;
+    try {
+      currentRaw = await client.get(sessionKey(id));
+    } catch (err) {
+      // The record changed under us, perhaps by a logout, so the earlier read no longer proves the session valid.
+      logStoreFailure('read', 'unavailable', started, err);
+      throw new SessionUnavailableError();
+    }
+    if (currentRaw === null) return null;
+    const current = unseal(id, currentRaw);
+    if (!current || isExpired(current, now)) return null;
+    next = toRecord({ ...next, lastSeenAt: Math.max(next.lastSeenAt, current.lastSeenAt) });
+    expected = currentRaw;
+  }
+  // Last resort, as before CAS: XX, so a concurrent logout is still not undone.
+  const written = await client.set(sessionKey(id), seal(id, next), 'EX', ttlFor(next, now), 'XX');
+  return written === 'OK' ? next : null;
+}
+
+/**
  * ZITADEL rotates refresh tokens, so two requests refreshing at once would spend the same token
  * twice and the loser would destroy a valid session. One request takes a short lock and
  * refreshes. The others keep using the current access token while it is still valid.
@@ -598,7 +709,7 @@ async function refreshUnderLock(
     }
     if (latest.accessExp - now >= REFRESH_MARGIN_SECONDS) return latest;
     // Checked again just before the refresh token is spent: a sign-out since the first check must not be outrun.
-    if (await signedOutSince(latest, started)) {
+    if (await signedOutSince(id, latest, started)) {
       await destroyQuietly(id, started);
       return null;
     }
@@ -619,7 +730,7 @@ async function refreshUnderLock(
     }
 
     // A sign-out written while the tokens were being exchanged ends the session before it gets them.
-    if (await signedOutSince(latest, started)) {
+    if (await signedOutSince(id, latest, started)) {
       await destroyQuietly(id, started);
       return null;
     }
@@ -634,20 +745,8 @@ async function refreshUnderLock(
       // A background read that happens to refresh the token must not renew the idle timer.
       lastSeenAt: slide ? now : latest.lastSeenAt,
     });
-    // XX: only if the session still exists, so a concurrent logout is not undone. We hold the
-    // lock and the newest tokens, so overwriting a concurrent slide is correct here.
-    const sealed = seal(id, updated);
-    const ttl = ttlFor(updated, now);
-    let written: string | null;
-    try {
-      written = await client.set(sessionKey(id), sealed, 'EX', ttl, 'XX');
-    } catch {
-      // The provider has already rotated the refresh token, so losing this write would sign the
-      // user out at the next refresh. Retry once after a reconnect: the same value, still under
-      // the lock, and XX so a concurrent logout is still not undone.
-      written = await (await whenReady(client)).set(sessionKey(id), sealed, 'EX', ttl, 'XX');
-    }
-    return written === 'OK' ? updated : null;
+    // `latest` was parsed from latestRaw, so it is not null here.
+    return await writeRefreshed(client, id, latestRaw as string, updated, now, started);
   } finally {
     // Best effort: the lock expires by itself after REFRESH_LOCK_MS, and a failed unlock must not
     // turn a stored refresh into an error.
@@ -655,9 +754,16 @@ async function refreshUnderLock(
   }
 }
 
-/** The public form: never carries the ID token (see StoredSession). */
+/** The public form: never carries the ID token (see StoredSession) or the sign-in client details. */
 function toSession(id: string, record: StoredSession): Session {
-  const { idToken: _idToken, signOutMark: _signOutMark, ...rest } = toRecord(record);
+  const {
+    idToken: _idToken,
+    signOutMark: _signOutMark,
+    app: _app,
+    ip: _ip,
+    userAgent: _userAgent,
+    ...rest
+  } = toRecord(record);
   return { id, ...rest };
 }
 

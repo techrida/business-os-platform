@@ -1,6 +1,7 @@
 'use client';
 
-import { CURRENCIES, type Currency, type TaxCode } from '@bos/contracts';
+import type { Currency, TaxCode } from '@bos/contracts';
+import { CURRENCIES } from '@bos/contracts/constants';
 import { useActionState, useEffect, useRef, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';

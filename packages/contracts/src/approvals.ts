@@ -393,6 +393,8 @@ export const ApprovalContextSchema = z.object({
   fields: z.array(ApprovalContextFieldSchema),
   documents: z.array(ApprovalContextDocumentSchema),
   href: z.string().nullable(),
+  /** Other pages of the record (an RFQ's line comparison), each only when this reader could open it. */
+  links: z.array(z.object({ label: z.string(), href: z.string() })).optional(),
 });
 export type ApprovalContext = z.infer<typeof ApprovalContextSchema>;
 
@@ -425,6 +427,32 @@ export const ApprovalActionDtoSchema = z.object({
 });
 export type ApprovalActionDto = z.infer<typeof ApprovalActionDtoSchema>;
 
+/** A group member as GET /v1/admin/approval-groups lists it (X-W04). */
+export const GroupMemberWindowSchema = z.object({
+  userId: z.string(),
+  validFrom: isoDateTime.nullable(),
+  validTo: isoDateTime.nullable(),
+});
+export type GroupMemberWindow = z.infer<typeof GroupMemberWindowSchema>;
+
+/** How a person was eligible for a step at submit: the step's own target, or as someone's delegate. */
+export const EligibleViaSchema = z.enum(['role', 'group', 'user', 'delegation']);
+export type EligibleVia = z.infer<typeof EligibleViaSchema>;
+
+/** The names eligible per planned step when the request was submitted (US-127). For the record only. */
+export const EligibleSnapshotSchema = z.object({
+  /** One entry per step of the planned route, in `seq` order. */
+  steps: z.array(
+    z.object({
+      seq: z.number().int().min(1),
+      eligible: z.array(z.object({ userId: z.string(), name: z.string(), via: EligibleViaSchema })),
+    }),
+  ),
+  /** ISO instant of the submit. */
+  capturedAt: isoDateTime,
+});
+export type EligibleSnapshot = z.infer<typeof EligibleSnapshotSchema>;
+
 export const ApprovalRequestDtoSchema = z.object({
   requestId: z.string(),
   documentType: z.string(),
@@ -437,6 +465,11 @@ export const ApprovalRequestDtoSchema = z.object({
   requesterUserId: z.string(),
   /** Frozen copy of the document at submission; what the approvers actually saw. */
   snapshot: z.unknown(),
+  /**
+   * Names eligible per step at submit (X-W04). Null for a request submitted before it, and for a caller without
+   * approvals.requests.act. Optional: a stored replay answer from before X-W04 has no such key.
+   */
+  eligibleSnapshot: EligibleSnapshotSchema.nullable().optional(),
   steps: z.array(ApprovalStepDtoSchema),
   actions: z.array(ApprovalActionDtoSchema),
   people: z.array(PersonNameSchema).optional(),

@@ -67,8 +67,11 @@ export async function GET(req: Request): Promise<Response> {
   );
   const prompt = reauth ? 'login' : parsePrompt(params.get('prompt'));
   const maxAge = reauth ? 0 : parseMaxAge(params.get('max_age'));
+  // A second tab signing in reuses this browser's binding, so neither tab's callback is orphaned.
+  const existingBinding = jar.get(LOGIN_COOKIE)?.value;
   // Spread instead of `key: undefined`: the tsconfig has exactOptionalPropertyTypes on.
   const { url, binding } = await beginLogin({
+    ...(existingBinding !== undefined && { binding: existingBinding }),
     ...(loginHint !== undefined && { loginHint }),
     ...(prompt !== undefined && { prompt }),
     ...(maxAge !== undefined && { maxAge }),

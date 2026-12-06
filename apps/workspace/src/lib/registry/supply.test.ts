@@ -37,12 +37,13 @@ describe('Supply registry (S00)', () => {
       },
     ]);
     for (const entry of SUPPLY_NAV) {
-      expect(entry.phase, entry.id).toBe('later');
+      // Items shipped with S20; the other entries wait for their pages.
+      expect(entry.phase, entry.id).toBe(entry.id === 'supply.items' ? 'P7' : 'later');
       expect(entry.group, entry.id).toBe('inventory');
     }
   });
 
-  it('declares the twelve tabs, none ready yet', () => {
+  it('declares the twelve tabs, Items (S20) and Warehouses (S21) ready', () => {
     const tab = (
       id: string,
       entry: string,
@@ -50,7 +51,8 @@ describe('Supply registry (S00)', () => {
       href: string,
       order: number,
       permission: string,
-    ) => ({ id, entry, label, href, order, permission, ready: false });
+      ready = false,
+    ) => ({ id, entry, label, href, order, permission, ready });
     expect(SUPPLY_NAV_TABS).toEqual([
       tab(
         'supply.stock.on-hand',
@@ -132,7 +134,15 @@ describe('Supply registry (S00)', () => {
         50,
         'inventory.stock.read',
       ),
-      tab('supply.items.items', 'supply.items', 'Items', '/inventory/items', 10, 'catalogue.read'),
+      tab(
+        'supply.items.items',
+        'supply.items',
+        'Items',
+        '/inventory/items',
+        10,
+        'catalogue.read',
+        true,
+      ),
       tab(
         'supply.items.warehouses',
         'supply.items',
@@ -140,6 +150,7 @@ describe('Supply registry (S00)', () => {
         '/settings/inventory/warehouses',
         20,
         'inventory.warehouse.manage',
+        true,
       ),
     ]);
     const entries = new Set(SUPPLY_NAV.map((e) => e.id));
@@ -155,7 +166,7 @@ describe('Supply registry (S00)', () => {
         icon: 'building',
         description: 'Warehouses and the locations inside them.',
         permission: 'inventory.warehouse.manage',
-        ready: false,
+        ready: true,
         group: 'inventory',
         order: 10,
       },
@@ -166,7 +177,7 @@ describe('Supply registry (S00)', () => {
         icon: 'layers',
         description: 'Groups of items that share accounts and reports.',
         permission: 'catalogue.write',
-        ready: false,
+        ready: true,
         group: 'inventory',
         order: 20,
       },
