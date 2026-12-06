@@ -1,7 +1,8 @@
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { NextRequest } from 'next/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CSP_HEADER } from '@/lib/csp';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
 
 import { config, proxy } from './proxy';
@@ -12,7 +13,17 @@ const forwarded = (url: string, headers: Record<string, string> = {}) =>
     `x-middleware-request-${REQUESTED_PATH_HEADER}`,
   );
 
+/** The policy the browser enforces for a page load. */
+const policyFor = (url: string) => proxy(new NextRequest(url)).headers.get(CSP_HEADER) ?? '';
+
+const scriptSrc = (policy: string) =>
+  policy.split('; ').find((directive) => directive.startsWith('script-src'));
+
 describe('the proxy', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('hands the layout the path and query that were asked for, a literal % included', () => {
     expect(forwarded('https://portal.localhost/inbox/ee82db59?tab=history')).toBe(
       '/inbox/ee82db59?tab=history',
@@ -30,7 +41,45 @@ describe('the proxy', () => {
     ).toBe('/projects/7');
   });
 
-  it.each(['/inbox/ee82db59', '/', '/projects/7?tab=files'])('runs for the page %s', (path) => {
+  it('gives the render and the browser the same policy, with a nonce', () => {
+    const response = proxy(new NextRequest('https://portal.localhost/inbox'));
+    const policy = response.headers.get(CSP_HEADER);
+    expect(policy).toBe(response.headers.get(`x-middleware-request-${CSP_HEADER}`));
+    expect(policy).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/]{22}==' 'strict-dynamic'(;| )/);
+    expect(scriptSrc(policy!)).not.toContain("'unsafe-inline'");
+  });
+
+  it('makes a new nonce for every request', () => {
+    expect(policyFor('https://portal.localhost/inbox')).not.toBe(
+      policyFor('https://portal.localhost/inbox'),
+    );
+  });
+
+  it('names the issuer read at run time in form-action', () => {
+    vi.stubEnv('OIDC_ISSUER', 'https://auth.example.com/');
+    expect(policyFor('https://portal.localhost/inbox')).toContain(
+      "form-action 'self' https://auth.example.com;",
+    );
+    vi.stubEnv('OIDC_ISSUER', '');
+    const policy = policyFor('https://portal.localhost/inbox');
+    expect(policy).toContain("form-action 'self';");
+    expect(policy).not.toContain('https:;');
+  });
+
+  it('forwards the requested page without the RSC query', () => {
+    expect(forwarded('https://portal.localhost/projects/7?tab=files&_rsc=abc12')).toBe(
+      '/projects/7?tab=files',
+    );
+  });
+
+  it.each([
+    '/inbox/ee82db59',
+    '/',
+    '/projects/7?tab=files',
+    '/auth/error?code=idp_error',
+    // The sign-out confirmation page posts to /auth/logout, which redirects to the issuer.
+    '/auth/logout',
+  ])('runs for the page %s', (path) => {
     expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(true);
   });
 
@@ -41,6 +90,8 @@ describe('the proxy', () => {
     '/auth/callback?code=x',
     '/favicon.ico',
     '/api/files/f-1',
+    '/invoices/2f0c/document/preview',
+    '/quotations/q1/versions/v1/document/preview',
   ])('skips %s', (path) => {
     expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(false);
   });

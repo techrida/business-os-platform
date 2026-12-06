@@ -3,6 +3,7 @@
 import {
   ListRfqsQuerySchema,
   RecommendQuotationBodySchema,
+  ReviseVendorQuotationBodySchema,
   type RfqListItem,
   type RfqSubmissionItem,
 } from '@bos/contracts';
@@ -137,6 +138,27 @@ export class SourcingController {
     return this.sourcing.convertSubmission(
       id,
       parseOr400(ConvertSubmissionBodySchema, body),
+      requireIdempotencyKey(key),
+    );
+  }
+
+  /**
+   * 201. Records a revised quotation of the same vendor; the old one stays, read-only. 409 quotation_recommended for
+   * the recommended quotation, invalid_transition for a superseded one or an RFQ that is not open,
+   * rfq_deadline_passed after the deadline.
+   */
+  @Post(':id/quotations/:quotationId/revise')
+  @Can('procurement.sourcing')
+  revise(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('quotationId', ParseUUIDPipe) quotationId: string,
+    @Headers('idempotency-key') key: string | undefined,
+    @Body() body: unknown,
+  ): Promise<QuotationDto> {
+    return this.sourcing.reviseQuotation(
+      id,
+      quotationId,
+      parseOr400(ReviseVendorQuotationBodySchema, body),
       requireIdempotencyKey(key),
     );
   }

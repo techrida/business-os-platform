@@ -310,7 +310,13 @@ describe('parseContact', () => {
   it('builds a contact with only a name and a country', () => {
     expect(parseContact(base)).toEqual({
       ok: true,
-      data: { fullName: 'Sita Sharma', country: 'NP', phones: [], isPrimary: false },
+      data: {
+        fullName: 'Sita Sharma',
+        country: 'NP',
+        phones: [],
+        isPrimary: false,
+        receivesBilling: false,
+      },
     });
   });
 
@@ -326,6 +332,7 @@ describe('parseContact', () => {
         email: 'sita@example.com',
         country: 'IN',
         isPrimary: true,
+        receivesBilling: false,
         phones: [
           { country: 'NP', e164: '+9779812345678', isPrimary: true },
           { country: 'US', e164: '+14155552671', label: 'work', isPrimary: false },

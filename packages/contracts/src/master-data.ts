@@ -122,6 +122,13 @@ export const RetireTaxCodeBodySchema = z.strictObject({
 });
 export type RetireTaxCodeBody = z.infer<typeof RetireTaxCodeBodySchema>;
 
+/** Body of POST /v1/admin/tax-codes/:code/changes/cancel: the scheduled period the dialog showed. */
+export const CancelTaxCodeChangeBodySchema = z.strictObject({
+  expectedPeriodId: z.guid(),
+  expectedVersion: z.number().int().min(1),
+});
+export type CancelTaxCodeChangeBody = z.infer<typeof CancelTaxCodeChangeBodySchema>;
+
 /** A payment term's short code: capitals, digits, `-` or `_`, up to 20. */
 export const PaymentTermCodeSchema = TaxCodeCodeSchema;
 

@@ -31,7 +31,7 @@ export class PmMilestonesController {
     return this.milestones.get(projectId, milestoneId);
   }
 
-  /** 201. 422 `project_has_no_sales_order`, `schedule_line_not_found`, `schedule_line_taken`, `project_read_only`. */
+  /** 201. 422 `project_has_no_sales_order`, `schedule_line_not_found`, `schedule_line_taken`, `schedule_line_is_time`, `project_read_only`. */
   @Post()
   @Can('project.milestone.write')
   create(

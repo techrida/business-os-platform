@@ -38,6 +38,7 @@ export function sampleRfq(over: Partial<VendorPortalRfqView> = {}): VendorPortal
         quantity: '2.5000',
       },
     ],
+    files: [],
     ...over,
   };
 }
