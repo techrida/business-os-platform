@@ -33,6 +33,17 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     order: 70,
   },
   {
+    id: 'outbound-messages',
+    label: 'Messages to customers and vendors',
+    href: '/settings/outbound-messages',
+    icon: 'mail',
+    description: 'What the system may send or show to customers and vendors on its own.',
+    permission: 'admin.settings.write',
+    ready: true,
+    group: 'organisation',
+    order: 80,
+  },
+  {
     id: 'cost-centres',
     label: 'Cost centres',
     href: '/settings/cost-centres',

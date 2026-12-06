@@ -8,8 +8,17 @@ import { clearSessionCookie, destroySession, peekSession, SESSION_COOKIE } from 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/**
+ * Sent with the sign-out redirect: the browser deletes this site's caches and storage (the service worker,
+ * its stored offline page, localStorage). Not "cookies": the signed-out marker is set in the same response.
+ */
+const CLEAR_SITE_DATA = '"cache", "storage"';
+
 function redirectTo(location: string): Response {
-  return new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
+  return new Response(null, {
+    status: 303,
+    headers: { location, 'cache-control': 'no-store', 'clear-site-data': CLEAR_SITE_DATA },
+  });
 }
 
 // GET must never change state (a link, an <img> or a prefetch could log the user out), so it
