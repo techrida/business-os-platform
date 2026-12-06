@@ -12,6 +12,7 @@ import {
   snapshotNumberSystems,
   type DocumentLayout,
   type DocumentStyleSnapshot,
+  type TemplateSnapshot,
 } from '@bos/contracts';
 import { DEFAULT_CUSTOMER_DATE_FORMAT } from '@bos/locale';
 
@@ -30,6 +31,8 @@ export interface RenderQuotationOptions {
    * the default style, an empty profile and South Asian (lakh, crore) grouping.
    */
   snapshot?: DocumentStyleSnapshot;
+  /** The template frozen on the version (C11). Left out: the coded sections, as before. */
+  template?: TemplateSnapshot;
 }
 
 /** One renderer per layout; a layout added to the contract without one is a type error here. */

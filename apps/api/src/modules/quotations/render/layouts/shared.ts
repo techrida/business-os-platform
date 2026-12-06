@@ -16,6 +16,7 @@ import {
   type CountryCode,
   type SnapshotCompanyProfile,
   type CustomerQuotationView,
+  type TemplateSignatureBlock,
 } from '@bos/contracts';
 import {
   Dec,
@@ -40,6 +41,19 @@ export interface RenderContext {
   logo: string | null;
   /** True when the logo was chosen for the colour it sits on (snapshot.logoForBackground); else a plate may be needed. */
   logoChosen: boolean;
+  /** The frozen template's sections (C11). Absent: the coded sections of v0.5.8. */
+  template?: TemplateRender;
+}
+
+/** What a template adds to a layout (C11). Absent: the coded sections of v0.5.8. */
+export interface TemplateRender {
+  /** The template's text sections in order, each a full `<section class="block">`. */
+  blocks: readonly string[];
+  /** The intro section, or ''. */
+  intro: string;
+  signature: TemplateSignatureBlock;
+  /** The `signature` block is shown: a customer acceptance box prints beside the company's. */
+  customerAcceptance: boolean;
 }
 
 export interface LayoutOutput {
