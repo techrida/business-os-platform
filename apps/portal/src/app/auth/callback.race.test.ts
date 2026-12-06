@@ -65,7 +65,6 @@ const ENV = {
   PORTAL_PUBLIC_URL: ORIGIN,
   API_INTERNAL_URL: 'http://api:3001',
   VALKEY_URL: 'redis://valkey.test:6379',
-  OIDC_STATE_VALKEY_URL: 'redis://valkey-oidc.test:6380',
   SESSION_ENC_KEY: Buffer.alloc(32, 9).toString('base64'),
   SESSION_ENC_KEY_ID: 'k1',
 };

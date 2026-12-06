@@ -36,7 +36,6 @@ export type BffApp = 'workspace' | 'portal';
 /** The env keys the store and the sign-in client read. Each app passes its own validated env. */
 export interface BffEnv {
   VALKEY_URL: string;
-  OIDC_STATE_VALKEY_URL: string;
   SESSION_ENC_KEY: string;
   SESSION_ENC_KEY_ID: string;
   OIDC_ISSUER: string;

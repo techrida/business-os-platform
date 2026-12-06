@@ -17,8 +17,6 @@ export interface WorkspaceEnv {
   WORKSPACE_PUBLIC_URL: string;
   API_INTERNAL_URL: string;
   VALKEY_URL: string;
-  /** Login state (state, nonce, PKCE verifier) lives on its own Valkey so it cannot fill the session one. */
-  OIDC_STATE_VALKEY_URL: string;
   /** AES-256-GCM key for session records at rest: base64 of exactly 32 bytes. */
   SESSION_ENC_KEY: string;
   /** Written into every stored session value, so a rotated key can be told apart. */
@@ -105,7 +103,6 @@ const EnvSchema = z
     /** Container-to-container URL of the API, so plain http is allowed. */
     API_INTERNAL_URL: httpUrl,
     VALKEY_URL: redisUrl,
-    OIDC_STATE_VALKEY_URL: redisUrl.optional(),
     SESSION_ENC_KEY: encryptionKey,
     SESSION_ENC_KEY_ID: keyId.default('k1'),
     /** Not gated on NODE_ENV: the compose `app` profile is a production build on `*.localhost`. */
@@ -163,8 +160,7 @@ export function getEnv(): WorkspaceEnv {
       .join('; ');
     throw new Error(`Invalid workspace environment: ${problems}`);
   }
-  const { OIDC_STATE_VALKEY_URL, ...rest } = parsed.data;
-  cached = { ...rest, OIDC_STATE_VALKEY_URL: OIDC_STATE_VALKEY_URL ?? rest.VALKEY_URL };
+  cached = parsed.data;
   return cached;
 }
 

@@ -20,8 +20,6 @@ export interface PortalEnv {
   WORKSPACE_PUBLIC_URL?: string;
   API_INTERNAL_URL: string;
   VALKEY_URL: string;
-  /** Login state (state, nonce, PKCE verifier) lives on its own Valkey so it cannot fill the session one. */
-  OIDC_STATE_VALKEY_URL: string;
   /** AES-256-GCM key for session records at rest: base64 of exactly 32 bytes. */
   SESSION_ENC_KEY: string;
   /** Written into every stored session value, so a rotated key can be told apart. */
@@ -93,7 +91,6 @@ const EnvSchema = z.object({
   /** Container-to-container URL of the API, so plain http is allowed. */
   API_INTERNAL_URL: httpUrl,
   VALKEY_URL: redisUrl,
-  OIDC_STATE_VALKEY_URL: redisUrl.optional(),
   SESSION_ENC_KEY: encryptionKey,
   // `p1`, not the workspace's `k1`: the two apps never share a session key (or its id).
   SESSION_ENC_KEY_ID: keyId.default('p1'),
@@ -119,11 +116,10 @@ export function getEnv(): PortalEnv {
       .join('; ');
     throw new Error(`Invalid portal environment: ${problems}`);
   }
-  const { OIDC_STATE_VALKEY_URL, WORKSPACE_PUBLIC_URL, ...rest } = parsed.data;
+  const { WORKSPACE_PUBLIC_URL, ...rest } = parsed.data;
   cached = {
     ...rest,
     ...(WORKSPACE_PUBLIC_URL !== undefined ? { WORKSPACE_PUBLIC_URL } : {}),
-    OIDC_STATE_VALKEY_URL: OIDC_STATE_VALKEY_URL ?? rest.VALKEY_URL,
   };
   return cached;
 }

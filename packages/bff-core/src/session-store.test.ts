@@ -28,7 +28,6 @@ const TEST_ENV: BffEnv = {
   OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
   OIDC_AUDIENCE: 'proj-42',
   VALKEY_URL: 'redis://valkey.test:6379',
-  OIDC_STATE_VALKEY_URL: 'redis://valkey-oidc.test:6379',
   SESSION_ENC_KEY: ENC_KEY.toString('base64'),
   SESSION_ENC_KEY_ID: 'k1',
 };
