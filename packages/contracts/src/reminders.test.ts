@@ -16,4 +16,16 @@ describe('reminder contracts', () => {
     expect(reminderStepKey(-60)).toBe('before_60');
     expect(reminderStepKey(365)).toBe('after_365');
   });
+
+  it('send body', () => {
+    expect(SendReminderBodySchema.safeParse({}).success).toBe(true);
+    expect(
+      SendReminderBodySchema.safeParse({ overrideReason: 'Customer asked for a copy' }).success,
+    ).toBe(true);
+    expect(SendReminderBodySchema.safeParse({ overrideReason: 'x'.repeat(1001) }).success).toBe(
+      false,
+    );
+    expect(SendReminderBodySchema.safeParse({ overrideReason: '   ' }).success).toBe(false);
+    expect(SendReminderBodySchema.safeParse({ other: 1 }).success).toBe(false);
+  });
 });
