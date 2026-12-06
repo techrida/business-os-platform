@@ -1046,6 +1046,13 @@
       "breakpoints": true
     },
     {
+      "idx": 375,
+      "version": "7",
+      "when": 1783000001375,
+      "tag": "0375_work_calendar",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
