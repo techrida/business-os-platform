@@ -91,4 +91,19 @@ describe('evaluateRules', () => {
       ).toHaveLength(count);
     },
   );
+
+  it('outbox.dead fires once per dead row and resend', () => {
+    const list = evaluateRules(
+      snapshot({
+        recentDead: [
+          { id: 'row-1', template: 'approval.requested', resendCount: 0 },
+          { id: 'row-2', template: 'invite.sent', resendCount: 2 },
+        ],
+      }),
+    );
+    expect(list.map((o) => o.dedupeKey)).toEqual(['outbox.dead:row-1:0', 'outbox.dead:row-2:2']);
+    expect(list[0]?.message).toContain('approval.requested');
+    expect(list[1]?.message).toContain('invite.sent');
+    for (const o of list) expect(o.message).not.toContain('@');
+  });
 });
