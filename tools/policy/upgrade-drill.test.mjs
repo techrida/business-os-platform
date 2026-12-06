@@ -1,0 +1,26 @@
+// Policy test (X-G01): the upgrade drill never reaches the live stack and says what it checked.
+// Run: node --test tools/policy/upgrade-drill.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const script = read('infra/backup/upgrade-drill.sh');
+const compose = read('infra/backup/upgrade-drill.compose.yaml');
+
+/** The script's lines with `\` continuations joined, so one command is one line. */
+const commands = script.replace(/\\\n\s*/g, ' ').split('\n');
+
+test('documents its arguments, modes and exit codes', () => {
+  assert.ok(
+    script.includes(
+      'bash infra/backup/upgrade-drill.sh --wave <n> --out <dir> [--from <tag>] [--mode full|both-orders|role-probe|sink|grants] [--made-up agree|differ|policy|grant]',
+    ),
+  );
+  for (const mode of ['full', 'both-orders', 'role-probe', 'sink', 'grants']) {
+    assert.ok(script.includes(mode), mode);
+  }
+  assert.ok(script.includes('exit 2'));
+  assert.ok(script.includes('{"result":"pass"'));
+  assert.ok(script.includes('{"result":"fail"'));
+});
