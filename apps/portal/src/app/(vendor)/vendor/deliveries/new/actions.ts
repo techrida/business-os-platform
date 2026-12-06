@@ -1,0 +1,140 @@
+'use server';
+
+import { randomUUID } from 'node:crypto';
+
+import { CreateVendorDeliveryNoticeBodySchema } from '@bos/contracts';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+
+import { ApiError } from '@/lib/api';
+import { submitVendorDeliveryNotice } from '@/lib/api.vendor-delivery-notices';
+
+import {
+  codeOf,
+  failed,
+  type FormState,
+  keyOf,
+  NOT_A_VENDOR,
+  text,
+  UUID,
+  vendorSession,
+} from '../../_upload/action-kit';
+
+/**
+ * Send a delivery notice, for the vendor (unit S08). The form carries an Idempotency-Key the page generated once per
+ * render, and the uploaded document ids stay in the form across a retry, so a double click sends the notice once.
+ * The vendor comes from the signed-in user; server actions run no layout, so this checks the session itself.
+ */
+
+export type DeliveryNoticeField =
+  | 'file'
+  | 'purchaseOrderId'
+  | 'vendorReference'
+  | 'dispatchedOn'
+  | 'expectedOn'
+  | 'lines';
+export type DeliveryNoticeFormState = FormState<DeliveryNoticeField>;
+
+const HERE = '/vendor/deliveries/new';
+
+const FIELD_MESSAGE: Record<DeliveryNoticeField, string> = {
+  file: 'Add the challan as a PDF or a picture.',
+  purchaseOrderId: 'Choose one of your open purchase orders.',
+  vendorReference: 'Enter the challan number (up to 100 characters).',
+  dispatchedOn: 'Enter the date the goods left you.',
+  expectedOn: 'Enter the date you expect the goods to arrive, or leave it empty.',
+  lines: 'Enter each quantity sent as a number above zero, or leave it empty.',
+};
+
+const FIELD_OF: Record<string, DeliveryNoticeField> = {
+  documentIds: 'file',
+  purchaseOrderId: 'purchaseOrderId',
+  vendorReference: 'vendorReference',
+  dispatchedOn: 'dispatchedOn',
+  expectedOn: 'expectedOn',
+  lines: 'lines',
+};
+
+const DATE_ERRORS: Record<string, Partial<Record<DeliveryNoticeField, string>>> = {
+  'The dispatch date cannot be in the future': {
+    dispatchedOn: 'The dispatch date cannot be in the future.',
+  },
+  'The expected date cannot be before the dispatch date': {
+    expectedOn: 'The expected date cannot be before the dispatch date.',
+  },
+};
+
+export async function submitDeliveryNoticeAction(
+  prev: DeliveryNoticeFormState,
+  form: FormData,
+): Promise<DeliveryNoticeFormState> {
+  const session = await vendorSession(HERE);
+  const key = keyOf(form, prev);
+  if (!session) return { key, error: NOT_A_VENDOR };
+
+  const documentIds = text(form, 'documentIds')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => UUID.test(id));
+  if (documentIds.length === 0) return { key, fieldErrors: { file: FIELD_MESSAGE.file } };
+
+  const lines: { poLineId: string; quantity: string }[] = [];
+  for (const [name, value] of form.entries()) {
+    if (!name.startsWith('qty:') || typeof value !== 'string' || value.trim() === '') continue;
+    lines.push({ poLineId: name.slice(4), quantity: value.trim() });
+  }
+  const expectedOn = text(form, 'expectedOn');
+  const candidate = {
+    purchaseOrderId: text(form, 'purchaseOrderId'),
+    vendorReference: text(form, 'vendorReference'),
+    dispatchedOn: text(form, 'dispatchedOn'),
+    ...(expectedOn === '' ? {} : { expectedOn }),
+    documentIds,
+    ...(lines.length === 0 ? {} : { lines }),
+  };
+
+  const parsed = CreateVendorDeliveryNoticeBodySchema.safeParse(candidate);
+  if (!parsed.success) {
+    const fieldErrors: Partial<Record<DeliveryNoticeField, string>> = {};
+    for (const issue of parsed.error.issues) {
+      const field = FIELD_OF[String(issue.path[0])];
+      if (field !== undefined) fieldErrors[field] = FIELD_MESSAGE[field];
+    }
+    // Nothing reached the API, so the same key is still unused.
+    return { key, fieldErrors };
+  }
+
+  try {
+    await submitVendorDeliveryNotice(session, parsed.data, key);
+  } catch (err) {
+    const status = err instanceof ApiError ? err.status : 0;
+    if (status === 409 && codeOf(err) === 'document_infected') {
+      return {
+        key: randomUUID(),
+        fieldErrors: { file: 'A file failed the virus check. Remove it and upload a clean copy.' },
+      };
+    }
+    if (status === 409 && codeOf(err) === 'invalid_transition') {
+      return { key: randomUUID(), error: 'This purchase order is not open for deliveries.' };
+    }
+    if (status === 404) {
+      return {
+        key: randomUUID(),
+        error: 'We could not find that order or one of your files. Upload the files again and send.',
+      };
+    }
+    if (status === 422) {
+      const message = (err as ApiError).body as { error?: { message?: unknown } } | undefined;
+      const known = DATE_ERRORS[String(message?.error?.message)];
+      if (known !== undefined) return { key: randomUUID(), fieldErrors: known };
+    }
+    return failed<DeliveryNoticeField>(err, key, HERE, {
+      noun: 'delivery notice',
+      forbidden:
+        'Your account cannot send delivery notices right now. Please contact the person you work with at our company.',
+    });
+  }
+  revalidatePath('/vendor/deliveries');
+  // `redirect` throws, so it stays outside the try block.
+  redirect('/vendor/deliveries?sent=1');
+}
