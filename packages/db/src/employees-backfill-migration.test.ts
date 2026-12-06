@@ -227,4 +227,28 @@ describe('0371 one employee row per staff membership', () => {
       expect.objectContaining({ user_id: b3.userId, status: 'active', suspend_reason: null }),
     ]);
   });
+
+  let b4: { org: TenantWithEntity; userId: string };
+  seeds.push(async () => {
+    const org = await createTenantWithEntity(pool);
+    const userId = await insertLegacyUser(org, {
+      createdAt: '2025-06-04T10:00:00Z',
+      status: 'inactive',
+    });
+    b4 = { org, userId };
+  });
+
+  it('B4 a deactivated login is suspended and flagged, never exited', async () => {
+    expect(await employeesOf(b4.org.organizationId)).toEqual([
+      expect.objectContaining({
+        user_id: b4.userId,
+        status: 'suspended',
+        suspend_reason: 'Login deactivated',
+      }),
+    ]);
+    const { rows } = await pool.query<{ n: string }>(
+      `SELECT count(*) AS n FROM app.employees WHERE status = 'exited'`,
+    );
+    expect(Number(rows[0]?.n)).toBe(0);
+  });
 });
