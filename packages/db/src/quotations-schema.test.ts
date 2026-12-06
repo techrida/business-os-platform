@@ -70,6 +70,15 @@ const RENDER_ATTEMPTS_SQL = readFileSync(
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
+/** 0530 adds is_example and signoff_id (with its foreign key) to tax_codes; its withholding_codes lines are not ours. */
+const TAX_CODE_FLAGS_SQL = readFileSync(
+  new URL('../migrations/0530_tax_code_example_flags.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."tax_codes"'))
+  .join('\n');
+
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
@@ -216,7 +225,8 @@ ${ACCEPTANCE_EVIDENCE_SQL}
 ${DOCUMENT_STYLE_SQL}
 ${TERMS_SQL}
 ${DEPARTMENT_SQL}
-${RENDER_ATTEMPTS_SQL}`);
+${RENDER_ATTEMPTS_SQL}
+${TAX_CODE_FLAGS_SQL}`);
   // 0045 writes its check unquoted (app.quotation_versions), which parseSql does not read. The Drizzle table
   // declares it, so name it here instead of leaving the shape test red.
   parsed
@@ -361,6 +371,17 @@ ${RENDER_ATTEMPTS_SQL}`);
     );
     expect(DOCUMENT_STYLE_SQL).toContain(
       `NEW."document_style" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+  });
+
+  it('adds is_example and signoff_id to tax_codes in 0530', () => {
+    expect(TAX_CODE_FLAGS_SQL).toContain(
+      'ALTER TABLE "app"."tax_codes" ADD CONSTRAINT "tax_codes_signoff_fk"',
+    );
+    const config = getTableConfig(taxCodes);
+    expect(config.foreignKeys.map((fk) => fk.getName())).toContain('tax_codes_signoff_fk');
+    expect(config.columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['is_example', 'signoff_id']),
     );
   });
 
