@@ -437,16 +437,26 @@ export class CommentsService {
     userIds: readonly string[],
   ): Promise<void> {
     if (userIds.length === 0) return;
+    const allowed = await this.readersOf(tx, scope, subject, subjectId, userIds);
+    const refused = userIds.filter((userId) => !allowed.has(userId));
+    if (refused.length > 0) throw mentionNotAllowed(refused);
+  }
+
+  /** The ones of `userIds` who are active staff of the entity and may read the parent record. */
+  private async readersOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    subject: CommentSubject,
+    subjectId: string,
+    userIds: readonly string[],
+  ): Promise<Set<string>> {
     const parties = new Map(
       (await loadAssignmentParties(tx, scope, userIds)).map((p) => [p.userId, p]),
     );
-    const refused: string[] = [];
+    const readers = new Set<string>();
     for (const userId of userIds) {
       const party = parties.get(userId);
-      if (party === undefined) {
-        refused.push(userId);
-        continue;
-      }
+      if (party === undefined) continue;
       const built: Principal = {
         userId,
         zitadelUserId: '',
@@ -469,14 +479,15 @@ export class CommentsService {
           tx,
         ),
       };
-      if (!(await subject.read(tx, built, subjectId))) refused.push(userId);
+      if (await subject.read(tx, built, subjectId)) readers.add(userId);
     }
-    if (refused.length > 0) throw mentionNotAllowed(refused);
+    return readers;
   }
 
   /**
-   * In-app notices: "New comment" to the record's owner (when `toOwner`, and the owner is neither the author nor
-   * mentioned), and "mentioned you" to each of `mentionIds`. The dedupe keys make a retry silent.
+   * In-app notices: "New comment" to the record's owner (when `toOwner`, the owner is neither the author nor
+   * mentioned, and may still read the record: an owner who lost access gets no excerpt), and "mentioned you" to each
+   * of `mentionIds`. The dedupe keys make a retry silent.
    */
   private async sendNotices(
     tx: DbTransaction,
@@ -493,7 +504,12 @@ export class CommentsService {
     const excerpt = noticeExcerpt(row.body);
     if (toOwner) {
       const owner = await subject.ownerUserId(tx, scope, row.subjectId);
-      if (owner !== null && owner !== author.userId && !mentionIds.includes(owner)) {
+      if (
+        owner !== null &&
+        owner !== author.userId &&
+        !mentionIds.includes(owner) &&
+        (await this.readersOf(tx, scope, subject, row.subjectId, [owner])).has(owner)
+      ) {
         await this.notify.notifyUser(tx, {
           userId: owner,
           title: `New comment on ${label}`,
