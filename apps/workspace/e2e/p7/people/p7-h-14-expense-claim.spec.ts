@@ -40,7 +40,7 @@ test('a three-currency claim with receipts', async ({ browser, baseURL }) => {
     await test.step('Finance adds today’s USD rate (a duplicate is fine)', async () => {
       const page = finance.page;
       await page.goto('/settings/currencies');
-      await chooseOption(selectByLabel(page, 'Currency'), 'USD');
+      // The form opens on USD and today's date.
       await page.getByLabel('Rate (NPR for 1 unit)').fill('132.45');
       await page.getByLabel('Source').fill('e2e');
       await page.getByRole('button', { name: 'Add rate' }).click();
@@ -101,7 +101,8 @@ test('a three-currency claim with receipts', async ({ browser, baseURL }) => {
     });
 
     await test.step('the employee submits the claim', async () => {
-      await page.getByRole('button', { name: 'Submit claim' }).click();
+      // After the first save the page may re-render as the saved claim, whose button reads "Submit".
+      await page.getByRole('button', { name: /^Submit( claim)?$/ }).click();
       await expect(
         page.getByRole('heading', { level: 1, name: /^Expense claim EXP-/ }),
       ).toBeVisible();
