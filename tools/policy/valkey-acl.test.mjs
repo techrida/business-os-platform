@@ -45,15 +45,15 @@ function dryRun(role, overrides) {
 const v = VALUES;
 const MAIN_LINES = [
   `requirepass ${v.valkey_password}`,
-  `user bos-api on resetpass >${v.valkey_api_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
-  `user bos-worker on resetpass >${v.valkey_worker_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
-  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
-  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
+  `user bos-api on resetpass >${v.valkey_api_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
+  `user bos-worker on resetpass >${v.valkey_worker_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
+  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
+  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
 ];
 const OIDC_LINES = [
   `requirepass ${v.valkey_password}`,
-  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
-  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
+  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
+  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
 ];
 
 const lines = (out) => out.split('\n').filter((l) => l !== '');
@@ -223,13 +223,18 @@ describe(
       assert.match(dry(main, 'bos-api', 'GET', 'ws:sess:a'), /no permissions/i);
     });
 
-    test('A4 no app user may run admin commands, every app user may run INFO', () => {
-      for (const user of APP_USERS) {
-        assert.equal(dry(main, user, 'INFO'), 'OK', `${user} INFO`);
-        assert.match(dry(main, user, 'KEYS', '*'), /no permissions/i, `${user} KEYS`);
-        assert.match(dry(main, user, 'FLUSHALL'), /no permissions/i, `${user} FLUSHALL`);
+    test('A4 no app user may run admin commands on either server, every app user may run INFO', () => {
+      const pairs = [
+        ...APP_USERS.map((user) => [main, user]),
+        [oidc, 'bos-workspace'],
+        [oidc, 'bos-portal'],
+      ];
+      for (const [server, user] of pairs) {
+        assert.equal(dry(server, user, 'INFO'), 'OK', `${user} INFO`);
+        assert.match(dry(server, user, 'KEYS', '*'), /no permissions/i, `${user} KEYS`);
+        assert.match(dry(server, user, 'FLUSHALL'), /no permissions/i, `${user} FLUSHALL`);
         assert.match(
-          dry(main, user, 'CONFIG', 'GET', 'maxmemory'),
+          dry(server, user, 'CONFIG', 'GET', 'maxmemory'),
           /no permissions/i,
           `${user} CONFIG`,
         );
@@ -245,9 +250,12 @@ describe(
           ['SCAN', '0'],
           ['RANDOMKEY'],
           ['DBSIZE'],
+          // Broadcast tracking sends the names of other apps' changed keys; PUBSUB lists every channel.
+          ['CLIENT', 'TRACKING', 'ON', 'BCAST'],
+          ['PUBSUB', 'CHANNELS'],
         ]) {
           assert.match(
-            dry(main, user, ...command),
+            dry(server, user, ...command),
             /no permissions/i,
             `${user} ${command.join(' ')}`,
           );
