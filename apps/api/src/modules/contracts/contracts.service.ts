@@ -311,7 +311,11 @@ export class ContractsService {
       edit: editable && allowed('contract.draft'),
       submit: editable && allowed('contract.submit'),
       discard: editable && current.versionNo === 1 && allowed('contract.draft'),
-      revise: REVISABLE_VERSION_STATUSES.has(current.status) && allowed('contract.draft'),
+      revise:
+        REVISABLE_VERSION_STATUSES.has(current.status) &&
+        c.status !== 'terminated' &&
+        c.status !== 'cancelled' &&
+        allowed('contract.draft'),
       send: false,
       countersign: false,
       voidRequest: false,
