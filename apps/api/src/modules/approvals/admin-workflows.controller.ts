@@ -2,7 +2,11 @@
 // and delegations. Thin: bodies are validated here (specs with WorkflowSpecSchema, inside the service),
 // the rules live in ApprovalsAdminService. Serves the NFR "authorization is deny-by-default": every
 // route names the permission it needs.
-import { PublishWorkflowVersionBodySchema } from '@bos/contracts';
+import {
+  APPROVAL_FACTS,
+  PublishWorkflowVersionBodySchema,
+  type ApprovalFactsResponse,
+} from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -98,6 +102,13 @@ export class AdminWorkflowsController {
   @Can('approvals.definitions.write')
   people(@Query() query: unknown) {
     return this.admin.listAssignmentPeople(parseOr400(PeopleQuery, query));
+  }
+
+  /** The facts each document type sends at submit, for the rule builder. Static: the same for every tenant. */
+  @Get('facts')
+  @Can('approvals.definitions.read')
+  facts(): ApprovalFactsResponse {
+    throw new Error('not implemented');
   }
 
   @Get()
