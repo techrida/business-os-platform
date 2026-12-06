@@ -793,6 +793,17 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
       ),
     ).toContain('BOS_ALERTS_DISCORD_WEBHOOK_URL: must be an https URL');
   });
+
+  it('a malformed keyring fails the worker config', () => {
+    expect(
+      problems(() =>
+        loadCoreConfig(
+          { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL, FIELD_ENC_KEYS: 'nokey' },
+          'worker',
+        ),
+      ),
+    ).toContain('FIELD_ENC_KEYS: entry 1 must be <kid>:<base64 of 32 bytes>');
+  });
 });
 
 describe('ZITADEL_HOST_HEADER (the internal route to the ZITADEL admin APIs)', () => {
