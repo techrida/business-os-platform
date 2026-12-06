@@ -60,4 +60,20 @@ describe('domain event registry', () => {
     expect(() => domainEvent('nope.never')).toThrow('Unknown domain event type: nope.never');
     expect(() => domainEvent('toString')).toThrow('Unknown domain event type: toString');
   });
+
+  it('approval.decided accepts its payload and refuses anything else', () => {
+    const schema = domainEvent('approval.decided').payload;
+    const valid = {
+      requestId: randomUUID(),
+      documentType: 'test_memo',
+      documentId: randomUUID(),
+      outcome: 'returned',
+    };
+    expect(schema.safeParse(valid).success).toBe(true);
+    expect(schema.safeParse({ ...valid, outcome: 'cancelled' }).success).toBe(false);
+    expect(schema.safeParse({ ...valid, requestId: 'x' }).success).toBe(false);
+    const { documentId: _documentId, ...withoutDocument } = valid;
+    expect(schema.safeParse(withoutDocument).success).toBe(false);
+    expect(schema.safeParse({ ...valid, amount: '1.00' }).success).toBe(false);
+  });
 });
