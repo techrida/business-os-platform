@@ -216,7 +216,11 @@ async function runAgain(): Promise<void> {
 }
 
 /** A migrations folder holding the journal entries `entries` and their files. */
-async function folderOf(prefix: string, journal: Journal, entries: JournalEntry[]): Promise<string> {
+async function folderOf(
+  prefix: string,
+  journal: Journal,
+  entries: JournalEntry[],
+): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), prefix));
   await mkdir(join(folder, 'meta'));
   await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries }));

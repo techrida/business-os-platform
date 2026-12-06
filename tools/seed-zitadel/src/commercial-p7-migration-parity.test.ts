@@ -49,7 +49,8 @@ describe('migration 0340 against the seed', () => {
     const expected: string[] = [];
     for (const [role, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
       for (const [permission, scope] of Object.entries(grants as Record<string, string>)) {
-        if (COMMERCIAL_P7_PERMISSIONS.has(permission)) expected.push(`${role}:${permission}:${scope}`);
+        if (COMMERCIAL_P7_PERMISSIONS.has(permission))
+          expected.push(`${role}:${permission}:${scope}`);
       }
     }
     const rows = sqlGrants();

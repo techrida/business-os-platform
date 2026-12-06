@@ -1128,7 +1128,9 @@ describe('Commercial error codes (C00)', () => {
 
   it('uses the contract message when the error carries none', () => {
     const out = filter(new HttpException({ code: 'delivery_hold' }, 409));
-    expect(ErrorBodySchema.parse(out.body).error.message).toBe('Delivery is on hold for this order.');
+    expect(ErrorBodySchema.parse(out.body).error.message).toBe(
+      'Delivery is on hold for this order.',
+    );
   });
 
   it('passes the details of a Commercial code', () => {

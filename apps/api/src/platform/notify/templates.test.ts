@@ -725,11 +725,14 @@ describe('Commercial P7 emails (C00)', () => {
     'payment.received',
   ] as const;
 
-  it.each(CUSTOMER_TEMPLATES)('the customer emails link to the portal area of their template: %s', (template) => {
-    const { text } = renderEmail(template, varsFor(template), opts);
-    expect(text).toContain(`${PORTAL}${LINK_PATH_OF[template]}`);
-    expect(text).not.toContain('app.example.com');
-  });
+  it.each(CUSTOMER_TEMPLATES)(
+    'the customer emails link to the portal area of their template: %s',
+    (template) => {
+      const { text } = renderEmail(template, varsFor(template), opts);
+      expect(text).toContain(`${PORTAL}${LINK_PATH_OF[template]}`);
+      expect(text).not.toContain('app.example.com');
+    },
+  );
 
   it('a signing request names the contract, the company and the closing date', () => {
     const { subject, text } = renderEmail(

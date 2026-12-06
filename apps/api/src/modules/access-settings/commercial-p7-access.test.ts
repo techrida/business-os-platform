@@ -54,7 +54,9 @@ const GROUP_OF: Readonly<Record<string, string>> = {
 };
 
 /** The 34 non-Founder rows of migration 0340, as names/commercial/keys.md section 1 writes them. */
-const NON_FOUNDER_GRANTS: ReadonlyArray<[role: RoleKey, permission: Permission, scope: AccessScope]> = [
+const NON_FOUNDER_GRANTS: ReadonlyArray<
+  [role: RoleKey, permission: Permission, scope: AccessScope]
+> = [
   ['management', 'comments.moderate', 'all'],
   ['management', 'reports.commercial.read', 'all'],
   ['management', 'reports.export', 'all'],
@@ -95,7 +97,10 @@ describe('Commercial P7 permissions (C00)', () => {
   it('adds the 15 Commercial permissions, each catalogued once with its label and kind', () => {
     expect(COMMERCIAL).toHaveLength(15);
     for (const [key, label, kind] of COMMERCIAL) {
-      expect(PERMISSIONS.filter((p) => p === key), key).toHaveLength(1);
+      expect(
+        PERMISSIONS.filter((p) => p === key),
+        key,
+      ).toHaveLength(1);
       const info = PERMISSION_BY_KEY.get(key);
       expect(info?.label, key).toBe(label);
       expect(info?.kind, key).toBe(kind);
@@ -138,10 +143,7 @@ describe('Commercial P7 permissions (C00)', () => {
 
   it('every default grant is a scope the catalogue offers that role', () => {
     for (const [role, key, scope] of NON_FOUNDER_GRANTS) {
-      expect(
-        isScopeAllowedForRole(role, key, scope),
-        `${role} ${key} ${scope}`,
-      ).toBe(true);
+      expect(isScopeAllowedForRole(role, key, scope), `${role} ${key} ${scope}`).toBe(true);
     }
   });
 });

@@ -81,7 +81,14 @@ export const EMAIL_TEMPLATE_VARS = {
   'contract.signing_code': ['contractNumber', 'code', 'validMinutes', 'linkPath'],
   'contract.completed': ['contractNumber', 'customerName', 'linkPath'],
   'contract.declined': ['contractNumber', 'customerName', 'reason', 'linkPath'],
-  'invoice.reminder': ['customerName', 'invoiceCount', 'invoiceNumbers', 'totalDue', 'oldestDueDate', 'linkPath'],
+  'invoice.reminder': [
+    'customerName',
+    'invoiceCount',
+    'invoiceNumbers',
+    'totalDue',
+    'oldestDueDate',
+    'linkPath',
+  ],
   'payment.rejected': ['paymentReference', 'amount', 'reason', 'linkPath'],
   'payment.received': ['paymentReference', 'amount', 'linkPath'],
 } as const satisfies Record<EmailTemplate, readonly string[]>;
@@ -148,8 +155,16 @@ const PORTAL_QUOTATION_LINK = {
   areas: ['quotations'],
   fallback: '/quotations/',
 } as const;
-const PORTAL_CONTRACT_LINK = { base: 'portal', areas: ['contracts'], fallback: '/contracts/' } as const;
-const PORTAL_PAYMENT_LINK = { base: 'portal', areas: ['payments'], fallback: '/payments/' } as const;
+const PORTAL_CONTRACT_LINK = {
+  base: 'portal',
+  areas: ['contracts'],
+  fallback: '/contracts/',
+} as const;
+const PORTAL_PAYMENT_LINK = {
+  base: 'portal',
+  areas: ['payments'],
+  fallback: '/payments/',
+} as const;
 
 /**
  * Where each template's one link may point. `base` picks WORKSPACE_PUBLIC_URL (staff) or

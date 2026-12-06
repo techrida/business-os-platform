@@ -108,9 +108,9 @@ describe('Commercial P7 settings (C00)', () => {
   it('the schedule by kind needs goods, service and mixed, each adding up to 100', () => {
     const valid = EXPECTED_DEFAULTS['sales.default_schedule_by_kind'];
     expect(ScheduleByKindSchema.safeParse(valid).success).toBe(true);
-    expect(ScheduleByKindSchema.safeParse({ goods: valid.goods, service: valid.service }).success).toBe(
-      false,
-    );
+    expect(
+      ScheduleByKindSchema.safeParse({ goods: valid.goods, service: valid.service }).success,
+    ).toBe(false);
     expect(
       ScheduleByKindSchema.safeParse({
         ...valid,
@@ -122,7 +122,8 @@ describe('Commercial P7 settings (C00)', () => {
 
   it('signing expiry is 1 to 90 days and signatories at most 20 user ids', () => {
     const expiry = SETTINGS['contracts.signing_expiry_days'];
-    for (const days of [0, 91, 14.5]) expect(expiry.safeParse(days).success, String(days)).toBe(false);
+    for (const days of [0, 91, 14.5])
+      expect(expiry.safeParse(days).success, String(days)).toBe(false);
     for (const days of [1, 90]) expect(expiry.safeParse(days).success, String(days)).toBe(true);
 
     const signatories = SETTINGS['contracts.signatories'];
