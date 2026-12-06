@@ -144,4 +144,10 @@ describe('tenantScopedPool', () => {
     expect((rootCause(error) as { code?: string }).code).toBe('22012');
     expect(pool.totalCount - pool.idleCount).toBe(0);
   });
+
+  it('runWithTenantScope scopes a statement outside a request', async () => {
+    const db = drizzle({ client: tenantScopedPool(pool) });
+    const rows = await runWithTenantScope(tenantB, () => db.select().from(scopeSample));
+    expect(notes(rows)).toEqual(['row of B']);
+  });
 });
