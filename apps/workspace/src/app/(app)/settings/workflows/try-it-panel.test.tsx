@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import type { ApprovalFact } from '@bos/contracts';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { click, mountForm, settle, typeKeys } from '@/test/form-interactions';
+
+import type { TryItRequest, TryItResult } from './try-it';
+import { TryItPanel } from './try-it-panel';
+
+const actions = vi.hoisted(() => ({
+  tryWorkflowAction: vi.fn<(input: TryItRequest) => Promise<TryItResult>>(),
+}));
+vi.mock('./actions', () => ({ tryWorkflowAction: actions.tryWorkflowAction }));
+
+const MEMO_FACTS: ApprovalFact[] = [
+  { key: 'amountNpr', label: 'Total amount (NPR)', kind: 'money' },
+];
+
+let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = undefined;
+  document.body.innerHTML = '';
+  vi.clearAllMocks();
+});
+
+async function mountPanel(people: Record<string, string> = {}) {
+  mounted = await mountForm(
+    <TryItPanel
+      workflowKey="test_memo"
+      documentType="test_memo"
+      version={3}
+      publishedVersion={2}
+      facts={MEMO_FACTS}
+      people={people}
+      groupNames={{}}
+    />,
+  );
+  const { container } = mounted;
+  const box = (label: string) => {
+    const labelEl = [...container.querySelectorAll('label')].find(
+      (l) => l.textContent?.trim() === label,
+    );
+    return labelEl ? container.querySelector(`#${CSS.escape(labelEl.htmlFor)}`) : null;
+  };
+  const button = (name: string) =>
+    [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) ?? null;
+  return { container, box, button };
+}
+
+it('asks for every value before trying', async () => {
+  const { container, button } = await mountPanel();
+  await click(button('Try it'));
+  expect(container.textContent).toContain('Enter a value.');
+  expect(actions.tryWorkflowAction).not.toHaveBeenCalled();
+});
