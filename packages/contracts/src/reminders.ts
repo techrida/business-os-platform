@@ -37,7 +37,9 @@ export const DEFAULT_REMINDER_RULES: ReminderRules = {
 
 /** The step key of an offset: -3 gives 'before_3', 0 gives 'on_due', 7 gives 'after_7'. */
 export function reminderStepKey(offsetDays: number): string {
-  throw new Error('not implemented');
+  if (offsetDays === 0) return 'on_due';
+  if (offsetDays < 0) return `before_${-offsetDays}`;
+  return `after_${offsetDays}`;
 }
 
 export const INVOICE_REMINDER_STATES = ['sent', 'skipped'] as const;
