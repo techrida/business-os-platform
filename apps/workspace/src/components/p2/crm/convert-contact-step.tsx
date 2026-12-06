@@ -1,7 +1,8 @@
 'use client';
 // Step 2 of the convert wizard: the contact. A new contact starts from the lead's person; with an organisation chosen
 // in step 1 the contact can instead be one of its people, found in one combobox whose last row is Create "<typed>".
-import { MAX_PARTY_PHONES, type CountryCode, type PartyPhoneInput } from '@bos/contracts';
+import type { CountryCode, PartyPhoneInput } from '@bos/contracts';
+import { MAX_PARTY_PHONES } from '@bos/contracts/constants';
 import { useEffect, useMemo, useState } from 'react';
 
 import styles from '@/app/(app)/leads/leads.module.css';

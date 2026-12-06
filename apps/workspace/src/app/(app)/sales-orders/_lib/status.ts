@@ -2,14 +2,14 @@
 // a list, a detail page and a test can all use them. Serves the NFR "the UI never shows data the
 // contract does not promise": each table is a full record over the contract's values, so a status
 // added to the contract is a compile error here until it has words.
-import {
-  SALES_ORDER_STATUSES,
-  type InvoiceStatus,
-  type SalesOrderDetail,
-  type SalesOrderStatus,
-  type ScheduleLineStatus,
-  type ScheduleTrigger,
+import type {
+  InvoiceStatus,
+  SalesOrderDetail,
+  SalesOrderStatus,
+  ScheduleLineStatus,
+  ScheduleTrigger,
 } from '@bos/contracts';
+import { SALES_ORDER_STATUSES } from '@bos/contracts/constants';
 
 import type { StatusTone } from '@/components/p2/quotations/status';
 

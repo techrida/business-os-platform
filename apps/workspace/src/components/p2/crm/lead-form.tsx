@@ -1,11 +1,7 @@
 'use client';
 
-import {
-  DEFAULT_COUNTRY,
-  MAX_PARTY_PHONES,
-  type CountryCode,
-  type PartyPhoneInput,
-} from '@bos/contracts';
+import type { CountryCode, PartyPhoneInput } from '@bos/contracts';
+import { DEFAULT_COUNTRY, MAX_PARTY_PHONES } from '@bos/contracts/constants';
 import type { Currency } from '@bos/locale';
 import {
   useActionState,

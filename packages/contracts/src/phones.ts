@@ -15,6 +15,9 @@ import {
   isCountryCode,
 } from './countries.js';
 
+import { MAX_PARTY_PHONES } from './constants/phones.js';
+export { MAX_PARTY_PHONES } from './constants/phones.js';
+
 /** Nepal's country code. */
 const NEPAL_CODE = '+977';
 
@@ -43,9 +46,6 @@ export function nepalPhoneProblem(phone: string): string | null {
 export const PHONE_LABELS = ['mobile', 'work', 'home', 'landline'] as const;
 export const PhoneLabelSchema = z.enum(PHONE_LABELS);
 export type PhoneLabel = z.infer<typeof PhoneLabelSchema>;
-
-/** The most phone numbers one person (contact, lead person) carries. */
-export const MAX_PARTY_PHONES = 5;
 
 /**
  * Why `e164` is not a phone number of `country`, or null. The number must be strict E.164 (no spaces or

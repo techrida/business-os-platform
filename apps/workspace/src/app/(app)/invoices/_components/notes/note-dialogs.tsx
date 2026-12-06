@@ -2,7 +2,7 @@
 import { documentLine } from '../../new/lines';
 
 import { validateSalesLines } from '@/lib/sales-line-validation';
-import { formatHsCode } from '@bos/contracts';
+import { formatHsCode } from '@bos/contracts/constants';
 import { supplyLabels } from '@/components/p2/supply-type-picker';
 import type { ClassificationProps } from '@/components/p2/line-classification-fields';
 import type { Currency, TaxCode } from '@bos/contracts';

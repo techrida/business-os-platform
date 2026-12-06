@@ -31,6 +31,7 @@ import { getNumberSystems } from '@/lib/display-settings';
 import { getGrants, hasGrant } from '@/lib/grants';
 import { when } from '@/lib/kernel-format';
 import { activeFilterLabels, clearFiltersHref, hrefWith, readList } from '@/lib/list-params';
+import { SearchStatusFilters } from '@/components/ui/search-status-filters';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 import { poMoney } from '../../procurement/orders/_lib/model';
@@ -39,7 +40,6 @@ import { BILL_STATUS_LABEL, MATCH_STATUS_LABEL, billGrants } from '../_lib/model
 import { BILL_COUNT_CARDS, countCards } from '../_lib/summary';
 import { requestableItem } from '../payment-requests/model';
 import styles from '../payables.module.css';
-import { BillsFilters } from './bills-filters';
 
 export const metadata: Metadata = { title: 'Bills · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -171,7 +171,8 @@ export default async function BillsPage({
           ))}
         </section>
       ) : null}
-      <BillsFilters
+      <SearchStatusFilters
+        search={{ label: 'Search bills', placeholder: 'Search by bill, vendor invoice or vendor' }}
         statusOptions={BILL_STATUSES.map((s) => ({ value: s, label: BILL_STATUS_LABEL[s].text }))}
         status={status}
         rows={typeof params.rows === 'string' ? params.rows : undefined}

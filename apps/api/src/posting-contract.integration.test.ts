@@ -67,10 +67,17 @@ describe('LedgerModule records posting events for other modules', () => {
     );
     expect(result.created).toBe(true);
     expect(result.event.schemaVersion).toBe(2);
-    const { rows } = await db.execute<{ found: string | null }>(
-      sql`SELECT to_regclass('app.gl_accounts')::text AS found`,
+    // 0520 (F03) creates the chart table; this entity has no account in it.
+    const { rows } = await withTx(
+      db,
+      scope,
+      actor,
+      async (tx) =>
+        await tx.execute<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM app.gl_accounts WHERE organization_id = ${organizationId}`,
+        ),
     );
-    expect(rows[0]?.found).toBeNull();
+    expect(rows[0]?.n).toBe(0);
   });
 
   it('exports the period guard and the link owner registry', () => {

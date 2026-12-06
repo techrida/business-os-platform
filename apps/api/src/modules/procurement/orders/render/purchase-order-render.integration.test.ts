@@ -101,6 +101,7 @@ import {
   PurchaseOrderVersionOwnerPolicy,
 } from './purchase-order-version-owner.policy';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { fakeTenantRunner } from '../../../../platform/db/test/fake-tenant-runner';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -1070,7 +1071,7 @@ describe('render on commit (S3): the purchase-order.render.one job on the real t
     const v1 = await candidateOf(po, 1);
     const v2 = await candidateOf(po, 2);
     const otherV1 = await candidateOf(other, 1);
-    const processor = new PurchaseOrderRenderProcessor(sweeper);
+    const processor = new PurchaseOrderRenderProcessor(sweeper, fakeTenantRunner().runner);
     gotenberg.requests.length = 0;
 
     await processor.process(jobFor(po));
