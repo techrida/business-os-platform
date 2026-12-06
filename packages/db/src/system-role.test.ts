@@ -208,4 +208,46 @@ describe('the bos_system role', () => {
       ]),
     );
   });
+
+  it('PC1 bos_system reads only id and tenant_id of document_versions', async () => {
+    const system = new Pool({ connectionString: testDb.systemUrl, max: 1 });
+    try {
+      await expect(
+        system.query('SELECT id, tenant_id FROM app.document_versions LIMIT 1'),
+      ).resolves.toBeDefined();
+      await expect(
+        system.query('SELECT * FROM app.document_versions LIMIT 1'),
+      ).rejects.toMatchObject({ code: '42501' });
+    } finally {
+      await system.end();
+    }
+  });
+
+  it('PC2 a table-wide grant on document_versions is rejected', async () => {
+    try {
+      await admin.query('GRANT SELECT ON app.document_versions TO bos_system');
+      const result = await probeSystemRole(testDb.systemUrl, testDb.ownerUrl);
+      expect(result.ok).toBe(false);
+      expect(result.failures).toContainEqual({
+        check: 'no_extra_grant',
+        detail: 'app.document_versions: SELECT is not on the list',
+      });
+    } finally {
+      await admin.query('REVOKE SELECT ON app.document_versions FROM bos_system');
+      await admin.query('GRANT SELECT (id, tenant_id) ON app.document_versions TO bos_system');
+    }
+  });
+
+  it('PC3 a missing column grant is rejected', async () => {
+    try {
+      await admin.query('REVOKE SELECT (tenant_id) ON app.document_versions FROM bos_system');
+      const result = await probeSystemRole(testDb.systemUrl, testDb.ownerUrl);
+      expect(result.ok).toBe(false);
+      expect(result.failures.filter((f) => f.check === 'select_grants')).toEqual([
+        { check: 'select_grants', detail: 'app.document_versions.tenant_id: SELECT is missing' },
+      ]);
+    } finally {
+      await admin.query('GRANT SELECT (id, tenant_id) ON app.document_versions TO bos_system');
+    }
+  });
 });

@@ -36,6 +36,7 @@ import {
   PurchaseOrdersService,
   type AmendResultDto,
   type PurchaseOrderDto,
+  type PurchaseOrderListItemDto,
   type PurchaseOrderVersionDto,
 } from './purchase-orders.service';
 
@@ -52,7 +53,7 @@ export class PurchaseOrdersController {
   list(
     @Query() query: unknown,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<Omit<PurchaseOrderDto, 'lines'>[]> {
+  ): Promise<PurchaseOrderListItemDto[]> {
     const parsed = parseOr400(ListPurchaseOrdersQuerySchema, query);
     return this.orders.list(parsed).then(({ rows, total }) => {
       setTotalCount(res, total);

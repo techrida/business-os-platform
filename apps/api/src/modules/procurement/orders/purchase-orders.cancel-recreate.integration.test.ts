@@ -153,7 +153,7 @@ const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -627,6 +627,24 @@ describe('cancelAndRecreate', () => {
     });
     // The request stays where the first issue put it.
     expect(await requestStatus(prId)).toBe('po_issued');
+  });
+
+  it('links the new draft to the order it replaces, both ways, and carries the terms', async () => {
+    const vendorId = await vendor();
+    const { po } = await issuedCommitmentPo(vendorId);
+    await exec(
+      scopeA,
+      sql`UPDATE app.purchase_orders SET terms_text = 'Old terms' WHERE id = ${po.id}`,
+    );
+
+    const dto = await service.cancelAndRecreate(po.id, { reason: 'Wrong vendor' }, randomUUID());
+    expect(dto.replacesPoId).toBe(po.id);
+    expect(dto.termsText).toBe('Old terms');
+    expect((await service.get(dto.id)).replacesPoNumber).toBe(po.number);
+    expect(await service.get(po.id)).toMatchObject({
+      replacedByPoId: dto.id,
+      replacedByPoNumber: dto.number,
+    });
   });
 
   it('rolls back the cancel when the new draft cannot be written', async () => {

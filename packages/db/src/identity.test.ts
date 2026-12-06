@@ -97,7 +97,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = createDb(testDb.appUrl, { max: 4 });
+  app = createDb(testDb.appBypassUrl, { max: 4 });
 });
 
 afterAll(async () => {

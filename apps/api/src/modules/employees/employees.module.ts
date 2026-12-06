@@ -14,14 +14,28 @@ import { EmployeeIdentifiersService } from './employee-identifiers.service';
 import { EmployeesController } from './employees.controller';
 import { EmployeesCoreModule } from './employees.core.module';
 import { EmployeeProfileTileProvider } from './employees.my-work';
+import { EmployeeStructureController } from './structure/employee-structure.controller';
+import { ManagerAssignmentsService } from './structure/manager-assignments.service';
+import { PeopleStructureController } from './structure/people-structure.controller';
+import { PositionAssignmentsService } from './structure/position-assignments.service';
+import { PositionsController } from './structure/positions.controller';
+import { PositionsService } from './structure/positions.service';
 
 @Module({
   imports: [EmployeesCoreModule, AuditModule, AuthModule, CryptoModule, WorkSummaryModule],
-  controllers: [EmployeesController],
+  controllers: [
+    EmployeesController,
+    PositionsController,
+    EmployeeStructureController,
+    PeopleStructureController,
+  ],
   providers: [
     EmployeeIdentifiersService,
     EmployeeBankAccountsService,
     EmployeeProfileTileProvider,
+    PositionsService,
+    PositionAssignmentsService,
+    ManagerAssignmentsService,
     // How recent a sign-in the identity-number and bank-account routes need, read as TimesheetsModule reads it.
     {
       provide: STEP_UP_MAX_AGE_SECONDS,

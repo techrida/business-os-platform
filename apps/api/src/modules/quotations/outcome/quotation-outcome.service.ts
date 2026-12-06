@@ -315,7 +315,7 @@ export class QuotationOutcomeService {
         evidencePolicy: policy,
       },
     });
-    return evidenceStateOf(state.acceptance, row!);
+    return evidenceStateOf(state.acceptance, row!, state.documentIds);
   }
 
   /** The evidence DTO of `state` under the entity's policy now; `canConfirm` is the caller's record check. */
