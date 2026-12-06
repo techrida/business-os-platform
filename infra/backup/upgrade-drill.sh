@@ -95,8 +95,10 @@ exec 3>&1 1>&2
 
 # ---- state -------------------------------------------------------------------------------------------------------
 STEP=preflight
-OWNED=""
+PG_CREATED=""
+PROJECT_CHECKED=""
 CLEAN_NEEDED=""
+LIVE_BEFORE=""
 TMP=""
 RESULT_FILE=""
 MIGRATE_SECONDS=null
@@ -125,15 +127,21 @@ print_result() {
     "$1" "$MODE" "$WAVE" "$FROM" "$HEAD_SHA" "$MIGRATE_SECONDS" \
     "$C_TENANCY" "$C_AUDIT" "$C_RLS" "$C_SMOKE" "$C_BOTH" "$C_PROBE" "$C_SINK" "$C_ISOLATION" "$C_GRANTS" \
     "$GRANTS_ADDED" "$STEP")
-  if [[ -n "$RESULT_FILE" ]]; then printf '%s\n' "$line" >"$RESULT_FILE" || log "WARNING: could not write $RESULT_FILE"; fi
   printf '%s\n' "$line" >&3
+  [[ -n "$RESULT_FILE" ]] || return 0
+  # Written beside the target and renamed, so a full disk never leaves a truncated or stale result.
+  { printf '%s\n' "$line" >"$RESULT_FILE.tmp" && mv -f "$RESULT_FILE.tmp" "$RESULT_FILE"; } || {
+    log "could not write $RESULT_FILE"
+    return 1
+  }
 }
 
 # ---- compose helpers ---------------------------------------------------------------------------------------------
 if [[ -n "$bundle" ]]; then
   env_file=${BOS_ENV_FILE:-}
 else
-  env_file=${BOS_ENV_FILE:-.env}
+  # Always .env: backup.sh, called below, reads the same file, so backup, restore and checks see one project.
+  env_file=.env
 fi
 
 # The main project (the original stack). Used only to read it, to take the backup, and to run restore-drill and
@@ -179,15 +187,30 @@ new_uuid() {
 }
 
 # Connection strings of the throwaway server. No helper ever produces another host.
-owner_url() { printf 'postgresql://bos_owner:%s@bos-upgrade-drill-pg:5432/%s' "$BOS_DB_OWNER_PASSWORD" "$1"; }
-app_url() { printf 'postgresql://bos_app:%s@bos-upgrade-drill-pg:5432/%s' "$BOS_DB_APP_PASSWORD" "$1"; }
-system_url() { printf 'postgresql://bos_system:%s@bos-upgrade-drill-pg:5432/%s' "$DRILL_SYSTEM_PW" "$1"; }
+# Percent-encodes a password, so no character of it can move the host part of a URL.
+url_encode() {
+  local text=$1 out="" char i
+  for ((i = 0; i < ${#text}; i++)); do
+    char=${text:i:1}
+    case "$char" in
+      [A-Za-z0-9._~-]) out+=$char ;;
+      *) out+=$(printf '%%%02X' "'$char") ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+owner_url() { printf 'postgresql://bos_owner:%s@bos-upgrade-drill-pg:5432/%s' "$(url_encode "$BOS_DB_OWNER_PASSWORD")" "$1"; }
+app_url() { printf 'postgresql://bos_app:%s@bos-upgrade-drill-pg:5432/%s' "$(url_encode "$BOS_DB_APP_PASSWORD")" "$1"; }
+system_url() { printf 'postgresql://bos_system:%s@bos-upgrade-drill-pg:5432/%s' "$(url_encode "$DRILL_SYSTEM_PW")" "$1"; }
 
-# Refuses a database URL whose host is not the throwaway server (the last @ ends the credentials).
+# Refuses a database URL whose host, port or database is not the throwaway server's. The credentials are encoded,
+# so the authority is everything up to the first / after the scheme and the host follows its only @.
 assert_drill_host() {
-  local rest=${1##*@}
-  local host=${rest%%[:/]*}
-  [[ "$host" == bos-upgrade-drill-pg ]] || {
+  local rest=${1#postgresql://}
+  local authority=${rest%%/*}
+  local database=${rest#*/}
+  local host_port=${authority#*@}
+  [[ "$authority" == *@* && "$authority" != *@*@* && "$host_port" == bos-upgrade-drill-pg:5432 && "$database" =~ ^[a-z_]+$ ]] || {
     log "refusing to run: a database URL does not point at the throwaway server bos-upgrade-drill-pg"
     exit 1
   }
@@ -221,20 +244,43 @@ env_value() {
   printf '%s' "$value"
 }
 
+# cleanup: removes only what this run created, in order: the throwaway server (verified gone), the drill project (only
+# after its config passed the isolation check, so a rejected config never becomes a cleanup target), then the
+# drill volume (only once no server can hold it). Returns 1 when anything stayed behind.
+cleanup() {
+  local ok=0
+  if [[ -n "$PG_CREATED" ]]; then
+    docker rm -f bos-upgrade-drill-pg >/dev/null 2>&1 || true
+    if docker inspect bos-upgrade-drill-pg >/dev/null 2>&1; then
+      log "could not remove the throwaway server bos-upgrade-drill-pg; the drill volume is left as it is"
+      return 1
+    fi
+    PG_CREATED=""
+  fi
+  if [[ -n "$PROJECT_CHECKED" ]]; then
+    drill_compose down -v --remove-orphans >/dev/null 2>&1 || { log "could not remove the drill project bos-upgrade-drill"; ok=1; }
+    PROJECT_CHECKED=""
+  fi
+  if [[ -n "$CLEAN_NEEDED" ]]; then
+    wipe_drill_volume || { log "could not empty the pgdata-drill volume (the next run empties it again)"; ok=1; }
+    CLEAN_NEEDED=""
+  fi
+  return $ok
+}
+
 on_exit() {
   local code=$?
   trap - EXIT
-  if [[ -n "$OWNED" ]]; then
-    docker rm -f bos-upgrade-drill-pg >/dev/null 2>&1 || true
-    drill_compose down -v --remove-orphans >/dev/null 2>&1 || log "WARNING: could not remove the drill project bos-upgrade-drill"
-    if [[ -n "$CLEAN_NEEDED" ]]; then
-      wipe_drill_volume || log "WARNING: could not empty the pgdata-drill volume (the next run empties it again)"
-    fi
-  fi
+  cleanup || true
   [[ -z "$TMP" ]] || rm -rf "$TMP"
   if [[ $code -ne 0 ]]; then
     log "FAILED at step: $STEP"
-    print_result fail
+    if [[ -n "$LIVE_BEFORE" ]]; then
+      local live_now
+      live_now=$(compose exec -T -u postgres postgres psql -qAt -d bos -c "select count(*) from drizzle.__drizzle_migrations" 2>/dev/null || echo unknown)
+      log "live ledger rows: $LIVE_BEFORE before, $live_now now"
+    fi
+    print_result fail || true
     exit 1
   fi
   exit 0
@@ -253,6 +299,9 @@ compose ps --status running --services | grep -qx postgres || {
   log "the postgres service is not running. Start the core stack first."
   exit 1
 }
+# One drill per host: the container names and the pgdata-drill volume are shared by every run.
+exec 9>"${TMPDIR:-/tmp}/bos-upgrade-drill.lock"
+flock -n 9 || { log "another upgrade drill holds the lock ${TMPDIR:-/tmp}/bos-upgrade-drill.lock"; exit 1; }
 if docker ps -a --format '{{.Names}}' | grep -q '^bos-upgrade-drill-'; then
   log "a bos-upgrade-drill-* container exists: another upgrade drill is running, or an old one was not cleaned up"
   exit 1
@@ -263,7 +312,6 @@ RESULT_FILE="$OUT/$RESULT_NAME"
 TMP=$(mktemp -d)
 # The migrate container (user node) reads the folders written here; the drill config file is written private.
 chmod 711 "$TMP"
-OWNED=1
 
 BOS_DB_OWNER_PASSWORD=$(env_value BOS_DB_OWNER_PASSWORD)
 BOS_DB_APP_PASSWORD=$(env_value BOS_DB_APP_PASSWORD)
@@ -308,6 +356,7 @@ exec sleep infinity
 INNER_EOF
 )"
   log "restoring into the throwaway server bos-upgrade-drill-pg"
+  PG_CREATED=1
   compose run -d --name bos-upgrade-drill-pg restore-drill -c "$inner" >/dev/null
   local ready=""
   for _ in $(seq 1 150); do
@@ -378,8 +427,10 @@ grant_system_role() {
 absent_before() {
   local db=$1 table
   ABSENT_BEFORE=()
+  local absent
   for table in "${GRANT_TABLES[@]}"; do
-    if [[ "$(psql_drill "$db" -v t="$table" <<<"select to_regclass(:'t') is null")" == t ]]; then
+    absent=$(psql_drill "$db" -v t="$table" <<<"select to_regclass(:'t') is null")
+    if [[ "$absent" == t ]]; then
       ABSENT_BEFORE+=("$table")
       log "absent before migration: $table"
     fi
@@ -476,6 +527,7 @@ role_probe() {
   fi
   clone bos_probe_absent
   probe_case absent bos_probe_absent refuse
+  psql_drill postgres <<<'DROP DATABASE bos_probe_absent'
 
   # the role made right, the stand-in for provision-system-role.sh on the throwaway server
   ensure_system_role
@@ -487,6 +539,7 @@ role_probe() {
   clone bos_probe_nobypass
   psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_probe_nobypass TO bos_system'
   probe_case nobypass bos_probe_nobypass refuse
+  psql_drill postgres <<<'DROP DATABASE bos_probe_nobypass'
 
   # present but misconfigured: a lookup grant missing
   psql_drill postgres <<<'ALTER ROLE bos_system BYPASSRLS'
@@ -494,11 +547,13 @@ role_probe() {
   psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_probe_nogrant TO bos_system'
   psql_drill bos_probe_nogrant <<<"REVOKE SELECT ON $FIRST_GRANT_TABLE FROM bos_system"
   probe_case nogrant bos_probe_nogrant refuse
+  psql_drill postgres <<<'DROP DATABASE bos_probe_nogrant'
 
   # correct
   clone bos_probe_correct
   psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_probe_correct TO bos_system'
   probe_case correct bos_probe_correct accept
+  psql_drill postgres <<<'DROP DATABASE bos_probe_correct'
   C_PROBE=true
   [[ "$MODE" != full ]] || psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos TO bos_system'
 }
@@ -541,13 +596,18 @@ SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid)
 SELECT schemaname, viewname, md5(definition) FROM pg_views WHERE schemaname IN ('app', 'audit', 'ops')
  ORDER BY 1, 2, 3;
 \echo ## table-grants
-SELECT table_schema, table_name, grantee, privilege_type FROM information_schema.role_table_grants
- WHERE table_schema IN ('app', 'audit', 'ops')
- ORDER BY 1, 2, 3, 4;
+SELECT n.nspname, c.relname, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+       a.privilege_type, a.is_grantable
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a
+ WHERE n.nspname IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4, 5;
 \echo ## routine-grants
-SELECT routine_schema, routine_name, grantee, privilege_type FROM information_schema.role_routine_grants
- WHERE routine_schema IN ('app', 'audit', 'ops')
- ORDER BY 1, 2, 3, 4;
+SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid),
+       CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END, a.privilege_type, a.is_grantable
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+ WHERE n.nspname IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4, 5, 6;
 \echo ## row-security
 SELECT n.nspname, c.relname, c.relrowsecurity, c.relforcerowsecurity
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -599,8 +659,9 @@ both_orders() {
   clone bos_order_a
   clone bos_order_b
   if system_role_exists; then
-    psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_order_a TO bos_system'
-    psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_order_b TO bos_system'
+    ensure_system_role
+    grant_system_role bos_order_a
+    grant_system_role bos_order_b
   fi
 
   STEP=both-orders-apply
@@ -614,6 +675,8 @@ both_orders() {
   STEP=both-orders-compare
   fingerprint bos_order_a >"$TMP/order-a.txt"
   fingerprint bos_order_b >"$TMP/order-b.txt"
+  psql_drill postgres <<<'DROP DATABASE bos_order_a'
+  psql_drill postgres <<<'DROP DATABASE bos_order_b'
   if diff -u "$TMP/order-a.txt" "$TMP/order-b.txt" >"$TMP/both-orders.diff"; then
     C_BOTH=true
     log "both orders give the same database"
@@ -744,6 +807,9 @@ for (const [key, value] of Object.entries(c.services?.api?.environment ?? {})) {
 }
 for (const [name, service] of Object.entries(c.services ?? {})) {
   for (const net of Object.keys(service.networks ?? {})) if (net !== "default") bad.push(`${name} joins network ${net}`);
+  for (const key of ["network_mode", "dns", "extra_hosts", "links", "external_links", "volumes_from", "pid", "ipc"]) {
+    if (service[key] !== undefined) bad.push(`${name} sets ${key}`);
+  }
   if (service.ports?.length) bad.push(`${name} publishes ports`);
   for (const m of service.volumes ?? []) {
     if (m.type === "bind") { bad.push(`${name} has a bind mount`); continue; }
@@ -772,16 +838,18 @@ start_drill_api() {
     }
   fi
   log "drill project config checked: no endpoint, network or writable mount of the original stack"
+  PROJECT_CHECKED=1
   drill_compose up -d --wait valkey sink >&2
   docker network connect bos-upgrade-drill_default bos-upgrade-drill-pg
   drill_compose up --no-start api >&2
-  drill_compose start api >&2
+  # The created, not yet started, container: its networks and mounts as Docker will really give them.
   local networks mounts
-  networks=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' bos-upgrade-drill-api)
+  networks=$(docker inspect -f '{{.HostConfig.NetworkMode}} {{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' bos-upgrade-drill-api)
   mounts=$(docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.RW}} {{end}}' bos-upgrade-drill-api)
-  [[ "$networks" == "bos-upgrade-drill_default " ]] || { log "the drill API joined networks: $networks"; exit 1; }
+  [[ "$networks" == "bos-upgrade-drill_default bos-upgrade-drill_default " ]] || { log "the drill API joins networks: $networks"; exit 1; }
   [[ "$mounts" == "volume:bos-upgrade-drill_files:true " ]] || { log "the drill API has mounts: $mounts"; exit 1; }
-  log "drill API started in project bos-upgrade-drill (network and mounts checked)"
+  drill_compose start api >&2
+  log "drill API started in project bos-upgrade-drill (network and mounts checked before start)"
 }
 
 # ---- 8f. smoke ---------------------------------------------------------------------------------------------------
@@ -810,24 +878,25 @@ smoke() {
 
 scratch_writes() {
   STEP=scratch-writes
+  local profile_sql="select coalesce(value ->> 'logoDocumentId', '') from app.settings where tenant_id = :'tenant' and organization_id = :'entity' and key = 'entity.profile' order by version desc limit 1"
   LOGO_DOC=""
   for _ in $(seq 1 30); do
-    LOGO_DOC=$(psql_drill bos -v tenant="$LOGO_TENANT" -v entity="$LOGO_ENTITY" <<<"select value ->> 'logoDocumentId' from app.settings where tenant_id = :'tenant' and organization_id = :'entity' and key = 'entity.profile' and jsonb_typeof(value -> 'logoDocumentId') = 'string' order by version desc limit 1")
+    LOGO_DOC=$(psql_drill bos -v tenant="$LOGO_TENANT" -v entity="$LOGO_ENTITY" <<<"$profile_sql")
     [[ -z "$LOGO_DOC" ]] || break
     sleep 2
   done
-  [[ -n "$LOGO_DOC" ]] || { log "the pending logo was not moved into a document within 60 s"; exit 1; }
-  local versions files keys live
-  versions=$(psql_drill bos -v doc="$LOGO_DOC" <<<"select count(*) from app.document_versions where document_id = :'doc'")
-  [[ "$versions" -gt 0 ]] || { log "the logo document has no version in the copy"; exit 1; }
-  files=$(docker exec bos-upgrade-drill-api node -e "const fs = require('fs'); const root = '/var/lib/bos/files'; console.log(fs.readdirSync(root, { recursive: true }).filter((p) => fs.statSync(root + '/' + p).isFile()).length)")
-  [[ "$files" -gt 0 ]] || { log "the scratch files volume holds no file"; exit 1; }
-  keys=$(docker exec bos-upgrade-drill-valkey valkey-cli --scan --pattern 'bull:docs.scan:*' | wc -l)
-  [[ "$keys" -gt 0 ]] || { log "the drill queue holds no docs.scan job"; exit 1; }
+  [[ "$LOGO_DOC" =~ ^[0-9a-f-]{36}$ ]] || { log "the pending logo was not moved into a document within 60 s"; exit 1; }
+  local version storage_key file_found job live
+  read -r version storage_key < <(psql_drill bos -F ' ' -v doc="$LOGO_DOC" <<<"select id, storage_key from app.document_versions where document_id = :'doc' order by created_at desc limit 1")
+  [[ -n "${version:-}" && -n "${storage_key:-}" ]] || { log "the logo document has no version in the copy"; exit 1; }
+  file_found=$(docker exec -e KEY="$storage_key" bos-upgrade-drill-api node -e "const fs = require('fs'); console.log(['quarantine', 'clean'].some((d) => fs.existsSync('/var/lib/bos/files/' + d + '/' + process.env.KEY)) ? 'yes' : 'no')")
+  [[ "$file_found" == yes ]] || { log "the scratch files volume has no file for version $version"; exit 1; }
+  job=$(docker exec bos-upgrade-drill-valkey valkey-cli exists "bull:docs.scan:$version")
+  [[ "$job" == 1 ]] || { log "the drill queue has no docs.scan job for version $version"; exit 1; }
   live=$(compose exec -T -u postgres postgres psql -qAt -d bos -v doc="$LOGO_DOC" <<<"select count(*) from app.documents where id = :'doc'")
   [[ "$live" == 0 ]] || { log "the LIVE database has the drill's logo document"; exit 1; }
   C_ISOLATION=true
-  log "scratch writes proven: document, file and scan job are in the drill project ($files files, $keys queue keys)"
+  log "scratch writes proven: document, file and scan job are in the drill project (version $version)"
 }
 
 # ---- 8g. sink ----------------------------------------------------------------------------------------------------
@@ -846,8 +915,11 @@ sink_check() {
   [[ "$live" == 0 ]] || { log "the LIVE outbox has the canary"; exit 1; }
   log "the live outbox never had the canary"
   messages=$(docker exec bos-upgrade-drill-sink wget -qO- http://127.0.0.1:8025/api/v1/messages)
+  local total
+  total=$(grep -o '"total":[0-9]*' <<<"$messages" | sed -n 1p | cut -d: -f2 || true)
+  [[ "$total" =~ ^[0-9]+$ ]] || { log "the sink did not answer with its message list"; exit 1; }
   [[ "$messages" != *"drill-canary-$CANARY"* ]] || { log "the sink received the canary"; exit 1; }
-  log "the sink holds no message for the canary (sink total: $(grep -o '"total":[0-9]*' <<<"$messages" | head -n1 | cut -d: -f2))"
+  log "the sink holds no message for the canary (sink total: $total)"
   C_SINK=true
 }
 
@@ -907,5 +979,7 @@ STEP=live-untouched
 LIVE_AFTER=$(compose exec -T -u postgres postgres psql -qAt -d bos -c "select count(*) from drizzle.__drizzle_migrations")
 [[ "$LIVE_AFTER" == "$LIVE_BEFORE" ]] || { log "the LIVE ledger changed: $LIVE_BEFORE rows before, $LIVE_AFTER after"; exit 1; }
 log "live ledger unchanged ($LIVE_AFTER rows)"
+STEP=cleanup
+cleanup || exit 1
 STEP=done
 print_result pass
