@@ -46,7 +46,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     label: 'My record',
     href: '/me',
     icon: 'file-text',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.employees',
@@ -86,7 +86,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me',
     order: 10,
     permission: 'employee.directory.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.my-record.details',
@@ -95,7 +95,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me/profile',
     order: 15,
     permission: 'employee.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.my-record.documents',

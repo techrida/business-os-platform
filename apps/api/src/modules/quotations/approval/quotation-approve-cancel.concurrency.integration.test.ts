@@ -158,7 +158,7 @@ let onCancelParked: (() => void) | null = null;
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);

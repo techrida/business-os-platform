@@ -1,4 +1,5 @@
-// The caller's "My work" tiles (P7 unit H02): GET /v1/me/work-summary, for staff only (403 for a portal caller).
+// The caller's "My work" tiles and, for a manager, the "My team" block (P7 units H02, H10): GET /v1/me/work-summary,
+// for staff only (403 for a portal caller).
 import type { WorkSummaryDto } from '@bos/contracts';
 import { Controller, ForbiddenException, Get, Inject } from '@nestjs/common';
 
@@ -37,6 +38,7 @@ export class WorkSummaryController {
     );
     const employeeId = mine?.id ?? null;
     const tiles = await this.summary.tilesFor(p, employeeId);
-    return { employeeId, tiles, team: null };
+    const team = await this.summary.teamFor(p, employeeId);
+    return { employeeId, tiles, team };
   }
 }
