@@ -45,14 +45,14 @@ export const forbidden = () =>
 
 /** The ids in first-seen order, each once. */
 export function uniqueIds(ids: readonly string[]): string[] {
-  void ids;
-  throw new Error('not implemented');
+  return [...new Set(ids)];
 }
+
+const EXCERPT_MAX = 140;
 
 /** A notice body: the first 140 characters, or 139 and an ellipsis when the comment is longer. */
 export function noticeExcerpt(body: string): string {
-  void body;
-  throw new Error('not implemented');
+  return body.length <= EXCERPT_MAX ? body : `${body.slice(0, EXCERPT_MAX - 1)}…`;
 }
 
 /**
@@ -66,6 +66,23 @@ export function toCommentDto(
   attachments: ReadonlyMap<string, readonly CommentAttachment[]>,
   principal: Pick<Principal, 'userId' | 'grants'>,
 ): CommentDto {
-  void [row, names, mentions, attachments, principal];
-  throw new Error('not implemented');
+  const live = row.removedAt === null;
+  const person = (id: string) => ({ id, displayName: names.get(id) ?? 'Unknown user' });
+  const isAuthor = row.authorUserId === principal.userId;
+  return {
+    id: row.id,
+    subjectType: row.subjectType,
+    subjectId: row.subjectId,
+    author: person(row.authorUserId),
+    body: live ? row.body : null,
+    mentions: live ? (mentions.get(row.id) ?? []).map(person) : [],
+    attachments: live ? [...(attachments.get(row.id) ?? [])] : [],
+    createdAt: row.createdAt.toISOString(),
+    editedAt: row.editedAt?.toISOString() ?? null,
+    removedAt: row.removedAt?.toISOString() ?? null,
+    removedByName: row.removedBy === null ? null : (names.get(row.removedBy) ?? 'Unknown user'),
+    canEdit: live && isAuthor,
+    canRemove: live && (isAuthor || principal.grants.has('comments.moderate')),
+    version: row.version,
+  };
 }
