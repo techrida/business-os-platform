@@ -148,7 +148,7 @@ export async function startHarness(driver: Driver): Promise<Harness> {
   // infra/postgres/init-dbs.sh sets them (pg_trgm lives in public, so a missing grant shows up in the tests).
   const testDb = await createTestDatabase();
   const ownerPool = new driver.Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  const appPool = new driver.Pool({ connectionString: testDb.appUrl, max: 8 });
+  const appPool = new driver.Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   try {
     return await buildHarness(driver, testDb, ownerPool, appPool);
   } catch (error) {

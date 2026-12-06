@@ -20,6 +20,10 @@ const KEY_FILES: Record<string, readonly string[]> = {
     'bos:ops:backup-last-success:',
     'bos:ops:size:database',
   ],
+  'apps/api/src/platform/api-clients/request-limiter.ts': [
+    't:<tenantId>:api-rl:',
+    't:<tenantId>:upload-mb:',
+  ],
   'apps/api/src/platform/documents/valkey-link-store.ts': ['dl:'],
   'apps/api/src/platform/health/health.service.ts': ['bos:valkey-instance', 'bull:'],
   'apps/api/src/platform/users/sign-out-marks.ts': ['bos:sign-out:'],

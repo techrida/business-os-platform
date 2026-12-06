@@ -87,7 +87,7 @@ const file = { filename: 'invoice.pdf', declaredMime: 'application/pdf', sizeByt
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
   appPool.on('error', () => {});
   db = drizzle({ client: appPool });
   const tenant = await createTenantWithEntity(appPool);

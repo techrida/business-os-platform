@@ -28,3 +28,8 @@ export const Can = (action: Permission): MethodDecorator & ClassDecorator => {
 /** The route needs no particular permission, only an active principal (for example `/v1/me`). */
 export const AnyAuthenticated = (): MethodDecorator & ClassDecorator =>
   SetMetadata(ANY_AUTHENTICATED_KEY, true);
+
+/** Metadata key set to `true` on routes a machine caller may use. */
+export const PUBLIC_API_KEY = 'bos:publicApi';
+/** Marks a route a machine caller may use. It still needs @Can(...). */
+export const PublicApi = (): MethodDecorator => SetMetadata(PUBLIC_API_KEY, true);
