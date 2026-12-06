@@ -4,7 +4,13 @@
 import type { TermsDeviation } from '@bos/contracts';
 import type { JSX } from 'react';
 
-export function NonStandardTermsBox(_props: {
+import { Alert } from '@/components/ui/alert';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field, Textarea } from '@/components/ui/field';
+
+import styles from './non-standard-terms-box.module.css';
+
+export function NonStandardTermsBox(props: {
   checked: boolean;
   note: string;
   onCheckedChange: (checked: boolean) => void;
@@ -14,5 +20,34 @@ export function NonStandardTermsBox(_props: {
   noteError?: string | undefined;
   disabled?: boolean | undefined;
 }): JSX.Element {
-  throw new Error('not implemented');
+  const { checked, note, onCheckedChange, onNoteChange, deviation, noteError, disabled } = props;
+  return (
+    <div className={styles.box}>
+      {deviation !== null ? (
+        <Alert tone="warning" title="Non-standard terms">
+          These terms differ from the customer&apos;s agreed terms. This quotation will need
+          Management approval.
+        </Alert>
+      ) : null}
+      <label className={styles.tick}>
+        <Checkbox checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
+        Non-standard terms
+      </label>
+      {checked ? (
+        <Field label="What is different" error={noteError}>
+          {(control) => (
+            <Textarea
+              {...control}
+              className={styles.note}
+              maxLength={1000}
+              rows={3}
+              value={note}
+              onChange={(e) => onNoteChange(e.target.value)}
+              disabled={disabled}
+            />
+          )}
+        </Field>
+      ) : null}
+    </div>
+  );
 }
