@@ -50,3 +50,4 @@ export * from './projects/index.js';
 export * from './events/index.js';
 export * from './alerts.js';
 export * from './people/index.js';
+export * from './supply/index.js';
