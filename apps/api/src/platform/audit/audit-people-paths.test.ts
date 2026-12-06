@@ -251,3 +251,72 @@ describe('the four read paths and the deny filter', () => {
     for (const id of nobodyIds) expect(csv, id).not.toContain(`"${id}"`);
   });
 });
+
+describe('newest-first paging across withheld rows (R-39)', () => {
+  const withheld = (n: string): AuditRecordInput => ({
+    action: `${types[0]}.update`,
+    entityType: types[0]!,
+    entityId: `w-${n}`,
+    ...typeImages(types[0]!),
+  });
+
+  it('a withheld row at the page boundary does not end the list', async () => {
+    const { scope, u } = await seedTenant();
+    const job = 'x-s01-p3';
+    for (const v of ['v1', 'v2', 'v3', 'v4']) await write(scope, job, { action: 'memo.p3', entityType: 'memo', entityId: v });
+    await write(scope, job, withheld('p3'));
+    for (const v of ['v5', 'v6']) await write(scope, job, { action: 'memo.p3', entityType: 'memo', entityId: v });
+    scopeNow = scope;
+    principalNow = auditOnly(u);
+
+    const query = { order: 'desc', actorId: 'system:x-s01-p3', limit: '3' };
+    const first = await controller.list(query);
+    expect(first.items.map((e) => e.entityId)).toEqual(['v6', 'v5']);
+    expect(first.nextCursor).not.toBeNull();
+    const pages = await follow(first, (cursor) => controller.list({ ...query, cursor }));
+    expect(pages.map((p) => p.items.map((e) => e.entityId))).toEqual([['v6', 'v5'], ['v4', 'v3', 'v2'], ['v1']]);
+    expect(pages.at(-1)!.nextCursor).toBeNull();
+  });
+
+  it('a page where every row is withheld still offers the next page', async () => {
+    const { scope, u } = await seedTenant();
+    const job = 'x-s01-p4';
+    await write(scope, job, { action: 'memo.p4', entityType: 'memo', entityId: 'v1' });
+    for (const n of ['1', '2', '3']) await write(scope, job, withheld(`p4-${n}`));
+    scopeNow = scope;
+    principalNow = auditOnly(u);
+
+    const query = { order: 'desc', actorId: 'system:x-s01-p4', limit: '3' };
+    const first = await controller.list(query);
+    expect(first.items).toEqual([]);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await controller.list({ ...query, cursor: first.nextCursor! });
+    expect(second.items.map((e) => e.entityId)).toEqual(['v1']);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it('record history follows its cursor across a fully withheld page', async () => {
+    const { scope, u } = await seedTenant();
+    const { Q5, L5 } = await withTx(db, scope, systemActor('x-s01-test'), async (tx) => ({
+      Q5: await insertRequest(tx, scope, 'quotation', u),
+      L5: await insertRequest(tx, scope, 'leave_request', u),
+    }));
+    const record = { entityType: 'approval_actions', entityId: 'p5-a' };
+    await write(scope, 'x-s01-p5', { action: 'approval_actions.insert', ...record, after: { request_id: Q5 } });
+    for (let i = 0; i < 3; i += 1) {
+      await write(scope, 'x-s01-p5', { action: 'approval_actions.insert', ...record, after: { request_id: L5 } });
+    }
+    scopeNow = scope;
+
+    principalNow = auditOnly(u);
+    const first = await controller.history({ ...record, limit: '3' });
+    expect(first.items).toEqual([]);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await controller.history({ ...record, limit: '3', cursor: first.nextCursor! });
+    expect(second.items.map((e) => e.after)).toEqual([{ request_id: Q5 }]);
+    expect(second.nextCursor).toBeNull();
+
+    principalNow = founder(u);
+    expect((await controller.history({ ...record, limit: '3' })).items).toHaveLength(3);
+  });
+});
