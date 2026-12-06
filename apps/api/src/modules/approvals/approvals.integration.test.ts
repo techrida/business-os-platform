@@ -2930,4 +2930,21 @@ describe('X-W01 draft preview', () => {
       status: 409,
     });
   });
+
+  it('warns about a planned step nobody can approve, also to a reader', async () => {
+    me = U.founder;
+    roles.management = [];
+    const plan = await preview({ version: 2 });
+    expect(plan.blocked).toBe(true);
+    expect(plan.warnings).toEqual([MANAGEMENT_WARNING]);
+
+    me = U.requester;
+    grants = new Map<Permission, Scope>([
+      ['approvals.requests.read', 'all'],
+      ['approvals.definitions.read', 'all'],
+    ]);
+    const read = await preview({ version: 2 });
+    expect(read.warnings).toEqual([MANAGEMENT_WARNING]);
+    expect(read.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
+  });
 });
