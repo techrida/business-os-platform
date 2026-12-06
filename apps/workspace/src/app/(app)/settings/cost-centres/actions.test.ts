@@ -21,6 +21,7 @@ const { IDLE } = await import('../action-state');
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const KEY = '22222222-2222-4222-8222-222222222222';
+const KEY_2 = '33333333-3333-4333-8333-333333333333';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const form = (values: Record<string, string>) => {
@@ -129,12 +130,7 @@ describe('rename a cost centre', () => {
     );
 
     expect(guard.requireSection).toHaveBeenCalledWith('cost-centres');
-    expect(api.updateCostCentre).toHaveBeenCalledWith(
-      session,
-      ID,
-      { name: 'Ops' },
-      expect.any(String),
-    );
+    expect(api.updateCostCentre).toHaveBeenCalledWith(session, ID, { name: 'Ops' }, KEY);
     expect(state).toEqual({ status: 'ok', message: 'Renamed to Ops.' });
     expect(cache.revalidatePath).toHaveBeenCalledWith('/settings/cost-centres');
   });
@@ -155,12 +151,14 @@ describe('deactivate and activate a cost centre', () => {
       name: 'Operations',
       active: true,
     });
-    const on = await changeCostCentreActiveAction(ID, true, KEY);
+    const on = await changeCostCentreActiveAction(ID, true, KEY_2);
 
     expect(api.updateCostCentre).toHaveBeenNthCalledWith(1, session, ID, { active: false }, KEY);
-    expect(api.updateCostCentre).toHaveBeenNthCalledWith(2, session, ID, { active: true }, KEY);
+    expect(api.updateCostCentre).toHaveBeenNthCalledWith(2, session, ID, { active: true }, KEY_2);
     expect(off).toEqual({ status: 'ok', message: 'Deactivated OPS Operations.' });
     expect(on).toEqual({ status: 'ok', message: 'Activated OPS Operations.' });
+    expect(guard.requireSection).toHaveBeenCalledTimes(2);
+    expect(guard.requireSection).toHaveBeenCalledWith('cost-centres');
     expect(cache.revalidatePath).toHaveBeenCalledWith('/settings/cost-centres');
   });
 
@@ -170,6 +168,23 @@ describe('deactivate and activate a cost centre', () => {
 
     expect(renamed.message).toBe('That cost centre could not be found. Reload the page.');
     expect(changed.message).toBe('That cost centre could not be found. Reload the page.');
+    expect(api.updateCostCentre).not.toHaveBeenCalled();
+  });
+});
+
+describe('every action re-checks the section first', () => {
+  it('calls no API when the guard refuses', async () => {
+    guard.requireSection.mockRejectedValue(new Error('NEXT_REDIRECT'));
+    await expect(
+      createCostCentreAction(IDLE, form({ code: 'OPS', name: 'Operations' })),
+    ).rejects.toThrow('NEXT_REDIRECT');
+    await expect(renameCostCentreAction(IDLE, form({ id: ID, name: 'Ops' }))).rejects.toThrow(
+      'NEXT_REDIRECT',
+    );
+    await expect(changeCostCentreActiveAction(ID, false, KEY)).rejects.toThrow('NEXT_REDIRECT');
+
+    expect(guard.requireSection).toHaveBeenCalledTimes(3);
+    expect(api.createCostCentre).not.toHaveBeenCalled();
     expect(api.updateCostCentre).not.toHaveBeenCalled();
   });
 });
