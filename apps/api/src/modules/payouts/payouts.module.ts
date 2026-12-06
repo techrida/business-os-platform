@@ -10,7 +10,11 @@ import { EventsModule } from '../../platform/events/events.module';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { LedgerModule } from '../ledger/ledger.module';
-import { drizzlePayoutHeadLoader, PayoutDocumentOwnerPolicy } from './payout-owner.policy';
+import {
+  drizzlePayoutHeadLoader,
+  drizzlePayoutProofFrozen,
+  PayoutDocumentOwnerPolicy,
+} from './payout-owner.policy';
 import { PayoutReadService } from './payout-read.service';
 import { PayoutsCaller } from './payouts.caller';
 import { PayoutsController } from './payouts.controller';
@@ -32,7 +36,12 @@ export class PayoutsModule implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.documents.registerOwner(new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(this.db)));
+    this.documents.registerOwner(
+      new PayoutDocumentOwnerPolicy(
+        drizzlePayoutHeadLoader(this.db),
+        drizzlePayoutProofFrozen(this.db),
+      ),
+    );
     this.payouts.registerPayeeHandler(this.vendor);
   }
 }
