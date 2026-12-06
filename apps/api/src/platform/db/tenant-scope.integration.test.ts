@@ -154,10 +154,18 @@ describe('tenantScopedPool', () => {
     expect(notes(rows)).toEqual(['row of B']);
   });
 
-  it('outside a request and outside a scope a statement still runs', async () => {
+  it('outside a request and outside a scope a statement is refused', async () => {
     const db = drizzle({ client: tenantScopedPool(pool) });
-    // The policy hides both rows when no tenant is set; the statement is not refused (staging rule, X-T05).
-    expect(await db.select().from(scopeSample)).toEqual([]);
+    const error = await db
+      .select()
+      .from(scopeSample)
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    const cause = rootCause(error);
+    expect(cause).toBeInstanceOf(TenantScopeMissingError);
+    expect((cause as TenantScopeMissingError).code).toBe('tenant_scope_missing');
   });
 
   it('a scoped statement costs two extra round trips', async () => {

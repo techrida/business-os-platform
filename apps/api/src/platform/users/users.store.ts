@@ -22,7 +22,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { type SQL, and, eq, sql } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../db/db.module';
-import { runUnscoped } from '../db/tenant-scope';
+import { resolveTenantScope, runUnscoped } from '../db/tenant-scope';
 import { searchPage } from '../list';
 import { type Actor, type TxScope, withTx } from '../db/tx';
 import { SELECTABLE_U } from './selectable';
@@ -475,6 +475,15 @@ const DIRECTORY_ORDER = {
   createdAt: sql`u.created_at DESC, u.id`,
 };
 
+/**
+ * The tenant of the current scope, or undefined outside one. The users jobs run once per tenant (X-T05): until the
+ * tenant policies cover app.idp_orgs and app.users, the reads that drive a pass filter by it themselves.
+ */
+function scopeTenant(): string | undefined {
+  const decision = resolveTenantScope();
+  return decision.kind === 'tenant' ? decision.tenantId : undefined;
+}
+
 const IDP_ORG_COLUMNS = {
   idpOrgId: idpOrgs.id,
   tenantId: idpOrgs.tenantId,
@@ -518,7 +527,12 @@ export class SqlUsersStore extends UsersStore {
   }
 
   listStaffIdpOrgs(): Promise<IdpOrgRow[]> {
-    return this.db.select(IDP_ORG_COLUMNS).from(idpOrgs).where(eq(idpOrgs.kind, 'staff'));
+    const tenantId = scopeTenant();
+    const staff = eq(idpOrgs.kind, 'staff');
+    return this.db
+      .select(IDP_ORG_COLUMNS)
+      .from(idpOrgs)
+      .where(tenantId === undefined ? staff : and(staff, eq(idpOrgs.tenantId, tenantId)));
   }
 
   async defaultEntityOf(tenantId: string, q: Queryable = this.db): Promise<string | null> {
@@ -1029,9 +1043,11 @@ export class SqlUsersStore extends UsersStore {
   }
 
   listReopenCandidates(): Promise<UserRow[]> {
+    const tenantId = scopeTenant();
+    const inTenant = tenantId === undefined ? sql`` : sql` AND u.tenant_id = ${tenantId}::uuid`;
     return rows<UserRecord>(
       this.db,
-      sql`SELECT ${FOUND_USER_COLUMNS} FROM app.users u WHERE ${REOPEN_CANDIDATE} ORDER BY u.created_at, u.id`,
+      sql`SELECT ${FOUND_USER_COLUMNS} FROM app.users u WHERE ${REOPEN_CANDIDATE}${inTenant} ORDER BY u.created_at, u.id`,
     );
   }
 
