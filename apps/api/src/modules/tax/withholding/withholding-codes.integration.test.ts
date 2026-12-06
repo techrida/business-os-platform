@@ -151,6 +151,18 @@ describe('withholding code editor', () => {
     expect(listed?.inUse).toBe(true);
   });
 
+  it('refuses a start date on or after the end of a retired period with 400', async () => {
+    const created = await service.create(body('W10-SVC'), randomUUID());
+    await service.retire(created.id, { expectedVersion: 1 }, randomUUID());
+    await expect(
+      service.update(
+        created.id,
+        { expectedVersion: 2, effectiveFrom: '2026-11-10' },
+        randomUUID(),
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('refuses a stale version', async () => {
     const created = await service.create(body('W7-SVC'), randomUUID());
     const error = await rejection(

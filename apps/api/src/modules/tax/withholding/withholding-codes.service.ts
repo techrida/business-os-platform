@@ -193,17 +193,27 @@ export class WithholdingCodesService {
       if (changes.effectiveFrom !== undefined && changes.effectiveFrom < this.today()) {
         throw new BadRequestException({ code: 'invalid_input', message: START_IN_PAST });
       }
+      if (
+        changes.effectiveFrom !== undefined &&
+        row.effectiveTo !== null &&
+        changes.effectiveFrom >= row.effectiveTo
+      ) {
+        throw new BadRequestException({
+          code: 'invalid_input',
+          message: `The start date must be before ${row.effectiveTo}, the day this period ends.`,
+        });
+      }
       const set: Partial<WithholdingCodeRow> = {
-        name: body.name,
-        appliesTo: body.appliesTo,
-        rateBp: body.rateBp,
-        effectiveFrom: body.effectiveFrom,
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.appliesTo !== undefined ? { appliesTo: body.appliesTo } : {}),
+        ...(body.rateBp !== undefined ? { rateBp: body.rateBp } : {}),
+        ...(body.effectiveFrom !== undefined ? { effectiveFrom: body.effectiveFrom } : {}),
       };
       let updated: WithholdingCodeRow;
       try {
         [updated] = (await tx
           .update(withholdingCodes)
-          .set({ ...definedOnly(set), version: row.version + 1, updatedAt: new Date() })
+          .set({ ...set, version: row.version + 1, updatedAt: new Date() })
           .where(and(eq(withholdingCodes.tenantId, scope.tenantId), eq(withholdingCodes.id, id)))
           .returning()) as [WithholdingCodeRow];
       } catch (error) {
@@ -369,8 +379,4 @@ function taken(code: string): WithholdingError {
     `${code} already applies on some of these days. Pick a start date after its current period ends.`,
     { code },
   );
-}
-
-function definedOnly<T extends object>(value: T): Partial<T> {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
