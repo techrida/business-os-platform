@@ -359,3 +359,36 @@ describe('movements cannot be changed or removed', () => {
     }
   });
 });
+
+describe('the app cannot write balances or cost pools directly', () => {
+  it('the app cannot write balances or cost pools directly', async () => {
+    const w = await newWorld();
+    const { tenantId, organizationId } = w.scope;
+    const statements: [string, unknown[]][] = [
+      [
+        `INSERT INTO app.stock_balances (tenant_id, organization_id, item_id, warehouse_id, location_id, quantity)
+         VALUES ($1, $2, $3, $4, $5, 1)`,
+        [tenantId, organizationId, w.items.a, w.warehouseId, w.loc.main],
+      ],
+      ['UPDATE app.stock_balances SET quantity = 1 WHERE tenant_id = $1', [tenantId]],
+      ['DELETE FROM app.stock_balances WHERE tenant_id = $1', [tenantId]],
+      [
+        `INSERT INTO app.stock_item_costs (tenant_id, organization_id, item_id, quantity, value_npr, last_movement_seq)
+         VALUES ($1, $2, $3, 1, 1, 1)`,
+        [tenantId, organizationId, w.items.a],
+      ],
+      ['UPDATE app.stock_item_costs SET quantity = 1 WHERE tenant_id = $1', [tenantId]],
+      ['DELETE FROM app.stock_item_costs WHERE tenant_id = $1', [tenantId]],
+    ];
+    for (const [text, values] of statements) {
+      await expect(inTx(app, w.scope, (c) => c.query(text, values)), text).rejects.toMatchObject(
+        refused('42501'),
+      );
+    }
+    for (const table of ['stock_balances', 'stock_item_costs']) {
+      await expect(
+        inTx(app, w.scope, (c) => c.query(`SELECT count(*) FROM app.${table}`)),
+      ).resolves.toBeDefined();
+    }
+  });
+});
