@@ -491,7 +491,10 @@ services:
     # Listens on 80 and 443 (standalone mode publishes both on the host).
     cap_add: [NET_BIND_SERVICE]
     profiles: [core]
-    image: caddy:2.11-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    build:
+      context: ../caddy
+    # Built from infra/caddy/Dockerfile (stock Caddy has no rate limiter). Change the tag when the Dockerfile changes.
+    image: bos/caddy:2.11-rl-5625512f
     environment:
       AUTH_HOST: ${AUTH_HOST:-auth.localhost}
       APP_HOST: ${APP_HOST:-app.localhost}
@@ -503,6 +506,10 @@ services:
       # X-Forwarded-* headers Caddy trusts. Defaults: a local name and loopback only.
       ENTRY_HOST: ${ENTRY_HOST:-bos.localhost}
       CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/8 ::1/128}
+      # Requests per minute per client address before Caddy answers 429 (Caddyfile rate_limit zones).
+      CADDY_LOGIN_RATE_EVENTS: ${CADDY_LOGIN_RATE_EVENTS:-30}
+      CADDY_HOOKS_RATE_EVENTS: ${CADDY_HOOKS_RATE_EVENTS:-300}
+      CADDY_PUBLIC_RATE_EVENTS: ${CADDY_PUBLIC_RATE_EVENTS:-120}
       # Defaults suit the `app` profile; compose.dev.yaml points them at host-run dev servers instead.
       WORKSPACE_UPSTREAM: ${WORKSPACE_UPSTREAM:-workspace:3000}
       API_UPSTREAM: ${API_UPSTREAM:-api:3001}

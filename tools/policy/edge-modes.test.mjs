@@ -12,17 +12,23 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 
+import { ensureCaddyImage } from './caddy-image.mjs';
+
 const repo = join(import.meta.dirname, '..', '..');
 const hasDockerCompose =
   spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 const skip = hasDockerCompose ? false : 'docker compose is not installed';
 
 const DIGESTS = Object.fromEntries(
-  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel'].map((n, i) => [
-    n,
-    `sha256:${'abcdef'[i].repeat(64)}`,
-  ]),
+  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
+    (n, i) => [n, `sha256:${'abcdef1'[i].repeat(64)}`],
+  ),
 );
+// The bundle pins caddy to a release ref with a made-up digest, which cannot be pulled. `caddy adapt` runs the image
+// compose.yaml builds instead: the same infra/caddy/Dockerfile the release ships.
+const LOCAL_CADDY_IMAGE = /^\s*image:\s*(bos\/caddy:\S+)\s*$/m.exec(
+  readFileSync(join(repo, 'infra/compose/compose.yaml'), 'utf8'),
+)?.[1];
 const APP_SERVICES = ['api', 'worker', 'workspace', 'portal'];
 const CA_TARGET = '/certs/caddy-root.crt';
 const ACME_EMAIL = 'ops@example.com';
@@ -218,9 +224,11 @@ test('an invalid BOS_EDGE_MODE makes bos-dc.sh exit 2 before compose runs', { sk
   }
 });
 
-// The rendered Caddy settings, parsed by the real Caddy binary of the pinned image (`caddy adapt`, no network): the
+// The rendered Caddy settings, parsed by the real Caddy binary of the built image (`caddy adapt`, no network): the
 // compose render alone cannot show that `tls <email>` means ACME or that an empty trusted list trusts nobody.
 function adapt(caddy) {
+  assert.ok(LOCAL_CADDY_IMAGE, 'the bos/caddy image in infra/compose/compose.yaml');
+  ensureCaddyImage(LOCAL_CADDY_IMAGE);
   const binds = (caddy.volumes ?? [])
     .filter((v) => v.type === 'bind')
     .flatMap((v) => ['-v', `${v.source}:${v.target}:ro`]);
@@ -237,7 +245,7 @@ function adapt(caddy) {
       'none',
       ...env,
       ...binds,
-      caddy.image,
+      LOCAL_CADDY_IMAGE,
       'caddy',
       'adapt',
       '--config',
@@ -295,3 +303,12 @@ test(
     }
   },
 );
+
+test('E5 the built Caddy image reads the rate_limit zones in every edge mode', { skip }, () => {
+  for (const [mode, want] of Object.entries(MODES)) {
+    const config = adapt(render(makeEnv(`ratelimit-${mode}`, want.args)).services.caddy);
+    const json = JSON.stringify(config);
+    assert.ok(json.includes('"handler":"rate_limit"'), `${mode}: a rate_limit handler`);
+    assert.ok(json.includes('"auth_login"'), `${mode}: the auth_login zone`);
+  }
+});
