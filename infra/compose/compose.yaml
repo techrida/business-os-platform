@@ -733,6 +733,7 @@ services:
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost} # customer email links point at the portal
       # The worker renders approved quotations to PDF through Gotenberg (internal network, never published).
       GOTENBERG_URL: http://gotenberg:3000
+      RENDER_CONCURRENCY: ${RENDER_CONCURRENCY:-1}
     env_file:
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
@@ -891,21 +892,36 @@ services:
           pids: 256
 
   # PDF rendering (HTML to PDF through headless Chromium). The worker calls it as http://gotenberg:3000.
-  # Pinned to 8.40.0, the newest 8.x when this was written (the `8` tag pointed at the same digest). The stock image
-  # already carries Noto Devanagari (it installs fonts-noto-core on Debian trixie), so no custom Dockerfile.
+  # Pinned to 8.40.0-chromium, the Chromium-only image of 8.40.0 (no LibreOffice), so it is smaller. It still carries
+  # Noto Devanagari (it installs fonts-noto-core on Debian trixie), so no custom Dockerfile.
   # Internal only: `backend` has no route out and nothing is published, in dev or prod. Chromium therefore cannot
   # fetch a remote URL, so render templates must be self-contained (inline CSS, no external images).
   gotenberg:
     <<: *hardened
     profiles: [app]
-    image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
+    image: gotenberg/gotenberg:8.40.0-chromium@sha256:a03fb9f9a7db6e1ff9b798137f3d9f60601ded73fe626b10fa72c920360b0efd
+    # Chromium stops after 15 idle minutes and restarts after 100 renders. --api-timeout sits above
+    # GOTENBERG_TIMEOUT_MS (30 s), so the worker's client gives up first.
+    command:
+      - gotenberg
+      - --chromium-idle-shutdown-timeout=900s
+      - --chromium-restart-after=100
+      - --chromium-max-queue-size=20
+      - --api-timeout=40s
+      - --api-disable-download-from
+      - --webhook-disable
     healthcheck:
       # The image has no HEALTHCHECK of its own, but it ships curl.
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:3000/health']
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 10
       start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
     networks: [backend]
     deploy:
       resources:
