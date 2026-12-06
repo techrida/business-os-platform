@@ -260,7 +260,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 14 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 14 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
   const settings = { get: () => Promise.resolve(7) } as unknown as SettingsService;

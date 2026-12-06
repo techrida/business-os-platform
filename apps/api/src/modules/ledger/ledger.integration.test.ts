@@ -116,7 +116,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   // Twelve connections: the race below holds ten transactions open at once.
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 12 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 12 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
 }, 180_000);

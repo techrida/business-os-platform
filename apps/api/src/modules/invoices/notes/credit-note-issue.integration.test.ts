@@ -418,7 +418,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 12 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 12 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
 
