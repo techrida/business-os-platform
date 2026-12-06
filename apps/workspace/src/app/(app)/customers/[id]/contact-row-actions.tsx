@@ -34,6 +34,8 @@ export function ContactRowActions({
       />
       {open === 'edit' ? (
         <ContactForm
+          // A newer saved version starts the edit again from it, so an old draft is never sent with the new version.
+          key={contact.version}
           action={updateContactAction}
           customerId={customerId}
           // An edit is guarded by the contact's version, not an idempotency key.

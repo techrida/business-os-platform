@@ -18,17 +18,20 @@ import styles from '@/components/p2/customers/customer-form.module.css';
  * the API lets change it (Finance grants). The ledger calls it a switch; the workspace has no switch control, so it is
  * a tick-box.
  */
-export function RemindersOptOutSwitch({
-  customerId,
-  customerVersion,
-  optOut,
-  reason,
-}: {
+export function RemindersOptOutSwitch(props: OptOutProps) {
+  // The draft and the version it edits go together: a newer saved version (another editor, then a page refresh)
+  // starts the form again from what was saved, so an old draft is never sent with the new version.
+  return <OptOutForm key={props.customerVersion} {...props} />;
+}
+
+type OptOutProps = {
   customerId: string;
   customerVersion: number;
   optOut: boolean;
   reason: string | null;
-}) {
+};
+
+function OptOutForm({ customerId, customerVersion, optOut, reason }: OptOutProps) {
   const [state, formAction, pending] = useActionState<OptOutState, FormData>(
     setRemindersOptOutAction,
     {},
