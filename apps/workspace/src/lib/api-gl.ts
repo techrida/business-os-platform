@@ -37,8 +37,7 @@ import type { Session } from './session';
  */
 
 export type GlWrite<T> =
-  | { status: 'applied'; value: T }
-  | { status: 'pending'; change: GlConfigChangeDto };
+  { status: 'applied'; value: T } | { status: 'pending'; change: GlConfigChangeDto };
 
 const KINDS: readonly string[] = GL_CONFIG_CHANGE_KINDS;
 const STATUSES: readonly string[] = GL_CONFIG_CHANGE_STATUSES;
