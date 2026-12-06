@@ -50,7 +50,12 @@ describe('buildContentSecurityPolicy', () => {
       ),
     ),
   )('never allows inline script (%o)', ({ nonce, issuerOrigin, dev }) => {
-    const policy = buildContentSecurityPolicy({ nonce, issuerOrigin, dev, frameAncestors: "'none'" });
+    const policy = buildContentSecurityPolicy({
+      nonce,
+      issuerOrigin,
+      dev,
+      frameAncestors: "'none'",
+    });
     expect(scriptSrc(policy)).not.toContain("'unsafe-inline'");
     expect(policy).not.toContain('https:;');
     expect(policy).not.toContain('https: ');

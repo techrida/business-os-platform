@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import RootLayout from './layout';
 
-vi.mock('next/server', () => ({ connection: vi.fn(async () => undefined) }));
+vi.mock('next/server', () => ({ connection: vi.fn(() => Promise.resolve()) }));
 vi.mock('@/components/ui/toast', () => ({ WorkspaceToaster: () => null }));
 vi.mock('@/components/ui/tooltip', () => ({
   TooltipProvider: ({ children }: { children: ReactNode }) => children,
