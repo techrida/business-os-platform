@@ -25,7 +25,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 /** Mirrors AUDIT_ACTOR_KINDS in @bos/contracts (this package does not depend on contracts). */
-const AUDIT_ACTOR_KINDS = ['user', 'system', 'zitadel', 'seed'] as const;
+const AUDIT_ACTOR_KINDS = ['user', 'system', 'zitadel', 'seed', 'machine'] as const;
 
 /** The `audit` schema: append-only evidence, kept apart from business data in `app`. */
 export const auditSchema = pgSchema('audit');
@@ -71,7 +71,7 @@ export const auditEvents = auditSchema.table(
     unique('audit_events_chain_unique').on(t.tenantId, t.chainMonth, t.seq),
     check(
       'audit_events_actor_kind_check',
-      sql`${t.actorKind} in ('user', 'system', 'zitadel', 'seed')`,
+      sql`${t.actorKind} in ('user', 'system', 'zitadel', 'seed', 'machine')`,
     ),
     check('audit_events_hash_version_check', sql`${t.hashVersion} in (1, 2)`),
     index('audit_events_entity_idx').on(

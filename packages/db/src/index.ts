@@ -95,3 +95,4 @@ export * from './schema/verification-review.js';
 
 export * from './schema/sales-reference.js';
 export * from './schema/events.js';
+export * from './schema/api-clients.js';
