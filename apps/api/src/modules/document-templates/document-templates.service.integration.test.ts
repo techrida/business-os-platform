@@ -280,4 +280,15 @@ describe('DocumentTemplatesService', () => {
     const again = await refusal(publish(bDefault));
     expect(again).toMatchObject({ status: 409, body: { code: 'template_not_draft' } });
   });
+
+  it('discards only a draft', async () => {
+    const draft = await create();
+    await run((s) => s.discard(draft.id, { expectedVersion: draft.version }));
+    expect(await rowCount(draft.id)).toBe(0);
+    expect(await auditActions(draft.id)).toContain('document_template.discarded');
+    const t = await published();
+    const r = await refusal(run((s) => s.discard(t.id, { expectedVersion: t.version })));
+    expect(r).toMatchObject({ status: 409, body: { code: 'template_not_draft' } });
+    expect(await rowCount(t.id)).toBe(1);
+  });
 });
