@@ -20,3 +20,24 @@ describe('averageCostOut', () => {
     expect(() => out('15', '1650.00', '0')).toThrow(RangeError);
   });
 });
+
+describe('applyToPool', () => {
+  it('adds signed movements to the pool and refuses a negative or valued empty pool', () => {
+    const show = (p: { quantity: Dec; valueNpr: Dec }) => [
+      p.quantity.toString(),
+      moneyToString(p.valueNpr),
+    ];
+    const a = applyToPool(pool('10', '1000.00'), new Dec(5), new Dec('650.00'));
+    expect(show(a)).toEqual(['15', '1650.00']);
+    const b = applyToPool(a, new Dec(-4), new Dec('-440.00'));
+    expect(show(b)).toEqual(['11', '1210.00']);
+    const c = applyToPool(b, new Dec(0), new Dec('10.00'));
+    expect(show(c)).toEqual(['11', '1220.00']);
+    expect(() => applyToPool(pool('1', '5.00'), new Dec(-1), new Dec('-4.00'))).toThrow(
+      RangeError,
+    );
+    expect(() => applyToPool(pool('1', '5.00'), new Dec(-2), new Dec('-5.00'))).toThrow(
+      RangeError,
+    );
+  });
+});
