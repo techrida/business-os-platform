@@ -132,6 +132,9 @@ export const customers = appSchema.table(
      * entity. NULL shows the initials avatar.
      */
     logoDocumentId: uuid('logo_document_id'),
+    /** C31: no automatic payment reminders for this customer (C25 reads it); the reason is required when true. */
+    remindersOptOut: boolean('reminders_opt_out').notNull().default(false),
+    remindersOptOutReason: text('reminders_opt_out_reason'),
     version: integer('version').notNull().default(1),
     ...timestamps,
   },
@@ -169,6 +172,10 @@ export const customers = appSchema.table(
     check('customers_address_city_check', sql`btrim(${t.addressCity}) <> ''`),
     check('customers_merged_into_check', sql`${t.mergedIntoId} <> ${t.id}`),
     check('customers_version_check', sql`${t.version} >= 1`),
+    check(
+      'customers_reminders_opt_out_check',
+      sql`NOT ${t.remindersOptOut} OR btrim(coalesce(${t.remindersOptOutReason}, '')) <> ''`,
+    ),
   ],
 );
 
@@ -188,6 +195,11 @@ export const customerContacts = appSchema.table(
     country: char('country', { length: 2 }).notNull().default('NP'),
     title: text('title'),
     isPrimary: boolean('is_primary').notNull().default(false),
+    /** C31: receives invoices and payment reminders (C25 reads it). */
+    receivesBilling: boolean('receives_billing').notNull().default(false),
+    /** C31: removed from the customer; the row stays so records that name the contact keep reading it. */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    removedBy: uuid('removed_by'),
     version: integer('version').notNull().default(1),
     ...timestamps,
   },
@@ -207,6 +219,19 @@ export const customerContacts = appSchema.table(
     check('customer_contacts_email_norm_check', sql`${t.emailNorm} = lower(btrim(${t.emailNorm}))`),
     check('customer_contacts_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
     check('customer_contacts_version_check', sql`${t.version} >= 1`),
+    foreignKey({
+      name: 'customer_contacts_removed_by_fk',
+      columns: [t.tenantId, t.removedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check(
+      'customer_contacts_removed_check',
+      sql`(${t.removedAt} IS NULL) = (${t.removedBy} IS NULL)`,
+    ),
+    check(
+      'customer_contacts_removed_primary_check',
+      sql`${t.removedAt} IS NULL OR NOT ${t.isPrimary}`,
+    ),
   ],
 );
 
@@ -476,6 +501,8 @@ export const leads = appSchema.table(
     heldFromStage: text('held_from_stage', { enum: LEAD_STAGES }),
     /** Set exactly when stage = 'converted' (leads_converted_check). */
     convertedOpportunityId: uuid('converted_opportunity_id'),
+    /** C31: the website's own id of the submission (LeadIngestBody.externalRef); unique per entity when set. */
+    sourceKey: text('source_key'),
     version: integer('version').notNull().default(1),
     ...timestamps,
   },
@@ -568,6 +595,13 @@ export const leads = appSchema.table(
       sql`${t.stage} <> 'converted' OR ${t.customerId} IS NOT NULL`,
     ),
     check('leads_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('leads_one_source_key_idx')
+      .on(t.tenantId, t.organizationId, t.sourceKey)
+      .where(sql`${t.sourceKey} IS NOT NULL`),
+    check(
+      'leads_source_key_check',
+      sql`${t.sourceKey} IS NULL OR length(${t.sourceKey}) BETWEEN 1 AND 200`,
+    ),
   ],
 );
 

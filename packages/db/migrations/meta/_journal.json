@@ -1198,6 +1198,13 @@
       "when": 1783000001873,
       "tag": "0873_payment_rejection_reason_shared",
       "breakpoints": true
+    },
+    {
+      "idx": 905,
+      "version": "7",
+      "when": 1783000001905,
+      "tag": "0905_customer_billing_contacts",
+      "breakpoints": true
     }
   ]
 }
