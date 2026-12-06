@@ -25,8 +25,26 @@ export interface QueueCountsSource {
 export const QUEUE_COUNTS_SOURCE = Symbol('QUEUE_COUNTS_SOURCE');
 
 /** Counts of one queue. Exported for the integration test. */
-export function readQueueCounts(_queue: Queue, _nowMs: number): Promise<QueueCounts> {
-  throw new Error('not implemented');
+export async function readQueueCounts(queue: Queue, nowMs: number): Promise<QueueCounts> {
+  const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'failed');
+  const failedJobs = await queue.getJobs(['failed'], 0, FAILED_JOBS_READ - 1);
+  // Never job.data or job.failedReason: they can hold record contents.
+  const recentFailed = failedJobs
+    .flatMap((job) => {
+      const finishedOn = job.finishedOn;
+      if (typeof finishedOn !== 'number') return [];
+      if (nowMs - finishedOn > QUEUE_FAILED_WINDOW_SECONDS * 1000) return [];
+      return [{ jobId: job.id ?? String(finishedOn), jobName: job.name, finishedAtMs: finishedOn }];
+    })
+    .sort((a, b) => b.finishedAtMs - a.finishedAtMs);
+  return {
+    queue: queue.name,
+    waiting: counts['waiting'] ?? 0,
+    active: counts['active'] ?? 0,
+    delayed: counts['delayed'] ?? 0,
+    failed: counts['failed'] ?? 0,
+    recentFailed,
+  };
 }
 
 /** Reads every BullMQ queue registered in this process. */
@@ -36,7 +54,23 @@ export class BullQueueCounts implements QueueCountsSource {
 
   constructor(private readonly modules: ModulesContainer) {}
 
-  read(_nowMs: number): Promise<QueueCounts[]> {
-    throw new Error('not implemented');
+  async read(nowMs: number): Promise<QueueCounts[]> {
+    const discovery = new DiscoveryService(this.modules);
+    const byName = new Map<string, Queue>();
+    for (const wrapper of discovery.getProviders()) {
+      const instance: unknown = wrapper.instance;
+      if (instance instanceof Queue && !byName.has(instance.name)) byName.set(instance.name, instance);
+    }
+    const result: QueueCounts[] = [];
+    for (const name of [...byName.keys()].sort()) {
+      const queue = byName.get(name);
+      if (queue === undefined) continue;
+      try {
+        result.push(await readQueueCounts(queue, nowMs));
+      } catch {
+        this.logger.warn(`could not read queue ${name}`);
+      }
+    }
+    return result;
   }
 }
