@@ -959,6 +959,20 @@ describe('quotation revisions', () => {
     expect([e.getStatus(), codeOf(e)]).toEqual([409, 'invalid_transition']);
   });
 
+  it('a superseded quotation takes no score', async () => {
+    const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    await revise(r.rfqId, r.quoteIds[0]!, '900.00');
+    const e = await httpErrorOf(
+      service.scoreQuotation(
+        r.rfqId,
+        r.quoteIds[0]!,
+        { scores: [{ criterion: 'quality', score: 80 }] },
+        randomUUID(),
+      ),
+    );
+    expect([e.getStatus(), codeOf(e)]).toEqual([409, 'invalid_transition']);
+  });
+
   it('a revision comes from the same vendor', async () => {
     const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
     const other = (await quotesOf(r.rfqId)).find((q) => q.id === r.quoteIds[1])!.vendorId;
