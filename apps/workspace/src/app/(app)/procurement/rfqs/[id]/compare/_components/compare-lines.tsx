@@ -1,7 +1,9 @@
 import type { RfqComparisonVendor, RfqComparisonView } from '@bos/contracts';
 import type { NumberSystems } from '@bos/locale';
+import type { ReactNode } from 'react';
 
 import { Badge } from '@/components/ui/badge';
+import { RichText } from '@/components/ui/rich-text';
 import { Table, Td, Th } from '@/components/ui/table';
 import { money } from '@/lib/kernel-format';
 
@@ -30,9 +32,9 @@ export function diffText(
 export function summaryRows(
   view: RfqComparisonView,
   numberSystems: NumberSystems,
-): { label: string; text: (v: RfqComparisonVendor) => string }[] {
+): { label: string; text: (v: RfqComparisonVendor) => ReactNode }[] {
   const npr = (amount: string) => money(amount, 'NPR', numberSystems);
-  const rows: { label: string; text: (v: RfqComparisonVendor) => string }[] = [
+  const rows: { label: string; text: (v: RfqComparisonVendor) => ReactNode }[] = [
     { label: 'Subtotal', text: (v) => npr(v.subtotalNpr) },
     { label: 'Tax', text: (v) => npr(v.taxNpr) },
     { label: 'Total', text: (v) => npr(v.totalNpr) },
@@ -41,7 +43,10 @@ export function summaryRows(
       text: (v) => (v.deliveryDays === null ? 'Not given' : `${v.deliveryDays} days`),
     },
     { label: 'Warranty', text: (v) => v.warranty ?? 'Not given' },
-    { label: 'Terms', text: (v) => v.terms ?? 'Not given' },
+    {
+      label: 'Terms',
+      text: (v) => (v.terms === null ? 'Not given' : <RichText value={v.terms} />),
+    },
   ];
   const first = view.vendors[0];
   if (first !== undefined && 'score' in first) {
@@ -79,7 +84,7 @@ export function CompareLines({ view, numberSystems }: CompareProps) {
             </Th>
           ))}
         </tr>
-        <tr>
+        <tr className={css.subhead}>
           {vendors.map((v) => (
             <VendorHeads key={v.quotationId} />
           ))}

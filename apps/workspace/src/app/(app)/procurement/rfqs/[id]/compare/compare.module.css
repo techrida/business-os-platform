@@ -20,6 +20,15 @@
   padding: 16px;
   border: 1px solid var(--card-border);
   border-radius: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The vendor column heads: the Line head spans both header rows, so the shared table's sticky first cell
+   rule must not pin this row's first head. */
+tr.subhead > th:first-child {
+  position: static;
+  border-inline-end: 0;
 }
 
 /* The small, quiet line under a cell's main text. */
