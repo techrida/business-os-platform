@@ -15,6 +15,7 @@ import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { StatusTimeline, type TimelineTone } from '@/components/ui/status-timeline';
 import { Table, Td, Th } from '@/components/ui/table';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { getSalesOrder } from '@/lib/api-billing';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -508,6 +509,7 @@ export default async function SalesOrderPage({
         <Evidence items={data.evidence} />
         <NprSnapshot numberSystems={numberSystems} order={order} />
       </div>
+      <RecordComments subjectType="sales_order" subjectId={id} />
     </Page>
   );
 }
