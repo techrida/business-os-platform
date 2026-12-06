@@ -1,5 +1,10 @@
-// Serials (P7 Supply). Empty until S24 fills it.
+// Serials (P7 unit S24): the serial register and the serial routes.
 import { Module } from '@nestjs/common';
 
-@Module({})
+import { SerialsCoreModule } from './serials.core.module';
+
+@Module({
+  imports: [SerialsCoreModule],
+  exports: [SerialsCoreModule],
+})
 export class SerialsModule {}

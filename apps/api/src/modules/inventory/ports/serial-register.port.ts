@@ -1,17 +1,8 @@
 // The seam StockLedgerService uses for serial-tracked units (P7). S24 binds the real register; until then the
 // default adapter refuses every call with 409 serial_not_available.
-import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
+import type { StockSerialStatus } from '@bos/contracts';
 
-/** Local copy of the serial statuses until S24 exports StockSerialStatus from @bos/contracts. */
-type StockSerialStatus =
-  | 'in_stock'
-  | 'reserved'
-  | 'delivered'
-  | 'issued'
-  | 'quarantine'
-  | 'scrapped'
-  | 'returned_to_vendor'
-  | 'removed';
+import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
 
 export const SERIAL_REGISTER_PORT = Symbol('INVENTORY_SERIAL_REGISTER_PORT');
 
