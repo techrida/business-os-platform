@@ -792,4 +792,13 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       }),
     ).rejects.toMatchObject(check('journals_fiscal_period_date_check'));
   });
+
+  it('refuses a journal with no period id dated in a hard-closed month of live books', async () => {
+    const { scope } = await closedPeriod('live');
+    const a = await insertAccount(scope);
+    const b = await insertAccount(scope);
+    await expect(
+      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { date: '2026-07-20' }),
+    ).rejects.toMatchObject(check('journals_period_guard_check'));
+  });
 });
