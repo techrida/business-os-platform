@@ -17,7 +17,9 @@ import {
 /** The BFF route both shell counts come from (app/api/shell/counts/route.ts). */
 export const SHELL_COUNTS_URL = '/api/shell/counts';
 
-const POLL_MS = 15_000;
+export const POLL_MS = 15_000;
+/** The BFF route of the live badge stream (app/api/shell/stream/route.ts). */
+export const SHELL_STREAM_URL = '/api/shell/stream';
 /** A page change within this long of the last read waits for the end of it before reading, so a run of page changes makes one read. */
 const PATH_READ_MIN_MS = 5_000;
 const READ_TIMEOUT_MS = 10_000;
