@@ -370,9 +370,11 @@ async function setCredit(limit: string | null, creditDays: number, orderId: stri
 }
 
 afterEach(async () => {
-  await ownerPool.query('UPDATE app.party_accounts SET credit_limit = NULL WHERE party_id = $1', [
-    f.customerPartyId,
-  ]);
+  await withTx(db, scopeA, systemActor('test'), (tx) =>
+    tx.execute(
+      sql`UPDATE app.party_accounts SET credit_limit = NULL WHERE party_id = ${f.customerPartyId}`,
+    ),
+  );
 });
 
 const HELD = {
